@@ -1,4 +1,4 @@
-// Check the sweep distance after one tick at the solver's mean velocity. Start with the identity rotation.
+// Checks a rigid body's sweep distance after one tick at the solver's mean velocity, starting from the identity rotation.
 
 #include "../../../src/havok_mean_velocity_integration.cpp"
 #include "check.h"

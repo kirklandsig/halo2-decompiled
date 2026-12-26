@@ -82,9 +82,9 @@ static inline long port_raster_centre_before(long at)
 	return at >= 0 ? at / PORT_RASTER_STEP : -((-at + PORT_RASTER_STEP - 1) / PORT_RASTER_STEP);
 }
 
-/* Convert the corners from steps to a box of pixel centres. Clip it to
-   [X0, X1) by [Y0, Y1). The four output bounds are inclusive.
-   Return 0 if the clipped box is empty. */
+/* Finds the box of pixel centers within the triangle's bounds and the rectangle
+   [X0, X1) by [Y0, Y1). The output bounds are inclusive.
+   Returns zero if the clipped box is empty. */
 static inline int port_raster_box_of(long const x[3], long const y[3], DWORD x0, DWORD y0, DWORD x1, DWORD y1,
 	long *left, long *top, long *right, long *bottom)
 {
@@ -101,10 +101,9 @@ static inline int port_raster_box_of(long const x[3], long const y[3], DWORD x0,
 	return *left <= *right && *top <= *bottom;
 }
 
-/* Return 1 if BAND owns any row from TOP through BOTTOM, both nonnegative.
-   Blocks of PORT_RASTER_BAND_ROWS go to the bands in turn. The last
-   expression compares the distance to BAND around that cycle with the
-   distance from the first block to the last. */
+/* Tests whether BAND owns any row from TOP through BOTTOM, both nonnegative.
+   Blocks of PORT_RASTER_BAND_ROWS go to the bands in turn. The test compares the distance
+   to BAND around that cycle with the distance from the first block to the last. */
 static inline int port_raster_band_rows(long top, long bottom, unsigned band, unsigned bands)
 {
 	unsigned long first = (unsigned long)top / PORT_RASTER_BAND_ROWS, last = (unsigned long)bottom / PORT_RASTER_BAND_ROWS;
@@ -225,12 +224,9 @@ struct port_raster_walk
    triangle's counts are made by the band of its FIRST row */
 unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first);
 
-/* A row's columns are trimmed at both ends to those the three edges keep. The box
-   holds every column they keep, and they keep a run of columns (each edge's value
-   falls or rises by its step a column, so each keeps the columns before or after
-   one place). So the columns at the ends are tested one by one until one is kept,
-   and those between need no test. 1 when the edges keep the column whose edge
-   values are ROW_EDGE less STEPS times EDGE_STEP */
+/* Tests whether the triangle's three edges keep the column STEPS columns from ROW_EDGE.
+   Each edge's value changes by a constant step, so the columns all three keep form one run.
+   Once the walk finds both ends of the run, the columns between need no test. */
 static inline int port_raster_edges_keep(long long const row_edge[3], long long const edge_step[3],
 	int const edge_top_left[3], long steps)
 {

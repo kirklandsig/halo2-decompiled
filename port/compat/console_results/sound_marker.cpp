@@ -1,5 +1,5 @@
-// The game compares two sound markers byte for byte. Check that the same location produces identical markers
-// even when the buffers start with different contents.
+// Checks that the same location produces identical sound markers even when the buffers start with different contents.
+// The game compares markers byte for byte.
 
 #include "../../../src/sound_play_requests.cpp"
 #include "check.h"

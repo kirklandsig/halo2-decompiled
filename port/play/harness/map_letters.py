@@ -34,7 +34,8 @@ def label_index(label):
 
 
 class LettersLock:
-    """Only one run can create the lock folder beside the key. That run can assign a new letter."""
+    """Locks the shared map key while a run assigns a new letter.
+    Only one run at a time can create the lock folder beside the key."""
 
     def __init__(self, path):
         self.path = path + ".lock"

@@ -65,6 +65,7 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         super.onDetachedFromWindow();
     }
 
+    // Resets the touch controls and requests fresh insets when the display rotates.
     // A half-turn can move the cutout without changing the view's size.
     public void onDisplayChanged(int id) {
         if (getDisplay() != null && rotation != getDisplay().getRotation()) {
@@ -164,7 +165,8 @@ final class Overlay extends View implements DisplayManager.DisplayListener {
         return true;
     }
 
-    // Send buttons immediately. Keep each drag sample for about one game frame.
+    // Sends the current touch controls to the game and schedules the next sample if needed.
+    // Button changes go through immediately. Each drag sample lasts about one game frame.
     // A nonzero previous marks the start of a pending sample.
     private void send(long now) {
         Bridge.pad(0, touch.snapshot(now));

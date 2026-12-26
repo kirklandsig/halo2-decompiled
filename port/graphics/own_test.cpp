@@ -120,8 +120,9 @@ static int picture_of(kept const &k, int stage)
 
 /* ---- drawing ---- */
 
-/* Send v9 to both the colour and specular outputs (3 and 4), and v2 to v5
-   to the four texture outputs. The vertex position is in pixels. */
+/* Loads the test's vertex program for rectangles drawn in pixel coordinates.
+   It sends each corner's color to both the color and specular outputs and
+   each stage's texture coordinates to its own output. */
 static void use_own_program(void)
 {
 	static own_move const moves[5] = { { 2, 9 }, { 3, 10 }, { 4, 11 }, { 5, 12 }, { 9, 4 } };
@@ -287,8 +288,9 @@ static unsigned long made_at_draws(void)
 	return counts[4];
 }
 
-/* Draw one pass per cell. Store each cell's checksum in sums and the number
-   of pipelines made at its draw in made. Return the total made at these draws. */
+/* Draws every pass in a cell of its own and returns the total number of
+   pipelines made at these draws. For each pass it records the cell's
+   checksum in sums and the number of pipelines made at its draw in made. */
 static unsigned long draw_all(DWORD sums[MOST], unsigned long made[MOST])
 {
 	enum { ACROSS = 10, DOWN = 8, CELLS = ACROSS * DOWN };

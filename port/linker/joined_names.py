@@ -87,7 +87,7 @@ def inside_fields(files, compile_cmd, outdir, jobs, reuse=False):
 
 
 def inside_plan(tables, index, whole, known=True, bases=None):
-    """Return inside.plan's rows and the known pairs absent from them.
+    """Return a verdict for each global that starts inside another object and a list of absent known pairs.
     Report absent pairs only when whole is true, meaning the link requested every game file.
     known selects the usual list (True), no list (False) or a supplied dict. bases comes from inside_fields."""
     objs = {}
@@ -191,8 +191,9 @@ def past_places(built, path, jobs):
 
 
 def inside_join(rows, keys, paths, outdir, spell, load=None):
-    """Delete outdir even if nothing needs joining. Write modified copies there and return the paths in their original order.
-    Each key identifies the corresponding path in the join plan. spell maps a symbol to its name in the copy."""
+    """Join globals to their records in copies of the object files and return the updated paths in input order.
+    Delete outdir even if nothing needs joining. Each key identifies its path in the join plan.
+    spell maps a symbol to its name in the copy."""
     if outdir.exists():
         shutil.rmtree(outdir)
     if not inside.to_join(rows):

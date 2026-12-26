@@ -136,7 +136,8 @@ static void port_system_leave_text_behind(uint32_t now)
 	}
 }
 
-/* what the window needs after its messages */
+/* Checks the window's placement, the Shift keys and the pointer's capture after processing messages,
+   and brings the game back in front if its text window came forward. */
 static void port_system_turn(void)
 {
 	port_system_place_turn();
@@ -391,6 +392,7 @@ static int port_system_capture(int on)
 	return port_system_hold(on);
 }
 
+/* Asks the window's thread to cover its display without a frame or restore the window as it was. */
 static int port_system_fullscreen(int on)
 {
 	if (port_system_elsewhere())

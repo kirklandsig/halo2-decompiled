@@ -1,5 +1,5 @@
-// Set up a menu model's view after filling the stack with different patterns. Check that it supplies empty fog and
-// turns off scaling to avoid a full-screen clear.
+// Checks that a menu model's view supplies empty fog and turns off scaling to avoid a full-screen clear,
+// whatever the stack held.
 // @with port/compat/msvc_runtime.c
 
 #include "../../../src/render_single_views.cpp"

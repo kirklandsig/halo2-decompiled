@@ -15,9 +15,9 @@ static unsigned int house_frames_off(long talker)
 	return now.off[0];
 }
 
-/* a turn in the map is over: what came of its talkers. Of the time a talker
-   was surely in reach nine tenths must have come, less 200 ms and what the
-   network loses, and no more than 400 ms beyond the time it may have been */
+/* checks how much this copy heard from each other talker at the end of a turn.
+   It must hear nine tenths of the time the talker was surely in reach, less 200 ms
+   and network losses, and no more than 400 ms beyond the time it may have been. */
 static void house_turn_ends(void)
 {
 	for (int t = 0; house_turn_on && t < 2; t++)

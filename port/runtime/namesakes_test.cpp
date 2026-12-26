@@ -156,7 +156,8 @@ static DWORD __stdcall worker(void *parameter)
 	return (DWORD)(unsigned long)parameter;
 }
 
-/* first: the tick count starts at the first GetTickCount call (Windows's counts from the machine's start) */
+/* Checks the runtime's tick count, performance counter and sleep interval.
+   The tick count starts at the first GetTickCount call (Windows's counts from the machine's start). */
 static void test_clock()
 {
 	DWORD first_tick = GetTickCount();

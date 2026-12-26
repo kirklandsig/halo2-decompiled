@@ -236,11 +236,9 @@ def structure_waits():
 
 @check
 def level_structure():
-    """--answer-level where the level changes its structure: once script 40's volume wait has passed it waits on the level's
-    structure index at 2 or more. The answer reads the index (0) and the level's table of structure changes, takes the row of
-    structure 0 that leads toward 2 (not the nearer row that leads away, nor the rows of another structure), walks into its
-    volume, sees the index change, then takes the row from 1 to 2; the wait ends, and the report gives the table and each
-    change."""
+    """Checks that --answer-level follows the level's table of structure changes to reach the index a script waits for.
+    After the volume wait, the unit enters each volume that leads toward the wanted index, passing up a nearer one
+    that leads away. The report gives the table and each change."""
     w, lv = structure_world_run()
     s = lv.summary()
     assert [p[0] for p in w.passed] == [9] and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (
@@ -570,7 +568,7 @@ FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)       # a box of a vol
 
 
 def way_text(text, name="ways.txt"):
-    """The way file TEXT as it is read. The temporary file is gone on return."""
+    """Writes text to a temporary way file and returns the parsed contents. The file is gone on return."""
     with scratch_folder() as d:
         path = os.path.join(d, name)
         with open(path, "w") as f:

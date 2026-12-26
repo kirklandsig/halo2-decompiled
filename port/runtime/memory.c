@@ -336,7 +336,8 @@ static pthread_mutex_t port_twin_lock = PTHREAD_MUTEX_INITIALIZER;
 /* the block was asked for at both its addresses and could not be had */
 static int port_twin_lacking;
 
-/* the reservation as the calls below use it, once the places are held */
+/* Sets up the game's physical memory reservation from the address ranges held at startup.
+   Gives up the reservation if the part shared with the first graphics view could not be held. */
 static void port_places_start(void)
 {
 	uintptr_t start = PORT_PHYSICAL_BASE | PORT_PHYSICAL_START;

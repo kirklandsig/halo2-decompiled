@@ -182,12 +182,9 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 	return r ? (struct D3DPalette *)&r->header.resource : NULL;
 }
 
-/* XGSetPaletteHeader(size, palette, data): lightmap_palettes_load fills
-   up to 32 headers in g_palette_cache_storage.palettes (0xc bytes each) over the palettes in the map's
-   tag data, passing D3DPALETTE_256 and the colours' address with bit 31 cleared;
-   lightmap_palette_get_color then reads the colours at data | 0x80000000. So: the common word
-   of a palette with one reference (0x30001, the header lightmap_palettes_load's build writes),
-   the data word as given, the lock word 0. */
+/* XGSetPaletteHeader(size, palette, data) initializes an unlocked palette header with one reference
+   and the data address as given. lightmap_palettes_load passes the colors' address with the high bit
+   clear, and lightmap_palette_get_color sets that bit to read them. */
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
 {
 	(void)size;
@@ -274,6 +271,7 @@ void WINAPI port_D3DResource_Release(struct D3DResource *resource)
 	port_resource_free(r);
 }
 
+/* Frees a stage's old texture or palette once the game has released it and no stage still uses it. */
 void port_resource_unset(void *header)
 {
 	struct port_resource *r = header ? port_resource_lookup(header) : NULL;
@@ -345,7 +343,8 @@ void port_resource_wait_counts(unsigned long counts[3])
 	memcpy(counts, port_resource_waits, sizeof(port_resource_waits));
 }
 
-/* what a busy test that answers not busy lets the game write. The game asks before it writes over
+/* Waits for queued work that uses the resource's memory and marks the memory the game may change.
+   The game asks before it writes over
    or frees the tested resource's memory: render_target_release and render_targets_update test an
    entry's texture and level surfaces before freeing its data (render_target_release limits the
    number of tries), and texture_cache_block_delete lets the texture cache's block go once
@@ -418,8 +417,8 @@ void WINAPI port_D3DResource_BlockUntilNotBusy(struct D3DResource *resource)
 	port_memory_changes();
 }
 
-/* D3D::BlockOnResource(resource): screen_overlay_draw waits on the back buffer
-   before it writes it; waits for every queued draw. */
+/* D3D::BlockOnResource(resource) waits for every queued draw and advances the memory epoch.
+   screen_overlay_draw calls it before writing to the back buffer. */
 void __stdcall port_BlockOnResource(struct D3DResource *resource)
 {
 	(void)resource;
@@ -631,15 +630,9 @@ void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
 	port_memory_changes();
 }
 
-/* D3D::PixelJar::FindSurfaceWithinTexture(container, face, level, bits,
-   pitch, width, height, slice): screen_overlay_draw (the back buffer) and
-   exposure_histogram_read_back (the histogram texture, a header of the game's own in
-   g_render_targets) pass face 0 and level 0 and read the bits (screen_overlay_draw
-   ORs 0xf0000000 into them) and the pitch (exposure_histogram_read_back uses pitch / 4
-   as the row stride in pixels). A header with no such level gives
-   null bits and zero sizes, one with no data null bits. The memory holds what the device has put in
-   the target so far (the clear), and what the game writes there is part
-   of the frame (graphics_target.c). */
+/* D3D::PixelJar::FindSurfaceWithinTexture gives the pixel address, pitch, dimensions and slice size
+   for a texture face and level. A missing level gives null bits and zero sizes. Missing data gives null bits.
+   screen_overlay_draw writes directly into the frame through the back buffer's pixel address. */
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 {

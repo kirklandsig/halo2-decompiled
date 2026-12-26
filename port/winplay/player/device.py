@@ -180,7 +180,8 @@ class DeviceAnswer(Pushes):
         self.push.update(extra)
 
     def note_groups(self, r):
-        """The control's group, and the power group that says whether it can be used, as they change."""
+        """Tracks the control's group and the group read through its "position group" handle.
+        Records when the control first becomes usable and when its group first reads as set."""
         value = r["group"]
         self.first_group = value if self.first_group is None else self.first_group
         self.highest = value if self.highest is None else max(self.highest, value)

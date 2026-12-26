@@ -422,6 +422,7 @@ static void copy_on_any_other_disk()
 	DeleteFileA(g_copy);
 }
 
+/* Tests the lengths the game sees and the disk receives for map copies and ordinary files. */
 static void copy_lengths()
 {
 	g_fills_room = true;

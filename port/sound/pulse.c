@@ -93,10 +93,9 @@ static int has(const struct pa_channel_map *map, int position)
     return 0;
 }
 
-/* The server's answer, as the loop turns: one call with the sink, then one
-   with LAST set, which ends the list or tells of a failure. A device has the
-   six speakers with the front pair, the centre, the low frequency, and a rear
-   or a side pair. */
+/* Records whether the sink's speaker map supports six channels or only stereo.
+   Six requires the front pair, the center, the low frequency channel and a
+   rear or side pair. A call with LAST set ends the list or reports failure. */
 static void sink_described(struct pa_context *context, const struct pulse_sink *sink, int last, void *data)
 {
     struct sink_answer *answer = data;

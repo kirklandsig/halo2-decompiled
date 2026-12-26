@@ -1,4 +1,5 @@
-/* port/graphics/host/limits_test.c: the device at its limits. What it does
+/* port/graphics/host/limits_test.c: a host test that test.py runs to check the device at its limits
+   and when the host refuses resources. What the device does
 
    - when a draw from the vertex streams names a vertex past the end of
      the console's memory (each such draw in a process of its own, as a

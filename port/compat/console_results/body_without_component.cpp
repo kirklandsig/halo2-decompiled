@@ -1,4 +1,4 @@
-// Check that a body requests a late update only while it has a component. A body can lose its component
+// Checks that a body requests a late update only while it has a component. A body can lose its component
 // as it comes to rest. The console masks the missing index to 0xffff and reads beyond the component pool.
 
 #include "../../../src/havok_world.cpp"

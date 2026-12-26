@@ -6,7 +6,8 @@
 #include "../../../src/havok_sphere_type_create.cpp"
 #include "check.h"
 
-/* The capsule clears its name directly. The sphere calls the part registry. Count both calls below. */
+/* Constructs each test shape with the class definition its factory sees.
+   The capsule clears its name directly. The sphere calls the part registry. The test counts both calls. */
 c_havok_allocated_capsule::c_havok_allocated_capsule(s_havok_rounded_primitive_settings const &info)
 	: c_havok_rounded_shape_base(info) {}
 c_havok_allocated_sphere::c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info)

@@ -237,9 +237,9 @@ def list_bodies(link):
 
 
 def list_signatures(link):
-    """Write reach.py's findings to signatures.tsv and remove names-found.txt. These cover disagreements about how functions receive
-    arguments or return results, and globals declared larger than their definitions.
-    Return unlisted names and names with more forms than listed."""
+    """Lists disagreements about function arguments and return values, and globals declared larger than defined.
+    Writes reach.py's findings to signatures.tsv and removes names-found.txt.
+    Returns unlisted names and names with more forms than listed."""
     listed = link.out / NAMES_FOUND_FILE
     if not listed.exists():
         return []

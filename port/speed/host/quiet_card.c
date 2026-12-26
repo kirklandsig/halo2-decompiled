@@ -651,6 +651,7 @@ void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q) { (void)c; (voi
 /* the answers as the specification lays them out: a number of 64 or 32 bits,
    with this flag another behind it that says whether the answer is there */
 #define VK_QUERY_RESULT_WITH_AVAILABILITY_BIT 0x4
+/* Writes the same pixel count for each visibility test, marking each result available if asked. */
 static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)
 {
 	uint32_t i;

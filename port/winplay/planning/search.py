@@ -80,7 +80,8 @@ class Planner(Surfaces):
             self.ways.blocked(b, BLOCKED_COST)
 
     def around(self, points, margin):
-        """Reuse the grid if it covers POINTS with half the requested horizontal margin and the full vertical margin.
+        """Prepare the route search grid around POINTS.
+        Reuse the grid if it covers POINTS with half the requested horizontal margin and the full vertical margin.
         Otherwise build a grid with the full margins."""
         low = [min(p[k] for p in points) - (margin if k < 2 else MARGIN_UP) for k in range(3)]
         high = [max(p[k] for p in points) + (margin if k < 2 else MARGIN_UP) for k in range(3)]
@@ -112,9 +113,9 @@ class Planner(Surfaces):
         return deep or some, centre
 
     def search(self, start, goals, centre, avoid):
-        """Return ([(place, how)], reached a goal). Each place is a grid column and floor index.
-        If no goal is reached, choose the visited place with the smallest horizontal distance to CENTRE
-        plus twice the height difference."""
+        """Searches for the cheapest route from START to any of GOALS and returns ([(place, how)], reached a goal).
+        If no goal is reached, the route ends at the visited place with the smallest horizontal distance
+        to CENTRE plus twice the height difference."""
         w, goals = self.ways, set(goals)
         point = w.point
         # The search estimates distance to the circle enclosing all goals, so every goal has estimate zero.
@@ -154,8 +155,9 @@ class Planner(Surfaces):
         return out[::-1], end is not None
 
     def places(self, way):
-        """Return (place, how) pairs after the start. Combine straight walking steps up to LEG apart
-        without skipping jumps, drops or crossing a column that held up the unit."""
+        """Shortens WAY by combining straight walking steps up to LEG apart.
+        Returns (place, how) pairs after the start without skipping jumps, drops or crossing a column
+        that held up the unit."""
         w, out, i, cell = self.ways, [], 0, self.source.CELL
         held = set(p[:2] for p in w.worse)
 
@@ -197,8 +199,9 @@ class Planner(Surfaces):
         return got
 
     def by_way(self, req, got, a):
-        """Try the saved route's points in reverse order. On success, replace the partial route in GOT
-        with the route to the join and store the join's zero-based index in GOT["via"]."""
+        """Looks for a way to join the saved route as far along it as possible.
+        On success, replaces the partial route in GOT with the route to the join and stores the join's
+        zero-based index in GOT["via"]."""
         w, up = self.ways, self.up
         start = w.place(a)
         for k in range(len(req["via"]) - 1, -1, -1):

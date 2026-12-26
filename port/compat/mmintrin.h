@@ -46,7 +46,8 @@ static inline __m64 _m_pand(__m64 a, __m64 b)
 	return a;
 }
 
-/* No MMX state needs clearing before x87 code runs. */
+/* Marks the end of MMX use before x87 code runs. These intrinsics
+   never use the MMX registers, so there is nothing to clear. */
 static inline void _m_empty(void)
 {
 }

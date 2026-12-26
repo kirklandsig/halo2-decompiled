@@ -61,8 +61,8 @@ enum
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];
 
-/* Return 1 if [start, end) overlaps a stored range. The caller must supply a nonempty range.
-   Adjacent ranges share no bytes. */
+/* Tests whether [start, end) overlaps a stored range. The caller must supply
+   a nonempty range. Adjacent ranges share no bytes. */
 static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, DWORD end)
 {
 	int i;
@@ -72,8 +72,8 @@ static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, D
 	return 0;
 }
 
-/* Add [start, end), merging overlapping and adjacent ranges. Return 0 without
-   changing the set only if a new entry is needed and the table is full. */
+/* Adds [start, end) to the set, merging overlapping and adjacent ranges.
+   Returns 0 without changing the set only if a new entry is needed and the table is full. */
 static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i, merges = 0;
@@ -103,9 +103,9 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 	return 1;
 }
 
-/* Remove [start, end). The caller must supply a nonempty range.
-   Splitting a range needs one free entry or the upper
-   part is lost. port_vk_copy_back makes room before a possible split. */
+/* Removes the nonempty range [start, end) from the set. Splitting a range
+   needs one free entry or the upper part is lost. port_vk_copy_back makes
+   room before a possible split. */
 static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD end)
 {
 	int i;
@@ -138,7 +138,8 @@ static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD
 	}
 }
 
-/* a command just recorded reads or writes the buffer's bytes start to end */
+/* Marks the carry buffer's bytes [start, end) as busy until the command finishes.
+   If the ranges no longer fit in the table, the whole buffer counts as busy. */
 static void port_vk_carry_busy_add(DWORD start, DWORD end)
 {
 	if (!port_vk_ranges_add(&port_vk_carry_busy, start, end))

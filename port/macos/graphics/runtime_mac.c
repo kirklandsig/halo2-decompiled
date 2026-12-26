@@ -18,9 +18,9 @@
 #define PORT_MACOS_BASE 0ull
 #endif
 
-/* Return the page boundary at or below the requested address, with the build's base added.
-   Extend *length by the leading bytes so the mapping still covers the whole view.
-   The video addresses are 4 KB aligned on a host with 16 KB pages. */
+/* Aligns a video memory view to the Mac's pages and applies the build's base address.
+   The video addresses are 4 KB aligned on a host with 16 KB pages, so the mapping starts
+   at the page boundary below and grows by the leading bytes to cover the whole view. */
 static void *port_mac_view(void *address, size_t *length)
 {
 	uintptr_t const page = (uintptr_t)getpagesize(), at = (uintptr_t)address;
@@ -157,7 +157,7 @@ int PORT_HOST_CALL port_gamepad_lend(int port, unsigned short buttons, const uns
 int PORT_HOST_CALL port_gamepad_script_port(void) { return -1; }
 void PORT_HOST_CALL port_host_player_no_window(const char *why) { fprintf(stderr, "no window: %s\n", why); }
 
-/* Use only HALO2_PORT_ROOT. Return 0 if it is set and fits in the buffer. */
+/* Copies the tests' root folder from HALO2_PORT_ROOT alone. Returns 0 if it is set and fits in the buffer. */
 int port_root_folder(char *folder, size_t size)
 {
 	const char *value = getenv("HALO2_PORT_ROOT");

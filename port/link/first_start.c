@@ -921,7 +921,9 @@ static void start_with_file(const char *name)
 	use(folder);
 }
 
-/* the name after "ask:", or "". Giving up ends the program. */
+/* Finds the player's copy of the game and remembers its folder for the next start.
+   Tries the name after "ask:" or, with no name, the remembered folder before asking the player.
+   Giving up ends the program. */
 static void start_with_question(const char *name)
 {
 	static char given[NAME];

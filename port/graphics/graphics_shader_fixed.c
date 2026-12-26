@@ -31,9 +31,9 @@ static uint32_t *port_fixed_end(struct port_spirv *s, size_t *count)
 	return port_spirv_finish(s, count);
 }
 
-/* port_vk_clear_corners scales the rectangle's coordinates for the viewport.
-   Copy input 0 straight to the vertex position. Pass the colour from input 1
-   to output 0 without perspective correction. */
+/* Builds the vertex shader that passes through the fill rectangle's position and color.
+   port_vk_clear_corners already scales the position for the viewport.
+   The color passes to the fragment shader without perspective correction. */
 uint32_t *port_shader_fill_vertex(size_t *count)
 {
 	struct port_spirv s;
@@ -53,8 +53,9 @@ uint32_t *port_shader_fill_vertex(size_t *count)
 	return port_fixed_end(&s, count);
 }
 
-/* Subtract PORT_RASTER_NUDGE from each channel so a value halfway between
-   two bytes rounds down, as in the software rasteriser. */
+/* Builds the fragment shader that writes the rectangle's fill color.
+   It subtracts PORT_RASTER_NUDGE from each channel so a value halfway between
+   two bytes rounds down, as in the software rasterizer. */
 uint32_t *port_shader_fill_fragment(size_t *count)
 {
 	struct port_spirv s;

@@ -266,8 +266,9 @@ class InsideCase:
         self.expect(got == INSIDE_WANTED, "the verdicts: %s" % sorted(set(got.items()) ^ set(INSIDE_WANTED.items())))
 
     def apart_and_joined(self):
-        """With separate globals, only the checks for 2, 11 and 6 pass. Joining adds 2 and 6 to the records' sum.
-        Give g_600018 a definition for the separate link so the program can read it safely."""
+        """Runs the program with the globals separate from their records and joined to them, and checks what each sees.
+        Only the joined globals see the records' writes and contribute their own initial values to the records' sum.
+        The separate link gives g_600018 a definition so the program can read it safely."""
         lacked = self.case.compiled(self.folder, "lacked.cpp", "long g_600018;\n")
         apart = dict(self.objects, **{rel(lacked): lacked})
         self.before, _ = self.answer(apart, self.read(apart), None, "before.elf")
@@ -330,7 +331,8 @@ class InsideCase:
                         "%s: %s" % (define, [(r.ident, r.why) for r in failing]))
 
     def needed_alignment(self):
-        """The 12-byte table can be joined. For the listed 16-byte table, reject the join if an aligned move
+        """Checks when a table's alignment prevents it from being joined to a record.
+        The smaller table can be joined. The larger one is refused even when listed for joining if an aligned move
         accesses it directly or may access it through a register."""
         failing = self.link.inside_failing
         self.expect(not failing(self.rows_with("PORT_TEST_WRONG_PLACE")), "a table of 12 bytes is refused for its alignment")

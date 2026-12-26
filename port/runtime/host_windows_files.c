@@ -1213,9 +1213,9 @@ DIR *port_host_opendir(const char *path)
 	return directory;
 }
 
-/* a name with a letter the code page lacks (only without the UTF-8 page)
-   may come back with a similar letter or "?": the name listed may not
-   open the same file */
+/* Returns the next entry in the folder, or NULL at the end or on error.
+   Outside UTF-8, a letter the code page lacks may come back as a similar
+   letter or "?", so the name listed may not open the same file. */
 struct dirent *port_host_readdir(DIR *directory)
 {
 	if (directory->search == -1)

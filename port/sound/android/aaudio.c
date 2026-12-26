@@ -1,4 +1,4 @@
-/* Play the mix through Android's AAudio. The queue's writer owns the
+/* Plays the sound queue's mix through Android's AAudio. The queue's writer owns the
    stream and writes directly, so no callback can outlive the game image.
    The queue reopens the stream if a write fails or makes no progress. */
 #include "../host_output.h"
@@ -90,10 +90,9 @@ static int play(const int16_t *samples, unsigned frames)
 	return 1;
 }
 
-/* Estimate how many frames remain unheard, including wireless headset
-   delay. Advance the last reported playback position to the present.
-   A stream may have no timestamp at startup. CLOCK_BOOTTIME runs through
-   the game's pauses (port/compat/not_x86/app_clock.h). */
+/* Estimates how many frames remain unheard, including wireless headset delay.
+   Advances the last reported playback position using CLOCK_BOOTTIME, which runs through
+   the game's pauses (port/compat/not_x86/app_clock.h). A stream may have no timestamp at startup. */
 static unsigned holding(void)
 {
 	int64_t place, at_ns;

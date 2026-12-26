@@ -906,7 +906,8 @@ static void test_keyed_pad()
 	visit_end(keyed, &v);
 }
 
-/* a pad whose driver sends the left trigger's axis and then its key in one report */
+/* Checks that the left trigger's axis determines how far it is pressed even
+   when its key follows in the same report, and again after events are lost. */
 static void test_both_pad()
 {
 	stand_in *both = plain_layout(3, "Both pad");

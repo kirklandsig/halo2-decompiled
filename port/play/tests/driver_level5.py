@@ -38,8 +38,8 @@ def in_a_fight(at, *foes, **more):
 
 
 class Aboard:
-    """Start the driver past the last volume. Simulate the platform in game memory as the level's first
-    machine type, facing 90 degrees left. Record the routes the driver requests without walking them."""
+    """Simulates the platform in game memory for a driver past the last volume and records the routes the driver
+    requests without walking them. The platform is the level's first machine type, facing a quarter turn left."""
     PLACE, BODY = (1070.0, 620.0, -22.0), (1074.5, 629.0, -11.5)
     POOL, TYPES, OBJECT, TYPE = 0x1000, 0x9000, 0x5000, 0xe1230045
 
@@ -100,7 +100,7 @@ class Aboard:
         return bool(self.asked) and self.asked[-1][0] == name and (way is None or len(self.asked[-1][2]) == len(way))
 
     def by(self, way):
-        """Whether the two ways agree up to the end of the shorter one."""
+        """Checks the last requested route against way in the platform's frame, up to the end of the shorter route."""
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
     def foe(self, q, sight=3, squad=84):
@@ -503,8 +503,9 @@ def steps_end_on_the_floor():
 
 @check
 def bursting_weapon_on_board():
-    """It is changed for the other one, once in 60 ticks, and not back after repeated bursts.
-    No grenade is thrown at an enemy less than 4.5 away on board."""
+    """On board, the driver switches away from an explosive weapon if the other has rounds and enough time has
+    passed since the last switch. Repeated bursts do not make it switch back. It also keeps grenades for enemies
+    farther away than it does off the platform."""
     d = on_level5("aboard5", team=1, actors=[])
     for on, weapon, rounds, tick, changes in ((9000, 7, (8, 144), 9100, True), (9000, 7, (8, 144), 9130, False),
                                               (9000, 7, (8, 144), 9170, True), (None, 7, (8, 144), 9300, False),

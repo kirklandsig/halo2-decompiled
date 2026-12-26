@@ -128,7 +128,8 @@ def stop_of(note, rows):
 
 
 def gamepad_steps(rows, script_steps):
-    """Match runtime log entries to script comments by line number. Keep unrecognised entries as text."""
+    """Returns the gamepad steps the runtime logged, each with the comment from its script line.
+    Keeps unrecognized entries as text."""
     notes, pad = {s["line"]: s["note"] for s in script_steps}, []
     for r in rows:
         if r[0] != "pad" or len(r) < 3:

@@ -217,6 +217,7 @@ void port_evdev_init_axes(struct port_evdev_pad *pad, int fd,
 	}
 }
 
+/* Gives the game's button and stick values for a pad read by a mapping or by the kernel's names. */
 void port_evdev_state(const struct port_evdev_pad *pad, unsigned short *buttons, unsigned char analog[PORT_ANALOG_COUNT], short sticks[4])
 {
 	if (pad->binds)

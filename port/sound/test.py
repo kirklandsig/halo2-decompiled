@@ -115,7 +115,7 @@ class Device:
 
 
 def call_checks(device, bench):
-    """Return each program's Checks and the expected calls that pass at least once and never fail."""
+    """Run the call tests and return each program's Checks and the expected calls that pass at least once and never fail."""
     checks, passed, failed = [], set(), set()
     for family in FAMILIES:
         check = Checks(family)

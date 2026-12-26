@@ -87,8 +87,9 @@ static void play(int state)
 	memcpy(options + 8, &state, sizeof(state));
 }
 
-/* One click on the title bar's close button queues both a window close
-   and a program quit event. Together they count as one close request. */
+/* Checks that closing during a campaign level lets the game leave the level
+   and save before the program ends. The window close and program quit events
+   from one click on the title bar count as one request. */
 static void part_close_level(void)
 {
 	struct port_window_status status;
@@ -145,8 +146,8 @@ static void part_close_shared(void)
 	check("close", "in a split screen game too: there is nothing to save", interrupts == 1 && !QUIT);
 }
 
-/* Simulate a pause in frame presentation during loading. After 100 ms,
-   port_window_answer() must handle the close without another frame. */
+/* Checks that port_window_answer handles a close during loading when
+   the game presents no new frame. */
 static void part_close_loading(void)
 {
 	play(3);

@@ -3,8 +3,9 @@
    are each a device of its own (gamepad_reports.c, "a gamepad in two halves").
    To the stand-in a half is a Switch pad with one side alone. */
 
-/* Connect a half. SITS is 1 for left and 2 for right. The grip test
-   also uses 0 with mute set for an empty side and 13 for an unknown device. */
+/* Connects a stand-in Joy-Con half. SITS is 1 for left and 2 for right.
+   The grip test also uses 0 with mute set for an empty side and 13 for
+   an unknown device. */
 static void half_in(int half, int sits)
 {
 	fake_switch_pad &one = g_switch_pads[half];
@@ -216,9 +217,9 @@ static void check_silent_halves()
 		XInputClose(pad);
 }
 
-/* Disconnect both wireless pairs and leave the grip connected.
-   Halves from different pairs wait for their partners unless the
-   player holds L and R together to make a new pair. */
+/* Checks that returning wireless halves wait for their partners and
+   regain their old ports. Holding L and R together makes a new pair
+   from halves that played with different partners. */
 static void check_returning_pairs()
 {
 	for (int i = FAKE_HALF_LEFT; i < FAKE_GRIP_SIDE; i++)
@@ -303,9 +304,9 @@ static int run_halves_grip(const char *, void *library)
 	return test_done();
 }
 
-/* Set the left stick's X position and press B on the right half
+/* Sets the left stick's X position and taps B on the right half
    (the game's A). Library pad COPY repeats the stick position and
-   button changes 20 ms later. A negative COPY means no second pad. */
+   button changes a little later. A negative COPY means no second pad. */
 static void press_halves(int copy, int place)
 {
 	g_switch_pads[FAKE_HALF_LEFT].place[0] = (unsigned short)place;

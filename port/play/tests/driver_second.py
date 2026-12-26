@@ -282,9 +282,9 @@ CAR = 0x50007               # the vehicle's handle
 
 
 class Rider:
-    """The first player sits in a vehicle 2.0 round, which stands at (3, 0) with its front along x. The seat beside it
-    is offered within 40 degrees of the door, to one looking within 25 degrees of the chosen direction; no door, no seat.
-    leaves: the tick from which the first one is out of it and away; seats: how many it is known to have."""
+    """Simulates the second player's attempt to take a seat beside the first in a vehicle. The seat is offered
+    only near the door and facing the chosen direction. With no door there is no offer. leaves gives the tick
+    when the first player leaves the vehicle and walks away, and seats gives the known seat count."""
 
     PLACE = (3.0, 0.0, 0.0)
 

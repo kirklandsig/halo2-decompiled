@@ -95,6 +95,7 @@ void port_evdev_start(void)
 	pthread_once(&port_evdev_once, port_evdev_start_once);
 }
 
+/* Records which gamepad last had the port, or marks its identity unknown when WHO is NULL. */
 void port_evdev_remember(int port, const struct port_evdev_identity *who)
 {
 	port_evdev_last[port].known = who != NULL;

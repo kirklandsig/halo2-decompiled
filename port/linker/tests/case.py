@@ -128,8 +128,8 @@ def small_link(folder, built=(), port_built=(), args=None, **holds):
 
 
 def refusals_missed(tag, cases):
-    """Try each (options, expected error text) in cases. Return descriptions of any failures to exit with status 1,
-    include the expected text on stderr or leave the tag folder absent."""
+    """Returns what went wrong when port/link.py was given options it must refuse.
+    Each (options, expected error text) in cases must give exit status 1, the expected text on stderr and no tag folder."""
     missed = []
     for words, line in cases:
         p = subprocess.run([sys.executable, "-B", str(ROOT / "port" / "link.py"), "--tag", tag] + words,

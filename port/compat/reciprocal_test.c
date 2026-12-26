@@ -1,9 +1,6 @@
-/* Check the reciprocal and reciprocal square root tables against the
-   error bound and the rules for special inputs. Verify that the scalar
-   intrinsic selects the requested implementation. Check all other lanes
-   with the table and lane 1 with the instruction.
-   On Intel processors compare every 256th input with the
-   instructions, or every input with "all". */
+/* reciprocal_test.py runs these checks on the reciprocal and reciprocal square root tables and _mm_rsqrt_ss.
+   They cover the error bound, special inputs, the choice of implementation and preservation of other lanes.
+   On Intel processors the test compares sampled inputs with the instructions, or every input with "all". */
 
 #include <cpuid.h>
 #include <math.h>

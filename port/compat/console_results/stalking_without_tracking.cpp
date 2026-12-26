@@ -1,5 +1,5 @@
-// An actor can see a target before it has a tracking record. Check that the actor cannot begin stalking without
-// an attention rating.
+// Checks that an actor cannot begin stalking a visible target without an attention rating.
+// The actor can see the target before it has a tracking record.
 
 #include "../../../src/actor_behavior_stalk.cpp"
 #include "check.h"

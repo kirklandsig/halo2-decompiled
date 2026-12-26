@@ -133,7 +133,8 @@ def inventory(header, nm, callers, log):
 
 
 def check_source_calls(declared, virtual):
-    """Look for each call by its full or member name. Also check the receiver of each virtual call."""
+    """Check that the game's source calls every declared function and virtual method.
+    Accept the full or member name and check the receiver of each virtual call."""
     called = set()
     for folder in (ROOT / "src", ROOT / "include"):
         for path in folder.rglob("*"):
@@ -153,7 +154,8 @@ def check_source_calls(declared, virtual):
 
 
 def link_objects(objects, nm, log):
-    """Replace @ with ~ in symbol definitions and references. Map each object to its renamed copy."""
+    """Prepare copies of the objects for the ELF link, replacing @ with ~ in symbol definitions and references.
+    Map each original object to its copy."""
     names = set()
     for obj in objects:
         names.update(symbols(nm, obj, "--defined-only", log))

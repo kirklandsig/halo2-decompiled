@@ -148,8 +148,9 @@ class Waits:
     # ---- the stand after a passed wait
 
     def stand_by(self, threads, tests, second, r):
-        """Return None to continue the stand. Otherwise return the waits to choose from, preferring this script's own.
-        An empty list ends the stand even when there is no next wait."""
+        """Decides whether to keep standing for the current script or pursue another wait.
+        Returns None while the stand continues. When it ends, returns the script's own waits if available,
+        otherwise all current waits, which may be an empty list."""
         script = self.stand_for[0]
         mine = [t for t in threads if t[1] == script]
         self.note_step(mine, second)

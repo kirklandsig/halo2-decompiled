@@ -136,7 +136,8 @@ class Watch:
         return {"manager": self.at[MANAGER], "frames": self.program.counter(self.times), "jobs": jobs and jobs + JOBS}
 
     def probe(self):
-        """The measurements of a script's steps, on this game. A {variant puts ...} step writes to game memory."""
+        """Creates the probe that measures the script's steps on this game.
+        A {variant puts ...} step writes to game memory."""
         driver, at = self.driver, self.at
         return Probe(
             lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), self.program.address,

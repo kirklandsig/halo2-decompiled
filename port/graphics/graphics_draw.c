@@ -169,9 +169,8 @@ void port_vertex_end(void)
 	port_time_leave();
 }
 
-/* a vertex data register: the position is register 0 and -1 is the
-   vertex itself (screen_grid_draw passes -1 for attribute 0). Writing the position or
-   the vertex ends a vertex */
+/* Writes a vertex data register and ends the vertex when given the position or the vertex itself.
+   Both write the position register. screen_grid_draw passes -1 for attribute 0. */
 static void port_vertex_data(int index, float a, float b, float c, float d)
 {
 	int slot = index < 0 ? 0 : index;

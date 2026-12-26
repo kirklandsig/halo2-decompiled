@@ -88,9 +88,9 @@ X86_BODY __int64 x86_rdtsc(void) { return (__int64)port_time_stamp(); }
 
 /* ---- roots and reciprocals ---- */
 
-/* sqrtss. Of a number below 0 it is no number, whose sign an x86 sets. (One
-   instruction: neither a call of the C library nor a choice between two floats,
-   which not_x86/console_floats.py would take for one of the game's) */
+/* Computes the single-precision square root as sqrtss does, setting the NaN sign for negative inputs.
+   A single instruction avoids a library call or a choice between floats that not_x86/console_floats.py
+   would mistake for one of the game's. */
 X86_BODY float x86_sqrtss(float value)
 {
 	const unsigned int below_zero = (unsigned int)x86_bits(value) - 0x80000001u < 0x7f800000u;
@@ -150,8 +150,8 @@ X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, un
 
 /* ---- a buffer's checksum ---- */
 
-/* XOR the halves of every complete eight-byte word. The seed
-   contributes only when the number of words is odd. */
+/* Computes the buffer's checksum by XORing the halves of every complete eight-byte word.
+   The seed contributes only when the number of words is odd. */
 X86_BODY unsigned long x86_checksum(void const *buffer, unsigned long size)
 {
 	const unsigned long words = size >> 3;

@@ -68,7 +68,8 @@ final class Pads implements InputManager.InputDeviceListener {
                 connect(i, devices[i]);
     }
 
-    // Keep slot zero connected when switching between a pad and touch.
+    // Stops the pad's motors and removes it from its slot.
+    // Slot zero stays connected when switching between a pad and touch.
     // The new source sends a neutral snapshot.
     private void disconnect(int i) {
         if (devices[i] != null) {

@@ -200,8 +200,8 @@ static int port_link_thread_create(int library, pthread_t *thread, const pthread
 	return result;
 }
 
-/* The calls of the port's own code: port/link.py has the linker turn them to this
-   name (--wrap). */
+/* Starts a thread for the port's own code. port/link.py uses the linker's --wrap
+   to send the port's calls of pthread_create here. */
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *),
 	void *argument)
 {
@@ -213,9 +213,9 @@ int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes, v
 extern char __executable_start[] __attribute__((weak));
 extern char etext[] __attribute__((weak));
 
-/* The calls of the libraries: the dynamic loader looks a name up in the program first,
-   and port/link.py has this one exported. In a link without --wrap the program's own
-   calls come here too; the address a call returns to tells them apart. */
+/* Starts threads for host libraries. port/link.py exports this name so the dynamic
+   loader finds it in the program first. Without --wrap the program's own calls come
+   here too, and the return address tells them apart. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	char *caller = (char *)__builtin_return_address(0);

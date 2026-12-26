@@ -170,8 +170,8 @@ def window_sources():
 
 
 def window_files(*without):
-    """the same for a compiler's command, but for these (names or patterns), which a test has in a file of its own or does
-    without"""
+    """Lists the window's C source files for the compiler, leaving out the tests and any files
+    whose names match the given names or patterns."""
     return ["port/window/" + p.name for p in window_sources()
             if not any(fnmatch.fnmatch(p.name, pattern) for pattern in without)]
 
@@ -520,8 +520,8 @@ def rate_checks(out, err):
 
 
 def lost_run(exe, driver, log):
-    """the renderer's device lost for a while (window_test_picture.h, mode_lost),
-    through the window library behind window_test_lost.c"""
+    """Checks when the window keeps the renderer after it loses its device and when the surface
+    takes over. window_test_lost.c simulates the loss for mode_lost in window_test_picture.h."""
     if not asked_for("lost"):
         return []
     stand_in = OUT / "libwindow_test_lost.so"

@@ -307,8 +307,9 @@ def counted(number, second, path, why):
 
 
 def last_settings(plan):
-    """For --report-only, read the saved settings and prefer followed.txt, then script.txt, over the original.
-    Fall back to the current plan if the settings file cannot be opened."""
+    """Returns the previous run's settings and script steps for --report-only.
+    Prefers followed.txt, then script.txt, over the original script. Falls back to the current plan if the
+    settings file cannot be opened."""
     try:
         with open(plan.file("settings.json")) as f:
             settings = json.load(f)

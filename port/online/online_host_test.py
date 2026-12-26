@@ -88,8 +88,9 @@ def holds(port):
 
 
 def said(player, base):
-    """Return None if the copy reports the wrong base. Otherwise return
-    its stderr lines in order, replacing known messages with short labels."""
+    """Return the copy's remaining stderr lines in order once it reports the
+    expected base, replacing known messages with short labels. Return None
+    if it reports the wrong base."""
     if player.stdout.readline() != "%d\n" % base:
         return None
     lines = player.communicate("\n")[1].splitlines()
@@ -130,8 +131,8 @@ def refused_once():
 
 
 def last_base():
-    """The highest game port is base + 1006, so the last valid base is
-    65535 - 1006. One higher must produce a warning and automatic selection."""
+    """Check that a copy accepts the highest valid port base and warns
+    and chooses its own base when the setting is one higher."""
     good = []
     for setting, base, words in (("64529", "64529", []), ("64530", "30000", ["PORT_ONLINE_PORT_BASE"])):
         with copy(PORT_ONLINE_PORT_BASE=setting) as player:

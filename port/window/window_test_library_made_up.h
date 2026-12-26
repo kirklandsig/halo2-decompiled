@@ -288,8 +288,9 @@ static int my_displays(void)
 {
 	return library.displays;
 }
-/* The display removal tests count actual frees in my_give_back.
-   Of the four memory functions, my_memory_set replaces only give_back. */
+/* Frees a block of the test library's memory and counts the free for the
+   display removal tests. Of the four memory functions, my_memory_set
+   replaces only give_back. */
 static void my_give_back(void *piece)
 {
 	__atomic_add_fetch(&library.given_back, 1, __ATOMIC_RELAXED);
@@ -337,7 +338,7 @@ static void *my_driver_call(const char *name)
 {
 	return library.driver_of && strcmp(name, "glGetString") == 0 ? (void *)my_driver_text : NULL;
 }
-/* Report the size of the current render target, either a texture or the window. */
+/* Reports the size of the current render target, either a texture or the window. */
 static int my_output_size(void *renderer, int *width, int *height)
 {
 	*width = library.target ? library.texture[library.target - A_TEXTURE].width : library.width * density();

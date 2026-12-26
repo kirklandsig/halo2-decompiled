@@ -58,9 +58,9 @@ TO_MAIN_MENU = [("screen", 0x9, None, "tap", ["start-button"]), ("screen", 0xa, 
 
 @check
 def scripts_that_wait():
-    """All three scripts take the same route to the main menu. The campaign script then selects a level and difficulty.
-    In system link, the host creates a game and waits for a second player. The other copy joins the host's game
-    on the second row of the list. The first row creates a game."""
+    """Checks that the campaign and system link scripts wait for their screens and take the same route to the
+    main menu. The campaign script selects a level and difficulty. The host creates a game and waits for a second
+    player. The other copy joins on the second row of the list because the first creates a game."""
     def row(screen, n):
         return [("screen", screen, None, "focus", [str(n)]), ("screen", screen, n, "tap", ["a-button"])]
     a = ("screen", 0xb, None, "tap", ["a-button"])
@@ -147,8 +147,8 @@ def scripts_level_list():
 
 @check
 def scripts_end_the_film():
-    """The opening film can consume the Start press meant for the title. A timed script's run copy taps X
-    20, 14 and 8 seconds before Start. If Start moves to 30 seconds, later steps timed in seconds move with it.
+    """Checks that the run copy of a timed script taps X to end the opening film before it can consume the Start
+    press meant for the title. If Start is delayed, later steps timed in seconds move with it.
     Scripts that wait for the title stay unchanged."""
     data = os.path.join(scratch(), "film-data")
     os.makedirs(os.path.join(data, "maps"), exist_ok=True)
@@ -234,10 +234,9 @@ def scripts_lobbies():
 
 @check
 def scripts_two_copies_slow():
-    """With slow menu frames, both copies use the same timing up to the game list. Two presses up wrap around
-    the main menu to system link. The joining copy gives the host's game time to appear, then moves down once.
-    A must follow on a later read, before a list refresh can return the focus to the first row.
-    The host waits at least 90 seconds after that A press before starting the game."""
+    """Checks the timing of the system link host and join scripts with slow menu frames. Both copies stay in step
+    up to the game list. The joining copy waits for the game, moves down and presses A on a later read before
+    a refresh can reset the focus. The host allows time for the other player to join before starting."""
     host = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-host-slow.txt"))
     join = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-join-slow.txt"))
     for steps, problems in (host, join):

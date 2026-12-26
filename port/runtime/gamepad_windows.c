@@ -318,7 +318,7 @@ static void port_winpad_read(int number)
 
 /* ---- rumble ---- */
 
-/* Send pending reports, including start-up and lamp commands. Then send
+/* Sends pending reports, including start-up and lamp commands, then sends
    changed motor speeds to library pads that have a port. */
 static void PORT_HOST_CALL port_winpad_send_rumble(void)
 {
@@ -359,9 +359,8 @@ static void PORT_HOST_CALL port_winpad_finish(void)
 		port_winpad_send_rumble();
 }
 
-/* Stop the motors on a crash or timeout, when windows/start.c bypasses
-   normal exit handlers. A crashed thread may hold a lock. The report
-   sender limits its wait, and we check library speeds without locking.
+/* Stops the motors on a crash or timeout. Since a crashed thread may hold a lock,
+   the report sender limits its wait and the library speeds are checked without locking.
    A send already in progress can still finish after this stop. */
 void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 {
@@ -420,8 +419,8 @@ static void port_winpad_search(int lost_only)
 	}
 }
 
-/* Return a free table index or -1. Prefer the same model and joystick ID,
-   then the same model, then an unused slot, then any free slot.
+/* Finds a free table slot for a mapped pad, or returns -1. Prefers the same model
+   and joystick ID, then the same model, then an unused slot, then any free slot.
    The caller holds the table lock until it fills the slot. */
 static int port_winpad_place(const struct port_joypad *joypad)
 {
@@ -534,8 +533,8 @@ void port_windows_gamepad_moves(int number, int port)
 	pthread_mutex_unlock(&port_winpad_lock);
 }
 
-/* After a full search, warn once for each of up to eight unmapped models
-   while no library or mapped pad has a port. Skip models handled by the report reader. */
+/* Warns the player once per unmapped model after a full search if no library
+   or mapped pad has a port. Skips models handled by the report reader. */
 static void port_winpad_tell_others(const unsigned long *models, int count)
 {
 	static unsigned long told[8];
@@ -562,12 +561,9 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 	}
 }
 
-/* A pad must go to just one reader. One that the port reads by its own
-   reports goes to the joystick reader where a line in the port's own settings
-   says how to read it, since that one alone knows such lines. A launcher's
-   map is no reason: the joystick calls have no motors, and say nothing of a
-   pad without a cable once the launcher has it report in the maker's own
-   form. */
+/* Searches for pads outside the gamepad library and assigns each to one reader.
+   Only the joystick reader knows the port's own maps. A launcher's map alone cannot
+   override the report reader since joystick calls lack rumble and can lose wireless pads in native mode. */
 static void port_winpad_others(void)
 {
 	void *library = port_winpad_named ? port_winpad_library : NULL;

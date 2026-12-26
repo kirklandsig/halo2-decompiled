@@ -7,8 +7,9 @@ DRIVER_ERROR_RE = re.compile(r"^(?:\S+: )?(?:fatal )?error: (?P<msg>.*)$", re.M)
 
 
 def first_error(log):
-    """Return (file, line, message). Prefer the first error with a location, then the first driver error,
-    then the last line of the log. Use None and 0 for an unknown file and line."""
+    """Returns (file, line, message) for the first compiler error in the log that gives a location.
+    Otherwise uses the first driver error or, failing that, the last line of the log.
+    Uses None and 0 for an unknown file and line."""
     m = ERROR_RE.search(log)
     if m:
         return m.group("file"), int(m.group("line")), m.group("msg").strip()

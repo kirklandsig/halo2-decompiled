@@ -1,4 +1,4 @@
-/* Declare the game's 16-bit string, character and print functions.
+/* Declares the game's 16-bit string, character and print functions.
    On ELF hosts the port supplies these because the host C library
    uses 32-bit wide characters. */
 

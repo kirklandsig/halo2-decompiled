@@ -80,7 +80,7 @@ uint32_t port_uniform(struct port_fragment *f, int index, int part)
 	return port_extract(s, vector, part);
 }
 
-/* the vector whole */
+/* Loads a whole vector from the draw's uniform block. */
 uint32_t port_uniform_vector(struct port_fragment *f, int index)
 {
 	struct port_spirv *s = &f->s;
@@ -518,6 +518,7 @@ uint32_t *port_shader_fragment(struct port_shader_key const *key, size_t *count)
 
 /* ---- a draw's shape ---- */
 
+/* Builds the part of the shader key determined by the draw's pixel state and clears the remaining fields. */
 void port_shader_key_of(struct port_pixel_state const *state, struct port_shader_key *key)
 {
 	DWORD i;

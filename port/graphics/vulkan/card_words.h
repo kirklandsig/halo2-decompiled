@@ -1,4 +1,5 @@
-/* port/graphics/vulkan/card_words.h: convert pixels on the card with a shared compute buffer.
+/* port/graphics/vulkan/card_words.h: compute shaders and a shared buffer for the Vulkan
+   backend's pixel conversions on the card.
 
    One shader packs depth and stencil into the game's words or extracts depth as floats.
    The other converts between rows and swizzled order (pixel_order.h).
@@ -164,8 +165,8 @@ static int port_vk_words_room(VkDeviceSize bytes)
 	return 1;
 }
 
-/* Before reusing the buffer, make the next transfer wait for earlier transfers
-   and compute shaders to finish accessing it. */
+/* Prepares the shared compute buffer for reuse. The next transfer waits for
+   earlier transfers and compute shaders to finish accessing it. */
 static void port_vk_words_begin(void)
 {
 	port_vk_close_pass();
@@ -182,8 +183,8 @@ static void port_vk_words_of_image(struct port_vulkan_image *image, VkBufferImag
 		count, regions);
 }
 
-/* Wait for the input copy, then dispatch `groups` workgroups with three push constants.
-   The caller supplies the barrier before copying the shader's output. */
+/* Runs the conversion shader on the pixels copied into the shared buffer.
+   The shader waits for the input copy. The caller supplies the barrier before copying the output. */
 static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], uint32_t groups)
 {
 	port_vk_memory_barrier(VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
@@ -197,7 +198,7 @@ static void port_vk_words_run(VkPipeline pipeline, uint32_t const numbers[3], ui
 	vkCmdDispatch(port_vk_commands, groups, 1, 1);
 }
 
-/* Copy the image's words from byte offset `from` in the compute buffer
+/* Copies the image's words from byte offset `from` in the compute buffer
    to the image's physical address in the carry buffer. */
 static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceSize from)
 {
@@ -220,9 +221,9 @@ static void port_vk_words_carry(struct port_vulkan_image const *image, VkDeviceS
 	port_vk_carry_busy_add(image->physical, image->physical + image->pitch * image->height);
 }
 
-/* Record the conversion to packed depth and stencil, or to depth alone as floats when raw is set.
-   The three push constants are the output offset in words, format flags and pixel count.
-   Return the output offset in bytes for the next copy. */
+/* Records the conversion of a depth image to packed depth and stencil words,
+   or to depths alone as floats when raw is set. Returns the output offset in
+   bytes for the next copy, though the shader takes the offset in words. */
 static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 {
 	uint32_t const pixels = held->width * held->height, groups = PORT_VK_WORDS_GROUPS(pixels);

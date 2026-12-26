@@ -250,8 +250,9 @@ static void part_placed_pointer(void)
 	check("placed-pointer", "on X11 nothing is left out", switch_and_leap("x11", 3));
 }
 
-/* Fail the third call to SDL_SetRelativeMouseMode. The first captures the
-   mouse at startup, the second releases it and the third tries to recapture it. */
+/* Checks that motion or a click can recapture the mouse after one failed
+   attempt. SDL_SetRelativeMouseMode succeeds at startup and on release,
+   then fails on the first attempt to recapture the mouse. */
 static void part_capture_fails_once(void)
 {
 	library.fails = "SDL_SetRelativeMouseMode";
@@ -274,9 +275,9 @@ static void part_capture_fails_once(void)
 		library.captured);
 }
 
-/* Event word 1 is the timestamp in milliseconds. A focus loss and gain in
-   the same opening batch leave the first click alone. After a separate
-   loss of focus, the window ignores clicks within 50 ms of regaining it. */
+/* Checks that the click that brings the player back to the window fires no shot,
+   but the next click does. Losing and regaining focus in the same batch of
+   opening events must still let the first click through. */
 static void part_return_click(void)
 {
 	present();
@@ -375,8 +376,9 @@ static const char *file_of(const char *text)
 	return name;
 }
 
-/* Each bit in pads_away marks a port the runtime should ignore.
-   The keyboard owns port 0 here, so 14 excludes it and 15 covers all four ports. */
+/* Checks which gamepads the window tells the runtime to ignore as it loses
+   and regains focus and closes. Each bit in pads_away marks an ignored port.
+   The keyboard's own port is exempt here. */
 static void part_pads(void)
 {
 	present();

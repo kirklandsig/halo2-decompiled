@@ -87,9 +87,9 @@ static unsigned bucket(const byte *p)
 	return ((p[0] * 251u + p[1]) * 251u + p[2]) & (bucket_count - 1);
 }
 
-/* Search up to attempts recent positions in the same bucket.
-   Return the longest match length and set *distance to the nearest such match.
-   Return 0 if fewer than three bytes match. */
+/* Finds the longest match among up to attempts recent positions in the same bucket.
+   Returns its length and sets *distance to the nearest such match.
+   Returns 0 if no match reaches the minimum length. */
 static int find_match(const struct history *history, const byte *input, int size, int position,
 	int attempts, int *distance)
 {

@@ -14,7 +14,8 @@ def last_save(memory):
 
 
 class Look:
-    """One sample. SECONDS measures elapsed run time, WHERE identifies the map and TICK is game time.
+    """One sample of the game's state and campaign progress.
+    SECONDS measures elapsed run time, WHERE identifies the map and TICK is game time.
     SAVED indicates a selected checkpoint and AT is the last save's game tick."""
 
     def __init__(self, seconds, state, where, tick, saved, at):

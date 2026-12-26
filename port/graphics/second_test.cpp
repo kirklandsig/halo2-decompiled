@@ -426,6 +426,7 @@ static bool row_is_right(DWORD const *pixels, int row)
 
 /* ---- a picture ---- */
 
+/* Clears the back buffer, sets the viewport to the whole picture and restores the starting drawing state. */
 static void begin_picture(void)
 {
 	D3DDevice_SetRenderTarget(back, depth);

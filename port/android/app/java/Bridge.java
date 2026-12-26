@@ -7,8 +7,8 @@ import java.nio.charset.StandardCharsets;
 final class Bridge {
     static void load() { System.loadLibrary("bridge"); }
 
-    // Pass the game and save folders as null-terminated UTF-8 strings.
-    // JNI strings use modified UTF-8. Return zero if the start is accepted.
+    // Asks the native library to start the game and returns zero if it accepts the request.
+    // The game and save paths use null-terminated UTF-8 because JNI strings use modified UTF-8.
     static int start(String game, String saves) {
         return launch((game + '\0').getBytes(StandardCharsets.UTF_8),
                 (saves + '\0').getBytes(StandardCharsets.UTF_8));

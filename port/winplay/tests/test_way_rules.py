@@ -446,8 +446,8 @@ def level_look_far():
 
 @check
 def level_other_way():
-    """A way file's "or" line: one of two ways is open. At the first way's door, which stays shut, the unit takes
-    the file's other way to the volume; without the line it does not get there."""
+    """A way file's "or" line lets the unit take another way to the volume when the first way's door stays shut.
+    Without the line the unit does not get there."""
     boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
     ways = {"ways": {9: [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]},
             "holds": {}, "avoid": {}, "level": None, "start": None, "file": "a way"}

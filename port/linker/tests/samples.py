@@ -408,8 +408,9 @@ def bare_sampler(link, module, log):
 
 @contextlib.contextmanager
 def wrapped_sampler(link):
-    """(what a caller sees that wraps Sampler.take, the streams one sees that wraps StreamLines.__init__),
-    with a row for each sample, (seconds, {watch: value}, the scripts' row, the streams' lengths)."""
+    """Temporarily wraps Sampler.take and StreamLines.__init__ to record the samples and streams for comparison.
+    Yields the sample rows and the streams. Each row holds the time in seconds, watched values by name,
+    the scripts' row and the streams' lengths."""
     take, init = link.Sampler.take, link.StreamLines.__init__
     seen, streams = [], []
 

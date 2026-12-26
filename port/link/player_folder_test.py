@@ -927,9 +927,9 @@ LACKING = {
 
 
 class PC:
-    """Run programs under bubblewrap without a display or network. First remove the old folder OUT/name.
-    The 32-bit library folder links to the host libraries that do not match the patterns in lacks.
-    Each PC has its own loader cache and writable home (OWN). The game folder and supplied copy are read-only."""
+    """Simulate a PC missing the 32-bit libraries matched by lacks, using bubblewrap without a display or network.
+    Replace OUT/name with a fresh setup that has its own loader cache and writable home (OWN).
+    The game folder and supplied copy are read-only."""
     FOLDER, COPY, OWN = ("/%s/player/" % "home" + name for name in ("My games/Halo 2", "my copy", "own"))
     ANY = ["bwrap", "--unshare-all", "--die-with-parent"]
 

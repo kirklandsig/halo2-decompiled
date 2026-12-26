@@ -94,8 +94,9 @@ static inline size_t port_map_plain(char *text, size_t length)
 	return i - 1;
 }
 
-/* the same of a file of lines, up to 16 MB, which it closes: its text with a
-   zero behind it, to be freed, or NULL for an empty file or a failure before the read */
+/* Reads and closes a controller map file and returns its null-terminated
+   text for the caller to free. Returns NULL for an empty or oversized file
+   or a failure before the read. */
 static inline char *port_map_file_text(FILE *file)
 {
 	char *text = NULL;

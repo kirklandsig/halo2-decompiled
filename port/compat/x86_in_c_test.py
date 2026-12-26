@@ -137,8 +137,8 @@ def source_blocks(source):
 
 
 def names_do_not_matter(source, found):
-    """Return failures from two checks on highest_bit.
-    Renaming an operand must update the call. Changing bsr to bsf must report an unknown block.
+    """Check that source.py recognizes highest_bit after an operand rename but rejects a changed instruction.
+    Return any failures to update the call or report an unknown block.
     """
     file, _, text, instructions, names = found[next(block for word, block, _ in source.CALLS if word == "highest_bit")]
     whole, faults = (ROOT / file).read_text(errors="surrogateescape"), []

@@ -36,7 +36,8 @@ class Settings:
 
 
 def read_look(value):
-    """The rule by the settings as they are now, or None if required settings are missing or invalid."""
+    """Returns the rule for turning the view with the look stick under the game's current settings,
+    or None if required settings are missing or invalid."""
     return game_look.Look.read(Settings(value))
 
 

@@ -187,6 +187,7 @@ static int port_triangle_placed(struct port_triangle const *t)
 	return 1;
 }
 
+/* Checks whether any corner falls short of the eye's plane or has a nonfinite coordinate. */
 int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count)
 {
 	unsigned t;

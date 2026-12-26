@@ -361,8 +361,8 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
         assert judge_standings(game.rules.games[-1], shown)[3] == right, (settled, shown)
 
     def played(won, more=True, wrong=0):
-        """The first round ends by the time with nobody ahead. WON gives player 0 that round. MORE lets play continue
-        until player 0 has two wins."""
+        """Plays a made-up game whose first round ends in a tie and returns the faults that judge_end reports.
+        WON credits the first player with the tied round. MORE lets play continue until that player has enough wins."""
         game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
         wins = 0
         game.run(50)

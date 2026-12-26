@@ -112,7 +112,7 @@ def two_levels_walked():
 
 @check
 def watches_and_options():
-    """Some of what the driver watches, no watch twice; and its options' forms."""
+    """Checks that the driver requests selected watches, requests none twice and parses its options correctly."""
     drive = load_drive()
     for spec in (watches.PLACE, watches.FACING, watches.VOLUMES, watches.DEVICE_VALUE, watches.VITALITY,
                  watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445)[3],
@@ -578,8 +578,8 @@ def set_back_turns_the_view():
 
 @check
 def actors_are_read():
-    """Those in use with a unit, by squad and team, the nearest to the log; and a hit is a drop of more than 0.002
-    of the shield or body."""
+    """Checks which actors the driver reads, how it logs the nearest ones and how it detects a hit.
+    The driver records each actor's squad and team and counts a drop in shield or body beyond the hit threshold."""
     drive = load_drive()
     logs = []
     d = drive.Driver(lambda l: None, lambda: "", logs.append, [], drive.parse_opts([]))

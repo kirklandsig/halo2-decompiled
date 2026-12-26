@@ -86,7 +86,8 @@ __declspec(noinline) static void write_vertex_data(long slot)
 	D3DDevice_EndPush(push + 5);
 }
 
-/* Bit 0 makes the header invalid. The recorder counts the whole remaining block as unread, including the zero. */
+/* Writes an invalid push buffer header followed by a zero. With the low bit set in the header, the recorder
+   counts the rest of the block as unread, including the header and the zero. */
 __declspec(noinline) static void write_odd(void)
 {
 	DWORD *device = (DWORD *)D3D__pDevice;
@@ -143,8 +144,8 @@ static bool read_table(void)
 	return true;
 }
 
-/* Find a row by method and same_method flag, or return 0. Treat a return address within the first 0x400 bytes
-   after the function's entry as belonging to that writer. */
+/* Finds the recorder's row for a writer, method and same_method flag, or returns 0.
+   A return address just past the function's entry identifies the writer. */
 static struct row *find(void *function, unsigned long method, int same_method)
 {
 	for (int i = 0; i < row_count; i++)

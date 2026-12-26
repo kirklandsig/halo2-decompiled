@@ -296,7 +296,8 @@ static int crash_in_written_code()
 /* the highest address the system gives the program (host_windows.c) */
 extern "C" unsigned int __cdecl port_host_highest_address(void);
 
-/* the way without addresses above 2 GB: the game's block, asked for once */
+/* Tests that XPhysicalAlloc ends the program when the system cannot provide the game's fixed address,
+   even though ordinary virtual memory is available. */
 static int below_two_gigabytes()
 {
 	TEST_CHECK("XPhysicalAlloc", "the program has no address above 2 GB in this run", port_host_highest_address() < 0x80000000);

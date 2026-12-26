@@ -135,8 +135,8 @@ def judge_profile(got):
 
 
 def speed_matches(value, wanted, quickest):
-    """Check VALUE against WANTED times the initial and maximum multipliers in QUICKEST.
-    Allow 10% below the lower bound and 10% above the upper bound."""
+    """Checks whether the measured view speed VALUE is in the expected range for WANTED.
+    QUICKEST gives the initial and maximum speed multipliers. Allows 10% beyond either bound."""
     return wanted * quickest[0] * 0.9 <= value <= wanted * quickest[1] * 1.1
 
 

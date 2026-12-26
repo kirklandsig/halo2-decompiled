@@ -146,8 +146,8 @@ static void saves_with_kept_room()
 	TEST_CHECK("CreateFileA", "a full disk with that room: the save is written beside the old one, again and again", good);
 }
 
-/* The game looks for 281 free 16 KB blocks at sign-in. Keep room for a campaign
-   unless reserving it would bring up the warning about a full disk. */
+/* Checks when startup sets aside room for a campaign and when it gives that room back.
+   The reserve must never cause the game's full disk warning at sign-in. */
 static void how_much_is_kept()
 {
 	const char *room = kept_room();
@@ -207,8 +207,8 @@ static void refused_names()
 	TEST_CHECK("CloseHandle", "both names refused for good: written in place, whole", good && campaign_is(g_number) && !left_over());
 }
 
-/* After the game opens the save, block both ways of replacing it at close:
-   renaming the new file and copying it over the old one. */
+/* Checks that the new save stays readable when another program prevents both renaming
+   and copying it over the old one at close, and that it takes its place once released. */
 static void save_held_by_another()
 {
 	watch();
@@ -297,8 +297,8 @@ static void rights_and_links()
 	HOST_RENAME(__real_)(aim, g_campaign_host);
 }
 #else
-/* Hold a second Windows handle for 400 ms, then for the entire save.
-   Share bit 1 allows reads and bit 2 allows writes. None of these handles shares the name. */
+/* Tests saving while a second Windows handle holds the old save briefly or throughout the save.
+   The handles allow both reads and writes, reads alone or neither. None shares the name. */
 static void save_open_elsewhere()
 {
 	static const struct { unsigned long share; bool good; const char *moment, *always; } others[] = {

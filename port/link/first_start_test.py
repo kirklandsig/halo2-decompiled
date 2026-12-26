@@ -945,7 +945,8 @@ GIVEN_UP = [("shared.map", hole, "shared.map is damaged: its contents do not agr
 
 
 def check_given_up(check, name, said):
-    """said(file) returns the END lines for that map. The intact single_player_shared.map should produce none."""
+    """Check that the program explains why the game gave up reading each bad map.
+    said(file) returns the END lines for that map. An intact map should produce none."""
     for file, _, words in GIVEN_UP:
         lines = [line for line in said(file) if words in line]
         check("%s: a map the game gave up, %s" % (name, file), len(lines) == 1 and lines[0].startswith("END|port link: game data: ") and

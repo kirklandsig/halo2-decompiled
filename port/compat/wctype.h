@@ -1,4 +1,4 @@
-/* Expose the wide character tests and case conversion to game files
+/* Exposes the wide character tests and case conversion to game files
    that include wctype.h. Their declarations live in wchar.h. */
 
 #ifndef PORT_WCTYPE_H

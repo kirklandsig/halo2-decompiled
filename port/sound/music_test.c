@@ -1,4 +1,4 @@
-/* Exercise the game's music decoder for test_music.py.
+/* Runs the game's music decoder on a file and writes its samples for test_music.py.
 
      music_test FILE OUT REQUEST [OFFSET]
 

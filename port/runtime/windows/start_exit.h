@@ -121,7 +121,8 @@ static void (__cdecl *const port_on_exit_runners[PORT_ON_EXIT_PLACES])(void) = {
 	port_on_exit_0, port_on_exit_1, port_on_exit_2, port_on_exit_3
 };
 
-/* 0, or -1 when the function is null, every place is taken or atexit fails */
+/* Registers a function to receive the exit status and the caller's data at exit.
+   Returns 0, or -1 when the function is null, every place is taken or atexit fails. */
 int __cdecl on_exit(port_on_exit_function function, void *data)
 {
 	int place;

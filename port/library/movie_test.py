@@ -283,7 +283,8 @@ class Cases:
         self.log.write("%s %s\n" % ("PASS" if good else "FAIL", label))
 
     def play(self, path, *words, environment=None, show=True, binary=None):
-        """the fixture's lines for one film as a record of what it said; measure removes the played= file afterward"""
+        """Run the fixture on one film and return its status and output as a record.
+        measure removes the played= file afterward."""
         played = None
         for word in words:
             if word.startswith("played="):

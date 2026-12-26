@@ -53,8 +53,9 @@ static int test_near(struct port_lod_planes const *planes, float scale, long con
 		(test_cubes ? PORT_LOD_NEAR_CUBES : 0) & 1u);
 }
 
-/* the pixels of the box with a level: every one of a small box, else some
-   along its edges and some across the box */
+/* Counts how often a texture level other than zero is chosen in the box.
+   Checks every pixel of a small box, otherwise some along its edges and some
+   across the box. */
 static unsigned long test_levels(struct port_lod_planes const *planes, long const box[4], unsigned long *pixels)
 {
 	long wide = box[1] - box[0] + 1, high = box[3] - box[2] + 1, n, all = wide * high, looks = all < 600 ? all : 600;

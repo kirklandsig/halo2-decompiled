@@ -84,9 +84,9 @@ def way_back(trail, pos, foes, most):
 
 
 class Checkpoint(Rule):
-    """The stop. s["keeping"]: {"since": tick, "free": the last tick unheld or still on the way back, "back": the places forward
-    again, "went": whether the unit has had its way back}; s["kept_at"]: when a request came to nothing;
-    s["went_for"]: (the request it went back for, when)."""
+    """Stops the unit or leads it back to safety while the game waits to make a checkpoint.
+    s["keeping"] tracks the stop, the last free tick or tick in retreat, the return path and whether retreat was tried.
+    s["kept_at"] records when the unit gave up waiting. s["went_for"] records which request it went back for and when."""
 
     USES = ("enemy", "fight", "fight_end", "later_level", "later_sample", "log", "retreat_step", "sees", "send", "shield", "where")
     WATCHES = ASKED
@@ -131,8 +131,8 @@ class Checkpoint(Rule):
         return max(0, over - tick) if since <= tick and over - first >= LOOKS else 0
 
     def end_keeping(self, tick, pos, first=False):
-        """The checkpoint is made, the wait is over or something comes FIRST. In the last case the unit may stop again.
-        Forward again by the places the unit went back by."""
+        """Ends the wait for a checkpoint and sets up the route forward again if the unit went back.
+        If something else comes FIRST, the unit may stop again for the same request."""
         s = self.s
         k = s.pop("keeping")
         for n in ("retreat_path", "retreat_last"):

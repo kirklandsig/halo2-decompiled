@@ -192,6 +192,7 @@ static int kind_found(uint32_t allowed, VkFlags with, VkFlags without)
 	return -1;
 }
 
+/* Returns the first allowed kind of memory with the required properties and none forbidden, or ends the program. */
 static uint32_t kind_of(uint32_t allowed, VkFlags with, VkFlags without)
 {
 	int const kind = kind_found(allowed, with, without);
@@ -226,9 +227,9 @@ static VkBuffer buffer_of(VkDeviceSize size, VkFlags uses)
 	return buffer;
 }
 
-/* Allocate and bind the buffer's own memory. For a copy destination,
-   prefer cached memory if it meets the other requirements. The stand-in
-   reports slow reads from uncached memory when cached memory is available. */
+/* Creates a buffer and binds it to memory of its own. For a copy destination it prefers cached memory
+   that meets the other requirements. The stand-in reports slow reads from uncached memory when cached
+   memory is available. */
 static VkBuffer whole_buffer(VkFlags uses, VkFlags with, VkFlags without, VkDeviceMemory *memory)
 {
 	VkBuffer const buffer = buffer_of(BYTES, uses);
@@ -349,7 +350,7 @@ static void layout_first(VkImage image, VkFlags parts)
 		ACCESS_TRANSFER_WRITE, 1);
 }
 
-/* Prepare the image for copying out. Passing UNDEFINED as the old
+/* Changes the image's layout so a copy can read from it. Passing UNDEFINED as the old
    layout discards its contents, as rule_content requires. */
 static void layout_out(VkImage image, VkFlags parts, uint32_t from)
 {
@@ -1230,7 +1231,7 @@ static void rule_group(int variant)
 	module_of(16, 16, 0, NO_STEP);
 }
 
-/* a shader with one of module_of's steps */
+/* Tests which sums, remainders and clamps the stand-in reports when it sees them in a compute shader. */
 static void rule_step(int step)
 {
 	vkDestroyShaderModule(device, module_of(1, 1, 0, step), NULL);

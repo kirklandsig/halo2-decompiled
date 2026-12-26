@@ -1,6 +1,6 @@
-/* Find space below 4 GB for the app's game image, heap and stacks.
-   Skip the game's fixed physical and graphics addresses. Prefer addresses
-   above 2 GB so the game can allocate virtual memory below 2 GB. */
+/* Finds space below 4 GB for the app's game image, heap and stacks.
+   It skips the game's fixed physical and graphics addresses and prefers the upper half
+   so the game can allocate virtual memory in the lower half. */
 #ifndef PORT_APP_SPACE_H
 #define PORT_APP_SPACE_H
 #include <stdint.h>
@@ -21,8 +21,8 @@
 #define PORT_GAME_PLACE 0x80060000ul
 #define PORT_GAME_PLACE_END 0x84000000ul
 
-/* Round the usable stack size up to a whole step. Use the default for
-   requests outside the limits. Callers allow a separate guard step. */
+/* Rounds the usable stack size up to a whole step or returns the default for requests
+   outside the limits. Callers allow a separate guard step. */
 static inline size_t port_stack_size(size_t requested)
 {
 	if (requested < PORT_STACK_MIN || requested > PORT_STACK_MAX)
@@ -51,8 +51,8 @@ static inline uintptr_t port_find_space(size_t size, port_reserve_at *take)
 	return 0;
 }
 
-/* Copy the name after "[anon:dalvik-" from a /proc/self/maps line.
-   Accept only lowercase letters, spaces and hyphens to keep paths out of the log. */
+/* Copies the Java mapping's name after "[anon:dalvik-" from a /proc/self/maps line.
+   It accepts only lowercase letters, spaces and hyphens to keep paths out of the log. */
 static inline int port_java_range(const char *line, char *name, size_t size)
 {
 	static const char owner[] = "[anon:dalvik-";

@@ -60,8 +60,8 @@ def doubled_names(tables, built, port_built, leave=()):
 
 
 def set_doubles_aside(rows, doubles, keys, paths, outdir, load, spell):
-    """Clear outdir first. Return paths with a copy there for each object that gives a definition up (whole.set_aside).
-    A placeholder gives way in the linker's own hands."""
+    """Return paths with copies of the objects whose discarded definitions become references to the chosen ones.
+    Clear outdir before writing the copies there. The linker itself resolves weak placeholders."""
     if outdir.exists():
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True)

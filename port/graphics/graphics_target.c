@@ -95,11 +95,9 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 	return 1;
 }
 
-/* A swizzled colour target describes one flat level. Its size word is zero and its format word gives
-   the dimensions. Formats 0x06 and 0x07 correspond to the linear formats 0x12 and 0x1e.
-   small_render_targets_create makes two 64 x 64 textures for targets 16, 29 and 17.
-   render_targets_initialize makes entries 13, 21 and 22. Entry 13 has three levels, each with its own
-   surface header, so surface_select_with_viewport can bind any one of them without a depth buffer. */
+/* Checks whether the surface is a swizzled color target and fills out its description in the corresponding
+   linear format. Each surface describes one flat level, with its dimensions in the format word.
+   Separate surface headers let the game bind individual levels of the same texture as targets. */
 int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
@@ -160,8 +158,8 @@ void port_memory_changes(void)
 		port_memory_epoch = 1;
 }
 
-/* Mark Vulkan textures whose pixels or palette overlap this range for comparison at the next draw.
-   Return the number newly marked. The global epoch stays unchanged. */
+/* Marks Vulkan textures whose pixels or palette overlap this range for comparison at their next draw.
+   Returns the number newly marked. The global epoch stays unchanged. */
 unsigned port_memory_changes_of(void const *bits, size_t bytes)
 {
 	return port_vulkan_on() ? port_vulkan_memory_marked(bits, bytes) : 0;
@@ -351,8 +349,8 @@ static struct port_late_target *port_late_target_of(struct port_target const *ta
 	return &port_late_targets[i];
 }
 
-/* Record a request for this target. drawn counts drawn frames, while swaps counts all completed frames.
-   Return 1 to keep this target even if the frame is skipped. All requests in the frame get the same answer. */
+/* Records a request for the target and decides whether to keep drawing into it if the frame is skipped.
+   All requests for it in the frame get the same answer. drawn counts drawn frames, swaps all completed frames. */
 static int port_late_target_asked(struct port_target const *target, unsigned long drawn)
 {
 	struct port_late_target *late = port_late_target_of(target);
@@ -518,9 +516,9 @@ static int port_swizzled_clear(struct port_target const *target, DWORD mask, D3D
 	return 1;
 }
 
-/* Clear all colour channels with a Vulkan clear, or selected channels with a masked draw.
-   at holds the left, top, right and bottom edges. Return 1 if the clear is complete, or 0 if the caller
-   must clear memory for the check or because Vulkan did not handle the clear. */
+/* Clears the target's color on the Vulkan image, with a clear for all channels or a masked draw for some.
+   at holds the left, top, right and bottom edges. Returns 0 if the caller must clear memory for the check
+   or because Vulkan did not handle the clear. */
 static int port_backend_clear(struct port_target const *target, DWORD const at[4], DWORD mask, D3DCOLOR color)
 {
 	DWORD const width = at[2] - at[0], height = at[3] - at[1];
@@ -593,6 +591,7 @@ void port_target_forget_all(void)
 
 /* ---- the counts, for the tests (graphics_test_calls.h) ---- */
 
+/* Gives the draw and clear counts for swizzled targets of this size, both zero if the size is unrecorded. */
 void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[2])
 {
 	unsigned i;
@@ -608,6 +607,7 @@ void port_swizzled_shape_counts(DWORD width, DWORD height, unsigned long counts[
 	}
 }
 
+/* Gives the backend's draws and clears on swizzled targets, the other draws and clears, and the check's counts. */
 void port_swizzled_counts(unsigned long counts[7])
 {
 	counts[0] = port_target_counts.swizzled_backend_draws;
@@ -627,6 +627,7 @@ void port_queued_copy_counts(unsigned long counts[4])
 	counts[3] = port_target_counts.swizzled_queue_different;
 }
 
+/* Tests whether the surface header describes a usable depth target or a color target in rows, without reading pixels. */
 int port_surface_taken(void const *surface)
 {
 	struct port_target target;

@@ -265,8 +265,8 @@ void port_system_place_turn(void);
 
 /* ---- a frame in it (window_system_draw.c) ---- */
 
-/* Draw a frame on the presenting thread. pitch is the row stride in bytes.
-   Return 1 if drawn, with the destination rectangle in *picture, otherwise 0. */
+/* Draws a frame on the presenting thread. pitch is the row stride in bytes.
+   Returns 1 if drawn, with the destination rectangle in *picture, otherwise 0. */
 int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture);
 /* Redraw the last frame on the dedicated window thread if no new frame

@@ -90,7 +90,8 @@ def echo_part(bench, check):
 
 
 def late_field_density(speakers, delay):
-    """Check for an isolated peak, too few early returns or too much correlation between speakers."""
+    """Check that a click's late field is dense from the start and differs between speakers.
+    Look for an isolated peak, too few early returns or too much correlation between speakers."""
     loud = [sum(v * v for heard in speakers for v in heard[i:i + 48]) for i in range(delay, len(speakers[0]) - 48, 48)]
     most = max(range(len(loud)), key=loud.__getitem__)
     around = loud[max(0, most - 10):most] + loud[most + 1:most + 11]

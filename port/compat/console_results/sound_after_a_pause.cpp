@@ -4,8 +4,8 @@
 #include "../../../src/sound_permutation_timing.cpp"
 #include "check.h"
 
-/* The format sets the samples and bytes per block. The type sets the channel count.
-   Playback resumes at a whole block boundary on every channel. */
+/* Checks that the byte offset for resuming playback counts only whole blocks on every channel.
+   The format sets the samples and bytes per block. The type sets the channel count. */
 static void port_test(void)
 {
 	static long const block_samples[5] = { 1, 64, 1, 1, 1 }, block_bytes[5] = { 2, 36, 2, 2, 1 };

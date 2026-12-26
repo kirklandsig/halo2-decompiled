@@ -316,8 +316,9 @@ class Fight:
 
 
 class FightForLives(Fight):
-    """Until so many lives of others are gone. STRIKES: it only strikes; ATTACKS(game, player) says whom it goes for;
-    and JUDGE has the other players it saw lose their lives and gives the verdicts that go with them."""
+    """Fights until other players have lost TIMES lives. With STRIKES the player only strikes.
+    ATTACKS(game, player) says whom it may attack. JUDGE receives the list of other players seen to lose
+    their lives and returns the verdicts for them."""
 
     LAST_TICKS = 15         # (a point comes some ticks after the life)
 
@@ -361,10 +362,9 @@ class FightWithoutHarm(Fight):
 
 
 class FightForHits(Fight):
-    """Until so many shots or strikes take something of the other's shields. Compare the least they take with the
-    first full measurement of that kind, allowing for the settings. A shot takes 1.5 times as much with 0x68 and
-    half as much with 0x69 (game_engine_damage_scale_between_players). The type's own settings count for players
-    in its hill, carriers and juggernauts."""
+    """Checks how much damage shots or strikes do to another player's shields. Compares the smallest loss in
+    TIMES hits with the first full measurement of that kind, allowing for the damage settings and the rules
+    for players in the hill, carriers and juggernauts."""
 
     CLOSE, LOOK_TICKS = True, 2
     WALLED_TICKS = 120      # close by for so long with nothing getting through: a wall is between the two

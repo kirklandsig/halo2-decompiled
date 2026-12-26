@@ -1,4 +1,4 @@
-/* port/runtime/test.h: what the runtime's test programs share. The tests
+/* port/runtime/test.h: the checks and helpers shared by the runtime's test programs. The tests
    are compiled the way the game's objects are (Microsoft ABI, the platform
    layer's <xtl.h>), so the game's calls go through its own declarations
    and symbols. Each check prints one line, "PASS <call> <what>" or

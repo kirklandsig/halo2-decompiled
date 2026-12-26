@@ -701,14 +701,9 @@ static void numbers_tell_nothing(long s, long reader)
 	check(count == 16 && !told, "broadcasts: the number of one says nothing of the next one's");
 }
 
-/* The system link broadcasts: system_link_search_update 0xb2ea0 sends its session
-   query, and network_message_answer_search 0x93fa0 the answer, to
-   255.255.255.255 on the game's port 1001. Natively a broadcast goes to the
-   host's broadcast address for the port's network (127.255.255.255 for
-   127.0.0.1), at this copy's base and each base PORT_ONLINE_LINK_BASES names.
-   Three copies' endpoints in one process: this one's, a listed copy's and an
-   unlisted one's. (system_link_test.py runs the game's own query and answer
-   between two processes.) */
+/* Checks that a system link broadcast reaches this copy's base and each
+   base in PORT_ONLINE_LINK_BASES once and skips an unlisted base. The
+   endpoints share a process (system_link_test.py runs the game in two). */
 static void broadcasts(void)
 {
 	unsigned own = 0, listed = 0, unlisted = 0;

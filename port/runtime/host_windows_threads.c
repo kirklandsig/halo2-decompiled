@@ -470,10 +470,9 @@ static void port_thread_forget(struct port_thread_record *record)
    with the host layer and no start-up, whose threads keep none */
 void __cdecl port_windows_stack_room(void) __attribute__((weak));
 
-/* host_faults.h's alternate signal stack for a stack overflow's report
-   is Linux's (sse_fixup.c); on Windows the start-up asks for room on stacks
-   large enough before main and before each thread's routine, so there is
-   nothing to do: 1 when the program has the start-up, 0 without it */
+/* Reports whether the program has the Windows start-up that asks for room
+   to report a stack overflow. It does so on stacks large enough before main
+   and each thread's routine, so no alternate signal stack is set up here. */
 int PORT_HOST_CALL port_host_fault_stack(void)
 {
 	return port_windows_stack_room != NULL;
@@ -513,8 +512,9 @@ static unsigned int __stdcall port_thread_entry(void *start)
 	return 0;
 }
 
-/* The handle of a thread made detached is closed at once (the thread runs on
-   without it); that of any other goes into its record */
+/* Starts a detached or joinable thread with _beginthreadex. A detached
+   thread runs on after NtClose closes its handle here (CloseHandle is the
+   runtime's own name). A joinable thread's record keeps the handle. */
 int pthread_create(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *), void *argument)
 {
 	struct port_thread_record *record = (struct port_thread_record *)calloc(1, sizeof(*record));

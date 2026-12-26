@@ -40,9 +40,9 @@ static int write_at(off_t offset, const void *data, size_t size)
     return 1;
 }
 
-/* The extended format has the tag 0xfffe and 22 more bytes: 16 valid bits,
-   the mask of front left, front right, centre, low frequency, rear left and
-   rear right (0x3f), and the identifier of plain samples. */
+/* Writes the wave header with the current sample data size. Stereo uses
+   plain PCM. The extended header also gives the valid bits, the speaker
+   mask and the PCM subformat identifier. */
 static int wave_header(void)
 {
     unsigned char header[wave_extended_header] = {0};

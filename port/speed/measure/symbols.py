@@ -1,4 +1,5 @@
-"""Names for code addresses: a program's functions and lines, and the functions of the libraries it loaded."""
+"""Names for the speed reports' code addresses, from the program's functions and source lines
+and the functions of the libraries it loaded."""
 import bisect
 import collections
 import os

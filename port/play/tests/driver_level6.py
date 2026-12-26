@@ -158,8 +158,8 @@ def great_machine_is_started():
 
 @check
 def room_below_is_hunted_through():
-    """With a full or nearly full shield, otherwise the unit stands until the room's door is open. One that flies
-    high over it or stands in a side opening is not gone to. One on the ring is reached by the ramp on its side."""
+    """The unit hunts in the lower room with a full or nearly full shield and otherwise rests until the door opens.
+    It ignores enemies high above the room or in a side opening and reaches one on the ring by the ramp on its side."""
     w = Waits("arena6", since=1800, actors=[], hunts={})
     d = w.d
     went, d.approach = [], lambda *a, **k: went.append(a[0])
@@ -205,8 +205,8 @@ def gallery_doors_in_turn():
 
 
 class Flight:
-    """The sky for the level's vehicle. It goes where the view points as fast as the stick says, and the view turns
-    as the driver asks, at most 9 degrees across and 6 up or down a sample."""
+    """Simulates the vehicle's flight under the driver's control. The vehicle goes where the view points at the
+    speed the stick sets. Each sample limits how far the view turns across and up or down."""
 
     def __init__(self, w):
         self.w, self.d, self.turns, self.tick = w, w.d, [0.0, 0.0], 10000
@@ -220,7 +220,8 @@ class Flight:
         return (0, 0), 1.0
 
     def fly(self):
-        """From the last room's seat until the driver asks to leave it. Return that place and the places flown over."""
+        """Simulates the flight from the last room until the driver asks to leave the seat.
+        Returns the position at that request and the positions visited along the way."""
         d, pressed = self.d, self.w.pressed
         pos, yaw, pitch, seen = (115.5, 3.0, 27.2), 180.0, 0.0, []
         d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), fw_seen=(-1.0, 0.0, 0.0))

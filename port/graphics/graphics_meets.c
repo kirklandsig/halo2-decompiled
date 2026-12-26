@@ -107,8 +107,8 @@ static unsigned long long port_pipe_source_bands(long first, long last, long hei
 	return port_raster_rows_bands(first, last, bands);
 }
 
-/* Fill sources[stage][band] with a bit for each band whose texture rows
-   this band may read. Return 0 if the rows cannot be bounded in advance. */
+/* Records in sources[stage][band] a bit for each band whose texture rows
+   this band may read. Returns 0 if the rows cannot be bounded in advance. */
 static int port_pipe_sources(struct port_pipe_draw *d, unsigned stage)
 {
 	struct port_raster_queued const *q = d->q;
@@ -337,7 +337,7 @@ static void port_pipe_needs_begin(unsigned long long *needs, int *passes)
 	*passes = 1;
 }
 
-/* Return the reason N must wait for all of the earlier draw M.
+/* Returns the reason N must wait for all of the earlier draw M.
    1   Their writes overlap with different layouts.
    2   M reads what N writes.
    3   N reads what M writes.
@@ -400,8 +400,8 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 	return 0;
 }
 
-/* Give consecutive draws with identical write ranges and layouts the
-   same nonzero number for port_pipe_apart. Leave it at 0 if the draw's
+/* Gives consecutive draws with identical write ranges and layouts the
+   same nonzero number for port_pipe_apart. Leaves it at 0 if the draw's
    own write ranges overlap. */
 void port_pipe_same_writes(struct port_pipe_draw *d, struct port_pipe_draw const *before)
 {

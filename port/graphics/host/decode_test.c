@@ -1,5 +1,5 @@
-/* port/graphics/host/decode_test.c: a texture's texels as bytes
-   (graphics_texels.c's port_sampler_decode_bytes) against the same texels as values
+/* port/graphics/host/decode_test.c: a host test that test.py runs to compare a texture's texels as bytes
+   (graphics_texels.c's port_sampler_decode_bytes) with the same texels as values
    (port_sampler_decode, the software path's reads).
 
    Random bytes are read as every format, swizzled and in rows, as flat textures,

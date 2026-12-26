@@ -23,25 +23,9 @@ extern "C" {
 #define PORT_WINDOW_FORMAT_LINEAR_A 0x12u
 #define PORT_WINDOW_FORMAT_LINEAR_B 0x1eu
 
-/* One presented frame: its pixels, its width and height, the bytes from the start
-   of one row to the next (rows top first) and the device's format. Call it on the
-   thread that presents, once a frame. It never fails the caller.
-
-   The first call opens the window, of the frame's size times
-   HALO2_PORT_WINDOW_SCALE, and plugs the keyboard and mouse in as a gamepad. Each
-   call shows the frame and then takes the window's events: the keys, the mouse,
-   the focus, the player's resizing, the full-screen key and the close (which ends
-   the run as Ctrl+C does: docs/closing.md).
-
-   The frame keeps its shape in a window of any size: the largest picture of that
-   shape that fits, centred, with black bars round it. A frame of another size
-   resizes the window while that still has the size the frames gave it, not after
-   the player gave it another and not in full screen.
-
-   1 when the frame is in the window. 0 when there is none (off, no window library,
-   no display, or closed by the player while the program is still ending), when it
-   is hidden or minimised, and for a frame that it does not show (another format, or
-   more than 8,192 pixels a side). */
+/* Shows a frame and handles the window's events, opening the window on the first valid frame if enabled.
+   The presenting thread calls this once per frame, with rows top first and pitch in bytes between row starts.
+   Returns 1 if the frame was shown and 0 otherwise. The game can go on without a window. */
 int PORT_WINDOW_CALL port_window_present(const void *pixels, unsigned width, unsigned height, unsigned pitch,
 	unsigned format);
 

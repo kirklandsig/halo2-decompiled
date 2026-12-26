@@ -82,9 +82,9 @@ def card_program():
 
 
 def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
-    """Run the probe with the game's environment and an optional loader library.
-    Return ([(kind, name)], None) in loader order, ([], why) if the probe
-    reports no devices or cannot list them, or (None, why) if the probe itself fails."""
+    """Lists the Vulkan devices available to the game in its environment, using the optional loader if given.
+    Returns ([(kind, name)], None) in loader order, ([], why) if the probe reports no devices or cannot
+    list them, or (None, why) if the probe itself fails."""
     program, why = card_program()
     if program is None:
         return None, why
@@ -219,9 +219,9 @@ def nvidia_version():
 
 
 def print_cards(wanted):
-    """--cards: the graphics devices the loader lists, the one
-    device_choice takes marked; exit 1 where there is none, or they could
-    not be listed"""
+    """Prints the graphics devices for --cards and marks the one
+    device_taken selects, if any. Returns 1 if there are no devices
+    or they could not be listed."""
     devices, why = graphics_devices(dict(os.environ))
     if not devices:
         print("no graphics device for the game here: %s" % why)

@@ -1,9 +1,6 @@
-/* Test player voices and voice mail for test.py.
-   "unit" mixes talkers directly to check routing, levels, queue timing,
-   overflow, disabling a talker and playback with no sound output.
-   "device FILE" records the whole device on the test clock. It compares
-   a talker on the left with a game buffer playing the same samples on
-   the right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
+/* Tests player voices and voice mail for test_threads.py. "unit" checks the talkers' mix and queues directly.
+   "device FILE" records the device on the test clock and compares a talker on the left with a game buffer
+   playing the same samples on the right, frame by frame. Both modes print PASS or FAIL lines and DONE. */
 #include "checks.h"
 #include "voice_source.h"
 #include <math.h>
@@ -111,7 +108,7 @@ static void route(unsigned talker, unsigned count, const DWORD *bins, const LONG
     sound_voice_route(talker, &list);
 }
 
-/* Return the first frame whose error exceeds tolerance * (1 + |want(frame)|),
+/* Gives the first frame whose error exceeds tolerance * (1 + |want(frame)|),
    or -1 if all frames pass. Zero tolerance requires an exact match. */
 static long differs(const double *side, unsigned frames, double (*want)(unsigned), double tolerance)
 {
@@ -161,8 +158,8 @@ static void placed_levels(const LONG *volumes, unsigned rear, double out[2])
 
 static char detail_of[128];
 
-/* Repeat a 200 ms word followed by 100 ms of silence. Each word is a
-   200 Hz tone that rises from silence and fades back to it. */
+/* Gives sample I of a repeating word and pause. The word is a tone
+   that rises from silence and fades back to it. */
 static int16_t speech(unsigned i)
 {
     double at = i % 2400 / 1600.0;
@@ -170,10 +167,9 @@ static int16_t speech(unsigned i)
                                         sin(2 * 3.14159265358979 * 200 * i / 8000.0));
 }
 
-/* Queue 420 ms at once, then add 20 ms every 20 ms. After eight seconds
-   the queue must hold 80 to 120 ms. Check that trimming pauses preserves
-   the words and introduces no abrupt steps.
-   Repeat with a full second of continuous tone to force cuts during speech. */
+/* Checks that a late talker catches up by trimming pauses without breaking
+   words or introducing abrupt steps. A second run with a continuous tone
+   forces cuts during speech. */
 static void late_talk(void)
 {
     static int16_t more[8000];
@@ -233,9 +229,8 @@ static void late_talk(void)
     sound_voice_enable(12, 0);
 }
 
-/* Send 80 or 100 ms of speech twelve times a second for a minute, with
-   up to 100 ms of network delay. Allow at most three mid-word breaks,
-   all in the first ten seconds. */
+/* Checks that batches of speech arriving with varying network delays
+   stop breaking up words after the first few seconds of playback. */
 static void late_batches(void)
 {
     static int16_t more[8000];
@@ -362,10 +357,9 @@ static void talk_begins(void)
     sound_voice_enable(14, 0);
 }
 
-/* Between two mid-word breaks, feed 200 ms and BLOCKS more of 20 ms, then end
-   the talk in silence. Each break adds 20 ms to the lead. The quiet end
-   removes 20 ms, as does a full six seconds of uninterrupted playback.
-   Check that the next talk starts with WAITS milliseconds queued. */
+/* Checks that the next talk starts with WAITS milliseconds queued after two
+   mid-word breaks and a quiet ending. BLOCKS varies the time between breaks
+   to test whether uninterrupted playback shortens the wait. */
 static void long_talk(unsigned talker, unsigned blocks, unsigned waits, const char *name)
 {
     static int16_t more[8000];
@@ -491,9 +485,9 @@ static void start_of_a_talk(void)
     verdict("a_break_is_over_with_60_ms", differs(left, 480 * ratio + 600, want_a, close), -1);
 }
 
-/* Continue talker 7 from start_of_a_talk. Three more breaks bring the
-   total to five and the lead to 220 ms. The first restart needs only
-   60 ms. Each quiet ending then removes 20 ms down to the 120 ms minimum. */
+/* Checks that mid-word breaks lengthen the startup wait and quiet endings
+   shorten it again down to the minimum. Continues the talker from
+   start_of_a_talk, whose first restart after a break needs less sound. */
 static void wait_follows_the_breaks(void)
 {
     static const unsigned waits[7] = {60, 200, 180, 160, 140, 120, 120};

@@ -187,7 +187,7 @@ static void __cdecl port_hangs(void)
 	_flushall();
 }
 
-/* still running when windows_start_tests.py's Ctrl+C comes */
+/* Delays exit so windows_start_tests.py can send Ctrl+C while an exit-time function is running. */
 static void __cdecl port_waits(void)
 {
 	printf("exit-time function waits for Ctrl+C\n");
@@ -231,21 +231,9 @@ static void __cdecl port_place(int status, void *data)
 
 /* ---- what the C library DLL holds of the start-up's settings ---- */
 
-/* With ucrtbase.dll the start-up has abort report no fault to the system
-   (start_ucrtbase.c). The DLL says what it holds: _set_abort_behavior
-   with a mask of 0 changes nothing and returns the setting (bit 1: write
-   the abort message, bit 2: report a fault). The DLL is the one
-   windows_start_tests.py names in HALO2_PORT_TEST_LIBRARY (Wine's own
-   DLLs may load the other one into the process too), found with
-   LoadLibraryA, which gives an already loaded DLL's handle: the image
-   imports it, so it is loaded before the start-up runs.
-   Wine's DLL keeps the setting as Microsoft's does, so
-   a start-up that left the call out fails here; what Microsoft's abort
-   then does is for a run on Windows. msvcrt.dll has no such setting, and
-   neither DLL of Wine's says what kind of program it holds (both
-   _query_app_type and __get_app_type end the program there as calls
-   Wine does not have): windows_start_tests.py's trace of the start-up's calls covers
-   the rest */
+/* Checks that start-up leaves ucrtbase.dll's abort message on and fault reporting off.
+   Wine keeps the setting but may load both DLLs, so the test names its library. msvcrt.dll has no such setting.
+   Wine ends the program on either app type query, so windows_start_tests.py checks the start-up trace instead. */
 static void port_library_checks(void)
 {
 	const char *name = getenv("HALO2_PORT_TEST_LIBRARY");
@@ -637,8 +625,8 @@ static int mode_request(void)
 void __cdecl port_settings_load(void);
 void __cdecl port_settings_load(void) {}
 
-/* The game's place where a player starts it (launch_windows.c, play.cmd). With HALO2_PORT_DATA_CHECK the game's program
-   looks at the player's files and ends; this one gives the look's lines and ends. */
+/* Writes the simulated game's messages to standard error for the launch_windows.c and play.cmd tests.
+   Suppresses them during HALO2_PORT_DATA_CHECK, when the test gives only the file check's messages. */
 static void port_play_lines(const char *lines, unsigned int size)
 {
 	if (!getenv("HALO2_PORT_DATA_CHECK"))
@@ -654,7 +642,8 @@ static int mode_play_fine(void)
 	return 0;
 }
 
-/* one with something to say on several things that a player can have better; the look before it finds a map pack */
+/* Simulates a game that reports several problems the player can fix.
+   The preliminary file check reports a faulty map pack. */
 static int mode_play_advice(void)
 {
 	static const char look[] = "port runtime: map packs: fault: pack 1: a stand-in's, by the look\n";

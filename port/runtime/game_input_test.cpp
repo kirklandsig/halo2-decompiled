@@ -90,7 +90,8 @@ static int check_comes()
 	return fds[1];
 }
 
-/* A, start, the pad up, the left stick up and right, the left trigger */
+/* Checks how the game reads button presses, the left stick and the left
+   trigger, and whether releasing the buttons clears their frame counts. */
 static void check_presses(int stream)
 {
 	send_event(stream, EV_KEY, BTN_A, 1);

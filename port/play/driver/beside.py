@@ -136,7 +136,8 @@ class Beside:
                 self.log.write("beside: the runtime left out %s (%d so far)\n" % (m.group(1), self.left_out))
 
     def sample(self, view):
-        """One look: the driver's first five failures and every hundredth go to its log, and the run goes on."""
+        """Passes the runtime's gamepad steps and the latest game readings to the driver.
+        The driver's first five failures and every hundredth go to its log, and the run goes on."""
         steps = self.steps_made(view)
         self.tell_left_out(view)
         try:

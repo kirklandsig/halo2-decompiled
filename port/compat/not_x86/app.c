@@ -104,7 +104,7 @@ static int copy_settings(const struct port_setting_pair *settings, size_t count)
 	return 1;
 }
 
-/* Start the monitor thread with these settings. The lock is held. */
+/* Starts the monitor thread with a copy of the game's settings. The caller holds the lock. */
 static int start_monitor(const struct port_setting_pair *settings, size_t count)
 {
 	if (!copy_settings(settings, count))
@@ -152,8 +152,8 @@ struct port_progress port_status(void)
 	return progress;
 }
 
-/* The host serializes control calls. Wait for the frame boundary
-   unless the game requests a stop or ends on its own. */
+/* Requests a pause or a resume and waits for the game to acknowledge it or stop.
+   The game acknowledges a pause at a frame boundary. The host serializes control calls. */
 static int set_paused(int pause)
 {
 	pthread_mutex_lock(&app.lock);

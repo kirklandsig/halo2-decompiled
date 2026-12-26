@@ -222,10 +222,9 @@ port windows: the threads' places end (lines written: 2)
 
 @check
 def script_places():
-    """With --script-places, pass the request file's Windows path in the environment.
-    A sample requests Windows thread locations. The next poll attaches the reply from stderr to that
-    sample before the next one is due. At shutdown discard any pending request and remove its file.
-    Without the option, make no requests."""
+    """Checks that --script-places requests Windows thread locations for each sample and attaches the reply from
+    stderr on the next poll, before the next sample is due. The environment gives the request file's Windows path.
+    Shutdown drops any pending request and removes its file. Without the option there are no requests."""
     with scratch_folder() as d:
         stage = ReaderStage(d)
         if not hasattr(stage.link, "WindowsPlaceRequests"):

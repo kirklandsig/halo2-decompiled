@@ -31,10 +31,9 @@ static int port_pixel_dark_mode(void)
 	return port_pixel_dark_value;
 }
 
-/* Assume that the channels in parts of register slot and in more of
-   register other are zero. Return the output channels guaranteed to be
-   zero. Each mask uses bits 0 to 3 for red, green, blue and alpha.
-   A product needs either input zero, a sum needs both. */
+/* Finds the output channels guaranteed to be zero when the channels
+   marked by parts in register slot and by more in register other are zero.
+   Each mask has a bit for red, green, blue and alpha, in that order. */
 static unsigned port_plan_dark_of(struct port_pixel_plan const *plan, unsigned slot, unsigned parts, unsigned other,
 	unsigned more)
 {

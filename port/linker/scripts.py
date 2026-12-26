@@ -85,12 +85,9 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
 
 
 def read_scripts(read_mem, addrs):
-    """Use read_mem(address, size) and the globals in addrs to return (game time, thread rows).
-    The clock can be available even when the thread list is empty.
-    Each row holds (thread id, kind, script index, sleep_until, flags, frames).
-    The id combines the salt in the high 16 bits with the pool index in the low 16 bits.
-    Frames run innermost first. Each is ('function', index, evaluator address), ('script', index)
-    or ('value',). An innermost function frame also holds its expression."""
+    """Reads the game's clock and script threads from the running program, even if only the clock is available.
+    Returns (game time, thread rows). Each row holds (thread id, kind, script index, sleep_until, flags, frames).
+    Frames run innermost first. An innermost function frame also holds its expression."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
@@ -155,11 +152,9 @@ def script_name(raw):
 
 
 def read_script_bodies(read_mem, addrs, wanted, cache=None):
-    """Read the indexes in wanted, or all scripts if wanted is None.
-    Return (script count, bodies, block key), or None if the required data is unavailable.
-    bodies maps each index to (type, return type, root node, nodes read, expression, name).
-    The block key holds the script block's address, count and checksum.
-    The cache also checks the node pool's address, byte count and checksum. Use one cache per selection of scripts."""
+    """Reads the bodies of the level's scripts selected by wanted, or all of them if wanted is None.
+    Returns (script count, bodies by index, block key), or None if the required data is unavailable.
+    Each selection needs its own cache, which checks both the script block and the expression nodes."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None

@@ -1,7 +1,6 @@
-/* Decode the game's WMA music with Windows' wmadmod.dll.
-   Load DllGetClassObject at run time and ask the factory for a decoder.
-   Each COM object starts with a pointer to its method table. Each method
-   takes the object as its first argument. */
+/* Decodes WMA blocks for music.c with Windows' wmadmod.dll.
+   Loads DllGetClassObject at run time and asks the factory for a decoder.
+   Each COM object starts with its method table pointer and is the first argument to its methods. */
 #ifdef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -189,8 +188,8 @@ static const char *load(void)
     return NULL;
 }
 
-/* PLACE selects the input or output method. Return 1 if the decoder
-   accepts the wave format. */
+/* Gives the decoder its input or output wave format and returns whether
+   it accepts it. PLACE selects the method for that side. */
 static int give_type(void *decoder, unsigned place, struct wave_shape *wave)
 {
     struct media_type type = {.major = audio_type, .minor = audio_type, .even_sizes = 1, .shape = wave_shape};

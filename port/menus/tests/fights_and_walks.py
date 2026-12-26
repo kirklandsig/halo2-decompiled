@@ -164,8 +164,8 @@ def a_strike_is_judged_by_who_had_the_role():
     step began is not the one who strikes, nor the one who is struck."""
 
     def play(step, engine, variant, points, drawn, wrong=0):
-        """The step's verdicts: DRAWN is the tick at which player 0 becomes the juggernaut, WRONG what a life brings too
-        much."""
+        """Plays a simulated strike step and returns the players struck, the faults and the measurements.
+        DRAWN is the tick at which the first player becomes the juggernaut. WRONG adds extra points for each kill."""
         game = PlayedGame(engine, {0x0: 0, 0x11: 5}, players=3)
         at, yaw = [[0.0, 0.0], [5.0, 0.0], [0.0, 6.0]], [0.0] * 3
         raw = game.OPTIONS + VARIANT_AT
@@ -323,8 +323,9 @@ def a_walker_takes_the_way_another_found():
 
 @check
 def a_shot_goes_by_who_fires_it_and_who_takes_it():
-    """{game hits N}: trait_of gives the hill's settings for who stands in it, the juggernaut's for a juggernaut,
-    and none for anybody else; each type's bits are those its own code asks for."""
+    """Checks which settings govern the damage a player deals and takes in {game hits N}.
+    trait_of gives the hill's settings for a player in the hill, the juggernaut's for a juggernaut and none otherwise.
+    The check also compares each game type's bonus bits with those its own code reads."""
     for engine, inside, ones, wants in ((KING, 5, 0, (0x29, 0x2a)), (KING, 0, 1, (None, None)),
                                         (JUGGERNAUT, 0, 1, (0x45, 0x6c)), (JUGGERNAUT, 5, 2, (None, None)),
                                         (2, 5, 1, (None, None))):
@@ -466,8 +467,8 @@ def a_walker_finds_its_way_round_a_wall():
 
 @check
 def a_walk_goes_on_past_edges_and_walls():
-    """explore() on a made-up piece of ground, 16 across: straight on the player falls off it, and is back in its
-    middle a second later with the level's ticks as they were; the way off it is over a bridge on another side."""
+    """Checks that explore() finds the bridge after the player falls off the edge and releases both sticks on arrival.
+    A fall puts the player back in the middle of the ground and resets the level's clock."""
     place = [0.0, 0.0, 0.0]
     does, falls, dead = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [], 0
     memory = PlayedGame(2, {})

@@ -165,6 +165,7 @@ static DWORD faint_texel(int x, int y)
 	return x < 32 ? 0x00ff0000u : 0x0100ff00u;
 }
 
+/* Checks that alpha kill leaves the pixel untouched when the texel's alpha rounds to zero. */
 static void kill_part(void)
 {
 	D3DTexture *t = texture_of(64);
@@ -312,8 +313,8 @@ static DWORD blended_frames(void)
 	return sum;
 }
 
-/* the draws' numbers start 400 before the place where they go round, or turn
-   negative (main): the first 900 draws go across it, the same 900 come after */
+/* Checks that blended draws give the same picture across the point where draw numbers
+   wrap around or change sign as they do when repeated after it. */
 static void wrap_part(void)
 {
 	DWORD across, after;
@@ -607,10 +608,8 @@ static DWORD dark_texel(int x, int y)
 	return 0xff000000u | (x * 1000 + y);
 }
 
-/* Draw a square. Each set bit in corners selects a corner whose first three
-   texture coordinates take the float encoded by bits. The others get 0.5.
-   The fourth coordinate at selected corners takes the same value except for -2^30, where it stays 1.
-   With apart set, each corner has a different position w. Otherwise all have w = 1. */
+/* Draws a square with the texture coordinate encoded by bits at the corners selected by corners.
+   The fourth texture coordinate stays 1 for -2^30. With apart set, each corner has a different position w. */
 static void square_with(DWORD bits, int corners, int apart)
 {
 	static float const at[4][2] = { { 100, 100 }, { 300, 100 }, { 300, 300 }, { 100, 300 } };
@@ -896,10 +895,9 @@ static void bias_part(void)
 
 /* ---- tint ---- */
 
-/* screen_flash_draw sends five vectors starting at register 81 for each view.
-   This vertex program uses the first four (slots 177 to 180) to transform
-   the rectangle's corners from pixels to view coordinates. Changing the view
-   size exposes a wrong starting register or a count taken in floats. */
+/* Loads and selects a vertex program that places screen_flash_draw's tint rectangle over the whole view.
+   It transforms the corners with the first four vectors sent for the view. Changing the view size
+   exposes a wrong starting register or a count taken in floats instead of vectors. */
 static void use_tint_program(void)
 {
 	static DWORD own[1 + 4 * 6];

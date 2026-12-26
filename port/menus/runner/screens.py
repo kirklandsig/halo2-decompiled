@@ -148,8 +148,9 @@ def read_pool_row(mem, pool, datum):
 
 
 def read_focus(mem, base):
-    """Return [window, screen ID, row, row count] for the top screen, or None if no reliable reading is available.
-    Rows start at 1. Row 0 means no row has focus. The count is None when focus is outside a list or button group."""
+    """Reads which row has focus on the top screen. Returns [window, screen ID, row, row count], or None if the
+    reading is unreliable. Rows start at 1. Row 0 means no row has focus. The count is None when focus is outside
+    a list or button group."""
     for window, off in WINDOWS:
         screen = read_word(mem, base + off)
         if screen is None:

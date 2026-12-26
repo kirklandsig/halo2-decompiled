@@ -149,9 +149,9 @@ class Choosing:
         return True
 
     def choose(self, view, pad, now, second, r, threads, tests, own):
-        """Return True if a new wait begins. Otherwise handle a hold, a save or time between waits.
-        TESTS contains the latest script waits, or None before the first read. After a stand, OWN contains
-        the script's remaining waits if it has any, otherwise all the current waits."""
+        """Chooses the player's next wait and returns True if it begins one. Otherwise handles a hold,
+        a save or time between waits. TESTS contains the latest script waits, or None before the first read.
+        After a stand, OWN contains the script's remaining waits if it has any, otherwise all the current waits."""
         self.reread_ways(second)
         self.ways_here(self.volume_total())     # (the level's own file, before its goals are asked for)
         if self.hold is not None and self.hold["to"] is None and tests is None:

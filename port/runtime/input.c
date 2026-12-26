@@ -240,10 +240,9 @@ void PORT_HOST_CALL port_gamepad_device(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* Test the new pressure against the current threshold, then adjust the
-   threshold using the game's release and press margins (0x20 and 0x40).
-   This lets a player release a trigger partway and pull it again.
-   input_read_gamepads uses the previous pressure to count time held. */
+/* Tells whether an analog button is down at its new pressure. The threshold
+   follows the pressure with the game's release and press margins, so a
+   player can release a trigger partway and pull it again. */
 static int port_input_analog_down(struct port_input_button *button, BYTE value)
 {
 	int down = value > button->threshold;
@@ -257,8 +256,8 @@ static int port_input_analog_down(struct port_input_button *button, BYTE value)
 	return down;
 }
 
-/* Sample one source. Each change from up to down queues a press.
-   Keep at most two per button, counting a press still down at the
+/* Samples one source and queues a press when a button goes from up to down.
+   Keeps at most two presses per button, counting a press still down at the
    game's last read. Lock held. */
 static void port_input_look(struct port_input_presses *presses, const struct port_input_gamepad *pad)
 {
@@ -277,11 +276,9 @@ static void port_input_look(struct port_input_presses *presses, const struct por
 	}
 }
 
-/* Sample a real gamepad at the console's frame intervals up to now.
-   A tap entirely between samples is lost. During a long frame we keep
-   presses that the console would have sampled for the game's next reads
-   (port_input_taken). The pad's state is constant over this interval.
-   Lock held. */
+/* Samples a real gamepad's unchanged state at the console's frame intervals
+   up to now. A tap between samples is lost, but presses the console would
+   have seen during a long frame wait for the game's next reads. Lock held. */
 static void port_input_console_looks(struct port_input_presses *presses,
 	const struct port_input_gamepad *pad, uint64_t now)
 {
@@ -291,9 +288,9 @@ static void port_input_console_looks(struct port_input_presses *presses,
 	port_input_look(presses, pad); /* (nothing changed: one look is as good as several) */
 }
 
-/* Replace the source's state. For a real gamepad, sample the old state
+/* Replaces the source's state. For a real gamepad it samples the old state
    up to the time of the change (when, in monotonic nanoseconds).
-   For keys, scripts and other sources, sample every new state. Lock held. */
+   For keys, scripts and other sources it samples every new state. Lock held. */
 static void port_input_change(struct port_input_presses *presses, int device, uint64_t when,
 	struct port_input_gamepad *pad,
 	WORD buttons, const BYTE analog[8], short left_x, short left_y, short right_x, short right_y)
@@ -314,14 +311,9 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 		port_input_look(presses, pad);
 }
 
-/* Return the source's state for this read, including any queued presses.
-   Give each queued press one read down. If the last read was down, give
-   the game a read up first so it can tell the presses apart. For an
-   analog button already released, use the highest pressure recorded.
-
-   After more than a second without a read, discard queued presses from
-   real gamepads. Keep one per button for other sources, as a scripted
-   test can take seconds per frame. Lock held. */
+/* Returns the source's state with queued presses, giving the game a read up between presses.
+   A released analog button comes back at its highest pressure. After a long gap it drops queued
+   gamepad presses but keeps one per button from other sources, as scripted frames can take seconds. Lock held. */
 static struct port_input_gamepad port_input_taken(struct port_input_presses *presses,
 	int device, const struct port_input_gamepad *pad)
 {
@@ -441,9 +433,9 @@ unsigned PORT_HOST_CALL port_gamepad_forgotten(void)
 	return forgets;
 }
 
-/* a film hid a loading in which the game read nothing: the console's game
-   had none of the presses made meanwhile. Forget them on all ports.
-   Lock held, before a port's read */
+/* Clears queued presses on all ports after a long gap in this port's reads
+   during a film. On the console the game missed presses made while a film
+   hid a loading. Lock held, before a port's read. */
 static void port_input_film_read(int port)
 {
 	uint64_t last = port_gamepads[port].presses.read;

@@ -152,7 +152,8 @@ class Hands:
             self.tap("start-button")
 
     def back(self):
-        """Try B on signed-in pads 3 and 2, then pad 1. Stop when the front screen changes."""
+        """Tries to back out of the front screen with B.
+        Tries signed-in pads 3 and 2, then pad 1, stopping when the screen changes."""
         before = self.game.top()
         for pad in (3, 2, 1):
             if pad == 1 or self.game.slots[pad - 1] is not None:

@@ -10,9 +10,9 @@ static int over_display(void)
 	return display_rect(&display) && system_window_rect(test_window, &at) && same_rect(&display, &at);
 }
 
-/* Present a frame, then another every 40 ms until the window matches
-   the display. Under Wine the display can briefly report another
-   program's size. Return the sum of the waits in ms, or -1 on timeout. */
+/* Presents frames until the window matches the display or the wait times out.
+   Under Wine the display can briefly report another program's size.
+   Returns the sum of the waits in milliseconds, or -1 on timeout. */
 static int present_until_over(unsigned width, unsigned height, unsigned seed, unsigned most)
 {
 	unsigned waited = 0;
@@ -28,11 +28,9 @@ static int present_until_over(unsigned width, unsigned height, unsigned seed, un
 	return (int)waited;
 }
 
-/* The caller has presented the frame that leaves full screen. If Wine
-   cuts the window short while another program starts, window_system_place.c
-   retries the resize on a later frame. Present frames every 40 ms until
-   the window matches its old rectangle or the wait reaches most ms.
-   Log the result if we had to wait. */
+/* After the frame that leaves full screen, presents frames until the window regains its old rectangle or time runs out.
+   If Wine cuts the window short while another program starts, window_system_place.c retries the resize on a later frame.
+   Logs the result if the window needed time to return. */
 static void wait_back(unsigned width, unsigned height, unsigned seed, const struct test_rect *before,
 	unsigned most, const char *what)
 {
@@ -920,11 +918,9 @@ static void display_readings_back(void)
 		same_rect(&at, &display_before));
 }
 
-/* With HALO2_PORT_WINDOW_SCALE=auto, fail both the work area and the
-   desktop rectangle at opening. The scale must come from the metrics.
-   Then disable successive sources of the full-screen rectangle. Give
-   the monitor and the metrics different sizes so we can tell which won.
-   Finally restore the system calls and time the return to the real size. */
+/* Tests how the window chooses its opening scale and full-screen rectangle as display readings fail.
+   The monitor and the metrics give different sizes so the test can tell which one the window used.
+   Times the return to the real display size when the system calls work again. */
 static void mode_display_fail(void)
 {
 	if (!display_opens())
@@ -990,11 +986,9 @@ static void mode_display_none(void)
 	}
 }
 
-/* Wine can shrink a window to an empty client area while another
-   program starts. Simulate this by failing the desktop and metrics
-   calls and requesting a 1 x 1 window.
-   The backend should wait for a display size before restoring the
-   window. Repeat after a player resize to check which size it restores. */
+/* Simulates Wine shrinking a window to an empty client area while another program starts.
+   Makes the desktop and metrics calls fail so the test can check that the backend waits for a display size
+   before restoring the window, including after the player has resized it. */
 static void cut_window(void)
 {
 	fake.desktop = fake.metrics = READ_FAIL;

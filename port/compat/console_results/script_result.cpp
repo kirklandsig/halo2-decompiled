@@ -36,8 +36,8 @@ __attribute__((noinline)) static void port_soil_stack(void)
 		soil[i] = 0xa5;
 }
 
-/* Stack a function or script call above a caller waiting for one word. The three expression
-   nodes describe the call, its name and the first argument. */
+/* Builds and returns a function or script call frame above a caller waiting for one word.
+   The expression nodes describe the call, its name and the first argument. */
 static s_hs_frame *port_call(short which, short wanted, byte flags, short argument)
 {
 	s_hs_thread *thread = (s_hs_thread *)port_thread_memory;

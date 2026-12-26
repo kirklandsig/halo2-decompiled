@@ -115,7 +115,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             update();
     }
 
-    // Only window handoffs take this lock. The UI can detach without waiting
+    // Gives the running game the current surface if one is available.
+    // Only window handoffs take this lock, so the UI can detach without waiting
     // behind a queued pause or stop, which can take a whole game frame or longer.
     private synchronized void attach() {
         if (started && surface != null) {
@@ -208,7 +209,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
         return (playing && pads.motion(event)) || super.dispatchGenericMotionEvent(event);
     }
 
-    // A thumb on the controls can trigger Back by accident. Ask before leaving.
+    // Pauses play and asks whether to resume or leave the game.
+    // A thumb on the controls can trigger Back by accident.
     public void onBackPressed() {
         audio.block();
         sound(false, R.string.leave);

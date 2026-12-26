@@ -115,9 +115,9 @@ static const struct { unsigned key; unsigned short digital; int analog; } switch
 };
 enum { SWITCH_KEYS = sizeof(switch_game_keys) / sizeof(switch_game_keys[0]) };
 
-/* Check each key and direction, then release them all. Short reports
-   omit the edge buttons and encode the direction as a single number,
-   so skip the last six rows for those reports. */
+/* Checks each key and direction as the game reads it, then checks
+   that all are released. Short reports omit the edge buttons and use
+   a single direction number, so they cannot show opposing directions. */
 static bool switch_buttons(HANDLE pad, int number, bool shorter)
 {
 	bool good = true;

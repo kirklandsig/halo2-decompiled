@@ -127,7 +127,8 @@ class MadeFolders:
         return self.data / "maps" / (FILE_WORD + letter + ".map")
 
     def make(self, images, changes):
-        """removes the old run's folder and makes them. The path given for the player's files, or None"""
+        """Makes the folders and files for one run, removing the old run's folder first.
+        Returns the path given to the check for the player's files, or None."""
         shutil.rmtree(self.folder, ignore_errors=True)   # (of a run before it, where the case is run again)
         self.own.mkdir(parents=True)
         self.local.mkdir()
@@ -634,8 +635,8 @@ def wait_for_ports(end):
 
 
 def build(library, windows_dlls):
-    """clears this C library's output folder. The builder and images: the check first, then the programs and libraries
-    that stand in"""
+    """Builds the check and its stand-ins for one Windows C library, clearing its output folder first.
+    Returns the builder and the images, with the check first."""
     out = OUT / library
     if out.exists():
         for folder, _, _ in os.walk(out):

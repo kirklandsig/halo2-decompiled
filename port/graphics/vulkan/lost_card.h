@@ -148,10 +148,9 @@ static int port_vk_broke(VkResult result, char const *what)
 	return 0;
 }
 
-/* The command buffers go first, with commands that were never given to the card,
-   as they name what is destroyed next. From here on nothing is out: no commands,
-   no count awaited (a visibility test whose count is still out takes the software
-   count or a guess: graphics_visibility.c), nothing carried */
+/* Releases the command buffers and clears pending commands, counts and carried data.
+   The buffers go first as even unsubmitted commands name what is destroyed next.
+   A visibility test still awaiting a count takes the software count or a guess (graphics_visibility.c). */
 static void port_vk_release_commands(void)
 {
 	PORT_VK_GO(vkDestroyCommandPool, port_vk_pool);
@@ -466,11 +465,9 @@ static void *port_vk_ask_main(void *unused)
 	return NULL;
 }
 
-/* Puts the question. While no card draws it is for the first card, and for another
-   one too once the first was gone for ten seconds; where the first came back and was
-   no good, the other one is asked for before it. While another card draws it is for
-   the first one alone. 0 when no thread could be made for it; as the program ends
-   nothing is asked, and it returns 1 */
+/* Starts a thread to see which card can be opened. While another card draws it tries only the first.
+   After a loss it allows another card after a wait, trying that one first if the first came back no good.
+   Returns 0 if the thread cannot start. At shutdown it returns 1 without starting a thread. */
 static int port_vk_ask_begin(void)
 {
 	int const others = port_vk_first_card_bad || port_vk_milliseconds() - port_vk_first_lost_at >= PORT_VK_SAME_DEVICE;

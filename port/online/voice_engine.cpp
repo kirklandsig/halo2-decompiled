@@ -537,8 +537,8 @@ HRESULT __stdcall XHVEngine::SetVoiceMask(DWORD port, const XHV_VOICE_MASK *mask
    from the headset or speakers. The host side gets the frames within the talker's
    allowance and plays them only where the talker is on. */
 
-/* the speakers' mix bins (voice_talker_set_speaker_mix 0x58590); a headset has
-   none */
+/* Passes a talker's mix bins to the host for playback on the speakers
+   (voice_talker_set_speaker_mix). A headset has no mix bins of its own. */
 HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void *bins)
 {
 	if (port == PORT_VOICE_SPEAKERS)
@@ -546,7 +546,8 @@ HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void 
 	return S_OK;
 }
 
-/* priority 0 turns the talker on and -1 off; the game gives no other */
+/* Turns a talker on or off for one headset or for the speakers.
+   The game gives priority 0 for on and -1 for off. */
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority)
 {
 	bool on = priority != (XHV_PLAYBACK_PRIORITY)-1;

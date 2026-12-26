@@ -1,5 +1,5 @@
-/* port/graphics/graphics_passed.c: report what the game asks the device
-   to do that the drawing code ignores or handles with a fallback.
+/* port/graphics/graphics_passed.c: the device's report of requests from
+   the game that the drawing code ignores or handles with a fallback.
    HALO2_PORT_PASSED_OVER selects standard error (`1`) or a file by name.
    Unset, empty or `0` turns the report off.
 
@@ -367,8 +367,8 @@ int port_passed_read(void)
 	return 1;
 }
 
-/* Find the value's slot or give it the first empty slot.
-   Return -1 if all slots hold other values. */
+/* Finds the value's slot in the row or gives it the first empty slot.
+   Returns -1 if all slots hold other values. */
 static int port_passed_value(struct port_passed_row *row, DWORD value)
 {
 	int i;
@@ -459,11 +459,9 @@ static DWORD port_passed_switch(DWORD state)
 
 static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program);
 
-/* After checking the state's switch, decide whether to count this draw.
-   Width applies to lines, point settings to points, blend colour to
-   constant factors and fog colour to programs that read the fog register.
-   Count the shadow function for a depth texture on any stage with a
-   nonzero texture mode. */
+/* Decides whether a render state applies to this draw once the caller
+   has checked its switch. The shadow function counts for a depth texture
+   on any stage with a nonzero texture mode. */
 static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
@@ -490,10 +488,9 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 	return 0;
 }
 
-/* the same for a stage's state and the stage's texture mode: the two by two
-   matrix is read in the mode that pushes the coordinates through it (6), the
-   third address mode in the one that reads a volume (2), the border's colour
-   where an address mode is the border's (4) */
+/* Decides whether a texture stage uses this state in its current mode.
+   The border color counts only where a coordinate uses border addressing,
+   and the third coordinate counts only for a volume texture. */
 static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 {
 	if (state == D3DTSS_ADDRESSW)
@@ -748,10 +745,9 @@ static void port_passed_unset_write(FILE *file, int stage, unsigned state, struc
 		"a value its reader knows" : "no value its reader knows", row->unset_draws, row->sets);
 }
 
-/* Write states with unsupported settings first, then ignored states
-   whose settings match the device, then states read before the first set.
-   The summary adds the draw counts of the rows, so a draw can count
-   once for each affected state. */
+/* Writes the report's state tables and summary. Unsupported settings
+   come first, then ignored settings that match the device, then states
+   read before their first set. A draw counts once per affected state. */
 static void port_passed_states_write(FILE *file)
 {
 	unsigned done = 0, same = 0, over = 0, state, i, pass;

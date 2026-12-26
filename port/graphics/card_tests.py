@@ -602,8 +602,9 @@ def run_told_test(objs, log, report):
 
 
 def run_rules_test(_objs, log, report):
-    """Run each distinct case and card in RULES once. Check all expectations for that run.
-    Return 0 if they hold or Vulkan is unavailable."""
+    """Check that the stand-in for the Vulkan loader reports broken rules and stays silent when all are kept.
+    Run each distinct case and card in RULES once and check every expected report.
+    Return 0 if the checks pass or Vulkan is unavailable."""
     folder = build_watch("rules", log, report)
     src = GRAPHICS / RULES_TEST
     exe = OUT / src.stem

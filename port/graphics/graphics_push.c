@@ -125,11 +125,9 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 	return room;
 }
 
-/* D3D::MakeRequestedSpace(fallback size, requested size): push_buffer_reserve
-   (count * 4 + 0x208 bytes, count < 0x800, raised to at least a segment
-   for the request and half a segment for the fallback) and the visibility tests (half a segment and a
-   segment) write at the pointer it returns and store the pointer past
-   what they wrote. So it returns room for the requested bytes. */
+/* D3D::MakeRequestedSpace reserves the larger of the fallback and requested sizes in the push buffer.
+   push_buffer_reserve and the visibility tests write at the returned pointer and store the pointer
+   past what they wrote. */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;
@@ -182,10 +180,8 @@ DWORD __stdcall port_SetFence(DWORD flags)
 	return ++port_graphics.fence;
 }
 
-/* D3D::CDevice::LazySetStateVB(0): push_buffer_reserve calls it through the
-   device pointer before it writes vertices, so the device sends the
-   states set since the last draw. This device takes the state calls
-   directly and has none to send here. */
+/* D3D::CDevice::LazySetStateVB does nothing here because this device takes state calls directly.
+   push_buffer_reserve calls it before writing vertices to send any state changes since the last draw. */
 void __thiscall port_LazySetStateVB(void *device, DWORD value)
 {
 	(void)device;

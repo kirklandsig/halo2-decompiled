@@ -1,7 +1,6 @@
-/* Each test includes a game file and defines port_test below this header.
-   port_put sends results to two_forms_test.py in batches of four-word records.
-   Each record holds the part letter, whether the console result is known,
-   the console result and the result of this build. */
+/* Supplies the test programs run by two_forms_test.py with a common main, random inputs and result output.
+   Each test defines port_test. Its calls to port_put record the part letter, whether the console result
+   is known, the console result and the result of this build. */
 
 extern "C" int __cdecl write(int, void const *, unsigned int);
 extern "C" void __cdecl exit(int);

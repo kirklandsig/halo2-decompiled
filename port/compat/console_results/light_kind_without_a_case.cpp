@@ -1,5 +1,5 @@
-// A light can have projection mode zero between levels. Check that every mode except 1 gives the same shadow
-// constants as mode 2, whatever the stack holds.
+// Checks that unhandled light projection modes give the same shadow constants as mode 2, whatever the stack holds.
+// A light can have mode zero between levels. Clang used a distance that the switch left unset.
 
 #include "../../../src/light_shadow_constants.cpp"
 #include "check.h"

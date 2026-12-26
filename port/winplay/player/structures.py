@@ -19,7 +19,8 @@ CHANGES_KEPT, ROWS_TOLD = 40, 24                # the changes the report keeps, 
 
 
 def structure_specs():
-    """Watch the current structure index, the table's row count and the player's team alliances."""
+    """Returns the level player's watch specifications for the current structure index, the structure table's row count
+    and the player's team alliances."""
     return [STRUCTURE_NOW, STRUCTURE_COUNT, TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2)]
 
 

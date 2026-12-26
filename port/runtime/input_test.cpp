@@ -233,8 +233,8 @@ static void reads(HANDLE pad, char *found, int count)
 	found[count] = 0;
 }
 
-/* Wait ms milliseconds, then press or release Start, A and the left
-   trigger together on port 2. On release the trigger reads rest. */
+/* Presses or releases Start, A and the left trigger together after a wait
+   of ms milliseconds. On release it sets the trigger pressure to rest. */
 static void change(int down, unsigned long ms, BYTE rest)
 {
 	BYTE analog[8] = {0, 0, 0, 0, 0, 0, 0, 0};
@@ -367,8 +367,9 @@ static void check_film(HANDLE pad)
 	TEST_CHECK("port_gamepad_film", "a button that is still held as the film begins is down", !strcmp(found, "DD"));
 }
 
-/* check_film leaves Start, A and the left trigger down. The report uses
-   the last read for digital buttons and the last two for analog buttons. */
+/* Checks the count and names of buttons reported down by port_gamepad_down.
+   The report uses the last read for digital buttons and the last two for
+   analog buttons. check_film leaves Start, A and the left trigger down. */
 static void check_words(HANDLE pad)
 {
 	char found[16], words[100];
@@ -737,7 +738,8 @@ static void test_backend_that_reads()
 /* the analog buttons of nothing, of a key and of a gamepad's button */
 static const BYTE g_none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, g_key[8] = {200, 0, 0, 0, 0, 0, 0, 90}, g_thumb[8] = {0, 150, 0, 0, 0, 0, 0, 120};
 
-/* a tap of either between two reads, the other held */
+/* Checks that a tap between reads on a shared port reaches the game
+   while the player holds a button on the gamepad or a key on the keyboard. */
 static void test_taps_beside(HANDLE pad)
 {
 	port_gamepad_beside(0, 0, g_none, 0, 0, 0, 0);

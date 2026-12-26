@@ -79,7 +79,8 @@ class Deck:
         return {"on": [c["object"], c["definitions"]]}
 
     def carriers_asked(self, u):
-        """And of the objects near the unit at U seen carrying a waited volume's box: the floor there may be theirs."""
+        """Returns the planner's "on" entry for objects near the unit at U seen carrying a waited volume's box.
+        The floor there may be theirs. Returns an empty dictionary if there are none."""
         got = []
         for vol in sorted(self.carried):
             c = self.read_box(vol).get("carrier")

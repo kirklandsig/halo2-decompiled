@@ -307,8 +307,7 @@ static DWORD random_texel(void)
 	return 0xff000000u | (next() & 0x7f7f7f);
 }
 
-/* what the squares read, every texel of a colour of its own: a volume of
-   four levels, a texture of four, and one of plain rows */
+/* Creates the mipmapped volume the squares sample and fills every level with random opaque texels. */
 static D3DVolumeTexture *random_volume(void)
 {
 	D3DVolumeTexture *volume = (D3DVolumeTexture *)D3DDevice_CreateTexture2(8, 8, 8, LEVELS, 0, D3DFMT_A8R8G8B8,

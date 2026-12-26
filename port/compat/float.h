@@ -1,6 +1,6 @@
-/* Use the compiler's floating-point limits and the port's control calls.
-   The game masks and clears x87 exceptions and sets the precision with
-   _control87 and _clearfp. Both calls use the C calling convention. */
+/* Provides the compiler's floating-point limits and declares the two x87 control calls the game uses.
+   The game masks and clears exceptions and sets the precision with _control87 and _clearfp.
+   Both calls use the C calling convention. */
 
 #ifndef PORT_FLOAT_H
 #define PORT_FLOAT_H

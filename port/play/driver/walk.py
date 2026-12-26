@@ -454,8 +454,8 @@ class Walk:
         return NEAR_JUMP if i + 1 < len(way) and len(way[i + 1]) > 3 and self.s.get("aims", 0) < 8 else NEAR
 
     def nearest_point(self, way, pos):
-        """Return the waypoint index with the lowest off_place score. Penalize jump landings by 100
-        so the unit normally approaches them from the preceding waypoint."""
+        """Returns the index of the waypoint nearest pos, giving extra weight to differences in height.
+        Penalizes jump landings so the unit normally approaches them from the preceding waypoint."""
         return min(range(len(way)), key=lambda k: self.off_place(way[k], pos) + (100.0 if len(way[k]) > 3 else 0.0))
 
     def off_place(self, w, pos):

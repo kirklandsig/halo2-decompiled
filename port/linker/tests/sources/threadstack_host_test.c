@@ -1,5 +1,6 @@
-/* The port's side of the checks of the threads' stacks (../endings.py), built as the
-   port's C files are: what threadstack_game_test.cpp has done. */
+/* Host code that threadstack_game_test.cpp calls to start threads, take a thread census
+   or cause a fault at exit in the stack checks (../endings.py). Built as the port's C
+   files are. */
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #include <pthread.h>
@@ -53,9 +54,9 @@ void port_test_library_thread(const char *library)
 	else
 		write(2, "port test: no library\n", 22);
 }
-/* a thread of each kind that waits: one of the port's code, one of a library, started
-   with all four fault signals blocked, and the C library's own helper, which its first
-   timer with a function starts */
+/* Keeps the port's thread waiting for the census. The census also includes a library
+   thread started with all four fault signals blocked and the C library's helper,
+   which its first timer with a callback starts. */
 static void *port_test_idle(void *unused)
 {
 	(void)unused;

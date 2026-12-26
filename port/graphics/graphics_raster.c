@@ -97,10 +97,9 @@ static int port_pixel_parts_used(struct port_pixel_state const *pixel, int used[
 	return n;
 }
 
-/* the same parts as groups of four (0 the second colour, 1 to 4 a stage's
-   coordinates: port_pixel_parts_used names whole groups), into GROUPS, and
-   the fog factor's (its USED list's last part when fog is on); the groups'
-   count (port_vec: graphics_stages.h) */
+/* Lists the groups of four parts the pixel program reads and returns their count.
+   Each group holds the second color or a stage's texture coordinates.
+   *FOG says whether the program also reads the fog factor. */
 static int port_pixel_groups_used(int const used[PORT_PIXEL_PARTS], int used_count, int groups[5], int *fog)
 {
 	int n = 0, k;

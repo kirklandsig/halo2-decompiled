@@ -103,9 +103,9 @@ static void port_hex_text(char *message, unsigned long value, int digits)
 	*p = 0;
 }
 
-/* clang may test the lowest bit alone, and does without optimisation.
-   After an odd byte report again for an even one, which that bit calls
-   false. */
+/* Reports an invalid bool read at its source location. After an odd byte it reports again for an even one.
+   Clang may test the lowest bit alone and does so without optimization, making an even nonzero byte
+   false here where the console reads it as true. */
 void __ubsan_handle_load_invalid_value(struct port_type_place *place, unsigned long value)
 {
 	char message[400];

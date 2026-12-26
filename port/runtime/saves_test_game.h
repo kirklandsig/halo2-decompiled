@@ -31,8 +31,8 @@ static void fill(DWORD number, DWORD size)
 	words[0] = number;
 }
 
-/* Write a blank header, the body, the real header and the signature.
-   Return true if the file opens and all four writes succeed. */
+/* Writes a numbered campaign save in the game's order, with the real header replacing a blank one
+   before the signature goes in. Returns true if the file opens and all writes succeed. */
 static bool save_campaign(DWORD number)
 {
 	static const BYTE empty[HEADER] = {0};
@@ -196,9 +196,9 @@ static void look(const char *what, const char *path, DWORD size, int which)
 
 static bool g_old_name_held; /* another program holds the old save's name as it is to go */
 
-/* Rename as the game does. Create a zero-filled profile, copy the campaign,
-   delete the old save, then write profile number. If left_out is true,
-   stop after the delete to simulate an unfinished rename. */
+/* Renames a save as the game does, starting with a zero-filled profile and copying any campaign.
+   It deletes the old save before writing the numbered profile. If left_out is true, it stops
+   after the delete to simulate an unfinished rename. */
 static bool rename_save(const wchar_t *from, const wchar_t *to, DWORD number, bool left_out = false)
 {
 	static BYTE copy[CAMPAIGN + MARK];

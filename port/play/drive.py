@@ -58,9 +58,9 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     """One run's driver. What it knows of the run is in the dict s, and its options are in the dict o (options.py)."""
 
     def __init__(self, send, script, log, held=None, opts=None):
-        """send(lines) appends lines to the run's followed script; script() gives its text so far; log(text) writes a
-        line to the driver's log; held is the kept script's lines between hand-overs (harness/script_copy.py's drive_cut),
-        appended in parts as the driver finishes each walk in the second level or gives it up."""
+        """Sets up the driver for one run with its options and the calls to append to the script, read it and log.
+        held contains the kept script's lines between hand-overs, which the driver appends in parts as it finishes
+        each walk in the second level or gives it up."""
         self.send_lines, self.script, self.write = send, script, log
         self.held = list(held or [])
         # set by Beside before each look: the highest script line number the runtime has reported; the run's

@@ -16,9 +16,9 @@ static void port_vk_host_reads(void)
 		NULL, 0, NULL);
 }
 
-/* end the frame's commands, then any that go ahead. List the buffers in
-   submission order, those that go ahead first. How many buffers, 0 when
-   one could not be ended */
+/* Ends the command buffers for one submission and lists them in submission order.
+   The frame's buffer is ended first but comes after any buffer that goes ahead.
+   Returns the number of buffers, or 0 if one could not be ended. */
 static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 {
 	uint32_t count = 0;

@@ -108,8 +108,8 @@ static int port_file_put(char const *path, void const *bytes, size_t count, char
 	return 0;
 }
 
-/* The window's rows are packed and have already gone through the gamma
-   ramp. Pass frame 0 so port_frame_picture leaves their colours alone. */
+/* Writes the window's packed rows to a BMP file. They have already gone through
+   the gamma ramp, so it passes frame 0 to port_frame_picture to leave their colors alone. */
 static int port_frame_write(char const *path, unsigned char const *pixels, DWORD width, DWORD height)
 {
 	struct port_frame_job job;
@@ -195,8 +195,8 @@ static void *port_frame_writer_run(void *unused)
 	return NULL;
 }
 
-/* At shutdown, give the writer up to five seconds on the monotonic
-   clock to finish its current job. */
+/* Waits at shutdown for the writer to finish its current job.
+   The timeout uses the monotonic clock so changes to the calendar do not move it. */
 static void port_frame_writer_finish(void)
 {
 	struct timespec until;
@@ -317,8 +317,8 @@ static void port_frame_queued_compare(struct port_target const *target)
 		port_graphics_note("graphics: a frame for the file copied in the queue differs from the memory after a wait");
 }
 
-/* Finish the queued copy and hand it to the writer at the next drawn
-   frame's present, or after eight skipped presents (graphics_present.c). */
+/* Finishes the queued frame copy and hands the picture to the writer.
+   graphics_present.c also calls it after a run of skipped presents. */
 void port_frame_queued_hand(void)
 {
 	if (!port_frame_queued.queued)
@@ -395,8 +395,9 @@ static int port_frame_file_picture(struct port_target const *target, size_t byte
 	return taken;
 }
 
-/* Save this present's notes. If Vulkan recorded a copy, port_frame_copy
-   supplies the pixels when ready. Otherwise build the picture here. */
+/* Prepares this frame's picture and notes for the writer.
+   If Vulkan recorded a copy, it saves the notes now and port_frame_copy
+   supplies the pixels when ready. Otherwise it hands the writer both together. */
 static void port_frame_file_writer(struct port_target const *target, int copied, size_t bytes)
 {
 	port_target_counts.frames_written++;

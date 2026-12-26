@@ -103,10 +103,9 @@ static void check_counts(void)
 		counts[7] <= (g_checking && !port_vulkan_blending_shapes() ? 1u : 0u));
 }
 
-/* With the backend on every draw is the backend's own, and none is left to the software path. Twelve of them write no
-   colour and are drawn in the depth buffer's pass alone; a card that does not count exactly leaves two of these, the
-   visibility tests' own, to the software path. Frame 5's glyphs off the pixel grid may be one step apart, and only
-   where the host device blends */
+/* Checks which draws the backend's pixel stage handles and how closely its frames match the software path's.
+   A card that cannot count exactly leaves the visibility tests' counted draws to the software path.
+   Only where the host device blends may the glyphs off the pixel grid differ by one step. */
 static void check_pixel_stage(void)
 {
 	unsigned long counts[PORT_VULKAN_PIXEL_COUNTS];

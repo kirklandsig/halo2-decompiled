@@ -24,6 +24,7 @@ class Kept:
 
 
 class Careful(Player):
+    """A player that checks the profile, settings and campaign progress across starts of the game."""
     def __init__(self, game, run):
         super().__init__(game, str(run.folder / "pad.txt"), str(run.folder))
         self.run = run

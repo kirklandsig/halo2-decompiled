@@ -68,7 +68,7 @@ def frame_note_number(path):
 
 
 class FrameKeeper:
-    """Poll the latest frame during a run. Keep a new frame when it reaches a requested number or time,
+    """Copies selected frames during a run. Keeps a new frame when it reaches a requested number or time,
     or when the interval since the last copy expires. Each entry in kept is (frame number, run second, path, why)."""
 
     def __init__(self, frame_file, out_dir, numbers=(), every=None, at=(), png=False):
@@ -81,8 +81,8 @@ class FrameKeeper:
         return bool(self.numbers or self.every or self.at)
 
     def poll(self, second):
-        """Check requests at this run second. One copy can satisfy several requests.
-        A failed copy still uses up the frame and time requests."""
+        """Copies the latest frame if a request is due and the frame is new.
+        One copy can satisfy several requests. A failed copy still uses up the frame and time requests."""
         if not os.path.exists(self.note_file) or not os.path.exists(self.frame_file):
             return
         number = frame_note_number(self.note_file)

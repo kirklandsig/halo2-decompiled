@@ -85,8 +85,8 @@ def output_of(work, role):
 
 
 def end(copy, seconds):
-    """Return the copy's exit status. On timeout, terminate it and return
-    'none in time'."""
+    """Wait for the copy to finish and return its exit status. On timeout,
+    terminate it and return 'none in time'."""
     try:
         return copy.wait(timeout=max(0.1, seconds))
     except subprocess.TimeoutExpired:
@@ -172,8 +172,9 @@ def searches(program, work, args):
 
 
 def damaged(datagram, inside):
-    """Return a test copy of the datagram. The inside flag selects the
-    member case. Either case can change the header."""
+    """Return a copy of the datagram with randomly chosen damage, possibly
+    none. The inside flag selects the member case. Either case can change
+    the header."""
     d = bytearray(once_more(datagram) if random.random() < 0.8 else datagram)
     if not inside:                       # its own address, or a made-up one
         d[16:20] = d[26:30] = bytes((127, 0, 0, 9)) if random.random() < 0.7 else random.randbytes(4)

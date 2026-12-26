@@ -1,4 +1,4 @@
-/* port/runtime/game_async_test.cpp: test the game's asynchronous task queue
+/* port/runtime/game_async_test.cpp: tests the game's asynchronous task queue
    and file tasks against the runtime's threads, locks and files.
 
    test.py links the game's async.cpp, async_file_tasks.cpp and path helpers
@@ -77,8 +77,8 @@ static long queue(long priority, async_work_callback callback, long word, long c
 	return async_task_submit(priority, &task, category, callback, done);
 }
 
-/* Poll the flag for up to 5000 sleeps. Call the game's unbounded wait
-   only once the flag is set, so a stuck queue fails the check. */
+/* Waits a limited time for a task's done flag. It calls the game's unbounded
+   wait only once the flag is set, so a stuck queue fails the check. */
 static bool wait_done(bool volatile *done)
 {
 	for (long i = 0; i < 5000 && !*done; i++)
@@ -129,8 +129,9 @@ static void one_task()
 		wait_done(&done) && g_passes == 3);
 }
 
-/* Keep the worker in gate_task while four tasks queue. Check their categories
-   and raise the lowest priority before letting the worker record the order. */
+/* Checks that tasks run in priority order, with ties in queue order. It holds
+   the worker in gate_task while it checks the categories of the queued tasks
+   and raises the lowest priority. */
 static void priorities()
 {
 	bool volatile gate_done = false, a = false, b = false, c = false, d = false;

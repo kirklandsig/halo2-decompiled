@@ -67,13 +67,9 @@ static void natural_size(unsigned int frame_width, unsigned int frame_height, un
 	*width = nearest((double)*height * across / down);
 }
 
-/* Compare the area (rows area_pitch bytes apart) with g_frame fitted
-   into it by nearest neighbour, with black bars. Return the number of
-   wrong pixels. If the reported size or position is wrong, count them all.
-
-   A renderer may round a pixel centre to the other side of a frame pixel
-   boundary. If near is supplied, count such matches in *near and accept
-   them within 1/16 of a frame pixel of the boundary on either axis. */
+/* Counts pixels that differ from g_frame fitted by nearest neighbor with black bars.
+   A wrong size or position counts them all. A renderer may round a pixel center across a frame pixel
+   boundary. With near supplied, matches just across the boundary count in *near instead of as wrong. */
 static long compare_fitted_area(const unsigned char *area, unsigned int area_width, unsigned int area_height,
 	unsigned int area_pitch, unsigned int width, unsigned int height, unsigned int pitch, long *near)
 {
@@ -433,13 +429,9 @@ static void renderer_keeps_up()
 		TEST_CHECK("renderer", "the library's calls to hide and show a window are there", false);
 }
 
-/* Check which renderer the driver and HALO2_PORT_WINDOW_RENDERER select,
-   then check its pixels. test.py sets WINDOW_TEST_RENDERER to a name,
-   "none" for the surface or "accelerated" for any hardware renderer.
-
-   Start at scale 4 and keep later sizes within 1280 x 960. The off-screen
-   driver's accelerated drawing buffer keeps its initial size. Read the
-   renderer's pixels before display, or read the window's surface directly. */
+/* Checks which renderer the driver and HALO2_PORT_WINDOW_RENDERER select and the pixels it draws.
+   Reads the renderer's pixels before display or the window's surface directly. Later sizes stay within
+   the first window because the off-screen driver's accelerated drawing buffer keeps its initial size. */
 static void mode_renderer()
 {
 	port_window_library_keep_drawn(1);
@@ -633,7 +625,7 @@ static bool filtered_right(unsigned int width, unsigned int height, unsigned int
 	return wrong == 0;
 }
 
-/* Present a frame of noise with no padding between rows. */
+/* Makes and presents a frame of noise with no padding between rows. */
 static void present_noise(unsigned int width, unsigned int height, unsigned int seed)
 {
 	make_noise_frame(width, height, width * 4, seed);
@@ -842,14 +834,9 @@ static void mode_frame_file(const char *path)
 	printf("NOTE frame file: %u x %u, checksum %08lx, colour bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
 }
 
-/* Compare builds on the same seven pictures. Fill every input byte with
-   noise, including the fourth byte of each pixel and any row padding.
-   Exercise both formats, resize the window to add and remove bars, then
-   change the frame size. test.py lists the scales in IDENTICAL_RUNS.
-
-   Check the colours and black bars as in mode_renderer. On the surface
-   also check that every fourth byte is opaque. Print a checksum of all
-   four bytes of every output pixel, including the bars, for each picture. */
+/* Fills a frame with repeatable noise so different builds can draw the same picture
+   for comparison by checksum. The noise includes the fourth byte of each pixel
+   and any padding at the end of a row. */
 static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)

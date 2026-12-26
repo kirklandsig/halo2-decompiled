@@ -121,8 +121,9 @@ def stair_run(ways, level=None, limit=400.0):
 
 @check
 def way_stair():
-    """Use the first settled reading as the start frame. Join the way at its first place and climb both
-    flights without searching. If search alone succeeds, the recorded way must take less than half its time."""
+    """Checks that the unit joins the recorded way at its first place and climbs both flights to the box without
+    searching. The run's first settled reading supplies the start frame. If search alone succeeds, the recorded
+    way must take less than half its time."""
     lvl = stair_level()
     places = stair_places(lvl)
     w0, _ = stair_run(None, lvl, 1500.0)
@@ -151,8 +152,9 @@ def strip_ways():
 
 @check
 def way_strip():
-    """strip_level(): the stair shut toward the platform, its foot reached only from the far room by the strip under the
-    landing. The way walks it, all but at most the last place reached, no push failed."""
+    """Checks that the unit follows the recorded way through strip_level() to the box without searching or failing
+    a push. The way reaches the foot of the stairs from the far room by the strip under the landing.
+    The unit reaches all but at most the last place."""
     real, ways = strip_ways()
     w, a = stair_run(ways, real, 600.0)
     n = first_walk(a)
@@ -231,8 +233,8 @@ def way_place_in_a_fall():
 
 @check
 def way_gone_for_again():
-    """A closed door defeats both the recorded way and the search. With no other wait to pursue, the unit
-    retries and passes through after the door opens at 330 seconds."""
+    """Checks that the unit retries its only wait after a closed door defeats both the recorded way and the search.
+    The unit passes through after the door opens."""
     class LaterWorld(WallWorld):
         def read(self):
             if self.t >= 330.0:
@@ -312,8 +314,8 @@ def way_not_near():
 
 @check
 def way_linked():
-    """The way to volume 9 starts too far away to join directly. The way to 77 ends near its first place.
-    Check that the unit walks both ways in sequence and cannot join the way to 9 when the link is removed."""
+    """Checks that the unit follows a nearby way to join one too far away to join directly.
+    The first way ends near the start of the second. Without the first way the unit cannot join the second."""
     link = stand_in_ways({9: [[7.0, 0.0, 0.0], [8.0, 0.0, 0.0], [9.0, 0.0, 0.0]],
                           77: [[1.0, 0.0, 0.0], [3.0, 0.0, 0.0], [5.0, 0.0, 0.0], [6.5, 0.0, 0.0]],
                           78: [[20.0, 0.0, 0.0], [21.0, 0.0, 0.0]]})

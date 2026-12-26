@@ -10,7 +10,7 @@
 /* whether row r is one of the triangle's own numbers, passed on flat */
 #define PORT_FLAT_ROW(r) (((r) >= 7 && (r) <= 9) || (r) >= 11)
 
-/* Return row r's offset in floats from the start of the corner (*in_record = 0)
+/* Returns row r's offset in floats from the start of the corner (*in_record = 0)
    or the triangle's record (*in_record = 1). */
 int port_corner_row(int r, int *in_record)
 {

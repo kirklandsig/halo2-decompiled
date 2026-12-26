@@ -1,4 +1,5 @@
-/* port/graphics/host/vulkan_watch_draw.c: pipelines bound, draws, descriptor sets and queries. */
+/* port/graphics/host/vulkan_watch_draw.c: the Vulkan watch checks pipeline bindings, draws, compute dispatches,
+   descriptor sets and queries. */
 
 #include "vulkan_watch.h"
 

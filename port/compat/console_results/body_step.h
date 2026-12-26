@@ -1,5 +1,5 @@
-/* Compare one physics step for three kinds of rigid body motion. The tests read the sweep from the
-   fourth component stored alongside the previous centre. */
+/* Supplies the body_step_*.cpp tests with cases and a shared check of a rigid body's sweep distance in one step.
+   The distance is stored in the fourth component alongside the previous center. */
 
 unsigned long const g_havok_motion_xyz_mask[4] = { 0xffffffff, 0xffffffff, 0xffffffff, 0 };
 

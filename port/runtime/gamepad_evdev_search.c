@@ -210,7 +210,8 @@ static int port_evdev_told_bit(const char *folder, const char *entry, const char
 	return strtoul(end ? end + 1 : text, NULL, 16) >> bit % bits & 1;
 }
 
-/* (by the BTN_A and stick or direction pad rule of port_evdev_is_gamepad) */
+/* Checks whether a device the game cannot open looks like a gamepad by
+   the BTN_A and stick or direction pad rule of port_evdev_is_gamepad. */
 static int port_evdev_closed_gamepad(const char *folder, const char *entry)
 {
 	return port_evdev_told_bit(folder, entry, "key", BTN_A) && (port_evdev_told_bit(folder, entry, "abs", ABS_X) ||

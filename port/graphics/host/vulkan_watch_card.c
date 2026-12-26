@@ -1,4 +1,4 @@
-/* port/graphics/host/vulkan_watch_card.c: simulate Vulkan cards for tests.
+/* port/graphics/host/vulkan_watch_card.c: simulates Vulkan cards for the backend's tests.
    WATCH_CARDS sets the list of devices the backend sees. WATCH_CARD sets
    a card's limits, features, formats, memory kinds and queue families.
    This file also handles instance and device creation and destruction. */

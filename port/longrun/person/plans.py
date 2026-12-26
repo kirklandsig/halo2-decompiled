@@ -8,6 +8,7 @@ from person.reading import SHARED
 
 
 class Plans:
+    """The plans that evening.py's player follows to play games and check what survives a restart."""
     def rest(self, seconds, place):
         yield from self.wait(seconds)
         self.stop(place)

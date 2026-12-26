@@ -14,8 +14,8 @@ TIMES, LOOKS, SETTINGS = "times.tsv", "looks.tsv", "settings.txt"
 # ---- the run's files
 
 def read_times(path):
-    """Return (part names, frame rows). Each row gives total and part times in ms, draws and, if present, CPU ms.
-    Skip an unfinished last line."""
+    """Read the graphics device's timing file and return the part names and a row per frame.
+    Each row gives total and part times in ms, draws and, if present, CPU ms. Skip an unfinished last line."""
     with open(path) as f:
         head, *lines = f.read().split("\n")
     names = head.split("\t")

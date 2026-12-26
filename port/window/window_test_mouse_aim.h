@@ -40,9 +40,9 @@ static void aim_picture()
 	g_up += pitch;
 }
 
-/* Compare the accumulated turn with the expected pixels right and down,
+/* Checks the accumulated turn against the expected pixels right and down,
    allowing for rounding. The game counts left and up as positive.
-   Clear both totals whether the comparison passes or fails. */
+   Clears both totals whether the comparison passes or fails. */
 static bool aim_turned(double right, double down)
 {
 	double x = g_left / AIM_PIXEL + right, y = g_up / AIM_PIXEL + down;
@@ -55,8 +55,8 @@ static bool aim_turned(double right, double down)
 	return same;
 }
 
-/* Model one second of motion by spreading the total pixels right and down
-   over the given number of frames, with reports mouse events per frame. */
+/* Simulates one second of mouse motion to the right and down, spread
+   over the given number of frames with the same number of reports in each. */
 static void aim_second(int right, int down, int pictures, int reports)
 {
 	int steps = pictures * reports, x = 0, y = 0;

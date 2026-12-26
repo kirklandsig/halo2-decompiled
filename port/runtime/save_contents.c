@@ -115,9 +115,9 @@ static int port_save_campaign_is_a_copy(const char *folder)
 	return found;
 }
 
-/* A nonempty campaign alone counts as player data. Beside an empty or
-   zero-filled main file, it may be a copy from an unfinished rename.
-   In that case, check whether another save has the same campaign. */
+/* Checks whether the save's folder holds player data, apart from its name and picture.
+   A nonempty campaign counts even on its own. Beside an empty or zero-filled main file,
+   it counts unless another save has the same campaign, as in an unfinished rename. */
 int port_save_has_files(const char *folder)
 {
 	char path[PORT_PATH_SIZE + 256];
@@ -153,6 +153,7 @@ int port_save_has_files(const char *folder)
 	return found || (campaign && (!own || !port_save_campaign_is_a_copy(folder)));
 }
 
+/* Checks the save's main file for a valid signature or a file of zeros awaiting the final write of a rename. */
 int port_save_state(const char *folder)
 {
 	DIR *directory = opendir(folder);
@@ -199,6 +200,7 @@ static int port_save_entry_is_bare(const char *folder, const char *name)
    other PC too */
 #define PORT_SAVE_BARE_SECONDS (24 * 60 * 60)
 
+/* Checks whether the folder is old enough to remove and holds nothing that needs to be kept. */
 int port_save_is_bare(const char *folder)
 {
 	DIR *directory;
@@ -246,8 +248,9 @@ void port_save_made_forget(const char *folder_name)
 			port_save_made[i][0] = 0;
 }
 
-/* (its time may lie ahead of the PC's clock: a server has a clock of its own,
-   and the PC's may have been set back) */
+/* Returns how far the folder's last change is from now, in milliseconds.
+   Its time may lie ahead of the PC's clock because a server has a clock
+   of its own and the PC's may have been set back. */
 int64_t port_save_change_apart(const struct stat *status)
 {
 	const struct timespec now = port_wall_time();
@@ -279,10 +282,9 @@ static int port_save_half_made(const char *folder)
 
 /* ---- the name ---- */
 
-/* (a save whose name the disk lost is not listed under a name made up here:
-   the game reads a save only when its name begins with the game's own word
-   for its kind, in one of its languages. Any other it calls damaged, and
-   offers to delete it) */
+/* Reads the save's display name and says whether the save can be listed under it.
+   It never invents a missing name because the game expects its own word for the kind
+   of save in one of its languages, or it calls the save damaged and offers to delete it. */
 int port_save_name(const char *folder, WCHAR *name, size_t count)
 {
 	char path[PORT_PATH_SIZE + 32];

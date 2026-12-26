@@ -1,5 +1,6 @@
-/* port/macos/host/compat.h: forced into the port's shared C files built for the Mac. It gives them the few Linux calls
-   they use, and keeps what they hand the game inside the window: heap blocks and thread stacks. compat.c has the calls. */
+/* port/macos/host/compat.h: gives the port's shared C files their Linux calls on the Mac and keeps heap blocks and
+   thread stacks inside the game's address window. The Mac build puts this header in front of those files.
+   compat.c has the calls. */
 #ifndef PORT_MACOS_COMPAT_H
 #define PORT_MACOS_COMPAT_H
 #include <dlfcn.h>

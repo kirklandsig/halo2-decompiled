@@ -182,7 +182,7 @@ static void port_switch_step(struct port_report_pad *pad, int step, unsigned cha
 	}
 }
 
-/* Build the lamp report for PORT and return its length. Return -1 when
+/* Builds the lamp report for PORT and returns its length. Returns -1 when
    no lamp report is due, so motor reports can go ahead between retries. */
 static long port_switch_lamps(struct port_report_pad *pad, int port, long long now, unsigned char *report)
 {
@@ -304,10 +304,9 @@ static void port_switch_pair(const unsigned char *from, int pair[2])
 	pair[1] = from[1] >> 4 | from[2] << 4;
 }
 
-/* Find each axis's minimum, centre and maximum. For each stick, prefer
-   the player's marked calibration, then the maker's, then the defaults.
-   The left stick stores positive travel, centre and negative travel.
-   The right stores centre, negative travel and positive travel. */
+/* Finds each stick axis's minimum, center and maximum from the player's marked calibration,
+   the maker's or the defaults, in that order. The left stick stores positive travel, center
+   and negative travel. The right stores center, negative travel and positive travel. */
 static void port_switch_measure(struct port_switch_pad *begun)
 {
 	int stick, axis;

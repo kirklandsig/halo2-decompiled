@@ -330,6 +330,7 @@ struct object *image_of_view(uint64_t view);
 
 /* ---- vulkan_watch_draw.c ---- */
 
+/* Supplies zero query counts for WATCH_NODRAW and marks them available when asked. */
 VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
 	VkFlags flags);
 

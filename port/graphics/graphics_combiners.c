@@ -240,8 +240,8 @@ static void port_code_scale(struct port_code *c, struct port_plan_stage const *s
 	}
 }
 
-/* port_span_stage_run's steps; 0 for a stage that leaves the whole
-   program to port_span_combine */
+/* Emits machine code for one combiner stage following port_span_stage_run's steps.
+   Returns 0 for a stage that leaves the whole program to port_span_combine. */
 static int port_code_stage(struct port_code *c, struct port_pixel_plan const *plan, struct port_plan_stage const *st)
 {
 	enum { AB = 0, CD = 4, SUM = 8 };

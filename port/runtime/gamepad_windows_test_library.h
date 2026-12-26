@@ -326,8 +326,8 @@ static void fake_switch_state(const fake_switch_pad &pad, volatile unsigned char
 	}
 }
 
-/* Queue a reply for the next read. It contains the pad's state, a success
-   bit, the order number and size bytes of additional data from more. */
+/* Queues the pad's reply to an order for the next read. It includes
+   the pad's state, a success bit, the order number and any extra data. */
 static void fake_switch_answers(fake_switch_pad &pad, unsigned char order,
 	const volatile unsigned char *more, int size, bool done = true)
 {
@@ -342,8 +342,8 @@ static void fake_switch_answers(fake_switch_pad &pad, unsigned char order,
 	__atomic_store_n(&pad.answer, 1, __ATOMIC_SEQ_CST);
 }
 
-/* Decode one motor's four bytes. Return its strength from 0 to 100, or
-   -1 if the encoding is invalid or the two pitches disagree in strength. */
+/* Decodes one motor's strength from its report bytes. Returns -1 if
+   the encoding is invalid or the two pitches disagree in strength. */
 static long fake_switch_motor(const unsigned char *side)
 {
 	const long step = (side[1] - 1) / 2, low = (long)side[2] << 8 | side[3];
@@ -383,9 +383,9 @@ static bool fake_switch_measure(fake_switch_pad &pad, const unsigned char *order
 	return makers || players;
 }
 
-/* Check an order and its one-byte argument. Only the charging grip needs
-   the request for device information. Return whether the order is valid,
-   even when the pad ignores or rejects it. */
+/* Checks an order and its argument and simulates the pad's response.
+   Only the charging grip needs the request for device information.
+   Returns whether the order is valid even if the pad ignores or rejects it. */
 static bool fake_switch_order(fake_switch_pad &pad, unsigned char order, unsigned char what)
 {
 	const unsigned char device_info[12] = {3, 0x48, (unsigned char)pad.sits, 2, 2, 0, 0x5e, 0x10, 0, 1, 1, 1};
@@ -641,8 +641,8 @@ int __stdcall port_fake_read(void *file, void *data, unsigned long size, unsigne
 	return 1;
 }
 
-/* Check the wireless report independently of the backend. Start with
-   0xa2, read each byte low bit first and reverse the final remainder. */
+/* Computes a wireless report's checksum independently of the backend
+   by long division, taking the low bit of each byte first. */
 static unsigned long fake_sum(const unsigned char *report, int length)
 {
 	unsigned long rest = 0xffffffff, turned = 0;
@@ -660,8 +660,8 @@ static unsigned long fake_sum(const unsigned char *report, int length)
 	return ~turned;
 }
 
-/* Accept a cancellation request for a pending PlayStation write.
-   With busy == 1 the write is cancelled. With busy == 2 it stays pending. */
+/* Accepts a cancellation request for a pending PlayStation write.
+   With busy == 1 the write is canceled. With busy == 2 it stays pending. */
 int __stdcall port_fake_cancel(void *file, void *record)
 {
 	fake_report_pad &pad = port_fake_report_pads[(unsigned long)file & 3];

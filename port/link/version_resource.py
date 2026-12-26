@@ -1,4 +1,5 @@
-"""port/link/version_resource.py: what Windows shows under Properties, Details.
+"""port/link/version_resource.py: builds the version resource that the Windows link uses
+to supply the executable's details under Properties, Details.
 
     version_info(build, program) -> version resource bytes
 

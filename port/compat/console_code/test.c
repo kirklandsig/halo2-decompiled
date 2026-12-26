@@ -85,8 +85,9 @@ static int difference_of(struct function const *f, unsigned number, struct trial
 	return apart == NEAR || apart == OTHERWISE;
 }
 
-/* Compare many fresh inputs after learning the layout and calling convention.
-   Return the difference count or a negative reason code. Set told to print details. */
+/* Counts fresh inputs on which the port and console functions differ after learning the layout and calling convention.
+   Returns a negative reason code if the comparison fails or the differences leave the calling convention ambiguous.
+   Prints details when told is set. */
 static int differences(struct function const *f, unsigned many, int told)
 {
 	static struct trial input;

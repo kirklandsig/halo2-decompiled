@@ -1,7 +1,6 @@
-/* Share the calling conventions and symbol names used by the game's
-   C library headers. The game defaults to __fastcall on x86. Library
-   calls and callbacks such as qsort's comparison use __cdecl, so each
-   declaration must say so explicitly. */
+/* Supplies the calling conventions and symbol names shared by the game's C library headers.
+   The game defaults to __fastcall on x86. Library calls and callbacks such as qsort's
+   comparison use __cdecl, so each declaration must say so explicitly. */
 
 #ifndef PORT_CRT_H
 #define PORT_CRT_H

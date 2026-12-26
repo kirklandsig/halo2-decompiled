@@ -71,9 +71,9 @@ unsigned long port_copy_length(const char *path)
 #define PORT_COPY_USED 0x14c
 #define PORT_COPY_USED_SIZE 8
 
-/* Invalidate a copy by zeroing its header. A change of length makes the
-   game delete all later slots too. Truncate a file too short for a header.
-   If neither operation succeeds, try to remove the file. */
+/* Invalidates a copy by clearing its header without changing its length,
+   since a change of length makes the game delete all later slots too.
+   Truncates a file too short for a header and tries removal if the operation fails. */
 static void port_copy_empty(const char *host_path)
 {
 	static const char none[PORT_COPY_HEADER];
@@ -102,9 +102,9 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 	return good;
 }
 
-/* A player can replace a map at the same path, for example with a version
-   in another language. Invalidate a copy if its header differs from the
-   source map's. Keep it if we cannot read either header. */
+/* Invalidates copies whose headers differ from their source maps' headers.
+   A player can replace a map at the same path with one in another language.
+   Keeps the copy if either header cannot be read. */
 static void port_copies_compare(void)
 {
 	static char copy[PORT_COPY_HEADER], map[PORT_COPY_HEADER];
@@ -127,15 +127,9 @@ static void port_copies_compare(void)
 	}
 }
 
-/* Normally discard the menu copy at startup to match the console's opening.
-   Without a copy, the film plays while the menu map loads (map_request_and_wait
-   in src/loading.cpp). The three seconds of black, the fade and the music
-   follow the film. With a copy, the menu opens first and the fade and music
-   start behind the film (main_play_intro_movie in src/main_requests.cpp).
-
-   Keep the level copies so the game need not copy them again before the
-   player can skip an opening scene. HALO2_PORT_KEEP_COPIES also keeps the
-   menu copy for repeated test runs. */
+/* Normally discards the menu copy at startup so the fade and music follow the film, as on the console.
+   With a copy they start behind the film. HALO2_PORT_KEEP_COPIES keeps the menu copy for repeated tests.
+   Level copies stay so the game need not copy them again before the player can skip an opening scene. */
 static void port_menu_copy_empty(void)
 {
 	const char *keep = port_setting("HALO2_PORT_KEEP_COPIES");
@@ -201,9 +195,9 @@ int port_copy_open_held(const char *host_path, int open_flags)
 /* longer than a cluster of any stick, which is given to a file whole */
 #define PORT_ROOM_TRIAL 0x100000
 
-/* Return 1 to keep the extra length in memory. On Windows, check the
-   file system and the space for all six copies. On Linux, extend the file
-   by PORT_ROOM_TRIAL, measure the blocks allocated and restore its size. */
+/* Decides whether to keep a map copy's extra length in memory to save disk space.
+   On Windows it checks the file system and the space for all the copies.
+   On Linux it extends the file, measures the blocks allocated and restores its size. */
 static int port_length_costs(int descriptor, off_t size)
 {
 #ifdef _WIN32
@@ -245,6 +239,7 @@ int port_copy_length_promised(struct port_file *file, off_t length)
 	return file->promised != 0;
 }
 
+/* Fills a read past the file's end with zeros up to its promised length and returns the number of bytes filled. */
 DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
@@ -357,9 +352,9 @@ static void port_flusher_finish(struct port_file *file)
 		pthread_cond_wait(&port_flusher_done, &port_flusher_lock);
 }
 
-/* With port_flusher_lock held, wait up to ms milliseconds for this file's
-   flush. Zero means no deadline. Return 1 only if the game needs the file
-   thread, 0 on completion or timeout. */
+/* Waits for this file's background flush with port_flusher_lock held.
+   The deadline is ms milliseconds away, with zero meaning no deadline.
+   Returns 1 if the game needs the file thread, 0 on completion or timeout. */
 static int port_flusher_wait(struct port_file *file, int ms)
 {
 	const int64_t end = port_monotonic_ms() + ms;
@@ -373,6 +368,7 @@ static int port_flusher_wait(struct port_file *file, int ms)
 	return 0;
 }
 
+/* Counts bytes written to an unbuffered file and requests a flush when enough have accumulated. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 {
 	int here = 0;

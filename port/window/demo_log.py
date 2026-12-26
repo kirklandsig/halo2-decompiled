@@ -219,9 +219,9 @@ def stretch_table(rows):
 
 
 def frames_file_text(rows):
-    """Write all frame_rows as tab-separated text with a heading and a
-    final column for row_kind. Leave the rate blank for a frame without
-    a matching counts line."""
+    """Returns the full frame table as tab-separated text with a heading
+    and a final column for row_kind. Leaves the rate blank for a frame
+    without a matching counts line."""
     lines = ["frame\tseconds\ta second\twidth\theight\tnot black\tchecksum\twhat"]
     for i, row in enumerate(rows):
         number, seconds, rate, width, height, lit, checksum = row

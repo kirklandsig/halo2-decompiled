@@ -17,8 +17,9 @@ static void draw_glyph_on_the_grid(long left, DWORD color, DWORD expected)
 				expect_pixel(left + x, 100 + y, 0x00ffffffu, expected);
 }
 
-/* The glyph's corners lie on pixel and texel boundaries. Each pixel centre lands on a texel centre, so the linear
-   and point filters give the same colour. */
+/* Checks the colors and blending of text drawn on the pixel grid through the linear and point filters. Each pixel
+   center lands on a texel center, so both filters read the same texel. Transparent texels leave the frame unchanged,
+   and the draw preserves the destination alpha. */
 static void test_text_filters(void)
 {
 	sampler_states(0, D3DTEXF_LINEAR);
@@ -121,10 +122,9 @@ static DWORD sprite_texel(DWORD x, DWORD y)
 	return 0xff000000u | ((x * 80 + 10) << 16) | ((y * 70 + 5) << 8) | (x * 16 + y * 4);
 }
 
-/* Draw a point sprite as in view_projection_and_weather.cpp. The test's vertex program takes the size from v3.x.
-   The pixel program from weather_particles_set_shader multiplies the vertex colour by the stage 3 texel.
-   Stage 3 starts at (0, 0) in the top left. With point filtering, each texel of the 4 x 4 texture covers
-   2 x 2 pixels of the 8 x 8 sprite. */
+/* Checks the size and texture coordinates of a point sprite drawn as in view_projection_and_weather.cpp.
+   The vertex program takes the size from v3.x. The pixel program from weather_particles_set_shader multiplies
+   the vertex color by the stage 3 texel, with texture coordinates starting at the top left of the sprite. */
 static void test_point_sprite(void)
 {
 	static own_move const size_program[1] = { { 3, 6 } };
@@ -318,9 +318,9 @@ static void test_cull_mode(void)
 		"anticlockwise; 0x900 the reverse; 0 keeps both", drawn_as_expected("cull"));
 }
 
-/* Test input and output mappings, then the final combiner's choice of constants.
-   The first program computes R0 = (1 - V0) * C0 in stage 0 (input mapping 1).
-   Stage 1 doubles R0 (output mapping 2) and clamps each colour channel to 1. */
+/* Tests the pixel program's input and output mappings, then the final combiner's choice of constants.
+   The first program inverts the input color, multiplies it by C0, then doubles the result and clamps each channel.
+   The second uses the vertex alpha to select a final combiner constant. */
 static void test_program_mappings(void)
 {
 	memset(&g_program, 0, sizeof(g_program));
@@ -357,11 +357,9 @@ static void test_program_mappings(void)
 		"combiner's mix between its two constants by an alpha of 0 or 1", drawn_as_expected("program"));
 }
 
-/* shader_submit_changed_pixel_constants sets C0 and C1 through render states 10 + stage and 18 + stage.
-   Stage 0 adds C0 (red) and C1 (green). Stage 1 multiplies that sum by stage 0's alpha and adds its own C0 (blue).
-   States 10, 18 and 11 should each change one channel. State 25 sets an unused constant. State 26 is past both
-   arrays and must leave PSAlphaOutputs[0] intact, or stage 0 loses its alpha. Reloading the program restores
-   its original constants. */
+/* Checks that stage constants set through render states take effect at the next draw and that reloading the
+   pixel program restores its own constants. Each constant in use changes one color channel. A state past both
+   constant arrays must leave PSAlphaOutputs[0] intact, or the first stage loses its alpha. */
 static void test_stage_constants(void)
 {
 	static struct { DWORD state, value, color; } const steps[5] = {
@@ -421,8 +419,9 @@ static void draw_flat_frame(void)
 	present();
 }
 
-/* Draw text at fractional positions. Check an aligned glyph and two untouched rows, then compare the frame with
-   the locked back buffer. read_frame prints a checksum for frame_tests.py to compare across runs. */
+/* Draws text at fractional positions and checks that an aligned glyph keeps its exact color and untouched rows
+   stay clear. Compares the frame with the locked back buffer. read_frame prints a checksum for frame_tests.py
+   to compare across runs. */
 static void draw_text_off_the_grid(void)
 {
 	clear(0xff202020);

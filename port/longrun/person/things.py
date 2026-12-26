@@ -67,7 +67,8 @@ class Things:
         return False
 
     def swap_at_one(self):
-        """Approach weapons in turn. Try the swap once the game consistently offers the weapon we approached."""
+        """Tests whether holding E swaps the player's weapon for one on the ground.
+        Approaches weapons in turn until the game consistently offers the one the player approached."""
         tried = set()
         while len(tried) < 6:
             near = [w for w in self.lying(carried=True) if w[1] not in tried]

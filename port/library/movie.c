@@ -190,7 +190,7 @@ static void film_report_once(const char *name, const char *why)
         fprintf(stderr, "film: %s: %s\n", name, why);
 }
 
-/* Only the first call tells us whether to explain the loading screen. */
+/* Explains the loading screen and dark picture at startup if the first call reports a missing film. */
 static void film_report_start(int missing)
 {
     static int said;
@@ -202,8 +202,8 @@ static void film_report_start(int missing)
 
 enum { film_alignment = 16 };
 
-/* Keep the original allocation for release. The game may return an
-   unaligned address, so give the player 16-byte alignment. */
+/* Allocates zeroed, aligned memory for the film player.
+   The game may return an unaligned address, so *block keeps the original address for release. */
 static void *film_allocate_aligned(size_t bytes, void **block)
 {
     size_t allocation = bytes + film_alignment;
@@ -242,8 +242,8 @@ static void film_report_early_close(const struct film *film)
 
 /* ---- Sound queue and device ---- */
 
-/* Under the lock, retire packets in order. The device updates each
-   status word when it plays or discards a packet. */
+/* Retires completed sound packets in order while the caller holds the lock.
+   The device updates each status word when it plays or discards a packet. */
 static void film_retire_slots(struct film *film)
 {
     while (film->pending &&
@@ -329,9 +329,8 @@ static int film_queue_samples(void *context, const int16_t *samples, unsigned fr
     return 1;
 }
 
-/* The packet gives its decoded length in bytes. If that exceeds two
-   seconds of sound, use the previous packet's length instead.
-   Fill any shortfall with silence to keep later sound in sync. */
+/* Decodes a sound packet and queues its samples, filling any shortfall with silence to keep later sound in sync.
+   If the declared length exceeds two seconds of sound, the previous packet's length stands in. */
 static int film_feed_packet(struct film *film, uint32_t bytes)
 {
     enum { silence_frames = 256 };
@@ -379,7 +378,7 @@ static void *film_feeder(void *given)
     return NULL;
 }
 
-/* Let the feeder fill the queue while the stream is paused. */
+/* Pauses the sound stream and starts the feeder thread to fill the queue before playback begins. */
 static void film_sound_start(struct film *film)
 {
     if (!film->stream)
@@ -498,8 +497,8 @@ static void film_sound_make(struct film *film, size_t *buffer_bytes)
 
 /* ---- Picture clock ---- */
 
-/* Start sound and picture time together at the first wait.
-   If the caller skips the wait, decoding picture 2 starts both. */
+/* Starts sound and picture time together at the first wait.
+   If the caller skips the wait, decoding the second picture starts both. */
 static void film_start(struct film *film)
 {
     film->running = 1;
@@ -510,10 +509,9 @@ static void film_start(struct film *film)
         IDirectSoundStream_Pause(film->stream, DSSTREAMPAUSE_RESUME);
 }
 
-/* Limit the clock to one slot plus FILM_CLOCK_SLACK beyond completed sound.
-   Lift the limit when the feeder finishes and the queue empties, or when
-   the device stalls for a second. Count at most 50 ms per poll towards
-   a stall so a long pause on the host cannot trigger one by itself. */
+/* Keeps the clock between completed sound and one slot plus FILM_CLOCK_SLACK ahead of it.
+   The upper limit goes away when the feeder finishes and the queue empties, or when the device stalls.
+   Each poll counts only a limited time toward a stall so a long host pause cannot trigger one by itself. */
 static double film_follow_sound(struct film *film, double step, double time)
 {
     uint64_t played;
@@ -684,9 +682,9 @@ void *__stdcall bink_on_direct_sound_open(void *device)
     return NULL;
 }
 
-/* The index follows struct film in the first allocation. The second holds
-   both packet buffers and the sound queue, if any.
-   Return NULL on success or a message explaining why the film cannot open. */
+/* Reads the frame index and sets up the decoders, buffers and picture timing for playback.
+   The index follows struct film. A second allocation holds both packet buffers and the sound queue, if any.
+   Returns NULL on success or a message explaining why the film cannot open. */
 static const char *film_prepare(struct film *film)
 {
     const struct film_file *file = &film->file;

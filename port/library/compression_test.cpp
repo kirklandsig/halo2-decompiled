@@ -1,6 +1,6 @@
-/* Test the port's block reader, writer and checksum with the game's stream code.
-   Unpack what the writer produces, check hand-built streams and checksums,
-   and exercise damaged, truncated and byte-at-a-time input. */
+/* Tests the port's block reader, writer and checksum with the game's stream code.
+   It unpacks what the writer produces, checks hand-built streams and checksums,
+   and exercises damaged, truncated and byte-at-a-time input. */
 #include "zlib_inflate_streams.h"
 #include "loop_allocator.h"
 #include <string.h>

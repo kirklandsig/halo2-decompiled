@@ -268,7 +268,8 @@ class Level7:
         return False
 
     def in_first_room(self, seconds, tick, pos, fw):
-        """Until script 171 ends, script 168 runs or the far door is half open."""
+        """Waits in the first room for the far door to clear, hunting when healed.
+        The wait ends when script 171 ends, script 168 runs or the door is half open."""
         s, scripts = self.s, self.s.get("threads") or {}
         if 171 in scripts:
             s["wait7"] = tick
@@ -309,8 +310,8 @@ class Level7:
             self.stand_in_tower("yard7", YARD, seconds, tick, pos, fw, 2.0)
 
     def between_doors(self, seconds, tick, pos, fw):
-        """Between the hall and the passage to the core: script 208 wakes 233 as it frees the south door. The squads
-        beyond fight one another and the unit's friends meanwhile, so it waits 300 ticks and for a nearly full shield."""
+        """Waits at the south door for a nearly full shield and a fighting head start for the squads beyond.
+        Script 208 wakes 233 as it frees the door. The squads fight one another and the unit's friends meanwhile."""
         s = self.s
         known = 0 <= tick - s.get("free7", tick + 1) < 3000
         if not (self.thread(233) or (self.device(356) or 0.0) >= 0.3 or known):
@@ -323,9 +324,9 @@ class Level7:
             self.stand_in_tower("door7", DOOR, seconds, tick, pos, fw, 0.6)
 
     def before_core(self, seconds, tick, pos, fw):
-        """Script 252 places two squads in the core and waits for both to have fallen; a scene then puts the unit
-        inside, and script 236 is woken. The unit visits the stand before the door before pursuing an enemy inside.
-        From the ramp's end the wall beside it is in the way."""
+        """Hunts the two squads in the core until a scene puts the unit inside.
+        The unit goes to the stand before the door before pursuing an enemy inside, because the wall beside
+        the door blocks the way from the end of the ramp."""
         s = self.s
         if self.foes(pos, 26.0) or not 0 <= tick - s.get("core7", tick + 1):
             s["core7"] = tick
@@ -408,9 +409,9 @@ class Level7:
             self.in_scene(seconds, tick, pos, fw)
 
     def behind_ramp(self, seconds, tick, pos, fw):
-        """Before volume 67: two squads go up the ramp as the unit comes, at war with others above. It stands behind the
-        ramp's corner, where the game makes a checkpoint, for 120 to 1,200 ticks. It leaves early once both squads
-        are gone and its shield has recovered. True while it stands."""
+        """Returns True while the unit waits behind the ramp's corner, where the game makes a checkpoint.
+        Two squads go up the ramp to fight others above. After a short wait the unit can leave early
+        if both squads are gone and its shield has recovered."""
         s = self.s
         if self.frame(pos)[2] + START[2] >= 28.8:
             return False

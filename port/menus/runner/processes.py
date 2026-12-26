@@ -71,8 +71,8 @@ def stop_on_term(signum, frame):
 
 
 def end_run(process, wait=120):
-    """Give the harness WAIT seconds after SIGTERM to stop the game and clean up.
-    On timeout, kill the harness and its descendants. The game and link.py run in a separate process group."""
+    """Stops a running harness with SIGTERM and gives it WAIT seconds to stop the game and clean up.
+    On timeout, kills the harness and its descendants because the game and link.py run in a separate process group."""
     if process.poll() is not None:
         return
     process.send_signal(signal.SIGTERM)

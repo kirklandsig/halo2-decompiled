@@ -116,7 +116,8 @@ static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad 
 		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
 }
 
-/* may join halves or move pads between ports; with the lock */
+/* Checks a report's new presses for signs that a program's pad copies a real
+   one. It may join halves or move pads between ports. Called with the lock. */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;
@@ -165,7 +166,9 @@ void port_evdev_look(struct port_evdev_pad *pad)
 		pad->pressed = when;
 }
 
-/* with the lock */
+/* Gives a program's pad a chance to claim a port once its press has gone
+   unmatched by a real pad long enough. Returns whether any press is still
+   waiting for a match. Called with the lock. */
 int port_evdev_settle(void)
 {
 	uint64_t now = port_monotonic_ns();

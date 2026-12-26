@@ -41,6 +41,7 @@ void port_calls_check_counts(unsigned long counts[2])
 	counts[1] = port_kept_changed;
 }
 
+/* Records a memory range and its first checksum for comparison when the queued calls finish. */
 static void port_kept_add(void const *at, size_t bytes, char const *what)
 {
 	unsigned place = (unsigned)(((size_t)at >> 2) * 2654435761u + bytes) % PORT_KEPT_PIECES;

@@ -95,10 +95,9 @@ static int port_level_log(int size)
 	return log;
 }
 
-/* A shader shape depends on the texture layout, power-of-two dimensions,
-   presence of mipmaps and channel divisors. Exact dimensions and many
-   differences between eight-bit formats do not affect it. Use a common
-   format for each group so equivalent passes share a shape. */
+/* Gives texture formats that make the same shader shape a common format.
+   The shape depends on layout, power-of-two dimensions, mipmaps and channel
+   divisors. Many differences between eight-bit formats do not affect it. */
 static DWORD port_level_format(DWORD format)
 {
 	switch (format)
@@ -130,11 +129,9 @@ void port_level_header_linear(DWORD format, int powers, DWORD *header, DWORD *si
 	*size = 3u << 24 | side << 12 | side;
 }
 
-/* Build a representative header for this bitmap using the rules in
-   texture_cache_level_build_texture. Return 0 if unavailable, otherwise 1
-   or 2. A bitmap with two or three levels gets 2 because the game can
-   drop the largest one or two levels to save memory. The caller must
-   also consider the shape with a single level. */
+/* Builds a representative bitmap header using the rules in texture_cache_level_build_texture.
+   Returns 0 if unavailable, 1 on success or 2 if the caller must also consider a single level.
+   The game can drop the largest levels to save memory. */
 int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 {
 	DWORD data;
@@ -180,8 +177,8 @@ int port_level_bitmap(DWORD tag, DWORD index, DWORD *header, DWORD *size)
 	return extra_levels == 1 || extra_levels == 2 ? 2 : 1;
 }
 
-/* Group bitmap formats by channel precision. The three packed formats
-   below each need their own group. All other formats share group 0. */
+/* Groups bitmap formats by channel precision. The packed formats below
+   each need their own group. All other formats share group 0. */
 static int port_level_steps(unsigned char const *b)
 {
 	switch ((short)port_level_word(b + 0xc))
@@ -221,10 +218,9 @@ int port_level_global(DWORD at, DWORD index, DWORD *header, DWORD *size)
 	return globals && port_level_bitmap(port_level_dword(globals), index, header, size) != 0;
 }
 
-/* Build a header for an engine texture. mode follows
-   texture_stage_set_engine_source, with 11 for the structure's light map.
-   way selects a texture variant. Return 0 for no header, 1 for a texture
-   or 2 to mark this stage in the pass's surfaces mask. */
+/* Builds a header for an engine texture in the variant selected by way.
+   mode follows texture_stage_set_engine_source, with 11 for the structure's light map.
+   Returns 0 for no header, 1 for a texture or 2 to mark this stage in the pass's surfaces mask. */
 int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 {
 	unsigned char const *at;

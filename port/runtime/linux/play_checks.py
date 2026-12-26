@@ -278,8 +278,8 @@ def no_program_checks(shell):
 
 
 def settings_checks(shell):
-    """another settings file. The program reads it, by HALO2_PORT_SETTINGS_FILE (settings.c); play.sh and the check find
-    the folder of the saves by it"""
+    """Check that play.sh and the PC check find the saves folder through an alternate settings file
+    named by HALO2_PORT_SETTINGS_FILE, and that the game starts with settings files disabled."""
     check = Checks()
     play = Play(shell, 6)
     file = play.file("HALO2_PORT_ROOT = saves\n", "my settings.txt")

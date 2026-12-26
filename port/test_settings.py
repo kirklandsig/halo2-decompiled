@@ -61,8 +61,9 @@ def without(environment=None, keep=()):
 
 
 def fresh(windows=False, **settings):
-    """Start with without(), restore the test's root, then apply settings.
-    With windows=True, prefix the root with Wine's Z: drive."""
+    """Returns an environment for one program with the test's root and
+    the supplied settings in place of the caller's port settings.
+    With windows=True, prefixes the root with Wine's Z: drive."""
     root = ("Z:" if windows else "") + os.environ[ROOT_SETTING]
     return dict(dict(without(), **{ROOT_SETTING: root}), **settings)
 
@@ -107,10 +108,9 @@ def _inside(path, folder):
 
 
 def program(words, folder=None):
-    """Return the first program found under BUILD, or None.
-    Resolve paths relative to folder or the current directory. Check only
-    the first word unless its file name begins with an entry in STARTERS,
-    whose options may precede the program."""
+    """Returns the program under BUILD that the command starts, or None.
+    Resolves paths relative to folder or the current directory and looks
+    past the first word only if its file name begins with an entry in STARTERS."""
     words = [words] if isinstance(words, (str, bytes, os.PathLike)) else list(words)
     words = [os.fsdecode(word) for word in words]
     if not words:

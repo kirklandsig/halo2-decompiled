@@ -47,8 +47,8 @@ static void draw_shadow_quad(shadow_target *target, float w)
 	set_viewport(0, 0, g_width, g_height);
 }
 
-/* The game's own shadow map (_render_target_shadow_map) lies in its physical memory, below the device's window, as its
-   colour targets do: 128 x 128 at 0x02b1b000 in the menus. Only the headers are read here */
+/* Checks that the device accepts both a depth target and a color target at the game's shadow map address in physical
+   memory, below the device's window. Only the surface headers are read. */
 static void test_shadow_surface_in_game_memory(void)
 {
 	static D3DSurface game_depth, game_colour;
@@ -247,9 +247,8 @@ static void caster_quad(float x0, float y0, float x1, float y1, float z_left, fl
 	D3DDevice_End();
 }
 
-/* The depth range. In rows 0 to 7 the window z goes from -4,000,000 at the left edge to 12,000,000 at x 32: 500,000 a
-   pixel, 0 at x 8. Under D3DRS_DEPTHCLIPCONTROL 1 the pixels before 0 are left out; under 0x10, in rows 8 to 15, they
-   are held at 0 */
+/* Checks how D3DRS_DEPTHCLIPCONTROL handles a caster whose depth crosses zero. One setting leaves out pixels with
+   negative depth and the other holds their depth at zero. */
 static void test_caster_depth_range(shadow_target *target)
 {
 	D3DDevice_SetRenderState(D3DRS_DEPTHCLIPCONTROL, 1);
@@ -296,9 +295,8 @@ static void test_caster_behind_the_light(shadow_target *target)
 	print_depth_words(target->memory, "behind");
 }
 
-/* The depth offset of 550 with the slope 2. A flat quad at 1,000,000 (rows 0 to 7) is written 550 further. One from
-   2,000,000 that rises 1,000 a pixel (rows 8 to 15) is written 550 and twice 1,000 further. With the offset off, as
-   shadow_map_states_end leaves it, a flat quad at 3,000,000 (rows 16 to 23) is written as it is */
+/* Checks the constant and slope-dependent depth offsets on flat and slanted casters. With the offset off, as
+   shadow_map_states_end leaves it, the next flat quad must keep its original depth. */
 static void test_caster_depth_offset(shadow_target *target)
 {
 	D3DDevice_Clear(0, NULL, CLEAR_DEPTH | CLEAR_STENCIL, 0, 1.0f, 0);
@@ -356,12 +354,9 @@ static void test_slanted_casters(shadow_target *target)
 	print_depth_words(target->memory, "slanted");
 }
 
-/* The eye's plane with no depth test, on the same memory as a colour target alone. Three triangles, each corner given
-   by its place in the window:
-     - the one of test_caster_behind_the_light, here cut where w nears 0: it covers the rows from 18 down, ever wider to
-       the target's bottom, and none above (uncut it would cover 48, 10)
-     - one wholly behind the eye: left out (else it would cover 16, 8)
-     - one with a corner whose w is no number: left out */
+/* Checks that triangles are clipped at the eye's plane even with the depth test off. The triangle that crosses the
+   plane is cut where w approaches zero. A triangle wholly behind the eye and one with a NaN for a corner's w are
+   both left out. */
 static void test_eye_plane_without_depth(shadow_target *target)
 {
 	D3DDevice_SetRenderTarget(&target->colour, NULL);

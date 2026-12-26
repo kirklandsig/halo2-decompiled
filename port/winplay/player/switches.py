@@ -86,8 +86,8 @@ class Switches:
         return got
 
     def press_step(self, view, pad, now, second, r):
-        """Check unpressed switches beside places the unit has passed.
-        Return True while working a switch. Return False to resume walking, possibly back to a missed switch."""
+        """Tries to operate unpressed switches beside places the unit has passed.
+        Returns True while working a switch and False to resume walking, possibly back to a missed switch."""
         k, u = self.kept, r["unit centre"]
         for j, at in sorted((k.get("presses") or {}).items()):
             if at in self.pressed or j >= k["at"]:

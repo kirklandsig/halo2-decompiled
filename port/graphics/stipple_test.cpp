@@ -1,4 +1,5 @@
-/* port/graphics/stipple_test.cpp: the stipple pattern. The game
+/* port/graphics/stipple_test.cpp tests how the stipple pattern affects color, depth, stencil and visibility
+   counts on the drawing paths run by picture_tests.py. The game
    fades an object in or out with a pattern of holes: it turns the stipple
    on (D3DRS_STIPPLEENABLE) and hands the device 32 rows of 32 bits
    (D3DDevice_SetStipple). At target pixel (x, y), use word y % 32
@@ -123,8 +124,8 @@ static char const *pattern_of(DWORD number, DWORD rows[32])
 
 static DWORD colors[2][HEIGHT][WIDTH], depths[2][HEIGHT][WIDTH];
 
-/* Draw and present the scene. Save colour and depth in slot `way`
-   (0 without stipple, 1 with it) and return the visibility count. */
+/* Draws and presents the scene, saves color and depth in slot `way` and returns the visibility count.
+   The first slot holds the scene without stipple and the second holds it with stipple. */
 static UINT drawn(DWORD number, int way, D3DSurface *depth)
 {
 	D3DSurface *back = NULL;

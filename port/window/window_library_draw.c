@@ -163,6 +163,7 @@ static int port_library_make_renderer(const char *how)
 	return port_library_drawing.renderer != NULL;
 }
 
+/* Sets up the requested renderer or uses the window's surface if requested or if the renderer cannot be made. */
 void port_library_choose_drawing(void)
 {
 	const char *how = port_library_renderer_asked();
@@ -349,7 +350,7 @@ static struct
 	unsigned width, height;
 } port_library_kept;
 
-/* read back before the hand-over, after which the renderer's buffer may hold anything */
+/* Reads back the frame the renderer drew for a test. After the hand-over the renderer's buffer may hold anything. */
 static void port_library_read_back(unsigned width, unsigned height)
 {
 	const size_t bytes = (size_t)width * height * 4;

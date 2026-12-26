@@ -40,9 +40,9 @@ static void part_place_without(void)
 		library.placed == 0 && library.y == 36);
 }
 
-/* Enter and leave full screen with the given display counts before and after.
-   Return the number of times the window is shown, or -1 if the counts of
-   hides and shows differ. */
+/* Counts how often the window is shown again on a trip into full screen
+   and back, with the given display counts before and after. Returns -1
+   if the counts of hides and shows differ. */
 static int back_from_full(const char *driver, int before, int after)
 {
 	const int hidden = library.hidden, shown = library.shown;
@@ -74,10 +74,9 @@ static void part_unplugged_without(void)
 		back_from_full("wayland", 2, 1) == 0 && library.hidden == 0);
 }
 
-/* Simulate SDL 2.30.0 removing a display other than the last in its list.
-   It gives each block back, reads it and gives it back again.
-   The display watch and memory hook must be in place. Return 1 if
-   both ends of every block still hold their original values at the read. */
+/* Simulates SDL 2.30.0 removing a display other than the last in its list.
+   SDL frees each block, reads it and frees it again. With the display watch and memory
+   hook in place, checks that both ends of each block still hold their values at the read. */
 static int display_goes(int pieces)
 {
 	uint32_t event[14] = {0x150u, 0, 0, 3};
@@ -159,8 +158,8 @@ static void part_minimised_rest_asked(void)
 	check("rest", "a player who lets the screen saver come keeps it", library.saver);
 }
 
-/* A minimised window on Windows can report a size of zero. Check that it
-   follows a change in frame size once it has its old size back. */
+/* Checks that a restored window follows a change in frame size made while
+   it was minimized. Windows can report a size of zero for a minimized window. */
 static void part_size_while_minimised(void)
 {
 	static unsigned char large[2 * WIDTH * 2 * HEIGHT * 4];
@@ -217,8 +216,8 @@ static void part_scaled_surface(void)
 	scaled(1, NULL, 1, 2, "and so on the window's surface");
 }
 
-/* Check the driver attempts on a Wayland desktop, optionally with an
-   environment setting. Each pair of brackets holds the driver hint for
+/* Checks which video drivers the window tries on a Wayland desktop, optionally
+   with an environment setting. Each pair of brackets holds the driver hint for
    one attempt. Empty brackets leave the choice to the library. */
 static void wayland(const char *name, const char *value, const char *failed_driver,
 	const char *expected_attempts, const char *what)

@@ -33,8 +33,9 @@ def apart(a, b):
 
 
 class Ground:
-    """A map shared by the run's players. PLACES stores a position in each cell of width CELL.
-    WAYS links cells a player can walk between. A steep drop gives a one-way link."""
+    """A shared map of the ground the run's players have walked and the routes between their positions.
+    PLACES stores a position in each cell of width CELL. WAYS links cells a player can walk between.
+    A steep drop gives a one-way link."""
 
     CELL, NOTED, BROKEN = 0.8, 0.4, 1.6
 
@@ -283,8 +284,9 @@ def explore(probe, done, most):
 
 
 def is_steady(probe, unit):
-    """Return (tick, Level.carried(unit)). Try up to 20 times to read both within one tick.
-    If the clock changes on every attempt, return the last pair."""
+    """Tries to read the game tick and the unit's state at the same moment.
+    On a busy PC the game can advance between the two reads. Returns (tick, Level.carried(unit)),
+    using the last pair if the clock changes on every attempt."""
     for _ in range(20):
         tick = probe.clock()
         got = Level(probe).carried(unit)

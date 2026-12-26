@@ -332,7 +332,7 @@ def check_cached_packet(samples, output, channels):
 
 
 def check_spans(check, lines, samples, expected, tolerance=0, exact=()):
-    """Check that the named spans cover the capture in order without gaps or overlaps.
+    """Check each named span against EXPECTED and verify that the spans cover the capture in order without gaps or overlaps.
     EXPECTED maps each name to a list of frames or a function that returns problems.
     When comparing frames, allow TOLERANCE per sample except in spans named in EXACT."""
     spans = [line.split()[1:] for line in lines if line.startswith("SPAN ")]

@@ -54,7 +54,7 @@ def made_of_tree(folder):
 
 
 def states_of(link, folder):
-    """Return the digests named by the letters in check_made_of.
+    """Returns digests of the test objects' build inputs so check_made_of can tell which inputs a change affects.
     a and b cover each source and its included sources. r covers only what b.cpp includes.
     h covers the headers under the test tree's include/. m covers a's sources, the tools and the repository's headers."""
     link.STATES.clear()
@@ -429,8 +429,9 @@ def check_many_symbols(link, out):
 
 
 def check_kept_copies(link, out):
-    """Rebuild a renamed copy when the object's modification time or the symbol mapping changes.
-    Delete the copy when the object leaves the link."""
+    """Checks when --reuse keeps a renamed copy of an object.
+    A change to the object's modification time or the symbol mapping forces a new copy.
+    The copy is deleted when the object leaves the link."""
     folder, faults = fresh(out / "kept-copies"), []
     objects = symbol_objects(link, folder, [SYMBOL_BUILDS[0], SYMBOL_BUILDS[2]])
     keys = [rel(obj) for obj in objects]

@@ -55,8 +55,8 @@ class Weapons:
         self.look_for_weapons(tick, reads)
 
     def fires_on(self, tick, before):
-        """The weapon fires on with the trigger let go: its rounds go down in four samples in a row, at least 60 but
-        fewer than 2000 ticks after the last line for the trigger. One pull ends it."""
+        """Pulls the trigger once to stop a weapon that keeps firing after the trigger is released.
+        Detects it by a steady drop in rounds over successive samples some time after the last trigger command."""
         s, now = self.s, (self.s.get("rounds") or (None,))[0]
         less = before[0] - now if before and None not in (before[0], now) else 0
         if s.get("trigger") or not 0 < less <= 20 or not tick - 2000 < s.get("pulled_at", tick) <= tick - 60:

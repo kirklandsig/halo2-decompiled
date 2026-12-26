@@ -192,9 +192,9 @@ static void speed_copy_maps(void)
 	fclose(in);
 }
 
-/* a row for every thread: milliseconds, thread id, user ticks, system ticks,
-   name, and the milliseconds it has waited for a processor, ready to run
-   (-1 where the host's scheduler keeps no count) */
+/* Appends each thread's name, processor time and wait for a processor to ROWS.
+   Each row gives milliseconds, thread id, user ticks, system ticks, name and
+   milliseconds spent ready to run (-1 where the scheduler keeps no count). */
 static void speed_threads(FILE *rows)
 {
 	DIR *dir = opendir("/proc/self/task");
@@ -348,10 +348,9 @@ __attribute__((destructor)) static void speed_end(void)
 		speed_drain();
 }
 
-/* the last samples of the game. It ends by _exit from an exit-time function
-   (port/link/start.cpp), which comes before every destructor and before any
-   exit-time function that the constructor below could give. So the game's call
-   of _exit comes here: the samples are written, then the process ends */
+/* Writes the last samples and ends the process with the game's exit status.
+   The game calls _exit from an exit-time function (port/link/start.cpp) before
+   any destructor or exit-time function the constructor below could register. */
 void _exit(int status)
 {
 	if (speed_on)

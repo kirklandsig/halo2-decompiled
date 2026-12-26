@@ -80,15 +80,9 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 	return TRUE;
 }
 
-/* ---- the processor's time stamp counter ----
-
-   The game reads rdtsc and converts ticks to seconds at the console's rate.
-   A faster host counter would cut short the texture cache's memory waits
-   (include/texture_cache_allocation_retry.h). A counter that resets after
-   sleep could extend a wait until it catches up with the starting count.
-
-   Use the monotonic clock at 11 ticks per 15 nanoseconds. Split the whole
-   groups of 15 from the remainder so multiplying by 11 cannot overflow. */
+/* Gives the game a processor time stamp at the console's rate from the monotonic clock.
+   A faster host counter would shorten the texture cache's memory waits, and a reset after sleep
+   could prolong them. Scaling whole groups of nanoseconds and the remainder separately avoids overflow. */
 unsigned long long port_time_stamp(void)
 {
 	const uint64_t ns = port_monotonic_ns();
@@ -186,8 +180,8 @@ DWORD WINAPI port_GetCurrentThreadId(void)
 
 /* ---- waiting with a timeout ---- */
 
-/* Initialize the mutex and condition variable for a thread or semaphore.
-   On failure, undo partial initialization, set the last error and return 0. */
+/* Initializes the mutex and condition variable that let callers wait on a thread or semaphore.
+   On failure, undoes partial initialization, sets the last error and returns 0. */
 static int port_wait_init(pthread_mutex_t *lock, pthread_cond_t *changed)
 {
 	int error = pthread_mutex_init(lock, NULL);

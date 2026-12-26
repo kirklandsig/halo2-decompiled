@@ -337,7 +337,7 @@ static void fog_factor(void)
 	D3DDevice_SetRenderState(D3DRS_FOGENABLE, 0);
 }
 
-/* Recreate the three sample pixels from nothing_counted while checking the draw and clear totals. */
+/* Checks the draw and clear totals and reproduces the sample pixels from nothing_counted. */
 static void picture_and_totals(void)
 {
 	D3DDevice_Clear(0, NULL, 0xf3, 0xff102030, 1.0f, 0);

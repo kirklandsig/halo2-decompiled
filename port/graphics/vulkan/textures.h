@@ -2,13 +2,9 @@
    texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
    bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures"). */
 
-/* In the exact way an image has every level the sampler found, each half the one before, and
-   these layers: one for a flat texture; six for a cube map (+x, -x, +y, -y, +z,
-   -z, as the software path reads them); for a volume the slices of its level 0,
-   of which a later level fills as many as it is deep. The exact way's shader
-   chooses the face or the slices, fetches the texels and weighs them itself, as
-   the software path does (graphics_lod.h). For the lighter way the card does
-   that, so its images are the card's own cube maps and volumes */
+/* Returns the number of layers a texture needs, counting each cube face or each slice of a volume's first level.
+   The exact path's shader chooses the faces or slices and filters the texels as the software path does
+   (graphics_lod.h). The lighter path uses the card's own cube maps and volumes for filtering. */
 static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 {
 	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;
@@ -150,6 +146,7 @@ static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_
    for all the slices of a volume. Counted: how many bytes. Compared with kept: 1 at the first
    difference, else 0. Copied into kept: how many bytes */
 enum { PORT_VK_SPANS_COUNT, PORT_VK_SPANS_COMPARE, PORT_VK_SPANS_COPY };
+/* Counts the texture's bytes, compares them with the kept copy or copies them into it, including any palette. */
 static size_t port_vk_texture_spans(struct port_sampler const *s, DWORD levels, DWORD runs, unsigned char *kept,
 	int op)
 {
@@ -274,7 +271,7 @@ static void port_vk_back_kind_count(int what, struct port_vulkan_image const *he
 	port_vk_back_kind_add(&kind);
 }
 
-/* an image that is copied back as another target comes over its memory */
+/* Records a copy back to memory for the notes when another target overlaps the image's memory. */
 static void port_vk_back_kind_retired(struct port_vulkan_image const *image, struct port_target const *target)
 {
 	struct port_vk_back_kind kind;
@@ -386,9 +383,9 @@ static int port_vk_texture_unchanged(struct port_vulkan_texture *texture, struct
 	return same;
 }
 
-/* Decode the mip levels into the staging ring starting at byte offset at.
-   Store each level's faces or slices together and fill in its copy region.
-   Return 0 if encoding fails or the decoder runs out of scratch space. */
+/* Decodes the texture's mip levels into the staging ring starting at byte offset at.
+   Stores each level's faces or slices together and fills in its copy region.
+   Returns 0 if encoding fails or the decoder runs out of scratch space. */
 static int port_vk_texture_to_staging(struct port_vulkan_texture const *texture, struct port_sampler const *s,
 	DWORD faces, DWORD levels, size_t at, VkBufferImageCopy regions[PORT_SAMPLER_LEVELS])
 {
@@ -529,10 +526,9 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	return texture;
 }
 
-/* Get the texture for this stage of draw. Try a target image or a copy
-   on the card first. Otherwise reuse or upload an image from memory.
-   drawing is the colour target's physical address. Return NULL if the
-   backend cannot supply the texture. */
+/* Returns the texture this stage of the draw reads, or NULL if the backend cannot supply it.
+   Tries a target image or a copy on the card first, then reuses or uploads an image from memory.
+   drawing is the color target's physical address. */
 static struct port_vulkan_texture *port_vk_texture_of(struct port_sampler const *s, uint64_t draw,
 	DWORD drawing)
 {

@@ -2070,7 +2070,8 @@ static void test_write_at(const char *path)
 		close(fd);
 }
 
-/* and so does a read (port/runtime/log_limit.c reads the log so) */
+/* Checks that pread reads at the given offset without moving the file's position,
+   and gives only the bytes left at the end. port/runtime/log_limit.c reads the log this way. */
 static void test_read_at(const char *path)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);

@@ -65,10 +65,9 @@ long port_raster_fast_ones(long const *pace, long count)
 	return fast;
 }
 
-/* A frame waits for its slowest band. On a phone, a slow core can hold the
-   last band longer than it saves on earlier bands. Count allowed processors
-   with at least half the capacity of the fastest. Fall back to the processor
-   count when capacity information is unavailable. */
+/* Estimates how many drawing threads are worth starting. Counts allowed processors with at least half the
+   capacity of the fastest, or uses the processor count when capacity is unknown. A frame waits for its
+   slowest band, so a slow phone core can hold the last band longer than it saves on earlier bands. */
 static long port_raster_threads_worth(void)
 {
 #ifdef CPU_COUNT
@@ -332,7 +331,7 @@ void port_pipe_call(unsigned pieces)
 		pthread_cond_signal(&port_pipe_workers[who[i]].more);
 }
 
-/* Wake one idle worker if work remains and nobody is looking for it. */
+/* Wakes one idle worker if work remains and nobody is looking for it. */
 void port_pipe_call_on(void)
 {
 	if (__atomic_load_n(&port_pipe_idle, __ATOMIC_SEQ_CST) && !__atomic_load_n(&port_pipe_looking, __ATOMIC_SEQ_CST) &&
@@ -484,8 +483,8 @@ static void *port_pipe_thread(void *argument)
 	return NULL;
 }
 
-/* Start the requested number of workers, or choose a count from the available processors.
-   Set the initial active count before starting any worker. Return 0 if none starts. */
+/* Starts the drawing workers, using HALO2_PORT_RASTER_THREADS or a count based on the available processors.
+   Sets the initial active count before starting any worker. Returns 0 if none starts. */
 int port_pipe_start(void)
 {
 	char const *asked = getenv("HALO2_PORT_RASTER_THREADS");

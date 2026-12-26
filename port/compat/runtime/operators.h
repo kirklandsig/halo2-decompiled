@@ -118,7 +118,8 @@ int port_operator_new_owns(const void *block)
 	return owns;
 }
 
-/* The runtime test counts distinct addresses retained after direct frees. */
+/* Returns the number of distinct addresses still recorded for operator new.
+   A direct call to free leaves the address in the count. */
 size_t port_operator_new_blocks(void)
 {
 	size_t blocks;

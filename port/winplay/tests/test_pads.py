@@ -169,11 +169,9 @@ def live_run():
 
 @check
 def followed_pieces():
-    """--pad follow's parts: the runtime's source is read for the setting; a round of a second script moved to its start on
-    the script's clock with its heading, its comment lines in the first round only and its +TIME lines kept; the pad adds
-    the view
-    answer's steps as lines made at once and gives their lines back; it is ready once the runtime says it reads the copy, and
-    says so when the runtime does not follow it."""
+    """Checks how --pad follow detects runtime support and adds script rounds and view answers to the run's copy.
+    Each round keeps relative times and only the first keeps comment lines. The pad returns the line numbers of
+    the steps it adds and reports when the runtime reads the copy without saying it follows it."""
     with scratch_folder() as d:
         source = os.path.join(d, "gamepad_script.c")
         with open(source, "w") as f:

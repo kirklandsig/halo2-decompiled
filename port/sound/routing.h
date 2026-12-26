@@ -18,6 +18,7 @@ static inline double bin_headroom(DWORD bits)
     return 1.0 / (1u << (bits < 7 ? bits : 7));
 }
 
+/* Whether BIN feeds the input buffers that listen to it. */
 static inline int submix_bin(DWORD bin)
 {
     return bin >= bin_first_input && bin < bin_own_buffer && bin != bin_impulse;

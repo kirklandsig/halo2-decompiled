@@ -25,8 +25,8 @@ real vector3f_normalize_get_length(vector3f *) { return 1.0f; }     // (the axes
 extern point3f g_water_mesh_corners[4];
 void water_update_transform(s_water_plane_view const *state);
 
-/* The camera of a player's window, one unit above the water. The angle is the height's, for so many degrees across a 4:3
-   picture. */
+/* Sets up the camera and projection for one player's window above the water.
+   Converts the horizontal field of view of a 4:3 picture to a vertical field of view. */
 static void look_through(long window, long windows, double degrees)
 {
 	long layout = windows == 1 ? 0 : render_is_widescreen() ? 2 : 1;
@@ -62,6 +62,7 @@ static real sheet_reach(real own_reach)
 	return corner.y / sqrtf(corner.x * corner.x + 1.0f);
 }
 
+/* Checks that the water reaches both sides of every player's window at each field of view. */
 static void test_windows(bool wide, long windows, char const *what)
 {
 	static double const cameras[] = { 70.0, 35.0, 7.0 };       // on foot and through two scopes

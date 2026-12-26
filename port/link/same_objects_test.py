@@ -227,11 +227,9 @@ def compile_one(tree, build, name, objects):
 
 
 def compare(without, with_, builds, out, jobs):
-    """Return a Found record for each build.
-    changed lists files selected for recompilation, including all common files if the command changes.
-    only lists files present in just one tree. differ maps files to object differences.
-    broken maps files that compile in only one tree to a description of the first error.
-    Files that fail to compile in both trees pass."""
+    """Compile affected files in both trees and compare their objects for each build.
+    Each Found record lists files recompiled (changed) and files in just one tree (only).
+    differ maps files to object differences. broken gives the first error for files that compile in just one tree."""
     both = [f for f in with_.files if f in set(without.files)]
     only = sorted(set(with_.files) ^ set(without.files))
     other_text = [f for f in both if without.reads(f) != with_.reads(f)]
@@ -344,7 +342,8 @@ def plain_name(name):
 
 
 def planted(out, jobs):
-    """Return the number of failed checks, counting each change separately in each build."""
+    """Check that compare reports the expected effects of known changes to a made-up game.
+    Return the number of failed checks, counting each change separately in each build."""
     wrong = 0
 
     def tree(folder, files):

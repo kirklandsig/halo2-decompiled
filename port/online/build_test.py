@@ -164,7 +164,7 @@ class Build:
                 open(os.path.join(folder, h), "w").close()
 
     def quiet(self, cmd, cwd=None, env=None):
-        """Log the command and its output without printing them. Return the completed process."""
+        """Runs a command, logs it and its output without printing them, and returns the completed process."""
         p = subprocess.run(cmd, cwd=cwd or self.tree, env=env or self.env,
                            capture_output=True, text=True, errors="replace")
         self.log.append("$ " + " ".join(cmd) + "\n" + p.stdout + p.stderr)
@@ -209,9 +209,9 @@ def plain_name(name):
 
 
 def name_rule(folder, game_side, refers, words):
-    """Write each host object's references to host-names.txt.
-    Return True if none of their plain names occurs in GAME_SIDE.
-    REFERS maps source files to linker names. WORDS supplies the two labels for the summary."""
+    """Returns True if no host object refers to a name in GAME_SIDE after linker decorations are removed.
+    Writes each host object's references to host-names.txt. REFERS maps source files to linker names.
+    WORDS supplies the labels for the summary."""
     clashes = ["%s refers to %s" % (src, name)
                for src, names in refers.items() for name in names if plain_name(name) in game_side]
     with open(os.path.join(folder, "host-names.txt"), "w") as f:

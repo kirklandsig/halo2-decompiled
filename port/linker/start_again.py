@@ -31,9 +31,9 @@ START_TEXTS = (".md", ".txt", ".pyc")                              # words for p
 
 
 def start_key(asked, defaults, compile_cmd, root=None):
-    """Return None unless asked requests --reuse and --run and satisfies START_OPTIONS.
-    Otherwise hash the compile command, START_SHAPE options, compiler environment, tools and file marks
-    under src/, include/ and port/. Skip START_TEXTS and __pycache__ directories."""
+    """Hashes the build inputs to check whether the last program can start before the link runs.
+    Includes the compile command, START_SHAPE options, compiler environment, tools and file marks.
+    Returns None unless asked requests --reuse and --run and satisfies START_OPTIONS."""
     if any(name in defaults and value != defaults[name] for name, value in asked.items()
            if name not in START_OPTIONS) or \
             not asked.get("reuse") or asked.get("run") is None:

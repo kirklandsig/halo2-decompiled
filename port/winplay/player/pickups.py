@@ -208,7 +208,8 @@ class Pickups:
         return None
 
     def ask_fetch(self, second, r):
-        """Whether the planner was asked for a way. The weapon counts as tried even if the question fails."""
+        """Chooses a weapon worth fetching and asks the planner for a way to it.
+        Returns True if the request succeeds. The weapon counts as tried even if the request fails."""
         u = r["unit centre"]
         found = self.fetch_choice(u)
         if found is None:

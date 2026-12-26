@@ -1,8 +1,6 @@
-/* What shapes a sound, on an exact clock: filters, oscillators and envelopes,
-   what stands between a source and the listener, the rooms, and pitch and
-   Doppler shift. The numbers come from the game's own writers, called through
-   parameters_test.cpp and velocity_test.cpp. SPAN names each stretch of frames,
-   and test_reference.py works out what has to be in it.
+/* Exercises the game's voice controls on an exact frame clock for test_reference.py.
+   Calls the game's settings writers through parameters_test.cpp and velocity_test.cpp.
+   SPAN names each stretch of frames whose samples test_reference.py checks.
 
    With any word behind it the program calls the device at odd times instead of
    once for a span. The recording has to be the same. */

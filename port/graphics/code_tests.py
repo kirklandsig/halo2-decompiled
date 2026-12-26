@@ -190,8 +190,8 @@ class CodeRuns:
         self.check(got["code"][1] > 0 and got["code"][2] > CODE_HEAD, "killed: nothing of it found: %s" % got["code"])
 
     def most(self):
-        """The first run saves a limited cache. The second loads it and deletes it when it outgrows the limit.
-        The third starts empty and saves a new cache."""
+        """Check that a pipeline cache that outgrows its size limit is discarded and started anew.
+        The second run loads and deletes the first run's cache. The third starts empty and saves a new one."""
         home = self.root("most")
         for turn, name in enumerate(("most-first", "most-second", "most-third")):
             got = self.go(home, name, "few")

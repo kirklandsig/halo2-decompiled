@@ -98,7 +98,9 @@ static void rest(unsigned long us)
     pthread_mutex_lock(&lock);
 }
 
-/* Until the thread sets DONE or the looks count for US: whether it did (under the lock). */
+/* Waits for the thread to set DONE and returns whether it did, under the lock.
+   Each poll counts at most look_ms toward the timeout of US microseconds,
+   so a sleeping PC need not use up the wait. */
 static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 {
     uint64_t before = port_monotonic_us();
@@ -314,11 +316,9 @@ static int wait_for_frames(struct serving *now)
     return 1;
 }
 
-/* While a host stands still the queue fills, and the oldest frames give way.
-   What waits in it once the host plays again would keep every later sound
-   that much further behind its picture, for as long as the output lives. So
-   it gives way too, but for what makes the usual lead with what the host
-   holds (under the lock). */
+/* Drops excess queued frames under the lock once the host plays again.
+   Otherwise the backlog would keep later sounds behind their pictures.
+   What the host already holds counts toward the usual lead. */
 static void catch_up(struct serving *now, unsigned host_has)
 {
     if (!now->late || --now->late)

@@ -62,9 +62,9 @@ static void port_plan_lods_check(unsigned band, struct port_pixel_state const *s
 	}
 }
 
-/* Pack the triangle's planes for port_pixel_plan_lods_at. The u and v
-   vectors hold one stage per lane. For stages that need all four
-   coordinates, need_p holds one coordinate per lane. */
+/* Packs the triangle's planes once for port_pixel_plan_lods_at to use
+   at each pixel. The u and v vectors hold one stage per lane, and
+   need_p holds one coordinate per lane. */
 void port_pixel_plan_lods_triangle(struct port_pixel_plan *plan, unsigned band, struct port_lod_planes const *planes)
 {
 	struct port_plan_band *b = &port_plan_bands[band];
@@ -396,15 +396,9 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 	return (rho != rho) & at->live;
 }
 
-/* Store flat levels in lods and mode 3 cube map results in cube_rho
-   and cube_half, indexed by stage and pixel. The band's waiting span
-   holds the coordinates and their changes.
-
-   Return 0 if a live pixel has a NaN in any of those coordinates,
-   changes or rho values, otherwise 1. The compiler can swap the operands
-   of a sum or product. With two NaNs this can change which NaN survives.
-   To preserve the exact bits, the caller retries such spans with
-   port_pixel_plan_lods_at. */
+/* Calculates a span's flat texture levels, cube map level inputs and texture coordinates with their changes.
+   Returns zero for a NaN in a live pixel's coordinates, changes or rho so the caller retries pixel by pixel.
+   The compiler can swap operands of a sum or product, changing which of two NaNs survives. */
 static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
 	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
@@ -493,13 +487,9 @@ static inline __attribute__((always_inline)) float port_size(float a)
    right columns. Q reaches its minimum at a corner. The factor k
    allows for rounding. */
 
-/* Return 1 if the cube map's squared change stays within most in both
-   directions. A face coordinate is u/a, where a is the largest absolute
-   component of the direction. Its change is at most (|u'| + |a'|) / a
-   in magnitude. Use the largest component change for |a'| to bound
-   the sum of the two squared changes. A lower bound on a comes from
-   the largest of the three component minima in absolute value. A
-   component that crosses zero contributes no positive lower bound. */
+/* Checks whether the cube map's squared change in texels stays within most across and down throughout the box.
+   For a face coordinate u/a, the change is bounded by (|u'| + |a'|) / a, with a the largest absolute component.
+   A component that crosses zero gives no positive lower bound on a. */
 static int port_cube_near(float const p[4][3], float const q[3], float const x[2], float const y[2], float far_x,
 	float far_y, float over, float k, float half, float most)
 {

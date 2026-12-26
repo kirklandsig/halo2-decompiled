@@ -1,5 +1,5 @@
-/* Test formatting and comparison of 8-bit and 16-bit text.
-   Call the runtime through the same declarations as the game. */
+/* The tests in msvc_runtime_test.cpp for formatting and comparing 8-bit and 16-bit text.
+   They call the runtime through the same declarations as the game. */
 
 /* the game's own wrappers have this shape (unicode_strings.cpp) */
 static int __cdecl narrow_print(char *buffer, size_t count, const char *format, ...)
@@ -20,7 +20,7 @@ static int __cdecl wide_print(wchar_t *buffer, size_t count, const wchar_t *form
 	return result;
 }
 
-/* Build a double from its exact bits, including the smallest positive
+/* Builds a double from its exact bits so the tests can pass the smallest positive
    subnormal, infinity and the different NaNs. */
 static double from_bits(unsigned __int64 bits)
 {
@@ -29,8 +29,8 @@ static double from_bits(unsigned __int64 bits)
 	return value;
 }
 
-/* Convert up to 127 ASCII characters to 16-bit text without relying on the type of L"".
-   Rotate through eight buffers so one call can use several strings.
+/* Converts a short ASCII string to 16-bit text without relying on the type of L"".
+   Rotates through buffers so one call can use several strings.
    The eighth subsequent conversion reuses the returned buffer. */
 static const wchar_t *w(const char *text)
 {
@@ -117,8 +117,8 @@ static void test_print_floats(void)
 	}
 }
 
-/* Check that padding preserves the digits and that excessive widths
-   and precisions are capped. Include the most negative int as a width. */
+/* Checks that padding preserves the digits and that excessive widths
+   and precisions are capped, even with the most negative int as a width. */
 static void test_print_widths(void)
 {
 	static char wide_text[700];

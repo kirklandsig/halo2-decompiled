@@ -34,7 +34,7 @@ void port_host_player_no_window(const char *why)
 
 void port_files_finish(void); /* port/runtime/files.c: waits until a save being written is whole, three seconds at most */
 
-/* the window's close button: wait for saves and end the program */
+/* Waits for pending saves and ends the program when the player closes the window. */
 void port_host_interrupt(void)
 {
     port_files_finish(); /* _exit runs no exit-time function */
@@ -47,7 +47,8 @@ int port_host_fault_stack(void) { return 0; }
 
 /* ---- memory (memory.c) ---- */
 
-/* the drawing code's second view of the console's memory is there from the start (window.c) and stays mapped */
+/* Reports success without mapping anything. window.c sets up the drawing code's second view of the console's
+   memory at startup and leaves it mapped. */
 int port_host_map_twin(void *first, void *second, unsigned long length)
 {
     (void)first, (void)second, (void)length;

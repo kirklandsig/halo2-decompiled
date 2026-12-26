@@ -156,7 +156,8 @@ static void strange_dates()
 }
 #endif
 
-/* Refuse the first attempt to restore the old name. The next search must try again. */
+/* Checks that a search retries an interrupted rename's recovery after the first attempt
+   to restore the old save's name fails. */
 static void retry_name()
 {
 	char host[1100];

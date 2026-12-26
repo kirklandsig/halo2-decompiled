@@ -324,7 +324,7 @@ static int lost_now(void)
     return gone;
 }
 
-/* 1 while a lost device's time has not passed. */
+/* Returns whether the simulated device is still lost. */
 static int still_gone(void)
 {
     lose_setting();

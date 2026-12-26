@@ -1,6 +1,6 @@
-/* port/window/window_room.c: end the game when address space runs low
-   or the player closes the window. Both paths allow time to save a solo
-   campaign or tell other machines that this one is leaving.
+/* port/window/window_room.c: handles the game's shutdown for window.c when address space runs low
+   or the player closes the window. Both paths allow time to save a solo campaign or tell other
+   machines that this one is leaving.
 
    The 32-bit game shares its 4 GB address space with the graphics driver.
    If the driver runs out, it can crash before the game saves. The window
@@ -185,9 +185,9 @@ static void port_room_give(void *piece, unsigned megabytes)
 #endif
 }
 
-/* Both the system and the driver, if present, must have room.
-   The driver can free resources it can recreate, so retry a failed
-   system reservation if the driver reports enough room. */
+/* Checks whether the system and the driver, if present, have room for a block of the requested size.
+   The driver can free resources it can recreate, so a failed system reservation gets another try
+   if the driver reports enough room. */
 static int port_room_fits(unsigned megabytes)
 {
 	void *piece = port_room_take(megabytes);

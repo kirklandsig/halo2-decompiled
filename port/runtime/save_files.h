@@ -63,8 +63,9 @@ static inline void port_writing_pause(int milliseconds)
 	nanosleep(&time, NULL);
 }
 
-/* a file on the disk: 0 or errno's number. Ignore EINVAL where the file
-   system lacks the call, and EBADF for failures the Windows C library has no word for */
+/* Flushes a file to disk and returns zero or the error number.
+   It ignores EINVAL because some file systems lack the call, and EBADF
+   because the Windows C library uses it for failures it has no word for. */
 static inline int port_file_flush(int descriptor)
 {
 	return fsync(descriptor) != 0 && errno != EINVAL && errno != EBADF ? errno : 0;

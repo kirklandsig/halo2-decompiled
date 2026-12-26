@@ -1,8 +1,6 @@
-/* Decode WMA music with libavcodec on Linux, Android and the Mac.
-   Load the library at run time and find its calls by name. Access only
-   fields whose offsets agree across the supported versions. Set the
-   remaining options by name. The Mac build translates library names in
-   port/macos/sound/music_names.h. */
+/* Decodes WMA blocks for music.c with libavcodec on Linux, Android and the Mac.
+   Loads calls and sets options by name at run time, using only fields whose offsets agree across versions.
+   The Mac build translates library names in port/macos/sound/music_names.h. */
 #ifndef _WIN32
 #include "music.h"
 #include <dlfcn.h>
@@ -68,11 +66,9 @@ static int usable(void *loaded)
     return library.find_decoder_by_name("wmav2") != NULL;
 }
 
-/* Try supported versions newest first. Skip any that lack the required
-   calls or the WMA v2 decoder. Version 58 has two library names.
-   Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY
-   selects a single library, including the test stand-in.
-   See docs/music.md, "The game's music", for package names. */
+/* Loads the newest supported libavcodec with the required calls and WMA v2 decoder.
+   Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY selects a single library,
+   including the test stand-in. docs/music.md gives the package names. */
 static const char *load(void)
 {
 #ifdef __ANDROID__

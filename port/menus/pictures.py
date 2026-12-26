@@ -61,7 +61,8 @@ def read_grey(path):
 
 
 def writing(rows):
-    """Return one bit mask per row. Bit x marks a writing pixel at column x."""
+    """Finds the pixels that look like writing in the picture.
+    Returns one bit mask per row, with bit x set for column x."""
     out = []
     for row in rows:
         bits = 0
@@ -113,8 +114,9 @@ def worst_band(marks, gone):
 
 
 def compare(pair):
-    """Compare two BMP files. Return their writing pixel counts, followed by
-    the worst missing and extra fractions."""
+    """Compares the writing in two BMP files.
+    Returns their writing pixel counts, followed by the worst fractions
+    of missing and extra writing in any sampled band."""
     marks = [writing(read_grey(path)[2]) for path in pair]
     wide = [spread(m) for m in marks]
     count = [ones(m) for m in marks]

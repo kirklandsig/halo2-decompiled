@@ -48,11 +48,9 @@ ACTION = "press x-button 35t"
 
 
 class OtherPlayer:
-    """Its places: "own" where it is, "first" where the first player is, "trail" the places between them, "past" those
-    of the first one's way that it has come by, "back" the place that it went back to one of them for, "foot" that of
-    the deep drop it is at. "sits" is its seat as (what it sits in, the seat, what that is on), "car" the vehicle it
-    goes to, "refused" those it gave up or that have only one seat, "air" its flight, "behind" whether the first has flown off
-    without it."""
+    """Controls another player's gamepad to follow the first player on foot or in a vehicle.
+    "trail" holds the places still to follow and "past" those already passed. "sits" records the vehicle,
+    the seat and what the vehicle is on. "refused" holds vehicles it gave up on or that have only one seat."""
 
     def __init__(self, send, log, pad):
         self.send_lines, self.log, self.pad, self.name, self.specs = send, log, pad, NAMES[pad], other_specs(pad)

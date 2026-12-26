@@ -111,7 +111,7 @@ def slots_words(row):
 
 
 def session_start(reading):
-    """Return the guard's reason for stopping, or None.
+    """Returns the guard's reason for stopping if the session reading shows a game start, or None otherwise.
     A start means the manager is starting or running a game or match, or a live session has its countdown flag set."""
     if not reading:
         return None

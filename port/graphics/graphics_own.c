@@ -585,10 +585,9 @@ static void port_own_set(struct port_own_program const *p, struct port_own_state
 
 /* ---- the call ---- */
 
-/* Map pass number I to a row and a bitmap format index. Return 0 past
-   the last pass. Ordinary rows come first, then ramps numbered from
-   OWN_ROWS. Both use format 0. Last come the other three formats for
-   each row marked FORMATS. These rarer variants have rank 1. */
+/* Maps pass number I to a row and a bitmap format index. Returns 0 past the last pass.
+   Ordinary rows come first, then ramps starting at OWN_ROWS, both with format 0.
+   The remaining formats for rows marked FORMATS come last and have rank 1. */
 static int port_own_pass_at(size_t i, size_t *row, int *format)
 {
 	size_t k;

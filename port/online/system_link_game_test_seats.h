@@ -256,8 +256,9 @@ static void count_vehicle_riders(void)
 		}
 }
 
-/* every copy, as a seat window ends, at the next one's begin or the game's end:
-   which of its tries in it count */
+/* Counts this copy's seat tries as the window ends. Sets aside tries at a
+   vehicle nobody rode if a player rode another vehicle in the same window.
+   When nobody rode any vehicle, all the tries count */
 static void close_seat_window(void)
 {
 	long ridden = 0, apart = 0;

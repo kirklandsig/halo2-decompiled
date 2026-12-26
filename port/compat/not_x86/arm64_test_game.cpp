@@ -1,5 +1,5 @@
-/* Exercise the game's calling conventions on AArch64. This side uses
-   four-byte pointers and Microsoft's layout. The native C side in
+/* The game's side of the AArch64 calling convention tests in arm64_test.py.
+   It uses four-byte pointers and Microsoft's layout. The native C side in
    arm64_test.c checks the values that cross between them. */
 #include "arm64_test.h"
 

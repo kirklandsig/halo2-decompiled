@@ -192,7 +192,8 @@ static void port_names_free(struct port_names *names)
 	names->names = NULL;
 }
 
-/* no names where the folder is missing or does not open. Names beginning with a dot are left out */
+/* Lists the names in a folder in sorted order, leaving out those beginning with a dot.
+   Returns an empty list if the folder is missing or cannot be opened. */
 static struct port_names port_names_in(const char *folder)
 {
 	struct port_names names = {NULL, 0};
@@ -346,7 +347,8 @@ static void port_line_first(const struct port_packs *found, struct port_line *li
 		LINE_ADD(line, " %d line%s on them are left out here.", left_out, port_plural(left_out));
 }
 
-/* says it all, and again only when it has changed: the game searches each time it comes back to its menu */
+/* Logs the map pack counts, faults and details of each pack. Repeats the report only when it changes,
+   since the game searches each time it returns to its menu. */
 static void port_packs_say(const struct port_packs *found)
 {
 	static char *said;
@@ -718,8 +720,8 @@ static void port_pack_say_fault(struct port_packs *found, const struct port_pack
 	port_line_end(&found->faults, &line);
 }
 
-/* a pack: each record in its file, and what stands between them. Where something in it cannot be used the game gets one
-   more package, with nothing in it, at which its menu says that something is wrong */
+/* Builds the game's packages from a pack's records and checks the bytes between them.
+   If the pack has content the search refuses, an extra empty package makes the game's menu report a problem. */
 static void port_pack_look(struct port_packs *found, const char *folder)
 {
 	struct port_pack pack = {folder, "", 0, NULL, 0, 0, 0, 0, 0, PACK_IS_GOOD};

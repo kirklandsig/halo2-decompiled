@@ -50,9 +50,9 @@ static int held_loop_of(void *window)
 	return thread.flags & 2 ? 1 : thread.flags & 4 ? 2 : 0;
 }
 
-/* Return 1 if the pointer's clipping rectangle matches the client area
-   in screen coordinates. Wine can drag the window past the top left of
-   the display, where the system clips the rectangle to the display. */
+/* Checks whether the pointer is confined to the inside of the window.
+   Wine can drag the window past the top left of the display, where the
+   system clips the rectangle to the display. */
 static int held_pointer(void)
 {
 	static int (TEST_SYSTEM_CALL *to_screen)(void *window, int32_t *point);
@@ -189,10 +189,9 @@ static void held_turn(void)
 	test_sleep(8);
 }
 
-/* Run the frame and read loop while held_player simulates the hold.
-   menu selects the system menu or title bar. work selects the action
-   listed in held above. A nonzero pause simulates loading by stopping
-   frames and reads for that many milliseconds, 500 ms into the hold. */
+/* Runs the game's frames and reads while held_player holds the title bar or system menu.
+   The work argument selects the action listed in held above. A nonzero pause simulates
+   loading by stopping frames and reads for that many milliseconds during the hold. */
 static void held_run(int menu, unsigned milliseconds, int work, unsigned pause)
 {
 	pthread_t thread;

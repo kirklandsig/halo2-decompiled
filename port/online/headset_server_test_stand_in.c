@@ -83,7 +83,8 @@ int pa_context_connect(struct stand_in *s, const char *server, int flags, const 
 	return 0;
 }
 
-/* the server's words come here: its answer, and that it has gone */
+/* runs one turn of the main loop. It updates the connection when the server
+   answers a connection attempt or goes away. */
 int pa_mainloop_iterate(struct stand_in *s, int wait, int *result)
 {
 	(void)result;

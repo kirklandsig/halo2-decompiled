@@ -38,10 +38,9 @@ static int port_vk_both_framebuffer(struct port_vulkan_image *image, struct port
 	return 1;
 }
 
-/* Snap a window coordinate to the software rasteriser's grid of PORT_RASTER_STEP
-   steps per pixel, with a pixel centre at step zero (port_raster_snap).
-   Multiplying by w and dividing again on the card can change the last bit.
-   Starting on the grid keeps that rounding from moving an edge to the next step. */
+/* Snaps a window coordinate to the software rasterizer's grid of PORT_RASTER_STEP steps per pixel,
+   with a pixel center at step zero (port_raster_snap). Multiplying by w and dividing again on the card
+   can change the last bit. Starting on the grid keeps that rounding from moving an edge to the next step. */
 static float port_vk_on_step(float value)
 {
 	if (!(fabsf(value) < 32768.0f))
@@ -49,9 +48,9 @@ static float port_vk_on_step(float value)
 	return (float)lrintf((value - 0.5f) * (float)PORT_RASTER_STEP) / (float)PORT_RASTER_STEP + 0.5f;
 }
 
-/* The same place where the caller has its step already (port_raster_snap_corners
-   rounds as port_vk_on_step does), so that no corner is rounded twice. A place
-   too far out comes back as it is even if it has a step */
+/* Converts a corner's grid step back to a window coordinate without rounding the corner twice.
+   port_raster_snap_corners rounds as port_vk_on_step does. A coordinate too far out
+   comes back unchanged even if it has a step. */
 static inline float port_vk_from_step(float value, long step)
 {
 	if (!(fabsf(value) < 32768.0f))
@@ -76,7 +75,7 @@ static int port_vk_texture_of_bytes(struct port_vulkan_texture const *texture)
 		(texture->depth_colour && !texture->raw_depths));
 }
 
-/* Fill one uniform slot for the draw. Each PORT_U_ offset in graphics_shader.h
+/* Fills one uniform slot with the draw's shader constants. Each PORT_U_ offset in graphics_shader.h
    counts vectors of four floats. The texture images supply their channel divisors. */
 static void port_vk_pixel_uniforms(struct port_pixel_state const *pixel, struct port_vulkan_texture *const textures[],
 	float *uniforms)

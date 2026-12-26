@@ -30,9 +30,9 @@ static uint32_t port_shader_log2(struct port_spirv *s, uint32_t x)
 	return port_add(s, exponent, port_mul(s, x1, p));
 }
 
-/* Apply the stage's bias, level limits and filters as port_stage_lod does.
-   port_stage_lod_numbers defines n[0..7]. At level 0, a result of 0 selects the magnifying filter
-   and 0.25 selects the minifying filter. */
+/* Computes the stage's level of detail from the change in texels per pixel, as port_stage_lod does.
+   It applies the bias, level limits and filter settings from port_stage_lod_numbers.
+   At level 0, a result of 0 selects the magnifying filter and 0.25 selects the minifying filter. */
 static uint32_t port_shader_stage_lod(struct port_fragment *f, DWORD stage, uint32_t rho, uint32_t half_log)
 {
 	struct port_spirv *s = &f->s;
@@ -67,9 +67,9 @@ uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho)
 	return port_shader_stage_lod(f, stage, rho, port_mul(s, half, port_shader_log2(s, rho)));
 }
 
-/* Use the triangle's level in input 6 unless it is -1.
-   Then derive the changes in u and v from the planes of 1/w (inputs 7 and 8)
-   and the coordinates divided by w (inputs 10 to 21). The larger change in texels sets the level. */
+/* Computes the stage's level of detail at the pixel when the triangle supplies no fixed level.
+   It derives the changes in u and v from the planes of 1/w, u/w and v/w.
+   The larger change in texels across or down the screen sets the level. */
 static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage, uint32_t loaded[PORT_FRAGMENT_INPUTS][4],
 	uint32_t across, uint32_t down, uint32_t w)
 {
@@ -121,11 +121,8 @@ static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage, uint
 #define LOD_SEL(condition, a, b) port_select(s, (condition), (a), (b))
 #include "graphics_lod.h"
 
-/* Initialise f->lods from the triangle. The flat mask covers stages that can use those levels
-   directly unless a -1 calls for a per-pixel calculation. Skip that branch if none has a -1.
-   entry is the label of the block that skips the calculation, for the final OP_PHI.
-
-   The needs mask covers coordinates and their changes that later reads need in f->point.
+/* Prepares each stage's level of detail and the coordinates and changes needed by later texture reads.
+   Flat reads use the triangle's level unless it calls for a per-pixel calculation.
    Cube maps, dot products and reads along a slant choose their levels at the read itself. */
 void port_fragment_lods(struct port_fragment *f, uint32_t entry)
 {
@@ -196,7 +193,8 @@ void port_fragment_lods(struct port_fragment *f, uint32_t entry)
 	}
 }
 
-/* Write u, v and the cube face index to place[0..2]. *valid is the id of the test for a nonzero direction. */
+/* Finds the cube face a direction meets and the coordinates on that face.
+   It writes u, v and the face index to place. *valid is the id of the test for a nonzero direction. */
 void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid)
 {
 	port_lods_cube_place(s, direction, &place[2], &place[0], &place[1], valid);

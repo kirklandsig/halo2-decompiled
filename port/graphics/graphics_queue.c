@@ -244,7 +244,8 @@ static int port_raster_stage_fed(struct port_sampler const *sampler, size_t byte
 	return 0;
 }
 
-/* (FNV-1a's steps, a texture byte or palette word at a time, from a start of its own) */
+/* Hashes a stage's texture and palette so the queue can check whether they changed.
+   Uses FNV-1a's steps with its own starting value, a texture byte or palette word at a time. */
 unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, unsigned stage)
 {
 	struct port_sampler const *sampler = &pixel->samplers[stage];
@@ -273,9 +274,9 @@ static void port_raster_hashes(struct port_raster_queued *q, struct port_pixel_s
 	}
 }
 
-/* the draw as it is handed over: the bytes its stages read, and whether the
-   game has set another fog colour since the draw was queued (the draw reads
-   the one it was queued with: port_pixel_fog_hold) */
+/* Checks at handover whether the stage data or fog color changed while the draw was queued.
+   Skips stages an earlier draw may have changed. The draw uses the fog color it was queued with
+   (port_pixel_fog_hold). */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number)
 {
 	unsigned stage;
@@ -452,6 +453,7 @@ static void port_raster_drain(void)
 	port_raster_drain_until(0, PORT_WAIT_ALL);
 }
 
+/* Returns the pixels already drawn but not yet added to port_target_counts.pixels, without waiting for draws. */
 unsigned long port_raster_queued_pixels(void)
 {
 	unsigned long written;
@@ -541,6 +543,7 @@ static void port_raster_notes(void)
 	port_threads_note();
 }
 
+/* Waits for all queued drawing to finish and adds its pixels to the device's count. */
 void port_raster_finish(void)
 {
 	port_raster_queue_begun();
@@ -1024,12 +1027,9 @@ int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 	return 1;
 }
 
-/* A presented frame's copy, for the window or the frame file. Each band
-   copies its own rows when its turn comes, so the copy holds every pixel as
-   the draws and clears queued before the call left it and nothing of those
-   queued after: the frame that a wait at the present would have found in the
-   memory. OUT has room for the target's rows, width times four bytes each,
-   and is the queue's until port_raster_copy_wait returns for the ticket. */
+/* Queues a copy of the presented frame for the window or frame file. Each band copies its rows in queue
+   order, so the copy includes only the draws and clears before it. On success the queue owns OUT,
+   with room for the target's rows at four bytes per pixel, until port_raster_copy_wait returns for the ticket. */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket)
 {
 	if (!target || !target->bits || !out || !ticket || !target->width || !target->height ||
@@ -1352,6 +1352,7 @@ unsigned long port_raster_list(struct port_target const *target, struct port_tri
 
 /* ---- for the tests ---- */
 
+/* Sets the starting draw number for a test before the drawing threads start. */
 void port_raster_number_from(unsigned long number)
 {
 	if (port_pipe_threads)
@@ -1361,6 +1362,7 @@ void port_raster_number_from(unsigned long number)
 	port_raster_notes_at = number;
 }
 
+/* Reports the current and peak capacity of the queue's triangle lists in bytes. */
 void port_raster_lists_bytes(unsigned long bytes[2])
 {
 	bytes[0] = port_raster_lists_room * sizeof(struct port_triangle);

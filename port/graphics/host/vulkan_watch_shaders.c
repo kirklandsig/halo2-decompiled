@@ -5,6 +5,8 @@
 #include "vulkan_watch.h"
 
 /* ---- a pipeline's finished code ---- */
+
+/* Extends a shader or pipeline hash with the next block of bytes. */
 static uint64_t bytes_hash(uint64_t mark, void const *bytes, size_t count)
 {
 	unsigned char const *at = bytes;
@@ -151,8 +153,9 @@ EXPORT VkResult vkGetPipelineCacheData(VkDevice d, VkPipelineCache c, size_t *si
 	return *size < whole ? VK_INCOMPLETE : 0;
 }
 
-/* Hash the shader modules and blend and depth/stencil state. On a cache miss,
-   simulate compilation by sleeping for WATCH_CODE milliseconds, then cache the hash if there is room. */
+/* Simulates the driver's pipeline cache and compilation time when WATCH_CODE is set.
+   The cache key covers the shader modules and blend and depth/stencil state. On a miss,
+   it sleeps for WATCH_CODE milliseconds and caches the hash if there is room. */
 static void driver_compiles(VkPipelineCache c, const VkGraphicsPipelineCreateInfo *i)
 {
 	struct codes *codes = (struct codes *)(uintptr_t)c;

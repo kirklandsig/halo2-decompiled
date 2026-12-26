@@ -15,7 +15,8 @@ from .tools_needed import stop_without_tools
 
 
 class Link:
-    """The steps of port/link.py share one of these. Each step reads what the ones before it left here and adds its own:
+    """The settings and results of one link, shared by the steps of port/link.py.
+    Each step reads what the ones before it left here and adds its own:
 
     asked for       args; probe, port/probe.py; out, the tag's folder; files, the game's source files
     commands        syntax_cmd, the probe's; compile_cmd, the objects'; flags, in words where they come from; microsoft, whether

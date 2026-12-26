@@ -78,8 +78,9 @@ class ProfileSteps:
         return True
 
     def profile_step(self, t, screens, settled):
-        """("profile",): see the list of steps. What is under way is [the phase, the
-        screens it last acted on, when it last pressed, how many presses]."""
+        """Chooses a saved profile or creates a new one from the title's list.
+        The step keeps [the phase, the screens it last acted on, when it last
+        pressed, how many presses]."""
         if self.profile is None:
             if settled and PROFILE_LIST in screens and not self.profile_read(t, screens):
                 self.take_unread_profile(t, screens)
@@ -177,16 +178,9 @@ class ProfileSteps:
             self.profile = ["cancel", screens, t, 1]
 
     def after_signin_at_once(self, t, screens):
-        """The online task screen came between A and a dialog: the game took the
-        profile and tried to sign it in at once with the account it remembers
-        (profile_list_on_selection, the console's automatic sign-in on:
-        online_find_automatic_signin_user), and the dialog is that sign-in's end. A
-        plan that goes on to the main menu cannot get there so, for no service
-        answers here. The game tries its automatic sign-in once a run
-        (g_online_auto_signin_attempted, which nothing clears). So: Cancel on the
-        dialog, where its focus starts, START on the title, and the same profile
-        again. Now the list of accounts follows (online_open_account_picker), and the
-        plan's next step answers it."""
+        """Handles the dialog after a saved profile's automatic sign-in attempt.
+        If the accounts step comes next, it cancels so the plan can take the same profile again.
+        No service answers here, and the game tries automatic sign-in only once a run."""
         following = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
         if self.profile_want != "new" and following is not None and following[0] == "accounts" and not self.profile_retaken:
             self.profile_auto_dialog = t

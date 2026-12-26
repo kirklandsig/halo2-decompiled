@@ -87,9 +87,9 @@ static XDEVICE_PREALLOC_TYPE g_device_types[] =
 	{ XDEVICE_TYPE_VOICE_HEADPHONE, 4 }
 };
 
-/* Collect all insertions and removals in *seen_in and *seen_out.
-   Stop when all requested port bits appear or the time runs out.
-   With both requested masks zero, watch for the full interval. */
+/* Collects insertions and removals in *seen_in and *seen_out until all
+   requested port bits appear or the time runs out. With both requested
+   masks zero, watches for the full interval. */
 static void wait_for_changes(DWORD wanted_in, DWORD wanted_out, DWORD milliseconds, DWORD *seen_in, DWORD *seen_out)
 {
 	DWORD start = GetTickCount();
@@ -192,7 +192,8 @@ static int test_done()
 	return test_failures != 0;
 }
 
-/* input.c treats trigger values from 0 through 30 as released. */
+/* Returns the trigger value the game should read, with values in
+   the release range of input.c treated as zero. */
 static int trigger_place(long place)
 {
 	return place > 30 ? (int)place : 0;
@@ -224,8 +225,9 @@ static bool reports_can_be_read(void *library)
 
 /* ---- the ways without the stand-in's gamepads or with other pads beside them ---- */
 
-/* "off" sets HALO2_PORT_GAMEPADS=0. "missing" sets HALO2_PORT_GAMEPAD_LIBRARY
-   to a nonexistent library. Neither mode should load a library or find pads. */
+/* Checks that no gamepad library loads and no pad opens when the backend
+   is turned off ("off") or HALO2_PORT_GAMEPAD_LIBRARY names a library
+   that is not there ("missing"). */
 static int run_without_library(const char *mode, void *)
 {
 	const bool off = test_same(mode, "off");
@@ -358,9 +360,9 @@ static void __cdecl slow_library(int call)
 
 enum { TAPS = 20, TAP_NUMBER = 2 };
 
-/* Tap Start and A together for 50 ms between reads. Vary the delay
-   before each tap to sample different points in the search cycle.
-   Count taps present on the next read and gone on the following read. */
+/* Counts short presses of Start and A together between reads that appear
+   on the next read and are gone on the following one. Varies the delay
+   before each press to sample different points in the search cycle. */
 static int taps_kept(HANDLE pad, bool rumbles)
 {
 	static XINPUT_FEEDBACK feedback;
@@ -475,8 +477,8 @@ static int run_taps(const char *, void *library)
    three ports */
 static HANDLE g_first, g_second, g_third;
 
-/* a gamepad already plugged in when the game starts: the library's number 1,
-   with its left trigger at 77 and its motors left running */
+/* Checks that a pad plugged in before start-up gets the first free port,
+   has its motors stopped and still reports its initial trigger position. */
 static void check_found_at_start()
 {
 	DWORD seen_in, seen_out;

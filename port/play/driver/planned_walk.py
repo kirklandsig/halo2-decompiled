@@ -56,9 +56,9 @@ class PlannedWalk:
             self.later_follow(seconds, tick, reads, pos, fw, key, w)
 
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
-        """The question to the planner. A way past people near costs more. After the second shut way and every third
-        one since, the plan is made without people and without jumps: a comrade before a control shuts the way to it,
-        and overhead there may be what the floors do not tell of. That plan may drop as deep as the floors let it."""
+        """Asks the planner for a route from the unit to its goal. Passing near people normally costs more.
+        On some retries it ignores people, rules out jumps and allows deeper drops. A comrade can block a control,
+        and the floors may give no warning of an obstacle overhead."""
         s, third = self.s, self.s.get("later_blocks", {}).get(key, 0) % 3 == 2
         people = [] if third else [list(a[3]) for a in s.get("actors") or () if 0.8 < math.dist(a[3], pos) < 15.0 and
                                    key != ("foe", a[0])]
@@ -328,9 +328,9 @@ class PlannedWalk:
             self.step_to(pos, fw, to, 14, tick, jump="crouched")
 
     def no_way_out(self, tick, pos, key, w):
-        """Count this shut way. Whether the unit does not come out of here: ten times at one place, or six where the
-        planner sees a way, and five lately for this goal. Where it sees a way, eight lately for this goal anywhere
-        do too."""
+        """Counts this blocked route and returns True if the unit is stuck enough to try the last checkpoint.
+        It counts both failures near this spot and recent failures for this goal. When the planner sees a way,
+        enough recent failures anywhere on this goal also count."""
         s, near, pit = self.s, w["end"] == "near", self.s.get("later_pit")
         pit = s["later_pit"] = (pit[0], pit[1] + 1) if pit and math.dist(pit[0], pos) <= 3.0 else (pos, 1)
         s["later_late"] = [(k, t) for k, t in s.get("later_late", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]

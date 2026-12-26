@@ -190,9 +190,9 @@ static int port_system_is_down(int key)
 	return port_system.key_now && (port_system.key_now(key) & 0x8000) != 0;
 }
 
-/* On some layouts Windows sends a synthetic left Ctrl message just before
-   right Alt. If the next key message is right Alt with the same timestamp,
-   ignore the Ctrl message so it cannot trigger a game action. */
+/* Detects the synthetic left Ctrl that Windows sends before right Alt on some layouts.
+   A right Alt message immediately following with the same timestamp identifies the Ctrl
+   message to leave out so it cannot trigger a game action. */
 static int port_system_made_up_control(void)
 {
 	struct port_system_message next;
@@ -202,9 +202,8 @@ static int port_system_made_up_control(void)
 		next.wparam == PORT_SYSTEM_ALT && (next.lparam & PORT_SYSTEM_EXTENDED) && next.time == port_system_input.message_time;
 }
 
-/* With both Shift keys down, Windows can omit the first release message.
-   If we still track both keys but Windows reports exactly one down,
-   send the game the missing release. */
+/* Sends the game the first Shift release that Windows can omit when both keys are down.
+   The release is missing if the game still tracks both keys but Windows reports just one down. */
 static void port_system_check_shifts(void)
 {
 	int left, right;
@@ -309,11 +308,9 @@ static void port_system_put_helps_away(void)
 		at_exit = atexit(port_system_put_helps_back) == 0;
 }
 
-/* Ctrl+Escape opens the Windows Start menu. The game misses Escape
-   (Start on the default map) and would keep running behind the menu.
-   Infer the shortcut from loss of focus with Ctrl held. Exclude Windows
-   move, resize and menu loops, and switches with Alt or a Windows key.
-   This avoids monitoring keystrokes in other programs. */
+/* Infers from focus loss with Ctrl held whether Windows took Escape for its Start menu.
+   The game needs Escape to pause behind the menu. This excludes move, resize and menu loops
+   and switches with Alt or a Windows key, and avoids monitoring keystrokes in other programs. */
 static int port_system_start_kept(void)
 {
 	return (port_system_input.controls[0] || port_system_input.controls[1]) && !port_system_input.looping &&
@@ -539,11 +536,9 @@ void port_system_focus_came(int gained)
 	}
 }
 
-/* Windows runs its own message loop while moving or resizing the window
-   or showing its menu. It can consume key and button releases, so clear
-   the game's input at both ends of the loop.
-   Free the pointer during the loop. Leave mouse capture to Windows,
-   since releasing it here would end the loop. */
+/* Clears the game's input at both ends of a Windows move, resize or menu loop,
+   which can consume key and button releases. Frees the pointer during the loop
+   but leaves mouse capture to Windows because releasing it here would end the loop. */
 void port_system_loop(int on)
 {
 	if (on == port_system_input.looping)

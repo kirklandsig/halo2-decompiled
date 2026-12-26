@@ -78,9 +78,9 @@ def a_start(film, menu, title=None, music=None, end=30.0, black=0.0):
 
 @check
 def the_opening_film_has_nothing_under_it():
-    """When the menu map needs copying, the map, title and music must wait for the film, even when the player skips it.
-    Check that opening.judge reports a missing film, menu or music, an early start to the black screen
-    and an incomplete fade."""
+    """Checks that opening.judge accepts the opening sequence whether the film plays through or is skipped.
+    When the menu map needs copying, the map, title and music must wait for the film. The check also covers
+    a missing film, menu or music, an early start to the black screen and an incomplete fade."""
     for good in (a_start((0.1, 18.6), 18.7), a_start((0.1, 6.0), 6.2)):
         assert opening.judge(good) == [], opening.judge(good)
     later = opening.judge(a_start((0.1, 18.6), 0.0, title=0.1, music=0.1))
@@ -101,9 +101,9 @@ def the_opening_film_has_nothing_under_it():
 
 @check
 def a_start_that_cannot_be_judged_says_why():
-    """Check the three verdicts. A correct opening returns 0. An unexplained missing film or a timing fault
-    returns 1. No samples, a missing decoder or an unavailable film can leave the opening unjudgeable (2).
-    A missing or mismatched Windows map file also gives 2 before launch."""
+    """Checks that opening.verdict distinguishes a correct opening from a faulty one and explains when it cannot judge.
+    An unexplained missing film is a fault. Missing samples, a missing decoder or an unavailable film can prevent judgment.
+    A missing or mismatched Windows map file also prevents judgment before launch."""
     good, none = a_start((0.1, 6.0), 6.2), a_start(None, 0.5)
     file = "film: d:\\bink\\a.bik: "
     assert opening.verdict(good, []) == (0, "as on the console")

@@ -1,4 +1,4 @@
-// Check that an actor without a target cannot start or continue a close approach and does not start aiming.
+// Checks that an actor without a target cannot start or continue a close approach and does not start aiming.
 
 #include "../../../src/actor_behavior.cpp"
 #include "check.h"

@@ -129,7 +129,8 @@ static void show_difference(char const *what)
 		}
 }
 
-/* backend_holds_expected. On an exact comparison the first pixel that differs is told under this name */
+/* Checks whether the backend's frame matches the test's copy. On an exact comparison it reports the first pixel
+   that differs under this name. */
 static bool drawn_as_expected(char const *what)
 {
 	bool same = backend_holds_expected();
@@ -255,7 +256,7 @@ static void set_text_registers(float scale_u, float scale_v)
 	D3DDevice_SetVertexShaderConstant(86, constants, 6);
 }
 
-/* Draw a glyph at (x, y) from texture coordinates (u, v). The four-corner fan
+/* Draws a glyph at (x, y) from texture coordinates (u, v). The four-corner fan
    follows text_draw_glyph_quad's clockwise order unless the caller reverses it. */
 static void glyph(float x, float y, float width, float height, float u, float v, DWORD color, bool clockwise = true)
 {

@@ -28,9 +28,9 @@
 
 /* ---- calls the game declares itself ---- */
 
-/* namespace D3D (push_buffer_reserve.cpp, render_filters_and_visibility.cpp,
-   render_device.cpp, fullscreen_passes.cpp): C++ names, so the first three
-   calls are defined under their Microsoft names directly */
+/* MakeRequestedSpace returns writable space in the push buffer for the game's commands.
+   The first three D3D calls have C++ names, so they are defined directly
+   under their Microsoft names. */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 	__asm__("?MakeRequestedSpace@D3D@@Y" PORT_CC("G") "PCKKK@Z");
 DWORD __stdcall port_SetFence(DWORD flags) __asm__("?SetFence@D3D@@Y" PORT_CC("G") "KK@Z");

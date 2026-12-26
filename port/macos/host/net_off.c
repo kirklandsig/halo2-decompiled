@@ -7,14 +7,15 @@
 
 /* ---- this machine ---- */
 
-/* the game takes its identifiers from here, network or none. 0: they are there */
+/* Fills the buffer with random bytes for the game's identifiers, even with the network off. */
 int port_net_random(void *buffer, unsigned count)
 {
     arc4random_buf(buffer, count);
     return 0;
 }
 
-/* -1: there is no address, so the game sees a cable that is out and starts no network */
+/* Reports that this machine has no network address or chosen base. The game sees an unplugged cable
+   and starts no network. */
 int port_net_title(unsigned char *address, unsigned *base)
 {
     if (address)

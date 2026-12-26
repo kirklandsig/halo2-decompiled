@@ -47,9 +47,9 @@ static const char g_line[] = "030000007e0500001720000001800000,A Half On Its Sid
 static const char *const g_call = "port_evdev_attach";
 static stand_in *const g_pads = g_stand_ins;
 
-/* Poll for up to LONGEST milliseconds or until the occupied ports match
-   WANTED. Return the latest mask, with one bit per occupied port.
-   Pass ~0u to wait the full time. Only four bits can ever be set. */
+/* Returns the mask of occupied ports after LONGEST milliseconds or as soon
+   as it matches WANTED. Each occupied port sets one bit, so ~0u makes it
+   wait the full time. */
 static DWORD ports(DWORD wanted, long longest = 3000)
 {
 	static DWORD there;
@@ -69,15 +69,15 @@ static bool ports_stay(DWORD wanted)
 	return ports(wanted) == wanted && ports(~0u, 300) == wanted;
 }
 
-/* Unplug PAD and wait for the remaining ports to match WANTED. */
+/* Unplugs PAD and waits for the remaining ports to match WANTED. */
 static void out(stand_in *pad, DWORD wanted)
 {
 	pull_out(pad);
 	ports(wanted);
 }
 
-/* Unplug a waiting half. It has no port to lose, so watch for the backend
-   to close its end of the socket instead of waiting for a port change. */
+/* Unplugs a waiting half and waits for the backend to close its end of
+   the socket, since the half has no port to lose. */
 static void waiting_one_out(stand_in *pad)
 {
 	char end[40], what[40];

@@ -50,8 +50,8 @@ static void port_net_lag_unlock(void)
 	pthread_mutex_unlock(&port_net_lag_lock);
 }
 
-/* "DELAY,JITTER,LOSS"; with a value that does not read whole, or is more than
-   most, nothing is kept back */
+/* Reads the delay, jitter and loss for incoming datagrams from PORT_ONLINE_LAG.
+   A malformed or out-of-range value turns all three off. */
 void port_net_lag_read_settings(void)
 {
 	static const unsigned int most[3] = { 10000, 10000, 1000 };

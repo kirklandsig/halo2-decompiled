@@ -222,8 +222,9 @@ static void menu_pad_steer_end(struct menu_pad *pad)
 	pthread_mutex_unlock(&menu_pad_lock);
 }
 
-/* runs in the game's thread before XInputGetState reads a port, and
-   when the runtime checks which gamepad takes first place */
+/* counts the game's reads of a gamepad and advances its taps and steering.
+   Runs in the game's thread before XInputGetState reads a port and when
+   the runtime checks which gamepad takes first place */
 static void PORT_HOST_CALL menu_pad_before_read(int port)
 {
 	struct menu_pad *pad = 0;
@@ -418,9 +419,9 @@ static short menu_pad_axis(const char *word, int *bad)
 	return (short)(value * 32767.0);
 }
 
-/* "steer READS [BUTTON ...] [left X Y] [right X Y]", its first word read:
-   the newest line takes effect at the game's next read; 0 for a bad line,
-   1 even when steering is off */
+/* reads the rest of a steer line and, when steering is on, saves the
+   gamepad state for the game's next read. The newest line wins.
+   Returns 0 for a bad line and 1 for a valid one even when steering is off */
 static int menu_pad_steer_line(struct menu_pad *pad, char **save)
 {
 	struct menu_pad_steer_state state;
@@ -546,7 +547,8 @@ static int menu_pad_press_line(struct menu_pad *pad, char **words)
 	return 1;
 }
 
-/* one line of the file, split in place, with "pad N" in front of any but "end" */
+/* splits one line of the file in place and carries out its command.
+   Any command but "end" can begin with "pad N" */
 static int menu_pad_whole_line(char *line)
 {
 	struct menu_pad *pad = menu_pads;

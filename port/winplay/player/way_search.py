@@ -22,10 +22,9 @@ STEPS = ((1, 0), (0, 1), (-1, 0), (0, -1), (1, 1), (-1, 1), (-1, -1), (1, -1))
 
 
 class WaySearch:
-    """ORIGIN is the centre of cell (0, 0) on floor 0. POSITION, FORWARD, UP and EXTENTS describe the target box.
-    AVOID lists circles (x, y, radius) to exclude. NEAR limits the grid to a circle around the box's centre,
-    extending NEAR beyond its horizontal half-diagonal. EVERY_SIDE requires failed approaches from all visited
-    neighbouring cells at nearby heights before a place counts as solid."""
+    """The grid the player uses to find a way into a trigger volume by trying steps from place to place.
+    ORIGIN centers the starting cell. AVOID excludes circles. NEAR extends the search radius beyond the box's
+    horizontal half-diagonal. EVERY_SIDE requires failed approaches from all visited neighbors at nearby heights."""
 
     def __init__(self, origin, position, forward, up, extents, cell=LEVEL_CELL, reach=SEARCH_REACH, floor=FLOOR_HIGH,
                  near=None, climb=SEARCH_CLIMB, every_side=False, avoid=()):

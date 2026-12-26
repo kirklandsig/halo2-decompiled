@@ -20,6 +20,7 @@ def off_to(place, at):
 
 
 class Walking:
+    """Steers the player on foot with the keyboard and mouse, directly or along a route over the map's floors."""
     def go_to(self, place, near=0.7, seconds=60, slowly=False, until=lambda: False):
         """Walk towards PLACE on the same floor for up to SECONDS of game time.
         Jump and sidestep if stuck. Stop within NEAR or when UNTIL() is true.
@@ -74,9 +75,9 @@ class Walking:
         self.say("+0 mouse 0 0")
 
     def by_the_floors(self, place, until=lambda: False):
-        """Find a route to PLACE over the map's floors. Cache the floors for this case's one map.
-        Retry from the player's current position, including after death.
-        Return True on completing the route or satisfying UNTIL()."""
+        """Walks to PLACE along a route over the map's floors, retrying from the player's position even after death.
+        Caches the floors for this case's one map.
+        Returns True on completing the route or satisfying UNTIL()."""
         if self.ways is None:
             m = self.game.memory
             self.ways = menu_fight.Ways(menu_fight.Mesh(menu_fight.Memory(

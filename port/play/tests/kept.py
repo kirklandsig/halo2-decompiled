@@ -173,8 +173,8 @@ def preferences_frozen_when():
 
 @check
 def preferences_put_back():
-    """Without a preferences file there is nothing to save. Restoring a copy preserves the spelling of an
-    existing filename on z: and uses preferences.dat if the file is missing."""
+    """Checks how freeze_preferences restores saved preferences to drive z:. It preserves the spelling of an
+    existing filename and uses preferences.dat if the file is missing. With no file to save, it makes no copy."""
     r = CacheRuns("cache-put-back")
     assert folders.freeze_preferences(r.folder) == ("none", 0) and not os.path.exists(r.frozen)
     r.write("saved", r.frozen)

@@ -1,5 +1,5 @@
-// Exercise the C replacements for x86 instructions on ARM. Check out-of-range conversions and the order of the
-// three squares in a wheel direction.
+// Tests the C replacements for x86 instructions used on ARM. Checks out-of-range conversions from floats to
+// integers and the order in which the squares of a wheel direction's components are added.
 // @flags -DPORT_X86_IN_C
 
 #include "../../../src/vehicle_ground_forces.cpp"

@@ -385,8 +385,9 @@ static void check_program_first(void)
 	check_distances(pad, copy);
 }
 
-/* a program that keeps the real pad for itself: the third port's says nothing,
-   and nobody ever has in that port. IN_PORT: whose each port is at the end */
+/* Checks that a silent pad makes room for a program's pad and gets another
+   port on its own first press. IN_PORT records which pad has each port at
+   the end. */
 static void check_kept(stand_in *in_port[4])
 {
 	stand_in *kept = make(0x045e, 0x02ea), *shown = make(0x28de, 0x11ff);

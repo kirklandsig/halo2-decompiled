@@ -211,8 +211,8 @@ static void __stdcall port_thread_seen(void *image, unsigned long reason, void *
 __declspec(allocate(".CRT$XLB")) __attribute__((used))
 const port_tls_callback port_thread_seen_callback = port_thread_seen;
 
-/* the setting, read once by the entry point (the C library's environment
-   is there by then): on, the lines of the threads kept so far */
+/* Turns thread logging on or off and, when on, reports the threads recorded so far.
+   The entry point reads the setting once, after the C library has made the environment. */
 static void port_seen_threads_start(void)
 {
 	const char *setting = port_setting("HALO2_PORT_WINDOWS_NEW_THREADS");
@@ -240,8 +240,8 @@ static void port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, 
 		SleepEx(1, 0);
 }
 
-/* what the settings ask of the start-up: the threads' places, on request and at
-   a time limit. The answer: the limit's seconds, zero or less for none */
+/* Starts the requested watchers that report the threads' places on request or at a time limit.
+   Returns the limit in seconds, zero or less for none. */
 static long port_start_watchers(void)
 {
 	const char *limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");

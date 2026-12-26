@@ -1,5 +1,5 @@
-// Find the closest points on two edges of touching bodies. Check the flags, the first component of the offset
-// and the squared distance.
+// Checks the closest points on two edges of touching bodies against the console's results.
+// Compares the endpoint flags, the x component of the offset and the squared distance.
 
 #include "../../../src/havok_segment_closest_points.cpp"
 #include <string.h>

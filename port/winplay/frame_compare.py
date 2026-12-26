@@ -62,8 +62,9 @@ def same_numbers(fa, fb):
 
 
 def same_screens(fa, fb, name_a, name_b):
-    """Group non-black frames by picture size and count of lit pixels, regardless of frame number.
-    Look for matching checksums within each group shared by the runs."""
+    """Reports which screens the two runs have in common, regardless of frame number.
+    Groups non-black frames by picture size and count of lit pixels, then checks for matching checksums
+    within each group shared by the runs."""
     def by_lit(frames):
         got = {}
         for n in sorted(frames):

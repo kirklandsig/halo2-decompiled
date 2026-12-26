@@ -1,6 +1,6 @@
-/* port/graphics/graphics_record.c: record the methods the game writes
-   directly into the push buffer. HALO2_PORT_PUSH_RECORD names the output
-   file. Recording is off by default.
+/* port/graphics/graphics_record.c: the device's optional recorder for methods
+   the game writes directly into the push buffer. HALO2_PORT_PUSH_RECORD
+   names the output file. Recording is off by default.
 
    To identify each writer, set the limit at the buffer's start and the
    push pointer 0x80 words beyond it. This forces a space request even
@@ -69,7 +69,8 @@ static void port_record_at_exit(void)
 		port_record_write();
 }
 
-/* at each push buffer's creation. The recorder starts with the first one, and goes on with the later ones */
+/* Starts recording when HALO2_PORT_PUSH_RECORD names an output file.
+   Later push buffers share the first recording's file and counts. */
 void port_record_open(void)
 {
 	static int registered;
@@ -113,7 +114,7 @@ static struct port_record_row *port_record_row_for(uintptr_t writer, DWORD metho
 	return &port_record.row[port_record.rows++];
 }
 
-/* Count the headers and their data in [WORD, END) for WRITER.
+/* Counts the method headers and their data in WRITER's block [WORD, END).
    The file header describes the bit fields. */
 static void port_record_read(uintptr_t writer, DWORD const *word, DWORD const *end)
 {
@@ -158,8 +159,8 @@ static void port_record_read(uintptr_t writer, DWORD const *word, DWORD const *e
 	}
 }
 
-/* Count the current writer's words up to the device's push pointer.
-   Advance BLOCK so the next flush cannot count them twice. */
+/* Counts the current writer's words up to the device's push pointer.
+   Advances BLOCK so the next flush cannot count them twice. */
 static void port_record_flush(void)
 {
 	struct port_device_words *device = port_device_words();
@@ -172,8 +173,8 @@ static void port_record_flush(void)
 	port_record.block = end;
 }
 
-/* Finish the previous block and reserve WORDS for the caller whose
-   return address is WRITER. The buffer may move. Return the new push pointer or NULL. */
+/* Finishes the previous block and reserves WORDS for the caller whose
+   return address is WRITER. The buffer may move. Returns the new push pointer or NULL. */
 DWORD *port_record_reserve(void *writer, DWORD words)
 {
 	struct port_device_words *device = port_device_words();
@@ -227,7 +228,8 @@ void port_record_frame(void)
 	}
 }
 
-/* Flush the buffer before it is freed. Keep the table for later buffers. */
+/* Counts the last words and writes the table before the push buffer is freed.
+   Keeps the table for later buffers. */
 void port_record_close(void)
 {
 	if (!port_record.active)

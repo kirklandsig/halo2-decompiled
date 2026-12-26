@@ -209,7 +209,8 @@ static inline __attribute__((always_inline)) int port_raster_tests(struct port_p
 
 /* ---- the planes of a pixel's inputs ---- */
 
-/* one part after another, each through port_raster_part_planes's own steps */
+/* Computes the horizontal and vertical slopes of the pixel stage's inputs, one part at a time,
+   using the same steps as port_raster_part_planes. */
 static void port_raster_part_planes_one(struct port_triangle const *triangle, float dx01, float dy01, float dx20,
 	float dy20, float inverse, float dpdx[PORT_PIXEL_PARTS], float dpdy[PORT_PIXEL_PARTS])
 {

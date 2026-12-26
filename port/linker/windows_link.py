@@ -349,8 +349,8 @@ def why_not_run(windows):
 
 
 def link_windows(link):
-    """--windows: replace earlier images and write the lists. With --windows-run, relink for the first C library
-    with stand-ins and run under Wine."""
+    """Builds a Windows executable for each selected C library and writes the linker's lists.
+    With --windows-run, it relinks for the first C library with stand-ins and runs the program under Wine."""
     if not link.args.windows:
         return
     delete(*(link.out / "windows").glob("image-*.exe"))             # an earlier link's

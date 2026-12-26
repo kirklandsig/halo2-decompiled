@@ -22,7 +22,8 @@ static void ask(void)
 	}
 }
 
-/* Retry for up to eight seconds. Return 1 if the card reopens, otherwise 0. */
+/* Tries to reopen the lost sound card and reports how long it took.
+   Returns 1 on success or 0 when the wait runs out. */
 static int comes_back(void)
 {
 	const struct timespec pause = {0, 20000000};

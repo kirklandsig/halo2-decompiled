@@ -1,5 +1,5 @@
-/* Test the game's movie setup and cleanup when a film fails to open.
-   Check that playback calls accept a null handle.
+/* Tests the game's movie setup and cleanup when a film fails to open.
+   Checks that playback calls accept a null handle.
    movie_film_test.c covers playback with an open film. */
 #include "base_definitions.h"
 #include "globals.h"

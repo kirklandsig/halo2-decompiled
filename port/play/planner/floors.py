@@ -256,8 +256,8 @@ class Floors:
         return search
 
     def first_way(self, search, start, goals, q):
-        """Try goals in order. Return the first complete route, or the partial route to the first goal.
-        Stop trying alternatives if that route ends less than four units short. Return None for no goals."""
+        """Returns the first complete route found in goal order, or the partial route to the first goal.
+        Skips the other goals if the first route falls just short. Returns None for no goals."""
         near = None
         for volume, end in goals:
             found, whole, short = search.way(start, off_point(q["point"], q.get("near", 0.5)) if volume is None

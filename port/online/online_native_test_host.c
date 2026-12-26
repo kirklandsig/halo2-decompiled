@@ -44,6 +44,7 @@ int PORT_TEST_CALL port_test_free_udp_port(unsigned short *port);
    a copy of its own. 0 when found */
 #define PORT_TEST_PORTS 7
 
+/* Finds a base whose game ports are all free and do not overlap the previous base's ports. */
 int PORT_TEST_CALL port_test_free_base(unsigned int *base)
 {
 	static unsigned int last;

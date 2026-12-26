@@ -68,8 +68,8 @@ static void port_system_bars(void *dc, const struct port_window_picture *picture
 		port_system.fill(dc, right, y, area_width - right, bottom - y, PORT_SYSTEM_BLACKNESS);
 }
 
-/* Record the seconds spent on this part if counted. Return the start time
-   for the next part. */
+/* Records the seconds spent on this part of presenting a frame if counted.
+   Returns the start time for the next part. */
 static double port_system_part(int part, double began, int counted)
 {
 	const double now = port_window_clock();
@@ -152,6 +152,7 @@ static void port_system_keep(const unsigned char *pixels, unsigned width, unsign
 	port_system_last.height = height;
 }
 
+/* Draws a frame on the presenting thread and keeps a copy if the window has its own thread. */
 int port_system_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture)
 {
@@ -168,6 +169,7 @@ int port_system_show(const unsigned char *pixels, unsigned width, unsigned heigh
 	return drawn;
 }
 
+/* Redraws the last frame on the window's own thread when no new frame has arrived for a while. */
 void port_system_draw_last(void)
 {
 	struct port_window_picture picture;

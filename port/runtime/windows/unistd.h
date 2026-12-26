@@ -1,4 +1,3 @@
-/* port/runtime/windows/unistd.h: for a Windows build of the port's host code. Code that asks for
-   <unistd.h> gets this header, since the folder comes first on the include path, and with it
-   every C and POSIX name that the runtime's host layer has. */
+/* port/runtime/windows/unistd.h supplies the runtime's C and POSIX declarations to Windows host code
+   that includes <unistd.h>. This folder comes first on the include path. */
 #include "../host_windows.h"

@@ -275,8 +275,8 @@ class Level2:
             self.give_back(tick, "inside volume 3 at %s" % self.where(pos))
 
     def level2_trace(self, seconds, tick, scripts, pos):
-        """During the look tests and after the first hand-back: the start-up thread's script when it changes (70 the device test, 72 the
-        wait for the lift, 73 the level above), and the unit's place every 100 ticks."""
+        """Logs changes of script in the start-up thread and samples the unit's place during the look tests and
+        after the first hand-back. Script 70 is the device test, 72 the wait for the lift and 73 the level above."""
         s = self.s
         if s.get("l2", {}).get("phase") in (None, "wait", "walk"):
             return

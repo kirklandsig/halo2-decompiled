@@ -26,9 +26,9 @@ static uint32_t port_vk_address_mode(DWORD mode)
 		mode == 4 ? VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 }
 
-/* The border colours every card has: black, clear or not, and white. (Its white
-   has an alpha of one. The objects' shadows on the ground ask for a white border
-   with another alpha, which they never use) */
+/* Maps the game's border color to transparent black, opaque black or opaque white.
+   The objects' shadows on the ground ask for a white border with a different
+   alpha, which they never use. */
 static uint32_t port_vk_border_colour(DWORD word)
 {
 	if (word & 0xffffffu)

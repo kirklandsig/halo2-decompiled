@@ -379,14 +379,9 @@ class FrameTimes:
 
 
 class Watch:
-    """--watch NAME[+OFFSET][->OFFSET2]:SIZE
-
-    Read SIZE bytes at the global's address plus OFFSET. With ->OFFSET2,
-    read a pointer there and take the bytes at that pointer plus OFFSET2.
-    Treat pointers below 0x10000 as null. A bad specification or unknown name exits the runner.
-
-    Sample with the screens. Log changes to <copy>/watch.txt as whole
-    4-byte words, or "(null)" for empty data."""
+    """Logs changes in each copy's watched globals to <copy>/watch.txt as the screens are read.
+    --watch NAME[+OFFSET][->OFFSET2]:SIZE reads SIZE bytes at NAME+OFFSET or follows the pointer there
+    and adds OFFSET2. Pointers below 0x10000 count as null. A bad specification or unknown name exits the runner."""
 
     def __init__(self, image, specs):
         data = {}

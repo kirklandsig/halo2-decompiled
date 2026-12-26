@@ -27,8 +27,8 @@ WALK_TURN = 0.5                 # seconds of a full turn right after each walk
 
 
 class LookByCamera:
-    """The pushes and the walks. A turn has only "kind" and "ends", other pushes also have "stick", "began",
-    "settle" and "released"."""
+    """Answers the look tests by watching the camera, then tries to walk and follows a square spiral.
+    A turn has only "kind" and "ends". Other pushes also have "stick", "began", "settle" and "released"."""
 
     def fresh(self):
         self.begin_camera()

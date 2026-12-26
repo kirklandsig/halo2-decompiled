@@ -95,7 +95,7 @@ static DWORD port_align(DWORD value, DWORD alignment)
 	return (value + alignment - 1) & ~(alignment - 1);
 }
 
-/* Fill in one level's dimensions, row pitch, slice size and total bytes.
+/* Fills in one texture level's dimensions, row pitch, slice size and total bytes.
    The caller looks up bits per pixel and compression once for all levels. */
 static void port_level_shape(DWORD bits, int compressed, DWORD width, DWORD height, DWORD depth, struct port_level *out)
 {

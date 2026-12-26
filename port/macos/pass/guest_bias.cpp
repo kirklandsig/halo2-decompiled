@@ -1,6 +1,6 @@
-/* port/macos/pass/guest_bias.cpp: the game's 4-byte addresses on a system that keeps the low 4 GB closed.
- *
- * An LLVM pass plugin for the arm64-32 build (port/compat/not_x86/arm64.py), run after the optimiser. The game keeps
+/* port/macos/pass/guest_bias.cpp: an LLVM pass that redirects the game's memory accesses and indirect calls into
+ * the Mac's address window because the system keeps the low 4 GB closed.
+ * The arm64-32 build (port/compat/not_x86/arm64.py) runs the pass after the optimizer. The game keeps
  * computing and storing addresses in 4 bytes. Only where memory is reached, a load, a store, an atomic or a call
  * through a pointer, is the window's base added: a 64-bit pointer of address space 272 with GUEST_BIAS set. The base is
  * a multiple of 4 GB, so an address of the window cut to 4 bytes is the game's address again, and code that finds its

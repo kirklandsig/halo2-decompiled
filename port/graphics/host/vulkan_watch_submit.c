@@ -29,8 +29,9 @@ void enter_commands(char const *name)
 	pthread_mutex_lock(&watch_lock);
 }
 
-/* The card runs the second buffer we record before the frame's buffer.
-   Hide the frame's open render pass until leave_commands restores it. */
+/* Locks command recording and sets up the watch for a command in this buffer.
+   The card runs the second buffer we record before the frame's buffer, so the watch hides
+   the frame's open render pass until leave_commands restores it. */
 void enter_buffer(char const *name, VkCommandBuffer c)
 {
 	enter_commands(name);

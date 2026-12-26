@@ -1,5 +1,5 @@
-"""port/online/menu_fight.py: steer a player through a system link game
-until the round ends by score or time.
+"""port/online/menu_fight.py: the menu runner's "fight" step steers a player
+toward opponents and attacks them until the round ends by score or time.
 
 Read the game state from the copy's memory. Send all controls through
 menu_pad.c's "steer" lines in the pad file. Nothing writes to game memory.
@@ -570,8 +570,8 @@ class Fighter:
         self.log(t, text if tick is None else "tick %d: %s" % (tick, text))
 
     def round_over(self, t, tick):
-        """The game's own state says the round is no longer played. Note whether
-        anyone has the score to win. No more steer lines for this game."""
+        """Records when the round ended, the scores and whether anyone reached
+        the score needed to win. The fighter sends no more steer lines for this game."""
         game = self.games[-1]
         if game["ended"] is None:
             best = max(self.scores.values()) if self.scores else None

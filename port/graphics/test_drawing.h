@@ -70,8 +70,8 @@ static inline void own_program_tail(DWORD *words)
    Outputs 9 to 12 hold texture coordinates, 7 the back colour, 5 fog and 6 point size. */
 struct own_move { DWORD from, to; };
 
-/* Load and select a vertex program with up to eight moves followed by the four
-   colour and position instructions. The header holds the instruction count in bits 16 to 23. */
+/* Loads and selects a vertex program with the requested moves followed by the color and position instructions.
+   The program header holds the instruction count. */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {
 	static DWORD own[1 + 4 * (8 + 4)];
@@ -84,9 +84,9 @@ static inline void load_own_program(own_move const *moves, DWORD count)
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 }
 
-/* Register -96 is constant 0. Clear constants 0 to 9 and set 10 (scale)
-   and 11 (centre) to map x and y from [-1, 1] into the window, with y
-   increasing downwards, and z from [0, 1] into [0, depth_steps]. */
+/* Sets the vertex program's scale and center to map positions into the window and depth into [0, depth_steps].
+   Window y increases downward. The call starts at register -96, the first constant, and clears the constants
+   before the scale and center. */
 static inline void set_window_constants(float width, float height, float depth_steps)
 {
 	float constants[48];
@@ -156,8 +156,8 @@ static inline DWORD checksum(unsigned char const *bytes, DWORD size)
 	return sum;
 }
 
-/* Apply the checksum step once per 32-bit pixel, skipping row padding.
-   The byte overload applies it four times to the same pixel. */
+/* Computes a checksum over the surface's pixels, skipping row padding.
+   It applies the checksum step once per pixel. The byte overload applies it once per byte. */
 static inline DWORD checksum(D3DSurface *surface, int width, int height)
 {
 	D3DLOCKED_RECT locked;
@@ -170,7 +170,7 @@ static inline DWORD checksum(D3DSurface *surface, int width, int height)
 	return sum;
 }
 
-/* Copy width * height words into `to`, omitting the surface's row padding. */
+/* Copies the surface's pixels into `to` row by row, omitting the row padding. */
 static inline void keep(D3DSurface *surface, DWORD *to, int width, int height)
 {
 	D3DLOCKED_RECT locked;
@@ -202,8 +202,8 @@ static inline void stage_states(DWORD filter, DWORD address)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Clear `program`, set the texture modes and use only the final combiner to show register `reg`.
-   Registers 8 to 11 hold texture samples and 4 holds the vertex colour. */
+/* Sets up and selects a pixel program that shows register `reg` through the final combiner alone.
+   The register can hold a texture sample or the vertex color. */
 static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg)
 {
 	memset(program, 0, sizeof(*program));

@@ -60,8 +60,9 @@ static int stand_in_deeper(int depth)
 	return stand_in_deeper(depth + 1) + stand_in_frame[0] + frame[999];
 }
 
-/* at a stream's first read or write, on the thread that makes it: the line for
-   PORT_TEST_SERVER_STACKS, then the end of its stack for PORT_TEST_SERVER_OVERFLOW */
+/* Logs the calling thread's alternate signal stack size at a stream's first read
+   or write if PORT_TEST_SERVER_STACKS names a file. Then runs the thread out of
+   stack if PORT_TEST_SERVER_OVERFLOW names this kind of stream. */
 static void stand_in_thread_stack(struct stand_in *stream)
 {
 	const char *name = getenv("PORT_TEST_SERVER_STACKS"), *overflow = getenv("PORT_TEST_SERVER_OVERFLOW");

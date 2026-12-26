@@ -371,17 +371,9 @@ static void test_texture_written_between_draws(void)
 		(unsigned long)wrong);
 }
 
-/* What a busy test tells the device: once it says no, the game may reuse the memory, as the texture cache does
-   (texture_cache_entry_busy), so the texture must be read anew.
-
-   Two 64 x 32 textures, A and B, are drawn three times, a texel a pixel, and each draw must read the bytes the memory
-   holds then:
-     1. both as they were filled
-     2. after a busy test of A, which marks A's own memory alone, and new rows in A
-     3. after a busy test of a header of type 0, as fixup_group_is_busy tests one, which marks all memory, and more new
-        rows in A
-   So the backend fills A's image at each draw, and B's at the first alone. It compares B's bytes with its kept copy at
-   the third draw but not at the second. test.py checks these counts by run (the "busy own" line) */
+/* Checks that a busy test marks only the tested texture's memory, while a test of a type 0 header marks all memory.
+   Once the test says no, the game may reuse the memory, so the next draw must read the changed bytes.
+   test.py checks the backend's comparisons and busy tests on the "busy own" line. */
 static void test_busy_test_marks_its_own_memory(void)
 {
 	D3DTexture *a = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);

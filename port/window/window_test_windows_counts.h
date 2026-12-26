@@ -312,7 +312,7 @@ static unsigned long events_kind(const struct port_window_status *a, const struc
 	return b->messages[source][kind] - a->messages[source][kind];
 }
 
-/* Count messages of this kind between snapshots. In +own modes the
+/* Counts messages of this kind between snapshots. In +own modes the
    window thread handles them independently, so source does not apply. */
 static unsigned long events_taken(const struct port_window_status *a, const struct port_window_status *b, int source,
 	int kind)

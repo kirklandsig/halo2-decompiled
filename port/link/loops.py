@@ -591,9 +591,9 @@ def reader(objdump="objdump"):
 
 
 def scan(paths, jobs=8, objdump="objdump", kept=None):
-    """Return (results, number of objects served from the cache).
-    Each result is (object path, rows, number of loops it gave up on),
-    in input order. If supplied, kept is the cache file to read and update."""
+    """Find waits and endless loops in each object, in input order.
+    Return a list of (object path, rows, number of loops the walk gave up on)
+    and the number of objects served from the cache. Read and update kept if supplied."""
     paths = [str(p) for p in paths]
     by, before = reader(objdump), {}
     if kept:

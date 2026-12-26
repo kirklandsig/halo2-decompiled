@@ -47,7 +47,8 @@ static void a_scene_holds_the_retry()
 		"the countdown moves once beside the last grounded teammate");
 }
 
-/* What belongs to no player can be hidden or deleted as the level goes over to its next structure. */
+/* Checks that a kept unit and what it carries still belong to the player. A change of structure can hide
+   or delete what belongs to no player. */
 static void a_change_of_structure_leaves_it()
 {
 	campaign_begin(4);

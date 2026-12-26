@@ -423,7 +423,7 @@ static bool keys_same(const XINPUT_STATE &pad, const XINPUT_STATE &keys)
 	return true;
 }
 
-/* Print one STATE line per read of the window's port. wine_test.py
+/* Prints one STATE line per read of the window's port. wine_test.py
    compares the Linux and Windows runs through the last step timed in reads. */
 static void keys_state_line(int read, const XINPUT_STATE &state)
 {
@@ -643,11 +643,9 @@ static void mode_keys(const char *mirrored_text)
 		read_pad(script_pad) && nothing_held());
 }
 
-/* Holding the walk key limits the left stick to HALO2_PORT_WINDOW_WALK
-   of its travel beyond the dead zone. The default is half travel on
-   left shift. For mode_walk, test.py supplies the expected positive axis
-   value (9000 + fraction x 23767, truncated) and the key position.
-   A fraction of 1 or a map without a walk key gives full travel. */
+/* Reads the leading decimal digits of a walk test argument. test.py supplies
+   the expected positive axis value and the walk key's position. The walk key
+   limits the left stick to HALO2_PORT_WINDOW_WALK of its travel beyond the dead zone. */
 static int walk_number(const char *text)
 {
 	int value = 0;
@@ -760,8 +758,8 @@ static void mode_walk(const char *value_text, const char *key_text)
 		walk_game_sees(low));
 }
 
-/* test.py runs this with a missing gamepad script and again with a
-   missing key script. In either case only the window occupies port 0. */
+/* Checks that a missing gamepad or key script reserves no port and the
+   window's gamepad alone appears on the first port. */
 static void mode_script_missing()
 {
 	struct port_window_status status;

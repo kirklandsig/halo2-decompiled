@@ -4,13 +4,9 @@
 #include <float.h>
 #include <math.h>
 
-/* Set BANDS up for a sound that is to come through at LOW, and at HIGH where
-   its tone is HZ. A level of the highs is given for its reference frequency,
-   so a one-pole low-pass has that level there: tones between are turned down
-   less and those above more. Where the highs are to be louder than the lows
-   (a room whose highs last longer), or as loud, HIGH is the level they come
-   to well above HZ. The sound is BANDS->HIGH times itself and the rest of LOW
-   times its low band, which STEP sets. */
+/* Sets the gains and filter step in BANDS for the low and high frequencies.
+   When the highs are quieter, the low-pass brings them to HIGH at HZ.
+   Otherwise HIGH is the level well above HZ. */
 void sound_bands_set(struct sound_bands *bands, double low, double high, double hz)
 {
     static const double open_step = 7. / 8;
@@ -44,9 +40,9 @@ void sound_room_levels(struct source_settings *source)
     }
 }
 
-/* The direct path (BANDS[0], DIRECT, OUT[0]) and the reflected path
-   (BANDS[1], ROOM, OUT[1]) in one pass: their band states are apart, and
-   the two paths' steps overlap in the processor. */
+/* Filters the direct and reflected sound in one pass, with distance loss
+   on the reflected path. Separate band states let the processor overlap
+   the two paths' steps. */
 void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
                       const struct sound_pair *direct, const struct sound_pair *room,
                       struct sound_pair out[2][sound_block_frames], unsigned frames)

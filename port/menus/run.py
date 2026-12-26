@@ -160,7 +160,8 @@ class Pass:
                     self.results.append(data)
 
     def play_side_by_side(self, names):
-        """A thread for each link tag. Windows runs share one image."""
+        """Plays menu paths in parallel, one thread per link tag and one path at a time within each thread.
+        Windows runs share one image."""
         by_tag = {}
         for path, steps in self.scripts:
             by_tag.setdefault(last_of(self.own[path], "--tag", self.args.tag or DEFAULTS["tag"]), []).append(

@@ -762,8 +762,8 @@ static void states_and_shaders(void)
 	drawing_calls();
 }
 
-/* Check that D3DDevice_Clear affects only the viewport set by D3DDevice_SetViewport.
-   Read back the full color, then clear just the alpha channel. */
+/* Checks that D3DDevice_Clear affects only the viewport set by D3DDevice_SetViewport.
+   Reads back the full color, then checks that clearing alpha leaves RGB intact. */
 static void clear_in_the_viewport(void)
 {
 	D3DVIEWPORT8 saved;

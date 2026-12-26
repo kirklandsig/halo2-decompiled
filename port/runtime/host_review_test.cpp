@@ -622,7 +622,8 @@ static void the_wrong_way()
 	TEST_CHECK("GetFileSize", "on a closed handle fails with an error", GetFileSize(file, NULL) == INVALID_FILE_SIZE && GetLastError() != 0);
 }
 
-/* what the earlier calls left, OPEN_ALWAYS opens */
+/* Checks that OPEN_ALWAYS preserves the file's size and TRUNCATE_EXISTING
+   empties an existing file but cannot create one. */
 static void opened_again()
 {
 	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);

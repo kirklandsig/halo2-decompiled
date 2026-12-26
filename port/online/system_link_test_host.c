@@ -76,8 +76,8 @@ static int rename_whole(const char *from, const char *to)
 #endif
 }
 
-/* the bytes go to a file beside it first, which is then renamed, so that a
-   reader never sees part of them */
+/* Writes size bytes to path as a whole file. Writes to a file beside it first,
+   then renames it so that a reader never sees part of the file. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data, int size)
 {
 	char temporary[4096];
@@ -110,6 +110,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *data,
 	return 0;
 }
 
+/* Reads up to size bytes from path and returns the count, or -1 if the file cannot be opened. */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int size)
 {
 	char *bytes = (char *)data;
@@ -130,6 +131,7 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *data, int si
 	return total;
 }
 
+/* Reads a decimal integer from the environment, or returns fallback if the setting is missing or starts with no number. */
 int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *name, int fallback)
 {
 	const char *text = getenv(name);
@@ -162,8 +164,8 @@ int __cdecl _flushall(void);
 /* the image's first byte, where its header begins (the linker's name) */
 extern char __ImageBase[];
 
-/* without the exit-time functions: the game's static destructors, which are
-   among them, never run on the console */
+/* Flushes the output and ends the process with the given status. Skips the
+   exit-time functions because the game's static destructors never run on the console. */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	sse_fixup_summary();
@@ -242,8 +244,8 @@ void PORT_LINK_TEST_CALL port_link_test_report_faults(void)
 
 #else
 
-/* without the exit-time functions: the game's static destructors, which are
-   among them, never run on the console */
+/* Flushes the output and ends the process with the given status. Skips the
+   exit-time functions because the game's static destructors never run on the console. */
 void PORT_LINK_TEST_CALL port_link_test_exit(int status)
 {
 	sse_fixup_summary();

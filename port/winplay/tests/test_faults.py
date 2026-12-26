@@ -1,5 +1,5 @@
-"""port/winplay/tests/test_faults.py: the host's record of a signal, what the report says of the stop, and the files a run
-asked for."""
+"""port/winplay/tests/test_faults.py: checks for test.py of how the harness reports why a run stopped, reads the
+host's fault record and traces the files the program asked for."""
 
 import json
 import os
@@ -268,8 +268,9 @@ def fault_in_host_library():
 
 @check
 def fault_registers():
-    """A place in a host library is named by the library's own table of names. A difference in fs or gs is said when all the
-    other threads agree; and where each general register points, one that is no address and no small number not kept."""
+    """Checks how the fault report names the faulting instruction and describes the thread's registers. It uses the host
+    library's own names and flags a difference in fs or gs when all the other threads agree. Of the general register
+    values it keeps only addresses in the process and small numbers."""
     with FaultStage() as s:
         made, files = s.made_library()
         names = fault_places.HostNames()
@@ -352,8 +353,8 @@ def fault_in_image():
 
 @check
 def fault_record_deleted():
-    """A file that is no record is passed over. The record in a run's folder is read, then deleted; one with some of the
-    process's memory in it is deleted without reading that memory."""
+    """Checks that the harness reads the fault record in a run's folder and deletes it. It skips files that are not
+    records and deletes a record containing some of the process's memory without reading that memory."""
     with FaultStage() as s:
         with open(os.path.join(s.dir, "core.txt"), "w") as f:
             f.write("not a record\n")

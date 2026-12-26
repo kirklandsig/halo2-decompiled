@@ -1,5 +1,5 @@
-/* A failed placement retries immediately. Check that a fallen teammate still waits for the
-   respawn countdown and the usual safety checks. */
+/* Tests when fallen campaign players can respawn. With four players, an immediate retry after a failed
+   placement still leaves a fallen teammate waiting for the countdown and the usual safety checks. */
 
 #include "game.h"
 #include "player_interaction.h"

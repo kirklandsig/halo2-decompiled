@@ -149,8 +149,8 @@ static bool answers_free(int count)
 	return taken == 0 && clocks_after == clocks && locks_after == locks;
 }
 
-/* Check that both counters work. Reading the status takes a lock and
-   host_seconds reads the clock. */
+/* Checks that the lock and clock counters work. Reading the window's status
+   takes a lock and host_seconds reads the clock. */
 static bool calls_counted()
 {
 	struct port_window_status status;

@@ -297,7 +297,7 @@ def wine_state_file(r):
 
 
 def wine_display_none(r):
-    """a display that reads no size until after the first full-screen request"""
+    """Checks that the window reports unknown free space at opening and refuses full screen exactly once."""
     checks = []
     said = sum("full screen cannot be had here" in line for line in r.lines)
     checks.append(("PASS" if said == 1 and "as the display's free room is not known" in r.said else "FAIL",
@@ -590,14 +590,9 @@ class WineModes:
         return text
 
     def every(self):
-        """The programs of one Wine prefix share the display's size,
-        and while another of them starts (anybody's on this machine) it reads
-        as none for some 30 to 150 ms, and a window the system places in that
-        moment is cut to nothing (docs/desktops.md, "Full screen and the display's
-        size"). The test program writes a MOMENT line each time that happens.
-        A mode with a check that failed and such a moment in its run is run
-        again, at most WINE_TRIES times in all, and a note says what failed;
-        one that failed with no such moment stands"""
+        """Runs each requested Wine mode and retries failures only if the run logged a MOMENT, up to WINE_TRIES runs.
+        While another program in the same Wine prefix starts, the shared display can briefly report no size
+        and Wine can cut a window it places then to nothing (docs/desktops.md, "Full screen and the display's size")."""
         checks, notes = self.checks, self.notes
         for mode in filter(asked_for, WINE_MODES):
             for tried in range(1, WINE_TRIES + 1):

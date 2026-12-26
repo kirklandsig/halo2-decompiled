@@ -76,6 +76,7 @@ unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void) { retu
 int PORT_LINK_TEST_CALL port_link_test_setting_number(const char *, int fallback) { return fallback; }
 void PORT_LINK_TEST_CALL port_link_test_sleep(int) {}
 
+/* Simulates a write to the shared folder by recording only the file's name. */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *, int)
 {
 	for (long i = 0; i < 8 && !disk_is_full; i++)
@@ -87,6 +88,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *path, const void *, int
 	return -1;
 }
 
+/* Simulates a read by checking whether the shared folder has a file of that name. */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *path, void *, int)
 {
 	for (long i = 0; i < 8; i++)

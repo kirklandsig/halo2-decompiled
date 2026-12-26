@@ -20,9 +20,9 @@ WALKED = ("trail", "trail_full", "retreat", "restored", "return", "take")
 
 
 class Boarding:
-    """s["board"] is the vehicle gone to: its handle and kind, "walks" and "tries" made, "held" the tick of the last
-    press; s["ridden"] are those that the unit has driven, s["refused"] those given up after TRIES presses,
-    s["board_bad"] those left alone and the tick their wait counts from."""
+    """Chooses a vehicle for the unit, walks it to a seat, tries to get in and gets it out of unwanted seats.
+    s["board"] tracks the current attempt, s["ridden"] the vehicles driven and s["refused"] those given up after
+    TRIES presses. s["board_bad"] gives the tick each vehicle's wait counts from."""
 
     # ---- out of a seat
 
@@ -166,15 +166,17 @@ class Boarding:
         return s["board"]
 
     def friends_take(self, v):
-        """Whether it is the middle one of the sixth level's three, before the unit's first look into volume 80."""
+        """Whether to leave the vehicle for the unit's friends. On the sixth level the middle vehicle is theirs
+        until the unit first reaches the volume that starts the waits."""
         return self.level == 6 and abs(v.place[1]) <= level6.FRIENDS_LINE and not self.peeked()
 
     def is_own(self, v, pos):
         return v.handle in self.s.get("ridden", ()) and flat(v.place, pos) <= OWN_NEAR
 
     def not_boarded(self, tick, pos, b, v):
-        """Given up. Without a press it may be gone to again after 300 ticks, or 10 if too far away.
-        After a press it waits AGAIN ticks, after TRIES it is refused."""
+        """Gives up the attempt to board the vehicle and records when the unit may try again.
+        The wait is shorter without a press, shortest if the vehicle is too far away.
+        After a press it waits AGAIN ticks, and after TRIES presses it refuses the vehicle."""
         s = self.s
         self.log("t%d not into the vehicle (%s) after %d walks and %d tries, at %s" % (
             tick, "%.2f away" % flat(v.place, pos) if v else "gone or taken", b["walks"], b["tries"], self.where(pos)))

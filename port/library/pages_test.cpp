@@ -1,6 +1,6 @@
-/* Test pages.c through the game's network allocator and page heap.
-   The first 4 KB of each arena hold the heap header and bitmap, leaving tiny
-   with one usable page. We also test placement construction and a zero-byte heap. */
+/* Tests pages.c through the game's network allocator and page heap, including placement
+   construction and a zero-byte heap. The heap header and bitmap take the first page
+   of each arena, leaving tiny with one usable page. */
 #include "replication_entity_channel.h"
 #include "ring_buffer_and_page_heap.h"
 #include <new>

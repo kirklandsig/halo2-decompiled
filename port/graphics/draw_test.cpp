@@ -137,13 +137,9 @@ static bool backend_holds_expected(void)
 	return true;
 }
 
-/* Check 48 random lines against port_line_triangles, each in an 80 x 80
-   square. Endpoints are in sixteenths of a pixel and widths in eighths.
-   A pixel centre must lie between the perpendiculars through the endpoints
-   and within half the effective width of the line. For the longer and
-   shorter axis spans, that width is width * (long + short / 2) / length.
-   Accept the drawn pixel within 1/64 of a pixel of any edge because the
-   rasteriser rounds corners to 1/256 of a pixel. */
+/* Checks the pixels of random lines against the coverage rule of port_line_triangles.
+   Between the perpendiculars through the endpoints, the effective width is width * (long + short / 2) / length.
+   Accepts pixels close to any edge because the rasterizer rounds the corners. */
 static void lines_by_rule(void)
 {
 	static struct { long x[2], y[2], eighths; } lines[48];
@@ -702,8 +698,8 @@ static void fourth_frame(void)
 		"from the front buffer)", shown_holds_expected());
 }
 
-/* Each triangle in the fan writes a different RGB channel from its
-   neighbours. Two nonzero RGB channels in a pixel reveal an overlap. */
+/* Checks that no pixel along a shared edge of the fan is drawn twice.
+   Neighboring triangles write different RGB channels, so two nonzero channels reveal an overlap. */
 static void fan_drawn_once(void)
 {
 	bool none_twice = true;
@@ -773,9 +769,8 @@ static void triangles_anywhere(void)
 	TEST_CHECK("draw", "every vertex ran through the program with no operation it did not know", counts.faults == 0);
 }
 
-/* Before Swap changes the back buffer, compare its pixels byte for byte
-   with the memory returned by a lock. With the Vulkan check on, that
-   memory holds the software rasteriser's frame. */
+/* Compares the backend's pixels byte for byte with the locked back buffer before Swap changes it.
+   With the Vulkan check on, the lock gives the software rasterizer's frame. */
 static void memory_holds_the_draws(void)
 {
 	unsigned const bytes = g_width * g_height * 4;
@@ -868,9 +863,8 @@ static void push_two_quads(void)
 		backend_holds_expected());
 }
 
-/* constant inputs and inline corners as in effect_sprite_draw_quad: here the color is four floats
-   (0x1a00 + register 9 * 16), then an inline array of positions alone (the table with register 9 off),
-   written through the device's pointer; immediate_primitive_end's end word the same way, run at the next device call */
+/* Pushes a quad with a constant color and an inline array of positions, as effect_sprite_draw_quad does.
+   The end word goes through the device's pointer too and runs at the next device call. */
 static void push_constant_colour(void)
 {
 	static float const strip[4][2] = { { 300, 300 }, { 380, 300 }, { 300, 360 }, { 380, 360 } };
@@ -950,11 +944,9 @@ static void make_streams(void)
 	g_streams[1][2] = 16 * sizeof(stream_vertex) + 4;
 }
 
-/* Draw two indexed triangles with positions from stream 0 and colours
-   from stream 1. The program ignores registers 10 to 15, so we can use
-   them to read the same bytes as normalised and plain shorts, bytes and
-   packed values without changing the picture. The stream plan's check
-   compares these registers with those read one vertex at a time. */
+/* Draws indexed triangles with positions from one stream and colors from another.
+   Registers the program ignores let the stream plan's check compare reads of the same bytes
+   in several formats with reads one vertex at a time, without changing the picture. */
 static void draw_two_streams(void)
 {
 	static long const kinds[6][2] = { { 0x41, 12 }, { 0x35, 2 }, { 0x24, 5 }, { 0x16, 16 }, { 0x11, 18 }, { 0x34, 9 } };
@@ -1003,10 +995,9 @@ static void draw_streams(void)
 		reused[1] - reused[0] == (on ? 2u : 0u) && rerun[1] - rerun[0] == (on && check ? 2u : 0u) && apart[1] == apart[0]);
 }
 
-/* Test where a paired scalar result goes when the vector operation writes
-   only an output. The instruction names temporary 10, but the pairing
-   sends the reciprocal of v0.w to temporary 1. The last instruction reads
-   it there to divide the position by w, as the game's programs do. */
+/* Tests where a paired scalar result goes when the vector operation writes only an output.
+   The pairing sends the reciprocal of v0.w to temporary 1 regardless of the temporary named
+   in the instruction. The last instruction reads it there to divide the position by w. */
 static void draw_by_a_paired_result(void)
 {
 	static DWORD own[1 + 3 * 4];

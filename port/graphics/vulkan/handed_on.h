@@ -1,5 +1,5 @@
-/* port/graphics/vulkan/handed_on.h: memory that the game gives to a new user.
-   The images over it go, and their pixels are not written back.
+/* port/graphics/vulkan/handed_on.h: discards Vulkan images without writing their pixels back
+   when the runtime reports that the game has given their memory to a new user.
 
    The game calls the platform's page protection right after it has handed a part
    of its physical memory on (port/runtime/host_memory.h lists the callers), and
@@ -55,9 +55,9 @@ unsigned port_vulkan_handed_on(DWORD physical, DWORD length)
 	return dropped;
 }
 
-/* The runtime's call after each change of protection (host_memory.h), with the
-   game's address and its protection word: on the thread of the game that asked,
-   with no lock of the runtime's held */
+/* Waits for queued software draws and clears on the affected pages, then discards Vulkan images
+   over the reassigned memory. The runtime calls it after each protection change (host_memory.h)
+   on the game thread that requested it, with no runtime lock held. */
 static void PORT_HOST_CALL port_vk_memory_handed_on(void *address, size_t length, unsigned long protection)
 {
 	(void)protection;

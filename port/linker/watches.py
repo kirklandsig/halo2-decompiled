@@ -293,7 +293,8 @@ def read_watches(read_mem, watches):
 
 
 def watched_row(read_mem, watches):
-    """Keep a row of missing values if any watch's base address is still readable.
+    """Return the watches' values for one sample.
+    If all values are missing, keep the row only if some watch's base address is still readable.
     Otherwise return None to avoid an empty final row when the program exits."""
     vals = read_watches(read_mem, watches)
     if all(v is None for v in vals) and not any(read_mem(addr, 1) for spec, addr, steps, kind in watches):

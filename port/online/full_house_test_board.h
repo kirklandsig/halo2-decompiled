@@ -555,8 +555,9 @@ static void board_waits_for_turn(const byte *object, unsigned int since)
 	}
 }
 
-/* everybody has a turn to drive, and the search for who comes for it starts
-   one player farther on each time round */
+/* picks a vehicle, a driver and an attacker and puts the driver beside the
+   driver's seat. Players take turns driving, and the search for the attacker
+   starts one player farther on each time round */
 static void board_seats_a_driver(void)
 {
 	long vehicles[MAXIMUM_VEHICLES], count = find_vehicles(vehicles), players = session()->player_count;

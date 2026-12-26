@@ -39,7 +39,7 @@ def driver_dry_run():
 
 @check
 def driver_dry_run_for_more_players():
-    """Set HALO2_PORT_CAMPAIGN_PLAYERS for three or four players. Two players need no setting."""
+    """Checks that a dry run sets HALO2_PORT_CAMPAIGN_PLAYERS for three or four players but leaves it unset for two."""
     for players in ("2", "3", "4"):
         _, text = capture(["--script", "split-campaign", "--name", "drv", "--out", os.path.join(scratch(), "drive-dry"),
                            "--drive", "--drive-opt", "players=" + players, "--dry-run"])
@@ -49,7 +49,8 @@ def driver_dry_run_for_more_players():
 
 @check
 def driver_refused():
-    """Reject a missing script, driver options without --drive, an unknown option and a second sample module."""
+    """Checks that run.py rejects --drive without a script, driver options without --drive, an unknown driver
+    option and a second sample module."""
     out = os.path.join(scratch(), "drive-refused")
     for bad in (["--drive"], ["--script", "campaign", "--drive-opt", "cell=2"],
                 ["--script", "tutorial", "--drive", "--drive-opt", "nothing=1"],

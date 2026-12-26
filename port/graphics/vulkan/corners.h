@@ -112,9 +112,9 @@ static int port_vk_planes_four(struct port_triangle const *triangle, DWORD make,
 	return planes->q[1] == planes->q[1] && planes->q[2] == planes->q[2] && !(nan[0] | nan[1] | nan[2] | nan[3]);
 }
 
-/* A triangle's planes: 1 where it has any, 0 where no stage reads one. Where a number made is not a number,
-   graphics_planes.c's port_triangle_lod_planes makes them all; but not for a draw with a stage that takes several
-   reads, which that call gives another way */
+/* Computes the triangle's planes for the stages that read them. Returns 0 if no stage needs any.
+   If a result is NaN, port_triangle_lod_planes makes all the planes unless a stage takes several reads
+   along the slant, which that function handles differently. */
 static int port_vk_record_planes(struct port_triangle const *triangle, struct port_pixel_state const *pixel,
 	struct port_vk_record_stages const *draw, struct port_lod_planes *planes)
 {

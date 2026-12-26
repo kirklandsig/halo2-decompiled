@@ -500,10 +500,9 @@ static void port_block_texels(struct port_sampler const *s, DWORD bx, DWORD by, 
 	}
 }
 
-/* HALO2_PORT_PIXEL_DECODE=0: a compressed level decoded a texel at a time
-   (port_block_texel), and no level straight to bytes (port_sampler_bytes);
-   else a block at a time where possible, and to bytes where asked for; check,
-   port_sampler_bytes compares its bytes with the decoded values */
+/* Returns the texture decoding mode selected by HALO2_PORT_PIXEL_DECODE.
+   The default allows whole blocks and direct decoding to bytes. Setting it to 0 disables both.
+   With check, port_sampler_bytes also compares its bytes with the decoded values. */
 int port_decode_blocks(void)
 {
 	static int value = -1;

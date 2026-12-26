@@ -192,9 +192,9 @@ def fight_throws():
 
 @check
 def fight_that_does_no_harm_ends():
-    """After 150 ticks: not with an enemy close, nor with the shield under 0.8, nor while the bursts take from the
-    enemy, nor on the way to volumes 45 and 46, whose waits end with the enemies beaten. A fight that takes of its
-    target has three times as long."""
+    """The driver breaks off a fight after a spell without damaging the enemy if the shield holds and no enemy is
+    close. It keeps fighting where the wait ends with the enemies beaten. Recent damage to the target triples
+    the fight's time limit."""
     for away, shield, ends in ((3.0, 1.0, True), (3.0, 0.7, False), (2.0, 1.0, False)):
         d, _, log = fighter([(0, 60, 3, (away, 0.0, 0.25))])
         d.s["vit_now"], d.s["hit_at"] = (30.0, 70.0, 1.0, shield), 1000

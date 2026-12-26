@@ -40,7 +40,7 @@ static void make_model()
 	model.data = stream;
 }
 
-/* a new picture: nothing is lit */
+/* Starts a new picture with an empty table of lit objects and an empty rendering workspace. */
 static void begin_picture()
 {
 	g_light_transfer_entry_count = 0;

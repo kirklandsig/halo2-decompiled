@@ -19,8 +19,9 @@ static void METHOD release(struct XMediaObject *decoder)
     free(decoder);
 }
 
-/* c_wma_codec::get_packet requests the space left in its 0x4000 or 0x10000 bytes and
-   tests the signed result and completed length. A short result ends a chunk. */
+/* Reads decoded music into the output packet and reports the bytes written.
+   c_wma_codec::get_packet checks the signed result and completed length.
+   A short result ends a chunk. */
 static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out)
 {
     if (input || !out || (!PORT_LOAD(LPVOID, out->pvBuffer) && out->dwMaxSize))

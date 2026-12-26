@@ -79,9 +79,9 @@ static void mute_list(long player, long controller = 0)
 	}
 }
 
-/* the game has read the list: the marks stay, and the player is signed in with no
-   account any more. With one the game would ask the online service whether the
-   account may talk, and there is none */
+/* Clears the player's account flag after the game reads the mute list. The
+   mute marks stay. With the flag set the game would ask the online service
+   whether the account may talk, and there is no such service here */
 static void mute_list_read(long controller = 0)
 {
 	g_player_slots[controller].live = false;

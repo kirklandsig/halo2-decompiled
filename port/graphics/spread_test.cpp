@@ -31,8 +31,8 @@ enum
 
 #define VERTEX_COLOR 0xff0055aau      /* no draw here shows it */
 
-/* Set all stages to read 2D textures. Use stage `one` alone when the stages match.
-   Otherwise multiply their RGB values. Alpha always comes from `one`. */
+/* Selects a pixel program that reads 2D textures and multiplies the RGB values of stages `one` and `two`.
+   When the stages match it uses `one` alone. Alpha always comes from `one`. */
 static void use_pixel_program(DWORD one, DWORD two)
 {
 	static D3DPIXELSHADERDEF program;
@@ -85,7 +85,7 @@ static void quad(corner_of const corners[4])
 
 static D3DTexture *colors[4];      /* one for each stage */
 
-/* Fill every texel with a random colour. The fourth texture has only the base level. */
+/* Creates the textures and fills every texel with a random color. The last texture has only the base level. */
 static void fill_textures(void)
 {
 	D3DLOCKED_RECT locked;
@@ -162,12 +162,9 @@ static void set_only_texture(D3DTexture *t)
 		D3DDevice_SetTexture(stage, stage ? NULL : t);
 }
 
-/* Draw a strip with one texel per pixel down and `times` minus 0.25 across.
-   The quarter texel keeps the scale away from a change in the read count.
-   Each column has a random grey. Compute each pixel's expected grey by
-   averaging up to four evenly spaced reads.
-   Store the largest error in *worst and return true if it is at most
-   one grey step. */
+/* Checks each pixel of a strip against the mean of evenly spaced texture reads along its width.
+   The horizontal scale falls just short of `times` texels per pixel to avoid a change in the read count.
+   Stores the largest error in *worst and returns true if it is at most one gray step. */
 static bool strip_right(D3DSurface *back, int times, int *worst)
 {
 	enum { ACROSS = 32, DOWN = 8 };
@@ -274,7 +271,8 @@ static int read_level_grey(D3DSurface *back)
 	return grey;
 }
 
-/* the part with the word "mean" */
+/* Checks that the anisotropic filter averages evenly spaced reads and chooses the mip level for the area
+   each read covers. Runs when the program gets the word "mean". */
 static void mean_of_reads(D3DSurface *back)
 {
 	bool right = true;

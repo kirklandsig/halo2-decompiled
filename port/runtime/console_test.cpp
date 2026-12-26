@@ -100,7 +100,7 @@ static bool sign(DWORD flags, const char *first, unsigned long first_size, const
 	return XCalculateSignatureEnd(handle, signature) == ERROR_SUCCESS;
 }
 
-/* the names in a folder, those beginning with a dot apart */
+/* Counts the names that match the pattern, excluding those beginning with a dot. */
 static long count_names(const char *pattern)
 {
 	WIN32_FIND_DATA found;
@@ -614,7 +614,7 @@ static void test_region_and_logon()
 	TEST_CHECK("XGetAutoLogonFlag", "HALO2_PORT_AUTO_LOGON sets it", XGetAutoLogonFlag() == 1);
 }
 
-/* what the game asks before a campaign begins and during play (include/campaign_players.h) */
+/* Tests the default campaign player limit and how HALO2_PORT_CAMPAIGN_PLAYERS overrides it. */
 static void test_campaign_players()
 {
 	TEST_CHECK("port_campaign_players", "a campaign on one screen takes two by default", port_campaign_players() == 2);

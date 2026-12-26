@@ -10,10 +10,9 @@ class GuestSteps:
     """How a copy's guests come in, one after another."""
 
     def guests_step(self, t, screens, history, settled, make):
-        """("guests",) and ("make-guests",): see the list of steps. One guest after
-        another goes through the phases below. Opening the list, accepting a name
-        and closing a menu take at most PRESSES tries, CHANGE_WAIT apart. Closing
-        still waits after the last try."""
+        """Signs guests in or creates profiles for them, one guest at a time.
+        Opening the list, accepting a name and closing a menu take at most
+        PRESSES tries, CHANGE_WAIT apart. Closing still waits after the last try."""
         home = SIGN_IN_SCREEN if make else LOBBY_SCREEN
         if self.guest is None:
             if home not in screens or not settled:

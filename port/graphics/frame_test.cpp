@@ -1,8 +1,7 @@
-/* port/graphics/frame_test.cpp: a frame's pixels: the clear within the viewport, the pixels the game
-   writes into the back buffer itself, the clear of the depth and stencil buffer, and the frame that is
-   presented. The test makes each frame with the calls of the game's own code (named at each function),
-   keeps a copy of its own of what the buffers must hold, and compares byte for byte: the memory the
-   game locks, and the pixels the backend holds.
+/* port/graphics/frame_test.cpp: tests for test.py of viewport clears, direct writes to the back buffer,
+   depth and stencil clears, and the pixels presented. The test makes each frame with the game's calls
+   and compares its own copies of the expected buffers byte for byte with both the memory the game
+   locks and the pixels the backend holds.
 
    test.py runs it on the software path, whose pixels lie in the back buffer's memory; on the Vulkan
    backend, whose pixels lie in an image; there with the check (HALO2_PORT_GRAPHICS_CHECK), which keeps
@@ -99,10 +98,9 @@ static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags
 	expect_depth_clear(x, y, width, height, flags, z, stencil);
 }
 
-/* Write a grey ramp through screen_overlay_draw's 0xf0000000 view of the
-   back buffer and into the test's copy. scale multiplies the brightness.
-   Return false if the surface size is wrong or, when compare is set,
-   the back buffer differs from the copy before the write. */
+/* Writes a gray ramp into a rectangle of the back buffer through screen_overlay_draw's view and
+   into the test's copy. scale multiplies the brightness. Returns false if the surface size is wrong
+   or, with compare set, the back buffer differs from the copy before the write. */
 static bool game_writes_rectangle(long left, long top, long right, long bottom, long scale, bool compare)
 {
 	bool same = true;
@@ -242,9 +240,8 @@ static counts read_counts(void)
 	return c;
 }
 
-/* the precision of a PC's x87 unit: 0x200 is 53 bits, what the game's threads run
-   with (_control87(0x9001f, 0xfffff), game_loop.cpp), 0x300 the host's 64. ARM
-   processors have no such unit: their doubles always have the 53 */
+/* Sets the x87 precision to the game's 53 bits or the host's 64 for the depth clear tests.
+   Does nothing on ARM, where there is no x87 unit and doubles already have 53 bits of precision. */
 static void x87_precision(unsigned short bits)
 {
 #if defined(__i386__) || defined(__x86_64__)
@@ -306,8 +303,8 @@ static void first_frame(void)
 		"in the memory", backend_holds_expected() && memory_holds_expected());
 }
 
-/* Frame 2 starts in the other buffer, still black after the first flip.
-   A partial clear must leave the pixels outside the viewport black. */
+/* Checks that a partial clear leaves the pixels outside the viewport black.
+   The first flip gives this frame the other buffer, still black. */
 static void second_frame(void)
 {
 	clear_viewport(100, 50, 200, 150, 0xf0, 0x11aa22bb);
@@ -531,9 +528,8 @@ static void other_targets(void)
 	TEST_CHECK("frame", "the sixth frame is the fourth again (its buffer), byte for byte", shown_holds_expected());
 }
 
-/* The texture cache lends memory for render_target_create_temporary's surface 18.
-   When texture_cache_take_back_block reclaims it, XPhysicalProtect tells Vulkan
-   to discard the image. A later lock must leave the next user's data intact. */
+/* Checks that locking a surface after the texture cache reclaims its memory leaves the next user's data intact.
+   When texture_cache_take_back_block reclaims the memory, XPhysicalProtect tells Vulkan to discard the image. */
 static void memory_handed_on(void)
 {
 	DWORD const size = 640 * 480 * 4;
@@ -711,8 +707,8 @@ static void totals_and_release(void)
 	a_second_device();
 }
 
-/* The writer reports -1 before it runs, 0 without an alternate signal stack
-   and 1 with one. Only 0 fails here. frame_tests.py requires 1 in EVERY_MODES. */
+/* Checks that the frame file's writer thread has the runtime's alternate signal stack if it runs.
+   frame_tests.py also requires the thread to run in EVERY_MODES. */
 static void writer_thread_stack(void)
 {
 	int writer = port_frame_writer_fault_stack();

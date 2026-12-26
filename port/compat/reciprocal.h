@@ -291,9 +291,9 @@ static inline float port_reciprocal_real(unsigned int bits)
 	return word.real;
 }
 
-/* Both instructions quiet NaNs and treat subnormal inputs as signed
-   zeros. The reciprocal square root of a negative normal number or
-   negative infinity is a quiet NaN. */
+/* Uses the table to approximate the reciprocal square root of x.
+   Both reciprocal instructions quiet NaNs and treat subnormal inputs as signed zeros.
+   The reciprocal square root of a negative normal number or negative infinity is a quiet NaN. */
 static inline float port_reciprocal_root(float x)
 {
 	unsigned int bits = port_reciprocal_bits(x);

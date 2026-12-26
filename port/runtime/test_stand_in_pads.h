@@ -272,7 +272,7 @@ static bool has(HANDLE pad, const act *one, long most = 1500)
 	return false;
 }
 
-/* the same over several reads while the backend catches up */
+/* Checks that the game sees only the expected act over several reads while the backend catches up. */
 static bool stays(HANDLE pad, const act *one)
 {
 	bool right = true;

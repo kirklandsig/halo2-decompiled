@@ -201,7 +201,8 @@ static void six(unsigned long count)
     }
 }
 
-/* The data of a 44-byte-header stereo wave file, as test.py's stereo captures are. */
+/* Plays a stereo wave file in test.py's capture format, all at once or at
+   playback speed. */
 static int replay(const char *path, int paced)
 {
     FILE *file = fopen(path, "rb");
@@ -231,8 +232,9 @@ static int replay(const char *path, int paced)
     return 1;
 }
 
-/* Write the first block immediately. Schedule the rest at equal intervals
-   from the start so an oversleep does not delay every subsequent block. */
+/* Spreads numbered frames over SPREAD_US microseconds, starting at once.
+   Times each block from the start so that a long sleep, as under Wine,
+   does not delay every subsequent block. */
 static void spread_numbered(unsigned long first, unsigned long count, unsigned long spread_us)
 {
     uint64_t start = now_us();
@@ -284,9 +286,9 @@ static void passes(unsigned long total, const char *lengths, unsigned long sprea
 }
 
 #ifdef __linux__
-/* Parse NAME=VALUE, allowing an empty value. With only_name, add missing
-   names before opening the first device. Later steps change existing
-   settings while the output thread may be reading others. */
+/* Sets an environment variable from NAME=VALUE, allowing an empty value.
+   With only_name it adds missing names before the first open so later steps
+   change existing settings while the output thread may be reading others. */
 static void set_name(const char *step, int only_name)
 {
     char name[64];

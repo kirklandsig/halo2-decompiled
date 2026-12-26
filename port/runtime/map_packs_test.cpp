@@ -159,7 +159,8 @@ static void test_no_packs()
 		XFindNextContent(INVALID_HANDLE_VALUE, &g_content) == FALSE);
 }
 
-/* good ones and several faults in the first place, a duplicate in the second. Their names give the order within each */
+/* Creates test map packs in both content folders, with good and faulty packs in the first and duplicates
+   in the second. Folder names determine the search order within each. */
 static void make_packs()
 {
 	made_patch patch;

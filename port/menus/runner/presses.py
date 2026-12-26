@@ -176,9 +176,9 @@ def answer_lines(rows):
 
 
 def own_pictures(rows):
-    """[the presses with a picture taken after their read (or their press if unread) and before the next press, those with any
-    picture]: a press whose next one comes sooner than a picture is kept (an A right after a d-pad tap) has only the
-    picture before it, and its own screen is not seen."""
+    """Counts presses with a picture of their own and presses with any picture, in that order.
+    A press has its own picture if one was kept at or after the game's read (or the press if unread) and before
+    the next press. Otherwise the only picture available may be from before the press."""
     seen = [r for r in rows if r.get("frame") and (r.get("read") or r["run second"] is not None)]
     return [sum(r["frame"]["second"] >= (r["read"]["second"] if r.get("read") else r["run second"]) for r in seen),
             len(seen)]

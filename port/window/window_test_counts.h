@@ -92,9 +92,9 @@ static void mode_vsync()
 		TEST_CHECK("vsync", "the library's calls to hide and show a window are there", false);
 }
 
-/* Time frame presentation and gamepad reads from outside the calls.
-   Check the window's timing counters against those measurements.
-   The NOTE lines report speed, which depends on how busy the host is. */
+/* Checks the window's timing counters against independent measurements of
+   frame presentation and gamepad reads. The NOTE lines report speed, which
+   depends on how busy the host is. */
 static void mode_cost()
 {
 	enum { FRAMES = 240, READS = 2000 };
@@ -360,9 +360,9 @@ static void mode_events()
 	events_in_a_pause();
 }
 
-/* With HALO2_PORT_WINDOW_COUNTS=30, test.py compares each reported rate
-   with the time printed here for the same 30 frames. The first interval
-   includes 29 pauses of 10 ms. Each later interval includes 30. */
+/* Presents frames a fixed pause apart and prints the elapsed time for each
+   group so test.py can check the window's reported frame rate. The first
+   interval starts after the first frame and includes one fewer pause. */
 static void mode_rate()
 {
 	enum { FRAMES = 90, EVERY = 30, PAUSE_US = 10000 };
@@ -531,11 +531,9 @@ static void mode_title()
 		"of the test's own count over its clock", bounded && agree);
 }
 
-/* Fill g_frame by the same rules test.py uses to check each frame's
-   lit pixel count and checksum with HALO2_PORT_WINDOW_COUNTS=1.
-   Rule 0 is black, 1 lights one pixel, 2 derives colours from x and y,
-   and 3 lights three pixels in different colour channels.
-   Neither the fourth byte of each pixel nor the row padding counts. */
+/* Fills g_frame with a pattern whose lit pixel count and checksum test.py
+   works out independently. Neither the fourth byte of each pixel nor the
+   row padding counts. */
 static void summary_frame(unsigned int width, unsigned int height, unsigned int pitch, int rule, unsigned char fourth,
 	unsigned char filler)
 {

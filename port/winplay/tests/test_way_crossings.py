@@ -40,10 +40,9 @@ class LedgeWorld(WallWorld):
 
 @check
 def level_leap():
-    """Use short pushes to reach the take-off point before a `jump`. Aim for the recorded distance from
-    the landing, allowing 0.15 less or 0.1 more. Retry missed jumps from the same point.
-    Check a normal and a narrow take-off zone, then one 0.45 farther back than the file specifies.
-    In the last case the unit exhausts its retries and abandons the way."""
+    """Checks the run-up and retries for a crouched `jump` onto a ledge. The unit takes short steps to the recorded
+    takeoff point and retries missed jumps from there. If that point is too near the ledge, the unit exhausts
+    its retries and abandons the way."""
     boxes = {9: ((7.0, 0.0, 1.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
     got = {}
     for name, frm, close in (("right", 2.65, 0.2), ("narrow", 2.65, 0.08), ("wrong", 2.2, 0.2)):
@@ -98,8 +97,9 @@ class GapWorld(WallWorld):
 
 
 class SlowGapWorld(GapWorld):
-    """Keep a falling unit over the gap. It stays at landing height until the left stick returns to neutral,
-    then drops 0.2 per read while the stick is neutral."""
+    """GapWorld in which a slow fall over the gap can look like a landing at first.
+    The unit stays at landing height until the left stick returns to neutral, then drops a little on each
+    read while the stick is neutral."""
 
     def settle(self):
         GapWorld.settle(self)

@@ -47,9 +47,9 @@ static unsigned long thread_id()
 	return id;
 }
 
-/* the stand-in library calls this after each motor speed it is sent, once
-   the motors run: the start-up stops them, and the library may hear
-   the zero speeds again before the program ends */
+/* Checks that the stand-in library receives a motor stop as the program ends.
+   After a stack overflow the stop must come from a fresh thread.
+   The library may receive zero speeds again before the program ends. */
 static void __cdecl way_out_heard(unsigned long number, unsigned short left, unsigned short right)
 {
 	TEST_CHECK("port_windows_gamepads_motors_off", g_way_out, number == 2 && left == 0 && right == 0);
@@ -121,16 +121,9 @@ static DWORD __stdcall overflow_thread(void *unused)
 	return (DWORD)overflow_stack(0);
 }
 
-/* one way of these, with the stand-in's motors going.
-   - "crash": the start-up's crash report ends the program with status 3;
-   - "timed": the start-up's time limit (HALO2_PORT_WINDOWS_SECONDS) does, with
-     status 5, through exit, so the library hears the speeds a second time,
-     from the runtime's own stop;
-   - "overflow" and "overflow-thread": a stack overflow of the main thread, or
-     of a thread started as the game starts its own (CreateThread, with the
-     game's 0x4000-byte stack, which the runtime makes 1 MB). The crash filter
-     has a fresh thread write its line and stop the motors on its own stack.
-     The filter uses the room kept on the overflowing thread's stack. Status 3 */
+/* Tests that a crash, timeout or stack overflow stops the motors before the program ends.
+   On overflow the crash filter uses reserved stack space and a fresh thread reports the crash
+   and stops the motors on its own stack. A timeout also runs the runtime's stop at exit. */
 static int run_way_out(const char *mode, void *library)
 {
 	bool crash = test_same(mode, "crash");
@@ -231,15 +224,9 @@ static void __cdecl event_close(void *unused)
 	routine((void *)2);
 }
 
-/* one of the console's events, with the stand-in's motors going and an
-   exit-time function of the test's own that runs before the runtime's stop. The
-   status is the one the system gives a program that a console event ended
-   (0xc000013a).
-   - "interrupt-twice": windows_tests.py types Ctrl+C twice. The exit of the first press
-     stops in the test's function, and the second press ends the process by the
-     system's default: the library hears the zero speeds from that press;
-   - "close": the system's routine for the console's closing, called by a
-     thread of the test's: it hears them before exit begins */
+/* Tests that a second Ctrl+C or closing the console stops the motors.
+   The test stalls exit after the first Ctrl+C so the second must stop them.
+   On closing the console the stop must come before the exit handlers run. */
 static int run_console_event(const char *mode, void *library)
 {
 	g_twice = test_same(mode, "interrupt-twice");

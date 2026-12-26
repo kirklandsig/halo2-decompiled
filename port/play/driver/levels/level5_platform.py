@@ -36,9 +36,8 @@ class Platform:
     # ---- the platform itself
 
     def platform(self, tick, reads, pos):
-        """Refresh s["platform"] every 60 ticks. Find script object 102 by the level's first machine type.
-        "place" is the object's position. "body" is its first node's (forward, left, up, origin) in world space.
-        "still" is the tick from which successive body positions differ by less than 0.3.
+        """Tracks the platform's position, its body's frame and how long it has stood still in s["platform"].
+        "place" is the object's position and "body" its first node's (forward, left, up, origin) in world space.
         Volumes 84, 85, 86 and 116 use the body's frame (src/trigger_volumes.cpp)."""
         s, p = self.s, self.s.get("platform")
         if p and p["tick"] <= tick < p["tick"] + 60:
@@ -328,8 +327,8 @@ class Platform:
         return s["roof5"] is not None
 
     def on_roof(self, seconds, tick, pos, fw):
-        """Return True on the way to the roof and while recovering there.
-        Leave with at least 95% shield and 150 quiet ticks on the roof."""
+        """Takes the unit to the roof and keeps it there until the shield is nearly full and the roof has been
+        quiet long enough. Returns True on the way there and while recovering."""
         s, roof = self.s, self.s.get("roof5")
         if not roof:
             return False
@@ -350,8 +349,9 @@ class Platform:
         return False
 
     def lure(self, tick, pos):
-        """When a nearby enemy sees the unit low on the slope or after a shot or throw, lead it back to the front.
-        Return True to suppress fighting on the way back for up to 360 ticks."""
+        """Calls the unit back to the front without a fight so enemies follow it up the slope one at a time.
+        The return begins when a nearby enemy sees the unit low on the slope or after a shot or throw.
+        Returns True while fighting is suppressed on the way back."""
         s, at, since = self.s, self.body_frame(pos), self.s.get("lured")
         if s.get("on_deck") is None or at is None:
             return False

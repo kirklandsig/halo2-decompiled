@@ -1,8 +1,6 @@
-/* Wrap each assembly block and its replacement in matching functions.
-   x86_in_c_test.cpp includes this header for the replacements on every
-   processor and for the assembly on 32-bit x86. IN selects the generated
-   .call or .inc file. CALLED selects the corresponding wrapper for product.
-   The local names must match BLOCKS in x86_in_c_test.py. */
+/* Matching wrappers for x86_in_c_test.cpp to test each assembly block and its replacement.
+   IN selects the generated .call file on every processor or the .inc file on 32-bit x86.
+   CALLED selects the wrapper for product. Local names must match BLOCKS in x86_in_c_test.py. */
 
 BLOCK long real_to_long(real value)
 {

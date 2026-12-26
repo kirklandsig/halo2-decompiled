@@ -1,5 +1,5 @@
-"""Check the linker's reports of conflicting definitions and declarations, waits and endless loops,
-accesses beyond variables, and missing platform functions."""
+"""Checks for port/link/link_test.py covering the linker's reports of conflicting definitions and declarations,
+waits and endless loops, accesses beyond variables, and missing platform functions."""
 
 import os
 import re
@@ -406,8 +406,8 @@ REACH_EXPECTED = {
 
 
 def check_reach(link, compile_cmd, out, compiler):
-    """port/link/reach.py's list for REACH_SOURCES is REACH_EXPECTED, each row naming the access in the other file and any
-    calls that lead there, and after_global tells a neighbor the game had from one it did not."""
+    """Checks that port/link/reach.py reports reads and writes past the ends of variables and the calls that lead there.
+    Also checks that after_global distinguishes neighbors at their original offsets from those the link moved."""
     bad = []
     # g_401000 occupies four bytes. The global at +8 has its original offset in the game. The one at +12 does not.
     image = [(0x1000, 4, "?g_401000@@3JA"), (0x1008, 4, "?g_401008@@3JA"), (0x100c, 4, "?g_402000@@3JA")]

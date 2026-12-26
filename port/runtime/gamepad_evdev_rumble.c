@@ -65,8 +65,9 @@ static int port_evdev_effect(struct port_evdev_pad *pad, unsigned short left, un
 	return write(pad->fd, &play, sizeof(play)) == (ssize_t)sizeof(play);
 }
 
-/* Called by the backend's thread at each step, and by input.c to stop every
-   motor (port_gamepad_stop_rumble) */
+/* Sends each gamepad that takes rumble the motor speeds the game requests
+   when they change or need refreshing before the effect ends. The backend's
+   thread calls it, as does input.c to stop every motor (port_gamepad_stop_rumble). */
 void PORT_HOST_CALL port_evdev_send_rumble(void)
 {
 	long long now = port_monotonic_ms();

@@ -48,7 +48,7 @@ void host_XPhysicalProtect(void *address, DWORD size, DWORD protection)
         call((void *)(GUEST_BIAS | start), end - start, protection);
 }
 
-/* of the eight words the game reads the free physical memory alone: 32 MB, what a console of 64 MB has to spare */
+/* Reports the console's total and free physical memory. The game reads only how much is free. */
 void host_GlobalMemoryStatus(DWORD *status)
 {
     DWORD *to = (DWORD *)(GUEST_BIAS | (uint32_t)(uintptr_t)status);

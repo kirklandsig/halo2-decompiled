@@ -47,7 +47,7 @@ CALLERS, OTHER_CALLERS = 12, 4      # as many as are shown of the thread that cr
 
 
 class Unusable(Exception):
-    """why there is nothing to say, a sentence for the one who asked"""
+    """Explains to the user why the report or program cannot be used to name the functions in a crash."""
 
 
 # A thread's description (said), instruction address (at, possibly None),

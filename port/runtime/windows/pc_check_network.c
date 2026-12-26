@@ -10,6 +10,7 @@
    The check links the port's own socket calls for Windows (online_host_windows.c). They call a few functions of
    online_host.c, which would bring the voice's files along: these stand in their place. */
 
+/* Records the last network error and returns failure. */
 int port_net_record(int reason, int detail)
 {
 	port_net_host_set_last(reason, detail ? detail : port_net_host_invalid());
@@ -59,7 +60,7 @@ typedef int (__stdcall *control_call)(uintptr_t socket, unsigned long code, void
 	unsigned long out_size, unsigned long *returned, void *later, void *routine);
 static control_call real_control;
 
-/* on a PC with no network the list of its networks is empty */
+/* Simulates a PC with no network for the test by giving an empty list of networks. */
 static int __stdcall no_networks(uintptr_t socket, unsigned long code, void *in, unsigned long in_size, void *out,
 	unsigned long out_size, unsigned long *returned, void *later, void *routine)
 {
@@ -333,7 +334,7 @@ static void look_at_packets(void)
 
 /* ---- the address for system link ---- */
 
-/* the one the game takes by itself */
+/* Checks the address the game chooses for system link when the player has set none. */
 static void look_at_networks(void)
 {
 	unsigned char own[4];

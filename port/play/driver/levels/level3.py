@@ -425,8 +425,8 @@ class Level3:
         return b is None or inside(pos, b)
 
     def device_goal(self, seconds, tick, reads, pos):
-        """Stand at the control after volume 28 for at least 300 ticks.
-        Pass when its value is at most 0.1, or unconditionally after 900 ticks."""
+        """Counts the control after volume 28 as passed once the unit has waited long enough and the control's
+        value is low, or when the wait runs out even if the value is unread."""
         s, since = self.s, tick - self.s["passed"][-1][1]
         value = floats(reads.get(watches.DEVICE_VALUE), 2)
         value = value and value[0]

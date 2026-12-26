@@ -27,21 +27,9 @@ static double peak_gain(DWORD word)
     return 1 + fmax(-8191, fmin(32767, value)) / 8192;
 }
 
-/* The low-pass is the loop of two integrators (the state variable filter of
-   the open literature), whose two tuning numbers are what the game's
-   helpers make: twice the sine of half the corner's angle, which the first
-   word holds as a logarithm of 4,096 steps an octave, and the inverse of the
-   resonance. For each frame the loop takes
-
-     band += step * (x - low - damping * band);  low += step * band
-
-   and gives LOW; written with the last two of those, that is the section
-   below. The corner's end, 8,000 Hz, is a step of one: with no resonance the
-   loop then gives back what it is given, frame for frame, so the word 0,
-   which the helper returns for every corner from 8,000 Hz up, is no filter
-   at all unless the cutoff shifts down. A damping over the critical one,
-   2 - step, is held to it, and one
-   under the game's strongest resonance, 22.5 dB, to that. */
+/* Sets the low-pass coefficients from the game's cutoff and resonance words and the cutoff shift.
+   The section gives the low output of a state variable filter. At the highest cutoff without
+   resonance the loop returns its input unchanged unless the cutoff shifts down. */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
     int log_word = pair[0] & 0xffff;
@@ -89,8 +77,9 @@ static double evaluate(struct sound_biquad *s, double x)
     return y;
 }
 
-/* Set F up for D: returns 0 when D leaves the samples as they are, which
-   also a low-pass at its end without resonance does (no stage; it still has its channels). */
+/* Configures filter F from D and returns whether the samples need filtering.
+   A low-pass at its highest cutoff without resonance keeps its channels
+   but needs no stage. */
 static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
 {
     int combined = d->dwMode == DSFILTER_MODE_MULTI && channels == 1;

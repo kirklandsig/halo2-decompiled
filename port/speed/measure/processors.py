@@ -77,7 +77,8 @@ def hold(folder, count, free, choose):
 
 
 def hold_quietest(count, seconds):
-    """hold's answer for the COUNT quietest eligible processors over the next SECONDS, on one node if possible."""
+    """Choose the COUNT processors least busy over the next SECONDS and return them with their open lock files.
+    Keep them on one memory node if possible."""
     before = processor_times()
     time.sleep(seconds)
     after, nodes = processor_times(), memory_nodes()

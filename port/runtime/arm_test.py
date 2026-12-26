@@ -114,9 +114,9 @@ class ArmTools:
         return done
 
     def renamed(self, obj):
-        """Return the original object path or the path to a modified copy.
-        Replace @ with ~ in symbols so the linker cannot read part of an overloaded function's name
-        as a version. ARM64 game objects also need the constructor changes in GAME_COPY."""
+        """Prepare an object for the ARM linker and return its path, making a copy only if needed.
+        Replace @ with ~ so the linker cannot read part of an overloaded function's name as a version.
+        ARM64 game objects also need the constructor changes in GAME_COPY."""
         text = subprocess.run([self.link_arm.tool("llvm-nm"), "-P", obj], capture_output=True, text=True).stdout
         names = sorted({line.split()[0] for line in text.splitlines() if "@" in line.split()[0]})
         # (a game object's list of constructors has entries of 4 bytes, the C library's its own)

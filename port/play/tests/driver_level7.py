@@ -234,8 +234,8 @@ def room_between_two_doors():
 
 @check
 def core_is_won():
-    """After 300 ticks without nearby enemies, press A to skip the scene. Script 236 signals its end.
-    Clear the trail because the scene moves the unit."""
+    """The unit waits at the core door until the script signals the end of the scene. After a spell without
+    nearby enemies it presses A to skip the scene. The driver clears the trail because the scene moves the unit."""
     w, foe = Waits("core7", spent={}, trail=[ORIGIN], trail_full=[True]), [(5, 59, 6, (8.3, 3.0, 25.0), 2, 1.0)]
     for tick, who, runs, presses, done in ((2000, foe, "", 0, False), (2290, [], "", 0, False),
                                            (2310, [], "", 1, False), (2400, [], "", 1, False),

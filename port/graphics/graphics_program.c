@@ -602,11 +602,9 @@ static int port_program_blocks_on(void)
 	return on && port_program_mode() != 0;
 }
 
-/* Each lane's arithmetic follows port_program_run_steps, with a shortcut for exponents alone
-   (port_row_exponent), so each vertex comes out the same, bit for bit. Only a program that writes no
-   constant and whose operations are all known runs this way, the others one vertex at a time.
-   HALO2_PORT_VERTEX_PLAN=check compares each lane with the words' interpreter, and the vertex reuse's check (which runs
-   a reused vertex again by itself) compares it with the one-vertex run */
+/* Checks whether the selected vertex program can run in blocks. It must write no constants and use only
+   known operations. Each lane follows port_program_run_steps, with a shortcut for exponents alone
+   (port_row_exponent). HALO2_PORT_VERTEX_PLAN=check compares each lane with the words' interpreter. */
 int port_program_four_ready(void)
 {
 	struct port_program_blocks *found = &port_program_blocks;

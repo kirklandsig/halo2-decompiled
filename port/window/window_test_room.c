@@ -103,8 +103,8 @@ static void give(void *piece, unsigned megabytes)
 #endif
 }
 
-/* Reserve blocks of the given size until none fits. Keep them reserved
-   and return the number of blocks. */
+/* Reserves blocks of the given size until none fits. Leaves them reserved
+   and returns the number of blocks. */
 static int eat(unsigned megabytes)
 {
 	int n = 0;

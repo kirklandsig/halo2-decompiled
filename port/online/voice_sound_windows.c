@@ -25,8 +25,8 @@
 
 static const struct port_wave_calls *wave;
 
-/* voice_sound.c opens its devices with the headset's lock held, so one
-   thread at a time there; both sets of calls are needed */
+/* Gets the wave library's calls for recording and playback. Both sets are needed.
+   voice_sound.c holds the headset's lock while opening devices, so only one thread does this at a time. */
 static int wave_library(void)
 {
 	const struct port_wave_calls *calls;
@@ -227,7 +227,8 @@ static int wave_none(struct port_voice_device *device)
 	return 0;
 }
 
-/* the device itself is opened at the first block (wave_none) */
+/* Allocates the headset's recording or playback device. The first block
+   opens the system's default device through wave_none. */
 struct port_voice_device *port_voice_device_open(int record, const char *what)
 {
 	struct port_voice_device *device;

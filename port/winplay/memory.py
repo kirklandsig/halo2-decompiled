@@ -195,8 +195,9 @@ class Watcher:
         return struct.unpack("<I", raw)[0] if raw else 0
 
     def chase(self, name, *offsets):
-        """Start at the loaded address of global NAME. For each offset, follow a pointer and add the offset.
-        Return the final address, or None if the global is missing or a pointer is null or unreadable."""
+        """Return the address reached by following a chain of pointers from global NAME.
+        Add each offset after following its pointer. Return None if the global is missing, the game's memory
+        is unavailable or a pointer is null or unreadable."""
         address = self.addresses.get(name)
         if address is None or self.mem is None:
             return None

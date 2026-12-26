@@ -1,7 +1,6 @@
-/* port/graphics/host/fraction_test.c: the numbers a depth word passes
-   through on the Vulkan backend, worked out on the processor for every
-   24-bit word; and the inverse, the square root and the quotients that the
-   shaders make in exact steps.
+/* port/graphics/host/fraction_test.c: a host test that test.py runs to check the Vulkan backend's depth
+   conversions on the processor for every depth word, and the inverse, square root and quotients that
+   the shaders make in exact steps.
 
    A depth buffer of the card holds a word as a fraction. The shaders, the
    clear and the copies from and to the game's memory must make the same
@@ -116,7 +115,7 @@ static inline float root(float x, float near)
 	return float_of(start + (steps - 0x800000u));
 }
 
-/* Compare the shader's shift with the processor's rounding on a sample
+/* Compares the shader's shift with the processor's rounding on a sample
    of floats, including values between depth steps, negatives and NaN. */
 static void other_floats(void)
 {
@@ -205,8 +204,9 @@ static void roots(void)
 	test_check("the square root in exact steps is the processor's for every fraction and for numbers of all sizes", !wrong);
 }
 
-/* Check that the first product is exact and the sum matches division.
-   The inputs for 127.5 include half-integers. */
+/* Checks division by each constant the shaders use for texels by multiplying by its reciprocal in two parts.
+   The first product must be exact and the sum must match division bit for bit. The inputs for 127.5
+   include half-integers. */
 static void over_constants(void)
 {
 	static struct { char const *name; double from, to, step; float over, part[2]; } const kinds[] = {

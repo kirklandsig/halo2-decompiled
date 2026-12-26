@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""port/macos/build_host.py: the program that runs the image (build/port/macos/loader): the loader, the Mac's own calls
-(port/macos/host) and the port's C files that build here, with the second pass. From build/port/macos/stand_ins.txt
-it writes the table of names the Mac supplies to the image, including libm's. Run after link_game.py.
+"""port/macos/build_host.py: builds the loader that runs the game image on the Mac (build/port/macos/loader).
+It compiles the Mac's own calls and the port's C files, applying the second pass where needed.
+After link_game.py, it uses build/port/macos/stand_ins.txt to build the table of names the Mac supplies, including libm's.
 
     --silent   for tests: build/port/macos/loader-silent, whose sound output can reach only the stand-in for Apple's
                audio calls (sound/coreaudio_stand_in.c). The loader links the real frameworks."""

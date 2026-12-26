@@ -23,9 +23,9 @@ class Saves:
     """The pause screen's quit and its way back."""
 
     def save_asked_for(self, seconds, tick, pos, goal):
-        """A file named save-now in the run's folder asks for a save once the checkpoint is new (or "at once", if it
-        says so). The file is removed when the save begins. The file waits through the scene that puts the unit into
-        a flying vehicle. The save_by option names a second for a save, tried up to three times. True when begun."""
+        """Starts a save requested by save-now or due at the second named by save_by. True when begun.
+        The file waits for a recent checkpoint unless it says "at once", and through the scene that puts the unit
+        into a flying vehicle, where the pause does not open. Starting the requested save removes the file."""
         s = self.s
         ask = os.path.join(self.folder, "save-now") if self.folder and goal != "scene7" else None
         if ask and os.path.exists(ask):

@@ -610,6 +610,7 @@ HRESULT __stdcall XOnlineGameInviteSend(DWORD user, WORD count, const XUID *reci
 
 /* mute lists */
 HRESULT __stdcall XOnlineMutelistStartup(HANDLE event, PXONLINETASK_HANDLE task);
+/* Fails the request for the user's mute list and returns no task and no users. */
 HRESULT __stdcall XOnlineMutelistGet(DWORD user, DWORD maximum, HANDLE event, PXONLINETASK_HANDLE task,
 	XONLINE_MUTELISTUSER *users, DWORD *count);
 HRESULT __stdcall XOnlineMutelistAdd(DWORD user, XUID xuid);
@@ -636,6 +637,7 @@ HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemory(XONLINETASK_HANDLE de
 	BYTE *buffer, DWORD size, HANDLE event, PXONLINETASK_HANDLE task);
 HRESULT __stdcall XOnlineMessageDownloadAttachmentToMemoryGetResults(XONLINETASK_HANDLE task, BYTE **data,
 	DWORD *received_size, DWORD *total_size);
+/* Fails to create a message, leaving online_message_block_reset with nothing to destroy. */
 HRESULT __stdcall XOnlineMessageCreate(BYTE type, WORD property_count, DWORD zero, ULONGLONG context,
 	DWORD flags, WORD expire_minutes, XONLINE_MSG_HANDLE *message);
 HRESULT __stdcall XOnlineMessageSetProperty(XONLINE_MSG_HANDLE message, WORD tag, DWORD size, const void *value, DWORD zero);
@@ -666,7 +668,8 @@ HRESULT __stdcall XOnlineTeamMemberAnswerRecruit(DWORD user, XUID team, XONLINE_
 	HANDLE event, PXONLINETASK_HANDLE task);
 
 /* matchmaking */
-/* bytes */
+/* Gives the size in bytes of the matchmaking search results. The stand-in
+   returns zero because only XOnlineMatchSearch uses the size and it fails. */
 DWORD __stdcall XOnlineMatchSearchResultsLen(DWORD maximum_results, DWORD attribute_count,
 	const XONLINE_ATTRIBUTE_SPEC *specs);
 HRESULT __stdcall XOnlineMatchSearch(DWORD procedure, DWORD maximum_results, DWORD attribute_count,
@@ -700,6 +703,8 @@ HRESULT __stdcall XOnlineArbitrationReport(const XONLINE_ARB_ID *id, DWORD count
 	const XONLINE_STAT_PROC *procedures, const void *null, DWORD flags, HANDLE event, PXONLINETASK_HANDLE task);
 
 /* storage */
+/* Fails the request for a server path. The storage helpers ask for the path
+   before checking sign-in, so they return an error without starting a transfer. */
 HRESULT __stdcall XOnlineStorageCreateServerPath(DWORD facility, ULONGLONG user, ULONGLONG team,
 	const WCHAR *name, WCHAR *path, DWORD *path_size);
 HRESULT __stdcall XOnlineStorageDownload(DWORD facility, DWORD user, const WCHAR *path, const char *directory,
@@ -712,6 +717,7 @@ HRESULT __stdcall XOnlineStorageUploadByServerPath(DWORD facility, DWORD user, c
 	FILETIME expiration, const char *directory, DWORD zero5, DWORD zero6, PXONLINETASK_HANDLE task);
 HRESULT __stdcall XOnlineStorageUploadFromMemory(DWORD facility, DWORD user, const WCHAR *path,
 	FILETIME expiration, const BYTE *buffer, DWORD size, DWORD zero6, DWORD zero7, PXONLINETASK_HANDLE task);
+/* Reports no progress on the storage transfer and returns a failure. */
 HRESULT __stdcall XOnlineStorageGetProgress(XONLINETASK_HANDLE task, DWORD *hundredths, const void *null2,
 	const void *null3);
 

@@ -232,6 +232,7 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 static BYTE message[0x499a];
 static DWORD message_size;
 
+/* Checks that the sound headset records a voice message and plays it back on the earpiece. */
 static void sound_of_voice_mail(XHVEngine *engine)
 {
 	int sounding = 0;
@@ -336,7 +337,8 @@ static void sound_through_the_server(XHVEngine *engine)
 	port_test_remove(stacks);
 }
 
-/* no server, and then no settings */
+/* Checks that the headset stays present but silent without a sound server
+   and disappears when its settings are removed. */
 static void sound_with_no_server(XHVEngine *engine)
 {
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);

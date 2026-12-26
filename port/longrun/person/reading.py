@@ -154,7 +154,8 @@ class Game:
         self.map = self.letters.setdefault(self.map_key, chr(65 + len(self.letters))) if name else None
 
     def row_of(self, widget):
-        """Walk up from the focused widget to the first list item. Return its row, or None."""
+        """Returns the row in focus, or None if neither the focused widget nor any parent checked is a list item.
+        Starts with the focused widget and takes the first list item on the way up."""
         for _ in range(8):
             if not widget:
                 return None
@@ -185,8 +186,9 @@ class Game:
         return struct.unpack("<4h", raw) if raw else None
 
     def sounds(self):
-        """Return six counts in stops.tsv order. First come audible buffers and how many of them loop.
-        Next come unpaused and paused streams with queued packets. Last come total buffers and streams, up to 2000 each."""
+        """Counts sound buffers and streams and reports their activity in stops.tsv order.
+        First come audible buffers and how many loop, then unpaused and paused streams with queued packets.
+        Last come total buffers and streams, up to 2000 each."""
         m, device, place = self.memory, self.memory.at(SOUND), self.memory.sound
         heard = looping = waiting = held = buffers = streams = 0
         voice = m.word(device + place["buffers"])

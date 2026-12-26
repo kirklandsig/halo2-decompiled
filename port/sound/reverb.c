@@ -162,8 +162,9 @@ double sound_room_rolloff(unsigned room)
     return sound_device.image->rooms[room]->rolloff;
 }
 
-/* What a line stores of VALUE: zero for one that is too small for a float, as
-   sound_settle does it. Anything else sets SOUNDING. */
+/* Returns the sample to store in a delay line and sets SOUNDING if it is nonzero.
+   As in sound_settle, subnormal samples become zero because a fading tail can
+   otherwise round back to the same tiny value and slow the processor down. */
 static float line_value(double value, int *sounding)
 {
     float stored = (float)value;
@@ -299,8 +300,9 @@ static void mix_reflections(struct sound_reverb *r, struct sound_pair *wet, stru
     }
 }
 
-/* A block of a room that sounds. QUIET counts the frames since anything but
-   zero was written, up to the longest line. */
+/* Renders a block of the room's early reflections and late field for the front
+   and rear pairs. QUIET counts consecutive silent frames up to the length of
+   the longest line. */
 static void room_block(struct sound_reverb *r, const struct sound_pair *in, struct sound_pair *wet,
                        struct sound_pair *wet_behind, unsigned frames)
 {

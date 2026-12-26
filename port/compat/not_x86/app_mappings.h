@@ -1,4 +1,4 @@
-/* Track the game's mappings so the app can release them at shutdown.
+/* Tracks the game's mappings so the app can release them at shutdown.
    A MAP_FIXED request may replace pages only inside a listed mapping.
    The game can also borrow unused pages from the Java heap. */
 static struct mapping
@@ -20,8 +20,8 @@ static pthread_mutex_t map_lock = PTHREAD_MUTEX_INITIALIZER;
 #endif
 #define PORT_LENDER_KEEPS (64ul << 20)
 
-/* Leave the first 64 MB of the Java heap alone. The exact heap name
-   must cover the entire requested range, even across mapping boundaries.
+/* Tells whether the requested range lies wholly in the part of the Java heap the game may borrow.
+   It skips the beginning of the heap and requires the exact heap name throughout the range.
    A gap between matching mappings may belong to another allocator. */
 static int port_in_lender(uintptr_t start, size_t size)
 {

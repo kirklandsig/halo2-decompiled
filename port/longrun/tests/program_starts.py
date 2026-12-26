@@ -124,6 +124,7 @@ def folders(folder):
 
 
 def small_disk(folder):
+    """Checks how saves are listed and whether filling and freeing a private disk stops and restores writes."""
     run = a_start(folder, "folder-closed")
     (run.drives / "u" / "a" / "save.port-new-0a0b0c0d").write_text("half")
     (run.drives / "u" / "port~saves.lock").write_text("")

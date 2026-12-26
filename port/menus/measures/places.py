@@ -1,4 +1,5 @@
-"""Read the map's item placements and check vehicle and weapon station choices and respawn times."""
+"""The variant tests check which vehicles and weapon stations appear at the map's placements and how long
+they take to respawn."""
 import collections
 import struct
 
@@ -34,8 +35,8 @@ CHOICES = {1: _LIGHT, 2: _LIGHT, 3: _HEAVY, 4: {1: 4, 2: 4, 3: ANY, 4: NOTHING},
 
 
 def respawn_seconds(seconds, respawn):
-    """Apply RESPAWN to the map's delay in SECONDS. Return -1 for no respawn.
-    Vehicles use setting 0x4b and weapons use 0x57 (game_engine_update_map_items)."""
+    """Returns the seconds until a vehicle or weapon respawns under setting RESPAWN, or -1 for no respawn.
+    SECONDS is the map's delay. Vehicles use setting 0x4b and weapons use 0x57 (game_engine_update_map_items)."""
     return {1: -1, 2: seconds >> 1, 3: seconds << 1}.get(respawn, seconds)
 
 

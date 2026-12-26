@@ -28,10 +28,9 @@ typedef long long __m256i __attribute__((__vector_size__(32), __aligned__(32), _
 
 /* ---- to whole numbers and back ----
 
-   For an out-of-range float or a NaN, x86 returns the minimum signed
-   32-bit integer. ARM already gives that result below the range. Replace
-   its result for values at or above 2^31 and for NaNs. Both fail the
-   comparison with 2^31. */
+   Corrects ARM's float-to-integer conversions to give the x86 result for
+   out-of-range values and NaNs. ARM already gives the minimum signed integer
+   below the range. NaNs and values above the range both fail the comparison. */
 PORT_NEON __m128i port_neon_in_range(int32x4_t whole, float32x4_t v)
 {
 	uint32x4_t const fits = vcltq_f32(v, vdupq_n_f32(2147483648.0f));
@@ -41,7 +40,7 @@ PORT_NEON __m128i port_neon_cvttps_epi32(__m128 v)
 {
 	return port_neon_in_range(vcvtq_s32_f32((float32x4_t)v), (float32x4_t)v);
 }
-/* cvttps truncates. For cvtps, round in the current rounding mode first. */
+/* Converts floats to signed integers using the current rounding mode. cvttps truncates instead. */
 PORT_NEON __m128i port_neon_cvtps_epi32(__m128 v)
 {
 	return port_neon_in_range(vcvtq_s32_f32(vrndiq_f32((float32x4_t)v)), (float32x4_t)v);
@@ -69,7 +68,7 @@ PORT_NEON __m128i port_neon_mulhi_epu16(__m128i a, __m128i b)
 	return (__m128i)vuzp2q_u16((uint16x8_t)vmull_u16(vget_low_u16((uint16x8_t)a), vget_low_u16((uint16x8_t)b)),
 		(uint16x8_t)vmull_high_u16((uint16x8_t)a, (uint16x8_t)b));
 }
-/* Shift every 32-bit lane left by COUNT's first lane, here 0 to 31. */
+/* Shifts every 32-bit lane left by the amount in COUNT's first lane, here 0 to 31. */
 PORT_NEON __m128i port_neon_sll_epi32(__m128i v, __m128i count)
 {
 	return (__m128i)vshlq_u32((uint32x4_t)v, vdupq_laneq_s32((int32x4_t)count, 0));

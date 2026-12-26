@@ -1,7 +1,6 @@
-/* Test the film player through the game's eleven film calls with a simulated
-   sound device. Play the named film and print the results for movie_test.py.
-   By default movie_clock_test.c controls time and thread scheduling.
-   Use clock=host to run on the host's clock and threads. */
+/* Plays the named film through the game's film calls with a simulated sound device
+   and prints the results for movie_test.py. By default movie_clock_test.c controls
+   time and thread scheduling. With clock=host the program uses the host's clock and threads. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <malloc.h>
@@ -379,9 +378,8 @@ static long resident_kb(void)
 
 static unsigned threads_at_start;
 
-/* Report the entry counts in /proc/self/fd and /proc/self/task and the process's memory use.
-   After close, give joined threads time to disappear from /proc before
-   reporting any extra threads. */
+/* Reports the process's open file descriptors, thread count and memory use.
+   After close, it gives joined threads time to disappear from /proc before reporting extra threads. */
 static void holdings(const char *when, int closed)
 {
     struct mallinfo2 heap = mallinfo2();

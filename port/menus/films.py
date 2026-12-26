@@ -49,8 +49,8 @@ class Films:
         return bool(self.played) and self.played[-1][1] is None
 
     def look(self, film, now):
-        """Record the result of read_film at time NOW and return whether a film is playing.
-        Retry a permitted skip at intervals of at least AGAIN seconds."""
+        """Record playback at time NOW, tap to skip the film when allowed and return whether a film is playing.
+        Wait at least AGAIN seconds between taps."""
         if not film:
             if self.plays():
                 self.played[-1][1], self.tapped = now, None
@@ -64,9 +64,9 @@ class Films:
 
 
 def pass_films(mem, address, tap, there, most=300.0, every=0.1, clock=time.monotonic, sleep=time.sleep):
-    """Poll every EVERY seconds until no film plays and THERE() reports the title.
-    Return elapsed seconds and the list of [start, end] intervals. On timeout the elapsed
-    time is None, and a film still playing has no end time."""
+    """Skip films when allowed until no film plays and THERE() reports the title, or MOST seconds pass.
+    Poll every EVERY seconds and return elapsed seconds and the list of [start, end] intervals.
+    On timeout the elapsed time is None, and a film still playing has no end time."""
     films, began = Films(tap), clock()
     while True:
         now = clock() - began

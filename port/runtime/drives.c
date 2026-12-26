@@ -411,12 +411,9 @@ static void port_look_at_room(void)
    src/saved_game_catalog.cpp). */
 #define PORT_BLOCK_SIZE 0x4000u
 
-/* The game's page about a disk with too little room has two choices, and the
-   first, which has the focus, opens the console's own page for making room
-   (src/dialog_callbacks.cpp). BLOCKS is the room the game wants for a save
-   or the least it wants to play; 0 where the room is not the matter, but the
-   number of saves. The game cannot go on after this call, so the line says
-   that it has ended, and why. */
+/* Tells the player why the game has ended and how to make room for saves
+   when the game asks for the console's own page for making room. BLOCKS is
+   the space needed to save or play, or zero for a limit on the number of saves. */
 void port_drives_want_room(char drive, unsigned long blocks)
 {
 	char folder[PORT_PATH_SIZE], nearest[PORT_PATH_SIZE], shown[PORT_PATH_SIZE], line[PORT_LINE_SIZE];

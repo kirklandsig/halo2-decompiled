@@ -121,9 +121,8 @@ def rows_named_fit_the_lists():
 
 @check
 def scripts_never_choose_the_campaign():
-    """On the main menu (screen 6) the campaign is the first entry and has the focus on the first visit. An A or start
-    there before any d-pad move would choose it. Only a script with --campaign does, and each of those does: no other
-    lands on a screen of the campaign's."""
+    """Checks that every script with --campaign reaches a campaign screen and that all other scripts avoid the campaign.
+    The campaign has the focus on the first visit to the main menu, so A or start before a d-pad move selects it."""
     campaign = [path for path in scripts() if CAMPAIGN in script_settings(path)[0]]
     others = [path for path in scripts() if path not in campaign]
     for path in scripts():
@@ -220,9 +219,9 @@ def scripts_tap_the_dpad():
 
 @check
 def scripts_hold_buttons_past_a_slow_frame():
-    """A, B, X, Y and start act only on the first frame a button is down, so a long hold never repeats. A press lasts 6 s
-    at least (a busy machine draws a menu frame every 3 to 5 s and a shorter press can fall between two) and let go 4 s
-    at least before the next press."""
+    """Checks that scripts hold A, B, X, Y and start through a slow menu frame and leave time between presses.
+    A short press can fall between frames on a busy machine. A long hold acts only on the first frame, so it never
+    repeats."""
     for path in scripts():
         ps = presses(steps_of(path))
         for a, b in zip(ps, ps[1:] + [None]):
@@ -257,8 +256,8 @@ def script_settings_line():
 
 @check
 def a_held_dpad_press_is_refused():
-    """A d-pad button that is held moves the focus again at each slow frame, so a script taps it. The runner refuses a
-    d-pad press and says which line gives it."""
+    """Checks that the runner accepts a d-pad tap but rejects a held press and reports its line.
+    A held d-pad button moves the focus again at each slow frame."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         script = os.path.join(d, "held.txt")
         for press, right in (("press dpad-up 8", False), ("pad 2 press dpad-down 1", False), ("tap dpad-up", True)):

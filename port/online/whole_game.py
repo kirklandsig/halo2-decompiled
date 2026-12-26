@@ -205,11 +205,9 @@ def windows_link_is_whole(p, exe, image_log):
 
 
 def build_windows_program(tag, jobs, reuse, source, work, step, library="msvcrt", link_args=()):
-    """The same as a Windows program, by the commands in windows/link.log: link.py
-    links an image for each selected C library DLL available, so a later run
-    can reuse either image it built. The objects are COFF with Microsoft's own names, so
-    nothing is renamed; the host side is built as the Windows image builds a
-    port C file, over the runtime's stand-in headers."""
+    """Build the Windows test program with the test and its host code in place of the game's start-up.
+    Use windows/link.log for the selected C library DLL. COFF keeps Microsoft's names, so no renaming
+    is needed. The host code uses the runtime's stand-in headers."""
     probe = load_probe(ROOT)
     needed = ("WINDOWS_PORT_CC", "WINDOWS_HOST_HEADERS", "wine_ready")
     if probe is None or any(not hasattr(probe, n) for n in needed):

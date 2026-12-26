@@ -20,7 +20,8 @@ def memory_free():
 
 
 class Planner:
-    """ask() returns a question number. got(number) takes the answer once, or returns None while waiting."""
+    """Sends the driver's questions to the planner and collects answers as they arrive.
+    ask() returns a question number. got(number) takes the answer once, or returns None while waiting."""
 
     def __init__(self, folder, volumes, kept=GRIDS):
         self.volumes, self.last, self.answers = volumes, 0, {}

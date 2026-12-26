@@ -1,4 +1,4 @@
-// Check which objects a group of actors considers. Objects in a cluster use its
+// Checks which objects a group of actors considers. Objects in a cluster use its
 // visibility bit. The console also considers objects with no cluster.
 // @part a agree: objects in a cluster
 // @part b differ: objects in no cluster
@@ -32,7 +32,7 @@ s_object *object_advance_walk(s_object_table_cursor *iterator)
 	iterator->object_index = port_next;
 	return (s_object *)port_objects[port_next++];
 }
-/* Scoring starts with this lookup. Record the attempt and return no object
+/* Records which objects the group starts to score. Returns no object
    so the candidate scores zero. */
 s_object *object_try_get(long object_index, dword)
 {

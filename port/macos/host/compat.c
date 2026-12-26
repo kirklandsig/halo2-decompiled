@@ -84,14 +84,14 @@ int port_mac_clock_nanosleep(clockid_t clock, int flags, const struct timespec *
 
 /* ---- what the Mac has not, and the callers do without ---- */
 
-/* a thread's own clock, from outside it */
+/* Reports that the Mac cannot supply a clock ID for another thread's CPU time. */
 int port_mac_getcpuclockid(pthread_t thread, clockid_t *clock)
 {
     (void)thread, (void)clock;
     return ENOTSUP;
 }
 
-/* a reservation of disk room: the file grows as it is written */
+/* Reports that reserving disk space is unsupported here. The file grows as it is written. */
 int port_mac_fallocate(int file, int mode, long long at, long long size)
 {
     (void)file, (void)mode, (void)at, (void)size;
@@ -205,9 +205,9 @@ char *port_mac_strdup(const char *text)
 
 void port_mac_metal_inline(void); /* metal_source.c */
 
-/* The drawing code asks for Linux's Vulkan loader; MoltenVK is opened itself (HALO2_PORT_MACOS_VULKAN for another).
-   The films' and the music's decoder asks for FFmpeg by Linux's names: libavX.so.N is Homebrew's libavX.N.dylib, or
-   the one in the folder HALO2_PORT_MACOS_LIBRARIES names (the application bundle's, port/macos/bundle.py). */
+/* Opens a library on the Mac, translating Linux's names for Vulkan and FFmpeg. The Vulkan loader becomes MoltenVK
+   unless HALO2_PORT_MACOS_VULKAN names another library. For films and music, libavX.so.N becomes libavX.N.dylib
+   in the folder HALO2_PORT_MACOS_LIBRARIES names (the application's, port/macos/bundle.py) or Homebrew's by default. */
 void *port_mac_dlopen(const char *name, int how)
 {
     char library[1200];

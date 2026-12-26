@@ -117,7 +117,7 @@ class FamilyTests:
         return found
 
     def runtime(self):
-        """what the online, QoS, library, graphics and sound tests stand on"""
+        """Return the runtime objects shared by the online, QoS, library, graphics and sound tests."""
         return self.own("low_memory", "port__link__thread_start", "port__compat__msvc_runtime", "port__runtime__*")
 
     # ---- each family's programs ----
@@ -168,7 +168,8 @@ class FamilyTests:
         return graphics
 
     def check_draw_marks(self):
-        """the device sets its mark without the draw queue's lock, so the mark has to be atomic"""
+        """Check that clang emits atomic loads and stores for the device's first draw mark.
+        The device sets the mark without the draw queue's lock."""
         text = self.run(["clang", *self.cc, "-O2", "-S", "-emit-llvm", "-fms-extensions", "-Iport/platform", "-I" + HERE,
                          "-include", HERE + "/x86_names.h", "port/graphics/graphics_threads.c", "-o", "-"])
         for step in ("load", "store"):

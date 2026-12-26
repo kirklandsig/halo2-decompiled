@@ -2,10 +2,9 @@
    stencil tests as Vulkan's, a pipeline made of a shape and such states, and the
    one sampler of the exact way */
 
-/* The default sampler fetches the nearest texel and clamps at the edges.
-   The shader handles filtering, addressing and border colour (graphics_shader_texture.c).
-   The lighter way can replace it for each stage (light_reads.h).
-   Returns VK_NULL_HANDLE if creation fails. */
+/* Returns the shared default sampler, creating it on first use, or VK_NULL_HANDLE if creation fails.
+   It fetches the nearest texel and clamps at the edges. The shader handles filtering, addressing and
+   border color (graphics_shader_texture.c). Lighter shading can replace the sampler per stage (light_reads.h). */
 static VkSampler port_vk_sampler(void)
 {
 	VkSamplerCreateInfo info;
@@ -74,7 +73,7 @@ static uint32_t port_vk_compare(DWORD function)
 	return function >= 0x200 && function <= 0x207 ? function - 0x200 : VK_COMPARE_OP_ALWAYS;
 }
 
-/* Translate the game's stencil operation. Unknown operations keep the
+/* Translates the game's stencil operation to Vulkan's. Unknown operations keep the
    current value, as in port_pixel_stencil_word. */
 static uint32_t port_vk_stencil_operation(DWORD operation)
 {

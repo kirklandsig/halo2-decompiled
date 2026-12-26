@@ -150,10 +150,9 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 #define PORT_EYE_NEAR (1.0f / 65536.0f)
 int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count);
 unsigned port_clip_eye(struct port_triangle const *triangles, unsigned count, struct port_triangle *out);
-/* at the depth range on z, the window z from 0 to largest
-   (port_depth_culled with the depth test on z). The eye's plane is cut
-   first, then the two bounds before the division. Out has room for eight
-   times count, between, which it goes through, for four times count */
+/* Clips the triangles to the window's z range from zero to largest and returns the number left.
+   It cuts at the eye's plane first, then at both depth bounds before division.
+   Out needs room for eight triangles per input triangle and between for four. */
 unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned count, struct port_triangle *out,
 	struct port_triangle *between, float largest);
 /* at the guard lines, PORT_GUARD pixels from the window's first pixel in x
@@ -225,7 +224,8 @@ struct port_triangle_list
    the queue, whose pixels are counted at the next wait for every draw */
 unsigned long port_raster_list(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel);
-/* the same with the triangles written out */
+/* Draws an array of triangles into the target's rectangle, writing only the color bytes covered by mask.
+   Returns the number of pixels written, or zero if the draw is left in the queue. */
 static inline unsigned long port_raster(struct port_target const *target, struct port_triangle const *triangles, unsigned count,
 	DWORD x0, DWORD y0, DWORD x1, DWORD y1, DWORD mask, struct port_pixel_state *pixel)
 {

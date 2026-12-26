@@ -42,7 +42,7 @@ def other_awk():
 
 
 class ReportRun:
-    """Run one case from RUNS in its own folder. Collect failures in self.wrong."""
+    """Run make-report.sh for one case from RUNS in its own folder and collect failures in self.wrong."""
 
     def __init__(self, shell, how):
         self.shell, self.how, self.wrong = shell, how, []

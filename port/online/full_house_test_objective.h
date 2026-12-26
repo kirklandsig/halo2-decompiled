@@ -206,10 +206,9 @@ static bool objective_left_alone(const s_game_engine_object_entry *thing)
    at home (ctf_carrier_scoring.cpp's k_ctf_home_flag_to_score_flag) */
 enum { HOME_FLAG_TO_SCORE = 8 };
 
-/* whether a thing has to wait. Where a flag counts only while one's own is at
-   home, one flag is in play at a time: with both on the way neither gets home,
-   and nobody ever has a point. The others are let go and lie until the game
-   takes them home */
+/* whether the players must leave this flag alone until the game takes it home.
+   Where a flag counts only while one's own is at home, the test keeps one flag
+   in play at a time. With both on the way neither side can score. */
 static bool objective_waits(const s_game_engine_object_entry *things, long count, long which)
 {
 	static long in_play;

@@ -168,8 +168,9 @@ void port_net_report_unread(int *said, const char *setting, int parts, const cha
 	fflush(stderr);
 }
 
-/* PORT_ONLINE_BROADCAST and PORT_ONLINE_LINK_BASES (online_host.h); a part
-   that does not read whole is left out, and told of */
+/* Reads the addresses and port bases for broadcasts from PORT_ONLINE_BROADCAST
+   and PORT_ONLINE_LINK_BASES (online_host.h). Skips invalid entries and
+   warns once per setting. */
 static void port_net_read_broadcast_settings(void)
 {
 	static int names_said, list_said;
@@ -230,7 +231,8 @@ static void port_net_look_at_cards(void)
 	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
 }
 
-/* the same once a second unless the host did not say, for what is asked for every datagram */
+/* Refreshes the list of network cards and the way out for the checks made
+   on every datagram. Asks once a second unless the host failed to give the list. */
 static void port_net_know_cards(void)
 {
 	struct timespec now;
@@ -379,9 +381,9 @@ static void port_net_take_address(void)
 
 /* ---- the port base ---- */
 
-/* With every base taken, the default one's ports count as refused, for the
-   reason that the default base was, and are not tried: the copy that claimed
-   them may not have bound them all yet. */
+/* Binds a socket to a host address. With every base taken, it returns the
+   default base's error for its ports without trying them, since the copy
+   that claimed them may not have bound them all yet. */
 int PORT_NET_CALL port_net_bind(int s, const struct port_net_address *address)
 {
 	unsigned int port = address && address->family == PORT_NET_FAMILY_IPV4 ? port_read_be16(address->port) : 0;

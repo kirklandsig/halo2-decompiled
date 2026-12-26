@@ -98,8 +98,9 @@ static int port_system_named_display(struct port_system_monitor *monitor)
 		monitor->whole.bottom > monitor->whole.top;
 }
 
-/* Get the bounds of the window's display. Fall back to the main display,
-   then to the last valid reading. Return 0 if none is available. */
+/* Gets the bounds of the window's display, falling back to the main display,
+   then to the last valid reading. Under Wine all readings can fail briefly while
+   another program starts in the same prefix. Returns 0 if no bounds are available. */
 static int port_system_display(struct port_system_rect *whole)
 {
 	struct port_system_monitor monitor;
@@ -142,9 +143,9 @@ static struct port_system_rect port_system_outer(unsigned width, unsigned height
 	return rect;
 }
 
-/* Set cut to schedule a retry if the window is smaller than requested.
-   Skip the retry if the main display is known to be too small for the
-   window including its frame, or if we have exhausted the retries. */
+/* Schedules another attempt if the window's inside is smaller than requested.
+   Skips the retry if the main display is known to be too small for the window
+   including its frame, or if the retry limit has been reached. */
 static void port_system_check_asked(void)
 {
 	struct port_system_rect inside, display, outer;
@@ -162,7 +163,7 @@ static void port_system_check_asked(void)
 	port_system_sizes.cut = port_system_sizes.tries < PORT_SYSTEM_ASK_TRIES;
 }
 
-/* Remember the requested or player-chosen inside size and reset its retry count. */
+/* Remembers the requested or player-chosen inside size and resets its retry count. */
 static void port_system_ask(unsigned width, unsigned height)
 {
 	port_system_sizes.width = width;
@@ -220,6 +221,7 @@ unsigned long port_window_system_asked_again(void)
 	return port_system_sizes.asked_again;
 }
 
+/* Requests a new inside size without moving the window and remembers it for retries. */
 void port_system_resize_here(unsigned width, unsigned height)
 {
 	port_system_ask(width, height);
@@ -237,6 +239,7 @@ void port_system_size(unsigned *width, unsigned *height)
 	}
 }
 
+/* Creates and shows the window at its initial size, centered in the main display's work area when it fits. */
 int port_system_make_window(void)
 {
 	struct port_system_rect outer, work, display;
@@ -298,10 +301,9 @@ void port_system_display_changed(void)
 	port_system_full.changed = 1;
 }
 
-/* Refit full screen immediately after a display change message.
-   Otherwise wait for the display bounds to stay the same for
-   PORT_SYSTEM_SETTLE_MS. Wine can briefly report the display size of
-   another program in the same prefix. */
+/* Keeps the full-screen window fitted to its display. After a display change message
+   it refits at once. Otherwise it waits for stable bounds because Wine can briefly
+   report the display size of another program in the same prefix. */
 static void port_system_keep_full(void)
 {
 	struct port_system_rect display, at;
@@ -400,10 +402,9 @@ static int port_system_bring_in(struct port_system_rect *at, const struct port_s
 	return 1;
 }
 
-/* On leaving full screen, preserve the player's position if the original
-   display still has the same bounds. Otherwise bring an off-screen window
-   into the nearest work area. For a maximised window, check the position
-   it will have when restored too. */
+/* Brings an off-screen window into the nearest work area on leaving full screen.
+   Keeps the player's position if the window is visible on the original display with unchanged bounds.
+   For a maximized window it also checks the position the restore button will give it. */
 static void port_system_find_place(void)
 {
 	struct port_system_monitor monitor;

@@ -87,11 +87,9 @@ def values_type(value):
 
 
 def variadic(function):
-    """A function that takes any number of values finds them through one pointer that goes from value to value: 4 bytes
-    per word, 8 for a double or a 64-bit number at a multiple of 8. The first step has written the game's side of that
-    already. 64-bit ARM hands such values over in registers instead, and its list is a record of five fields. So the
-    caller writes the values into its own frame in the way the first step reads them, and hands their address over as
-    one last pointer. Both sides are the game's own, or a function of the port made for it (OUTSIDE)."""
+    """Rewrite variadic definitions and calls to pass the extra arguments through one final pointer.
+    The caller packs them in its own frame in the layout the game's 32-bit code already reads.
+    Native 64-bit ARM passes values in registers and uses a different argument list, so port functions use OUTSIDE."""
     if "musttail call" in function:
         # a table's stand-in for a member function: it hands all registers on as they came
         return function

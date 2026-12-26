@@ -17,7 +17,7 @@ LEVEL = {"name": "made up", "thousand": 90000, "friends": (), "switches": (), "g
 
 
 class Flyer:
-    """At full forward push a player walks 0.26 units or flies 1.2 units per sample.
+    """Simulates one player who walks in the direction of the stick and flies forward in the direction of the view.
     upon counts samples spent standing on a vehicle. climbed records that count when the player boards."""
 
     def __init__(self, at):
@@ -76,7 +76,7 @@ class EvenLook:
 
 
 class Air:
-    """One or two players and two parked vehicles facing along positive y.
+    """Simulates the driver's flight through a level with one or two players and two parked vehicles facing along y.
     door is the boarding angle in degrees from the front, or None for any side.
     thrown is the earliest tick at which the first player is thrown out of a vehicle."""
 
@@ -231,8 +231,8 @@ def flight_begun_again():
 
 @check
 def flight_told_to_the_second():
-    """The second player gets "on" as soon as the level 7 scene seats the first player. From the last
-    flight tick, the status is "over" for 3,000 ticks unless the first player boards again."""
+    """Checks what the second player is told of the first player's flight. The status is "on" as soon as the scene
+    seats the first player and "over" for a while after the flight ends unless the first player boards again."""
     d, seat = load_drive().Driver(lambda lines: 1, lambda: "", lambda text: None), {"handle": 1, "seat": 0}
     assert d.flight(5000) is None
     d.s.update(level=7, goal=level7.GOALS.index("scene7"), seat=seat)

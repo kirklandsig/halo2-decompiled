@@ -88,10 +88,9 @@ def without_addresses(code, places):
 
 
 def elf_functions(path):
-    """Read a Linux object and return three maps keyed by function name.
-    found holds (code with relocation fields cleared, names called).
-    filled and left_open map offsets within each function to sets of possible target names.
-    filled covers calls and jumps resolved in the object. left_open covers those left to the linker."""
+    """Read each function's code and call targets from a Linux object.
+    found maps names to (code with relocation fields cleared, names called). filled and left_open map each
+    function's offsets to possible targets of calls and jumps resolved in the object or left to the linker."""
     data = Path(path).read_bytes()
     table, = struct.unpack_from("<I", data, 32)
     size, count = struct.unpack_from("<HH", data, 46)
@@ -136,8 +135,9 @@ def elf_functions(path):
 
 
 def coff_functions(path, lengths):
-    """Read a Windows object. Return the same found map as elf_functions and a map of call targets by
-    function name and offset. Use the Linux function lengths to trim recognised padding between symbols."""
+    """Read each function's code and call targets from a Windows object.
+    Return the same found map as elf_functions and a map of call targets by function name and offset.
+    Use the Linux function lengths to trim recognized padding between symbols."""
     data = Path(path).read_bytes()
     _, sections, _, symtab, count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
     strings = symtab + 18 * count
@@ -232,10 +232,9 @@ def other_calls(name, linux, windows, own):
 
 
 def compare(pairs, jobs=1, in_order=False):
-    """Compare pairs of Linux and Windows object paths. Return two counts and two lists.
-    The counts are functions in both objects and functions with identical instructions.
-    Each list gives the object, function and Linux and Windows results. The first lists external calls
-    unique to each side. The second gives the first mismatch in call order when in_order is true."""
+    """Compare the instructions and calls of functions common to paired Linux and Windows objects.
+    Return the counts of common functions and those with identical instructions, then two lists by object
+    and function: external calls unique to each side and, when in_order is true, the first call order mismatch."""
     own, linux, windows, where = own_names(), {}, {}, []
     pairs = [tuple(p[:2]) + (own if in_order else None,) for p in pairs]
     if jobs > 1:

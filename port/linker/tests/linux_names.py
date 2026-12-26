@@ -1,4 +1,5 @@
-"""Check the bridge between Linux and Microsoft names, replacements for game definitions, and C runtime calls."""
+"""Checks for port/link/link_test.py covering the bridge between Linux and Microsoft names, replacements for game
+definitions, and C runtime calls."""
 
 import argparse
 import re

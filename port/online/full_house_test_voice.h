@@ -169,8 +169,8 @@ static unsigned int house_agree_when(const char *directory, bool hosting, long m
 	return begin;
 }
 
-/* one after another, from that clock on, and this copy must hear each of the
-   others: how many frames came changed or late */
+/* gives each talker a turn in the lobby and checks that this copy hears each
+   of the others. Returns how many of their frames came changed or late. */
 static unsigned int house_talk_in_turns(unsigned int begin, long machines)
 {
 	const int whole = HOUSE_TURN_TALK / PORT_VOICE_FRAME_MILLISECONDS;

@@ -795,10 +795,9 @@ PORT_PLAN_READERS(blocks_dxt3, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT3)
 PORT_PLAN_READERS(blocks_dxt5, PORT_PLAN_READ_BLOCKS, PORT_TEXEL_DXT5)
 PORT_PLAN_READERS(texel, PORT_PLAN_READ_TEXEL, -1)
 
-/* Choose the level's point and bilinear readers. For rows and swizzled
-   levels, kinds below PORT_TEXEL_P8 index the tables directly. The rest
-   use entry 0, whose kind of -1 tells port_plan_fetch to use the
-   sampler's kind. Compressed blocks have their own readers. */
+/* Chooses a texture level's point and bilinear readers by layout and
+   texel format. The general readers use the sampler's format in
+   port_plan_fetch. Compressed blocks have their own readers. */
 void port_plan_readers_of(struct port_plan_level *l)
 {
 	static port_plan_reader const rows[2][PORT_TEXEL_DXT1] = {
@@ -957,9 +956,9 @@ static inline __attribute__((always_inline)) void port_plan_cube_place(float con
 	*valid = face.valid;
 }
 
-/* Return the larger squared change in face coordinates, in texels per
-   pixel squared. point holds the direction, then its changes in x and y.
-   The four lanes hold du/dx, dv/dx, du/dy and dv/dy, as in port_lodc_cube_rho. */
+/* Returns the larger squared change in cube face coordinates across or
+   down one pixel, measured in texels squared. point holds the direction,
+   then its changes in x and y. */
 float port_plan_cube_rho(float const point[3][4], float width, float height)
 {
 	struct port_lodc_face face;
@@ -978,9 +977,9 @@ float port_plan_cube_rho(float const point[3][4], float width, float height)
 	return port_lodc_rho(texels[0], texels[1], texels[2], texels[3]);
 }
 
-/* port_lookup_lod_with's for mode 3 (its counts too), from the rho and
-   the half logarithm port_pixel_plan_lods_at or port_pixel_plan_span_lods
-   leaves at the pixel */
+/* Calculates the cube map's level of detail at a pixel and updates the
+   same counts as port_lookup_lod_with. It uses the squared change and
+   half its logarithm already calculated for the pixel or span. */
 static float port_plan_cube_lod(struct port_pixel_state const *state, struct port_plan_band const *bb, DWORD stage,
 	float const numbers[8])
 {

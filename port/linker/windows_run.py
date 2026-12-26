@@ -224,8 +224,9 @@ class WindowsRun:
     # ---- the report
 
     def read_streams(self):
-        """The streams. The threads' places the samples asked for stay out of the report and the log, a line in the place of
-        each list. run/stderr.txt has them all, samples.tsv only those taken for samples."""
+        """Reads the program's standard output and error for the report and log.
+        A single line replaces each list of thread locations requested by the sampler.
+        run/stderr.txt has all the lists, samples.tsv only those used in samples."""
         self.text = self.text_of(self.out_file)
         self.lists, self.errors = windows_request_lists(self.text_of(self.err_file), lambda l: (
             "(port/link.py: the threads' places at request %d, %d lines, left out here: windows/run/stderr.txt has them, "
@@ -258,8 +259,8 @@ class WindowsRun:
         return "stopped at the first missing function: %s (%s), called from %s" % (*m.group(2, 1), caller)
 
     def say_crash(self, m):
-        """The start-up's crash report: its line and, when present, the list of threads behind it, which begins with the
-        one that crashed and can give more of its stack."""
+        """Reports where the program crashed and which functions called it.
+        The first thread in the start-up's list is the one that crashed and can give more of its stack."""
         at, base, words = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
         thread = WINDOWS_PLACE_RE.search(self.both, m.end())
         stack = thread.group(7) if thread and thread.group(3) == m.group(2) else m.group(6)

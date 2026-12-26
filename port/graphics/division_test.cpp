@@ -156,12 +156,9 @@ static void sampler_states(DWORD stage, DWORD mip, DWORD address)
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Output the texel from stage `shown`. Each stage takes five bits of `modes`.
-   1 reads a flat texture, 2 a volume or shadow map, 3 a cube map.
-   6 offsets a flat texture's coordinates by the previous texel.
-   17 saves a dot product without reading a texture. 9 uses two dot products
-   as flat texture coordinates. 12 uses three to reflect the eye vector
-   and read a cube map. `mappings` says how to turn texels into vectors. */
+/* Sets a pixel program that outputs the texel from stage `shown`.
+   `modes` selects each stage's texture read or calculation, and `mappings`
+   specifies how to turn texels into vectors for dot products. */
 static void use_pixel_program(DWORD modes, DWORD mappings, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;
@@ -194,10 +191,9 @@ static DWORD four_inputs(DWORD mappings)
 	return word;
 }
 
-/* Build three random combiner stages and a final combiner. In each stage
-   0xcd0 sends the first product to R1 and the sum to R0. For RGB, 0x2000
-   makes the first product a dot product and 0x4000 selects one product
-   instead of adding the two. */
+/* Sets a pixel program with random combiner stages and a final combiner.
+   Each stage sends the first product to R1 and the sum to R0. For RGB it can
+   take a dot product or select one product instead of adding the two. */
 static void use_any_combiners(void)
 {
 	static D3DPIXELSHADERDEF program;
@@ -319,7 +315,7 @@ static float log2_of(double x)
 	return (float)sum;
 }
 
-/* Pick an interior texel boundary as a fraction of the side length.
+/* Picks a random interior texel boundary as a fraction of the side length.
    Both side lengths are powers of two, so the fraction is exact in a float. */
 static float line_of(DWORD side)
 {

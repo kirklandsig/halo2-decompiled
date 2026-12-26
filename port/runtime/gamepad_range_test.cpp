@@ -253,7 +253,7 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 	return result;
 }
 
-/* a trigger's places from 0 through 30 are its rest (input.c) */
+/* Returns the trigger value the game should see, with the rest range in input.c counted as zero. */
 static long trigger_place(long place)
 {
 	return place > 30 ? place : 0;

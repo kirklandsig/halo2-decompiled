@@ -582,7 +582,8 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 	return 1;
 }
 
-/* shortens the corners' list in place; returns the new count */
+/* Drops triangles whose corners all lie more than a pixel past the same side of the draw's rectangle.
+   Shortens the corners' list in place and returns the number of triangles left. */
 unsigned port_named_inside(struct port_named_triangles const *named)
 {
 	unsigned (*corners)[3] = named->corners;

@@ -18,8 +18,8 @@
 
 #define MS 1000000ull
 
-/* Run work in a child and return its stderr, including the output of
-   its exit handlers. The next call reuses the buffer. Return an empty string if the child fails. */
+/* Runs WORK in a child and returns its stderr, including the output of its exit handlers.
+   The next call reuses the buffer. Returns an empty string if the child fails. */
 static char const *test_said(void (*work)(void))
 {
 	static char text[65536];

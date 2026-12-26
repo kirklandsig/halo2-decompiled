@@ -18,6 +18,7 @@ MENU_KEYS = {"a-button": "enter", "b-button": "backspace", "start-button": "esca
 
 
 class AtTheKeyboard(Vehicles, Things, Walking, Careful):
+    """The player in keys.py that tests the keyboard and mouse, alone or with a gamepad."""
     def __init__(self, game, run):
         super().__init__(game, run)
         self.full = 0.0             # the full speed on foot, which the slow ones are held against

@@ -1,4 +1,4 @@
-// Check the sweep distance of a keyframed body after one tick at each of six angular velocities.
+// Checks the sweep distance of a keyframed body after one tick at different angular velocities.
 
 #include "../../../src/havok_motion_accessors.cpp"
 #include "check.h"

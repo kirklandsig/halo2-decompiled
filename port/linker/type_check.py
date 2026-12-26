@@ -50,8 +50,9 @@ def global_clash(uses):
 
 
 def function_clashes(link):
-    """Group Microsoft signatures by the function name, parameters and method const qualifier that Linux keeps.
-    For each group with multiple signatures, return (Linux key, what differs, list of uses)."""
+    """Find functions whose Microsoft signatures disagree on the calling convention or return type.
+    Group them by the name, parameters and method const qualifier that Linux keeps.
+    Return (Linux key, what differs, list of uses) for each clash."""
     named = collections.defaultdict(lambda: collections.defaultdict(dict))
     for obj, symbols in link.tables.items():
         for mangled, kind, size in symbols:

@@ -1,5 +1,5 @@
-"""Check campaign difficulty, subtitles, scene skips and checkpoints.
-Compare the level and game clock before and after a restart, revert or resume."""
+"""The campaign steps of the menu tests check difficulty, subtitles, scene skips and checkpoints.
+They compare the level and game clock before and after a restart, revert or resume."""
 import math
 import struct
 import zlib
@@ -76,10 +76,9 @@ def spoken_lines(probe, _):
 
 
 def scene_skipped(probe, _):
-    """{campaign skips} taps A while the opening scene plays.
-    A skip must change the map or end the scene and turn the game clock back.
-    The clock distinguishes a skip from a scene that runs to its end. The game can refuse
-    the revert while the next map is pending (main_start_player_revert)."""
+    """{campaign skips} checks that tapping A skips the opening scene. A skip changes the map or ends the scene
+    and turns the game clock back, unlike a scene that runs to its end. The game can refuse the revert while
+    the next map is pending (main_start_player_revert)."""
     kept, began, least, most, quiet, ran = probe.kept, probe.tick, probe.tick, probe.now + 230, None, False
 
     def another():

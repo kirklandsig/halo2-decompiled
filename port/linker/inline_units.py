@@ -51,10 +51,9 @@ KEEP_PLAIN_INLINE = "#undef __forceinline\n#define __forceinline inline\n"
 
 
 def keep_statement(k, mangled, demangled, q, form):
-    """Return (template text, statement) for the qualified function name q, or (None, reason).
-    "plain" takes its address. "typed" selects an overload with a template numbered k.
-    "call" uses placeholder arguments because a virtual function's address can name a thunk.
-    Constructors without parameters and destructors use explicit expressions in every form. The generated function never runs."""
+    """Return (template text, statement) to make the compiler emit function q, or (None, reason).
+    "plain" takes its address and "typed" selects an overload. "call" uses placeholder arguments because
+    a virtual function's address can name a thunk. The generated function never runs."""
     ident = q.split("::")[-1]
     scope = q.rsplit("::", 1)[0] if "::" in q else ""
     sig = split_signature(demangled)
@@ -91,8 +90,9 @@ def keep_statement(k, mangled, demangled, q, form):
 
 
 def keep_unit_text(src, stem, entries, forms, plain_inline):
-    """Return the generated C++ text and a map of skipped symbols to reasons.
-    Each entry holds (mangled name, demangled name, qualified name). forms is keyed by mangled name."""
+    """Generate a C++ unit that includes one game file and references the inline functions it needs to emit.
+    Return the text and a map of skipped symbols to reasons. Each entry holds (mangled name, demangled name,
+    qualified name). forms is keyed by mangled name."""
     tmpls, stmts, skipped = [], [], {}
     for k, (mangled, d, q) in enumerate(entries):
         tmpl, stmt = keep_statement(k, mangled, d, q, forms[mangled])

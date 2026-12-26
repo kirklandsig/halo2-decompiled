@@ -63,7 +63,8 @@ class LaterPlay:
         self.later_watch(level)
 
     def later_watch(self, level):
-        """The globals and devices the level's waits ask for."""
+        """Sets up the extra reads the driver needs for the level's waits, including the globals, devices,
+        moving objects and parked vehicles."""
         want, devices = [], set()
         for step in (step for steps in level["waits"].values() for step in steps):
             what, about, *_ = step_parts(step)

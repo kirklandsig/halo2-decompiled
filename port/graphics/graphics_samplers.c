@@ -317,12 +317,9 @@ void port_pixel_note(char const *message)
 		port_graphics_note(message);
 }
 
-/* Fill the sampler's level table, starting with level 0. Stop at one
-   texel or the end of video memory. A linear texture has one level.
-   If own is set, use the device's offsets (graphics_formats.c).
-   The game's map data packs levels together (bitmap_locate_pixel).
-   Each level has the same offset within each face. faces is 6 for
-   six distinct cube faces and 1 for a single image. */
+/* Fills the sampler's mip level table down to one texel or the end of video memory.
+   A linear texture has one level. Device textures use the device's offsets (graphics_formats.c).
+   The game's map data packs levels together. Each level has the same offset within each face. */
 static void port_sampler_setup_mips(struct port_sampler *s, struct D3DPixelContainer const *texture,
 	struct port_level_chain const *chain, struct port_level const *level, int volume_texture, int own, DWORD faces)
 {
@@ -370,8 +367,8 @@ static void port_sampler_setup_mips(struct port_sampler *s, struct D3DPixelConta
 	}
 }
 
-/* Read the stage's address modes and filters. Replace an invalid level
-   bias with zero and count it unless counted is 0 for the comparison run. */
+/* Sets up the sampler's address modes and filters from the stage's texture state.
+   Replaces an invalid level bias with zero and counts it unless counted is zero for the comparison run. */
 static void port_sampler_setup_filters(struct port_sampler *s, DWORD stage, unsigned long counted)
 {
 	s->address_u = D3D__TextureState[stage][D3DTSS_ADDRESSU];

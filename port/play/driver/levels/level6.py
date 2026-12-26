@@ -262,8 +262,8 @@ class Level6:
             self.rest(fw, tick)
 
     def at_gallery(self, seconds, tick, pos, fw):
-        """Script 345 opens one gallery door. Try the north door (221) and south door (215) in turn,
-        allowing 1,200 ticks for each approach and wait. Once a door reads open, keep heading through it."""
+        """Tries the north and south gallery doors in turn until it finds the one the script opens.
+        Once a door reads open, the unit keeps heading through it."""
         s, here = self.s, self.frame(pos)
         side = s.get("hall6") or (1 if (tick - s["passed"][-1][1]) // 1200 % 2 == 0 else -1)
         if abs(here[1]) > 7.8 and here[2] + START[2] > 27.0:

@@ -32,9 +32,9 @@ class Plans:
         self.plan_tries = {}                        # the tries counted against a wait or an enemy, including those forfeited
 
     def stale(self, key, place, r):
-        """Discard this answer for KEY if the unit has moved too far from PLACE.
-        Halve the tolerance near edges. Accept the answer on a moving deck or after PLAN_STALES
-        consecutive discards for this key."""
+        """Whether the unit has moved too far from PLACE to use the planner's answer for KEY.
+        The tolerance is halved near edges. The answer counts as current on a moving deck or after
+        PLAN_STALES consecutive discards for this key."""
         u, n = r.get("unit centre"), self.plan_stale.get(key, 0)
         if u is None or place is None or self.deck is not None or n >= PLAN_STALES or \
                 flat(u, place) <= (PLAN_LEFT / 2.0 if self.by_edges() else PLAN_LEFT):
@@ -88,8 +88,9 @@ class Plans:
         return way
 
     def take_plan(self, second, r):
-        """Return True after installing a way, False if there is no usable way, or None if the caller
-        should wait or retry. Discarding a stale answer refunds the attempt."""
+        """Checks the planner's answer to the last request and adopts the way if usable.
+        Returns True if a way was adopted, False if none was usable, or None to wait or retry.
+        Discarding a stale answer refunds the attempt."""
         q = self.planned
         a, note = self.planner.answer(q["id"]), q["note"]
         if a is None:
@@ -133,8 +134,9 @@ class Plans:
             way_name(volume), len(way), a["length"], ends, a.get("seconds") or 0.0), r)
 
     def plan_step(self, second, r):
-        """Handle planning for the current wait. Return True to end this step.
-        A newly accepted plan returns False so the caller can start walking it immediately, except for a detour."""
+        """Requests a way to the current wait or checks for the planner's answer.
+        Returns True to end this step. A newly accepted way returns False so the caller can start
+        walking it immediately, except for a detour."""
         if self.planner is None or self.kept is not None or self.search is not None or not self.box:
             return False
         if self.detour is not None and self.detour_step(second, r):

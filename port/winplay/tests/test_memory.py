@@ -19,8 +19,9 @@ def watcher_of(mem, **addresses):
 
 @check
 def watch_spec_forms():
-    """Check that camera expands to two watches and player and sound-work to one each.
-    Reject malformed specs and unknown types. Match complete C and C++ symbol names in the map."""
+    """Checks how --watch parses specifications and finds globals in the image's map.
+    Camera expands to two watches and player and sound-work to one each. The parser rejects malformed specifications
+    and unknown types. The map lookup matches complete C and C++ symbol names."""
     got, bad = memory.watch_specs(["camera", "g_x->0x44+8:u16", "g_x:f64", "g x"])
     assert [g[0] for g in got] == ["g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3",
                                    "g_x->0x44+8:u16"] and bad == ["g_x:f64", "g x"], (got, bad)
@@ -199,9 +200,9 @@ def watch_values_by_step():
 
 @check
 def watched_run():
-    """Reject invalid watch options before launch. Then run --watch camera against the stand-in Wine.
-    The harness finds the process by its image header and records the camera in watch.tsv.
-    Check forward movement, upward tilt and missing globals, then compare the --report-only summary."""
+    """Checks a whole run with --watch camera against the stand-in Wine and compares its report with --report-only.
+    The harness rejects invalid options before launch, finds the process by its image header and records the camera
+    in watch.tsv. The report shows forward movement, upward tilt and missing globals."""
     with Stage() as stage:
         status, o, err = capture(stage.argv("--dry-run", "--no-data", "--watch", "camera", "--watch", "g_x:f64"),
                                  stage.env())

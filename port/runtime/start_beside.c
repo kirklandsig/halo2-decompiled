@@ -1,4 +1,5 @@
-/* port/runtime/start_beside.c: a double click on the game's program, on Linux.
+/* port/runtime/start_beside.c: lets the game's Linux start-up run play.sh
+   beside the program when the environment names no copy of the game.
 
    A player's folder (port/link/player_folder.py) holds the program and its
    start file, play.sh, which finds the player's copy of the game and asks for

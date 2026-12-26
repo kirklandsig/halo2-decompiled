@@ -113,9 +113,9 @@ class Goals:
         return [round(x, 2) for x in (world_to_frame(self.frame, point) if self.frame is not None else point)]
 
     def note_frame(self, second, r):
-        """Return True once two successive reads agree on horizontal position and facing.
-        The first view may still face the default direction. Use the settled read as the start frame
-        unless the file supplies one, in which case report the difference."""
+        """Records the player's start frame, or reports the difference from the one in the way file.
+        Returns True once successive reads agree on horizontal position and facing.
+        The first view may still face the default direction."""
         if self.frame_read is not None:
             return True
         centre, turned = list(r["unit centre"]), angles(r["direction"])[1]
@@ -180,7 +180,8 @@ class Goals:
                 f.write("".join(line + "\n" for line in told))
 
     def take_asked(self):
-        """Delete the file after reading it. Give the planner the first PLAN_ASKS nonblank lines and return any errors."""
+        """Submits requests for ways from PLAN_ASK to the planner and returns any errors.
+        Deletes the file after reading it and considers only the first PLAN_ASKS nonblank lines."""
         with open(self.plan_ask) as f:
             lines = [line.split() for line in f if line.strip()]
         os.unlink(self.plan_ask)

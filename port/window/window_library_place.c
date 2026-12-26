@@ -28,6 +28,7 @@
 #define PORT_LIBRARY_LEAST_WIDTH 64
 #define PORT_LIBRARY_LEAST_HEIGHT 48
 
+/* Opens a centered, resizable window sized from the first display's usable space when known, allowing for the frame. */
 int port_library_make_window(int own_pixels)
 {
 	struct port_library_rect usable;
@@ -223,6 +224,7 @@ void port_library_watch_displays(void)
 {
 }
 #else
+/* Installs a guard against the library freeing a display's record twice when the display goes away. */
 void port_library_keep_displays(void)
 {
 	void *(*make)(size_t) = NULL, *(*make_clear)(size_t, size_t) = NULL, *(*make_again)(void *, size_t) = NULL;

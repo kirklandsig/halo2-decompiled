@@ -1,7 +1,6 @@
-/* Map console paths to host files and directories. Allocate a handle before
-   creating or truncating a file. saves.c handles replacement and recovery of
-   saved games, map_copies.c what is different about the copies of the maps,
-   file_search.c the searches. Shutdown waits here for pending writes. */
+/* Implements the game's file and directory calls on the host and waits for pending writes at shutdown.
+   Allocates a handle before creating or truncating a file. saves.c handles save replacement and recovery,
+   map_copies.c the special handling of map copies, and file_search.c the searches. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -258,8 +257,9 @@ static int port_open_host(const struct port_file *file, const char *host_path, i
 	return descriptor;
 }
 
-/* Recovery may redirect a read to a completed side file. For a save
-   opened for writing alone, try a side file when replacing it. */
+/* Opens the host file and records its descriptor in the game's file object.
+   Recovery may redirect a read to a completed side file. A write-only open
+   tries a side file when replacing a save. */
 static int port_open_descriptor(struct port_file *file, const char *host_path, int open_flags)
 {
 	char newest[PORT_SAVE_PATH_SIZE];
@@ -407,7 +407,7 @@ BOOL WINAPI port_ReadFile(HANDLE handle, void *buffer, DWORD size, DWORD *bytes_
 	return result;
 }
 
-/* a write failed, with errno's reason: tell the game and report drive faults to the player */
+/* Reports a failed write to the game using errno and tells the player about drive faults. */
 static BOOL port_write_fails(struct port_file *file)
 {
 	if (file->unbuffered)
@@ -417,8 +417,8 @@ static BOOL port_write_fails(struct port_file *file)
 	return FALSE;
 }
 
-/* a flush of the file that failed since its last write is this write's
-   failure. Take the error from map_copies.c and clear it. */
+/* Checks for a failed flush since the file's last write. Reports the failure
+   as this write's error and clears it from map_copies.c. */
 static BOOL port_write_owes_nothing(struct port_file *file)
 {
 	const int owed = port_behind_owed(file);
@@ -427,7 +427,7 @@ static BOOL port_write_owes_nothing(struct port_file *file)
 	return !owed;
 }
 
-/* Write the rest of SIZE bytes to the host's file. *TOTAL counts bytes already taken. */
+/* Writes the remaining bytes of the buffer to the host file. *TOTAL counts bytes written so far. */
 static BOOL port_write_host(struct port_file *file, const char *buffer, DWORD size, DWORD *total)
 {
 	while (*total < size)

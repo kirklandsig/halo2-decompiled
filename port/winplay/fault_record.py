@@ -265,7 +265,9 @@ class FaultRecord:
         return None
 
     def poll(self, pid, now):
-        """PID is the image's process, once found. Try to turn off core files if its folder leaves the run's."""
+        """Enables core files once the image's process is known and checks its working directory during the run.
+        Tries to turn off core files if the directory leaves the run's folder.
+        Periodically records each thread's name and the signals it blocks."""
         if self.problem or pid is None:
             return
         if self.pid is None:
@@ -303,9 +305,9 @@ class FaultRecord:
                 self.names[int(thread)] = (name, blocked)
 
     def read(self, image, places, base=None, hide=()):
-        """Delete each recent core file named core* in the process's folder, regardless of PID.
-        Skip records that contain process memory.
-        Return the report for the last accepted file in name order, or None."""
+        """Returns the fault report from the last accepted core file in name order, or None.
+        Reads and deletes recent core files named core* in the process's folder, regardless of PID.
+        Rejects records that contain process memory."""
         if not self.folder or not os.path.isdir(self.folder):
             return None
         found = None

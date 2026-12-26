@@ -443,7 +443,9 @@ static void check_own_seat(long own, long own_seat)
 		"this copy's own player takes a seat in a vehicle with its gamepad, if it had a try that met every condition (alive and seatless beside a free low vehicle near its first place, the X button held; tries at a vehicle no player got into in that window, while another was ridden in it, set apart)");
 }
 
-/* what became of the seats, once the first cycle's tries are over */
+/* Reports which players sat in vehicles and checks that this copy's player
+   got a seat if it had a try that counts. Runs after the first cycle's tries
+   are over */
 static void check_seats(long own, bool hosting)
 {
 	long own_seat = 0;

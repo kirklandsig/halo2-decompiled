@@ -265,8 +265,8 @@ def same(a, b):
 
 @check
 def racks_when():
-    """Low on rounds near them; not with many rounds, far off or under them, just hit or with the shield half down. With
-    none left at all with the shield half down too, once nothing has hit the unit for more than 60 ticks."""
+    """Checks when the driver goes to a nearby weapon rack for more rounds. It stays away if below the rack,
+    just hit or short of shield. With both weapons dry, it can go with the shield half down after a quiet spell."""
     for more, at, takes in (({}, DOORWAY, True), ({"rounds": (170, 40)}, DOORWAY, False),
                             ({"hit_at": 950}, DOORWAY, False), ({"vit_now": (30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
                             ({}, (28.6, -45.49, -4.0), False), ({}, (19.75, -45.49, -5.4), False),
@@ -299,8 +299,8 @@ def rack_gone_to():
 
 @check
 def rack_gone_to_again():
-    """A trip that takes more than 900 ticks before the unit is there is made again. After two in vain the place is
-    left alone, but not with both weapons dry."""
+    """Checks that the driver retries a trip to a weapon rack if time runs out before it gets there.
+    After two failed trips it avoids that rack unless both weapons are dry."""
     d, _, log = near_the_racks()
     at = in_world(d, DOORWAY)
     assert d.take(1000, at, AHEAD) and d.take(1950, at, AHEAD) and d.s["take"]["t0"] == 1950, d.s["take"]
@@ -313,8 +313,8 @@ def rack_gone_to_again():
 
 @check
 def each_rack_once():
-    """Each place once until more than 3000 ticks pass or the level is set back. From volume 40's side by the way
-    back through the doorway, but not so far with many rounds left."""
+    """Checks that the driver visits each weapon rack only once until enough time passes or the level is set back.
+    From the far side of the doorway it goes back through the door only when low on rounds."""
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)
     d.s["rounds"] = (0, 0)

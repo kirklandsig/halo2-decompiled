@@ -78,7 +78,8 @@ class MainTable:
                 "main stages": {stage: n * self.sample_seconds for stage, n in stages.items()}}
 
     def windows(self, title, first_column, cuts):
-        """Return (Markdown lines, window records) for CUTS of (label, start second, end second)."""
+        """Tabulate frame rates and processor use for each window in CUTS.
+        Return the Markdown lines and the window records. Each cut is (label, start second, end second)."""
         windows = [self.window(*cut) for cut in cuts]
         rows = []
         for w in windows:

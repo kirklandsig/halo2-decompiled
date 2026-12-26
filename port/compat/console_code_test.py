@@ -104,6 +104,7 @@ class Signature:
 
 
 def signature(name):
+    """Return the Signature of a decorated name, or None for unsupported types, no arguments or too many arguments."""
     try:
         found = Signature(name)
     except (ValueError, IndexError):

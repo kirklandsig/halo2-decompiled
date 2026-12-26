@@ -207,6 +207,7 @@ static int port_window_field(struct port_window_piece *line, struct port_window_
 #else
 #define PORT_WINDOW_SYSTEM "linux"
 #endif
+/* Recognizes a platform field and sets *here to say whether it names this system. */
 static int port_window_is_platform(struct port_window_piece field, int *here)
 {
 	const size_t colon = port_window_until(field, ':');

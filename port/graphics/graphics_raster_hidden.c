@@ -70,6 +70,7 @@ static __attribute__((noinline)) int port_raster_coarse_read(void)
 	return mode;
 }
 
+/* Returns the mode for skipping hidden blocks that the draw's depth and stencil settings allow. */
 int port_raster_coarse_serves(struct port_pixel_state const *pixel)
 {
 	int mode = port_raster_coarse_value >= 0 ? port_raster_coarse_value : port_raster_coarse_read();

@@ -1,5 +1,5 @@
-/* port/graphics/host/vulkan_watch_memory.c: images, their views, buffers, and the memory they lie in: what each is
-   made for, where it is put, and what the processor maps, flushes and asks to see. */
+/* port/graphics/host/vulkan_watch_memory.c: the Vulkan watch tracks images, their views, buffers and the memory
+   they occupy. It checks their uses and bindings and the ranges the processor maps, flushes or invalidates. */
 
 #include "vulkan_watch.h"
 
@@ -17,6 +17,8 @@ enum { BOTH_PARTS = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT };
 enum { FLUSHED_AT_ONCE = 256 };
 
 /* ---- images ---- */
+
+/* Checks the image against the card's limits and records its properties if creation succeeds. */
 EXPORT VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *i, const void *a, VkImage *h)
 {
 	VkResult r;

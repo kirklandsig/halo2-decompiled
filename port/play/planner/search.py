@@ -38,7 +38,8 @@ def off_box(box):
 
 
 def off_point(goal, near):
-    """The goal is within near units horizontally and one unit vertically of the given point."""
+    """Returns a function that tells the search how far a point is from the goal and whether it has arrived.
+    A point qualifies if it is within near units horizontally and one unit vertically of the goal."""
     def left(point):
         far, up = math.dist(point[:2], goal[:2]), abs(point[2] - goal[2])
         return max(far - near, 0.0) + max(up - 1.0, 0.0), far <= near and up <= 1.0
@@ -110,10 +111,9 @@ class Grid(menu_fight.Ways):
 
 
 class Search:
-    """Search one grid. Exclude shut doors and kill volumes from steps. Shortcuts may cross kill volumes.
-    most_drop limits a single drop.
-    longest limits the cost so far plus the estimated distance left, so an unreachable goal
-    need not send the search over the whole grid."""
+    """Finds a route over one grid's floors. Steps avoid shut doors and kill volumes. Shortcuts may cross kill volumes.
+    most_drop limits a single drop. longest limits the cost so far plus the estimated distance left
+    so an unreachable goal need not send the search over the whole grid."""
 
     def __init__(self, grid, doors=(), kill=(), no_jumps=False, most_drop=math.inf, longest=math.inf):
         self.grid, self.doors, self.barred = grid, list(doors), list(doors) + list(kill)

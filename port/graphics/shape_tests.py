@@ -414,9 +414,9 @@ def check_own_made(got, check):
 
 
 def check_own_again(got, check):
-    """the passes drawn once more after a level has come. Columns of "again": the passes a level has, unused pipelines
-    given back before the first draws, used ones given back afterward, pipelines made at the second draws (at most
-    as many as the menus alone have), and at the third (none)"""
+    """Check which pipelines the device releases and rebuilds when the game's passes are drawn again after a level loads.
+    The "again" columns count the level's passes, unused pipelines released before the first draws, used ones released
+    afterward, and pipelines made at the second and third draws. The third draws must make none."""
     # ("late" has them from the list "seed" left, which fills its room: those go before the first draws)
     for name, passes in (("first", OWN_USUAL), ("every", OWN_PASSES), ("late", OWN_PASSES)):
         again = ([[int(n) for n in line.split()[1:]] for line in got[name]["lines"] if line.startswith("again ")] or [[0] * 5])[0]

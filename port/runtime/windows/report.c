@@ -1,6 +1,5 @@
-/* Build report.txt for check-pc.exe. Decode incoming lines to wide text,
-   redact private names, paths, addresses and identifiers, then write UTF-8.
-   Stable numbers let a reader follow the same item across log lines.
+/* Builds report.txt for check-pc.exe. It decodes lines to wide text, removes private names, paths,
+   addresses and identifiers, and writes UTF-8. Stable numbers let a reader follow an item across log lines.
    pc_check_test.py and linux/report_checks.py use the same report cases. */
 
 #include "../host_windows.h"
@@ -253,8 +252,8 @@ static int environment(const char *name, port_wide *value)
 /* what stands for a letter nobody can read */
 #define UNREAD 0xfffd
 
-/* Try UTF-8, then the Windows code page. If both fail, keep ASCII and
-   replace each other byte with UNREAD. The caller frees the result.
+/* Converts bytes to wide text, trying UTF-8 and then the Windows code page. If both fail,
+   it keeps ASCII and replaces each other byte with UNREAD. The caller frees the result.
    *length excludes the terminating zero. */
 static port_wide *widened(const char *from, size_t size, size_t *length)
 {
@@ -295,8 +294,9 @@ static const port_wide *last_part(const port_wide *path)
 	return last;
 }
 
-/* the folder of the user's own files, and under Wine that of the system below,
-   as \??\unix/... or \??\Z:\... Take the last part of each for the user's name */
+/* Records the user's home folder and name to hide in the report. Under Wine it also
+   records the host's home folder, given as \??\unix/... or \??\Z:\...
+   It takes the last part of each path for the user's name. */
 static void learn_home(void)
 {
 	port_wide value[NAME_ROOM], drive[NAME_ROOM + 4];
@@ -474,7 +474,7 @@ static size_t serial_words(const port_wide *line, size_t length, size_t at)
    to hide, or 0 for no match. Where present, *keep counts the characters
    to copy before the identifier. */
 
-/* A serial number needs a label and at least one digit. */
+/* Finds a serial number after its label and gives its length if it contains a digit. */
 static size_t announced_number(const port_wide *line, size_t length, size_t at, size_t *keep)
 {
 	size_t found, i;
@@ -536,8 +536,8 @@ static size_t grouped_number(const port_wide *line, size_t length, size_t at)
 	return 0;
 }
 
-/* At least ten capitals and digits, including at least three digits and
-   a letter beyond F. Exclude colour formats such as R32G32B32A32. */
+/* Finds a possible identifier made of capital letters and digits and gives its length.
+   It requires a letter beyond F and excludes color formats such as R32G32B32A32. */
 static size_t capitals_number(const port_wide *line, size_t length, size_t at)
 {
 	int digits = 0, high = 0, pairs = 1;
@@ -806,9 +806,9 @@ static const struct rule rules[] = {
 	{"", " mouse map \"", "\" (", NAMELESS}
 };
 
-/* the first map's name of a line, SIZE letters from START on, without its
-   ".map". 0 where they contain a slash or an opening parenthesis, or name
-   a file that every copy of the game has */
+/* Checks whether the report should hide a map name and removes ".map" from its length.
+   It leaves the name alone if it contains a slash or an opening parenthesis or names
+   a file that every copy of the game has. */
 static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 {
 	size_t at;
@@ -821,9 +821,9 @@ static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 	return !is_needed(line + start, *size);
 }
 
-/* On a match, *start and *size select the name, and *rest says where to
-   resume copying the line. This skips the file extension too. Return 0
-   if the rule makes no replacement. */
+/* Finds the name a rule calls for replacing in a line, or returns 0 if there is none.
+   *start and *size select the name. *rest says where to resume copying the line,
+   skipping the file extension too. */
 static int rule_finds(const struct rule *rule, const port_wide *line, size_t length,
 	size_t *start, size_t *size, size_t *rest)
 {
@@ -1162,10 +1162,9 @@ static void add_lines(struct wide_text *out, const char *bytes, size_t size)
 #define FIRST_PART (96 * 1024)
 #define LAST_PART (384 * 1024)
 
-/* Return the first and last parts in one buffer for the caller to free.
-   *first, *last and *left_out count bytes. *age is in minutes.
-   A short file goes entirely in the first part. Return NULL if the file
-   cannot be opened, its status read or the buffer allocated. */
+/* Reads a file's beginning and end into one buffer for the caller to free. A short file goes
+   entirely in the first part. *first, *last and *left_out count bytes. *age is in minutes.
+   Returns NULL if the file cannot be opened, its status read or the buffer allocated. */
 static char *file_parts(const char *path, size_t *first, size_t *last, size_t *left_out, long *age)
 {
 	struct stat status;

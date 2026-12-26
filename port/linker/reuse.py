@@ -51,7 +51,8 @@ def made_before(text):
 
 
 def refused_before(text):
-    """Return the syntax probe's output or None. Pass the log after made_before removes its digest line."""
+    """Returns the syntax probe's output from an earlier compile log marked as a source failure, or None.
+    Takes the log after made_before removes its digest line."""
     if not text.endswith("\n" + REFUSED_LINE + "\n") or PROBE_LINE not in text:
         return None
     said = text[:-len(REFUSED_LINE) - 1].split(PROBE_LINE, 1)[1]

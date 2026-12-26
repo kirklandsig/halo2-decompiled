@@ -178,7 +178,8 @@ public final class Main extends Activity {
         return path.equals(GameFiles.level) ? getString(R.string.level) : getString(R.string.missing, path);
     }
 
-    // Check the selection before replacing the saved request to continue a copy.
+    // Copies the game's files or adds map packs to the existing installation.
+    // Checks the selection before replacing the saved request to resume a copy.
     private void copy(Uri tree, boolean picked, boolean packs) {
         copy = new Copy(parent);
         checking();

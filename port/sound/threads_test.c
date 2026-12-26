@@ -1,4 +1,5 @@
-/* What the sound's two threads have, for test_threads.py. "clock" makes a
+/* Tests the sound threads' alternate signal stacks and stack overflows on
+   Linux and their priorities on Windows, for test_threads.py. "clock" makes a
    device on the real clock with the output that the settings name, and its
    clock's thread mixes (mixer.c). "feed" starts the queue of the host outputs
    (host_output.c) with an output of the test's own, and the queue's thread
@@ -53,7 +54,8 @@ static int deep(int level)
     return deep(level + 1) + frame[0];
 }
 
-/* What the two threads come by at. It works once, and not on the test's own thread. */
+/* Records the sound thread's alternate signal stack size on Linux or its priority on Windows.
+   Runs once, off the main thread, and uses up the stack if an overflow was requested. */
 static void visit(void)
 {
     if (this_thread() == main_thread || __sync_lock_test_and_set(&entered, 1))

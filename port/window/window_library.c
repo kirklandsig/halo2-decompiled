@@ -47,9 +47,9 @@ void *port_library_window;
 
 /* ---- the opening ---- */
 
-/* On a Wayland desktop the library's own choice is the X server inside the desktop. Through that one the pointer is
-   often left outside the window after full screen, and the game gets no motion and no click; by Wayland itself,
-   which the library can from version 2.30 on, never */
+/* Checks whether to try Wayland first when the player has chosen no driver and the library is new enough.
+   On a Wayland desktop the library's own choice is the X server, which often leaves the pointer outside the
+   window after full screen. The game then gets no motion or clicks. Wayland itself avoids this. */
 static int port_library_wants_wayland(void)
 {
 	struct port_library_version version = {0, 0, 0};
@@ -192,6 +192,7 @@ static int port_library_take_again(void)
 	return port_library.relative_mouse(1) == 0;
 }
 
+/* Records mouse motion and tries to recapture the mouse after a long pause if it was captured. */
 static void port_library_motion_came(double now)
 {
 	if (port_library_mouse.captured && now - port_library_mouse.moved_at >= PORT_LIBRARY_AWAY && !port_library_take_again())
@@ -277,9 +278,9 @@ static int port_library_has_focus(void)
 
 /* ---- the events ---- */
 
-/* The library keeps the display from its rest while its video is started. A window put away in the task bar needs
-   none of that: the PC of a player who left would never rest or lock itself. Where the player's own setting lets
-   the display rest anyway, nothing is changed */
+/* Lets the screen saver run while the window is minimized and restores the previous setting when it returns.
+   Otherwise the library keeps the display awake while its video is running, so a player who leaves the game
+   minimized could keep the PC from sleeping or locking itself. */
 static void port_library_let_rest(int on)
 {
 	static int resting;
@@ -344,6 +345,7 @@ static int port_library_event_kind(uint32_t kind)
 	return PORT_WINDOW_MESSAGE_OTHER;
 }
 
+/* Handles a library event for the window, the player's keyboard and mouse, or the renderer. */
 static void port_library_event_came(const union port_library_event *event, double now)
 {
 	switch (event->kind)

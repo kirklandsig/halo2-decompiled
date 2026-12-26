@@ -1,4 +1,5 @@
-/* Check pad removal at shutdown. The lock must cover the disconnect. */
+/* Tests the evdev gamepad reader's cleanup at shutdown.
+   The reader must hold its lock while disconnecting the pad and close both ends of the wake pipe. */
 #include "app_calls.h"
 #include "../../runtime/gamepad_evdev.c"
 #include <assert.h>
@@ -11,7 +12,7 @@ void port_gamepad_disconnect(int port)
 	disconnected++;
 }
 
-/* This pad has no second half to disconnect. */
+/* Stands in for port_evdev_part in gamepad_evdev_halves.c. The test pad has no second half to disconnect. */
 void port_evdev_part(struct port_evdev_pad *pad)
 {
 	(void)pad;

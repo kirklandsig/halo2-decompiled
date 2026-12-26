@@ -245,7 +245,8 @@ def functions(text, work):
 
 
 def before(text):
-    """Reorder eligible sums before optimisation. Mark sums of squares for after()."""
+    """Reorder sums of three products to match the console compiler's addition order before optimization.
+    Mark eligible sums of squares for after()."""
     types, inline = Types(text), set(INLINE.findall(text))
 
     def work(lines):

@@ -1,9 +1,6 @@
-/* Check the five routines that replace reciprocal instructions in
-   assembly blocks. Run each from the same processor state as an empty
-   routine and compare the saved registers and flags except the result and x87 pointers.
-   Check the result against the instruction or the table as selected.
-   A mark below the stack shows whether the routine saved registers
-   for a table lookup even when both paths give the same answer. */
+/* reciprocal_test.py runs these checks on the runtime's replacements for reciprocal instructions in assembly.
+   Each call must match an empty call except for the selected instruction or table result and the x87 pointers.
+   A mark below the stack reveals a table lookup even when both paths give the same answer. */
 
 #include <stdio.h>
 #include <string.h>

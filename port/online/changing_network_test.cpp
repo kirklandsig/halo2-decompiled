@@ -147,7 +147,8 @@ static void transport_frame(void)
 		own_address();
 }
 
-/* network_link_receive 0x92f80; take gets each packet from a set address, or NULL discards it */
+/* Reads the game's sockets until none gives a packet from a nonzero address, as network_link_receive does.
+   Passes each such packet to take or discards it if take is NULL. */
 static void receive_frame(void (*take)(int endpoint, const BYTE *data, int size, DWORD from))
 {
 	bool received;
@@ -626,8 +627,8 @@ static void take_numbered(int endpoint, const BYTE *data, int size, DWORD from)
 		late_most = now - sent;
 }
 
-/* a member sends 60 datagrams a second to the game's port and 60 to the
-   first loopback port; a stranger sends rate a second, with the port's header or not */
+/* Checks how many of a member's datagrams reach the game and first loopback ports while a stranger sends
+   datagrams at the given rate, with or without the port's header. Measures delivery delays and frame times. */
 static void flood_at(int rate, bool with_header)
 {
 	static const BYTE member[4] = { 127, 0, 0, 2 }, stranger[4] = { 127, 0, 0, 3 };

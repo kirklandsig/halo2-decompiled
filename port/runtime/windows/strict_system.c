@@ -393,8 +393,8 @@ void __stdcall port_strict_GetStartupInfoW(void *start)
 	}
 }
 
-/* The shortcut key (0x200) and standard handles (0x100) share a slot.
-   A child given standard handles must inherit them. */
+/* Rejects invalid standard handle settings before creating a child process.
+   The shortcut key and standard handles share a slot. A child given standard handles must inherit them. */
 int __stdcall port_strict_CreateProcessW(const unsigned short *program, unsigned short *line, void *process_rules,
 	void *thread_rules, int inherit, unsigned long flags, void *environment, const unsigned short *folder, void *start,
 	void *process)

@@ -144,8 +144,8 @@ static void pace(void)
 	}
 }
 
-/* main_loop_run_frame 0x12b450, in its order, without its drawing
-   (render_draw_and_present_frame) */
+/* Runs one frame of the game's main loop without drawing it. Follows the order
+   of main_loop_run_frame, leaving out render_draw_and_present_frame */
 static void frame(void)
 {
 	/* what was asked of the main loop: another program, a map, a checkpoint */

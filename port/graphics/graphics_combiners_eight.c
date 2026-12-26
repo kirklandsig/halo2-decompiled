@@ -83,10 +83,9 @@ struct port_mix
 #endif
 };
 
-/* Find an identical value or add a new one. Return its index shifted
-   left one bit. The low bit of a value reference means negate the value.
-   Constants carry their sign in the number itself.
-   If full, set m->failed and return 0, also a valid reference. */
+/* Finds or adds a value and returns its index shifted left one bit.
+   The low bit of a reference means negation. Constants carry their own sign.
+   A full table sets m->failed and gives 0, also a valid reference. */
 static int port_mix_value_of(struct port_mix *m, int op, int a, int b, int c, float number, float low, float high)
 {
 	struct port_mix_value *v;
@@ -312,8 +311,8 @@ static int port_mix_scale(struct port_mix *m, struct port_plan_stage const *st, 
 	return port_mix_clamp(m, x, -1.0f, 1.0f);
 }
 
-/* Build one stage's products, sum or selection, then update the registers
-   it writes. Return 0 if the draw needs the four-pixel combiners. */
+/* Builds one combiner stage's products, sum or selection and updates the registers
+   it writes. Returns 0 if the draw needs the four-pixel combiners. */
 static int port_mix_stage(struct port_mix_program *p, struct port_plan_stage const *st)
 {
 	struct port_mix *m = p->m;
@@ -508,8 +507,8 @@ static int port_mix_operands(struct port_mix const *m, struct port_mix_step cons
 	return v->op == PORT_MIX_BIT || v->op == PORT_MIX_PICK ? 3 : 2;
 }
 
-/* Reserve a free slot for a kept value. If all slots are taken, set
-   m->failed and return 0. Slot 0 is also a valid result. */
+/* Reserves a free slot for a kept value. If all slots are taken, it sets
+   m->failed and returns 0. Slot 0 is also a valid result. */
 static int port_mix_keep(struct port_mix *m)
 {
 	int place = 0;
@@ -731,12 +730,9 @@ static struct port_mix_do port_mix_lists[PORT_PLAN_POOL + 1][PORT_MIX_DO_MOST];
 
 /* ---- the program as machine code ---- */
 
-/* Emit the instruction prefix and opcode. prefix selects none (0),
-   0x66 (1) or 0xf3 (2). AVX encodes the first source register in the
-   prefix (-1 if absent). With twice, SSE uses the destination as its
-   first source.
-   port_mix_place encodes the other operand as a register or a memory
-   address relative to ecx for constants and eax for the span. */
+/* Emits an AVX or SSE instruction's prefix and opcode. AVX encodes the first source
+   register in the prefix (-1 if absent). With twice, SSE uses the destination as its first source.
+   port_mix_place encodes the other operand relative to ecx for constants or eax for the span, or as a register. */
 static void port_mix_put(struct port_mix *m, unsigned op, unsigned prefix, int first)
 {
 	if (m->twice)
@@ -773,9 +769,9 @@ static void port_mix_place(struct port_mix *m, int into, int at)
 	}
 }
 
-/* Choose a register outside the keep mask. Prefer an empty register.
-   Otherwise take the largest distance to the next use, counting the
-   distance three times for a value already in memory. */
+/* Chooses a register for a new value outside the keep mask, preferably an empty one.
+   Otherwise it takes the register whose next use is farthest away, counting
+   the distance three times for a value already in memory. */
 static int port_mix_register(struct port_mix *m, unsigned keep)
 {
 	int r, best = -1, far = -1;

@@ -162,7 +162,7 @@ static void port_visibility_settle(struct port_visibility_test const *test)
 	port_visibility_collect();
 }
 
-/* what has come in by now, with no wait */
+/* Collects the pixel counts from finished backend queries and queued draws without waiting. */
 static void port_visibility_look(void)
 {
 	port_vulkan_queries_look();
@@ -206,8 +206,8 @@ unsigned long port_visibility_serial(void)
 
 /* ---- the draws' pixels ---- */
 
-/* of the two draws the game tests with, the water's alone has the stencil on, always passed and replaced; the flares'
-   have it off */
+/* Marks the current visibility test as the water's when its draw begins.
+   Only the water's draw has the stencil on, always passed and replaced. The flares have it off. */
 void port_visibility_drawing(void)
 {
 	if (port_visibility_serial() && D3D__RenderState[D3DRS_STENCILENABLE] &&
@@ -251,6 +251,7 @@ void port_visibility_query_made(unsigned long serial)
 		port_visibility_now.pending++;
 }
 
+/* Passes a backend query's pixel count to port_visibility_late for the test with this serial. */
 void port_visibility_query_read(unsigned long serial, unsigned long pixels)
 {
 	port_visibility_count[PORT_VIS_QUERIES_READ]++;
@@ -265,6 +266,7 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS])
 /* a line of the log, with tabs between its columns; what: "end" or "read". The first line names the columns: a
    test's "pixels" are the answer so far, and "queries out" the counts not there yet */
 static FILE *port_visibility_lines;
+/* Writes and flushes a line of the visibility log when a test ends or its result is read. */
 static void port_visibility_log(char const *what, DWORD index, struct port_visibility_test const *test)
 {
 	static int asked;

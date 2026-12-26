@@ -386,7 +386,8 @@ static void t_atoi(void)
 	}
 }
 
-/* the game's calls and the PC's own share one heap, so each frees the other's blocks */
+/* Checks calloc and free, which the game's zlib uses by default. The game's calls and
+   the PC's own share one heap, so each frees the other's blocks. */
 static void t_calloc_free(void)
 {
 	static volatile size_t three = 3, five = 5, none = 0, four = 4, big = 0x10000, big2 = 0x10001;
@@ -525,9 +526,9 @@ static void t_launch_file(void)
 	}
 }
 
-/* the debug files (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp): single bytes,
-   seeks from the start (0), the place (1) and the end (2), a flush, and a read past the
-   end. One file is written by the game's calls and one, alike, by the PC's own */
+/* Compares the debug file writer's and reader's calls with the PC's own on a second file
+   (src/havok_stdio_writer.cpp, src/havok_stdio_reader.cpp). Checks the file position
+   after seeks, what a reader sees after a flush and what a read past the end returns. */
 static void t_debug_files(void)
 {
 	static const char data[] = "0123456789";
@@ -605,8 +606,8 @@ static void t_debug_files(void)
 	CHECK(n_fclose, r == 0 && port_test_host_fclose(host) == 0);
 }
 
-/* a function like the game's that hands its arguments on
-   (src/havok_string_format_and_compare.cpp), and the same for the PC's own */
+/* Formats text in a buffer by passing a variable argument list to vsprintf, as the game
+   does (src/havok_string_format_and_compare.cpp). host_format does the same with the PC's own vsprintf. */
 static int __cdecl game_format(char *buffer, const char *format, ...)
 {
 	va_list arguments;

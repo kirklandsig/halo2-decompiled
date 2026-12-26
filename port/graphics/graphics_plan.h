@@ -722,8 +722,10 @@ void port_plan_report_difference(char const *what, struct port_pixel_state const
 /* graphics_plan_reads.c */
 void port_plan_readers_of(struct port_plan_level *l);
 float port_plan_cube_rho(float const point[3][4], float width, float height);
+/* Fills a pixel's texture registers when every stage in use reads a flat texture through the plan. */
 void port_plan_textures_flat(struct port_pixel_plan const *plan, struct port_plan_band *bb,
 	struct port_pixel_state const *state, float const texture[4][4], port_vec *r);
+/* Runs a pixel's texture stages and puts their results in the registers for the color program. */
 void port_plan_textures(struct port_pixel_plan const *plan, struct port_plan_band *bb,
 	struct port_pixel_state const *state, float const texture[4][4], port_vec *r);
 

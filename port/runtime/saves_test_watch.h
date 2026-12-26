@@ -455,8 +455,8 @@ static void gives_room(const char *path)
 
 /* ---- the power goes (saves_test_power.h) ---- */
 
-/* Copy through the real host calls so the test does not count or interrupt the copy.
-   Empty the destination even if the source cannot be opened. */
+/* Copies a file through the real host calls so the test does not count or interrupt the copy.
+   It empties the destination even if the source cannot be opened. */
 static void file_goes_to(const char *from, const char *to)
 {
 	static char bytes[0x10000];

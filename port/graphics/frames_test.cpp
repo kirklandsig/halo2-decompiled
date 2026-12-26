@@ -176,8 +176,8 @@ static void present(void)
 	presented++;
 }
 
-/* Test a rectangle ten pixels high with colour writes off. Its width is pixels / 10.
-   With marks set, replace the stencil as the water test does. Return whether the test ends with S_OK. */
+/* Runs a visibility test over a rectangle with color writes off and returns whether it ends with S_OK.
+   With marks set, it replaces the stencil as the water test does. */
 static bool visibility(DWORD index, UINT pixels, bool marks = false)
 {
 	DWORD **device = (DWORD **)D3D__pDevice;
@@ -266,8 +266,9 @@ static DWORD sum_of(DWORD color)
 	return sum;
 }
 
-/* Seven drawn frames with six skipped frames between them. Each drawn frame ends with
-   an opaque quad so its checksum is known despite the 200 blended quads underneath. */
+/* Checks that drawn frames still reach the frame file when the host falls behind.
+   Blended quads keep the host busy while frames are skipped. An opaque quad on top
+   gives each drawn frame a known checksum. */
 static int heavy_frames(void)
 {
 	unsigned long written[8];
@@ -321,8 +322,9 @@ static int plain_frames(void)
 /* the places of the water's test and of a flare's */
 enum { WATER = SLOT + 40, FLARE = SLOT + 41 };
 
-/* The buffers swap at every present. An odd gap keeps the last drawn frame in front,
-   so graphics_frames.c rounds the requested interval of four up to five. */
+/* Checks the frame buffers and visibility counts when drawing one frame in four is requested.
+   The buffers swap at every present, so graphics_frames.c rounds the interval up to five
+   to keep the last drawn frame in front when the next one is drawn. */
 static void one_in_four(void)
 {
 	bool own = true, alone = true, last = true, told = true, every = true;
@@ -638,8 +640,8 @@ static void reads_of_later_tests(void)
 	present();
 }
 
-/* Reuse the index before reading the first test's count. On Vulkan only the first test
-   has been submitted, so the slot must give 410. The software path may already have 420. */
+/* Checks which visibility count the slot returns when a second test reuses the index before the first read.
+   Vulkan has received only the first test, so its count must come back. The software path may have the second. */
 static void test_given_and_one_not(void)
 {
 	DWORD const index = SLOT * 3 + 1;
@@ -869,9 +871,9 @@ static void finished_count_read_at_once(void)
 		(!vulkan || read < 5.0 || read * 4 < rest));
 }
 
-/* Read visibility counts two frames later, one frame later, then in the same frame.
-   Only the last case requires Vulkan to submit and finish all pending commands.
-   settles[2] counts such reads. drains[ASKED] counts the full waits requested by visibility tests. */
+/* Checks how much work Vulkan waits for when reading visibility counts.
+   Reads one or two frames later must get their own counts without a full wait.
+   A read in the test's own frame requires Vulkan to submit and finish all pending commands. */
 static void waits_of_the_reads(void)
 {
 	enum { ASKED = 2 };   /* the visibility tests' own waits for everything */

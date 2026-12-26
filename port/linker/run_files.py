@@ -29,8 +29,8 @@ def drive_folders(proot):
 
 
 def traced_files(trace, proot):
-    """Return (console drive rows, number of distinct other host paths) from the strace log.
-    Each matched drive path gets one row in order of first completed call, including paths that never opened successfully.
+    """Summarizes file open attempts from the strace log by console drive path and counts distinct other host paths.
+    Returns (rows, count) in order of first completed call, including paths that never opened successfully.
     The columns are drive, relative path, attempts, failures, write attempts, first error, current size and kind."""
     # When drive folders overlap, the longest matching path identifies the drive.
     folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))
@@ -166,8 +166,8 @@ RUN_LOG_KEEP = 20000              # maximum bytes of each stream run.log keeps (
 
 
 def log_tail(text):
-    """Keep at most RUN_LOG_KEEP bytes of the stream, represented one byte per character.
-    At the cut, skip up to three UTF-8 continuation bytes to avoid starting inside a character."""
+    """Returns the end of the stream that run.log keeps, at most RUN_LOG_KEEP bytes represented one byte per character.
+    Skips UTF-8 continuation bytes at the cut to avoid starting inside a character."""
     if len(text) <= RUN_LOG_KEEP:
         return text
     at = len(text) - RUN_LOG_KEEP
@@ -191,9 +191,9 @@ def write_run_log(out, head, outs, errs):
 
 
 def keep_streams(out, streams):
-    """Take (label, filename, text) triples and return (log sections, summary note).
-    Each section pairs a heading with the text kept in run.log. Save long streams in full beside it.
-    Remove an earlier copy when the stream fits. Other programs use the heading to find the full file."""
+    """Prepares the streams for run.log and saves long ones in full beside it. Removes an earlier copy when a stream fits.
+    Takes (label, filename, text) triples and returns (log sections, summary note).
+    Each section pairs a heading with the text kept in run.log. Other programs use the heading to find the full file."""
     whole, parts = [], []
     for label, name, text in streams:
         path = out / name

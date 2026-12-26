@@ -63,9 +63,9 @@ static void port_code_hash(struct port_code_head const *head, void const *bytes,
 	out[1] = (uint32_t)(hash >> 32);
 }
 
-/* Check the driver's cache header inside the port's file. The vendor,
-   device and cache identifier must match CARD. The data must fit the
-   file limit and extend past the driver's header. */
+/* Checks whether the driver's cache data has a valid header for CARD.
+   The vendor, device and cache identifier must match. The data must fit
+   the file limit and extend past the driver's header. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size)
 {
 	uint32_t head[4];
@@ -76,9 +76,9 @@ int port_code_whole(struct port_code_card const *card, void const *bytes, size_t
 		head[3] == card->device && !memcmp((unsigned char const *)bytes + sizeof(head), card->mark, sizeof(card->mark));
 }
 
-/* Return the saved cache bytes and set *SIZE to their length. The caller
-   frees them. On failure return NULL with *SIZE zero. Discard invalid
-   files and files that give a short read, but keep the file if allocation fails. */
+/* Returns the saved cache bytes for this card and driver and sets *SIZE to their length.
+   The caller frees them. On failure it returns NULL with *SIZE zero.
+   Discards invalid files and short reads, but keeps the file if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size)
 {
 	char path[PORT_CODE_PATH];
@@ -160,9 +160,9 @@ int port_code_write(struct port_code_card const *card, void const *bytes, size_t
 #ifndef _WIN32
 extern char **environ;
 
-/* Append both settings to a copy of the environment and publish it in
-   one step. Other threads may still be reading the old list. Leave it
-   allocated and keep the new list for the life of the process. */
+/* Adds both cache settings to a copy of the environment and publishes it in one step.
+   Other threads may still be reading the old list, so it leaves that list allocated
+   and keeps the new one for the life of the process. */
 static int port_code_settings(char *first, char *second)
 {
 	size_t count = 0;

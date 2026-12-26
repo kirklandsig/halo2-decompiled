@@ -215,8 +215,9 @@ class LastFight(Rule):
                 tick, self.where(pos), d, self.where(foe)))
 
     def wait_place(self, tick, pos, foe):
-        """Return (next point, whether to jump), or (None, False) when close enough to wait.
-        Head for an opening. If the opponent stays put for more than STILL ticks, approach it to draw it out."""
+        """Chooses the next point on the ring toward an opening where the unit can wait, and whether to jump.
+        If the opponent stays put for more than STILL ticks, the unit approaches it to draw it out.
+        Returns (None, False) when the unit is close enough to its destination."""
         still = self.s.get("stood")
         if not still or still[0] > tick or math.dist(still[1], foe) > 1.0:
             still = self.s["stood"] = (tick, foe)

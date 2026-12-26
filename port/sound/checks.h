@@ -1,7 +1,6 @@
-/* What the sound's tests share. The calls of observe_test.c give a clock that
-   the test sets, and a look at what the device keeps to itself. The tests in
-   C++, which call the device as the game does, have CHECK and its report too;
-   those in C have the game's calls by their symbols. */
+/* Gives sound tests a clock they control and access to the device's private state through observe_test.c.
+   C++ tests call the device as the game does and use CHECK to report results.
+   C tests have the game's calls by their symbols. */
 #ifndef PORT_SOUND_CHECKS_H
 #define PORT_SOUND_CHECKS_H
 #ifdef __cplusplus

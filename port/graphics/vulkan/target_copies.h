@@ -10,10 +10,9 @@ static void port_vk_texture_layout(VkCommandBuffer commands, struct port_vulkan_
    buffer's words as colours; its depths as floats */
 enum { PORT_VK_COPY_TARGET, PORT_VK_COPY_LEVELS, PORT_VK_COPY_DEPTH, PORT_VK_COPY_RAW };
 
-/* Find a reusable copy of this size, format and level count, or NULL.
-   A snapshot of the draw's own target can reuse another target's copy.
-   For depth and mip levels, match the source image too. Two stages of
-   one draw may need separate copies of the same size. */
+/* Finds a reusable copy of this size, format and level count, or returns NULL.
+   A snapshot of the draw's own target can reuse another target's copy. Depth and mip levels
+   need the same source image too, as two stages of one draw may need separate copies of the same size. */
 static struct port_vulkan_texture *port_vk_copy_kept(struct port_sampler const *s, struct port_vulkan_image const *held,
 	int kind)
 {
@@ -30,10 +29,9 @@ static struct port_vulkan_texture *port_vk_copy_kept(struct port_sampler const *
 	return NULL;
 }
 
-/* Allocate a texture to receive copies from held. Its view supplies
-   alpha 1 for linear format 0x1e. For raw depths, all four channels
-   read the same float, as in the software path (PORT_SHADOW_RAW).
-   Return NULL if allocation or view creation fails. */
+/* Allocates a texture for shaders to read copies of the target, or returns NULL on failure.
+   Its view makes linear XRGB8888 opaque. For raw depths, all channels read the same float,
+   as in the software path (PORT_SHADOW_RAW). */
 static struct port_vulkan_texture *port_vk_copy_make(struct port_sampler const *s, struct port_vulkan_image const *held,
 	uint64_t draw, DWORD format, int kind)
 {

@@ -103,8 +103,8 @@ static int port_shapes_put_head(FILE *file)
 	return fwrite(&head, 1, sizeof(head), file) == sizeof(head) && fflush(file) == 0;
 }
 
-/* An empty file, a matching partial header or a file of zeros can be an interrupted first write.
-   Return 1 if the whole file fits one of these cases and can be replaced. */
+/* Checks whether the file looks like an interrupted first write and can be replaced.
+   The whole file must be empty, a matching partial header or all zeros. */
 static int port_shapes_begun(FILE *file)
 {
 	static char const name[] = PORT_SHAPES_NAME;
@@ -122,8 +122,8 @@ static int port_shapes_begun(FILE *file)
 	return at == size && (zero || named);
 }
 
-/* Two runs can each write a header when both find an empty file.
-   Remove extra headers at entry boundaries in place and return the remaining byte count. */
+/* Removes extra headers at entry boundaries in place and returns the remaining byte count.
+   Two runs can each write a header when both find an empty file. */
 static size_t port_shapes_heads_out(unsigned char *bytes, size_t length, size_t step)
 {
 	size_t at = 0;
@@ -150,8 +150,8 @@ struct port_shapes_list
 	int unread;              /* allocation failed, so allow appends but skip the rewrite */
 };
 
-/* Read entries of step bytes each. Keep complete entries from a short read.
-   Treat a missing file as an empty list ready for appends. */
+/* Reads the shape list in entries of step bytes each, keeping complete entries from a short read.
+   A missing file counts as an empty list ready for appends. */
 static void port_shapes_read(struct port_shapes_list *list, size_t step)
 {
 	struct port_shapes_head head;
@@ -184,8 +184,8 @@ static void port_shapes_read(struct port_shapes_list *list, size_t step)
 	fclose(file);
 }
 
-/* Scan backwards to keep the last valid entry for each record. Sort places by newest run first,
-   then by file position within each run. Set the next run number and return the number of distinct records. */
+/* Keeps the last valid entry for each record, newest run first and in file order within each run.
+   Sets the next run number and returns the number of distinct records. */
 static int port_shapes_choose(struct port_shapes_list *list, struct port_shapes_place *places, size_t step)
 {
 	size_t const size = port_shapes_size;
@@ -252,8 +252,8 @@ static void port_shapes_write_again(struct port_shapes_place const *places)
 		remove(beside);
 }
 
-/* Read records of size bytes, keep up to room of them for port_shapes_at and open the file for appends.
-   Return the number kept. A count of zero is also valid for a new file. */
+/* Reads the shape list and opens it for appends. Keeps up to room distinct records of size bytes each
+   for port_shapes_at, favoring the most recent runs. Returns the number kept, zero for a new file. */
 int port_shapes_open(size_t size, int room)
 {
 	size_t const step = sizeof(struct port_shapes_entry) + size;
@@ -309,7 +309,8 @@ void const *port_shapes_at(int i)
 	return i >= 0 && i < port_shapes_count ? port_shapes_records + (size_t)i * port_shapes_size : NULL;
 }
 
-/* (no more after a write that failed) */
+/* Appends a shape record the first time this run uses it. The caller supplies each record once.
+   Nothing is added with no open list or after a failed write. */
 void port_shapes_add(void const *record)
 {
 	if (port_shapes_file && !port_shapes_put(port_shapes_file, port_shapes_run, record))

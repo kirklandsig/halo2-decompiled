@@ -228,7 +228,7 @@ int saves_folder(char *folder, size_t size)
 	return SAVES_USERS;
 }
 
-/* that folder in words with no name of the player's in them, to stand after "in" */
+/* Describes the saves folder without naming the player, in words that fit after "in". */
 const char *saves_words(int kind)
 {
 	return kind == SAVES_BESIDE ? "\"drives\" beside the game's program" : kind == SAVES_USERS ?

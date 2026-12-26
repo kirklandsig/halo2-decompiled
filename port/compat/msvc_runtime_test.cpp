@@ -271,9 +271,9 @@ static short __stdcall type_check_bool(long value, bool other)
 
 typedef short (__stdcall *t_type_check)(long value, bool other);
 
-/* Report a cast once per location if the low bits of the console's
-   x87 result differ from those of the 32-bit conversion here.
-   Overflow of a smaller destination type alone gets no report. */
+/* Converts floating-point values to integers to test the runtime's cast reports.
+   The runtime reports each location once if the low bits of the console's x87 result
+   differ from the 32-bit conversion here. Overflow of a smaller type alone gets no report. */
 static long type_check_long_of(float value)
 {
 	return (long)value;
@@ -515,9 +515,9 @@ static void test_many_blocks(void)
 	CHECK(many_owned() == 0);
 }
 
-/* A direct call to free leaves the address in the ownership table.
-   If new hands out the same address again, the table should still
-   count it only once. */
+/* Checks that the ownership table counts a reused address only once.
+   A direct call to free leaves the address in the table, so counting
+   it again each time new hands it out would grow the table without limit. */
 static void test_blocks_freed_past_delete(void)
 {
 	size_t before = port_operator_new_blocks(), kinds = 0;

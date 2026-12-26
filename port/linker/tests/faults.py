@@ -1,4 +1,5 @@
-"""Check missing function and global stand-ins, fault reports, stack limits and timeouts using small test programs."""
+"""Checks for port/link/link_test.py that use small programs to test stand-ins for missing functions and globals,
+fault reports, stack limits and timeouts."""
 
 import functools
 import re
@@ -36,9 +37,9 @@ STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
 
 
 class Calls:
-    """Build sources/calls_test.cpp in three modes. In "stop" the first missing call ends the program.
-    In "through" a stand-in that knows how many bytes to pop reports its first call and returns.
-    "globals" also supplies storage for missing globals."""
+    """Builds and runs sources/calls_test.cpp with stand-ins for missing functions and globals.
+    In "stop" the first missing call ends the program. In "through" a stand-in that knows how many bytes to pop
+    reports its first call and returns. "globals" also supplies storage for missing globals."""
 
     def __init__(self, case):
         self.case, self.link, self.folder = case, case.link, case.out

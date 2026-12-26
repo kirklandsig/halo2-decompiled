@@ -183,8 +183,8 @@ class Driving:
 
     @staticmethod
     def learn_gain(r, yaw):
-        """A seat has a look speed of its own: r["gain"] scales the turn asked for, from what the last push
-        turned the view against what it was to."""
+        """Adjusts r["gain"] for the seat's own look speed by comparing the last turn asked for with the turn
+        the push made. The gain scales both axes of the next turn."""
         last = r.get("push")
         if not last or abs(last[1]) <= 6.0:
             return

@@ -65,7 +65,7 @@ def load(name, path):
 
 
 def by_hand_items():
-    """that page's list: (number, title, text) for each item"""
+    """Returns the checks a person makes from windows_by_hand.md, as (number, title, text) for each item."""
     text = (ROOT / README).read_text()
     part = text[text.index("\n" + README_HEADING + "\n"):]
     end = re.search(r"\n##+ ", part[2 + len(README_HEADING):])

@@ -55,8 +55,8 @@ static long memory_pages(void)
 	return own;
 }
 
-/* Start at level from. This lets the caller pick a level whose shapes
-   lie beyond the part of the saved list that fits at startup. */
+/* Draws successive levels and revisits the first, checking picture hashes and reporting pipeline counts.
+   The starting level, from, lets the caller choose shapes beyond the part of the saved list that fits at startup. */
 static void levels_part(int levels, int whole, int from)
 {
 	enum { LOADING = 40, FRAMES = 40, SMALL = 12 };
@@ -293,8 +293,8 @@ static void refused_part(int again)
 	TEST_CHECK("refused", "the level come again has the picture it had", !again || hash[0] == hash[1]);
 }
 
-/* the extra threads end with the wait for a level, and the rest
-   when the device is lost for good */
+/* Tests whether pipeline building stops when the device is lost for good.
+   Reports the thread counts as the extra workers finish and the number of shapes built after the loss. */
 static void ends_part(void)
 {
 	level_counts counts;
@@ -436,6 +436,7 @@ static void back_part(int kind, int many)
 	printf("back %lu %lu %lu %lu %lu\n", told, counts.told, same, elsewhere, counts.own - same - elsewhere);
 }
 
+/* Reports the size of the menus' shape list on each visit as new levels come and go. */
 static void menus_part(int levels, int many)
 {
 	level_counts counts;

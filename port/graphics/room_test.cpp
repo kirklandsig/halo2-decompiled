@@ -238,6 +238,7 @@ static void target_at(DWORD data, DWORD side)
 	D3DDevice_SetRenderTarget(back, depth);
 }
 
+/* Allocates memory for a square render target and clears it to make the device request its image. */
 static void new_target(DWORD side)
 {
 	target_at(port_video_physical(port_video_alloc(side * side * 4, 4096)), side);
@@ -268,7 +269,8 @@ static void off_part(int exit_at_once)
 	TEST_CHECK("off", "and what it had of the device's memory is given back", test_ask("live") == 0);
 }
 
-/* CALL fails for want of memory in one frame of many */
+/* Checks that the backend resumes drawing and every later picture is right after CALL fails for lack of memory
+   during one frame. The frame in which it fails may be incomplete. */
 static void once_part(char const *part, char const *call, int target)
 {
 	enum { FRAMES = 40, FAILS = 10 };

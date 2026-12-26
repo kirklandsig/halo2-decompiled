@@ -111,8 +111,9 @@ class Search:
     # ---- a sample of it
 
     def search_step(self, goal, b, pos, fw, tick, seconds):
-        """Retry a blocked step with a jump if scheduled. Otherwise head for the volume's footprint,
-        exploring unvisited cells if no route to it is known."""
+        """Takes the next step of the grid search toward the volume's footprint.
+        A scheduled jump retries a blocked step first. If no route to the footprint is known,
+        the unit explores unvisited cells."""
         s = self.s
         search = s["search"] if "search" in s else self.begin_search(goal, b, pos, tick, seconds)
         floor, here = self.floor_of(search, pos), self.cell_of(search, pos)
@@ -149,9 +150,9 @@ class Search:
         return search
 
     def over_goal(self, search, goal, b, goals, here, floor, pos, fw, tick):
-        """The cell's middle is over the footprint but the unit is outside the volume. At the wrong height,
-        clear goals and rule out its cells on this floor. Otherwise try one nudge toward the center before
-        removing this cell from goals. Return True for the nudge."""
+        """Tries to nudge the unit into the volume from a goal cell. Returns True for the nudge.
+        At the wrong height it rules out all goal cells on this floor. Otherwise it tries once toward
+        the center before ruling out the current cell."""
         s, height = self.s, local(pos, b)[2]
         if not 0.0 <= height <= b[4][2]:
             search["notgoal"].update((g, floor) for g in goals)
@@ -179,9 +180,9 @@ class Search:
             self.log("%.1f s t%d: no way to volume %s; standing at %s" % (seconds, tick, goal, self.where(pos)))
 
     def settle_step(self, pend, pos, tick, moved, want):
-        """Compare the distance moved with the intended distance (want). Allow up to three short steps
-        that move the unit far enough within the starting cell. A blocked step there can get one jump retry
-        from the configured jump goal onward. Otherwise a failed step closes the edge in both directions."""
+        """Judges a completed search step and decides whether to retry it or close the edge in both directions.
+        A short step that makes enough progress within the starting cell gets another try up to a limit.
+        From the configured jump goal onward, a blocked step there can get one retry with a jump."""
         search, floor, start, to = self.s["search"], pend["floor"], pend["cell"], pend["to"]
         now, now_floor, key = self.cell_of(search, pos), self.floor_of(search, pos), (start, to, floor)
         search["steps"] += 1

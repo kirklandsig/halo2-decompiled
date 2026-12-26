@@ -30,7 +30,7 @@ NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<r
 
 
 def script_settings(path):
-    """Read all '# menus:' lines. Return (options, problems).
+    """Reads a script's run settings from all its '# menus:' lines. Returns (options, problems).
     Each option maps to a list of values in file order. A flag contributes an empty string."""
     found, problems = {}, []
     with open(path) as f:

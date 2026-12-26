@@ -302,9 +302,9 @@ static bool kill_edge_try(s_kill_edge *best, const real *edge, const real *out, 
 	return false;
 }
 
-/* looks along one upright side of a kill volume's box: the one across an axis
-   (0 the matrix's forward, 1 its left), at the box's start or at its far end.
-   False for a side that lies flat */
+/* Searches along one side of a kill volume's box for a nearer spot for the
+   vehicle with the first place on its left inside the volume. Returns false
+   if the side lies flat */
 static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const real *extents, int axis, bool far_side,
 	long index, long volume, const point3f *origin, real height)
 {

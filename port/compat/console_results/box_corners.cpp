@@ -1,5 +1,5 @@
-// Recover box corners from 16-bit coordinates. The console rounds only the third inverse scale to a float before
-// multiplying.
+// Checks the box corners recovered from 16-bit coordinates. The console rounds only the third inverse scale
+// to a float before multiplying.
 
 #include "../../../src/havok_sweep_box_bounds.cpp"
 #include "check.h"

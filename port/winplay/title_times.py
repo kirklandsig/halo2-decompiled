@@ -38,7 +38,7 @@ def read_title_times(path, graphics, trace):
 
 
 def note_title_time(path, name, library, graphics, trace, title, began, delay):
-    """Append one row in a single write so concurrent runs keep their rows separate.
+    """Appends the run's title screen time to the table in a single write so concurrent runs keep their rows separate.
     title starts with the run second and frame number. began is the first press's run second, or None."""
     try:
         load = "%.1f" % os.getloadavg()[0]

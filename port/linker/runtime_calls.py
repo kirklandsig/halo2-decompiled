@@ -85,9 +85,9 @@ def work_call_name(name, work):
 
 
 def work_call_plan(tables, built, link_names, work=None):
-    """Find the one spelling of the sound work call that game objects use and an object defines.
-    Return (assembly, {game object: {name: WORK_ENTRY}}, name), or (None, {}, reason) on failure.
-    The assembly increments the counter and jumps to the spelling in link_names."""
+    """Builds a counting entry for the game's sound work call and the renames that send callers through it.
+    Returns (assembly, {game object: {name: WORK_ENTRY}}, name), or (None, {}, reason) on failure.
+    The entry increments the counter and jumps to the definition under its link name."""
     work = work or sound_work_call()
     if not work:
         return None, {}, "no function of %s has %s's call as its whole body" % (SOUND_FOLDER, SOUND_PUMP)

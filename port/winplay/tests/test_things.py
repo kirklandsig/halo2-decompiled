@@ -323,7 +323,8 @@ def fly(kind, ways, boxes, limit=150.0):
 
 @check
 def level_flight_lines():
-    """A way file's "or", "press", "once", "board" and "fly" lines, and a fly without a board and an or without a way."""
+    """Checks that the way file reader accepts "or", "press", "once", "board" and "fly" lines and rejects
+    a "fly" without a "board" and an "or" without a way."""
     ways = ways_of(FLY_LINES + "or 9 1 1 0 0 3 0 0\npress 9 1 1 0\n")
     assert ways["once"] == {9, 12} and ways["ors"] == {9: [[[1.0, 0.0, 0.0], [3.0, 0.0, 0.0]]]} and ways["presses"] == {9: [[1.0, 1.0, 0.0]]} and \
         ways["boards"][9] == [[4.0, 3.0, 0.0]] and len(ways["flies"][9]) == 5, ways
@@ -338,9 +339,9 @@ def level_flight_lines():
 
 @check
 def level_flight_flown():
-    """A way file's "board" and "fly" lines: a volume in the air. The unit walks round a vehicle to its side, takes the seat,
-    flies along the places over a cliff it cannot pass on foot, stays in the air until the wait has passed, and gets out over
-    the flight's end; one that somebody drives, one that is a wreck and one that lies on its back are left alone."""
+    """Checks that the unit follows a way file's "board" and "fly" lines over a cliff to a volume in the air.
+    It stays aboard until the wait passes, then gets out and goes on foot. It leaves occupied vehicles, wrecks
+    and overturned vehicles alone."""
     w, lv = fly(FlyWorld, ways_of(FLY_LINES), FLY_BOXES)
     told = [q["what"] for q in lv.rows]
     s = lv.summary()

@@ -53,6 +53,7 @@ void ANativeWindow_release(struct ANativeWindow *window)
 	window->refs--;
 }
 
+/* Counts surface closures and checks that drawing has stopped and the driver still responds. */
 void port_surface_close(void)
 {
 	assert(!drawing && driver_works);

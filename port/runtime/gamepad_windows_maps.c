@@ -90,7 +90,8 @@ static port_joy_caps_call port_joy_caps_of;
 static port_joy_state_call port_joy_state_of;
 static port_joy_anew_call port_joy_anew;
 
-/* the calls, found once by the thread that searches or the reader */
+/* Looks up the Windows joystick calls once and reports whether the calls
+   for the pad's capabilities and state are available. */
 static int port_joy_calls(void *library)
 {
 	static int looked;
@@ -158,8 +159,8 @@ static const char *port_joy_line(const char *line, const char *end, unsigned lon
 	return line + 33;
 }
 
-/* Return the fields after the GUID in the last matching line, or NULL.
-   On a match, set *length to the number of bytes in those fields. */
+/* Returns the fields after the GUID in the last map line for the model,
+   or NULL. On a match, sets *length to the number of bytes in those fields. */
 static const char *port_joy_text_map(const char *text, unsigned long model, size_t *length)
 {
 	const char *found = NULL;
@@ -333,8 +334,8 @@ static const char *port_joy_number(const char *text, const char *end, unsigned c
 	return digits ? text : NULL;
 }
 
-/* Add one binding. The key names the game control and the value names
-   the joystick button, axis or hat direction that supplies it. */
+/* Adds a map field to the pad's bindings if it names a game control
+   and a joystick button, axis or hat direction that can supply it. */
 static void port_joy_bind(struct port_joypad *pad, const char *key, size_t key_length,
 	const char *value, const char *end)
 {
@@ -431,10 +432,9 @@ static int port_joy_two_sticks(const struct port_joypad *pad)
 	return 1;
 }
 
-/* Identify the last three axes by their resting positions. Two near
-   their low ends are triggers. The one near the middle is right-stick Y.
-   Put the triggers in joystick order and the stick last, as the map
-   expects. Return 1 on success, or 0 with the order unchanged. */
+/* Puts the triggers and right stick's vertical axis in the order the map expects.
+   At rest the triggers are near their low ends and the stick near the middle.
+   Returns 1 on success or 0 with the order unchanged if it cannot tell them apart. */
 static int port_joy_look_at_rest(struct port_joypad *pad)
 {
 	struct { int order; unsigned char axis; unsigned long least, most; } last[3], one;

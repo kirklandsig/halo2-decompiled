@@ -15,8 +15,8 @@ static bool report_pads_there(void *library)
 	return there;
 }
 
-/* Pack the first 11 bytes of report 1. The sticks and triggers range
-   from 0 to 255. Hat 8 means no direction. Button 1 is the lowest bit. */
+/* Packs the sticks, triggers, direction pad and buttons into the pad's
+   input report. Hat 8 means no direction. Button 1 is the lowest bit. */
 static void set_report(int pad, int lx, int ly, int rx, int ry, int lt, int rt, int hat, unsigned buttons)
 {
 	const unsigned char bytes[11] = {1, (unsigned char)lx, (unsigned char)ly, (unsigned char)rx, (unsigned char)ry,
@@ -26,8 +26,9 @@ static void set_report(int pad, int lx, int ly, int rx, int ry, int lt, int rt, 
 		g_report_pads[pad].report[i] = bytes[i];
 }
 
-/* Allow three reads, up to three seconds. The first read may already
-   be in progress when the test changes the report. */
+/* Waits for the backend to read the changed report or for time to run out.
+   The first read may already be in progress when the test changes the
+   report, so the test waits for two more. */
 static void reports_pass(int pad)
 {
 	const long from = g_report_pads[pad].reads;
@@ -68,9 +69,9 @@ static bool report_motors_reach(int pad, int strong, int weak)
 	return g_report_pads[pad].strong == strong && g_report_pads[pad].weak == weak;
 }
 
-/* Set the left stick's X position and press cross (the game's A).
-   With copy == -1 hold it for 60 ms. Otherwise hold it for 80 ms and
-   have library pad 0 to 3 mirror the press and release 20 ms later. */
+/* Sets the left stick's X position and presses and releases cross
+   (the game's A). Unless copy is -1, the named library pad mirrors
+   the stick position, press and release a little later. */
 static void press_report(int pad, int copy, int stick)
 {
 	set_report(pad, stick, 128, 128, 128, 0, 0, 8, 2);

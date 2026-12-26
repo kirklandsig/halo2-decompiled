@@ -1,4 +1,4 @@
-/* Play stereo or six-channel sound through Windows' wave output.
+/* Plays the mixer's stereo or six-channel sound through Windows' wave output.
    The runtime loads the wave calls (port/runtime/host_wave.h).
    A separate COM query finds the default device's speaker layout. */
 #ifdef _WIN32
@@ -187,8 +187,9 @@ static unsigned wave_holding(void)
     return frames;
 }
 
-/* If PLAYED is set, restart a paused device and wait for the remaining
-   blocks in submission order. Close the device even if draining fails. */
+/* Closes the wave device even if draining it fails. With PLAYED set, it first
+   restarts a paused device and waits for the remaining blocks in submission
+   order. */
 static void wave_finish(int played)
 {
     if (!device)
@@ -319,9 +320,9 @@ unsigned sound_windows_speakers(void)
     return answer;
 }
 
-/* Open the default device without a callback. Try stereo if six channels
-   fail. Return 1 with the device paused until its blocks are queued,
-   or 0 if opening or pausing fails. */
+/* Opens the default device without a callback and leaves it paused until
+   its blocks are queued. Tries stereo if the device refuses six channels.
+   Returns whether the device opened and paused. */
 static int open_device(void)
 {
     union {

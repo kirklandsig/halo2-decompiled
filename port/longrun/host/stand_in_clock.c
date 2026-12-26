@@ -114,8 +114,8 @@ int clock_gettime_32(clockid_t clock, struct old_time *time)
 
 /* ---- the waits until a time ---- */
 
-/* A time by the clock put forward, as the host's clock has it. Not every call says by which clock its time is: one by the
-   date, which is decades past the steady clock's, stays */
+/* Converts a wait's deadline from the advanced steady clock back to the host's clock.
+   Some calls do not say which clock they use, so it leaves dates alone by recognizing how far ahead they are. */
 static struct timespec taken_back(const struct timespec *time)
 {
 	const int seconds = __atomic_load_n(&ahead, __ATOMIC_ACQUIRE);

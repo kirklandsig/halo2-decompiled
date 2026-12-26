@@ -284,7 +284,8 @@ COARSE_TICK_US = "15625"
 
 
 def lost_device(run, kind, how, auto=None):
-    """AUTO: the output that auto named first, even if it is the one that plays"""
+    """Check that playback recovers from a lost device and reaches the last frame with a single gap.
+    AUTO is the output that auto named first, even if it is the one that plays."""
     said = [line for line in run.stderr if not re.fullmatch(
         rf"sound: {kind} output: (\d+ underruns, \d+ frames dropped|followed the device's clock: .*)", line)]
     problems = run.write_problems()

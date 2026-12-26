@@ -262,6 +262,7 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed,
    Stage 0 reads pairs in rows about half the time, swizzled pairs a quarter,
    a compressed texture the rest. */
 
+/* draws a slanted quad with random texture stages, sampling settings and coordinates */
 static void random_draw(void)
 {
 	DWORD const in_rows = next() % 2, stages = 2u | (next() & 12u), two = next() % 2, three = next() % 3;
@@ -563,7 +564,8 @@ static void begin_picture(void)
 	D3DDevice_Clear(0, NULL, 0xf0, 0xff000000, 1.0f, 0);
 }
 
-/* part one: every way the four parts can be signed, on each of the three stages */
+/* part one checks each stage's texture read against the rule for every way the four parts can be signed.
+   It tries pairs of bytes, compressed textures and textures of whole colors. */
 static void reads_by_rule(void)
 {
 	int right[3] = { 0, 0, 0 }, others[2] = { 0, 0 };
@@ -587,7 +589,7 @@ static void reads_by_rule(void)
 	TEST_CHECK("water", "and with a texture of whole colours", others[1] == 48);
 }
 
-/* part two: FRAMES pictures of DRAWS draws each */
+/* part two draws random quads and prints each frame's checksum for picture_tests.py to compare across runs. */
 static void random_frames(void)
 {
 	for (int frame = 0; frame < FRAMES; frame++)
@@ -606,8 +608,8 @@ static void random_frames(void)
 	}
 }
 
-/* part three: the frames 0 and 2 read the textures that were drawn into, 1 and 3 those written into the memory. In
-   frame 2 each is drawn into again after it was read */
+/* part three checks that drawing into a texture gives the same picture as writing the same words into its memory.
+   The second comparison draws into the textures again after they have been read. */
 static void reads_what_was_drawn(void)
 {
 	DWORD sums[2] = { 0, 0 };
@@ -635,7 +637,8 @@ static void reads_what_was_drawn(void)
 		"swizzled, with and without its alpha, what the same words in the memory give", same);
 }
 
-/* part four: a sum of the three frames, and one of the words the shared memory holds after them */
+/* part four reads swizzled textures after drawing by turns into them and into targets in rows that share their memory.
+   It prints a checksum of the frames and another of the words left in memory. */
 static void reads_in_shared_memory(void)
 {
 	DWORD sum = 2166136261u, words = 2166136261u;

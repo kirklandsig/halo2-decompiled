@@ -44,7 +44,8 @@ def forget_prefix(prefix):
 
 
 def compare(runs, out):
-    """Print a comparison of two runs. Each argument can name a run under OUT, a run directory or a report.json."""
+    """Prints how far two runs got and compares their kept frames by number and picture.
+    Each run can be a name under OUT, a run directory or a report.json."""
     names = [os.path.basename(os.path.dirname(os.path.abspath(n))) if os.path.isfile(n) else n for n in runs]
     if names[0] == names[1]:
         names = ["%s (first)" % names[0], "%s (second)" % names[1]]

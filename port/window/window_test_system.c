@@ -127,6 +127,7 @@ static pthread_mutex_t made_up_lock = PTHREAD_MUTEX_INITIALIZER;
 static int thread_stuck;
 static uint32_t timer_asked;
 
+/* Handles messages sent by other threads, releasing the queue's lock while it handles each one. */
 static void run_sent(void)
 {
 	while (queue.sent)
@@ -228,8 +229,9 @@ static void *PORT_SYSTEM_CALL my_create(uint32_t extended, const char *class_nam
 	made_up.at = made_up.normal = at;
 	return THE_WINDOW;
 }
-/* The system tells the window with a message, and waits for as long as that takes. Here it is
-   20 s plus any allowance for a busy host, so that a check of this wait comes to an end. */
+/* Tells the window to show or hide itself and waits for it to handle the message.
+   The system waits as long as that takes. The test limits the wait, with an allowance
+   for a busy host, so that a check of this wait comes to an end. */
 static int PORT_SYSTEM_CALL my_show(void *window, int how)
 {
 	uintptr_t answer;
@@ -495,7 +497,8 @@ static void restore(void)
 }
 /* the size of a placement, which the system wants to find in it */
 #define PLACEMENT_SIZE 44
-/* (a placement counts its rows from the top of the work area, everything else from the display's) */
+/* Gives the window's current show state and its normal position and size.
+   A placement counts its rows from the top of the work area, everything else from the display's. */
 static int PORT_SYSTEM_CALL my_get_placement(void *window, struct port_system_placement *placement)
 {
 	if (placement->size != PLACEMENT_SIZE || made_up.no_placement)

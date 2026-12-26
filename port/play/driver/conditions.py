@@ -24,8 +24,8 @@ def device_value(reads, n):
 
 
 class Conditions:
-    """holds dispatches a (name, arguments...) condition to its until_ method.
-    Each until_ method returns a reason to end the step, or None to keep waiting."""
+    """Checks whether a condition ends the current step and returns the reason, or None to keep waiting.
+    holds dispatches a (name, arguments...) condition to its until_ method."""
 
     def holds(self, condition, at):
         name, *numbers = condition

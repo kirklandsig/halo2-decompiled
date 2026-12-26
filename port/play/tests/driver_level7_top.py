@@ -96,7 +96,8 @@ def parts_are_cut_from_outside():
 
 @check
 def objects_are_found_by_number():
-    """In the pool: even one that hangs on something, but not one of another number nor what a free place still has."""
+    """The driver finds objects in the pool by their script numbers. It includes attached objects and ignores
+    other numbers and the contents of free slots."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1), (92, 0, 0))
     d = Top("cut7", objects).d
     got = d.named(500, objects.reads, (378, 93, 379, 92))
@@ -262,9 +263,9 @@ def parts_come_before_all_else():
 
 @check
 def down_from_the_top_floor():
-    """To the plate, the action button at its control every 120 ticks, over once it is below; a unit on the floor, which
-    hangs 2.5 lower after the third cut, is not on its way down. Whoever stands beside it is struck first, and those
-    about are waited for at the last stand."""
+    """The unit returns to the lift plate and presses the action button at its control until the lift descends.
+    The floor hangs lower after the third cut, which does not count as a descent. The unit strikes nearby enemies
+    first and waits for the others at the last stand."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1))
     w = Top("down7", objects, globals={3: 1}, dev={372: 1.0})
     plate = level7.CORE_LIFT[:2]
@@ -300,8 +301,8 @@ def down_from_the_top_floor():
 
 @check
 def core_once_more():
-    """To its north door, whoever is there. The drop behind it is taken from the brink, and the A button skips the
-    scene that takes the unit out of the vehicle and into the hall."""
+    """The unit crosses the core to its north door even with enemies there. It takes the drop from the brink
+    and presses A to skip the scene that takes it out of the vehicle and into the hall."""
     w = Waits("core8", threads={278: "f1"}, actors=[(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
     pushed = []
     w.d.push, w.d.hunt = lambda pos, fw, to, *_, **__: pushed.append(to), lambda *_: False

@@ -1,6 +1,6 @@
-/* the runtime's mapping stood in for: d:\\maps in the setting's folder, else
-   in $PORT_TEST_ROOT/d, its name found without regard to case.
-   Even a path cut short counts as a success. */
+/* A stand-in for the host runtime used by the data folder tests.
+   It looks for d:\\maps in the configured drive folder or in $PORT_TEST_ROOT/d,
+   ignoring case in the folder name. Even a path cut short counts as a success. */
 /* A test program for the data folder. Its drive mapping knows the maps
    folder and no more. Its clock outside Windows, with PORT_TEST_SLOW,
    goes on that many seconds at each reading */

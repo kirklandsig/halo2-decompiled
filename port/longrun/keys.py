@@ -158,6 +158,7 @@ def with_keys(kind):
 
 class Keys(command.Case):
     def kind(self):
+        """Returns the game's start class set up for keyboard and mouse tests."""
         return with_keys(super().kind())
 
     def play(self):

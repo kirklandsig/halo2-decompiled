@@ -353,9 +353,9 @@ def answer_lines(answer):
 
 @check
 def volume_box_test():
-    """The box test is the game's (trigger_volume_contains_point): a box turned 45 degrees, 0.8 by 0.8 by 2.0, its middle at (0.3,
-    0, 0.8). Its middle and a point 0.35 along its forward are inside, a point 0.6 along the world's x (past its corner)
-    and one above it are not."""
+    """Checks which points lie inside a rotated trigger volume and where its center lies.
+    The center and a point along the box's forward axis are inside. A point past a corner along the world's x axis
+    and one above the box are outside."""
     position, forward, up = volume_box([0.3, 0.0, 0.8], 45.0, [0.8, 0.8, 2.0])
     inside = lambda p: geometry.volume_inside(p, position, forward, up, [0.8, 0.8, 2.0])[0]
     assert inside([0.3, 0.0, 0.8]) and inside([0.3 + 0.35 * 0.7071, 0.35 * 0.7071, 0.8])

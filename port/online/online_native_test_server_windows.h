@@ -280,8 +280,9 @@ static unsigned int wave_close(struct wave_device *device)
 	return 0;
 }
 
-/* the 13 calls, and the output's pause and restart, under the test's own
-   names; build_test_windows.py exports each under the system library's name for it */
+/* Opens the stand-in's recording device. This and the other wave calls, including
+   the output's pause and restart, have the test's own names. build_test_windows.py
+   exports each under the system library's name for it. */
 unsigned int __stdcall port_test_wave_in_open(void **device, unsigned int which, const struct wave_format *format,
 	uintptr_t notice, uintptr_t word, unsigned long flags)
 {

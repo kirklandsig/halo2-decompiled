@@ -81,10 +81,9 @@ def data_offsets(objs, names):
 
 
 def sizes_in(compile_cmd, src, unit, names):
-    """Measure (mangled name, qualified name) pairs in a unit that includes src.
-    Try sizeof on each whole variable, then on its first element if the compiler rejects it.
-    Drop names that fail both attempts so the remaining measurements can compile together.
-    Return {mangled name: (bytes, 'whole' or 'element', src)}."""
+    """Measures the sizes of globals as declared in src, given (mangled name, qualified name) pairs.
+    Tries sizeof on each whole variable, then on its first element if the compiler rejects it.
+    Returns {mangled name: (bytes, 'whole' or 'element', src)} for successful measurements."""
     head, forms, logs = GLOBAL_UNIT_HEAD % (src, str(ROOT / src)), dict((m, "whole") for m, _ in names), []
     first, obj = head.count("\n") + 1, unit.with_suffix(".o")
     for attempt in range(3):

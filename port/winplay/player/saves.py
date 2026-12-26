@@ -47,8 +47,9 @@ class Saves:
         return True
 
     def save_due(self, vol):
-        """Queue any save requested for VOL. Return True and clear all pending requests unless the
-        checkpoint is known to be older than SAVE_AGE ticks. Return False if nothing is pending."""
+        """Whether a save requested for VOL or an earlier volume is due now.
+        Keeps requests pending if the checkpoint is known to be older than SAVE_AGE ticks.
+        Clears all pending requests when it returns True."""
         if vol in self.save_at and vol not in self.save_dues and not any(s["volume"] == vol for s in self.saves):
             self.save_dues.append(vol)
         if not self.save_dues:

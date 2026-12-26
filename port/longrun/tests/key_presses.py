@@ -14,7 +14,8 @@ from tests.made_up import Asked, Opening
 
 
 class Read:
-    """A player standing still on the ground. Keyword arguments override individual fields."""
+    """A made-up reading for the key press tests. The player stands still on the ground by default.
+    Keyword arguments override individual fields."""
 
     def __init__(self, **more):
         self.tick, self.screen, self.row, self.scores, self.actions = 0, None, None, 0, 0

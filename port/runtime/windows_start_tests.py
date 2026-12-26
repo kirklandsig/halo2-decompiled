@@ -875,7 +875,7 @@ class StartProgram:
         self.env.update(HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library)
 
     def run(self):
-        """every run, the modes two at a time: a Part"""
+        """Runs this start-up program's tests and returns their results in one Part. Runs the modes two at a time."""
         self.part = tools.Part()
         self.part.programs = 1
         with concurrent.futures.ThreadPoolExecutor(2) as pool:

@@ -261,12 +261,9 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 			inside ? "inside" : "outside", talker, i, now);
 }
 
-/* the host: puts every other player on foot inside the talker's reach, or outside
-   it (voice_place_player). Nobody, when no direction has any, the same again 1.5 and then
-   3 farther from the reach's edge. A move of a client's player holds on
-   both copies only when it is longer than 3 (docs/system_link_game.md), so a nearer
-   place is not taken; and no place is taken within VOICE_APART of
-   another player (the talker itself is not on foot */
+/* The host tries to put every other player on foot inside or outside the talker's
+   reach. Nobody moves unless the talker is on foot. voice_place_player avoids
+   short moves because they do not hold on both copies (docs/system_link_game.md) */
 static void voice_place(long talker, bool inside)
 {
 	real centre[3];
@@ -314,9 +311,9 @@ enum
 	TICKS_A_SECOND = 30
 };
 
-/* a frame of the turns. This copy's headset talks in its own player's turn. As a
-   turn begins the host puts the others in their places (placing; not in the first
-   round, in which they stay where they are). Then the turn's counts go on */
+/* Makes this copy's headset talk in its player's turn and updates the turn's
+   counts each frame. With placing, the host puts the other players in their
+   places as each turn begins after the first round */
 static void voice_frame(long own, bool placing)
 {
 	long ticks = g_game_time_globals ? g_game_time_globals->game_time : 0;

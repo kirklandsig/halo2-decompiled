@@ -400,15 +400,9 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
 	return port_lookup_lod_with(state, stage, mode, vectors, numbers);
 }
 
-/* the vector a dot-product mode makes of the texel it reads (red, green,
-   blue as x, y, z), by the stage's mapping: 0 the parts as they are (0 to
-   1); 1 each byte as a signed value about 128 (128 is 0, 255 is 1: the
-   mapping fullscreen_passes.cpp's program asks for, under which the flat normal
-   0x8080ff is 0, 0, 1); 2 and 3 the byte as a two's complement number,
-   over 127.5 with a half added, or over 127; 4 two 16-bit values (alpha
-   above red, green above blue) as fractions with a third part of 1; 5 to
-   7 the same two as signed values with the third part making the length
-   1 */
+/* Converts one texel channel to a signed component of a dot-product
+   vector. The stage's mapping treats the rounded byte as a value about
+   its midpoint or as a two's complement number. */
 static float port_signed_byte(float value, DWORD mapping)
 {
 	float byte = port_floorf(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -805,20 +799,9 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 	return 1;
 }
 
-/* a triangle's level of detail on each stage. The texture coordinate
-   change across one pixel (the larger of the two directions' lengths, in
-   texels of level 0) decides: its base 2 logarithm plus the stage's level
-   bias is how many levels down the texels are a pixel large. At most 0
-   is magnified (the magnifying filter, level 0), more is minified,
-   unless the stage holds its largest level past 0. A stage that reads its levels (more than one level
-   and a mip filter; a cube map's and a dot-product read's too, whose
-   change comes from port_lookup_lod) takes that number,
-   not below the stage's largest level (which, past level 0, is read
-   under the minifying filter always) nor past the last one: as it is
-   for the linear mip filter (two levels weighed), to the nearest level
-   for the point one. Without mip reads or with the point filter, 0.25
-   stands for level 0 alone under the minifying filter. port_pixel_lods
-   answers 1 when a triangle's level exceeds 0.25 on any stage. */
+/* Gathers the sampler settings used to calculate a stage's level of
+   detail. The software drawing and the backend's shader use the same
+   texel scales, level bias, level limits and mip filter settings. */
 void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 {
 	int mip_reads = s->on && s->mip_reads;
@@ -964,7 +947,9 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
 }
 
-/* the plain form: the logarithm at every stage except the per-pixel lookups */
+/* Calculates a triangle's level of detail one stage at a time, using
+   the logarithm of the texture coordinate change. Stages that work out
+   their level at each pixel get zero here. */
 static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {

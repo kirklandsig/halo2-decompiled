@@ -1,4 +1,4 @@
-// Check the threshold for combining contacts into one impact.
+// Checks the cosine threshold for combining contacts into one impact.
 // The x87 instruction takes the literal angle 45 in radians.
 // @part a agree: the cosine of an impact
 

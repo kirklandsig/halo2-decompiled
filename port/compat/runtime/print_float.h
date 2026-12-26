@@ -20,7 +20,8 @@ struct port_float {
 	char digits[PORT_FLOAT_DIGITS + 1];
 };
 
-/* big holds count 32-bit words, least significant first.
+/* Shifts the integer in big left by bits places.
+   The integer occupies count words, least significant first.
    Each operation updates big in place and returns the new word count. */
 static int port_big_shift(unsigned int *big, int count, int bits)
 {

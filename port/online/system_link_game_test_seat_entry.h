@@ -82,9 +82,9 @@ static bool seat_offered_to(const byte *vehicle_object, const byte *seat, const 
 	return true;
 }
 
-/* the last rule but for the line, for a vehicle that nobody rides: no boarding
-   seat, for there is nobody to throw out, and no weapon in either hand that
-   rules the seat out */
+/* Checks whether the boarding rules or a weapon in either hand would keep the
+   unit out of a seat in an empty vehicle. Leaves the test of a clear line to
+   the vehicle to the caller */
 static bool seat_open_when_empty(const byte *seat, const byte *unit_object)
 {
 	const s_unit_record *unit = (const s_unit_record *)unit_object;

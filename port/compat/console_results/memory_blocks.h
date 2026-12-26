@@ -1,6 +1,6 @@
-/* Record the size and tag of each allocation made by the physics constructors. The game writes the size
-   into the block before construction and needs it again when releasing the block. Value-initialisation
-   with new T() can clear that field. */
+/* Provides a test allocator and checks for the physics constructors in the block_of_*.cpp tests.
+   The game writes the size into the block before construction and needs it again when releasing the block.
+   Value-initialization with new T() can clear that field. */
 
 #include <new>
 
@@ -35,8 +35,8 @@ public:
 	}
 };
 
-/* Check the allocation record and the constructed object. After the virtual table pointer,
-   words 2 and 3 hold the allocation size and reference count. */
+/* Checks that the allocation has the expected size and tag and that the constructed object
+   retains its allocation size and holds one reference. */
 static void port_check_block(void *object, long size, long tag, char const *what)
 {
 	unsigned short *words = (unsigned short *)object;
@@ -52,7 +52,7 @@ static void port_check_block(void *object, long size, long tag, char const *what
 	port_check(words[3] == 1, "and is held once");
 }
 
-/* Construct the test allocator explicitly because this build skips global constructors. */
+/* Constructs and installs the test allocator explicitly because this build skips global constructors. */
 static void port_make_memory(void)
 {
 	static long room[sizeof(c_port_memory) / sizeof(long)];

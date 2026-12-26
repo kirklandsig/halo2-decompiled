@@ -92,10 +92,9 @@ def level_retreat_way():
 
 @check
 def level_climb():
-    """A weapon whose trigger is held lifts the view. The aim is lower by half of what the bursts before lifted it, the view
-    is brought down with the trigger up and by as many reads as it needs, and no tilt that fires teaches how the look stick
-    tilts the view. More of the fire tells than without, and the enemy is gone sooner. A small error of the aim is taken away
-    though the stick's turn grows with the square of its way."""
+    """Checks that lowering the aim to compensate for the rise of the view during bursts lands more shots and ends the
+    fight sooner. The view comes down between bursts. Tilts made while firing do not teach how the look stick tilts
+    the view."""
     go = lambda **kw: fire_world_run(watcher=FightWatcher, kind=ClimbWorld, foe_until=1e9, fight=True, hit=0.03,
                                      foe=(0.5, 5.2, 1.0), limit=200.0, **kw)
     w, lv = go()
@@ -835,9 +834,9 @@ def level_throw():
 
 
 class RamWorld(FightWorld):
-    """FightWorld with a vehicle. From second RAM_FROM on, every EVERY seconds, it starts 26 from the player's unit, the way
-    it comes from another each time, and drives at SPEED to where the unit stood then and on for 14 more. Within 1.0 of
-    the unit it takes up to 0.45 of its body, once a pass, leaving at least 0.05."""
+    """FightWorld with a vehicle that repeatedly drives at the player's unit from different directions. Each pass aims
+    at where the unit stood when the pass began and continues beyond it. The vehicle can hurt the unit once per pass
+    but cannot kill it."""
 
     def __init__(self, start, boxes, waits, ram_from=24.0, every=17.0, speed=6.0, **world):
         FightWorld.__init__(self, start, boxes, waits, **world)
@@ -1075,9 +1074,9 @@ def sight_run(planner, high=1.0, limit=300.0):
 
 @check
 def level_sight():
-    """An enemy behind a wall. The planner says which enemies the unit can see: one that is hidden is not fired at, and in a
-    stand for a squad's end a planned way to it is asked for at once; once it is seen it is fought and the wait passes. With
-    no such planner it is fired at from the start."""
+    """Checks that the unit asks for a way to a hidden enemy but holds its fire until the planner says the enemy is
+    visible. Once the enemy is gone the wait for the squad's end passes. Without the planner the unit fires from the
+    start."""
     def first(lv):
         return min([r["run second"] for r in lv.rows if "a burst" in r["what"]] or [1e9])
     planner = SightPlanner(160)

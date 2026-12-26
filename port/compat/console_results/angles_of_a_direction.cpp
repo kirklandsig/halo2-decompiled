@@ -1,5 +1,5 @@
-// Check the pitch returned for six directions. The square root must reach the arc tangent without rounding to a
-// float.
+// Checks the pitch calculated from a direction. The square root must reach the arc tangent without rounding
+// to a float.
 
 #include "../../../src/quaternion_and_segment_math.cpp"
 #include "check.h"

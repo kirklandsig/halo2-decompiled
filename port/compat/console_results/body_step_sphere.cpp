@@ -1,4 +1,4 @@
-// Check the sweep distance of a sphere in one tick. Interpolation uses its saved angular velocity.
+// Checks the sweep distance of a sphere in one tick. Interpolation uses its saved angular velocity.
 
 #include "../../../src/havok_sphere_solver_results.cpp"
 #include "check.h"

@@ -113,7 +113,7 @@ struct port_target_list
 	unsigned room;
 };
 
-/* room for so many; 0 with no memory for them, which the log says */
+/* Makes room in the list for the requested number of triangles. Logs the failure and returns 0 if memory runs out. */
 static int port_target_list_for(struct port_target_list *list, unsigned count)
 {
 	struct port_triangle *more;
@@ -546,7 +546,8 @@ void port_target_places_counts(unsigned long counts[5])
 		counts[i] = port_places_counts[i];
 }
 
-/* port_target_inside's rule for the places; how many triangles are left */
+/* Applies port_target_inside's rule to the list of vertex indices and returns the number of triangles left.
+   A triangle can be dropped when all its corners lie past the same side of the draw's rectangle. */
 static unsigned port_places_inside(struct port_named_triangles const *named)
 {
 	if (!port_outside_on() || !named->past || named->past < named->count / 8 ||

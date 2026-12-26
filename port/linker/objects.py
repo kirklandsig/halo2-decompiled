@@ -223,10 +223,9 @@ def object_alignments(path):
 
 
 def alignment_check(image, objs, unlink):
-    """Return (rows, globals checked, objects read). objs contains (object path, source file) pairs.
-    Each row gives (name, source file, section, requested alignment, image address or None, alignment kept).
-    Include requests of at least 16 bytes and all misaligned addresses. For multiple definitions,
-    use the smallest requested alignment. An absent address counts as kept and is excluded from the check count."""
+    """Checks whether globals in the linked image keep the alignment their objects request.
+    Uses the smallest request for multiple definitions. Missing addresses count as aligned but are not checked.
+    Returns (rows for large alignment requests and all misaligned globals, globals checked, objects read)."""
     addrs = {}
     p = run([find_tool("nm") or "nm", "--defined-only", str(image)])
     for line in p.stdout.splitlines():

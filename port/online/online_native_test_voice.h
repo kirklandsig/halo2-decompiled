@@ -405,7 +405,8 @@ static void mail_of_another_format(XHVEngine *engine)
 		"voice mail: a message in another format, or too short, fails as offline and makes no callback");
 }
 
-/* at the recording's time limit, and at the buffer's end */
+/* Checks that a voice mail recording ends by itself at its time limit or
+   when its buffer fills, and that a recording of silence also ends. */
 static void mail_ends_by_itself(XHVEngine *engine)
 {
 	DWORD ready = test_voice.ready;
@@ -747,9 +748,9 @@ static void voice_order_after_silence(XHVEngine *engine, XUID seven)
 		test_order(7).late == 0, "voice order: after 600 ms without a frame, a lower number begins a new run and plays");
 }
 
-/* The order. The game relays some frames through the host, so they come shuffled:
-   with three and four machines up to 7 numbers and 84 ms late. The headset must
-   hear them in the talker's order */
+/* Checks that the headset hears voice frames in the talker's order even when
+   they arrive out of order. The game relays some frames through the host,
+   so they can arrive late. */
 static void voice_order(XHVEngine *engine)
 {
 	XUID seven = test_talker(7);

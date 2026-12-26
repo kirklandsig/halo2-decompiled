@@ -476,10 +476,9 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 }
 #endif
 
-/* online_logon_add_user's second path and online_logon_remove_user 0x6cc10
-   (sign-out), both only while a sign-in task exists and the service is
-   connected, which it never is. Reached anyway, the game frees the slot and
-   returns NONE */
+/* Refuses to change the signed-in users and returns no task. The game asks
+   only while a sign-in task exists and the service is connected. On failure
+   it frees the slot and returns NONE. */
 HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE event, PXONLINETASK_HANDLE task)
 {
 	PORT_CALLED(XOnlineChangeLogonUsers);

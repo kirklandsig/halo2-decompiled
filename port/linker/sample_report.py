@@ -174,7 +174,8 @@ class SampleReport:
     # ---- the game
 
     def say_game_time(self):
-        """The game's clock. A step back can mean starting a level or going back to a save."""
+        """Reports the first and last game times sampled and any steps backward.
+        A step back can mean starting a level or going back to a save."""
         times = [(seconds, scripts[0]) for seconds, _, scripts, _ in self.sampler.samples if scripts and scripts[0] is not None]
         if not times:
             return

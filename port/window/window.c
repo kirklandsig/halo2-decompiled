@@ -320,10 +320,9 @@ void port_window_end(void)
 	port_host_interrupt();
 }
 
-/* The player's close (the title bar's cross, Alt and F4, the desktop's menu). A campaign
-   level is left first, which saves it, and so is a session with other machines, so that they
-   are told (window_room.c; docs/closing.md, "Closed in a campaign level"). A second close,
-   and one anywhere else, ends the run at once */
+/* Handles the player's request to close the window. It ends the run unless window_room.c
+   asks it to wait while the game leaves a campaign level to save it or leaves a session
+   to tell the other machines (docs/closing.md, "Closed in a campaign level"). */
 void port_window_on_close(void)
 {
 	if (!port_window_close_waits(port_window_clock()))

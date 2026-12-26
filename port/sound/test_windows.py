@@ -14,7 +14,7 @@ LINUX_FILES = ("alsa", "pulse")
 
 
 class WindowsBench:
-    """What Bench in test_bench.py is for Linux, for Windows. Link the device with the runtime's host layer
+    """Build and run the Windows sound tests under Wine. The device links with the runtime's host layer
     and startup code. One DLL stands in for the system's sound libraries and music decoder.
     Starting the bench clears the Windows build folder."""
     system = "windows"

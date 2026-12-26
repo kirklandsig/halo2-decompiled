@@ -1,13 +1,13 @@
-/* port/graphics/vulkan/clears.h: clear a target's colour, depth or stencil.
+/* port/graphics/vulkan/clears.h: the Vulkan backend's clears of a target's color, depth or stencil.
 
    A separate pass can cost a phone another load and store of the whole target (state.h).
    Record the clear in the open pass when it fits. Otherwise save it for the start of the
    next pass on the image (port_vk_pass_on). A change of layout applies any pending clear
    first (port_vk_layout). Clears of selected colour channels use a draw (channel_clear.h). */
 
-/* The caller also clears video memory during the check. Update the same bits in
-   the shadow copy so port_vk_upload_changes sees only the game's writes.
-   mask selects the bits to take from word. */
+/* Applies the caller's video memory clear to the shadow copy during the check
+   so port_vk_upload_changes sees only the game's writes. The mask selects
+   the bits to take from word. */
 static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD y, DWORD width, DWORD height,
 	DWORD mask, DWORD word)
 {
@@ -20,10 +20,9 @@ static void port_vk_shadow_clear(struct port_vulkan_image *image, DWORD x, DWORD
 	}
 }
 
-/* Prepare the image and start recording commands. Return NULL on failure.
-   whole means the clear writes every part of each pixel. If it also covers
-   the entire image, we can skip the upload from memory or the carry buffer
-   unless the check needs a shadow copy. */
+/* Prepares the target's image for a clear and starts recording commands. Returns NULL on failure.
+   When whole is set, the clear writes every part of each pixel. If it covers the entire image,
+   the upload from memory or the carry buffer can be skipped unless the check needs a shadow copy. */
 static struct port_vulkan_image *port_vk_clear_image(struct port_target const *target, DWORD x, DWORD y, DWORD width,
 	DWORD height, int whole)
 {

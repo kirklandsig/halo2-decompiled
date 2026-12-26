@@ -38,7 +38,7 @@ struct s_port_shape
 	long shape_kind;
 };
 
-/* Placement new sets up the virtual table in the caller's storage. */
+/* Makes a test shape in the caller's storage. Placement new sets up its virtual table. */
 static s_port_shape *port_shape(void *place, long kind, byte *user, s_port_shape *child)
 {
 	s_port_shape *shape = ::new (place) s_port_shape;

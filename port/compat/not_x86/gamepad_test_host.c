@@ -1,6 +1,6 @@
-/* The gamepad search opens only character devices. Give the unreadable
-   event files in gamepad_test.cpp distinct device numbers so the
-   search tries to open each one. */
+/* Makes the unreadable event files in gamepad_test.cpp appear to be
+   distinct character devices. The gamepad search opens only character
+   devices and needs distinct device numbers to try each one. */
 #define _LARGEFILE64_SOURCE
 #include <stdlib.h>
 #include <string.h>

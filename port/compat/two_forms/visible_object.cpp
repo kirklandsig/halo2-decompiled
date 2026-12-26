@@ -1,4 +1,4 @@
-// Compare the render request for an object without a depth group. Check the
+// Compares the render request for an object without a depth group. Checks the
 // depth group type separately because the console code can leave it unset.
 // @part a agree: selected fields of the render request apart from its depth group type
 // @part b differ: the depth group type
@@ -23,7 +23,7 @@ void object_get_distance_fades(long, real distance, byte *level, byte *other)
 	*other = 0;
 }
 
-/* One model with no overlays. */
+/* Prepares a test batch with one first-person model and no overlays. */
 void object_render_batch_prepare(bool, long, long, real, real, s_object_render_batch *batch, point3f const *, bool)
 {
 	batch->model_count = 1;

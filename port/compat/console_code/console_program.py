@@ -65,6 +65,7 @@ class Console:
         return code
 
     def function_at(self, address):
+        """Return the last function start at or below the address, or the first start if the address is lower."""
         return self.starts[max(bisect.bisect_right(self.starts, address) - 1, 0)]
 
     def variable_at(self, address):

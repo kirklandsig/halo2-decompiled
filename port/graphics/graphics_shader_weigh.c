@@ -39,7 +39,7 @@ static struct port_whole64 port_whole64_product(struct port_spirv *s, uint32_t a
 	return w;
 }
 
-/* Compute a - b. Borrow one from the high word when a.low < b.low. */
+/* Subtracts b from a, borrowing from the high word when the low words require it. */
 static struct port_whole64 port_whole64_sub(struct port_spirv *s, struct port_whole64 a, struct port_whole64 b)
 {
 	struct port_whole64 w;
@@ -59,8 +59,8 @@ static struct port_whole64 port_whole64_edge(struct port_spirv *s, uint32_t ax, 
 		port_whole64_product(s, port_binary_int(s, OP_ISUB, by, ay), port_binary_int(s, OP_ISUB, px, ax)));
 }
 
-/* Convert an integer of magnitude below 2^46 to the nearest float, ties to even.
-   Split it into a * 2^22 + b, where a is signed and b holds the low 22 bits.
+/* Converts an integer of magnitude below 2^46 to the nearest float, ties to even.
+   It splits the integer into a * 2^22 + b, where a is signed and b holds the low 22 bits.
    Both parts and the product are exact as floats. Only the addition rounds. */
 static uint32_t port_whole64_to_float(struct port_spirv *s, struct port_whole64 w)
 {
@@ -84,7 +84,7 @@ struct port_weighing
 	uint32_t share[3];            /* through 1/w: each corner's share */
 };
 
-/* Return the id of a corner's four-float vector. Cache each load while its result is available
+/* Returns the id of a corner's four-float vector. It reuses a previous load while its result is available
    to the current block (port_shader_weigh manages the cache across branches). */
 static uint32_t port_shader_corner_vector(struct port_fragment *f, struct port_weighing const *g, int corner,
 	int vector)
@@ -153,8 +153,8 @@ static int port_weighed_field(int k, int *row, int *part)
 	return PORT_PIXEL_CORNER_FOG;
 }
 
-/* Compute the perspective weights in g->share. Each weight starts as the opposite edge value
-   times the signed reciprocal area and the corner's 1/w. Normalise the three weights by their sum.
+/* Computes each corner's perspective weight at the pixel in g->share. Each weight starts as the opposite edge
+   value times the signed reciprocal area and the corner's 1/w. A positive sum scales the weights to sum to one.
    x and y are in raster steps. column and row are in pixels. */
 static void port_shader_shares(struct port_fragment *f, struct port_weighing *g,
 	uint32_t const x[3], uint32_t const y[3], uint32_t column, uint32_t row, uint32_t over_area)
@@ -187,10 +187,9 @@ static void port_shader_shares(struct port_fragment *f, struct port_weighing *g,
 		g->share[i] = port_mul(s, g->share[i], sum);
 }
 
-/* Replace the card's interpolated values in loaded with the software rasteriser's results.
-   loaded[8][1] is the first corner's offset in floats. loaded[8][2] selects perspective or plane interpolation.
-   loaded[8][3] is the reciprocal of the signed area in raster steps or of the plane denominator, respectively.
-   Return the label where the two branches rejoin. */
+/* Interpolates colors, texture coordinates and fog in loaded as the software rasterizer does.
+   The method is selected by loaded[8][2]. The neighboring fields hold the first corner's offset in floats
+   and the reciprocal of the signed area or plane denominator. Returns the label where the branches rejoin. */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord)
 {
 	struct port_spirv *s = &f->s;

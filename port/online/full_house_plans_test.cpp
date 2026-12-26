@@ -140,6 +140,7 @@ static real separation(const real *a, const real *b)
 {
 	return sqrtf((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
 }
+/* returns the player's unit and, if asked, the vehicle it drives, or NONE for an unused player slot */
 static long player_unit(long player, long *parent)
 {
 	if (parent)
@@ -153,6 +154,7 @@ static bool player_unit_position(long player, real *place)
 	memcpy(place, unit_bytes[player] + 0x64, 3 * sizeof(real));
 	return true;
 }
+/* lists all the vehicles in the made-up world and returns their count */
 static long find_vehicles(long *vehicles)
 {
 	for (long k = 0; k < CARS; k++)
@@ -174,9 +176,11 @@ static void seat_marker_test(const byte *, long, const s_object_marker *, const 
 static bool collision_ray(long, const point3f *, const vector3f *, long, long, real *, s_ray_hit *) { return false; }
 static bool unit_vitality(long, real *shield, real *body) { *shield = *body = 1.0f; return true; }
 static bool drawn_place(long player, long *unit, real *place) { *unit = player_unit(player, NULL); return player_unit_position(player, place); }
+/* ignores requests to turn a player's view in the made-up world */
 static void look_along(long, vector3f const *) {}
 static int port_window_mouse_aims(int) { return 0; }
 static bool objective_put(long player, const real *place) { put_object(UNITS + player, place[0], place[1], 0.5f); return true; }
+/* always finds a place the requested distance along the x axis from the given point */
 static bool objective_in_sight(const real *middle, long, real apart, real, real *place)
 {
 	memcpy(place, middle, 3 * sizeof(real));
@@ -203,6 +207,7 @@ static struct { char name[64]; int size; byte bytes[256]; } shared_files[4];
 
 unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void) { return world_clock; }
 unsigned int PORT_LINK_TEST_CALL port_link_test_shared_milliseconds(void) { return world_clock; }
+/* creates or replaces a file in memory and returns -1 if there is no room for a new file */
 int PORT_LINK_TEST_CALL port_link_test_write(const char *name, const void *data, int size)
 {
 	for (long i = 0; i < 4; i++)
@@ -215,6 +220,7 @@ int PORT_LINK_TEST_CALL port_link_test_write(const char *name, const void *data,
 		}
 	return -1;
 }
+/* reads the whole file from memory regardless of the size given and returns its size, or -1 if missing */
 int PORT_LINK_TEST_CALL port_link_test_read(const char *name, void *data, int)
 {
 	for (long i = 0; i < 4; i++)

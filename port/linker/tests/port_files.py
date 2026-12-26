@@ -361,7 +361,8 @@ float power_of_two(float x) { return 0.99f * (float)pow(2.0f, -2.0f * x); }
 
 
 def multiplies_with(link, command, source, obj):
-    """Compile source and inspect the object. Return 'mulsd', 'fmul' or 'neither', or the first compiler error."""
+    """Returns the instruction the compile command uses to multiply doubles, 'mulsd' for SSE2 or 'fmul' for x87.
+    Returns 'neither' if it finds neither instruction, or the first compiler error if compilation fails."""
     q = link.run(command + ["-c", "-o", rel(obj), rel(source)])
     if q.returncode:
         return link.first_error(q.stderr)[2]
@@ -370,8 +371,9 @@ def multiplies_with(link, command, source, obj):
 
 
 def multiply_faults(link, folder, target, sse, plain):
-    """Return failures if sse does not use mulsd or plain differs from the expected instruction.
-    Expect mulsd when plain already includes a host floating-point flag. Otherwise use clang's default for target."""
+    """Checks how the compiler multiplies doubles with --host-fp's flags (sse) and with the folder's own flags (plain).
+    Expects mulsd for sse and for plain if it already has a host floating-point flag.
+    Otherwise plain should match clang's default for the target."""
     source = folder / "hostfp.c"
     source.write_text(HOSTFP_SOURCE)
     itself = "mulsd" if any(flag in plain for flag in link.HOST_FP_FLAGS) else \

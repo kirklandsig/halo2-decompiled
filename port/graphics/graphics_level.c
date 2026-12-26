@@ -293,9 +293,9 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 		port_level_keep(&e);
 }
 
-/* a material: its parameters' template has levels of detail, each with a
-   pass or more for each layer it supports, each pass with an
-   implementation or more */
+/* Collects the passes a material can draw with. Walks its template's
+   levels of detail and supported layers, trying each implementation
+   of each pass. */
 static void port_level_material(DWORD parameters, unsigned const kinds[2])
 {
 	unsigned char const *p = port_level_at(parameters, 0x40), *t, *at;

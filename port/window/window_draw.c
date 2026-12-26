@@ -190,15 +190,9 @@ struct port_window_tap
 	unsigned first, second, weight;
 };
 
-/* The taps of an axis: COUNT picture pixels from SIZE frame pixels.
-
-   Each frame pixel is first repeated FACTOR times (sharp; 1 for linear), so the magnified
-   pixel j is the frame's j / FACTOR. The centre of picture pixel i falls at
-   (i + 1/2) * SIZE * FACTOR / COUNT in the magnified frame, where the centres lie at j + 1/2.
-   The pixel is blended from the two whose centres are either side of it, by its distance from
-   each in 256ths. Before the first centre and after the last it is the edge pixel alone.
-
-   The sums need 64 bits (a picture of 16384 from a magnified frame of 16384) */
+/* Finds the two frame pixels to blend and their weights for each picture pixel along one axis.
+   The sharp filter repeats each frame pixel FACTOR times before the blend. Beyond the outermost
+   pixel centers only the edge pixel contributes. The sums need 64 bits for large pictures. */
 static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
 {
 	unsigned long long magnified = (unsigned long long)size * factor;

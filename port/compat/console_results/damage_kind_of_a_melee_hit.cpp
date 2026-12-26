@@ -1,5 +1,4 @@
-// A melee hit on a breakable surface passes damage to the shatter code. Check that it receives the entire damage
-// byte.
+// Checks that a melee hit on a breakable surface passes the entire damage kind byte to the shatter code.
 
 #include "../../../src/unit_object_type.cpp"
 #include "check.h"

@@ -103,7 +103,8 @@ def slow_host(run, kind):
 
 
 def held_host(run, kind):
-    """HELD_HOST. The server's client library tells of no underrun, and the mixer's queue never ran empty"""
+    """Check that every frame reaches the host in order when a write stalls longer than the host's reserve lasts.
+    The server's client library reports no underrun, and the mixer's queue never runs empty."""
     spells = run.spells(kind)
     held = [spell for spell in spells if spell[2] >= HELD_HOST_MS * 1000]
     others = [spell for spell in spells if spell not in held]
@@ -121,7 +122,8 @@ def held_host(run, kind):
 
 
 def short_hold(run, kind):
-    """SHORT_HOLD: no dry spell but one seen at least nearly a whole reserve after the write before it"""
+    """Check that the default queue delivers every frame in order through a brief stall in a host write.
+    Allow a dry spell only if nearly a full reserve or more has passed since the previous write."""
     spells = run.spells(kind)
     early = [spell for spell in spells if spell[2] < OUTPUT_RESERVE_US - 5000]
     problems = sent_in_order(run, SHORT_HOLD_FRAMES) + hold_up_problems([spell for spell in spells if spell not in early])

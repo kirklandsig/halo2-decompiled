@@ -209,8 +209,8 @@ static size_t port_read_size(const void *format, int wide, size_t i, struct port
 	return i;
 }
 
-/* Start just after %. Read the flags, width, precision and size.
-   Each * consumes an argument. Return the index of the conversion letter. */
+/* Reads a conversion specification starting just after % and returns the index of the conversion letter.
+   Each * in the width or precision consumes an argument. */
 static inline size_t port_read_spec(const void *format, int wide, size_t i, port_values *arguments,
                                     struct port_spec *spec)
 {
@@ -256,8 +256,9 @@ static inline size_t port_read_spec(const void *format, int wide, size_t i, port
 	return i;
 }
 
-/* %c and %s take the same character type as the output. %C and %S
-   take the other type. Override either with h (narrow) or l or w (wide). */
+/* Determines whether a character or string argument is wide.
+   %c and %s use the output's character type, %C and %S the other type.
+   An explicit h (narrow) or l or w (wide) takes precedence. */
 static int port_wide_argument(const struct port_spec *spec, int wide)
 {
 	if (spec->size == 'h')

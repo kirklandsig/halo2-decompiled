@@ -1,7 +1,6 @@
-/* port: a full house: a system link game of up to 16 copies of the game
-   with up to four players each (split screen), and up to 16 players in
-   all, which is the most a session takes. The copies can run in separate
-   networks or share one.
+/* port: runs one copy of a full house system link game and writes what it
+   sees for full_house_compare.py. The copies can share a network or run in
+   separate networks, each with its own split-screen players.
 
    A copy starts, runs its frames and signs in as the system link game test's do
    (system_link_game_test_run.h and the headers beside it). Here each copy
@@ -584,12 +583,9 @@ long session_lobby_get_status(real *progress);
 bool session_lobby_advance_countdown(long controller, long countdown, long minimum);
 long network_session_interface_get_members_status(long *progress);
 
-/* PORT_TEST_LACKS 1: the folder of the last client's game has no file of the
-   first map (somebody's copy of the disc is not whole). The game tries three
-   times to copy the map (cache_copy_requests.cpp) and tells the others then that
-   this machine has none. The lobby's line has words for it on both sides
-   (session_lobby_get_status 0x19a2ce), and A starts no countdown. The host takes
-   the next map of the list then, and everybody plays */
+/* checks that the lobby says whether this machine or another lacks the map
+   and that the host cannot start the countdown. With PORT_TEST_LACKS 1 the
+   last client lacks the first map, so the host moves on to the next one */
 static void one_lacks_the_map(long map_id, const char *map_path, bool lacks)
 {
 	if (leads())

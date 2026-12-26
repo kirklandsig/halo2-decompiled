@@ -625,9 +625,9 @@ void port_save_file_end(struct port_file *file, int e)
 	}
 }
 
-/* A read can use a complete replacement that is still waiting for a
-   rename. For write-only opens, try a side file first. Remember what an
-   in-place write would replace in case it fails. Return -1 for the caller to open the file. */
+/* Prepares a save file for reading or writing and returns a side file descriptor or -1 for the caller to open it.
+   A read can use a complete replacement still waiting for a rename. A write-only open tries a side file first
+   when possible and remembers what an in-place write would replace in case it fails. */
 int port_save_open(struct port_file *file, const char *host_path, int open_flags, int write_only, char *newest)
 {
 	struct stat status;

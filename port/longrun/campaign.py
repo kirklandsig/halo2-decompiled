@@ -50,7 +50,8 @@ class Leave:
         self.at, self.send, self.note, self.began, self.out = at, send, note, None, None
 
     def hold(self, seconds, state, lines, pid):
-        """True from AT on unless AT is zero. LINES are the driver's presses for the pause screen's last row and the dialog's yes."""
+        """Takes over from the level driver to save and leave the campaign, then closes the game from the menu.
+        Returns True from AT on unless AT is zero. LINES are the driver's presses to select and confirm the exit."""
         if not self.at or seconds < self.at:
             return False
         if state == CAMPAIGN:

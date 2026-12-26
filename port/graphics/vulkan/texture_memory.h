@@ -177,7 +177,7 @@ static struct port_vk_block *port_vk_block_more(uint32_t kinds)
 	return NULL;
 }
 
-/* Reserve units in a block and bind the image. Return 1 on success.
+/* Reserves space in a block and binds the texture's image to it.
    On failure, a zero texture->block lets the caller try a separate
    allocation. A nonzero block means the bind failed after reservation. */
 static int port_vk_block_take(struct port_vulkan_texture *texture, VkMemoryRequirements const *wanted)

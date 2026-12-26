@@ -65,8 +65,9 @@ static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, r
 	return !collision_ray(SHOT_RAY, &from, &along, vehicle, player_unit(shooter, NULL), NULL, what);
 }
 
-/* the place t of count on a way: on the ground there, or at ground_z when there
-   is none from 1 above to 4 below */
+/* Finds place t in a row of count players across a way out from the vehicle,
+   with the row moved shift to the side. Uses the ground height there, or
+   ground_z when it finds no ground */
 static void front_place(const point3f *centre, real x, real y, real distance, real shift, long t, long count, real ground_z,
 	real *place)
 {

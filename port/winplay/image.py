@@ -94,7 +94,8 @@ def own_environment():
 
 
 def build_image(args, tag, log_path):
-    """The link's exit status. Wine runs only if asked for through --link-arg."""
+    """Build the Windows executables and return the linker's exit status.
+    Wine runs only if asked for through --link-arg."""
     with open(log_path, "w") as log:
         proc = subprocess.Popen(link_command(args, tag), cwd=ROOT, env=dict(own_environment(), PYTHONDONTWRITEBYTECODE="1"),
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -244,7 +245,7 @@ def stop_signal(signum, frame):
 
 
 def stop_group(proc, wait=20):
-    """Send SIGTERM to the command's process group. Wait up to WAIT seconds for the command,
+    """Stop the command and its process group. Send SIGTERM, wait up to WAIT seconds for the command,
     then send SIGKILL to the group and wait for the command to exit."""
     for how in (signal.SIGTERM, signal.SIGKILL):
         try:

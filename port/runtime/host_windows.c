@@ -69,10 +69,9 @@ int __cdecl port_c_fputc(int character, FILE *stream) __asm__("_fputc");
 
 /* ---- text ---- */
 
-/* Return the complete formatted text in a new block and its length in
-   *length, or NULL on failure. _vsnprintf returns -1 on overflow without
-   giving the required size, so retry with a larger block. The newer C
-   library DLL does not export _vscprintf to measure the text. */
+/* Returns the formatted text in a new block and its length in *length, or NULL on failure.
+   The block grows because _vsnprintf gives no required size on overflow.
+   The newer C library DLL lacks _vscprintf, and ntdll.dll's version crashed under Wine. */
 static char *port_print_whole(const char *format, va_list arguments, int *length)
 {
 	size_t size = 512;
@@ -266,11 +265,9 @@ static void __cdecl port_console_line_write(void *data)
 		free(line);
 }
 
-/* The line is written by a thread of its own, with up to 500 sleeps of
-   1 ms requested while waiting for it: a click in the text window begins
-   a selection there, and Windows holds every write to the window until the
-   player ends it, for ever if they do not know. In drives.c the game's
-   files wait for the caller. */
+/* Writes the line to the console when standard error goes elsewhere.
+   Windows blocks writes while the player has text selected, so a separate
+   thread writes it. The caller waits only briefly since the game's files wait for it. */
 void port_host_console_say(const char *line)
 {
 	static const unsigned short name[] = {'C', 'O', 'N', 'O', 'U', 'T', '$', 0};

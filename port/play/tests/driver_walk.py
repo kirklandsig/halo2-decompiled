@@ -27,8 +27,8 @@ def jumps(sent):
 
 @check
 def walks_go_where_they_are_aimed():
-    """The game takes each axis of the move stick less its dead zone: a full push as asked for would go up to 16
-    degrees beside its way. The driver's go along it at every angle to the view, and at the pace of one straight on."""
+    """Checks that the driver's pushes give the requested direction and pace at every angle to the view.
+    The game subtracts each axis's dead zone separately, so an uncorrected push can send the unit off course."""
     d, sent, _ = on_way(LANDING)
     for degrees in range(-180, 180, 5):
         way = math.radians(degrees)
@@ -116,7 +116,7 @@ def run_up_overhead():
 
 
 def before_a_drop(y, z):
-    """A way from a place at y and z to one at y 1.0 and z -2.0."""
+    """Sets up a driver for the tests of a drop, with the preceding point at the given y and z."""
     return on_way(((0.0, y, z), (0.0, 1.0, -2.0), (0.0, 4.0, -2.0)), hint_i=1)
 
 
@@ -138,8 +138,8 @@ def way_over_an_edge():
 
 @check
 def way_up_to_an_edge():
-    """Before it, from 0.45 to 1.5 off, the pushes are at half the pace and aim to end 0.35 before it, with no
-    jump; further off, or at a ramp's foot, they are the usual ones."""
+    """Checks that the driver slows to half pace near the edge of a drop and aims to stop short without jumping.
+    Farther away or at the foot of a ramp, it uses the usual pushes."""
     for y, at, slow in ((0.0, 0.3, True), (0.0, -0.4, True), (0.0, -0.7, False), (-2.0, 0.3, False)):
         d, sent, _ = before_a_drop(y, 0.0)
         d.approach(9, FAR_BOX, (0.0, at, 0.0), AHEAD, 1000, 1.0)

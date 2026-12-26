@@ -409,11 +409,9 @@ struct port_voice_device_loop
 
 static struct port_voice_device_loop port_voice_recording, port_voice_playing;
 
-/* The two threads. Each waits in the device, and takes the lock only for a block
-   in memory. First of all it asks the runtime for a stack for a fault's report
-   (port/runtime/host_faults.h), as every thread that host code starts does. So a
-   program that links this file links the runtime's file with that call too:
-   sse_fixup.c on x86 Linux, arm_faults.c on ARM Linux, the host layer on Windows. */
+/* One thread records microphone blocks and the other plays earpiece blocks. Neither holds the lock while
+   waiting for the device. Both first call port_host_fault_stack so stack overflows can be reported.
+   This requires sse_fixup.c on x86 Linux, arm_faults.c on ARM Linux or the host layer on Windows. */
 static void *device_record_thread(void *unused)
 {
 	short samples[BLOCK];
@@ -457,8 +455,8 @@ static void *device_play_thread(void *unused)
 	return NULL;
 }
 
-/* 1 with the device's thread running. Called with the lock held: the thread waits
-   for it at its first block */
+/* Opens the device and starts its recording or playback thread. Returns 1 on success.
+   The caller holds the lock, so the thread waits for it at its first block. */
 static int device_start(struct port_voice_device_loop *loop, int record, const char *what, void *(*thread)(void *))
 {
 	loop->device = port_voice_device_open(record, what);
@@ -532,8 +530,8 @@ static char *copy_name(const char *name)
 	return name ? strdup(name) : NULL;
 }
 
-/* the microphone and the earpiece that the settings name. Called with the lock
-   held; each says why it is silent when there is none */
+/* Opens the microphone or earpiece that its setting names, either a host device
+   or a sound file. Each runs with the lock held and reports why it is silent if opening fails. */
 static void microphone_open(const char *name)
 {
 	int host = !strcmp(name, "host");

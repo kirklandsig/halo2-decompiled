@@ -159,8 +159,8 @@ static int port_range(const char *part, size_t length, double *low, double *high
 	return *low >= 0 && *high >= *low;
 }
 
-/* Return the length of the IPv4 address at the start of text, or 0.
-   Reject 0.0.0.0 and leading zeros, which some readers treat as octal. */
+/* Returns the length of the IPv4 address at the start of text, or 0 if there is none.
+   Rejects 0.0.0.0 and leading zeros, which some readers treat as octal. */
 static size_t port_address(const char *text)
 {
 	const char *at = text;
@@ -521,7 +521,7 @@ static const char *port_given(const char *name)
 
 #define PORT_FILE_FIRST "HALO2_PORT_FILE_FIRST"
 
-/* Match a whole name in a list, a table entry or the settings file.
+/* Checks for a whole name in a list, a table entry or the settings file.
    Any character outside A-Z, 0-9 and underscore separates names. */
 static int port_names_have(const char *list, const char *name)
 {
@@ -718,7 +718,7 @@ static void port_complain_of(int number, const char *name, const char *words)
 	free(text.data);
 }
 
-/* Report the allowed values and the default for an invalid setting. */
+/* Reports the allowed values and the default when a setting has an invalid value. */
 static void port_complain_of_value(int number, const char *name, const struct port_setting_row *row,
 	const struct port_text *value)
 {
@@ -1030,8 +1030,9 @@ static int port_write_whole(int file, const char *data, size_t length)
 	return 0;
 }
 
-/* A disk may refuse the bytes only at flush or close. Close the file and
-   keep the first error even if the disk refuses to undo an addition too. */
+/* Writes the settings, flushes the file and closes it. A disk may refuse
+   the bytes only at flush or close. Keeps the first error even if the
+   disk refuses to undo an addition too. */
 static int port_settings_write(int file, const struct port_text *text, off_t before)
 {
 	int e;
@@ -1108,7 +1109,7 @@ static unsigned port_mark_in(const char *text)
 	return number;
 }
 
-/* Encode the ASCII text to append in the file's original encoding.
+/* Encodes the ASCII text to append in the file's original encoding.
    The file already has its byte order mark, if any. */
 static void port_letters_put(struct port_text *text, const char *data, size_t length, enum port_letters letters)
 {
@@ -1128,7 +1129,7 @@ static void port_letters_put(struct port_text *text, const char *data, size_t le
 	}
 }
 
-/* Append missing settings when the list of names changes. On a write
+/* Appends missing settings when the list of names changes. On a write
    or flush error, port_settings_write tries to restore the original length. */
 static void port_settings_add(const char *bytes, size_t length)
 {

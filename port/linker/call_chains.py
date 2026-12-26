@@ -139,6 +139,7 @@ class ImageCode:
         last = dict((target, n) for n, (_, target, _) in enumerate(calls))      # {a function: the outermost call that goes to it}
 
         def fits(n, first, inside, before):
+            """Scores how well a return address fits as the caller of the function inside it."""
             word, target, _ = calls[n]
             if target is not None:
                 return LINK_SURE if target == inside else LINK_BROKEN

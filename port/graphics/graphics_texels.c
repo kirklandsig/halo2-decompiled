@@ -71,10 +71,9 @@ static inline __attribute__((always_inline)) void port_bytes_rows(struct port_sa
 	}
 }
 
-/* a level of 32-bit texels, four at a time. In a row they lie side by side; in
-   swizzled order in pairs, the second pair SECOND texels after the first. SIDE
-   has the bits of the columns 4, 8 and so on, so each step goes on by four
-   columns (port_bytes_rows) */
+/* Converts a level of 32-bit texels to rows of red, green, blue and alpha bytes, four texels at a time.
+   In swizzled order the texels come in pairs, the second pair SECOND texels after the first.
+   SIDE leaves out the low column bits so each step advances by four columns (port_bytes_rows). */
 static void port_bytes_words(struct port_sampler const *s, uint32_t *out)
 {
 	__m128i const alpha = _mm_set1_epi32(s->kind == PORT_TEXEL_XRGB8888 ? (int)0xff000000u : 0);

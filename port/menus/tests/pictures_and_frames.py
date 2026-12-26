@@ -34,8 +34,9 @@ def draw_picture(path, lines, shift=0, width=160, height=120):
 
 @check
 def pictures_of_the_same_screen_are_compared_by_their_writing():
-    """Ignore a moving backdrop. Report a missing row as missing in one direction and extra in the other.
-    A moved row counts both ways. Also check screens unique to either run and the choice of pairs for the sheets."""
+    """Checks that pictures.py compares screens by their writing and ignores a moving backdrop.
+    A missing row counts as extra in the other direction, and a moved row counts both ways.
+    Also checks screens unique to either run and the choice of pairs for the sheets."""
     text = [(10, 20, "#      " * 8), (30, 20, "#       " * 9), (90, 60, "#        " * 7)]
     # (thin dashes that run across the backdrop are no writing)
     dark, dashes = [0] * 160, [200 * (x // 4 % 3 == 0) for x in range(160)]

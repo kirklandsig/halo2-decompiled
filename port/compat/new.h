@@ -1,5 +1,5 @@
-/* The game includes the placement new operators under two names.
-   Keep the definitions of the object and array forms together in <new>. */
+/* Gives the game the placement new operators of <new> under the name <new.h> too.
+   The object and array forms are both defined in <new>. */
 
 #ifndef PORT_NEW_H
 #define PORT_NEW_H

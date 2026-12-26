@@ -541,8 +541,8 @@ def judge_weapons(look, choices):
 
 
 def judge_equipment(look):
-    """The grenades, overshields and camouflage on the map. (game_engine_filter_item_by_options: such a place goes by
-    what it names, not by its kind, and the filter lets other things through.)"""
+    """Checks whether grenades, overshields and camouflage appear on the map as the game settings allow.
+    game_engine_filter_item_by_options goes by the items a place names, not by its kind, and lets other items through."""
     values, (grenades, powers), out = look.values, look.level.extras(), []
     places = look.level.places((POWER_PLACE, GRENADE_PLACE))
     lets = dict([(t, values[0x56]) for t in grenades] +

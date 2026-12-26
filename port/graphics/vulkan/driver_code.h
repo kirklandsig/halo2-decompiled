@@ -256,10 +256,9 @@ static void port_vk_code_more(void)
 	pthread_mutex_unlock(&port_vk_code_lock);
 }
 
-/* The device goes. What is not written yet is written, but a device that was lost
-   or hangs is not asked for it. One that hangs may keep the thread, which is left
-   where it is after two seconds, as those that make shapes are
-   (port_vk_shapes_stop) */
+/* Stops the pipeline cache writer and releases the cache when the device closes.
+   The writer saves pending changes unless the device was lost or hangs. A hung driver may hold the
+   thread, so after two seconds it is detached like the threads that make shapes (port_vk_shapes_stop). */
 static void port_vk_code_close(void)
 {
 	pthread_mutex_lock(&port_vk_code_lock);

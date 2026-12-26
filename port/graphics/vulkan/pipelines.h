@@ -398,8 +398,8 @@ void port_vulkan_pipeline_counts(unsigned long counts[5])
 	pthread_mutex_unlock(&port_vulkan_lock);
 }
 
-/* Record a shape when a draw first requests it, even if the draw uses
-   its open form. Count a repeated hash as a rebuild and skip the write. */
+/* Records a shape in the file when a draw first requests it, even if the draw
+   uses its open form. Counts a repeated hash as a rebuild and skips the write. */
 static void port_vk_shapes_add(struct port_vk_shape_record const *record)
 {
 	static uint32_t added[PORT_VULKAN_PIPELINES];
@@ -540,10 +540,9 @@ static VkPipeline port_vk_pixel_pipeline_refused(struct port_vulkan_pipeline_key
 	return port_vk_pipeline_table[open].pipeline;
 }
 
-/* HALO2_PORT_SHAPES_WHY=1 logs each pipeline a draw tries to make itself,
-   the time taken and whether the shape is listed. For an unlisted shape,
-   find the record with the fewest differing words. Show the first 12
-   differences by field, word index and the two values. */
+/* Checks whether HALO2_PORT_SHAPES_WHY enables logging of pipelines a draw tries to make itself.
+   The log gives the time taken and whether the shape is listed. For an unlisted shape it shows
+   the first differences from the nearest record by field, word index and the two values. */
 static int port_vk_why_wanted(void)
 {
 	static int wanted = -1;
@@ -630,10 +629,9 @@ static void port_vk_why_compiled(struct port_vk_shape_record const *record, int 
 	fprintf(stderr, "\n");
 }
 
-/* Find or make the pipeline for this draw. The open shape can stand in
-   while a worker makes the requested pipeline or if the driver refuses it.
-   port_vk_pipeline_last identifies the pipeline returned. Return
-   VK_NULL_HANDLE if a new entry cannot fit or neither pipeline is available. */
+/* Finds or makes the pipeline for this draw. The open shape can stand in while a worker makes
+   the requested pipeline or if the driver refuses it. port_vk_pipeline_last identifies the pipeline
+   returned. Returns VK_NULL_HANDLE if a new entry cannot fit or neither pipeline is available. */
 static VkPipeline port_vk_pixel_pipeline(struct port_vulkan_pipeline_key const *key)
 {
 	struct port_vk_shape_record record;

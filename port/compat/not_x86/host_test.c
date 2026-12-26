@@ -1,4 +1,4 @@
-/* Adapt variadic calls from game tests to the host. arm64.py packs the
+/* Adapts variadic calls from game tests to the host. arm64.py packs the
    extra arguments in memory and passes their address as the last argument.
    Each pointer in that list occupies four bytes. */
 #include <fcntl.h>

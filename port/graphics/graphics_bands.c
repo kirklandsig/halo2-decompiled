@@ -114,8 +114,8 @@ static void port_pipe_environment(fenv_t const *environment)
 	fesetenv(environment);
 }
 
-/* Give this thread the draw's rounding, fog colour, texture mode 6
-   coefficients and stipple pattern. */
+/* Sets this thread's rounding, fog color, texture mode 6 coefficients
+   and stipple pattern to those of the queued draw. */
 static void port_pipe_hold(struct port_raster_queued const *q)
 {
 	port_pipe_environment(&q->environment);
@@ -244,9 +244,9 @@ static int port_pipe_prepare_waits(void)
 		(long)(n - __atomic_load_n(&port_raster_drawn_count, __ATOMIC_SEQ_CST)) < (long)port_pipe_flight;
 }
 
-/* Prepare up to LIMIT draws while idle. Stop early if a draw is ready
-   to hand to the bands. Return the number prepared, or 0 if setup
-   ahead is off. */
+/* Prepares up to LIMIT draws while this thread is idle and returns the number prepared.
+   Stops early when a draw is ready to hand to the bands.
+   Returns 0 when setup ahead is off. */
 static unsigned port_pipe_prepare_some(unsigned limit)
 {
 	unsigned did = 0;
@@ -490,11 +490,9 @@ static unsigned port_pipe_reopen(unsigned band)
 	return 1;
 }
 
-/* Return the next draw if this thread can draw it. Otherwise release
-   the band as empty or waiting and return NULL.
-
-   After release another draw may reuse the same place. The final check
-   only decides whether to try to reclaim the band and start over. */
+/* Returns the band's next draw if ready. Otherwise releases the band as empty or waiting.
+   Another draw may then reuse the same place, so the final check only decides
+   whether to try to reclaim the band and start over. Returns NULL if the band stays released. */
 static struct port_pipe_draw *port_pipe_next(unsigned band)
 {
 	struct port_pipe_band *b = &port_pipe_bands[band];
@@ -636,10 +634,9 @@ static void port_pipe_done(struct port_pipe_draw *d)
 		port_pipe_call(opened);
 }
 
-/* Draw this band's queued work in order and return the number drawn.
-   Stop when the band runs out of ready work, LIMIT is reached (0 means
-   unlimited), or all draws before *FIRST are done (NULL means no cutoff).
-   Between draws, hand more work to the bands for idle threads. */
+/* Draws this band's ready work in order and returns the number drawn.
+   Stops at LIMIT (0 means unlimited) or when all draws before *FIRST are done (NULL means no cutoff).
+   Between draws it hands more work to the bands for idle threads. */
 static unsigned port_pipe_draw_held(unsigned band, unsigned limit, unsigned long const *first)
 {
 	struct port_pipe_band *b = &port_pipe_bands[band];
@@ -670,9 +667,9 @@ static unsigned port_pipe_draw_held(unsigned band, unsigned limit, unsigned long
 
 /* ---- a draw handed to its bands ---- */
 
-/* Put the numbers of earlier draws that require a whole-draw wait in MET
-   and return their count. For row waits, combine the required bands in
-   NEEDS and set UNTIL to one past the last such draw. */
+/* Finds the earlier draws this draw must wait for. Lists those it must wait for in full
+   in MET and returns their count. For row waits it combines the required bands in NEEDS
+   and sets UNTIL to one past the last such draw. */
 static unsigned port_pipe_find_met(struct port_pipe_draw *d, unsigned long number, unsigned long met[PORT_PIPE_DRAWS])
 {
 	unsigned long m, first = __atomic_load_n(&port_raster_drawn_count, __ATOMIC_ACQUIRE);
@@ -819,10 +816,9 @@ static int port_pipe_hand_waits(void)
 	return !__atomic_load_n(&port_pipe_handing, __ATOMIC_SEQ_CST) && port_pipe_next_ready();
 }
 
-/* Hand ready draws to their bands while no other thread is doing so.
-   Return the number handed over. A thread holding a band takes at most
-   LIMIT draws. With LIMIT zero it has no bound and can take an open band
-   itself, so the first hand-over calls one fewer thread. */
+/* Hands ready draws to their bands one thread at a time and returns the number handed over.
+   A thread holding a band takes at most LIMIT draws. With LIMIT zero it can take any number
+   and draw an open band itself, so the first hand-over calls one fewer thread. */
 static unsigned port_pipe_hand_some(unsigned limit)
 {
 	unsigned did = 0;

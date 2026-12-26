@@ -1,4 +1,5 @@
-"""port/winplay/tests/test_doors.py: shut doors waited at and left, and the units that hold doors open."""
+"""port/winplay/tests/test_doors.py: checks for test.py of how the level answer waits at shut doors, leaves them
+and deals with units that hold them open."""
 
 import math
 import os
@@ -70,9 +71,8 @@ RUN_WAY = [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [4.1, 0.0, 0.0], [
 
 @check
 def level_door_wait():
-    """A shut door across a way: it opens only for a unit that stays beside it 22 s. The unit stands there with no push that
-    counts against the way, none of them a run way's longer one across the door, and walks on once it is open; without the
-    rule three failed pushes take it a place back."""
+    """Checks that the unit waits beside a shut door and walks on when it opens, without losing its place on the way.
+    No long push takes it across the shut door on a run. Without the door reads, failed pushes take it back."""
     w, lv, n, rows = door_run(DoorWorld, RUN_WAY, 140.0, runs=[9])
     assert w.passed and w.opened and n["backs"] == 0 and n["failed"] <= 2 and n["doors"][0][0] == 5 and \
         20.0 <= n["doors"][0][2] <= doors.DOOR_WAIT and any("a shut door" in q for q in rows), (w.passed, w.opened, n, rows[-8:])
@@ -149,9 +149,9 @@ def level_stay():
 
 @check
 def level_door_hunt():
-    """A script that waits, with the player in a volume, for the door behind to shut: an enemy in the door's reach holds it
-    open. After DOOR_HUNT_AFTER seconds in the box the enemy is gone for and the wait passes, the unit in the box again; with
-    nobody in the door's reach, or the fight off, the unit stands."""
+    """Checks that the unit goes after an enemy holding a door open and returns to the volume to pass the script's wait.
+    It waits DOOR_HUNT_AFTER seconds in the box before going after the enemy. With nobody in the door's reach or the
+    fight off, the unit stands."""
     class ShutWorld(SquadWorld):
         """Volume 9's wait passes once the unit is in its box and the enemy at the door is gone."""
         def read(self):
@@ -224,9 +224,8 @@ def level_door_holders():
 
 @check
 def level_leave_door():
-    """The player's own unit holds a door open whose shutting the script waits for: the walk ends just inside the volume, in
-    the door's reach. The unit goes on toward the box's middle, out of reach, and the wait passes; without the rule it
-    stands there."""
+    """Checks that the player's unit moves farther into the volume to let a door it holds open shut and pass the wait.
+    The walk ends just inside the volume, within the door's reach. Without the rule the unit stands there."""
     door = [3.0, 0.4, 1.3]
 
     class OwnWorld(FireWorld):

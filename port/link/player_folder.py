@@ -652,8 +652,9 @@ def in_the_source(name):
 
 
 def machine_names():
-    """Return two dictionaries keyed by descriptions for error messages.
-    The first holds full paths, the second user, home folder and host names."""
+    """Return the paths and names that identify the build machine or its user.
+    The first dictionary holds full paths, the second user, home folder and host names.
+    Both use descriptions as keys for error messages."""
     home = pathlib.Path.home()
     places = {"the source's folder": str(ROOT), "the home folder": str(home), "the home folder's own place": os.path.realpath(home),
               "the folder the command was given in": os.getcwd()}
@@ -802,7 +803,7 @@ def pc_check(folder):
 
 
 def build_name_of(name):
-    """the build's name, or None for a build without one"""
+    """Check that the build name is valid and return it, or return None for an unnamed build."""
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
         raise Refused("--build-name is up to 40 letters, digits, spaces, points, hyphens and round brackets, "
                       "the first a letter or a digit.")
@@ -849,7 +850,8 @@ def read_options(words):
 
 
 def command_again(args, more, systems, settings):
-    """The command for built-from.txt, without --built or the folder's place on this machine."""
+    """Return the command to make the same player folder again, for built-from.txt.
+    Leave out --built and the folder's location on this machine."""
     return " ".join(["python3 port/link/player_folder.py"] +
                     ["--%s FOLDER%s" % (system, "-" + system if len(systems) > 1 else "") for system in systems] +
                     ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +

@@ -58,7 +58,8 @@ PLAYER = {"player": None, "steps": None}
 
 
 def play(second, memory, words):
-    """One look and the next step. The caller makes MEMORY once the game runs. The plan's end closes the Linux game."""
+    """Reads the running game and advances the player's plan one step at a time.
+    The caller makes MEMORY once the game runs. The end of the plan closes the Linux game."""
     if PLAYER["player"] is None:
         plan, pad_file, folder = words[:3]
         length = float(words[3]) if len(words) > 3 and plan != "again" else 5400.0

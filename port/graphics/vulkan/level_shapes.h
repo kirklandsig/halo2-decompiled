@@ -242,11 +242,9 @@ static int port_vk_level_append(struct port_vk_shape_record const *record, int s
 	return 1;
 }
 
-/* What this computer has drawn before is the surest to be drawn. So the file's
-   shapes that a pass of the level may come to (their open shape is the pass's)
-   are made with the level's and before the others, and once more where they were
-   given back meanwhile. Returns how many matches it finds before stopping. past: also when the level
-   has as many as it may (port_vk_level_put) */
+/* Gives the file's shapes whose open form matches this pass priority on the level's list.
+   What this computer has drawn before is the surest to be drawn. Returns how many matches
+   it finds before stopping. With past set, the level's limit does not stop it. */
 static int port_vk_level_known(struct port_vk_shape_record const *record, int past)
 {
 	uint32_t const hash = port_vk_key_hash(record, sizeof(*record));
@@ -334,10 +332,9 @@ static int port_vk_level_pass(struct port_level_pass const *pass, void *unused)
 	return 1;
 }
 
-/* Add a shape to this level or reuse its existing entry.
-   sure gives it priority over predicted shapes. past exempts it from
-   the level limit, though the list still needs space for a new entry.
-   Return 1 if listed, 0 if it cannot fit. */
+/* Puts a shape on the level's list or reuses its existing entry. Returns 0 if it cannot fit.
+   sure gives it priority over predicted shapes. past exempts it from the level's limit,
+   though the list still needs space for a new entry. */
 static int port_vk_level_put(struct port_vk_shape_record const *record, int sure, int past)
 {
 	int const i = port_vk_shapes_find(record);

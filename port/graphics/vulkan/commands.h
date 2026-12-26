@@ -119,10 +119,9 @@ static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *command
 	return waited != VK_SUCCESS ? waited : taken;
 }
 
-/* The driver of a hung device may still be using what it was given. A call that destroys any of that
-   could wait for ever, or free it while it is in use. So port_vk_leave_all(1) puts a function that does
-   nothing in the place of those calls, and port_vk_release only forgets the handles; what the device
-   held stays taken. port_vk_leave_all(0) puts the driver's calls back for the next device. */
+/* Does nothing in place of a hung device's destroy and free calls. The driver may still be using the
+   resources, so releasing them could wait forever or free them while in use. port_vk_leave_all(1) installs
+   this substitute, port_vk_release forgets the handles, and port_vk_leave_all(0) restores the driver's calls. */
 static void PORT_VKAPI port_vk_leave_one(VkDevice device, uint64_t handle, void const *with)
 {
 	(void)device;
@@ -312,8 +311,8 @@ static int port_vk_clears_all(struct port_vulkan_image const *image)
 		image->cleared.rect.extent.height == image->height;
 }
 
-/* Reuse the open pass if its attachments match. Otherwise close it and start a new one.
-   Pass NULL for an absent attachment. Each image must already be in its attachment layout.
+/* Opens a render pass on the color image, the depth buffer or both, keeping the current pass if they match.
+   An absent attachment is NULL. Each image must already be in its attachment layout.
    A pending full clear replaces the initial load. A partial clear runs immediately after it. */
 static void port_vk_pass_on(struct port_vulkan_image *colour, struct port_vulkan_image *depth)
 {

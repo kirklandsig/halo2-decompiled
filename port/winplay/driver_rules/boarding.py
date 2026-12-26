@@ -54,7 +54,7 @@ def car_first(driver, tick, pos):
 
 
 class Boarding(Rule):
-    """The car before all else."""
+    """Gives boarding the car priority over ordinary fights and retreats, then strikes repeatedly while aboard."""
 
     USES = ("enemy", "fight", "fight_end", "later_board", "later_level", "later_sample", "later_stop", "later_walk", "log",
             "middle_of_actor", "passed", "restored", "send", "shield", "take", "where")

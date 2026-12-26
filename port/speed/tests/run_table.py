@@ -1,4 +1,4 @@
-"""The command for the play harness and the main table on made-up runs."""
+"""Tests run.py's command for the play harness and the main table it produces from made-up runs."""
 import json
 import os
 import re
@@ -165,7 +165,8 @@ def threads_busy():
 
 
 def drawing_checks():
-    """The drawing's checks in a run's log and the check messages found in the drawing's files."""
+    """Checks how the log reader reports the drawing's checks and whether it recognizes the check messages
+    found in the drawing's files."""
     folder = made_run("checks", log=(
         "graphics: raster wide check: 65536 bands drawn both ways, 0 different, 1000 pixels written\n"
         "graphics: raster wide check: band 3 of 64, 2 triangles, differs in colour\n"

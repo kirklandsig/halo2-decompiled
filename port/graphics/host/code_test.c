@@ -1,5 +1,6 @@
-/* port/graphics/host/code_test.c: the driver's finished code kept from run to
-   run (graphics_code.c), in a file and in a folder of the driver's own.
+/* port/graphics/host/code_test.c: a host C test for test.py that checks how
+   graphics_code.c keeps the driver's finished code from run to run, in a
+   file and in a folder of the driver's own.
 
    The file: what is written comes back whole, for the same card and driver
    alone. With any of its bytes turned, cut off at any length or a byte too
@@ -180,9 +181,9 @@ static void *reader(void *missed)
 	return NULL;
 }
 
-/* Set NAME to VALUE (NULL: set nothing), start THREADS threads that read the environment, and ask for the driver's
-   folder. Gives 1 when the driver is told of it, 0 when it is not, 2 when a thread missed a setting, -1 when the
-   process ended badly. Each case has a process of its own, as the folder is asked for once a run. */
+/* Checks whether the driver is told of its folder with NAME set to VALUE, or no change if NAME is NULL.
+   Returns 1 for yes, 0 for no, 2 if a thread missed an environment setting, -1 if the child ended abnormally.
+   Each case runs in its own process because the folder is chosen once per run. */
 static int told(char const *name, char const *value, int threads)
 {
 	pid_t const child = fork();

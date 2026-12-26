@@ -49,9 +49,9 @@ static int port_code_pages_free(void *address, size_t length)
 }
 
 #else
-/* New pages. AT_ONCE: the program may write and run them, else only write them.
-   The process's map shows the name, where the kernel keeps names for mappings and
-   takes this one; without it nothing is amiss */
+/* Allocates private pages for generated code. The program may read and write them
+   and, with AT_ONCE, run them too. The mapping works even if the kernel cannot
+   name it in the process's map. */
 static void *port_code_pages_new(size_t length, const char *name, int at_once)
 {
 	void *result = mmap(NULL, length, PROT_READ | PROT_WRITE | (at_once ? PROT_EXEC : 0), MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

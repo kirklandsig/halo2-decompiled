@@ -1,5 +1,5 @@
-/* Read the game's ASF music through its callback, assemble WMA blocks
-   from the packets and pass them to the host decoder.
+/* Reads ASF music through the game's callback, assembles WMA blocks
+   from the packets and passes them to the host decoder for decoder.c.
 
    Each header object starts with a 16-byte name and a 64-bit size.
    The file properties give the packet size. The stream properties give
@@ -173,7 +173,7 @@ static int read_header(struct sound_music *m, const uint8_t *header, unsigned si
     return file && stream;
 }
 
-/* On the first read, identify the container and open the decoder.
+/* Identifies the container on the first read and opens the decoder if needed.
    Unrecognized input goes to read_plain. Once the ASF header is
    recognized, a bad header ends the piece instead. */
 static void open_music(struct sound_music *m)
@@ -318,10 +318,9 @@ static void payload(struct sound_music *m, struct cursor *c, unsigned widths, in
     c->at += bytes;
 }
 
-/* Read the next packet or drain the decoder at the end.
-   Without a decoder, use the header's duration for silence when available.
-   Counting padding in the last block can overestimate a short piece's
-   duration by half. */
+/* Gets the next packet's sound or drains the decoder at the end.
+   Without a decoder it uses the header's duration for silence when available.
+   Counting the last block's padding can overestimate a short piece's duration by half. */
 static void next_packet(struct sound_music *m)
 {
     if (m->quiet) {
@@ -375,7 +374,8 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
     return m;
 }
 
-/* Keep the stream moving with one silent byte per input byte. Pad the first short read and stop. */
+/* Keeps unrecognized input moving as silence, one byte per input byte.
+   Pads the first nonempty short read and stops. */
 static unsigned read_plain(struct sound_music *m, BYTE *out, unsigned bytes)
 {
     PORT_ADDRESS(void *) source = 0;

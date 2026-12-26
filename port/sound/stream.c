@@ -221,9 +221,9 @@ static void METHOD release(LPDIRECTSOUNDSTREAM s)
    other two. */
 enum { stream_playing = 1 << 16 };
 
-/* sound_stream_update asks whether there is room for a packet, sound_stream_flush
-   whether the stream is paused, and sound_driver_begin_frame whether it has
-   played out. */
+/* Reports whether the stream can take a packet, is paused or is still playing.
+   A stream waiting for more packets still counts as playing until the game
+   marks the end of the batch. */
 static HRESULT METHOD status(LPDIRECTSOUNDSTREAM s, DWORD *out)
 {
     if (!out)

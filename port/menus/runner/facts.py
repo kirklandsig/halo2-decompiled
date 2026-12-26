@@ -1,4 +1,4 @@
-"""Read and report game variants, team assignments, game options and the finish countdown."""
+"""Reads game variants, team assignments, game options and the finish countdown for the watch and the run table."""
 import json
 
 from runner.memory import read_word, signed

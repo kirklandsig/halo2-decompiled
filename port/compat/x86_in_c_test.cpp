@@ -1,8 +1,6 @@
-/* Compare the game's assembly blocks with their C++ replacements.
-   x86_in_c_test.py extracts each block and the call that replaces it.
-   The sampled tests accept two NaNs as equal. The exhaustive pass compares
-   every bit, including NaN bits. On ARM, report checksums of the replacements
-   for the Python driver to compare with the x86 run. */
+/* Compares the game's assembly blocks with their C++ replacements for x86_in_c_test.py.
+   The sampled tests accept two NaNs as equal. The exhaustive pass compares every bit, including NaN bits.
+   On ARM, the program reports checksums of the replacements for the driver to compare with the x86 run. */
 
 #include <pthread.h>
 #include <stdint.h>
@@ -64,8 +62,8 @@ static const uint32_t special[] = {
 	0x3effffff, 0x3fc00000, 0x40200000, 0xbfc00000, 0xc0200000, 0x4affffff, 0xcaffffff, 0x4b000001, 0x4effffff,
 	0x4f000000, 0xcf000000, 0xcf000001, 0x4f7fffff, 0x7e7fffff, 0x7e800000, 0x7f7fffff, 0xff7fffff, 0x7f800000,
 	0xff800000, 0x7fc00000, 0xffc00000, 0x7f800001, 0xff812345};
-/* Generate finite inputs, including halfway cases. With wild set, also
-   draw arbitrary bit patterns and values from the special cases above. */
+/* Generates a floating-point test input, including cases halfway between integers.
+   With wild set, it also draws arbitrary bit patterns and values from the special cases above. */
 static real number(bool wild)
 {
 	const uint32_t kind = any() % 16;

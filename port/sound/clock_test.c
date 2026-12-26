@@ -1,4 +1,4 @@
-/* Test the device clock between game calls and after a long pause.
+/* Tests the device clock between game calls and after a long pause.
    test_clock.py checks the samples and the figures printed here.
 
    play PAUSES (Linux and Windows) simulates slow game frames on the real
@@ -71,8 +71,8 @@ static uint64_t device_frame(void)
     return *(volatile uint64_t *)&sound_device.frame;
 }
 
-/* Find the thread named by mixer.c and print its CPU time in microseconds
-   and its voluntary context switches. */
+/* Prints the device clock thread's CPU time in microseconds and its
+   voluntary context switches, or "none" if the thread is unavailable. */
 static void clock_thread(void)
 {
 #ifdef __linux__
@@ -161,8 +161,8 @@ static void submit_packets(const struct sounds *s)
     }
 }
 
-/* A film checks completion without taking the device lock. As soon as
-   it sees success, the completed byte count must be visible too. */
+/* Checks that each successful packet already has its completed byte count.
+   A film checks completion without taking the device lock. */
 static void check_packets(void)
 {
     for (unsigned k = 0; k < packets; ++k)
@@ -185,9 +185,9 @@ static void print_times(uint64_t start)
     printf("WALL_US %llu\n", (unsigned long long)(port_monotonic_us() - start));
 }
 
-/* Start the first buffer immediately and call DirectSoundDoWork after
-   each pause. Submit the stream after pause two and start the last
-   buffer after pause three. */
+/* Plays two buffers and a stream across simulated slow game frames.
+   Calls DirectSoundDoWork after each pause and reports how far the device
+   advances on its own and when the packet completions arrive. */
 static void play_sounds(const struct sounds *s, const unsigned *pauses, unsigned count)
 {
     unsigned moved = 0, before = 0, after = 0;

@@ -1,7 +1,6 @@
-/* port/runtime/gamepad_windows_test_joypads.h is part of gamepad_windows_test.cpp.
-   It tests the Windows joystick reader (gamepad_windows_maps.c) with
-   player-supplied maps, known models and layouts inferred from the controls.
-   It also tests a pad that the gamepad library presents a second time. */
+/* port/runtime/gamepad_windows_test_joypads.h tests the Windows joystick reader
+   for gamepad_windows_test.cpp. It covers player-supplied maps, known models,
+   layouts inferred from the controls and a pad also presented by the gamepad library. */
 
 static fake_joypad *g_joypads;
 
@@ -188,10 +187,9 @@ static int run_with_joypads(const char *, void *library)
 	return test_done();
 }
 
-/* "joypads-search" pauses the search at joystick 0 after it counts
-   the DualSense. The stand-in sets checking to 2 and waits for 0.
-   Unplug and reconnect the DualSense during that pause. This search
-   should find the Switch and the next should find the DualSense. */
+/* "joypads-search" checks that a pad unplugged and reconnected during
+   a search is not counted twice. The search finds the Switch and the
+   next one finds the returning DualSense. */
 static int run_joypad_search(const char *, void *library)
 {
 	if (!joypads_there(library) || !reports_can_be_read(library))
@@ -287,9 +285,9 @@ static bool two_sticks_play(const char *buttons, const int sticks[4])
 	return right;
 }
 
-/* "joypads-sticks": one pad of each order that the port knows by the model,
-   then one that nobody knows with a PlayStation 3 pad's form, a flight stick
-   with one fewer button and as many axes, and a pad whose buttons are too few to tell */
+/* "joypads-sticks" checks how the port recognizes two-stick pads and
+   maps their buttons and sticks. An unknown pad plays once its sticks
+   are centered. A flight stick and a pad with too few buttons stay out. */
 static int run_with_two_sticks(const char *, void *library)
 {
 	static const int straight[] = {0, 1, 2, 3}, right_xy_swapped[] = {0, 1, 3, 2};

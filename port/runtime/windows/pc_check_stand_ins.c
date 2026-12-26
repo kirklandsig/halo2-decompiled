@@ -187,6 +187,7 @@ unsigned long __stdcall stand_in_battery(unsigned long port, unsigned char kind,
 #define VIEW_TO_READ 4
 #define GRAPHICS_SECOND_PLACE 0xf3800000u /* inside it (host_memory.h) */
 
+/* Simulates another program occupying part of the game's graphics memory at startup. */
 static void __stdcall stand_in_sits(void *image, unsigned long reason, void *unused)
 {
 	const char *set = port_setting("PORT_PC_CHECK_SITS"), *name;

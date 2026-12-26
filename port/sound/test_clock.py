@@ -248,7 +248,8 @@ def order_part(bench, check):
 
 
 def order_wave_part(bench, check):
-    """The same three devices into a wave file, which starts no thread, and a file that one device cannot open"""
+    """Check that successive devices write their frames in order to one wave file without starting a thread.
+    Also check that a failed open leaves the next device free to append to the file."""
     bench.program("order_test")
     wave = bench.folder / "order.wav"
     run = bench.start("order_test", ["order"], HALO2_PORT_SOUND_WAV=str(wave)).finish()

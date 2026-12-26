@@ -96,9 +96,9 @@ static enum port_form port_form_best(int without_avx2)
 #endif
 }
 
-/* 4 selects four pixels. halves rules out AVX2, so the processor uses
-   two groups of four if available, otherwise four pixels. The check
-   prefix leaves this choice unchanged. */
+/* Chooses how many pixels to shade at once and how to group them on this processor.
+   HALO2_PORT_PIXEL_WIDE=4 selects four pixels. halves rules out AVX2 and uses two groups of four
+   if available, otherwise four pixels. The check prefix leaves the choice unchanged. */
 enum port_form port_form(void)
 {
 	static int kept = -1;
@@ -665,14 +665,9 @@ static port_wide_fetch port_wide_fetch_of(int read, int kind)
 	}
 }
 
-/* Build a swizzled volume's levels and three offset tables per level.
-   Leave t->fetch_volume NULL if the volume needs per-pixel reads.
-
-   port_swizzle3 interleaves the low bits of x, y and z, skipping each
-   coordinate when its bits run out. places[k] marks the bits belonging
-   to coordinate k. Set the other bits before adding 1 so the carry
-   skips them, then mask them off. OR the three table entries to get
-   the texel offset. */
+/* Builds a swizzled volume's levels and offset tables and selects its reader, leaving t->fetch_volume NULL
+   for per-pixel reads. Each table holds one coordinate's bits in their swizzled positions. Setting the other
+   bits before adding one lets the carry skip them. The three entries OR together to give the texel offset. */
 static void port_wide_volume_of(struct port_plan_texture *t, struct port_sampler const *s, DWORD levels)
 {
 	unsigned used[3] = { 0, 0, 0 };
@@ -748,10 +743,9 @@ static int port_wide_grey_of(int grey, int borders, DWORD word)
 	return borders && (word & 0xffffff) != red * 0x010101u ? 0 : grey;
 }
 
-/* Return a safe upper bound on rho, the squared change in texels per
-   pixel, for skipping the minification test. With bias B, minification
-   starts when 0.5 * log2(rho) + B > 0. Leave room for rounding in the
-   logarithm. Return 0 when there is no safe bound. */
+/* Returns a safe upper bound on rho, the squared change in texels per pixel, for skipping the minification
+   test. With bias B, minification starts when 0.5 * log2(rho) + B > 0. The bound allows for rounding in
+   the logarithm and is zero when there is no safe bound. */
 static float port_plan_near_most(float const numbers[8])
 {
 	if (numbers[6] > 0.5f || !(numbers[2] > -16.0f && numbers[2] < 16.0f))
@@ -913,12 +907,9 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 	}
 }
 
-/* Choose how to shade this draw's spans. plan->wide selects the path.
-   0  Walk one pixel at a time. The combiners may still run in parallel.
-   1  Run the texture stages and combiners in parallel across pixels.
-   2  Read textures per pixel, then run the combiners in parallel.
-   3  As for 1, with dot products that use earlier stages' results.
-   plan->wide_reads records which inputs the rasteriser must supply. */
+/* Chooses how to shade this draw's spans and records the inputs the rasterizer must supply in plan->wide_reads.
+   plan->wide selects a pixel at a time (0), parallel texture stages and combiners (1), per-pixel texture reads
+   with parallel combiners (2), or parallel shading with dot products that use earlier stages' results (3). */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD u;

@@ -113,10 +113,9 @@ def new_leader_starts(leader, others, handed):
 
 
 def third_leaves_before_the_leader(third, leader, quits):
-    """The end of a game with a copy gone since the second QUITS: the copy that leads ends it 40 s after the third
-    copy has set its handicap at least (the third copy never has end game). The third copy's B on the post-game
-    statistics comes 30 s after that at least, and the leader's B there at least 10 s after the third copy leaves.
-    The seconds of the end and of the leader's B."""
+    """Checks that the third copy leaves the session before the leader presses B on the post-game statistics.
+    After the quit at QUITS, the third copy sets its handicap and the leader ends the game.
+    Returns the times of the game's end and the leader's B in seconds from the level's start."""
     handicap = in_game_seconds(third, 0x2d, "a-button")
     ends = in_game_seconds(leader, 0x7, "a-button", "ends the game")
     assert len(handicap) == 1 and len(ends) == 1 and ends[0] >= handicap[0] + 40, (handicap, ends)
@@ -168,12 +167,9 @@ def looks_around_two_quits(path, quits, count):
 
 
 def the_lead_is_handed_on_by_the_games_rules():
-    """What these paths take from the source. The squad leader screen lists remote players in reverse slot order
-    (c_potential_squad_leader_player_list::fill). A copy that takes the host's part is the one that reaches the most
-    others, and of those the one with fewer players (network_session_member_is_better_host). The host takes a hand-over
-    from the leader alone, and a leader that does not host asks it for one. The lobby's B opens the squad leader screen
-    for a leader with one local account and more than two machines in the session. In these games a quit takes only
-    the asking player out while another is signed in on its copy."""
+    """Checks the game's rules for handing over the lead, choosing a new host and leaving a session.
+    The squad leader screen lists remote players in reverse slot order. The host choice favors the copy that reaches
+    the most others, then the one with fewer players. A player can quit while another stays on the same copy."""
     fill = source_function("settings_and_options_screens.cpp", "c_potential_squad_leader_player_list::fill")
     assert "players[count++] = i;" in fill and "while (--count >= 0)" in fill, "the list begins with another"
 
@@ -341,9 +337,9 @@ def leader_with_two_players_quits(host, second, third):
 
 
 def host_with_two_players_quits(host, guest):
-    """The host's second gamepad signs in before its new game; the guest joins 60 s after that is made at least, and the
-    host starts at least 60 s after the join. The host's players leave one after the other, and the guest never quits. Its B on
-    the post-game statistics comes 60 s later at least (the take-over, the finish countdown, the statistics)."""
+    """Checks the order of the scripts in which the host's players quit one after the other and the guest stays.
+    The host's second gamepad signs in before the host makes the game. The guest allows time for the takeover and
+    the finish countdown before pressing B on the post-game statistics."""
     makes = menu_seconds(host, 0xd, "a-button", "a new game")
     joins = menu_seconds(guest, 0xd, "a-button", "joins")
     start = menu_seconds(host, 0xe, "a-button", "start entry")
@@ -503,18 +499,9 @@ def a_new_hosts_second_game_keeps_its_order():
 
 @check
 def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
-    """The other second games. A guest that joins a lobby its host has come back to (game-link-back-host,
-    game-link-back-guest): the host starts alone, ends the game and goes back; its second A on the start entry comes
-    late enough after its first level's start that the guest's join, on the run's clock, falls between the two on a
-    level that began up to 90 s late, and the first A comes at 600 s at least, after the map copies of start-up; the
-    guest closes one quit dialog, then takes the next one's first choice 40 s later at least, and the host's second B on
-    the post-game statistics comes at least 60 s later (counted from the second A). A leader's B on the statistics comes 90
-    s after its end game at least: the finish countdown took up to 60 s of the run's clock. The game type changed
-    between two games (game-split-screen-type, and the pair game-link-type-host, game-link-type-guest): after the B on
-    the first post-game statistics the leader takes the lobby's second entry, the game types and a variant before its A
-    on the start entry, and in the second game alone each copy opens change teams (0xc6), which the pause list has only
-    for a type with teams. From the source: the lobby's two entries are the leader's (handle_lobby_choice), and the
-    pause list has change teams fourth, only when the variant allows it."""
+    """Checks the scripts in which a guest joins or the leader changes the game type between games in the same lobby.
+    The timing allows for startup map copies, a late level start and the finish countdown. Each copy opens change teams
+    only in the second game to show that the new variant allows it."""
     paths = scripts_by_name()
     source = read_file(os.path.join(ROOT, "src", "network_session_screens.cpp"))
     m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)

@@ -21,8 +21,9 @@ static int playing_film(void)
 	return film;
 }
 
-/* Check for a change of picture at clear and swap. Start timing before
-   the first clear can wait for the driver. The game's clock excludes pauses. */
+/* Starts the wait for the first visible menu or level frame and cancels it when loading resumes.
+   Checks at clear and swap so timing starts before the first clear can wait for the driver.
+   The game's clock excludes pauses. */
 void port_android_begin_picture(void)
 {
 	enum picture_kind kind = port_map_state != 2 || port_map_request || playing_film() ? LOADING :

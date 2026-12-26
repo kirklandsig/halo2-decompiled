@@ -1,4 +1,4 @@
-/* Load FFmpeg's libavcodec and libavutil once at run time for movie.c.
+/* Loads FFmpeg's libavcodec and libavutil once at run time for movie.c.
    Each film has its own picture decoder and, if sound is enabled, a sound decoder. */
 #ifndef PORT_LIBRARY_MOVIE_DECODER_H
 #define PORT_LIBRARY_MOVIE_DECODER_H
@@ -102,9 +102,9 @@ static int film_library_usable(void *codec, void *utility)
 		film_library.find(film_sound_names[1]);
 }
 
-/* The utility library first, so that the codec library finds it loaded.
-   1: the pair works and stays loaded; 0: a file is missing or does not load;
-   -1: both load, but not all that is needed is in them. */
+/* Loads and checks a pair of FFmpeg libraries, keeping them loaded if they work.
+   Loads the utility library first so the codec library finds it.
+   Returns 1 on success, 0 if either fails to load, or -1 if a required call or decoder is missing. */
 static int film_load_pair(const char *folder, const struct film_pair *pair)
 {
 	char utility_path[1200], codec_path[1200];
@@ -164,10 +164,9 @@ static int film_program_folder(char *folder, size_t size)
 #endif
 }
 
-/* Return NULL on success or a message for the player on failure.
-   Try the program's folder if available. Windows then checks only its
-   system folder. Other platforms ask the loader for libavcodec by name.
-   Android skips the folder search. */
+/* Finds and loads the film decoders. Returns NULL on success or a message for the player on failure.
+   Tries the program's folder if available, except on Android. Windows then checks only its system folder.
+   Other platforms ask the loader for libavcodec by name. */
 static const char *film_library_load(void)
 {
 	char folder[1024];
@@ -244,10 +243,9 @@ static void film_decoder_close(struct film_decoder *decoder)
 		film_library.free_frame(&decoder->frame);
 }
 
-/* Allocate the decoder and set its common parameters. The four settings
-   bytes go to the codec in low-byte-first order. On success, return 1
-   and leave the caller to set the picture or sound options and open *codec.
-   On failure the caller still closes the decoder. */
+/* Allocates the decoder and sets its common parameters, with the settings bytes in low-byte-first order.
+   Returns 1 on success. The caller sets the picture or sound options and opens *codec.
+   Even on failure the caller closes the decoder. */
 static int film_decoder_init(struct film_decoder *decoder, const char *name, uint32_t tag, uint32_t settings,
 	const struct library_codec **codec)
 {
@@ -334,7 +332,8 @@ static int film_picture_decode(struct film_decoder *decoder, const uint8_t *byte
 	return 1;
 }
 
-/* TAG, the film's first four bytes, tells the decoder how its packets are laid out. */
+/* Opens the sound decoder for the film's track.
+   The film signature in tag tells the decoder how its packets are laid out. */
 static int film_sound_open(struct film_decoder *decoder, uint32_t tag, unsigned rate, unsigned channels, int cosine)
 {
 	const struct library_codec *codec;

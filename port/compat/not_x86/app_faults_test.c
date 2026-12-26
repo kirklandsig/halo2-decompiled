@@ -1,7 +1,6 @@
-/* Install a handler before the port's fault handler. Signals sent
-   to this process with kill must still reach the earlier handler.
-   Then a child process aborts, and its crash report must name no
-   address: the kernel gives none with that signal. */
+/* Tests how the port's fault handler handles external signals and a program's own abort.
+   Signals sent with kill must reach the earlier handler. An abort report must omit
+   the fault address because the kernel supplies none for that signal. */
 #include <assert.h>
 #include <signal.h>
 #include <stdio.h>
@@ -24,6 +23,7 @@ __attribute__((constructor(101))) static void install(void)
 		signal(signals[i], receive);
 }
 
+/* Checks that a child dies from SIGABRT and that its crash report gives no fault address. */
 static void check_abort(void)
 {
 	static const char words[] = "port runtime: the game crashed: its own abort, at 0x";

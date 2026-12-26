@@ -1,4 +1,3 @@
-/* port/runtime/windows/time.h: for a Windows build of the port's host code. Code that asks for
-   <time.h> gets this header, since the folder comes first on the include path, and with it
-   every C and POSIX name that the runtime's host layer has. */
+/* port/runtime/windows/time.h supplies the runtime's C and POSIX declarations to Windows host code
+   that includes <time.h>. This folder comes first on the include path. */
 #include "../host_windows.h"

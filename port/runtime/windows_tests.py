@@ -674,8 +674,9 @@ class HostLayerTest:
 # ---------------------------------------------------------------------------
 
 def run_all(args, lists):
-    """test.py --windows: 0 when no failure is reported, 1 on a failure, 2 when --family names nothing.
-    Without Wine the link checks alone run. lists: test.py, for its lists of the runtime's Windows files and flags."""
+    """Runs the Windows link checks and, with Wine, the selected runtime tests for test.py --windows.
+    Returns 0 when no failure is reported, 1 on a failure, 2 when --family names nothing.
+    lists is test.py, which supplies the runtime's Windows files and flags."""
     families = [one for one in FAMILIES if not args.family or args.family in (*one, one[1].replace("_test.cpp", ""))]
     with_host = not args.family or args.family in ("host layer", tools.HOST_TEST)
     with_start = not args.family or args.family in ("start-up", windows_start_tests.TEST)

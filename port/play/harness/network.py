@@ -1,4 +1,5 @@
-"""Choose and check port bases for copies of the game that play together on one machine."""
+"""The port bases, UDP port checks and loopback settings that run.py uses to run copies of the game together
+on one machine."""
 import socket
 
 # Add these UDP port numbers to each copy's base. Check availability on all local addresses.
