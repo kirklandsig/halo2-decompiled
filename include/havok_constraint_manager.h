@@ -58,7 +58,8 @@ public:
 		return *(s_havok_contact_constraint_prefix *)&constraint;
 	}
 
-	/* Returns an ID, or 0xffff if more than 250 points already exist or a listener rejects the new one. */
+	/* Adds a point and reports it to the world and both bodies. Returns an ID, or 0xffff
+	   if more than 250 points already exist or a listener rejects the new one. */
 	virtual unsigned short add(s_havok_contact_entity_body const *first,
 		s_havok_contact_entity_body const *second,
 		void const *input, s_havok_solver_contact_point const *point);
@@ -91,7 +92,7 @@ struct s_havok_constraint_contact_event
 	void *receiving_entity;
 	s_havok_solver_contact_point *point;
 	s_havok_contact_property *properties;
-	float speed;
+	float relative_normal_speed; // B's velocity relative to A projected onto the contact normal
 	long rejected;
 };
 

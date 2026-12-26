@@ -1,5 +1,6 @@
 /* A physics component links a game object to its rigid bodies, joints and contacts in Havok.
-   The game uses these parts of the bodies, motions and physics world to run the simulation. */
+   s_havok_component holds the arrays for one object. The preceding records show how the game
+   reaches each body's motion and the island, the group of bodies that wakes and sleeps together. */
 
 #ifndef HAVOK_COMPONENTS_H
 #define HAVOK_COMPONENTS_H
@@ -78,7 +79,8 @@ struct s_havok_array
 	dword capacity_and_flags;
 };
 
-/* The world retains a queued entity even if it has left its island.
+/* An entity is an object in the simulation, such as a rigid body.
+   The world retains a queued entity even if it has left its island.
    The property list links the entity back to the game. */
 class hkEntity
 {
@@ -167,8 +169,10 @@ struct hkTransform
 	hkVector4 m_translation;
 };
 
-/* A rigid body's pose and motion. kind_code returns 6 for keyframed motion and 7 for fixed motion.
-   The game uses the same fields as c_motion_fields in havok_motion_base.h. */
+/* A rigid body's pose and motion. Keyframed bodies follow a prescribed motion.
+   kind_code returns 6 for keyframed motion and 7 for fixed motion.
+   The game uses the same fields as c_motion_fields in havok_motion_base.h.
+   The numbered slots stand in for methods the component never calls through this view. */
 class c_havok_body_motion_state
 {
 public:
@@ -181,7 +185,7 @@ public:
 	virtual long kind_code(void) const { return 0; }
 	virtual void slot07(void) {}
 	virtual void slot08(void) {}
-	virtual void getInertiaWorld(hkRotation &inertia) const {}
+	virtual void getInertiaLocal(hkRotation &inertia) const {}
 	virtual void slot0a(void) {}
 	virtual void slot0b(void) {}
 	virtual void slot0c(void) {}
@@ -337,7 +341,8 @@ class hkWorld
 public:
 	/* Returns false and queues removal if locked. Otherwise removes the entity and drops its reference. */
 	hkBool entity_world_remove(hkEntity *entity);
-	/* Assigns an ID and island, enters the broad phase and returns the retained entity. */
+	/* Assigns an ID and island, enters the broad phase (the search for overlapping boxes)
+	   and returns the retained entity. */
 	hkEntity *entity_world_insert(hkEntity *entity);
 	/* Moves the island to the inactive list before notifying listeners. */
 	void havok_world_deactivate_island(c_havok_body_group *island);
@@ -490,7 +495,9 @@ CHECK_OFFSET(s_havok_component_contact, impulse, 0x38);
 CHECK_OFFSET(s_havok_component_contact, surface_flags, 0x44);
 CHECK_OFFSET(s_havok_component_contact, signed_rigid_body_index_b, 0x46);
 
-/* One pair of bodies touching through a phantom material. The component counts contacts for the pair. */
+/* A phantom is a volume that can exert forces on bodies inside it. Each entry counts contacts
+   between two bodies for one material. havok_component_apply_phantom_forces uses the material
+   to find the force rule for the pair. */
 struct s_havok_component_phantom_overlap
 {
 	signed char material_index;
@@ -693,8 +700,9 @@ struct s_havok_component
 	bool havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,
 		real step_height, long step_count, long *settled_steps);
 	/* Tries positions around target, skipping downward directions unless allowed. A positive minimum_radius
-	   skips vertical directions and adds a horizontal shift of minimum_radius times radius. The offset point
-	   must be outside solids and reachable from root_point if supplied, ignoring the root component.
+	   skips the target and vertical directions and adds a horizontal shift of minimum_radius times radius.
+	   The body must fit and the offset point must lie outside solids. With root_point supplied, the ray
+	   to the offset point must be clear after clamping both ends to the search box and ignoring the root component.
 	   Returns true with an object position and cluster. Failed tests can also write the outputs. */
 	bool havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer,
 		point3f const *target, vector3f const *offset, struct s_location *location,
@@ -819,7 +827,8 @@ void __fastcall havok_component_delete(long component_index);
 void __fastcall havok_component_transform_set(s_havok_component *component, transform4x3f const *matrix);
 
 /* Builds the bodies that the type of the object asks for (0 biped, 1 vehicle, 7 machine, 11 crate, 12
-   creature) and gives them the object's velocities. */
+   creature). If any body is awake, copies the object's velocities to bodies that are neither fixed
+   nor keyframed. Vehicles use only the main body. A rotation lock leaves angular velocity alone. */
 void __fastcall havok_component_build_for_object(long component_index);
 
 /* Writes the world position, including the component transform when enabled. */
@@ -846,7 +855,7 @@ void __fastcall havok_component_rigid_body_angular_velocity_set(
 /* Returns true if any body belongs to an awake island. */
 bool __fastcall havok_component_any_rigid_body_active(s_havok_component *component);
 
-/* Wakes all bodies of a component that is in the world. */
+/* Wakes the bodies of a component in the world, except those on the fixed island. */
 void __fastcall havok_component_rigid_bodies_activate(s_havok_component *component);
 
 /* Tells whether the component has a main body that is neither keyframed (motion kind 6) nor fixed. */
@@ -864,8 +873,8 @@ void __fastcall havok_component_rigid_body_point_impulse_apply(
 /* Saves the body position and both velocities in the component. */
 void __fastcall havok_component_rigid_body_state_update(long rigid_body_index, s_havok_component *component);
 
-/* Flag 0x4000 marks a component with a phantom. Rebuilds it to switch to a replacement body
-   when phantoms turn off, or back when they turn on. */
+/* Rebuilds the component to switch to a replacement body when phantoms turn off, or back
+   when they turn on. Flag 0x4000 marks a component with a phantom. */
 void __fastcall havok_component_refresh_phantom_bodies(s_havok_component *component);
 
 /* Scales impact_speed by the geometric mean of the two restitutions. Keeps the peak while impacts
@@ -939,8 +948,10 @@ long __fastcall havok_component_last_mapped_body(s_havok_component *component, l
    adds height_offset in world units and marks them in updated. Restores missing ancestors below the root. */
 void __stdcall havok_component_update_node_matrices(byte *component_bytes, dword *updated, real height_offset);
 
-/* Runs in the world while a body is awake. Limits speed to 100 world units and rotation to 50 radians
-   per second except on keyframed bodies. Saves body states before applying gravity to awake dynamic bodies. */
+/* Limits speed to 100 world units per second and rotation to 50 radians per second while the
+   component is in the world and any body is awake. Keyframed bodies skip both limits. The setters
+   leave fixed bodies alone and respect the rotation lock on angular velocity. Saves each body's
+   state before applying gravity to awake dynamic bodies unless gravity is disabled. */
 void __fastcall havok_component_step_velocities(s_havok_component *component);
 
 /* Finds each body and its local joint frame. Without a second body the joint anchors to the world

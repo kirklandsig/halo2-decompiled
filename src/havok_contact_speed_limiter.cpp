@@ -182,7 +182,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = (hkEntity *)second_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
-			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->speed))
+			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->relative_normal_speed))
 		{
 			float const inverse_speed = 1.0f / (float)sqrt(speed_squared);
 			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);
@@ -204,7 +204,7 @@ void c_havok_contact_speed_limiter::havok_contact_slow_swept_bodies(void *contac
 		float speed_squared = havok_velocity_length_squared(((hkRigidBody *)entity)->m_motion->m_linear_velocity);
 		hkEntity *other = (hkEntity *)first_root->entity;
 		if (havok_contact_try_record_impact((s_component_contact_pair const *)contact, entity, other,
-			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->speed))
+			shape->speed_limit, shape->speed_limit - shape->speed_margin, contact->relative_normal_speed))
 		{
 			float const inverse_speed = 1.0f / (float)sqrt(speed_squared);
 			float const scale = inverse_speed * (shape->speed_limit - shape->speed_margin);

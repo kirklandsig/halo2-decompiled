@@ -1,5 +1,6 @@
-/* Hinges, ragdoll joints and contacts share a constraint between two bodies. A joint keeps its
-   pivots and axes in the local frames of the two bodies. */
+/* c_havok_constraint connects two bodies and gives joints and contacts a common solver interface.
+   The joint descriptions start at s_havok_ragdoll_description and give the pivots and axes in
+   each body's local frame. The ragdoll, limited hinge and free hinge classes follow. */
 
 #ifndef HAVOK_CONSTRAINT_TYPES_H
 #define HAVOK_CONSTRAINT_TYPES_H
@@ -54,7 +55,7 @@ struct s_havok_constraint_interface
 	virtual ~s_havok_constraint_interface() {}
 	virtual void on_entity_destroyed(hkEntity *);
 	virtual void on_entity_removed(hkEntity *);
-	virtual void unknown_event(hkEntity *); /* No code here calls or overrides it. */
+	virtual void unknown_entity_callback(hkEntity *); /* No code here calls or overrides it. */
 };
 
 typedef c_havok_named_reference c_havok_constraint_reference;
@@ -202,7 +203,8 @@ public:
 	void set_strength(float strength);
 	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
-	/* In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
+	/* Builds solver rows for the cone and plane limits on the joint's swing.
+	   In world space, twist is A's twist axis, cone is B's twist axis and plane is B's plane axis.
 	   Skips limits whose axes are too close to parallel to give a stable rotation axis. */
 	void build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 		s_havok_solver_input const *input, s_havok_solver_output *output) const;

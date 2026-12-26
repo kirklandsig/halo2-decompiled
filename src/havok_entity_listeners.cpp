@@ -11,7 +11,7 @@ void s_havok_constraint_interface::on_entity_removed(hkEntity *)
 {
 }
 
-void s_havok_constraint_interface::unknown_event(hkEntity *)
+void s_havok_constraint_interface::unknown_entity_callback(hkEntity *)
 {
 }
 

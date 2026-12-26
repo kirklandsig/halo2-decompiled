@@ -5,6 +5,7 @@
 #include "havok_contact_factories.h"
 #include "layout_checks.h"
 
+CHECK_OFFSET(s_havok_contact_solver_data, tangent_a, 0x20);
 CHECK_SIZE(c_havok_default_contact_constraint, 0x110);
 CHECK_OFFSET(c_havok_default_contact_constraint, inline_properties, 0x9c);
 CHECK_OFFSET(c_havok_contact_constraint_manager, constraint, 0x10);
@@ -41,29 +42,31 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	points.data = 0;
 	points.size = 0;
 	points.capacity_and_flags = k_havok_array_unowned_flag;
+	// Word stores clear the flags, impulses, biases and radius, then set the exact float bits.
 	unsigned long *state = (unsigned long *)&solver_data;
 	for (long i = 0; i < k_cleared_solver_data_word_count; ++i)
 	{
 		state[i] = 0;
 	}
+	// Words 8 to 11 are tangent_a. They are set through the same pointer, to match the original's code.
 	state[8] = k_initial_tangent_x_bits;
 	state[9] = k_initial_tangent_y_bits;
 	state[10] = k_initial_tangent_z_bits;
 	state[11] = k_initial_tangent_w_bits;
 	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, k_havok_contact_property_slots);
 	// Only impulse and bias are cleared in the four inline slots. Adding a point sets its pairing flag.
-	s_havok_contact_property *p = inline_properties;
-	p->impulse = 0;
-	p->bias = 0;
-	++p;
-	p->impulse = 0;
-	p->bias = 0;
-	++p;
-	p->impulse = 0;
-	p->bias = 0;
-	++p;
-	p->impulse = 0;
-	p->bias = 0;
+	s_havok_contact_property *property = inline_properties;
+	property->impulse = 0;
+	property->bias = 0;
+	++property;
+	property->impulse = 0;
+	property->bias = 0;
+	++property;
+	property->impulse = 0;
+	property->bias = 0;
+	++property;
+	property->impulse = 0;
+	property->bias = 0;
 }
 
 // The compiler makes the deleting destructor and the adjustor for the interface at +8.
