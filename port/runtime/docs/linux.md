@@ -40,7 +40,8 @@ other file has a reader and is left alone; a reader that goes away does not end 
 folder keeps a terminal run's log too, and links the last two beside itself.
 
 One of its first lines, on both systems, says which settings the game was started with, and which of them are from
-`settings.txt`; of a value that could name a folder, a file, a device, an account or an address it says `(given)`.
+`settings.txt`; of a folder, a file, an address or any other text, such as a device's name, it says `(given)`
+(`port_value_shown` in `settings.c`).
 When the runtime's log grows past 8 MB it keeps the first and last 256 KB and says how much it left out.
 `HALO2_PORT_LOG_MB` changes the limit. Set it to 0 for no limit. A crash waits up to two seconds for a cut to end.
 The player's `play.sh` makes its own copy of terminal output. That copy has a separate limit and keeps the beginning.

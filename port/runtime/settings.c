@@ -613,23 +613,35 @@ static int port_takes_address(const struct port_setting_row *row)
 
 /* what a line about a setting may say of its value: a folder or a file of the
    player's is not named, nor any other text of the player's own words (a
-   device's name, a map of keys, an account, an address). A number is shown */
+   device's name, a map of keys, an account, an address). A number is shown,
+   and so is a plain word where the table takes no text */
 static const char *port_value_shown(const struct port_setting_row *row, const char *value)
 {
 	const int file = port_names_have(row->takes, "file"), folder = port_names_have(row->takes, "folder");
 	const char *word = strstr(row->takes, value);
 	const size_t length = strlen(value);
-	size_t i = 0;
+	/* the letters it may have to be shown. (10s is a number of seconds) */
+	const char *plain = strcmp(row->takes, "*") == 0 ? "0123456789:,xs" :
+		"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:-+";
 	/* a word the table has for it, 0 or host say, is shown as it is */
 	if (word && (word == row->takes || word[-1] == '|') && (!word[length] || word[length] == '|'))
 		return value;
-	while (i < length && strchr("0123456789:,x", value[i]))
-		i++;
-	if (strcmp(row->takes, "*") == 0 && i < length)
-		return "(a text, left out here)";
 	if (port_takes_address(row))
 		return "(an address)";
-	return folder ? "(a folder)" : file ? "(a file)" : value;
+	if (folder || file)
+		return folder ? "(a folder)" : "(a file)";
+	return strspn(value, plain) == length ? value : "(a text, left out here)";
+}
+
+int port_setting_shown(const char *name, const char *value)
+{
+	/* a name that the table lacks: a test's own setting, or one with a slip in it, whose value may be any text */
+	static const struct port_setting_row test = {PORT_ROW_SETTING, NULL, "", ""}, unknown = {PORT_ROW_SETTING, NULL, "*", ""};
+	int in_file;
+	const struct port_setting_row *row = port_setting_row(name, &in_file);
+	if (!row)
+		row = strncmp(name, "HALO2_PORT_TEST_", 16) == 0 ? &test : &unknown;
+	return port_value_shown(row, value) == value;
 }
 
 const char *port_settings_differing(int *at, const char **value, enum port_setting_from *from)

@@ -426,43 +426,6 @@ char ***__cdecl __p__environ(void);
 #define PORT_ENVIRONMENT environ
 #endif
 
-/* whether a text has no other letters than these */
-static int port_only(const char *text, const char *letters)
-{
-	while (*text && strchr(letters, *text))
-		text++;
-	return !*text;
-}
-
-/* whether a setting's value can be shown: numbers and lists of them, or one
-   plain word in small letters, digits in it too (10s, check4, f11). Not one
-   that may be a name: a folder, a file, a device, an account, a computer's
-   address (a number with two dots or colons) */
-static int port_setting_plain(const char *name, const char *value)
-{
-	static const char *const named[] = {"ROOT", "DRIVE_", "XBE", "FILE", "DIR", "LIBRARY", "SCRIPT", "MAP", "DEVICE", "DRIVER",
-		"ACCOUNT", "ADDRESS", "BROADCAST", "PREFIX", "WAV", "SHAPES", "MICROPHONE", "EARPIECE", "RECORD", "TIMES", "LOGON",
-		"MENU_PAD", "CENSUS", "VISIBILITY_LOG", "PASSED_OVER"};
-	const size_t length = strlen(value);
-	size_t i;
-	int marks = 0;
-	if (length <= 24 && port_only(value, "0123456789.,:-+"))
-	{
-		for (i = 0; i < length; i++)
-		{
-			/* counted within one number: a comma begins the next */
-			marks = value[i] == '.' || value[i] == ':' ? marks + 1 : value[i] == ',' ? 0 : marks;
-			if (marks > 1)
-				return 0;
-		}
-		return 1;
-	}
-	for (i = 0; i < sizeof(named) / sizeof(named[0]); i++)
-		if (strstr(name, named[i]))
-			return 0;
-	return length <= 16 && port_only(value, "abcdefghijklmnopqrstuvwxyz0123456789");
-}
-
 void port_player_settings(void)
 {
 	static const char *const ours[] = {"HALO2_PORT_", "PORT_ONLINE_"};
@@ -482,7 +445,7 @@ void port_player_settings(void)
 		name[length] = 0;
 		if (strcmp(name, "HALO2_PORT_START_AGAIN") == 0 || strcmp(name, "HALO2_PORT_FILE_FIRST") == 0)
 			continue; /* the program's own notes to itself */
-		snprintf(shown, sizeof(shown), "%s%s%s%s", used ? ", " : "", name, port_setting_plain(name, equals + 1) ? equals : " (given)",
+		snprintf(shown, sizeof(shown), "%s%s%s%s", used ? ", " : "", name, port_setting_shown(name, equals + 1) ? equals : " (given)",
 			port_settings_from(name) == PORT_SETTING_FILE ? " (settings.txt)" : "");
 		if (more || used + strlen(shown) + 32 > sizeof(line))
 		{

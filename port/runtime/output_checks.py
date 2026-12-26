@@ -820,7 +820,9 @@ LOG_RUNS = [
         "PORT_ONLINE_ADDRESS": "192.0.2.7",
         # (files too, each by a name that could be a plain word)
         "PORT_ONLINE_MENU_PAD": "somebody", "HALO2_PORT_RASTER_CENSUS": "somebody", "HALO2_PORT_VISIBILITY_LOG": "somebody",
-        "HALO2_PORT_PASSED_OVER": "somebody"}),
+        "HALO2_PORT_PASSED_OVER": "somebody",
+        # (any text, a name that no setting has, and a folder where a word belongs)
+        "PORT_ONLINE_HEADSET_TALK": "somebody", "HALO2_PORT_VULCAN_CARD": "somebody", "HALO2_PORT_WINDOW_FIT": "/of/somebody"}),
 ]
 LOG_SETTINGS = "port runtime: this game's settings: "
 LOG_RUNS_WINDOWS = LOG_RUNS + [

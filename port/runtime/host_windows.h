@@ -99,6 +99,7 @@ void __cdecl _exit(int status);
 void *__cdecl memmove(void *to, const void *from, size_t size);
 char *__cdecl strstr(const char *text, const char *part);
 size_t __cdecl strcspn(const char *text, const char *letters);
+size_t __cdecl strspn(const char *text, const char *letters);
 int __cdecl atexit(void(__cdecl *routine)(void));
 /* rename replaces a file already at the new name, as POSIX's does (the
    graphics device writes its frame file under a temporary name and renames
