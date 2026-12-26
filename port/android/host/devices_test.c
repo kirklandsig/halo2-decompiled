@@ -2,6 +2,7 @@
    A stand-in keeps a frame in flight while the app removes the window. */
 #define _GNU_SOURCE
 #include "app_internal.h"
+#include "app_calls.h"
 #include "../../runtime/runtime.h"
 #include "../../runtime/host_input.h"
 #include "../../window/window_backend.h"
@@ -42,7 +43,8 @@ void port_unload(void) {}
 struct ANativeWindow { int refs, width, height; };
 static struct port_window_picture place;
 static atomic_int drawing, detaching, removed;
-static int closes;
+static int closes, presents;
+static int driver_works = 1, frame_stays;     /* what the driver does with its frames */
 
 void ANativeWindow_acquire(struct ANativeWindow *window) { window->refs++; }
 void ANativeWindow_release(struct ANativeWindow *window)
@@ -53,13 +55,21 @@ void ANativeWindow_release(struct ANativeWindow *window)
 
 void port_surface_close(void)
 {
-	assert(!drawing);
+	assert(!drawing && driver_works);
 	closes++;
 }
 
+int port_surface_idle(unsigned milliseconds) { return driver_works; }
+
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame)
 {
-	assert(window->refs == 1);
+	assert(window->refs == 1 && driver_works);
+	presents++;
+	if (frame_stays)
+	{
+		driver_works = 0;
+		return -1;
+	}
 	assert(frame->width == 2 && frame->height == 2 && frame->pitch == 8);
 	assert(frame->pixels[0] == 1 && frame->pixels[12] == 4);
 	unsigned across, down;
@@ -114,12 +124,45 @@ static void window_test(void)
 	puts("PASS window attach, bars, in-flight removal, replace, rotate and detach");
 }
 
+/* A driver that does not answer may not keep the app from giving up its window, and gets no more calls for it. */
+static void late_driver_test(void)
+{
+	struct ANativeWindow first = {0, 6, 4}, second = {0, 6, 4}, third = {0, 6, 4};
+	int closed = closes;
+
+	/* The renderer has waited for it as the app paused. */
+	port_window(&first);
+	assert(picture());
+	presents = 0;
+	port_android_driver_answers(0);
+	port_window(NULL);
+	assert(first.refs == 1 && closes == closed && !picture());
+	port_window(&second);
+	port_window(&third);
+	assert(!second.refs && third.refs == 1 && !picture() && !presents);
+	port_android_driver_answers(1);
+	assert(picture() && presents == 1);
+	assert(!first.refs && closes == closed + 1);
+
+	/* It keeps a frame of the window. */
+	frame_stays = 1;
+	assert(!picture() && presents == 2);
+	frame_stays = 0;
+	assert(!picture() && presents == 2);
+	port_window(NULL);
+	assert(third.refs == 1 && closes == closed + 1);
+	driver_works = 1;
+	assert(!picture() && !third.refs && closes == closed + 2);
+	puts("PASS a driver that does not answer: the window is given up, left alone and replaced later");
+}
+
 int main(void)
 {
 	assert(!port_start(NULL, 0));
 	while (port_status().state != PORT_RUNNING)
 		usleep(1000);
 	window_test();
+	late_driver_test();
 
 	/* The app supplies four pads and an out-of-range slot.
 	   The game sees no pads until the setting allows them. */

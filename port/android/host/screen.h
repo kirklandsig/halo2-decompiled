@@ -21,7 +21,11 @@ struct port_frame
 typedef int port_show(const struct port_frame *frame);
 port_show port_android_show;
 
+/* As port_show, or -1 if the driver keeps an earlier frame longer than PORT_ANDROID_DRIVER_MS. */
 int port_surface_present(struct ANativeWindow *window, const struct port_frame *frame);
+/* Wait for the frames that the driver holds. Return 0 if they take longer. */
+int port_surface_idle(unsigned milliseconds);
+/* Waits for the driver without a limit. Ask port_surface_idle first. */
 void port_surface_close(void);
 void port_surface_error(const char *what, int code);
 #endif

@@ -125,20 +125,50 @@ static void port_vk_code_write(void)
 
 #ifdef PORT_ANDROID_APP
 /* A paused app can disappear without a normal device close. Ask the
-   writer for everything made so far before acknowledging the pause. */
-static int port_vk_code_requested, port_vk_code_writing;
+   writer for everything made so far before acknowledging the pause.
+   The writer waits for the driver, and one that does not answer would
+   keep the app from pausing. After PORT_ANDROID_DRIVER_MS the pause goes
+   on without it, and the app leaves its screen alone until it answers. */
+static int port_vk_code_requested, port_vk_code_writing, port_vk_code_late;
 
 void port_android_keep_programs(void)
 {
+	struct timespec until;
+	clock_gettime(CLOCK_MONOTONIC, &until);
+	until.tv_sec += PORT_ANDROID_DRIVER_MS / 1000;
+	until.tv_nsec += PORT_ANDROID_DRIVER_MS % 1000 * 1000000;
+	if (until.tv_nsec >= 1000000000)
+	{
+		until.tv_nsec -= 1000000000;
+		until.tv_sec++;
+	}
 	pthread_mutex_lock(&port_vk_code_lock);
-	if (port_vk_code_runs == 1 && !port_vk_code_ends)
+	if (port_vk_code_runs == 1 && !port_vk_code_ends && !port_vk_code_late)
 	{
 		port_vk_code_requested = port_vk_code_made != port_vk_code_kept;
 		pthread_cond_broadcast(&port_vk_code_signal);
-		while (port_vk_code_requested || port_vk_code_writing)
-			pthread_cond_wait(&port_vk_code_signal, &port_vk_code_lock);
+		while ((port_vk_code_requested || port_vk_code_writing) && !port_vk_code_late)
+			port_vk_code_late = pthread_cond_clockwait(&port_vk_code_signal, &port_vk_code_lock,
+				CLOCK_MONOTONIC, &until) != 0;
+		if (port_vk_code_late)
+		{
+			static int told;
+			port_android_driver_answers(0);
+			if (!told++)
+				fprintf(stderr, "graphics: the graphics driver has not answered for %d seconds as the app pauses. "
+					"The app goes on without it and shows no picture until it answers\n", PORT_ANDROID_DRIVER_MS / 1000);
+		}
 	}
 	pthread_mutex_unlock(&port_vk_code_lock);
+}
+
+/* The writer is back from the driver (with the lock). */
+static void port_vk_code_answered(void)
+{
+	if (port_vk_code_late)
+		port_android_driver_answers(1);
+	port_vk_code_late = 0;
+	pthread_cond_broadcast(&port_vk_code_signal);
 }
 
 #endif
@@ -188,13 +218,13 @@ static void *port_vk_code_main(void *unused)
 		pthread_mutex_lock(&port_vk_code_lock);
 #ifdef PORT_ANDROID_APP
 		port_vk_code_writing = 0;
-		pthread_cond_broadcast(&port_vk_code_signal);
+		port_vk_code_answered();
 #endif
 	}
 #ifdef PORT_ANDROID_APP
 	/* (a pause may wait for words that a lost device will not give) */
 	port_vk_code_requested = 0;
-	pthread_cond_broadcast(&port_vk_code_signal);
+	port_vk_code_answered();
 #endif
 	pthread_mutex_unlock(&port_vk_code_lock);
 	__atomic_store_n(&port_vk_code_alive, 0, __ATOMIC_RELEASE);

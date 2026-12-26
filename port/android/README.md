@@ -56,7 +56,8 @@ See [Building the app](docs/building.md) for signing and debugging.
   needs below 4 GB. The launcher copies files and shares reports in a separate process. The game's Java runtime
   can still [allocate those pages later](../compat/not_x86/docs/app_library.md).
 - **Pause waits for the end of a frame.** The game finishes drawing, allows up to three seconds for saves and
-  waits for sound writes to finish. `Play.java` makes the call on a separate thread.
+  waits for sound writes to finish. `Play.java` makes the call on a separate thread. A graphics driver that does
+  not answer holds it up for five seconds at most.
 - **A limit marked `MISSING` in the report need not stop the game.** The renderer checks the formats and
   sizes it actually uses.
 
@@ -102,7 +103,8 @@ headless surface and the 64-bit host development package (`libvulkan-dev`
 on Debian and Ubuntu). It uses Khronos validation when available and
 reports a skip without the driver or `vulkaninfo`.
 
-The tests cover surface ownership and fitting, sound loss and reopening,
+The tests cover surface ownership and fitting, a driver that does not
+answer as the app pauses or gives up its surface, sound loss and reopening,
 touch layout, simultaneous fingers, drags at 30 and 60 reads per second,
 a tap during a film, four pad slots and rumble. They check saved reports,
 black and delayed frames and whether a fresh driver gets the programs

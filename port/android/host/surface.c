@@ -7,6 +7,7 @@
 #include <android/log.h>
 #include <stdlib.h>
 #include <string.h>
+#include "app_calls.h"
 #include "screen.h"
 #include "../../window/window_backend.h"
 
@@ -440,14 +441,24 @@ static int record(struct frame_slot *slot, VkImage target, const struct port_win
 	return 1;
 }
 
-/* Return 1 for a presented frame, -1 to skip this frame and keep the
-   surface, or 0 to discard the surface and try opening it again. */
+enum { PRESENTED = 1, SKIPPED = -1, DRIVER_LATE = -2 };
+
+/* Return one of these, or 0 to discard the surface and try opening it again. */
 static int present(ANativeWindow *window, const struct port_frame *frame)
 {
 	if (!view.chain && !open_surface(window))
 		return 0;
 	struct frame_slot *slot = &view.slots[view.next];
-	TRY(vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, UINT64_MAX));
+	VkResult done = vkWaitForFences(view.device, 1, &slot->done, VK_TRUE, PORT_ANDROID_DRIVER_MS * 1000000ull);
+	if (done == VK_TIMEOUT)
+	{
+		static int told;
+		if (!told++)
+			__android_log_print(ANDROID_LOG_WARN, "halo2-port", "window: the graphics driver has not finished a frame for "
+				"%d seconds. No picture is shown until it answers", PORT_ANDROID_DRIVER_MS / 1000);
+		return DRIVER_LATE;
+	}
+	TRY(done);
 	if (!size_upload(&slot->upload, frame->width, frame->height))
 		return 0;
 
@@ -457,7 +468,7 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	VkResult acquired = vkAcquireNextImageKHR(view.device, view.chain, acquire_ns,
 		slot->acquired, VK_NULL_HANDLE, &index);
 	if (acquired == VK_TIMEOUT || acquired == VK_NOT_READY)
-		return -1;
+		return SKIPPED;
 	if (acquired != VK_SUBOPTIMAL_KHR && acquired != VK_SUCCESS)
 		return failed("acquire", acquired);
 	unsigned across, down;
@@ -482,7 +493,7 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	/* A sideways phone can report suboptimal on every frame. Android
 	   supplies a new window when the size changes. */
 	VkResult shown = vkQueuePresentKHR(view.queue, &show);
-	return shown == VK_SUCCESS || shown == VK_SUBOPTIMAL_KHR ? 1 : failed("present", shown);
+	return shown == VK_SUCCESS || shown == VK_SUBOPTIMAL_KHR ? PRESENTED : failed("present", shown);
 }
 
 int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
@@ -490,7 +501,17 @@ int port_surface_present(ANativeWindow *window, const struct port_frame *frame)
 	int result = present(window, frame);
 	if (!result)
 		port_surface_close();
-	return result > 0;
+	return result == DRIVER_LATE ? -1 : result == PRESENTED;
+}
+
+int port_surface_idle(unsigned milliseconds)
+{
+	VkFence held[2];
+	unsigned count = 0;
+	for (unsigned i = 0; i < 2; i++)
+		if (view.slots[i].done)
+			held[count++] = view.slots[i].done;
+	return !count || vkWaitForFences(view.device, count, held, VK_TRUE, milliseconds * 1000000ull) != VK_TIMEOUT;
 }
 
 /* Also closes a partial open. Nothing may outlive the window reference. */

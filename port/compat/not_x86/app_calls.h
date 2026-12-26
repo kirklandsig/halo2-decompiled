@@ -17,6 +17,12 @@ void port_android_program_made(void);
 int port_android_preparing(void);
 void port_android_keep_programs(void);
 #endif
+/* Tells the app's screen that the graphics driver owes an answer (0), or that it has given it (1). */
+void port_android_driver_answers(int answers);
+/* How long a pause and a change of the screen wait for the graphics driver, in milliseconds. */
+#ifndef PORT_ANDROID_DRIVER_MS
+#define PORT_ANDROID_DRIVER_MS 5000
+#endif
 /* Bracket each sound write so a pause can wait for it to finish. */
 void port_app_output_begin(void);
 void port_app_output_end(void);
