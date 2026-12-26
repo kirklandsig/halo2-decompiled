@@ -3,6 +3,8 @@
 // the first island. It combines solver storage totals and preserves pending split and recovery requests.
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
+#include "havok_island_membership.h"
+#include "havok_components.h"
 
 enum
 {
@@ -142,12 +144,10 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 	}
 }
 
-class c_havok_body_group;
-
 struct s_havok_merged_body
 {
 	char unknown0[0x44];
-	c_havok_body_group *island;
+	c_havok_body_group_merge_view *island;
 	char unknown48[0x58 - 0x48];
 	long index;
 };
@@ -155,13 +155,13 @@ struct s_havok_merged_body
 struct s_havok_merged_action
 {
 	char unknown0[0x10];
-	c_havok_body_group *island;
+	c_havok_body_group_merge_view *island;
 };
 
 struct s_havok_merged_constraint
 {
 	char unknown0[0x14];
-	c_havok_body_group *island;
+	c_havok_body_group_merge_view *island;
 };
 
 struct s_havok_deferred_pair
@@ -175,10 +175,11 @@ HAVOK_GROWABLE_ARRAY(s_havok_merged_actions, s_havok_merged_action *);
 HAVOK_GROWABLE_ARRAY(s_havok_merged_constraints, s_havok_merged_constraint *);
 HAVOK_GROWABLE_ARRAY(s_havok_deferred_pairs, s_havok_deferred_pair);
 
-class c_havok_body_group
+// This view of c_havok_body_group exposes slot 0 to match the original's code.
+class c_havok_body_group_merge_view
 {
 public:
-	// The first virtual slot calls the deleting destructor without a null check.
+	// The deleting destructor runs without a null check.
 	virtual void destroy(unsigned int flags) {}
 
 	long unknown4;
@@ -202,41 +203,27 @@ public:
 	char unknown80[0xae - 0x80];
 	bool needs_recovery;
 };
-
-HAVOK_GROWABLE_ARRAY(s_havok_active_island_list, c_havok_body_group *);
-
-class hkWorld
-{
-public:
-	void havok_world_activate_island(c_havok_body_group *island);
-};
-
-class c_havok_island_merger
-{
-public:
-	char unknown0[8];
-	s_havok_active_island_list active_islands;
-
-	void *havok_world_merge_islands(void *island, void *other);
-};
+CHECK_OFFSET(c_havok_body_group_merge_view, index, 0x24);
+CHECK_OFFSET(c_havok_body_group_merge_view, active, 0x29);
+CHECK_OFFSET(c_havok_body_group_merge_view, bodies, 0x3c);
 
 // For distinct islands, the world activates both before the transfer and deletes the second
 // after removing it from the active list. The first island always survives.
 // @retail 0x30f030
 void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *other_)
 {
-	c_havok_body_group *island = (c_havok_body_group *)island_;
-	c_havok_body_group *other = (c_havok_body_group *)other_;
+	c_havok_body_group_merge_view *island = (c_havok_body_group_merge_view *)island_;
+	c_havok_body_group_merge_view *other = (c_havok_body_group_merge_view *)other_;
 	if (island != other)
 	{
 		// Wake both islands and merge their sorted collision pair lists.
 		if (!island->active)
 		{
-			((hkWorld *)this)->havok_world_activate_island(island);
+			((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)island);
 		}
 		if (!other->active)
 		{
-			((hkWorld *)this)->havok_world_activate_island(other);
+			((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)other);
 		}
 		havok_island_merge_pairs(&island->pairs, &other->pairs);
 

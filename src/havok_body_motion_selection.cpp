@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Building a rigid body with the motion that its description asks for, and changing the kind of motion
 // later. Havok is a third-party physics library.
-#include "havok_boolean.h"
+#include "havok_components.h"
 #include <math.h>
 #include "havok_body_mass.h"
 #include <xmmintrin.h>
@@ -13,6 +13,7 @@
 
 #include "havok_motion_accessors.h"
 #include "havok_constraint_stack_storage.h"
+#include "havok_motion_deactivator.h"
 
 enum
 {
@@ -144,26 +145,6 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 	}
 	return motion;
 }
-
-class hkRigidBody
-{
-public:
-	hkBool body_is_simulating(void) const;
-	void activate(void);
-};
-
-// The body selects a shared or per-body deactivator by kind.
-class c_havok_entity_deactivator_view
-{
-public:
-	void update(long value);
-};
-
-class c_havok_motion_radius_calculator
-{
-public:
-	void havok_motion_compute_bounding_radius();
-};
 
 inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {

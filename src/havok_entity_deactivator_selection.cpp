@@ -29,20 +29,6 @@ public:
 	virtual long kind() { return 0; }
 };
 
-// The setter takes a reference to the replacement and releases the old deactivator.
-struct s_havok_body_deactivator_slot
-{
-	byte field_0[0x54];
-	c_havok_reference_counted *deactivator;
-	void havok_body_set_deactivator(c_havok_reference_counted *new_deactivator);
-};
-
-class c_havok_entity_deactivator_view : public s_havok_body_deactivator_slot
-{
-public:
-	void update(long deactivator_kind);
-};
-
 // Selects the entity's deactivator by kind, keeping the existing one if its kind already matches.
 // Other values leave the selection unchanged.
 // @retail 0x311690

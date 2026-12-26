@@ -1,14 +1,15 @@
 // @flags /O2 /GL- /GX
 // The world groups connected entities into simulation islands. Removing an entity can empty
 // its island, while adding an action can connect entities from several islands.
+#include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_reference.h"
 #include "havok_world_membership_events.h"
+#include "havok_island_membership.h"
+#include "havok_components.h"
 
-class c_havok_indexed_island_entity;
 struct s_havok_owned_island_action;
 struct s_havok_event_listener_groups;
-class c_havok_body_group;
 
 class c_havok_island_cleanup_target
 {
@@ -35,24 +36,6 @@ public:
 	void havok_island_add_action(s_havok_owned_island_action *member);
 };
 
-class hkWorld
-{
-public:
-	void havok_world_activate_island(c_havok_body_group *island);
-};
-
-class c_havok_island_merge_queue
-{
-public:
-	void havok_world_queue_island_merge(long first, long second);
-};
-
-class c_havok_entity_list_compactor
-{
-public:
-	void havok_entity_compact_reference_lists();
-};
-
 // The entity stores its simulation island at offset 0x44.
 struct s_havok_island_member_entity
 {
@@ -61,8 +44,6 @@ struct s_havok_island_member_entity
 	char unknownc[0x44 - 0xc];
 	c_havok_entity_island *island;
 };
-
-class c_havok_island_entity_remover;
 
 // The seventh virtual function lists the entities that the action connects.
 class c_havok_world_action
@@ -81,9 +62,6 @@ public:
 	long field_8;
 	c_havok_island_entity_remover *world;
 };
-
-HAVOK_GROWABLE_ARRAY(s_havok_indexed_island_array, c_havok_entity_island *);
-HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_cleanup, void *);
 
 // Up to four entity pointers fit in the list itself. The high bit of the capacity keeps
 // the destructor from freeing this embedded storage.
@@ -109,19 +87,6 @@ struct s_havok_action_entity_list
 				(capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member_entity *), 0x12);
 		}
 	}
-};
-
-class c_havok_island_entity_remover
-{
-public:
-	char unknown0[8];
-	s_havok_indexed_island_array active_islands;
-	s_havok_indexed_island_array inactive_islands;
-	char unknown20[0x114 - 0x20];
-	s_havok_pending_entity_cleanup pending_compactions;
-
-	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
-	c_havok_world_action *havok_world_add_action(c_havok_world_action *action);
 };
 
 // The fixed island has index -1 and stays in the world even when empty. For any other empty

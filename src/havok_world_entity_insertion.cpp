@@ -3,8 +3,8 @@
 // If the entity has a shape, the broad phase finds the overlaps it creates.
 
 #include "havok_world_membership_events.h"
+#include "havok_components.h"
 
-class hkEntity;
 struct s_havok_event_listener_groups;
 
 struct s_havok_world_entity
@@ -33,12 +33,6 @@ struct s_havok_world_id_counters
 	char unknown12d[0x130 - 0x12d];
 	long next_id;
 	long next_fixed_id;
-};
-
-class hkWorld
-{
-public:
-	hkEntity *entity_world_insert(hkEntity *entity);
 };
 
 // The world stays locked while it updates the island and the broad phase. It restores the

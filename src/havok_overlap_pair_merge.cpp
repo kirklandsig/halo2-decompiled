@@ -2,8 +2,9 @@
 // The physics world merges new overlaps into a list sorted by both object IDs. Each new pair can
 // wake an island, queue an island merge and acquire a collision agent.
 
-#include "havok_boolean.h"
+#include "havok_components.h"
 #include "havok_motion_kinds.h"
+#include "havok_island_membership.h"
 
 enum
 {
@@ -14,20 +15,6 @@ enum
 };
 
 #define k_island_merger_offset 0x1c
-
-class c_havok_body_group;
-
-class hkWorld
-{
-public:
-	void havok_world_activate_island(c_havok_body_group *island);
-};
-
-class c_havok_island_merge_queue
-{
-public:
-	void havok_world_queue_island_merge(long first, long second);
-};
 
 struct s_havok_pending_island_pair;
 

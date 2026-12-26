@@ -8,6 +8,7 @@
 #include <math.h>
 #include "havok_world_contact_events.h"
 #include "havok_entity_contact_events.h"
+#include "havok_world_object_dispatch.h"
 
 enum
 {
@@ -15,11 +16,6 @@ enum
 	k_contact_property_friction_offset = 8,
 	k_contact_property_restitution_offset = 12,
 	k_contact_property_biased_separation_offset = 20
-};
-
-struct s_havok_world_constraint_view
-{
-	void *havok_world_add_constraint(void *);
 };
 
 static __forceinline s_havok_contact_entity_body const *havok_contact_get_root_body(s_havok_contact_entity_body const *start)

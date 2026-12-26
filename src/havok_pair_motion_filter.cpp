@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
 // The pair filter checks whether either body is fixed or follows keyframed motion.
+#include "world_pair_filter.h"
 
 class c_havok_filter_motion_source
 {
@@ -24,18 +25,6 @@ struct s_havok_pair_filter_collidable
 {
 	char unknown0[0x20];
 	s_havok_pair_filter_entity const *owner;
-};
-
-struct s_havok_pair_filter_result
-{
-	unsigned char value;
-	s_havok_pair_filter_result(unsigned char v) : value(v) {}
-};
-
-class c_havok_pair_motion_filter
-{
-public:
-	s_havok_pair_filter_result havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const;
 };
 
 // Motion type 6 is keyframed. Forces do not change its motion even when the body is moving.

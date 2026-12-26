@@ -1,9 +1,11 @@
 // @flags /O2 /GL- /GX
 // The fixed island takes over eligible connections when a body becomes fixed.
 // A locked world queues the removal and keeps the entity alive until it can detach it.
+#include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_constraint_info.h"
 #include "havok_stack_arrays.h"
+#include "havok_island_membership.h"
 
 enum
 {
@@ -11,7 +13,6 @@ enum
 	k_havok_action_entity_stack_capacity = 0x10
 };
 
-class c_havok_indexed_island_entity;
 // Both the body's current island and the fixed island track solver storage for their constraints.
 class c_havok_constraint_transfer_owner;
 
@@ -112,24 +113,6 @@ struct s_havok_entity_removal_result
 };
 
 HAVOK_GROWABLE_ARRAY(s_havok_pending_detachments, c_havok_indexed_island_entity *);
-
-class c_havok_island_merger
-{
-public:
-	void havok_world_flush_island_merges();
-};
-
-class c_havok_entity_list_compactor
-{
-public:
-	void havok_entity_compact_constraints();
-};
-
-class c_havok_island_entity_remover
-{
-public:
-	void havok_entity_detach_from_island(c_havok_indexed_island_entity *entity);
-};
 
 class c_havok_entity_remover
 {

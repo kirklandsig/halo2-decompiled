@@ -7,6 +7,7 @@
 #include "havok_rigid_body_descriptor.h"
 #include "havok_object_base.h"
 #include "havok_class_descriptors.h"
+#include "havok_island_membership.h"
 
 struct s_havok_type_check_result
 {
@@ -74,20 +75,6 @@ class c_contact_query_world
 public:
 	void *add(void *volume);
 	void *add(dword address) { return add((void *)address); }
-};
-
-struct s_havok_world_constraint_view
-{
-	void *havok_world_add_constraint(void *constraint);
-	void *havok_world_add_constraint(dword address) { return havok_world_add_constraint((void *)address); }
-};
-
-class c_havok_world_action;
-
-class c_havok_island_entity_remover
-{
-public:
-	c_havok_world_action *havok_world_add_action(c_havok_world_action *action);
 };
 
 class c_havok_collision_group_filter;

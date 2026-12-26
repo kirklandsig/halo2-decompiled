@@ -4,6 +4,8 @@
 #include "havok_components.h"
 #include "havok_world_step.h"
 #include "havok_island_step.h"
+#include "havok_constraint_entities.h"
+#include "havok_island_membership.h"
 #include "havok_timer_marks.h"
 #include "havok_reference.h"
 #include "havok_world_post_collision.h"
@@ -54,12 +56,6 @@ public:
 	void havok_world_flush_constraint_removals();
 };
 
-class c_havok_island_merger
-{
-public:
-	void havok_world_flush_island_merges();
-};
-
 // The world retains each entity whose lists need compaction until the end of the step.
 class c_havok_step_reference
 {
@@ -74,12 +70,6 @@ struct s_havok_island_integration_state
 {
 	char unknown0[0x30];
 	bool can_add_pairs_directly;
-};
-
-class c_havok_entity_list_compactor
-{
-public:
-	void havok_entity_compact_reference_lists();
 };
 
 // The world's island listeners receive each active island and its step timing after collision detection.

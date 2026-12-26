@@ -6,6 +6,7 @@
 
 #include "havok_constraint_dependencies.h"
 #include "havok_named_reference.h"
+#include "layout_checks.h"
 #include "havok_deactivator_description.h"
 
 #define k_deactivator_radius_squared_unset -1.0f
@@ -77,6 +78,48 @@ public:
 	/* Transfer the limits and radius without copying the reference poses. */
 	void export_description(s_havok_deactivation_settings *description) const;
 	void import_description(s_havok_deactivation_settings const *description);
+};
+
+/* The object's component identifies the body by rigid_body_index. */
+class c_havok_object_deactivator : public c_havok_motion_deactivator
+{
+public:
+	long object_index;
+	long rigid_body_index;
+	c_havok_object_deactivator(hkEntity *entity, long owner_object_index);
+	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
+	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
+	static void operator delete(void *block)
+	{
+		g_havok_memory_allocator->release_block((long)block,
+			((c_havok_object_deactivator *)block)->size_and_flags, k_havok_deactivator_tag);
+	}
+};
+CHECK_SIZE(c_havok_object_deactivator, 0x70);
+
+class c_havok_reference_counted;
+class c_havok_deactivator_kind;
+
+/* Collision listeners query the kind of the deactivator held by the body. */
+struct s_havok_body_deactivator_slot
+{
+	byte field_0[0x54];
+	union
+	{
+		c_havok_reference_counted *deactivator;
+		c_havok_deactivator_kind *kind;
+	};
+
+	/* Takes a reference to the replacement and releases the old deactivator. */
+	void havok_body_set_deactivator(c_havok_reference_counted *new_deactivator);
+};
+CHECK_OFFSET(s_havok_body_deactivator_slot, deactivator, 0x54);
+
+/* The body selects a shared or per-body deactivator by kind. */
+class c_havok_entity_deactivator_view : public s_havok_body_deactivator_slot
+{
+public:
+	void update(long deactivator_kind);
 };
 
 #endif

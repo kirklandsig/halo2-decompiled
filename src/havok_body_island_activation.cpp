@@ -2,68 +2,14 @@
 // Waking the simulation island of a rigid body, asking for it to be put to sleep, and taking a constraint
 // off an entity's list of listeners. Bodies of one island wake and sleep together. Havok is a third-party
 // physics library.
-#include "havok_referenced_objects.h"
+#include "havok_components.h"
+#include "havok_constraint_entities.h"
 #include "havok_world_island_transitions.h"
 
 enum
 {
 	k_havok_fixed_island_index = -1
 };
-
-class c_havok_body_group
-{
-public:
-	char unknown0[0x24];
-	// This indexes the active or inactive island list. The fixed island has index -1.
-	long index;
-	char unknown28;
-	bool active;
-};
-
-class hkWorld
-{
-public:
-	void havok_world_queue_body_deactivation(void *pending);
-	void havok_world_activate_island(c_havok_body_group *island);
-	void havok_world_queue_entity_compaction(void *pending);
-};
-
-class hkRigidBody
-{
-public:
-	char unknown0[8];
-	hkWorld *m_world;
-	char unknown0c[0x44 - 0xc];
-	c_havok_body_group *m_simulation_island;
-
-	void activate(void);
-};
-
-// The island returns its activity flag as a single byte.
-struct s_havok_island_active_flag
-{
-	bool value;
-};
-
-class c_physics_body_island_view
-{
-public:
-	char unknown0[8];
-	hkWorld *m_world;
-	char unknown0c[0x44 - 0xc];
-	c_havok_body_group *m_simulation_island;
-
-	s_havok_island_active_flag island_active() const
-	{
-		s_havok_island_active_flag result;
-		result.value = m_simulation_island->active;
-		return result;
-	}
-
-	void queue_deactivation(void);
-};
-
-#include "havok_constraint_entities.h"
 
 // For a body in a world, cancels pending sleep requests and wakes the island unless it is the fixed island.
 // A duplicate request can survive if cancellation moves it into a slot already checked.

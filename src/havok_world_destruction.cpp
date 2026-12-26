@@ -3,21 +3,11 @@
 // listeners receive events during shutdown. It then releases the collision system and its settings.
 #include "havok_components.h"
 #include "havok_world.h"
+#include "havok_island_membership.h"
+#include "havok_constraint_entities.h"
 #include "havok_growable_array.h"
 #include "havok_reference.h"
 #include "havok_world_contact_events.h"
-
-class c_havok_island_merger
-{
-public:
-	void havok_world_flush_island_merges();
-};
-
-class c_havok_entity_list_compactor
-{
-public:
-	void havok_entity_compact_reference_lists();
-};
 
 class c_contact_query_world
 {

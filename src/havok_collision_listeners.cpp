@@ -23,6 +23,7 @@
 #include "havok_overflow_usage.h"
 #include "havok_contact_mass_scaling.h"
 #include "havok_contact_creation.h"
+#include "havok_motion_deactivator.h"
 
 enum
 {
@@ -377,14 +378,6 @@ public:
 	virtual void slot5() {}
 	virtual void slot6() {}
 	virtual long type() { return 0; }
-};
-
-class c_havok_entity_deactivator_view
-{
-public:
-	void update(long value);
-	byte unknown00[0x54];
-	c_havok_deactivator_kind *kind;
 };
 
 // The listener view of s_havok_island_agent_entry can release and replace the agent.

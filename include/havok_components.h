@@ -223,6 +223,8 @@ CHECK_OFFSET(c_havok_body_motion_state, m_local_centre_inverse_mass, 0x20);
 CHECK_OFFSET(c_havok_body_motion_state, m_center_of_mass, 0x70);
 
 class c_havok_body_group;
+class hkWorld;
+struct s_havok_body_island_activity;
 
 /* A component holds a pointer to each body. Its island determines when the body sleeps. */
 class hkRigidBody
@@ -236,15 +238,29 @@ public:
 	inline void motion_transform_set(hkTransform const &transform);
 
 	byte unknown00[0x8];
-	void *m_world;
+	hkWorld *m_world;
 	byte unknown0c[0x3c - 0xc];
 	c_havok_body_motion_state *m_motion;
 	bool m_fixed;
 	byte unknown41[3];
-	c_havok_body_group *m_simulation_island;
+	union
+	{
+		c_havok_body_group *m_simulation_island;
+		/* body_is_simulating copies the activity byte directly into hkBool. */
+		s_havok_body_island_activity *group;
+	};
 };
+CHECK_OFFSET(hkRigidBody, m_world, 8);
+CHECK_OFFSET(hkRigidBody, m_motion, 0x3c);
+CHECK_OFFSET(hkRigidBody, m_fixed, 0x40);
+CHECK_OFFSET(hkRigidBody, m_simulation_island, 0x44);
 
 class c_havok_entity_observer;
+
+struct s_havok_island_active_flag
+{
+	bool value;
+};
 
 /* The listener and sleep operations on the same rigid body. */
 class c_physics_body_island_view
@@ -255,19 +271,50 @@ public:
 	/* Queues sleep only in a world on an active, nonfixed island. */
 	void queue_deactivation(void);
 
-	byte unknown00[0x44];
+	s_havok_island_active_flag island_active() const;
+
+	byte unknown00[8];
+	hkWorld *m_world;
+	byte unknown0c[0x44 - 0xc];
 	c_havok_body_group *m_simulation_island;
 };
+CHECK_OFFSET(c_physics_body_island_view, m_world, 8);
+CHECK_OFFSET(c_physics_body_island_view, m_simulation_island, 0x44);
 
 /* An island groups entities that the world activates and deactivates together. */
 class c_havok_body_group
 {
 public:
-	byte unknown00[0x3c];
+	byte unknown00[0x24];
+	long index; /* Position in the active or inactive list, or -1 for the fixed island. */
+	byte unknown28;
+	bool active;
+	byte unknown2a[0x30 - 0x2a];
+	bool can_add_pairs_directly;
+	byte unknown31[0x34 - 0x31];
+	/* Waking clears the float bits of both timers in c_havok_simulation_island. */
+	long short_deactivation_time;
+	long long_deactivation_time;
 	hkEntity **m_entities;
 	long m_entity_count;
 };
+CHECK_OFFSET(c_havok_body_group, index, 0x24);
+CHECK_OFFSET(c_havok_body_group, active, 0x29);
+CHECK_OFFSET(c_havok_body_group, can_add_pairs_directly, 0x30);
+CHECK_OFFSET(c_havok_body_group, short_deactivation_time, 0x34);
+CHECK_OFFSET(c_havok_body_group, long_deactivation_time, 0x38);
+CHECK_OFFSET(c_havok_body_group, m_entities, 0x3c);
+CHECK_OFFSET(c_havok_body_group, m_entity_count, 0x40);
 
+inline s_havok_island_active_flag c_physics_body_island_view::island_active() const
+{
+	s_havok_island_active_flag result;
+	result.value = m_simulation_island->active;
+	return result;
+}
+
+HAVOK_GROWABLE_ARRAY(s_havok_simulation_island_list, c_havok_body_group *);
+HAVOK_GROWABLE_ARRAY(s_havok_pending_world_objects, void *);
 HAVOK_GROWABLE_ARRAY(s_havok_pending_entity_removals, hkEntity *);
 
 /* The game walks the active islands of the simulation world. */
@@ -280,16 +327,36 @@ public:
 	hkEntity *entity_world_insert(hkEntity *entity);
 	/* Moves the island to the inactive list before notifying listeners. */
 	void havok_world_deactivate_island(c_havok_body_group *island);
-	void havok_world_flush_entity_removals();
+	/* Wakes the island and resets both sleep timers. */
+	void havok_world_activate_island(c_havok_body_group *island);
+	void havok_world_queue_body_deactivation(void *body);
+	void havok_world_queue_entity_compaction(void *entity);
 	void havok_world_flush_deactivation_requests();
+	void havok_world_flush_entity_removals();
 
 	byte unknown00[8];
-	c_havok_body_group **m_islands;
-	long m_island_count;
-	byte unknown10[0xf0 - 0x10];
+	union
+	{
+		s_havok_simulation_island_list active_islands;
+		struct
+		{
+			c_havok_body_group **m_islands;
+			long m_island_count;
+		};
+	};
+	s_havok_simulation_island_list inactive_islands;
+	byte unknown20[0xf0 - 0x20];
 	s_havok_pending_entity_removals pending_removals;
+	byte unknownfc[0x108 - 0xfc];
+	s_havok_pending_world_objects pending_deactivations;
+	s_havok_pending_world_objects pending_compactions;
 };
+CHECK_OFFSET(hkWorld, active_islands, 8);
+CHECK_OFFSET(hkWorld, m_island_count, 0xc);
+CHECK_OFFSET(hkWorld, inactive_islands, 0x14);
 CHECK_OFFSET(hkWorld, pending_removals, 0xf0);
+CHECK_OFFSET(hkWorld, pending_deactivations, 0x108);
+CHECK_OFFSET(hkWorld, pending_compactions, 0x114);
 
 /* havok_flag marks objects counted in g_havok_object_count. */
 struct s_havok_object
