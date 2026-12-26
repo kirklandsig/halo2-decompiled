@@ -10,8 +10,10 @@
 
 enum { k_object_carrier_capacity = 32 };
 
-/* The carrier list keeps two successive samples of a platform's rigid body for its riders.
-   Centers are centers of mass. Linear and angular velocities are in world units and radians per second. */
+/* A slot of the list keeps two successive samples of a carrier's rigid body for its riders. When another
+   carrier takes over the slot, the previous sample can still be that of the old one.
+   Centers are centers of mass. Linear velocities are in world units per second, angular ones in radians
+   per second. */
 struct s_object_carrier_list_entry
 {
 	point3f previous_center;

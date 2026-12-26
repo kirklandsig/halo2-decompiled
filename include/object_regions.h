@@ -48,7 +48,7 @@ struct s_object_header
 };
 
 /* One entry in the object definition maps an input to a named output through a curve. */
-struct s_object_function_ab
+struct s_object_function_definition
 {
 	/* Bits 0 through 3 invert the input, require an enabled input, force the output on
 	   and offset a periodic curve's time separately for each object. */
@@ -66,8 +66,8 @@ CHECK_SIZE(s_object_header, 0xc);
 CHECK_OFFSET(s_object_header, cluster_index, 4);
 CHECK_OFFSET(s_object_header, size, 6);
 CHECK_OFFSET(s_object_header, object, 8);
-CHECK_SIZE(s_object_function_ab, 0x20);
-CHECK_OFFSET(s_object_function_ab, curve, 0x14);
+CHECK_SIZE(s_object_function_definition, 0x20);
+CHECK_OFFSET(s_object_function_definition, curve, 0x14);
 
 union point3f;
 

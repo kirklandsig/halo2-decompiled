@@ -1,5 +1,6 @@
-/* Scripted animations can reset an object to the map origin, facing along the first axis, before
-   playing a motion relative to another object. */
+/* A short view of an object for scripts that move it: the flags for its placement and its physics. A script can
+   move an object to a flag of a cutscene. A scripted animation relative to another object first moves its unit
+   to the map origin, facing along the first axis. Both put an object whose placement is hidden back into the map. */
 
 #ifndef OBJECT_DEFAULT_PLACEMENT_H
 #define OBJECT_DEFAULT_PLACEMENT_H
@@ -38,7 +39,8 @@ struct s_object_globals;
 
 extern s_object_globals *g_object_globals;
 
-/* Requires a live index. Read the slot again after a move. */
+/* Returns the short view of an object, which must be live. The pointer holds until the object moves in memory.
+   After that the header slot gives the new one. */
 inline s_object_default_placement_view *object_default_placement_get(long object_index)
 {
 	return ((s_object_default_placement_header *)g_object_headers->data)[

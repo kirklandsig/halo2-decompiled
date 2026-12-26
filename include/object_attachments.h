@@ -1,4 +1,5 @@
-/* Scripts can move children between model markers, find a child near a marker or change a physics flag. */
+/* Scripts can move children between model markers, find a child near a marker or fix an object's rigid
+   bodies in place. */
 
 #ifndef OBJECT_ATTACHMENTS_H
 #define OBJECT_ATTACHMENTS_H
@@ -7,8 +8,8 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* Script lookups read s_object_common_datum through this view to test a physics flag
-   as a byte and set it as part of a word. */
+/* A view of s_object_common_datum for these script functions. It names the flag for fixed motion twice, since
+   the original tests it as a bit of a byte and sets it as a bit of a word. */
 struct s_object_attachment_view
 {
 	byte unknown00[0xc];
@@ -25,12 +26,12 @@ struct s_object_attachment_view
 		struct
 		{
 			word : 5;
-			word physics_flag : 1; /* Changing this bit triggers a physics rebuild. */
+			word has_fixed_motion : 1; /* The rigid bodies built for the object never move. */
 		};
-		struct /* This view reads the same bit as a byte. */
+		struct /* the same bit, read as a byte */
 		{
 			byte : 5;
-			byte physics_flag_byte : 1;
+			byte has_fixed_motion_byte : 1;
 		};
 	};
 };
@@ -55,8 +56,9 @@ CHECK_SIZE(s_object_attachment_header, 0xc);
 void __fastcall object_children_reattach(
 	long object_index, long source_marker_name, long parent_marker_name, long child_marker_name);
 
-/* Rebuilds the physics component only when the flag changes. Ignores NONE. */
-void __fastcall object_physics_flag_set(long object_index, bool enable);
+/* Fixes the object's rigid bodies in place or lets them move again. Rebuilds the physics component only when
+   the setting changes. Ignores NONE. */
+void __fastcall object_set_fixed_motion(long object_index, bool fixed_motion);
 
 /* Returns the first child on the marker's node less than one unit from it in node coordinates, or NONE.
    A missing marker still tests the origin of node zero. */

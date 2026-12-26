@@ -15,12 +15,14 @@ enum
 	k_object_random_shift = 16
 };
 
-/* Scale the high half of the seed to [0, 1] for both random values and periodic offsets. */
+/* One step of a random number generator turns an object index into a fixed number for that object. This scales
+   its high half to [0, 1] for both random values and periodic offsets. */
 #define k_object_random_scale 0.000015259022f
 
-/* Requires a live object index. Writes the value and returns whether it is on. Script blends come first,
-   then constants (an empty name means one, constant zero is off), type callbacks and the last matching
-   definition. Only a missing name lets a variant child ask its parent. An unresolved name gives zero and false. */
+/* Writes the value of an object's named function and returns whether it is on. The search goes through script
+   blends, constants (an empty name means one, constant zero is off), type callbacks and the functions of the
+   object's definition, of which the last match counts. Only a missing name lets a variant child ask its parent.
+   An unresolved name gives zero and false. Requires a live object index. */
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
 #endif

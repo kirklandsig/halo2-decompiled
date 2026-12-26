@@ -1,5 +1,6 @@
 /* Every object type shares the scenario name table, cleanup list and script settings. The base type
-   supplies common function values and chooses the colors of each object. */
+   supplies common function values and chooses the colors of each object. The cluster records and the
+   iterator below let collision tests visit the objects in a cluster, a region of the map. */
 
 #ifndef OBJECT_BASE_TYPE_H
 #define OBJECT_BASE_TYPE_H
@@ -16,7 +17,8 @@ enum
 	_placement_source_created_in_game = 2
 };
 
-/* Each cluster link stores the object kind as a short, the collision flags and the world bounding sphere.
+/* What each link from a cluster to an object stores: the object kind as a short, the collision flags and the
+   world bounding sphere.
    Cluster walks read the low byte of the kind through s_object_cluster_reference. */
 struct s_object_cluster_record
 {
@@ -40,6 +42,7 @@ struct s_object_cluster_reference
 CHECK_SIZE(s_object_cluster_reference, sizeof(s_object_cluster_record));
 CHECK_OFFSET(s_object_cluster_reference, flags, 2);
 
+/* A walk over the objects of one cluster. next is the index of the link to visit next. */
 struct s_object_cluster_iterator
 {
 	long next;
@@ -103,23 +106,25 @@ void __fastcall object_attach_simulation_entity(long object_index, long entity_i
 /* Tells every object that a player is being removed, so that it can drop its references. */
 void __fastcall objects_notify_player_removed(long player_index);
 
-/* Adding postpones cleanup until at least delay_ticks from now. Exempt objects get the deadline
-   without joining the list. Removing ignores the delay. */
+/* Puts an object on the garbage list, whose members cleanup may delete, or takes it off. Adding postpones
+   cleanup until at least delay_ticks from now. Exempt objects get the deadline without joining the list.
+   Removing ignores the delay. */
 void __fastcall object_garbage_update(long object_index, bool add, long delay_ticks);
 
-/* Uses colors[i] when bit i is set. Otherwise the position and tint index select a weighted range
-   allowed by the model variant and a color within it. The fallback is white. Stores each component
-   clamped to [0, 1] in both the base and current tints. */
+/* Chooses the tint colors of an object. Tint i takes colors[i] when bit i of color_mask is set. Otherwise the
+   position and tint index select a weighted range allowed by the model variant and a color within it. The
+   fallback is white. Stores each component clamped to [0, 1] in both the base and current tints. */
 void __stdcall object_choose_tint_colors(long object_index, dword color_mask, color3f const *colors);
 
 /* Returns the value of an object's named function, or 0 when the function is off. */
 real __stdcall object_get_function_value_or_zero(long object_index, long name);
 
-/* Returns the attachment's function value or 1 if it names no function. Bit 9 of the definition's
-   flags multiplies the result by the object's scale. */
+/* Returns the scale of an object's attachment: its function value, or 1 if it names no function. Bit 9 of the
+   definition's flags multiplies the result by the object's scale. */
 real __fastcall object_attachment_get_scale(long object_index, long attachment_index);
 
-/* For each tint, the last blend replaces the base color, then all scale factors multiply the result.
+/* Computes the current tint colors of an object from its base colors and the functions of its definition.
+   For each tint, the last blend replaces the base color, then all scale factors multiply the result.
    Returns true if at least one tint was evaluated, even if its color stayed the same. */
 bool __stdcall object_update_tint_colors(long object_index);
 

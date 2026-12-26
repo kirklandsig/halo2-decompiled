@@ -15,7 +15,8 @@ struct s_name_buffer;
 /* Last fully loaded HUD for each local player. */
 extern s_hud_player_status g_new_hud_drawn_statuses[k_hud_user_count];
 
-/* Stores the opacity as supplied (0 transparent, 1 opaque). Ignores invalid user indices. */
+/* Sets the opacity of the HUD of a local player, from 0 for transparent to 1 for opaque. Stores the value
+   as supplied. Ignores invalid user indices. */
 void __fastcall new_hud_set_opacity(long user_index, real opacity);
 
 /* Gets the opacity of the HUD of a local player, or 1 if the index is not valid. */
@@ -25,9 +26,9 @@ real __fastcall new_hud_get_opacity(long user_index);
    no saved layouts to draw while the next HUD loads. */
 void __fastcall new_hud_clear_drawn_status(long user_index);
 
-/* object_index names the unit doing the aiming. Clears target_flags and marks a non-hostile
-   unit under its aim. Full aim also reveals model target marks and
-   whether a charged weapon with a HUD layout can track the target. */
+/* Writes target_flags anew from what the unit aims at. object_index names the aiming unit. The flags tell
+   whether the target is a non-hostile unit. At full aim they also give the marks of the target on its
+   model and whether a charged weapon with a HUD layout can track it. */
 void __fastcall new_hud_status_set_target_flags(long object_index, s_hud_player_status *status);
 
 /* Resets the HUD for a new map: fully opaque, with no warning sounds and no shield level shown yet. */
@@ -36,7 +37,8 @@ void __fastcall new_hud_initialize_for_new_map(void);
 /* Packs the four colors of a player appearance for the HUD shaders and stores the appearance. */
 void __fastcall new_hud_set_player_colors(s_player_appearance const *appearance);
 
-/* Selecting NONE clears the player index but keeps the stored appearance and colors. */
+/* Selects the player whose appearance supplies the HUD shader colors. NONE clears the player index but
+   keeps the stored appearance and colors. */
 void __fastcall new_hud_set_colored_player(long player_index);
 
 /* Reserves the HUD's part of the game state and clears the draw inputs and the statuses last drawn. */
@@ -51,15 +53,17 @@ void __fastcall new_hud_get_score_text(long text_token, s_name_buffer *buffer);
    The game mode can still suppress the player's HUD when the scoreboard is open. */
 bool __fastcall new_hud_is_shown();
 
-/* Gets which layout fits the viewport (e_hud_layout_size). On a wide screen, a widget at the bottom right uses
-   the quarter layout in a half screen too. */
+/* Gets which layout fits the viewport (e_hud_layout_size) for a widget with this anchor (e_hud_anchor).
+   On a wide screen, a widget at the bottom right uses the quarter layout in a half screen too. */
 long __fastcall new_hud_get_layout_size(long anchor);
 
-/* Gives the opacity of a warning icon, or the space it takes in the row of icons. Both are 1 until the icon
-   fades out. Its opacity drops to 0 in the first half of the fade and its space closes in the second half. */
+/* Gives the opacity of a warning icon or, with for_row_scale, the space it takes in the row of icons, as the
+   part of a full icon. Both are 1 until the icon fades out. Its opacity drops to 0 in the first half of the
+   fade and its space closes in the second half. */
 real __fastcall new_hud_icon_pulse_fraction(s_interface_pulse const *pulse, bool for_row_scale);
 
-/* When enabled, the icon's space shrinks in the second half of its fade. Otherwise it stays full. */
+/* Gives the space that a warning icon takes in the row of icons, as the part of a full icon. When enabled,
+   it shrinks in the second half of the icon's fade. Otherwise it stays 1. */
 real __fastcall new_hud_icon_pulse_scale(s_interface_pulse const *pulse, bool enabled);
 
 /* Copies a localized message to a buffer of k_hud_message_text_length units.

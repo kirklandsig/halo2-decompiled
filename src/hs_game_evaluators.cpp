@@ -1886,7 +1886,7 @@ void __stdcall hs_evaluate_object_physics(short function_index, long thread_inde
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		object_physics_flag_set(arguments[0].long_integer, arguments[1].boolean);
+		object_set_fixed_motion(arguments[0].long_integer, arguments[1].boolean);
 		hs_thread_return_value(thread_index, 0);
 	}
 }

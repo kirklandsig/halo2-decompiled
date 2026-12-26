@@ -8,6 +8,7 @@
 #include "object_queries.h"
 #include "layout_checks.h"
 
+/* The low half of an object index is its slot in g_object_headers. */
 #define k_object_pool_index_mask 0xffff
 
 /* Bits of object_flags. See object_lifecycle.h for the activation flags. */
@@ -66,7 +67,7 @@ struct s_object_common_datum
 	byte ai_combat_flags;
 	short scenario_placement_index;  /* NONE for an object created in play */
 
-	long next_garbage_index;  /* next object due for cleanup, NONE at the end */
+	long next_garbage_index;  /* next object on the garbage list, from the newest to the oldest, NONE at the end */
 	long garbage_time;  /* earliest game tick for cleanup */
 	long emblem_settings;
 
