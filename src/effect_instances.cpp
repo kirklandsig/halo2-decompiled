@@ -2519,7 +2519,7 @@ void effect_create_part(
 	switch (part->base_group_tag)
 	{
 	case _tag_code_character:
-		// Skip first person weapon markers; pass the active duration as the spawn slot's delay in ticks.
+		// Swarms skip first person weapon markers. The slot records the event's active duration in ticks.
 		if (part->tag_index != NONE && !(location->node_index != NONE &&
 			(location->node_index & k_effect_node_is_first_person_flag)))
 		{

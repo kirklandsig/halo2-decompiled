@@ -4,6 +4,7 @@
 #define SPRITE_STRIP_H
 
 #include "real_math_types.h"
+#include "layout_checks.h"
 
 // A point of a strip, or the sprite of one segment. A sprite's half_width is multiplied by the length of its
 // segment as the camera sees it.
@@ -14,6 +15,7 @@ struct s_sprite_strip_point
 	real half_height;
 	dword color;
 };
+CHECK_SIZE(s_sprite_strip_point, 0x18);
 
 /* Center the sprite between points[0] and points[1], using the projected midpoint in perspective.
    Average the endpoints' widths and heights, scale the width by the apparent segment length

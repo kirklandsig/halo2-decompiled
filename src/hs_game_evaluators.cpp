@@ -283,7 +283,8 @@ CHECK_OFFSET(s_script_device, device_flags, 0x1cc);
 
 s_record_pool *g_object_list_headers;
 
-/* Scripts can change the parameters in g_timed_effect_globals while a screen effect runs. */
+/* Scripts clear the current parameters as a block and read the switches in s_timed_effect_globals
+   as bools while the renderer reads several as bytes. */
 struct s_timed_effect_view
 {
 	byte current_parameters[0xac];
@@ -11773,7 +11774,7 @@ extern s_hs_builtin_signature const g_hs_effect_start_blend_signature =
 	{ _hs_type_real, _hs_type_real, _hs_type_real }
 };
 
-/* [713, 714] Selecting a bitmap enables it if the tag has type 2 and contains an image.
+/* [713, 714] Selecting a bitmap enables it if the tag has kind 2 and contains an image.
    A script can also enable the previously selected bitmap. */
 // @retail 0x2ab4e0
 void __stdcall hs_effect_set_bitmap(short function_index, long thread_index, bool initialize)

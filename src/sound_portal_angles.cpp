@@ -42,8 +42,8 @@ void sound_portal_compute_angles(s_sound_listener_rotation const *listener, s_so
 		direction.i = (*point_reference)->x - portal->center.x;
 		direction.j = (*point_reference)->y - portal->center.y;
 		direction.k = (*point_reference)->z - portal->center.z;
-		real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp,
-			(s_bsp3d_disk const *)portal, *point_reference);
+		real distance = structure_portal_distance_to_point((s_structure_bsp_tag const *)bsp,
+			portal, *point_reference);
 
 		// Project onto the listener axes before choosing which way the arc faces.
 		real i = direction.i;

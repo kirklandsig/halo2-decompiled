@@ -2902,7 +2902,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 
 	// Damage to a hover marker's region can make its lift fluctuate.
 	long region_count;
-	s_vehicle_damage_region *regions;
+	s_damage_region_choice *regions;
 	long i;
 	object_get_region_arrays(vehicle_index, &region_count, NULL, NULL, (long *)&regions);
 	for (i = 0; i < definition->physics.point_count; i++)
@@ -2910,7 +2910,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 		s_hover_point_definition const *point = &definition->physics.points[i];
 		state->points[i].driver_power_scale = driver_power_scale;
 		if (field_bit_test(point->flags, _hover_wobble_by_damage_bit) && point->region_index >= 0 && point->region_index < region_count)
-			state->points[i].wobble = point->strengths[regions[point->region_index].state];
+			state->points[i].wobble = point->strengths[regions[point->region_index].damage_state];
 		else
 			state->points[i].wobble = 0.0f;
 	}
@@ -3497,7 +3497,7 @@ bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 				}
 
 				/* Use the damaged wheel depths once the region reaches the contact's damage threshold. */
-				if (contact && ((s_vehicle_damage_region const *)region_records_address)[contact->region_index].state >=
+				if (contact && ((s_damage_region_choice const *)region_records_address)[contact->region_index].damage_state >=
 					contact->damage_state_threshold)
 				{
 					offset = iterator.damaged_ray_offset;

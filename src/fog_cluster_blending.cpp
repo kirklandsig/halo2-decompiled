@@ -137,7 +137,7 @@ void fog_state_blend_clusters(long view_cluster_index, point3f const *view_posit
 		s_level_cluster *structure_cluster =
 			TABLE_ENTRY(s_level_cluster, g_loaded_level_section->clusters, cluster->cluster_index);
 		long sky_index = NONE;
-		long sky_tag_index = cluster_choose_fog_sky((s_palette_owner const *)structure_cluster, &sky_index);
+		long sky_tag_index = cluster_choose_fog_sky(structure_cluster, &sky_index);
 		bool has_sheets = false;
 		cluster->source_kind = _fog_source_too_far;
 		cluster->source_index = NONE;

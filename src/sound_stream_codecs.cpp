@@ -181,7 +181,7 @@ bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 				m_decoded_bytes = 0;
 			}
 
-			// Start another decoder only if chunks remain and none has started.
+			// A short read clears both counts, so the loop exits even with a second chunk queued, as in the original.
 			if (stream->started_count >= stream->chunk_count || stream->started_count != 0)
 			{
 				break;
@@ -568,39 +568,6 @@ struct s_sound_i3dl2_parameters
 	real gain;
 };
 
-// The channel supplies either left and right send gains or four individual speaker gains.
-// sound_driver_channel_properties.cpp copies the four speaker gains as an array.
-// The codec reads each speaker separately and tests the routing bits by name.
-struct s_sound_send_parameters
-{
-	union
-	{
-		dword flags;
-		struct
-		{
-			dword effect_sends : 1;
-			dword : 1;
-			dword equal_front_levels : 1;
-			dword use_alternate_mixbins : 1;
-			dword use_split_sends : 1;
-			dword : 1;
-			dword use_unity_send_gain : 1;
-			dword : 25;
-		};
-	};
-	s_decibels level;
-	s_decibels level_offset;
-	s_decibels left_send_gain;
-	s_decibels right_send_gain;
-	s_decibels voice_gain;
-	s_decibels front_left_gain;
-	s_decibels front_right_gain;
-	s_decibels rear_left_gain;
-	s_decibels rear_right_gain;
-};
-CHECK_OFFSET(s_sound_send_parameters, voice_gain, 0x14);
-CHECK_OFFSET(s_sound_send_parameters, front_left_gain, 0x18);
-
 // The driver supplies the channel properties when the source selects its own speakers.
 struct s_sound_mixbin_source
 {
@@ -937,9 +904,9 @@ void c_sound_effects::add_sends(s_sound_send_parameters *parameters, long unused
 	bool alternate = TEST_FLAG(parameters->flags, _sound_send_direct_speaker_bins_bit) != 0;
 	s_decibels reverb_level = parameters->level_offset + parameters->level;
 
-	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_left : _mixbin_front_left, parameters->front_left_gain);
-	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_right : _mixbin_front_right, parameters->front_right_gain);
-	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_left : _mixbin_rear_left, parameters->rear_left_gain);
-	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_right : _mixbin_rear_right, parameters->rear_right_gain);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_left : _mixbin_front_left, parameters->speaker_gains[_sound_speaker_front_left]);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_front_right : _mixbin_front_right, parameters->speaker_gains[_sound_speaker_front_right]);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_left : _mixbin_rear_left, parameters->speaker_gains[_sound_speaker_rear_left]);
+	sound_stream_append_mixbin(mixbins, alternate ? _mixbin_direct_rear_right : _mixbin_rear_right, parameters->speaker_gains[_sound_speaker_rear_right]);
 	c_sound_effects::add_send(_mixbin_reverb, mode, reverb_level, mixbins);
 }

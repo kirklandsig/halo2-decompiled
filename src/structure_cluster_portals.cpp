@@ -255,27 +255,11 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	return cluster_count;
 }
 
-/* The distance test treats the portal as a disk around its center. */
-struct s_bsp3d_disk
-{
-	short back_cluster_index;
-	short front_cluster_index;
-	long plane_index;
-	point3f center;
-	real radius;
-};
-
-struct s_structure_bsp_planes_view
-{
-	byte unknown00[offsetof(s_structure_bsp_tag, bsp)];
-	s_bsp3d *bsp;
-};
-
 /* Returns the distance to the portal disk: the distance from the plane when projected inside the
    disk, or the distance to the rim outside it. The parts of the dot product are added one by one
    to match the original's code. */
 // @retail 0x14b240
-real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
+real structure_portal_distance_to_point(s_structure_bsp_tag const *owner, s_structure_portal const *disk, point3f const *point)
 {
 	s_bsp3d_plane const *plane = &owner->bsp->planes[disk->plane_index];
 	vector3f offset;

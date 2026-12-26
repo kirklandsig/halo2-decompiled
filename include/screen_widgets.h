@@ -1084,6 +1084,7 @@ public:
 	void *list_widget_get_datum(long datum);
 
 	s_record_pool *data;
+	/* The navigation view in c_widget writes these counters as unsigned words. */
 	short up_arrow_flash_ticks;
 	short down_arrow_flash_ticks;
 	long animation_delay_time; /* Milliseconds. */

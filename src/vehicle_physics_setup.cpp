@@ -84,7 +84,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		long region_count;
 		long region_records_address;
 		object_get_region_arrays(vehicle_index, &region_count, NULL, NULL, &region_records_address);
-		s_vehicle_damage_region *regions = (s_vehicle_damage_region *)region_records_address;
+		s_damage_region_choice *regions = (s_damage_region_choice *)region_records_address;
 		s_object_marker marker;
 
 		// Both marker loops use the first node's transform when a marker is missing.
@@ -110,7 +110,7 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 			state->contacts[contact_index].braking = TEST_FIELD_BIT(contact_definition->flags.uses_handbrake) &&
 				TEST_FIELD_BIT(((s_vehicle_contact_brake_flags *)&vehicle->driving_flags)->is_handbrake_engaged);
 			if (TEST_FIELD_BIT(contact_definition->flags.can_be_destroyed) && contact_definition->region_index != NONE &&
-				regions[contact_definition->region_index].state >= contact_definition->damage_state_threshold)
+				regions[contact_definition->region_index].damage_state >= contact_definition->damage_state_threshold)
 				state->contacts[contact_index].destroyed = true;
 		}
 

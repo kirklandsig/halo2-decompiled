@@ -837,12 +837,12 @@ static inline s_unit_record *ai_threat_object_get(long object_index)
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
 // @retail 0x1ca290
-void ai_spawn_swarm_from_effect(long character_index, long delay_ticks, long source_object_index, long node_index,
+void ai_spawn_swarm_from_effect(long character_index, long event_duration_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix)
 {
 	if (g_ai_shared_state->active && (*(byte *)character_general_settings_get(character_index) & k_character_swarm_flag))
 	{
-		swarm_request_effect_spawn(character_index, delay_ticks, source_object_index, node_index,
+		swarm_request_effect_spawn(character_index, event_duration_ticks, source_object_index, node_index,
 			minimum_speed, maximum_speed, matrix);
 	}
 }

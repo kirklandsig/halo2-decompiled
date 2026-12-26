@@ -103,20 +103,6 @@ CHECK_OFFSET(s_sound_channel, flags, 3);
 CHECK_OFFSET(s_sound_channel, pitch, 8);
 CHECK_LAYOUT(sizeof(s_sound_channel) == sizeof(s_sound_stream));
 
-/* The channel builds the flags as a word and copies all four speaker gains together.
-   The codec view in sound_stream_codecs.cpp names the bits and individual speakers. */
-struct s_sound_send_parameters
-{
-	dword flags;	/* e_sound_send_bit */
-	s_decibels level;
-	s_decibels level_offset;
-	s_decibels left_send_gain;
-	s_decibels right_send_gain;
-	s_decibels voice_gain;
-	s_decibels speaker_gains[k_sound_corner_speaker_count];
-};
-CHECK_OFFSET(s_sound_send_parameters, speaker_gains, 0x18);
-
 /* the effect sends (c_sound_effects in sound_stream_codecs.cpp), with the methods that a channel uses */
 class c_channel_effects_view
 {

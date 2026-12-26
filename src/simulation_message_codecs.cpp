@@ -42,7 +42,7 @@ struct s_game_results_message
 	dword sequence;
 	s_game_results_update update;
 };
-CHECK_SIZE(s_game_results_message, 0x4fb8);
+CHECK_SIZE(s_game_results_message, k_game_results_message_size);
 
 // The dispatcher ignores the test message after decoding it.
 struct s_test_message

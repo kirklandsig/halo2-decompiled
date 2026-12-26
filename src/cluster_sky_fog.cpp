@@ -24,22 +24,11 @@ enum e_sky_fog_layer
 	k_sky_fog_layer_count
 };
 
-// The cluster can choose a different sky for fog from the one drawn overhead.
-struct s_palette_owner
-{
-	byte unknown00[0x6c];
-	char fog_sky_index;
-	byte unknown6d;
-	char sky_index;
-};
-CHECK_OFFSET(s_palette_owner, fog_sky_index, 0x6c);
-CHECK_OFFSET(s_palette_owner, sky_index, 0x6e);
-
 // Return the sky tag and write its scenario index to sky_index. An explicit fog sky
 // in range wins even if its tag is NONE. An out-of-range choice goes straight to
 // the structure fallback. Only NONE lets the cluster's visible sky try first.
 // @retail 0x130f60
-long cluster_choose_fog_sky(s_palette_owner const *cluster, long *sky_index)
+long cluster_choose_fog_sky(s_level_cluster const *cluster, long *sky_index)
 {
 	s_loaded_scenario *scenario = g_scenario;
 	long result = NONE;

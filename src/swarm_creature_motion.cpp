@@ -99,15 +99,6 @@ bool swarm_creature_get_script_movement(long object_index, vector3f *forward, ve
 	return result;
 }
 
-// The steering code passes its own view of the creature. Only the facing axes are needed here.
-struct s_swarm_creature_motion
-{
-	byte unknown00[offsetof(s_object_ai_data, forward)];
-	vector3f forward;
-	vector3f up;
-};
-CHECK_OFFSET(s_swarm_creature_motion, up, 0x8c);
-
 // The object fields that tell whether a creature stands on the ground.
 struct s_swarm_creature_physics
 {
@@ -127,7 +118,7 @@ CHECK_OFFSET(s_swarm_creature_physics, ground_normal, 0x1f0);
 // Project facing onto the ground and use the ground normal as up. Fall back to the object's
 // axes if the projection fails. In the air, derive up from the forward direction.
 // @retail 0x28e600
-void swarm_creature_align_facing(long object_index, s_swarm_creature_motion *creature)
+void swarm_creature_align_facing(long object_index, s_object_ai_data *creature)
 {
 	s_swarm_creature_physics *object = (s_swarm_creature_physics *)object_get(object_index);
 	if (object->physics_mode == _character_physics_walking && !(bool)object->is_airborne)
@@ -199,7 +190,7 @@ void swarm_creature_apply_wander(long actor_index, long object_index)
 					if (magnitude > 0.0f)
 					{
 						creature->forward = wander_direction;
-						swarm_creature_align_facing(object_index, (s_swarm_creature_motion *)creature);
+						swarm_creature_align_facing(object_index, creature);
 						movement_input->i = settings->wander_strength;
 						movement_input->j = 0.0f;
 						movement_input->k = 0.0f;

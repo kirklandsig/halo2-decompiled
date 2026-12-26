@@ -49,6 +49,9 @@ long __stdcall texture_cache_borrow_memory(long size, long user_data, long updat
 void __fastcall texture_cache_dispose_from_old_map(void);
 
 // Short loans update the cache this many times before checking the deadline.
+/* The map loader and the texture cache restart the frame count at the same index. */
+enum { k_texture_cache_initial_frame_index = 4 };
+
 enum { k_texture_loan_short_updates = 30 };
 #define k_texture_loan_short_seconds 0.1f
 

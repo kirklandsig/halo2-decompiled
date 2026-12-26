@@ -16,7 +16,7 @@ enum
 };
 
 /* Each scoreboard row has one cell per column. initialize marks the cell valid and copies at most
-   text_length - 1 characters. Pass a limit from 1 through the cell's capacity, including the terminator.
+   copy_limit - 1 characters. Pass a limit from 1 through the cell's capacity, including the terminator.
    The player icon and connection cells reuse text[0] for the icon choice and the number of bars. */
 #define TEXT_WIDGET(name, count) \
 struct name \
@@ -32,7 +32,7 @@ struct name \
 	byte valid; \
 \
 	void initialize(const short_rectangle2d *rectangle, const color4f *background_color, const color4f *text_color, \
-		const word *text, long text_length, bool centered); \
+		const word *text, long copy_limit, bool centered); \
 }
 
 TEXT_WIDGET(s_text_widget_a, k_scoreboard_value_capacity);

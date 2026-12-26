@@ -184,6 +184,7 @@ public:
 	byte unknown6f;
 
 	s_record_pool *data; /* records shown in the rows */
+	/* Navigation writes zero or five as words. c_ui_item_list reads the same counters as shorts. */
 	word up_arrow_flash_ticks; /* arrows stay opaque while their counters run */
 	word down_arrow_flash_ticks;
 	long animation_delay_time; /* milliseconds before the opening animation starts */

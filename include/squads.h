@@ -25,7 +25,8 @@ enum
 	k_squad_always_active_bit = 9
 };
 
-/* Each entry in g_squad_groups collects totals from its own squads and all child groups. */
+/* Each entry in g_squad_groups collects totals from its own squads and all child groups.
+   The recursive walk uses s_squad_group_totals to match the original's loads. */
 struct s_squad_group_datum
 {
 	byte unknown00[4];
@@ -50,7 +51,7 @@ struct s_squad_group_datum
 	/* Unit, actor and combatant counts are NONE until the first group totals are computed. */
 	short unit_count;
 	short actor_count;
-	byte has_active_members; // The combat trigger tests whether any squad is in combat.
+	byte in_combat; // The combat trigger tests whether any squad is in combat.
 	byte unknown29;
 	short initial_count; // Unit count used as the baseline when combatants return.
 	short combatant_count;
@@ -75,7 +76,7 @@ CHECK_OFFSET(s_squad_group_datum, active, 0x22);
 CHECK_OFFSET(s_squad_group_datum, orders_initialized, 0x23);
 CHECK_OFFSET(s_squad_group_datum, unit_count, 0x24);
 CHECK_OFFSET(s_squad_group_datum, actor_count, 0x26);
-CHECK_OFFSET(s_squad_group_datum, has_active_members, 0x28);
+CHECK_OFFSET(s_squad_group_datum, in_combat, 0x28);
 CHECK_OFFSET(s_squad_group_datum, initial_count, 0x2a);
 CHECK_OFFSET(s_squad_group_datum, combatant_count, 0x2c);
 CHECK_OFFSET(s_squad_group_datum, average_vitality, 0x30);
@@ -253,7 +254,7 @@ struct s_actor_datum
 	byte unknown258[0x26c - 0x258];
 	long vehicle_index;
 	byte unknown270[0x306 - 0x270];
-	short combat_inactivity_ticks; /* Ticks of combat inactivity. An actor can still count as engaged for 20 seconds. */
+	short combat_inactivity_ticks; /* An actor can still count as engaged for 20 seconds. */
 	byte unknown308[0x328 - 0x308];
 	short threat_level;
 	byte unknown32a[0x3f4 - 0x32a];

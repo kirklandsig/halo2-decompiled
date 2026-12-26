@@ -211,8 +211,8 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			other->sound_index != cluster->sound_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
-				(s_bsp3d_disk *)portal, point) + travel;
+			real distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+				(s_structure_portal *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->sound_index != NONE)
 			{
 				nearest_portals[cluster->sound_index] = portal_index;
@@ -330,8 +330,8 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			other->environment_index != cluster->environment_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
-			real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
-				(s_bsp3d_disk *)portal, point) + travel;
+			real distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+				(s_structure_portal *)portal, point) + travel;
 			if (nearest_distance >= distance && cluster->environment_index != NONE)
 			{
 				nearest_portals[cluster->environment_index] = portal_index;

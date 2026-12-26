@@ -10,8 +10,8 @@ struct s_bsp3d;
 union point3f;
 struct plane3f;
 union vector3f;
-struct s_structure_bsp_planes_view;
-struct s_bsp3d_disk;
+struct s_structure_bsp_tag;
+struct s_structure_portal;
 
 /* Each machine controls a run of references. Each reference selects one BSP portal. */
 struct s_machine_portal_references
@@ -47,10 +47,10 @@ short __fastcall structure_flood_from_cone(
 	short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real sine, short maximum_count, short *clusters, short *count);
 
-/* owner supplies the structure's BSP planes. disk is the start of an s_structure_portal.
+/* owner supplies the structure's BSP planes. The test treats the portal as a disk around its center.
    Return the distance to its plane inside the disk's projection, or to the rim outside it. */
 real __fastcall structure_portal_distance_to_point(
-	s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point);
+	s_structure_bsp_tag const *owner, s_structure_portal const *disk, point3f const *point);
 
 /* Set sky_index to the cluster's sky or NONE. A cluster without a sky uses the first scenario sky
    if one exists and k_scenario_first_sky_is_default_flag is set. A cluster_index of NONE skips this fallback.

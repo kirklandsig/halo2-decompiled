@@ -223,7 +223,7 @@ bool flock_point_is_in_volume(long flock_index, point3f const *point, real radiu
 
 		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
-			real const *extents = scenario->trigger_volumes[definition->trigger_volume_index].extents;
+			real const *extents = scenario->trigger_volumes[definition->trigger_volume_index].extents.n;
 			vector3f offset;
 
 			vector3d_from_points3d(&matrix.position, point, &offset);
@@ -281,8 +281,8 @@ void flock_compute_boundary_steering(s_scenario_flock const *definition, point3f
 		transform4x3f matrix;
 		if (trigger_volume_get_matrix(definition->trigger_volume_index, &matrix))
 		{
-			s_flock_trigger_volume *volume = &scenario->trigger_volumes[definition->trigger_volume_index];
-			real const *extents = volume->extents;
+			s_scenario_trigger_volume *volume = &scenario->trigger_volumes[definition->trigger_volume_index];
+			real const *extents = volume->extents.n;
 			real maximum_strength = 0.0f;
 			vector3f relative;
 			vector3d_from_points3d(&matrix.position, point, &relative);

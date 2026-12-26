@@ -66,8 +66,7 @@ char sound_get_object_spatialization_mode(long tag_index, char spatialization, l
 	return result;
 }
 
-// This walk keeps its pointer eight bytes before each s_local_camera.
-// Keep that base for the original compiler.
+// This walk starts eight bytes before each s_local_camera to match the original's code.
 struct s_listener_range_view
 {
 	byte unknown00[0xe];

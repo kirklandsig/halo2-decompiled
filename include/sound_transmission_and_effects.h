@@ -23,6 +23,7 @@ struct s_sound_transmission_view;
 struct s_sound_effect_request;
 struct s_sound_playback_effects;
 
+// The driver reads these words and their byte count as unsigned in s_sound_channel_parameters.
 // The buffer starts with a component count. Its size is measured in bytes.
 struct s_sound_effect_buffer
 {
@@ -43,14 +44,14 @@ struct s_effect_inputs
 bool __fastcall sound_listener_is_unreachable(
 	long listener_index, s_sound_transmission_view const *sound, real scale);
 
-/* Use the first component of the selected effect, falling back to the sound tag's default when
-   the selected settings have no effect. Set only the voice buffer and mix bin the component supplies. */
+/* The name after the first entry's component block selects the voice buffer and mix bin.
+   The sound tag supplies the default when the selected settings have no effect. */
 void __fastcall sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request);
 
-/* Start with the sound tag's defaults. handle selects platform playback settings, or NONE for
-   the defaults. Selected settings override the filter and each oscillator independently.
-   If either first effect has a definition tag and at least one override, the selected playback
-   must supply the effect used to build the blocks. Otherwise set the effect size to zero. */
+/* The handle selects settings from the sound, globals or scenario. NONE selects the sound tag's
+   defaults. The selected settings override the filter and each oscillator independently.
+   If the first effect in either set has a definition tag and overrides, the selected playback
+   must supply the effect used to build the blocks. Otherwise the effect size is zero. */
 void __fastcall sound_playback_build_effects(
 	long tag_index, long handle, s_effect_inputs const *inputs, s_sound_playback_effects *effects);
 

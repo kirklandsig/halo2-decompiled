@@ -72,7 +72,7 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 			scenery_get_lightmap_policy(object_index) != _scenery_lightmap_policy_without_entry;
 		hit = false;
 		bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,
-			&triangle->animation_index);
+			&triangle->collision_model_index);
 		if (!found)
 		{
 			if (!(excluded | found))
@@ -245,6 +245,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 			}
 			if (valid && point_is_on_triangle(&point, &vertices[0], &vertices[1], &vertices[2], &triangle->u, &triangle->v))
 			{
+				// A failed part lookup leaves part_offset unset even on a triangle hit, as in the original.
 				triangle->first_index = part_offset;
 				triangle->triangle_index = reference->triangle_index;
 				triangle->unknown18 = zero_out;
@@ -279,7 +280,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		triangle->first_index = NONE;
 		triangle->triangle_index = NONE;
 		triangle->render_model_index = NONE;
-		triangle->animation_index = NONE;
+		triangle->collision_model_index = NONE;
 		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 		// The section: that of the permutation that the region shows, at the detail level for the light
 		byte *regions;
@@ -437,7 +438,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 					_scenery_lightmap_policy_without_entry;
 			hit = false;
 			bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,
-				&triangle->animation_index);
+				&triangle->collision_model_index);
 			if (!found)
 			{
 				if (!(excluded | found))

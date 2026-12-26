@@ -336,9 +336,10 @@ void c_ui_item_list::render(long screen_rect_address)
 		return;
 	}
 	long tag_index = placement->tag_index;
+	// The tag lookup precedes the check for NONE, as in the original.
 	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].bytes;
 	real depth = get_depth();
-	// Keep the address of the first field for the original stack layout.
+	// The address of the first field preserves the stack layout to match the original's code.
 	get_bounds((s_widget_bounds *)&bounds.top);
 	if (tag_index == NONE)
 	{

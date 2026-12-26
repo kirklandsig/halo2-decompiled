@@ -5,7 +5,9 @@
 #define SOUND_MIXBINS_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 #include "sound_level_constants.h"
+#include "sound_speaker_gains.h"
 #include <xtl.h>
 #include "biped_airborne.h"
 
@@ -98,6 +100,38 @@ struct s_decibels : s_decibel_constant
 		return value < other.value;
 	}
 };
+
+// The channel supplies either left and right send gains or four individual speaker gains. It builds the
+// flags as a word and copies all four speaker gains together. The codec tests each flag by name.
+struct s_sound_send_parameters
+{
+	union
+	{
+		dword flags;
+		struct
+		{
+			dword effect_sends : 1;
+			dword : 1;
+			dword equal_front_levels : 1;
+			dword use_alternate_mixbins : 1;
+			dword use_split_sends : 1;
+			dword : 1;
+			dword use_unity_send_gain : 1;
+			dword : 25;
+		};
+	};
+	s_decibels level;
+	s_decibels level_offset;
+	s_decibels left_send_gain;
+	s_decibels right_send_gain;
+	s_decibels voice_gain;
+	s_decibels speaker_gains[k_sound_corner_speaker_count];
+};
+CHECK_OFFSET(s_sound_send_parameters, left_send_gain, 0xc);
+CHECK_OFFSET(s_sound_send_parameters, right_send_gain, 0x10);
+CHECK_OFFSET(s_sound_send_parameters, voice_gain, 0x14);
+CHECK_OFFSET(s_sound_send_parameters, speaker_gains, 0x18);
+CHECK_SIZE(s_sound_send_parameters, 0x28);
 
 /* The volume fade of a sound class toward a target level (g_sound_class_fades). While fade_flag, bit 0 of
    flags, is set, the ambience does not lower the class (sound_class_apply_ducking). The flag has two forms to

@@ -160,7 +160,7 @@ struct s_effect_component
 	s_effect_parameter *parameters;
 };
 
-/* the components of a sound effect definition */
+// Parameter curves use the names in this array. Routing reads a separate name after the block.
 struct s_effect_components
 {
 	long count;
@@ -357,11 +357,13 @@ void sound_effect_build_dsp_buffer(s_effect_overrides const *overrides, s_effect
 }
 
 // Routing reads the name at offset 8 of the first entry, after its components block.
-struct s_sound_effect_entry
+struct s_sound_effect_routing_entry
 {
-	byte unknown00[8];
+	s_effect_components components;
 	long name;
 };
+
+CHECK_OFFSET(s_sound_effect_routing_entry, name, 8);
 
 struct s_sound_effect_tag_view
 {
@@ -369,7 +371,7 @@ struct s_sound_effect_tag_view
 	long entry_count;
 	union
 	{
-		s_sound_effect_entry *entries;
+		s_sound_effect_routing_entry *entries;
 		s_effect_components *components;
 	};
 };
@@ -418,8 +420,7 @@ static inline s_playback_sound_effect *sound_effect_source_get_template(s_platfo
 	return source->effect_count > 0 ? source->effects : NULL;
 }
 
-// Sets the voice effect and the mix bin of a sound that is about to start, from the first component of its
-// effect. The selected playback takes precedence over the default.
+// The first effect entry's name selects the voice buffer and mix bin. Selected playback takes precedence.
 // @retail 0x2226b0
 void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *request)
 {
@@ -448,7 +449,7 @@ void sound_effect_set_request_routing(long tag_index, s_sound_effect_request *re
 
 			if (definition->entry_count > 0)
 			{
-				s_sound_effect_entry *entry = definition->entries;
+				s_sound_effect_routing_entry *entry = definition->entries;
 
 				if (entry->name == _sound_effect_component_1)
 				{
@@ -525,7 +526,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 
 	source = NULL;
 
-	// Start with the first entry in each block of the sound's default playback.
+	// The sound tag supplies the first filter, oscillators and effect.
 	if (default_playback)
 	{
 		void *filter = tag_block_get_first(default_playback->filter_count, default_playback->filters);
@@ -574,7 +575,7 @@ void sound_playback_build_effects(long tag_index, long handle, s_effect_inputs c
 
 	if (source)
 	{
-		// Either source enables the effect, but the parameters always come from playback.
+		// A valid default alone triggers unchecked reads of playback and its first effect, as in the original.
 		s_playback_sound_effect *effect = playback->effect_count > 0 ? playback->effects : NULL;
 
 		sound_effect_build_dsp_buffer(effect->overrides, sound_effect_tag_get_components(effect->definition_tag_index), inputs,
@@ -623,8 +624,7 @@ void sound_portal_get_attenuation(long listener_cluster_index, real const *clust
 	{
 		s_structure_portal *portal = &bsp->portals[portal_index];
 		real door_occlusion = cluster_occlusions[sound_cluster_index];
-		real portal_distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)bsp,
-			(s_bsp3d_disk const *)portal, sound_position);
+		real portal_distance = structure_portal_distance_to_point(bsp, portal, sound_position);
 		result[_portal_door_occlusion] = door_occlusion;
 		result[_portal_distance_attenuation] = (real)(1.0 - 1.0f / (portal_distance + 1.0f));
 	}

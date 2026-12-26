@@ -308,8 +308,8 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 						else
 							choice->use_alternate_tracks = false;
 						if (portals[i] != NONE)
-							choice->distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
-								(s_bsp3d_disk *)(bsp->portals + portals[i] * (long)sizeof(s_structure_portal)), point);
+							choice->distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+								(s_structure_portal *)(bsp->portals + portals[i] * (long)sizeof(s_structure_portal)), point);
 						else
 							choice->distance = 0.0f;
 					}
@@ -328,8 +328,8 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 				long index = indices[i];
 				if (index != NONE && bsp->sounds[index].tag == choices.elements[0].tag)
 				{
-					choices.elements[0].distance = structure_portal_distance_to_point((s_structure_bsp_planes_view *)bsp,
-						(s_bsp3d_disk *)(bsp->portals + portals[i] * (long)sizeof(s_structure_portal)), point);
+					choices.elements[0].distance = structure_portal_distance_to_point((s_structure_bsp_tag *)bsp,
+						(s_structure_portal *)(bsp->portals + portals[i] * (long)sizeof(s_structure_portal)), point);
 					if ((sound->flags & _background_sound_outside_like_next_flag) || (sound->flags & _background_sound_portal_like_next_flag))
 					{
 						s_loop_path_sound *other = &bsp->sounds[index];

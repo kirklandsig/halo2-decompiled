@@ -40,12 +40,13 @@
 #include "character_motion_and_contacts.h"
 #include "simulation_entity_create.h"
 #include "unit_seat_filters.h"
-#include "unit_request_dispatch.h"
+#include "unit_request_ticks.h"
 #include "actor_behavior_target_search.h"
 #include "firing_position_ownership.h"
 #include "ai_object_iterators.h"
 #include "actor_location_and_unit_state.h"
 #include "structure_location.h"
+#include "structure_point_cluster.h"
 #include "dynamic_firing_points.h"
 #include "ai_triggers_and_scenes.h"
 #include "squad_group_transitions.h"
@@ -88,14 +89,12 @@ enum
 	k_vehicle_state_from_squad_flag = 0x1000,
 	k_preferred_location_flag = 8,
 	k_preferred_location_priority = 100,
-	k_command_script_type = 5,
 	k_actor_seat = 0,
 	k_vehicle_seat_type_3 = 4,
 	k_vehicle_seat_type_4 = 5,
 	k_spawn_vehicle_only = 6,
 	k_spawn_actor_only = 7,
 	k_squad_placement_mask_words = 1,
-	k_clump_initial_state = 0,
 	k_substitution_chance_one = 1,
 	k_substitution_chance_two = 2,
 	k_substitution_disabled = 3,
@@ -124,7 +123,6 @@ enum
 #define k_squad_area_refresh_seconds 2.0f
 #define k_squad_suspension_delay_seconds 5.0f
 #define k_unassigned_visibility_seconds 15.0f
-#define k_destination_probe_height 0.1f
 #define k_squad_order_period_seconds 2.0f
 #define k_squad_statistics_period_seconds 0.5f
 
@@ -269,7 +267,7 @@ void squad_load_scenario_definitions(void)
 		group->order_index = NONE;
 		group->unit_count = NONE;
 		group->actor_count = NONE;
-		group->has_active_members = 0;
+		group->in_combat = 0;
 		group->initial_count = NONE;
 		group->combatant_count = NONE;
 		group->maximum_alertness = 0;
@@ -322,7 +320,7 @@ void __stdcall squad_group_propagate_activity(long group_index)
 		squad_group_get(*group_reference)->active = true;
 }
 
-// Keep the separate view so the compiler preserves the loads across the recursive walk.
+// This view of s_squad_group_datum preserves the recursive walk's loads to match the original's code.
 struct s_squad_group_totals
 {
 	byte unknown00[4];
@@ -938,7 +936,7 @@ PRIVATE __forceinline short squad_valid_command_script(s_loaded_scenario *scenar
 		unsigned long length = 0;
 		while (length < sizeof(scenario->scripts[index].name) && *string++)
 			length++;
-		if (length > 0 && scenario->scripts[index].type == k_command_script_type)
+		if (length > 0 && scenario->scripts[index].type == _hs_script_command)
 			return index;
 	}
 	return NONE;
@@ -1532,17 +1530,6 @@ long actor_find_nearby_squad(long actor_index, short mode)
 	return result;
 }
 
-typedef bool (__stdcall *t_unit_request_proc)(long, s_unit_request *);
-typedef bool (__stdcall *t_unit_request_update_proc)(long, long);
-typedef void (__stdcall *t_unit_request_end_proc)(long, long);
-struct s_unit_request_definition
-{
-	t_unit_request_proc perform;
-	t_unit_request_update_proc update;
-	t_unit_request_end_proc finished;
-	t_unit_request_end_proc interrupted;
-};
-
 PRIVATE inline byte *squad_transfer_object(long index)
 {
 	return *(byte **)(g_object_headers->data + (index & 0xffff) * sizeof(s_object_header_datum) + offsetof(s_object_header_datum, object));
@@ -2112,9 +2099,9 @@ void squad_update_activation(void)
 					point3f point;
 					path_point_get_world_position(&((s_actor_moving *)actor)->destination, &point);
 					point3f raised;
-					raised.x = point.x + g_real_math_up3d->i * k_destination_probe_height;
-					raised.y = point.y + g_real_math_up3d->j * k_destination_probe_height;
-					raised.z = point.z + g_real_math_up3d->k * k_destination_probe_height;
+					raised.x = point.x + g_real_math_up3d->i * k_cluster_probe_height;
+					raised.y = point.y + g_real_math_up3d->j * k_cluster_probe_height;
+					raised.z = point.z + g_real_math_up3d->k * k_cluster_probe_height;
 					location_find_for_position(&location, &raised);
 					if (location.cluster_index != NONE)
 						wake = (clusters[location.cluster_index >> k_cluster_word_shift] &
@@ -2238,7 +2225,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 					if (clump_index != NONE && clump_index != last_clump_index)
 					{
 						s_clump *clump = (s_clump *)g_clumps->data + (clump_index & 0xffff);
-						clump->state = k_clump_initial_state;
+						clump->state = _clump_idle;
 						clump->state_time = 0;
 						clump_evaluate_alertness(clump_member->clump_index);
 						last_clump_index = clump_member->clump_index;
@@ -2691,7 +2678,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 		}
 	}
 
-	// One word covers the 32 possible starting locations.
+	// Each mask holds 32 locations. The clear uses the unchecked scenario count, as in the original.
 	dword available[k_squad_placement_mask_words];
 	dword blocked[k_squad_placement_mask_words];
 	memset(available, 0xff, ((g_scenario->squads[(word)squad_index].count + 31) >> 5) * sizeof(dword));

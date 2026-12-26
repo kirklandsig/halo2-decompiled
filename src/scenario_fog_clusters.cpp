@@ -12,8 +12,6 @@
 
 #define k_fog_cluster_maximum_distance 10.0f
 
-struct s_structure_bsp_planes_view;
-
 /* Treat each portal as a disk and follow those less than 10 world units from the point.
    Each cluster keeps the shortest distance from the point to a portal leading into it.
    The starting cluster keeps distance zero. */
@@ -50,8 +48,7 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 				other_cluster_index = portal->front_cluster_index;
 			if (other_cluster_index != NONE)
 			{
-				real distance = structure_portal_distance_to_point(
-					(s_structure_bsp_planes_view const *)level_section, (s_bsp3d_disk const *)portal, point);
+				real distance = structure_portal_distance_to_point((s_structure_bsp_tag const *)level_section, portal, point);
 
 				if (visited[other_cluster_index >> 5] & (1 << (other_cluster_index & 31)))
 				{

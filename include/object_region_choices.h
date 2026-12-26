@@ -16,7 +16,8 @@ struct s_region_permutation_choice
 CHECK_SIZE(s_region_permutation_choice, 8);
 CHECK_OFFSET(s_region_permutation_choice, effect_index, 4);
 
-/* Damage and seat visibility read damage_state as signed. The model uses the unsigned
+/* Damage, seats and vehicles read damage_state as signed. A vehicle's state selects hover wobble and
+   determines when a wheel fails. The model uses the unsigned
    s_region_permutation_choice above for the same array. */
 struct s_damage_region_choice
 {

@@ -42,7 +42,8 @@ CHECK_OFFSET(s_local_camera, left, 0x18);
 CHECK_OFFSET(s_local_camera, position, 0x30);
 CHECK_OFFSET(s_local_camera, velocity, 0x3c);
 
-/* The listener array within the sound system globals. */
+/* The listener array within the sound system globals. The range test in sound_spatialization.cpp
+   walks it from eight bytes earlier to match the original's code. */
 struct s_local_cameras
 {
 	byte unknown00[0x88];

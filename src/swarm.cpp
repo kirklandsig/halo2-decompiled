@@ -182,7 +182,7 @@ bool swarm_creature_get_pending_velocity(long object_index, point3f *velocity)
 s_swarm_spawn_slot *g_swarm_spawn_slots;
 
 /* Marks the creatures for deletion, detaches the actor and clears the swarm handle in its spawn slots.
-   A slot's remaining count survives the deletion. */
+   The slot retains the event duration. */
 // @retail 0x28e200
 void __stdcall swarm_delete(long swarm_handle)
 {
@@ -266,7 +266,7 @@ void swarm_storage_initialize(void)
 		k_maximum_swarm_spawn_slots * sizeof(s_swarm_spawn_slot));
 	for (long slot_index = 0; slot_index < k_maximum_swarm_spawn_slots; slot_index++)
 	{
-		g_swarm_spawn_slots[slot_index].event_delay_ticks = 0;
+		g_swarm_spawn_slots[slot_index].event_duration_ticks = 0;
 		g_swarm_spawn_slots[slot_index].object_index = NONE;
 	}
 }
@@ -283,7 +283,7 @@ void swarm_spawn_slots_clear_object(long object_index)
 				swarm_get(g_swarm_spawn_slots[slot_index].swarm_handle)->spawn_slot_reference = false;
 			g_swarm_spawn_slots[slot_index].object_index = NONE;
 			g_swarm_spawn_slots[slot_index].swarm_handle = NONE;
-			g_swarm_spawn_slots[slot_index].event_delay_ticks = 0;
+			g_swarm_spawn_slots[slot_index].event_duration_ticks = 0;
 		}
 	}
 }

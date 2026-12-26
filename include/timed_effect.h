@@ -25,7 +25,8 @@ enum e_frame_mode
 };
 
 /* The game state keeps current values first, then the settings from is_enabled on.
-   All start and end times are seconds on the frame clock. */
+   All start and end times are seconds on the frame clock. The scripts use s_timed_effect_view
+   in hs_game_evaluators.cpp to clear the current values together and access switches as bools. */
 struct s_timed_effect_globals
 {
 	enum

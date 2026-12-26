@@ -14,6 +14,7 @@
 #include "sound_mixbins.h"
 #include "x87_round.h"
 #include "sound_driver_channels.h"
+#include "sound_transmission_and_effects.h"
 #include "sound_driver_listener.h"
 #include "sound_effect_impulses.h"
 #include "network_voice.h"
@@ -23,7 +24,6 @@
 #include "biped_airborne.h"
 #include "sound_random_parameters.h"
 #include "sound_effects_image.h"
-#include "sound_transmission_and_effects.h"
 #include "sound_permutation_timing.h"
 #include "layout_checks.h"
 
@@ -655,7 +655,7 @@ struct s_sound_lfo_parameters
 };
 
 // The filter and both oscillators are optional. They draw from one random sequence.
-// effect_data_size counts bytes in effect_words.
+// The driver reads the data and byte count of s_sound_effect_buffer as unsigned words.
 struct s_sound_channel_parameters
 {
 	dword seed;

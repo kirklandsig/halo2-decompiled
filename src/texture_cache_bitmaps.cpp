@@ -50,7 +50,6 @@ enum
 	k_predicted_loads_per_frame = 5,
 
 	k_requests_full_interval = 30000,  /* in milliseconds */
-	k_texture_cache_initial_frame_index = 4,
 	k_full_size_retention_frames = 2,
 	k_texture_loan_protected_frames = 1,
 	k_immediate_load_protected_frames = 2,

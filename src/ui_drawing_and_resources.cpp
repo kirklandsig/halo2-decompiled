@@ -4,6 +4,8 @@
    names, and starts the campaign map that the player has chosen. */
 
 #include "interface_rectangle.h"
+#include "interface_bitmap_quad.h"
+#include "bitstream_vectors.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include <math.h>
@@ -181,7 +183,7 @@ s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 
 static __forceinline bool real_is_tiny(real value)
 {
-	return (real)fabs(value) < 0.0001f;
+	return (real)fabs(value) < k_real_epsilon;
 }
 
 // Projects centered widget coordinates with y increasing upward into window coordinates measured
@@ -539,19 +541,19 @@ void ui_draw_textured_rectangle(s_bitmap_view *bitmap, s_texture_rect const *tex
 	s_float_rect const *bounds)
 {
 	__assume(bounds != NULL);
-	point2f corners[4];
+	point2f corners[k_quad_corner_count];
 	real width = bounds->x1 - bounds->x0;
 	real height = bounds->y1 - bounds->y0;
-	corners[0].x = bounds->x0;
-	corners[0].y = bounds->y0;
-	corners[1].x = bounds->x0 + width;
-	corners[1].y = bounds->y0;
-	corners[2].x = bounds->x0 + width;
-	corners[2].y = bounds->y0 + height;
-	corners[3].x = bounds->x0;
-	corners[3].y = bounds->y0 + height;
-	s_interface_quad_vertex vertices[4];
-	for (long i = 0; i < 4; i++)
+	corners[_quad_top_left].x = bounds->x0;
+	corners[_quad_top_left].y = bounds->y0;
+	corners[_quad_top_right].x = bounds->x0 + width;
+	corners[_quad_top_right].y = bounds->y0;
+	corners[_quad_bottom_right].x = bounds->x0 + width;
+	corners[_quad_bottom_right].y = bounds->y0 + height;
+	corners[_quad_bottom_left].x = bounds->x0;
+	corners[_quad_bottom_left].y = bounds->y0 + height;
+	s_interface_quad_vertex vertices[k_quad_corner_count];
+	for (long i = 0; i < (long)k_quad_corner_count; i++)
 	{
 		vertices[i].color = color;
 		vertices[i].texture.x = i % 3 ? texture->right : texture->left;

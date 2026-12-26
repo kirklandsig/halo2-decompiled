@@ -6,6 +6,7 @@
 #include "globals.h"
 #include "localized_string_table_records.h"
 #include "physical_memory_stages.h"
+#include "texture_cache_bitmaps.h"
 #include "online_tasks.h"
 #include "party_and_match_sessions.h"
 #include <string.h>
@@ -30,7 +31,6 @@ enum
 	_main_map_texture_cache_only = 5,
 
 	k_game_memory_stage_callback_count = 8,
-	k_texture_cache_initial_frame_index = 4,
 
 	_simulation_distributed_client = 4,
 	_simulation_distributed_authority = 5,

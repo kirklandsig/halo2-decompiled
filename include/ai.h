@@ -120,7 +120,7 @@ void __fastcall ai_object_get_position(long object_index, point3f *position);
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
 void __fastcall ai_spawn_swarm_from_effect(
-	long character_index, long delay_ticks, long source_object_index, long node_index,
+	long character_index, long event_duration_ticks, long source_object_index, long node_index,
 	real minimum_speed, real maximum_speed, transform4x3f const *matrix);
 
 /* If an enemy blocks a checkpoint, writes its unit index and returns true. */

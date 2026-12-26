@@ -17,7 +17,7 @@ struct s_structure_lightmap_triangle
 	long instance_index; // NONE unless the hit is on a placed instance.
 	long object_index; // The two lightmap_* calls set NONE for level hits. structure_get_lightmap_triangle leaves it alone.
 	long render_model_index;
-	long animation_index; // Receives the collision model tag index. The object triangle search resets it to NONE.
+	long collision_model_index; // The object triangle search resets it to NONE.
 	long section_index;
 	long unknown18; // The part lookup writes zero for level geometry. Object hits set NONE.
 	long region_index;

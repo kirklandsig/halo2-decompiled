@@ -4,36 +4,12 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "ai_object_iterators.h"
+#include "swarm.h"
 #include "network_configuration_records.h"
 #include "pending_messages.h"
 #include "network_message_types.h"
 #include "creature_object_type.h"
 #include "simulation_message_codecs.h"
-
-enum
-{
-	k_game_results_message_size = 0x4fb8
-};
-
-struct s_swarm_chain_view
-{
-	byte field_0[4];
-	long actor_index;
-	byte field_8[0xc];
-	short creature_count;
-	byte field_16[2];
-	long first_creature_index;
-	byte field_1c[0x18];
-};
-
-struct s_swarm_creature_links_view
-{
-	long field_0;
-	long actor_index;
-	long swarm_handle;
-	long next_creature_index;
-};
 
 // Puts a creature that has no swarm yet at the front of a swarm's chain and gives it the swarm's actor.
 // Its AI data must exist and its swarm_handle must still be NONE.
@@ -42,12 +18,12 @@ bool swarm_add_creature(long swarm_index, long object_index)
 {
 	bool is_added = false;
 	byte *swarm_data = g_swarms->data;
-	long swarm_offset = (swarm_index & 0xffff) * sizeof(s_swarm_chain_view);
-	s_swarm_chain_view *swarm = (s_swarm_chain_view *)(swarm_data + swarm_offset);
+	long swarm_offset = (swarm_index & 0xffff) * sizeof(s_swarm);
+	s_swarm *swarm = (s_swarm *)(swarm_data + swarm_offset);
 	s_handler_object_view *object = handler_object_get(object_index);
-	s_swarm_creature_links_view *links;
+	s_object_ai_data *links;
 	if (!object->controller_type &&
-		(links = (s_swarm_creature_links_view *)((byte *)object + object->ai_offset)) != NULL &&
+		(links = (s_object_ai_data *)((byte *)object + object->ai_offset)) != NULL &&
 		links->swarm_handle == NONE)
 	{
 		links->next_creature_index = swarm->first_creature_index;

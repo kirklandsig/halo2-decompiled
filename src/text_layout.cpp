@@ -661,6 +661,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 						// also moves the start of the source image.
 						real x = position->x + bearing_x + kerning;
 						real y = position->y - header->bearing_y * scale;
+						// Clipping uses unscaled dimensions before measurement and drawing scale them, as in the original.
 						if (x + width > right)
 							width = right - x;
 						if (x < left)
@@ -759,7 +760,7 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 		switch (justification)
 		{
 		case _text_justification_right:
-			// The right inset is unscaled. Keep the subtraction and addition for rounding.
+			// Only the left inset scales, as in the original. The subtraction and addition preserve rounding.
 			position.x =
 				line_bounds.x1 - line_bounds.x0 + line_bounds.x0 - measured.width - header->horizontal_inset;
 			break;
