@@ -1,38 +1,43 @@
-// These factories make contact managers for pairs of colliding bodies. The owner is the world.
-// Both factories use allocation tag 0x1d and share the deleting destructor of
-// c_havok_null_contact_manager in the original.
+/* The world supplies a factory for each pair of response types. Its managers either report contacts
+   alone or also keep the two bodies apart. */
+
 #ifndef HAVOK_CONTACT_FACTORIES_H
 #define HAVOK_CONTACT_FACTORIES_H
+
 #include "havok_reference_base.h"
+
+/* Both factories share the deleting destructor of c_havok_null_contact_manager in the original. */
+enum { k_havok_contact_manager_tag = 0x1d };
 
 class c_havok_simple_contact_manager;
 class c_havok_contact_constraint_manager;
 struct s_havok_contact_entity_body;
 
-// Makes managers that only report contacts.
+/* Reports contacts without a constraint. Creation takes the two entities and ignores input. */
 class c_havok_simple_contact_factory : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x1d)
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_tag)
 
 	c_havok_simple_contact_factory(void *owner);
 	virtual c_havok_simple_contact_manager *havok_simple_contact_manager_create(
 		s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input);
 
-	void *owner;
+	void *owner; // World shared by the managers
 };
 
-// Makes managers whose contact constraint also keeps the bodies apart.
+/* Creates a manager with a constraint on the two entities. Creation ignores input. */
 class c_havok_contact_constraint_factory : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x1d)
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_tag)
 
 	c_havok_contact_constraint_factory(void *owner);
-	virtual c_havok_contact_constraint_manager *create(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *);
+	virtual c_havok_contact_constraint_manager *create(
+		s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input);
 	virtual void slot_2() {}
 
-	void *owner;
+	void *owner; // World shared by the managers
 };
 
 #endif

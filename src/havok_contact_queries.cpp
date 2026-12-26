@@ -239,8 +239,8 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 	{
 		results[i].found = false;
 		results[i].fraction = FLT_MAX;
-		results[i].index = NONE;
-		results[i].other_index = NONE;
+		results[i].hit_component_index = NONE;
+		results[i].hit_rigid_body_index = NONE;
 		// The pointer read reloads the default material on each pass to match the original's code.
 		results[i].material.m_index = *(short const *)&g_havok_default_material_index;
 		results[i].has_surface_velocity = false;
@@ -677,7 +677,7 @@ void c_query_batch_collector::collect(s_batch_contact const *contact)
 		results[result_index].position = hit;
 		vector3f_assign_from(&results[result_index].normal, &contact->normal);
 		results[result_index].fraction = distance;
-		results[result_index].index = hit_component_index;
-		results[result_index].other_index = hit_rigid_body_index;
+		results[result_index].hit_component_index = hit_component_index;
+		results[result_index].hit_rigid_body_index = hit_rigid_body_index;
 	}
 }

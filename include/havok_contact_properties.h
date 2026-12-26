@@ -13,13 +13,16 @@ struct matrix3x3;
 class c_material_shape;
 class hkEntity;
 
-/* Reports the change since the previous velocity sample and saves the current sample. The returned
-   rotation is always the identity on success, even after computing the relative rotation. */
+/* Returns false without writing outputs for NONE or a missing main body. Otherwise writes the body
+   transform, velocity at the world point and change from previous_velocity, then saves the new velocity.
+   The relative rotation computed from transform is overwritten with the identity. */
 bool __fastcall havok_component_sample_point_motion(
 	long component_index, vector3f *previous_velocity, point3f const *point, transform4x3f const *transform,
 	transform4x3f *matrix, vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation);
 
-/* A swept shape uses its child for the material lookup. */
+/* Looks through a swept shape to its child. Surfaces require a valid global material index. Other
+   shapes use their material pointer or fall back to the living or dead biped or creature material.
+   The default material gives friction 1 and restitution 0. */
 void __fastcall havok_get_contact_material(
 	c_material_shape *shape, hkEntity const *entity, real *friction, real *restitution, short *material);
 

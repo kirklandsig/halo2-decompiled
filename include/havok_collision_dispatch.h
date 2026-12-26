@@ -7,9 +7,10 @@
 
 struct s_havok_collision_dispatcher;
 
-/* First says which shape types are handled as others, then registers the collision agents. */
-void __fastcall havok_register_collision_agents(s_havok_collision_dispatcher *dispatcher);
-
 extern byte g_havok_swept_collision_enabled;
+
+/* Registers alternate shape types, then agents. A later registration replaces an earlier one for
+   the same pair. Swept shapes get their own handlers when enabled. */
+void __fastcall havok_register_collision_agents(s_havok_collision_dispatcher *dispatcher);
 
 #endif

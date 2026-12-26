@@ -5,7 +5,8 @@
 
 struct s_havok_component;
 
-/* Rebuilds a component constrained to the world. */
+/* Rebuilds components joined to the world. A single root body takes the object's pose minus any
+   biped lunge height. Other bodies move together, keeping their poses relative to one another. */
 void __stdcall havok_component_reposition_bodies(long component_index, s_havok_component *component);
 
 #endif

@@ -5,8 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Registers the collection type (2) against any type (-1) in both orders. The four handlers create the
+/* Registers collections (type 2) against any type (-1) in both orders. The four handlers create the
    agent, look for penetrations, find closest points and cast. */
-void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *table);
+void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *dispatcher);
 
 #endif

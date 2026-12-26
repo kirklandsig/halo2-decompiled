@@ -1,37 +1,73 @@
-// Contact modifiers share storage for two inverse mass scales or a velocity and its sign.
-// The solver callbacks use these records to apply the change to one contact.
+/* A contact can change the masses the solver sees or add a surface velocity to friction.
+   The first modifier installed on a contact stays in effect. */
 
 #ifndef HAVOK_CONTACT_MODIFIERS_H
 #define HAVOK_CONTACT_MODIFIERS_H
+
 #include "havok_constraint_builders.h"
 
-extern void *g_havok_unmodified_contact_table;
-extern void *g_havok_mass_scaled_contact_table;
-extern void *g_havok_velocity_bias_contact_table;
-
-// The contact starts at offset 0x10 in the manager. Its owner accounts for the extra
-// solver operations before the modifier replaces the contact's virtual table.
+/* The contact starts at offset 0x10 in the manager. Its owner reserves space for extra solver
+   operations before the modifier replaces the contact's virtual table. */
 struct s_havok_contact_modifier_view
 {
 	void *table;
 	unsigned char unknown04[8];
-	hkEntity *body_a, *body_b;
+	hkEntity *body_a;
+	hkEntity *body_b;
 	s_havok_constraint_owner *owner;
 	unsigned char unknown18[0x28];
-	union { float scale_a; void const *velocity; } value;
-	float scale_b;
+	union
+	{
+		float scale_a;
+		void const *velocity;
+	} value;
+	float scale_b; // For velocity this holds the sign, -1 for body A or +1 for B
 };
-struct s_havok_contact_solver_row { float linear[4], angular_a[4], angular_b[4]; };
-struct s_havok_contact_velocity_bias { float velocity[4]; s_havok_contact_solver_row *terms; };
-void __cdecl havok_contact_apply_velocity_bias(void *, s_havok_contact_velocity_bias *);
 
-struct s_havok_accumulator_prefix { float state[12]; float inverse_mass[4]; };
+/* The solver keeps a linear direction and two angular terms for each friction row. */
+struct s_havok_contact_solver_row
+{
+	float linear[k_havok_contact_vector_lanes]; // Fourth lane includes the velocity bias
+	float angular_a[k_havok_contact_vector_lanes];
+	float angular_b[k_havok_contact_vector_lanes];
+};
+
+/* The contact builder saves the signed surface velocity and the first of two friction rows. */
+struct s_havok_contact_velocity_bias
+{
+	float velocity[k_havok_contact_vector_lanes];
+	s_havok_contact_solver_row *terms;
+};
+
+/* The mass callbacks need only the beginning of each body's solver accumulator. */
+struct s_havok_accumulator_prefix
+{
+	enum { k_accumulator_prefix_float_count = 12 };
+
+	float state[k_accumulator_prefix_float_count];
+	float inverse_mass[k_havok_contact_vector_lanes]; // Three inverse inertia terms, then inverse mass
+};
+
+/* The builder saves A's four terms followed by B's for the callback after the contact. */
 struct s_havok_mass_restore
 {
-	float saved[8];
-	float scale_a, scale_b;
-	s_havok_accumulator_prefix *a, *b;
+	float saved[2 * k_havok_contact_vector_lanes];
+	float scale_a;
+	float scale_b;
+	s_havok_accumulator_prefix *a;
+	s_havok_accumulator_prefix *b;
 };
-void __cdecl havok_scale_masses(void *, s_havok_mass_restore *);
-void __cdecl havok_restore_masses(void *, s_havok_mass_restore *);
+
+/* The current table identifies which modifier, if any, the contact already has. */
+extern void *g_havok_unmodified_contact_table;
+extern void *g_havok_mass_scaled_contact_table;
+extern void *g_havok_velocity_bias_contact_table;
+
+/* Adds the projection of the surface velocity along each friction direction to its row. */
+void __cdecl havok_contact_apply_velocity_bias(void *, s_havok_contact_velocity_bias *record);
+
+/* Scale both bodies for this contact and restore the saved terms before the next one. */
+void __cdecl havok_scale_masses(void *, s_havok_mass_restore *record);
+void __cdecl havok_restore_masses(void *, s_havok_mass_restore *record);
+
 #endif

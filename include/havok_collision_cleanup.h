@@ -1,10 +1,11 @@
-/* Freeing shapes and the broad phase sweep and taking down collision filters. */
+/* Taking down the interfaces of a collision filter. */
 
 #ifndef HAVOK_COLLISION_CLEANUP_H
 #define HAVOK_COLLISION_CLEANUP_H
 
 class c_havok_collision_filter_base;
-/* Destroys the bases of a filter, the last one first. */
+
+/* Destroys the ray and collection filters, then the object base. The caller owns the storage. */
 void __fastcall havok_filter_destroy_bases(c_havok_collision_filter_base *filter);
 
 #endif

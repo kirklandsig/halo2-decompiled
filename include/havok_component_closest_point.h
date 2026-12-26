@@ -6,7 +6,8 @@
 union point3f;
 union vector3f;
 
-/* Queries nonfixed bodies with a sphere of radius 0.05 centered on query_point. */
+/* Tests a sphere of radius 0.05 world units against nonfixed bodies. Writes the point and normal of
+   the nearest contact. Returns false and leaves both outputs alone outside the world or with no hit. */
 bool __fastcall havok_component_find_closest_point(
 	long component_index, point3f const *query_point, point3f *closest_point, vector3f *closest_normal);
 

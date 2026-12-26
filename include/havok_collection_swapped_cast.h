@@ -6,10 +6,10 @@
 struct s_havok_collection_query_side;
 struct s_havok_cast_query;
 
-/* Casts b against collection a. Both collectors use the original direction to restore hit positions. The
-   optional second_collector receives closest points at the start of the path. */
+/* Casts the collection backwards and uses the original displacement to restore hit positions.
+   The optional start_collector receives closest points at the start of the path. */
 void __cdecl havok_collection_query_linear_cast_swapped(
-	s_havok_collection_query_side const *b, s_havok_collection_query_side const *a,
-	s_havok_cast_query const *query, void *collector, void *second_collector);
+	s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body,
+	s_havok_cast_query const *query, void *collector, void *start_collector);
 
 #endif

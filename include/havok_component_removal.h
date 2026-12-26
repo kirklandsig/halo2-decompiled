@@ -5,8 +5,8 @@
 
 struct s_havok_component;
 
-/* Detaches listeners and removes the component from the world. Objects in its phantoms wake up. If the
-   component tracks contacts (flag 1), it also discards its contacts and impacts. */
+/* Detaches listeners, wakes objects inside phantoms and clears their overlaps. Components that
+   track contacts also discard their impacts and contacts. The bodies remain in the component. */
 void __fastcall havok_component_remove_from_world(s_havok_component *component);
 
 #endif

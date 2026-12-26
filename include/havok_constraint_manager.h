@@ -1,42 +1,61 @@
+/* A contact manager keeps two bodies apart while they touch and notifies listeners as points change. */
+
 #ifndef HAVOK_CONSTRAINT_MANAGER_H
 #define HAVOK_CONSTRAINT_MANAGER_H
-// Havok (third-party physics library): the manager of the contact points between two bodies. It holds their
-// contact constraint, adds, refreshes and removes points by id, and tells the listeners about them.
+
 #include "havok_simple_contact_manager.h"
 #include "havok_contact_constraint_sizes.h"
 #include "havok_contact_constraints.h"
 #include "havok_contact_storage.h"
-
+#include "havok_contact_factories.h"
 #include "havok_boolean.h"
 
-// The manager uses this view of the world to remove its constraint.
+/* The manager uses this view of the world to remove its constraint. */
 class c_havok_world_constraint_removal_view
 {
 public:
 	char unknown0[0x12c];
 	char is_locked;
-	hkBool havok_world_remove_constraint(void *entry);
+	/* Returns false if the locked world queues the removal. Otherwise notifies listeners and removes it. */
+	hkBool havok_world_remove_constraint(void *constraint);
 };
 
-// remaining_update_count is the number of updates until the listeners hear of the refreshed points again.
+/* Each pair owns one constraint. Its first point adds it to the world and its last removal takes it out. */
 class c_havok_contact_constraint_manager : public c_havok_referenced_object
 {
 public:
 	c_havok_world_constraint_removal_view *world;
-	long remaining_update_count;
+	long remaining_update_count; // Updates until the next notification, initially one
 	c_havok_default_contact_constraint constraint;
-	HAVOK_REFERENCED_NEW(0x1d)
-	c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *, hkEntity *, hkEntity *);
+
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_tag)
+	c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *owner,
+		hkEntity *first, hkEntity *second);
 	virtual ~c_havok_contact_constraint_manager();
 	__forceinline s_havok_contact_constraint_prefix &contacts()
-	{ return *(s_havok_contact_constraint_prefix *)&constraint; }
-	virtual unsigned short add(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *,
-		void const *, s_havok_solver_contact_point const *);
+	{
+		return *(s_havok_contact_constraint_prefix *)&constraint;
+	}
+
+	/* Returns an ID, or 0xffff if more than 250 points already exist or a listener rejects the new one. */
+	virtual unsigned short add(s_havok_contact_entity_body const *first,
+		s_havok_contact_entity_body const *second,
+		void const *input, s_havok_solver_contact_point const *point);
+
+	/* Notifies the world and both bodies before releasing the ID. */
 	virtual void remove(unsigned short id);
-	virtual void processed(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *, void const *);
+
+	/* Refreshes geometry by ID. Notifications skip the smaller of the two bodies' contact delays. */
+	virtual void processed(s_havok_contact_entity_body const *first,
+		s_havok_contact_entity_body const *second, void const *, void const *input);
 	virtual void cleanup() { delete this; }
+
+	/* Both lookups require a live ID. The slot can change when another point is removed. */
 	virtual s_havok_contact_properties *property(unsigned short id);
 	virtual s_havok_stored_contact_point *point(unsigned short id);
+
+	/* Appends the live IDs as unsigned shorts in ascending order. */
 	virtual void collect(s_havok_growable_array *out) const;
 };
+
 #endif

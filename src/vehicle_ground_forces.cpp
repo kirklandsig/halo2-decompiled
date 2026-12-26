@@ -348,11 +348,11 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 				contact->load = (physics_gravity_get() / definition->ground_depth * contact->compression -
 					definition->ground_damping * normal_speed) * state->mass;
 				contact_scale(&contact->normal, contact->load, &contact->support);
-				long component_index = result->index;
+				long component_index = result->hit_component_index;
 				if (component_index != NONE && contact->load > g_math_real_zero)
 				{
 					s_havok_component *other = havok_component_get(component_index);
-					long body_index = result->other_index;
+					long body_index = result->hit_rigid_body_index;
 					/* Pushes a loose body under the contact away from the vehicle. The mass of the body
 					   counts as at least a sixteenth and at most sixteen times that of the vehicle. */
 					if (!havok_component_rigid_body_get(body_index, other)->m_fixed && !other->rigid_body_keyframed(body_index))

@@ -43,8 +43,8 @@ void c_havok_convex_pair_agent::havok_convex_cached_closest_points(s_havok_conve
 	if (havok_convex_query_cached_contact(this, first_body, second_body, input, &kept).value)
 	{
 		s_havok_convex_closest_contact contact;
-		contact.a = first_body;
-		contact.b = second_body;
+		contact.first_body = first_body;
+		contact.second_body = second_body;
 		contact.point = havok_convex_transform_point(&second_body->placement->transform, kept.local_point);
 		contact.point.m128_f32[3] = kept.found.distance;
 		contact.normal = kept.normal.value;
