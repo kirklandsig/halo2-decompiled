@@ -22,7 +22,8 @@ import re
 import subprocess
 
 from build_test import (
-    HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, TEST_CLOCK, name_rule, without_settings)
+    CARDS_TEST, CARDS_WRAPS, HERE, HOST_SOURCES, NATIVE_FLAG, NATIVE_GAME_SIDE, NATIVE_SOURCES, SERVER_SOURCE, TEST_CLOCK, cards_runs, name_rule,
+    without_settings)
 
 # A separate test for Windows socket, network adapter and headset behaviour that Wine misses.
 WINDOWS_TEST_SOURCE = "online_windows_test.c"
@@ -124,7 +125,8 @@ class WindowsBuild:
         if game is None:
             return False
         self.built.update(game)
-        if not all(self.compile_host_file(src) for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE)):
+        if not all(self.compile_host_file(src)
+                   for src in HOST_SOURCES + (SERVER_SOURCE, WINDOWS_TEST_SOURCE, CARDS_TEST + ".c")):
             return False
         self.game_side = [self.built[src] for src in ("online_offline.cpp",) + NATIVE_GAME_SIDE]
         self.host_side = [self.built[src] for src in HOST_SOURCES]
@@ -236,7 +238,8 @@ class WindowsBuild:
         for name, objects, wraps in (("online_offline_test.exe", [built["online_offline_test.cpp"]], []),
                                      ("online_native_test.exe", [self.host_side[-1], built["online_native_test.cpp"]],
                                       ["/WRAP:" + TEST_CLOCK]),
-                                     ("online_windows_test.exe", [built[WINDOWS_TEST_SOURCE]], [])):
+                                     ("online_windows_test.exe", [built[WINDOWS_TEST_SOURCE]], []),
+                                     (CARDS_TEST + ".exe", [built[CARDS_TEST + ".c"]], ["/WRAP:" + w for w in CARDS_WRAPS])):
             if self.link(name, port + objects + self.start, ["/ENTRY:" + self.probe.WINDOWS_ENTRY] + wraps):
                 linked.append(name)
                 good = self.check_map(name) and good
@@ -244,20 +247,27 @@ class WindowsBuild:
                 good = False
         return good, linked
 
-    def run(self, wine, program):
-        """A program under Wine: whether it succeeds. With the test's root,
+    def start_program(self, wine, program, words=(), settings=()):
+        """A program under Wine: its exit status and all it wrote. With the test's root,
         the stand-in sound library by its name, and the start-up's own time limit, so a
         test that hangs ends itself and no Wine process is ever stopped from here."""
-        env = without_settings(self.build.env)
+        env = dict(without_settings(self.build.env), **dict(settings))
         env.update(WINEDEBUG="-all", PORT_ONLINE_HEADSET_LIBRARY=WINDOWS_WAVE_LIBRARY, HALO2_PORT_WINDOWS_SECONDS=str(WINDOWS_SECONDS))
         # output in files, not pipes: Wine's own services may outlive the
         # program and would keep a pipe open
         paths = [os.path.join(self.folder, program[:-4] + end) for end in (".out", ".err")]
         with open(paths[0], "wb") as o, open(paths[1], "wb") as e:
-            code = subprocess.run([wine, os.path.join(self.folder, program)], cwd=self.folder, env=env,
+            code = subprocess.run([wine, os.path.join(self.folder, program), *words], cwd=self.folder, env=env,
                                   stdin=subprocess.DEVNULL, stdout=o, stderr=e).returncode
         text = "".join(open(path, errors="replace").read().replace("\r", "") for path in paths)
-        self.build.log.append("$ wine %s\n%s" % (program, text))
+        self.build.log.append("$ wine %s\n%s" % (" ".join((program,) + tuple(words)), text))
+        return code, text
+
+    def run(self, wine, program):
+        """A test under Wine: whether it succeeds."""
+        if program == CARDS_TEST + ".exe":
+            return cards_runs(lambda words, settings: self.start_program(wine, program, words, settings))
+        code, text = self.start_program(wine, program)
         print("run %s under Wine: exit %d" % (program, code))
         if text.strip():
             print(text.strip()[-4000:])

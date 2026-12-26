@@ -28,6 +28,13 @@ includes them in the headers of secure datagrams only. The game itself puts
 the host's whole address in its answer to a search for games.
 [What happens when a card comes or goes](strangers_and_failures.md#when-the-network-goes-away).
 
+The system can take seconds to say which cards the PC has, while another program
+makes or changes a network. The game must not stand still for that. So the port
+asks on a thread of its own, once a second while the game looks at the network,
+and goes on with the list it has. The game takes a new one a frame after the
+answer. The first list alone is asked for on the game's own thread
+(`online_host_cards.c`).
+
 **The ways to a machine.** For 3 seconds after a secure datagram arrives,
 the port sends to its sender at the address it came from. Before the first
 one arrives, or after 3 seconds of silence, it tries up to eight addresses:
@@ -294,7 +301,7 @@ it:
   would send from to a far host is found by pointing a datagram socket at one,
   which sends nothing. The broadcast address is worked out from the mask.
 
-**Threads.** The microphone, earpiece and menu gamepad threads each call
+**Threads.** The microphone, earpiece, network cards and menu gamepad threads each call
 `port_host_fault_stack` first. On Windows `port/runtime/host_windows_threads.c`
 reserves room for a fault report before the thread's routine starts. On Linux
 `port/runtime/sse_fixup.c` supplies the call and sets up a separate stack.

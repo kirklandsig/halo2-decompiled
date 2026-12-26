@@ -1,6 +1,7 @@
 /* port: what is between the files of the native networking's host side. The
    shared part keeps the port's settings (online_host.c) and what tests ask
-   for (online_host_lag.c, online_host_trace.c); one part for each kind of
+   for (online_host_lag.c, online_host_trace.c); one file keeps the list of
+   network cards (online_host_cards.c); one part for each kind of
    host (online_host_posix.c, online_host_windows.c) carries the socket calls
    out and knows the host's error numbers, its interfaces and its random
    source; the headset is voice_headset.c. Host code; besides those files only
@@ -119,7 +120,12 @@ struct port_net_card
 };
 #define PORT_NET_CARDS_MAX 32
 
-/* the shared part's: fills in a card's broadcast address from its other two
+static __inline int port_net_is_zero(const unsigned char *address)
+{
+	return !(address[0] | address[1] | address[2] | address[3]);
+}
+
+/* online_host_cards.c's: fills in a card's broadcast address from its other two
    and whether it can broadcast */
 void port_net_card_broadcast(struct port_net_card *card, int broadcasts);
 
@@ -156,10 +162,27 @@ static __inline int port_net_interface_worth(const unsigned char *own, int broad
 	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;
 }
 
-/* the shared part's: the address of the best card, 0 with it (4 bytes,
-   network order), -1 with none; and 1 while a card holds address */
-int port_net_best_address(unsigned char *address);
-int port_net_holds_address(const unsigned char *address);
+/* the cards as the host gave them at one time */
+struct port_net_card_list
+{
+	unsigned int look;                    /* counts from 1 on: one more for each new list, and for each second without one */
+	int count;                            /* how many cards; -1: the host did not say */
+	struct port_net_card cards[PORT_NET_CARDS_MAX];
+	unsigned char way_out[4];             /* the card the system sends to far hosts from; zeros: none was found */
+};
+
+/* online_host_cards.c's, whose first lines say when the host is asked.
+   port_net_newest_cards is for the game's own thread alone. It gives the list
+   to go on with, which stays as it is until the next call, and never waits for
+   the host once there is a first list and a thread to ask for the others.
+   port_net_ask_for_cards asks the host on the calling thread and fills in all
+   of a list but its look. */
+const struct port_net_card_list *port_net_newest_cards(void);
+void port_net_ask_for_cards(struct port_net_card_list *list);
+/* the address of the best card, 0 with it (4 bytes, network order), -1 with
+   none; and the card that holds an address, or NULL */
+int port_net_best_address(const struct port_net_card_list *list, unsigned char *address);
+const struct port_net_card *port_net_card_of(const struct port_net_card_list *list, const unsigned char *address);
 
 /* An IPv4 address in dotted form: 1 with the 4 bytes (network order) when
    the text is four numbers of 0 to 255 with dots between them and nothing

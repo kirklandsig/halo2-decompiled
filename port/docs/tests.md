@@ -71,4 +71,4 @@ A check may take longer on a busy PC. It may not give another answer. For a new 
 The sound outputs play by the PC's clock, and the two whole games of `port/online/home_network_test.py` answer each other
 by it. A part or a layout that failed while the PC held programs up (`port/test_witness.py`) is run again, five times in
 all at most, and the report says so. A fault of the port's fails in every run. The kernel has one lock for all networks
-of a PC: run the tests that make some one after another, or a game that asks for its cards stands still for seconds.
+of a PC: run the tests that make some one after another, or a game waits for seconds until it hears of a card that came.

@@ -251,7 +251,9 @@ static void tunnel(void)
 	check(port_net_place(member) == PORT_NET_PLACE_FAR, "through a way that takes everything, everybody is far");
 	/* a private network that joins its PCs one by one */
 	cn_system("ip route replace default via 203.0.113.1 dev lan0; ip route add 198.51.100.212 dev tun0");
-	cn_sleep(1100);
+	/* (the port asks for the cards once a second, on a thread of its own) */
+	for (int i = 0; i < 600 && port_net_place(member) != PORT_NET_PLACE_NEAR; i++)
+		frames(100);
 	check(port_net_place(member) == PORT_NET_PLACE_NEAR && port_net_place(stranger) == PORT_NET_PLACE_FAR,
 		"a PC that the system has a way of its own to is near, and any other far one is not");
 }
@@ -599,12 +601,11 @@ static void none(void)
 		transport_frame();
 	check(!started, "no card: the link is down");
 	cn_system("ip link set lo up; ip link add six0 type dummy; ip addr add 2001:db8::5/64 dev six0; ip link set six0 up");
-	cn_sleep(1200);
-	transport_frame();
+	frames(2500);
 	check(!started, "a card with only the newer kind of address: the link is down");
 	cn_system("ip addr add 203.0.113.5/26 brd 203.0.113.63 dev six0");
-	cn_sleep(1200);
-	transport_frame();
+	for (int i = 0; i < 600 && !started; i++)
+		frames(100);
 	check(started && endpoints[0] != -1 && endpoints[3] != -1, "the older kind comes later: the transport starts and opens its ports");
 }
 
