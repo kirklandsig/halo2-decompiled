@@ -2815,7 +2815,7 @@ void __stdcall vehicle_update_skating_physics(long vehicle_index, s_vehicle_phys
 			real rate = (real)(sqrt(fabs(steering) * maximum_turn * 2.0f) * SIGN(steering));
 			if (SIGN(steering) == SIGN(rate) && ABSOLUTE(steering) < ABSOLUTE(rate) * dt * 2.0f)
 				rate = steering / dt * 0.5f;
-			// Convert the requested yaw rate to angular acceleration and limit it before computing torque.
+			/* two statements to match the original's code */
 			rate = (rate - turn_rate) / dt;
 			rate = vehicle_pin(rate, -maximum_turn, maximum_turn);
 			vector3f_add_scaled(&torque, &vehicle->up, VEHICLE_BODY(state)->inertia.tensor.up.k * rate *
@@ -3862,7 +3862,8 @@ bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real 
 		}
 		else
 		{
-			// Root tracking uses the displacement since the previous update directly, without dividing by dt.
+			/* Root tracking uses the displacement since the previous update directly, without dividing by dt.
+			   The reference and the second lookup match the original's code. */
 			bool const &tracked = word_flag_is_set(_vehicle_tracks_root_bit, (word *)&vehicle->driving_flags);
 			vector3f const *velocity = tracked ? &vehicle->root_displacement : &vehicle->linear_velocity;
 			bool tracked_speed = word_flag_is_set(_vehicle_tracks_root_bit, (word *)&vehicle->driving_flags);
@@ -4181,7 +4182,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
-	vector3d_from_points3d((point3f const *)&g_physics_globals->vector, (point3f const *)&linear_velocity, &linear_velocity);
+	vector3d_from_points3d((point3f const *)&g_physics_globals->medium_velocity, (point3f const *)&linear_velocity, &linear_velocity);
 
 	// Approach the forward target relative to the surrounding medium.
 	vector3f target;

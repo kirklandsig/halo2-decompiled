@@ -63,8 +63,8 @@ static inline bool bungienet_block_available(void)
 	return false;
 }
 
-/* Use the downloaded level only on success with data available. Service error 5 needs a separate
-   test even though it gives the same default as the other errors. */
+/* Use the downloaded level only on success with data available. The original tests for service
+   error 5 by itself even though it gives the same default as the other errors. */
 static inline long bungienet_user_access_level(short result)
 {
 	long level;

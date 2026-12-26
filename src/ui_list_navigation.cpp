@@ -4,21 +4,30 @@
    list_widget_navigation.cpp. */
 
 #include "base_definitions.h"
-#include <xtl.h>
-#include <xonline.h>
 #include "globals.h"
 #include "ui_widget_base.h"
 #include "window_channels.h"
-#include "session_local_users.h"
-#include "record_pool.h"
 #include "window_manager_events.h"
 #include "list_widget_navigation.h"
 #include "hud_message_display.h"
 #include "x87_round.h"
 #include "ui_widgets.h"
+#include "render_pass_states.h"
 
-/* The window manager measures time in milliseconds. On PC, globals.h reads the clock directly from it. */
-#if !GAME_BUILD // in the PC version, a field of the window manager (globals.h)
+enum
+{
+	_list_step_up = -1,
+	_list_step_down = 1,
+	k_arrow_alpha_shift = 24,
+	k_arrow_rgb_white = 0xffffff,
+	k_arrow_unclamped = 0
+};
+
+#define k_idle_arrow_opacity 0.5f
+#define k_arrow_alpha_scale 255.0f
+
+// On PC, globals.h reads the clock directly from the window manager.
+#if !GAME_BUILD
 dword g_window_manager_time_ms;
 #endif
 
@@ -29,13 +38,13 @@ void c_ui_item_list::attach_items()
 	c_list_view *list = (c_list_view *)this;
 	c_ui_list_entry *items = (c_ui_list_entry *)list->get_first();
 	long count = list->get_count();
-	word flags = user_flags;
+	word list_user_flags = user_flags;
 
 	for (long i = 0; i < count; i++)
 	{
 		c_ui_list_entry *item = &items[i];
 
-		item->set_user_flags(flags);
+		item->set_user_flags(list_user_flags);
 		add_child(item);
 	}
 }
@@ -60,10 +69,10 @@ void c_ui_item_list::dispose()
 {
 	if (owns_record_pool)
 	{
-		s_record_pool *p = data;
-		if (p)
+		s_record_pool *records = data;
+		if (records)
 		{
-			data_dispose(p);
+			data_dispose(records);
 			data = 0;
 		}
 	}
@@ -77,18 +86,18 @@ void c_ui_item_list::update_tree()
 {
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
-		word value = up_arrow_flash_ticks;
-		if (value)
+		word ticks_left = up_arrow_flash_ticks;
+		if (ticks_left)
 		{
-			up_arrow_flash_ticks = value - 1;
+			up_arrow_flash_ticks = ticks_left - 1;
 		}
 	}
 	if (list_has_items_below((c_widget *)(void *)this))
 	{
-		word value = down_arrow_flash_ticks;
-		if (value)
+		word ticks_left = down_arrow_flash_ticks;
+		if (ticks_left)
 		{
-			down_arrow_flash_ticks = value - 1;
+			down_arrow_flash_ticks = ticks_left - 1;
 		}
 	}
 	c_ui_widget::update_tree();
@@ -185,14 +194,14 @@ bool c_widget::widget_has_overlying_window()
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
 			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
 			window_manager_channel_window_in_use(_window_channel_submenu, index) ||
-				window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
+			window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
 			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_online_menu:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
 			g_window_manager.priority_dialog_window.current || g_window_manager.priority_dialog_window.next ||
 			window_manager_channel_window_in_use(_window_channel_submenu, index) ||
-				window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
+			window_manager_channel_window_in_use(_window_channel_keyboard, k_window_channel_shared_window);
 		break;
 	case _window_channel_keyboard:
 		result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
@@ -221,11 +230,11 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 	switch (event->type)
 	{
 	case _widget_event_up:
-		list_move_selection((c_widget *)(void *)this, -1);
+		list_move_selection((c_widget *)(void *)this, _list_step_up);
 		handled = true;
 		break;
 	case _widget_event_down:
-		list_move_selection((c_widget *)(void *)this, 1);
+		list_move_selection((c_widget *)(void *)this, _list_step_down);
 		handled = true;
 		break;
 	case _widget_event_button:
@@ -237,10 +246,10 @@ bool c_ui_item_list::handle_event(s_widget_event *event)
 				c_ui_widget *item = get_focused_item();
 				if (item)
 				{
-					long type = item->type;
-					long datum = ((c_ui_list_entry *)item)->datum_index;
-					volatile long key = type;
-					key = datum;
+					long item_type = item->type;
+					long record_index = ((c_ui_list_entry *)item)->datum_index;
+					volatile long key = item_type;
+					key = record_index;
 					delegate_broadcast_widget_activation(&item_handlers, (s_widget_event **)&event, (long *)&key);
 				}
 				handled = true;
@@ -260,7 +269,7 @@ long c_ui_widget::get_screen_channel()
 	return get_screen()->get_channel();
 }
 
-/* The index of that window in its channel; without a screen it is the window that all controllers share. */
+// A widget without a screen uses the slot shared by all controllers.
 // @retail 0x22ec9e
 long c_ui_widget::get_screen_window_slot()
 {
@@ -280,12 +289,9 @@ void c_ui_item_list::on_focus()
 	list_notify_focus(child, (c_widget *)(void *)this);
 }
 
-#include "slot_handler.h"
-
-/* Draws a scroll arrow. left and top are widget coordinates, in which y grows upward; x and y are the split
-   screen offset, and scale is the list's depth. */
+// Widget coordinates grow upward. Offset the arrow into this player's window before projecting it.
 static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *element, long left, long top,
-	short x, short y, real scale, real opacity, short_rectangle2d const *screen)
+	short window_x, short window_y, real depth, real opacity, short_rectangle2d const *screen)
 {
 	real offset_x, offset_y;
 	s_float_rect from, to;
@@ -296,20 +302,18 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
 	to.y0 = (real)top;
 	to.y1 = to.y0 - element->height;
 	to.x1 = to.x0 + element->width;
-	offset_y = (real)y;
-	offset_x = (real)x;
+	offset_y = (real)window_y;
+	offset_x = (real)window_x;
 	to.x0 += offset_x;
 	to.y0 += offset_y;
 	to.x1 += offset_x;
 	to.y1 += offset_y;
-	ui_project_rectangle(&to, scale, screen);
-	opacity *= 255.0f;
+	ui_project_rectangle(&to, depth, screen);
+	opacity *= k_arrow_alpha_scale;
 	long alpha = real_to_long(opacity);
-	ui_draw_sprite(element, &from, &to, (alpha << 24) | 0xffffff, 0, 0);
+	ui_draw_sprite(element, &from, &to, (alpha << k_arrow_alpha_shift) | k_arrow_rgb_white,
+		k_arrow_unclamped, _blend_mode_alpha);
 }
-
-/* A scroll arrow is this strong until the selection moves its way. */
-#define k_idle_arrow_opacity 0.5f
 
 /* Draws the skin's scroll arrows when more records lie above or below, except during a transition.
    Each arrow is half transparent unless its flash timer is nonzero. Then it is opaque.
@@ -317,11 +321,11 @@ static __forceinline void ui_list_draw_scroll_indicator(s_sprite_element *elemen
 // @retail 0x24bda2
 void c_ui_item_list::render(long screen_rect_address)
 {
-	short x;
-	short y;
+	short window_x;
+	short window_y;
 	s_widget_bounds bounds;
 
-	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &x, &y);
+	ui_get_split_screen_offset((short_rectangle2d const *)screen_rect_address, &window_x, &window_y);
 	if (widget_is_transitioning((c_widget *)(void *)this))
 	{
 		return;
@@ -332,13 +336,16 @@ void c_ui_item_list::render(long screen_rect_address)
 		return;
 	}
 	long tag_index = placement->tag_index;
-	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].flags;
-	real scale = get_depth();
+	s_sprite_tag *tag = (s_sprite_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+	real depth = get_depth();
+	// Keep the address of the first field for the original stack layout.
 	get_bounds((s_widget_bounds *)&bounds.top);
 	if (tag_index == NONE)
 	{
 		return;
 	}
+
+	// The first sprite points up. The second points down.
 	if (list_has_items_above((c_widget *)(void *)this))
 	{
 		real opacity = 1.0f;
@@ -350,7 +357,7 @@ void c_ui_item_list::render(long screen_rect_address)
 		if (tag->sprite)
 		{
 			ui_list_draw_scroll_indicator(element, placement->main_x + bounds.left, placement->main_y + bounds.bottom,
-				x, y, scale, opacity,
+				window_x, window_y, depth, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
 	}
@@ -367,7 +374,7 @@ void c_ui_item_list::render(long screen_rect_address)
 		if (element)
 		{
 			ui_list_draw_scroll_indicator(element, placement->second_x + bounds.left,
-				placement->second_y + bounds.bottom, x, y, scale, opacity,
+				placement->second_y + bounds.bottom, window_x, window_y, depth, opacity,
 				(short_rectangle2d const *)screen_rect_address);
 		}
 	}

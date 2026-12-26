@@ -17,7 +17,7 @@ enum
 	k_no_history_bit_offset = 0xffff,
 	k_rejections_per_permutation = 2,
 	k_history_byte_shift = 3,
-	k_history_byte_mask = (1 << k_history_byte_shift) - 1
+	k_history_byte_round_up = (1 << k_history_byte_shift) - 1
 };
 #define k_maximum_random_word 65535.0f
 #define k_mirror_skip_threshold 0.5f
@@ -210,7 +210,7 @@ dword sound_permutation_get_used_mask(s_sound_definition *definition, s_sound_pi
 		if (range->permutation_count > 1)
 		{
 			memcpy(&result, g_sound_globals_definition->used_permutation_bits + (range->history_bit_offset >> k_history_byte_shift),
-				(dword)(range->permutation_count + k_history_byte_mask) >> k_history_byte_shift);
+				(dword)(range->permutation_count + k_history_byte_round_up) >> k_history_byte_shift);
 		}
 	}
 	return result;
@@ -226,7 +226,7 @@ void sound_permutation_set_used_mask(s_sound_pitch_range *range, s_sound_definit
 		if (range->permutation_count > 1)
 		{
 			memcpy(g_sound_globals_definition->used_permutation_bits + (range->history_bit_offset >> k_history_byte_shift),
-				&used_mask, (dword)(range->permutation_count + k_history_byte_mask) >> k_history_byte_shift);
+				&used_mask, (dword)(range->permutation_count + k_history_byte_round_up) >> k_history_byte_shift);
 		}
 	}
 }

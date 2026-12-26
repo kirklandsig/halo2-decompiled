@@ -394,7 +394,8 @@ bool game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_in
 		{
 			s_player_datum *betrayer = (s_player_datum *)record_pool_lookup(g_player_records, betrayer_index);
 
-			if (betrayer && betrayer->active && betrayer->user_index == NONE && !(betrayer->flags_word & k_player_has_left_flag))
+			if (betrayer && betrayer->has_reached_betrayal_limit &&
+				betrayer->user_index == NONE && !(betrayer->flags_word & k_player_has_left_flag))
 			{
 				long ticks = g_game_time_globals->ticks_per_second * k_betrayal_prompt_seconds;
 
@@ -1130,7 +1131,7 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 	}
 }
 
-// Keep the byte offset from the start of the statistics table and the stride of a team record.
+// Keep the byte stride from the header. Direct team indexing changes the compiler's address calculation.
 #define SCOREBOARD_TEAM_SCORES(scores, team) \
 	((s_statborg_team *)((byte *)(scores) + (team) * sizeof(s_statborg_team) + offsetof(s_statborg, teams)))
 
@@ -1300,7 +1301,8 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		long place = display.player_ranks[player_row] / 2 + 1;
 		bool dim = false;
 
-		// Show the team's place beside each of its players. Keep the byte offsets for team and appearance.
+		// In a team game the place belongs to the team. Keep byte addressing here and for
+		// appearance so the compiler forms both addresses from the same player base.
 		char const &team = *(char *)((byte *)player + offsetof(s_player_datum, team));
 		if (game_engine_is_team_game() && team != NONE)
 		{

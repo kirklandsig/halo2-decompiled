@@ -135,7 +135,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						long start_delay_ms = matchmaking_hopper_get_start_delay(hopper, match->player_count);
 
 						// A player count outside the hopper's limits has no start time.
-						// The progress display caps the resulting start_delay_ms at 1023 seconds.
+						// session_property_value_set_waiting_to_start clamps the remaining time to 0 through 1023 seconds.
 						if (start_delay_ms == k_matchmaking_hopper_no_start || start_delay_ms > since_peak_ms)
 						{
 							ready = false;

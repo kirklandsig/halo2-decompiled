@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* Calls each type in the object's hierarchy, base first, for movement, animation, sound,
    physics detachment and destruction of the parent. Keep the separate index and entry
-   pointer in the loops that use both. */
+   pointer in the loops that use both to match the original's code. */
 
 #include "object_dispatch.h"
 

@@ -44,14 +44,14 @@ void c_havok_shape_list_agent::havok_shape_list_agent_linear_cast_swapped(
 	flipped.minimum_approach = query->minimum_approach;
 	flipped.path_length = query->path_length;
 	flipped.direction = _mm_xor_ps(query->direction, *(const __m128 *)g_havok_vector_sign_mask);
-	c_havok_shape_list_cast_flipper cast_hits(query->direction, collector);
+	c_havok_shape_list_cast_flipper cast_collector(query->direction, collector);
 	if (start_collector)
 	{
-		c_havok_shape_list_cast_flipper start_hits(query->direction, start_collector);
-		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_hits, (long)&start_hits);
+		c_havok_shape_list_cast_flipper flipped_start_collector(query->direction, start_collector);
+		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_collector, (long)&flipped_start_collector);
 	}
 	else
 	{
-		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_hits, 0);
+		havok_shape_list_agent_linear_cast(description, other, (long)&flipped, (long)&cast_collector, 0);
 	}
 }

@@ -423,38 +423,38 @@ PRIVATE __forceinline void physics_mass_copy(s_physics_rigid_body const *body, s
 
 // Returns NULL for an empty group or the original shape for a single body. For several bodies,
 // builds a shape list and combines mass and inertia in the frame of the first body's node.
-// maximum receives the highest body level, and has_phantom is set if any body has a phantom.
+// highest_level receives the highest body level, and has_phantom is set if any body has a phantom.
 // @retail 0x1d5ec0
 c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_component *component,
-    s_physics_model_owner *owner, char const *kinds, char *output, long *output_count,
-    s_physics_body_groups *groups, long current, dword *visited, real *mass,
-    hkVector4 *center, hkRotation *inertia, bool *anchored_to_world, long *maximum,
+    s_physics_model_owner *owner, char const *motion_kinds, char *body_indices, long *body_count,
+    s_physics_body_groups *groups, long node_index, dword *visited_nodes, real *mass,
+    hkVector4 *center, hkRotation *inertia, bool *anchored_to_world, long *highest_level,
     bool *can_record_impacts, bool *has_phantom)
 {
     dword entry_mask[128];
-    *output_count = 0;
+    *body_count = 0;
     *anchored_to_world = false;
     *can_record_impacts = false;
     physics_model_build_link_mask(component, owner, entry_mask);
     static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(
-        owner, kinds, entry_mask, groups, (void *)current, NONE,
-        current, output, output_count, (void *)64, visited, anchored_to_world);
-    long count = *output_count;
+        owner, motion_kinds, entry_mask, groups, (void *)node_index, NONE,
+        node_index, body_indices, body_count, (void *)64, visited_nodes, anchored_to_world);
+    long count = *body_count;
     if (count > 0)
     {
-        long first_index = output[0];
+        long first_index = body_indices[0];
         // When building a list, keep shape trees (0x13) only if the first body is fixed or keyframed.
-        bool preserve_wrapper = kinds[first_index] == _havok_motion_fixed || kinds[first_index] == _havok_motion_keyframed;
+        bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_fixed || motion_kinds[first_index] == _havok_motion_keyframed;
         c_havok_reference_counted *result;
-        long bodies_with_impact_flag_disabled;
+        long bodies_without_impacts;
         if (count == 1)
         {
             s_physics_rigid_body *first = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + first_index * 0x90);
             *mass = first->mass;
             *center = first->center;
             *inertia = first->inertia;
-            *maximum = first->level;
-            bodies_with_impact_flag_disabled = ((dword)((byte *)first)[0x18] >> 2) & 1;
+            *highest_level = first->level;
+            bodies_without_impacts = ((dword)((byte *)first)[0x18] >> 2) & 1;
             result = (c_havok_reference_counted *)first->shape;
             result->reference_count++;
             if (first->phantom_flags & 1)
@@ -476,7 +476,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 *has_phantom = true;
             c_physics_allocation_view *allocator = (c_physics_allocation_view *)g_havok_memory_allocator;
             s_physics_mass_array array;
-            long entries = *output_count;
+            long entries = *body_count;
             array.data = (s_physics_mass_entry *)allocator->allocate_block(entries * 0x90, 0x12);
             array.size = entries;
             array.capacity = entries;
@@ -489,11 +489,11 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             aggregate.inertia.m_col2.m_quad = _mm_setzero_ps();
             physics_mass_identity(&array.data[0].transform);
             physics_mass_copy(first, &array, 0);
-            *maximum = first->level;
-            bodies_with_impact_flag_disabled = ((dword)((byte *)first)[0x18] >> 2) & 1;
-            for (long i = 1; i < *output_count; i++)
+            *highest_level = first->level;
+            bodies_without_impacts = ((dword)((byte *)first)[0x18] >> 2) & 1;
+            for (long i = 1; i < *body_count; i++)
             {
-                s_physics_rigid_body *body = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + output[i] * 0x90);
+                s_physics_rigid_body *body = (s_physics_rigid_body *)((byte *)owner->model->rigid_bodies + body_indices[i] * 0x90);
                 c_physics_shape_view *child = (c_physics_shape_view *)body->shape;
                 bool transformed = first->node_index != body->node_index;
                 hkTransform transform;
@@ -530,8 +530,8 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
                 array.data[i].transform = transform;
                 physics_mass_copy(body, &array, i);
                 long value = body->level;
-                *maximum = *maximum > value ? *maximum : value;
-                bodies_with_impact_flag_disabled += ((dword)((byte *)body)[0x18] >> 2) & 1;
+                *highest_level = *highest_level > value ? *highest_level : value;
+                bodies_without_impacts += ((dword)((byte *)body)[0x18] >> 2) & 1;
             }
 
             // A nonpositive total mass leaves the zeroed aggregate unchanged.
@@ -543,15 +543,15 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             void *storage = list_allocator->allocate_block(0x38, 0x22);
             *(word *)((byte *)storage + 4) = 0x38;
             // The list takes its own references, so the temporary references can now be released.
-            result = (c_havok_reference_counted *)new (storage) c_physics_shape_list(shapes, *output_count);
-            for (long i = 0; i < *output_count; i++)
+            result = (c_havok_reference_counted *)new (storage) c_physics_shape_list(shapes, *body_count);
+            for (long i = 0; i < *body_count; i++)
                 havok_reference_remove(shapes[i]);
             if (!(array.capacity & 0x80000000))
                 ((c_physics_allocation_view *)g_havok_memory_allocator)->release_block(
                     array.data, (array.capacity & 0x7fffffff) * 0x90, 0x12);
         }
         // The group can record impacts if any body lacks flag 4.
-        *can_record_impacts = bodies_with_impact_flag_disabled != *output_count;
+        *can_record_impacts = bodies_without_impacts != *body_count;
         return result;
     }
     return NULL;

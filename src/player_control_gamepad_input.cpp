@@ -76,7 +76,8 @@ __forceinline void player_control_reset_aim_target(s_aim_target *target)
 	target->flags = 0;
 }
 
-/* Once the stick rates have been applied, the same pairs hold the carrier's current and previous angles. */
+/* Once the stick rates have been applied, the same pairs hold the carrier's current and previous angles.
+   Turn rates and carrier angles share storage to match the original's code. */
 union s_player_control_angle_pair
 {
 	real turn_rates[k_turn_axis_count];

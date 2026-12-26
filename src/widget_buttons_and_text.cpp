@@ -129,7 +129,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* Applying the style clears the text and copies an uninitialized layer to the widget.
+/* Applying the style clears the text and copies an uninitialized layer to the widget, as in the original.
    The title and subtitle builders restore their text and set the layer afterwards. */
 // @retail 0x2538a6
 void widget_text_set_style(c_label_widget_base *widget, short animation_index, short font, short flags,

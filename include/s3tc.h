@@ -1,4 +1,4 @@
-/* The S3TC decoders read a single pixel from a 4 by 4 block. */
+/* Each S3TC decoder reads one pixel of a compressed texture block. Column and row both run from 0 through 3. */
 
 #ifndef S3TC_H
 #define S3TC_H

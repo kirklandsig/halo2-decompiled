@@ -281,7 +281,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	shader_pass_animate_textures(shader, group, stage, pass_index, variant);
 	s_shader_pass_program_view *const &shader_record = shader->variant;
 	shader_load_textures(shader, &shader_record->texture_range);
-	// The values from the inputs come pass_range, then the animated ones, which can replace them.
+	// The values from the inputs come next, then the animated ones, which can replace them.
 	shader_load_input_vertex_values(shader, &shader_record->input_vertex_value_range);
 	shader_load_input_pixel_colors(shader, &shader_record->input_pixel_color_range);
 	shader_apply_input_render_states(shader, (s_packed_shader_range const *)&shader_record->input_render_state_range);
@@ -1483,7 +1483,7 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 				SHADER_CHANNELS_COMPONENT(target->channels), 0, SHADER_CHANNELS_WAVE(target->channels));
 			if (target->destination & k_shader_pixel_constant_signed_flag)
 			{
-				// Both loops remap all four channels. Only the masked channels reach the constant.
+				// Both loops use this form to keep the call to pack_color4f as in the original's code.
 				long j = 0;
 				while (j < 4)
 				{

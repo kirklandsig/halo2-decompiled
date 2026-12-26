@@ -655,6 +655,7 @@ bool link_connection_read_packet(s_link_connection *connection, s_bitstream *str
 		{
 			link_connection_reset_timer(connection, _link_connection_timer_packet_received);
 			link_connection_update_acknowledgement_stream(connection);
+			// Keep the lookup inline here as in the original packet reader.
 			if (connection->flags & _link_connection_acknowledgement_stream_flag)
 				((c_network_acknowledgement_stream *)network_acknowledgement_stream_get(
 					connection->acknowledgement_stream_index))->mark_received(sequence);

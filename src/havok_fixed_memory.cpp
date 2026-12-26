@@ -187,9 +187,9 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 		last_block_end = last->offset + last->size;
 	}
 
-	long entry_table_start = m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry);
+	long limit = m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry);
 
-	if (last_block_end < entry_table_start)
+	if (last_block_end < limit)
 	{
 		for (long i = 0; i < m_count; i++)
 		{

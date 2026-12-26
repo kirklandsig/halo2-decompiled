@@ -177,7 +177,7 @@ c_extent_shape *s_havok_sweep_builder::havok_shape_build_swept_tree(c_extent_sha
 		result = shape;
 	else if (shape->shape_kind() == _shape_kind_transform)
 	{
-		// A transform at the root wraps its child directly, without the list's convexity test.
+		// Outside a list, a transform wraps its child directly, without the list's convexity test.
 		c_havok_reference_counted *swept_child = (c_havok_reference_counted *)havok_shape_create_swept_child(
 			(long)((s_havok_transformed_child *)shape)->wrapped_shape, owner_body, speed_threshold);
 		void *wrapper_block =

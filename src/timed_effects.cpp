@@ -104,7 +104,7 @@ void timed_effect_finish_screen_capture(void)
 		g_timed_effect_globals->is_capture_requested = 0;
 }
 
-// Enables the effect's bitmap only for a nonempty tag whose kind is 2. The test reads the tag's first short.
+// Sets the bitmap of the effect and turns it on. A tag whose kind is not 2 or that holds no bitmaps is ignored.
 // @retail 0x204b0
 void timed_effect_set_bitmap(long tag_index)
 {

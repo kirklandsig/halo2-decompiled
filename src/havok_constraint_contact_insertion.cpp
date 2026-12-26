@@ -116,6 +116,7 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 
 	// The notification functions fill event.world with zero for the world and the receiving
 	// entity for each body. Rejection removes the point after all three notifications.
+	// The event has its own block to match the original's code.
 	{
 		s_havok_constraint_contact_event event;
 		event.id = (unsigned short)id;

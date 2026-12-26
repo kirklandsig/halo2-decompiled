@@ -100,8 +100,7 @@ volatile byte g_havok_bsp_wrap_shape_enabled = 1;
 // @retail 0x1c3b70
 void havok_bsp_create_fixed_body()
 {
-	// Some fields are set before construction to match the original's code. The collection and wrapper use them when
-	// returning their blocks to the allocator.
+	// Some fields are set before construction to match the original's code.
 	c_havok_level_surface_collection *collection = (c_havok_level_surface_collection *)
 		((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(
 			sizeof(c_havok_level_surface_collection), _havok_memory_tag_shape);

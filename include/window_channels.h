@@ -76,6 +76,15 @@ public:
 /* whether a window has a current or a next screen (window_manager.cpp) */
 bool window_channel_has_screen(c_window_channel *window);
 
+/* a keyframe of a widget animation: the opacity (scale) and the offset from the widget's own place */
+struct s_widget_animation_key
+{
+	long unknown00;
+	real scale;
+	point3f offset;
+};
+CHECK_SIZE(s_widget_animation_key, 0x14);
+
 /* the main menu's background, which fades with the kind of screen in front of it */
 class c_menu_background_channel : public c_window_channel
 {
@@ -93,19 +102,30 @@ public:
 #endif
 	virtual void reload_screen();
 
-	void *get_transition(short index, long *value, short *count, short *frames);
+	void *get_transition(short index, long *cycle_time, short *direction, short *frame_count);
 
-	/* two animation keyframes of 0x14 bytes each, from here to transition_time; the scales are 0 to 1 */
-	long transition_keys;
-	real start_scale;
-	byte unknown40[0x10];
-	real end_scale;
-	byte unknown54[0xc];
+	// The background changes only the opacity of the two widget keyframes.
+	union
+	{
+		s_widget_animation_key transition_keys[2];
+		struct
+		{
+			long unknown38;
+			real start_scale;
+			byte unknown40[0x10];
+			real end_scale;
+			byte unknown54[0xc];
+		};
+	};
 	/* The background fade lasts 250 milliseconds by default. */
 	long transition_time;
 	/* The focused screen selects a fade state from 0 to 3. The initial state is NONE. */
 	long state;
 };
+
+CHECK_OFFSET(c_menu_background_channel, transition_keys, 0x38);
+CHECK_OFFSET(c_menu_background_channel, end_scale, 0x50);
+CHECK_OFFSET(c_menu_background_channel, transition_time, 0x60);
 
 /* Each history entry keeps the reload request and stores the screen ID. */
 struct s_queued_request
@@ -423,9 +443,8 @@ CHECK_LAYOUT(offsetof(c_window_manager, requires_online_play) == 0x54d5a0 - 0x54
 /* a widget to draw, with what it is sorted by */
 struct s_screen_sort_entry
 {
-	c_ui_widget *screen;
+	c_ui_widget *widget;
 	real depth;
-
 	short layer;
 };
 

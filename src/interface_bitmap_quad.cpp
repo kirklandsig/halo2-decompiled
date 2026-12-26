@@ -44,6 +44,7 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
+		// The prediction view keeps the compiler from recomputing the bitmap address for the flag test.
 		real width = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->width : 1.0f;
 		real height = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->height : 1.0f;
 		point2f const *points = (point2f const *)quad;

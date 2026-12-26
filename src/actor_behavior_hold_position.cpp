@@ -165,7 +165,7 @@ static c_slot_mask_initializer actor_standby_initialize_mask(g_actor_behavior_st
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	// local_variables starts at the hold member of s_hold_position_slot.
+	// Keep the movement callback based at the payload, as in the original.
 	s_hold_position_state *state = (s_hold_position_state *)slot->local_variables;
 
 	// Swarms and passengers skip the position search.

@@ -91,7 +91,7 @@ bool g_havok_rebuilding_simulation;
 bool g_havok_cleanup_in_progress;
 
 // The startup buffer begins immediately after its allocator in the shared block.
-// During startup, allocation stops at this buffer even if the runtime pool has space.
+// Only this construction writes the abstract allocator's table pointer, as in the original.
 // @retail 0x146a20
 void havok_memory_pools_initialize(void)
 {
@@ -173,7 +173,8 @@ void havok_scratch_pool_initialize(void)
 
 // Each attempt searches the fixed and inactive islands twice, then the active islands.
 // The first attempt allows garbage, the second adds crates, and the third adds uncontrolled units.
-// On the first attempt a failed eviction can trigger a rebuild after the ten-tick cooldown.
+// On the first attempt a failed eviction triggers a rebuild unless the last was under ten ticks ago.
+// The original passes the active flag to havok_evict_object in AL.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
 {
@@ -197,8 +198,8 @@ void havok_memory_relieve_pressure(void)
 			level = havok_memory_get_pressure();
 			for (pass = 0; pass < k_eviction_pass_count && level >= _havok_memory_pressure_high; pass++)
 			{
-				// The final pass also admits objects whose active flag is clear.
 				bool active = pass == _eviction_pass_active_islands;
+				// The final pass also admits objects whose header active flag is clear.
 				bool any_object = pass > 1;
 				long tries = 0;
 

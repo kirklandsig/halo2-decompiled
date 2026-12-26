@@ -3,12 +3,11 @@
    that a level falls in. */
 
 #include "base_definitions.h"
-#include "globals.h"
+#include "string_handles.h"
 #include "window_channels.h"
 #include "ui_definition.h"
 #include "ui_definition_lookups.h"
 #include "localized_string_tables.h"
-#include "record_pool.h"
 
 /* Each subtitle type maps to a handle in the subtitle string list. */
 struct s_subtitle_string
@@ -17,7 +16,11 @@ struct s_subtitle_string
 	long string_handle;
 };
 
-enum { k_ui_subtitle_count = 23 };
+enum
+{
+	_ui_subtitle_none = 0,
+	k_ui_subtitle_count = 23
+};
 
 /* Copies subtitle types 0 through 22 into a buffer of 256 UTF-16 code units. Type 0 looks up handle 0.
    A missing handle gives empty text. An out-of-range type, missing UI globals, a missing string list
@@ -28,7 +31,7 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 	s_ui_globals_definition *ui_definition = ui_definition_get();
 	s_subtitle_string strings[k_ui_subtitle_count] =
 	{
-		{ 0, 0 },
+		{ _ui_subtitle_none, _string_id_none },
 		{ 1, 0xf0006ce },
 		{ 2, 0x110006cf },
 		{ 3, 0x100006d0 },
@@ -53,7 +56,7 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 		{ 22, 0x40006e3 }
 	};
 
-	if (subtitle_type >= 0 && subtitle_type < k_ui_subtitle_count && ui_definition &&
+	if (subtitle_type >= _ui_subtitle_none && subtitle_type < k_ui_subtitle_count && ui_definition &&
 		ui_definition->subtitle_string_list_index != NONE)
 	{
 		localized_text_copy(ui_definition->subtitle_string_list_index, strings[subtitle_type].string_handle, buffer);
@@ -61,7 +64,7 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 }
 
 /* Finds the first range that holds a player level, both ends included, or NONE. The index of the range picks
-   the level's icon. The test compares the value with itself clamped into the range. */
+   the level's icon. */
 // @retail 0x149ead
 long ui_definition_find_range(long player_level)
 {

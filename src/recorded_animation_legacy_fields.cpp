@@ -161,8 +161,8 @@ void __stdcall recorded_animation_on_shared_vector(byte *control, word *event, b
 	*cursor += k_recorded_animation_legacy_vector_event_size;
 }
 
-// This list holds each reader's address once. g_recorded_animation_legacy_handlers_table
-// repeats the shared readers at each event type that uses them.
+// The readers by address. Written this way to match the original's code, in which they are called only
+// through a table (g_recorded_animation_legacy_handlers_table).
 void *const g_recorded_animation_legacy_field_readers[] =
 {
 	(void *)recorded_animation_on_legacy_stance,

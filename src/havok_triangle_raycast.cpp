@@ -106,7 +106,7 @@ s_havok_convex_ray_result c_triangle_shape::cast_ray(s_havok_convex_ray_input co
 						output->normal.value = normal;
 					}
 					output->normal.scale_to_unit_length();
-					// A triangle has no child key. A tree cast supplies the triangle's key on a hit.
+					// A shape collection replaces NONE with the key of the triangle it hit.
 					output->key = NONE;
 					hit.value = true;
 					return hit;

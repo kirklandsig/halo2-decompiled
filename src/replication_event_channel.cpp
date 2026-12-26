@@ -102,7 +102,8 @@ long c_replication_event_channel::list_candidates(long observers, long max_count
 				else
 				{
 					real priority;
-					// next_candidate holds the output cursor. Reuse entries for the payload estimate in bits.
+					// next_candidate holds the output cursor. Reuses the entries argument slot for the payload
+					// estimate in bits to match the original's code.
 					replication_node_get_priority(this, node, observers, &priority, (long *)&entries);
 					long estimated_bits = *(long *)&entries;
 					if (priority > 0.0f)

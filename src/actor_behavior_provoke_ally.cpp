@@ -172,7 +172,7 @@ done:
 	return result;
 }
 
-// Walk the initiator's clump, retaining the current index so the closest member can be invited.
+// This loop forces the advance inline and keeps the next index in a local.
 struct s_joint_partner_iterator
 {
 	long index;

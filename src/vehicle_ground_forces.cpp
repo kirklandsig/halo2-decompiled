@@ -220,7 +220,7 @@ bool __stdcall vehicle_compute_ground_forces(s_vehicle_physics_state *state, vec
 
 		/* Banking changes the reach of the hover points on opposite sides. Use whichever has the
 		   larger effect at this point, sideways input or squared steering input, with a 0.1 dead zone.
-		   Keep the separate scope for the banking and lift calculations. */
+		   The extra block matches the original's code. */
 		{
 			real radius = point_definition->radius;
 			real side = point->node_local_position.y;

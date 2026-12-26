@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Path planning queues a shot at a route obstacle. A joint search can instead select the object
-// blocking the actor's view of its target.
+// Path planning queues a shot at a route obstacle. A joint search can instead choose to shoot
+// an object blocking the actor's view of its target.
 
 #include "actor_behavior_shoot_object.h"
 #include "actor_behavior.h"

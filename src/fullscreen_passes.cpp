@@ -92,7 +92,6 @@
 #define k_crosshair_capture_size 64.0f
 #define k_object_camera_initialized_flag 1
 #define k_nibble_mask 0xf
-#define k_render_memory_invalid_bit 0x80000000
 #define k_light_transfer_max_detail_level 5
 #define k_light_transfer_node_block_reals 160
 #define k_light_transfer_group_reals 16
@@ -230,7 +229,7 @@ void render_player_view(s_render_player_view *view, bool enabled)
 	}
 	else
 		location.invalid = true;
-	// Once the sky's clear color has been copied into the fog, the four clip bounds can use its space.
+	// The union reuses the sky color's space for the four clip bounds once copied into the fog, to match the original's code.
 	union
 	{
 		vector3f color;
@@ -526,7 +525,8 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 				visibility_slots_begin_view(view->player_index);
 				render_player_view(view, false);
 				g_visibility_test_storage.player_index = NONE;
-				*(vector3f *)&g_reset_storage.unknown_485a74[0x485b14 - 0x485a74] = g_render_view_storage.camera.forward;
+				*(vector3f *)((byte *)&g_reset_storage + (long)offsetof(s_reset_storage, last_view_forward)) =
+					g_render_view_storage.camera.forward;
 			}
 		}
 		else

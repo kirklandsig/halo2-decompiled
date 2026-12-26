@@ -129,7 +129,7 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 			candidate.found.distance = distance;
 			if (distance < ((s_havok_convex_query_input const *)input)->tolerance)
 			{
-				// Move to the first second_surface_in_first, then across the signed gap to the second.
+				// Move to the first surface, then across the signed gap to the second.
 				// Both points are still in the first shape's frame.
 				candidate.found.point = _mm_add_ps(candidate.found.point,
 					_mm_mul_ps(havok_convex_pair_splat(-first_shape->radius), candidate.found.normal));

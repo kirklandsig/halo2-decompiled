@@ -1,5 +1,5 @@
-/* What the game asks of a model: its nodes by name, their default pose and their matrices, and which
-   permutation, one of several looks, each region of an object shows. */
+/* A model's nodes carry its pose. Each region shows one permutation, which can change with damage or a change of
+   state. */
 
 #ifndef RENDER_MODEL_NODES_AND_PERMUTATIONS_H
 #define RENDER_MODEL_NODES_AND_PERMUTATIONS_H
@@ -37,13 +37,15 @@ void __fastcall render_model_build_node_matrices(
 	s_render_model_tag_view const *definition, transform4x3f *node_matrices,
 	rigid_transform_scaled const *orientations);
 
-/* Picks the permutations of a new object by chance, from its variant or, where that has nothing for a
-   region, from all permutations of the region. */
+/* Clears both arrays, then picks a weighted variant choice for each unfixed region. Without one, picks among
+   permutations that allow random selection, falling back to the first. Fixed regions stay at NONE. */
 void __fastcall render_model_choose_permutations(
 	long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
-/* Returns true if a variant choice matches in the selected region or any region for region_filter of NONE. */
+/* Returns whether a variant choice matched. A filter of NONE selects all regions. A damage state of NONE keeps
+   the current damage and only force allows a decrease. Unless bit_index is NONE, each region's bit in bit_mask
+   supplies that state flag. A change of damage can replace the region's effect. */
 bool __fastcall object_change_region_permutations(
 	long object_index, long model_index, long variant_index, long region_filter, long damage_state,
 	bool force, long bit_index, short bit_mask, char *permutation_indices,

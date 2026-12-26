@@ -104,8 +104,8 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
-/* Finds the first occupied slot at or after index, or NONE. The volatile read checks the pool's
-   high water mark again at each slot. */
+/* Finds the first occupied slot at or after index, or NONE. The volatile read makes the original
+   compiler check the pool's high water mark again at each slot. */
 PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, long index)
 {
 	long result = NONE;

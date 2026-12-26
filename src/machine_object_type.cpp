@@ -85,7 +85,7 @@ enum
 #define k_datum_index_mask 0xffff
 #define k_path_object_has_node_bindings_flag 1
 
-#define k_scenario_machine_disable_automatic_opening_flag 1
+#define k_scenario_machine_not_automatic_flag 1
 #define k_scenario_machine_one_sided_flag 2
 #define k_scenario_machine_lock_override_flag 4
 #define k_scenario_machine_open_on_melee_flag 8
@@ -93,7 +93,7 @@ enum
 #define k_scenario_machine_disable_automatic_closing_flag 0x20
 
 #define k_machine_not_automatic_flag 1
-#define k_machine_never_closes_flag 2
+#define k_machine_disable_automatic_closing_flag 2
 #define k_machine_one_sided_flag 4
 #define k_machine_one_sided_for_player_flag 8
 // In device_export_function this clears _device_function_locked just as a fully open door does.
@@ -108,7 +108,7 @@ enum
 #define k_vehicle_opens_automatic_doors_bit 20
 #define k_unit_vitality_body_depleted_bit 2
 #define k_unit_excludes_automatic_doors_bit 14
-#define k_device_power_allows_motion_flag 0x100
+#define k_device_can_move_flag 0x100
 #define k_machine_portal_scale_maximum 65535.0f
 #define k_device_moved_bit 2
 #define k_device_moved_flag 4
@@ -304,10 +304,10 @@ void __stdcall machine_place(long machine_index, s_scenario_machine_placement *s
 	s_machine *machine = MACHINE_GET(machine_index);
 
 	// Placement and runtime flags use different bit positions.
-	if (scenario_machine->flags & k_scenario_machine_disable_automatic_opening_flag)
+	if (scenario_machine->flags & k_scenario_machine_not_automatic_flag)
 		machine->flags |= k_machine_not_automatic_flag;
 	if (scenario_machine->flags & k_scenario_machine_disable_automatic_closing_flag)
-		machine->flags |= k_machine_never_closes_flag;
+		machine->flags |= k_machine_disable_automatic_closing_flag;
 	if (scenario_machine->flags & k_scenario_machine_one_sided_flag)
 		machine->flags |= k_machine_one_sided_flag;
 	if (scenario_machine->flags & k_scenario_machine_one_sided_for_player_flag)
@@ -463,8 +463,7 @@ bool __stdcall machine_tick(long machine_index)
 		}
 	}
 
-	// The original reads the offset through a fresh header lookup before using the position channel. Animation needs
-	// both an animation state and a valid position channel.
+	// The original reads the offset through a fresh header lookup before using the position channel.
 	if (MACHINE_GET(machine_index)->animation_state_offset != NONE &&
 		machine->channels[_device_channel_position].graph_tag_index != NONE &&
 		machine->channels[_device_channel_position].animation_id.index != NONE)
@@ -581,19 +580,19 @@ bool __stdcall machine_tick(long machine_index)
 		}
 	}
 
-	// A request to unit_requests_opening can make the portal visible before the door starts to move.
+	// A request to open can make the portal visible before the door starts to move.
 	if (definition->type == _machine_door)
 	{
 		bool portal_open = false;
 
 		if (machine->position_group_index != NONE)
 		{
-			portal_open = (machine->device_flags & k_device_power_allows_motion_flag) &&
+			portal_open = (machine->device_flags & k_device_can_move_flag) &&
 				MACHINE_DEVICE_GROUP_GET(machine->position_group_index)->value != 0.0f ||
 				machine->position != 0.0f;
 		}
 
-		// The unit_requests_opening bit belongs to the portal. Each reference has its own sound obstruction
+		// The open bit belongs to the portal. Each reference has its own sound obstruction
 		// scale, with the range 0 to 1 stored as 0 to 65535.
 		for (long i = machine->first_portal_reference; i < machine->first_portal_reference + machine->portal_reference_count; i++)
 		{
@@ -608,8 +607,8 @@ bool __stdcall machine_tick(long machine_index)
 			MACHINE_PORTAL_SCALES[i] = machine_round(PIN(obstruction, 0.0f, 1.0f) * k_machine_portal_scale_maximum);
 		}
 
-		// The close timer runs only while the door is fully unit_requests_opening.
-		if (machine->position == 1.0f && !(machine->flags & k_machine_never_closes_flag) &&
+		// The close timer runs only while the door is fully open.
+		if (machine->position == 1.0f && !(machine->flags & k_machine_disable_automatic_closing_flag) &&
 			g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			if ((real)++machine->door_open_ticks * g_game_time_globals->seconds_per_tick > definition->door_open_seconds &&

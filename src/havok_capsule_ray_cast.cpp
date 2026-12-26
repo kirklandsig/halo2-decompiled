@@ -163,7 +163,7 @@ __forceinline __m128 havok_capsule_normal_inverse_sqrt(__m128 const &value)
 	return _mm_mul_ss(_mm_mul_ss(half, estimate), _mm_sub_ss(three, _mm_mul_ss(_mm_mul_ss(value, estimate), estimate)));
 }
 
-// The direction calculation needs the same refinement with the constants loaded first.
+// The same with the constants loaded first. Written this way to match the original's code.
 __forceinline __m128 havok_capsule_direction_inverse_sqrt(__m128 const &value)
 {
 	__m128 const half = _mm_set_ss(0.5f);
@@ -251,7 +251,7 @@ s_havok_sphere_cast_answer c_havok_capsule_cast_view::havok_capsule_cast_segment
 		axis_direction = _mm_setzero_ps();
 	}
 
-	// Step back_fraction from the closest point to where the ray enters the endless cylinder. Only the part of the ray
+	// Step back from the closest point to where the ray enters the endless cylinder. Only the part of the ray
 	// at right angles to the axis counts for that.
 	float const along = -havok_capsule_ray_dot3(ray, axis_direction);
 	ray = _mm_add_ps(ray, _mm_mul_ps(_mm_set_ps1(along), axis_direction));

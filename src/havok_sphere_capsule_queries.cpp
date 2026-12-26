@@ -127,8 +127,8 @@ struct s_havok_sphere_capsule_results
 };
 
 // The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
-// If the centre lies on the segment, the normal comes from swapping the two largest
-// axis components in magnitude and negating one. This requires distinct capsule ends.
+// If the centre lies on the segment, the agent builds a perpendicular normal by zeroing the
+// smallest axis component, swapping the other two and negating one. This requires distinct capsule ends.
 // @retail 0x2f0100
 void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_collision_output *collector)
 {

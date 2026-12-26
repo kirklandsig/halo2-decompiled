@@ -330,6 +330,7 @@ done:
 
 // The actor must be running the combat behavior and have a firing target.
 // Its current prop must also rate above the perceived threat level.
+// Keep the behavior and tracking lookups out of line.
 #pragma inline_depth(0)
 // @retail 0x1e1e50
 bool actor_get_firing_direction(long actor_index, vector3f *direction)
@@ -717,6 +718,7 @@ void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker
 	{
 		long time = g_game_time_globals->game_time;
 		// The first hit can prompt a callout. Later hits must be more than a second apart.
+		// Separate lookups keep the compiler from reusing the actor pointer here.
 		if (actor_get(actor_index)->last_damage_callout_time == NONE
 			|| time - actor_get(actor_index)->last_damage_callout_time > g_game_time_globals->ticks_per_second)
 		{
@@ -898,6 +900,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 						secondary = ((s_scenario_palette_entry *)scenario->weapon_palette)[secondary_index].tag_index;
 
 					// Zero inherits the squad's choice. Subtract one to get the grenade type used by the unit.
+					// A direct squad field read changes the generated branch.
 					short grenade_index = placement->grenade_type;
 					if (grenade_index - 1 != NONE)
 						grenade = grenade_index - 1;

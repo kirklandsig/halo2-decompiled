@@ -3,7 +3,8 @@
 #ifndef SAVED_GAME_FILE_LOCK_H
 #define SAVED_GAME_FILE_LOCK_H
 
-/* Sound keeps playing during the wait. The copy task sets the returned flag to true to unlock the file. */
+/* Waits for the shared lock while keeping sound playing. Records this thread and file and returns the address of
+   the free flag through lock. The copy task sets it to true to release the lock. */
 void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock);
 
 #endif

@@ -18,7 +18,8 @@
 
 CHECK_OFFSET(s_unit_definition, unit.distance_of_dive_anim, 0x124);
 
-/* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start. */
+/* Measures squared distance to the segment. A segment at most 0.01 units long counts as its start.
+   Keep the local order of the products. */
 PRIVATE __forceinline real point_segment_squared_distance(point3f const *point, point3f const *start, vector3f const *segment)
 {
 	real result;

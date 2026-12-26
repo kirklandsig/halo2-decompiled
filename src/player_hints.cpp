@@ -197,7 +197,7 @@ void player_hint_set_progress(long progress, s_hint_progress_bits *flags, long i
 }
 
 // The two progress words hold the low and high bits for all 32 hints. Both bits set means complete.
-// Keep byte addressing in both queries.
+// Both progress queries keep byte addressing so inlining them preserves the caller's loads.
 // @retail 0x1e7a10
 bool player_hint_is_complete(long local_index, long hint_index)
 {

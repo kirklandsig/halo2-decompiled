@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The texture cache advances once per frame and also between the first attempts to borrow memory
-   from it. Each such retry advances the cache's frame counter again. */
+   from it. Each such retry advances the cache's frame counter again. The two functions have a file
+   of their own to match the original's code. */
 
 #include "physical_memory.h"
 #include "texture_cache_update.h"

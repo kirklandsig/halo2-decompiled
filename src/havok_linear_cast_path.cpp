@@ -14,7 +14,7 @@ public:
 	char unknown20[4];
 	float length;
 
-	void set(__m128 const *displacement, long new_tolerance);
+	void set(__m128 const *displacement, long tolerance_bits);
 };
 
 // @retail 0x30b710

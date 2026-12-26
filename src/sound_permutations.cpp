@@ -6,7 +6,7 @@
 #include "tag_groups.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "slot_handler.h"
+#include "x87_round.h"
 #include "hud_messages.h"
 #include "sound_permutations.h"
 #include "sound_definition_bounds.h"
@@ -17,7 +17,8 @@
 #include "animation_frame_motion.h"
 #include "map_tags_and_load_progress.h"
 #include "sound_class_definitions.h"
-#include <stddef.h>
+
+#define k_sound_seconds_per_millisecond 0.001f
 
 enum
 {
@@ -34,7 +35,7 @@ real sound_permutation_choice_duration(long definition_index, s_sound_permutatio
 
 	if (definition_index != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 
 		if (reference->permutation_index != NONE && reference->pitch_range_index != NONE)
 		{
@@ -53,21 +54,24 @@ real sound_permutation_choice_duration(long definition_index, s_sound_permutatio
 			duration_ms = (real)definition->duration;
 		}
 	}
-	return duration_ms * 0.001f;
+	return duration_ms * k_sound_seconds_per_millisecond;
 }
 
+// Keep the bit operations inline even where the original compiler disables function inlining.
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
-#define BIT_VECTOR_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
+#define BIT_VECTOR_SET(vector, bit, value) \
+	((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : \
+		(((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 #define SET_BIT(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
-/* A random number from lower to upper - 1. Steps g_random_seeds->seed. */
+// Use the high half of the new seed to pick from lower through upper - 1.
 // @retail 0x20b100
 long sound_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
 
-	*seed = *seed * k_random_multiplier + k_random_increment;
-	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift));
+	*seed = *seed * k_random_multiplier + k_random_increment;	/* Keep the step of random_next separate from the range calculation. */
+	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> 16));
 }
 
 /* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
@@ -84,7 +88,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 
 	if (definition_index != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 
 		if (definition->pitch_range_count == 1)
 		{
@@ -92,6 +96,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 			long count = set->permutation_count;
 			long bit_index = sound_permutation_history_bit_offset(set, definition);
 
+			// A single choice exhausts the range without changing any history bits.
 			if (count == 1)
 			{
 				reference->permutation_index = 0;
@@ -108,6 +113,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 				long i;
 				bool mirror_skip_chance;
 
+				// Unpack the used bits and the last choice, leaving the replay timer alone.
 				for (i = 0; i < count; i++)
 				{
 					SET_BIT(used_mask, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
@@ -117,9 +123,13 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 					SET_BIT(previous, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + count + i));
 				}
 
-				mirror_skip_chance = g_current_game->game_type == _game_state_campaign ? g_campaign_modifiers_active[_campaign_modifier_rare_sounds] : false;
-				reference->permutation_index = (char)sound_choose_unused_permutation(definition, 0, &used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror_skip_chance);
+				// The campaign modifier reverses high skip chances for rare sounds.
+				mirror_skip_chance = g_current_game->game_type == _game_state_campaign ?
+					g_campaign_modifiers_active[_campaign_modifier_rare_sounds] : false;
+				reference->permutation_index = (char)sound_choose_unused_permutation(definition, 0,
+					&used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror_skip_chance);
 
+				// Remember the choice and every permutation tried along the way.
 				for (i = 0; i < previous_bits; i++)
 				{
 					BIT_VECTOR_SET(g_sound_permutation_history, bit_index + count + i, reference->permutation_index & (1 << i));
@@ -149,16 +159,16 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 	short result = 0;
 	if (definition_index != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		if (definition->pitch_range_count == 1)
 		{
 			s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];
 			long count = set->permutation_count;
 			long bit_index = sound_permutation_history_bit_offset(set, definition);
-			dword value = 0;
+			dword used_mask = 0;
 			for (long i = 0; i < count && i < k_permutation_mask_bit_count; i++)
-				SET_BIT(value, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
-			*mask = value;
+				SET_BIT(used_mask, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + i));
+			*mask = used_mask;
 			result = (short)count;
 		}
 	}
@@ -173,7 +183,7 @@ bool sound_permutation_history_set_mask(long definition_index, dword mask)
 	bool result = false;
 	if (definition_index != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		if (definition->pitch_range_count == 1)
 		{
 			s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];
@@ -196,7 +206,7 @@ bool sound_is_on_cooldown(long definition_index)
 	bool result = false;
 	if (definition_index != NONE)
 	{
-		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 		if (definition->pitch_range_count == 1)
 		{
 			s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];
@@ -204,8 +214,8 @@ bool sound_is_on_cooldown(long definition_index)
 			if (bit_index != NONE)
 			{
 				long count = set->permutation_count;
-				long offset = count + (short)bit_count_for_index_range(count);
-				long timer_bit = bit_index + offset;
+				long timer_offset = count + (short)bit_count_for_index_range(count);
+				long timer_bit = bit_index + timer_offset;
 				for (long i = 0; i < k_sound_cooldown_bit_count; i++, timer_bit++)
 				{
 					if (BIT_VECTOR_TEST(g_sound_permutation_history, timer_bit))
@@ -246,27 +256,28 @@ void sound_update_cooldowns(void)
 		{
 			s_tag_header_globals *globals = g_globals_tag;
 			s_sound_definition *definition = (s_sound_definition *)g_tag_instances[index & 0xffff].bytes;
-			byte *sound_globals = globals->sound_globals_count ? globals->sound_globals : NULL;
-			byte *tag = g_tag_instances[*(long *)(sound_globals + 4) & 0xffff].bytes;
-			byte *sound_class = *(byte **)(tag + 4) + definition->sound_class_index * sizeof(s_sound_class_settings);
-			if (TEST_FIELD_BIT(((s_sound_class_settings *)sound_class)->uses_separate_history) && definition->pitch_range_count == 1)
+			// Keep the class lookup here so the original compiler reads the two globals fields in order.
+			s_tag_header *sound_globals = globals->sound_globals_count ? globals->header_alt : NULL;
+			s_sound_tag_data *classes = g_tag_instances[*(long *)&sound_globals->datum_index & 0xffff].sound;
+			s_sound_class_settings *sound_class = (s_sound_class_settings *)(classes->class_definitions + definition->sound_class_index * sizeof(s_sound_class_settings));
+			if (TEST_FIELD_BIT(sound_class->uses_separate_history) && definition->pitch_range_count == 1)
 			{
 				s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];
 				long bit_index = sound_permutation_history_bit_offset(set, definition);
 				if (bit_index != NONE)
 				{
 					long count = set->permutation_count;
-					// Skip the used mask and the previous choice to reach the replay timer.
-					short const &width = (short)bit_count_for_index_range(count);
-					long offset = bit_index + count + width;
+					// Written this way to match the original's code.
+					short const &previous_bits = (short)bit_count_for_index_range(count);
+					long timer_start = bit_index + count + previous_bits;
 					short timer = 0;
 					for (long i = 0; i < k_sound_cooldown_bit_count; i++)
-						SET_BIT(timer, i, BIT_VECTOR_TEST(g_sound_permutation_history, offset + i));
+						SET_BIT(timer, i, BIT_VECTOR_TEST(g_sound_permutation_history, timer_start + i));
 					if (timer > 0)
 						timer--;
 					for (long i = 0; i < k_sound_cooldown_bit_count; i++)
 					{
-						long bit = offset + i;
+						long bit = timer_start + i;
 						BIT_VECTOR_SET(g_sound_permutation_history, bit, timer & (1 << i));
 					}
 				}

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// The reversed welding agent unwraps the first body to update the collision filters of the tree's children.
+// Reversed welder agents unwrap the first body to update the tree's child agents after a filter change.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
 

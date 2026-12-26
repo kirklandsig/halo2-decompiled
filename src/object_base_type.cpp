@@ -655,7 +655,7 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 					variant_name = model->variants[variant_index].name;
 				}
 
-				// Only choices for this model variant_name contribute to the total total_weight.
+				// Only choices for this model variant contribute to the total weight.
 				for (long j = 0; choice_count > j; ++j)
 				{
 					s_tint_choice *choice = &entry->choices[j];
@@ -720,7 +720,7 @@ real object_attachment_get_scale(long object_index, long attachment_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	// Keep the signed offset in bytes.
+	// Keep the signed byte stride. Indexing a typed pointer changes the address calculation.
 	byte *attachment = (byte *)definition->attachments.address + attachment_index * (long)sizeof(s_attachment_definition);
 	real value = 1.0f;
 	long name = ((s_attachment_definition *)attachment)->function_name;

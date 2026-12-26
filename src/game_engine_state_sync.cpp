@@ -106,7 +106,7 @@ bool game_engine_globals_read_update(c_game_engine_entity_definition const *defi
 	// Keep the result on the stack while reading the remaining fields.
 	bool *valid_reference = &valid;
 
-	// Check that playing_teams fits in teams_ever_present, that in selectable_teams, and that in team_mapping0.
+	// Check that playing_teams fits in participating_teams, that in selectable_teams, and that in teams_in_play.
 	if (bitstream_read_flag(stream))
 	{
 		update->teams_in_play = (word)bitstream_read_number(stream, k_variant_team_limit);

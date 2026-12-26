@@ -4,7 +4,6 @@
 
 #include "base_definitions.h"
 #include "window_channels.h"
-#include "record_pool.h"
 
 // Checks whether the focused widget takes the user's input. A widget for all users has every bit set.
 // @retail 0x235276
@@ -17,7 +16,7 @@ bool c_window_channel::window_channel_has_user(long user_index)
 	return result;
 }
 
-// Checks whether the focused widget names this controller; a widget for all users does not count.
+// An all-users mask accepts any controller without requiring a particular one.
 // @retail 0x235294
 bool c_window_channel::window_channel_is_controller_required(long controller)
 {

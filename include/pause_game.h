@@ -1,10 +1,9 @@
-/* The list of the campaign's pause screen: resume, revert to the last checkpoint, restart the level, open
-   the controller settings, and quit. */
+/* The campaign pause menu and the callback that asks the main loop to quit the game. */
 
 #ifndef PAUSE_GAME_H
 #define PAUSE_GAME_H
 
-/* The rows of the menu. */
+/* The low word of the selected item identifies the menu row. */
 enum e_pause_game_item
 {
 	_pause_game_item_resume,
@@ -16,7 +15,7 @@ enum e_pause_game_item
 	k_pause_game_item_count
 };
 
-/* Called when the player confirms the dialog. The main loop acts on the flag it sets. */
+/* Sets the quit flag and returns true for any controller that confirms the dialog. */
 bool __stdcall pause_game_quit_confirmed(long controller_index);
 
 #endif

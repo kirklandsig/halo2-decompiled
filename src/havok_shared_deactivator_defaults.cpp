@@ -5,7 +5,8 @@
 #include <new>
 #include "havok_shared_deactivator_defaults.h"
 
-// The type descriptor calls this constructor with storage supplied by the caller.
+// The shared deactivator registers this callback in src/havok_class_descriptors.cpp to construct
+// its settings in caller-supplied storage.
 // @retail 0x31c4b0
 void __cdecl havok_shared_deactivator_init_description(void *storage)
 {

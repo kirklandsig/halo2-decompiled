@@ -668,7 +668,7 @@ void decal_project_onto_mesh(s_decal_mesh_view const *mesh, long tag_index,
 }
 
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
-	s_decal_placement const *placement, vector3f const *direction, real radius,
+	s_decal_placement const *placement, vector3f const *direction, real radius_scale,
 	bool is_permanent, short sequence_index, long ignore_nearby_limit,
 	s_decal_preparation *preparation, s_decal_chain_state *state);
 

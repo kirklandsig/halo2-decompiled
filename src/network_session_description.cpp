@@ -245,9 +245,9 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 
 	/* The players. */
 	stream_write_checked(stream, description->player_count, k_session_count_bits);
-	long count = description->player_count;
-	stream_write_checked(stream, count, k_session_count_bits);
-	for (long i = 0; i < count; i++)
+	long sent_player_count = description->player_count;
+	stream_write_checked(stream, sent_player_count, k_session_count_bits);
+	for (long i = 0; i < sent_player_count; i++)
 	{
 		s_session_player_identifier identifier;
 		s_player_appearance appearance;

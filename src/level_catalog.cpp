@@ -433,6 +433,7 @@ void level_build_multiplayer_list(s_record_pool *list)
 	iterator.data = list;
 	iterator.index = NONE;
 	iterator.datum_index = NONE;
+	// Each step checks the pool's high water index again to match the original's code.
 	// New records start cleared. Only matches need their download flag set.
 	while ((datum = (s_level_datum *)slot_walk_advance(&iterator)) != NULL)
 	{

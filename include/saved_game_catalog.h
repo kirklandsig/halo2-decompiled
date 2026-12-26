@@ -6,8 +6,11 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
-struct s_game_variant;
-struct s_saved_game_read;
+enum
+{
+	k_saved_game_title_capacity = 0x80,
+	k_saved_game_title_length = k_saved_game_title_capacity - 1
+};
 
 /* A controller index that stands for no controller, as NONE does. */
 enum { k_saved_game_no_controller = 0xff };
@@ -47,59 +50,63 @@ enum e_matchmaking_preset
 	k_matchmaking_preset_count = 28
 };
 
-/* Checks whether a nonempty proposed name differs from the stored display name. */
-bool __fastcall saved_game_has_name_change(long file_index, word const *name);
+struct s_game_variant;
+struct s_saved_game_read;
 
-/* Decreases the slot and refreshes the generation when an earlier file on the same device was removed. */
-long __fastcall saved_game_reindex_after_removal(long file_index, long removed_index);
-
-enum
-{
-	k_saved_game_title_capacity = 0x80,
-	k_saved_game_title_length = k_saved_game_title_capacity - 1
-};
-
-/* Copies the display name of a built-in or stored file, leaving an empty string if unavailable. name has room for
-   k_saved_game_title_capacity characters. */
-word *__fastcall saved_game_copy_file_title(long file_index, word *name);
-
-/* Appends a default player profile with its localized name to the built-in file list. */
+/* Appends a default profile with its localized name if the cache exists and has room. */
 void __fastcall saved_game_add_default_profile(void);
 
 /* Stores a game variant and its file type in the built-in file list if there is space. */
 void __stdcall saved_game_add_builtin_variant(s_game_variant const *variant);
 
-/* Lists files of a type on the hard disk and controller memory units, optionally including built-ins. NONE
-   and k_saved_game_no_controller skip memory units. The caller supplies the capacity and gets back the number listed. */
+/* Fills indices up to the supplied capacity and replaces capacity with the count. Searches the hard disk and both
+   memory units of controller 0 through 3. NONE and k_saved_game_no_controller skip memory units. Including
+   built-ins sorts by index with stored saves first. */
 void __stdcall saved_game_list_by_type(
 	long controller, long type, word *capacity, long *indices, bool include_builtin);
 
-/* Reads a game variant by file index and validates a copy so the loaded settings remain unchanged. */
+/* Returns name with the built-in or stored title, or an empty string if unavailable. Supply
+   k_saved_game_title_capacity wide characters. */
+word *__fastcall saved_game_copy_file_title(long file_index, word *name);
+
+/* Compares display names including case. Returns false for a missing location or a null or empty name. */
+bool __fastcall saved_game_has_name_change(long file_index, word const *name);
+
+/* Creates a hard disk save and its image, then caches its location. Returns the file index or NONE on failure. */
+long __fastcall saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name);
+
+/* Waits for storage and tries to delete the save. Drops a known location even if deletion fails. Skips NONE. */
+void __stdcall saved_game_file_remove_from_storage(long file_index);
+
+/* Returns the index with its slot decreased and generation refreshed if an earlier file on the same device was
+   removed. Leaves built-ins and indices without a cache unchanged. */
+long __fastcall saved_game_reindex_after_removal(long file_index, long removed_index);
+
+/* Queues a signed read in the save directory. Sizes are bytes. A null body keeps just the verified header.
+   Returns false if the directory is unavailable or the job cannot be queued. */
+bool __stdcall saved_game_auxiliary_read_begin(
+	long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task);
+
+/* Queues a signed write in the save directory. Sizes are bytes. A null header reserves space only. Returns false
+   if the directory is unavailable or the job cannot be queued. */
+bool __stdcall saved_game_auxiliary_write_begin(
+	long file_index, void const *header, long header_size, void const *body, long body_size,
+	s_saved_game_read *task);
+
+/* Returns true if the read succeeds and a copy passes validation. A failed validation leaves the settings as
+   read. Skips file index NONE. */
 bool __fastcall game_variant_load(long file_index, s_game_variant *variant);
 
-/* Searches disk and built-in variants by name without regard to case and optionally loads the match. An
-   empty name succeeds only if the caller supplies a variant to fill with defaults. */
+/* Searches disk and built-ins without regard to case. With a variant buffer the match must also load. An empty
+   name succeeds only with a buffer, which gets Slayer defaults. The optional index receives NONE without a
+   match. */
 bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index);
 
 /* Builds one of 28 named matchmaking variants by applying preset rules to the game type defaults. */
 void __fastcall game_variant_build_matchmaking_preset(long preset, s_game_variant *variant);
 
-/* Removes the cached location even if the device is unavailable or deletion fails. */
-void __stdcall saved_game_file_remove_from_storage(long file_index);
-
-/* Creates a hard disk save, writes its image, caches its location and returns its file index or -1. */
-long __fastcall saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name);
-
-/* Starts a signed read of the auxiliary file header and body in a saved game directory. */
-bool __stdcall saved_game_auxiliary_read_begin(
-	long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task);
-
-/* Starts a signed write of the auxiliary file header and body in a saved game directory. */
-bool __stdcall saved_game_auxiliary_write_begin(
-	long file_index, void const *header, long header_size, void const *body, long body_size,
-	s_saved_game_read *task);
-
-/* With no file selected, this succeeds immediately. Otherwise it validates the variant and saves a copy. */
+/* For file index NONE returns true immediately. Otherwise validates or resets the variant in place and returns
+   whether a synchronous write of the copy succeeded. */
 bool __fastcall game_variant_store(s_game_variant *variant, long file_index);
 
 #endif

@@ -15,7 +15,7 @@ enum e_havok_stream_result
 
 #define k_havok_reader_block_size 512
 
-// The source view below uses this one-field record for the result of c_havok_stream_reader::status.
+// The source returns its status in a struct to match the original's code.
 struct s_havok_reader_state_flag
 {
 	bool value;

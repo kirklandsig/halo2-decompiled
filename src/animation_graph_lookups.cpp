@@ -483,7 +483,9 @@ void animation_graph_get_codec_input(s_animation_data *codec_input, s_graph_tag 
 }
 
 /* Request either or both lists of streamed resources for an exact weapon type.
-   urgent_resources uses urgent priority and resources uses predicted priority. */
+   urgent_resources uses urgent priority and resources uses predicted priority.
+   This helper is separate to match the original's code, which repeats it inside the lookups
+   through graph_resources_request. */
 PRIVATE __forceinline void graph_type_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted)
 {

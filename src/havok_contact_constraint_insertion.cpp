@@ -47,7 +47,7 @@ static __forceinline void havok_contact_properties_copy_backward(s_havok_contact
 	}
 }
 
-// offset counts bytes from the first property.
+// The property `offset` bytes into the storage. Written this way to match the original's code.
 static __forceinline s_havok_contact_property *havok_contact_property_at_offset(contact_property_array *elements, long offset)
 {
 	return (s_havok_contact_property *)((char *)elements->data + offset);

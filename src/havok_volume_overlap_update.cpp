@@ -43,7 +43,7 @@ void c_havok_overlap_volume::havok_volume_update_overlaps(s_havok_query_volume_b
 			havok_broadphase_prepare_pair_list(added.data, added.size);
 			havok_broadphase_prepare_pair_list(removed.data, removed.size);
 			s_havok_volume_overlap_world *volume_world = (s_havok_volume_overlap_world *)world;
-			havok_volume_dispatch_pair_changes(volume_world->dispatcher, added, removed, volume_world->pair_listener);
+			havok_volume_dispatch_pair_changes(volume_world->dispatcher, added, removed, volume_world->pair_filter);
 			havok_volume_compact_overlap_listeners(&overlap_listeners);
 		}
 	}

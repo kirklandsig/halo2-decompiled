@@ -25,7 +25,7 @@ enum
 };
 
 /* Build the full set in scratch space when only the first matrix and the section lists will be kept.
-   Keep this as a separate helper. */
+   This helper stays separate from render_model_build_matrix_set to match the original's code. */
 PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections,
 	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *model, long blend_group_index)
 {

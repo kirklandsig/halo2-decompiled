@@ -73,11 +73,17 @@ extern s_sound_cache_allocator *g_sound_cache_allocator;
 #define SOUND_CACHE_PAGE(index) (&((s_sound_cache_page *)g_sound_cache_allocator->pages->data)[(index) & 0xffff])
 
 /* What sound_cache_chunk_acquire_page is asked to do with a chunk. */
+enum
+{
+	_sound_cache_load_bit = 1,
+	_sound_cache_lock_bit = 2
+};
+
 enum e_sound_chunk_access_flag
 {
 	_sound_cache_wait_flag = 0x1,	/* for the read of the chunk */
-	_sound_cache_load_flag = 0x2,	/* if it is not there; needs the owner */
-	_sound_cache_lock_flag = 0x4	/* lower lock_count of the entry to release it */
+	_sound_cache_load_flag = 1 << _sound_cache_load_bit,	/* load a missing chunk for its owner */
+	_sound_cache_lock_flag = 1 << _sound_cache_lock_bit	/* lower lock_count of the entry to release it */
 };
 
 /* What sound_cache_chunk_acquire_page returns: 0 for a chunk that has no entry. */

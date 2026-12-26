@@ -66,8 +66,8 @@ public:
 
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity);
 
-// Only the root identifies the owning entity. Return NULL for a non-rigid owner. Follows the parents to the root and
-// returns its entity, or NULL if that is not a rigid body. next is a reference to match the original's code.
+// Follows the parents to the root and returns its entity, or NULL if that is not a rigid body. next is a
+// reference to match the original's code.
 __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 {
 	s_havok_bsp_collision_body *body = this;

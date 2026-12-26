@@ -81,7 +81,8 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 					result = g_actor_behavior_result_continue;
 				}
 			}
-			// The timeout above can finish the search. This test assumes the target still has a tracking view.
+			// The timeout above can finish the search. Keep the full handler test here for the original
+			// compiler. This test assumes the target still has a tracking view.
 			if (view->is_search_finished &&
 				g_actor_behavior_handler_table[_behavior_after_search]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 				(g_actor_behavior_handler_table[_behavior_after_search]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
@@ -199,6 +200,7 @@ bool prop_search_record_area(long prop_index)
 }
 
 // Check only completed areas. The current area enters the history when prop_search_record_area runs.
+// The pointers match the original's code.
 // @retail 0x1b6070
 bool prop_search_has_visited_area(long prop_index, short zone_index, short area_index)
 {

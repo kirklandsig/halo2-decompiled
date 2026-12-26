@@ -1914,7 +1914,7 @@ void __stdcall player_initialize_from_record(long index, bool initial_spawn, s_s
 	player->sprint_ticks = 0;
 	player->spawn_protection_ticks = 0;
 	player->latched_ticks = 0;
-	player->unknown1a7 = 0;
+	player->dead_ticks = 0;
 	player->betrayal_prompt_start_time = 0;
 	player->user_index = NONE;
 	player->controller_index = NONE;
@@ -1924,7 +1924,7 @@ void __stdcall player_initialize_from_record(long index, bool initial_spawn, s_s
 	player->cluster_index = NONE;
 	player->last_shot_target_index = NONE;
 	player->latched_object_index = NONE;
-	player->latched_node_index = NONE;
+	player->latched_marker_index = NONE;
 	player->speed_scale = 1.0f;
 	player->unknown1a4 = NONE;
 	player->name_target_index = NONE;
@@ -2330,7 +2330,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		if (action->target_object_index != NONE && !(action->targeting_weights.flags & k_aim_requires_target))
 		{
 			player->latched_object_index = action->target_object_index;
-			player->latched_node_index = (short)action->target_marker_index;
+			player->latched_marker_index = (short)action->target_marker_index;
 			player->latched_ticks = 0;
 		}
 		else if (player->latched_object_index != NONE)
@@ -2339,7 +2339,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			if ((real)player->latched_ticks * g_game_time_globals->seconds_per_tick > k_tracking_memory_seconds)
 			{
 				player->latched_object_index = NONE;
-				player->latched_node_index = NONE;
+				player->latched_marker_index = NONE;
 				player->latched_ticks = 0;
 			}
 		}
@@ -2347,7 +2347,7 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 	else
 	{
 		player->latched_object_index = NONE;
-		player->latched_node_index = NONE;
+		player->latched_marker_index = NONE;
 		player->latched_ticks = 0;
 	}
 }

@@ -1,6 +1,6 @@
 // @flags /O2 /Ob0 /Gr
 /* Adds a creature to the chain controlled by a swarm's actor. This file also contains the renderer's
-   material sort rule and two network startup routines. Keep inlining disabled here. */
+   material sort rule and two network startup routines. Inlining is disabled to match the original's code. */
 
 #include "base_definitions.h"
 #include "globals.h"

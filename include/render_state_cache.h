@@ -1,19 +1,19 @@
-#ifndef RENDER_STATE_CACHE_H
-#define RENDER_STATE_CACHE_H
-
 /* The renderer caches graphics device settings by state number. The cache tracks writes through
    device_state_write_cached and explicit updates. Direct device writes can bypass it. */
 
-#include "base_definitions.h"
+#ifndef RENDER_STATE_CACHE_H
+#define RENDER_STATE_CACHE_H
 
-extern dword g_render_state_cache[0xa6];
+#include "base_definitions.h"
 
 enum e_render_state
 {
+	_render_state_depth_function = 57,
 	_render_state_alpha_blend_enabled = 59,
 	_render_state_alpha_test_enabled = 60,
 	_render_state_source_blend = 62,  /* blend factor of the color being drawn */
 	_render_state_destination_blend = 63,  /* blend factor of the color already in the target */
+	_render_state_depth_write_enabled = 64,
 	_render_state_color_write_mask = 67,  /* the color channels to write */
 	_render_state_blend_operation = 74,  /* joins source and target */
 	_render_state_polygon_offset_slope = 77,  /* how far a surface's slope pushes its depth back */
@@ -28,6 +28,7 @@ enum e_render_state
 	_render_state_cull_mode = 147,  /* the side of a polygon that is not drawn; 0 draws both */
 	_render_state_depth_bias = 149,
 	_render_state_dxt1_noise_enabled = 159,
+	k_render_state_cache_count = 0xa6,
 };
 
 /* The channels in _render_state_color_write_mask, a byte for each */
@@ -65,10 +66,12 @@ enum
 	k_blend_operation_target_minus_source = 0x800b,
 };
 
-#if GAME_BUILD // as variables of their own they would miss what device_state_write_cached stores
-#define g_render_state_depth_function (g_render_state_cache[57])
-#define  g_render_state_depth_write_enabled (g_render_state_cache[64])
+extern dword g_render_state_cache[k_render_state_cache_count];
 
+#if GAME_BUILD
+/* These names must see the depth settings stored by device_state_write_cached. */
+#define g_render_state_depth_function (g_render_state_cache[_render_state_depth_function])
+#define g_render_state_depth_write_enabled (g_render_state_cache[_render_state_depth_write_enabled])
 #endif
 
 #endif

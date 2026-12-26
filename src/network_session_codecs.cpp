@@ -813,8 +813,8 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 	}
 
 // An inactive game type clears the whole variant. An unrecognized type fails the read.
-// Active variants rely on the message decoder to clear fields absent from the stream.
-// In particular, validation requires unknownb0 to be zero.
+// Active variants rely on the caller to clear fields absent from the stream.
+// In particular, validation requires reserved_zero to be zero.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *variant_data)
 {
@@ -993,9 +993,9 @@ static inline long ratings_party_spread(s_matchmaking_hopper *hopper)
 	return result;
 }
 
-// As in session_summary_get_player_value, playlist index zero leaves levels unchanged.
-// Other playlists raise each known level to at least the lowest level that can match
-// the party's highest level.
+// Inline form of session_summary_get_player_value for the original compiler.
+// Playlist index zero leaves levels unchanged; other playlists raise each known level
+// to at least the lowest level that can match the party's highest level.
 static inline long adjusted_player_level(s_session_summary *summary, long player_index, long hopper_index)
 {
 	// Keep the separate pointer for the original compiler's inline expansion.
@@ -1033,6 +1033,7 @@ bool matchmaking_session_rate_players(c_network_game_session *session, s_matchma
 	if (!summary || player_count > capacity)
 		result = false;
 
+	// The nested tests and the party loop match the original code.
 	// The playlist minimum applies to capacity. The roster can still be short of players.
 	if (result)
 	{

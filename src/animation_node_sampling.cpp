@@ -120,7 +120,7 @@ enum
 
 // Applies the animation to nodes selected by node_mask (NULL allows all). A weight of nearly 0 does nothing.
 // interpolate requests interpolation within each sample. blend mixes in a second sample at
-// blend_frame by blend_fraction. weight controls how much of the resulting pose to apply.
+// blend_frame by blend_weight. weight controls how much of the resulting pose to apply.
 // See "Two frames" below for the limits on direct writes.
 // @retail 0x2798a0
 void animation_sample_clip_nodes(s_animation_data *data, real frame, real weight, s_graph_tag *graph, s_animation *animation,
@@ -1527,8 +1527,8 @@ __forceinline void compute_component_orientations(long blend_method, long node_k
 }
 
 /* Samples rotation, translation and scale in separate passes. For restricted inheritance, the rotation
-   pass visits all source nodes and the other two stop after the root. The variants below need different
-   arrangements of the loop variables and calls that apply the decoded values. */
+   pass visits all source nodes and the other two stop after the root. The variants below use different
+   arrangements of the loop variables and calls that apply the decoded values to match the original's code. */
 __forceinline void compute_orientations(long blend_method, long node_kind, bool destination_mask, bool interpolate)
 {
 	long node_index;

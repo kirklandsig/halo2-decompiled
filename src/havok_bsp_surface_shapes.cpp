@@ -875,8 +875,8 @@ void const *c_havok_level_surface_collection::make_shape(dword key, void *storag
  return surface_empty_shape(storage);
 }
 
-// The following shapes share implementations with other classes. Their layouts agree at the fields
-// each shared implementation reads.
+// From here on, functions use the code of another class, to match the original's code. The objects of both
+// classes have the same layout as far as that code reads them.
 
 // For a capsule this is its second end, which lies where a surface's shape has its first vertex.
 void c_physics_capsule_shape::get_first_vertex(__m128 *out) const

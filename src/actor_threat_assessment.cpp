@@ -1305,7 +1305,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 				target_direction = view->direction_to_object;
 		}
 		// At high alert, test both the ally's shot and the actor's own line to its target.
-		if (actor->alert_state > k_target_bonus_alert_threshold)
+		if (actor->alert_state > 5)
 		{
 			s_iterator iterator;
 			actor_prop_iterator_begin(actor_index, &iterator);

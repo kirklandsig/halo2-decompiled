@@ -70,7 +70,8 @@ void ai_reassign_squads_and_flocks()
 				{
 					if (!actor_update_bsp_locations(actor_cursor.actor_index))
 					{
-						// Save the squad before squad_remove_actor clears squad_index. Keep the byte offset here.
+						// Save the squad before squad_remove_actor clears squad_index.
+						// Byte addressing keeps the actor pointer live across the location check.
 						*(long *)((byte *)actor + (long)offsetof(s_actor_datum, previous_squad_index)) =
 							actor->squad_index;
 						squad_remove_actor(actor_cursor.actor_index, false);

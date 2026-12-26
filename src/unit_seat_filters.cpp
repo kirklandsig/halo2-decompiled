@@ -156,7 +156,7 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 	short best_seat;
 	if (mode != k_mode_for_seat_type_5 && mode != k_spawn_vehicle_only && object_index != NONE)
 	{
-		// Keep the byte stride when locating the requested vehicle definition.
+		// Keep the byte stride. Indexing a typed palette changes the generated loop.
 		byte *palette_entry = g_scenario->vehicle_palette + *palette_reference * (long)sizeof(s_scenario_palette_entry);
 		do
 		{

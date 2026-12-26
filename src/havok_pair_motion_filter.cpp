@@ -43,12 +43,12 @@ public:
 s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_body(s_havok_pair_filter_collidable const *a, s_havok_pair_filter_collidable const *b) const
 {
 	s_havok_pair_filter_entity const *first = a->owner;
-	// is_stationary is the body's fixed first_fixed. A moving body can still qualify through motion type 6.
+	// The extra references match the original's code.
 	s_havok_pair_filter_entity const *&first_owner = first;
 	s_havok_pair_filter_entity const *second = b->owner;
-	unsigned char first_fixed = first_owner->is_stationary;
-	unsigned char &first_fixed_ref = first_fixed;
-	if (first_fixed_ref || second->is_stationary)
+	unsigned char first_stationary = first_owner->is_stationary;
+	unsigned char &first_stationary_ref = first_stationary;
+	if (first_stationary_ref || second->is_stationary)
 	{
 		return s_havok_pair_filter_result(1);
 	}

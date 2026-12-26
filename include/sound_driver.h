@@ -17,6 +17,7 @@ enum
 {
 	k_sound_driver_channel_count = 0x80,
 	k_sound_driver_voice_count = 0x40,
+	k_sound_driver_no_voice = 0xff,	/* a stream without a voice buffer */
 	k_sound_driver_standard_voice_count = 51,
 	k_sound_driver_reverb_count = 2,
 	k_sound_driver_impulse_count = 2,
@@ -24,6 +25,15 @@ enum
 	k_sound_driver_impulse_buffer_size = 1000,
 	k_reverb_output_count = 4	/* the speakers that each reverb plays to */
 };
+
+// Each pair of direct or split levels sets the front and rear speakers separately.
+enum
+{
+	_front_level = 0,
+	_rear_level = 1
+};
+
+#define k_channel_envelope_seconds 0.1f
 
 /* The pitch of the sound device has 4096 steps to an octave, and 0 is 48000 samples a second. The other sample
    rates lie this much below it. */

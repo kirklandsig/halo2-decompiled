@@ -111,8 +111,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 							ignore_object_index, NONE, &collision);
 				}
 			}
-			// Mode 2 probes from beside and below the target back toward the source.
-			// A blocked center already settles the result in this mode.
+			// Other modes probe from beside and below the target back toward the source.
+			// A blocked center already settles the result.
 			else if (is_center_clear)
 			{
 				point3f left_point;

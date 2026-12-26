@@ -260,7 +260,7 @@ long __stdcall liquid_create_or_retarget(long tag_index, long object_index)
 			if (header->type == _object_kind_projectile)
 			{
 				long owner = ((s_object_common_datum *)header->object)->owner_object_index;
-				// From here on tag_index holds the root object of the projectile owner's attachment tree.
+				// Reusing tag_index for the root object of the projectile owner's attachment tree matches the original's code.
 				tag_index = object_get_root(owner);
 				if (object_try_get(owner, k_object_all_bits_mask))
 				{

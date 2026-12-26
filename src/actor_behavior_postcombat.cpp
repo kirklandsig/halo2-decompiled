@@ -207,7 +207,7 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 
 // Keeps the actor looking at the body. Within 1.5 units it requests a raised weapon and gunfire each
 // update, but requests the callout only once.
-
+// The slot parameter is volatile to match the original's code.
 // @retail 0x1b3880
 void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volatile slot)
 {
@@ -455,6 +455,7 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 
 // Here wait_ticks counts up to the casualty callout while timeout_ticks counts down to the allies phase.
 // Once the timeout expires, wait for hold position to become the current child.
+// The volatile accesses match the original's code.
 // @retail 0x1b4390
 short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -710,7 +711,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 		g_ai_shared_state->grenades_enabled)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		// The tracking view holds the last sighting even after the target goes behind cover.
+		/* The call is kept out of line to match the original's code. */
 #pragma inline_depth(0)
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 #pragma inline_depth()

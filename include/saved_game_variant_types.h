@@ -1,5 +1,5 @@
-/* A saved variant has a file type, a preset index for its defaults and an engine for play.
-   saved_game_variant_types.cpp and saved_game_storage_blocks.cpp convert between them. */
+/* The seven playable game types have separate numbers for the save file, the preset that supplies the default
+   rules and the engine that runs the match. */
 
 #ifndef SAVED_GAME_VARIANT_TYPES_H
 #define SAVED_GAME_VARIANT_TYPES_H
@@ -26,7 +26,7 @@ enum e_saved_game_type
 	k_saved_game_file_last_variant_type = _saved_game_type_territories
 };
 
-/* Indices in g_game_engine_table. Validation rejects slots 5 and 6 by writing 10. */
+/* Indices in g_game_engine_table. Validation marks slots 5 and 6 as _match_engine_invalid. */
 enum e_match_engine
 {
 	_match_engine_inactive = 0,
@@ -55,7 +55,7 @@ enum e_variant_defaults
 };
 
 /* Sessions and the lobby keep a game variant (s_game_variant) as plain bytes. They read these two
-   fields of it: the engine (e_match_engine) and the rule flags, of which the lowest turns teams on. */
+   fields, the engine (e_match_engine) and the rule flags. The low bit enables teams. */
 enum
 {
 	k_game_variant_size = 0x130,
@@ -63,7 +63,10 @@ enum
 	k_game_variant_rule_flags_offset = 0x48
 };
 
+/* Returns the save type for a preset index from 0 through 6. */
 long __fastcall game_variant_get_file_type(long defaults_index);
+
+/* Returns the preset index for a playable save type. Profiles, Race, Headhunter and playlists have no preset. */
 long __fastcall saved_game_get_variant_index(long file_type);
 
 #endif

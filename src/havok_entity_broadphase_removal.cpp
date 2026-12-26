@@ -70,7 +70,7 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 			c_havok_pair_island_recorder recorder(collidable);
 			c_havok_overlap_dispatcher *const active_dispatcher = dispatcher;
 			active_dispatcher->handler = (s_havok_pair_callback_interface *)&recorder;
-			dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_listener);
+			dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_filter);
 			c_havok_overlap_dispatcher *const restored_dispatcher = dispatcher;
 			s_havok_pair_callback_interface *const default_handler = &restored_dispatcher->own_handler;
 			restored_dispatcher->handler = default_handler;

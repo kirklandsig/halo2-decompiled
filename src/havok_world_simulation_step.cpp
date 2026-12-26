@@ -251,8 +251,7 @@ public:
 	bool stepping;
 	bool collision_pass_running;
 	char unknown12e[0x140 - 0x12e];
-	// Collision detection fills state. Integration reuses its collision input and updates the
-	// timing at the same addresses. Both views put the solver's substep time at 0x170.
+	// The two passes share one step record through this union to match the original's code.
 	union
 	{
 		s_havok_collision_step_state state;

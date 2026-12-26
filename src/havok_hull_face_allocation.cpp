@@ -95,7 +95,7 @@ public:
 	int vertex_count;
 
 	int havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex);
-	int havok_hull_expand_with_vertex(long count, s_havok_hull_half_edge *horizon, __m128 const *position);
+	int havok_hull_expand_with_vertex(long horizon_edge_count, s_havok_hull_half_edge *horizon, __m128 const *position);
 };
 
 // The temporary list holds up to 100 face pointers inline.

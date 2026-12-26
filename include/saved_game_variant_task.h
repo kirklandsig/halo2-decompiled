@@ -6,7 +6,8 @@
 struct s_game_variant;
 struct s_saved_game_file_task;
 
-/* A file index of NONE succeeds without validating the variant or starting a task. */
+/* A file index of NONE succeeds without starting a task. Otherwise validates or resets the variant in place and
+   returns whether the write was queued. Keep variant and task alive until the write finishes. */
 bool __fastcall game_variant_store_async(
 	long file_index, s_game_variant *variant, s_saved_game_file_task *task);
 

@@ -602,7 +602,7 @@ void vehicle_discount_correction(long index, point3f const *incoming_position, v
 			vector3f displacement;
 
 			vector3d_from_points3d(incoming_position, &object->position, &displacement);
-			// Shift the vehicle's previous ride position by the current position minus the incoming one.
+			/* The place is written once as a pointer and once in full to match the original's code. */
 			vector3f *accumulated = (vector3f *)&((s_unit_record *)object)->previous_ride_position;
 			vector3f_add(accumulated, &displacement, (vector3f *)&((s_unit_record *)object)->previous_ride_position);
 		}

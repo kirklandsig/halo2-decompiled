@@ -399,8 +399,9 @@ struct s_distance_query_contact
 	__m128 field_20;
 };
 
-/* Each body pair starts with eight borrowed slots. If the array grows, the collector
-   owns the replacement block. */
+/* The collector and its eight inline contacts share one record to match the original's code.
+   Each body pair starts with eight borrowed slots; if the array grows, the collector owns the
+   replacement block. */
 struct s_distance_query_collector
 {
 	c_query_array_collector collector;
@@ -511,7 +512,8 @@ PRIVATE __forceinline s_contact_body_type contact_body_type_get(s_contact_body_v
 	return *(s_contact_body_type const *)&body->type;
 }
 
-/* shape belongs to the vehicle's query sphere. component belongs to the body it hit. */
+/* The query shape and the component it touches travel together to match the original's code.
+   shape belongs to the vehicle's query sphere; component belongs to the body it hit. */
 struct s_batch_contact_pair
 {
 	long component;

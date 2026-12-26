@@ -16,11 +16,8 @@ enum
 {
 	k_page_cache_signature = 0x77656565,
 	k_page_cache_initial_time = 1,
-	k_page_cache_maximum_time = 0x7fffffff,
 	k_page_cache_reset_time = 0x101,
 	k_page_cache_retained_age = 0x100,
-	k_page_cache_unbounded_limit = 0x7fffffff,
-	k_page_cache_limit_count = sizeof(((s_page_cache_allocator *)0)->limits) / sizeof(long),
 	k_candidate_ring_size = 256,
 	k_block_slot_mask = 0xffff,
 	k_block_salt_shift = 16,

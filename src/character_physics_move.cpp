@@ -123,7 +123,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	}
 	character_physics_select_animation_direction((byte *)state, (s_contact_dispatch_output *)output, input);
 
-	// A crouching biped requests its standing shape when the player releases crouch.
+	// A crouching biped requests its standing shape when crouch is released.
 	// If the body or its swept shape's child already has that shape, no clearance test is needed.
 	c_z_shape_view *requested = movement_input->requested_shape;
 	if (requested)

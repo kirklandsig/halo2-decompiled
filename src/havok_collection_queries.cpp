@@ -214,8 +214,8 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// The cast leaves entry at the first child, so that child is cast once per stored entry.
-// The optional start_collector receives closest points at the start of the path.
+// As in the original, the entry pointer never advances. The first stored agent casts its child once
+// per stored entry. The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {

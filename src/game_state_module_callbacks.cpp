@@ -63,8 +63,6 @@ enum
 	k_resource_type_keeps_virtual_address = 0x20000
 };
 
-#define k_sound_environment_refresh_seconds 3.4028235e38f
-
 struct s_sound_system_clock_view
 {
 	byte unknown00[0x78];

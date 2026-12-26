@@ -40,7 +40,7 @@ bool real_is_nearly_equal(real first, real second)
 	return real_value_is_finite(difference) && fabs(difference) < k_real_tolerance;
 }
 
-// Rejects a vector if any component is infinite or NaN.
+// Tells whether all three components are finite. It is inline to match the original's code in its callers.
 // @retail 0xa7570
 inline bool vector3f_is_finite(vector3f const *vector)
 {
@@ -60,6 +60,7 @@ bool facing_angles_are_valid(real const *angles)
 }
 
 // Shortens the vector in place if it exceeds maximum. Returns true only when it changes the length.
+// It is inline to match the original's code in its callers.
 // @retail 0xa75d0
 inline bool __stdcall vector3f_limit_length(vector3f *vector, real maximum)
 {

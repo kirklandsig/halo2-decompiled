@@ -161,6 +161,7 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 
 // Join a search for the same object or start one, which can run with just the initiator.
 // A newcomer inherits the original deadline and exchanges sightings with the group.
+// Some calls stay out of line to match the original's code.
 // @retail 0x1b47b0
 long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
 {

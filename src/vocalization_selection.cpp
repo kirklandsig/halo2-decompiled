@@ -2361,6 +2361,7 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, byte const
 		((s_object_header_datum *)g_object_headers->data)[parent & 0xffff].type == _object_kind_vehicle)
 	{
 		s_object_seat seats[k_dialogue_seat_limit];
+		// The compiler reuses the seat count's stack slot for the speaker weight.
 		// Copy the seat count to remaining before the first candidate's weight overwrites it.
 		union
 		{
@@ -2598,7 +2599,7 @@ static inline real vocalization_distance_squared(point3f const *target, point3f 
 }
 
 // Adds a candidate if a rule matches and a speaker scores above zero. General rules can lose weight when
-// the event gives more detail. The repeated casts of request are needed here.
+// the event gives more detail. Cast request at each use to avoid an extra stack slot.
 // @retail 0x20c440
 void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request, long target_index,
 	long source, long previous_index, long ai_index, short team_relation, short target_type,

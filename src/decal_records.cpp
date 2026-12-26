@@ -174,7 +174,7 @@ void decals_update_locations(void)
 				{
 					s_location cluster_location;
 					cluster_location.leaf_index = leaf_index;
-					// Keep the volatile reference. The leaf supplies the cluster for decal_link.
+					// Keep the cluster in the local location so the compiler reloads it for decal_link.
 					volatile short &cluster_index = cluster_location.cluster_index;
 					short leaf_cluster = g_loaded_level_section->leaves[leaf_index].cluster_index;
 					cluster_index = leaf_cluster;
@@ -390,7 +390,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		}
 		decal->next_in_group_index = NONE;
 
-		// Keep the second lookup. The cache's deletion callback finds the group head through this table.
+		// Keep the second lookup for the compiler. The cache's deletion callback finds the group head through this table.
 		s_decal_datum *head = DECAL(decal_index);
 		if (head->first_index == decal_index)
 			g_handles_storage.handles[head->vertex_block_index & k_datum_index_mask] = decal_index;

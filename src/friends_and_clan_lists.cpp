@@ -477,7 +477,7 @@ bool clan_user_is_only_leader(long controller_index, XUID const *clan_xuid)
 		((s_clan_membership *)&membership)->rank == _clan_rank_leader && g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;
-		/* Written this way to match the original's code. */
+		// The original sets the iterator through a reference here and in the two functions above, and directly elsewhere.
 		s_record_pool_iterator &data_iterator = iterator.iterator;
 
 		result = true;
@@ -743,8 +743,8 @@ void friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result)
 	memcpy(result->StateData, player->state_data, sizeof(player->state_data));
 }
 
-/* If the user is on both lists, the friends list supplies the title, session and optional friend_record.
-   Add the clan list's flags only if a friend request is still open. in_session means the session ID is nonzero. */
+/* If the user is on both lists, the friends list supplies the title, session and optional friend_record,
+   and the clan list's flags are added only if a friend request is still open. in_session means the session ID is nonzero. */
 // @retail 0x1a33c4
 void friends_lists_get_user(XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags,
 	DWORD *title_id, bool *in_session, XONLINE_FRIEND *friend_record)
@@ -1466,9 +1466,9 @@ void clan_members_update()
 		friends_lists_request_presence();
 }
 
-/* For a user on both lists, merge the flags and copy the friend's session, title and state data to the clan entry.
-   Each list keeps its own display name. For a user on just one list, a pending request or invitation hides the
-   online, voice, playing and joinable flags. */
+/* For a user on both lists, combine the friend's flags with k_clan_presence_flags from the clan entry,
+   and copy the friend's session, title and state data to the clan entry. Each list keeps its own display name.
+   For a user on just one list, a pending request or invitation hides the online, voice, playing and joinable flags. */
 // @retail 0x1a3dfe
 void friends_lists_update_presence()
 {

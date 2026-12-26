@@ -56,7 +56,7 @@ public:
 	s_havok_deactivation_entity **entries;
 	long count;
 
-	s_havok_deactivation_vote havok_island_can_deactivate(float const *step);
+	s_havok_deactivation_vote havok_island_can_deactivate(float const *step_seconds);
 };
 
 // Starting at zero, the strict timer counts five unanimous votes and allows sleep on the sixth. A

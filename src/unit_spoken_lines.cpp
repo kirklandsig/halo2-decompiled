@@ -86,7 +86,7 @@ long unit_dialogue_get_name(long unit_index)
 }
 
 // Return true only for a sound off cooldown. The output pointer is required.
-// An initial value of zero suppresses the write. NONE requests the index even on cooldown.
+// An initial value of zero suppresses the write; any nonzero value receives the index even on cooldown.
 // @retail 0x1144a0
 bool unit_dialogue_find_sound(long unit_index, short entry_index, long *sound_tag_index)
 {

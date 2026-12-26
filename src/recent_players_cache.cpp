@@ -428,6 +428,8 @@ bool player_configuration_cache_is_valid(void)
 }
 
 // Empties both chains and resets every slot to the default player properties, including an unknown level.
+// The local pair for the ends of the chains and the repeated index into the entries are written this way
+// to match the original's code.
 // @retail 0x7f930
 void player_configuration_cache_reset(void)
 {
@@ -591,8 +593,8 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 	((s_cache_property_record const *)((byte const *)(field) - (long)offsetof(s_cache_property_record, properties)))
 
 // Stores the name and numbers only if all four values are present. A missing value preserves the old data but still
-// counts as a refresh. An unexpected type or a name without an address prevents the refresh.
-// record_properties points to the properties member of each successive record.
+// counts as a refresh. An unexpected type or a name without an address prevents the refresh. The walk goes from
+// one properties pointer to the next to match the original's code.
 // @retail 0x80aa0
 void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
 {

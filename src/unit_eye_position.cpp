@@ -120,7 +120,7 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		s_biped_definition *unit_tag = EYE_DEFINITION(s_biped_definition, unit->definition_index);
 		real crouch;
 		point3f origin;
-		vector3f forward;
+		vector3f aim_or_backstep;
 		vector3f offset;
 		s_collision_test_result collision;
 
@@ -135,12 +135,12 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		// Pitch shifts the desired eye away from the point directly above the feet.
 		origin = *position;
 		collision.surface_type_index = NONE;
-		forward = unit->aim_direction;
+		aim_or_backstep = unit->aim_direction;
 		{
 			vector3f up;
 
-			vector3f_get_up_for_forward(&forward, &up);
-			biped_camera_apply_pitch_offset(unit_index, &origin, &forward, &up);
+			vector3f_get_up_for_forward(&aim_or_backstep, &up);
+			biped_camera_apply_pitch_offset(unit_index, &origin, &aim_or_backstep, &up);
 		}
 
 		/* Trace back up to 0.25 units from the raised eye, then one unit toward the pitch-adjusted
@@ -152,15 +152,15 @@ void unit_get_eye_position(long unit_index, point3f *position)
 		{
 			point3f trace_start;
 
-			vector3f_assign(&forward, offset.i * k_eye_trace_backstep,
+			vector3f_assign(&aim_or_backstep, offset.i * k_eye_trace_backstep,
 				offset.j * k_eye_trace_backstep, offset.k * k_eye_trace_backstep);
-			if (collision_trace_line(k_collision_eye_position_mask, position, &forward, NONE, NONE, &collision))
+			if (collision_trace_line(k_collision_eye_position_mask, position, &aim_or_backstep, NONE, NONE, &collision))
 			{
 				real backstep_fraction = collision.t * k_eye_backstep_hit_fraction;
 
-				trace_start.x = forward.i * backstep_fraction + position->x;
-				trace_start.y = forward.j * backstep_fraction + position->y;
-				trace_start.z = forward.k * backstep_fraction + position->z;
+				trace_start.x = aim_or_backstep.i * backstep_fraction + position->x;
+				trace_start.y = aim_or_backstep.j * backstep_fraction + position->y;
+				trace_start.z = aim_or_backstep.k * backstep_fraction + position->z;
 			}
 			else
 			{

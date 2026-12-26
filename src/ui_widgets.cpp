@@ -159,14 +159,6 @@ void c_ui_widget::update_tree()
 	}
 }
 
-/* a keyframe of a widget animation: the opacity (scale) and the offset from the widget's own place */
-struct s_widget_animation_key
-{
-	long unknown00;
-	real scale;
-	point3f offset;
-};
-
 static inline void point3d_add_scaled_vector(point3f const *point, vector3f const *vector, real scale, point3f *result)
 {
 	result->x = vector->i * scale + point->x;

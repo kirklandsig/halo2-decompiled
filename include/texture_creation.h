@@ -6,6 +6,15 @@
 
 #include "base_definitions.h"
 #include <xtl.h>
+#include "bitmap_sequences.h"
+#include "texture_stage_storage.h"
+
+enum e_texture_layout
+{
+	_texture_layout_swizzled = 0,
+	_texture_layout_linear = 1,
+	k_texture_layout_count
+};
 
 /* Releases the two 64 by 64 render target textures and their surfaces. */
 void __fastcall small_render_targets_dispose(void);
@@ -26,7 +35,7 @@ void __fastcall lightmap_palette_select(long stage, long index);
 
 dword __fastcall lightmap_palette_get_color(long index, dword entry);
 
-extern long g_texture_hardware_format_table[2][24 /* k_bitmap_format_count */];
-extern long g_lightmap_stage_palette_indices[4];
+extern long g_texture_hardware_format_table[k_texture_layout_count][k_bitmap_format_count];
+extern long g_lightmap_stage_palette_indices[k_texture_stage_count];
 
 #endif

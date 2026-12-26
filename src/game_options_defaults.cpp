@@ -1,8 +1,6 @@
 // @flags /O2 /Gr
 /* The options of a game: their default values, and putting them into effect when a map begins. */
 
-// Default options for a new game and how they take effect when a map starts.
-
 #include "base_definitions.h"
 #include "globals.h"
 #include "game_variant_validation.h"
@@ -29,6 +27,7 @@ byte g_510c49;
 // Copies the options, seeds the random numbers shared by all machines and resets flags and counters.
 // Check the variant after the copy, since engine_index belongs to the incoming options.
 // Multiplayer games always get this check. Other games get it when engine_index is nonzero.
+// The pointer to the parameter matches the original's code.
 // @retail 0x137dd0
 void game_options_apply(s_game_options const *options)
 {
@@ -60,7 +59,7 @@ void game_options_set_defaults(s_game_options *options)
 	options->script_flag_570 = g_510c49;
 	options->simulation_mode = _simulation_local;
 	options->network_session_kind = k_game_without_network_session;
-
+	/* Read through a const pointer to match the original's code. */
 	refresh_rate = *(short const *)&g_video_refresh_rate;
 	if (refresh_rate <= 0)
 		refresh_rate = k_default_video_refresh_rate;

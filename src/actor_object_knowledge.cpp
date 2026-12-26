@@ -52,14 +52,14 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	long reference_actor_index, long source_prop_ref_index)
 {
 	/* The volatile reference matches the original's code. Assigning a newly found index here also updates
-	   prop_ref_argument. */
+	   listener_prop_ref_index. */
 	long volatile &prop_ref_index = listener_prop_ref_index;
 	bool result = false;
 	s_prop_datum *source = NULL;
 	short priority = k_reported_prop_priority;
 	bool is_first_notice = false;
 
-	// Use the source's priority if the listener needs to notice the heard_prop_ref_index.
+	// Use the source's priority if the listener needs to notice the prop.
 	if (source_prop_ref_index != NONE)
 	{
 		source = prop_ref_get(source_prop_ref_index);

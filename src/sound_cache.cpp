@@ -13,8 +13,13 @@
 #include "record_pool.h"
 #include "globals.h"
 
+#define k_datum_index_mask 0xffff
+#define k_datum_salt_shift 16
+
 enum
 {
+	k_sound_cache_read_priority = 4,
+	k_maximum_sound_cache_references = 0xff,
 	k_sound_cache_page_count = 192,
 	k_sound_cache_page_shift = 14,	/* 16 kilobytes */
 	k_maximum_sound_cache_entries = 512,
@@ -29,7 +34,7 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner);
 
 static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, long index)
 {
-	((s_sound_cache_page *)allocator->pages->data)[index & 0xffff].last_used = allocator->time;
+	((s_sound_cache_page *)allocator->pages->data)[index & k_datum_index_mask].last_used = allocator->time;
 }
 
 /* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.
@@ -40,8 +45,8 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 {
 	dword result = 0;
 	bool wait_for_load = (flags & _sound_cache_wait_flag) != 0;
-	bool load = ((flags >> 1) & 1) != 0;	/* _sound_cache_load_flag */
-	bool lock = ((flags >> 2) & 1) != 0;	/* _sound_cache_lock_flag */
+	bool load = ((flags >> (long)_sound_cache_load_bit) & 1) != 0;
+	bool lock = ((flags >> (long)_sound_cache_lock_bit) & 1) != 0;
 
 	if (chunk->cache_index == NONE && owner != NONE && load)
 	{
@@ -99,7 +104,7 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 {
 	s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(chunk->cache_index);
 
-	if (entry->reference_count < 0xff)
+	if (entry->reference_count < k_maximum_sound_cache_references)
 	{
 		entry->reference_count++;
 	}
@@ -112,7 +117,8 @@ byte *sound_cache_chunk_get_data(s_sound_chunk *chunk)
 // @retail 0x218a10
 void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 {
-	long index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_sound_cache_allocator, SOUND_CHUNK_SIZE(chunk), 0);
+	long index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_sound_cache_allocator,
+		SOUND_CHUNK_SIZE(chunk), 0);
 
 	if (index != NONE)
 	{
@@ -126,6 +132,7 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		entry->reference_count = 0;
 		entry->used = 0;
 
+		// The cache reserves the sample bytes, but the file read ends on a sector boundary.
 		dword size = SOUND_CHUNK_SIZE(chunk);
 		if (size & (k_cache_file_sector_size - 1))
 		{
@@ -133,7 +140,7 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		}
 		// The async queue clears loaded on submission and sets it when the read task finishes.
 		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded,
-			5 /* _async_category_sounds */, 4 /* priority */);
+			_async_category_sounds /* _async_category_sounds */, k_sound_cache_read_priority /* priority */);
 	}
 }
 
@@ -145,15 +152,15 @@ static inline s_page_cache_allocator *sound_cache_pages(void)
 	return (s_page_cache_allocator *)g_sound_cache_allocator;
 }
 
-// Creates the cache. sound_cache_destroy_pools
-// (sound_cache_dispose.cpp) takes it down again.
+// Each cache entry shares its handle with the block that holds its samples.
 // @retail 0x2185d0
 void sound_cache_initialize(void)
 {
 	s_page_cache_allocator *physical;
 
 	g_sound_cache_entries = data_new_inlined("xbox sound", k_maximum_sound_cache_entries,
-		sizeof(s_sound_cache_entry), 0, g_memory_virtual_allocator);
+		sizeof(s_sound_cache_entry),
+		0, g_memory_virtual_allocator);
 	physical = physical_memory_new("xbox sound cache", k_sound_cache_page_count, k_sound_cache_page_shift,
 		k_maximum_sound_cache_entries,
 		sound_cache_entry_delete, sound_cache_entry_busy, NULL, g_memory_virtual_allocator);
@@ -177,7 +184,7 @@ PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s
 			s_record_pool *element_pool = *pool_reference;
 			element = element_pool->data + element_pool->size * absolute_index;
 			*(long volatile *)&iterator->index = absolute_index;
-			iterator->datum_index = (*(short *)element << 16) | absolute_index;
+			iterator->datum_index = (*(short *)element << k_datum_salt_shift) | absolute_index;
 		}
 	}
 	iterator->datum = element;
@@ -189,11 +196,12 @@ static inline bool sound_cache_wait_has_expired(dword now, dword start_time, dwo
 	return now - start_time >= duration;
 }
 
-// Empties the cache when a map is unloaded. It waits for busy chunks, but no more than five seconds for all
-// of them together; after that they are freed as well.
+// All busy chunks share one five-second wait when the map unloads. Once it expires,
+// even chunks still in use are freed.
 // @retail 0x2186f0
 void sound_cache_unload_map(void)
 {
+	// Keep the original start time in a stack slot across the polling loop.
 	dword volatile start_time = GetTickCount();
 	s_record_pool *cache = g_sound_cache_entries;
 	s_data_datum_iterator iterator;
@@ -212,6 +220,7 @@ void sound_cache_unload_map(void)
 				break;
 		}
 
+		// Reuse the iterator slot for the chunk before deleting its block.
 		iterator.datum = (byte *)((s_sound_cache_entry *)iterator.datum)->chunk;
 		long cache_index = ((s_sound_chunk *)iterator.datum)->cache_index;
 		if (cache_index != NONE)
@@ -229,7 +238,7 @@ void sound_cache_new_frame(void)
 	physical_memory_new_frame(sound_cache_pages());
 }
 
-// Tells the allocator whether a chunk must stay in the cache: it is locked, referenced or still loading.
+// Locked, referenced and unfinished chunks cannot be evicted.
 // @retail 0x2189a0
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 {
@@ -248,7 +257,7 @@ PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 	return busy;
 }
 
-// Called by the allocator when it frees a chunk's block: marks the chunk as not cached.
+// Forget the chunk before returning its entry to the pool.
 // @retail 0x2189e0
 PRIVATE void __stdcall sound_cache_entry_delete(long entry_index)
 {

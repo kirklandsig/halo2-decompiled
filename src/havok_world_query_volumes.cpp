@@ -62,7 +62,7 @@ void *c_contact_query_world::add(void *volume)
 	if (added.size != 0)
 	{
 		havok_broadphase_prepare_pair_list(added.data, added.size);
-		dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_listener);
+		dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_filter);
 	}
 	object->reference_count++;
 	objects.append(object);
@@ -83,7 +83,7 @@ void c_contact_query_world::remove(void *volume)
 	if (removed.size != 0)
 	{
 		havok_broadphase_prepare_pair_list(removed.data, removed.size);
-		dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_listener);
+		dispatcher->havok_broadphase_dispatch_pair_changes(0, 0, removed.data, removed.size, pair_filter);
 	}
 	havok_world_notify_volume_removed((s_havok_event_listener_groups *)this, object);
 	object->world = 0;

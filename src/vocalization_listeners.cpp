@@ -22,7 +22,7 @@ enum
 	_dialogue_report_target = 2
 };
 
-// A stopped or dropped line can still deliver its supplied message with both indices set to NONE.
+// A stopped or dropped line can still deliver its supplied message with line_type and record_index set to NONE.
 // Only a line with a queue record can prompt a reply.
 // @retail 0x20d570
 void __stdcall vocalization_notify_listeners(short line_type, long record_index, long speaker_index, void *context_data)

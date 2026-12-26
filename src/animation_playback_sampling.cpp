@@ -198,6 +198,7 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 
 // Reads the position key at the whole frame and the change to the next key. Both outputs are zero
 // without position keys. Returns false if the channel lacks a graph or animation.
+// The local struct preserves the original compiler's code.
 // @retail 0x1c6c80
 bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *delta_out, vector3f *position_out)
 {

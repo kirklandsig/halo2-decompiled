@@ -171,7 +171,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 		added_constraint->owner = island;
 	}
 
-	// Check all the entity's constraints for merges, including those already fixed_island_actions by other islands.
+	// Check all the entity's constraints for merges, including those already owned by other islands.
 	for (int j = 0; j < member->link_total; j++)
 	{
 		if (member->constraints[j]->type() != _havok_constraint_kind_contact)

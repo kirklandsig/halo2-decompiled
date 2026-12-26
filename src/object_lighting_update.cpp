@@ -30,7 +30,7 @@ void object_render_state_update_lighting(long cache_index, long object_index, re
 	if (frames_since_sample < 0)
 		frames_since_sample = 1;
 
-	// The first sample can be taken even at rest. Keep both assignments of true.
+	// The first sample can be taken even at rest. Both branches set sample to true to match the original's code.
 	bool sample;
 	if (is_new)
 	{

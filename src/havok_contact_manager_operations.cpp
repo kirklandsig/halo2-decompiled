@@ -54,9 +54,9 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	}
 }
 
-// Makes a reporting manager with its reference count untouched. The entities are read before the allocation, to match
-// the original's code, and the manager's reference count is left unset, as in the original. The collision input is
-// unused.
+// Makes the manager that reports the contacts of two entities to the listeners of the world and of the
+// entities. The input is not used. The entities are read before the allocation, to match the original's code,
+// and the manager's reference count is left unset, as in the original.
 // @retail 0x318bb0
 c_havok_simple_contact_manager *c_havok_simple_contact_factory::havok_simple_contact_manager_create(
 	s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input)

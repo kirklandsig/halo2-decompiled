@@ -216,7 +216,7 @@ public:
 };
 
 // Merge into a temporary array in order of the two IDs. Leave a matching record at the cursor
-// so the next insertion or the caller's final copy preserves its agent.
+// so a later callback or the caller's final copy preserves its agent.
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {

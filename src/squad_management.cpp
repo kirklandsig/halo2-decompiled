@@ -337,7 +337,7 @@ struct s_squad_group_totals
 	byte unknown10[0x24 - 0x10];
 	short unit_count;
 	short actor_count;
-	byte has_active_members;
+	byte in_combat;
 	byte unknown29;
 	short initial_count;
 	short combatant_count;
@@ -348,7 +348,7 @@ struct s_squad_group_totals
 };
 
 CHECK_SIZE(s_squad_group_totals, sizeof(s_squad_group_datum));
-CHECK_OFFSET(s_squad_group_totals, has_active_members, 0x28);
+CHECK_OFFSET(s_squad_group_totals, in_combat, 0x28);
 CHECK_OFFSET(s_squad_group_totals, maximum_alertness, 0x34);
 
 // Adds up the member counts of a group and the groups below it, and works out whether any of them is in
@@ -369,7 +369,7 @@ void __stdcall squad_group_aggregate_statistics(long group_index)
 		s_squad_group_totals *child = (s_squad_group_totals *)squad_group_get(child_index);
 		count += child->unit_count;
 		combatant_count += child->combatant_count;
-		in_combat |= child->has_active_members;
+		in_combat |= child->in_combat;
 		if (child->maximum_alertness > group->maximum_alertness)
 			group->maximum_alertness = child->maximum_alertness;
 		group->actor_count += child->actor_count;
@@ -403,7 +403,7 @@ void __stdcall squad_group_aggregate_statistics(long group_index)
 	}
 	group->unit_count = count;
 	group->combatant_count = combatant_count;
-	group->has_active_members = in_combat;
+	group->in_combat = in_combat;
 }
 
 // A group walk visits nothing while the AI is inactive.
@@ -756,7 +756,7 @@ static inline bool squad_is_placement_marked(dword const *bits, long index)
 	return (bits[index >> 5] & (1 << (index & 31))) != 0;
 }
 
-/* The second pass over the starting locations needs this form of placement_priority. */
+/* The same as placement_priority, written this way to match the original's code. */
 static inline short squad_get_placement_priority(s_squad_starting_location *entry)
 {
 	if (LOCATION_FIELD(entry, byte, flags) & k_preferred_location_flag)
@@ -814,10 +814,9 @@ short squad_choose_spawn_placement(long squad_index, dword *available, dword con
 	short choice;
 	if (maximum_count > 1)
 	{
-		// Keep the seed update and the draw separate.
+		// Keep the seed update and the draw separate for the compiler.
 		g_random_seeds->deterministic_seed = g_random_seeds->deterministic_seed * k_random_multiplier + k_random_increment;
-		choice = (short)(((g_random_seeds->deterministic_seed >> k_random_result_shift) * maximum_count) >>
-			k_random_result_shift);
+		choice = (short)(((g_random_seeds->deterministic_seed >> k_random_result_shift) * maximum_count) >> 16);
 	}
 	else
 		choice = 0;
@@ -2090,8 +2089,7 @@ void squad_update_activation(void)
 						break;
 					s_candidate_block *palette = (s_candidate_block *)(g_scenario->zones + (word)areas.palette_index * sizeof(s_candidate_block));
 					s_candidate_range *area = (s_candidate_range *)((byte *)palette->ranges + areas.current * sizeof(s_candidate_range));
-					long words = (*(long *)((byte *)structure + offsetof(s_game_cluster_bsp, cluster_count)) +
-						k_cluster_bit_mask) >> k_cluster_word_shift;
+					long words = (*(long *)((byte *)structure + offsetof(s_game_cluster_bsp, cluster_count)) + 31) >> 5;
 					bool overlap = false;
 					while (--words >= 0)
 					{
@@ -2409,7 +2407,7 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
 	}
 }
 
-/* squad_evaluate_orders needs this step of squad_actors_next inlined. */
+/* The same step as squad_actors_next, inlined as squad_evaluate_orders needs it to match the original's code. */
 PRIVATE __forceinline s_actor_datum *squad_actor_next_inline(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;

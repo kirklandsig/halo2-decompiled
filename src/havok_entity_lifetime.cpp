@@ -137,7 +137,7 @@ c_havok_physics_entity::~c_havok_physics_entity()
 			}
 			else
 			{
-				// Call the deleting destructor directly to avoid a second null check.
+				// The original calls the deleting destructor without another null check.
 				((c_havok_entity_owned_reference *)object)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}

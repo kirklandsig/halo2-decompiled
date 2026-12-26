@@ -313,7 +313,7 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 		*minimum_range = *(long *)&entry->default_minimum_range;
 		if (style)
 		{
-			// A nonpositive choice uses the style's default index. Only indices 1 and 2 override the ranges.
+			// Keep the selection here so the compiler can load the range words directly.
 			short range_index = style->block_indices[_style_weapon_range_block] <= 0 ?
 				style->default_index : style->block_indices[_style_weapon_range_block] - 1;
 

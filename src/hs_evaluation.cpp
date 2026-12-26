@@ -1163,8 +1163,9 @@ void hs_thread_return_value(long thread_index, long value)
 
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{
-		/* The repeated conversion branches match the original's code. An object request resolves it here. The cast
-		   table handles object lists, including lists made from a single name. */
+		/* A name remains a scenario index until the caller requests an object. The repeated conversion
+		   branches match the original's code. The cast table handles object lists, including lists made
+		   from a single name. */
 		if (wanted_type < _hs_type_object_name)
 		{
 			if (wanted_type >= _hs_type_object && wanted_type <= _hs_type_scenery)
@@ -1194,7 +1195,7 @@ void hs_thread_return_value(long thread_index, long value)
 
 	// hs_thread_evaluate_expression saved the destination in the caller before pushing this frame.
 	*thread->frame->next->result = value;
-
+	// Reload the thread after writing through the caller's result pointer.
 	thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	thread->frame = thread->frame->next;
 }

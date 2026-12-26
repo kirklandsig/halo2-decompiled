@@ -37,7 +37,8 @@ enum
 	k_visibility_query_skips_lights_flag = 0x10,
 	k_visibility_query_skips_geometry_flag = 0x20,  /* clusters and instances */
 	k_visibility_query_skips_objects_flag = 0x40,
-	k_visibility_query_keeps_all_flag = 0x80,  /* items out of reach too, and for the camera all clusters by the level's bits */
+	_visibility_query_keeps_all_bit = 7,
+	k_visibility_query_keeps_all_flag = 1 << _visibility_query_keeps_all_bit,  /* items out of reach too, and for the camera all clusters by the level's bits */
 	k_visibility_query_always_uses_portals_flag = 0x100,  /* even for a reach of less than 3 units */
 	k_visibility_query_has_plane_flag = 0x200,
 	k_visibility_query_only_machines_flag = 0x400,  /* of the objects in the first partition */
@@ -70,11 +71,21 @@ struct s_visibility_object_lists
 	c_entry_list *instances;
 };
 
+// The same index selects a result list and its allocation size.
+enum e_visibility_list
+{
+	_visibility_list_clusters,
+	_visibility_list_lights,
+	_visibility_list_objects,
+	_visibility_list_instances,
+	k_visibility_list_count
+};
+
 /* the sizes of the four lists of a query and of its overlap records */
 struct s_bit_vector_pool_sizes
 {
 	short camera_limit;
-	short list_sizes[4];
+	short list_sizes[k_visibility_list_count];
 	short record_count;
 };
 
@@ -99,7 +110,7 @@ struct s_bit_vector_pool
 	s_location location;
 	union
 	{
-		c_entry_list *lists[4];
+		c_entry_list *lists[k_visibility_list_count];
 		struct
 		{
 			s_masked_list *visible;   /* the clusters in the camera view, for the weather and the decals */

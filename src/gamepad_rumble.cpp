@@ -61,8 +61,8 @@ CHECK_OFFSET(s_rumble_definition, effects, 0x70);
 
 bool g_main_loop_suspended;
 
-/* Like input_set_gamepad_rumble, store the levels for input_send_rumble to send on an input update.
-   Signed-in players who disable vibration get zero on both motors. */
+/* The original inlines input_set_gamepad_rumble here. Signed-in players who disable vibration
+   get zero on both motors. */
 PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, word left, word right)
 {
 	bool enabled = true;
@@ -82,7 +82,8 @@ PRIVATE inline void input_set_gamepad_rumbler_state_inline(short gamepad_index, 
 	}
 }
 
-/* As in simulation_is_waiting_to_run, a halted world does not count as waiting. */
+/* The original inlines simulation_is_waiting_to_run here. It tests whether the simulation
+   has a world and is waiting to run without being halted. */
 PRIVATE inline bool simulation_is_waiting_to_run_inlined(void)
 {
 	bool result = false;

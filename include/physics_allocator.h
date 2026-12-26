@@ -1,14 +1,10 @@
-/* The allocator that the Havok physics code gets its memory from, g_havok_memory_allocator, with the virtual
-   functions as that code calls them. */
+/* Havok allocates shapes, collision data and other physics objects through one shared allocator. */
 
 #ifndef PHYSICS_ALLOCATOR_H
 #define PHYSICS_ALLOCATOR_H
 
-class c_havok_block_release_view;
-extern c_havok_block_release_view *g_havok_memory_allocator;
-
-/* allocate and allocate_block give a block of size bytes; tag is a number for what the block is used for. A block
-   from allocate_block goes back through release, with the same size and tag. */
+/* Both allocation calls take a byte count and a tag identifying the use of the memory.
+   Pass the block size and tag to release. The three intervening slots are unused here. */
 class c_havok_allocator
 {
 public:
@@ -20,6 +16,10 @@ public:
 	virtual void release(void *block, long size, long tag) = 0;
 };
 
+class c_havok_block_release_view;
+extern c_havok_block_release_view *g_havok_memory_allocator;
+
+/* Returns the shared allocator with both allocation calls available. */
 inline c_havok_allocator *havok_allocator()
 {
 	return (c_havok_allocator *)g_havok_memory_allocator;

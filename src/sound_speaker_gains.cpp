@@ -7,6 +7,8 @@
 #include "sound_speaker_gains.h"
 #include "biped_airborne.h"
 
+#define k_speaker_axis_component 0.7071067690849304f
+
 // For a positive minimum and a maximum at least 0.0001 higher, gain is 1 up to the minimum and 0 from the
 // maximum on. Between them the linear fade is multiplied by minimum / distance.
 // @retail 0x192d70
@@ -21,14 +23,14 @@ real sound_distance_get_gain(real minimum, real maximum, real distance)
 	return pre_ratio_scale * (minimum / divisor);
 }
 
-/* The directions of the speakers (e_sound_speaker). That of the center is shorter than the others. */
+// The four corners lie on the unit circle. The center uses only the forward component.
 static point3f const g_sound_speaker_direction_table[k_sound_speaker_count] =
 {
-	{ 0.7071067690849304f, 0.7071067690849304f, 0.0f },
-	{ 0.7071067690849304f, -0.7071067690849304f, 0.0f },
-	{ -0.7071067690849304f, 0.7071067690849304f, 0.0f },
-	{ -0.7071067690849304f, -0.7071067690849304f, 0.0f },
-	{ 0.7071067690849304f, 0.0f, 0.0f },
+	{ k_speaker_axis_component, k_speaker_axis_component, 0.0f },
+	{ k_speaker_axis_component, -k_speaker_axis_component, 0.0f },
+	{ -k_speaker_axis_component, k_speaker_axis_component, 0.0f },
+	{ -k_speaker_axis_component, -k_speaker_axis_component, 0.0f },
+	{ k_speaker_axis_component, 0.0f, 0.0f },
 };
 
 // The speakers use the distance d between the tips of the sound and speaker vectors.
@@ -75,15 +77,15 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 // @retail 0x192ce0
 void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear)
 {
-	real values[k_sound_speaker_count];
+	real speaker_gains[k_sound_speaker_count];
 	long i;
 
 	for (i = 0; i < k_sound_corner_speaker_count; i++)
-		values[i] = sound_speaker_get_gain(direction, i, linear);
+		speaker_gains[i] = sound_speaker_get_gain(direction, i, linear);
 
-	for (i = 0; i < 3; i++)
-		gains[i] = values[i];
-	return (void)(gains[3] = values[3]);
+	for (i = 0; i < (long)_sound_speaker_rear_right; i++)
+		gains[i] = speaker_gains[i];
+	return (void)(gains[_sound_speaker_rear_right] = speaker_gains[_sound_speaker_rear_right]);
 }
 
 // The same for all five speakers. The center one comes last.

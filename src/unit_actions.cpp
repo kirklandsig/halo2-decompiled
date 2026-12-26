@@ -3429,7 +3429,7 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
 }
 
 // Schedules the blow at the animation event, or after 0.8 seconds if the clip has no event.
-// If the clip cannot play, the unit turns to its aim and strikes two ticks later.
+// If the clip cannot play, the unit turns to its aim and strikes on the second update.
 // @retail 0xec380
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {

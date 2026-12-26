@@ -29,7 +29,7 @@ struct s_lookup_ray_result
 	s_bsp_trace_result hit;
 };
 
-/* The x coordinate needs a different order of addition from y and z. */
+/* Transforms a point by the matrix. The x coordinate is summed term by term to match the original's code. */
 static inline void transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result)
 {
 	real x = point->x;

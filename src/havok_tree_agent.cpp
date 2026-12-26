@@ -461,9 +461,8 @@ void c_havok_tree_overlap_updater::havok_tree_agent_update_overlaps(
 }
 
 // A linear cast searches the tree with the first shape's bounds extended along the entire path.
-// The second body supplies the child shapes. During agent creation the child takes the first
-// body's parent link and placement by using that body as its parent. The subsequent cast in
-// havok_tree_agent_linear_cast builds the child body again using the tree as its parent.
+// Here the second body supplies the child shapes. New child bodies use the first body as their
+// parent and take its placement.
 // @retail 0x2e9d90
 void c_havok_tree_swept_updater::havok_tree_agent_update_swept_overlaps(
 	void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory)

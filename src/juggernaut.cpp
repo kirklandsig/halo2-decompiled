@@ -229,7 +229,7 @@ void c_juggernaut_engine::on_player_joined(long player_datum_index)
 	}
 }
 
-/* As on joining, the host clears the player's bit and distributed clients wait for the updated mask. */
+/* Leaving the game clears the same bit as joining. Slots 7 and 5 share this code in the original. */
 void c_juggernaut_engine::on_player_left(long player_datum_index)
 {
 	short player_index = (short)player_datum_index;

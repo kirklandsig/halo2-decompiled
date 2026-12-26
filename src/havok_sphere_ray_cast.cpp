@@ -53,7 +53,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		return s_havok_sphere_cast_answer(false);
 	coefficient = -coefficient;
 	float numerator = coefficient - sqrt(discriminant);
-	// Restore the distance to the shifted origin in units of the fraction's denominator.
+	// Add back the shifted origin's segment fraction, scaled by length_squared (zero when unshifted).
 	numerator += projection;
 	if (numerator >= length_squared || numerator < 0.0f)
 		return s_havok_sphere_cast_answer(false);

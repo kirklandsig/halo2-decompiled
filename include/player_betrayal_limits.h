@@ -1,14 +1,19 @@
-/* Local players share a betrayal score (decaying_level) and a boot count (decaying_count) in saved
-   preferences. */
+/* Local players share a betrayal score and a boot count in saved preferences.
+   The network configuration sets the limits and how quickly each falls. */
 
 #ifndef PLAYER_BETRAYAL_LIMITS_H
 #define PLAYER_BETRAYAL_LIMITS_H
 
+/* Resets the timers without clearing the saved counters. */
 void player_betrayal_timers_initialize(void);
+
+/* With a local controller, reduces each positive counter by one when its interval has passed.
+   Only the first active local controller can lose its betrayal mark here. */
 void __fastcall player_betrayal_limits_update(void);
 
-/* Adds one to the betrayal score when a local player has killed a teammate, and marks the player's slot
-   when the score reaches the threshold. */
+/* Kills, assists and boots ignore NONE and players without a local controller.
+   A team kill adds one to the whole part of the betrayal score, restarts its timer and marks
+   the player's slot if the new score reaches the threshold. */
 void __fastcall player_betrayal_record_kill(long player_index);
 
 /* The score is truncated before and after adding the assist weight. The default weight of 0.5 adds no

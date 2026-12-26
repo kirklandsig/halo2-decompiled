@@ -204,7 +204,7 @@ void c_replication_entity_channel::write_item(long index, long operation, long o
 {
 	if (open_packet == 0)
 	{
-		// Keep the retry after heap compaction inline here.
+		// Keep the allocator retry inline here so the packet setup retains its load order.
 		s_allocator_globals *globals = g_network_heap.allocator;
 		s_replication_sent_packet *block = (s_replication_sent_packet *)globals->allocator->allocate(sizeof(s_replication_sent_packet), 0, 0);
 		if (block == 0)

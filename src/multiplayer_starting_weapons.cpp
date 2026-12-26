@@ -457,7 +457,7 @@ void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_reco
 		s_shader_pass_tables *tables = ((s_material_shader_template *)polygon_tag(reference->template_index))->tables;
 		long first_stage = tables->groups[group].stage_range & k_shader_range_index_mask;
 
-		// stage is relative to the group's first stage and pass to that stage's first pass.
+		// Byte strides keep the index additions ahead of the table loads.
 		long first_pass = *(word *)((byte *)tables->stage_ranges +
 			(first_stage + stage) * (long)sizeof(word)) & k_shader_range_index_mask;
 		long pass_tag = ((s_shader_pass_entry *)((byte *)tables->passes +

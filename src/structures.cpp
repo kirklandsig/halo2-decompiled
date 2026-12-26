@@ -90,9 +90,8 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 	return result;
 }
 
-/* Flat views of s_level_cluster and s_structure_instance_definition. Both expose the geometry block at 0x28 and the
-   draw geometry at 0x50. s_level_cluster and s_structure_instance_definition without their nested records, which
-   gives the code of the original in structure_get_lightmap_triangle. */
+/* s_level_cluster and s_structure_instance_definition without their nested records, which gives the code of the
+   original in structure_get_lightmap_triangle. */
 struct s_flat_cluster
 {
 	byte unknown00[0x28];
@@ -371,7 +370,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			{
 				triangle->unknown18 = NONE;
 				triangle->object_index = collision->struck_object_index;
-				// first_index is still NONE here. The search cannot match a part, so part_index stays 0.
+				// The original searches while first_index is still NONE, so no part matches and part_index stays 0.
 				triangle->part_index = 0;
 				result = true;
 				s_geometry_part_list const *parts = (s_geometry_part_list const *)section_mesh;
@@ -432,7 +431,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 		if (object_index != NONE)
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			// The incoming value of excluded is ignored. Excluded scenery also skips the level trace.
+			// The original uses excluded as a local variable and ignores its incoming value. Excluded scenery also skips the level trace.
 			excluded = object->object_type == _object_kind_scenery &&
 				((s_scenery_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->lightmap_policy !=
 					_scenery_lightmap_policy_without_entry;

@@ -33,11 +33,12 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 {
 	real border = 0.0f;
 	real sqrt_aspect = (real)sqrt(light_shape->aspect);
-	// Mode 1 measures depth from the near plane, border_mode 2 from the light. Both divide by the far distance.
+	// Scale depth along forward by the far distance; projection mode 1 also offsets by origin_offset.
 	real distance;
 	real offset;
 #if GAME_BUILD
-	/* Mode 0 can occur between levels. The PC build treats it as border_mode 2 so distance is always set. */
+	/* Map lights use mode 1 or 2, but mode 0 occurs between levels. The PC version treats every mode except 1 as
+	   mode 2, as the console's code comes to do, so the distance is always set. */
 	switch (light_definition->projection_mode == 1 ? 1 : 2)
 #else
 	switch (light_definition->projection_mode)
@@ -71,7 +72,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 		border_mode = 1;
 	else
 		border_mode = 0;
-	// The width at the far plane sets the size before sqrt_aspect correction. The pixel budget is
+	// The width at the far plane and aspect set the map size, from 128 pixels up. The pixel budget is
 	// 128 by 128 for an object shadow unless it requests the full 512 by 512 budget.
 	real extent = light_shape->cone_width;
 	if (light_shape->cone_angle > 0.0f)
@@ -87,7 +88,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 		light_definition->shadow_size_bias * 0.125f) *
 		(maximum - 128.0f) * g_reset_storage.shadow_resolution_scale + 128.0f;
 	real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
-	// Each side is rounded up to a multiple of 64 pixels after the sqrt_aspect ratio is applied. If the map would have too
+	// Each side is rounded up to a multiple of 64 pixels after the aspect ratio is applied. If the map would have too
 	// many pixels, the longer side shrinks.
 	long width = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped / sqrt_aspect) + 63);
 	long height = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped * sqrt_aspect) + 63);

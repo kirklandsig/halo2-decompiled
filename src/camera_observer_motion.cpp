@@ -233,7 +233,8 @@ vector3f *axes_get_rotation_between(vector3f const *first_forward, vector3f cons
 __declspec(noinline) void camera_observer_get_state_difference(real const *second, real const *first, real *out);
 
 /* camera_observer_advance passes the current state as second and the target as first.
-   The result is ten target-minus-current differences followed by the axis of rotation scaled by its angle. */
+   The result is ten target-minus-current differences followed by the axis of rotation scaled by its angle.
+   The order of the parameters and the separate pointer for the output match the original's code. */
 // @retail 0x170bb0
 void camera_observer_get_state_difference(real const *second, real const *first, real *out)
 {
@@ -309,7 +310,8 @@ void camera_observer_step_state(long user_index)
 	real *time = state->times;
 	for (short group = 0; group < k_camera_channel_count; ++group)
 	{
-		/* Evaluate the displacement at the end of this step. The caller counts down the timers afterward. */
+		/* Evaluate the displacement at the end of this step. The caller counts down the timers afterward.
+		   Read through a const pointer to match the original's code. */
 		real t = *time - *(real const *)&g_camera_observer_time_step;
 		if (!(t > 0.0f) && (state->flags & k_camera_command_sets_view_flag))
 		{
@@ -966,6 +968,7 @@ struct s_portal_view_context
 
 // Tells whether the view's origin, moved straight onto a portal's plane, lies inside the portal. The test
 // leaves out the dominant axis of the plane normal. Its sign selects the coordinate order that preserves winding.
+// The side is computed this way to match the original's code.
 // @retail 0x173910
 bool portal_contains_view_origin(s_portal_view_context const *context, s_structure_portal const *polygon)
 {

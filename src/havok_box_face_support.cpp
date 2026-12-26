@@ -67,7 +67,7 @@ public:
 
 // Selects the corner of the second box facing a given face of the first and locates it in both frames. The
 // signs of the face's axis in the second box's frame pick the corner; the nudge of 0.00001 decides where a
-// component is nearly zero. The reference kept is there to match the original's code.
+// component is nearly zero. The reference signs_ref is there to match the original's code.
 // @retail 0x306b90
 void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const
 {
@@ -103,7 +103,7 @@ void c_havok_box_face_support::havok_box_first_face_support(s_havok_box_face_can
 }
 
 // Selects the corner of the first box facing a given face of the second and locates it in both frames, in the
-// same way. The reference push_kept is there to match the original's code.
+// same way. The reference axis_bias_ref is there to match the original's code.
 // @retail 0x306d00
 void c_havok_box_face_support::havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const
 {

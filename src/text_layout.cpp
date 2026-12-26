@@ -8,7 +8,7 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "font_loading.h"
-#include "render_view_records.h"
+#include "camera_storage.h"
 #include "text_style_clear.h"
 #include <limits.h>
 #include <string.h>
@@ -16,6 +16,17 @@
 #include "font_character_loading.h"
 #include "font_cache_characters.h"
 #include "unicode_strings.h"
+#include "unicode_characters.h"
+#include "user_interface_text_parser.h"
+
+enum
+{
+	k_maximum_tab_stops = (long)NUMBEROF(g_text_draw_state.tab_stops),
+	k_text_character_capacity = 0x800,
+	k_color_channel_bits = 8
+};
+
+#define k_color_channel_scale 255.0f
 
 s_draw_string_globals g_text_draw_state;
 
@@ -34,21 +45,22 @@ s_text_bounds g_text_measured_bounds;
 typedef void (__stdcall *text_glyph_callback)(long, long, long, long, long,
 	real, real, real, real, real, real, real, long, long);
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
-	short *position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text);
+	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text);
 
 // Expands the ink bounds for each visible glyph, adding one pixel at the right and bottom before
 // converting the scaled edges to whole pixels.
 // @retail 0x13e8e0
-void __stdcall text_measure_add_glyph(long iterator, long font, long character, long color, long shadow, real x, real y,
-	real source_x, real source_y, real width, real height, real scale, long vertex_proc, long vertex_proc_parameter)
+void __stdcall text_measure_add_glyph(long iterator, long font, long character, long color, long shadow,
+	real glyph_x, real glyph_y, real source_x, real source_y, real width, real height, real scale,
+	long vertex_proc, long vertex_proc_parameter)
 {
 	s_font_header *header = font_get(g_font_index_table[font]);
-	real right = x + width * scale + 1.0f;
-	real bottom = y + height * scale + 1.0f;
-	if (g_text_measured_bounds.rectangle.left > x)
-		g_text_measured_bounds.rectangle.left = (short)x;
-	if (g_text_measured_bounds.rectangle.top > y)
-		g_text_measured_bounds.rectangle.top = (short)y;
+	real right = glyph_x + width * scale + 1.0f;
+	real bottom = glyph_y + height * scale + 1.0f;
+	if (g_text_measured_bounds.rectangle.left > glyph_x)
+		g_text_measured_bounds.rectangle.left = (short)glyph_x;
+	if (g_text_measured_bounds.rectangle.top > glyph_y)
+		g_text_measured_bounds.rectangle.top = (short)glyph_y;
 	if (right > g_text_measured_bounds.rectangle.right)
 		g_text_measured_bounds.rectangle.right = (short)right;
 	if (bottom > g_text_measured_bounds.rectangle.bottom)
@@ -85,33 +97,33 @@ void text_measure_characters(short_rectangle2d const *bounds, short_rectangle2d 
 	*ink_bounds = g_text_measured_bounds.rectangle;
 }
 
-/* The limit for the brightness of text. A color with all channels above it is scaled down until the darkest
-   channel has this value. */
+// For colors in the usual range, cap the darkest RGB channel and scale the others with it.
 #define k_maximum_text_brightness 0.68f
 
 // Sets the text color, darkened if all its channels are brighter than text may be.
 // @retail 0x13ec70
 void text_set_color(color4f const *color)
 {
-	color4f c = *color;
+	color4f limited_color = *color;
 	bool is_too_bright = true;
-	is_too_bright &= c.red > k_maximum_text_brightness;
-	is_too_bright &= c.green > k_maximum_text_brightness;
-	is_too_bright &= c.blue > k_maximum_text_brightness;
+	is_too_bright &= limited_color.red > k_maximum_text_brightness;
+	is_too_bright &= limited_color.green > k_maximum_text_brightness;
+	is_too_bright &= limited_color.blue > k_maximum_text_brightness;
 	if (is_too_bright)
 	{
-		real minimum = c.green > c.blue ? c.blue : c.green;
-		minimum = c.red > minimum ? (c.green > c.blue ? c.blue : c.green) : c.red;
+		real minimum = limited_color.green > limited_color.blue ? limited_color.blue : limited_color.green;
+		minimum = limited_color.red > minimum ?
+			(limited_color.green > limited_color.blue ? limited_color.blue : limited_color.green) : limited_color.red;
 		if (k_maximum_text_brightness > minimum)
 			minimum = k_maximum_text_brightness;
 		else if (minimum > 1.0f)
 			minimum = 1.0f;
 		real scale = k_maximum_text_brightness / minimum;
-		c.red *= scale;
-		c.green *= scale;
-		c.blue *= scale;
+		limited_color.red *= scale;
+		limited_color.green *= scale;
+		limited_color.blue *= scale;
 	}
-	text_set_color_unlimited(&c);
+	text_set_color_unlimited(&limited_color);
 }
 
 // Resets the style to the first font, left justified, with no tab stops and brightness-limited white.
@@ -120,8 +132,6 @@ void text_style_reset()
 {
 	text_style_clear();
 }
-
-enum { k_maximum_tab_stops = 16 };
 
 // Sets the tab stops of the text style, at most sixteen.
 // @retail 0x13eb20
@@ -189,9 +199,7 @@ void text_set_font(long font)
 	g_text_draw_state.font = font;
 }
 
-// Sets the whole style of the text that follows. The justification is 0 for left, 1 for right and 2 for
-// center. Bit 0 of the flags wraps lines at the edge of the bounds. Without a shadow color there is no
-// shadow.
+// Select the font, colors and line layout together. Omitting the shadow color turns shadows off.
 // @retail 0x13edb0
 void text_set_style(long font, long style, long justification, dword flags, color4f const *color,
 	color4f const *shadow_color)
@@ -213,9 +221,6 @@ void text_set_style(long font, long style, long justification, dword flags, colo
 	g_text_draw_state.flags = flags;
 }
 
-#include "unicode_characters.h"
-#include "user_interface_text_parser.h"
-
 enum
 {
 	_text_token_end = 0,
@@ -226,8 +231,7 @@ enum
 };
 
 #pragma pack(push, 2)
-/* A walk over a string of utf32 characters, token by token. can_break tells whether a line may end before the
-   current character, which is only found out if check_breaks is set. */
+// check_breaks enables wrapping. can_break marks a possible break before the current glyph.
 struct s_text_iterator
 {
 	long font;
@@ -250,10 +254,10 @@ struct s_text_iterator
 // Packs a color into 32 bits, with alpha in the highest byte and blue in the lowest.
 static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 {
-	dword pixel = (long)(alpha * 255.0f);
-	pixel = (pixel << 8) | (long)(rgb[0] * 255.0f);
-	pixel = (pixel << 8) | (long)(rgb[1] * 255.0f);
-	pixel = (pixel << 8) | (long)(rgb[2] * 255.0f);
+	dword pixel = (long)(alpha * k_color_channel_scale);
+	pixel = (pixel << k_color_channel_bits) | (long)(rgb[0] * k_color_channel_scale);
+	pixel = (pixel << k_color_channel_bits) | (long)(rgb[1] * k_color_channel_scale);
+	pixel = (pixel << k_color_channel_bits) | (long)(rgb[2] * k_color_channel_scale);
 	return pixel;
 }
 
@@ -352,7 +356,7 @@ void text_iterator_next(s_text_iterator *iterator)
 	iterator->token = token;
 }
 
-// Requests missing glyphs and returns false if any character lacks a cached header. If the font itself
+// Requests missing glyphs and returns false if any character still needs its header or pixels. If the font itself
 // is unavailable, the loop never runs and the result stays true.
 // @retail 0x13eeb0
 bool text_characters_are_ready(dword const *string, long font)
@@ -386,8 +390,8 @@ bool text_characters_are_ready(dword const *string, long font)
 	return result;
 }
 
-/* Copies a string into utf32 characters and decodes the escapes that start with '|'. An unknown escape gives
-   the '|' itself. The copy holds at most maximum_count characters with the closing zero. */
+// Widen each code unit and expand the game's | escapes. An unknown escape leaves both
+// characters in the string. Reserve the last slot for the terminator.
 static __forceinline void unicode_string_to_characters(long maximum_count, word const *source, dword *destination)
 {
 	while (maximum_count > 0)
@@ -400,8 +404,8 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 
 		dword character;
 		word const *next = source + 1;
-		word c = *source;
-		if (c == '|')
+		word code_unit = *source;
+		if (code_unit == '|')
 		{
 			bool found = false;
 			word escape_character = *next;
@@ -413,7 +417,7 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 		}
 		else
 		{
-			character = c;
+			character = code_unit;
 		}
 
 		source = next;
@@ -426,8 +430,6 @@ static __forceinline void unicode_string_to_characters(long maximum_count, word 
 		maximum_count--;
 	}
 }
-
-enum { k_text_character_capacity = 0x800 };
 
 // Decodes the string and checks its characters with text_characters_are_ready.
 // @retail 0x13ee20
@@ -504,7 +506,6 @@ bool text_character_is_colored_icon(utf32 codepoint)
 	return result;
 }
 
-extern s_record_pool *g_font_glyph_records;
 struct s_font_cache_flags
 {
 	dword wait : 1;
@@ -514,22 +515,23 @@ struct s_font_cache_flags
 struct s_text_line_measurement
 {
 	real width;
-	long index;
+	long resume_index;
 };
 
-/* Measures up to a control token. The first glyph always counts. Later glyphs that reach the right edge
-   add no width. With wrapping, the first such glyph ends the line at the last usable break or, if none
-   exists, just after that glyph. The returned index tells the caller where to resume. */
+// Measure up to a control token. After the first glyph, a glyph that reaches
+// the right edge adds no width. Wrapping resumes at the last usable break,
+// or just after the overflowing glyph when there was no break.
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds,
 	real scale)
 {
-	long index = 0;
+	long resume_index = 0;
 	real width = 0.0f;
 	long break_index = 0;
-	long count = 0;
+	long glyph_count = 0;
 	real break_width;
 	bool done = false;
+
 	do
 	{
 		bool wrapped = false;
@@ -543,22 +545,26 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 			{
 				real kerning = font_get_kerning(iterator->active_font, iterator->previous_character,
 					iterator->character) * scale;
-				real offset = header->bearing_x * scale;
+				real bearing_x = header->bearing_x * scale;
 				real advance = (short)header->advance_width * scale;
 				// The repeated calculation matches the original's code.
 				real edge_advance = (short)header->advance_width * scale;
+
+				// Save the width before this glyph in case the next word does not fit.
 				if (iterator->can_break)
 				{
-					break_index = index;
+					break_index = resume_index;
 					break_width = width;
 				}
-				if (!(bounds->x1 > position->x + edge_advance + offset + kerning + width) && count)
+
+				// Always accept the first glyph so even a narrow column makes progress.
+				if (!(bounds->x1 > position->x + edge_advance + bearing_x + kerning + width) && glyph_count)
 				{
 					if (g_text_draw_state.flags & k_text_wraps_flag)
 					{
 						if (break_index > 0)
 						{
-							index = break_index;
+							resume_index = break_index;
 							width = break_width;
 							wrapped = true;
 						}
@@ -567,17 +573,19 @@ s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f con
 				}
 				else
 				{
-					width = advance + offset + kerning + width;
-					count++;
+					width = advance + bearing_x + kerning + width;
+					glyph_count++;
 				}
 			}
 		}
 		else
 			done = true;
+
+		// A saved break may be earlier than the token that ended measurement.
 		if (!wrapped)
-			index = iterator->index;
+			resume_index = iterator->index;
 	} while (!done);
-	s_text_line_measurement result = { width, index };
+	s_text_line_measurement result = { width, resume_index };
 	return result;
 }
 
@@ -597,7 +605,7 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 	text_glyph_callback callback, point2f *position, dword color, dword shadow,
 	dword const *text, short last, real scale)
 {
-	// the part of the screen in which the line may show
+	// Intersect the line bounds with the optional clip rectangle.
 	real left = k_least_text_coordinate;
 	real top = k_least_text_coordinate;
 	real right = k_greatest_text_coordinate;
@@ -624,12 +632,14 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 		if (clip->y1 < bottom)
 			bottom = clip->y1;
 	}
+
+	// Replay just the measured span, skipping control characters.
 	if (right > left && bottom > top)
 	{
 		s_text_iterator iterator;
 		if (text_iterator_initialize(&iterator, g_text_draw_state.font, (short)g_text_draw_state.justification, text,
 			(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow,
-				&g_text_draw_state.drop_shadow_tint))
+			&g_text_draw_state.drop_shadow_tint))
 		{
 			iterator.index = first;
 			while (iterator.index < last)
@@ -651,9 +661,11 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 						real height = header->height;
 						real kerning = font_get_kerning(iterator.active_font, iterator.previous_character,
 							iterator.character) * scale;
-						real offset = header->bearing_x * scale;
-						// where the character goes, without the parts outside
-						real x = position->x + offset + kerning;
+						real bearing_x = header->bearing_x * scale;
+
+						// Place the glyph relative to the baseline. Clipping the left or top
+						// also moves the start of the source image.
+						real x = position->x + bearing_x + kerning;
 						real y = position->y - header->bearing_y * scale;
 						if (x + width > right)
 							width = right - x;
@@ -671,6 +683,8 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 							y = top;
 							height -= source_y;
 						}
+
+						// Preserve the colors of icons by drawing them with a white tint.
 						if (width > 0.0f && height > 0.0f)
 						{
 							dword pixel = color;
@@ -681,7 +695,9 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 								x, y, source_x, source_y, width, height, scale,
 								(long)g_text_draw_state.vertex_proc, g_text_draw_state.vertex_proc_parameter);
 						}
-						position->x = (short)header->advance_width * scale + position->x + offset + kerning;
+
+						// Even a fully clipped glyph advances the pen.
+						position->x = (short)header->advance_width * scale + position->x + bearing_x + kerning;
 					}
 				}
 			}
@@ -695,65 +711,70 @@ void text_layout_line_characters(box2f const *bounds, box2f const *clip, short f
 void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d const *bounds,
 	short *end_position, short_rectangle2d const *clip, short line_gap, real scale, dword const *text)
 {
-	long tab = 0;
-	long line = 0;
-	long maximum_lines = 0;
-	long wrapped_line = 0;
+	long column = 0;
+	long row_start = 0;
+	long most_wraps = 0;
+	long column_wraps = 0;
 	point2f position = { (real)bounds->left, (real)bounds->top };
 	s_text_iterator iterator;
 	if (!text_iterator_initialize(&iterator, g_text_draw_state.font, (short)g_text_draw_state.justification, text,
 		(short)g_text_draw_state.style, &g_text_draw_state.color, &g_text_draw_state.shadow,
-			&g_text_draw_state.drop_shadow_tint))
+		&g_text_draw_state.drop_shadow_tint))
 		goto done;
 	do
 	{
 		long first = iterator.index;
 		long justification = iterator.justification;
-		// the room for the line: the whole width with its indent, or that of a column between two tab stops
+
+		// Apply the indent only in the first column. Tab stops bound the others.
 		box2f line_bounds = { (real)bounds->left, (real)bounds->right, (real)bounds->top, (real)bounds->bottom };
 		if (g_text_draw_state.tab_stop_count > 0)
 		{
-			if ((short)tab != 0)
-				line_bounds.x0 = g_text_draw_state.tab_stops[(short)tab - 1] * scale;
+			if ((short)column != 0)
+				line_bounds.x0 = g_text_draw_state.tab_stops[(short)column - 1] * scale;
 			else
 			{
-				if ((short)line != 0)
+				if ((short)row_start != 0)
 					line_bounds.x0 += g_text_draw_state.hanging_indent * scale;
 				else
 					line_bounds.x0 += g_text_draw_state.first_line_indent * scale;
 			}
-			if ((short)tab < g_text_draw_state.tab_stop_count)
-				line_bounds.x1 = g_text_draw_state.tab_stops[(short)tab] * scale;
+			if ((short)column < g_text_draw_state.tab_stop_count)
+				line_bounds.x1 = g_text_draw_state.tab_stops[(short)column] * scale;
 		}
 		else
 		{
-			if ((short)line != 0)
+			if ((short)row_start != 0)
 				line_bounds.x0 += g_text_draw_state.hanging_indent * scale;
 			else
 				line_bounds.x0 += g_text_draw_state.first_line_indent * scale;
 		}
-		// the pen: the line below the one before, by the heights of the font
+
+		// Find the baseline from the row start and the wraps in this column.
 		s_font_header *header = iterator.active_font;
-		position.x = *(short *)header->horizontal_inset * scale + line_bounds.x0;
+		position.x = header->horizontal_inset * scale + line_bounds.x0;
 		long height = header->descending_height + line_gap;
 		height += header->leading_height;
 		long ascent = header->ascending_height;
 		height += ascent;
-		position.y = (ascent + height * ((short)wrapped_line + (short)line)) * scale + line_bounds.y0;
-		// how much of the text goes on this line, and where it begins
+		position.y = (ascent + height * ((short)column_wraps + (short)row_start)) * scale + line_bounds.y0;
+
+		// Measure before justifying so the pen starts at the aligned left edge.
 		s_text_line_measurement measured = text_measure_line(&iterator, &position, &line_bounds, scale);
 		header = iterator.active_font;
 		switch (justification)
 		{
 		case _text_justification_right:
+			// The right inset is unscaled. Keep the subtraction and addition for rounding.
 			position.x =
-				line_bounds.x1 - line_bounds.x0 + line_bounds.x0 - measured.width - *(short *)header->horizontal_inset;
+				line_bounds.x1 - line_bounds.x0 + line_bounds.x0 - measured.width - header->horizontal_inset;
 			break;
 		case _text_justification_center:
 			position.x = (line_bounds.x1 - line_bounds.x0 - measured.width) * 0.5f + line_bounds.x0;
 			break;
 		}
-		// draws or measures the characters
+
+		// Only replay lines whose baseline falls above the bottom edge.
 		if (line_bounds.y1 > position.y)
 		{
 			box2f clip_bounds;
@@ -769,32 +790,33 @@ void __stdcall text_layout_lines(text_glyph_callback callback, short_rectangle2d
 			else
 				clipping = NULL;
 			text_layout_line_characters(&line_bounds, clipping, (short)first, callback, &position, iterator.color,
-				iterator.shadow_tint, text, (short)measured.index, scale);
+				iterator.shadow_tint, text, (short)measured.resume_index, scale);
 		}
-		iterator.index = (short)measured.index;
-		// goes on by what ended the line: no more room, a tab, a new line or another justification
+		iterator.index = (short)measured.resume_index;
+
+		// Tabs return to the top of the row. A newline skips the tallest column.
 		switch (iterator.token)
 		{
 		case _text_token_character:
-			wrapped_line++;
-			if ((short)wrapped_line > (short)maximum_lines)
-				maximum_lines = wrapped_line;
+			column_wraps++;
+			if ((short)column_wraps > (short)most_wraps)
+				most_wraps = column_wraps;
 			break;
 		case _text_token_tab:
-			if ((short)tab < g_text_draw_state.tab_stop_count)
+			if ((short)column < g_text_draw_state.tab_stop_count)
 			{
-				tab++;
-				wrapped_line = 0;
+				column++;
+				column_wraps = 0;
 			}
 			break;
 		case _text_token_newline:
-			tab = 0;
-			line += maximum_lines + 1;
-			maximum_lines = 0;
-			wrapped_line = 0;
+			column = 0;
+			row_start += most_wraps + 1;
+			most_wraps = 0;
+			column_wraps = 0;
 			break;
 		case _text_token_justification:
-			wrapped_line = 0;
+			column_wraps = 0;
 			break;
 		case _text_token_end:
 			goto done;

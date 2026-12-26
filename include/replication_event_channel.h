@@ -1,9 +1,10 @@
-/* Sends queued events to one machine and dispatches received events. */
+/* Replication events, simulation entities and stream fragments share the network heap. */
 
 #ifndef REPLICATION_EVENT_CHANNEL_H
 #define REPLICATION_EVENT_CHANNEL_H
 
-/* Allocates a block from the network heap, compacting the heap and trying again when there is no room. */
+/* Requests size bytes. On failure, compacts the heap and retries once. Returns NULL if the block still does not
+   fit. */
 void *__fastcall network_heap_allocate(long size);
 
 #endif

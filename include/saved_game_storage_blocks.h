@@ -5,17 +5,17 @@
 
 struct s_game_variant;
 
-/* The engine number in a variant differs from the file type stored in its index. */
+/* Returns the save type for the variant's engine. Requires one of the seven playable engines. */
 long __fastcall saved_game_file_type_from_variant(s_game_variant *variant);
 
-/* The estimate adds six disk clusters to the file size before rounding up to whole 16 KB blocks. */
+/* Adds six disk clusters to size in bytes, then rounds up to whole 16 KB blocks. */
 long __fastcall saved_game_file_size_in_blocks(long size);
 
 /* Type zero selects the profile size, types 1 through 9 use the variant size and higher types use the
    playlist size. */
 long __fastcall saved_game_file_type_size_in_blocks(long type);
 
-/* The space check fails if the drive cannot report its available bytes. */
+/* Returns true if the drive reports at least this many free 16 KB blocks. */
 bool __fastcall saved_game_storage_has_free_blocks(long blocks);
 
 #endif

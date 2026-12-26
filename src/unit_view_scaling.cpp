@@ -45,6 +45,7 @@ real unit_zoom_level_scale(long unit_index, short zoom_level)
 		}
 	}
 
+	// Without a weapon sight, interpolate between the unit zoom limits.
 	s_unit_player_settings *settings = g_globals_tag->zoom_settings;
 	if (zoom_level != NONE)
 	{

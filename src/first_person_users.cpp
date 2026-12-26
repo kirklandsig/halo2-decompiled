@@ -1713,9 +1713,8 @@ static __forceinline void first_person_orientations_set_default(s_render_model_t
 	}
 }
 
-/* The sign selects the sway frame. The magnitude scales its weight. Samples a sway animation at its frame for the
-   sign of the value, with the value's size times weight as the weight. value is read again after the frame is set, to
-   match the original's code. */
+/* Samples a sway animation at its frame for the sign of the value, with the value's size times weight as the
+   weight. value is read again after the frame is set, to match the original's code. */
 #define FIRST_PERSON_CHANNEL_SAMPLE_SWAY(channel, value, positive_frame, negative_frame, weight, node_count, orientations) \
 	if ((value) > 0.0f) \
 	{ \

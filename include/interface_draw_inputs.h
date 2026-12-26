@@ -31,7 +31,7 @@ struct s_shader_player_values
 	color3f primary_bitmap_color;
 	color3f secondary_bitmap_color;
 	color3f tertiary_bitmap_color;
-	byte shader_vector_39[sizeof(vector3f)]; /* External vector 39 reads three reals here. */
+	vector3f shader_vector_39; /* External vector 39 reads three reals here. */
 	real user_values[k_hud_user_count]; /* HUD opacity by local user. */
 };
 

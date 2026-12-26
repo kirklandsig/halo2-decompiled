@@ -49,8 +49,9 @@ PRIVATE __forceinline long havok_bsp_get_surface_tree()
  return *(long *)((byte *)g_loaded_level_section + 0x208);
 }
 
-// A simulation rebuild skips the scenery map update. The tree shape retains both the
-// surface collection and the BSP's tree, so the caller can release its collection reference.
+// A simulation rebuild skips the scenery map update. When the BSP has a surface tree,
+// the new tree shape retains both the surface collection and the BSP's tree, so this
+// function can release its own collection reference.
 // @retail 0x1c2910
 void havok_bsp_create_structure_shapes()
 {

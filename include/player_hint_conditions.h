@@ -1,13 +1,14 @@
-/* The conditions of the 32 control hints: when each may be shown to a local player, and when the player
-   has done what it asks for. */
+/* When a local player can see each control hint and what counts as completing it.
+   The type is an e_player_hint from player_hint_state.h. Both tests require a player with a unit. */
 
 #ifndef PLAYER_HINT_CONDITIONS_H
 #define PLAYER_HINT_CONDITIONS_H
 
-/* Tests whether the hint applies to the local player's unit. */
+/* Checks the definition, game mode and conditions for this hint. Preparing a new look,
+   movement or zoom hint can reset the starting point for its goal. */
 bool __fastcall player_hint_can_start(long local_index, long type);
 
-/* Tests the player's action or recent events against the hint goal. A successful kill test clears its
+/* Tests input and recent events, even before the text appears. A successful kill test clears its
    timer. Meeting a scripted goal clears only its own pending request. */
 bool __fastcall player_hint_has_met_goal(long local_index, long type);
 

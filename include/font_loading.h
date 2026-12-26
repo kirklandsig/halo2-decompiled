@@ -6,8 +6,10 @@
 
 #include "base_definitions.h"
 #include "job_queue.h"
+#include "layout_checks.h"
 
 #define k_maximum_font_count 10
+
 
 enum
 {
@@ -46,11 +48,15 @@ struct s_font_header
 	short ascending_height;
 	short descending_height;
 	short leading_height;
-	byte horizontal_inset[0x16]; /* Text layout reads a signed pixel inset from the first two bytes. */
+	short horizontal_inset;        /* pixels, for the text layout */
+	byte unknown0c[0x20 - 0x0c];
 	long kerning_pair_count;
 	s_kerning_pair kerning_pairs[k_font_kerning_pair_limit];
 	dword kerning_characters[k_font_kerning_mask_words];
 };
+CHECK_OFFSET(s_font_header, horizontal_inset, 0xa);
+CHECK_OFFSET(s_font_header, kerning_pair_count, 0x20);
+CHECK_SIZE(s_font_header, 0x1c4);
 
 /* The loader keeps one entry per file. Queueing sets pending and a failed open clears it.
    done marks task completion, even on failure. */

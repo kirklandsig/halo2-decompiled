@@ -123,7 +123,7 @@ long physics_move_point(dword flags, void const *mover_settings, s_location *loc
 			gravity_scale = 0.0f;
 		}
 
-		// Apply external force, gravity, and wind_velocity_fraction toward the wind velocity.
+		// Apply external force, gravity, and drag toward the wind velocity.
 		real wind_velocity_fraction;
 		real mass = total_unit_mass * radius_cubed;
 		if (mass != 0.0)

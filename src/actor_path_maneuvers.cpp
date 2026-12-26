@@ -1064,7 +1064,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	real velocity_scale = 1.0f;
 	real following_scale = 1.0f;
 
-	// Scale the requested speed by alignment with the current_facing direction.
+	// Scale the requested speed by alignment with the desired direction.
 	speed_scale = actor->speed_scale != 0.0f ? actor->speed_scale : 1.0f;
 	if (!ignore_facing)
 	{

@@ -82,7 +82,8 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 }
 
 /* With respect_engine set, reject lights in multiplayer games that started with at least seven
-   players. light_prepare_for_render skips this test for lights marked always enabled. */
+   players. light_prepare_for_render skips this test for lights marked always enabled.
+   This function stays here to match the original's code. */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;

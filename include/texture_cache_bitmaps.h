@@ -35,6 +35,10 @@ void __fastcall texture_cache_dispose_from_old_map(void);
 
 void __fastcall texture_cache_load_shared_data(void);
 
+// Short loans update the cache this many times before checking the deadline.
+enum { k_texture_loan_short_updates = 30 };
+#define k_texture_loan_short_seconds 0.1f
+
 /* How long a borrower waits for memory */
 enum e_texture_loan_patience
 {

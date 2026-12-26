@@ -667,8 +667,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			continue;
 		}
 		// Commands select one of four slots, but the state holds only slot zero.
-		// Selecting any other slot writes past the array. record_value saves slot zero
-		// before the first writable-state request can overwrite copy with the parent's state.
+		// As in the original code, selecting any other slot writes past the array. record_value
+		// saves slot zero before the first writable-state request can overwrite copy with the parent's state.
 		case _havok_grid_command_set_value_8_slot_0:
 		case _havok_grid_command_set_value_8_slot_1:
 		case _havok_grid_command_set_value_8_slot_2:

@@ -21,7 +21,7 @@ enum
 };
 
 #define k_firing_position_faces_up_flag 0x80
-// The corner flags are in the high byte of edge->flags. Keep the byte offset for the corner test.
+// The corner flags are in the high byte of edge->flags. Keep the byte offset; direct indexing changes the corner test's code.
 enum
 {
 	k_edge_corner_flags_offset = (long)offsetof(s_pathfinding_edge, flags_and_surface_index) + 1
@@ -116,7 +116,7 @@ bool firing_position_find_cover_corner(long edge_index, s_pathfinding_data *path
 				real length = vector3f_normalize_get_length(&delta);
 				if (length > 0.0f)
 				{
-					// Project the firing distance_along_edge onto the finite edge.
+					// Project the firing position onto the finite edge.
 					vector3f offset;
 					vector3d_from_points3d(first, &definition->position, &offset);
 					real distance_along_edge = dot3f(&offset, &delta);

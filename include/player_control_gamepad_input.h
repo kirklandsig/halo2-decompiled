@@ -9,7 +9,7 @@
 #include "vector_magnitudes.h"
 #include "player_action.h"
 
-// The gamepad sets these requests before script restrictions and the camera filter them.
+/* The gamepad sets these requests before script restrictions and the camera filter them. */
 enum
 {
 	_input_switch_weapon_bit = 0,
@@ -23,7 +23,14 @@ enum
 	k_input_switch_grenade = 1 << _input_switch_grenade_bit,
 	k_input_zoom_press = 1 << _input_zoom_press_bit,
 	k_input_zoom_hold = 1 << _input_zoom_hold_bit,
-	k_input_lower_weapon = 1 << _input_lower_weapon_bit,
+	k_input_lower_weapon = 1 << _input_lower_weapon_bit
+};
+
+enum { k_restrict_look = 1 };
+
+/* The action builder carries these bits into s_player_action::flags. */
+enum
+{
 	_interaction_use_down_bit = 0,
 	_interaction_use_held_bit = 1,
 	_interaction_use_pressed_bit = 2,
@@ -31,11 +38,10 @@ enum
 	_interaction_switch_down_bit = 4,
 	_interaction_switch_held_bit = 5,
 	_interaction_confirm_bit = 8,
-	k_interaction_confirm = 1 << _interaction_confirm_bit,
-	k_restrict_look = 1
+	k_interaction_confirm = 1 << _interaction_confirm_bit
 };
 
-// The same button can drive several actions. Retain the separate bits sent to the unit.
+/* The same button can drive several actions. Retain the separate bits sent to the unit. */
 enum
 {
 	_input_crouch_bit = 0,
@@ -58,64 +64,80 @@ enum
 	k_input_weapon_lowered = 1 << _input_weapon_lowered_bit
 };
 
-// The look settings of the globals tag. A turn ramp has a duration and a final speed multiplier.
+/* Each stick axis in the look settings has a ramp to its final turn speed multiplier. */
 struct s_player_turn_ramp
 {
 	real seconds;
 	real multiplier;
 };
 
+/* The globals tag sets how players turn, aim, sprint and interact with objects. */
 struct s_player_look_settings
 {
-	real aim_slowdown;
+	real aim_slowdown; /* both assist weights are clamped between 0 and 1 */
 	real aim_tracking;
 	byte unknown08[0x18 - 8];
 	point2f screen_shift;
-	byte unknown20[0x48 - 0x20];
-	real ramp_threshold;
+	real sprint_delay; /* seconds of forward movement before speed starts to rise */
+	real sprint_duration; /* seconds to reach full sprint speed */
+	real sprint_rest_scale; /* sprint ticks lost per tick of rest */
+	real sprint_speed; /* at full sprint, adds this value minus one to the player's speed scale */
+	real minimum_throttle; /* sprint requires a larger deflection */
+	real maximum_throttle_angle; /* degrees either side of forward */
+	byte unknown38[0x48 - 0x38];
+	real ramp_threshold; /* absolute stick deflection needed to build up turn speed */
 	s_player_turn_ramp yaw_ramp;
 	s_player_turn_ramp pitch_ramp;
 	real pitch_recenter_rate;
 	byte unknown60[0x6e - 0x60];
-	short recenter_delay_frames;
-	byte unknown70[4];
+	short recenter_delay_frames; /* pitch can recenter once the frame count exceeds this */
+	real minimum_up_angle; /* vehicle up angle above horizontal in radians, below which players can flip it */
 	short response_curve_count;
 	byte unknown76[2];
-	real *response_curve;
+	real *response_curve; /* evenly spaced samples from center to full deflection */
 	real interaction_hold_seconds;
 };
 CHECK_OFFSET(s_player_look_settings, screen_shift, 0x18);
+CHECK_OFFSET(s_player_look_settings, sprint_delay, 0x20);
+CHECK_OFFSET(s_player_look_settings, sprint_speed, 0x2c);
+CHECK_OFFSET(s_player_look_settings, maximum_throttle_angle, 0x34);
 CHECK_OFFSET(s_player_look_settings, ramp_threshold, 0x48);
 CHECK_OFFSET(s_player_look_settings, yaw_ramp, 0x4c);
 CHECK_OFFSET(s_player_look_settings, pitch_ramp, 0x54);
 CHECK_OFFSET(s_player_look_settings, pitch_recenter_rate, 0x5c);
 CHECK_OFFSET(s_player_look_settings, recenter_delay_frames, 0x6e);
+CHECK_OFFSET(s_player_look_settings, minimum_up_angle, 0x70);
 CHECK_OFFSET(s_player_look_settings, response_curve_count, 0x74);
 CHECK_OFFSET(s_player_look_settings, response_curve, 0x78);
 CHECK_OFFSET(s_player_look_settings, interaction_hold_seconds, 0x7c);
 
+/* The action builder supplies the settings and starts with a NULL gamepad. Sampling fills it if connected. */
 struct s_player_control_input_context
 {
 	s_input_state *gamepad;
 	s_player_look_settings *control_settings;
 };
 
-// player_find_aim_target supplies the target copied into the action at target_object_index.
+/* player_find_aim_target supplies the target copied into the action at target_object_index.
+   Missing indices are NONE. See s_player_targeting_weights for flags and scores. */
 struct s_aim_target
 {
 	long object_index;
 	long marker_index;
 	long player_index;
-	byte field_c[0xc];
+	point3f point;
 	short flags;
 	byte field_1a[2];
 	real primary_score;
 	real secondary_score;
 };
 CHECK_SIZE(s_aim_target, 0x24);
-CHECK_OFFSET(s_aim_target, flags, offsetof(s_player_action, targeting_weights) - offsetof(s_player_action, target_object_index));
+CHECK_OFFSET(s_aim_target, point, 0xc);
+CHECK_OFFSET(s_aim_target, flags,
+	offsetof(s_player_action, targeting_weights) - offsetof(s_player_action, target_object_index));
 
-// The gamepad writes all four bytes of request_flags. The action builder reads just the low byte.
+/* One frame of input for the action builder. The gamepad writes all four bytes of request_flags.
+   The builder reads just the low byte. Look deltas are in radians. */
 struct s_player_input_sample
 {
 	vector2f movement;
@@ -124,10 +146,14 @@ struct s_player_input_sample
 	real yaw_delta;
 	real pitch_delta;
 	dword action_buttons;
-	union { dword request_flags; byte requests; };
+	union
+	{
+		dword request_flags;
+		byte requests;
+	};
 	word interaction_flags;
 	byte unknown22[2];
-	real uninverted_pitch;
+	real uninverted_pitch; /* stick input before the player preference reverses it */
 	s_aim_target aim_target;
 };
 CHECK_SIZE(s_player_input_sample, 0x4c);
@@ -135,44 +161,67 @@ CHECK_OFFSET(s_player_input_sample, request_flags, 0x1c);
 CHECK_OFFSET(s_player_input_sample, interaction_flags, 0x20);
 CHECK_OFFSET(s_player_input_sample, aim_target, 0x28);
 
-// One entry of g_player_control_globals. Movement and stick hold times persist across frames.
+/* One local user's entry in g_player_control_globals. Facing and pitch limits are in radians.
+   Movement and stick hold times persist across frames. */
 struct s_player_control_action_state
 {
-	long unit_index;
+	long unit_index; /* NONE when the user has no unit */
 	dword action_buttons;
 	short interaction_flags;
 	byte unknown0a[2];
-	union { word blocked_buttons; short signed_blocked_buttons; };
-	union { word blocked_until_release; short signed_blocked_until_release; };
 	union
 	{
-		struct { real facing_yaw, facing_pitch; };
+		word blocked_buttons;
+		short signed_blocked_buttons;
+	};
+	union
+	{
+		word blocked_until_release;
+		short signed_blocked_until_release;
+	};
+	union
+	{
+		struct
+		{
+			real facing_yaw;
+			real facing_pitch;
+		};
 		s_view_angles facing;
 	};
 	vector2f movement;
 	real main_fire_pressure;
 	real offhand_fire_pressure;
+	/* Weapon slots, grenade type and zoom level follow the action ranges, including NONE. */
 	short weapon_set_identifier;
 	char main_hand_slot;
 	char offhand_slot;
 	short next_grenade_index;
 	short desired_zoom_level;
-	union { bool can_recenter_pitch; byte can_recenter_pitch_byte; };
+	union
+	{
+		bool can_recenter_pitch;
+		byte can_recenter_pitch_byte;
+	};
 	char recenter_frame_count;
 	byte unknown32[2];
+	/* A biped turns with its carrier from the second frame aboard. */
 	vector3f carrier_forward;
-	long carrier_object_index;
+	long carrier_object_index; /* NONE without a carrier */
 	s_aim_target aim_target;
 	bool has_aim_assist;
 	byte unknown69[3];
 	s_player_action_target interaction_targets;
-	real yaw_hold_time;
+	real yaw_hold_time; /* real seconds past the ramp threshold on each axis */
 	real pitch_hold_time;
 	real minimum_pitch;
 	real maximum_pitch;
 	byte is_crouch_held;
-	union { bool is_zoom_held; byte zoom_held_byte; };
-	short previous_zoom_level;
+	union
+	{
+		bool is_zoom_held;
+		byte zoom_held_byte;
+	};
+	short previous_zoom_level; /* restored on release after a long press */
 	short zoom_hold_frame_count;
 	byte is_weapon_switch_held;
 	byte is_switch_blocked;
@@ -194,7 +243,8 @@ CHECK_OFFSET(s_player_control_action_state, is_zoom_held, 0x89);
 CHECK_OFFSET(s_player_control_action_state, is_weapon_switch_held, 0x8e);
 CHECK_OFFSET(s_player_control_action_state, is_jump_blocked, 0x93);
 
-/* Samples the gamepad for player_control_build_action. */
+/* Samples the controller for a local user. Turns use real frame_seconds and tracking also uses
+   elapsed_seconds of game time. A missing controller still sends a neutral sample through script filters. */
 void __stdcall player_control_read_gamepad(
 	long controller_index, long user_index, real frame_seconds, real elapsed_seconds,
 	s_player_control_input_context *input_context, s_player_input_sample *input_sample);

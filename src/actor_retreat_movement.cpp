@@ -12,6 +12,7 @@
 // A missing destination or claim, or arriving while retreat is still required, calls for a new position.
 // Forced retreat skips the exposure test. Return 0 if both threat references are gone or the
 // search fails. Reaching safety still returns 1 here. actor_behavior_retreat_evaluate ends the retreat.
+// The lookup, jumps and pragma match the original's code.
 // @retail 0x1aff10
 long __stdcall actor_behavior_retreat_move(long actor_index, s_slot *slot)
 {

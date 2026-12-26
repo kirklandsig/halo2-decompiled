@@ -60,7 +60,7 @@ struct s_actor_retreat_wait_state
 CHECK_SIZE(s_actor_retreat_wait_state, 0x18);
 CHECK_OFFSET(s_actor_retreat_wait_state, watch_point, 8);
 
-/* The start callback takes the whole slot. The other wait callbacks use local_variables directly. */
+/* A slot with that state. The start of the wait writes through the slot itself, to match the original's code. */
 struct s_retreat_wait_slot
 {
 	s_slot_header header;

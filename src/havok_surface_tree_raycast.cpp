@@ -179,7 +179,7 @@ struct c_havok_tree_ray_cast
 	char unknown18[8];
 	s_havok_filtered_ray ray;
 	bool hit;
-	// Copy the fraction from either hit record as a word and read it as a float when clipping.
+	// The union copies the cutoff bits without converting the fraction, as in the original.
 	union
 	{
 		long cutoff_fraction;
@@ -541,7 +541,7 @@ void c_havok_tree_ray_cast::havok_tree_walk_ray_cells(s_havok_ray_walk_state *po
 			continue;
 		}
 		// Commands select one of four slots, but the walk saves only the first.
-		// As in the original, selecting any near_segment slot writes past the array.
+		// As in the original, selecting any other slot writes past the array.
 		case 0x60:
 		case 0x61:
 		case 0x62:
@@ -641,8 +641,9 @@ inline __m128 havok_tree_ray_splat_scale(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-// The tree walk starts with the full ray. Leaf tests use the caller's hit fraction as their
-// initial limit. Each closer hit supplies the walk's new cutoff and the output leaf key.
+// The tree walk starts with the full ray and passes output to each leaf without resetting
+// its fraction. Each reported leaf hit updates the walk's cutoff and the output leaf key.
+// Return whether any leaf reported a hit.
 // @retail 0x301720
 s_havok_tree_cast_answer c_havok_tree_ray_cast::havok_tree_cast_ray(void const *shape_, void const *tree_, void const *ray_, void *output_)
 {

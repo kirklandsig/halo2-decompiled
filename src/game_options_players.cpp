@@ -12,6 +12,7 @@
 
 // Pack occupied player slots together in pool order, including players who left.
 // The next level's loadouts are matched to these entries by player key.
+// The pool of players is read again for each player to match the original's code.
 // @retail 0x152450
 void game_options_store_players(s_game_options *options)
 {

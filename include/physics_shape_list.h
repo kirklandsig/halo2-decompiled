@@ -1,5 +1,6 @@
-// Havok (third-party physics library): a shape made of a list of child shapes, allocated at run time, and the
-// array it keeps them in. It holds a reference to each child.
+/* A collision shape built at run time from a list of children. The list holds a reference
+   to each child and can give each one a separate collision filter. */
+
 #ifndef PHYSICS_SHAPE_LIST_H
 #define PHYSICS_SHAPE_LIST_H
 
@@ -9,10 +10,26 @@
 #include "shape_child_list.h"
 #include "layout_checks.h"
 
-// The list retains the child shape. Its collision filter is optional.
+#define k_shape_list_inline_capacity 0x80000004
+#define k_shape_list_external_storage_flag 0x80000000
+
+enum
+{
+	k_shape_list_inline_child_count = 4,
+	k_shape_list_capacity_mask = 0x7fffffff,
+	k_shape_list_array_tag = 0x12,
+	k_shape_list_allocation_tag = 0x22,
+	_shape_list_kind = 10
+};
+
+/* The list retains the child shape. Its collision filter is optional. */
 struct s_havok_referenced_child
 {
-	union { c_havok_referenced_object *retained_object; c_havok_referenced_object *object; };
+	union
+	{
+		c_havok_referenced_object *retained_object;
+		c_havok_referenced_object *object;
+	};
 	c_havok_referenced_object *collision_filter;
 };
 
@@ -21,63 +38,80 @@ typedef s_havok_referenced_child s_havok_child_filter_pair;
 HAVOK_GROWABLE_ARRAY(havok_child_pairs, s_havok_child_filter_pair);
 HAVOK_GROWABLE_ARRAY(havok_shape_references, c_havok_referenced_object *);
 
-// The description stores child shapes and their filters in parallel arrays.
+/* The description stores child shapes and their filters in parallel arrays. */
 struct s_havok_shape_list_info
 {
-	union { long user_value; s_havok_shape_description_header shape_info; };
+	union
+	{
+		long user_value;
+		s_havok_shape_description_header shape_info;
+	};
 	havok_shape_references child_shapes;
 	havok_shape_references child_filters;
 };
 
-// The list pairs each shape with its filter when it imports the description.
+/* The list pairs each shape with its filter when it imports the description. */
 class c_havok_shape_list_storage : public c_havok_shape_user_value
 {
 public:
 	havok_child_pairs pairs;
 
+	/* Copies the list's user value and writes one shape and filter per child. */
 	void havok_shape_list_export_entries(s_havok_shape_list_info *lists) const;
-	void havok_shape_list_set_children(c_havok_referenced_object **first, long count, c_havok_referenced_object **second);
+
+	/* Retains each nonnull shape. A missing filter array gives it a null filter.
+	   A null shape still counts but leaves the corresponding entry untouched. */
+	void havok_shape_list_set_children(
+		c_havok_referenced_object **shapes, long count, c_havok_referenced_object **filters);
 };
 
 class c_havok_reference_counted;
 
-// An array with room for four children in itself. The high bit of capacity_and_flags says that the memory
-// is not the array's to free.
+/* An array with room for four children in itself. The high bit of capacity_and_flags says that the memory
+   is not the array's to free. */
 struct s_havok_inline_child_array : havok_child_pairs
 {
-	s_havok_child_filter_pair embedded[4];
+	s_havok_child_filter_pair embedded[k_shape_list_inline_child_count];
 
 	s_havok_inline_child_array()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = 0x80000004;
+		capacity_and_flags = k_shape_list_inline_capacity;
 	}
 
 	~s_havok_inline_child_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_shape_list_external_storage_flag) == 0)
 		{
 			s_havok_referenced_child *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_referenced_child), 0x12);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_shape_list_capacity_mask) * sizeof(s_havok_referenced_child),
+				k_shape_list_array_tag);
 		}
 	}
 };
 
-// The allocated list. It has the same layout as the list that lies in a tag (c_havok_shape_list) and uses
-// that one's queries.
+/* The allocated list. It has the same layout as the list that lies in a tag (c_havok_shape_list) and uses
+   that one's queries. */
 class c_physics_shape_list : public c_shape_query_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x22)
+	HAVOK_REFERENCED_NEW(k_shape_list_allocation_tag)
 	s_havok_inline_child_array children;
 
 	c_physics_shape_list(c_havok_reference_counted **shapes, long count);
+	/* Ignores all filters when their count differs from the shape count. */
 	c_physics_shape_list(s_havok_shape_list_info const *lists);
+	/* Releases every entry, so each must contain a child by destruction time. */
 	virtual ~c_physics_shape_list();
 
-	virtual void *get_type_descriptor() { return ((c_havok_shape_list *)this)->c_havok_shape_list::get_type_descriptor(); }
-	virtual long shape_kind() const { return 10; }
+	virtual void *get_type_descriptor()
+	{
+		return ((c_havok_shape_list *)this)->c_havok_shape_list::get_type_descriptor();
+	}
+	virtual long shape_kind() const { return _shape_list_kind; }
+	/* Combines the child bounds, starting with the first child. The list must be nonempty. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const
 	{
 		list().c_havok_shape_list::get_bounds((__m128 const *)transform, tolerance, out);
@@ -86,23 +120,32 @@ public:
 	{
 		return list().c_havok_shape_collection::havok_collection_get_maximum_projection(&direction);
 	}
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
+	virtual c_havok_ray_test_result cast_ray(
+		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 	{
 		return list().c_havok_shape_collection::havok_collection_cast_ray(ray, hit);
 	}
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const
 	{
-		list().c_havok_shape_collection::havok_collection_collect_ray_hits((s_havok_collection_ray_input const *)ray, (s_havok_collection_ray_body const *)body, collector);
+		list().c_havok_shape_collection::havok_collection_collect_ray_hits(
+			(s_havok_collection_ray_input const *)ray,
+			(s_havok_collection_ray_body const *)body, collector);
 	}
 	virtual long child_count() { return children.size; }
+	/* Keys are child indices. The key after the last child is NONE. */
 	virtual long first_key() const { return 0; }
 	virtual dword next_key(dword index) const { return list().next((int)index); }
+	/* Returns the existing child and leaves storage untouched. */
 	virtual void const *make_shape(dword index, void *storage) const
 	{
 		return list().c_havok_shape_list::make_shape(index, storage);
 	}
+	/* The same index selects the filter in slot 14 and the child in slot 15. */
 	virtual long slot_14(long index) const { return list().c_havok_shape_list::slot_14(index); }
-	virtual void const *slot_15(long index) const { return list().c_havok_shape_list::havok_shape_list_get_child(index); }
+	virtual void const *slot_15(long index) const
+	{
+		return list().c_havok_shape_list::havok_shape_list_get_child(index);
+	}
 	virtual void slot_16(long) {}
 
 private:

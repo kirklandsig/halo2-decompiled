@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
 // Havok moves a rigid body towards a target pose by setting its velocities for one step.
-// The caller supplies the game tick rate in ticks per second. The quaternion operations are in
-// havok_quaternion_rotation.cpp.
+// The caller supplies the game tick rate in ticks per second. The rotation helpers stay in
+// havok_quaternion_rotation.cpp to match the original's code.
 #include <xmmintrin.h>
 #include <math.h>
 #include "havok_components.h"

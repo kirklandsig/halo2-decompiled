@@ -38,8 +38,8 @@ void c_havok_prismatic::build(s_havok_solver_input const *input, s_havok_solver_
 			(s_havok_solver_output_cursors *)output);
 	}
 
-	// Project pivot A onto the slide line through pivot B. The two transverse rows use
-	// this projected point, leaving motion along the slide free.
+	// Project pivot A onto the slide line through pivot B so both transverse rows
+	// apply at A's position along body B's line instead of at pivot B.
 	c_transformed_point point_a, point_b;
 	point_a.transform(havok_constraint_get_body_transform(first), &pivot_a);
 	point_b.transform(havok_constraint_get_body_transform(second), &pivot_b);

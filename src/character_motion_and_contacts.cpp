@@ -507,7 +507,7 @@ void character_physics_set_flight_input(s_biped_movement_input *movement_input, 
 	limits.k = (definition->flying_physics.max_sidestep_velocity * state->scale) * factor;
 	state->acceleration = ((1.0f - deceleration_weight) * definition->flying_physics.acceleration +
 		definition->flying_physics.deceleration * deceleration_weight) * state->scale * factor;
-	/* speed holds the acceleration limit used by character_physics_compute_flight_velocity. */
+	/* The separate factors and the read back from acceleration match the original's code. */
 	state->direct_acceleration = state->acceleration;
 	state->velocity.i = state->control.i * limits.i;
 	state->velocity.j = state->control.j * limits.j;
@@ -655,7 +655,8 @@ struct s_shape_state;
 struct s_shape_carrier_contact;
 
 /* Walking, flying and ragdoll physics write through forward and up despite the const qualifiers.
-   Animation tracking and lunging leave both axes alone. */
+   Animation tracking and lunging leave both axes alone. The order of the parameters matches
+   the calls in the original. */
 // @retail 0x1e5af0
 void character_physics_update_orientation(void *physics, vector3f const *forward, vector3f const *up,
 	s_biped_movement_input *movement_input)

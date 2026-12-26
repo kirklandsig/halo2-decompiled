@@ -294,8 +294,9 @@ s_slot_handler *g_actor_behavior_handler_table[k_slot_type_count] =
 
 #define ACTOR_BEHAVIOR_OWNER(actor_index) ((s_slot_owner_entry *)(g_actors->data + ((actor_index) & 0xffff) * sizeof(s_slot_owner_entry)))
 
-/* Insert below the given level unless a parent is required. Then insert below the nearest matching
-   parent or command script, or at level 1 if neither is present. Return NONE past level 3. */
+/* Searches up from the given level and inserts below the nearest parent or command script.
+   A missing parent puts the child at level 1. A type that needs no parent goes below the given level.
+   Returns NONE past level 3. The loop is written this way to match the original's code. */
 // @retail 0x1a8080
 short actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level)
 {

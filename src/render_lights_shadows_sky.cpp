@@ -265,14 +265,14 @@ PRIVATE __forceinline real curve_endpoint(s_function_data const *curve, real inp
 // Gets each scroll speed from the change across its curve divided by its duration, using 1 for a zero
 // duration. Missing curves give zero speed. The result is false if both are missing.
 // @retail 0x355e0
-bool shader_get_scroll_speeds(long tag, long index, real *first, real *second)
+bool shader_get_scroll_speeds(long tag, long bitmap_index, real *speed_u, real *speed_v)
 {
 	long count = 0;
 	s_material_shader_data *definition = ((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data;
-	*first = 0.0f;
-	*second = 0.0f;
+	*speed_u = 0.0f;
+	*speed_v = 0.0f;
 	// The curves of the bitmap, by the second number of its pair
-	long selection = definition->bitmap_index_table[index * 2 + 1];
+	long selection = definition->bitmap_index_table[bitmap_index * 2 + 1];
 	if (selection != NONE)
 	{
 		word const *range = definition->curve_ranges + selection;
@@ -292,10 +292,10 @@ bool shader_get_scroll_speeds(long tag, long index, real *first, real *second)
 				switch (entry->texture_value)
 				{
 				case _shader_texture_offset_u:
-					*first = slope;
+					*speed_u = slope;
 					break;
 				case _shader_texture_offset_v:
-					*second = slope;
+					*speed_v = slope;
 					break;
 				}
 				++count;
@@ -433,12 +433,14 @@ void placement_apply_tint(s_placement_tint_settings const *settings, long step, 
 
 // Unpacks an instance's light and color and applies the settings' tint to them.
 // @retail 0x4ca00
-void placement_get_instance_colors(s_placement_tint_settings const *settings, byte const *data, color3f *light, color3f *color)
+void placement_get_instance_colors(s_placement_tint_settings const *settings, byte const *instance,
+	color3f *light, color3f *color)
 {
 	s_placement_tint_settings const *const *settings_reference = &settings;
-	unpack_color3f(((s_placement_instance const *)data)->light, light);
-	unpack_color3f(((s_placement_instance const *)data)->color, color);
-	placement_apply_tint(*settings_reference, PLACEMENT_TINT(((s_placement_instance const *)data)->packed), light, color);
+	unpack_color3f(((s_placement_instance const *)instance)->light, light);
+	unpack_color3f(((s_placement_instance const *)instance)->color, color);
+	placement_apply_tint(*settings_reference,
+		PLACEMENT_TINT(((s_placement_instance const *)instance)->packed), light, color);
 }
 
 // Cuts a number down to a byte, limited to its range.
@@ -636,15 +638,14 @@ void screen_transition_reset(void)
 	memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
 }
 
-// Starts the screen transition now. index is 0 or the address of a progress value, from 0 to 1, that the
-// transition follows.
+// Starts the transition now. A nonzero progress_address points to a fraction from 0 to 1 to follow.
 // @retail 0x28980
-void screen_transition_start(long index)
+void screen_transition_start(long progress_address)
 {
 	memset(&g_screen_transition_progress_filter, 0, sizeof(g_screen_transition_progress_filter));
 	g_filter_storage.state.first_frame = true;
 	g_filter_storage.state.running = true;
-	g_filter_storage.state.progress_address = index;
+	g_filter_storage.state.progress_address = progress_address;
 	real now;
 	if (g_game_time_globals && g_game_time_globals->active)
 		now = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
@@ -1980,7 +1981,6 @@ struct s_octree_output
 	long node;
 	point3f center;
 };
-enum { k_placement_visible_cell_limit = 256 };
 s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit];
 
 class c_octree_radius_view_ab
@@ -2678,16 +2678,16 @@ struct s_visible_lists_view
 
 // Submits the widgets and attached effects of every object in the view's list.
 // @retail 0x41c80
-void visible_objects_submit_attachments(short type, s_visible_lists_view const *state)
+void visible_objects_submit_attachments(short group, s_visible_lists_view const *lists)
 {
-	c_entry_list const *objects = state->objects;
+	c_entry_list const *objects = lists->objects;
 	long i = 0;
 	if (objects->count > 0)
 	{
 		do
 		{
-			object_submit_attachments_recursive(type, objects->item_indices[(short)i], objects->entry_flags[(short)i]);
-			objects = state->objects;
+			object_submit_attachments_recursive(group, objects->item_indices[(short)i], objects->entry_flags[(short)i]);
+			objects = lists->objects;
 			++i;
 		} while (i < objects->count);
 	}
@@ -3445,10 +3445,10 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 // The first sprite sets the blend from the viewing angle and, for a positive blend and a nonzero
 // projection, aligns the strip with the beam on screen. Later sprites reuse the blend and rotation.
 // @retail 0x4ff50
-void beam_get_facing_stretch(byte const *data, byte const *state, bool facing, real time,
-	real cosine, real *strength, real *horizontal, real *vertical, real *out)
+void beam_get_facing_stretch(byte const *group_data, byte const *request, bool facing, real position,
+	real cosine, real *strength, real *horizontal, real *vertical, real *scales)
 {
-	s_light_beam_group const *definition = (s_light_beam_group const *)data;
+	s_light_beam_group const *definition = (s_light_beam_group const *)group_data;
 	if (definition->stretch_count > 0)
 	{
 		s_light_beam_stretch_view const *curve = definition->stretch;
@@ -3469,7 +3469,8 @@ void beam_get_facing_stretch(byte const *data, byte const *state, bool facing, r
 		if (facing && *strength > 0.0f)
 		{
 			point2f projected;
-			if (render_project_displacement(&((s_light_beam_request const *)state)->direction, &((s_light_beam_request const *)state)->position, &g_render_view_storage.projection.camera,
+			if (render_project_displacement(&((s_light_beam_request const *)request)->direction,
+				&((s_light_beam_request const *)request)->position, &g_render_view_storage.projection.camera,
 				&g_render_view_storage.projection.scale, true, true, &projected) && (projected.x != 0.0f || projected.y != 0.0f))
 			{
 				*horizontal = (real)cos(atan2(projected.y, projected.x));
@@ -3480,15 +3481,15 @@ void beam_get_facing_stretch(byte const *data, byte const *state, bool facing, r
 		{
 			if (*strength > 0.0f)
 			{
-				real value = tag_function_evaluate(&curve->width, time, 0.0f);
-				out[0] = curve->base_scale - (curve->base_scale - value) * *strength;
-				value = tag_function_evaluate(&curve->height, time, 0.0f);
-				out[1] = curve->base_scale - (curve->base_scale - value) * *strength;
+				real value = tag_function_evaluate(&curve->width, position, 0.0f);
+				scales[0] = curve->base_scale - (curve->base_scale - value) * *strength;
+				value = tag_function_evaluate(&curve->height, position, 0.0f);
+				scales[1] = curve->base_scale - (curve->base_scale - value) * *strength;
 			}
 			else
 			{
-				out[0] = curve->base_scale;
-				out[1] = curve->base_scale;
+				scales[0] = curve->base_scale;
+				scales[1] = curve->base_scale;
 			}
 		}
 	}

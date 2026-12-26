@@ -38,7 +38,7 @@ PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading)
 	return 0.0f;
 }
 
-// The turn calculation needs these reads and writes by offset.
+// Direct actor member access changes register allocation in the turn calculation.
 #define FLIGHT_FIELD(type, member) (*(type *)((byte *)actor + (long)offsetof(s_actor_view, member)))
 
 // Angles in the tag are degrees. The actor keeps its yaw and pitch changes in radians.

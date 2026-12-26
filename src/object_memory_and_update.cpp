@@ -617,7 +617,8 @@ CHECK_SIZE(s_object_allocation_header, 0xc);
 CHECK_OFFSET(s_object_allocation_header, size, 6);
 CHECK_OFFSET(s_object_allocation_header, object, 8);
 
-// Keep this inline lookup through the header. A reallocation can move the object.
+// Keep this lookup inline. Expanding it at the two block writes and at release changes the generated code.
+// A reallocation can move the object.
 inline s_object_common_datum *object_get_common_datum(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);
@@ -922,7 +923,7 @@ bool __stdcall object_tick_before_physics(long object_index)
 			keep_awake |= object_advance_timers(object_index);
 			keep_awake |= object_update_tint_colors(object_index);
 
-			// An keep_awake child keeps its parent awake.
+			// An active child keeps its parent awake.
 			long child = object->first_child_index;
 			while (child != NONE)
 			{

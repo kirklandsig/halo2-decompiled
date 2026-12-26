@@ -124,7 +124,7 @@ bool actor_choose_firing_position(long actor_index, s_actor_firing_position_stat
 		}
 
 		// Mark the target unreachable only if it is out of weapon range both here and at any
-		// position retained by the search. Changing that mark also recalculates the target score.
+		// position retained by the search. Updating that mark also recalculates the target score.
 		long weapon_index = actor_find_active_weapon(actor_index);
 		if (weapon_index != NONE)
 		{

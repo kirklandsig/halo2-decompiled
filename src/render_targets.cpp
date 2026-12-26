@@ -22,7 +22,6 @@ s_render_target g_render_targets[k_render_target_count];
 enum
 {
 	k_physical_page_size = 4096,
-	k_render_target_level_limit = 4,
 	k_render_target_busy_checks = 100000,
 	k_render_target_failure_count_limit = 10,
 };

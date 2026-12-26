@@ -53,7 +53,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 	stream_write_checked(stream, message->member_change_count, k_change_count_bits);
 	stream_write_checked(stream, message->player_change_count, k_change_count_bits);
 
-	// An addition has no previous index. A removal has no new index. A move carries both.
+	// An addition has no previous index. A removal has no new index. A move or property update carries both.
 	for (i = 0; i < message->member_change_count; i++)
 	{
 		s_membership_member_change *member_change = &message->member_changes[i];

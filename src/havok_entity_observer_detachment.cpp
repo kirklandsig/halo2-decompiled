@@ -36,7 +36,7 @@ public:
 };
 
 // Detachment clears the slot in place. The caller must supply a registered observer.
-// A failed lookup returns -1, which makes the write fall one slot before the array.
+// A failed lookup returns -1, so the original code writes just before the array.
 // @retail 0x30bd50
 void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer *listener)
 {

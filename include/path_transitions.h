@@ -15,15 +15,17 @@ struct s_path_node_position;
 struct s_path_search_state;
 struct s_pathfinding_data;
 
+/* Tests the jump arc and any nonzero drop limit. If both alternate points are supplied,
+   the jump must work for that pair too. A drop equal to the limit fails. */
 bool __fastcall path_is_jump_feasible(
-	short type, point3f const *start, point3f const *alternate_start, point3f const *end,
+	short jump_type, point3f const *start, point3f const *alternate_start, point3f const *end,
 	point3f const *alternate_end);
 
-/* The launch speed of a jump type (0 to 5), or 0 for any other type. */
-real __fastcall path_get_jump_speed(short type);
+/* The launch speed of a jump type (0 to 5), or zero for an invalid type or missing AI globals. */
+real __fastcall path_get_jump_speed(short jump_type);
 
 /* Whether the height from start to end is within the range of a climb type that the settings allow. Only
-   types 1 and 2 (bits 11 and 12 of the marker flags) are tested; type 0 (bit 10) is masked out. */
+   types 1 and 2 (bits 11 and 12 of the marker flags) are tested. Type 0 (bit 10) is masked out. */
 bool __fastcall path_can_climb_height(
 	point3f const *start, point3f const *end, s_path_settings const *settings);
 
@@ -47,16 +49,18 @@ short __fastcall path_collect_leap_markers(
 short __fastcall path_collect_climb_markers(
 	long object_index, s_object_marker *markers, short capacity, word flags);
 
-/* Copies the nearest upright leap marker and optionally returns the projection with an end margin. */
+/* Each choice returns false without a usable upright marker. On success it copies the marker and,
+   if point is supplied, projects the actor onto its span, leaving margin at each end when possible.
+   For a leap, the nearest marker origin wins. */
 bool __fastcall path_choose_leap_marker(
 	long actor_index, long object_index, real margin, void *marker_out, point3f *point);
 
-/* Picks the upright climb marker of an object whose span is nearest to the actor. The parameters mean the
-   same as those of path_choose_leap_marker, and out gets the marker. */
+/* For a climb, the nearest span wins. */
 bool __fastcall path_choose_climb_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
-/* Picks the upright vault marker with the lowest weighted distance from the actor to its projection. */
+/* For a vault, distance to the projection counts once along the marker's left axis
+   and three times as much perpendicular to it. */
 bool __fastcall path_choose_vault_marker(
 	long actor_index, long object_index, real margin, s_object_marker *out, point3f *point);
 
@@ -66,14 +70,17 @@ bool __fastcall path_build_animation_start_transform(
 	long object_index, long mode, long set, point3f const *position, vector3f const *forward,
 	transform4x3f *out);
 
-/* Places the second animation so the unit starts both animations at the same position and facing. */
+/* Places the second animation so both start in the same world pose. Returns false if either is missing.
+   All four outputs are optional. A missed ground probe gives the placement as an s_path_node_position
+   in location and NONE in node_index. */
 bool __fastcall path_align_animation_starts(
 	long actor_index, long mode, long set, long target_mode, long target_set, point3f const *position,
 	vector3f const *forward, point3f *out_position, long *location, vector3f *out_forward,
 	long *node_index);
 
-/* Writes the start point and sector to entry and parent_node_index_out, and the end to out and
-   out_node_index. Returns false for unsupported surface types or a jump without a parent point. */
+/* Overwrites the search node's entry point despite its const type. parent_node_index_out gets the
+   starting sector, out and out_node_index the destination point and sector. Climbs and vertical moves
+   require parent_point. A jump without it or an unsupported surface returns false. */
 bool __fastcall path_build_transition_endpoints(
 	long actor_index, s_path_node_position const *entry, s_path_search_state *state,
 	s_pathfinding_data *pathfinding, long surface_index, s_path_node_position const *parent_point,

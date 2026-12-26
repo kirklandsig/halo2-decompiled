@@ -61,8 +61,6 @@ enum
 	k_character_hash_bucket_count = 0x400,
 	k_byte_alignment_bits = 0,
 	k_font_cache_protected_age = 1,
-	k_page_cache_maximum_time = 0x7fffffff,
-	k_page_cache_unbounded_limit = 0x7fffffff,
 	k_font_pixels_page_shift = 4,
 	k_font_pixels_page_count = 0x780,
 	k_font_pixels_allocator_size = sizeof(s_page_cache_allocator) + sizeof(s_record_pool) +
@@ -772,7 +770,7 @@ PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 // @retail 0x141450
 PRIVATE byte *font_cache_pixels_get_buffer(long pixels_index)
 {
-	// The block offset counts pages from the start of the compressed pixel buffer.
+	// The block offset counts pages from the start of the compressed pixel buffer. Written this way to match the original's code.
 	return *(byte *const *)&g_font_cache_pixel_buffer +
 		(PHYSICAL_BLOCK(pixels_index)->offset << g_font_cache_pixel_allocator->page_shift);
 }

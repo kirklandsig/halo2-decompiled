@@ -116,7 +116,7 @@ s_havok_box_feature_result c_havok_box_contact_generator::havok_box_find_edge_co
 		_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(second_local, second_local, 0xaa)), position)), first_corner);
 
 	// Each parameter runs from 0 at the starting corner to 1 at the other end. The endpoint tests
-	// use the first parameter scaled by the determinant and the second by the squared second edge cross_length.
+	// use the first parameter scaled by the determinant and the second by the squared second edge length.
 	float const signed_first_length = first_half_extents.m128_f32[first_axis] * -2.0f;
 	float const edges_dot = signed_first_length * second_edge.m128_f32[first_axis];
 	float const second_length_squared = second_half_extents.m128_f32[second_axis] * second_half_extents.m128_f32[second_axis] * 4.0f;

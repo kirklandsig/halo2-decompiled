@@ -312,8 +312,8 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			commands = p + 5;
 			continue;
 		}
-		// Each command selects one of four slots. The local copy declares only slot 0,
-		// which is the only value copied back after the switch.
+		// The command selects one of four slots. As in the original, slots 1 through 3
+		// fall beyond the single declared entry. Only the first value carries forward.
 		case k_tree_command_set_value_8_base:
 		case 0x61:
 		case 0x62:
@@ -446,8 +446,8 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			commands = p + 5;
 			continue;
 		}
-		// Each command selects one of four slots. The local copy declares only slot 0,
-		// which is the only value copied back after the switch.
+		// The command selects one of four slots. As in the original, slots 1 through 3
+		// fall beyond the single declared entry. Only the first value carries forward.
 		case k_tree_command_set_value_8_base:
 		case 0x61:
 		case 0x62:

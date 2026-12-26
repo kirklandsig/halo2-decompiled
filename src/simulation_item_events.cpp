@@ -746,7 +746,7 @@ void c_item_type::v11(long entity, long pending_update, long bits)
 }
 
 // Add two presence bits to the smallest pending common update. Either device field caps the estimate
-// at 26 bits. Save the flags before pending_update becomes the bit count.
+// at 26 bits. pending_update is used for the result to match the original's code.
 // @retail 0xa4110
 void c_device_type::v11(long entity, long pending_update, long bits)
 {
@@ -1055,8 +1055,8 @@ static inline byte *event_used_datum_at(s_record_pool *pool, long index)
 	return result;
 }
 
-// If the betrayer and victim slots are both occupied, ask the host to boot the betrayer's machine.
-// Success here means the request was passed to game_engine_boot_player.
+// If both player slots are occupied, pass player_to_remove to game_engine_boot_player.
+// Success here means the call was made; only the session host can boot the machine.
 // @retail 0xa5850
 bool c_game_engine_request_boot_player_event::v11(long entity_count, long const *entities, long data_size, void const *payload)
 {

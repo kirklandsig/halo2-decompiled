@@ -34,8 +34,6 @@ enum
 	k_geometry_cache_prediction_load_limit = 5,
 	k_geometry_cache_recovery_cooldown_ms = 60000,
 	k_geometry_cache_recovery_wait_frames = 3,
-	k_page_cache_maximum_time = 0x7fffffff,
-	k_page_cache_unbounded_limit = 0x7fffffff,
 	_tag_code_lightmap = 'ltmp',
 	_tag_code_structure_bsp = 'sbsp',
 	_geometry_read_priority_optional = 1,
@@ -44,7 +42,6 @@ enum
 	_geometry_read_priority_wait = 7
 };
 
-#define k_geometry_acquire_raised_priority_bit 3
 #define k_geometry_block_predicted_flag 4
 #define k_geometry_cache_requests_full_cooldown_ms 30000
 #define k_geometry_cache_recovery_used_fraction 0.85f
@@ -158,7 +155,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		bool wait = flags & k_geometry_block_wait_flag;
 		bool optional = (flags >> _geometry_block_optional_bit) & 1;
 		bool load = (flags >> _geometry_block_read_bit) & 1;
-		bool raised_priority = (flags >> k_geometry_acquire_raised_priority_bit) & 1;
+		bool raised_priority = (flags >> _geometry_block_in_background_bit) & 1;
 		bool urgent = false;
 		bool structure = false;
 		dword group_tag = *(dword *)g_tag_instances[block->owner_tag_index].group_and_index;
@@ -559,7 +556,7 @@ static inline s_cache_block *geometry_cache_block_get(long index)
 
 /* Blocks used this frame or still loading stay in the cache. For linked blocks under 5 frames old,
    the cache also checks whether the graphics device still uses their resources.
-   Keep the second cache entry lookup when checking the graphics device. */
+   The repeated lookup matches the original's code. */
 // @retail 0x12e210
 bool __stdcall geometry_cache_block_busy(long block_index)
 {
@@ -678,7 +675,7 @@ void geometry_cache_update(void)
 
 	if (physical)
 	{
-		// Advance the cache clock and forget the smallest failed allocation for each age before trying predictions.
+		// This inlined version of physical_memory_new_frame resets the limits in a loop.
 		if (physical->time == k_page_cache_maximum_time)
 		{
 			physical_memory_reset_time(physical);

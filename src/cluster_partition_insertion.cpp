@@ -72,8 +72,8 @@ void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *parti
 	*overflow = total_clusters > count;
 	if (count > 0)
 	{
-		/* Each direction gets a separate allocation, so one first_data_reference can succeed without the other.
-		   Only the cluster's first_data_reference to the item carries a copy of the optional payload. */
+		/* Each direction gets a separate allocation, so one link can succeed without the other.
+		   Only the cluster's link to the item carries a copy of the optional payload. */
 		short *current_cluster = clusters;
 		long remaining = (word)count;
 		do

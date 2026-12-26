@@ -103,6 +103,7 @@ struct s_physics_constraint_iterator
 
 // Skips empty blocks to find the first constraint. Both iterator functions stop at the prismatic
 // block even when it is exhausted. physics_model_constraint_iterator_get_element then returns NULL.
+// The volatile local here and in physics_model_constraint_iterator_advance matches the original's code.
 // @retail 0x1eb110
 void physics_model_constraint_iterator_begin(s_physics_constraint_iterator *iterator)
 {

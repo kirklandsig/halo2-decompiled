@@ -493,7 +493,7 @@ void camera_modes_reset(void)
 			case _camera_control_unchanged:
 				break;
 			}
-			/* Walk the two arrays one axis at a time. Each target follows its initial and current values. */
+			/* The original walks along the initial values of the table and the targets of the entry. */
 			dword const *value = ((dword const (*)[sizeof(s_camera_axis_defaults) / sizeof(dword)])
 				&g_camera_axis_defaults_table[0].initial_value)[0];
 			real *target =

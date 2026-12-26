@@ -107,7 +107,7 @@ void c_havok_linear_cast_volume::havok_transform_volume_linear_cast(__m128 const
 
 	s_havok_linear_cast_dispatcher *dispatcher = volume_world->dispatcher;
 	// The cast visits the updated overlap list in reverse order. Each row of the dispatch table
-	// has 32 slots, indexed by the other body's shape other_kind.
+	// has 32 slots, indexed by the other body's shape kind.
 	for (int i = body_count - 1; i >= 0; i--)
 	{
 		s_havok_volume_cast_body **other = &bodies[i];

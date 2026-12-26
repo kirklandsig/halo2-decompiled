@@ -9,21 +9,23 @@
 #include "visibility_storage.h"
 #include "visibility_object_lists.h"
 
-/* An object with its flags as bits: that of the lightmap models is the highest one */
+// Object creation sets the high bit for objects with lightmap models.
 struct s_visibility_object_view
 {
 	long definition_index;
 	dword : 31;
 	dword has_lightmap_models : 1;
 	byte unknown008[0xaa - 0x8];
-	byte type;
+	byte object_type;
 };
+CHECK_OFFSET(s_visibility_object_view, object_type, 0xaa);
 
 struct s_visibility_object_header_view
 {
 	byte unknown00[8];
 	s_visibility_object_view *object;
 };
+CHECK_SIZE(s_visibility_object_header_view, 0xc);
 
 static inline s_visibility_object_view *visibility_object_get(long object_index)
 {
@@ -46,6 +48,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 		{
 			long i;
 
+			// Keep the caster and filter the objects that can receive its shadow.
 			for (i = 0; i < lists->objects->count; i++)
 			{
 				c_entry_list *list = lists->objects;
@@ -54,8 +57,9 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 				{
 					short flags;
 
-					/* Without a render model the selected object loses all flags. */
-					if (((s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes)->render_model_index != NONE)
+					// A model tag can lack a render model. In that case clear every flag.
+					if (((s_model_tag_view *)g_tag_instances[
+						definition->model_tag_index & 0xffff].bytes)->render_model_index != NONE)
 					{
 						flags = list->entry_flags[(short)i];
 					}
@@ -74,13 +78,15 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 					long flags = lists->objects->entry_flags[(short)i] & ~k_visible_item_casts_shadow_flag;
 					s_visibility_object_view *other = visibility_object_get(lists->objects->item_indices[(short)i]);
 
-					if (!(type_mask & (1 << other->type)) && !TEST_FIELD_BIT(other->has_lightmap_models))
+					if (!(type_mask & (1 << other->object_type)) && !TEST_FIELD_BIT(other->has_lightmap_models))
 					{
 						flags &= ~k_visible_item_is_lit_flag;
 					}
 					list->entry_flags[(short)i] = flags;
 				}
 			}
+
+			// Level geometry can receive this shadow but cannot cast it.
 			for (i = 0; i < lists->clusters->count; i++)
 			{
 				lists->clusters->entry_flags[(short)i] &= ~k_visible_item_casts_shadow_flag;
@@ -98,6 +104,7 @@ void visibility_object_lists_update_flags(s_visibility_object_lists *lists, long
 	}
 }
 
+// As in c_entry_list::add, leave the last slot free.
 static inline void visibility_item_list_add(c_entry_list *list, long item_index)
 {
 	if (list->unsigned_count < list->maximum_count - 1)

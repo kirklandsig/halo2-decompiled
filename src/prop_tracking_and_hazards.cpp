@@ -979,7 +979,8 @@ void __stdcall prop_ref_update_awareness(long actor_index, long prop_ref_index,
 			root_index = object_get_controlling_parent(unit->parent_index);
 		else
 			root_index = object_get_controlling_parent(reference->object_index);
-		// Keep the byte offset for the cluster. Only the current target needs the nearest blocker.
+		// Keep the cluster load byte-relative. Direct access changes register allocation.
+		// Only the current target needs the nearest blocker.
 		short sight = ai_rate_line_of_sight(sample->location.cluster_index, (point3f const *)sample,
 			&motion->sight_point, *(short *)((byte *)motion + (long)offsetof(s_prop_motion_sample, location.cluster_index)),
 			root_index, prop->is_player_controlled && prop->is_hostile ? _probe_around_target : _probe_center,

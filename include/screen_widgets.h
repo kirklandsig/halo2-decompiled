@@ -434,7 +434,7 @@ struct s_ui_transition_state
 {
 	/* an e_widget_animation_kind */
 	long type;
-	/* the address of an array of s_widget_animation_key (ui_widgets.cpp) */
+	/* the address of an array of s_widget_animation_key (window_channels.h) */
 	long keyframes;
 	short keyframe_count;
 	short keyframe_index;

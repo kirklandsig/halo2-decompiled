@@ -3232,7 +3232,7 @@ void __stdcall hs_evaluate_physics_reset(short function_index, long thread_index
 	globals->water_density = k_default_water_density;
 	globals->air_density = k_default_air_density;
 	globals->ground_adhesion_resume_time = 0;
-	globals->vector = *g_real_math_zero_vector3d;
+	globals->medium_velocity = *g_real_math_zero_vector3d;
 	hs_thread_return_value(thread_index, 0);
 }
 
@@ -3263,9 +3263,9 @@ extern s_hs_builtin_signature const g_hs_gravity_scale_signature =
 inline void physics_set_medium_velocity(real velocity_x, real velocity_y, real velocity_z)
 {
 	s_physics_globals *globals = g_physics_globals;
-	globals->vector.i = velocity_x;
-	globals->vector.j = velocity_y;
-	globals->vector.k = velocity_z;
+	globals->medium_velocity.i = velocity_x;
+	globals->medium_velocity.j = velocity_y;
+	globals->medium_velocity.k = velocity_z;
 }
 
 /* [128] The three components give the velocity of the surrounding medium. */

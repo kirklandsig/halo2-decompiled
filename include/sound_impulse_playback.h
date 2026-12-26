@@ -6,10 +6,10 @@
 
 #include "base_definitions.h"
 
-/* Playback clamps scale to the range 0 to 1 and ignores the two gain arguments. Pass zero for flags or
-   supply the address of a real to receive the duration in seconds. If playback fails, the duration is
-   zero. */
+/* Playback clamps scale to the range 0 to 1 and ignores the two gain arguments. A nonzero
+   duration_address receives the duration in seconds or zero if playback fails. */
 void __stdcall sound_impulse_slot_play_permutation(
-	long tag_index, long object_index, real scale, long a, long b, long label, long duration_address);
+	long tag_index, long object_index, real scale,
+	long first_decibels, long second_decibels, long label, long duration_address);
 
 #endif

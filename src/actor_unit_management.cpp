@@ -312,6 +312,7 @@ long actor_choose_character_variant(long tag_index)
 		if (choice_count > 0)
 		{
 			// Even a single surviving choice advances the seed when the tag lists several variants.
+			// The separate seed update keeps the draw in the original order.
 			dword seed = g_random_seeds->deterministic_seed * 0x19660d + 0x3c6ef35f;
 			g_random_seeds->deterministic_seed = seed;
 			short choice = (short)(((seed >> 16) * choice_count) >> 16);

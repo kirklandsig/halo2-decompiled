@@ -33,8 +33,6 @@ enum
 	k_animation_read_priority_urgent = 5,
 	k_animation_read_priority_predicted = 2,
 
-	k_page_cache_maximum_time = 0x7fffffff,
-	k_page_cache_unbounded_limit = 0x7fffffff,
 	k_animation_protect_current_tick = 0,
 	k_animation_immediate_age = 0,
 	k_animation_urgent_age = 10,

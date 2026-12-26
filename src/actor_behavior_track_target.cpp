@@ -211,7 +211,7 @@ bool __stdcall actor_behavior_tracking_move(long actor_index, s_slot *slot)
 		search_mode = view->search_mode;
 		if (view->search_mode == _search_inactive)
 		{
-			// s_prop_view_fields ends before search_direction (offset 0x94 of s_prop_tracking_view).
+			// s_prop_view_fields ends before search_direction (0x94). Byte addressing keeps the three component calculations separate.
 			vector3f *direction = (vector3f *)((byte *)view + (long)offsetof(s_prop_tracking_view, search_direction));
 			s_prop_state_view *observation = prop_node_state(node);
 			s_sector_trace_result trace;

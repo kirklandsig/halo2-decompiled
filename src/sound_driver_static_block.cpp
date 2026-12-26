@@ -12,15 +12,17 @@
 
 enum
 {
-	k_sound_driver_static_block_size = 0xcc
+	k_sound_driver_static_block_size = 0xcc,
+	k_static_block_alignment_mask = 15,
+	k_static_block_object_type = 1
 };
 
-// Takes the block, aligned to 16 bytes, from the static memory pool and marks it free.
+// Include the padding for 16-byte alignment in the pool checksum.
 // @retail 0x12c040
 void sound_driver_static_block_initialize(void)
 {
 	byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
-	byte *memory = (byte *)(((dword)top + 15) & ~15);
+	byte *memory = (byte *)(((dword)top + k_static_block_alignment_mask) & ~k_static_block_alignment_mask);
 	long aligned_size = (memory - top) + k_sound_driver_static_block_size;
 
 	g_game_state_block.size += aligned_size;
@@ -36,7 +38,7 @@ LPVOID WINAPI sound_driver_static_block_allocate(SIZE_T dwSize, DWORD dwAllocAtt
 {
 	XALLOC_ATTRIBUTES *attributes = (XALLOC_ATTRIBUTES *)&dwAllocAttributes;
 
-	if (attributes->dwObjectType == 1)
+	if (attributes->dwObjectType == k_static_block_object_type)
 	{
 		void *block = g_sound_driver_static_block;
 

@@ -13,7 +13,7 @@
 void __stdcall saved_game_file_acquire_lock(long file_index, bool **lock_free_out)
 {
 	dword thread = GetCurrentThreadId();
-	// The copy task can release the lock_free_out between polls.
+	// The copy task can release the lock between polls.
 	s_saved_game_file_lock volatile *waiting = &g_saved_game_storage_globals.file_lock;
 	if (!waiting->free)
 	{

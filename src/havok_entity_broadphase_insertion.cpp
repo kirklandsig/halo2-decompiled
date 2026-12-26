@@ -104,7 +104,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 		{
 			c_havok_pair_island_recorder recorder(collidable);
 			havok_broadphase_set_pair_callback(dispatcher, (s_havok_pair_callback_interface *)&recorder);
-			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_listener);
+			dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, 0, 0, pair_filter);
 			havok_broadphase_set_pair_callback(dispatcher, &dispatcher->own_handler);
 
 			// The recorder lists each affected island once, even if it received several pairs.

@@ -97,8 +97,7 @@ bool havok_collision_build_surface_damage(long object_index, long contact_index,
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	s_havok_component_contact *contact = collision_damage_contact_get(component, contact_index);
 	bool result = false;
-	/* The second lookup through the component matches the original's code. Breakage uses the raw contact impulse
-	   before any mass weighting. */
+	/* The second lookup through the component matches the original's code. */
 	if (component->contacts.data[contact_index].impulse > k_breakable_surface_minimum_impulse)
 	{
 		s_collision_damage_location location;
@@ -264,7 +263,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 			s_object_definition *striker_definition = (s_object_definition *)
 				g_tag_instances[((s_object_common_datum *)other)->definition_index & k_tag_index_mask].bytes;
 
-			// A recent impact adds target_speed to the striker and amplifies the impulse.
+			// A recent impact adds speed to the striker and amplifies the impulse.
 			s_havok_component_rigid_body const *rigid_body = &component->rigid_bodies[0];
 			vector3f velocity = rigid_body->linear_velocity;
 			real striker_speed = magnitude3d(&velocity);
@@ -318,7 +317,7 @@ bool havok_collision_apply_transferred_damage(point3f const *position, long obje
 						damage_apply_to_object((s_damage_event *)&event, object_index, NONE, NONE, NONE, NULL);
 					}
 
-					// Both bodies keep their recent impact target_speed through this tick only.
+					// Both bodies keep their recent impact speed through this tick only.
 					if (havok_component_last_impact_is_recent(component))
 						havok_component_expire_last_impact(component);
 					if (object->havok_component_index != NONE)

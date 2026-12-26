@@ -79,7 +79,8 @@ s_havok_box_cast_result c_havok_box_ray_query::havok_box_cast_ray(s_havok_box_ca
 	// Check positive faces first, then negative faces. A start on or beyond a face sets a lower
 	// bound on the entry fraction. An end on or beyond a face sets an upper bound on the exit.
 	// Visit z, y, x in each pass. Equal entry fractions give the normal of the last face visited.
-	// The byte axis_byte_offset selects the same axis in the masks, the endpoints and the normal.
+	// axis_byte_offset selects the same axis in the masks, the endpoints and the normal.
+	// The inner loop is written this way to match the original's code.
 	for (int pass = 1; pass >= 0; pass--)
 	{
 		char const *const end_point = (char const *)&segment->end;

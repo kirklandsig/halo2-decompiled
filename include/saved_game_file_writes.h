@@ -8,7 +8,8 @@
 
 struct s_saved_game_file_task;
 
-/* A rename holds the file lock while the copy task uses the shared buffer in the save cache. */
+/* Returns whether a write of size bytes was queued. Keep buffer and task alive until completion. A changed,
+   nonempty name requires the cache and locks the file while the worker copies it. */
 bool __fastcall saved_game_file_write_async(
 	long file_index, wchar_t const *new_name, void *buffer, dword size, s_saved_game_file_task *task);
 

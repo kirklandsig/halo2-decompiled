@@ -232,7 +232,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	return result;
 }
 
-/* Returns a random number from 0 to below the range and steps the seed in g_random_seeds. */
+// Each color and emblem choice advances the game random seed once.
 PRIVATE inline long player_profile_random(long range)
 {
 	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;

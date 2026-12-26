@@ -477,8 +477,7 @@ bool joint_update_participation(long joint_index, short minimum_participants, sh
 		{
 			result = false;
 		}
-		// Fall through. behavior->state still holds the state this actor saw on its last update.
-		// A guest can be turned away as the leader starts the joint.
+		// The rejection test repeats on fallthrough to match the original's code.
 	case _joint_active:
 		if (behavior->state == _joint_inviting && !behavior->is_initiator &&
 			joint->participants[behavior->participant_index].status == _participant_declined)

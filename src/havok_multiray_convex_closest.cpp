@@ -59,7 +59,7 @@ struct s_havok_multiray_agent_cast_output
 	char unknown18[8];
 };
 
-// The return value reports whether the ray hit. The output record supplies the fraction and normal.
+// The cast returns the hit flag through a hidden result pointer.
 class c_havok_multiray_agent_ray_hit
 {
 public:

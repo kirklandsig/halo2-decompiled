@@ -18,15 +18,23 @@ struct s_local_camera
 	short cluster_index;
 	bool active;
 	byte is_in_cluster_zone;
-	real velocity_scale;
-	vector3f forward;
-	vector3f left;
-	vector3f up;
-	point3f position;
+	union
+	{
+		transform4x3f matrix;
+		struct
+		{
+			real velocity_scale;
+			vector3f forward;
+			vector3f left;
+			vector3f up;
+			point3f position;
+		};
+	};
 	vector3f velocity;  /* In the listener's frame. */
 };
 
 CHECK_SIZE(s_local_camera, 0x48);
+CHECK_OFFSET(s_local_camera, matrix, 0x8);
 CHECK_OFFSET(s_local_camera, cluster_index, 4);
 CHECK_OFFSET(s_local_camera, forward, 0xc);
 CHECK_OFFSET(s_local_camera, left, 0x18);

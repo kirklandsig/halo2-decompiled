@@ -2,6 +2,7 @@
 // Built-in saves come from the cache. Stored saves use a background task to read and verify the file.
 
 #include "base_definitions.h"
+#include <xtl.h>
 #include "saved_game_file_tasks.h"
 #include "saved_game_storage.h"
 #include <string.h>
@@ -16,7 +17,7 @@ struct s_profile_file_location : s_saved_game_file_location
 	byte unknown40[4];
 };
 
-bool saved_game_file_read_async(long file_index, void *buffer, long size, s_saved_game_file_task *task);
+bool saved_game_file_read_async(long file_index, void *buffer, long data_size_bytes, s_saved_game_file_task *task);
 
 struct s_saved_game_file_path
 {

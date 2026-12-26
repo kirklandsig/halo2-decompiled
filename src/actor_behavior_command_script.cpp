@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// A command script chooses a child behavior for the actor to run.
-// This file also handles aiming during path recovery and finding a behavior on the actor's stack.
+/* The behavior that carries out a command script (4), the aim of the path recovery (0x81), and the lookup of a
+   running behavior on the actor's stack. These functions are built without SSE, unlike the functions
+   in actor_behavior.cpp. */
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -20,7 +21,8 @@ enum
 	_swarm_target_type_none = 0
 };
 
-// Return the first level of the given type, starting at the root, or NONE.
+/* The level of the actor's behavior stack that runs the given type, or NONE. Kept out of line to match the
+   original's code. */
 __declspec(noinline) short actor_behavior_find_level(long actor_index, short type);
 
 // @retail 0x1a6fe0
@@ -43,8 +45,8 @@ short actor_behavior_find_level(long actor_index, short type)
 	return result;
 }
 
-// The volatile read of result matches the original's code. Otherwise let the script choose the next behavior, even if
-// the child proposed a replacement.
+/* Keep the behavior the script started while it continues to run. Otherwise let the script choose the next
+   behavior, even if the child proposed a replacement. The volatile read of result matches the original's code. */
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
 {
@@ -118,7 +120,7 @@ bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slo
 	return true;
 }
 
-// Suspend an interrupted script so it can resume later.
+/* Suspends a script that has not finished. Inlining is off to match the original's code. */
 #pragma inline_depth(0)
 // @retail 0x1b2e00
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot)

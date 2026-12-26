@@ -1,3 +1,5 @@
+/* One player's movement, weapon choices, interactions and aim for one simulation tick. */
+
 #ifndef PLAYER_ACTION_H
 #define PLAYER_ACTION_H
 
@@ -6,7 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* What a player's input aims at (8 bytes). Type 0 is no target; the valid types are 0 to 8. */
+/* The interaction chosen for the action. The low half of type is the interaction kind (0 for none).
+   The upper half holds a seat index or the weapon pickup and swap flags. */
 struct s_player_action_target_reference
 {
 	union
@@ -15,10 +18,14 @@ struct s_player_action_target_reference
 		struct
 		{
 			short kind;
-			union { short slot; byte value; };
+			union
+			{
+				short slot;
+				byte value;
+			};
 		};
 	};
-	long index;
+	long index; /* object index, required for every kind except none */
 };
 CHECK_SIZE(s_player_action_target_reference, 0x8);
 CHECK_OFFSET(s_player_action_target_reference, type, 0x0);
@@ -27,6 +34,7 @@ CHECK_OFFSET(s_player_action_target_reference, slot, 0x2);
 CHECK_OFFSET(s_player_action_target_reference, value, 0x2);
 CHECK_OFFSET(s_player_action_target_reference, index, 0x4);
 
+/* The action keeps separate objects for use and melee. Either index can be NONE. */
 struct s_player_action_target
 {
 	s_player_action_target_reference reference;
@@ -36,10 +44,15 @@ CHECK_SIZE(s_player_action_target, 0xc);
 CHECK_OFFSET(s_player_action_target, reference, 0x0);
 CHECK_OFFSET(s_player_action_target, melee_target_index, 0x8);
 
-/* The targeting weights of a player's input (0xc bytes at +0x4c). Both scores are from 0 to 1. */
+/* Aim assist scores from 0 to 1. Either nonzero score or flag bit 0 requires a target object.
+   Bit 1 marks a valid target point. */
 struct s_player_targeting_weights
 {
-	union { word flags; short signed_flags; };
+	union
+	{
+		word flags;
+		short signed_flags;
+	};
 	byte unknown02[2];
 	real primary_score;
 	real secondary_score;
@@ -50,27 +63,46 @@ CHECK_OFFSET(s_player_targeting_weights, signed_flags, 0x0);
 CHECK_OFFSET(s_player_targeting_weights, primary_score, 0x4);
 CHECK_OFFSET(s_player_targeting_weights, secondary_score, 0x8);
 
-/* The buttons of a player's input as bits. */
+/* Unit commands in the action's button word. The gamepad sets several bits together for the
+   flashlight and offhand trigger. The simulation sends separate trigger states for each hand. */
 struct s_player_action_buttons
 {
 	dword crouch_requested : 1;
-	dword unknown1 : 3;
+	dword jump_requested : 1;
+	dword light_requested : 1;
+	dword : 1;
 	dword equipment_requested : 1;
 	dword melee_requested : 1;
-	dword unknown6 : 10;
+	dword fire_requested : 1;
+	dword lean_left : 1;
+	dword lean_right : 1;
+	dword : 2;
+	dword boost : 1;
+	dword : 2;
+	dword biped_weapon_lowered : 1;
+	dword : 1;
 	dword primary_fire_held : 1;
 	dword secondary_fire_held : 1;
-	dword unknown18 : 8;
+	dword main_replicated_primary : 1;
+	dword main_replicated_secondary : 1;
+	dword light_20 : 1;
+	dword offhand_trigger_21 : 1;
+	dword : 1;
+	dword offhand_replicated_primary : 1;
+	dword offhand_replicated_secondary : 1;
+	dword light_25 : 1;
 	dword grenade_requested : 1;
-	dword unknown27 : 1;
+	dword unit_weapon_lowered : 1;
 	dword reload_requested : 1;
-	dword unknown29 : 3;
+	dword non_multiplayer_b_button : 1;
+	dword main_dry_fire : 1;
+	dword offhand_dry_fire : 1;
 };
 CHECK_SIZE(s_player_action_buttons, 0x4);
 
-/* The input of a player for one tick (0x5c bytes). In flags, bits 0, 2 and 3 tell that the action input is
-   down, pressed or released in this tick, and bit 1 asks to use the target. Bits 4, 6 and 7 are the same
-   three for the second weapon. Bit 5 requests a weapon pickup and bit 8 is the confirm button. */
+/* The simulation takes one action per player per tick. In flags, bits 0 to 3 mean down, held long
+   enough, pressed and released for use. Bits 4 to 7 do the same for switching weapons. Bit 8 marks
+   the first frame of confirm. */
 struct s_player_action
 {
 	union
@@ -79,10 +111,28 @@ struct s_player_action
 		byte low_buttons;
 		s_player_action_buttons button_bits;
 	};
-	union { real facing_yaw; long facing_yaw_bits; };
-	union { real facing_pitch; long facing_pitch_bits; };
-	union { real throttle_i; long throttle_i_bits; };
-	union { real throttle_j; long throttle_j_bits; };
+	/* Facing is in radians. Forward and left movement each range from -1 to 1. */
+	union
+	{
+		real facing_yaw;
+		long facing_yaw_bits;
+	};
+	union
+	{
+		real facing_pitch;
+		long facing_pitch_bits;
+	};
+	union
+	{
+		real throttle_i;
+		long throttle_i_bits;
+	};
+	union
+	{
+		real throttle_j;
+		long throttle_j_bits;
+	};
+	/* Both pressures must be finite. Only the main hand is checked against the range 0 to 1. */
 	real main_weapon_pressure;
 	real offhand_weapon_pressure;
 	union
@@ -104,21 +154,35 @@ struct s_player_action
 				struct
 				{
 					short weapon_set_identifier;
-					union { char weapon_index; byte main_hand_slot; signed char signed_weapon_index; };
-					union { char secondary_weapon_index; signed char signed_offhand_index; };
+					union
+					{
+						char weapon_index;
+						byte main_hand_slot;
+						signed char signed_weapon_index;
+					};
+					union
+					{
+						char secondary_weapon_index;
+						signed char signed_offhand_index;
+					};
 				};
-				s_unit_weapon_set desired_weapons;
+				s_unit_weapon_set desired_weapons; /* distinct slots 0 to 3, or NONE for either hand */
 			};
-			short next_grenade_index;
+			short next_grenade_index; /* grenade type 0 or 1, or NONE */
 		};
 	};
-	union { short desired_zoom_level; word zoom_bits; };
+	union
+	{
+		short desired_zoom_level; /* 0 to 3, or NONE for no zoom */
+		word zoom_bits;
+	};
 	byte unknown26[2];
 	s_player_action_target target;
+	/* Aim assist is independent of use and melee. Each missing index is NONE. */
 	long target_object_index;
 	long target_marker_index;
 	long aimed_player_index;
-	byte unknown40[0x4c - 0x40];
+	point3f target_point;
 	s_player_targeting_weights targeting_weights;
 	byte motion_sensor_active;
 	byte unknown59[3];
@@ -155,6 +219,7 @@ CHECK_OFFSET(s_player_action, target, 0x28);
 CHECK_OFFSET(s_player_action, target_object_index, 0x34);
 CHECK_OFFSET(s_player_action, target_marker_index, 0x38);
 CHECK_OFFSET(s_player_action, aimed_player_index, 0x3c);
+CHECK_OFFSET(s_player_action, target_point, 0x40);
 CHECK_OFFSET(s_player_action, targeting_weights, 0x4c);
 CHECK_OFFSET(s_player_action, motion_sensor_active, 0x58);
 

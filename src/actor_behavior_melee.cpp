@@ -216,7 +216,7 @@ void actor_melee_update_approach(long actor_index, real distance, bool *approach
 }
 
 // For an actor that can fire and update its path, rescores targets of threat level 6 or higher.
-// Marks an out-of-range target unreachable if forced or if no valid route gets close enough.
+// Marks an out-of-range target unreachable if the approach failed or if no valid route gets close enough.
 // Otherwise clears the mark. Swarms skip this check.
 // @retail 0x1a9e00
 void actor_melee_update_target_reachability(long actor_index, real distance, bool approach_failed)

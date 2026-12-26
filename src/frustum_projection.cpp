@@ -209,7 +209,7 @@ class c_entry_list
 {
 public:
 	c_entry_list(long maximum_count);
-	bool add(long item_index, short flags, long long_c, short cluster_mask_index);
+	bool add(long item_index, short flags, long unused_value, short cluster_mask_index);
 	short find(long item_index);
 	void swap(short index0, short index1);
 

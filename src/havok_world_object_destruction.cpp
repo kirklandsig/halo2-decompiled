@@ -55,7 +55,7 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 			}
 			else
 			{
-				// Call the deleting destructor directly to avoid a second null check.
+				// Slot 0 runs the deleting destructor without a null check to match the original's code.
 				((c_havok_releasable_shape *)object)->destroy(1);
 			}
 		}
