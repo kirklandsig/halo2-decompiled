@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* Steps the seed and returns a random number from 0 to 1. */
+/* Advances the seed and scales its high 16 bits to a fraction from 0 to 1 inclusive. */
 real __fastcall random_draw_fraction(dword *seed);
 
 #endif

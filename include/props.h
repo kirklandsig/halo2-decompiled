@@ -1,7 +1,5 @@
-/* The records of what actors know about the objects around them. A prop (g_props, up to 256) is an object as
-   a group of actors knows it. A prop_ref (g_prop_references, up to 1024) is one actor's own knowledge of a
-   prop; an actor's prop_refs are chained from its first_prop_ref_index. A tracking (g_prop_trackings, up to 100)
-   is the detailed record of a prop that an actor follows closely. */
+/* A clump shares one prop per known object. Each actor links its own references to those props
+   from first_prop_ref_index and keeps a tracking record for each object it follows closely. */
 
 #ifndef PROPS_H
 #define PROPS_H
@@ -14,6 +12,10 @@
 #include "actor_props.h"
 #include "layout_checks.h"
 
+/* The pool lookups below use only the slot number in the low half of the datum index. */
+#define k_prop_datum_index_mask 0xffff
+
+/* How directly the observed object faces the actor. */
 enum
 {
 	_facing_directly = 0,
@@ -49,7 +51,7 @@ enum
 	_prop_distance_distant
 };
 
-// Only a report of sound makes the listener announce what it heard.
+/* Only a report of sound makes the listener announce what it heard. */
 enum
 {
 	_knowledge_silent = 0,
@@ -67,7 +69,7 @@ enum
 
 enum { _dialogue_projectile_attached = 0xae };
 
-// Bits copied into the prop from object vitality_flags and unit state_flags.
+/* Bits copied into the prop from object vitality_flags and unit state_flags. */
 enum
 {
 	_prop_body_depleted_bit = 2,
@@ -84,27 +86,39 @@ enum
 {
 	_perception_full = 0,
 	_perception_limited = 1,
-	_perception_blocked = 4,
+	_perception_blocked = 4
+};
+
+enum
+{
 	_posture_2 = 2,
 	k_fast_notice_tier = 2,
 	k_clump_prop_limit = 50,
 	k_actor_tracked_prop_limit = 8
 };
 
-// Types with shared observations can be noticed immediately or when the first member sees them.
+/* Types with shared observations can be noticed immediately or when the first member sees them. */
 enum
 {
 	_prop_share_immediately = 0,
-	_prop_share_on_notice = 1,
+	_prop_share_on_notice = 1
+};
+
+enum
+{
 	_prop_shared_observation = 0,
-	_prop_observation_each_tick = 1,
+	_prop_observation_each_tick = 1
+};
+
+enum
+{
 	_prop_track_by_priority = 2,
 	k_prop_no_priority = 0,
 	k_prop_default_priority = 1,
 	k_prop_high_priority = 3
 };
 
-// Indices in g_ai_prop_types_table.
+/* Indices in g_ai_prop_types_table. */
 enum
 {
 	_prop_enemy = 1,
@@ -126,29 +140,34 @@ enum
 	_prop_being_reacquired = 4
 };
 
-/* What is known about a prop's object at the last look: where it is, how it moves and what it is doing. */
+/* The clump and individual trackers keep snapshots of the object. Motion comes from its
+   outermost parent. The sight point and torso marker belong to the object itself. */
 struct s_actor_object_observation
 {
-	long sample_ticks;
+	long sample_ticks; /* Game tick of the last sample, NONE before the first. */
 	point3f position;
 	point3f torso_marker_point;
 	vector3f velocity;
 	union
 	{
 		s_location location;
-		struct { long leaf_index; long cluster_and_bsp; };
+		struct
+		{
+			long leaf_index;
+			long cluster_and_bsp;
+		};
 	};
 	point3f sight_point;
-	long vehicle_index;
-	long excluded_object_index;
-	long sector_index;
+	long vehicle_index; /* Vehicle carrying the unit, or NONE. */
+	long excluded_object_index; /* Parent unit of an attached object, or NONE for a rider or free object. */
+	long sector_index; /* Ground sector, or NONE if unknown. */
 	union
 	{
 		s_path_node_position path_position;
 		struct
 		{
 			point3f path_point;
-			short output_index;
+			short output_index; /* Path node binding, or NONE for world coordinates. */
 			byte unknown56[2];
 		};
 	};
@@ -165,7 +184,7 @@ struct s_actor_object_observation
 	bool is_vehicle_gunner;
 	bool drives_collision_hazard;
 	bool has_target_priority_bonus;
-	byte has_perception_update;
+	byte has_perception_update; /* Set after rating sight, sound and events. */
 	bool is_submerged;
 	byte unknown6a[2];
 };
@@ -186,35 +205,35 @@ CHECK_OFFSET(s_actor_object_observation, has_target_priority_bonus, 0x67);
 CHECK_OFFSET(s_actor_object_observation, depleted_body_ticks, 0x5c);
 CHECK_OFFSET(s_actor_object_observation, has_combat_behavior, 0x62);
 
-/* How an actor sees a prop that it tracks: sight ratings and times, the target score, and after the prop is
-   lost the remembered position and the progress of the search. visibility is the rating of the line of sight,
-   with 0 clear, 1 partly clear and 2 through 4 blocked. Times are in game ticks, with NONE for never. */
+/* The actor scores each tracked target and remembers where to search after losing sight.
+   Visibility is 0 for a clear line of sight, 1 for partial cover and 2 through 4 for a blocked view.
+   Times are in game ticks, with NONE for never. */
 struct s_prop_tracking_view
 {
 	short threat_level;
-	short object_priority;
-	short extra_priority;
+	short object_priority; /* Detection from sound. */
+	short extra_priority; /* Detection from the recent event. */
 	short visibility;
-	short visible_ticks;
+	short visible_ticks; /* Consecutive ticks with at least faint visual detection. */
 	byte unknown0a[2];
 	long last_detection_time;
 	long last_seen_time;
 	long first_seen_time;
-	byte last_seen_position[0x28 - 0x18];
-	short attacker_age_ticks;
+	byte last_seen_position[sizeof(s_path_node_position)]; /* Ground point of the root at last sight. */
+	short attacker_age_ticks; /* NONE after the recent attack expires. */
 	bool is_recent_attacker;
 	byte unknown2b;
 	vector3f direction_to_object;
 	char distance_category;
 	char facing_category;
 	char speed_category;
-	byte approach_category;
+	byte approach_category; /* Radial speed, from fast recession to fast approach. */
 	real target_score;
 	real interest;
 	byte unknown44[0x4c - 0x44];
 	bool has_search_failed;
 	byte unknown4d[3];
-	long unreachable_time;
+	long unreachable_time; /* Tick of the failed approach, NONE when clear. */
 	real enemy_attention;
 	real weighted_damage_taken;
 	real unknown5c;
@@ -229,7 +248,10 @@ struct s_prop_tracking_view
 	bool needs_joint_search_restart;
 	byte unknown6e[2];
 	short search_mode;
-	byte unknown72[0x88 - 0x72];
+	/* An investigation point can move with an object. Only a world point keeps its cluster. */
+	short investigation_cluster_index;
+	long investigation_sector_index;
+	s_path_node_position investigation_destination;
 	bool is_last_position_checked;
 	byte unknown89;
 	short last_position_detection;
@@ -258,32 +280,53 @@ CHECK_OFFSET(s_prop_tracking_view, approach_category, 0x3b);
 CHECK_OFFSET(s_prop_tracking_view, target_score, 0x3c);
 CHECK_OFFSET(s_prop_tracking_view, interest, 0x40);
 CHECK_OFFSET(s_prop_tracking_view, enemy_attention, 0x54);
+CHECK_OFFSET(s_prop_tracking_view, investigation_cluster_index, 0x72);
+CHECK_OFFSET(s_prop_tracking_view, investigation_sector_index, 0x74);
+CHECK_OFFSET(s_prop_tracking_view, investigation_destination, 0x78);
 
-/* A prop. state is shared by the actors that know the prop. An actor that tracks the prop has a state of its
-   own in the tracking, except for the prop types of kind 1 (allies and projectiles). */
+/* One of 256 shared observations in g_props. The clump shares search history and callouts
+   so that another actor can pick up the search without repeating them. */
 struct s_ai_prop
 {
+	enum { k_search_area_history_count = 5 };
+
 	short salt;
 	short type;
-	short awareness_state;
+	short awareness_state; /* Initial state for a new reference. */
 	byte unknown06[2];
 	long object_index;
 	short shared_priority;
 	byte unknown0e[2];
-	long priority_override_end_time;
-	long next_index;
-	long first_node_index;
-	long actor_index;
+	long priority_override_end_time; /* Game tick when the override expires, or NONE. */
+	long next_index; /* Next prop in this clump, or NONE. */
+	long first_node_index; /* Head of the references to this prop, or NONE. */
+	long actor_index; /* Actor controlling the observed object, or NONE. */
 	short team;
-	union { bool is_swarm; byte swarm_flag; };
-	union { bool is_hostile; byte hostile_flag; };
+	union
+	{
+		bool is_swarm;
+		byte swarm_flag;
+	};
+	union
+	{
+		bool is_hostile;
+		byte hostile_flag;
+	};
 	bool has_been_friendly;
-	union { bool is_player_controlled; byte player_controlled_flag; };
-	union { bool is_ignored; byte ignored_flag; };
+	union
+	{
+		bool is_player_controlled;
+		byte player_controlled_flag;
+	};
+	union
+	{
+		bool is_ignored;
+		byte ignored_flag;
+	};
 	byte unknown27;
 	real damage_taken;
 	real damage_dealt;
-	byte unknown30;
+	byte was_enemy_seen;
 	byte was_gaze_acknowledged;
 	bool was_search_start_announced;
 	bool was_report_announced;
@@ -291,9 +334,14 @@ struct s_ai_prop
 	byte was_attacker_announced;
 	bool is_body_claimed;
 	byte unknown37;
-	long last_attack_callout_time;
+	long last_attack_callout_time; /* Game tick, NONE before the first callout. */
 	bool is_allegiance_announcement_pending;
-	byte unknown3d[0x58 - 0x3d];
+	byte unknown3d;
+	/* Search references pair a zone (entry_index) with an area (block_or_type). */
+	s_reference history[k_search_area_history_count];
+	char history_index; /* Next slot to overwrite. */
+	char history_count;
+	s_reference current_area; /* Both indices are NONE between searches. */
 	s_actor_object_observation state;
 };
 CHECK_OFFSET(s_ai_prop, team, 0x20);
@@ -313,32 +361,38 @@ CHECK_OFFSET(s_ai_prop, ignored_flag, 0x26);
 CHECK_OFFSET(s_ai_prop, damage_taken, 0x28);
 CHECK_OFFSET(s_ai_prop, damage_dealt, 0x2c);
 CHECK_OFFSET(s_ai_prop, was_gaze_acknowledged, 0x31);
+CHECK_OFFSET(s_ai_prop, was_enemy_seen, 0x30);
+CHECK_OFFSET(s_ai_prop, history, 0x3e);
+CHECK_OFFSET(s_ai_prop, history_index, 0x52);
+CHECK_OFFSET(s_ai_prop, history_count, 0x53);
+CHECK_OFFSET(s_ai_prop, current_area, 0x54);
 CHECK_OFFSET(s_ai_prop, state.sample_ticks, 0x58);
 
-/* A prop_ref. Its state is 0 while the actor has not noticed the prop, 1 while it perceives it, 2 for a
-   moment after it lost it, 3 while it remembers it and 4 while it is finding it again. Detection normally
-   builds notice_progress to 1, but shared awareness can skip the wait. Detection levels run from 0 to 3. */
+/* One of 1024 references in g_prop_references. Each belongs to two lists, one for the actor
+   and one for the shared prop. NONE ends each list or marks a detached reference. */
 struct s_prop_datum
 {
 	short salt;
 	byte unknown02[2];
 	long actor_index;
 	long prop_index;
-	short sight_check_priority;
+	short sight_check_priority; /* Grows on ticks without a full sight check. */
 	byte unknown0e[2];
-	real notice_progress;
-	long tracking_index;
+	real notice_progress; /* Reaching 1 triggers notice. Shared awareness can skip the wait. */
+	long tracking_index; /* NONE when the actor has no private tracking record. */
 	short type;
 	short tracking_priority;
-	short recent_event_type;
+	short recent_event_type; /* NONE once event_remaining_ticks runs out. */
 	short event_remaining_ticks;
 	long object_index;
-	short state;
-	char detection_level;
+	short state; /* _prop_unnoticed through _prop_being_reacquired. */
+	char detection_level; /* Strongest of sight, sound and event, raised from faint to clear after notice. */
 	char visual_detection_level;
-	real distance;
+	real distance; /* World units from the actor, FLT_MAX before linking. */
+	/* References of the same actor. */
 	long next_index;
 	long previous_index;
+	/* References of the same prop. */
 	long next_for_prop;
 	long previous_for_prop;
 };
@@ -362,7 +416,7 @@ struct s_prop_node : s_prop_datum
 {
 };
 
-/* A tracking: the actor's own state of the prop, and how the actor sees it. */
+/* One of 100 records in g_prop_trackings. The actor can keep its own observation after losing sight. */
 struct s_prop_tracking
 {
 	short salt;
@@ -381,63 +435,79 @@ struct s_prop_type_entry
 {
 	short id;
 	short sight_priority_increment;
-	short awareness_sharing_mode;
-	short kind;
+	short awareness_sharing_mode; /* Immediate, on notice or individual (2). */
+	short kind; /* Shared, refreshed each tick or private (2). */
 	short tracking_mode;
 	short unknowna[3];
 };
 
-extern s_prop_type_entry g_ai_prop_types_table[9];
-
-/* The fields of an actor (an element of g_actors) that the prop code reads. */
+/* The prop code views an actor in g_actors through these parts of s_actor_view. */
 struct s_actor_prop_view
 {
 	byte unknown000[9];
 	bool is_awake;
 	byte unknown00a[0x44 - 0xa];
 	bool is_tracking_update_due;
-	byte unknown045[0x48 - 0x45];
+	byte unknown045;
+	short tracking_update_ticks;
 	bool can_run_sight_check;
-	byte unknown049[0x50 - 0x49];
+	byte unknown049[3];
+	long creation_time; /* Game tick. */
 	short sight_check_threshold;
-	byte unknown052[0x58 - 0x52];
-	long first_prop_ref_index;
-	long tracked_prop_indices[k_actor_tracked_prop_limit];
+	byte unknown052[2];
+	long character_index;
+	long first_prop_ref_index; /* NONE if the actor has no references. */
+	long tracked_prop_indices[k_actor_tracked_prop_limit]; /* Reference indices, NONE in free slots. */
 	long clump_index;
 	byte unknown080[0x338 - 0x80];
-	long prop_ref_index;
-	byte unknown33c[0x34c - 0x33c];
+	long prop_ref_index; /* Current target, or NONE. */
+	long target_marker;
+	bool target_marker_valid;
+	byte unknown341[3];
+	long threat_prop_ref_index;
+	long sight_blocker_index;
 	bool has_detected_threat;
 	byte unknown34d[0x350 - 0x34d];
-	long lost_contact_ticks;
+	long lost_contact_ticks; /* Reset by current contact. NONE stops the count. */
 	byte unknown354[0x684 - 0x354];
 	short override_priority;
 	short override_ticks;
 	short override_direction_type;
 	byte unknown68a[2];
-	long override_target_index;
+	long override_target_index; /* Prop reference or object index selected by override_direction_type. */
 	byte unknown690[0x888 - 0x690];
 };
 
+CHECK_SIZE(s_actor_prop_view, sizeof(s_actor_view));
+
+extern s_prop_type_entry g_ai_prop_types_table[_prop_kind_8 + 1];
+
+/* These four lookups assume a live index. They skip the salt and range checks of record_pool_lookup. */
 /* A macro and not a function, to match the original's code in actor_find_known_prop,
    actor_resolve_object_prop and clump_on_object_deleted. */
-#define prop_get(prop_index) ((s_ai_prop *)(g_props->data + ((prop_index) & 0xffff) * sizeof(s_ai_prop)))
+#define prop_get(prop_index) \
+	((s_ai_prop *)(g_props->data + ((prop_index) & k_prop_datum_index_mask) * sizeof(s_ai_prop)))
 
 inline s_prop_datum *prop_ref_get(long prop_ref_index)
 {
-	return (s_prop_datum *)(g_prop_references->data + (prop_ref_index & 0xffff) * sizeof(s_prop_datum));
+	return (s_prop_datum *)(g_prop_references->data +
+		(prop_ref_index & k_prop_datum_index_mask) * sizeof(s_prop_datum));
 }
 
 inline s_prop_tracking *tracking_get(long tracking_index)
 {
-	return (s_prop_tracking *)(g_prop_trackings->data + (tracking_index & 0xffff) * sizeof(s_prop_tracking));
+	return (s_prop_tracking *)(g_prop_trackings->data +
+		(tracking_index & k_prop_datum_index_mask) * sizeof(s_prop_tracking));
 }
 
 inline s_actor_prop_view *actor_prop_view_get(long actor_index)
 {
-	return (s_actor_prop_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_prop_view));
+	return (s_actor_prop_view *)(g_actors->data +
+		(actor_index & k_prop_datum_index_mask) * sizeof(s_actor_prop_view));
 }
 
+/* Returns the clump's observation for allies, projectiles and untracked objects.
+   For other tracked objects it returns this actor's own observation. */
 s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum);
 
 #endif

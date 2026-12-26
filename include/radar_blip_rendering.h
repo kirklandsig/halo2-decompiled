@@ -1,4 +1,4 @@
-/* Draws the motion sensor. */
+/* The motion sensor draws blips, a pulse and a mask into a 64 by 64 image for the HUD. */
 
 #ifndef RADAR_BLIP_RENDERING_H
 #define RADAR_BLIP_RENDERING_H
@@ -8,18 +8,18 @@
 struct point2f;
 struct color3f;
 
-/* Starts the image of the sensor: clears its render target and sets the states for the blips, whose colors
-   add up. If a bitmap of the blips is not loaded yet, g_motion_sensor_blips_ready stays false and
-   nothing is drawn. */
+/* Clears the sensor image and sets up additive blending. If either blip bitmap is still loading,
+   g_motion_sensor_blips_ready stays false and the blips are skipped. */
 void __fastcall motion_sensor_begin_blips(void);
 
-/* Draws one blip as a square around a point of the sensor's image. scale dims the color, the square's
-   sides are four times size long, and pulse selects the bitmap of a blip that pulses. */
+/* Draws a square centered at point in sensor pixels, with sides of 4 times size. Scale multiplies
+   the color and pulse selects the pulsing bitmap. Both blip textures must be ready. */
 void __stdcall motion_sensor_draw_blip_quad(
 	point2f const *point, real scale, real size, color3f const *color, bool pulse);
 
-/* Draws the pulse, in the player's marker color, and the mask over the blips, then the finished image on
-   the screen around center, with the opacity of the HUD. */
+/* Adds the pulse in the player's marker color and masks the sensor. Larger scales shrink the pulse.
+   Draws at HUD opacity around center in screen pixels, 84 pixels across or 64 in split screen.
+   If the pulse or mask is missing, restores the render target without drawing the sensor. */
 void __stdcall motion_sensor_finish_and_composite(point2f const *center, real scale);
 
 #endif

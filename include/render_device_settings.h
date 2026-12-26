@@ -1,6 +1,5 @@
-/* The settings of the display: those asked for (g_device_setup_storage) and those the graphics device was
-   last set up with (g_runtime_device_configuration). The game loop sets the device up again when they
-   differ. */
+/* The game loop compares the requested display settings with those in use.
+   When they differ it sets up the graphics device again. */
 
 #ifndef RENDER_DEVICE_SETTINGS_H
 #define RENDER_DEVICE_SETTINGS_H
@@ -8,40 +7,47 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* interval: the screen refreshes for each frame, 1 or 2, or 0 to show a frame at once. quality is the level
-   of the flicker filter, 0 to 5, and extra switches the soft display filter. */
+/* Display options requested by the game loop. */
 struct s_render_device_settings
 {
-    byte depth_format, interval_flag;
-    short interval;
-    long quality, extra;
+	byte depth_format; /* Zero selects D24S8. Nonzero selects D24S8 + 1. */
+	byte interval_flag; /* Sets the top bit of presentation intervals 1 and 2. */
+	short interval; /* Display immediately (0) or every one or two refreshes. */
+	long quality; /* Flicker filter level, 0 to 5. Out-of-range values select 3. */
+	long extra; /* Low byte switches the soft display filter. */
 };
+CHECK_SIZE(s_render_device_settings, 0xc);
 
+/* The game loop compares these bytes with the active settings before resetting the device. */
 struct s_device_setup_storage
 {
-    union
-    {
-        byte data[0xc];
-        s_render_device_settings settings;
-    };
+	union
+	{
+		byte data[sizeof(s_render_device_settings)];
+		s_render_device_settings settings;
+	};
 };
-
-extern s_device_setup_storage g_device_setup_storage;
 CHECK_OFFSET(s_device_setup_storage, settings, 0x0);
-
 CHECK_SIZE(s_device_setup_storage, 0xc);
 
-/* the same settings; the low byte of flags is depth_format and the high byte interval_flag */
+/* The device keeps the same settings with the two option bytes packed into flags. */
 struct s_runtime_device_configuration
 {
-    union
-    {
-        dword packed;
-        struct { word flags; short interval; };
-    };
-    long quality, extra;
+	union
+	{
+		dword packed;
+		struct
+		{
+			word flags; /* Low byte is depth_format, high byte is interval_flag. */
+			short interval;
+		};
+	};
+	long quality;
+	long extra;
 };
+CHECK_SIZE(s_runtime_device_configuration, sizeof(s_render_device_settings));
+
+extern s_device_setup_storage g_device_setup_storage;
 extern s_runtime_device_configuration g_runtime_device_configuration;
-CHECK_SIZE(s_runtime_device_configuration, 12);
 
 #endif

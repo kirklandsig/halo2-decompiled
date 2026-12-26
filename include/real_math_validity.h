@@ -1,5 +1,4 @@
-/* Checks that numbers, vectors, angles, motion states and player inputs have sound values, for example
-   when they come from the network. vector3f_limit_length shortens a vector instead. */
+/* Checks vectors and player controls received over the network and limits vector length. */
 
 #ifndef REAL_MATH_VALIDITY_H
 #define REAL_MATH_VALIDITY_H
@@ -10,9 +9,13 @@ union vector3f;
 struct s_player_input_state;
 
 bool __fastcall vector3f_is_finite(vector3f const *vector);
+
+/* Shortens a longer vector to maximum and returns true. Otherwise leaves it alone and returns false. */
 bool __stdcall vector3f_limit_length(vector3f *vector, real maximum);
 
-/* Checks the angles, each movement component from -1 to 1 and that only the low four flags are set. */
+/* Rejects null input. Yaw spans 0 to one turn and pitch a quarter turn either way, in radians.
+   Movement must be in [-1, 1] on each axis and only the low four button bits may be set.
+   Zoom and weapon slots must be NONE or 0 to 3. The hands cannot select the same occupied slot. */
 bool __fastcall player_input_state_is_valid(s_player_input_state const *state);
 
 #endif

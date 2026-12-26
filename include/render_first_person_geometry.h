@@ -1,4 +1,4 @@
-/* Builds the visible geometry list for a camera. */
+/* Finds the geometry visible to the camera and draws first-person models, lights and fog. */
 
 #ifndef RENDER_FIRST_PERSON_GEOMETRY_H
 #define RENDER_FIRST_PERSON_GEOMETRY_H
@@ -7,18 +7,17 @@
 
 struct s_planar_camera_source;
 
-/* Builds the visible geometry list and adds the viewer's unit if the search missed it and the list has
-   room before its last slot. */
+/* Uses the current view's cluster regardless of identifier. Adds the viewer's unit if object_index
+   is not NONE, the search missed it and there is room before the list's last slot. */
 void __fastcall visibility_build_for_camera(
 	s_planar_camera_source const *source, byte const *view, long object_index, long identifier);
 
-/* Applies each cached light to first-person geometry without shadows. The walk up to the light's root
-   object has no effect. The result is always true. */
+/* Lights first-person geometry in the given depth layer, skipping empty light lists and disabling
+   shadows. Always returns true. */
 bool __fastcall first_person_geometry_draw_lights(long mode);
 
-/* Queues the visible first-person geometry and draws its passes, or only its fog with single_pass
-   set. A view calls it twice, before and after the lights. mode is the depth layer, as in
-   first_person_geometry_queue_lit. */
+/* Queues visible first-person parts and particles for the depth layer. The second call, with
+   single_pass set, draws only fog after lighting. Both calls return true. */
 bool __fastcall first_person_geometry_draw(long mode, bool single_pass);
 
 #endif

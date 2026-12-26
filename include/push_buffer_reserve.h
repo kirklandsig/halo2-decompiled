@@ -6,8 +6,8 @@
 
 #include "base_definitions.h"
 
-/* Sets out to a place in the command buffer with room for count dwords, first having the device write its
-   pending state. */
+/* Writes pending device state and returns true with room for count dwords at *out.
+   Requests for 2048 dwords or more set *out to null and return false. */
 bool __fastcall push_buffer_reserve(dword **out, long count);
 
 #endif

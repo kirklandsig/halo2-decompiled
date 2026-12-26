@@ -121,17 +121,19 @@ public:
 // The timer covers the whole set of rays. Each hit contributes a contact whose position stores
 // the signed distance from the ray end in its fourth component. Hits before the end are negative.
 // @retail 0x2f89b0
-void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *multiray_body, s_havok_multiray_agent_body const *convex_body, void const *input, c_havok_multiray_agent_collector *collector)
+void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(
+	s_havok_multiray_agent_body const *ray_body, s_havok_multiray_agent_body const *convex_body,
+	void const *input, c_havok_multiray_agent_collector *collector)
 {
 	havok_timer_try_append("TtmultiRay-cvx");
-	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)multiray_body->shape;
+	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)ray_body->shape;
 	c_havok_multiray_agent_convex const *convex = (c_havok_multiray_agent_convex const *)convex_body->shape;
 	c_query_transform multiray_in_convex;
-	multiray_in_convex.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
+	multiray_in_convex.inverse_product(&convex_body->motion->transform, &ray_body->motion->transform);
 	int const count = rays->ray_count;
 	s_havok_multiray_agent_ray const *current_ray = rays->rays;
 	s_havok_multiray_agent_contact touch;
-	touch.first = multiray_body;
+	touch.first = ray_body;
 	touch.second = convex_body;
 	s_havok_multiray_agent_cast_input ray;
 	ray.filter = 0;

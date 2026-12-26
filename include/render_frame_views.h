@@ -1,5 +1,5 @@
-/* Draws a frame of the game: sets up a view for each local player and one for the interface, draws them
-   and shows the finished picture. */
+/* A frame contains one view per local player and a separate view for the interface.
+   The renderer draws them all before it shows the frame. */
 
 #ifndef RENDER_FRAME_VIEWS_H
 #define RENDER_FRAME_VIEWS_H
@@ -16,17 +16,26 @@ enum e_split_screen_layout
 	_split_screen_columns = 2,  /* side by side */
 };
 
-/* A view of the frame, as render_view_initialize sets it up. The world is drawn with frame_camera and what is
-   visible is found with camera; both start out the same. The rest measures how bright the picture is. */
+enum
+{
+	k_exposure_range_count = 2,
+	k_exposure_measure_count = 3
+};
+
+/* The renderer starts both cameras alike, tests visibility with camera and draws with frame_camera.
+   Each view keeps its own brightness measurements. */
 struct s_render_frame_view
 {
-	long is_interface_view, view_index, local_player_index;
+	long is_interface_view;
+	long view_index; /* Consecutive from zero, NONE for the interface. */
+	long local_player_index; /* Local slot, or NONE for an unassigned view or the interface. */
 	s_camera_storage camera;
 	s_camera_storage frame_camera;
-	real histogram_range[2][3]; /* the current and the smoothed low, high and average brightness */
-	real *histogram;
-	long histogram_index;
-	dword frame_count;
+	/* Current and smoothed brightness, each in low, high, average order. */
+	real histogram_range[k_exposure_range_count][k_exposure_measure_count];
+	real *histogram; /* Exposure readback counts 256 brightness levels. */
+	long histogram_index; /* Exposure curve table index, clamped to 0 or 1. */
+	dword frame_count; /* Exposure samples brightness every eighth frame. */
 };
 CHECK_SIZE(s_render_frame_view, 0x118);
 CHECK_OFFSET(s_render_frame_view, camera, 0xc);
@@ -36,8 +45,8 @@ CHECK_OFFSET(s_render_frame_view, histogram_range, 0xf4);
 /* Builds a single full screen view and renders the interface without player views. */
 void __fastcall render_draw_interface_only(void);
 
-/* Draws the game's views or just the interface and waits for the vertical blank. The picture is shown only
-   when no frames are left to wait for the texture and geometry caches. */
+/* Draws player views and the interface, or just the interface while waiting for the game to run.
+   Waits for vertical blank even when a texture or geometry cache delay prevents presentation. */
 void __fastcall render_draw_and_present_frame(void);
 
 #endif
