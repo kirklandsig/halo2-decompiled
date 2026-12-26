@@ -508,7 +508,7 @@ void __stdcall game_engine_send_lead_events(const s_score_display *previous, con
 {
 	bool teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		teams = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	// Existing leaders can fall behind or take sole possession of first place.
 	long previous_count = teams ? previous->team_count : previous->player_count;
 	for (long i = 0; i < previous_count; i++)

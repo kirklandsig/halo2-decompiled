@@ -1278,11 +1278,11 @@ static inline bool game_engine_carrier_barred_from_vehicles()
 
 	if (mode == _match_engine_capture_the_flag || mode == _match_engine_assault)
 	{
-		result = !g_current_game->flags22c_bits.bit4;
+		result = !g_current_game->flag_and_bomb_rules.carrier_can_use_vehicles;
 	}
 	else if (mode == _match_engine_oddball)
 	{
-		result = !g_current_game->flags22c_bits.bit0;
+		result = !g_current_game->oddball_rules.carrier_can_use_vehicles;
 	}
 	return result;
 }
@@ -1355,11 +1355,11 @@ bool game_engine_player_has_motion_sensor(long player_index)
 	{
 		if (g_current_game->engine_index == _match_engine_juggernaut && juggernaut_is((short)player_index))
 		{
-			result = g_current_game->flags22c_bits.bit0;
+			result = g_current_game->juggernaut_rules.motion_sensor;
 		}
 		else
 		{
-			result = g_current_game->variant_flags.bit1;
+			result = g_current_game->variant_flags.motion_sensor_enabled;
 		}
 	}
 	return result;
@@ -2546,7 +2546,7 @@ static __forceinline bool score_teams_enabled()
 
 	if (game_engine_get())
 	{
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	}
 	return result;
 }

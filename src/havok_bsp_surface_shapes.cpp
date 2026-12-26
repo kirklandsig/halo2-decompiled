@@ -337,7 +337,7 @@ void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *ou
 struct s_tag_block_owner
 {
 	byte unknown00[0x5c];
-	s_tag_block_entry *entries;
+	s_collision_material_entry *entries;
 };
 
 struct s_tag_instance_ref
@@ -374,7 +374,7 @@ short *havok_surface_get_material_index(const s_lookup_source *source, short *re
 	}
 	else if (source->index != NONE)
 	{
-		local.value = g_loaded_level_section->entries[source->index].bsp_material_index;
+		local.value = g_loaded_level_section->collision_materials[source->index].bsp_material_index;
 	}
     *result = local.value;
     return result;

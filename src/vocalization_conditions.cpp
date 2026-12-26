@@ -83,7 +83,7 @@ short unit_dialogue_get_fallback_entry(short fallback_index)
 		long definition_index = globals->ai_globals->dialogue_tag_index;
 		if (definition_index != NONE)
 		{
-			s_vocalization_table *table = (s_vocalization_table *)g_tag_instances[definition_index & k_tag_index_mask].data;
+			s_vocalization_table *table = (s_vocalization_table *)g_tag_instances[definition_index & k_tag_index_mask].bytes;
 			if (table && fallback_index >= 0 && fallback_index < table->fallback_count)
 				result = table->fallback_entries[fallback_index].line_type;
 		}
@@ -96,7 +96,7 @@ bool vocalization_is_turret(long object_index)
 {
 	bool result = false;
 	long definition_index = OBJECT_DATUM_AT(object_index)->definition_index;
-	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[definition_index & 0xffff].data;
+	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[definition_index & 0xffff].bytes;
 	if (definition->type == k_turret_vehicle_type)
 		result = true;
 	return result;

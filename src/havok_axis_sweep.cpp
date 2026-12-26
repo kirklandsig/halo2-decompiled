@@ -1,7 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the constructor of the three-axis sweep, and the temporary arrays its
-// functions use, for elements of 2, 16, 4 and 1 bytes. These arrays take their storage from the allocator's
-// stack area.
+// The three-axis sweep finds the boxes that overlap in the physics world. Its constructor
+// c_havok_axis_sweep::c_havok_axis_sweep, below the arrays, sets up the coordinates, the sorted lists of box
+// ends and the grid along x. Havok is a third-party physics library.
+// The temporary arrays that the sweep's functions use come first, for elements of 2, 16, 4 and 1 bytes. They
+// take their storage from the allocator's stack area.
 #include "havok_sweep_index_arrays.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
@@ -13,7 +15,6 @@
 
 enum
 {
-	_havok_memory_tag_sweep = 0x1c,
 	k_havok_sweep_initial_box_capacity = 0x100,
 	k_havok_sweep_initial_endpoint_capacity = 0x202,
 	k_havok_sweep_bias_search_steps = 23,
@@ -242,8 +243,8 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		s_havok_sweep_endpoint endpoint;
 		endpoint.id = (unsigned short)sweep->elements.size;
 		endpoint.value = (unsigned short)((cell + 1) << (k_havok_sweep_coordinate_bits - sweep->cell_shift));
-		((unsigned short *)&entry->boundary_endpoint)[0] = endpoint.id;
-		((unsigned short *)&entry->boundary_endpoint)[1] = endpoint.value;
+		entry->box = endpoint.id;
+		entry->coordinate = endpoint.value;
 		s_havok_sweep_box &cell_box = sweep->elements.next_slot();
 		cell_box.slots[_havok_sweep_slot_lower_x] = (unsigned short)sweep->axes[0].size;
 		havok_sweep_axis_append_endpoint(x_axis, endpoint);
@@ -267,12 +268,14 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	havok_sweep_axis_append_endpoint(&sweep->axes[2], upper_sentinel);
 }
 
+// Adds a batch of boxes, one for each owner, and appends the new overlaps to pairs.
 void c_havok_axis_sweep::insert_boxes(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_add_box_batch(owners, bounds, pairs);
 }
 
-// Requires at least one box. Clears the removed owners' indices.
+// Removes a batch of boxes and appends the lost overlaps to pairs. Requires at least one box.
+// Clears the removed owners' indices and updates those of the boxes that fill the gaps.
 void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs)
 {
 	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);

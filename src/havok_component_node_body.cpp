@@ -76,10 +76,10 @@ long havok_component_find_node_body(
 	if (maximum_node_index != NONE)
 	{
 		s_component_object *object = ((s_component_object_header *)g_object_headers->data)[object_index & 0xFFFF].object;
-		s_object_definition_data *definition = (s_object_definition_data *)g_tag_instances[object->definition_index & 0xFFFF].data;
-		s_model_data *model = (s_model_data *)g_tag_instances[definition->model_index & 0xFFFF].data;
+		s_object_definition_data *definition = (s_object_definition_data *)g_tag_instances[object->definition_index & 0xFFFF].bytes;
+		s_model_data *model = (s_model_data *)g_tag_instances[definition->model_index & 0xFFFF].bytes;
 		s_surface_physics_model_view *physics_model =
-			(s_surface_physics_model_view *)g_tag_instances[model->physics_model_index & 0xFFFF].data;
+			(s_surface_physics_model_view *)g_tag_instances[model->physics_model_index & 0xFFFF].bytes;
 		s_manager_entry *component = &((s_manager_entry *)g_havok_components->data)[object->manager_index & 0xFFFF];
 
 		for (long body_index = 0; body_index < component->node_count; body_index++)

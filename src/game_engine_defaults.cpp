@@ -353,7 +353,7 @@ bool c_game_engine::player_has_bonus(long player_index, long bonus_type)
 	else if (bonus_type == _player_bonus_damage_resistance)
 		result = options()->variant_flags.has_damage_resistance;
 	else if (bonus_type == _player_bonus_camouflage)
-		result = options()->variant_flags.grants_combat_trait;
+		result = options()->variant_flags.camouflage_enabled;
 	return result;
 }
 
@@ -624,11 +624,11 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool kill_u
 // @retail 0x2bc2e0
 bool c_ball_possession_engine::initialize_for_map()
 {
-	s_stats *stats = &g_multiplayer_match_state->stats;
-	memset(stats, 0, sizeof(s_stats));
-	g_oddball_game_state = (s_oddball_state *)stats;
+	s_game_type_state_prefix *state = &g_multiplayer_match_state->game_type_state;
+	memset(state, 0, sizeof(s_game_type_state_prefix));
+	g_oddball_game_state = (s_oddball_state *)state;
 	// The marker array starts inside the match storage used for Oddball.
-	long *home_markers = (long *)((byte *)stats + (long)offsetof(s_oddball_state, home_marker_indices));
+	long *home_markers = (long *)((byte *)state + (long)offsetof(s_oddball_state, home_marker_indices));
 	home_markers[0] = NONE;
 	home_markers[1] = NONE;
 	home_markers[2] = NONE;
@@ -788,7 +788,7 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 
 	if (view && view->index != NONE)
 	{
-		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->index & 0xffff].data;
+		s_multiplayer_globals *tag = (s_multiplayer_globals *)g_tag_instances[view->index & 0xffff].bytes;
 		long string_list = tag->universal->string_list_tag_index;
 		if (string_list != NONE)
 			localized_text_copy(string_list, _oddball_hill_score_column_label, (word *)buffer);

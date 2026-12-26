@@ -50,7 +50,7 @@ struct s_player_loadout
 	s_saved_weapon_state weapons[k_loadout_weapon_count]; /* primary, spare, offhand */
 	byte grenades[k_unit_grenade_type_count]; /* count of each kind */
 };
-CHECK_SIZE(s_player_loadout, 0x1c);
+CHECK_SIZE(s_player_loadout, k_player_loadout_size);
 CHECK_OFFSET(s_player_loadout, weapons, 2);
 CHECK_OFFSET(s_player_loadout, grenades, 0x1a);
 

@@ -151,7 +151,7 @@ struct c_engine_table_initializer
 };
 static c_engine_table_initializer initialize_engine_table;
 
-s_index_table *g_local_player_assignments;
+s_local_player_assignments *g_local_player_assignments;
 s_network_heap_globals g_network_heap;
 real g_math_real_zero;
 s_record_pool *g_actors;
@@ -176,7 +176,7 @@ long g_network_time_fixed_value;
 byte g_simulation_initialized;
 s_simulation_world *g_simulation_shared_game;
 s_simulation_world_owner *g_simulation_session_tracker;
-s_sequence_globals g_checkpoint_sequence_globals = { _checkpoint_stage_idle, 0, 0, 0, NONE };
+s_checkpoint_sequence_globals g_checkpoint_sequence_globals = { _checkpoint_stage_idle, 0, 0, 0, NONE };
 byte *g_camera_scripting_enabled;
 long *g_camera_observer_saved_clusters;
 s_record_pool *g_object_looping_sounds;

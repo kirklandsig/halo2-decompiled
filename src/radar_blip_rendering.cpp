@@ -63,7 +63,7 @@ long interface_globals_tag_at(short index);
 
 PRIVATE __forceinline s_bitmap_view *bitmap_tag_get_first_bitmap(long tag_index)
 {
-	s_bitmap_tag *bitmap_group = g_tag_instances[tag_index & 0xffff].group;
+	s_bitmap_tag *bitmap_group = g_tag_instances[tag_index & 0xffff].bitmap;
 	s_bitmap_view *first_bitmap = NULL;
 	if (bitmap_group && bitmap_group->bitmap_count > 0)
 	{

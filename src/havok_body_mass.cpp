@@ -1,4 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
+// The mass of a rigid body. The physics stores its reciprocal, the inverse mass, which is zero for a body
+// that no force can move.
 
 #include "havok_body_mass.h"
 
@@ -14,7 +16,7 @@ inline real s_mass_owner::get_body_mass() const
 	return (inverse_mass != k_real_zero) ? 1.0f / inverse_mass : k_real_zero;
 }
 
-// This object stores its own inverse mass.
+// Returns the mass from the inverse mass in this motion itself, or zero if that is zero.
 // @retail 0x183df0
 real s_mass_holder::get_body_mass() const
 {

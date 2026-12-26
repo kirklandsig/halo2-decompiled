@@ -149,7 +149,7 @@ bool breakable_surface_matches_index(long instance_index, long surface_index, lo
 // last instance is refused.
 bool breakable_surface_has_place(long instance_index, long breakable_index)
 {
-	long const surface_limit = s_slot_table_globals::k_instance_breakable_surface_limit;
+	long const surface_limit = s_breakable_surface_slot_tables::k_instance_breakable_surface_limit;
 
 	return instance_index == NONE ||
 		instance_index >= 0 && instance_index * surface_limit + breakable_index < k_structure_instance_limit * surface_limit;
@@ -214,7 +214,7 @@ long breakable_surface_get_group_entity(long breakable_index, long instance_inde
 	return result;
 }
 
-s_slot_table_globals g_breakable_surface_slot_tables;
+s_breakable_surface_slot_tables g_breakable_surface_slot_tables;
 
 // With /Ob1 the group builder needs its own inline version of the entity lookup.
 PRIVATE inline long slot_identifier(long breakable_index, long instance_index)
@@ -279,7 +279,7 @@ __forceinline void slot_assign(long instance_index, long breakable_index, long s
 static bool slot_is_left(long instance_index, long breakable_index, long slot_index)
 {
 	if (slot_index < k_breakable_surface_slot_count && breakable_surface_has_place(instance_index, breakable_index) &&
-		(instance_index == NONE || breakable_index < s_slot_table_globals::k_instance_breakable_surface_limit))
+		(instance_index == NONE || breakable_index < s_breakable_surface_slot_tables::k_instance_breakable_surface_limit))
 		return true;
 	port_game_note("this level has more breakable surfaces than a match keeps in step: a late player sees the rest whole");
 	return false;

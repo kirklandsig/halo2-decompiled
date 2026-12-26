@@ -44,7 +44,7 @@ struct s_havok_world_object_description
 	long collision_filter;
 	void *collision_shape;
 	unsigned char broadphase_type;
-	s_havok_description_property_array pairs;
+	s_havok_description_property_array properties;
 };
 
 /* These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties. */
@@ -65,7 +65,7 @@ public:
 	unsigned char broadphase_type; /* Descriptions copy only the low byte of the type. */
 	long collision_filter;
 	void *owner; /* The collidable points back to its world object. */
-	s_havok_description_property_array pairs;
+	s_havok_description_property_array properties;
 
 	/* Copy the shape, broad phase type and filter. Appending the properties requires an empty list. */
 	void havok_world_object_get_description(s_havok_world_object_description *description) const;
@@ -76,7 +76,7 @@ public:
 };
 CHECK_OFFSET(c_havok_object_property_view, collision_shape, 0xc);
 CHECK_OFFSET(c_havok_object_property_view, broadphase_type, 0x24);
-CHECK_OFFSET(c_havok_object_property_view, pairs, 0x30);
+CHECK_OFFSET(c_havok_object_property_view, properties, 0x30);
 
 /* havok_body_get_description reads the body's motion and asks its deactivator for its type. */
 class c_havok_motion_export_view;
@@ -101,14 +101,13 @@ public:
 	c_havok_motion_export_view *motion;
 	unsigned char is_immovable; /* Fixed bodies share the fixed island. */
 	char pad_41[3];
-	/* The group points to the entity's simulation island or is null outside a world. */
-	void *group;
+	void *simulation_island; /* Null outside a world. */
 	unsigned char material_kind;
 	char pad_49[3];
 	/* The description copies the bits of both material coefficients. */
 	long friction;
 	long restitution;
-	c_havok_deactivator_kind_query *query; /* The body's deactivator. A null pointer exports the shared type. */
+	c_havok_deactivator_kind_query *deactivator; /* A null pointer exports the shared type. */
 	long island_index; /* Position in the island's body list, initially NONE. */
 	short contact_report_delay; /* Unsigned number of processed-contact calls to skip. */
 

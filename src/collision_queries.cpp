@@ -714,7 +714,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		collision->type = _collision_hit_level;
 		if (material_index != NONE)
 		{
-			material_type = &bsp->entries[material_index].bsp_material_index;
+			material_type = &bsp->collision_materials[material_index].bsp_material_index;
 		}
 		else
 		{
@@ -1180,7 +1180,7 @@ bool collision_trace_instance(long instance_index, dword flags, dword test_flags
 			short material_index = hit.material_index;
 			short const *material_type;
 			if (material_index != NONE)
-				material_type = &g_loaded_level_section->entries[material_index].bsp_material_index;
+				material_type = &g_loaded_level_section->collision_materials[material_index].bsp_material_index;
 			else
 				material_type = &g_surface_material_none;
 			collision->material_type = *material_type;

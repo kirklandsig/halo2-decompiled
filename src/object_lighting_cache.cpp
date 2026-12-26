@@ -64,7 +64,7 @@ s_lighting_record *object_lighting_for_drawing(long object_index, real screen_si
 		return SCRIPTED_LIGHTING_GET();
 	short baked_index = object->baked_lighting_index;
 	if (baked_index != NONE)
-		return (s_lighting_record *)g_loaded_level_section->match_entries[baked_index].lighting;
+		return (s_lighting_record *)g_loaded_level_section->baked_lighting_entries[baked_index].lighting;
 	long root_index = object_get_root(object_index);
 	long cache_index = object_cached_state_acquire(root_index);
 	if (cache_index != NONE)

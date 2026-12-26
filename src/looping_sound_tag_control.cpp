@@ -126,7 +126,7 @@ real looping_sound_get_fade_duration(void)
 	real result = k_looping_sound_default_fade_seconds;
 	s_tag_header_globals *globals = g_globals_tag;
 	s_loop_sound_mix_reference *header =
-		globals->header ? (s_loop_sound_mix_reference *)globals->header_alt : NULL;
+		globals->sound_globals_present ? (s_loop_sound_mix_reference *)globals->sound_globals_head : NULL;
 	long tag_index = header->sound_mix_index;
 
 	if (tag_index != NONE)

@@ -126,7 +126,7 @@ static unsigned int objective_carries_from[4];
 /* the state of the kind that is played */
 static byte *objective_state(void)
 {
-	return (byte *)&game_engine_multiplayer_state()->stats;
+	return (byte *)&game_engine_multiplayer_state()->game_type_state;
 }
 
 /* whether there is more to this game than to run about */

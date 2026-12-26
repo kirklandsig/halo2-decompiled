@@ -277,7 +277,7 @@ void c_variant_category_options_list::attach_items()
 
 			if (reference->tag_index != NONE)
 			{
-				definition = (s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].data;
+				definition = (s_game_variant_setting_definition *)g_tag_instances[reference->tag_index & 0xffff].bytes;
 			}
 			datum->definition = definition;
 		}

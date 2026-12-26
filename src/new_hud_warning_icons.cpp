@@ -42,7 +42,7 @@ void new_hud_warning_icons_draw(long user_index)
 		if (icon->bitmap_index == NONE || icon->shader_index == NONE ||
 			(!pulse->flash_ticks && !pulse->fade_ticks))
 			continue;
-		s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_index & 0xffff].group;
+		s_bitmap_tag *bitmap_tag = g_tag_instances[icon->bitmap_index & 0xffff].bitmap;
 		long icon_bitmap_index = NONE;
 		real width_fraction = 1.0f;
 		if (icon->sequence_index >= 0 && icon->sequence_index < bitmap_tag->sequence_count)
@@ -77,7 +77,7 @@ void new_hud_warning_icons_draw(long user_index)
 		if (!(shown_icons & (1 << entry_index)))
 			continue;
 		// The first sprite sets the visible part of the bitmap.
-		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_index & 0xffff].group;
+		s_bitmap_tag *shown_bitmap_tag = g_tag_instances[shown_icon->bitmap_index & 0xffff].bitmap;
 		short sequence_index = shown_icon->sequence_index;
 		long bitmap_index = NONE;
 		s_float_rect texture_bounds = {0.0f, 1.0f, 0.0f, 1.0f};

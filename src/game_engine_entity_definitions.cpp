@@ -1232,7 +1232,7 @@ bool c_game_engine_entity_definition::initialize_state(long creation_size, long 
 		active_type = engine->get_simulation_entity_type();
 	if (get_entity_type() == active_type)
 	{
-		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_stats *)state);
+		g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_mode_state(state_size, (s_game_type_state_prefix *)state);
 		peer_dispatch_done = true;
 	}
 	return peer_dispatch_done;

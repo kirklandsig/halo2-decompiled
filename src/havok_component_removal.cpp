@@ -78,10 +78,10 @@ void havok_component_remove_from_world(s_havok_component *component)
 	{
 		s_object_common_datum *owner_object = (s_object_common_datum *)
 			((s_havok_overlap_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
-		byte *tag_data = (byte *)g_tag_instances[owner_object->definition_index & 0xffff].data;
+		byte *tag_data = g_tag_instances[owner_object->definition_index & 0xffff].bytes;
 		// The object's model links to the physics model that defines the phantoms.
-		tag_data = (byte *)g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & 0xffff].data;
-		tag_data = (byte *)g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & 0xffff].data;
+		tag_data = g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & 0xffff].bytes;
+		tag_data = g_tag_instances[((s_model_tag_view *)tag_data)->physics_model_index & 0xffff].bytes;
 		for (long overlap_index = component->phantom_overlaps->size - 1; overlap_index >= 0; --overlap_index)
 		{
 			s_havok_component_phantom_overlap *overlap = &component->phantom_overlaps->data[overlap_index];

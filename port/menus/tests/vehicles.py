@@ -302,7 +302,7 @@ def the_vehicle_steps_judge_a_made_up_level():
     code = code[code.index("static inline bool game_engine_carrier_barred_from_vehicles()"):][:500]
     order = [code.index(words) for words in (
             "mode == _match_engine_capture_the_flag || mode == _match_engine_assault",
-            "!g_current_game->flags22c_bits.bit4", "mode == _match_engine_oddball",
-            "!g_current_game->flags22c_bits.bit0")]
+            "!g_current_game->flag_and_bomb_rules.carrier_can_use_vehicles", "mode == _match_engine_oddball",
+            "!g_current_game->oddball_rules.carrier_can_use_vehicles")]
     assert order == sorted(order), order
     assert [FIELDS[RIDES[e]][2] for e in (CTF, ASSAULT, ODDBALL)] == [4, 4, 0]

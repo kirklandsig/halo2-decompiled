@@ -152,8 +152,8 @@ static void make_the_world(void)
 
 /* ---- the game's calls, as this world answers them ---- */
 
-static s_index_table own_players;
-s_index_table *g_local_player_assignments = &own_players;
+static s_local_player_assignments own_players;
+s_local_player_assignments *g_local_player_assignments = &own_players;
 static s_game_time_globals world_time;
 s_game_time_globals *g_game_time_globals = &world_time;
 static byte session_bytes[sizeof(c_network_game_session)];

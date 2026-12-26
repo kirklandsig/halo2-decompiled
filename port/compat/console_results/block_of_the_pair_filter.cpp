@@ -22,7 +22,7 @@ c_havok_simulation_island::c_havok_simulation_island(long)
 
 s_havok_world_object_description::s_havok_world_object_description() {}
 s_havok_entity_description::s_havok_entity_description() {}
-s_havok_body_description::s_havok_body_description() { pairs.capacity_and_flags = 0x80000000; }
+s_havok_body_description::s_havok_body_description() { properties.capacity_and_flags = 0x80000000; }
 c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *) {}
 void c_havok_pair_factory_setup::havok_world_register_contact_factories() {}
 hkEntity *hkWorld::entity_world_insert(hkEntity *entity) { return entity; }

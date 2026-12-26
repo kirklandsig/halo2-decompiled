@@ -2485,7 +2485,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 	real default_source[4];
 	real default_destination[4];
 	point2f size = { 1.0f, 1.0f };
-	s_bitmap_tag *definition = tag != NONE ? g_tag_instances[tag & k_tag_index_mask].group : NULL;
+	s_bitmap_tag *definition = tag != NONE ? g_tag_instances[tag & k_tag_index_mask].bitmap : NULL;
 	if (tag != NONE && bitmap_index >= 0 && bitmap_index < definition->bitmap_count)
 	{
 		s_bitmap_element *bitmap = &definition->bitmaps[bitmap_index];
@@ -2788,7 +2788,7 @@ void __stdcall screen_transition_draw_rotating_layers(long tag, long first_bitma
 		return;
 
 	/* Look up the base bitmap size and set the target and blend states. */
-	s_bitmap_tag *definition = g_tag_instances[tag & k_tag_index_mask].group;
+	s_bitmap_tag *definition = g_tag_instances[tag & k_tag_index_mask].bitmap;
 	real width = 1.0f, height = 1.0f;
 	if (definition->bitmap_count > 0)
 	{
@@ -2972,7 +2972,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 		long definition_index = tag & k_tag_index_mask;
 		for (long i = 0; i < sizeof(records) / sizeof(records[0]); ++i)
 		{
-			s_bitmap_tag *definition = g_tag_instances[definition_index].group;
+			s_bitmap_tag *definition = g_tag_instances[definition_index].bitmap;
 			/* The sizes reuse the memory of the parameters to match the original's code. */
 			real &height = *(real *)&tag;
 			real &width = alpha;
@@ -2991,12 +2991,12 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 					height = raw_height;
 			}
 			// Extra strips reuse earlier bitmaps in one-pixel tiles.
-			long count = g_tag_instances[definition_index].group->bitmap_count;
+			long count = g_tag_instances[definition_index].bitmap->bitmap_count;
 			s_bitmap_element *selected;
 			if (count > 0)
 			{
 				short index = (short)((short)i % count);
-				s_bitmap_tag *group = g_tag_instances[definition_index].group;
+				s_bitmap_tag *group = g_tag_instances[definition_index].bitmap;
 				selected = NULL;
 				if (group && index >= 0 && index < group->bitmap_count)
 					selected = &group->bitmaps[index];
@@ -3009,7 +3009,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 				long fallback = render_globals_get()->default_bitmap.tag_index;
 				if (fallback != NONE)
 				{
-					s_bitmap_tag *fallback_definition = g_tag_instances[fallback & k_tag_index_mask].group;
+					s_bitmap_tag *fallback_definition = g_tag_instances[fallback & k_tag_index_mask].bitmap;
 					if (fallback_definition && fallback_definition->bitmap_count > 0)
 					{
 						s_bitmap_element *bitmap = fallback_definition->bitmaps;

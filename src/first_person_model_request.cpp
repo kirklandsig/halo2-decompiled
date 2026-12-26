@@ -50,7 +50,7 @@ void first_person_models_request_resources(void)
 				long const &bitmap_tag = shader->bitmaps[texture_slot].bitmap_tag_index;
 				if (bitmap_tag == NONE)
 					continue;
-				s_bitmap_tag *bitmap = g_tag_instances[bitmap_tag & k_tag_index_mask].group;
+				s_bitmap_tag *bitmap = g_tag_instances[bitmap_tag & k_tag_index_mask].bitmap;
 				for (long image_index = 0; image_index < bitmap->bitmap_count; ++image_index)
 				{
 					s_bitmap_predict_view *image = (s_bitmap_predict_view *)(bitmap->bitmaps + image_index);

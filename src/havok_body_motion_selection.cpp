@@ -1,6 +1,8 @@
 // @flags /O2 /GL- /GX
 // Building a rigid body with the motion that its description asks for, and changing the kind of motion
-// later. Havok is a third-party physics library.
+// later. A motion is the object that holds a body's pose, velocities, mass and damping.
+// The c_havok_rigid_body constructor builds a new body and havok_body_set_motion_type changes an existing one.
+// Both make motions with havok_body_create_motion. Havok is a third-party physics library.
 #include "havok_components.h"
 #include <math.h>
 #include "havok_body_mass.h"
@@ -21,7 +23,12 @@ enum
 	k_havok_detached_constraint_stack_capacity = 0x10
 };
 
-#define k_havok_collision_motion_offset 0x60
+// If the diagonal inertia terms differ by less than this share of their sum, a body counts as a sphere.
+#define k_havok_sphere_inertia_spread 0.1f
+
+// Where a motion's s_havok_query_placement starts, the part that collision queries read: the previous and
+// current centers of mass, then the world transform.
+#define k_havok_motion_placement_offset 0x60
 
 // These slots read and change the motion while the body switches between motion kinds.
 class c_havok_body_motion
@@ -80,9 +87,14 @@ public:
 	// The fourth component holds the inverse mass.
 	float local_center_of_mass[4];
 	float rotation[4];
-	char unknown40[0xb0 - 0x40];
+	char velocities[0x60 - 0x40];
+	// The s_havok_query_placement from here on ends with the position.
+	char centers_and_axes[0xb0 - 0x60];
 	float position[4];
 };
+CHECK_OFFSET(c_havok_body_motion, centers_and_axes, k_havok_motion_placement_offset);
+CHECK_OFFSET(c_havok_body_motion, position,
+	k_havok_motion_placement_offset + offsetof(s_havok_query_placement, transform.position));
 
 // Each column of the 3 by 3 matrix occupies a four-component vector.
 struct s_havok_body_inertia_matrix
@@ -91,8 +103,9 @@ struct s_havok_body_inertia_matrix
 };
 
 // Creates the requested kind of motion at the given position and rotation. Keyframed motion ignores
-// mass, inertia and center of mass. Any-dynamic motion selects sphere motion if the diagonal inertia
-// terms are sufficiently close together and diagonal inertia otherwise.
+// mass, inertia and center of mass. Any-dynamic motion compares the three diagonal inertia terms: it selects
+// sphere motion if the differences between each two of them add up to less than a tenth of the sum of all
+// three, and diagonal inertia otherwise.
 // @retail 0x311940
 static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void const *position, void const *rotation,
 	float mass, s_havok_body_inertia_matrix const *inertia_matrix, void const *local_center_of_mass)
@@ -121,7 +134,7 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 		float const z = inertia_matrix->columns[2][2];
 		float const sum = x + y + z;
 		float const spread = (float)fabs(x - y) + (float)fabs(y - z) + (float)fabs(x - z);
-		if (spread < sum * 0.1f)
+		if (spread < sum * k_havok_sphere_inertia_spread)
 		{
 			motion = (c_havok_body_motion *)new c_havok_sphere_motion(position, rotation);
 		}
@@ -149,7 +162,7 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 
 inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {
-	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && group != 0)
+	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && simulation_island != 0)
 	{
 		((hkRigidBody *)this)->activate();
 	}
@@ -165,7 +178,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	{
 		is_immovable = true;
 		motion = (c_havok_body_motion *)new c_havok_fixed_motion(&description->transform_translation, &description->orientation);
-		placement = (char *)motion + k_havok_collision_motion_offset;
+		placement = (char *)motion + k_havok_motion_placement_offset;
 	}
 	else
 	{
@@ -178,7 +191,7 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 		motion->store_angular_velocity(&description->angular_velocity);
 		motion->linear_damping = description->linear_damping;
 		motion->angular_damping = description->angular_damping;
-		placement = (char *)motion + k_havok_collision_motion_offset;
+		placement = (char *)motion + k_havok_motion_placement_offset;
 		((c_havok_entity_deactivator_view *)this)->update(description->deactivator_type);
 		if (collision_shape != 0)
 		{
@@ -188,8 +201,6 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	friction = description->friction;
 	restitution = description->restitution;
 }
-
-
 
 // The old motion supplies the inertia matrix for the new motion.
 struct s_havok_saved_inertia
@@ -315,9 +326,10 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 			delete old;
 		}
 	}
-	// Update the collision motion pointer and immovable flag, then reinsert into the world if fixed status changed.
+	// Collision queries now read the placement in the new motion. A body whose fixed status changed goes into
+	// the world anew.
 	char *const placed = (char *)body->motion;
-	body->placement = placed + k_havok_collision_motion_offset;
+	body->placement = placed + k_havok_motion_placement_offset;
 	body->is_immovable = kind == _havok_motion_kind_fixed;
 	if (world)
 	{

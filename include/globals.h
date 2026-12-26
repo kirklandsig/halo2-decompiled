@@ -1,5 +1,9 @@
 /* The game in progress, from the map and its rules to the players, actors and objects in it.
    The clock, cameras, controls, HUD, sound and network all share this state.
+   The global variables stand near the end, grouped by subject, from g_current_game on. The records they
+   point to come first. The largest are s_current_game for the map and the rules of the game,
+   s_multiplayer_match_state for a match and its scores, s_loaded_scenario for what the map places in the level
+   and s_structure_bsp_tag for the level's geometry.
    Several records show only the part of a saved game or map tag that their readers use. */
 
 #ifndef GLOBALS_H
@@ -49,7 +53,8 @@ enum
 	k_game_options_player_configuration_size = 0x90
 };
 
-/* Each visibility mask has one bit per cluster of the loaded structure BSP. */
+/* A structure BSP is a part of the level's geometry that loads as a whole (s_structure_bsp_tag). It is divided
+   into clusters, about one for each room. A visibility mask has one bit per cluster of the loaded BSP. */
 enum
 {
 	k_maximum_clusters = 512,
@@ -105,6 +110,7 @@ struct s_game_time_globals
 enum
 {
 	k_loadout_representation_count = 2,
+	k_player_loadout_size = 0x1c,  /* an s_player_loadout (game_option_records.h) */
 	k_map_path_length = 0x104  /* includes the terminator */
 };
 
@@ -120,7 +126,7 @@ struct s_game_options_player
 	byte id[k_session_player_id_size];
 	byte unknown1a[2];
 	byte configuration[k_game_options_player_configuration_size];  /* Name, appearance, team and skill. */
-	byte loadouts[k_loadout_representation_count][0x1c];
+	byte loadouts[k_loadout_representation_count][k_player_loadout_size];
 };
 CHECK_SIZE(s_game_options_player, 0xe4);
 CHECK_OFFSET(s_game_options_player, id, 0xe);
@@ -166,9 +172,9 @@ struct s_current_game
 		dword rule_flags;
 		struct
 		{
-			dword bit0 : 1;  /* Teams enabled. */
-			dword bit1 : 1;  /* Motion sensor enabled. */
-			dword grants_combat_trait : 1;  /* Camouflage. */
+			dword teams_enabled : 1;
+			dword motion_sensor_enabled : 1;
+			dword camouflage_enabled : 1;
 			dword other_rule_flags : 9;  /* See e_variant_rule_bit in game_variant_validation.h. */
 			dword has_damage_bonus : 1;
 			dword has_damage_resistance : 1;
@@ -209,29 +215,46 @@ struct s_current_game
 	char secondary_starting_weapon;
 	byte unknown214[0x22c - 0x214];
 
-	/* Each game type interprets these settings differently. */
+	/* The rules of a single game type. Each type reads the same bits as rules of its own, so most have a view here.
+	   Slayer tests engine_flags with masks in game_engine_defaults.cpp. */
 	union
 	{
 		byte engine_flags;
 		struct
 		{
-			dword bit0 : 1;
-			dword bit1 : 1;
-			dword grants_combat_trait : 1;
-			dword bit3 : 1;
-			dword bit4 : 1;
-			dword bit5 : 1;
-			dword juggernaut_resists_damage : 1;
-			dword other_engine_flags : 25;
-		} flags22c_bits;
+			dword : 4;
+			dword carrier_can_use_vehicles : 1;
+			dword : 27;
+		} flag_and_bomb_rules;  /* e_variant_engine_bit in game_variant_validation.h names the other bits. */
 		struct
 		{
-			dword : 2;
+			dword carrier_can_use_vehicles : 1;
+			dword carrier_camouflage : 1;
+			dword carrier_damage_resistance : 1;
+			dword : 29;
+		} oddball_rules;
+		struct
+		{
+			/* No points while two teams, or two players of a game without teams, are in the hill. */
+			dword uncontested_scoring : 1;
+			/* Every team member in the hill gets the point, not only the one there longest. */
+			dword all_occupants_score : 1;
 			dword extra_damage : 1;
 			dword damage_resistance : 1;
 			dword camouflage : 1;
 			dword : 27;
 		} hill_traits;
+		struct
+		{
+			dword motion_sensor : 1;
+			dword extra_shields : 1;
+			dword camouflage : 1;
+			dword bystander_kill_penalty : 1;  /* Costs the killer a point if neither player is a Juggernaut. */
+			dword extra_damage : 1;
+			dword infinite_ammunition : 1;
+			dword damage_resistance : 1;
+			dword : 25;
+		} juggernaut_rules;
 		struct
 		{
 			word territory_count;
@@ -240,7 +263,7 @@ struct s_current_game
 	};
 	union
 	{
-		long divisor;  /* Flag or bomb reset time in seconds. */
+		long reset_time;  /* Seconds before a dropped flag or bomb returns home. */
 		struct
 		{
 			/* Ball count, seconds between hill moves, territory capture seconds or Juggernaut speed. */
@@ -318,9 +341,9 @@ CHECK_OFFSET(s_current_game, locally_visible_clusters, 0x1178);
 CHECK_OFFSET(s_current_game, active_clusters, 0x11b8);
 CHECK_OFFSET(s_current_game, includes_camera_visibility, 0x11f8);
 
-/* The start of s_players_globals (player_lifecycle.h). Each entry is a player index or NONE
-   for an unassigned local user. */
-struct s_index_table
+/* Which player each local user controls: the start of s_players_globals (player_lifecycle.h). Each entry is a
+   player index or NONE for an unassigned local user. */
+struct s_local_player_assignments
 {
 	byte unknown00[6];  /* The first long counts all players. */
 	byte control_disabled;  /* Scripts and cutscenes can hand control of a player to an actor. */
@@ -330,11 +353,11 @@ struct s_index_table
 	long entries[k_local_player_limit];
 };
 
-CHECK_OFFSET(s_index_table, control_disabled, 6);
-CHECK_OFFSET(s_index_table, user_count, 8);
+CHECK_OFFSET(s_local_player_assignments, control_disabled, 6);
+CHECK_OFFSET(s_local_player_assignments, user_count, 8);
 
 /* A checkpoint request from a script. The game retries until it can save or the request expires. */
-struct s_sequence_globals
+struct s_checkpoint_sequence_globals
 {
 	long stage;  /* Idle (0), timed, wait until safe, forced or cutscene, in increasing priority. */
 	long retry_delay_ticks;
@@ -350,8 +373,9 @@ struct s_random_globals
 	dword seed;
 };
 
-/* The vitality flags of a live object. The HUD drops a waypoint when its target runs out of health. */
-struct s_object_flags_10a
+/* The vitality flags of a live object, at their place in s_object_common_datum (object_datum.h). The HUD drops a
+   waypoint when its target runs out of health. */
+struct s_object_vitality_flags
 {
 	byte unknown000[0x10a];
 	word bit0 : 1;
@@ -399,13 +423,13 @@ struct s_game_engine_player_state
 	byte unknown17;
 };
 
-/* Start of the game type's private state in the match. Each engine supplies its own layout and can use
-   more space from here on. The shared reset clears these nine longs, Hill clears 0x1dc bytes and
-   Territories clears 0x118. */
-struct s_stats
+/* Start of the game type's private state in the match. Each game type supplies its own layout and can use
+   more space from here on. These nine longs are all that Oddball uses (s_oddball_state in
+   game_engine_defaults.h). Hill clears 0x1dc bytes and Territories clears 0x118. */
+struct s_game_type_state_prefix
 {
-	enum { k_engine_state_words = 9 };
-	long l[k_engine_state_words];
+	enum { k_prefix_long_count = 9 };
+	long values[k_prefix_long_count];
 };
 
 /* The match pairs an entrance and exit with the same marker number. */
@@ -501,7 +525,8 @@ struct s_statborg_player_lookup
 CHECK_SIZE(s_statborg_player_lookup, 0x20);
 CHECK_OFFSET(s_statborg_player_lookup, player, 4);
 
-/* The match keeps the player and team rows together. Only the shared counters travel in score updates.
+/* The statborg is the match's table of statistics, with a row for each player and each team. Only the counters
+   that both kinds of row share travel in score updates.
    s_statborg_columns in multiplayer_score_tracking.cpp indexes these rows by column. */
 struct s_statborg
 {
@@ -607,8 +632,8 @@ struct s_multiplayer_match_state
 	byte unknownf5[0xfa - 0xf5];  /* Starts with one geometry wait timer per local player. */
 	short inactive_ticks;  /* Consecutive ticks outside active play. */
 
-	s_stats stats;
-	byte game_type_state_tail[0x304 - 0x120];  /* Continues the game type state at stats. */
+	s_game_type_state_prefix game_type_state;
+	byte game_type_state_tail[0x304 - 0x120];  /* The rest of game_type_state. */
 	s_statborg_score_view score_view;
 	s_game_engine_player_state players[k_variant_player_limit];
 	long update_time;  /* Game tick of the last connection update. */
@@ -793,22 +818,23 @@ struct s_tag_instance
 {
 	dword group_tag;  /* Four-character code from e_tag_code. */
 	long datum_index;  /* The whole tag index, or NONE for an unused entry. */
+	/* The tag's data. Most readers cast bytes to the record of the tag's group. */
 	union
 	{
 		s_tag_flags *flags;
-		s_sound_history_class_table *data;
-		s_bitmap_tag *group;
+		s_sound_history_class_table *sound_classes;
+		s_bitmap_tag *bitmap;
 		s_sound_tag_data *sound;
 		byte *bytes;
 	};
 	long size;
 };
 
-/* The first datum index in the sound globals block leads to the sound classes. */
-struct s_tag_header
+/* The start of the sound globals block in the globals tag. */
+struct s_sound_globals_head
 {
 	byte unknown00[4];
-	dword datum_index;
+	dword sound_classes_tag_index;
 };
 
 struct s_damage_table;
@@ -821,19 +847,18 @@ struct s_ai_globals_definition;
 struct s_unit_action_grenade;
 
 /* The globals tag of the loaded map. Blocks pair a count with the address of the first entry.
-   Some readers use a pointer only to test whether the count is nonzero. */
+   The members named ..._present are counts too: their readers test them as pointers, just for zero. */
 struct s_tag_header_globals
 {
 	byte unknown00[0xc0 - 0x0];
-	/* header aliases the block count. When present, header_alt points to its first entry. */
 	union
 	{
-		s_tag_header *header;
+		void *sound_globals_present;
 		long sound_globals_count;
 	};
 	union
 	{
-		s_tag_header *header_alt;
+		s_sound_globals_head *sound_globals_head;
 		byte *sound_globals;
 	};
 	long ai_globals_count;
@@ -890,8 +915,8 @@ CHECK_OFFSET(s_tag_header_globals, ai_globals, 0xcc);
 CHECK_OFFSET(s_tag_header_globals, grenade_type_count, 0x100);
 CHECK_OFFSET(s_tag_header_globals, action_grenades, 0x104);
 CHECK_SIZE(s_tag_header_globals, 0x188);
-CHECK_OFFSET(s_tag_header_globals, header, 0xc0);
-CHECK_OFFSET(s_tag_header_globals, header_alt, 0xc4);
+CHECK_OFFSET(s_tag_header_globals, sound_globals_present, 0xc0);
+CHECK_OFFSET(s_tag_header_globals, sound_globals_head, 0xc4);
 CHECK_OFFSET(s_tag_header_globals, damage_table, 0xd4);
 CHECK_OFFSET(s_tag_header_globals, camera_tracks, 0xec);
 CHECK_OFFSET(s_tag_header_globals, player_control, 0xf4);
@@ -938,7 +963,6 @@ struct s_squad_tree_squad_definition;
 struct s_candidate_block;
 struct s_hs_expression_node;
 struct s_hs_script;
-struct s_hs_expression_node;
 struct s_scenario_scripting_data;
 struct s_hs_global;
 struct s_cutscene_title_definition;
@@ -1212,7 +1236,7 @@ CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 
 /* A collision material in the structure BSP or another tag. The two layouts keep the global
    material index in different places. Only a BSP entry supplies the shader and scroll axes. */
-struct s_tag_block_entry
+struct s_collision_material_entry
 {
 	byte unknown00[8];
 	short bsp_material_index;
@@ -1229,7 +1253,7 @@ enum { k_baked_lighting_bytes = 0x54 };
 
 /* Baked lighting for a placed object in the structure BSP. object_match_baked_lighting compares
    the original BSP only for placement source zero. */
-struct s_match_entry
+struct s_baked_lighting_entry
 {
 	dword placement_id;
 	short origin_bsp_index;
@@ -1242,8 +1266,6 @@ struct s_sphere_plane_volume;
 struct s_water_plane_view;
 struct s_material_shader_reference;
 
-/* The loaded section of the map. The structure BSP supplies collision, visibility between
-   clusters, placed geometry, water and baked lighting. */
 struct s_breakable_surface_bounds;
 struct s_cluster_decal_placement;
 struct s_listener_environment_definition;
@@ -1261,14 +1283,15 @@ struct s_breakable_surface_bounds_block
 	s_breakable_surface_bounds *elements;
 };
 
-/* The loaded structure BSP: the geometry of this part of the level with its portals, paths, sounds, weather,
-   decals and breakable surfaces. */
+/* The loaded structure BSP: the geometry of this part of the level, cut into convex pieces by a tree of planes
+   (a binary space partition), with its portals, paths, sounds, weather, water, decals, breakable surfaces and
+   baked lighting. */
 struct s_structure_bsp_tag
 {
 	byte unknown00[8];
 	long checksum;
 	byte unknown0c[4];
-	s_tag_block_entry *entries;  /* Collision materials. */
+	s_collision_material_entry *collision_materials;
 	byte unknown14[4];
 	s_bsp3d *bsp;
 	/* Piloted hover and flight vehicles are pulled back inside a range of heights and a radius around a center.
@@ -1343,8 +1366,8 @@ struct s_structure_bsp_tag
 	s_machine_portal_references *portal_references;
 	long audibility_count;
 	s_structure_audibility *audibility;
-	long count;  /* Number of baked lighting entries in match_entries. */
-	s_match_entry *match_entries;
+	long baked_lighting_count;
+	s_baked_lighting_entry *baked_lighting_entries;
 	long placement_table_count;
 	s_placement_table_view const *placement_tables;
 };
@@ -1668,8 +1691,10 @@ CHECK_OFFSET(s_camera_observer_view, object_matrix, 0x94);
 CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
 CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
-/* Only the finished view is exposed here. s_camera_observer in resource_requests.cpp names the
-   command fields and s_camera_observer_motion in camera_observer_motion.cpp tracks the blend. */
+/* One local user's observer, the part of the game that moves the camera to where the camera mode wants it. Of
+   the blend towards the next view this record shows just the channels at the end of s_camera_observer_view.
+   s_camera_observer in resource_requests.cpp names the command fields and s_camera_observer_motion in
+   camera_observer_motion.cpp tracks the blend. */
 struct s_camera_observer_state_view
 {
 	byte unknown00[0xb8];
@@ -2153,7 +2178,7 @@ struct s_network_heap_globals
 };
 
 /* A network slot identifies one breakable surface by its owner and its bit in the intact mask. */
-struct s_slot_pair
+struct s_breakable_surface_slot
 {
 	long instance_index;  /* NONE for the structure itself. */
 	long breakable_index;  /* NONE in an unused slot. */
@@ -2161,7 +2186,7 @@ struct s_slot_pair
 
 /* The simulation groups breakable surfaces into 32-bit masks. Each group has one entity.
    Slot bytes start at 0xff, which also addresses the last group when read as an unsigned byte. */
-struct s_slot_table_globals
+struct s_breakable_surface_slot_tables
 {
 	enum
 	{
@@ -2176,7 +2201,7 @@ struct s_slot_table_globals
 	byte entry_slots[k_surface_slot_count];  /* Slot by surface of the structure. */
 	byte owner_entry_slots[k_structure_instance_limit][k_instance_breakable_surface_limit];
 	long slot_identifiers[k_surface_group_count];  /* Entity or NONE. Clients build with group numbers. */
-	s_slot_pair slot_pairs[k_surface_slot_count];
+	s_breakable_surface_slot slot_pairs[k_surface_slot_count];
 };
 
 /* Save and load flags are defined in game_state_modules.h. */
@@ -2261,7 +2286,7 @@ struct s_sound_globals;
 /* The current game, its clock and the next checkpoint requested by a script. */
 extern s_current_game *g_current_game;
 extern s_game_time_globals *g_game_time_globals;
-extern s_sequence_globals g_checkpoint_sequence_globals;
+extern s_checkpoint_sequence_globals g_checkpoint_sequence_globals;
 extern game_module_proc g_game_state_module_callback_table[k_game_state_module_callback_count];
 
 /* The game and its scripts keep deterministic_seed in step across machines.
@@ -2277,7 +2302,7 @@ extern short g_scenario_loaded_structure;  /* Structure BSP index in the scenari
 extern s_structure_bsp_tag *g_loaded_level_section;  /* Null between sections. */
 extern s_lightmap_tag_view *g_level_baked_lighting;  /* Null without a lightmap. */
 extern s_machine_portal_mask *g_machine_portal_open_bits;
-extern s_slot_table_globals g_breakable_surface_slot_tables;
+extern s_breakable_surface_slot_tables g_breakable_surface_slot_tables;
 
 extern s_record_pool *g_level_campaign_handles;
 extern s_record_pool *g_level_multiplayer_handles;
@@ -2287,7 +2312,7 @@ extern char const g_map_shared_path_literal[];
 
 /* Each local user controls at most one player. */
 extern s_record_pool *g_player_records;
-extern s_index_table *g_local_player_assignments;
+extern s_local_player_assignments *g_local_player_assignments;
 extern s_player_control_globals_view *g_player_control_globals;
 
 /* The game type runs the match. Capture the Flag and Assault share an engine.
@@ -2401,7 +2426,9 @@ extern byte g_input_gamepad_globals[sizeof(s_player_gamepad_storage)];
 class c_window_manager;
 extern c_window_manager g_window_manager;
 
-/* The addresses are relative to the start of the console's window manager. */
+/* The five are shell_mode, the three depths in depth_range and time_milliseconds of c_window_manager. The class
+   is in window_channels.h, which includes this header, so its fields are not known here. They are found by their
+   console addresses, counted from the console's window manager at 0x54d598. window_channels.h checks them. */
 #define WINDOW_MANAGER_FIELD(type, address) (*(type *)((byte *)&g_window_manager + ((address) - 0x54d598)))
 #define g_window_manager_shell_mode WINDOW_MANAGER_FIELD(char, 0x54d5a8)
 #define g_window_manager_near_depth WINDOW_MANAGER_FIELD(real, 0x54d5ac)
@@ -2485,10 +2512,11 @@ static inline long local_player_next_inline(long index)
 	return result;
 }
 
-/* Returns the material in the loaded globals tag, or null for NONE or any index outside the block. */
+enum { k_global_material_size = 0xb4 };  /* an s_global_material (material_impact_response.h) */
+
+/* Returns the bytes of a material in the loaded globals tag, or null for NONE or any index outside the block. */
 inline byte *global_material_get(short index)
 {
-	enum { k_global_material_size = 0xb4 };
 	byte *result = 0;
 
 	if (index != NONE && index >= 0 && index < g_globals_tag->material_count)

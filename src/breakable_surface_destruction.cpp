@@ -190,7 +190,7 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		&structure->instance_definitions[structure->instances[geometry_instance_index].definition_index].bsp : structure->bsp;
 	short material_index = collision_bsp->surfaces[surface_index].material_index;
 	s_global_material *material = (s_global_material *)global_material_get_by_index(
-		*(c_surface_material_index const *)&structure->entries[material_index].bsp_material_index);
+		*(c_surface_material_index const *)&structure->collision_materials[material_index].bsp_material_index);
 	if (material->breakable_surface_tag_index == NONE)
 	{
 		return;

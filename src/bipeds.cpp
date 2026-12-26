@@ -4548,7 +4548,7 @@ bool __stdcall biped_apply_physics_movement(long biped_object_index, long *anima
 		}
 	}
 	if (!((((s_object_common_datum *)biped)->motion_state_flags & k_motion_at_rest) &&
-		TEST_FIELD_BIT(((s_object_flags_10a *)biped)->body_depleted) &&
+		TEST_FIELD_BIT(((s_object_vitality_flags *)biped)->body_depleted) &&
 		((state->flags & k_animation_state_is_frozen_flag) || (field_bit_test(*animation_flags, _animation_control_motion_bit)))))
 	{
 		character_physics_compute_move(&move, &biped->physics_mode, movement_input);

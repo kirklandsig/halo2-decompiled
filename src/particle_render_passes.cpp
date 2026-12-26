@@ -76,7 +76,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 				long bitmap_tag_index = first_shader->bitmaps[bitmap_slot].bitmap_tag_index;
 				if (bitmap_tag_index != NONE)
 				{
-					draw_context.bitmap = g_tag_instances[bitmap_tag_index & k_tag_index_mask].group;
+					draw_context.bitmap = g_tag_instances[bitmap_tag_index & k_tag_index_mask].bitmap;
 					long sequence_count = draw_context.bitmap->sequence_count;
 					if (sequence_count > 0)
 						draw_context.sequence = draw_context.bitmap->sequences +

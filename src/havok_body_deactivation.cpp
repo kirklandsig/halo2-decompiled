@@ -8,6 +8,7 @@
 #include "havok_reference.h"
 #include "havok_components.h"
 #include "havok_object_base.h"
+#include "physics_allocator.h"
 #include "havok_motion_deactivator.h"
 #include "vehicles.h"
 #include "biped_airborne_walker.h"
@@ -18,18 +19,12 @@ enum
 	_surface_velocity_mode_unsupported = 1
 };
 
-struct s_havok_deactivator_allocation
-{
-	long field_0;
-	word allocation_size;
-};
-
 // Gives a deactivator's block back to Havok's allocator with the size stored in its header.
 // @retail 0x1d8dd0
 void __cdecl havok_deactivator_free(void *block)
 {
 	g_havok_memory_allocator->release_block((long)block,
-		((s_havok_deactivator_allocation *)block)->allocation_size, k_havok_deactivator_tag);
+		((s_havok_block_header *)block)->allocation_size, k_havok_deactivator_tag);
 }
 
 // Retains the new deactivator, releases the previous one and stores the new reference on the body.
@@ -56,15 +51,6 @@ c_havok_object_deactivator::c_havok_object_deactivator(hkEntity *entity, long ow
 	rigid_body_index = havok_entity_property_get(entity, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
 
-struct s_havok_deactivation_object_header
-{
-	short field_0;
-	byte field_2;
-	byte object_kind;
-	long field_4;
-	byte *owner_datum;
-};
-
 // Checks whether the game requires the body to stay awake. A moving surface without other support,
 // an airborne walker or active vehicle controls designated by the vehicle definition can prevent sleep.
 // An active biped ragdoll bypasses all these overrides.
@@ -72,12 +58,12 @@ struct s_havok_deactivation_object_header
 char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 {
 	long owner_object_index = deactivator->object_index;
-	s_havok_deactivation_object_header *object_header = &((s_havok_deactivation_object_header *)g_object_headers->data)[owner_object_index & k_object_pool_index_mask];
-	s_object_common_datum *object = (s_object_common_datum *)object_header->owner_datum;
+	s_object_header_datum *object_header = &((s_object_header_datum *)g_object_headers->data)[owner_object_index & k_object_pool_index_mask];
+	s_object_common_datum *object = object_header->object;
 	s_havok_component *component = havok_component_get(object->havok_component_index);
 	bool moving_surface_without_support = component->rigid_bodies.data[deactivator->rigid_body_index].surface_velocity_mode == _surface_velocity_mode_unsupported;
 	char result = false;
-	switch (object_header->object_kind)
+	switch (object_header->type)
 	{
 	case _object_kind_biped:
 		if (((s_biped_record *)object)->ragdoll_mode == _ragdoll_active)

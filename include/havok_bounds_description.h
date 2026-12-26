@@ -1,3 +1,7 @@
+/* A box volume is a query volume, a region that keeps a list of the bodies overlapping it, in the shape of an
+   axis-aligned box. c_contact_query_bounds_info describes one to build and c_havok_bounds_volume_snapshot writes
+   such a description from an existing volume. */
+
 #ifndef HAVOK_BOUNDS_DESCRIPTION_H
 #define HAVOK_BOUNDS_DESCRIPTION_H
 
@@ -5,7 +9,7 @@
 
 #define k_query_bounds_fourth_lane 1e30f
 
-/* The broad phase tests this axis-aligned box in world space. */
+/* The corners of the box in world space, as the broad phase (the first, rough search for overlaps) tests them. */
 struct s_havok_query_volume_bounds
 {
 	__m128 minimum;
@@ -21,8 +25,8 @@ struct s_havok_query_volume_bounds
 	}
 };
 
-/* Both corners start at the origin. The game view in havok_component_query_volumes.h
-   uses hkVector4 and frees the property array through the game allocator. */
+/* The settings to build a box volume from. Both corners start at the origin. The game view in
+   havok_component_query_volumes.h uses hkVector4 and frees the property array through the game allocator. */
 struct c_contact_query_bounds_info : s_havok_query_volume_description
 {
 	c_contact_query_bounds_info();
@@ -33,7 +37,7 @@ struct c_contact_query_bounds_info : s_havok_query_volume_description
 CHECK_OFFSET(c_contact_query_bounds_info, bounds, 0x20);
 CHECK_SIZE(c_contact_query_bounds_info, 0x40);
 
-/* A box volume exports its world settings and both corners. */
+/* The part of a box volume that goes into its description. */
 class c_havok_bounds_volume_snapshot : public c_havok_object_property_view
 {
 public:
@@ -41,6 +45,8 @@ public:
 	__m128 minimum;
 	__m128 maximum;
 
+	/* Copies the collision settings, the properties and both corners. The description must have an empty
+	   property list because the properties are appended to it. */
 	void havok_bounds_volume_get_description(c_contact_query_bounds_info *description) const;
 };
 CHECK_OFFSET(c_havok_bounds_volume_snapshot, minimum, 0x60);

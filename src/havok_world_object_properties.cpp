@@ -15,10 +15,10 @@ void c_havok_object_property_view::havok_world_object_get_description(s_havok_wo
 {
 	description->collision_shape = collision_shape;
 	description->broadphase_type = broadphase_type;
-	description->pairs.ensure_capacity(pairs.size);
-	for (int i = 0; i < pairs.size; i++)
+	description->properties.ensure_capacity(properties.size);
+	for (int i = 0; i < properties.size; i++)
 	{
-		description->pairs.append_unchecked(&pairs.data[i]);
+		description->properties.append_unchecked(&properties.data[i]);
 	}
 	description->collision_filter = collision_filter;
 }
@@ -32,14 +32,14 @@ void c_havok_object_property_view::havok_world_object_apply_properties(s_havok_w
 	{
 		collision_filter = description->collision_filter;
 	}
-	pairs.resize(description->pairs.size);
-	for (int i = 0; i < description->pairs.size; i++)
+	properties.resize(description->properties.size);
+	for (int i = 0; i < description->properties.size; i++)
 	{
 		// Both fields are read before either is written to match the original's code.
 		s_havok_description_property saved;
-		saved.key = description->pairs[i].key;
-		saved.stored_setting = description->pairs[i].stored_setting;
-		pairs[i] = saved;
+		saved.key = description->properties[i].key;
+		saved.stored_setting = description->properties[i].stored_setting;
+		properties[i] = saved;
 	}
 }
 

@@ -91,7 +91,7 @@ long hill_choose_next(long excluded_hill)
 bool c_hill_game_engine::initialize_for_map()
 {
 	s_loaded_scenario *scenario = g_scenario;
-	byte *state = (byte *)&g_multiplayer_match_state->stats;
+	byte *state = (byte *)&g_multiplayer_match_state->game_type_state;
 
 	g_hill_game_state = (s_hill_state *)state;
 	memset(state, 0, sizeof(s_hill_move_state));

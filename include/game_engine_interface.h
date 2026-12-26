@@ -97,7 +97,7 @@ public:
 	virtual void build_shared_settings(byte mask, dword *changed, s_engine_settings *settings) {}
 	virtual byte apply_shared_settings(byte mask, s_engine_settings *settings) { return 0; }
 
-	virtual void initialize_mode_state(long state_size, s_stats *mode_update) {}
+	virtual void initialize_mode_state(long state_size, s_game_type_state_prefix *state) {}
 	virtual void build_mode_update(dword *flags, long state_size, long update) {}
 	virtual bool apply_mode_update(dword flags, long state_size, long update) { return false; }
 

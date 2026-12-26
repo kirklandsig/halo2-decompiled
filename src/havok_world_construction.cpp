@@ -30,10 +30,10 @@ struct s_havok_fixed_body_description : s_havok_body_description
 {
 	~s_havok_fixed_body_description()
 	{
-		if ((pairs.capacity_and_flags & 0x80000000) == 0)
+		if ((properties.capacity_and_flags & 0x80000000) == 0)
 		{
-			g_havok_block_allocator->release_block(pairs.data,
-				(pairs.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
+			g_havok_block_allocator->release_block(properties.data,
+				(properties.capacity_and_flags & 0x7fffffff) * sizeof(s_havok_description_property), 0x12);
 		}
 	}
 };

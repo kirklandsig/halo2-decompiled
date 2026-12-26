@@ -82,7 +82,7 @@ static inline bool engine_has_teams(void)
 		// Keep the separate copy of the team rule for the original compiler.
 		bool teams;
 
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 		teams = result;
 	}
 	return result;

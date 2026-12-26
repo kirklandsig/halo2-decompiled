@@ -207,7 +207,7 @@ struct s_territories_state
 CHECK_SIZE(s_territories_state, 0x118);
 CHECK_OFFSET(s_territories_state, marker_indices, 0x60);
 CHECK_OFFSET(s_territories_state, neutralization_ticks, 0x110);
-CHECK_OFFSET(s_multiplayer_match_state, stats, 0xfc);
+CHECK_OFFSET(s_multiplayer_match_state, game_type_state, 0xfc);
 
 /* Clients rebuild the hill polygon from the map. s_king_globals_update sends the same
    one-bit-per-player mask as an unsigned word. */
@@ -646,7 +646,7 @@ static inline bool hill_is_team_game()
 
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 	{
-		result = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+		result = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 	}
 	return result;
 }
@@ -890,7 +890,7 @@ bool hill_has_player_in_bounds(long player_index, s_hill_polygon *polygon)
 bool c_territories_game_engine::initialize_for_map()
 {
 	s_territories_state *state =
-		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, stats));
+		(s_territories_state *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, game_type_state));
 
 	memset(state, 0, (long)sizeof(s_territories_state));
 	for (long i = 0; i < k_maximum_territories; ++i)

@@ -112,7 +112,7 @@ void timed_effect_set_bitmap(long tag_index)
 {
 	if (g_timed_effect_globals && tag_index != NONE)
 	{
-		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].group;
+		s_bitmap_tag *tag = g_tag_instances[tag_index & 0xffff].bitmap;
 
 		if (tag->kind == 2 && tag->bitmap_count > 0)
 		{

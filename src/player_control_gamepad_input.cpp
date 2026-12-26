@@ -151,7 +151,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 					// The seat interpolates between its slow and fast turn limits.
 					s_unit_seat_definition *seat_definition = (s_unit_seat_definition *)((s_unit_definition *)
-						g_tag_instances[vehicle->definition_index & 0xffff].data)->unit.seats.address + unit->parent_seat_index;
+						g_tag_instances[vehicle->definition_index & 0xffff].bytes)->unit.seats.address + unit->parent_seat_index;
 					real minimum_speed = seat_definition->blend_speed_lower;
 					real speed_span = seat_definition->blend_speed_upper - minimum_speed;
 					real speed_blend = 0.0f;

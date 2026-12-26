@@ -26,7 +26,7 @@ struct c_contact_query_bounds_info_view
 	void *collision_shape;
 	byte broadphase_type;
 	byte pad09[3];
-	s_havok_array pairs;
+	s_havok_array properties;
 	byte unknown18[8];
 	hkVector4 minimum;
 	hkVector4 maximum;
@@ -35,9 +35,9 @@ struct c_contact_query_bounds_info_view
 	c_contact_query_bounds_info_view();
 	__forceinline ~c_contact_query_bounds_info_view()
 	{
-		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)pairs.data,
-				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)properties.data,
+				(properties.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
 				k_havok_array_block_tag);
 	}
 };
@@ -54,7 +54,7 @@ struct c_contact_query_transform_info_view
 	void *collision_shape;
 	byte broadphase_type;
 	byte pad09[3];
-	s_havok_array pairs;
+	s_havok_array properties;
 	byte unknown18[8];
 	hkTransform transform;
 
@@ -62,9 +62,9 @@ struct c_contact_query_transform_info_view
 	c_contact_query_transform_info_view();
 	__forceinline ~c_contact_query_transform_info_view()
 	{
-		if (!(pairs.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)pairs.data,
-				(pairs.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
+		if (!(properties.capacity_and_flags & k_havok_array_unowned_flag))
+			g_havok_memory_allocator->release_block((long)properties.data,
+				(properties.capacity_and_flags & k_havok_array_capacity_mask) * k_havok_property_size,
 				k_havok_array_block_tag);
 	}
 };

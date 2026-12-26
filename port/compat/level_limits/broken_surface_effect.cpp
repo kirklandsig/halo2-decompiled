@@ -70,7 +70,7 @@ static void port_test(void)
 	globals.materials = (byte *)&glass;
 	globals.material_count = 1;
 	g_globals_tag = &globals;
-	*(void **)&level.entries = memory_before_a_wall(256);
+	*(void **)&level.collision_materials = memory_before_a_wall(256);
 	level_bsp.surfaces = surfaces;
 	level_bsp.edges = edges;
 	level_bsp.vertices = vertices;

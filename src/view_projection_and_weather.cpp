@@ -748,7 +748,7 @@ s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {
 	s_layered_fog_definition const *definition =
-		(s_layered_fog_definition const *)g_tag_instances[tag & k_tag_index_mask].data;
+		(s_layered_fog_definition const *)g_tag_instances[tag & k_tag_index_mask].bytes;
 	long view_index = g_layered_fog_view_index;
 	point2f *direction = &g_layered_fog_view_states[view_index].direction;
 	real delta = time - g_layered_fog_view_states[view_index].previous_time;
@@ -850,7 +850,7 @@ void layered_fog_update(void)
 	s_layered_fog_sheet *records = (s_layered_fog_sheet *)g_layered_fog.rows + k_first_fog_sheet_row;
 	s_layered_fog_definition const *definition =
 		(s_layered_fog_definition const *)g_tag_instances[g_frame_storage.sheets_tag_index & k_tag_index_mask].bytes;
-	s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].group;
+	s_bitmap_tag *bitmap = g_tag_instances[definition->bitmap_index & k_tag_index_mask].bitmap;
 	g_layered_fog_view_index = g_frame_storage.index;
 	if (g_frame_storage.scaled)
 		g_layered_fog_view_index = k_layered_fog_scaled_view;
@@ -1032,7 +1032,7 @@ PRIVATE __forceinline real particle_inverse_sqrt(real magnitude)
 }
 
 /* Both particle passes need the byte address to keep the original load order. */
-#define WEATHER_USER_COUNT() (*(short *)((byte *)g_local_player_assignments + (long)offsetof(s_index_table, user_count)))
+#define WEATHER_USER_COUNT() (*(short *)((byte *)g_local_player_assignments + (long)offsetof(s_local_player_assignments, user_count)))
 
 /* The original uses the calculation from transform4x3f_apply_point inline here. */
 static inline void transform_point(transform4x3f const *matrix, point3f const *point, point3f *out)

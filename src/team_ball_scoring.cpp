@@ -104,9 +104,9 @@ bool c_ball_possession_engine::player_has_bonus(long player_index, long bonus_ty
 		if (bonus_type == _player_bonus_extra_damage)
 			result = g_current_game->ball_carrier_damage == _variant_carrier_extra_damage;
 		else if (bonus_type == _player_bonus_camouflage)
-			result = g_current_game->flags22c_bits.bit1;
+			result = g_current_game->oddball_rules.carrier_camouflage;
 		else if (bonus_type == _player_bonus_damage_resistance)
-			result = g_current_game->flags22c_bits.grants_combat_trait;
+			result = g_current_game->oddball_rules.carrier_damage_resistance;
 	}
 	else
 		result = c_game_engine::player_has_bonus(player_index, bonus_type);
@@ -305,7 +305,7 @@ void oddball_award_carrier_point(long player_index)
 
 			if (g_game_engine_table[g_multiplayer_match_state->engine_index])
 			{
-				by_team = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+				by_team = TEST_FIELD_BIT(g_current_game->variant_flags.teams_enabled);
 			}
 			game_results_add_player_counter(player_index, by_team, _statistic_ball_time, 1);
 		}
