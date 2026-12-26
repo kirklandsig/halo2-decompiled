@@ -1,3 +1,6 @@
+/* A render model tag holds the skeleton and attachment points, the sections to draw for each look and detail
+   level, and the data for lighting and locating hits on the surface. */
+
 #ifndef RENDER_MODEL_TAG_H
 #define RENDER_MODEL_TAG_H
 
@@ -8,7 +11,19 @@
 
 #define k_model_tag_index_mask 0xffff
 
-/* A node of a render model: its place in the tree of nodes and its default pose. */
+enum
+{
+	k_render_model_level_count = 6,
+	k_no_render_model_section = 0xff,  /* where a region shows nothing */
+
+	k_blend_node_count = 4,
+	k_no_blend_node = 0xff,
+};
+
+/* With this flag only the first base matrix and the individual sections' copies are kept. */
+enum { k_render_model_has_region_nodes_flag = 4 };
+
+/* A node in the model's default pose. Each missing link in the tree is NONE. */
 struct s_render_model_node
 {
 	long name;
@@ -18,7 +33,7 @@ struct s_render_model_node
 	short unknown0a;
 	point3f default_translation;
 	quaternionf default_rotation;
-	transform4x3f inverse;
+	transform4x3f inverse;  /* from model space to this node in the default pose */
 	byte unknown5c[4];
 };
 CHECK_SIZE(s_render_model_node, 0x60);
@@ -30,14 +45,7 @@ CHECK_OFFSET(s_render_model_node, default_translation, 0xc);
 CHECK_OFFSET(s_render_model_node, default_rotation, 0x18);
 CHECK_OFFSET(s_render_model_node, inverse, 0x28);
 
-/* The regions of a render model, as the head or the arms of a character. Of the permutations of each region one is
-   shown, and it has a section for each detail level. */
-enum
-{
-	k_render_model_level_count = 6,
-	k_no_render_model_section = 0xff,  /* where a region shows nothing */
-};
-
+/* One look for a region, with a section to draw at each detail level. */
 struct s_render_model_permutation_sections
 {
 	long name;
@@ -45,6 +53,7 @@ struct s_render_model_permutation_sections
 };
 CHECK_SIZE(s_render_model_permutation_sections, 0x10);
 
+/* A part of the model, such as the head, and its possible looks. */
 struct s_render_model_region_sections
 {
 	byte unknown00[8];
@@ -58,10 +67,11 @@ struct s_material_shader_reference;
 struct s_light_transfer_level;
 struct s_coefficient_layout;
 
+/* The model groups per-vertex lighting weights by detail level and section. */
 struct s_light_transfer_definition
 {
 	byte unknown00[0x14];
-	long count;
+	long count;  /* number of groups */
 	s_light_transfer_level *groups;
 	byte unknown1c[0x14];
 	byte *data;
@@ -73,14 +83,7 @@ CHECK_OFFSET(s_light_transfer_definition, groups, 0x18);
 CHECK_OFFSET(s_light_transfer_definition, data, 0x30);
 CHECK_OFFSET(s_light_transfer_definition, block, 0x34);
 
-/* The nodes that one matrix is blended from, up to four; k_no_blend_node ends the list. The fourth gets the weight that
-   the others leave. */
-enum
-{
-	k_blend_node_count = 4,
-	k_no_blend_node = 0xff,
-};
-
+/* One blend in a model's blend list. k_no_blend_node ends a short list. The fourth weight is implicit. */
 struct s_render_model_node_blend
 {
 	byte nodes[k_blend_node_count];
@@ -88,7 +91,7 @@ struct s_render_model_node_blend
 };
 CHECK_SIZE(s_render_model_node_blend, 0x10);
 
-/* The blended matrices that a detail level needs */
+/* The model's list of blends for one or more detail levels. */
 struct s_model_blend_list
 {
 	byte unknown00[4];
@@ -110,6 +113,7 @@ struct s_render_model_marker
 };
 CHECK_SIZE(s_render_model_marker, 0x24);
 
+/* All the markers in this model that share a name. */
 struct s_render_model_marker_group
 {
 	long name;
@@ -121,9 +125,8 @@ CHECK_SIZE(s_render_model_marker_group, 0xc);
 struct s_structure_leaf;
 struct s_structure_triangle_reference;
 
-/* The triangles of a section that follow one of its nodes, for finding the one that a collision hit: for each leaf of
-   the node's collision bsp a run of triangle references. Without the same number of leaves the two do not belong
-   together. */
+/* Each leaf of the node's collision BSP has a run of triangle references for locating a hit on the model.
+   The number of leaves must agree with the collision BSP. */
 struct s_render_model_node_triangles
 {
 	long leaf_count;
@@ -133,6 +136,7 @@ struct s_render_model_node_triangles
 };
 CHECK_SIZE(s_render_model_node_triangles, 0x10);
 
+/* The model stores a separate triangle lookup for each node of a section. */
 struct s_render_model_section_triangles
 {
 	long node_count;
@@ -140,9 +144,7 @@ struct s_render_model_section_triangles
 };
 CHECK_SIZE(s_render_model_section_triangles, 8);
 
-/* The model's sections pick their matrices for each region from the first ones, one node for each. */
-enum { k_render_model_has_region_nodes_flag = 4 };
-
+/* The render model referenced by a model tag. Regions choose geometry and nodes place it. */
 struct s_render_model_tag_view
 {
 	byte unknown00[4];
@@ -161,7 +163,11 @@ struct s_render_model_tag_view
 	char level_blend_groups[k_render_model_level_count];  /* the group of each detail level */
 	byte unknown42[2];
 	long node_compatibility_key;
-	union { long node_count; dword unsigned_node_count; };
+	union
+	{
+		long node_count;
+		dword unsigned_node_count;
+	};
 	s_render_model_node *nodes;
 	byte unknown50[0x58 - 0x50];
 	long marker_group_count;
@@ -169,9 +175,13 @@ struct s_render_model_tag_view
 	long material_count;
 	s_material_shader_reference *materials;
 	byte unknown68[8];
-	real body_visibility_threshold;
+	real body_visibility_threshold;  /* show the first-person body below this camera forward.k, or always at zero */
 	long light_transfer_count;
-	union { s_light_transfer_definition *light_transfer; s_coefficient_layout *coefficients; };
+	union
+	{
+		s_light_transfer_definition *light_transfer;
+		s_coefficient_layout *coefficients;
+	};
 	long section_triangles_count;
 	s_render_model_section_triangles *section_triangles;  /* for each section, if there are any */
 };

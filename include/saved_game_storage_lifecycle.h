@@ -1,15 +1,17 @@
-/* Map changes replace the string list for saved game labels. */
+/* The menu rebuilds the list of built-in saves. Map changes replace the labels for save types and shutdown
+   releases the file cache. */
 
 #ifndef SAVED_GAME_STORAGE_LIFECYCLE_H
 #define SAVED_GAME_STORAGE_LIFECYCLE_H
 
-/* Entry 9 of g_game_subsystem_callback_table drops the map string list on unload. */
+/* Drops the map's string list for save types. */
 void saved_game_on_map_unload(void);
 
-/* Sets the type name string list if supplied and resets the built-in files to the default profile. */
+/* Keeps the current string list if given NONE. Resets the built-in list to the default profile when a cache
+   exists. */
 void __fastcall saved_game_initialize_for_menu(long saved_game_type_strings);
 
-/* Waits for pending storage work, resets the subsystem flags and releases the saved game cache. */
+/* If initialized, waits for pending storage work and resets the subsystem. Always disposes of save memory. */
 void saved_game_storage_dispose(void);
 
 #endif

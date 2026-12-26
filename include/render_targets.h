@@ -1,3 +1,6 @@
+/* The renderer draws into the frame buffer and a set of textures. Several passes reuse the same memory for
+   different pictures, including shadows, reflections and screen effects. */
+
 #ifndef RENDER_TARGETS_H
 #define RENDER_TARGETS_H
 
@@ -10,7 +13,7 @@ enum e_render_target
 {
 	/* The frame buffer that is drawn into. As a texture it is the one of the previous frame. */
 	_render_target_frame_buffer = 0,
-	/* 640 by 480, with memory of its own. The four targets below and _render_target_previous_frame reuse it. */
+	/* 640 by 480, with memory of its own. The two half-size targets and _render_target_previous_frame reuse it. */
 	_render_target_offscreen = 1,
 	/* The depth buffer, written and read as a color */
 	_render_target_depth_as_color = 3,
@@ -18,10 +21,10 @@ enum e_render_target
 	/* 320 by 240 */
 	_render_target_half_size_first = 5,
 	_render_target_half_size_second = 6,
-	/* 160 by 120 */
+	/* 160 by 120, in the memory of _render_target_shadow_map */
 	_render_target_quarter_size_first = 7,
 	_render_target_quarter_size_second = 8,
-	/* The shadow map of a light, 512 by 512. The smaller targets below share its memory. */
+	/* The shadow map of a light, 512 by 512. The object shadows reuse its memory. */
 	_render_target_shadow_map = 9,
 	/* The shadow of a single object, 128 by 128, and the place to blur it */
 	_render_target_object_shadow = 10,
@@ -39,6 +42,7 @@ enum e_render_target
 	_render_target_fog_sheets = 19,
 	/* Preferred to _render_target_screen_copy when it has memory, which nothing here gives it */
 	_render_target_second_screen_copy = 20,
+	/* Two 512 by 256 textures in the memory of the shadow map */
 	_render_target_sky_reflection = 21,
 	_render_target_water_refraction = 22,
 	_render_target_previous_frame = 23,
@@ -105,21 +109,28 @@ enum
 	k_device_clear_color = 0xf0,
 };
 
-/* An entry of the table. allocation_kind is an e_render_target_memory. sub_header is the
+enum
+{
+	k_render_target_level_limit = 4,
+	k_render_target_texture_words = 5,
+	k_render_target_surface_words = 6,
+};
+
+/* An entry of g_render_targets. allocation_kind is an e_render_target_memory. sub_header is the
    texture header and elements holds a surface header for each level. allocation_offset counts how much of
-   the entry's memory allocate_entry_bytes has handed out. A target that is pending release has its memory
-   until the graphics chip is done with it. */
+   the entry's memory allocate_entry_bytes has handed out. Lookups skip targets pending release.
+   The texture cache can reclaim one after a limited wait for the graphics chip. */
 struct s_render_target
 {
-	byte allocation_kind[4];
-	long sub_header[5];
-	long elements[4][6];
+	byte allocation_kind[sizeof(long)];
+	long sub_header[k_render_target_texture_words];
+	long elements[k_render_target_level_limit][k_render_target_surface_words];
 	long element_count;
-	byte level_byte_count[4];
+	byte level_byte_count[sizeof(long)];  /* total bytes across all levels */
 	long width;
 	long height;
 	void *data;
-	byte allocation_offset[8];
+	byte allocation_offset[2 * sizeof(long)];  /* first word is the next free byte offset */
 	bool is_linear;
 	byte is_pending_release;
 	byte unknown96[2];
@@ -127,7 +138,7 @@ struct s_render_target
 
 extern s_render_target g_render_targets[k_render_target_count];
 
-/* Updates the dimensions. Only linear targets store packed dimensions and pitch in the texture and first
+/* Updates width and height in pixels. Only linear targets store packed dimensions and pitch in the texture and first
    surface headers. Other targets get zero in both fields. */
 void __fastcall render_target_set_size(long index, dword width, dword height);
 

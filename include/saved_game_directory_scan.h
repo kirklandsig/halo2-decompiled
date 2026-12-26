@@ -5,17 +5,18 @@
 
 struct s_saved_game_directory_list;
 
-/* Formats the root path of a storage device or returns an empty string if the device has no drive letter. */
+/* Returns buffer with the drive root, or an empty string if the device has no drive letter. Capacity is in bytes. */
 char *__fastcall saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
 
-/* Builds a file path by appending the filename for a save type to its directory. */
+/* Appends the save type's filename to a directory that includes its trailing separator. Supply
+   k_saved_game_path_capacity bytes. Always returns true. */
 bool __fastcall saved_game_compose_file_path(const char *directory, char *path, long type);
 
 /* Counts all save directories on the storage device regardless of file type. */
 long __fastcall saved_game_storage_count_directories(long memory_unit);
 
-/* Each directory contributes the first matching file among eleven save types. The caller's list holds at
-   most 4096 entries. */
+/* Appends the first recognized file in each directory in save type order, up to 4096 entries in all. Skips
+   devices without a drive letter. */
 void __fastcall saved_game_storage_list_files(long memory_unit, s_saved_game_directory_list *list);
 
 #endif

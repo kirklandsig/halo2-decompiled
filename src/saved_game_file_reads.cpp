@@ -2,6 +2,7 @@
 // Built-in saves come from the cache. Stored saves use a background task to read and verify the file.
 
 #include "base_definitions.h"
+#include <xtl.h>
 #include "saved_game_file_tasks.h"
 #include "saved_game_storage.h"
 #include <string.h>

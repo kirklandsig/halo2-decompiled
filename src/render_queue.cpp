@@ -114,34 +114,35 @@ PRIVATE inline void matrix_cross(vector3f const *a, vector3f const *b, vector3f 
 
 // Builds the camera for the visibility search from a view's camera and its projection, an s_projection_storage.
 // @retail 0x441b0
-void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *state, byte const *view)
+void planar_camera_from_view(s_planar_camera_source const *source, s_planar_camera *camera, byte const *projection)
 {
-	memset(state, 0, sizeof(*state));
-	state->is_orthogonal = false;
-	state->matrix.left = source->up;
-	vector3f_normalize_get_length(&state->matrix.left);
-	vector3f *up = &state->matrix.up;
+	memset(camera, 0, sizeof(*camera));
+	camera->is_orthogonal = false;
+	camera->matrix.left = source->up;
+	vector3f_normalize_get_length(&camera->matrix.left);
+	vector3f *up = &camera->matrix.up;
 	up->i = 0.0f - source->forward.i;
 	up->j = 0.0f - source->forward.j;
 	up->k = 0.0f - source->forward.k;
 	vector3f_normalize_get_length(up);
-	matrix_cross(&state->matrix.left, &state->matrix.up, &state->matrix.forward);
-	vector3f_normalize_get_length(&state->matrix.forward);
-	state->matrix.position = source->position;
-	state->matrix.scale = 1.0f;
-	matrix4x3_invert(&state->matrix, &state->inverse);
-	state->has_near_plane = true;
-	state->near_distance = source->near_distance;
+	matrix_cross(&camera->matrix.left, &camera->matrix.up, &camera->matrix.forward);
+	vector3f_normalize_get_length(&camera->matrix.forward);
+	camera->matrix.position = source->position;
+	camera->matrix.scale = 1.0f;
+	matrix4x3_invert(&camera->matrix, &camera->inverse);
+	camera->has_near_plane = true;
+	camera->near_distance = source->near_distance;
 	vector3f const &normal = source->forward;
-	state->near_plane.n = normal;
-	state->near_plane.d = normal.k * source->position.z + normal.j * source->position.y + normal.i * source->position.x + source->near_distance;
-	state->has_far_plane = true;
-	state->far_distance = source->far_distance;
-	box2f const *rectangle = &((s_projection_storage const *)view)->camera.rectangle;
-	rectangle_corners(rectangle, state->outline.points);
-	state->outline.count = 4;
-	state->is_valid = true;
-	frustum_build_from_camera((s_frustum_camera_view *)state, 0, rectangle, (s_view_frustum *)&state->volume);
+	camera->near_plane.n = normal;
+	camera->near_plane.d = normal.k * source->position.z + normal.j * source->position.y +
+		normal.i * source->position.x + source->near_distance;
+	camera->has_far_plane = true;
+	camera->far_distance = source->far_distance;
+	box2f const *rectangle = &((s_projection_storage const *)projection)->camera.rectangle;
+	rectangle_corners(rectangle, camera->outline.points);
+	camera->outline.count = 4;
+	camera->is_valid = true;
+	frustum_build_from_camera((s_frustum_camera_view *)camera, 0, rectangle, (s_view_frustum *)&camera->volume);
 }
 
 struct s_water_matrix
@@ -506,11 +507,11 @@ void render_queues_dispose(void)
 
 // Tests the stage mask before any source tries to fill a draw record.
 // @retail 0x3ba90
-bool render_queue_stage_is_empty(long bit, s_record_sources const *data)
+bool render_queue_stage_is_empty(long stage, s_record_sources const *sources)
 {
 	long result;
-	s_record_sources const *const *reference = &data;
-	result = 1 << bit;
+	s_record_sources const *const *reference = &sources;
+	result = 1 << stage;
 	result &= (*reference)->flags;
 	return !result;
 }
@@ -1518,14 +1519,15 @@ bool __stdcall water_render(bool render, bool clear)
 
 // The selected pass index replaces the screen size in the same word before the material is queued.
 // @retail 0x40e30
-void render_queue_add_material(short group, long tag, real screen_size_or_pass, long level, long kind,
+void render_queue_add_material(short group, long tag, real screen_size_or_pass, long detail_level, long kind,
 	dword and_mask, dword or_mask, t_record_fill fill, dword draw, void *context)
 {
-	long const *level_reference = &level;
+	long const *level_reference = &detail_level;
 	long const *kind_reference = &kind;
 	(void)*kind_reference;
 	if (group != NONE && material_choose_detail_pass(*level_reference, tag, screen_size_or_pass, (long *)&screen_size_or_pass))
-		render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&screen_size_or_pass, and_mask, or_mask, fill, draw, context, 0);
+		render_queue_add_source(&g_render_source_storage.groups[group], tag, *(long *)&screen_size_or_pass,
+			and_mask, or_mask, fill, draw, context, 0);
 }
 
 s_material_constants_storage g_material_constants_storage;

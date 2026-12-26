@@ -5,9 +5,11 @@
 
 #include "base_definitions.h"
 
+/* Counts wide characters before the first zero, stopping at 255. */
 dword __fastcall unicode_string_length_bounded(word const *text);
 
-/* Copies the localized default profile name or save type label, leaving an empty string for an unknown ID. */
+/* Writes the default profile name or save type label in the requested language, or an empty string for an unknown
+   ID. Supply 256 wide characters. */
 void __fastcall saved_game_get_localized_name(long string_handle, long language, word *buffer);
 
 #endif

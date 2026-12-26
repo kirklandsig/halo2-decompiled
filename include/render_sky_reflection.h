@@ -1,13 +1,12 @@
-/* The reflection of the sky on the water plane: the sky drawn a second time, as a horizontal mirror shows
-   it. */
+/* Water reflects a second view of the sky across a horizontal plane. */
 
 #ifndef RENDER_SKY_REFLECTION_H
 #define RENDER_SKY_REFLECTION_H
 
 #include "base_definitions.h"
 
-/* Clears the sky reflection target to the given color and draws the sky into it with the view reflected in the
-   plane z = height. Then the camera, the projection and the render target are set back. */
+/* Clears the reflection texture to the packed color and draws the sky reflected across z = height in world units.
+   Restores the main view, target and shader constants. Always returns true. */
 bool __stdcall render_sky_reflection(real height, dword color);
 
 #endif

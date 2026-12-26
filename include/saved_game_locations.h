@@ -5,23 +5,23 @@
 
 struct s_saved_game_file_location;
 
-/* After cache disposal, built-in profiles keep their slot and disk profiles must match by type and
-   directory. */
+/* Returns an index for the current cache or NONE. Retained profiles keep their built-in slot or match by type and
+   directory. Drops the old reference even on a miss. Without retained locations the generation must match. */
 long __fastcall saved_game_refresh_profile_index(long file_index);
 
-/* Marks saved game memory active and allocates the file cache for the first memory stage. */
+/* Marks save memory active at every stage. Only the shared stage allocates a cache. */
 void __stdcall saved_game_memory_initialize(long stage);
 
 /* Preserves the locations of signed-in profiles before releasing the file cache and marking memory
    inactive. */
 void __fastcall saved_game_memory_dispose(void);
 
-/* The cache supplies locations only for files on disk. Without it, the lookup uses the retained profile
-   list and requires an exact file index match. */
+/* Copies the disk location from the cache. Without a cache, requires an exact retained profile index. Returns
+   false without changing location on a miss. */
 bool __fastcall saved_game_file_get_location(long file_index, void *location);
 
-/* While a file is locked, only a different thread can update its location, and other files are blocked.
-   Updating a retained location leaves the return value false. */
+/* Returns true only for an update to the active cache. Updates to retained profiles return false. While locked,
+   only a different thread updating the locked file can write. */
 bool __fastcall saved_game_file_set_location(long file_index, s_saved_game_file_location *location);
 
 #endif

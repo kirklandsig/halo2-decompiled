@@ -1,4 +1,5 @@
-// The view stack has room for two frames of camera, projection and effect data for later use.
+/* The renderer saves the camera, projection, fog and screen effects on a stack so it can return to the previous
+   view after drawing another one. */
 
 #ifndef SAVED_FRAMES_STORAGE_H
 #define SAVED_FRAMES_STORAGE_H
@@ -6,10 +7,14 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "frame_storage.h"
+#include "fog_state.h"
+
+enum { k_render_view_stack_depth = 2 };
 
 struct s_exposure_state;
 
-/* What lies over the picture of a view, and whether the view sets its fog */
+/* A saved view can replace the fog constants and supply a screen flash and exposure. */
 struct s_saved_view_effects
 {
 	bool sets_fog;
@@ -23,35 +28,36 @@ struct s_saved_view_effects
 	bool unknown28;
 	byte unknown29[3];
 };
+CHECK_SIZE(s_saved_view_effects, 0x2c);
 
-/* A view: its number, how it is drawn (e_view_mode, frame_storage.h), its camera (s_camera_storage), its projection
-   (s_projection_storage) and its fog (s_fog_state). g_frame_storage gets a copy of the current one. */
+/* view_stack_activate_frame copies this entire record to g_frame_storage. */
 struct s_saved_frame_view
 {
-	short index, mode;
+	short index;  /* player index, or NONE for a shared view */
+	short mode;  /* e_view_mode */
 	word unknown04;
 	byte flag06;
 	bool scaled;
-	short clears_target;
+	short clears_target;  /* nonzero requests a clear when the view is activated */
 	byte unknown0a[2];
-	point3f clear_color;
-	byte view[0x74];
-	byte projection[0xc0];
-	byte fog_state[0x120];
+	point3f clear_color;  /* red, green, blue */
+	byte view[sizeof(s_frame_camera)];
+	byte projection[k_frame_projection_reals * sizeof(real)];
+	byte fog_state[sizeof(s_fog_state)];
 	s_saved_view_effects effects;
 };
-CHECK_SIZE(s_saved_view_effects, 0x2c);
+CHECK_SIZE(s_saved_frame_view, k_frame_storage_bytes);
 CHECK_OFFSET(s_saved_frame_view, view, 0x18);
 CHECK_OFFSET(s_saved_frame_view, effects, 0x26c);
 
+/* g_render_view_stack_top indexes the active frame, or is NONE when the stack is empty. */
 struct s_saved_frames_storage
 {
-    s_saved_frame_view frames[2];
+	s_saved_frame_view frames[k_render_view_stack_depth];
 };
+CHECK_OFFSET(s_saved_frames_storage, frames, 0x0);
+CHECK_SIZE(s_saved_frames_storage, 0x530);
 
 extern s_saved_frames_storage g_saved_frames_storage;
-CHECK_OFFSET(s_saved_frames_storage, frames, 0x0);
-
-CHECK_SIZE(s_saved_frames_storage, 0x530);
 
 #endif

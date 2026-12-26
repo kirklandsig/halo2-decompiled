@@ -5,8 +5,8 @@
 
 #include "base_definitions.h"
 #include "layout_checks.h"
-
-class c_saved_game_request_group;
+#include "saved_game_file_tasks.h"
+#include "player_profile_storage.h"
 
 /* What a storage request saves. Nothing reads it. */
 enum e_storage_request_kind
@@ -16,41 +16,47 @@ enum e_storage_request_kind
 	_storage_request_variant = 2
 };
 
-/* A save in the background. It begins with the fields of a s_saved_game_file_task and keeps a copy of the
-   profile or variant until the write finishes. */
+class c_saved_game_request_group;
+
+/* The progress screen or its batch owns the request. The worker sees the first part as a
+   s_saved_game_file_task. The profile or variant copy follows the timing and controller fields. */
 struct s_storage_request
 {
 	bool done;
-	byte unknown01;
+	byte is_cancellation_requested;
 	bool succeeded;
 	byte unknown03;
 	/* e_saved_game_error */
 	long result;
-	byte unknown008[0x10c - 8];
-	char controller;
+	/* The worker stores a path or copy record, followed by progress. */
+	byte task_data[sizeof(s_saved_game_file_task) - offsetof(s_saved_game_file_task, path)];
+	char controller;  /* set when showing progress for a single request */
 	/* e_storage_request_kind */
 	byte option;
 	byte unknown10e[2];
-	dword started;
-	byte data[0x1e0];
+	dword started;  /* window manager time in milliseconds */
+	byte data[sizeof(s_player_profile)];
 };
 CHECK_OFFSET(s_storage_request, succeeded, 2);
-CHECK_OFFSET(s_storage_request, controller, 0x10c);
+CHECK_OFFSET(s_storage_request, task_data, 8);
+CHECK_OFFSET(s_storage_request, controller, sizeof(s_saved_game_file_task));
 CHECK_OFFSET(s_storage_request, data, 0x114);
 CHECK_SIZE(s_storage_request, 0x2f4);
 
-/* Waits for outstanding saves and frees the request group when the progress screen closes. */
-void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots);
-
-/* Opens a progress screen for a save request in the controller window or the shared window. */
-void __fastcall saved_game_show_progress(long controller, s_storage_request *request, long title);
-
-/* Only a running game loop can allocate a request. The display delay starts at allocation. A new request
-   starts marked complete so a batch can release it even if no write starts. */
+/* Returns NULL outside the game loop or on allocation failure. Starts the display timer and adds the request to
+   slots if supplied and space remains. Starts marked done so cleanup can release it if no write starts. */
 s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_group *slots, byte kind);
 
-/* The batch message changes after one second. The same display delay applies to single saves. */
+/* Shows one save in the shared window at the main menu or in the controller's window during play. title is the
+   message identifier. */
+void __fastcall saved_game_show_progress(long controller, s_storage_request *request, long title);
+
+/* Releases finished requests and sets the message, changing it after one second. Returns 1 for an empty batch
+   within 500 ms of starting or after at least 3 seconds, otherwise 0. Leaves fraction and error untouched. */
 long __stdcall saved_game_batch_on_poll(
 	c_saved_game_request_group *slots, long *description, real *fraction, long *error);
+
+/* Waits for outstanding saves and frees the request group when the progress screen closes. */
+void __stdcall saved_game_batch_on_cleanup(c_saved_game_request_group *slots);
 
 #endif

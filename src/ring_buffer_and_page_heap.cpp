@@ -9,7 +9,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
 #define k_page_heap_page_shift 12
-#define k_page_heap_page_size 0x1000
 #define k_page_heap_page_mask 0xfff
 
 enum

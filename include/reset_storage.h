@@ -1,5 +1,5 @@
-/* The renderer keeps the current light, its projection and the shader input and texture masks
-   in one shared block. */
+/* The renderer keeps the current light and its projection alongside the shader inputs and the stipple patterns
+   used to fade objects. */
 
 #ifndef RESET_STORAGE_H
 #define RESET_STORAGE_H
@@ -8,81 +8,100 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+enum
+{
+	k_light_screen_bound_count = 6,
+	k_light_projection_reals = 36,
+	k_unshifted_projection_reals = 8,
+	k_shader_reset_state_bytes = 0x1fc0,
+	k_shader_input_mask_words = 5,
+	k_stipple_pattern_count = 17,
+	k_stipple_pattern_rows = 32,
+};
+
+/* The two colors light_begin_rendering prepares for the light passes. */
 struct s_light_color_pair
 {
-    /* For a light from the game, the first color uses the distance fade times the render scale.
-       The second uses the smaller of the fade and its limit. */
-    vector3f first;
-    /* Black skips passes that require a second color. */
-    vector3f second;
+	/* For a light from the game, the first color uses the distance fade times the render scale.
+	   The second uses the smaller of the fade and its limit. */
+	vector3f first;
+	/* Black skips passes that require a second color. */
+	vector3f second;
 };
 
 struct s_light_projection_definition;
 
+/* light_begin_rendering fills the light fields. The shader passes share the state in data. */
 struct s_reset_storage
 {
-    /* The light definition pointer and input masks occupy the same block. After shader_inputs_set_context
-       changes the masks, light_apply_shader_constants reloads the pointer. */
-    s_light_projection_definition *light_definition;
-    /* Light shape 0 has no projected bitmap or cone. */
-    short light_kind;
-    byte unknown_4858ca[0x4858cc - 0x4858ca];
-    /* The object index is -1 when the light has no marker attachment. */
-    long attached_object_index;
-    /* Only lights from the game supply the sphere center and radius below. */
-    bool has_bounding_sphere;
-    byte unknown_4858d1[0x485934 - 0x4858d1];
-    point3f bounding_center;
-    real light_radius;
-    s_light_color_pair colors;
-    /* The shader constants use both colors multiplied by this intensity. */
-    real intensity;
-    real unknown_485960;
-    real light_screen_bounds[6];
-    /* Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants */
-    real projection_constants[36];
-    /* During light_begin_rendering, light_build_projection_constants saves two projection rows
-       before the texture offset is added. */
-    real unshifted_projection_rows[8];
-    /* Both colors are halved once if the brightest component exceeds 1 and twice if it exceeds 2. */
-    long color_halvings;
-    real shadow_opacity;
-    real shadow_resolution_scale;
-    real primary_color_fade;
-    real secondary_color_fade;
-    real shadow_filter_fade;
-    /* The caller sets this flag when it enables shadows for the light. */
-    byte casts_shadow;
-    byte unknown_485a45[2];
-    byte shadow_border_mode;  /* of light_shadow_set_constants; nothing reads it */
-    byte unknown184[0x485a60 - 0x485a48];
-    long bitmap_index;
-    long secondary_color_mode;
-    long material_switch;
-    real primary_light_scale;
-    real ambient_light_boost;
-    byte unknown_485a74[0x485b48 - 0x485a74];
-    union
-    {
-        byte data[0x1fc0];
-        struct
-        {
-            byte unknown_0[0x30];
-            dword input_masks[5];
-            byte unknown_44[0x1740 - 0x44];
-            dword texture_masks[17][32];
-        };
-    };
+	/* The light definition pointer and input masks occupy the same block. After shader_inputs_set_context
+	   changes the masks, light_apply_shader_constants reloads the pointer. */
+	s_light_projection_definition *light_definition;
+	/* Light shape 0 has no projected bitmap or cone. */
+	short light_kind;
+	byte unknown_4858ca[0x4858cc - 0x4858ca];
+	/* The object index is NONE when the light has no marker attachment. */
+	long attached_object_index;
+	/* Only lights from the game supply the sphere center and radius below. */
+	bool has_bounding_sphere;
+	byte unknown_4858d1[0x485934 - 0x4858d1];
+	point3f bounding_center;
+	real light_radius;
+	s_light_color_pair colors;
+	/* The shader constants use both colors multiplied by this intensity. */
+	real intensity;
+	real unknown_485960;
+	real light_screen_bounds[k_light_screen_bound_count];  /* x and y limits in pixels, then camera depth limits */
+	/* Holds the light's origin, texture projection, falloff and colors as nine vertex shader constants */
+	real projection_constants[k_light_projection_reals];
+	/* During light_begin_rendering, light_build_projection_constants saves two projection rows
+	   before the texture offset is added. */
+	real unshifted_projection_rows[k_unshifted_projection_reals];
+	/* Both colors are halved once if the brightest component exceeds 1 and twice if it exceeds 2. */
+	long color_halvings;
+	real shadow_opacity;
+	real shadow_resolution_scale;
+	real primary_color_fade;
+	real secondary_color_fade;
+	real shadow_filter_fade;
+	/* The caller sets this flag when it enables shadows for the light. */
+	byte casts_shadow;
+	byte unknown_485a45[2];  /* the second byte is g_object_shadows_rendering */
+	byte shadow_border_mode;  /* set by light_shadow_set_constants */
+	/* g_shader_input_context and g_render_model_transform_table lie in this range. */
+	byte unknown184[0x485a60 - 0x485a48];
+	long bitmap_index;
+	long secondary_color_mode;
+	long material_switch;
+	real primary_light_scale;
+	real ambient_light_boost;
+	/* The render flags, display setup, clip distances and texture stage dimensions have their own globals. */
+	byte unknown_485a74[0x485b14 - 0x485a74];
+	vector3f last_view_forward;  /* draw_all_views saves the camera direction after each player view */
+	/* Includes g_game_loop_frame_seconds and g_material_detail_scales. */
+	byte unknown_485b20[0x485b48 - 0x485b20];
+	union
+	{
+		byte data[k_shader_reset_state_bytes];  /* s_render_reset_state in shader_pass_state.h */
+		struct
+		{
+			byte unknown_0[0x30];  /* material, shader pass and scale in s_render_reset_state */
+			dword input_masks[k_shader_input_mask_words];  /* changed scalars, vectors and switches */
+			byte unknown_44[0x1740 - 0x44];  /* inputs, textures, shader program and constants */
+			dword texture_masks[k_stipple_pattern_count][k_stipple_pattern_rows];  /* empty to fully opaque */
+		};
+	};
 };
+CHECK_SIZE(s_reset_storage, k_shader_reset_state_bytes + 0x284);
+
+CHECK_LAYOUT(offsetof(s_reset_storage, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
+	offsetof(s_reset_storage, casts_shadow) == 0x485a44 - 0x4858c4 &&
+	offsetof(s_reset_storage, attached_object_index) == 0x4858cc - 0x4858c4 &&
+	offsetof(s_reset_storage, projection_constants) == 0x48597c - 0x4858c4);
+CHECK_OFFSET(s_reset_storage, last_view_forward, 0x485b14 - 0x4858c4);
+CHECK_LAYOUT(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30);
+CHECK_LAYOUT(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740);
 
 extern s_reset_storage g_reset_storage;
 
-CHECK_SIZE(s_reset_storage, 0x1fc0 + 0x284);
-
-CHECK_LAYOUT(offsetof(s_reset_storage, unshifted_projection_rows) == 0x485a0c - 0x4858c4 &&
-    offsetof(s_reset_storage, casts_shadow) == 0x485a44 - 0x4858c4 &&
-    offsetof(s_reset_storage, attached_object_index) == 0x4858cc - 0x4858c4 &&
-    offsetof(s_reset_storage, projection_constants) == 0x48597c - 0x4858c4);
-CHECK_LAYOUT(offsetof(s_reset_storage, input_masks) == 0x284 + 0x30);
-CHECK_LAYOUT(offsetof(s_reset_storage, texture_masks) == 0x284 + 0x1740);
 #endif

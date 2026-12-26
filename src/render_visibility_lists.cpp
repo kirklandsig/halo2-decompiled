@@ -90,7 +90,7 @@ void *decal_vertex_cache_get_vertices(long index)
 
 // Supplies the bounds the vertex shader uses to unpack compressed model vertices.
 // @retail 0x4d7c0
-void visible_geometry_set_vertex_bounds(s_visible_geometry_entry const *source, word const *type)
+void visible_geometry_set_vertex_bounds(s_visible_geometry_entry const *source, word const *part_type)
 {
 	long index = source->tag;
 	if (index != NONE)
@@ -101,7 +101,7 @@ void visible_geometry_set_vertex_bounds(s_visible_geometry_entry const *source, 
 			s_model_section_record *sections = model->sections;
 			long flags = TABLE_ENTRY(s_model_section_record, sections, VISIBLE_ENTRY_SECTION(source->flags))->info.compression_flags;
 			real const *bounds = model->vertex_bounds;
-			if (geometry_part_skips_lightmap(*type))
+			if (geometry_part_skips_lightmap(*part_type))
 				flags |= k_compressed_positions_flag;
 			vertex_compression_set_constants(bounds, flags);
 			return;
@@ -159,7 +159,7 @@ PRIVATE __forceinline long first_set_bit(dword mask)
 
 // Gives the number of the next set bit in an array of words, or false at the end.
 // @retail 0x44690
-bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out)
+bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_index)
 {
 	while (!iterator->remaining)
 	{
@@ -170,7 +170,7 @@ bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *out)
 	if (iterator->index < iterator->count)
 	{
 		long bit = first_set_bit(iterator->remaining);
-		*out = iterator->index * 32 + bit;
+		*bit_index = iterator->index * 32 + bit;
 		iterator->remaining &= ~(1 << bit);
 		return true;
 	}
@@ -243,13 +243,13 @@ void first_person_geometry_reset(void)
 // The view always uses its own queue. For a light, lit geometry takes precedence over shadow casters.
 // render_queue_add_visible_part queues a lit caster separately for its shadow. NONE skips the entry.
 // @retail 0x40de0
-long render_queue_choose(long index, bool is_lit, bool casts_shadow)
+long render_queue_choose(long group, bool is_lit, bool casts_shadow)
 {
 	/* Both flags use stack addresses to match the original's code. */
 	bool const *is_lit_reference = &is_lit;
 	bool const *casts_shadow_reference = &casts_shadow;
 	long result = NONE;
-	if (!index)
+	if (!group)
 		result = _render_queue_view;
 	else if (*is_lit_reference)
 		result = _render_queue_lit;
@@ -575,14 +575,14 @@ extern real g_placement_unpack_xy_scale, g_placement_unpack_z_scale;
 
 // Decode a position within an 8-unit cell. X and Y each use 10 bits, Z uses the remaining 12.
 // @retail 0x3f220
-point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out)
+point3f *placement_unpack_position(dword packed_x, dword packed_y, dword packed_z, point3f *out)
 {
-	dword const *reference = &c;
+	dword const *reference = &packed_z;
 	point3f value;
 	real x, y, z;
-	x = (real)a * 8.0f;
+	x = (real)packed_x * 8.0f;
 	value.x = x * g_placement_unpack_xy_scale;
-	y = (real)b * 8.0f;
+	y = (real)packed_y * 8.0f;
 	value.y = y * g_placement_unpack_xy_scale;
 	z = (real)*reference * 8.0f;
 	value.z = z * g_placement_unpack_z_scale;
@@ -670,25 +670,26 @@ void *visible_geometry_get_section_data(short index, bool instance, bool load)
 
 // Marks visible subparts. Only the first list can use pairs of indices to specify inclusive ranges.
 // @retail 0x458d0
-void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibility_list const *first, s_geometry_visibility_list const *second)
+void visible_geometry_mark_subparts(short index, bool ranges,
+	s_geometry_visibility_list const *enclosed, s_geometry_visibility_list const *leaf_indices)
 {
 	short const *index_reference = &index;
 	s_draw_geometry *geometry = visible_entry_geometry(*index_reference);
 	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[*index_reference];
 	dword *mask = VISIBLE_ENTRY_SUBPARTS(entry);
-	if (first->count > 0 || second->count > 0)
+	if (enclosed->count > 0 || leaf_indices->count > 0)
 		entry->render_flags |= VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit);
-	for (long i = 0; i < first->count; ++i)
+	for (long i = 0; i < enclosed->count; ++i)
 	{
 		if (!ranges)
 		{
-			dword bit = (word)first->indices[i];
+			dword bit = (word)enclosed->indices[i];
 			mask[bit >> 5] |= 1 << (bit & 31);
 		}
 		else
 		{
-			word end = geometry->tree_indices[(short)first->indices[i + 1] + geometry->subpart_count];
-			for (long j = geometry->tree_indices[(short)first->indices[i] + geometry->subpart_count]; j <= end; ++j)
+			word end = geometry->tree_indices[(short)enclosed->indices[i + 1] + geometry->subpart_count];
+			for (long j = geometry->tree_indices[(short)enclosed->indices[i] + geometry->subpart_count]; j <= end; ++j)
 			{
 				dword bit = geometry->tree_indices[(short)j];
 				mask[bit >> 5] |= 1 << (bit & 31);
@@ -696,9 +697,9 @@ void visible_geometry_mark_subparts(short index, bool ranges, s_geometry_visibil
 			++i;
 		}
 	}
-	for (long i = 0; i < second->count; ++i)
+	for (long i = 0; i < leaf_indices->count; ++i)
 	{
-		dword bit = (word)second->indices[i];
+		dword bit = (word)leaf_indices->indices[i];
 		mask[bit >> 5] |= 1 << (bit & 31);
 	}
 }

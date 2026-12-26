@@ -1,8 +1,8 @@
+/* Each render mode draws one pass over the world, its lights or its effects. The mode table tells
+   render_mode_begin which queue to draw, which target to use and what to clear. */
+
 #ifndef RENDER_MODES_STORAGE_H
 #define RENDER_MODES_STORAGE_H
-
-/* The table of the render modes, the numbered passes in which the world, its lights and its effects are
-   drawn. render_mode_begin (selected_source_pass.h) reads from it how the pass of a mode starts. */
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -48,19 +48,22 @@ enum
 /* A target of NONE selects the main target except for the shadow casters, which draw into a shadow map.
    Zero clear_flags skip clearing except for the shadow casters, which clear according to the shadow map.
    The group selects the render queue. The stipple_mode field supplies render_state_set_stipple_mode.
-   The pass setup leaves field_14 and unknown20 unused. */
+   The pass setup leaves field_14, unknown1a and unknown20 unused. */
 struct s_render_mode_pass
 {
 	long target;
-	dword clear_flags, background_color;
+	dword clear_flags;  /* k_clear_* flags, ignored for transparent objects and first-person geometry */
+	dword background_color;  /* packed color */
 	real clear_depth;
 	byte clear_stencil;
 	long field_14;
-	short stipple_mode, unknown1a;
-	long group, unknown20;
+	short stipple_mode;
+	short unknown1a;
+	long group;  /* e_render_queue, or NONE for mode zero */
+	long unknown20;  /* next row number except in the final entry */
 };
+CHECK_SIZE(s_render_mode_pass, 0x24);
 
 extern s_render_mode_pass const g_render_mode_pass_table[k_render_mode_count];
-CHECK_SIZE(s_render_mode_pass, 0x24);
 
 #endif
