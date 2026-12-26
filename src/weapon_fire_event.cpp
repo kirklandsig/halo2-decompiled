@@ -79,7 +79,7 @@ bool c_weapon_fire_event::apply(
 				if (aim_unit_index != NONE)
 				{
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
-					s_unit_state_tail aim;
+					s_unit_aim_target aim;
 
 					// The transmitted entity and strengths determine the local aim target.
 					aim.target_object_index = NONE;
@@ -135,7 +135,7 @@ bool c_weapon_fire_event::apply(
 				if (aim_unit_index != NONE && event->has_relative_aim_point)
 				{
 					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
-					s_unit_state_tail *relevance = &unit->aim_target;
+					s_unit_aim_target *relevance = &unit->aim_target;
 
 					relevance->aim_flags &= ~k_aim_point_valid;
 				}

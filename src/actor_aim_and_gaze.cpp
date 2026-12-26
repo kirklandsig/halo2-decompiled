@@ -1158,7 +1158,7 @@ void actor_update_looking(long actor_index)
 	bool using_idle_direction = false;
 	bool peeking_with_requested_aim = false;
 	bool has_target_point = false;
-	s_unit_action_state pose(unit_action_get_pose_mode(actor->unit_index).value);
+	s_unit_pose_mode pose(unit_action_get_pose_mode(actor->unit_index).value);
 	point3f look_point;
 
 	actor_count_down_idle_look(actor_index);

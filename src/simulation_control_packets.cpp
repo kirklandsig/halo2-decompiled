@@ -386,10 +386,10 @@ void simulation_control_to_actor_state(const s_simulation_control_packet *input,
 			long object_index = simulation_entity_get_object(entity_identifier);
 			if (object_index != NONE)
 			{
-				state->tail.target_object_index = object_index;
-				state->tail.target_marker_index = input->aim_target.marker_index;
-				state->tail.primary_aim_strength = input->aim_target.primary_strength;
-				state->tail.secondary_aim_strength = input->aim_target.secondary_strength;
+				state->aim_target.target_object_index = object_index;
+				state->aim_target.target_marker_index = input->aim_target.marker_index;
+				state->aim_target.primary_aim_strength = input->aim_target.primary_strength;
+				state->aim_target.secondary_aim_strength = input->aim_target.secondary_strength;
 			}
 		}
 	}

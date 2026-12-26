@@ -1,8 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Questions about a unit's animation: how far the base animation is, which animations the unit's graph has
-   for a mode, a weapon and a set, and how long they take. Also the resets of the two layers of the animation
-   control (unit_animation_access.h), which unit_animation_control.cpp runs. The mode, the weapon class, the
-   weapon type and the set are string ids (s_animation_names in animation_state.h). */
+/* Questions about a unit's animation: how far the base animation is, which animations the unit's graph (the tag
+   that lists them) has for a mode, a weapon and a set, and how long they take. Also chooses the mode for a
+   stance and resets two layers of the animation control (unit_animation_access.h) for
+   unit_animation_control.cpp. The mode, the weapon class, the weapon type and the set are string ids
+   (s_animation_names in animation_state.h). The set names the action, such as idle or a reload. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -31,13 +32,15 @@ enum
 	k_animation_lookup_no_flags = 0
 };
 
+/* Tells whether a channel has an animation. */
 PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 {
 	return channel->graph_tag_index != NONE && channel->animation_id.index != NONE;
 }
 
-/* Requires a periodic animation and either a sound layer weight of at least 0.0001 or a countdown
-   of 1 to 6 ticks. At zero weight those ticks show frame 17 if it exists. */
+/* Tells whether the sound layer, which moves the lips with speech, is active. It needs a periodic animation and
+   either a layer weight of at least 0.0001 or a countdown of 1 to 6 ticks. At zero weight those ticks show
+   frame 17 if it exists. */
 // @retail 0x10db60
 bool unit_animation_periodic_layer_active(long unit_index)
 {
@@ -48,7 +51,8 @@ bool unit_animation_periodic_layer_active(long unit_index)
 	return control->periodic_layer.periodic_animation.index != NONE && (has_weight || due);
 }
 
-// Seeking or reversing changes this time along with the frame position.
+// Gets a channel's position in its animation in seconds, or zero without a clip. Seeking or reversing changes
+// this time along with the frame position.
 static inline void channel_elapsed_seconds_get(c_animation_channel const *channel, real *elapsed)
 {
 	real time = 0.0f;
@@ -82,7 +86,8 @@ real unit_animation_get_elapsed_time(long unit_index, real *duration)
 	return time;
 }
 
-/* Returns the time in seconds of the base animation's first primary event, or -1 if it has none. */
+/* Returns the time in seconds of the base animation's first primary event, which marks a moment such as a blow,
+   or -1 if it has none. */
 // @retail 0x10f7f0
 real unit_animation_get_event_time(long unit_index)
 {
@@ -106,7 +111,7 @@ bool unit_is_playing_hit_reaction(long unit_index)
 	return result;
 }
 
-/* Written this way to match the original's code. */
+/* Kept out of line to match the original's code. */
 __declspec(noinline) long unit_animation_get_overlay_name(long unit_index);
 
 // Returns the name of the action overlay (the control's first channel), even if it has ended, or NONE.
@@ -121,7 +126,7 @@ long unit_animation_get_overlay_name(long unit_index)
 	return name;
 }
 
-/* Moves the base animation to a time in seconds from its start, or back from its end with from_end. Returns
+/* Moves the base animation to a time in seconds from its start or, with from_end, back from its end. Returns
    false if there is no base clip. */
 // @retail 0x10f930
 bool unit_animation_seek(long unit_index, real time, bool from_end)
@@ -169,6 +174,7 @@ long unit_animation_get_event_phase(long unit_index, bool primary)
 	return result;
 }
 
+/* Looks an animation up in a graph by its name alone. */
 static __forceinline void named_animation_copy(c_animation_in_graph *out, s_graph_tag *graph, long name)
 {
 	c_animation_in_graph animation = graph->animation_by_name(name);
@@ -286,7 +292,7 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 	return false;
 }
 
-/* Written this way to match the original's code. */
+/* Kept out of line to match the original's code. */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
 /* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. For the current
@@ -313,7 +319,8 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 	return animation_id.index != NONE;
 }
 
-// The unit can hold a weapon if the graph supplies an idle animation for it.
+// Tells whether the unit can hold a weapon in a mode, which takes an idle animation for the weapon's class
+// and type.
 // @retail 0x10fcd0
 byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type)
 {
@@ -328,7 +335,8 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 	return animation_id.index != NONE;
 }
 
-#define TAG_GET(index) (g_tag_instances[(index) & 0xffff].bytes)
+/* the contents of a tag */
+#define TAG_GET(index) (g_tag_instances[(index) & k_tag_index_mask].bytes)
 
 /* Gets the matrix of the root node at the start of the animation for a mode and set. any_weapon looks it up
    for the default weapon class instead of the unit's. lookup_flags can allow a fallback to idle.

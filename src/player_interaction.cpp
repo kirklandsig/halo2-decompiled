@@ -1612,8 +1612,8 @@ void player_apply_unit_controls(long player_index, long unit_index, s_player_act
 	control.stance_name = _animation_mode_default;
 	control.aiming_mode = _unit_aim_default;
 
-	// The action keeps its aim target in the layout of s_unit_state_tail.
-	memcpy(&control.tail, &input->target_object_index, sizeof(control.tail));
+	// The action keeps its aim target in the layout of s_unit_aim_target.
+	memcpy(&control.aim_target, &input->target_object_index, sizeof(control.aim_target));
 
 	dword *flags = &((s_unit_record *)interaction_object_get(g_object_headers, unit_index))->state_flags;
 	if (input->has_reported_motion)

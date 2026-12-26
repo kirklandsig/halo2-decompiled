@@ -4461,7 +4461,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 					bool primary = unit_weapon_in_slot(unit_weapon_view_get(unit_index),
 						unit_weapon_view_get(unit_index)->current_weapon_index) == weapon_index;
 					if ((barrel_tag->flags_low & k_barrel_track_aim) && aim->object_index != NONE &&
-						((s_unit_state_tail *)aim)->primary_aim_strength > 0.0f)
+						((s_unit_aim_target *)aim)->primary_aim_strength > 0.0f)
 					{
 						if (!(weapon_charges_on_hold(weapon_index, true) && barrel_index == _weapon_barrel_1 &&
 							!weapon_charged_shot_can_track((s_weapon_target_reference *)aim)))
@@ -4476,7 +4476,7 @@ void __stdcall weapon_barrel_create_projectiles(long weapon_index, short barrel_
 						target.marker_index = weapon->target_marker_index;
 					}
 					else
-						player_adjust_shot_direction(player_index, (s_unit_state_tail const *)aim, primary, &origin, &direction);
+						player_adjust_shot_direction(player_index, (s_unit_aim_target const *)aim, primary, &origin, &direction);
 				}
 
 				// Actors can supply a launch speed and spread as well as a direction.

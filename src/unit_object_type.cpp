@@ -317,14 +317,14 @@ enum
 #define k_forced_fire_period_seconds 0.25f
 #define k_secondary_melee_delay_seconds 0.5f
 
-inline void unit_state_tail_clear(s_unit_state_tail *tail)
+inline void unit_aim_target_clear(s_unit_aim_target *aim_target)
 {
-	tail->primary_aim_strength = 0.0f;
-	tail->secondary_aim_strength = 0.0f;
-	tail->target_object_index = NONE;
-	tail->target_marker_index = NONE;
-	tail->aimed_player_index = NONE;
-	tail->aim_flags = 0;
+	aim_target->primary_aim_strength = 0.0f;
+	aim_target->secondary_aim_strength = 0.0f;
+	aim_target->target_object_index = NONE;
+	aim_target->target_marker_index = NONE;
+	aim_target->aimed_player_index = NONE;
+	aim_target->aim_flags = 0;
 }
 
 enum
@@ -1190,7 +1190,7 @@ void unit_control_state_set_defaults(s_unit_control_input *state)
 	state->desired_heading = *g_real_math_forward3d;
 	state->target_direction = *g_real_math_forward3d;
 	state->head_direction = *g_real_math_forward3d;
-	unit_state_tail_clear(&state->tail);
+	unit_aim_target_clear(&state->aim_target);
 }
 
 // Returns the fraction of the unit's camouflage used up. It rises while camouflage is on and falls during recovery.
@@ -2069,7 +2069,7 @@ void unit_apply_control_state(long object_index, void *control)
 	unit->facing_goal = state->desired_heading;
 	unit->stance_name = state->stance_name;
 	unit->eye_target_point = state->eye_target_point;
-	unit->aim_target = state->tail;
+	unit->aim_target = state->aim_target;
 }
 
 // On a distributed client, follow the host's seat assignment. Wait for any exit or ejection already in progress.
@@ -5223,7 +5223,7 @@ bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out
 	unit->second_eye_node_index = NONE;
 	unit->boost_cycle_time = 0.0f;
 	unit->boost_cooldown_time = 0.0f;
-	unit_state_tail_clear(&unit->aim_target);
+	unit_aim_target_clear(&unit->aim_target);
 	for (dword i = 0; i < k_unit_damage_source_count; i++)
 	{
 		UNIT_DAMAGE_SOURCES(unit)[i].time = NONE;

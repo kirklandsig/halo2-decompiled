@@ -213,7 +213,7 @@ void new_hud_update_warning_sounds(long user_index, s_hud_player_status const *s
 void new_hud_status_set_target_flags(long object_index, s_hud_player_status *status)
 {
 	s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(object_index);
-	s_unit_state_tail *aim = &unit->aim_target;
+	s_unit_aim_target *aim = &unit->aim_target;
 	status->target_flags = 0;
 	if (aim->target_object_index != NONE)
 	{

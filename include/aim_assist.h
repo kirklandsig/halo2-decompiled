@@ -23,7 +23,7 @@ struct s_aim_assist_weapon_limits
 CHECK_OFFSET(s_aim_assist_weapon_limits, flags, 0x14);
 
 struct s_aim_target;
-struct s_unit_state_tail;
+struct s_unit_aim_target;
 
 /* Chooses the aim target of a local player in a first person or following view. turn_rates gets the yaw
    and pitch rates, in radians per second, that keep the view on the moving target, and in k how
@@ -37,7 +37,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
    In distributed play a stored target point sets the direction directly and returns true.
    A false result can still change direction. */
 bool __fastcall player_adjust_shot_direction(
-	long player_index, s_unit_state_tail const *marker_target, bool primary, point3f *point, vector3f *direction);
+	long player_index, s_unit_aim_target const *marker_target, bool primary, point3f *point, vector3f *direction);
 
 /* Returns the product of two weights, one for angle in radians and one for distance in world units.
    Each stays at 1 through half its positive limit, falls linearly to 0 at the limit and stays 0 beyond it.
