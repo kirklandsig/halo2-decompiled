@@ -56,8 +56,8 @@ class Planner:
                 memory_free() < AHEAD_FREE:
             return
         self.before.update(wanted)
-        self.laying = subprocess.Popen(self.command + ["--lay", ",".join(map(str, wanted))], stdin=subprocess.DEVNULL,
-                                       stdout=subprocess.DEVNULL)
+        self.laying = subprocess.Popen(self.command + ["--run", str(os.getpid()), "--lay", ",".join(map(str, wanted))],
+                                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
 
     def close(self):
         if self.laying is not None and self.laying.poll() is None:

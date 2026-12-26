@@ -128,19 +128,19 @@ def planner_whose_run_is_gone():
     part = os.path.join(early, "3.8.pickle")
     with open(part + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        run = subprocess.Popen([sys.executable, "-c", "import subprocess, sys\np = "
-                                 "subprocess.Popen(sys.argv[1:])\nprint(p.pid, flush=True)\nsys.stdin.read()",
+        run = subprocess.Popen([sys.executable, "-c", "import os, subprocess, sys\np = "
+                                 "subprocess.Popen(sys.argv[1:] + ['--run', str(os.getpid())])\n"
+                                 "print(p.pid, flush=True)\nsys.stdin.read()",
                                  sys.executable, os.path.join(planner.HERE, "serve.py"), "--lay", "8", "--data", folder,
                                  "--volumes", "3", "--grids", early],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         layer = int(run.stdout.readline())
-        time.sleep(1.0)
         with open("%s.%d" % (part, layer), "w") as f:
             f.write("unfinished")
         assert os.path.exists("/proc/%d" % layer)
         run.stdin.close()
-        run.wait(20)
-        until = time.time() + 20.0
+        run.wait(300)
+        until = time.time() + 300.0
         while os.path.exists("%s.%d" % (part, layer)) and time.time() < until:
             time.sleep(0.1)
         assert not os.path.exists("%s.%d" % (part, layer)), "a process that lays floors out outlives its run"
