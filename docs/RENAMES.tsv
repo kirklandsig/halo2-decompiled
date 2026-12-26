@@ -35710,3 +35710,8 @@ field	s_game_results_machine.unknown0a	extra_machine_flag
 field	s_game_results_player.unknowna1	spare_result_byte
 field	s_result_player_identity.unknowna1	spare_result_byte
 field	s_match_player_rating_entry.unknowna1	spare_result_byte
+field	s_shader_binding.field_0c	unused_slot_state
+field	s_texture_stage_storage.unknown28	unused_cache_flag
+identifier	g_5093d8	g_single_node_upload_unused
+identifier	g_4c1a19	g_interface_quad_unused_flag
+identifier	g_4b72b4	g_render_unused_origin
