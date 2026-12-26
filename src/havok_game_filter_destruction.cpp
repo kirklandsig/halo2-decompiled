@@ -6,8 +6,6 @@
 #include "contact_rule_filter.h"
 #include "havok_collision_cleanup.h"
 
-#define k_havok_destroy_free_storage_flag 1
-
 class c_havok_game_filter_view;
 
 /* These views show only the destruction entries. The two secondary entries adjust

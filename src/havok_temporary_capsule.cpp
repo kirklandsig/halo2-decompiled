@@ -1,9 +1,11 @@
 // @flags /O2 /GL-
 // A temporary capsule starts with one reference and stores its radius in the fourth
-// component of both endpoints.
+// component of both endpoints. In the whole-game build it also passes the shape queries on to
+// c_physics_capsule_shape, the capsule of the physics models.
 
 #include "counted_reference_objects.h"
 
+// Copies the two endpoints and puts the radius into the fourth component of each.
 // @retail 0x2de0a0
 c_havok_temporary_capsule::c_havok_temporary_capsule(void const *first, void const *second, real radius)
 {

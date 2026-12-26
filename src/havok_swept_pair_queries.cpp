@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
-// The swept pair agent extends each swept shape by one step of its body's motion above the speed
-// threshold. The game suppresses the sweep for a rider whose current or former platform is still
+// Registers the swept pair agent and answers its two contact queries. find_contact searches for a
+// contact and process_contacts updates the stored ones. Both first work out how far each shape sweeps.
+// Above the speed threshold, the agent extends each swept shape by one step of its body's motion.
+// The game suppresses the sweep for a rider whose current or former platform is still
 // in the carrier list. A shape that does not sweep gets a zero local offset.
 #include "havok_shape_type_names.h"
 #include "havok_agent_table.h"
@@ -17,6 +19,7 @@
 typedef s_havok_pair_test_result (__cdecl *t_havok_pair_test_callback)(s_havok_pair_create_table const *dispatcher, long first, long second);
 t_havok_pair_test_callback g_havok_convex_pair_test_callback = havok_dispatcher_uses_convex_agent;
 
+// Returns true if the swept agent or the ordinary convex agent handles this pair of shape types.
 // @retail 0x2daec0
 s_havok_pair_test_result __cdecl havok_shape_kinds_use_convex_pair(s_havok_pair_create_table const *dispatcher, long first, long second)
 {
@@ -63,19 +66,21 @@ struct s_havok_root_collidable
 	s_havok_swept_entity_view *entity;
 };
 
+// The input of a simulation step, which adds the step's length to s_havok_convex_motion_input.
+// When the sides that sweep change, the swept agent turns the switch behind keep_separation off for one query.
 struct s_havok_swept_pair_input
 {
-	long field_0;
-	long field_4;
-	float tolerance;
+	long dispatcher;
+	long filter;
+	float tolerance; // World units.
 	bool *keep_separation;
-	float step;
+	float step_length; // Seconds.
 };
 
 inline __m128 havok_vector_repeat_number(float value)
 {
 	__m128 const single = _mm_set_ss(value);
-	return _mm_shuffle_ps(single, single, 0);
+	return _mm_shuffle_ps(single, single, k_pair_shuffle_splat_x);
 }
 
 // Only the three spatial components contribute to the squared speed.
@@ -83,8 +88,8 @@ __forceinline float havok_sweep_length_squared(__m128 const &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);
 	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(squares, squares, k_pair_shuffle_splat_z),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, k_pair_shuffle_splat_y), squares)));
 	return result;
 }
 
@@ -98,17 +103,17 @@ struct s_havok_local_sweep_vector
 		__m128 c0 = matrix->axes[0];
 		__m128 c1 = matrix->axes[1];
 		__m128 c2 = matrix->axes[2];
-		__m128 t0 = _mm_shuffle_ps(c0, c1, 0x44);
-		__m128 t2 = _mm_shuffle_ps(c0, c1, 0xee);
-		__m128 t1 = _mm_shuffle_ps(c2, c2, 0x44);
-		__m128 t3 = _mm_shuffle_ps(c2, c2, 0xee);
-		__m128 row_0 = _mm_shuffle_ps(t0, t1, 0x88);
-		__m128 row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-		__m128 row_2 = _mm_shuffle_ps(t2, t3, 0x88);
+		__m128 t0 = _mm_shuffle_ps(c0, c1, k_pair_shuffle_xy_pair);
+		__m128 t2 = _mm_shuffle_ps(c0, c1, k_pair_shuffle_zw_pair);
+		__m128 t1 = _mm_shuffle_ps(c2, c2, k_pair_shuffle_xy_pair);
+		__m128 t3 = _mm_shuffle_ps(c2, c2, k_pair_shuffle_zw_pair);
+		__m128 row_0 = _mm_shuffle_ps(t0, t1, k_pair_shuffle_even_lanes);
+		__m128 row_1 = _mm_shuffle_ps(t0, t1, k_pair_shuffle_odd_lanes);
+		__m128 row_2 = _mm_shuffle_ps(t2, t3, k_pair_shuffle_even_lanes);
 		value = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(row_0, _mm_shuffle_ps(direction, direction, 0x00)),
-			_mm_mul_ps(row_1, _mm_shuffle_ps(direction, direction, 0x55))),
-			_mm_mul_ps(row_2, _mm_shuffle_ps(direction, direction, 0xaa)));
+			_mm_mul_ps(row_0, _mm_shuffle_ps(direction, direction, k_pair_shuffle_splat_x)),
+			_mm_mul_ps(row_1, _mm_shuffle_ps(direction, direction, k_pair_shuffle_splat_y))),
+			_mm_mul_ps(row_2, _mm_shuffle_ps(direction, direction, k_pair_shuffle_splat_z)));
 	}
 
 	__forceinline void scale(float factor)
@@ -127,6 +132,8 @@ struct s_havok_swept_shape_motion
 
 // Searches for contact between the shapes after applying each body's permitted sweep.
 // Restarts the search without reusing the cached separation while either side sweeps and when the last sweep stops.
+// The fourth lane of separation holds the cached gap. Only a positive gap lets the convex agent skip the
+// search, so -1 forces one.
 // A change in moving_sides also prevents the query from caching a new separation on a miss.
 // @retail 0x2daf70
 s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input_, s_havok_convex_contact_candidate *out)
@@ -134,7 +141,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 	s_havok_swept_pair_input const *input = (s_havok_swept_pair_input const *)input_;
 	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
-	long now_moving = 0;
+	long now_moving = 0; // The new moving_sides. Bit 0 for the first shape, bit 1 for the second.
 	// The first shape takes its velocity from the root body.
 	if (first_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
@@ -148,7 +155,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&first_body->placement->transform, entity->motion->velocity);
-			shape->sweep_offset.scale(input->step);
+			shape->sweep_offset.scale(input->step_length);
 			now_moving = 1;
 			sweep_active.value = true;
 		}
@@ -170,7 +177,7 @@ s_havok_convex_contact_result c_havok_swept_pair_agent::find_contact(s_havok_con
 		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&second_body->placement->transform, entity->motion->velocity);
-			shape->sweep_offset.scale(input->step);
+			shape->sweep_offset.scale(input->step_length);
 			now_moving += 2;
 			sweep_active.value = true;
 		}
@@ -220,7 +227,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 	havok_timer_try_append("TtConvexSweep");
 	s_havok_convex_contact_result sweep_active(false);
 	bool const keep_separation = *input->keep_separation;
-	long now_moving = 0;
+	long now_moving = 0; // The new moving_sides. Bit 0 for the first shape, bit 1 for the second.
 	// The first shape takes its velocity from the root body.
 	if (first_body->shape->type() == _havok_shape_type_convex_sweep)
 	{
@@ -234,7 +241,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&first_body->placement->transform, entity->motion->velocity);
-			shape->sweep_offset.scale(input->step);
+			shape->sweep_offset.scale(input->step_length);
 			now_moving = 1;
 			sweep_active.value = true;
 		}
@@ -256,7 +263,7 @@ void c_havok_swept_pair_agent::process_contacts(s_havok_convex_query_body const 
 		if (havok_sweep_length_squared(entity->motion->velocity) > shape->speed_threshold_squared && havok_can_apply_shape_velocity((hkEntity *)entity))
 		{
 			shape->sweep_offset.rotate_inverse(&second_body->placement->transform, entity->motion->velocity);
-			shape->sweep_offset.scale(input->step);
+			shape->sweep_offset.scale(input->step_length);
 			now_moving += 2;
 			sweep_active.value = true;
 		}

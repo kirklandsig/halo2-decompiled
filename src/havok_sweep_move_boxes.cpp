@@ -3,6 +3,7 @@
 // Crossings change which pairs overlap and which grid cells contain each box.
 #include "havok_sweep_quantization.h"
 
+// Returns zero if the boxes overlap on both x and z, or the sign bit if either axis has a gap.
 // A negative difference between an upper slot and the opposite lower slot signals a gap.
 // The sign bit combines the tests in both directions on both axes.
 __forceinline unsigned long havok_sweep_has_xz_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
@@ -14,6 +15,7 @@ __forceinline unsigned long havok_sweep_has_xz_gap(s_havok_sweep_box const &box,
 	return ((a | b) | (c | d)) & 0x8000;
 }
 
+// The same for x and y.
 __forceinline unsigned long havok_sweep_has_xy_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	short const a = box.slots[_havok_sweep_slot_upper_y] - other.slots[_havok_sweep_slot_lower_y];
@@ -23,6 +25,7 @@ __forceinline unsigned long havok_sweep_has_xy_gap(s_havok_sweep_box const &box,
 	return ((a | b) | (c | d)) & 0x8000;
 }
 
+// Returns true if the boxes have a gap on either of the two axes other than the given one.
 __forceinline bool havok_sweep_is_separated_elsewhere(int axis, s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	return (axis == 0 && havok_sweep_has_yz_gap(box, other)) || (axis == 1 && havok_sweep_has_xz_gap(box, other))
@@ -49,7 +52,9 @@ __forceinline void havok_sweep_append_owner_pair(s_havok_sweep_pair_array *pairs
 	pair.second = other.owner;
 }
 
-// On the x axis, an odd owner marks a grid cell. The cell records the box index instead of a pair.
+// Records an overlap that begins, normally by appending the two owners to pairs.
+// On the x axis, where cell_mode is true, an odd owner marks a grid cell. The cell records the box index instead
+// of a pair. Without the low bit, the owner is the cell's byte offset into cells.
 __forceinline void havok_sweep_begin_overlap(s_havok_sweep_grid_cell *cells, s_havok_sweep_box const &box, unsigned long index,
 	s_havok_sweep_box const &other, s_havok_sweep_pair_array *pairs, bool cell_mode)
 {
@@ -57,16 +62,17 @@ __forceinline void havok_sweep_begin_overlap(s_havok_sweep_grid_cell *cells, s_h
 	{
 		havok_sweep_append_owner_pair(pairs, box, other);
 	}
-	else if ((other.owner & 1) == 0)
+	else if ((other.owner & k_havok_sweep_cell_flag) == 0)
 	{
 		havok_sweep_append_owner_pair(pairs, box, other);
 	}
 	else
 	{
-		((s_havok_sweep_grid_cell *)((char *)cells + (other.owner & ~1)))->boxes.append((unsigned short)index);
+		((s_havok_sweep_grid_cell *)((char *)cells + (other.owner & ~k_havok_sweep_cell_flag)))->boxes.append((unsigned short)index);
 	}
 }
 
+// Records an overlap that ends, by appending the two owners to pairs or taking the box out of a grid cell.
 // Cell membership is unordered, so the last index can fill the gap left by the departing box.
 __forceinline void havok_sweep_end_overlap(s_havok_sweep_grid_cell *cells, s_havok_sweep_box const &box, unsigned long index,
 	s_havok_sweep_box const &other, s_havok_sweep_pair_array *pairs, bool cell_mode)
@@ -75,19 +81,20 @@ __forceinline void havok_sweep_end_overlap(s_havok_sweep_grid_cell *cells, s_hav
 	{
 		havok_sweep_append_owner_pair(pairs, box, other);
 	}
-	else if ((other.owner & 1) == 0)
+	else if ((other.owner & k_havok_sweep_cell_flag) == 0)
 	{
 		havok_sweep_append_owner_pair(pairs, box, other);
 	}
 	else
 	{
-		s_havok_sweep_grid_cell *const cell = (s_havok_sweep_grid_cell *)((char *)cells + (other.owner & ~1));
+		s_havok_sweep_grid_cell *const cell = (s_havok_sweep_grid_cell *)((char *)cells + (other.owner & ~k_havok_sweep_cell_flag));
 		long const found = havok_sweep_cell_find_box(cell, (unsigned short)index);
 		cell->boxes.size--;
 		cell->boxes.data[found] = cell->boxes.data[cell->boxes.size];
 	}
 }
 
+// Moves the two ends of a box to new_low and new_high on one axis and records the overlaps that change.
 // Moves each crossed endpoint one slot to keep the axis sorted. Crossing an opposite endpoint
 // changes a pair only if the boxes overlap on both other axes.
 __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int axis, s_havok_sweep_box *data, s_havok_sweep_box &box,
@@ -107,7 +114,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 			s_havok_sweep_box &other = data[other_id];
 			endpoint->value = (unsigned short)value;
 			endpoint->id = other_id;
-			if (value & 1)
+			if (value & k_havok_sweep_upper_flag)
 			{
 				other.slots[high_slot] = (unsigned short)position;
 				if (!havok_sweep_is_separated_elsewhere(axis, box, other))
@@ -136,7 +143,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 			s_havok_sweep_box &other = data[endpoint->id];
 			endpoint[-1] = endpoint[0];
 			endpoint->id = (unsigned short)index;
-			if ((value & 1) == 0)
+			if ((value & k_havok_sweep_upper_flag) == 0)
 			{
 				other.slots[low_slot]--;
 				if (!havok_sweep_is_separated_elsewhere(axis, box, other))
@@ -161,7 +168,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 			s_havok_sweep_box &other = data[endpoint->id];
 			endpoint[1] = endpoint[0];
 			endpoint->id = (unsigned short)index;
-			if ((value & 1) == 0)
+			if ((value & k_havok_sweep_upper_flag) == 0)
 			{
 				other.slots[low_slot]++;
 				if (!havok_sweep_is_separated_elsewhere(axis, box, other))
@@ -186,7 +193,7 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 			s_havok_sweep_box &other = data[endpoint->id];
 			endpoint[-1] = endpoint[0];
 			endpoint->id = (unsigned short)index;
-			if (value & 1)
+			if (value & k_havok_sweep_upper_flag)
 			{
 				other.slots[high_slot]--;
 				if (!havok_sweep_is_separated_elsewhere(axis, box, other))
@@ -203,7 +210,8 @@ __forceinline void havok_sweep_move_axis_interval(c_havok_axis_sweep *sweep, int
 	}
 }
 
-// Even values mark lower endpoints and odd values mark upper endpoints.
+// Converts the new bounds to endpoint coordinates. Even values mark lower endpoints and odd values mark
+// upper endpoints.
 __forceinline void havok_sweep_quantize_moved_box(c_havok_axis_sweep const *sweep, s_havok_bounds const &box, s_havok_bounds16 &out)
 {
 	s_havok_quantized_corner lower;
@@ -220,6 +228,7 @@ __forceinline void havok_sweep_quantize_moved_box(c_havok_axis_sweep const *swee
 	out.high[2] = upper.words[2] | k_havok_sweep_upper_flag;
 }
 
+// Moves one owner's box on all three axes and records the overlaps that begin or end.
 // Only the x axis has grid cell endpoints.
 __forceinline void havok_sweep_move_box(c_havok_axis_sweep *sweep, long *owner, s_havok_bounds16 const &bounds,
 	s_havok_sweep_pair_array *added, s_havok_sweep_pair_array *removed)

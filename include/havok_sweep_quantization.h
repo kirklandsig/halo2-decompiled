@@ -12,7 +12,8 @@ enum
 	k_havok_sweep_lane_count = 4,
 	k_havok_sweep_fraction_bits = 7,
 	k_havok_sweep_lower_mask = 0xfffe,
-	k_havok_sweep_upper_flag = 1,
+	k_havok_sweep_upper_flag = 1, // Set in the value of an upper endpoint.
+	k_havok_sweep_cell_flag = 1, // Set in the owner of a grid cell's box. The other bits give the cell's byte offset.
 	k_havok_sweep_block_shift = 4,
 	k_havok_sweep_boxes_per_word = 1 << k_havok_sweep_word_shift,
 	k_havok_sweep_bit_mask = k_havok_sweep_boxes_per_word - 1
@@ -104,8 +105,9 @@ __forceinline void havok_sweep_clear_box_bit(long *bits, int id)
 	bits[word] &= ~bit;
 }
 
-/* Each subtraction compares the packed upper y and z slots with the other box's lower slots.
-   A borrow from y can affect z, so test the resulting mask as a whole. */
+/* Sets apart to zero if the boxes overlap on both y and z, or to a nonzero mask if either axis has a gap.
+   Each subtraction compares the packed upper y and z slots with the other box's lower slots.
+   A borrow from y can affect z, so only the mask as a whole has a meaning. */
 __forceinline void havok_sweep_has_yz_gap(s_havok_sweep_box const &box,
 	s_havok_sweep_box const &other, unsigned long &apart)
 {

@@ -55,7 +55,9 @@ struct c_havok_capsule_type_source
 class c_havok_capsule_cast_view
 {
 public:
-	char unknown00[0xc];
+	long vtable;
+	long size_flags_and_reference_count;
+	long user_value;
 	float radius;
 	__m128 vertices[k_capsule_endpoint_count];
 

@@ -6,22 +6,31 @@
 #include "havok_sweep_search.h"
 #include "havok_sweep_origin_shift.h"
 
-// Byte offsets of the lower and upper slots for x, y and z, in that order.
-// The box stores its six slots in the order lower y, lower z, upper y, upper z, lower x, upper x.
-static const long g_havok_sweep_endpoint_offsets[6] = {8, 10, 0, 4, 2, 6};
+// Locates an endpoint's slot in s_havok_sweep_box::slots by axis and by end, the lower one first.
+// The entries are byte offsets to match the original's code.
+static const long g_havok_sweep_endpoint_offsets[k_havok_sweep_slot_count] =
+{
+	_havok_sweep_slot_lower_x * (long)sizeof(unsigned short), _havok_sweep_slot_upper_x * (long)sizeof(unsigned short),
+	_havok_sweep_slot_lower_y * (long)sizeof(unsigned short), _havok_sweep_slot_upper_y * (long)sizeof(unsigned short),
+	_havok_sweep_slot_lower_z * (long)sizeof(unsigned short), _havok_sweep_slot_upper_z * (long)sizeof(unsigned short)
+};
 
+// Writes an endpoint's position in the sorted list to its box. The endpoint's id selects the box,
+// and the low bit of its value tells the upper end from the lower one.
 inline void havok_sweep_record_endpoint_slot(s_havok_sweep_endpoint const *out,
-	s_havok_sweep_endpoint const *endpoints, char *objects, long axis)
+	s_havok_sweep_endpoint const *endpoints, char *boxes, long axis)
 {
 	long const index = out - endpoints;
-	long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (out->value & 1)];
-	*(unsigned short *)(objects + out->id * 16 + offset) = (unsigned short)index;
+	long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (out->value & (long)k_havok_sweep_upper_flag)];
+	*(unsigned short *)(boxes + out->id * (long)sizeof(s_havok_sweep_box) + offset) = (unsigned short)index;
 }
 
-// Copy the old run aside so the merge can overwrite it. Leave the leading sentinel
-// and any entries before the first new endpoint in place. New endpoints come first on ties.
+// Merges two sorted runs of endpoints on one axis and records each moved endpoint's slot in its box.
+// The first run holds the old endpoints and the second, right behind it, the new ones. The first is
+// copied aside so the merge can overwrite it. The leading sentinel and any entries before the first
+// new endpoint stay in place. New endpoints come first on ties.
 // @retail 0x2e2190
-void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long first_count, long second_count, long axis)
+void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *boxes, long first_count, long second_count, long axis)
 {
 	s_havok_stack_long_array first_copy(first_count);
 	first_copy.size = first_count;
@@ -46,7 +55,7 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 			while (first < first_end)
 			{
 				*out = *first;
-				havok_sweep_record_endpoint_slot(out, data, objects, axis);
+				havok_sweep_record_endpoint_slot(out, data, boxes, axis);
 				first++;
 				out++;
 			}
@@ -56,14 +65,14 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 		while (first->value < second->value && first < first_end)
 		{
 			*out = *first;
-			havok_sweep_record_endpoint_slot(out, data, objects, axis);
+			havok_sweep_record_endpoint_slot(out, data, boxes, axis);
 			first++;
 			out++;
 		}
 		while (first->value >= second->value && second < second_end)
 		{
 			*out = *second;
-			havok_sweep_record_endpoint_slot(out, data, objects, axis);
+			havok_sweep_record_endpoint_slot(out, data, boxes, axis);
 			second++;
 			out++;
 		}
@@ -71,16 +80,17 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_merge_runs(char *objects, long 
 	while (second < second_end)
 	{
 		*out = *second;
-		havok_sweep_record_endpoint_slot(out, data, objects, axis);
+		havok_sweep_record_endpoint_slot(out, data, boxes, axis);
 		second++;
 		out++;
 	}
 }
 
-// Sort the slots to remove and close the gaps in one pass. Even endpoints before the
-// first gap need new box indices because the boxes have already moved.
+// Removes endpoints from one axis and updates the boxes of those that move. The caller supplies at
+// least one slot to remove. The slots are sorted so that one pass can close the gaps. Even endpoints
+// before the first gap need new box indices because the boxes have already moved.
 // @retail 0x2e2370
-void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *objects, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering)
+void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *boxes, s_havok_removed_slots *removed, long axis, s_havok_box_renumbering const *renumbering)
 {
 	s_havok_slot_order order = {};
 	if (removed->count > 1)
@@ -115,8 +125,8 @@ void c_havok_sweep_axis_editor::havok_sweep_axis_remove_slots(char *objects, s_h
 			data[out] = data[index];
 			s_havok_sweep_endpoint *endpoint = &data[out];
 			endpoint->id = renumbering->new_index[endpoint->id];
-			long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (endpoint->value & 1)];
-			*(unsigned short *)(objects + endpoint->id * 16 + offset) = (unsigned short)out;
+			long const offset = g_havok_sweep_endpoint_offsets[axis * 2 + (endpoint->value & (long)k_havok_sweep_upper_flag)];
+			*(unsigned short *)(boxes + endpoint->id * (long)sizeof(s_havok_sweep_box) + offset) = (unsigned short)out;
 		}
 	}
 	long capacity = capacity_and_flags & k_havok_array_capacity_mask;

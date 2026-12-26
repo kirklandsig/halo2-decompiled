@@ -11,11 +11,6 @@
 
 #define k_havok_inline_observer_count 1
 
-enum
-{
-	k_havok_destroy_free_storage_flag = 1
-};
-
 // The deactivator's virtual table starts with its deleting destructor.
 class c_havok_entity_owned_reference
 {

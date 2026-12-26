@@ -21,7 +21,7 @@ c_havok_text_stream::~c_havok_text_stream()
 			else
 			{
 				// Calling the deleting destructor directly avoids a second null check.
-				((c_havok_stream_deletion_view *)object)->destroy(1);
+				((c_havok_stream_deletion_view *)object)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}
 	}
