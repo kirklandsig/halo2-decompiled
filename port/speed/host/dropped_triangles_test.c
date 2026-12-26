@@ -1,15 +1,20 @@
-/* port/speed/host/dropped_triangles_test.c: the corners' places
-   (graphics_triangles.c's port_assemble_places) against the assembly, the
-   device's cuts and its cull, a host C test of port/speed/test.py's. It links
-   without the pixel stage, whose near and far planes are its own.
+/* port/speed/host/dropped_triangles_test.c: a draw's triangles by the places of
+   their corners (port_assemble_places in graphics_triangles.c) against the
+   device's way: the assembly, the cuts and the cull. A host C test of
+   port/speed/test.py's. It links without the pixel stage, whose near and far
+   planes are its own (test_corners.h).
 
-   Random draws of 0 to 39 vertices of every primitive, some with a corner a
-   cut touches (no number, infinity, before the near plane, at or behind the
-   eye, past the guard lines, outside the depth range), under every cull mode
-   and each depth test. Where the call answers, the draw must be one that no
-   cut touches, and its triangles, put together from the places, the same bytes
-   in the same order as the assembly's after the cull, with as many counted as
-   dropped; where it does not, nothing may be counted.
+   Random draws of 0 to 39 vertices of every primitive, under every cull mode
+   and each depth test. In some a cut touches a corner: it has no number, is
+   infinite, before the near plane, at or behind the eye, past the guard lines
+   or outside the depth range.
+
+   Where the call answers, no cut may touch the draw, and the triangles put
+   together from the places must be the device's: the same bytes in the same
+   order, with as many counted as dropped. Where it does not answer, nothing
+   may be counted.
+
+   Argument 1: how many draws.
 
    Prints "dropped_triangles: <draws> draws, <given> given, <triangles>
    triangles, <refused> refused, <touched> of them touched by a cut, <wrong>
@@ -38,6 +43,18 @@ static void test_spoil(struct port_vertex_out *v, float near)
 	}
 }
 
+/* Whether the triangle that the assembly gives back of an empty strip of quads
+   is missing. Of a list left empty the assembly gives the first triangle back
+   when that has no area. port_assemble_places does so too, except for a strip
+   of quads. The triangle has no pixel, so the picture is the same. */
+static int test_none_given_back(D3DPRIMITIVETYPE kind, unsigned now, struct port_triangle const *a, unsigned made)
+{
+	unsigned k, together = 0;
+	for (k = 0; k < 3; k++)
+		together += a->x[k] == a->x[(k + 1) % 3] && a->y[k] == a->y[(k + 1) % 3];
+	return (int)kind == PORT_PRIMITIVE_QUADSTRIP && !now && made == 1 && together;
+}
+
 int main(int argc, char **argv)
 {
 	unsigned long draws = test_count_of(argc, argv, 100000), d;
@@ -45,11 +62,13 @@ int main(int argc, char **argv)
 	static struct port_vertex_out v[64];
 	static struct port_triangle a[256], cut[1024], between[512], own;
 	static unsigned places[128][3];
-	static int const kinds[] = { 5, 6, 7, 8, 1, 2, 3 };   /* lists, strips, fans and quads, then points and lines */
+	/* those of triangles and quads, then points and lines (3 is a loop of lines, which the game never draws) */
+	static int const kinds[] = { D3DPT_TRIANGLELIST, D3DPT_TRIANGLESTRIP, D3DPT_TRIANGLEFAN, D3DPT_QUADLIST,
+		PORT_PRIMITIVE_QUADSTRIP, D3DPT_POINTLIST, D3DPT_LINELIST, 3, D3DPT_LINESTRIP };
 	for (d = 0; d < draws; d++)
 	{
 		unsigned count = test_next(40), made, now = 0, i, k;
-		D3DPRIMITIVETYPE kind = (D3DPRIMITIVETYPE)kinds[test_next(8) ? test_next(4) : test_next(7)];
+		D3DPRIMITIVETYPE kind = (D3DPRIMITIVETYPE)kinds[test_next(8) ? test_next(5) : test_next(9)];
 		int odd = test_next(3) == 0, depth = (int)test_next(3), answer, needs = 0, good = 1;
 		float near, spread = test_next(2) ? 600.0f : 2200.0f;
 		unsigned long culled, before = port_pixel_counts.culled;
@@ -98,7 +117,7 @@ int main(int argc, char **argv)
 		}
 		given++;
 		triangles += now;
-		good = !needs && now == made && culled == port_pixel_counts.culled - before;
+		good = !needs && (now == made || test_none_given_back(kind, now, a, made)) && culled == port_pixel_counts.culled - before;
 		for (i = 0; good && i < now; i++)
 		{
 			test_triangle(v, places[i], &own);

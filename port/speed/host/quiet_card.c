@@ -1,31 +1,32 @@
-/* quiet_card.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) with
-   a graphics card behind it that takes no time and draws nothing.
+/* port/speed/host/quiet_card.c: a stand-in for the host's Vulkan loader, with a
+   graphics card behind it that takes no time and draws nothing.
 
-   On a computer without a graphics card the Vulkan path is drawn by a driver
-   that works on the processor itself. It takes the processors, the caches and
-   the memory from the game, so what the game's own thread needs for a frame
-   cannot be read beside it. With this file in the loader's place every call
-   comes back at once: a submission is finished as it is given, a pipeline is
-   made as it is asked for, a copy moves nothing. What is left on the game's
-   thread is the port's own work.
+   Without a graphics card the Vulkan path is drawn by a driver that works on
+   the processor. It takes the processors, the caches and the memory from the
+   game, so what the game's own thread needs for a frame cannot be measured
+   beside it. Here every call comes back at once: a submission is finished as
+   it is given, a pipeline is made as it is asked for, a copy moves nothing.
+   What is left on the game's thread is the port's own work.
 
-   What it says it is: a discrete card with memory of its own, memory of the
-   computer's the card reads, and a part of its own the processor writes, as
-   cards have; every format can do everything; the colours and depths of a pass
-   can be read in the order the pixels are drawn (QUIET_NOORDER=1: not). A
-   memory the program maps is plain memory, so what the program writes for the
-   card costs what a write past the processor's caches does and not what a
-   real card's bus adds.
+   The card says that it is a discrete one with memory of its own, some of which
+   the processor can write, beside the computer's; that every format can do
+   everything; and that a pass can read its own colours and depths in the order
+   the pixels are drawn. The memory the program maps is plain memory: what a
+   real card's bus adds to a write is not in the measure.
 
-   A visibility test is answered with QUIET_PIXELS pixels (unset: 1000), so
-   what the game draws only when a test saw something is drawn.
+   The settings:
+     QUIET_PIXELS   the pixels every visibility test has seen (1000), so that
+                    what the game draws only when a test saw something is drawn
+     QUIET_NOORDER  set to anything: a card without those ordered reads
+     QUIET_LOG      a file for how often each call was made, and the bytes given
+                    to images and buffers. It is written anew every 256
+                    submissions. A program that ends as programs do writes it
+                    once more; the game does not (it ends at once, without its
+                    libraries' last functions)
 
-   QUIET_LOG names a file with how often each call was made and the bytes given
-   to buffers and images, written anew every 256 submissions and at the
-   program's end (a run that is stopped has no end of its own).
-
-   run.py builds it (--graphics quiet) into a folder of the run's own and puts
-   that folder first in the program's library path. It is no part of the port. */
+   run.py --graphics quiet builds this file into the run's folder, which it puts
+   first in the program's library path; small_pc.py does the same for Windows.
+   It is no part of the port. */
 #define _GNU_SOURCE
 #include <stddef.h>
 #ifndef _WIN32
@@ -35,16 +36,14 @@
 #include <sys/mman.h>
 #else
 /* for the Windows program: the few calls it needs, from the system's own C
-   library (run.py names them to the linker). The file is compiled so that a
-   function is a standard-call one unless it says otherwise, as Vulkan's are
-   there, and these say otherwise */
+   library (port/speed/measure/builds.py names them to the linker). The file is
+   compiled with standard calls as the rule, as Vulkan's are there, so these
+   say that they are none */
 typedef struct port_file FILE;
 void *__cdecl calloc(size_t count, size_t size);
 void __cdecl free(void *memory);
 void *__cdecl memset(void *to, int value, size_t size);
 void *__cdecl memcpy(void *to, const void *from, size_t size);
-int __cdecl strcmp(const char *a, const char *b);
-char *__cdecl strcpy(char *to, const char *from);
 int __cdecl _snprintf(char *to, size_t size, const char *format, ...);
 char *__cdecl getenv(const char *name);
 unsigned long __cdecl strtoul(const char *text, char **end, int base);
@@ -53,6 +52,12 @@ int __cdecl fprintf(FILE *file, const char *format, ...);
 int __cdecl fclose(FILE *file);
 void *VirtualAlloc(void *at, size_t size, unsigned long type, unsigned long protection);
 int VirtualFree(void *at, size_t size, unsigned long type);
+/* (the system's own names and numbers for these) */
+#define MEM_COMMIT_AND_RESERVE 0x3000
+#define MEM_RELEASE 0x8000
+#define PAGE_READWRITE 4
+#define DLL_PROCESS_DETACH 0
+#define DLL_PROCESS_ATTACH 1
 #define snprintf _snprintf
 #define strtoull strtoul
 #define PROT_READ 0
@@ -62,14 +67,14 @@ int VirtualFree(void *at, size_t size, unsigned long type);
 #define MAP_FAILED ((void *)-1)
 static void *mmap(void *at, size_t size, int protection, int flags, int file, long offset)
 {
-	void *got = VirtualAlloc(at, size, 0x3000, 4);
+	void *got = VirtualAlloc(at, size, MEM_COMMIT_AND_RESERVE, PAGE_READWRITE);
 	(void)protection, (void)flags, (void)file, (void)offset;
 	return got ? got : MAP_FAILED;
 }
 static int munmap(void *at, size_t size)
 {
 	(void)size;
-	return VirtualFree(at, 0, 0x8000) ? 0 : -1;
+	return VirtualFree(at, 0, MEM_RELEASE) ? 0 : -1;
 }
 #endif
 #include "../../graphics/vulkan_api.h"
@@ -88,9 +93,10 @@ static char const *const names[] = {
 	PORT_VULKAN_CALLS(X)
 #undef X
 };
-/* (a call from two threads at once may lose a count: they are for reading) */
+/* (two threads in one call at once may lose a count: they are for a reader, who
+   needs none to the last one) */
 static unsigned long long made[CALLS];
-static unsigned long long image_bytes, buffer_bytes;
+static unsigned long long image_bytes, buffer_bytes;     /* what the copies would have moved */
 #define COUNT(name) (made[AT_##name]++)
 
 static uint64_t pixels_seen = 1000;
@@ -125,15 +131,13 @@ static void write_log(void)
 }
 
 #ifdef _WIN32
-int _fltused;       /* (the compiler asks for it where a file uses fractions) */
-
 /* the library's start and end in the Windows program */
 int DllMain(void *library, unsigned long why, void *reserved)
 {
 	(void)library, (void)reserved;
-	if (why == 1)
+	if (why == DLL_PROCESS_ATTACH)
 		start();
-	else if (why == 0)
+	else if (why == DLL_PROCESS_DETACH)
 		write_log();
 	return 1;
 }
@@ -149,7 +153,7 @@ static uint64_t handle(void)
 
 struct memory { size_t size; void *at; };
 struct buffer { uint64_t size; struct memory *memory; uint64_t offset; };
-struct image { uint64_t size; };
+struct image { uint64_t size; uint32_t texel; };         /* its bytes, and those of one texel */
 
 static int instance_place, physical_place, device_place, queue_place;
 
@@ -254,14 +258,14 @@ void vkGetPhysicalDeviceMemoryProperties(VkPhysicalDevice p, VkPhysicalDeviceMem
 	out->memoryTypes[3].propertyFlags = out->memoryTypes[1].propertyFlags | VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
 	out->memoryHeapCount = 2;
 	out->memoryHeaps[0].size = (VkDeviceSize)8 << 30;
-	out->memoryHeaps[0].flags = 1;
+	out->memoryHeaps[0].flags = 1;          /* the card's own */
 	out->memoryHeaps[1].size = (VkDeviceSize)16 << 30;
 }
 void vkGetPhysicalDeviceFormatProperties(VkPhysicalDevice p, uint32_t format, VkFormatProperties *out)
 {
 	(void)p; (void)format;
 	COUNT(vkGetPhysicalDeviceFormatProperties);
-	out->linearTilingFeatures = out->optimalTilingFeatures = out->bufferFeatures = 0x0001ffff;
+	out->linearTilingFeatures = out->optimalTilingFeatures = out->bufferFeatures = 0x0001ffff;   /* every one of them */
 }
 void vkGetPhysicalDeviceFeatures(VkPhysicalDevice p, port_vk_physical_device_features *out)
 {
@@ -271,6 +275,25 @@ void vkGetPhysicalDeviceFeatures(VkPhysicalDevice p, port_vk_physical_device_fea
 	for (i = 0; i < sizeof(out->words) / sizeof(out->words[0]); i++)
 		out->words[i] = 1;
 }
+
+/* The backend looks these two up by name, as a loader may lack them
+   (port/graphics/vulkan_api.h), and asks a card for ordered reads only where it
+   finds both (port_vk_ordered_ask in port/graphics/vulkan/device.h). */
+VkResult vkEnumerateInstanceVersion(uint32_t *version)
+{
+	*version = VK_API_VERSION_1_1;
+	return VK_SUCCESS;
+}
+void vkGetPhysicalDeviceFeatures2(VkPhysicalDevice p, port_vk_physical_device_features2 *out)
+{
+	VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT *reads = out->pNext;
+	vkGetPhysicalDeviceFeatures(p, &out->features);
+	/* (all that the backend chains to it) */
+	if (reads && reads->sType == VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT)
+		reads->rasterizationOrderColorAttachmentAccess = reads->rasterizationOrderDepthAttachmentAccess =
+			reads->rasterizationOrderStencilAttachmentAccess = !no_order;
+}
+
 VkResult vkCreateDevice(VkPhysicalDevice p, const VkDeviceCreateInfo *info, const void *a, VkDevice *out)
 {
 	(void)p; (void)info; (void)a;
@@ -366,9 +389,10 @@ void vkUpdateDescriptorSets(VkDevice d, uint32_t writes, const VkWriteDescriptor
 	COUNT(vkUpdateDescriptorSets);
 }
 
-/* ---- memory, buffers and images: a buffer is a block that knows its memory,
-   for the answers of the visibility tests, which the card would write there;
-   an image has a size alone ---- */
+/* ---- memory, buffers and images ----
+
+   A buffer knows its memory: a card writes the visibility tests' answers there.
+   An image has no texels, only their sizes. */
 
 VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *info, const void *a, VkDeviceMemory *out)
 {
@@ -451,8 +475,9 @@ VkResult vkBindBufferMemory(VkDevice d, VkBuffer b, VkDeviceMemory m, VkDeviceSi
 VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *info, const void *a, VkImage *out)
 {
 	struct image *i = calloc(1, sizeof(*i));
-	uint32_t level, texel = info->format == VK_FORMAT_R32G32B32A32_SFLOAT || info->format == VK_FORMAT_R32G32B32A32_SINT ? 16 :
+	uint32_t const texel = info->format == VK_FORMAT_R32G32B32A32_SFLOAT || info->format == VK_FORMAT_R32G32B32A32_SINT ? 16 :
 		info->format == VK_FORMAT_D32_SFLOAT_S8_UINT ? 8 : 4;
+	uint32_t level;
 	(void)d; (void)a;
 	COUNT(vkCreateImage);
 	if (!i)
@@ -462,6 +487,7 @@ VkResult vkCreateImage(VkDevice d, const VkImageCreateInfo *info, const void *a,
 		uint32_t w = info->extent.width >> level, h = info->extent.height >> level, z = info->extent.depth >> level;
 		i->size += (uint64_t)(w ? w : 1) * (h ? h : 1) * (z ? z : 1) * info->arrayLayers * texel;
 	}
+	i->texel = texel;
 	*out = (VkImage)(uintptr_t)i;
 	return VK_SUCCESS;
 }
@@ -545,11 +571,17 @@ void vkCmdClearAttachments(VkCommandBuffer c, uint32_t n, const VkClearAttachmen
 }
 void vkCmdCopyBufferToImage(VkCommandBuffer c, VkBuffer b, VkImage i, uint32_t layout, uint32_t n, const VkBufferImageCopy *r)
 {
-	(void)c; (void)b; (void)i; (void)layout;
+	uint32_t const texel = ((struct image *)(uintptr_t)i)->texel;
+	(void)c; (void)b; (void)layout;
 	COUNT(vkCmdCopyBufferToImage);
 	for (; n; n--, r++)
+	{
+		/* a texel in the buffer: a depth's has 4 bytes and its stencil's 1, whatever the image holds */
+		VkFlags const part = r->imageSubresource.aspectMask;
 		image_bytes += (uint64_t)r->imageExtent.width * r->imageExtent.height * r->imageExtent.depth *
-			r->imageSubresource.layerCount * 4;
+			r->imageSubresource.layerCount *
+			(part == VK_IMAGE_ASPECT_DEPTH_BIT ? 4 : part == VK_IMAGE_ASPECT_STENCIL_BIT ? 1 : texel);
+	}
 }
 void vkCmdCopyImageToBuffer(VkCommandBuffer c, VkImage i, uint32_t layout, VkBuffer b, uint32_t n, const VkBufferImageCopy *r)
 {
@@ -616,8 +648,9 @@ void vkCmdResetQueryPool(VkCommandBuffer c, VkQueryPool p, uint32_t first, uint3
 void vkCmdBeginQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q, VkFlags f) { (void)c; (void)p; (void)q; (void)f; COUNT(vkCmdBeginQuery); }
 void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool p, uint32_t q) { (void)c; (void)p; (void)q; COUNT(vkCmdEndQuery); }
 
-/* the answers as the specification lays them out: 1 asks for 64 bits, 4 for a
-   word that says the answer is there */
+/* the answers as the specification lays them out: a number of 64 or 32 bits,
+   with this flag another behind it that says whether the answer is there */
+#define VK_QUERY_RESULT_WITH_AVAILABILITY_BIT 0x4
 static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)
 {
 	uint32_t i;
@@ -629,10 +662,10 @@ static void answer(unsigned char *to, uint32_t n, VkDeviceSize step, VkFlags f)
 		wide[1] = 1;
 		narrow[0] = (uint32_t)pixels_seen;
 		narrow[1] = 1;
-		if (f & 1)
-			memcpy(to, wide, f & 4 ? sizeof(wide) : sizeof(wide[0]));
+		if (f & VK_QUERY_RESULT_64_BIT)
+			memcpy(to, wide, f & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT ? sizeof(wide) : sizeof(wide[0]));
 		else
-			memcpy(to, narrow, f & 4 ? sizeof(narrow) : sizeof(narrow[0]));
+			memcpy(to, narrow, f & VK_QUERY_RESULT_WITH_AVAILABILITY_BIT ? sizeof(narrow) : sizeof(narrow[0]));
 	}
 }
 VkResult vkGetQueryPoolResults(VkDevice d, VkQueryPool p, uint32_t first, uint32_t n, size_t size, void *out, VkDeviceSize step,

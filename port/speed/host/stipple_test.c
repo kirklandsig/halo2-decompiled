@@ -1,21 +1,22 @@
-/* port/speed/host/stipple_test.c: the stipple pattern's holes in the software
-   path (graphics_raster.c), a host C test of port/speed/test.py's.
+/* port/speed/host/stipple_test.c: the holes of the stipple pattern in the
+   software drawing (graphics_raster.c). A host C test of port/speed/test.py's.
 
-   Random draws of a few triangles (whole rectangles, slivers, meshes of small
-   ones; flat or weighed through 1/w; with the depth test on or off, the
-   stencil's operations, a blend, a mask of channels; one in eight with no
-   pixel stage, which goes through the pattern too), each made twice on the
-   same memory: with the stipple off, then with it on and a random pattern of
-   32 words (some with one hole, some with one pixel, some with none, some the
-   game's own kind, four by four). With the pattern a pixel whose bit is set
-   must have the first draw's bytes, colour, depth and stencil, and a hole what
-   was there before: the word is the pixel's row modulo 32, the bit 31 less its
-   column modulo 32, on the target, whatever triangle the pixel is in. The
-   pixels it counts must be the first draw's without the holes'.
+   Each random draw is made twice on the same memory: with the stipple off, then
+   with a random pattern of 32 words. A pixel whose bit is set must have the
+   first draw's bytes, colour, depth and stencil; a hole must have what was there
+   before. The word is the pixel's row on the target modulo 32, the bit 31 less
+   its column modulo 32. Where the draw gives its count of pixels, it must be the
+   first draw's without the holes'.
 
-   The first draws are made at once; the others go into the queue, where a draw
-   must keep the pattern it was queued with: the test sets another, or turns
-   the stipple off, right after it, and reads the memory many draws later.
+   The draws are a few triangles in many states (test_plain_draws.h), one in
+   eight of them with no pixel stage, as those go through the pattern too.
+
+   The first quarter of the draws is made at once. The others go into the queue,
+   where a draw must keep the pattern it was queued with: the test sets another,
+   or turns the stipple off, right after it, and reads the memory many draws
+   later.
+
+   Argument 1: how many draws.
 
    Prints "stipple: <draws> draws at once, <pixels> pixels, <holes> holes;
    <draws> queued, <pixels> pixels, <holes> holes; <wrong> wrong". */
@@ -35,6 +36,8 @@ struct test_memory
 static struct test_memory test_memories[TEST_WAITING];
 static unsigned long long test_wrong, test_drawn[2], test_holes[2];
 
+/* a random pattern: one pixel alone (kind 0), one hole or none (1), some pixels
+   of each four by four, as the game's own has them (2), or any bits */
 static void test_pattern(DWORD rows[32])
 {
 	unsigned k, kind = test_next(6), few = test_next(17);
@@ -47,7 +50,6 @@ static void test_pattern(DWORD rows[32])
 		rows[test_next(32)] ^= test_next(8) ? 1u << test_next(32) : 0;
 	else if (kind == 2)
 	{
-		/* FEW pixels of each four by four */
 		memset(rows, 0, 32 * sizeof(rows[0]));
 		for (k = 0; k < 8 * few; k++)
 			rows[cells[k / 8] / 4 + 4 * (k % 8)] |= 0x11111111u << (cells[k / 8] % 4);
@@ -86,7 +88,7 @@ int main(int argc, char **argv)
 		struct test_memory *m = &test_memories[slot];
 		DWORD *pattern = patterns[slot];
 		if (d == once)
-			port_raster_finish();   /* from here on draws are queued */
+			port_raster_finish();   /* the first wait: draws are queued from here on */
 		test_draw(100, 60);
 		test_pattern(pattern);
 		memcpy(m->pattern, pattern, sizeof(m->pattern));
@@ -109,14 +111,15 @@ int main(int argc, char **argv)
 		m->kept = test_make(m->holed);
 		if (d < once)
 		{
-			/* a draw of one triangle writes a pixel once: the pattern of one
-			   that lets every pixel through, then its own, add up */
+			/* a draw of one triangle writes a pixel once, so its pixels
+			   through the pattern and those through the pattern turned
+			   round are all of them */
 			if (test_count == 1)
 			{
-				DWORD turned[32], *own = pattern;
+				DWORD turned[32];
 				unsigned long rest;
 				for (k = 0; k < 32; k++)
-					turned[k] = ~own[k];
+					turned[k] = ~pattern[k];
 				for (part = 0; part < 2; part++)
 					memcpy(test_memories[1].whole[part], m->before[part], sizeof(m->whole[part]));
 				port_graphics.stipple = turned;

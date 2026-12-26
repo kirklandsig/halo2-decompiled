@@ -1,44 +1,37 @@
-/* port/speed/host/sampler.c: a sampling profiler for a run of the port,
-   loaded into the run's image from outside (LD_PRELOAD) by
-   port/speed/run.py; nothing of it is linked into the port. It lives one
-   folder below port/speed so port/link.py, which links every C file one
-   level under port/, never picks it up.
+/* port/speed/host/sampler.c: a sampling profiler for a run of the port. run.py
+   builds it for 32-bit Linux as a shared object and loads it into the game
+   from outside (LD_PRELOAD); nothing of it is linked into the port.
 
-   With HALO2_SPEED_SAMPLES naming a file, and in a program whose file
-   name is HALO2_SPEED_EXE (image-run.elf, link.py's run image, by
-   default), it gives every thread a timer on the thread's own processor
-   time (every HALO2_SPEED_INTERVAL_US microseconds of it, 2000 by
-   default; the main thread at the start, every other one as it starts,
-   through a wrapper around the host's thread creation). At each tick it
-   puts the interrupted thread's id, the time
-   since the start and the address it was running at into a small ring
-   (1 MB), and a thread of its own writes the ring out to the file every
-   20 ms: at most that much is lost however the run ends. Each tick goes
-   to the thread whose time ran out, so the samples split each thread's
-   processor time by code address. The host Vulkan device's own threads
-   start with every signal blocked: the wrapper unblocks the sampler's
-   signal in each new thread first. A process-wide timer would hand a
-   blocking thread's ticks to some other thread asleep in a system call,
-   and its end-of-time signal would also outlive the port's own
-   restart of its program (port/graphics/graphics_memory.c runs itself
-   again when the host's libraries took its memory window), which the
-   per-thread timers do not: the host deletes them at that restart.
+   Each thread gets a timer on its own processor time. At a tick the
+   interrupted thread writes down its id, the time and the address it was at
+   into a ring in memory, and a thread of the sampler's empties the ring into
+   a file every 20 ms: at most that much is lost however the run ends. So a
+   thread's samples show where its processor time went.
 
-   The same thread copies the code lines of the process's map of loaded
-   files (so run.py can name the code of the shared libraries, the host's
-   Vulkan device among them) and every thread's name and processor time
-   to two files beside the samples, every two seconds.
+   The settings:
+     HALO2_SPEED_SAMPLES      the file; without it the sampler does nothing
+     HALO2_SPEED_INTERVAL_US  a thread's processor time between two samples, in
+                              microseconds (2000)
+     HALO2_SPEED_EXE          the one program sampled, by its file's name
+                              (image-run.elf, the run image of port/link.py)
 
-   The ring is small on purpose: the graphics device maps its memory at a
-   fixed window high in the address space (port/graphics/graphics_memory.c)
-   and a large mapping of the sampler's could take it.
+   Every two seconds it also writes two files beside the samples: FILE.maps,
+   which program or library each code address belongs to, so that run.py can
+   name the code, and FILE.threads, every thread's name and processor time.
 
-   Plain C99 with the host's calls only; built by run.py for the 32-bit
-   Linux host as a shared object. */
+   Why a timer for each thread: one for the whole process would give a tick
+   that a thread blocks to another, which may be asleep. Its signal could also
+   come after the port has started its program again (port/runtime/
+   places_linux.c) and end the new one; the system takes the threads' timers
+   away at that start.
+
+   Why the ring is small: the game's memory has fixed places high in the
+   address space, and a large block of the sampler's could lie in one. */
 
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -47,27 +40,39 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
-#include <sys/time.h>
 #include <time.h>
 #include <ucontext.h>
 #include <unistd.h>
 
-/* the file: a header of 16 words, then the samples, 4 words each */
+/* the file: a header of 16 words, then the samples, 4 words each
+   (port/speed/measure/run_files.py reads it) */
 #define SPEED_MAGIC 0x31505053u /* "SPP1" */
-#define SPEED_HEADER_WORDS 16
-#define SPEED_RING 65536u       /* samples; a power of two */
+#define SPEED_RING 65536u       /* samples, 1 MB of them; a power of two */
+enum speed_header_word {
+	SPEED_HEADER_MAGIC,
+	SPEED_HEADER_INTERVAL,  /* microseconds */
+	SPEED_HEADER_TAKEN,     /* the ticks so far */
+	SPEED_HEADER_DROPPED,   /* of them, those the ring had no room for */
+	SPEED_HEADER_RING,
+	SPEED_HEADER_PROCESS,   /* the process, which is its main thread's id too */
+	SPEED_HEADER_SECONDS,   /* the time of day at the start */
+	SPEED_HEADER_THOUSANDTHS,
+	SPEED_HEADER_WORDS = 16
+};
+#define SPEED_DRAIN_NS 20000000 /* between two looks at the ring */
+#define SPEED_LOOK_ROUNDS 100   /* the maps and the threads are written at every 100th: 2 s */
 
 struct speed_sample {
 	uint32_t milliseconds; /* since the sampler started */
 	uint32_t thread;       /* the host's thread id */
 	uint32_t address;      /* the interrupted instruction */
-	uint32_t sequence;     /* the sample's number plus one, once it is whole */
+	uint32_t sequence;     /* the sample's number plus one, once it is whole; 0 in the file */
 };
 
 static struct speed_sample speed_ring[SPEED_RING];
-static uint32_t speed_taken;     /* samples asked for a slot */
-static uint32_t speed_dropped;   /* samples the writer had not made room for */
-static uint32_t speed_written;   /* samples written to the file */
+static uint32_t speed_taken;     /* ticks that asked for a slot */
+static uint32_t speed_dropped;   /* of them, those the ring had no room for */
+static uint32_t speed_written;   /* slots the writer is done with */
 static struct timespec speed_start;
 static char speed_path[4096];
 static int speed_file = -1;
@@ -82,6 +87,7 @@ static uint32_t speed_now_ms(void)
 	return (uint32_t)((now.tv_sec - speed_start.tv_sec) * 1000 + (now.tv_nsec - speed_start.tv_nsec) / 1000000);
 }
 
+/* the timer's signal, in the interrupted thread */
 static void speed_tick(int signal_number, siginfo_t *info, void *context)
 {
 	ucontext_t *u = (ucontext_t *)context;
@@ -106,10 +112,10 @@ static void speed_tick(int signal_number, siginfo_t *info, void *context)
 	__atomic_store_n(&s->sequence, slot + 1, __ATOMIC_RELEASE);
 }
 
-/* the samples that are whole, in order, to the file; a dropped sample's
-   slot is skipped once the ones after it are whole. The writer's thread and
-   the end of the run (speed_end, _exit below) each come through speed_drain,
-   one at a time */
+/* the samples that are whole to the file, in order. A slot that is not whole
+   holds the rest up: its tick is still in progress, or was dropped and never
+   fills it. It is passed over once half a ring of ticks has come after it.
+   For one caller at a time (speed_drain) */
 static void speed_drain_alone(void)
 {
 	uint32_t taken = __atomic_load_n(&speed_taken, __ATOMIC_ACQUIRE);
@@ -118,8 +124,6 @@ static void speed_drain_alone(void)
 	while (speed_written != taken) {
 		struct speed_sample *s = &speed_ring[speed_written & (SPEED_RING - 1)];
 		if (__atomic_load_n(&s->sequence, __ATOMIC_ACQUIRE) != speed_written + 1) {
-			/* not whole yet (a tick in progress), or never written (a
-			   dropped one): wait for the next round unless it is old */
 			if (taken - speed_written < SPEED_RING / 2)
 				break;
 		} else {
@@ -135,19 +139,20 @@ static void speed_drain_alone(void)
 	}
 	if (n && write(speed_file, out, n * sizeof out[0]) < 0)
 		return;
-	speed_header[2] = taken;
-	speed_header[3] = __atomic_load_n(&speed_dropped, __ATOMIC_RELAXED);
+	speed_header[SPEED_HEADER_TAKEN] = taken;
+	speed_header[SPEED_HEADER_DROPPED] = __atomic_load_n(&speed_dropped, __ATOMIC_RELAXED);
 	if (pwrite(speed_file, speed_header, sizeof speed_header, 0) < 0)
 		return;
 }
 
 static int speed_draining;
 
+/* the ring emptied by the writer's thread, or by the thread that ends the run */
 static void speed_drain(void)
 {
 	unsigned tries = 0;
 	/* (at most about a second: the writer's thread may have stopped inside
-	   it when the process is ending) */
+	   speed_drain_alone when the process is ending) */
 	while (__atomic_exchange_n(&speed_draining, 1, __ATOMIC_ACQUIRE)) {
 		struct timespec wait = {0, 1000000};
 		if (++tries > 1000)
@@ -158,13 +163,14 @@ static void speed_drain(void)
 	__atomic_store_n(&speed_draining, 0, __ATOMIC_RELEASE);
 }
 
-/* the executable lines of the process's map of loaded files (code
-   only: which file each code address belongs to), into PATH.maps through
-   a temporary name, so a reader never sees half a file */
+/* the lines of the process's map that hold code, into FILE.maps. They go
+   through a temporary name, so a reader never sees half a file, and one the
+   disk had no room for leaves the last whole one in its place */
 static void speed_copy_maps(void)
 {
 	char out[4200], tmp[4300], line[4608];
 	FILE *in, *f;
+	int whole;
 	snprintf(out, sizeof out, "%s.maps", speed_path);
 	snprintf(tmp, sizeof tmp, "%s.tmp", out);
 	in = fopen("/proc/self/maps", "r");
@@ -177,16 +183,18 @@ static void speed_copy_maps(void)
 			if (perms && strlen(perms) > 4 && perms[3] == 'x')
 				fputs(line, f);
 		}
-		fclose(f);
-		rename(tmp, out);
+		whole = !ferror(f);
+		if (fclose(f) == 0 && whole)
+			rename(tmp, out);
+		else
+			unlink(tmp);
 	}
 	fclose(in);
 }
 
-/* every thread's name and processor time, appended as rows:
-   milliseconds, thread id, user ticks, system ticks, name, and
-   the milliseconds the thread has waited, ready to run, for a processor
-   (the host's scheduler counts; -1 where the host keeps none) */
+/* a row for every thread: milliseconds, thread id, user ticks, system ticks,
+   name, and the milliseconds it has waited for a processor, ready to run
+   (-1 where the host's scheduler keeps no count) */
 static void speed_threads(FILE *rows)
 {
 	DIR *dir = opendir("/proc/self/task");
@@ -225,8 +233,7 @@ static void speed_threads(FILE *rows)
 		/* after the name: state, then 10 numbers, then utime and stime */
 		if (sscanf(close_paren + 2, "%*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &user, &system) != 2)
 			continue;
-		/* the second of the scheduler's three counts, in
-		   nanoseconds */
+		/* the second of the scheduler's three counts, in nanoseconds */
 		waited = -1;
 		snprintf(path, sizeof path, "/proc/self/task/%s/schedstat", entry->d_name);
 		f = fopen(path, "r");
@@ -242,6 +249,7 @@ static void speed_threads(FILE *rows)
 	fflush(rows);
 }
 
+/* the sampler's own thread: the ring, and now and then the maps and the threads */
 static void *speed_watch(void *argument)
 {
 	char path[4200];
@@ -255,9 +263,9 @@ static void *speed_watch(void *argument)
 		fflush(rows);
 	}
 	for (;; round++) {
-		struct timespec wait = {0, 20000000};
+		struct timespec wait = {0, SPEED_DRAIN_NS};
 		speed_drain();
-		if (round % 100 == 0) {
+		if (round % SPEED_LOOK_ROUNDS == 0) {
 			speed_copy_maps();
 			if (rows)
 				speed_threads(rows);
@@ -300,9 +308,9 @@ static void *speed_thread_start(void *argument)
 	struct speed_start_of of = *(struct speed_start_of *)argument;
 	sigset_t profile;
 	free(argument);
-	/* a thread started with every signal blocked (the host Vulkan
-	   device's) takes the sampler's tick all the same: its handler is the
-	   sampler's own and touches nothing of the thread's */
+	/* the host Vulkan device's threads start with every signal blocked.
+	   They take the sampler's all the same: its handler is the sampler's
+	   own and touches nothing of the thread's */
 	sigemptyset(&profile);
 	sigaddset(&profile, SIGPROF);
 	if (speed_on)
@@ -311,7 +319,7 @@ static void *speed_thread_start(void *argument)
 	return of.start(of.argument);
 }
 
-/* the host's thread creation, with the new thread's timer started first */
+/* in front of the host's thread creation: the new thread starts with its timer */
 int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*start)(void *), void *argument)
 {
 	static int (*real)(pthread_t *, pthread_attr_t const *, void *(*)(void *), void *);
@@ -321,7 +329,7 @@ int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*
 		real = (int (*)(pthread_t *, pthread_attr_t const *, void *(*)(void *), void *))dlsym(RTLD_NEXT,
 			"pthread_create");
 	if (!real)
-		return 11; /* EAGAIN */
+		return EAGAIN;
 	if (!speed_on || !(of = (struct speed_start_of *)malloc(sizeof *of)))
 		return real(thread, attributes, start, argument);
 	of->start = start;
@@ -332,20 +340,17 @@ int pthread_create(pthread_t *thread, pthread_attr_t const *attributes, void *(*
 	return result;
 }
 
-/* a run that ends by returning from main or calling exit: the last
-   samples too */
+/* the last samples of a program that returns from main or calls exit */
 __attribute__((destructor)) static void speed_end(void)
 {
 	if (speed_on)
 		speed_drain();
 }
 
-/* the whole game never gets there. Its main gives exit a function
-   that ends the process at once with _exit (port/link/start.cpp), before any
-   destructor and before every exit-time function given earlier; this file's
-   constructor runs before main, so one of its own would be among those. So
-   the image's call of _exit comes here first: the last samples are written,
-   then the process ends with its status */
+/* the last samples of the game. It ends by _exit from an exit-time function
+   (port/link/start.cpp), which comes before every destructor and before any
+   exit-time function that the constructor below could give. So the game's call
+   of _exit comes here: the samples are written, then the process ends */
 void _exit(int status)
 {
 	if (speed_on)
@@ -387,15 +392,15 @@ __attribute__((constructor)) static void speed_begin(void)
 	if (speed_file < 0)
 		return;
 	clock_gettime(CLOCK_MONOTONIC, &speed_start);
-	speed_header[0] = SPEED_MAGIC;
-	speed_header[1] = (uint32_t)interval;
-	speed_header[4] = SPEED_RING;
-	speed_header[5] = (uint32_t)getpid();
+	speed_header[SPEED_HEADER_MAGIC] = SPEED_MAGIC;
+	speed_header[SPEED_HEADER_INTERVAL] = (uint32_t)interval;
+	speed_header[SPEED_HEADER_RING] = SPEED_RING;
+	speed_header[SPEED_HEADER_PROCESS] = (uint32_t)getpid();
 	{
 		struct timespec wall;
 		clock_gettime(CLOCK_REALTIME, &wall);
-		speed_header[6] = (uint32_t)wall.tv_sec;
-		speed_header[7] = (uint32_t)(wall.tv_nsec / 1000000);
+		speed_header[SPEED_HEADER_SECONDS] = (uint32_t)wall.tv_sec;
+		speed_header[SPEED_HEADER_THOUSANDTHS] = (uint32_t)(wall.tv_nsec / 1000000);
 	}
 	if (write(speed_file, speed_header, sizeof speed_header) != (ssize_t)sizeof speed_header) {
 		close(speed_file);
@@ -403,8 +408,8 @@ __attribute__((constructor)) static void speed_begin(void)
 		return;
 	}
 
-	/* the writer starts with every signal blocked (and so with no timer
-	   of its own) */
+	/* the writer starts with every signal blocked, so it takes none of the
+	   game's. It gets no timer, as speed_on is not set yet */
 	sigfillset(&all);
 	pthread_sigmask(SIG_SETMASK, &all, &old);
 	if (pthread_create(&watcher, NULL, speed_watch, NULL) != 0) {

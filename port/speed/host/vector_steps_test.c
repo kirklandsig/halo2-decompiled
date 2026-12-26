@@ -1,14 +1,13 @@
-/* port/speed/host/vector_steps_test.c: the vector steps of the software
-   drawing that another processor does in its own way (graphics_neon.h, and
-   what graphics_halves.h makes of them), a host C test of
-   port/speed/test.py's.
+/* port/speed/host/vector_steps_test.c: the vector steps of the software drawing
+   that 64-bit ARM does in its own way (graphics_neon.h, and what
+   graphics_halves.h makes of them). A host C test of port/speed/test.py's.
 
-   It puts the same numbers through every step on whichever processor it is
-   built for and prints one sum of all answers for each, and one of them all at
-   the end: ones drawn at random, and those where processors part (the ends of
-   the whole numbers' range, very small numbers, infinities, no numbers, all
-   sixteen places of a byte). The script builds it for a PC and for 64-bit ARM
-   and compares the lines. */
+   It puts the same numbers through every step in every rounding: random ones,
+   and those where processors differ (the ends of the whole numbers' range, very
+   small numbers, infinities, no numbers, all sixteen places of a byte). It
+   prints a sum of each step's answers and one of them all at the end.
+   port/speed/tests/drawing_pixels.py builds it for a PC and for ARM and compares
+   the last line. */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -49,8 +48,9 @@ static uint32_t test_word(void)
 	return word;
 }
 
-/* the answers of one step, in their order; a "not a number" that a step made
-   is one, whatever its sign */
+/* SUM with one answer of a step added, BYTES long. Of FLOATS every "not a
+   number" counts as the same one: its sign differs between processors, and the
+   drawing does not look at it */
 static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int floats)
 {
 	uint32_t word[8];
@@ -65,6 +65,8 @@ static uint64_t test_sum(uint64_t sum, void const *answer, size_t bytes, int flo
 	return sum;
 }
 
+/* CALL on TEST_ROUNDS sets of random lanes, a, b and c as floats and ai, bi and
+   ci as whole numbers, and the sum of its answers printed under NAME */
 #define TEST_FLOATS(name, call) TEST_STEP(name, call, 1)
 #define TEST_WHOLES(name, call) TEST_STEP(name, call, 0)
 #define TEST_STEP(name, call, floats) do { \
@@ -128,6 +130,7 @@ PORT_BUILT_END
 
 int main(void)
 {
+	/* to the nearest, down, up, to 0: the control word's bits 13 and 14 */
 	static unsigned const rounding[4] = { 0x0000, 0x2000, 0x4000, 0x6000 };
 	unsigned const control = _mm_getcsr();
 	int k;

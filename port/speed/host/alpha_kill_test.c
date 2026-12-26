@@ -1,23 +1,22 @@
 /* port/speed/host/alpha_kill_test.c: draws that leave a pixel out where a
-   texel's alpha is 0, eight or four pixels at a time (graphics_plan.c's
-   port_plan_kill_of; graphics_raster.c), a host C test of
-   port/speed/test.py's. It takes graphics_plan.c in whole, to turn its
-   settings.
+   texel's alpha is 0, eight or four pixels at a time (port_plan_kill_of in
+   graphics_plan.c). A host C test of port/speed/test.py's.
 
-   Random draws, each made twice on the same memory: a pixel at a time
-   (port_pixel_shade), then as the settings ask. A draw is a few triangles
-   weighed through 1/w or not, of one to four stages that read textures of
-   every kind with an alpha and two without (words and half words in rows or in
-   the swizzled order, greys, a palette, compressed blocks; much of each with
-   an alpha of 0, some of one colour), one or more of which leave the pixel
-   out; with borders, several levels, a coordinate that is no number now and
-   then, programs that read a texel's alpha and that do not, an alpha test, a
-   blend, a depth test and the stencil. Colour, depth and the counts must be
-   the same.
+   Each random draw is made twice on the same memory: a pixel at a time
+   (port_pixel_shade), then as the settings ask. Colour, depth and the counts
+   must be the same.
+
+   A draw is a few triangles of one to four stages, one or more of which leave
+   the pixel out. The textures are of every kind with an alpha, much of it 0,
+   and two without; the programs read a texel's alpha or do not. Borders,
+   levels, a coordinate that is no number, an alpha test, a blend, a depth test
+   and the stencil come now and then.
+
+   Argument 1: how many draws; 2: another row of random numbers; 3: a fault put
+   in on purpose, 1 a stage forgotten, 2 a stage more.
 
    Prints "alpha_kill: <draws> draws, <plans> side by side, <pixels> pixels
-   shaded, <wrong> wrong". Argument 2: another row of draws; 3: a fault put in
-   on purpose (1 a stage forgotten, 2 a stage more). */
+   shaded, <wrong> wrong". */
 
 #include "test_random_draws.h"
 
@@ -61,11 +60,11 @@ int main(int argc, char **argv)
 		test_draw();
 		kill = test_pixel.kill;
 		test_memory_before(d, 0);
-		port_pixel_kill_value = 0;
+		port_pixel_kill_value = 0;      /* a pixel at a time */
 		test_make();
 		test_keep_first();
 		first = test_counts;
-		port_pixel_kill_value = -1;
+		port_pixel_kill_value = -1;     /* as the environment asks */
 		if (fault == 1 && (kill & (kill - 1)))
 			test_pixel.kill = kill & (kill - 1);
 		else if (fault == 2 && test_pixel.samplers[1].on)

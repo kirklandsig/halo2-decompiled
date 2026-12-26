@@ -10,9 +10,12 @@
    texel, the one after it, the one below and the one below and after. A kind
    that has no such bytes, and divisors of another kind, must be refused.
 
+   Argument 1: how many levels; 2: another row of random numbers. With "time" in
+   place of them it prints how long each kind takes a texel, the long way and
+   this one.
+
    Prints "card_bytes: <levels> levels, <texels> texels, <kinds> kinds,
-   <refused> refused, <wrong> wrong". With "time" it prints how long each kind
-   takes a texel, the long way and this one. */
+   <refused> refused, <wrong> wrong". */
 
 #include "../../graphics/graphics_texels.c"
 #include <time.h>
@@ -42,7 +45,8 @@ static struct { int kind; int bytes; float over[4]; } const test_kinds[] = {
 	{ PORT_TEXEL_DXT3, 0, { 255, 255, 255, 255 } }, { PORT_TEXEL_DXT5, 0, { 255, 255, 255, 255 } } };
 #define TEST_KINDS (sizeof(test_kinds) / sizeof(test_kinds[0]))
 
-/* a sampler of one level and a smaller one behind it, WIDTH by HEIGHT */
+/* a sampler WIDTH by HEIGHT of a texture of the kind WHICH; behind its level a
+   smaller one, but for a texture in rows */
 static void test_sampler(struct port_sampler *s, unsigned which, int swizzled, DWORD width, DWORD height)
 {
 	memset(s, 0, sizeof(*s));

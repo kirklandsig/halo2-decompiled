@@ -34,7 +34,7 @@ DRAWING = [drawing_order.dropped_triangles, drawing_order.named_corners, drawing
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
 SIDE_BY_SIDE = 4
 # the sampler first: its program is sampled while nothing else runs
-SAMPLED = [sampled.sampler, sampled.last_samples, sampled.quiet_card, sampled.quiet_card_windows]
+SAMPLED = [sampled.sampler, sampled.last_samples, sampled.full_disk, sampled.quiet_card, sampled.quiet_card_windows]
 TOOLS = [run_table.harness_command, run_table.main_table, run_table.stages_and_owners, run_table.by_time,
          run_table.threads_busy, run_table.drawing_checks, run_table.kept_log, run_table.queue_notes, run_table.census,
          sampled.code_without_a_file, other_tables.compared, other_tables.compared_parts, other_tables.scene,
