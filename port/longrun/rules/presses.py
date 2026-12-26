@@ -10,11 +10,12 @@ from rules.keys import (
 # ---- with the keyboard and the mouse alone
 PAUSED = (screens.PAUSE, screens.SHARED_PAUSE)
 FULL = "w"                      # the press that gives the full speed the slow ones are held against
-# (a held key is down long enough for a slow machine's picture; the way back undoes a turn)
+# A walking key is held for 45 of the game's reads ("45r"), at least a second and a half of its own time. By the clock a
+# player on a slow machine would hardly set off. The way back undoes a turn.
 MOVES = (
-    ("w", ["+0 press w 1.5"], goes(1, 0)), ("s", ["+0 press s 1.5"], goes(-1, 0)),
-    ("a", ["+0 press a 1.5"], goes(0, 1)), ("d", ["+0 press d 1.5"], goes(0, -1)),
-    ("lshift w", ["+0 down lshift", "+0.2 press w 1.5", "+1.7 up lshift"], slower),
+    ("w", ["+0 press w 45r"], goes(1, 0)), ("s", ["+0 press s 45r"], goes(-1, 0)),
+    ("a", ["+0 press a 45r"], goes(0, 1)), ("d", ["+0 press d 45r"], goes(0, -1)),
+    ("lshift w", ["+0 down lshift", "+2r press w 45r", "+60r up lshift"], slower),
     ("mousex", ["+0 mouse -300 0", "+1.5 mouse 0 0"], looks(1, 0)),
     ("mousex", ["+0 mouse 300 0", "+1.5 mouse 0 0"], looks(-1, 0)),
     ("mousey", ["+0 mouse 0 -300", "+1.5 mouse 0 0"], looks(0, 1)),
@@ -22,9 +23,10 @@ MOVES = (
     ("j", ["+0 press j 0.5"], looks(1, 0)), ("l", ["+0 press l 0.5"], looks(-1, 0)),
     ("i", ["+0 press i 0.4"], looks(0, 1)), ("k", ["+0 press k 0.4"], looks(0, -1)),
     ("space", ["+0 press space 0.4"], jumps),
-    ("s", ["+0 press s 0.8"], None),    # Back up to make room. The preceding turns make the path uncertain.
+    ("s", ["+0 press s 24r"], None),    # Back up to make room. The preceding turns make the path uncertain.
     ("lctrl", ["+0 press lctrl 1.5"], acts(CROUCH, "crouch")),
-    ("c w", ["+0 down c", "+0.8 press w 1.5", "+1.7 up c"], slower))
+    # The body is down by the 24th read.
+    ("c w", ["+0 down c", "+24r press w 45r", "+60r up c"], slower))
 ARMS = (
     ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("r", ["+0 press r 0.3"], loads("right", True)),
     ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("e", ["+0 press e 0.3"], loads("right", True)),
@@ -59,7 +61,7 @@ TWO_HANDS = (
 HELD_E = ["+0 up e"]
 SWAPS = (("r", ["+0 tap r"], None), ("e", HELD_E, swaps))
 GETS_IN, GETS_OUT = ("e", HELD_E, gets_in), ("e", HELD_E, gets_out)
-DRIVES = (GETS_IN, ("w", ["+0 press w 2.5"], drives), GETS_OUT)
+DRIVES = (GETS_IN, ("w", ["+0 press w 75r"], drives), GETS_OUT)
 # The passenger fires the weapon in the player's right hand.
 SITS_BESIDE = (GETS_IN, ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), GETS_OUT)
 AT_THE_GUN = (
@@ -99,14 +101,14 @@ OWN = (
     ("mouseleft", ["+0 press mouseleft 0.6"], loads("right", False)), ("r", ["+0 press r 0.3"], loads("right", True)))
 # (the gamepad's lines are pads.py's)
 BY_PAD = (
-    ("left trigger", ["+0 press left-trigger 1"], throws),
-    ("white", ["+0 press white-button 1"], lights),
-    ("a", ["+0 press a-button 1"], jumps),
+    ("left trigger", ["+0 tap left-trigger"], throws),
+    ("white", ["+0 tap white-button"], lights),
+    ("a", ["+0 tap a-button"], jumps),
     ("left stick", ["+0 stick left 0 -1", "+2 stick left 0 0"], goes(-1, 0)),
-    ("right trigger", ["+0 press right-trigger 1"], loads("right", False)),
-    ("x", ["+0 press x-button 0.9"], loads("right", True)))
+    ("right trigger", ["+0 tap right-trigger"], loads("right", False)),
+    ("x", ["+0 tap x-button"], loads("right", True)))
 # Combine walking with turning, opposing movement inputs, then firing with throwing.
 BOTH_HANDS = (
     ("up, the right stick", ["+0 press up 60r"], ["+0.3 stick right -1 0", "+0.6 stick right 0 0"], looks(1, 0)),
     ("s, the left stick", ["+0 press s 60r"], ["+0 stick left 0 0.33", "+3 stick left 0 0"], goes(-1, 0)),
-    ("mouseleft, the left trigger", ["+0 press mouseleft 0.6"], ["+0 press left-trigger 0.8"], throws))
+    ("mouseleft, the left trigger", ["+0 press mouseleft 0.6"], ["+0 tap left-trigger"], throws))

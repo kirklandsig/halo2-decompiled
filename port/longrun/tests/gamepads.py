@@ -1,6 +1,9 @@
-"""Test pads.py with host/asks_a_gamepad.c, a reader that uses the same device calls as the Linux backend."""
+"""Test pads.py's gamepads. A small program (host/asks_a_gamepad.c) reads the Linux devices with the same calls as the
+runtime's Linux code, and the test asks the Windows program's gamepad library as the runtime's Windows code does."""
 
+import ctypes
 import os
+import struct
 import subprocess
 import threading
 import time
@@ -18,10 +21,10 @@ def gamepads(folder):
     library, asker, place = pads.build(str(folder)), folder / "asks_a_gamepad", folder / "input"
     subprocess.run(["clang", "--target=i686-linux-gnu", "-m32", "-O1", "-Wall", "-Werror",
                     str(ROOT / "port/longrun/host/asks_a_gamepad.c"), "-o", str(asker)], check=True)
-    hands = pads.Pads(str(place))
+    hands = pads.LinuxPads(str(place))
     env = dict(os.environ, LD_PRELOAD=library, HALO2_PORT_INPUT_DIR=str(place))
     first, again = (plugged_and_pulled(hands, asker, env, place) for _ in range(2))
-    return held(folder) + stranger(hands, asker, env, place) + \
+    return held() + stranger(hands, asker, env, place) + windows_library(folder) + \
         check(first == SAYS, "a gamepad's questions, presses and end", first) + \
         check(again == SAYS and not list(place.glob("event*")), "the same gamepad put back", again)
 
@@ -43,11 +46,11 @@ def plugged_and_pulled(hands, asker, env, place):
     return lines + p.communicate(timeout=30)[0].split("\n")
 
 
-def held(folder):
+def held():
     """A game that reads the gamepad later than a tap or a press lasts, as in a long picture: the release waits for it."""
     bad = 0
     for kind, line in (("tap", "+0 tap dpad-up"), ("press", "+0 press a-button %g" % pads.STEP)):
-        hands, made, read = pads.Pads(str(folder / ("held-" + kind))), [], threading.Event()
+        hands, made, read = pads.Pads(), [], threading.Event()
         hands.make = lambda pad, what, made=made, read=read: made.append((what[0], read.is_set()))
         hands.read = lambda pad, button, read=read: read.is_set()
         hands.do(line)
@@ -70,3 +73,29 @@ def stranger(hands, asker, env, place):
                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     hands.unplug(1)
     return check(p.returncode == 1 and not p.stdout, "a terminal made at another time is no gamepad of ours", p)
+
+
+def windows_library(folder):
+    """Build the library's source for this host and check its answers for two gamepads, one of them pulled out again."""
+    library = folder / "pads_windows.so"
+    subprocess.run(["clang", "-O1", "-shared", "-fPIC", "-Wall", "-Wno-ignored-attributes", "-Werror",
+                    str(ROOT / "port/longrun/host/stand_in_pads_windows.c"), "-o", str(library)], check=True)
+    ask, hands = ctypes.CDLL(str(library)).stand_in_state, pads.WindowsPads(folder / "pads")
+
+    def state(number):
+        raw = ctypes.create_string_buffer(16)
+        return struct.unpack("<IHBBhhhh", raw.raw) if ask(ctypes.c_ulong(number), raw) == 0 else None
+    os.environ["STAND_IN_PADS"] = str(folder / "pads")
+    try:
+        for pad, words in ((1, ["plug"]), (3, ["plug"]), (3, ["down", "a-button"]), (3, ["down", "right-trigger"]),
+                           (3, ["stick", "left", "-1", "0.5"])):
+            hands.make(pad, words)
+        got = [state(number) for number in range(5)]
+        hands.make(3, ["release"])
+        still = state(2)
+        hands.make(3, ["unplug"])
+        gone = state(2)
+    finally:
+        del os.environ["STAND_IN_PADS"]
+    return check(got == [(1,) + (0,) * 7, None, (4, 0x1000, 0, 255, -32767, 16383, 0, 0), None, None] and still == (5,) + (0,) * 7 and
+                 gone is None, "the gamepads of the Windows program", "%s, %s, %s" % (got, still, gone))

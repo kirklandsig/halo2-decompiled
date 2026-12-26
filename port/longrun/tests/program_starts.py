@@ -2,7 +2,7 @@
 
 Small programs in host/ exercise the stand-in clock and sound card. Temporary drives exercise
 write restrictions and a full disk. The Windows tests check startup files, process selection,
-symbol lookup and sound library exports without running Wine."""
+symbol lookup and the exports of the sound and gamepad libraries without running Wine."""
 
 import mmap
 import os
@@ -240,25 +240,29 @@ def windows_settings(folder, case):
                        "%s: a Wine folder of its own" % case)
 
 
-def windows_card(folder):
+def windows_libraries(folder):
+    """Check that card.dll and gamepads.dll export the calls that the Windows program asks its libraries for."""
     try:
         stand_ins.build_windows(folder)
     except SystemExit as e:
-        print("not tried: the sound card for Windows (%s)" % str(e).splitlines()[0])
+        print("not tried: the libraries for Windows (%s)" % str(e).splitlines()[0])
         return 0
     probe = stand_ins.load("probe", ROOT / "port" / "probe.py")
-    listed = stand_ins.quiet([probe.windows_tools()["readobj"], "--coff-exports", folder / "card.dll"])
+    card, gamepads = (stand_ins.quiet([probe.windows_tools()["readobj"], "--coff-exports", folder / name])
+                      for name in ("card.dll", "gamepads.dll"))
     wanted = {"waveOut" + n for n in ("Open", "PrepareHeader", "UnprepareHeader", "Write", "Reset", "Close", "Pause", "Restart",
                                       "GetPosition")}
-    return check(set(re.findall(r"Name: (wave\w+)", listed)) == wanted, "the sound card as the wave library of Windows", listed[-200:])
+    return check(set(re.findall(r"Name: (wave\w+)", card)) == wanted, "the sound card as the wave library of Windows", card[-200:]) + \
+        check(re.findall(r"Name: (\w+)$", gamepads, re.M) == sorted(stand_ins.GAMEPAD_CALLS), "the gamepads as a library of Windows",
+              gamepads[-200:])
 
 
 def program_starts(folder):
     if not shutil.which("clang"):
-        return check(False, "clang builds the two stand-ins")
+        return check(False, "clang builds the stand-ins")
     stand_ins.build(folder)
     bad = clock(folder) + card(folder) + folders(folder) + small_disk(folder) + linux_names() + windows_names(folder) + windows_process(folder)
     (folder / "wine" / "drive_c").mkdir(parents=True)
     for name in ("system.reg", "user.reg", "userdef.reg", ".update-timestamp"):
         (folder / "wine" / name).write_text(name)
-    return bad + windows_settings(folder, "closes-menus") + windows_settings(folder, "sleep-night") + windows_card(folder)
+    return bad + windows_settings(folder, "closes-menus") + windows_settings(folder, "sleep-night") + windows_libraries(folder)

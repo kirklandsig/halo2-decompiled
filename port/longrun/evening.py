@@ -9,8 +9,7 @@ leaves the display unchanged, the player counts it as lost and tries again. The 
 
 PLAN is one of docs/evening.md; "again" has an earlier evening's OUT_FOLDER in place of
 SECONDS. PAD_FILE is the gamepad script the runtime follows (HALO2_PORT_GAMEPAD_SCRIPT, with
-HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1). With no such script and HALO2_PORT_INPUT_DIR naming an empty folder, the gamepads are
-pads.py's instead, with stand_in_pads.so loaded by LD_PRELOAD (Linux only, PAD_FILE is then "-").
+HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1).
 
 OUT_FOLDER gets the tables docs/evening.md lists and, with HALO2_PORT_FRAME_FILE set, pictures of the measured places in
 pictures/. The pictures are the user's data: look, then delete.
@@ -29,26 +28,17 @@ from person.player import Player                                                
 from person.plugs import Plugs                                                                              # noqa: E402
 from person.reading import Game, Memory, SOUND_LINUX, symbols                                               # noqa: E402
 
-GAMEPADS = None     # the gamepads as devices: made as this file is read, since the game looks for them as it starts
-if os.environ.get("HALO2_PORT_INPUT_DIR") and not os.environ.get("HALO2_PORT_GAMEPAD_SCRIPT") and __name__ != "__main__":
-    import pads
-    GAMEPADS = pads.Pads(os.environ["HALO2_PORT_INPUT_DIR"])
-    if not any("evening.py late " in word for word in sys.argv):
-        GAMEPADS.plug(1)
-
 
 class Evening(Plans, Plugs, Player):
     """The player with a whole session before it. Timed plans start no new round after LENGTH seconds."""
 
     def __init__(self, game, pad_file, folder, length):
-        super().__init__(game, pad_file, folder, GAMEPADS)
+        super().__init__(game, pad_file, folder)
         self.length = length
-        if GAMEPADS:
-            GAMEPADS.read = game.held
 
     def steps(self, plan, before=None):
         """The steps of a plan; BEFORE: the folder of the evening that "again" goes on from."""
-        return {"evening": self.evening, "plugs": self.plugs, "late": self.late, "maps": self.maps, "again": lambda: self.again(before),
+        return {"evening": self.evening, "maps": self.maps, "again": lambda: self.again(before),
                 "four": lambda: self.party(4), "two": lambda: self.party(2),
                 "row4": lambda: self.party(4, 1, 10), "row2": lambda: self.party(2, 1, 10)}[plan]()
 
@@ -80,7 +70,7 @@ def play(second, memory, words):
     except Exception as e:
         # the run tells it once in its own log and asks again, which ends the
         # game: whoever reads events.tsv must see why the plan stopped there
-        PLAYER["player"].note("FAULT the plan ended before its end: %s: %s" % (type(e).__name__, e))
+        PLAYER["player"].fault("the plan ended before its end: %s: %s" % (type(e).__name__, e))
         raise
 
 

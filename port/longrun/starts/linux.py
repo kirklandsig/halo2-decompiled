@@ -7,10 +7,12 @@ import signal
 import subprocess
 import time
 
+import pads
 from person.hands import GaveUp
 from person.reading import Game, Memory
 
 CLOCK_NIGHT = 8 * 3600
+WITH_PADS = ("gamepads", "keys-")       # the cases in which the port finds the gamepads, if any, by itself
 
 
 class Run:
@@ -23,7 +25,7 @@ class Run:
         self.args, self.case, self.person, self.steps = args, case, person, steps
         self.folder, self.drives, self.seconds = folder, drives, seconds
         self.faults, self.told = [], []
-        self.process = self.closed_at = self.player = None
+        self.process = self.closed_at = self.player = self.pads = None
 
     def environment(self):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("HALO2_PORT_", "SDL_", "SOUND_STAND_IN", "STAND_IN_"))
@@ -40,6 +42,10 @@ class Run:
         if self.case == "sleep-night":
             (f / "clock.txt").write_text("0\n")
             env.update(STAND_IN_CLOCK=str(f / "clock.txt"), LD_PRELOAD=str(self.args.out / "clock.so"))
+        if self.case.startswith(WITH_PADS):
+            for name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"):
+                del env[name]
+            self.pads = self.own_pads(env)
         if self.args.pictures:
             env["HALO2_PORT_FRAME_FILE"] = os.environ["HALO2_PORT_FRAME_FILE"] = str(f / "frame.bmp")
         return env
@@ -100,6 +106,11 @@ class Run:
                 pass
 
     # ---- what the Windows program has its own way for (wine.py)
+    def own_pads(self, env):
+        """Make this start's gamepads (pads.py) and put into ENV what the program needs to find them."""
+        env.update(HALO2_PORT_INPUT_DIR=str(self.folder / "input"), LD_PRELOAD=str(self.args.out / "stand_in_pads.so"))
+        return pads.LinuxPads(env["HALO2_PORT_INPUT_DIR"])
+
     def seen_as(self, path):
         """A path as the program's own calls want it."""
         return str(path)

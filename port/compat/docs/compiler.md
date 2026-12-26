@@ -86,4 +86,4 @@ layout, clang needs a source change for some narrow parameters.
 | the padding at a base class's end stays empty (the session states) | the next class's first field goes there; no option changes it | the same |
 | `wchar_t` is `unsigned short` | a type of its own, as large with `-fshort-wchar` | `-fno-wchar` |
 | a parameter read through its address as a wider type | [check the parameter's width](source_checks.md#parameters-that-carry-more-than-their-type) | clang can keep only the declared bytes, even with Microsoft's layout. See [the source changes](source_checks.md#parameters-that-carry-more-than-their-type) |
-| `p->T::T()`; the `ui64` ending; `new (place) T[n]` | an error; an error before C++11; `compat/new` gives it | taken |
+| `p->T::T()`; `new (place) T[n]` | an error; `compat/new` gives it | taken |

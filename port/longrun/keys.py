@@ -20,7 +20,6 @@ import sys
 sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "online")]         # (the second for menu_fight.py)
-import pads                                                                                                 # noqa: E402
 from person import body, reading, screens                                                                   # noqa: E402
 from person.careful import Kept                                                                             # noqa: E402
 from person.keyboard import AtTheKeyboard                                                                   # noqa: E402
@@ -61,13 +60,12 @@ class KeyCases(AtTheKeyboard):
         yield from self.one_by_one(presses.OWN)
         for across, down in ((-300, 0), (300, 0), (0, -150), (0, 150), (-40, 0)):
             yield from self.aims(across, down)
-        if self.run.pads:
-            for name, lines, rule in presses.BY_PAD:
-                yield from self.do(name, (), rule, lines)
-            yield from self.both_kinds()
-            for name, lines, by_pad, rule in presses.BOTH_HANDS:
-                yield from self.do(name, lines, rule, by_pad)
-            yield from self.pad_pulled()
+        for name, lines, rule in presses.BY_PAD:
+            yield from self.do(name, (), rule, lines)
+        yield from self.both_kinds()
+        for name, lines, by_pad, rule in presses.BOTH_HANDS:
+            yield from self.do(name, lines, rule, by_pad)
+        yield from self.pad_pulled()
         yield from self.close_the_window()
 
     def shared_with(self, step=0):
@@ -134,26 +132,13 @@ CASES = {"keys-campaign": KeyCases.campaign_keys, "keys-shared": KeyCases.shared
 def with_keys(kind):
     """A start of the game (starts/) with no gamepad but the one of keys-own."""
     class Start(kind):
-        pads = None
-
         def environment(self):
             env = super().environment()
-            for name in ("HALO2_PORT_GAMEPAD_SCRIPT", "HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW"):
-                env.pop(name, None)
-            env["HALO2_PORT_GAMEPADS"] = "0"
             if self.case == "keys-own":
-                self.own_files(env)
-            return env
-
-        def own_files(self, env):
-            """The player's settings and keys, and on Linux a made-up gamepad (pads.py has none for Windows)."""
-            (self.drives / "settings.txt").write_bytes(presses.OWN_SETTINGS)
-            (self.drives / "my keys.txt").write_bytes(presses.OWN_FILE)
-            if not self.args.windows:
-                del env["HALO2_PORT_GAMEPADS"]
-                self.pads = pads.Pads(str(self.folder / "input"))
+                (self.drives / "settings.txt").write_bytes(presses.OWN_SETTINGS)
+                (self.drives / "my keys.txt").write_bytes(presses.OWN_FILE)
                 self.pads.plug(1)
-                env.update(HALO2_PORT_INPUT_DIR=self.pads.folder, LD_PRELOAD=pads.build(str(self.args.out)))
+            return env
     return Start
 
 

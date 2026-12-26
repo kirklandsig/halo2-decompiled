@@ -57,11 +57,6 @@ static inline void _ReadWriteBarrier(void) { __asm__ __volatile__("" : : : "memo
    game names a label, so a computed goto to that label works here. */
 #define goto goto *&&
 
-/* Only a literal operator can handle the suffix on the number itself. */
-#if __cplusplus >= 201103L
-inline unsigned long long operator"" ui64(unsigned long long value) { return value; }
-#endif
-
 /* With -fshort-wchar GCC keeps its own 16-bit wchar_t for L literals.
    -fpermissive accepts the conversions to and from unsigned short. */
 

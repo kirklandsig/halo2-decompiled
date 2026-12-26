@@ -44,6 +44,10 @@ class Notes:
             self.now, utc(), what, g.map or "-", g.tick, g.state, g.seen()))
         self.events.flush()
 
+    def fault(self, what):
+        """Write down that the game did not do what it should."""
+        self.note("FAULT " + what)
+
     def measure_room(self):
         """Record address use every ten seconds. Break it down by kind every two minutes,
         or every 30 seconds when the largest free block is below 200 MB."""

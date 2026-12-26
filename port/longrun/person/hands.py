@@ -13,6 +13,12 @@ class Hands:
         """PAD_FILE: the gamepad script that the runtime follows; GAMEPADS: pads.py's devices in its place."""
         self.pad_file, self.gamepads = pad_file, gamepads
         self.presses = self.lost = 0
+        if gamepads:
+            gamepads.read = self.was_read
+
+    def was_read(self, pad, button):
+        """Whether the game has BUTTON down on any port. Beside the keyboard a gamepad's port is not its number."""
+        return any(self.game.held(port, button) for port in (1, 2, 3, 4))
 
     def say(self, *lines):
         if self.gamepads:
@@ -31,6 +37,14 @@ class Hands:
         while self.now < end:
             yield
 
+    def settle(self, seconds=1.5):
+        """Wait SECONDS by the clock and as many of the game's own time, for up to 15 seconds more.
+        A screen takes no press as it comes in, and a slow machine gives the game few ticks in a second of the clock.
+        Behind the pause screen the game's time stands, and the clock alone counts."""
+        tick = self.game.tick or 0
+        yield from self.wait(seconds)
+        yield from self.until(lambda: self.game.paused or not tick <= (self.game.tick or 0) < tick + 30 * seconds, 15)
+
     def until(self, true, seconds):
         end = self.now + seconds
         while not true():
@@ -38,6 +52,14 @@ class Hands:
                 return False
             yield
         return True
+
+    def answered(self, true, seconds):
+        """Wait up to SECONDS after a press for TRUE and return whether it came. A slow machine can take longer than
+        that for one picture, so the game gets two seconds of its own time in any case, in at most a minute more."""
+        tick = self.game.tick or 0
+        if not (yield from self.until(true, seconds)):
+            yield from self.until(lambda: true() or self.game.paused or not tick <= (self.game.tick or 0) < tick + 60, 60)
+        return true()
 
     def asked_for(self):
         """The gamepads that the game's dialogs ask for."""
@@ -58,8 +80,8 @@ class Hands:
         for turn in range(tries):
             before = self.game.seen()
             self.tap(button, pad)
-            if (yield from self.until(lambda: self.shows(*ids) and not self.shows(gone), seconds)):
-                yield from self.wait(1.5)
+            if (yield from self.answered(lambda: self.shows(*ids) and not self.shows(gone), seconds)):
+                yield from self.settle()
                 return
             if self.game.seen() == before:
                 self.lost += 1
@@ -81,7 +103,7 @@ class Hands:
                 yield from self.wait(1)
                 continue
             self.tap("dpad-down" if row < target else "dpad-up", pad)
-            yield from self.until(lambda: self.game.rows.get(where) != row, 4)
+            yield from self.answered(lambda: self.game.rows.get(where) != row, 4)
         raise GaveUp("row %d never had the focus" % target)
 
     def onto(self, target):
@@ -101,18 +123,15 @@ class Hands:
         yield from self.row(0)
         if target < 0:
             self.tap("dpad-up")
-            yield from self.until(lambda: self.focus() != 0, 5)
+            yield from self.answered(lambda: self.focus() != 0, 5)
         else:
             yield from self.row(target)
         yield from self.press("a-button", ids, **more)
 
     def sideways(self, button):
-        """A step between the lobby's two buttons. No reading shows it, so the game is given half a second of its own time for it: on a
-        slow machine it can stand still for longer than the script waits."""
-        tick = self.game.tick or 0
+        """A step between the lobby's two buttons, which no reading shows."""
         self.tap(button)
-        yield from self.wait(1.5)
-        yield from self.until(lambda: (self.game.tick or 0) >= tick + 15, 30)
+        yield from self.settle()
 
     def to_menu(self):
         """Back to the main menu from wherever it is, as a player would find the way."""

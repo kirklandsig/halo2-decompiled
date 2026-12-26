@@ -137,12 +137,13 @@ def made(folder):
 
 
 def by_the_pad(folder):
-    """A press on the gamepad is told what the game has read, so that a long picture does not lose it (pads.py)."""
+    """A press on the gamepad is told what the game has read, on whichever port, so that a long picture does not lose it
+    (pads.py)."""
     game, run, asked = Opening(), Asked(folder), []
-    game.held = lambda pad, button: True
-    run.pads = SimpleNamespace(read=None, do=lambda *lines: asked.append((lines, run.pads.read)))
+    game.held = lambda port, button: port == 2
+    run.pads = SimpleNamespace(read=None, do=lambda *lines: asked.append((lines, run.pads.read(1, "a-button"))))
     next(AtTheKeyboard(game, run).watched((), presses.BY_PAD[0][1]))
-    return check(asked == [(tuple(presses.BY_PAD[0][1]), game.held)], "keys.py's player: a gamepad's press waits for the game's read", asked)
+    return check(asked == [(tuple(presses.BY_PAD[0][1]), True)], "keys.py's player: a gamepad's press waits for the game's read", asked)
 
 
 def key_presses(folder):

@@ -42,7 +42,7 @@ your copy of the game.
 | `python3 port/link/link_test.py`, `whole_test.py`, `two_programs_test.py` there | the link, then whether any function the game can reach is missing. For the third, build with `--windows` and give the test `--tag TAG`. It compares the calls each game function makes on Linux and Windows. `--plant-only` tests the comparison without a build |
 | `python3 port/link/first_start_test.py`, `port/link/player_folder_test.py` | choosing a copy of the game and testing both player folders, including simulated Linux PCs |
 | `port/play/test.py`, `port/winplay/test.py`, `port/menus/test.py`, `port/speed/test.py` | the programs that play |
-| `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the made-up player that plays an evening, closes the window and presses every key |
+| `port/longrun/test.py`, `port/longrun/evening_test.py` | counters that come round; the made-up player that plays an evening, closes the window, pulls gamepads out and presses every key |
 | `python3 port/checks/test.py` | the checkers' marks on the game's pools, page caches, heaps and level data, their reports, the table of values at odd addresses and the list of known places, the comparison of two builds, and each fault mended |
 
 **To play the menus on your own copy**, run `python3 port/menus/run.py --data copy` with the folder

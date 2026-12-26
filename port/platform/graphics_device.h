@@ -309,7 +309,6 @@ void WINAPI D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurfa
 void WINAPI D3DDevice_SetRenderTargetFast(struct D3DSurface *target, struct D3DSurface *depth, DWORD flags);
 void WINAPI D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles);
 void WINAPI D3DDevice_SetPixelShader(DWORD handle);
-void WINAPI D3DDevice_SetVertexShader(DWORD handle);
 void WINAPI D3DDevice_SetStipple(DWORD *pattern);
 void WINAPI D3DDevice_SetShaderConstantMode(DWORD mode);
 void WINAPI D3DDevice_SetFlickerFilter(DWORD filter);

@@ -5,23 +5,30 @@ from person.hands import GaveUp
 
 
 class Menus:
+    def rest(self, seconds, place):
+        yield from self.wait(seconds)
+        self.stop(place)
+
     def title(self):
         """Wait for the title screen to accept input. It can ignore a press at tick 158 and accepts one by 215."""
         if not (yield from self.until(lambda: self.shows(screens.TITLE), 180)):
             raise GaveUp("no title screen")
         yield from self.until(lambda: self.game.tick >= 230, 90)
 
-    def start(self):
-        """From the title to the main menu, with a new player where none is saved."""
+    def to_main_menu(self):
+        """Press from the title to the main menu as the first player. Return whether a new profile had to be made."""
         yield from self.title()
-        self.stop("title")
         yield from self.press("start-button", (screens.PROFILES, screens.MAIN))
-        yield from self.press("a-button", (screens.KEYBOARD, screens.MAIN))
-        if self.shows(screens.KEYBOARD):
-            yield from self.press("start-button", (screens.MAIN,), seconds=25)
-        if self.game.slots and not self.game.slots[0]:
-            self.note("FAULT the first gamepad is not player one: the window's keyboard has the first port")
+        yield from self.press("a-button", (screens.KEYBOARD, screens.ACCOUNT, screens.MAIN))
+        new = self.shows(screens.KEYBOARD)
+        if new:
+            yield from self.press("start-button", (screens.ACCOUNT, screens.MAIN), seconds=25, gone=screens.KEYBOARD)
+        if self.shows(screens.ACCOUNT):
+            yield from self.press("a-button", screens.MAIN, seconds=25)
+        if not (yield from self.until(lambda: self.game.slots[0] is not None, 10)):
+            self.fault("the one who pressed first is not player one")
         self.known.add(1)
+        return new
 
     def to_controller(self):
         """From the main menu to the first player's page of the controller's settings."""
@@ -67,21 +74,21 @@ class Menus:
         after = self.game.slots[0]
         self.note("SETTINGS of player 1 were %s, are %s" % (before, after))
         if after == before:
-            self.note("FAULT the settings did not change")
+            self.fault("the settings did not change")
         self.expect[1] = after
 
     def check_settings(self, where):
         """The settings a player saved must still be the ones in use."""
         for pad, wanted in self.expect.items():
             if self.game.slots[pad - 1] is not None and self.game.slots[pad - 1] != wanted:
-                self.note("FAULT player %d's settings forgotten %s: %s, were %s" % (
+                self.fault("player %d's settings forgotten %s: %s, were %s" % (
                     pad, where, self.game.slots[pad - 1], wanted))
 
     def join(self, pad, back):
         """A gamepad's player signs in on the sign-in screen or in the lobby (BACK, the screen it comes back to)."""
         if not self.game.pads[pad - 1]:
             self.say("+0 pad %d plug" % pad)
-            if not (yield from self.until(lambda: self.game.pads[pad - 1], 10)):
+            if not (yield from self.answered(lambda: self.game.pads[pad - 1], 10)):
                 raise GaveUp("the game never saw gamepad %d come" % pad)
             yield from self.wait(2)
         yield from self.press("a-button", screens.PROFILES, pad)
@@ -90,16 +97,16 @@ class Menus:
         # BACK is visible behind the profile list. Wait for the list to close or the keyboard to open.
         for _ in range(3):
             self.tap("a-button", pad)
-            if (yield from self.until(lambda: self.shows(screens.KEYBOARD) or not self.shows(screens.PROFILES), 12)):
+            if (yield from self.answered(lambda: self.shows(screens.KEYBOARD) or not self.shows(screens.PROFILES), 12)):
                 break
-        yield from self.wait(1.5)
+        yield from self.settle()
         if self.shows(screens.KEYBOARD):
             yield from self.press("start-button", (screens.EDIT, back), pad, seconds=25, gone=screens.KEYBOARD)
             if self.shows(screens.EDIT):
                 yield from self.press("b-button", back, pad)
         self.known.add(pad)
         if not (yield from self.until(lambda: self.game.slots[pad - 1] is not None, 5)):
-            self.note("FAULT gamepad %d's player is not signed in" % pad)
+            self.fault("gamepad %d's player is not signed in" % pad)
         self.expect.setdefault(pad, self.game.slots[pad - 1])
 
     def join_new(self, pad):
@@ -132,7 +139,7 @@ class Menus:
         """A player beside others leaves the lobby: its B signs it out."""
         yield from self.wait(1)
         self.tap("b-button", pad)
-        if not (yield from self.until(lambda: self.game.slots[pad - 1] is None, 15)):
+        if not (yield from self.answered(lambda: self.game.slots[pad - 1] is None, 15)):
             raise GaveUp("player %d did not leave the lobby" % pad)
         yield from self.until(lambda: self.shows(screens.LOBBY), 15)
         yield from self.wait(2)
@@ -147,7 +154,7 @@ class Menus:
             where = self.focus()
             for _ in range(3):          # (a tap can go unread on a slow machine)
                 self.tap("dpad-down" if step > 0 else "dpad-up")
-                if (yield from self.until(lambda: self.focus() != where, 4)):
+                if (yield from self.answered(lambda: self.focus() != where, 4)):
                     break
             yield from self.wait(1)
         self.note("PICK row %s, was on %s" % (self.focus(), old))

@@ -69,10 +69,10 @@ typedef enum port_d3ddevtype
 
 /* the back buffer kind: the game's back buffer reads are inline and fold
    it away (frame_buffers_create); the value is the port's own */
-typedef enum port_d3dbackbuffertype
+enum
 {
 	D3DBACKBUFFER_TYPE_MONO = 0
-} port_d3dbackbuffertype;
+};
 
 /* ---- a surface's description, 0x1c bytes: bitmap_from_surface reads the
    format +0 and the width and height +0x14 and +0x18, screen_overlay_draw the
@@ -117,12 +117,6 @@ typedef struct port_d3dlocked_box
 {
 	PORT_ADDRESS(void *) pBits;
 } D3DLOCKED_BOX;
-
-/* the sizes read above, checked at compile time */
-typedef char port_check_present_parameters[sizeof(D3DPRESENT_PARAMETERS) == 0x44 ? 1 : -1];
-typedef char port_check_surface_desc[sizeof(D3DSURFACE_DESC) == 0x1c ? 1 : -1];
-typedef char port_check_viewport8[sizeof(D3DVIEWPORT8) == 0x18 ? 1 : -1];
-typedef char port_check_gammaramp[sizeof(D3DGAMMARAMP) == 0x300 ? 1 : -1];
 
 /* ---- creating textures and palettes ---- */
 

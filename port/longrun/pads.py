@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""port/longrun/pads.py: gamepads for the runtime's own Linux backend, made without a device: they can be pulled out,
-put back and pressed by a program (host/stand_in_pads.c says how).
+"""port/longrun/pads.py: gamepads with nobody there, which a program can pull out, put back and press.
 
-Pads(folder) keeps the folder HALO2_PORT_INPUT_DIR names; run the game with build(folder)'s library in LD_PRELOAD. do()
-takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
+The port finds, reads and loses them by its own code for each system: LinuxPads are devices for the Linux program,
+WindowsPads a gamepad library for the Windows one. Each class says what the program needs to find them.
+
+do() takes the lines of the runtime's gamepad script (port/runtime/docs/gamepad_script.md): "+0 pad 2 tap a-button",
 "+1 press start-button 0.5", "+0 stick left 0 1", "down", "up", "release", "unplug", "plug". A tap is held for TAP or
-STEP seconds, below, and a press for its own; both go on until the game has read them where Pads.read can tell. A press comes to the game through the
-backend's thread and its search, with their delays.
+STEP seconds, below, and a press for its own; both go on until the game has read them where Pads.read can tell. A press
+comes to the game through the port's own threads, with their delays.
 """
 
 import heapq
@@ -19,12 +20,6 @@ import time
 import tty
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-KEYS = {"a-button": 0x130, "b-button": 0x131, "x-button": 0x133, "y-button": 0x134, "white-button": 0x136,
-        "black-button": 0x137, "back-button": 0x13a, "start-button": 0x13b, "left-thumb": 0x13d, "right-thumb": 0x13e}
-AXES = {"dpad-left": (0x10, -1), "dpad-right": (0x10, 1), "dpad-up": (0x11, -1), "dpad-down": (0x11, 1),
-        "left-trigger": (2, 255), "right-trigger": (5, 255)}
-STICKS = {"left": (0, 1), "right": (3, 4)}
-KEY, AXIS, REPORT = 1, 3, 0
 # How many seconds a tap is held. The game reads a gamepad once a frame, and the runtime forgets a press that began and
 # ended in a frame of more than a second, which a busy machine has.
 TAP = 0.9
@@ -32,72 +27,39 @@ STEP = 0.2              # on the direction pad: the game takes a longer one for 
 LONGEST = 5             # and no longer than this past its time for a game that does not read it
 
 
-def build(folder):
-    """The library for the 32-bit game, built into FOLDER."""
-    library = os.path.join(folder, "stand_in_pads.so")
-    subprocess.run(["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-Wall", "-Wextra", "-shared", "-fPIC",
-                    os.path.join(HERE, "host", "stand_in_pads.c"), "-o", library, "-ldl"], check=True)
-    return library
-
-
 class Pads:
-    def __init__(self, folder):
-        self.folder, self.near, self.links, self.count = folder, {}, {}, 0
+    """The lines of a gamepad script, each step made when its time has come."""
+
+    def __init__(self):
         self.queue, self.order, self.wake = [], 0, threading.Condition()
         self.read = lambda pad, button: True    # whether the game has BUTTON of PAD down, for who can look into the game
-        os.makedirs(folder, exist_ok=True)
         threading.Thread(target=self.run, daemon=True).start()
 
+    # ---- what each system's gamepads are asked for (PAD: 1 to 4)
     def plug(self, pad):
-        if pad in self.near:
-            return
-        near, far = pty.openpty()
-        tty.setraw(far)
-        os.set_blocking(near, False)
-        name, made = os.ttyname(far), os.fstat(far).st_ctime_ns
-        os.close(far)
-        self.count += 1             # a pad put back is another device to the host, with its old address
-        with open(os.path.join(self.folder, "who-%s" % os.path.basename(name)), "w") as f:
-            f.write("stand-in:%d\n%d %d\n" % (pad, made // 10**9, made % 10**9))
-        link = os.path.join(self.folder, "event%d" % (100 + self.count))
-        os.symlink(name, link)
-        self.near[pad], self.links[pad] = near, link
+        raise NotImplementedError
 
     def unplug(self, pad):
-        if pad in self.near:
-            os.unlink(self.links.pop(pad))
-            os.close(self.near.pop(pad))
-
-    def send(self, pad, *events):
-        if pad in self.near:
-            now = time.time()
-            data = b"".join(struct.pack("<IIHHi", int(now), int(now % 1 * 1e6), *event)
-                            for event in events + ((REPORT, 0, 0),))
-            try:
-                os.write(self.near[pad], data)
-            except OSError:
-                pass
+        raise NotImplementedError
 
     def button(self, pad, name, down):
-        if name in KEYS:
-            self.send(pad, (KEY, KEYS[name], int(down)))
-        else:
-            axis, value = AXES[name]
-            self.send(pad, (AXIS, axis, value if down else 0))
+        raise NotImplementedError
+
+    def stick(self, pad, side, x, y):
+        """The stick on SIDE ("left" or "right") at X and Y, -1 to 1, right and up positive."""
+        raise NotImplementedError
+
+    def release(self, pad):
+        raise NotImplementedError
 
     def make(self, pad, words):
         action = words[0]
-        if action == "plug":
-            self.plug(pad)
-        elif action == "unplug":
-            self.unplug(pad)
-        elif action in ("down", "up"):
+        if action in ("down", "up"):
             self.button(pad, words[1], action == "down")
         elif action == "stick":
-            x, y = float(words[2]), float(words[3])
-            self.send(pad, (AXIS, STICKS[words[1]][0], int(x * 32767)), (AXIS, STICKS[words[1]][1], int(-y * 32767)))
-        elif action == "release":
-            self.send(pad, *([(KEY, code, 0) for code in KEYS.values()] + [(AXIS, code, 0) for code in (0, 1, 2, 3, 4, 5, 0x10, 0x11)]))
+            self.stick(pad, words[1], float(words[2]), float(words[3]))
+        elif action in ("plug", "unplug", "release"):
+            getattr(self, action)(pad)
         else:
             raise ValueError(action)
 
@@ -139,3 +101,128 @@ class Pads:
                     self.later(now + 0.02, pad, what)
             else:
                 self.make(pad, what)
+
+
+def build(folder):
+    """Build the library that LinuxPads need ahead of the C library (LD_PRELOAD) in FOLDER. Return its path."""
+    library = os.path.join(folder, "stand_in_pads.so")
+    subprocess.run(["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-Wall", "-Wextra", "-shared", "-fPIC",
+                    os.path.join(HERE, "host", "stand_in_pads.c"), "-o", library, "-ldl"], check=True)
+    return library
+
+
+class LinuxPads(Pads):
+    """Devices for the runtime's Linux code (host/stand_in_pads.c says how).
+    HALO2_PORT_INPUT_DIR must name FOLDER, and LD_PRELOAD build()'s library."""
+    KEYS = {"a-button": 0x130, "b-button": 0x131, "x-button": 0x133, "y-button": 0x134, "white-button": 0x136,
+            "black-button": 0x137, "back-button": 0x13a, "start-button": 0x13b, "left-thumb": 0x13d, "right-thumb": 0x13e}
+    AXES = {"dpad-left": (0x10, -1), "dpad-right": (0x10, 1), "dpad-up": (0x11, -1), "dpad-down": (0x11, 1),
+            "left-trigger": (2, 255), "right-trigger": (5, 255)}
+    STICKS = {"left": (0, 1), "right": (3, 4)}
+    KEY, AXIS, REPORT = 1, 3, 0
+
+    def __init__(self, folder):
+        self.folder, self.near, self.links, self.count = folder, {}, {}, 0
+        os.makedirs(folder, exist_ok=True)
+        super().__init__()
+
+    def plug(self, pad):
+        if pad in self.near:
+            return
+        near, far = pty.openpty()
+        tty.setraw(far)
+        os.set_blocking(near, False)
+        name, made = os.ttyname(far), os.fstat(far).st_ctime_ns
+        os.close(far)
+        self.count += 1             # a pad put back is another device to the host, with its old address
+        with open(os.path.join(self.folder, "who-%s" % os.path.basename(name)), "w") as f:
+            f.write("stand-in:%d\n%d %d\n" % (pad, made // 10**9, made % 10**9))
+        link = os.path.join(self.folder, "event%d" % (100 + self.count))
+        os.symlink(name, link)
+        self.near[pad], self.links[pad] = near, link
+
+    def unplug(self, pad):
+        if pad in self.near:
+            os.unlink(self.links.pop(pad))
+            os.close(self.near.pop(pad))
+
+    def send(self, pad, *events):
+        if pad in self.near:
+            now = time.time()
+            data = b"".join(struct.pack("<IIHHi", int(now), int(now % 1 * 1e6), *event)
+                            for event in events + ((self.REPORT, 0, 0),))
+            try:
+                os.write(self.near[pad], data)
+            except OSError:
+                pass
+
+    def button(self, pad, name, down):
+        if name in self.KEYS:
+            self.send(pad, (self.KEY, self.KEYS[name], int(down)))
+        else:
+            axis, value = self.AXES[name]
+            self.send(pad, (self.AXIS, axis, value if down else 0))
+
+    def stick(self, pad, side, x, y):
+        across, along = self.STICKS[side]
+        self.send(pad, (self.AXIS, across, int(x * 32767)), (self.AXIS, along, int(-y * 32767)))
+
+    def release(self, pad):
+        self.send(pad, *([(self.KEY, code, 0) for code in self.KEYS.values()] +
+                         [(self.AXIS, code, 0) for code in (0, 1, 2, 3, 4, 5, 0x10, 0x11)]))
+
+
+class WindowsPads(Pads):
+    """A gamepad library for the runtime's Windows code (host/stand_in_pads_windows.c, built by starts/stand_ins.py), which
+    reads the gamepads' states in FILE. HALO2_PORT_GAMEPAD_LIBRARY must name the library, and STAND_IN_PADS the file."""
+    BITS = {"dpad-up": 0x1, "dpad-down": 0x2, "dpad-left": 0x4, "dpad-right": 0x8, "start-button": 0x10, "back-button": 0x20,
+            "left-thumb": 0x40, "right-thumb": 0x80, "white-button": 0x100, "black-button": 0x200, "a-button": 0x1000,
+            "b-button": 0x2000, "x-button": 0x4000, "y-button": 0x8000}
+    TRIGGERS = ("left-trigger", "right-trigger")
+    PLACE = struct.Struct("<IIHBBhhhh")     # whether it is there; the state's number, buttons, triggers and sticks
+
+    class State:
+        """What one gamepad's buttons and sticks are at."""
+
+        def __init__(self):
+            self.changes, self.down, self.sticks = 0, set(), {"left": (0, 0), "right": (0, 0)}
+
+    def __init__(self, file):
+        self.near = {}                      # {pad: State}
+        self.file = open(file, "w+b", buffering=0)
+        self.file.write(bytes(4 * self.PLACE.size))
+        super().__init__()
+
+    def tell(self, pad):
+        """Write the gamepad's place in the file in one piece."""
+        state, raw = self.near.get(pad), bytes(self.PLACE.size)
+        if state:
+            state.changes += 1
+            sticks = [int(way * 32767) for side in ("left", "right") for way in state.sticks[side]]
+            raw = self.PLACE.pack(1, state.changes, sum(self.BITS.get(name, 0) for name in state.down),
+                                  *(255 * (name in state.down) for name in self.TRIGGERS), *sticks)
+        os.pwrite(self.file.fileno(), raw, (pad - 1) * self.PLACE.size)
+
+    def plug(self, pad):
+        self.near.setdefault(pad, self.State())
+        self.tell(pad)
+
+    def unplug(self, pad):
+        self.near.pop(pad, None)
+        self.tell(pad)
+
+    def button(self, pad, name, down):
+        if pad in self.near:
+            (self.near[pad].down.add if down else self.near[pad].down.discard)(name)
+            self.tell(pad)
+
+    def stick(self, pad, side, x, y):
+        if pad in self.near:
+            self.near[pad].sticks[side] = x, y
+            self.tell(pad)
+
+    def release(self, pad):
+        if pad in self.near:
+            self.near[pad].down.clear()
+            self.near[pad].sticks = {"left": (0, 0), "right": (0, 0)}
+            self.tell(pad)

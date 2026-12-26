@@ -146,6 +146,7 @@ class Asked:
 
     def __init__(self, folder):
         self.folder, self.faults, self.told, self.closed = folder / "out", [], [], 0
+        self.pads = None
         self.folder.mkdir(exist_ok=True)
 
     def close(self):

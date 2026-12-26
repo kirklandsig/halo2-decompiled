@@ -175,9 +175,9 @@ class Game:
         bits = m.word(base + SLOT_SETTINGS + SETTING_FLAGS) or 0
         return (m.word(base + SLOT_SETTINGS + SETTING_LOOK, "<B"), bits & 1, bits >> 1 & 1)
 
-    def held(self, pad, button):
-        """Whether the game's last read of the gamepad PAD (1 to 4) had BUTTON down."""
-        frames = self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * (pad - 1) + INPUT_FRAMES
+    def held(self, port, button):
+        """Whether the game's last read of PORT (1 to 4) had BUTTON down."""
+        frames = self.memory.at(INPUT) + INPUT_STATES + INPUT_STATE_SIZE * (port - 1) + INPUT_FRAMES
         return bool(self.memory.word(frames + BUTTONS.index(button), "<B"))
 
     def sticks(self, pad):
