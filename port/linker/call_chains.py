@@ -1,6 +1,7 @@
 """The callers of a stopped thread, worked out from a copy of its stack."""
 
 import bisect
+import itertools
 import struct
 from pathlib import Path
 
@@ -14,6 +15,7 @@ WINDOWS_IN_IMAGE, WINDOWS_OUTSIDE = "in the image's code", "outside the image"
 # How well a return address fits as the caller of the function inside it (callers_among): its call goes there; nobody can tell
 # where its call goes; the same, while another one's goes there; its call goes elsewhere.
 LINK_SURE, LINK_UNKNOWN, LINK_UNLIKELY, LINK_BROKEN = 8, 1, -8, -16
+OUTSIDE = 0                     # stands for a function's start where a place is in a library and in no function of the program
 
 SAMPLE_CHAIN_LINKS = 128
 SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may be
@@ -79,6 +81,10 @@ class ImageCode:
             return ("indirect", None)
         return None
 
+    def leads_outside(self, address):
+        """Whether the code there is a linker's stub for a library's function: a jump through the table of imports."""
+        return self.read(address, 2) == b"\xff\x25"
+
     def frame_links(self, sp, data, read_mem):
         """The frame pointer chain in a stack: [(a frame's slot, its return address)], from the lowest slot that starts
         at least three links. Each but the last points to a higher slot."""
@@ -128,15 +134,18 @@ class ImageCode:
         """The callers of the place pc, innermost first, by a stack's words alone, as a report from a player has them: [(return
         address, sure)]. Return addresses of calls that were over lie between them. So of all the ways outwards the one that
         fits best is taken. A call by displacement names the function it goes to: when that is the function inside it, the link
-        is sure. When it is another, the link counts as broken even if that one jumped on to the function inside.
-        Of a call through a register or memory nobody can tell."""
+        is sure. When it is another, the link counts as broken even if that one jumped on to the function inside. A call of a
+        linker's stub leads to a place in a library. Of a call through a register or memory nobody can tell."""
         calls = []                      # (the return address, the start of the function it goes to or None, the caller's start)
         for word in words:
             call, caller = self.call_before(word), self.function(word - 1)
             if call and caller:
-                target = self.function(call[1]) if call[1] is not None else None
-                calls.append((word, target and target[0], caller[0]))
-        here = self.function(pc) if pc is not None else None
+                target = None
+                if call[1] is not None:
+                    called = None if self.leads_outside(call[1]) else self.function(call[1])
+                    target = called[0] if called else OUTSIDE
+                calls.append((word, target, caller[0]))
+        here = self.function(pc)
         last = dict((target, n) for n, (_, target, _) in enumerate(calls))      # {a function: the outermost call that goes to it}
 
         def fits(n, first, inside, before):
@@ -146,7 +155,7 @@ class ImageCode:
                 return LINK_SURE if target == inside else LINK_BROKEN
             if word == before:                                  # the same indirect call twice: treat one as over
                 return LINK_BROKEN
-            return LINK_UNLIKELY if last.get(inside, -1) >= first and inside is not None else LINK_UNKNOWN
+            return LINK_UNLIKELY if inside and last.get(inside, -1) >= first else LINK_UNKNOWN
         ways = {}                       # {a call: (how well the best way outwards from it fits, the next call or None)}
 
         def outwards(first, inside, before):
@@ -155,13 +164,22 @@ class ImageCode:
         for n in reversed(range(len(calls))):
             fit, following = outwards(n + 1, calls[n][2], calls[n][0])
             ways[n] = (fit, following) if fit > 0 else (0, None)
-        found, inside = [], here and here[0]
+        found, inside = [], here[0] if here else OUTSIDE
         fit, n = outwards(0, inside, None)
         while fit > 0 and n is not None:
             word, target, caller = calls[n]
             found.append((word, target is not None and target == inside))
             inside, (fit, n) = caller, ways[n]
         return found
+
+    def callers_by_frames(self, words, frames, pc):
+        """The callers of the place pc as callers_among gives them, with the return addresses along the frame pointers known. From
+        the first of these on they are the callers. Below it lie those of functions that keep no frame pointer."""
+        if not frames:
+            return self.callers_among(words, pc)
+        below = words[:words.index(frames[0])] if frames[0] in words else words
+        inner = itertools.takewhile(lambda caller: caller[0] not in frames, self.callers_among(below + frames, pc))
+        return list(inner) + [(frame, True) for frame in frames]
 
     def call_chain(self, sp, pc, data, read_mem):
         """The calls that led to pc, innermost first: [(return address, how it was found)]. The game's code keeps a frame

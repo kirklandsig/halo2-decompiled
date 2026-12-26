@@ -107,7 +107,8 @@
    was there before as its next, and it writes one line in words ("port
    runtime: the game crashed: ...": what, the access, the instruction and
    the library it is in with the distance from its start, the callers; for
-   a call to where there is no code, the place that made the call). It comes
+   a crash in a library and for a call to where there is no code, the place
+   that made the call). It comes
    in front of any other handler's report too: a player's program has
    port/link's, which gives the signal, addresses and registers, and the PC check knows a crash by
    this line. Then the message window where nobody reads the lines
@@ -892,6 +893,7 @@ static int port_sse_fix(ucontext_t *state)
 
 #define PORT_FAULT_STACK_LEAST 0x10000u   /* an alternate stack's bytes, at least */
 #define PORT_FAULT_THREADS 256            /* the threads whose stacks are kept in the table */
+#define PORT_FAULT_LIBRARY_STACK 0x4000u  /* the bytes of a stack looked through for who called a library */
 #define PORT_FAULT_REACH 0x10000u         /* how far beyond a stack's bottom (or a stack
                                              pointer) a fault is still its overflow */
 #define PORT_FAULT_REPORTS 4              /* the overflow lines a process writes at most */
@@ -1249,6 +1251,58 @@ static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
 	port_sse_put_hex(line, at - start);
 }
 
+/* whether a call in the program's own code ends at the address at, and in
+   *target where it goes: 0 for one through a register or memory */
+static int port_fault_call_before(uint32_t at, uint32_t *target)
+{
+	enum { LONGEST = 7 };
+	unsigned char code[LONGEST + 1] = {0};
+	unsigned int length;
+	if (!port_fault_own(at) || !port_sse_read(at - LONGEST, code, LONGEST))
+		return 0;
+	if (code[LONGEST - 5] == 0xe8)
+	{
+		memcpy(target, code + LONGEST - 4, sizeof(*target));
+		*target += at;
+		if (port_fault_own(*target))
+			return 1;
+	}
+	*target = 0;
+	for (length = 2; length <= LONGEST; length++)
+	{
+		/* ff /2: the operand's kind says how long the instruction is */
+		const unsigned char *call = code + LONGEST - length;
+		const unsigned int mode = call[1] >> 6, base = call[1] & 7, indexed = mode != 3 && base == 4;
+		const int wide = mode == 2 || (mode == 0 && (indexed ? call[2] & 7 : base) == 5);
+		if (call[0] == 0xff && (call[1] >> 3 & 7) == 2 && length == 2 + indexed + (wide ? 4 : mode == 1))
+			return 1;
+	}
+	return 0;
+}
+
+/* the place in the program that called the library a crash is in, or 0. A
+   library's functions mostly keep no frame pointer. Then the frame is still
+   their caller's, and the callers' list begins one too far out: the call's
+   return address lies between the stack pointer and that frame, among those of
+   calls that are over. The list's first call names the function it went to, and
+   the address wanted is in that function: the nearest behind its start */
+static uint32_t port_fault_library_caller(uint32_t stack, uint32_t frame)
+{
+	uint32_t word, next, function, unused, nearest = 0;
+	unsigned char stub[2];
+	if (frame <= stack || frame - stack > PORT_FAULT_LIBRARY_STACK ||
+			!port_sse_read(frame + sizeof(word), &next, sizeof(next)) || !port_fault_call_before(next, &function))
+		return 0;
+	/* a jump through the table of the libraries' functions: the frame is the
+	   library's own, and the list begins with its caller */
+	if (function && port_sse_read(function, stub, sizeof(stub)) && stub[0] == 0xff && stub[1] == 0x25)
+		return 0;
+	for (; stack < frame && port_sse_read(stack, &word, sizeof(word)); stack += sizeof(word))
+		if (word > function && (!nearest || (function && word < nearest)) && port_fault_call_before(word, &unused))
+			nearest = word;
+	return nearest;
+}
+
 /* log_limit.c's: the log left alone, and player.c's: the message window;
    weak names, null in a program without them */
 void port_log_settle(void) __attribute__((weak));
@@ -1285,6 +1339,13 @@ static void port_fault_crash(int which, siginfo_t *information, ucontext_t *stat
 	{
 		port_sse_put(&line, called ? ", where there is no code, called from " : ", at ");
 		port_fault_put_place(&line, called ? caller : at);
+		if (!called && !port_fault_own(at))
+			caller = port_fault_library_caller((uint32_t)r[REG_ESP], (uint32_t)r[REG_EBP]);
+		if (!called && caller)
+		{
+			port_sse_put(&line, ", called from ");
+			port_sse_put_hex(&line, caller);
+		}
 	}
 	port_sse_put_callers(&line, (uint32_t)r[REG_EBP]);
 	port_fault_put_help(&line);

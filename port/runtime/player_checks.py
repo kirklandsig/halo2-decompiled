@@ -26,7 +26,7 @@ CRASHES = {
     "crash": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
     "crash-thread": (r"a bad address \(signal 11\), a read of 0x00000008, at 0x[0-9a-f]{8}; callers.*", 11),
     "crash-library": (r"a bad address \(signal 11\), a read of 0x00000000, at (?P<at>0x[0-9a-f]{8}) in libc\.so\.6 \+ "
-                      r"(?P<past>0x[0-9a-f]{8}); callers.*", 11),
+                      r"(?P<past>0x[0-9a-f]{8}), called from (?P<caller>0x[0-9a-f]{8}); callers.*", 11),
     "crash-nowhere": (r"a bad address \(signal 11\), a call to 0x00000000, where there is no code, called from "
                       r"(?P<caller>0x[0-9a-f]{8}); callers.*", 11),
     "divide": (r"an arithmetic fault \(signal 8\), at 0x[0-9a-f]{8}; callers.*", 8),

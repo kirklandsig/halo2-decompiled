@@ -1,6 +1,7 @@
 /* port/runtime/windows/start_crash.h: the report of a crash (start.c): a line with the exception and its callers, the
-   threads' places, and a last line in words for the player. A thread of the report's own writes the places, since the one
-   that crashed may hold any lock; after a stack overflow it writes the first line too, as the other has no room left. */
+   threads' places, the callers along the frame pointers, and a last line in words for the player. A thread of the
+   report's own writes the places, since the one that crashed may hold any lock; after a stack overflow it writes the
+   first line too, as the other has no room left. */
 #ifndef PORT_WINDOWS_START_CRASH_H
 #define PORT_WINDOWS_START_CRASH_H
 
@@ -156,6 +157,38 @@ static char *port_text_whose(char *at, unsigned long address)
    the report of a crash asks the system for as little as it can */
 static int port_report_there;
 
+/* the return addresses along the frame pointers of the thread that crashed, on
+   a line of their own. Every function of the game keeps a frame pointer, so
+   these are its callers and nothing older, however deep the stack. Most of the
+   port's own functions keep none: one that uses the register for something else
+   breaks the way, and without any frame there is no line. STACK_LIMIT and
+   STACK_UPPER as for port_crash_line, CONTEXT with the frame pointer at 0xb4 */
+#define PORT_REPORT_FRAMES 32
+static void port_crash_frames(const unsigned char *context, unsigned long stack_limit, unsigned long stack_upper)
+{
+	unsigned long frame = *(const unsigned long *)(context + 0xb4), code_start, code_end;
+	char text[64 + PORT_REPORT_FRAMES * 11], *at = port_text(text, "port windows: the frames at the crash:");
+	int found = 0;
+	port_code_span(&code_start, &code_end);
+	while (found < PORT_REPORT_FRAMES && !(frame & 3) && frame >= stack_limit && frame <= stack_upper - 8)
+	{
+		const unsigned long above = ((const unsigned long *)frame)[0], caller = ((const unsigned long *)frame)[1];
+		if (port_follows_call(caller, code_start, code_end))
+		{
+			*at++ = ' ';
+			at = port_hex(at, caller);
+			found++;
+		}
+		if (above <= frame)
+			break;
+		frame = above;
+	}
+	at = port_text(at, "\n");
+	*at = 0;
+	if (found)
+		port_say(text);
+}
+
 /* The report's last line: what the crash was, in words, once. The threads'
    places come after the crash's own line and are thousands of words, and
    whoever opens the log is told to look at its end; the launcher shows
@@ -173,6 +206,7 @@ static void port_crash_in_words(void *information, unsigned long stack_limit, un
 	size_t i;
 	if (__atomic_exchange_n(&said, 1, __ATOMIC_SEQ_CST) != 0)
 		return;
+	port_crash_frames(((const unsigned char **)information)[1], stack_limit, stack_upper);
 	for (i = 0; i < sizeof(port_crash_words) / sizeof(port_crash_words[0]); i++)
 		if (port_crash_words[i].code == record[0])
 			words = port_crash_words[i].words;

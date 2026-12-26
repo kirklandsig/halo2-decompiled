@@ -111,9 +111,11 @@ RUNS = [
      ["port windows: still running after 1 s; the program ends itself through exit",
       "port windows: the threads at the time limit: ", "port windows: crash: exception 0xc0000005 at "]),
     # the callers past the first 4096 words: three more calls of port_deep,
-    # mode_crash_deep, main and the start-up
+    # mode_crash_deep, main and the start-up; and at least
+    # the first four of them along the frame pointers
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
-                                              r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$")]),
+                                              r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$"),
+                                   re.compile(r"^port windows: the frames at the crash:(?: 0x[0-9a-f]{8}){4,}$")]),
     # a stack overflow of the main thread: the line with its callers, once
     # (by the report's own thread; checked below), and the threads' places
     # after it

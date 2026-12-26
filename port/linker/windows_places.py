@@ -11,6 +11,8 @@ from .windows_objects import WINDOWS_BASE
 
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
                               r"0x([0-9a-f]+)\)(?:; (reading|writing|running) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
+# the return addresses along the frame pointers of the thread that crashed, where the start-up found any
+WINDOWS_FRAMES_RE = re.compile(r"^port windows: the frames at the crash:((?: 0x[0-9a-f]{8})+)$", re.M)
 
 # the exceptions the Windows run's summary names
 WINDOWS_EXCEPTION_WORDS = (("c0000005", "an access violation"), ("c00000fd", "a stack overflow"))
@@ -22,6 +24,14 @@ def windows_exception_words(code):
         return dict(WINDOWS_EXCEPTION_WORDS).get("%08x" % int(code, 16), "")
     except ValueError:
         return ""
+
+
+def fuller_stack(words, callers):
+    """The list that shows more of the crashed thread's stack: words, the thread's stack words in the list of threads, or
+    callers, the return addresses in the crash's own line. Both begin at the stack pointer and end after so many, but the
+    callers may come from further out."""
+    left = iter(words)
+    return words if all(caller in left for caller in callers) else callers
 
 
 # The start-up's lines for its threads' places (port/runtime/windows/start_places.h), at a time limit or crash: a line before

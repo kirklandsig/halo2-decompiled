@@ -185,25 +185,33 @@ static __declspec(noinline) void call_nowhere()
 	g_nowhere = NULL; /* so that the call is no jump */
 }
 
-static void ends()
+/* the C library's own code reads there: the call is made through a pointer,
+   so the compiler makes nothing of it. Asking for its frame's address gives the
+   function a frame pointer, as every function of the game has */
+static void *volatile g_frame;
+static __declspec(noinline) void call_library()
 {
 	const char *volatile no_text = NULL;
+	unsigned int (__cdecl *volatile length)(const char *) = strlen;
+	g_frame = __builtin_frame_address(0);
+	g_never = length(no_text);
+}
+
+static void ends()
+{
 	volatile int zero = 0;
 	line("the last line");
 	if (mode_is("crash"))
 		g_never = fault();
 	if (mode_is("crash-library"))
 	{
-		/* the C library's own code reads there: the call is made through a
-		   pointer, so the compiler makes nothing of it */
-		unsigned int (__cdecl *volatile length)(const char *) = strlen;
 		/* where the library begins: the second of four words, by a call this
 		   program does not make */
 		void *library[4] = {NULL, NULL, NULL, NULL};
 		dladdr(dlsym(NULL, "getpgrp"), library);
-		printf("library at 0x%08lx\n", (unsigned long)library[1]);
+		printf("library at 0x%08lx\ncalled in 0x%08lx\n", (unsigned long)library[1], (unsigned long)call_library);
 		fflush(NULL);
-		g_never = length(no_text);
+		call_library();
 	}
 	if (mode_is("crash-nowhere"))
 	{

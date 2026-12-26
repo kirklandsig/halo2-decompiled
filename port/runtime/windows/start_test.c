@@ -386,10 +386,13 @@ static volatile unsigned char port_no_code[16] = {0xc3, 0xc3, 0xc3, 0xc3};
 /* ---- a crash deep in calls with large frames ---- */
 
 /* each level keeps 20 KB of zeroed variables below its caller's return
-   address, and uses its callee's result (no tail call) */
+   address, and uses its callee's result (no tail call). Asking for the frame's
+   address gives it a frame pointer, as every function of the game has */
+static void *volatile port_deep_frame;
 __attribute__((noinline)) static int port_deep(int level)
 {
 	volatile char room[20000];
+	port_deep_frame = __builtin_frame_address(0);
 	memset((void *)room, 0, sizeof(room));
 	if (level == 0)
 	{

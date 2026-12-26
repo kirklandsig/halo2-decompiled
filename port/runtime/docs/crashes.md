@@ -28,10 +28,11 @@ compile option answers that; the game source's own answer would be to align the 
 On x86 the same handler reports a bad address, a bus error, an instruction the processor lacks, an arithmetic
 fault or an abort. On ARM `arm_faults.c` handles these signals. An x86 report looks like this.
 
-    port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at 0xe83541c5 in liblate.so + 0x000011c5; callers 0x084ea980
+    port runtime: the game crashed: a bad address (signal 11), a read of 0x00000010, at 0xe83541c5 in liblate.so + 0x000011c5, called from 0x084d1f36; callers 0x084ea980
 
-For a call to where there is no code it names the address and what called it. The fault then goes on to the handler that
-was there, or to the system's own end. A signal that another program sent is no crash.
+For a crash in a library `called from` is the place in the program that called it, left out where the stack does not
+show it. For a call to where there is no code the line names the address and what called it. The fault then goes on to the
+handler that was there, or to the system's own end. A signal that another program sent is no crash.
 
 At a **stack overflow** the kernel has no room for a handler, unless the thread has a signal stack of its own.
 `port_host_fault_stack()` gives the calling thread a signal stack if it has none. On x86 a page below the new stack
@@ -43,9 +44,15 @@ the stack's ends and the callers.
 
 On Windows `windows/start.c` reports an unhandled exception. It writes
 `port windows: crash: exception ... at ... (image base ...)`, up to twelve possible callers in the program's own
-code, a list of threads and their positions, then a line the launcher shows the player.
+code, a list of threads and their positions, the callers along the frame pointers, then a line the launcher shows the
+player.
 
     port windows: the program crashed: WHAT; in WHERE, exception 0x... at 0x... (the line "port windows: crash:" further up has its callers)
+
+The possible callers are the first return addresses on the stack, and some are of calls that are over. The line
+`port windows: the frames at the crash:` has the callers along the game's frame pointers. Most of the port's own
+functions keep none on Windows, so that line can lack the innermost callers, or be missing.
+[`name_report.py`](../../link/docs/running.md#reading-a-players-report) puts both together.
 
 For a call to an address that holds no code WHAT names the address, what called it and the library that lies in; the
 callers further up are the program's own alone.

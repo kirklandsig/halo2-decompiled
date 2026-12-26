@@ -24,8 +24,8 @@ from .windows_objects import (
     WINDOWS_BASE, WINDOWS_GLOBAL_DEFAULT_SIZE, WINDOWS_PORT_OBJECTS, WindowsCode, windows_elf_name, windows_map
 )
 from .windows_places import (
-    WINDOWS_CRASH_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING, WindowsPlaceRequests,
-    windows_exception_words, windows_request_lists, windows_thread_places
+    WINDOWS_CRASH_RE, WINDOWS_FRAMES_RE, WINDOWS_PLACE_RE, WINDOWS_PLACES_FILE_SETTING, WINDOWS_STACK_WORDS_SETTING,
+    WindowsPlaceRequests, fuller_stack, windows_exception_words, windows_request_lists, windows_thread_places
 )
 from .windows_samples import WindowsProgressReader, WindowsSampler, windows_progress_fields
 from .windows_stand_ins import WINDOWS_MISSING_RE, windows_standins_text
@@ -261,14 +261,17 @@ class WindowsRun:
     def say_crash(self, m):
         """Reports where the program crashed and which functions called it.
         The first thread in the start-up's list is the one that crashed and can give more of its stack."""
-        at, base, words = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
+        at, base, exception = int(m.group(2), 16), int(m.group(3), 16), windows_exception_words(m.group(1))
         thread = WINDOWS_PLACE_RE.search(self.both, m.end())
-        stack = thread.group(7) if thread and thread.group(3) == m.group(2) else m.group(6)
+        words = (thread.group(7) or "").split() if thread and thread.group(3) == m.group(2) else []
+        stack = [int(word, 16) for word in fuller_stack(words, (m.group(6) or "").split())]
+        chain = WINDOWS_FRAMES_RE.search(self.both, m.end())
+        frames = [int(word, 16) for word in chain.group(1).split()] if chain else []
         said = "crashed (exception 0x%s%s) at %s%s" % (
-            m.group(1), ", " + words if words else "", self.place(at, base), ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
+            m.group(1), ", " + exception if exception else "", self.place(at, base),
+            ", %s 0x%s" % m.group(4, 5) if m.group(4) else "")
         self.row("crash", m.group(1), said)
-        callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_among(
-            [int(word, 16) for word in (stack or "").split()], at)]
+        callers = [self.place(caller - 1, base) for caller, _ in self.code.callers_by_frames(stack, frames, at)]
         for caller in callers:
             self.row("stack", "", caller)
         return said + ("; called from (innermost first): " + " <- ".join(callers[:4]) if callers else "")
