@@ -12,7 +12,7 @@ struct s_havok_distance_query_input;
    For a bounding volume it is the outer test shape. */
 struct s_havok_child_shape_wrapper
 {
-	char field_0[0xc];
+	char shape_base[0xc];
 	void const *child;
 };
 

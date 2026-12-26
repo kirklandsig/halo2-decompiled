@@ -8,6 +8,7 @@
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
 #include "layout_checks.h"
+#include "havok_shape_type_names.h"
 
 #ifndef k_havok_array_unowned_flag
 #define k_havok_array_unowned_flag 0x80000000

@@ -5,33 +5,12 @@
 #include "holidays.h"
 #include "local_time.h"
 
-struct s_local_time
-{
-	long year;
-	long month;
-	long day;
-	long hour;
-	long minute;
-	long second;
-};
-
 enum
 {
 	_month_january = 1,
 	_month_july = 7,
 	_month_october = 10,
 	_month_december = 12
-};
-
-enum
-{
-	_holiday_none = 0,
-	_holiday_christmas,
-	_holiday_new_years_day,
-	_holiday_halloween,
-	_holiday_july_7,
-	_holiday_independence_day,
-	_holiday_december_12
 };
 
 // The result is zero on ordinary days. Only the first four holidays change the object function value.

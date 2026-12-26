@@ -7,7 +7,7 @@
 
 enum
 {
-	k_havok_default_contact_delay_ticks = -1
+	k_havok_default_contact_report_delay = -1
 };
 
 // Material kind 1 requests a contact constraint. The contact manager reads -1 as 65,535
@@ -16,7 +16,7 @@ enum
 s_havok_entity_description::s_havok_entity_description()
 {
 	material_kind = (int)_contact_response_constraint;
-	contact_delay_ticks = k_havok_default_contact_delay_ticks;
+	contact_report_delay = k_havok_default_contact_report_delay;
 }
 
 // Destruction reaches listeners in reverse order, then constraints and actions in forward order.

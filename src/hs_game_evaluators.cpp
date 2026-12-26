@@ -25,6 +25,7 @@
 #include "globals.h"
 #include "game_state_memory.h"
 #include "hs_game_evaluators.h"
+#include "hud_status.h"
 #include "render_targets.h"
 #include "hud_messages.h"
 #include "kill_volumes.h"
@@ -169,7 +170,6 @@ enum
 	k_no_required_object_header_flags = 0,
 	k_first_animation_frame = 0,
 	k_script_sound_default_label = 0,
-	k_datum_index_mask = 0xffff,
 	k_default_campaign_level = 1,
 	k_scenario_object_name_length = 0x20,
 	k_seconds_per_minute = 60,
@@ -342,7 +342,7 @@ CHECK_SIZE(s_flock_activation_view, 0x28);
 // A command script resumes its own thread when the actor can take the next order.
 inline void hs_thread_set_sleep(long thread_index, long sleep_until)
 {
-	((s_hs_thread *)g_hs_threads->data)[thread_index & k_datum_index_mask].sleep_until = sleep_until;
+	((s_hs_thread *)g_hs_threads->data)[thread_index & k_hs_datum_index_mask].sleep_until = sleep_until;
 }
 
 /* A real result travels through the script frame as its raw bits. */
@@ -384,15 +384,6 @@ struct s_hud_state_view
 CHECK_OFFSET(s_hud_state_view, timer, 0x1398);
 CHECK_SIZE(s_hud_state_view, sizeof(s_hud_state));
 
-/* Scripts can switch lights over time or disable their rendering separately. */
-struct s_light_globals
-{
-	bool is_switched_on;
-	byte unknown01[3];
-	long switch_start_time;
-	bool is_rendering_enabled;
-};
-
 s_light_globals *g_light_globals;
 
 long g_object_camera[k_object_camera_long_count];
@@ -433,13 +424,7 @@ struct s_script_sound_track_view
 	real playback_strength;
 };
 
-struct s_new_hud_visibility_view
-{
-	byte unknown000[0x1d2];
-	bool is_visible;
-};
-
-s_new_hud_visibility_view *g_new_hud_state;
+s_new_hud_globals *g_new_hud_state;
 
 struct s_script_vehicle
 {
@@ -553,12 +538,12 @@ done:
 /* The list count still increases if the reference pool is full. */
 inline void object_list_prepend_player_unit(long list_index, long object_index)
 {
-	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_datum_index_mask];
+	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
 	long reference_index = record_pool_allocate(g_object_list_references);
 	if (reference_index != NONE)
 	{
 		s_script_object_reference *reference = (s_script_object_reference *)(g_object_list_references->data +
-			(reference_index & k_datum_index_mask) * g_object_list_references->size);
+			(reference_index & k_hs_datum_index_mask) * g_object_list_references->size);
 		reference->object_index = object_index;
 		reference->next_reference_index = list->first_reference_index;
 		list->first_reference_index = reference_index;
@@ -579,12 +564,12 @@ long object_list_from_players(void)
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
 	while (player_index != NONE)
 	{
-		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_datum_index_mask];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_hs_datum_index_mask];
 		if (player->unit_index != NONE)
 			object_list_prepend_player_unit(list_index, player->unit_index);
 		players = g_player_records;
 		player_index = data_datum_index(players, data_find_index(players,
-			player_index == NONE ? 0 : (player_index & k_datum_index_mask) + 1));
+			player_index == NONE ? 0 : (player_index & k_hs_datum_index_mask) + 1));
 	}
 	return list_index;
 }
@@ -605,7 +590,7 @@ void players_teleport_outside_volume(short trigger_volume_index, short cutscene_
 	long player_index = data_datum_index(players, record_pool_get_next_used_index(players, 0));
 	while (player_index != NONE)
 	{
-		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_datum_index_mask];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_hs_datum_index_mask];
 		if (player->unit_index != NONE &&
 			!object_is_inside_volume(player->unit_index, trigger_volume_index))
 		{
@@ -613,7 +598,7 @@ void players_teleport_outside_volume(short trigger_volume_index, short cutscene_
 		}
 		players = g_player_records;
 		player_index = data_datum_index(players, data_find_index(players,
-			player_index == NONE ? 0 : (player_index & k_datum_index_mask) + 1));
+			player_index == NONE ? 0 : (player_index & k_hs_datum_index_mask) + 1));
 	}
 }
 
@@ -789,7 +774,7 @@ void object_set_named_region_state(long object_index, long region_name, short st
 	{
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
 		s_object_definition *definition =
-			(s_object_definition *)g_tag_instances[object->definition_index & k_datum_index_mask].bytes;
+			(s_object_definition *)g_tag_instances[object->definition_index & k_hs_datum_index_mask].bytes;
 		if (definition->model_tag_index != NONE)
 			object_region_change_damage_state(object_index,
 				model_find_region(definition->model_tag_index, (string_handle)region_name), state, true);
@@ -1003,7 +988,7 @@ void damage_local_player_units(long definition_index)
 			if (local_player_valid(local_player_index))
 			{
 				long player_index = g_local_player_assignments->entries[local_player_index];
-				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_datum_index_mask].unit_index;
+				long unit_index = ((s_player_datum *)g_player_records->data)[player_index & k_hs_datum_index_mask].unit_index;
 				if (unit_index != NONE)
 				{
 					s_damage_data_view damage;
@@ -1061,40 +1046,22 @@ long player_slot_get_selected_level(short index)
 	return result;
 }
 
-/* The scenario supplies a common block of string data for the script expressions. */
-struct s_hs_scenario_strings_view
-{
-	byte unknown000[0x1b4];
-	long string_data;
-};
-
 /* Resolves each string literal's source offset to a pointer into the scenario's string data. */
 // @retail 0x2a09c0
 void hs_bind_string_literals(void)
 {
 	s_record_pool *array = g_hs_expression_nodes;
-	long string_data = ((s_hs_scenario_strings_view *)g_scenario)->string_data;
+	long string_data = g_scenario->script_literal_data;
 	long datum = data_datum_index(array, record_pool_get_next_used_index(array, 0));
 	while (datum != NONE)
 	{
-		s_hs_expression_node *node = (s_hs_expression_node *)g_hs_expression_nodes->data + (datum & k_datum_index_mask);
+		s_hs_expression_node *node = (s_hs_expression_node *)g_hs_expression_nodes->data + (datum & k_hs_datum_index_mask);
 		if (node->type == _hs_type_string)
 			node->value = node->source_offset + string_data;
-		long next_index = datum == NONE ? 0 : (datum & k_datum_index_mask) + 1;
+		long next_index = datum == NONE ? 0 : (datum & k_hs_datum_index_mask) + 1;
 		datum = data_datum_index(array, data_find_index(array, next_index));
 	}
 }
-
-/* Each change to the weather fade updates the copy in g_weather_fade_record when one is present. */
-struct s_fade_record
-{
-	long state;
-	real current;
-	real target;
-	long next_state;
-	real rate;
-	dword marker;
-};
 
 long g_weather_stopped;
 long g_weather_fade_mode;
@@ -1254,8 +1221,8 @@ void __stdcall hs_evaluate_kill_volume_disable(short function_index, long thread
 		{
 			s_scenario_trigger_volume *trigger_volume = &g_scenario->trigger_volume_entries[trigger_volume_index];
 			if (trigger_volume->kill_volume_index != NONE)
-				g_kill_volume_globals->bits[trigger_volume->kill_volume_index >> 5] |=
-					1 << (trigger_volume->kill_volume_index & 31);
+				g_kill_volume_globals->bits[trigger_volume->kill_volume_index >> k_kill_volume_word_shift] |=
+					1 << (trigger_volume->kill_volume_index & k_kill_volume_bit_mask);
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -1434,7 +1401,7 @@ void __stdcall hs_evaluate_list_count(short function_index, long thread_index, b
 		long list_index = arguments[0].long_integer;
 		short count = 0;
 		if (list_index != NONE)
-			count = ((s_script_object_list *)g_object_list_headers->data)[list_index & k_datum_index_mask].count;
+			count = ((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask].count;
 		result.short_integer = count;
 		hs_thread_return_value(thread_index, result.bits);
 	}
@@ -2756,7 +2723,7 @@ void __stdcall hs_definition_predict_resources(short function_index, long thread
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_datum_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
+				g_tag_instances[definition_index & k_hs_datum_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
 				_predicted_resources_textures_only_predicted);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -2779,7 +2746,7 @@ void __stdcall hs_definition_preload_without_textures(short function_index, long
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_datum_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
+				g_tag_instances[definition_index & k_hs_datum_index_mask].bytes + (long)offsetof(s_object_definition, preload_list)),
 				_predicted_resources_without_bitmaps);
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -3067,7 +3034,7 @@ void __stdcall hs_evaluate_shader_resources(short function_index, long thread_in
 		long definition_index = arguments[0].long_integer;
 		if (definition_index != NONE)
 			predicted_resources_request((s_predicted_resource_block const *)(
-				g_tag_instances[definition_index & k_datum_index_mask].bytes +
+				g_tag_instances[definition_index & k_hs_datum_index_mask].bytes +
 					(long)offsetof(s_shader_resource_view, predicted_resources)),
 				_predicted_resources_all);
 		hs_thread_return_value(thread_index, 0);
@@ -3096,7 +3063,7 @@ void texture_cache_request_bitmap_group(long bitmap_index)
 {
 	if (bitmap_index != NONE)
 	{
-		s_hs_bitmap_group_view *group = (s_hs_bitmap_group_view *)g_tag_instances[bitmap_index & k_datum_index_mask].bytes;
+		s_hs_bitmap_group_view *group = (s_hs_bitmap_group_view *)g_tag_instances[bitmap_index & k_hs_datum_index_mask].bytes;
 		for (long i = 0; i < group->bitmap_count; i++)
 		{
 			s_bitmap_predict_view *bitmap = &group->bitmaps[i];
@@ -5063,7 +5030,7 @@ extern s_hs_builtin_signature const g_hs_device_get_position_signature =
 
 inline real device_group_get(long device_group_index)
 {
-	return ((s_device_group *)g_device_groups.groups->data)[device_group_index & k_datum_index_mask].value;
+	return ((s_device_group *)g_device_groups.groups->data)[device_group_index & k_hs_datum_index_mask].value;
 }
 
 // @retail 0x2a48c0
@@ -6887,7 +6854,7 @@ inline bool flock_set_active_named(long name, bool active)
 	if (index != NONE)
 	{
 		s_record_pool *flocks = g_ai_flock_pool;
-		((s_flock_activation_view *)flocks->data)[index & k_datum_index_mask].is_enabled = active;
+		((s_flock_activation_view *)flocks->data)[index & k_hs_datum_index_mask].is_enabled = active;
 		result = true;
 	}
 	return result;
@@ -7508,7 +7475,7 @@ extern s_hs_builtin_signature const g_hs_approach_turn_radius_signature =
 };
 
 // @retail 0x2a6d70
-void __stdcall hs_command_approach_exact(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_fly_through(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -7523,12 +7490,12 @@ void __stdcall hs_command_approach_exact(short function_index, long thread_index
 
 extern s_hs_builtin_signature const g_hs_command_approach_exact_signature =
 {
-	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_approach_exact, NULL, 1,
+	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_fly_through, NULL, 1,
 	{ _hs_type_point_reference }
 };
 
 // @retail 0x2a6e00
-void __stdcall hs_command_approach_exact_radius(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_fly_through_radius(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -7543,7 +7510,7 @@ void __stdcall hs_command_approach_exact_radius(short function_index, long threa
 
 extern s_hs_builtin_signature const g_hs_approach_exact_radius_signature =
 {
-	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_approach_exact_radius, NULL, 2,
+	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_fly_through_radius, NULL, 2,
 	{ _hs_type_point_reference, _hs_type_real }
 };
 
@@ -7590,7 +7557,7 @@ extern s_hs_builtin_signature const g_hs_command_move_speed_signature =
 };
 
 // @retail 0x2a6fb0
-void __stdcall hs_command_move_facing_point(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_move_to_and_pass(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -7606,12 +7573,12 @@ void __stdcall hs_command_move_facing_point(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_command_move_facing_signature =
 {
-	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_facing_point, NULL, 2,
+	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_to_and_pass, NULL, 2,
 	{ _hs_type_point_reference, _hs_type_point_reference }
 };
 
 // @retail 0x2a7040
-void __stdcall hs_command_move_facing_speed(short function_index, long thread_index, bool initialize)
+void __stdcall hs_command_move_to_and_pass_at_speed(short function_index, long thread_index, bool initialize)
 {
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
 	script_value *arguments = hs_evaluate_frame_collect_parameters(thread_index,
@@ -7627,7 +7594,7 @@ void __stdcall hs_command_move_facing_speed(short function_index, long thread_in
 
 extern s_hs_builtin_signature const g_hs_move_facing_speed_signature =
 {
-	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_facing_speed, NULL, 3,
+	_hs_type_void, k_hs_yields_to_command_script_flag, hs_command_move_to_and_pass_at_speed, NULL, 3,
 	{ _hs_type_point_reference, _hs_type_point_reference, _hs_type_real }
 };
 
@@ -10331,7 +10298,7 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_current_signature =
 
 inline s_looping_sound_script_view *looping_sound_get(long sound_index)
 {
-	return (s_looping_sound_script_view *)g_object_looping_sounds->data + (sound_index & k_datum_index_mask);
+	return (s_looping_sound_script_view *)g_object_looping_sounds->data + (sound_index & k_hs_datum_index_mask);
 }
 
 inline void looping_sound_set_scale(long tag_index, real scale)
@@ -12241,7 +12208,7 @@ extern s_hs_builtin_signature const g_hs_interpolator_resume_signature =
 /* [851, 852] Both tests always return false.
    A successful lookup still remembers the name for the next toggle. */
 // @retail 0x2abb00
-void __stdcall hs_interpolator_is_defined(short function_index, long thread_index, bool initialize)
+void __stdcall hs_interpolator_select_for_toggle(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
 	s_hs_builtin_signature *definition = hs_lookup_script_function(function_index);
@@ -12249,19 +12216,19 @@ void __stdcall hs_interpolator_is_defined(short function_index, long thread_inde
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		result.boolean = interpolator_exists(arguments[0].long_integer);
+		result.boolean = interpolator_select_for_toggle(arguments[0].long_integer);
 		hs_thread_return_value(thread_index, result.bits);
 	}
 }
 
 extern s_hs_builtin_signature const g_hs_interpolator_is_defined_signature =
 {
-	_hs_type_boolean, 0, hs_interpolator_is_defined, NULL, 1,
+	_hs_type_boolean, 0, hs_interpolator_select_for_toggle, NULL, 1,
 	{ _hs_type_string_id }
 };
 extern s_hs_builtin_signature const g_hs_interpolator_is_defined_alias =
 {
-	_hs_type_boolean, 0, hs_interpolator_is_defined, NULL, 1,
+	_hs_type_boolean, 0, hs_interpolator_select_for_toggle, NULL, 1,
 	{ _hs_type_string_id }
 };
 
@@ -12943,7 +12910,7 @@ void __stdcall hs_bitmap_request_image(short function_index, long thread_index, 
 		long bitmap_index = arguments[0].long_integer;
 		if (bitmap_index != NONE)
 		{
-			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & k_datum_index_mask].bytes;
+			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_index & k_hs_datum_index_mask].bytes;
 			texture_cache_bitmap_request((s_bitmap_data *)&group->bitmaps[arguments[1].long_integer]);
 		}
 		hs_thread_return_value(thread_index, 0);
@@ -13401,7 +13368,7 @@ void __stdcall hs_animation_lookup(short function_index, long thread_index, bool
 	{
 		long graph_index = arguments[0].long_integer;
 		if (graph_index != NONE)
-			((s_graph_tag *)g_tag_instances[graph_index & k_datum_index_mask].bytes)->animation_by_name(
+			((s_graph_tag *)g_tag_instances[graph_index & k_hs_datum_index_mask].bytes)->animation_by_name(
 				arguments[1].long_integer);
 		hs_thread_return_value(thread_index, 0);
 	}

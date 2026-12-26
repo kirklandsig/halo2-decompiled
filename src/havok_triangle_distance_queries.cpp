@@ -146,19 +146,10 @@ inline void havok_triangle_plane_swap_terms(float &a, float &b)
 	b = old_a;
 }
 
-struct s_havok_triangle_plane_row
+inline void s_havok_triangle_plane_column::set_cross(__m128 const &a, __m128 const &b)
 {
-	__m128 value;
-
-	void set_cross(__m128 const &a, __m128 const &b) { value = havok_triangle_plane_cross3(a, b); }
-};
-
-struct s_havok_triangle_planes
-{
-	s_havok_triangle_plane_row rows[4];
-
-	s_havok_triangle_plane_row &column(int index) { return rows[index]; }
-};
+	value = havok_triangle_plane_cross3(a, b);
+}
 
 // The matrix converts an offset from corner 0 into three signed edge distances and a height
 // above the face. A positive edge distance puts the point outside that edge.
@@ -181,7 +172,7 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 
 	// Transpose the three edge normals so each vector holds one coordinate of all three.
 	// The fourth lane takes the same coordinate of the face normal.
-	float *terms = (float *)out->rows;
+	float *terms = (float *)out->columns;
 	havok_triangle_plane_swap_terms(terms[4], terms[1]);
 	havok_triangle_plane_swap_terms(terms[8], terms[2]);
 	havok_triangle_plane_swap_terms(terms[9], terms[6]);
@@ -195,7 +186,7 @@ void __cdecl havok_triangle_build_plane_matrix(__m128 const *corners, s_havok_tr
 }
 
 /* Box contact tests flip these bits to visit other corners on the same face. */
-extern const unsigned short g_havok_box_corner_flip_table[7] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
+extern const unsigned short g_havok_box_corner_flip_table[k_havok_box_corner_flip_table_size] = {0x50, 0x30, 0x60, 0x10, 0x20, 0x40, 0x00};
 
 /* Collision queries clear the sign bit in each component to get its magnitude. */
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
@@ -287,7 +278,7 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	int index = g_triangle_corner_tables.choices[inside];
 	if (index < 0)
 	{
-		index += 8;
+		index += s_triangle_corner_tables::k_weight_mask_count;
 		__m128 nearest;
 		havok_segment_find_closest_point(*point,
 			corners[g_triangle_corner_tables.indices[index + 2]],

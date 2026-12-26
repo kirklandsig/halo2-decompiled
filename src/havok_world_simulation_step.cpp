@@ -2,6 +2,7 @@
 // A physics step finds contacts and advances the bodies in active islands. The world defers
 // removals while it visits the islands and records timing marks for both passes and their callbacks.
 #include "havok_boolean.h"
+#include "havok_step_timing.h"
 #include "havok_growable_array.h"
 #include "havok_timer_marks.h"
 #include "havok_reference.h"
@@ -92,26 +93,6 @@ public:
 
 struct s_havok_post_collision_world;
 
-// The caller supplies the step duration in seconds and its reciprocal.
-struct s_havok_step_timing
-{
-	float delta;
-	float inverse_delta_time;
-};
-
-struct s_havok_solver_timing;
-
-// The solver uses the duration of one iteration and of the whole step, along with their reciprocals.
-struct s_havok_solver_step_times
-{
-	float scaled_delta;
-	float inverse_substep_time;
-	float full_step_time;
-	float inverse_full_step_time;
-
-	inline void set_from(s_havok_solver_timing const *terms);
-};
-
 // Each iteration advances an equal fraction of the step. The world keeps these times at offset 0x170.
 struct s_havok_solver_timing
 {
@@ -125,7 +106,7 @@ struct s_havok_solver_timing
 
 	void scale_by(s_havok_step_timing const *description)
 	{
-		scaled_delta = description->delta * iteration_time_fraction;
+		scaled_delta = description->delta_time * iteration_time_fraction;
 		inverse_substep_time = solver_iteration_count * description->inverse_delta_time;
 		products.set_from(this);
 	}
@@ -212,8 +193,6 @@ public:
 	void havok_entity_compact_reference_lists();
 };
 
-struct s_havok_saved_motion_slot;
-
 class c_havok_world_stepper
 {
 public:
@@ -224,9 +203,9 @@ public:
 	long pending_merge_count;
 	char unknown28[0xa0 - 0x28];
 	// These two fields hold the sizes of the post-integration and post-collision island listener lists.
-	void *integrate_listener;
+	int post_integration_listener_count;
 	char unknowna4[0xac - 0xa4];
-	void *island_listener;
+	int post_collision_listener_count;
 	char unknownb0[0xc4 - 0xb0];
 	void const *broadphase;
 	char unknownc8[0xcc - 0xc8];
@@ -277,7 +256,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 		s_havok_step_collision_input &base = state;
 		base = *info;
 		s_havok_collision_step_times &terms = state.terms;
-		terms.scaled_delta = description_->delta * terms.iteration_time_fraction;
+		terms.scaled_delta = description_->delta_time * terms.iteration_time_fraction;
 		terms.inverse_substep_time = description_->inverse_delta_time * terms.solver_iteration_count;
 		s_havok_solver_step_times &products = terms.products;
 		products.scaled_delta = terms.scaled_delta;
@@ -294,7 +273,7 @@ void c_havok_world_stepper::havok_world_detect_collisions(s_havok_step_timing co
 	for (int i = 0; i < island_count; i++)
 	{
 		islands[i]->havok_island_detect_collisions(broadphase, &input);
-		if (island_listener != 0)
+		if (post_collision_listener_count != 0)
 		{
 			havok_timer_try_append("TtIslandPostCollideCb");
 			// The callback runs with collision detection paused, but the world stays locked.
@@ -353,7 +332,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	{
 		c_havok_island_collision_detection *island = islands[i];
 		if (!(can_deactivate_islands &&
-			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta).value))
+			((c_havok_island_deactivation_timers *)island)->havok_island_can_deactivate(&description_->delta_time).value))
 		{
 			((c_havok_island_integrator *)island)->havok_island_integrate((s_havok_island_step_input *)&input);
 			// Until this island's next sweep, other islands queue new pairs for it.
@@ -363,7 +342,7 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 		{
 			((hkWorld *)this)->havok_world_deactivate_island((c_havok_body_group *)island);
 		}
-		if (integrate_listener != 0)
+		if (post_integration_listener_count != 0)
 		{
 			havok_timer_try_append("TtPostIntegrateCb");
 			havok_island_notify_post_integration((s_havok_island_event_world *)this, island, (void *)description_);
@@ -406,6 +385,6 @@ void c_havok_world_stepper::havok_world_integrate_islands(s_havok_step_timing co
 	pending_compaction_count = 0;
 	havok_timer_try_append("lt");
 	havok_timer_try_append("TtPostSimulateCb");
-	havok_world_notify_post_simulation((s_havok_saved_motion_slot *)this, (s_havok_post_simulation_event *)description_);
+	havok_world_notify_post_simulation((s_havok_post_simulation_world *)this, (s_havok_post_simulation_event *)description_);
 	havok_timer_try_append("Et");
 }

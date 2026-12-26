@@ -10,6 +10,6 @@ static void port_test(void)
 {
 	s_havok_inline_weld_array entries;
 	s_havok_weld_entry_block *entry = entries.havok_weld_entry_append();
-	port_check(!entry->has_contact && !entry->is_weldable && !entry->separation && !entry->fraction &&
+	port_check(!entry->has_contact && !entry->is_weldable && !entry->distance && !entry->weight &&
 		!entry->agent && !entry->child_geometry && !entry->shape_key, "a miss has empty contact data");
 }

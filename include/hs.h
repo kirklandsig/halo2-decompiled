@@ -8,7 +8,8 @@
 
 enum
 {
-	k_maximum_hs_function_parameters = 8
+	k_maximum_hs_function_parameters = 8,
+	k_hs_signature_with_usage = 2
 };
 
 /* These numbers identify types in compiled expressions and index both axes of g_hs_type_cast_table. */
@@ -102,7 +103,7 @@ struct s_hs_builtin_signature
 	short return_type; /* A passthrough result goes to the caller without a cast. */
 	word flags;
 	hs_evaluate_proc evaluate;
-	void const *parse; /* Special forms with flags set to 2 store their usage string here. */
+	void const *parse; /* With k_hs_signature_with_usage, this points to the usage string. */
 	short parameter_count;
 	short parameter_types[k_maximum_hs_function_parameters];
 };

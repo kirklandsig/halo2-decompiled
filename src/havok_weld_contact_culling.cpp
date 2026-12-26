@@ -41,18 +41,20 @@ struct s_havok_weld_surface
 	s_havok_weld_surface() {}
 };
 
+// Culling swaps whole candidates using vector copies. The convex welder groups the first
+// five vectors as a contact and reads the agent and child geometry as pointers.
 struct s_havok_weld_candidate
 {
-	s_havok_weld_vector field_0;
-	s_havok_weld_vector field_10;
-	float field_20;
-	float field_24;
-	s_havok_weld_vector field_30;
-	s_havok_weld_vector field_40;
+	s_havok_weld_vector local_normal;
+	s_havok_weld_vector local_point_a;
+	float distance;
+	float weight;
+	s_havok_weld_vector local_point_b;
+	s_havok_weld_vector world_normal;
 	s_havok_weld_surface surface;
-	long field_70;
-	long field_74;
-	long field_78;
+	long agent;
+	long child_geometry;
+	long shape_key;
 	// The welder sets is_weldable to 1 for a vertex or edge contact on the child part.
 	// Other contacts can hide those candidates but cannot themselves be culled.
 	char is_weldable;

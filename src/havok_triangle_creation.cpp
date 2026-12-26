@@ -29,6 +29,8 @@ struct s_havok_radius_description : s_havok_convex_description
 	s_havok_radius_description();
 };
 
+// Initialization calls the radius constructor. Export copies the same fields as words
+// in s_havok_triangle_description, with corners starting at byte 16.
 struct s_havok_default_triangle_info : s_havok_radius_description
 {
 	__m128 corners[3];
@@ -55,6 +57,10 @@ struct s_havok_triangle_creation_info : s_havok_rounded_primitive_settings
 {
 	__m128 third;
 };
+
+CHECK_OFFSET(s_havok_default_triangle_info, corners, 0x10);
+CHECK_SIZE(s_havok_default_triangle_info, 0x40);
+CHECK_SIZE(s_havok_triangle_creation_info, 0x40);
 
 class c_havok_allocated_triangle : public c_havok_rounded_shape_base
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Convex hull queries find the farthest vertex along a direction or gather vertices by index.
 // Each block stores four x coordinates, then four y coordinates, then four z coordinates.
+#include "havok_vertex_id.h"
 #include <float.h>
 #include <xmmintrin.h>
 #include "havok_hull_vertex_queries.h"
@@ -141,7 +142,7 @@ void c_havok_hull_vertex_queries::havok_hull_get_support_vertex(__m128 const *di
 	{
 		support->m128_f32[component] = found->coordinates[component].m128_f32[lane];
 	}
-	((int *)support)[3] = best_index | k_havok_hull_vertex_index_half_bits;
+	((int *)support)[3] = best_index | k_havok_vertex_id_float_tag;
 }
 
 // Hull indices count vertices. The base convex shape's gather function takes byte offsets. The helper takes the

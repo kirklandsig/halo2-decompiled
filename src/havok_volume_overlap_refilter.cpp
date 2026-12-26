@@ -2,18 +2,10 @@
 // A change to the world's collision filter can affect a query volume even when nothing moves.
 // The broad phase finds bodies whose bounds overlap the volume. The volume removes rejected
 // bodies and asks its listeners whether to admit those that pass the filter.
+#include "havok_shape_owner.h"
 #include "havok_stack_arrays.h"
 #include "havok_growable_array.h"
-
-struct s_havok_overlap_notify_flag
-{
-	bool value;
-
-	s_havok_overlap_notify_flag(bool value_)
-	{
-		value = value_;
-	}
-};
+#include "havok_volume_notifications.h"
 
 struct s_havok_overlap_filter_result
 {
@@ -38,7 +30,7 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	virtual void bounding_box(s_havok_overlap_query_bounds *box) {}
-	virtual void add_overlap(c_havok_overlap_collidable *other, s_havok_overlap_notify_flag flag) {}
+	virtual void add_overlap(c_havok_overlap_collidable *other, s_havok_refilter_flag check_duplicates) {}
 	virtual void remove_overlap(c_havok_overlap_collidable *other) {}
 	virtual void overlaps_changed() {}
 };
@@ -136,7 +128,7 @@ public:
 	// Bounds updates use the smaller capacity at 0x238.
 	long pair_capacity;
 
-	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify);
+	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify);
 };
 
 // The volatile access keeps the handle reads separate to match the original's code.
@@ -148,7 +140,7 @@ static inline s_havok_broadphase_overlap_entry *read_overlap_handle(long const &
 // If requested, overlaps_changed runs between removals and additions, even when the query finds no pairs.
 // Additions check for duplicates because the volume may already contain an accepted body.
 // @retail 0x30dce0
-void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify)
+void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_refilter_flag notify)
 {
 	s_havok_stack_pair_array pairs(pair_capacity);
 	s_havok_overlap_query_bounds box;
@@ -180,7 +172,7 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overl
 		for (int i = 0; i < rejected.size; i++)
 		{
 			object->remove_overlap(rejected[i]);
-			if (rejected[i]->kind == 2)
+			if (rejected[i]->kind == k_havok_broadphase_volume_kind)
 			{
 				rejected[i]->listener->remove_overlap(&object->collidable);
 			}
@@ -195,7 +187,7 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overl
 		for (int i = 0; i < accepted.size; i++)
 		{
 			object->add_overlap(accepted[i], true);
-			if (accepted[i]->kind == 2)
+			if (accepted[i]->kind == k_havok_broadphase_volume_kind)
 			{
 				accepted[i]->listener->add_overlap(&object->collidable, true);
 			}

@@ -11,9 +11,27 @@
 enum { k_object_camera_long_count = 12 };
 
 struct s_bloom_overrides;
-struct s_light_globals;
-struct s_new_hud_visibility_view;
-struct s_fade_record;
+struct s_new_hud_globals;
+
+/* Scripts can switch lights over time or disable their rendering separately. */
+struct s_light_globals
+{
+	bool is_switched_on;
+	byte unknown01[3];
+	long switch_start_time;
+	bool is_rendering_enabled;
+};
+
+/* Each change to the weather fade updates the copy in g_weather_fade_record when one is present. */
+struct s_fade_record
+{
+	long state;
+	real current;
+	real target;
+	long next_state;
+	real rate;
+	dword marker;
+};
 
 /* Omitted sound gains default to zero decibels. */
 extern long const g_sound_source_default_gain;
@@ -26,7 +44,7 @@ extern long g_object_camera[k_object_camera_long_count];
 extern byte g_object_camera_replaces_view;
 extern byte g_cutscene_object_shadows_enabled;
 extern long g_command_script_current_actor_index;
-extern s_new_hud_visibility_view *g_new_hud_state;
+extern s_new_hud_globals *g_new_hud_state;
 /* Changes to the weather fade also update the fade record when present. */
 extern long g_weather_stopped;
 extern s_fade_record *g_weather_fade_record;
@@ -359,10 +377,12 @@ extern s_hs_builtin_signature const g_hs_command_approach_point_signature;
 extern s_hs_builtin_signature const g_hs_command_approach_radius_signature;
 extern s_hs_builtin_signature const g_hs_command_approach_turn_signature;
 extern s_hs_builtin_signature const g_hs_approach_turn_radius_signature;
+/* Both approach_exact commands fly through the point with the default or supplied arrival radius. */
 extern s_hs_builtin_signature const g_hs_command_approach_exact_signature;
 extern s_hs_builtin_signature const g_hs_approach_exact_radius_signature;
 extern s_hs_builtin_signature const g_hs_command_move_point_signature;
 extern s_hs_builtin_signature const g_hs_command_move_speed_signature;
+/* Both move_facing commands pass through the first point in the direction of the second. */
 extern s_hs_builtin_signature const g_hs_command_move_facing_signature;
 extern s_hs_builtin_signature const g_hs_move_facing_speed_signature;
 extern s_hs_builtin_signature const g_hs_command_move_turn_signature;

@@ -8,7 +8,8 @@
 enum
 {
 	k_havok_timing_allocation_tag = 0x16,
-	k_havok_timing_reserve_bytes = 16
+	k_havok_timing_reserve_bytes = 16,
+	k_havok_timing_buffer_bytes = 2000000
 };
 
 /* The inline constructor resets these pointers before the first allocation. */

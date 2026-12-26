@@ -84,14 +84,6 @@ real light_fade_by_camera_distance(point3f const *point, long index, real range,
 enum { k_light_limit = 350, k_light_cluster_limit = 512 };
 
 /* The switch of all lights that scripts turn on and off (light_switch_get_fraction), and whether lights are drawn */
-struct s_light_globals
-{
-	bool is_switched_on;
-	byte unknown01[3];
-	long switch_start_time;
-	bool is_rendering_enabled;
-};
-
 __declspec(noinline) void lights_reset();
 
 // Empties the light pool and the light partition and sets the light globals back to their start values.

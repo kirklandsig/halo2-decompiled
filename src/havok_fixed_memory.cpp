@@ -110,7 +110,7 @@ void fixed_memory_get_statistics(c_havok_fixed_memory *memory, s_fixed_memory_st
 {
 	if (memory)
 	{
-		statistics->total_size = sizeof(c_havok_fixed_memory);
+		statistics->header_size = sizeof(c_havok_fixed_memory);
 		statistics->allocation_count = memory->m_count;
 		statistics->allocated_size = 0;
 		for (long i = 0; i < memory->m_count; i++)
@@ -132,7 +132,7 @@ void fixed_memory_get_statistics_16(c_havok_fixed_memory *memory, s_fixed_memory
 {
 	if (memory)
 	{
-		statistics->total_size = sizeof(c_havok_fixed_memory);
+		statistics->header_size = sizeof(c_havok_fixed_memory);
 		statistics->allocation_count = memory->m_count;
 		statistics->allocated_size = 0;
 		for (long i = 0; i < memory->m_count; i++)

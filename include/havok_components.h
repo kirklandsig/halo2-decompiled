@@ -27,6 +27,9 @@ enum
 /* Components with phantoms (0x4000) or using a replacement body (0x100000). */
 #define k_havok_component_phantom_or_replacement_mask 0x104000
 
+/* The level tree and its wrapper carry this marker as their user value. */
+#define k_havok_bsp_shape_marker 0xcabcabb0
+
 #define k_havok_datum_index_mask 0xffff
 #define k_havok_array_tag 0x12
 #define k_havok_array_capacity_mask 0x7fffffff
@@ -48,11 +51,12 @@ public:
 	long m_data;
 };
 
-/* A key and its value, stored together on the entity. */
+/* The same pair as s_havok_description_property. Entity lookups use unsigned keys
+   and pass the setting by value as an s_havok_property_word. */
 struct s_havok_entity_property
 {
-	dword m_key;
-	s_havok_property_word m_value;
+	dword key;
+	s_havok_property_word stored_setting;
 };
 
 /* The top bit of the capacity is set when the array does not own its storage. */
@@ -85,9 +89,9 @@ inline long havok_entity_property_get(hkEntity const *entity, dword key)
 
 	for (i = 0; i < entity->m_property_count; i++)
 	{
-		if (entity->m_properties[i].m_key == key)
+		if (entity->m_properties[i].key == key)
 		{
-			return entity->m_properties[i].m_value.m_data;
+			return entity->m_properties[i].stored_setting.m_data;
 		}
 	}
 	return 0;

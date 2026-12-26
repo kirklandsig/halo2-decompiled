@@ -7,9 +7,12 @@
 class c_havok_fixed_memory;
 class c_havok_abstract_allocator;
 
+/* Both overflow reports count live blocks and their bytes, excluding gaps and the entry table.
+   The physical pool uses the 20-byte record and the scratch pool uses the 16-byte record.
+   The game displays header_size as the pool total, although both report only the allocator's size. */
 struct s_fixed_memory_statistics
 {
-	long total_size;
+	long header_size;
 	long allocated_size;
 	long unknown08;
 	long allocation_count;
@@ -18,7 +21,11 @@ struct s_fixed_memory_statistics
 
 struct s_fixed_memory_statistics_16
 {
-	long total_size;
+	union
+	{
+		long header_size; // Scratch pool.
+		long total_size; // Startup pool, including its buffer.
+	};
 	long allocated_size;
 	long allocation_count;
 	long debug_size;
@@ -33,7 +40,7 @@ void __fastcall fixed_memory_get_statistics(
 void __fastcall fixed_memory_get_statistics_16(
 	c_havok_fixed_memory *memory, s_fixed_memory_statistics_16 *statistics);
 
-/* The startup pool must exist. Its total_size includes the entire buffer. */
+/* The startup pool must exist. The reported total includes the entire buffer. */
 void __fastcall havok_startup_pool_get_statistics(
 	c_havok_abstract_allocator *memory, s_fixed_memory_statistics_16 *statistics);
 

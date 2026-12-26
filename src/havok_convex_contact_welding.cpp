@@ -130,10 +130,10 @@ struct s_havok_weld_input
 struct s_havok_convex_part_contact
 {
 	s_havok_turned_direction local_normal;
-	s_havok_turned_direction point_a;
+	s_havok_turned_direction local_point_a;
 	float distance;
 	float weight;
-	s_havok_turned_direction local_point;
+	s_havok_turned_direction local_point_b;
 	s_havok_turned_direction world_normal;
 };
 
@@ -151,6 +151,8 @@ struct s_havok_weld_surface
 
 class c_havok_weld_part_agent;
 
+// s_havok_weld_entry_block copies these addresses and floats as words. Culling copies the
+// same contact with s_havok_weld_vector in havok_weld_contact_culling.cpp.
 // The surface uses the container's frame. Only vertex or edge contacts on the child part
 // (one or two feature vertices) are marked weldable and can be removed by the visibility test.
 struct s_havok_weld_candidate
@@ -158,8 +160,8 @@ struct s_havok_weld_candidate
 	s_havok_convex_part_contact contact;
 	s_havok_weld_surface surface;
 	c_havok_weld_part_agent *agent;
-	c_havok_weld_shape const *shape;
-	long key;
+	c_havok_weld_shape const *child_geometry;
+	long shape_key;
 	char is_weldable;
 	char has_contact;
 };
@@ -293,8 +295,8 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 				welded.havok_weld_entry_append();
 				welded.data[welded.size - 1].agent = agent;
 				long const key = entry->key;
-				welded.data[welded.size - 1].shape = shape;
-				welded.data[welded.size - 1].key = key;
+				welded.data[welded.size - 1].child_geometry = shape;
+				welded.data[welded.size - 1].shape_key = key;
 				welded.data[welded.size - 1].has_contact = found.value;
 				if (found.value)
 				{
@@ -303,7 +305,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 					direction.inverse_rotate(&part.placement->transform, &contact.world_normal.value);
 					s_havok_weld_surface *surface = &welded.data[welded.size - 1].surface;
 					float const separation = contact.distance;
-					surface->point = contact.local_point;
+					surface->point = contact.local_point_b;
 					surface->direction = direction;
 					surface->point(3) = separation;
 					char const second_vertex_count = agent->second_vertex_count;
@@ -371,7 +373,7 @@ void c_havok_convex_contact_welder::havok_convex_welder_update_contacts(void con
 		part.parent = container_body;
 		part.placement = container_body->placement;
 		s_havok_weld_candidate const *entry = &welded.data[k];
-		part.set_shape(entry->shape, entry->key);
+		part.set_shape(entry->child_geometry, entry->shape_key);
 		c_havok_weld_part_agent *agent = entry->agent;
 		if (k < active_count && entry->has_contact)
 		{

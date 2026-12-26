@@ -87,7 +87,7 @@ class c_havok_world_action;
 class c_havok_island_entity_remover
 {
 public:
-	c_havok_world_action *havok_world_add_action(c_havok_world_action *joint);
+	c_havok_world_action *havok_world_add_action(c_havok_world_action *action);
 };
 
 class c_havok_collision_group_filter;

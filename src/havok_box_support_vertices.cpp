@@ -1,11 +1,11 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): gives the bounds and the corners of a box shape. A corner is named by
 // a tag of three bits.
+#include "havok_vertex_id.h"
 #include "box_shape.h"
 #include "havok_box_transformed_bounds.h"
 
 #define k_havok_box_vertex_tag_mask 7
-#define k_havok_vertex_tag_prefix 0x3f000000
 
 enum
 {
@@ -53,7 +53,7 @@ void c_box_shape::get_support(const __m128 *direction, __m128 *out) const
 	*out = corner;
 	corner = _mm_xor_ps(corner, _mm_and_ps(*direction, *(const __m128 *)g_havok_vector_sign_mask));
 	*out = corner;
-	((unsigned long *)out)[3] = (_mm_movemask_ps(corner) & k_havok_box_vertex_tag_mask) | k_havok_vertex_tag_prefix;
+	((unsigned long *)out)[3] = (_mm_movemask_ps(corner) & k_havok_box_vertex_tag_mask) | k_havok_vertex_id_float_tag;
 }
 
 // Gives the corners that the tags name, with each tag in the fourth component as get_support does it.
@@ -63,7 +63,7 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 	for (int i = count - 1; i >= 0; i--)
 	{
 		*out = _mm_mul_ps(half_extents, *(const __m128 *)g_havok_box_tag_sign_table[*tags]);
-		((unsigned long *)out)[3] = *tags | k_havok_vertex_tag_prefix;
+		((unsigned long *)out)[3] = *tags | k_havok_vertex_id_float_tag;
 		out++;
 		tags++;
 	}

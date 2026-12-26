@@ -7,7 +7,7 @@
 
 // @retail 0x312800
 c_havok_placed_query_shape::c_havok_placed_query_shape(s_havok_placed_shape_description const *description)
-	: c_havok_overlap_volume((c_havok_referenced_object *)description->collision_shape, 2)
+	: c_havok_overlap_volume((c_havok_referenced_object *)description->collision_shape, k_havok_broadphase_volume_kind)
 {
 	bounds.havok_query_bounds_reset();
 	list.collision_filter = description->collision_filter;

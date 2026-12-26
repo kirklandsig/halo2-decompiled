@@ -207,12 +207,6 @@ c_havok_rigid_body::c_havok_rigid_body(s_havok_body_description const *descripti
 	restitution = description->restitution;
 }
 
-// Fixed and keyframed motions can retain a dynamic motion for later use.
-struct s_havok_saved_motion_slot
-{
-	long havok_get_saved_dynamic_motion() const;
-};
-
 // The world detaches and reinserts the body when it gains or loses fixed status.
 class c_havok_indexed_island_entity;
 struct s_havok_removable_constraint_list;

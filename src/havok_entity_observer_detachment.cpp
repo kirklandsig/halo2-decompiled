@@ -52,5 +52,5 @@ void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_d
 {
 	havok_world_object_get_description(description);
 	description->material_kind = material_kind;
-	description->contact_delay_ticks = contact_delay_ticks;
+	description->contact_report_delay = contact_report_delay;
 }

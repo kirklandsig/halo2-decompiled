@@ -72,11 +72,7 @@ enum
 	k_hours_per_day = 24,
 	k_clock_face_hours = 12,
 	k_last_minute = 59,
-	k_last_second = 59,
-	_holiday_christmas = 1,
-	_holiday_new_years_day,
-	_holiday_halloween,
-	_holiday_july_7
+	k_last_second = 59
 };
 
 #define k_object_on_garbage_list 0x4000UL
@@ -185,16 +181,6 @@ bool object_value_from(long object_index, long name, real *value_out)
 	*value_out = value;
 	return result;
 }
-
-struct s_local_time
-{
-	long year;
-	long month;
-	long day;
-	long hour;
-	long minute;
-	long second;
-};
 
 // Returns 1 before the first loud shot and on the tick of a shot. For the next second the formula
 // gives a negative value that object_query_function_value clamps to zero. After one second the first

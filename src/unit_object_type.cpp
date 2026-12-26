@@ -531,15 +531,6 @@ bool __stdcall unit_play_damage_reaction(long unit_index, long reaction_type, sh
 bool havok_component_rigid_body_keyframed(long rigid_body_index, s_havok_component *component);
 void unit_update_ride_acceleration(long unit_index);
 
-/* While is_switched_on is set, the end of the grace period alone cannot turn off a flashlight. */
-struct s_light_globals
-{
-	bool is_switched_on;
-	byte unknown01[3];
-	long switch_start_time;
-	bool is_rendering_enabled;
-};
-
 long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a, long tag_index, real scale_b,
 	point3f const *origin, vector3f const *direction);
 

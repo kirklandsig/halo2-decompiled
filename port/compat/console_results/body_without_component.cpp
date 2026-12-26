@@ -28,15 +28,15 @@ static void port_test(void)
 	component->is_in_world = 1;
 	beyond->object_index = 0x541;
 	beyond->is_in_world = 1;
-	index.m_key = HAVOK_PROPERTY_COMPONENT_INDEX;
+	index.key = HAVOK_PROPERTY_COMPONENT_INDEX;
 	body->m_properties = &index;
 	body->m_property_count = 1;
-	index.m_value.m_data = 0;
+	index.stored_setting.m_data = 0;
 	havok_entity_request_late_update(body);
 	printf("a body with a component: %ld updates, of object %#lx\n", port_updates, port_updated);
 	port_check(port_updates == 1 && port_updated == 0x12340005, "its object is updated");
 
-	index.m_value.m_data = NONE;
+	index.stored_setting.m_data = NONE;
 	havok_entity_request_late_update(body);
 	printf("a body without one: %ld updates more, of object %#lx\n", port_updates - 1, port_updated);
 	port_check(port_updates == 1, "no object is updated for it");

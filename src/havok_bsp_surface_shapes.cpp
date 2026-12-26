@@ -4,6 +4,7 @@
 // a sphere. The keys of its children are explained in havok_bsp_surface_keys.cpp.
 #include "structure_geometry.h"
 #include "collision_bsp_queries.h"
+#include "havok_vertex_id.h"
 #include "counted_shape_collection.h"
 #include "object_tag_definitions.h"
 #include "object_datum.h"
@@ -183,7 +184,7 @@ c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, lon
 		}
 		s_shape_vector4 *vertex = (s_shape_vector4 *)&vertices_raw[vertex_count * 4];
 		vertex->set(point->x, point->y, point->z, 0.0f);
-		*(long *)&vertices_raw[vertex_count * 4 + 3] = vertex_count | 0x3f000000;
+		*(long *)&vertices_raw[vertex_count * 4 + 3] = vertex_count | k_havok_vertex_id_float_tag;
 		vertex_count++;
 		edge_index = edge->next[side];
 	} while (edge_index != first_edge);

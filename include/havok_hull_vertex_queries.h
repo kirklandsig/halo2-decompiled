@@ -4,10 +4,10 @@
 #define HAVOK_HULL_VERTEX_QUERIES_H
 
 #include <xmmintrin.h>
+#include "havok_vertex_id.h"
 
 #define k_havok_hull_vertex_block_shift 2
 #define k_havok_hull_vertex_lane_mask 3
-#define k_havok_hull_vertex_index_half_bits 0x3f000000
 
 enum
 {
@@ -37,7 +37,7 @@ public:
 		vertex->m128_f32[0] = block->coordinates[0].m128_f32[lane];
 		vertex->m128_f32[1] = block->coordinates[1].m128_f32[lane];
 		vertex->m128_f32[2] = block->coordinates[2].m128_f32[lane];
-		((int *)vertex)[3] = index | k_havok_hull_vertex_index_half_bits;
+		((int *)vertex)[3] = index | k_havok_vertex_id_float_tag;
 	}
 };
 

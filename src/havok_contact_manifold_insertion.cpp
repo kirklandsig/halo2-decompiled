@@ -208,7 +208,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 		s_havok_contact_manifold_point *point = &points[found];
 		float const id = point->local_point_b.m128_f32[3];
 		point->local_point_a = candidate->found.point;
-		point->local_point_b = candidate->local_point;
+		point->local_point_b = candidate->local_point_b;
 		point->normal_and_distance = candidate->normal.value;
 		point->normal_and_distance.m128_f32[3] = candidate->found.distance;
 		point->local_point_a.m128_f32[3] = candidate->found.weight;
@@ -219,7 +219,7 @@ void __cdecl havok_contact_manifold_insert(void const *body_a, void const *body_
 	s_havok_contact_manifold_point spare;
 	s_havok_contact_manifold_point *slot = i < k_havok_pair_manifold_capacity ? &points[i] : &spare;
 	slot->local_point_a = candidate->found.point;
-	slot->local_point_b = candidate->local_point;
+	slot->local_point_b = candidate->local_point_b;
 	slot->normal_and_distance = candidate->normal.value;
 	slot->local_point_a.m128_f32[3] = candidate->found.weight;
 	slot->normal_and_distance.m128_f32[3] = candidate->found.distance;

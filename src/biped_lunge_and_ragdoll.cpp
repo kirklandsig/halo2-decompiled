@@ -65,8 +65,6 @@ enum
 	k_lunge_timeout_grace_ticks = 6,
 	k_fast_lunge_extra_ticks = 7,
 	k_lunge_extra_ticks = 1,
-	k_kill_volume_word_shift = 5,
-	k_kill_volume_bit_mask = 31,
 	k_no_trigger_volume = 0xffff
 };
 

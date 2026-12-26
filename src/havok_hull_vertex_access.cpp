@@ -2,6 +2,7 @@
 // The first hull vertex comes from the first lane of each coordinate row and has a zero fourth
 // component. Support and indexed queries use the same blocks and encode the vertex index instead.
 
+#include "havok_vertex_id.h"
 #include "convex_hull_shape.h"
 #include "layout_checks.h"
 #include "havok_hull_vertex_queries.h"

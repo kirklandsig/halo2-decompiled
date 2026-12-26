@@ -7,12 +7,12 @@
 // @retail 0x30b710
 void c_havok_linear_cast_path::set(__m128 const *displacement, long tolerance_bits)
 {
-	vector = *displacement;
+	direction = *displacement;
 	__m128 squares = _mm_mul_ps(*displacement, *displacement);
 	__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
 	float distance;
 	_mm_store_ss(&distance, _mm_sqrt_ss(length_squared));
-	length = distance;
+	extra_tolerance = distance;
 	tolerance = tolerance_bits;
 }

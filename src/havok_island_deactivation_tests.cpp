@@ -39,8 +39,8 @@ struct s_havok_deactivation_entity
 struct s_havok_deactivation_periods
 {
 	char unknown0[0x30];
-	float strict_sleep_check_time;
-	float relaxed_sleep_check_time;
+	float strict_sleep_test_time;
+	float relaxed_sleep_test_time;
 };
 
 class c_havok_island_deactivation_timers
@@ -68,13 +68,13 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 	float const relaxed_timer = long_deactivation_time + *step_seconds;
 	long_deactivation_time = relaxed_timer;
 	s_havok_deactivation_periods const *world_periods = settings;
-	bool const strict_check_due = short_deactivation_time > world_periods->strict_sleep_check_time;
-	bool const relaxed_check_due = relaxed_timer > world_periods->relaxed_sleep_check_time;
+	bool const strict_check_due = short_deactivation_time > world_periods->strict_sleep_test_time;
+	bool const relaxed_check_due = relaxed_timer > world_periods->relaxed_sleep_test_time;
 
 	// Poll every deactivator even after a failed vote so each can update its reference pose.
 	if (strict_check_due)
 	{
-		short_deactivation_time -= world_periods->strict_sleep_check_time;
+		short_deactivation_time -= world_periods->strict_sleep_test_time;
 		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{
@@ -97,7 +97,7 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 	}
 	if (relaxed_check_due)
 	{
-		long_deactivation_time = relaxed_timer - world_periods->relaxed_sleep_check_time;
+		long_deactivation_time = relaxed_timer - world_periods->relaxed_sleep_test_time;
 		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{

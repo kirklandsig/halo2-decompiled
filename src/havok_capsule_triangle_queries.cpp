@@ -111,18 +111,6 @@ struct s_havok_capsule_triangle_contact
 	void const *b;
 };
 
-struct s_havok_triangle_plane_row
-{
-	__m128 value;
-};
-
-// The planes of the triangle as a frame. It turns an offset from the first corner into the distances outside
-// the three edges and, as the fourth term, the height above the triangle.
-struct s_havok_triangle_planes
-{
-	s_havok_triangle_plane_row rows[4];
-};
-
 // the cross product of two vectors' first three terms
 inline __m128 havok_capsule_triangle_cross(__m128 const &first, __m128 const &second)
 {
@@ -342,9 +330,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					{
 						__m128 plane;
 						havok_capsule_triangle_set_vector(plane,
-							planes.rows[0].value.m128_f32[edge],
-							planes.rows[1].value.m128_f32[edge],
-							planes.rows[2].value.m128_f32[edge]);
+							planes.columns[0].value.m128_f32[edge],
+							planes.columns[1].value.m128_f32[edge],
+							planes.columns[2].value.m128_f32[edge]);
 						if (change.m128_f32[3] < 0.0f)
 						{
 							scale = -change.m128_f32[3];
@@ -480,9 +468,9 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					else
 					{
 						havok_capsule_triangle_set_vector(closest.offset,
-							planes.rows[0].value.m128_f32[edge],
-							planes.rows[1].value.m128_f32[edge],
-							planes.rows[2].value.m128_f32[edge]);
+							planes.columns[0].value.m128_f32[edge],
+							planes.columns[1].value.m128_f32[edge],
+							planes.columns[2].value.m128_f32[edge]);
 						across = havok_capsule_triangle_cross(direction, side);
 						float length_squared;
 						_mm_store_ss(&length_squared, havok_capsule_triangle_sum_xyz(_mm_mul_ps(across, across)));

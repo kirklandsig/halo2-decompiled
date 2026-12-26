@@ -11,18 +11,11 @@
 
 enum { k_havok_broadphase_volume_kind = 2 };
 
-/* Each property on a world object pairs a key with the setting copied from its description. */
-struct s_havok_world_object_property
-{
-	long key;
-	long stored_setting;
-};
-
 /* The object counts properties in elements. The high capacity bit marks storage owned elsewhere. */
 class c_havok_object_property_array
 {
 public:
-	s_havok_world_object_property *data;
+	s_havok_description_property *data;
 	long size;
 	union
 	{
@@ -43,10 +36,10 @@ struct s_havok_owned_property_array : public c_havok_object_property_array
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			s_havok_world_object_property *block = data;
+			s_havok_description_property *block = data;
 			g_havok_block_allocator->release_block(block,
 				(capacity_and_flags & k_havok_array_capacity_mask) *
-					sizeof(s_havok_world_object_property),
+					sizeof(s_havok_description_property),
 				k_havok_array_block_tag);
 		}
 	}

@@ -4,6 +4,13 @@
 #ifndef HAVOK_COLLISION_LISTENERS_H
 #define HAVOK_COLLISION_LISTENERS_H
 
+enum
+{
+	_havok_island_walk_active = 0,
+	_havok_island_walk_inactive = 1,
+	_havok_island_walk_all = 2
+};
+
 struct s_havok_entity_release_queue;
 class hkEntity;
 struct s_havok_contact_alignment_test;

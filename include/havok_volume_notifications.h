@@ -23,6 +23,18 @@ struct s_havok_overlap_check_flag
 	}
 };
 
+/* Refiltering passes two independent options in this form. It can notify listeners
+   between removals and additions. Each addition requests a duplicate check. */
+struct s_havok_refilter_flag
+{
+	bool value;
+
+	s_havok_refilter_flag(bool value_)
+	{
+		value = value_;
+	}
+};
+
 class c_havok_volume_pair_body;
 
 /* The volume receives the other body on entry and exit. */
@@ -79,8 +91,6 @@ struct s_havok_volume_overlap_pair
 class c_havok_volume_pair_notifier : public c_havok_broadphase_pair_listener
 {
 public:
-	enum { k_pair_listener_tag = 0x1c };
-
 	static void *operator new(unsigned int size)
 	{
 		return g_havok_block_allocator->allocate_block(size, k_pair_listener_tag);

@@ -95,7 +95,7 @@ struct s_havok_island_object_lists
 	long field_48;
 	s_havok_object_pointer_array actions;
 	// Each entry points to a c_havok_enumerated_constraint.
-	s_havok_island_constraint_list parts;
+	s_havok_island_constraint_list constraints;
 };
 
 struct s_havok_world_island_list
@@ -119,7 +119,7 @@ struct s_havok_world_reference_source
 	void *collision_filter;
 	char field_d4[0x120 - 0xd4];
 	void **query_volumes;
-	long phantom_count;
+	long query_volume_count;
 };
 
 // The world creates a fixed body to anchor constraints. The fixed island must have at least one body.
@@ -156,7 +156,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 		active_island != owner->active_islands.data + owner->active_islands.size;
 		active_island++)
 	{
-		s_havok_island_constraint_list const *constraints = &(*active_island)->parts;
+		s_havok_island_constraint_list const *constraints = &(*active_island)->constraints;
 		long constraint_count = constraints->size;
 		for (long constraint_index = 0; constraint_index < constraint_count; constraint_index++)
 		{
@@ -170,7 +170,7 @@ static void __cdecl havok_world_collect_noncontact_constraints(s_havok_object_po
 		inactive_island != owner->inactive_islands.data + owner->inactive_islands.size;
 		inactive_island++)
 	{
-		s_havok_island_constraint_list const *constraints = &(*inactive_island)->parts;
+		s_havok_island_constraint_list const *constraints = &(*inactive_island)->constraints;
 		long constraint_count = constraints->size;
 		for (long constraint_index = 0; constraint_index < constraint_count; constraint_index++)
 		{
@@ -208,9 +208,9 @@ void __cdecl havok_world_collect_references(s_havok_world_reference_source const
 		s_havok_object_pointer_array view(gathered.data, gathered.size);
 		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
-	if (owner->phantom_count > 0)
+	if (owner->query_volume_count > 0)
 	{
-		s_havok_object_pointer_array view(owner->query_volumes, owner->phantom_count);
+		s_havok_object_pointer_array view(owner->query_volumes, owner->query_volume_count);
 		out->havok_pointer_array_insert_range(out->count(), &view);
 	}
 	{

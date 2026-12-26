@@ -11,5 +11,5 @@ CHECK_SIZE(c_havok_world, 0x260);
 // @retail 0x311140
 c_havok_world *__cdecl havok_world_create_from_description(s_havok_world_settings const &description)
 {
-	return new c_havok_world(description, 0x4f4c);
+	return new c_havok_world(description, k_havok_world_version);
 }

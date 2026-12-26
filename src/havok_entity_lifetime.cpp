@@ -111,7 +111,7 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	material.kind = description->material_kind;
 	owner_island = 0;
 	is_immovable = 0;
-	contact_report_delay = description->contact_delay_ticks;
+	contact_report_delay = description->contact_report_delay;
 	deactivator = 0;
 	island_index = NONE;
 }

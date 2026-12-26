@@ -28,10 +28,7 @@ enum
 {
 	_havok_memory_tag_array = 0x12,
 	_havok_deactivator_kind_shared = 1,
-	_havok_deactivator_kind_individual = 2,
-	_havok_island_walk_active = 0,
-	_havok_island_walk_inactive = 1,
-	_havok_island_walk_all = 2
+	_havok_deactivator_kind_individual = 2
 };
 
 #define k_havok_array_unowned_flag 0x80000000
@@ -248,8 +245,8 @@ __forceinline long havok_entity_lookup_component(hkEntity const *entity)
 	long count = entity->m_property_count;
 	for (long i = 0; i < count; i++)
 	{
-		if (entity->m_properties[i].m_key == HAVOK_PROPERTY_COMPONENT_INDEX)
-			return entity->m_properties[i].m_value.m_data;
+		if (entity->m_properties[i].key == HAVOK_PROPERTY_COMPONENT_INDEX)
+			return entity->m_properties[i].stored_setting.m_data;
 	}
 	return 0;
 }

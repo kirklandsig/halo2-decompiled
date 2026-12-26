@@ -2,6 +2,7 @@
 // Vehicle suspension and ground forces use ray and sphere queries to find nearby surfaces.
 // Distance queries compare the bodies of two components to find their closest points.
 
+#include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
 #include "globals.h"
@@ -26,7 +27,6 @@
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_query_contact_entry_size 0x30
 #define k_distance_query_inline_contact_count 8
-#define k_sse_exception_mask 0x1f80
 #define k_sse_exception_status_mask 0x3f
 #define k_sphere_set_result_group_size 8
 #define k_collision_surface_moving_flag 0x20
@@ -39,10 +39,7 @@ enum
 	_havok_level_surface_kind_structure = 1,
 	_havok_level_surface_kind_instance_surface = 5,
 	k_shape_user_data_minimum_number = 1,
-	k_shape_user_data_maximum_number = 16,
-	k_x87_default_control_word = 0x9001f,
-	k_x87_exception_mask = 0x8001f,
-	k_x87_all_control_bits_mask = 0xfffff
+	k_shape_user_data_maximum_number = 16
 };
 
 /* The collector base releases eight bytes. The array collector separately releases
@@ -255,12 +252,12 @@ void __stdcall havok_component_query_ground_contacts(long component_index, real 
 		collector.minimum_normal_z = minimum_normal_z;
 		collector.count = count;
 		collector.component_index = component_index;
-		_control87(k_x87_default_control_word, k_x87_exception_mask);
+		_control87(k_fpu_default_control, k_fpu_exception_mask);
 		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 		shape->query(&collector);
 		_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 		_clearfp();
-		_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
+		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	}
 }
 
@@ -316,12 +313,12 @@ bool c_havok_bounds_volume_ray_query::havok_bounded_ray_find_nearest(s_vehicle_r
 		ray.from.m128_f32[i] = havok_clamp_ray_coordinate(origin.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
 		ray.to.m128_f32[i] = havok_clamp_ray_coordinate(end.n[i], &lower.m128_f32[i], &upper.m128_f32[i]);
 	}
-	_control87(k_x87_default_control_word, k_x87_exception_mask);
+	_control87(k_fpu_default_control, k_fpu_exception_mask);
 	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	cast_ray(&ray, &collector);
 	_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 	_clearfp();
-	_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
+	_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	return collector.found;
 }
 
@@ -468,7 +465,7 @@ bool __stdcall havok_components_find_closest_points(long component_a, long compo
 			}
 			_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 			_clearfp();
-			_control87(k_x87_default_control_word, k_x87_all_control_bits_mask);
+			_control87(k_fpu_default_control, k_fpu_all_control_mask);
 		}
 	}
 	return result;

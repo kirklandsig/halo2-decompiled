@@ -522,7 +522,7 @@ void new_hud_set_colored_player(long player_index)
 // @retail 0x139130
 void new_hud_allocate_state(void)
 {
-	g_new_hud_state = (s_new_hud_visibility_view *)game_state_reserve_block("new hud", NULL, sizeof(s_new_hud_globals));
+	g_new_hud_state = (s_new_hud_globals *)game_state_reserve_block("new hud", NULL, sizeof(s_new_hud_globals));
 	memset(&g_interface_draw_inputs, 0, sizeof(g_interface_draw_inputs));
 	new_hud_clear_all_drawn_statuses();
 }

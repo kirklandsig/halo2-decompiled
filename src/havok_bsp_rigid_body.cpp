@@ -10,7 +10,6 @@
 
 #define k_havok_array_external_storage_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
-#define k_havok_bsp_shape_marker 0xcabcabb0
 
 enum e_havok_memory_tag
 {

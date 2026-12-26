@@ -2,6 +2,7 @@
 // The game's havok components, one for each object that has rigid bodies in Havok (a third-party physics
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and phantom overlaps.
+#include "havok_floating_point.h"
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -86,11 +87,7 @@ enum
 	_surface_velocity_supported = 2,
 
 	_havok_collision_layer_creature = 0xf,
-	_character_physics_fallen = 3,
-
-	k_fpu_default_control = 0x9001f,
-	k_fpu_exception_mask = 0x8001f,
-	k_fpu_all_control_mask = 0xfffff
+	_character_physics_fallen = 3
 };
 
 #define k_havok_array_capacity_mask 0x7fffffff
@@ -131,8 +128,6 @@ enum
 #define k_conveyor_push_minimum_speed_squared 0.0000010000001f
 #define k_conveyor_push_impulse_fraction 0.2f
 
-#define k_sse_exception_mask 0x1f80
-#define k_sse_clear_exception_flags_mask 0xffffffc0
 
 // Appends a joint to the component's constraint list with no linked impact.
 // Read the type and definition index through their addresses to match the original build.
@@ -378,7 +373,7 @@ inline bool havok_entity_property_exists(hkEntity const *entity, dword key)
 
 	for (i = 0; i < entity->m_property_count; i++)
 	{
-		if (entity->m_properties[i].m_key == key)
+		if (entity->m_properties[i].key == key)
 		{
 			return true;
 		}

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // The bodies and query volumes of a vehicle's physics component, and the search for the height at which a
 // body has room.
+#include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "unit_record.h"
 #include "havok_component_query_volumes.h"
@@ -17,8 +18,6 @@
 #define k_vehicle_query_allow_when_disabled_bit 1
 #define k_collision_filter_group_shift 16
 #define _collision_layer_vehicle 0xc
-#define k_sse_exception_mask_bits 0x1f80
-#define k_sse_clear_status_flags_mask 0xffffffc0
 
 enum
 {
@@ -29,13 +28,6 @@ enum
 	_bounds_min_z,
 	_bounds_max_z,
 	k_query_bounds_count
-};
-
-enum
-{
-	k_fpu_default_control_word = 0x9001f,
-	k_fpu_exception_mask_bits = 0x8001f,
-	k_fpu_control_word_mask = 0xfffff
 };
 
 __declspec(noinline) void havok_component_object_matrix_get(s_havok_component *component, transform4x3f *result);
@@ -133,8 +125,8 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 {
 	bool is_adjusted = false;
 	// Floating point exceptions are masked during the tests.
-	_control87(k_fpu_default_control_word, k_fpu_exception_mask_bits);
-	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask_bits);
+	_control87(k_fpu_default_control, k_fpu_exception_mask);
+	_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 	hkTransform pose;
 	c_contact_query_transform_volume *volume;
 	{
@@ -179,8 +171,8 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	}
 	((c_contact_query_world *)g_physics_simulation_world)->remove(volume);
 	havok_reference_remove((c_havok_reference_counted *)volume);
-	_mm_setcsr(_mm_getcsr() & k_sse_clear_status_flags_mask);
+	_mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
 	_clearfp();
-	_control87(k_fpu_default_control_word, k_fpu_control_word_mask);
+	_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	return is_adjusted;
 }

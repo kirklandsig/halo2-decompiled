@@ -289,7 +289,7 @@ long interpolator_resume(long name)
 
 // A match selects the ramp for the next toggle even though this always returns false.
 // @retail 0x135290
-bool interpolator_exists(long name)
+bool interpolator_select_for_toggle(long name)
 {
 	s_interpolator_globals *globals = g_interpolator_globals;
 	if (globals && g_scenario && name)

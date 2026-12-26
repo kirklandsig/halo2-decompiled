@@ -34,7 +34,7 @@ void c_havok_convex_pair_agent::havok_convex_cached_closest_points(s_havok_conve
 		s_havok_convex_closest_contact contact;
 		contact.first_body = first_body;
 		contact.second_body = second_body;
-		contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point);
+		contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point_b);
 		contact.point.m128_f32[3] = candidate.found.distance;
 		contact.normal = candidate.normal.value;
 		((c_havok_convex_contact_collector *)collector)->add_contact(&contact);

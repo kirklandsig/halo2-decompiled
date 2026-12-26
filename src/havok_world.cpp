@@ -3,6 +3,7 @@
    the world's resources, pass motion and contacts between bodies and objects, and make room
    when the simulation runs short of memory or reaches its body limit. */
 
+#include "havok_floating_point.h"
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "havok_runtime_pool.h"
@@ -11,6 +12,7 @@
 #include "data_array.h"
 #include "globals.h"
 #include "havok_components.h"
+#include "havok_contact_presence.h"
 #include "object_iterator.h"
 #include "havok_reference.h"
 #include "contact_shape.h"
@@ -99,28 +101,6 @@ real c_world_contact_update::evaluate(void const *body, void const *query)
 	return 1.0f;
 }
 
-class c_contact_callback
-{
-public:
-	__forceinline c_contact_callback() {}
-	__forceinline c_contact_callback(bool value) : found(value) {}
-	virtual ~c_contact_callback() {}
-	virtual void hit(void const *query, s_contact_body_view const *body) = 0;
-	bool found;
-	byte unknown05[3];
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block, 8, 0x1a);
-	}
-};
-
-// The allocator releases eight bytes. Only the stack view in havok_component_query_volumes.h has a trailing word.
-class c_contact_presence : public c_contact_callback
-{
-public:
-	virtual void hit(void const *query, s_contact_body_view const *body);
-};
-
 // @retail 0x1c24f0 deleting c_contact_presence
 
 class c_contact_exclusion : public c_contact_callback
@@ -201,7 +181,7 @@ void havok_object_set_velocity(long object_index, void *linear, void *angular, b
 				for (long index = 0; index < component->rigid_bodies.size; index++)
 				{
 					hkRigidBody *body = havok_component_rigid_body_get(index, component);
-					if (!body->m_fixed && body->m_motion->kind_code() != 6)
+					if (!body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
 					{
 						if (linear)
 							havok_component_rigid_body_linear_velocity_set(index, component, (vector3f *)linear);
@@ -439,7 +419,7 @@ long havok_cd_body_shape_key_get(s_havok_cd_body const *body)
 
 	while (body->parent)
 	{
-		if (body->parent->shape->user_data == 0xcabcabb0)
+		if (body->parent->shape->user_data == k_havok_bsp_shape_marker)
 		{
 			break;
 		}
@@ -897,7 +877,7 @@ struct s_physics_object_detach_view
 struct s_physics_entity_view
 {
 	byte unknown00[0x8c];
-	long priority;
+	long constraint_count;
 };
 
 #include "effect_new_from_impact.h"
@@ -955,13 +935,13 @@ struct s_havok_eviction_search
 {
 	byte field_0[3];
 	bool did_evict;
-	long best_priority;
+	long largest_constraint_count;
 	long candidate_object_index;
 	s_simulation_island_array *islands;
 	long island_index;
 };
 
-// Priority is the length of the entity's constraint list. The longest list wins, with ties
+// Cleared slots count until the constraint list is compacted. The longest list wins, with ties
 // going to the first eligible entity found. The inactive pass starts with the fixed island.
 // Client copies are rebuilt with fixed motion. Other objects lose their component and
 // receive a deletion request.
@@ -971,7 +951,7 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 	s_havok_eviction_search search;
 	s_physics_world_view *world = (s_physics_world_view *)g_physics_simulation_world;
 	search.islands = search_active_islands ? &world->active_islands : &world->inactive_islands;
-	search.best_priority = 0x80000000;
+	search.largest_constraint_count = 0x80000000;
 	search.candidate_object_index = NONE;
 	search.did_evict = false;
 	long i;
@@ -984,16 +964,16 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 		for (i = 0; i < island->m_entity_count; i++)
 		{
 			hkEntity *entity = island->m_entities[i];
-			long priority = ((s_physics_entity_view *)entity)->priority;
+			long constraint_count = ((s_physics_entity_view *)entity)->constraint_count;
 
-			if (priority > search.best_priority)
+			if (constraint_count > search.largest_constraint_count)
 			{
 				long object_index = havok_entity_get_eviction_candidate(
 					entity, attempt, any_object, include_client_copies, excluded_component_index);
 
 				if (object_index != NONE)
 				{
-					search.best_priority = priority;
+					search.largest_constraint_count = constraint_count;
 					search.candidate_object_index = object_index;
 				}
 			}
@@ -1006,16 +986,16 @@ bool havok_evict_object(long attempt, bool search_active_islands, bool any_objec
 		for (i = 0; i < island->m_entity_count; i++)
 		{
 			hkEntity *entity = island->m_entities[i];
-			long priority = ((s_physics_entity_view *)entity)->priority;
+			long constraint_count = ((s_physics_entity_view *)entity)->constraint_count;
 
-			if (priority > search.best_priority)
+			if (constraint_count > search.largest_constraint_count)
 			{
 				long object_index = havok_entity_get_eviction_candidate(
 					entity, attempt, any_object, include_client_copies, excluded_component_index);
 
 				if (object_index != NONE)
 				{
-					search.best_priority = priority;
+					search.largest_constraint_count = constraint_count;
 					search.candidate_object_index = object_index;
 				}
 			}
@@ -1126,8 +1106,8 @@ void havok_trim_crowded_islands()
      hkRigidBody *first_body = havok_collidable_get_body(pair->first_collidable);
      hkRigidBody *second_body = havok_collidable_get_body(pair->second_collidable);
      // A fixed (7) or keyframed (6) body on either side excludes the pair from the count.
-     if (first_body->m_motion->kind_code() == 7 || first_body->m_motion->kind_code() == 6 ||
-         second_body->m_motion->kind_code() == 7 || second_body->m_motion->kind_code() == 6)
+     if (first_body->m_motion->kind_code() == _havok_motion_kind_fixed || first_body->m_motion->kind_code() == _havok_motion_kind_keyframed ||
+         second_body->m_motion->kind_code() == _havok_motion_kind_fixed || second_body->m_motion->kind_code() == _havok_motion_kind_keyframed)
       --dynamic_pairs;
     }
     if (dynamic_pairs > (int)k_dynamic_pair_limit)
@@ -1135,18 +1115,18 @@ void havok_trim_crowded_islands()
      long selected_index;
      for (long attempt = 0; attempt < 3; ++attempt)
      {
-      long best_priority = 0x80000000;
+      long largest_constraint_count = 0x80000000;
       selected_index = NONE;
       for (long entity_index = 0; entity_index < island->m_entity_count; ++entity_index)
       {
        hkEntity *entity = island->m_entities[entity_index];
-       long entity_priority = ((s_physics_entity_view *)entity)->priority;
-       if (entity_priority > best_priority)
+       long constraint_count = ((s_physics_entity_view *)entity)->constraint_count;
+       if (constraint_count > largest_constraint_count)
        {
         long candidate_index = havok_entity_get_eviction_candidate(entity, attempt, true, false, NONE);
         if (candidate_index != NONE)
         {
-         best_priority = entity_priority;
+         largest_constraint_count = constraint_count;
          selected_index = candidate_index;
         }
        }
@@ -1316,7 +1296,7 @@ hkBool c_contact_rule_filter::accepts(void const *query, s_contact_body_view con
      while (root->parent)
       root = root->parent;
      hkRigidBody *rigid_body = root->type == 1 ? (hkRigidBody *)root->entity : NULL;
-     if (rigid_body && rigid_body->m_motion->kind_code() == 7)
+     if (rigid_body && rigid_body->m_motion->kind_code() == _havok_motion_kind_fixed)
      {
       hkBool result;
       result.m_bool = 0;
@@ -1435,7 +1415,7 @@ selected:
    {
     long index = indices[changes.i];
     hkRigidBody *body = havok_component_rigid_body_get(index, component);
-    if (!body->m_fixed && body->m_motion->kind_code() != 6)
+    if (!body->m_fixed && body->m_motion->kind_code() != _havok_motion_kind_keyframed)
     {
      if (point && impulse && !TEST_FIELD_BIT(component->is_rotation_locked))
      {
@@ -1671,15 +1651,15 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
     component_matrix_frame(matrix, &info.transform);
     c_contact_query_transform_volume *volume = new c_contact_query_transform_volume(&info);
     // The query masks floating-point exceptions and clears the status flags after removing the volume.
-    _control87(0x9001f, 0x8001f);
-    _mm_setcsr(_mm_getcsr() | 0x1f80);
+    _control87(k_fpu_default_control, k_fpu_exception_mask);
+    _mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
     ((c_contact_query_world *)g_physics_simulation_world)->add(volume);
     ((c_contact_query_dispatch *)volume)->query(&callback);
     bool result = callback.found_other;
     ((c_contact_query_world *)g_physics_simulation_world)->remove(volume);
-    _mm_setcsr(_mm_getcsr() & 0xffffffc0);
+    _mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
     _clearfp();
-    _control87(0x9001f, 0xfffff);
+    _control87(k_fpu_default_control, k_fpu_all_control_mask);
     havok_reference_remove((c_havok_reference_counted *)volume);
     return result;
 }
@@ -1735,7 +1715,7 @@ void __stdcall havok_report_statistics(long flags)
     allocator->statistics(allocator_statistics);
     s_havok_island_entity_iterator iterator;
     iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
-    iterator.mode = 0;
+    iterator.mode = _havok_island_walk_active;
     iterator.second = false;
     iterator.group = NONE;
     iterator.index = NONE;
@@ -1744,7 +1724,7 @@ void __stdcall havok_report_statistics(long flags)
     while (havok_island_entity_iterator_next(&iterator))
         ++active_entities;
     iterator.groups = (s_havok_world_islands *)g_physics_simulation_world;
-    iterator.mode = 1;
+    iterator.mode = _havok_island_walk_inactive;
     iterator.second = false;
     iterator.group = NONE;
     iterator.index = NONE;
@@ -1774,12 +1754,12 @@ void __stdcall havok_report_statistics(long flags)
     havok_printf("Startup pool: mem(%.2f KB/%.2f KB), allocs(%d)",
         BYTES_TO_KB(memory.startup.allocated_size), BYTES_TO_KB(memory.startup.total_size),
         memory.startup.allocation_count);
-    // For both overflow pools, total_size holds the allocator header size in bytes.
+    // As in the original, the overflow totals include only the allocator headers.
     havok_printf("Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))",
-        BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.total_size),
+        BYTES_TO_KB(memory.scratch.allocated_size), BYTES_TO_KB(memory.scratch.header_size),
         memory.scratch.allocation_count);
     havok_printf("2nd Overflow pool: mem(%.2f KB/%.2f KB), allocs(%d))",
-        BYTES_TO_KB(memory.physical.allocated_size), BYTES_TO_KB(memory.physical.total_size),
+        BYTES_TO_KB(memory.physical.allocated_size), BYTES_TO_KB(memory.physical.header_size),
         memory.physical.allocation_count);
     havok_printf("Runtime Pool(%.2f KB): usage==pages(%d/%d)*size(%.2f KB)+last(%.2f KB)",
         BYTES_TO_KB(memory.pool.allocated - memory.pool.metadata_size), memory.pool.used_pages,

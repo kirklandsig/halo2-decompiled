@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // Ray and box casts find possible collisions by crossing sorted endpoints in order of travel.
 // A collector can shorten a cast after each hit.
-#include "havok_float_constants.h"
+#include <float.h>
 #include "havok_sweep_quantization.h"
 #include "havok_referenced_objects.h"
 #include <math.h>
@@ -284,7 +284,7 @@ void c_havok_axis_sweep::havok_sweep_cast_rays(s_havok_sweep_ray_bundle const *r
 				float const magnitude = (float)fabs(scaled);
 				float const start = (lower_offset.m128_f32[i] + rays->start.m128_f32[i]) * scale.m128_f32[i];
 				float const finish = (end.terms[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-				if (magnitude < start * k_float_epsilon || magnitude < k_float_epsilon * finish)
+				if (magnitude < start * FLT_EPSILON || magnitude < FLT_EPSILON * finish)
 				{
 					inverse.terms[i] = 0.0f;
 					offset.terms[i] = -2.0f;
@@ -527,7 +527,7 @@ void c_havok_axis_sweep::havok_sweep_cast_box(s_havok_sweep_box_cast const *box_
 			}
 			float const start = (lower.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
 			float const finish = (box_cast->to.m128_f32[i] + lower_offset.m128_f32[i]) * scale.m128_f32[i];
-			if (magnitude < k_float_epsilon * start || magnitude < finish * k_float_epsilon)
+			if (magnitude < FLT_EPSILON * start || magnitude < finish * FLT_EPSILON)
 			{
 				inverse.terms[i] = 0.0f;
 				low_offset.terms[i] = -2.0f;

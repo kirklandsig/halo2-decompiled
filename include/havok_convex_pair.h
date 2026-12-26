@@ -290,7 +290,7 @@ inline void havok_convex_offset_contact_point(__m128 *value, float distance, __m
 struct s_havok_convex_contact_candidate
 {
 	s_havok_convex_contact found;
-	__m128 local_point;
+	__m128 local_point_b;
 	s_havok_turned_direction normal;
 };
 
@@ -358,7 +358,7 @@ __forceinline s_havok_convex_contact_result havok_convex_query_cached_contact(c_
 				_mm_mul_ps(havok_convex_pair_splat(-distance), out->found.normal));
 			s_havok_local_contact_point local;
 			local.inverse_transform(&transform, surface);
-			out->local_point = local.value;
+			out->local_point_b = local.value;
 			return s_havok_convex_contact_result(true);
 		}
 		if (pair->contact_count == 0 && *input->keep_separation)

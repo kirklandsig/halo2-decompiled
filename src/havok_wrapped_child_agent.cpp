@@ -3,6 +3,7 @@
 // A pair agent reuses the child's agent across queries. A single query goes straight to the dispatcher.
 // If the wrapper comes second, the query swaps the bodies and reports hits in the caller's order.
 
+#include "havok_shape_type_names.h"
 #include "havok_wrapper_agents.h"
 #include "havok_wrapped_child_agent.h"
 
@@ -299,14 +300,14 @@ c_havok_wrapper_agent *__cdecl havok_wrapped_child_agent_create_swapped(
 void __cdecl havok_wrapped_child_agent_register(s_havok_collision_dispatcher *table)
 {
 	s_havok_agent_callbacks handlers;
-	handlers.handler[0] = (s_havok_agent_callback)havok_wrapped_child_agent_create_swapped;
-	handlers.handler[1] = (s_havok_agent_callback)havok_wrapped_child_query_penetrations_swapped;
-	handlers.handler[2] = (s_havok_agent_callback)havok_wrapped_child_query_closest_points_swapped;
-	handlers.handler[3] = (s_havok_agent_callback)havok_wrapped_child_query_linear_cast_swapped;
-	table->havok_agent_table_register_pair(&handlers, -1, 0x14);
-	handlers.handler[0] = (s_havok_agent_callback)havok_wrapped_child_agent_create;
-	handlers.handler[1] = (s_havok_agent_callback)havok_wrapped_child_query_penetrations;
-	handlers.handler[2] = (s_havok_agent_callback)havok_wrapped_child_query_closest_points;
-	handlers.handler[3] = (s_havok_agent_callback)havok_wrapped_child_query_linear_cast;
-	table->havok_agent_table_register_pair(&handlers, 0x14, -1);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_wrapped_child_agent_create_swapped;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_wrapped_child_query_penetrations_swapped;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_wrapped_child_query_closest_points_swapped;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_wrapped_child_query_linear_cast_swapped;
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_all, _havok_shape_type_child_wrapper);
+	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_wrapped_child_agent_create;
+	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_wrapped_child_query_penetrations;
+	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_wrapped_child_query_closest_points;
+	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_wrapped_child_query_linear_cast;
+	table->havok_agent_table_register_pair(&handlers, _havok_shape_type_child_wrapper, _havok_shape_type_all);
 }

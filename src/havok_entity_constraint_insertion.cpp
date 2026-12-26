@@ -81,7 +81,7 @@ struct s_havok_world_entity
 	c_havok_constraint_owner *island;
 	char unknown48[0x88 - 0x48];
 	c_havok_entity_constraint **constraints;
-	long link_total;
+	long constraint_count;
 	char unknown90[0x94 - 0x90];
 	c_havok_entity_action **actions;
 	long action_count;
@@ -166,7 +166,7 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 	}
 
 	// Check all the entity's constraints for merges, including those already owned by other islands.
-	for (int j = 0; j < member->link_total; j++)
+	for (int j = 0; j < member->constraint_count; j++)
 	{
 		if (member->constraints[j]->type() != _havok_constraint_kind_contact)
 		{

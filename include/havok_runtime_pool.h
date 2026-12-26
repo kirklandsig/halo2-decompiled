@@ -6,12 +6,13 @@
 #include "base_definitions.h"
 
 class c_havok_abstract_allocator;
+enum { k_havok_runtime_class_count = 16 };
 
 struct s_physics_pool_statistics
 {
 	long allocated, pages, used_pages, page_size, free_size;
-	real used_fraction;
-	struct s_entry { long size, stride, count, used; } entries[16];
+	float used_fraction;
+	struct s_entry { long size, stride, count, used; } entries[k_havok_runtime_class_count];
 	long metadata_size, entry_count;
 };
 

@@ -2,6 +2,7 @@
 // Havok (third-party physics library): setting a capsule from its description, and finding the end of a
 // capsule's segment that lies furthest along a direction.
 #include "havok_capsule_description.h"
+#include "havok_vertex_id.h"
 #include "physics_part_tables.h"
 
 enum
@@ -9,9 +10,6 @@ enum
 	k_capsule_first_end_offset = 0,
 	k_capsule_second_end_offset = (long)sizeof(__m128)
 };
-
-// Bit pattern of 0.5f stored in the fourth lane with the endpoint byte offset in the low bits.
-#define k_support_vertex_tag_bits 0x3f000000
 
 struct c_havok_shape_user_value
 {
@@ -56,5 +54,5 @@ void c_physics_capsule_shape::get_support(__m128 const *direction, __m128 *out) 
 		*out = end;
 		end_offset = k_capsule_second_end_offset;
 	}
-	((long *)out)[3] = end_offset | k_support_vertex_tag_bits;
+	((long *)out)[3] = end_offset | k_havok_vertex_id_float_tag;
 }

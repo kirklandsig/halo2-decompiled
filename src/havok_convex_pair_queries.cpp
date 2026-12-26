@@ -137,11 +137,11 @@ void __cdecl havok_convex_query_closest_points(void const *first_side, void cons
 					_mm_mul_ps(havok_convex_pair_splat(-distance), candidate.found.normal));
 				s_havok_local_contact_point local;
 				local.inverse_transform(&transform, second_surface_in_first);
-				candidate.local_point = local.value;
+				candidate.local_point_b = local.value;
 				s_havok_convex_closest_contact contact;
 				contact.first_body = first_body;
 				contact.second_body = second_body;
-				contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point);
+				contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point_b);
 				contact.point.m128_f32[3] = distance;
 				contact.normal = candidate.normal.value;
 				((c_havok_convex_contact_collector *)collector)->add_contact(&contact);

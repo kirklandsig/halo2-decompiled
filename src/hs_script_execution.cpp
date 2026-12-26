@@ -1708,12 +1708,12 @@ long hs_cast_primitive_value(long thread_index, short value_type, short type, lo
 
 inline s_hs_thread *hs_thread_get(long thread_index)
 {
-	return (s_hs_thread *)(g_hs_threads->data + (thread_index & 0xffff) * sizeof(s_hs_thread));
+	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_hs_datum_index_mask) * sizeof(s_hs_thread));
 }
 
 inline s_hs_expression_node *hs_expression_get(long expression_index)
 {
-	return (s_hs_expression_node *)(g_hs_expression_nodes->data + (expression_index & 0xffff) * sizeof(s_hs_expression_node));
+	return (s_hs_expression_node *)(g_hs_expression_nodes->data + (expression_index & k_hs_datum_index_mask) * sizeof(s_hs_expression_node));
 }
 
 inline s_hs_script *hs_script_get(long script_index)
@@ -1736,7 +1736,7 @@ void __stdcall hs_evaluate_wake_named_script(short function_index, long thread_i
 
 extern s_hs_builtin_signature const g_hs_wake_script_signature =
 {
-	_hs_type_void, 2, hs_evaluate_wake_named_script, g_hs_usage_script_name, 0, { 0 }
+	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_wake_named_script, g_hs_usage_script_name, 0, { 0 }
 };
 
 // The named script goes dormant even if it had finished. Without a script argument the caller sleeps.
@@ -1760,7 +1760,7 @@ void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long
 
 extern s_hs_builtin_signature const g_hs_script_suspend_signature =
 {
-	_hs_type_void, 2, hs_evaluate_suspend_script_until_woken, g_hs_usage_optional_script, 0, { 0 }
+	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_suspend_script_until_woken, g_hs_usage_optional_script, 0, { 0 }
 };
 
 // Each argument occupies four bytes, but equality tests use only this many bytes for its type.
@@ -1878,19 +1878,19 @@ void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_greater_than_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_less_than_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_greater_or_equal_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_less_or_equal_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
 };
 
 // Equality compares the stored bits of the two values. For real numbers this distinguishes
@@ -1922,11 +1922,11 @@ void __stdcall hs_evaluate_compare_typed_values(short function_index, long threa
 
 extern s_hs_builtin_signature const g_hs_equality_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_compare_typed_values, g_hs_usage_two_expressions, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_compare_typed_values, g_hs_usage_two_expressions, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_inequality_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_compare_typed_values, g_hs_usage_two_expressions, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_compare_typed_values, g_hs_usage_two_expressions, 0, { 0 }
 };
 
 extern "C" void _ReadWriteBarrier(void);
@@ -2124,7 +2124,7 @@ void __stdcall hs_evaluate_select_conditional_branch(short function_index, long 
 
 extern s_hs_builtin_signature const g_hs_conditional_branch_signature =
 {
-	_hs_type_passthrough, 2, hs_evaluate_select_conditional_branch, g_hs_usage_if_branches, 0, { 0 }
+	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_select_conditional_branch, g_hs_usage_if_branches, 0, { 0 }
 };
 
 // The first real operand sets the running result. Arithmetic, minimum and maximum then
@@ -2193,27 +2193,27 @@ void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long t
 
 extern s_hs_builtin_signature const g_hs_addition_signature =
 {
-	_hs_type_real, 2, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
+	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_subtraction_signature =
 {
-	_hs_type_real, 2, hs_evaluate_combine_numeric_operands, g_hs_usage_two_numbers, 0, { 0 }
+	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_two_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_multiplication_signature =
 {
-	_hs_type_real, 2, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
+	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_division_signature =
 {
-	_hs_type_real, 2, hs_evaluate_combine_numeric_operands, g_hs_usage_two_numbers, 0, { 0 }
+	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_two_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_minimum_signature =
 {
-	_hs_type_real, 2, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
+	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_maximum_signature =
 {
-	_hs_type_real, 2, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
+	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
 };
 
 // AND stops at the first false operand. OR stops at the first true one.
@@ -2261,11 +2261,11 @@ void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool 
 
 extern s_hs_builtin_signature const g_hs_logical_and_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_and_or, g_hs_usage_booleans, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_and_or, g_hs_usage_booleans, 0, { 0 }
 };
 extern s_hs_builtin_signature const g_hs_logical_or_signature =
 {
-	_hs_type_boolean, 2, hs_evaluate_and_or, g_hs_usage_booleans, 0, { 0 }
+	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_and_or, g_hs_usage_booleans, 0, { 0 }
 };
 
 // The delay is in thirtieths of a second. It applies to the caller unless a script is named.
@@ -2334,7 +2334,7 @@ void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread
 
 extern s_hs_builtin_signature const g_hs_script_delay_signature =
 {
-	_hs_type_void, 2, hs_evaluate_delay_script_thread, g_hs_usage_short_optional_script, 0, { 0 }
+	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_delay_script_thread, g_hs_usage_short_optional_script, 0, { 0 }
 };
 
 PRIVATE inline long hs_delay_ticks(long delay)
@@ -2413,7 +2413,7 @@ void __stdcall hs_evaluate_wait_for_condition(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_condition_wait_signature =
 {
-	_hs_type_void, 2, hs_evaluate_wait_for_condition, g_hs_usage_boolean_optional_short, 0, { 0 }
+	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_wait_for_condition, g_hs_usage_boolean_optional_short, 0, { 0 }
 };
 
 // Each choice starts at a random argument and wraps around to the first unused one.
@@ -2467,7 +2467,7 @@ void __stdcall hs_evaluate_random_sequence(short function_index, long thread_ind
 
 extern s_hs_builtin_signature const g_hs_random_sequence_signature =
 {
-	_hs_type_passthrough, 2, hs_evaluate_random_sequence, g_hs_usage_expressions, 0, { 0 }
+	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_random_sequence, g_hs_usage_expressions, 0, { 0 }
 };
 
 // The sequence runs in order and returns its last result, or zero if it has no expressions.
@@ -2495,7 +2495,7 @@ void __stdcall hs_evaluate_sequence(short function_index, long thread_index, boo
 
 extern s_hs_builtin_signature const g_hs_sequence_signature =
 {
-	_hs_type_passthrough, 2, hs_evaluate_sequence, g_hs_usage_expressions, 0, { 0 }
+	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_sequence, g_hs_usage_expressions, 0, { 0 }
 };
 
 // The masks cover objects, units, vehicles, weapons, devices and scenery in script type order.
@@ -2535,7 +2535,7 @@ void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thre
 
 extern s_hs_builtin_signature const g_hs_unit_filter_signature =
 {
-	_hs_type_unit, 2, hs_evaluate_object_filter_by_type, g_hs_usage_object, 0, { 0 }
+	_hs_type_unit, k_hs_signature_with_usage, hs_evaluate_object_filter_by_type, g_hs_usage_object, 0, { 0 }
 };
 
 /* A nested script runs on the caller's thread. Its root expression fills a slot in the
@@ -2660,7 +2660,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 	long variable_index = name->next_node_index;
 	s_hs_expression_node *nodes = (s_hs_expression_node *)g_hs_expression_nodes->data;
 	frame->size += (long)sizeof(long);
-	s_hs_expression_node *variable = &nodes[variable_index & 0xffff];
+	s_hs_expression_node *variable = &nodes[variable_index & k_hs_datum_index_mask];
 	long *global_index = &variable->value;
 	word initial_index = (word)*global_index;
 	short type = (initial_index & k_hs_external_global_flag) ?
@@ -2673,7 +2673,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 			long list_index = hs_global_get_value(*global_index);
 			if (list_index != NONE)
 			{
-				s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+				s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
 				list->reference_count--;
 			}
 		}
@@ -2692,7 +2692,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 			long list_index = hs_global_get_value(*global_index);
 			if (list_index != NONE)
 			{
-				s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+				s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
 				list->reference_count++;
 			}
 		}
@@ -2706,7 +2706,7 @@ void __stdcall hs_evaluate_set_variable_from_expression(short function_index, lo
 
 extern s_hs_builtin_signature const g_hs_assignment_signature =
 {
-	_hs_type_passthrough, 2, hs_evaluate_set_variable_from_expression, g_hs_usage_variable_expression, 0, { 0 }
+	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_set_variable_from_expression, g_hs_usage_variable_expression, 0, { 0 }
 };
 
 extern long g_loaded_scenario_datum;
@@ -2730,7 +2730,7 @@ void hs_scheduler_map_begin(void)
 			s_hs_global *global = &g_scenario->globals[i];
 			long slot = HS_GLOBAL_SLOT(i);
 			long value_index = record_pool_allocate_at_index(g_hs_global_values, slot);
-			s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[value_index & 0xffff];
+			s_hs_global_value *value = &((s_hs_global_value *)g_hs_global_values->data)[value_index & k_hs_datum_index_mask];
 			thread->script_index = NONE;
 			thread->frame->size = 0;
 			long *result = (long *)&value->value;
@@ -2750,7 +2750,7 @@ void hs_scheduler_map_begin(void)
 					long list_index = ((s_hs_global_value *)values->data)[value_slot].value.bits;
 					if (list_index != NONE)
 					{
-						s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & 0xffff];
+						s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_hs_datum_index_mask];
 						list->reference_count++;
 					}
 				}
@@ -2858,7 +2858,7 @@ void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_
 
 extern s_hs_builtin_signature const g_hs_verbose_expression_signature =
 {
-	_hs_type_void, 2, hs_evaluate_verbose_expression, g_hs_usage_expression, 0, { 0 }
+	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_verbose_expression, g_hs_usage_expression, 0, { 0 }
 };
 
 // _hs_object_referenced_bit, set by hs_global_commit_value, tells the interpreter to check globals
@@ -2913,7 +2913,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 					{
 						// Indexing the typed array changes the generated address calculation.
 						byte *list = g_object_list_headers->data +
-							(list_index & 0xffff) * (long)sizeof(s_script_object_list);
+							(list_index & k_hs_datum_index_mask) * (long)sizeof(s_script_object_list);
 
 						// Keep a list that still has other members.
 						if (*(short *)(list + (long)offsetof(s_script_object_list, count)) != 0)
@@ -2935,7 +2935,7 @@ void __stdcall hs_on_object_deleted(long object_index)
 void __stdcall hs_definition_predict_resources(short function_index, long thread_index, bool initialize);
 extern s_hs_builtin_signature const g_hs_conditional_pairs_signature =
 {
-	_hs_type_passthrough, 2, NULL, g_hs_usage_cond_clauses, 0
+	_hs_type_passthrough, k_hs_signature_with_usage, NULL, g_hs_usage_cond_clauses, 0
 };
 extern s_hs_builtin_signature const g_hs_discard_object_integer_signature = { _hs_type_void, 0, hs_evaluate_discard_evaluated_inputs, NULL, 2, { _hs_type_object, _hs_type_long_integer } };
 extern s_hs_builtin_signature const g_hs_preload_definition_alias_signature = { _hs_type_void, 0, hs_definition_predict_resources, NULL, 1, { _hs_type_object_definition } };

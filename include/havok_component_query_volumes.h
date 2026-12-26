@@ -6,13 +6,12 @@
 
 #include "base_definitions.h"
 #include "havok_components.h"
+#include "havok_contact_presence.h"
 #include "havok_reference.h"
 #include "havok_transform_query_volume.h"
 
 enum
 {
-	k_havok_query_callback_tag = 0x1a,
-	k_havok_query_callback_bytes = 8,
 	k_havok_property_size = 8
 };
 
@@ -105,34 +104,6 @@ public:
 	} overlapping_bodies;
 	byte pad8c[4];
 	static void *operator new(size_t size) { return contact_query_allocate(size); }
-};
-
-/* Receives the bodies that a query finds. */
-class c_contact_callback
-{
-public:
-	__forceinline c_contact_callback() {}
-	__forceinline c_contact_callback(bool initially_found) : found(initially_found) {}
-	virtual ~c_contact_callback() {}
-	virtual void hit(void const *query, s_contact_body_view const *body) = 0;
-	bool found;
-	byte unknown05[3];
-	static void operator delete(void *block)
-	{
-		g_havok_memory_allocator->release_block((long)block,
-			k_havok_query_callback_bytes, k_havok_query_callback_tag);
-	}
-};
-
-/* Sets found when the root is a rigid body with an entity and the hit shape has no material
-   exclusion code. Clear found before reusing the callback for another position. */
-class c_contact_presence : public c_contact_callback
-{
-public:
-	__forceinline c_contact_presence() : c_contact_callback(false) {}
-	virtual void hit(void const *query, s_contact_body_view const *body);
-	// Stack queries keep this extra word to match the original's code. The callback in havok_world.cpp ends at 8 bytes.
-	long unknown08;
 };
 
 /* Tests the placed shape for penetration against the bodies overlapping its bounds,

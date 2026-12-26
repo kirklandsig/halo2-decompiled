@@ -22,7 +22,6 @@
 enum
 {
 	k_hill_count = 8,
-	k_hill_color_count = 4,
 	k_initial_hill_index = 0,
 	k_hill_last_marker_type = 18,
 	k_hill_minimum_markers = 4,
@@ -350,7 +349,7 @@ void c_hill_game_engine::update()
 				occupants |= 1 << (byte)iterator.datum_index;
 		}
 
-		// Record and replicate occupant changes; hill_color checks each bit against living units.
+		// hill_color checks living occupants for both the HUD marker and the ring.
 		word previous = ((s_hill_move_state *)g_hill_game_state)->occupant_mask;
 		if (occupants != previous)
 		{

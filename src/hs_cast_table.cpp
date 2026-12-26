@@ -23,6 +23,7 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 		if (object_index != NONE)
 		{
 			list_index = object_list_create();
+			// As in the original, a failed retry passes NONE to prepend, which indexes slot 0xffff.
 			object_list_prepend(list_index, object_index);
 		}
 	}
@@ -37,6 +38,7 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 	if (object_index != NONE)
 	{
 		list_index = object_list_create();
+		// As in the original, a failed retry passes NONE to prepend, which indexes slot 0xffff.
 		object_list_prepend(list_index, object_index);
 	}
 	return list_index;

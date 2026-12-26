@@ -6,7 +6,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_shape_penetration_test.h"
-#include "havok_float_constants.h"
+#include <float.h>
 #include "havok_referenced_objects.h"
 #include "havok_triangle_coordinates.h"
 
@@ -425,7 +425,7 @@ long c_havok_convex_penetration_query::havok_convex_query_penetration(long resul
 					float first_size;
 					_mm_store_ss(&second_size, havok_penetration_sum_xyz(magnitude));
 					_mm_store_ss(&first_size, havok_penetration_sum_xyz(magnitude));
-					float const blend_fraction = second_size / (first_size + second_size + k_float_epsilon);
+					float const blend_fraction = second_size / (first_size + second_size + FLT_EPSILON);
 					__m128 const blend_fraction_vector = _mm_set_ps1(blend_fraction);
 					result->point = _mm_add_ps(
 						_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, blend_fraction_vector),

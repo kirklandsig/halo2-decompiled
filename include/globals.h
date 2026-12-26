@@ -937,6 +937,7 @@ struct s_squad_tree_squad_definition;
 struct s_firing_zone_area_table;
 struct s_candidate_block;
 struct s_candidate_positions_block;
+struct s_hs_expression_node;
 struct s_hs_script;
 struct s_hs_global;
 struct s_cutscene_title_definition;
@@ -1048,9 +1049,11 @@ struct s_loaded_scenario
 	};
 	byte unknown180[0x198 - 0x180];
 
+	/* Command scripts use the name at the start of each 0x28-byte entry to find a recording. */
 	long recording_name_count;
 	char *recording_names;  /* Command scripts look up a name every 0x28 bytes. */
-	byte unknown1a0[0x1b8 - 0x1a0];
+	byte unknown1a0[0x1b4 - 0x1a0];
+	long script_literal_data; /* Base address for string offsets in expression nodes. */
 	long script_count;
 	union
 	{
@@ -1063,7 +1066,9 @@ struct s_loaded_scenario
 		byte *global_data;
 		s_hs_global *globals;
 	};
-	byte unknown1c8[0x1e0 - 0x1c8];
+	byte unknown1c8[0x1d0 - 0x1c8];
+	long block_1d0_count; /* A positive count skips string binding only when there are no scripts. */
+	byte unknown1d4[0x1e0 - 0x1d4];
 
 	long cutscene_flag_count;
 	s_cutscene_flag *cutscene_flags;
@@ -1085,7 +1090,8 @@ struct s_loaded_scenario
 	byte unknown218[0x230 - 0x218];
 	long kill_volume_count;
 	short *kill_volume_triggers;  /* Trigger volume index for each kill volume. */
-	byte unknown238[0x240 - 0x238];
+	long expression_node_count;
+	s_hs_expression_node *expression_nodes;
 	long order_count;
 	union
 	{
@@ -1174,12 +1180,14 @@ CHECK_OFFSET(s_loaded_scenario, characters, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, character_references, 0x17c);
 CHECK_OFFSET(s_loaded_scenario, recording_name_count, 0x198);
 CHECK_OFFSET(s_loaded_scenario, recording_names, 0x19c);
+CHECK_OFFSET(s_loaded_scenario, script_literal_data, 0x1b4);
 CHECK_OFFSET(s_loaded_scenario, script_count, 0x1b8);
 CHECK_OFFSET(s_loaded_scenario, scripts, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, script_data, 0x1bc);
 CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
+CHECK_OFFSET(s_loaded_scenario, block_1d0_count, 0x1d0);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
 CHECK_OFFSET(s_loaded_scenario, camera_points, 0x1ec);
 CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
@@ -1188,6 +1196,7 @@ CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
 CHECK_OFFSET(s_loaded_scenario, structure_count, 0x210);
 CHECK_OFFSET(s_loaded_scenario, structure_references, 0x214);
 CHECK_OFFSET(s_loaded_scenario, structures, 0x214);
+CHECK_OFFSET(s_loaded_scenario, expression_nodes, 0x23c);
 CHECK_OFFSET(s_loaded_scenario, order_count, 0x240);
 CHECK_OFFSET(s_loaded_scenario, order_data, 0x244);
 CHECK_OFFSET(s_loaded_scenario, orders, 0x244);

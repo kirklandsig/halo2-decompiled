@@ -3,15 +3,14 @@
 // eight. A contact pairs a corner with a face or one edge with another. Nearby corners are tried here too.
 #include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
+#include <float.h>
 #include <xmmintrin.h>
-#include "havok_float_constants.h"
 #include "havok_growable_array.h"
 #include "havok_triangle_distance_queries.h"
 
 enum
 {
-	k_havok_box_invalid_contact_id = 0xffff,
-	k_havok_box_corner_flip_count = 7
+	k_havok_box_invalid_contact_id = 0xffff
 };
 
 #define k_havok_box_second_face_axis_base 3
@@ -192,7 +191,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 				float distance_squared;
 				_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
 					_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
-				if (distance_squared <= contact_tolerance * contact_tolerance + k_float_epsilon)
+				if (distance_squared <= contact_tolerance * contact_tolerance + FLT_EPSILON)
 				{
 					return;
 				}
@@ -270,7 +269,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 // @retail 0x3061c0
 void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {
-	for (int k = 0; k < k_havok_box_corner_flip_count; k++)
+	for (int k = 0; k < k_havok_box_corner_flip_table_size; k++)
 	{
 		unsigned short const flip = g_havok_box_corner_flip_table[k];
 		if ((flip & mask) != 0)
@@ -295,7 +294,7 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 			continue;
 		}
 		feature.separation = feature.face_sign * feature.first_point.m128_f32[feature.kind] - first_extents.m128_f32[feature.kind];
-		if (feature.separation >= limit - k_float_epsilon)
+		if (feature.separation >= limit - FLT_EPSILON)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
 		}
@@ -307,7 +306,7 @@ next:;
 // @retail 0x3062e0
 void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit)
 {
-	for (int k = 0; k < k_havok_box_corner_flip_count; k++)
+	for (int k = 0; k < k_havok_box_corner_flip_table_size; k++)
 	{
 		unsigned short const flip = g_havok_box_corner_flip_table[k];
 		if ((flip & mask) != 0)
@@ -333,7 +332,7 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		}
 		int const axis = feature.kind - k_havok_box_second_face_axis_base;
 		feature.separation = -(feature.face_sign * feature.second_point.m128_f32[axis]) - second_extents.m128_f32[axis];
-		if (feature.separation >= limit - k_float_epsilon)
+		if (feature.separation >= limit - FLT_EPSILON)
 		{
 			havok_box_add_manifold_contact(table, &feature, &corner);
 		}

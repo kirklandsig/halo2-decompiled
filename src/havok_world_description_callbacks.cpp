@@ -3,16 +3,6 @@
 
 #include "havok_world_description_callbacks.h"
 
-struct s_havok_world_collision_input;
-struct s_havok_world_settings_snapshot;
-
-class c_havok_world_settings_reader
-{
-public:
-	s_havok_world_collision_input *link;
-	void havok_world_get_description(s_havok_world_settings_snapshot *out) const;
-};
-
 // The snapshot includes gravity, broad phase bounds, solver settings and collision options.
 // It expresses the penetration increment as a fraction of the penetration limit and
 // leaves the destination's weld alignment limit unchanged.

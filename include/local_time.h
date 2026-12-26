@@ -4,7 +4,18 @@
 #ifndef LOCAL_TIME_H
 #define LOCAL_TIME_H
 
-struct s_local_time;
+#include "layout_checks.h"
+
+struct s_local_time
+{
+	long year;
+	long month;
+	long day;
+	long hour;
+	long minute;
+	long second;
+};
+CHECK_SIZE(s_local_time, 0x18);
 
 /* Fills the six longs of s_local_time with the console's local year, month, day, hour, minute and second. */
 void __fastcall local_time_get(s_local_time *time);

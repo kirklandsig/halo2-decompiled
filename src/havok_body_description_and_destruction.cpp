@@ -2,6 +2,7 @@
 // Filling a rigid body's description with its default values, and destroying a rigid body together with its
 // motion. Havok is a third-party physics library.
 #include "havok_motion_kinds.h"
+#include "havok_world_body_access.h"
 #include <new>
 #include "havok_body_motion_entity.h"
 #include "havok_motion_description.h"
@@ -33,14 +34,6 @@ class c_havok_saved_motion
 {
 public:
 	virtual ~c_havok_saved_motion() {}
-};
-
-struct s_havok_saved_motion_slot
-{
-	char unknown0[0xc0];
-	long field_c0;
-
-	long havok_get_saved_dynamic_motion() const;
 };
 
 // Deletes the body's motion and, before it, the saved one that a keyframed or fixed motion owns.

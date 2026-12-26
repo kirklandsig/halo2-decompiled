@@ -5,18 +5,15 @@
 #include "hs_game_evaluators.h"
 #include "hs_script_execution.h"
 
-// The high half of a datum index holds the salt. The low half selects the pool slot.
-#define k_datum_index_mask 0xffff
-
 static inline s_hs_thread *hs_thread_get(long thread_index)
 {
-	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_datum_index_mask) * sizeof(s_hs_thread));
+	return (s_hs_thread *)(g_hs_threads->data + (thread_index & k_hs_datum_index_mask) * sizeof(s_hs_thread));
 }
 
 static inline s_hs_expression_node *hs_expression_get(long expression_index)
 {
 	return (s_hs_expression_node *)(g_hs_expression_nodes->data +
-		(expression_index & k_datum_index_mask) * sizeof(s_hs_expression_node));
+		(expression_index & k_hs_datum_index_mask) * sizeof(s_hs_expression_node));
 }
 
 /* hs_thread_run resets the frame size on each visit but leaves its data intact.

@@ -10,7 +10,7 @@
 /* The wrapper shape supplies both the outer test volume and the actual collision shape. */
 struct s_havok_bounding_volume_shape
 {
-	char prefix[0xc];
+	char shape_base[0xc];
 	void const *bounding_volume;
 	void const *inner_shape;
 };

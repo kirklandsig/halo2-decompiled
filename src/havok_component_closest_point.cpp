@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // The search for the point of an object's physics shapes that lies closest to a given point.
+#include "havok_floating_point.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_component_query_volumes.h"
@@ -19,18 +20,10 @@ enum
 	k_havok_shape_type_count = 32
 };
 
-enum
-{
-	k_fpu_control_default = 0x9001f,
-	k_fpu_exception_mask = 0x8001f,
-	k_fpu_control_all_mask = 0xfffff
-};
-
 #define k_havok_array_unowned_flag 0x80000000
 #define k_havok_array_capacity_mask 0x7fffffff
 #define k_inline_contact_count 8
 #define k_datum_index_mask 0xffff
-#define k_sse_exception_mask 0x1f80
 #define k_sse_exception_status_mask 0x3f
 #define k_closest_point_query_radius 0.05f
 
@@ -189,7 +182,7 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 	{
 		// Mask floating-point exceptions for the query. The cleanup clears exception flags and sets
 		// the game's control word without restoring the previous vector exception masks.
-		_control87(k_fpu_control_default, k_fpu_exception_mask);
+		_control87(k_fpu_default_control, k_fpu_exception_mask);
 		_mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
 
 		// Build a small query sphere placed at query_point.
@@ -254,7 +247,7 @@ bool havok_component_find_closest_point(long component_index, point3f const *que
 		}
 		_mm_setcsr(_mm_getcsr() & ~k_sse_exception_status_mask);
 		_clearfp();
-		_control87(k_fpu_control_default, k_fpu_control_all_mask);
+		_control87(k_fpu_default_control, k_fpu_all_control_mask);
 	}
 	return is_found;
 }

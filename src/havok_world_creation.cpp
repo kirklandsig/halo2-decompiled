@@ -2,6 +2,7 @@
 // The game creates a physics world for the loaded BSP before adding the level and object bodies.
 // It sets up collision groups, contact handling and listeners for the world bounds and island activity.
 
+#include "havok_world_factory.h"
 #include "base_definitions.h"
 #include "globals.h"
 #include "havok_components.h"
@@ -40,13 +41,14 @@ inline void *c_havok_bsp_collision_filter::operator new(size_t size)
  return havok_allocate_sized_block(size, 0x22);
 }
 
+// The game overrides part of the description initialized in havok_world_defaults.cpp.
 struct s_havok_world_settings
 {
  hkVector4 gravity_vector;
  byte field_10[0x10];
  hkVector4 bounds_minimum;
  hkVector4 bounds_maximum;
- long field_40;
+ long grid_subdivision_count;
  real solver_error_scale;
  real solver_velocity_scale;
  long solver_iteration_count;
@@ -57,7 +59,7 @@ struct s_havok_world_settings
  long field_64;
  real contact_merge_distance;
  real contact_slide_limit;
- long field_70;
+ long weld_plane_tolerance;
  real weld_alignment_limit;
  byte field_78[0x18];
  s_havok_world_settings();
@@ -120,7 +122,7 @@ PRIVATE __forceinline void havok_array_reserve(s_havok_array *array, long requir
 PRIVATE __forceinline bool havok_entity_has_property(hkEntity const *entity, dword key)
 {
  for (long property_index = 0; property_index < entity->m_property_count; ++property_index)
-  if (entity->m_properties[property_index].m_key == key)
+  if (entity->m_properties[property_index].key == key)
    return true;
  return false;
 }
@@ -148,7 +150,7 @@ void havok_world_create()
  settings.solver_iteration_count = 8;
  settings.contact_merge_distance *= 0.328f;
  settings.weld_alignment_limit = 0.995f;
- c_havok_world *world = new (havok_allocate_sized_block(0x260, 0x2a)) c_havok_world(settings, 0x4f4c);
+ c_havok_world *world = new (havok_allocate_sized_block(0x260, 0x2a)) c_havok_world(settings, k_havok_world_version);
  g_physics_simulation_world = (hkWorld *)world;
  // Reserve 1024 box slots, including the sweep's sentinel box, and two endpoints per box on each axis.
  s_havok_axis_sweep_arrays *sweep = world->axis_sweep_arrays;

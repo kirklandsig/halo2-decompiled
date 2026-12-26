@@ -36,6 +36,7 @@ struct s_havok_triangle_contact_candidate
 
 CHECK_SIZE(s_havok_triangle_contact_candidate, 0x30);
 
+// The high bit marks borrowed storage. The low 31 bits count slots, including unused ones.
 struct s_havok_triangle_contact_array
 {
 	s_havok_triangle_contact_candidate *data;

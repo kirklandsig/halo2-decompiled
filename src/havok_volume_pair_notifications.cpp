@@ -2,6 +2,7 @@
 // Broad phase type 2 identifies a query volume. When two volumes form a pair,
 // each receives the other body in its own overlap callbacks.
 
+#include "havok_shape_owner.h"
 #include "havok_volume_notifications.h"
 
 // The broad phase reports a new pair, so the volume skips the duplicate check used during refiltering.
@@ -9,14 +10,14 @@
 void c_havok_volume_pair_notifier::slot_1(void const *overlap)
 {
 	s_havok_volume_overlap_pair const *pair = (s_havok_volume_overlap_pair const *)overlap;
-	if (pair->a->type == 2)
+	if (pair->a->type == k_havok_broadphase_volume_kind)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
 		c_havok_volume_overlap_receiver *handler = a->handler;
 		handler->pair_added(b, s_havok_overlap_check_flag(false));
 	}
-	if (pair->b->type == 2)
+	if (pair->b->type == k_havok_broadphase_volume_kind)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
@@ -30,13 +31,13 @@ void c_havok_volume_pair_notifier::slot_1(void const *overlap)
 void c_havok_volume_pair_notifier::slot_2(void const *overlap)
 {
 	s_havok_volume_overlap_pair const *pair = (s_havok_volume_overlap_pair const *)overlap;
-	if (pair->a->type == 2)
+	if (pair->a->type == k_havok_broadphase_volume_kind)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);
 		a->handler->pair_removed(b);
 	}
-	if (pair->b->type == 2)
+	if (pair->b->type == k_havok_broadphase_volume_kind)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
 		c_havok_volume_pair_body *b = static_cast<c_havok_volume_pair_body *>(pair->b);

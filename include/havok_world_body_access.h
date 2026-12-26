@@ -4,6 +4,16 @@
 #ifndef HAVOK_WORLD_BODY_ACCESS_H
 #define HAVOK_WORLD_BODY_ACCESS_H
 
+/* Fixed and keyframed motions keep a saved motion here. The post-simulation callback
+   uses the same accessor for the world's final listener at 0xc0. */
+struct s_havok_saved_motion_slot
+{
+	char unknown0[0xc0];
+	long saved_dynamic_motion;
+
+	long havok_get_saved_dynamic_motion() const;
+};
+
 struct s_havok_entity_allocation_header;
 class hkWorld;
 

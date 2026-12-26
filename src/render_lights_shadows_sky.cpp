@@ -326,17 +326,6 @@ enum e_weather_fade_mode
 /* The last field of a fade record marks it as written. */
 #define k_fade_record_marker 0xdeadbeef
 
-/* The state of the weather as the saved game keeps it */
-struct s_fade_record
-{
-	long state;
-	real current;
-	real target;
-	long next_state;
-	real rate;
-	dword marker;
-};
-
 extern long g_weather_stopped, g_weather_fade_mode;
 extern real g_weather_fade_current, g_weather_fade_target, g_weather_fade_rate;
 

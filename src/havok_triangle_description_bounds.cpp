@@ -1,15 +1,21 @@
 // @flags /O2 /GL-
 // Havok stores a triangle's corners in local space. The shape description keeps those coordinates,
 // while collision queries need an axis-aligned box around the transformed triangle.
+#include "layout_checks.h"
 #include "triangle_shape.h"
 
 #include "havok_shape_export.h"
 
+// Export copies the radius as a word. Creation reads it as a float and takes the first
+// two corners from the base of s_havok_triangle_creation_info.
 struct s_havok_triangle_description : s_havok_shape_export_values
 {
 	char field_8[8];
 	__m128 corners[3];
 };
+
+CHECK_OFFSET(s_havok_triangle_description, corners, 0x10);
+CHECK_SIZE(s_havok_triangle_description, 0x40);
 
 struct c_transformed_point
 {

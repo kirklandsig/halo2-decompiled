@@ -2,6 +2,7 @@
 // Once integration and cleanup finish, the world sends the step timing to its simulation
 // listeners in reverse order. If a separate listener is set, it gets the last call.
 
+#include "havok_world_body_access.h"
 #include "havok_world_post_simulation.h"
 
 struct s_havok_post_simulation_event;
@@ -10,7 +11,7 @@ class c_havok_post_simulation_listener
 {
 public:
 	virtual void slot_0() {}
-	virtual void notify(struct s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event) {}
+	virtual void notify(struct s_havok_post_simulation_world *source, s_havok_post_simulation_event *event) {}
 };
 
 struct s_havok_post_simulation_listeners
@@ -28,37 +29,35 @@ struct s_havok_post_simulation_listeners
 	}
 };
 
-struct s_havok_saved_motion_slot
+struct s_havok_post_simulation_world
 {
 	char unknown0[0x84];
-	s_havok_post_simulation_listeners listeners;
-
-	long havok_get_saved_dynamic_motion() const;
+	s_havok_post_simulation_listeners post_simulation_listeners;
 };
 
 // Listeners can clear their slots during a callback. The world closes the gaps before
 // looking up the final listener, preserving the order of the remaining entries.
 // @retail 0x318700
-void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *world, s_havok_post_simulation_event *step_timing)
+void __cdecl havok_world_notify_post_simulation(s_havok_post_simulation_world *world, s_havok_post_simulation_event *step_timing)
 {
 	int i;
-	for (i = world->listeners.size - 1; i >= 0; i--)
+	for (i = world->post_simulation_listeners.size - 1; i >= 0; i--)
 	{
-		c_havok_post_simulation_listener *listener = world->listeners.data[i];
+		c_havok_post_simulation_listener *listener = world->post_simulation_listeners.data[i];
 		if (listener)
 		{
 			listener->notify(world, step_timing);
 		}
 	}
-	for (i = world->listeners.size - 1; i >= 0; i--)
+	for (i = world->post_simulation_listeners.size - 1; i >= 0; i--)
 	{
-		if (world->listeners.data[i] == 0)
+		if (world->post_simulation_listeners.data[i] == 0)
 		{
-			world->listeners.remove_at_ordered(i);
+			world->post_simulation_listeners.remove_at_ordered(i);
 		}
 	}
 	// The final listener shares offset 0xc0 with the saved dynamic motion in a motion object.
-	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)world->havok_get_saved_dynamic_motion();
+	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)((s_havok_saved_motion_slot *)world)->havok_get_saved_dynamic_motion();
 	if (last)
 	{
 		last->notify(world, step_timing);
