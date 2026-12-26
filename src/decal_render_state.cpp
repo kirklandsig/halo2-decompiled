@@ -4,8 +4,8 @@
 
 #include "base_definitions.h"
 #include "render_globals_definition.h"
-#include "reset_storage.h"
-#include "shader_storage.h"
+#include "shader_input_state.h"
+#include "shader_cache_block.h"
 #include <xtl.h>
 #include "sampler_state.h"
 #include <string.h>
@@ -26,11 +26,11 @@
 
 // The start-up code of the original builds the shader cache in place. The PC version does it here, as nothing
 // later would.
-CHECK_SIZE(s_shader_cache, sizeof(g_shader_storage.binding_cache));
+CHECK_SIZE(s_shader_cache, sizeof(g_shader_cache.binding_cache));
 
 struct c_shader_cache_initializer
 {
-	c_shader_cache_initializer() { ::new (g_shader_storage.binding_cache) s_shader_cache; }
+	c_shader_cache_initializer() { ::new (g_shader_cache.binding_cache) s_shader_cache; }
 };
 
 static c_shader_cache_initializer g_shader_cache_initializer;
@@ -52,7 +52,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	*(dword *)g_decal_current_color = 0;
 	g_decal_color_pending = true;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 	surface_select_with_viewport((short)g_render_main_target_index, 0, true);
 	// Start with the default bitmap until a decal supplies its own.
 	long tag = render_globals_get()->default_bitmap.tag_index;
@@ -196,7 +196,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 	}
 	// All layers draw from the same decal vertex buffer.
 	vertex_shader_select_global(_global_vertex_shader_decal);
-	vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, (long)g_decal_vertex_buffer,
+	vertex_stream_add((s_shader_cache *)g_shader_cache.binding_cache, (long)g_decal_vertex_buffer,
 		sizeof(s_decal_quad_vertex), 0, g_vertex_stream_descriptor_table[_vertex_layout_decal]);
-	vertex_shader_apply(g_shader_storage.binding_cache);
+	vertex_shader_apply(g_shader_cache.binding_cache);
 }

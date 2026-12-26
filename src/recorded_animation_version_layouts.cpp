@@ -98,7 +98,7 @@ s_recorded_field g_recorded_animation_control_v1_fields_table[] =
 {
 	{ &g_recorded_animation_swap_def_byte, sizeof(long), offsetof(s_unit_control_input, stance_name) },
 	{ &g_recorded_animation_swap_def_byte, sizeof(short), offsetof(s_unit_control_input, aiming_mode) },
-	{ &g_recorded_animation_swap_def_word, sizeof(long), offsetof(s_unit_control_input, input_bits) },
+	{ &g_recorded_animation_swap_def_word, sizeof(long), offsetof(s_unit_control_input, buttons) },
 	{ &g_recorded_animation_swap_def_word, sizeof(short), offsetof(s_unit_control_input, weapon_set_identifier) },
 	{ &g_recorded_animation_swap_def_byte, sizeof(char), offsetof(s_unit_control_input, main_hand_slot) },
 	{ &g_recorded_animation_swap_def_byte, sizeof(char), offsetof(s_unit_control_input, offhand_slot) },

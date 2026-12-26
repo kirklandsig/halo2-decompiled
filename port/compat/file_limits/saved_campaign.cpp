@@ -68,9 +68,9 @@ static void load(long good_read_count, bool has_signature)
 	good_reads = good_read_count;
 	is_signed = has_signature;
 	running.is_running = true;
-	game_state_globals.base_address = (byte *)game;
-	game_state_globals.arena = (s_arena_header *)game;
-	game_state_globals.was_loaded_from_profile = false;
+	g_game_state_globals.base_address = (byte *)game;
+	g_game_state_globals.arena = (s_arena_header *)game;
+	g_game_state_globals.was_loaded_from_profile = false;
 	game_state_load_from_profile(0);
 }
 
@@ -93,10 +93,10 @@ static void port_test(void)
 	for (long i = 0; i < k_game_state_module_callback_count; i++)
 		g_game_state_module_callback_table[i] = nothing;
 	load(100, true);
-	limit_check(all_is(SAVED) && loads == 1 && checkpoints == 1 && game_state_globals.was_loaded_from_profile && !told,
+	limit_check(all_is(SAVED) && loads == 1 && checkpoints == 1 && g_game_state_globals.was_loaded_from_profile && !told,
 		"a saved campaign comes back, and the game makes a checkpoint of it");
 	load(100, false);
-	limit_check(all_is(IN_THE_GAME) && !loads && !checkpoints && !resets && !game_state_globals.was_loaded_from_profile,
+	limit_check(all_is(IN_THE_GAME) && !loads && !checkpoints && !resets && !g_game_state_globals.was_loaded_from_profile,
 		"one without its signature leaves the level as it is");
 	load(1, true);
 	limit_check(!all_is(CHANGED), "what comes into the game is what was checked");

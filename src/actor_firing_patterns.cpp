@@ -31,7 +31,7 @@
 #include "unit_object_type.h"
 #include "character_tag_accessors.h"
 #include "actor_targeting.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "collision_queries.h"
 

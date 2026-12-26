@@ -340,7 +340,7 @@ void actor_update_idle_animation(long actor_index)
 		(s_character_idle_animation_settings const *)actor_get_idle_animation_settings(actor_index);
 	if (!actor->is_swarm && settings)
 	{
-		if (actor->idle_animation_allowed)
+		if (actor->can_play_idle_animation)
 		{
 			long mode, action;
 			if (unit_animation_get_current_names(actor->unit_index, &mode, &action))
@@ -383,7 +383,7 @@ void actor_update_idle_animation(long actor_index)
 		else
 		{
 			// Start the timer when idling becomes allowed. It pauses while a random idle plays.
-			if (!actor->idle_animation_allowed && allowed)
+			if (!actor->can_play_idle_animation && allowed)
 			{
 				real seconds = random_real_between(&g_random_seeds->deterministic_seed, 0, 0,
 					settings->minimum_delay, settings->maximum_delay);
@@ -411,5 +411,5 @@ void actor_update_idle_animation(long actor_index)
 			}
 		}
 	}
-	actor->idle_animation_allowed = allowed;
+	actor->can_play_idle_animation = allowed;
 }

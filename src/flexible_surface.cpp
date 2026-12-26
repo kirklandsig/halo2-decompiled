@@ -5,7 +5,7 @@
 
 #include "square_root_estimate.h"
 #include "tag_groups.h"
-#include "shader_storage.h"
+#include "shader_cache_block.h"
 #include "render_globals_definition.h"
 #include "unit_record.h"
 #include "view_context_storage.h"
@@ -28,7 +28,7 @@
 #include "render_device.h"
 #include "record_pool.h"
 #include "object_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "camera_modes.h"
 #include "local_player_lookup.h"
 #include "object_widgets.h"
@@ -706,7 +706,7 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 	DWORD old_cull;
 	D3DDevice_GetRenderState(D3DRS_CULLMODE, &old_cull);
 	select_immediate_descriptor(_cloth_vertex_format);
-	vertex_shader_apply(g_shader_storage.binding_cache);
+	vertex_shader_apply(g_shader_cache.binding_cache);
 	texture_stages_apply();
 	for (long side = 0; side < k_cloth_side_count; ++side)
 	{
@@ -743,4 +743,4 @@ void __stdcall cloth_draw_transparent_layers(void *submission)
 	material_draw_transparent_layers(submission, render_queue_fill_surface_record, cloth_draw_pass);
 }
 
-s_shader_storage g_shader_storage;
+s_shader_cache_block g_shader_cache;

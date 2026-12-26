@@ -13,7 +13,7 @@
 #include <string.h>
 #include "vector2f_products.h"
 #include "avoidance_search.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vocalization_selection.h"
 #include "actor_path_maneuvers.h"
 #include "path.h"

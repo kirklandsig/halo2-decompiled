@@ -7,7 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "network_socket.h"
-#include "transaction_storage.h"
+#include "http_upload_state.h"
 
 enum
 {

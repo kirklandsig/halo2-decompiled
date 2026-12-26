@@ -397,11 +397,7 @@ struct s_biped_struct_definition
 	s_tag_array contact_points;                         /* 0x2f8, marker names (longs) */
 	s_tag_reference reanimation_character;              /* 0x300 */
 	s_tag_reference death_spawn_character;              /* 0x308 */
-	union
-	{
-		short death_spawn_count;                        /* 0x310 */
-		word death_spawn_count_unsigned;
-	};
+	word death_spawn_count;                        /* 0x310 */
 	byte pad_312[2];
 };
 
@@ -450,7 +446,7 @@ CHECK_OFFSET(s_biped_definition, biped.physics.flying_physics, 0x2cc);
 CHECK_OFFSET(s_biped_definition, biped.contact_points.count, 0x2f8);
 CHECK_OFFSET(s_biped_definition, biped.contact_points.address, 0x2fc);
 CHECK_OFFSET(s_biped_definition, biped.death_spawn_character.tag_index, 0x30c);
-CHECK_OFFSET(s_biped_definition, biped.death_spawn_count_unsigned, 0x310);
+CHECK_OFFSET(s_biped_definition, biped.death_spawn_count, 0x310);
 CHECK_SIZE(s_biped_definition, 0x314);
 
 /* Creatures have their own steering, attack effects and death delay after the common object fields. */

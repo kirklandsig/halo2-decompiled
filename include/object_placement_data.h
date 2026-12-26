@@ -44,10 +44,10 @@ struct s_object_placement_data
 		};
 	};
 	long model_variant_override;  /* string ID, zero for the definition's default */
-	union
+	union /* one field, read as two types to match the original's code */
 	{
-		long scenario_index;  /* NONE without a scenario placement */
-		short scenario_placement_index;
+		long scenario_placement_index;  /* NONE without a scenario placement */
+		short scenario_placement_index_low;
 	};
 	union
 	{
@@ -71,25 +71,17 @@ struct s_object_placement_data
 	long team;  /* creating unit's team, or NONE */
 	s_effect_owner owner;  /* credited for damage */
 
-	union
-	{
-		dword change_color_mask;  /* one bit per supplied tint */
-		long tint_mask;
-	};
+	dword tint_mask;  /* one bit per supplied tint */
 	color3f tint_colors[k_object_tint_limit];
-	union
-	{
-		long emblem_settings;
-		dword emblem_bits;
-	};
+	long emblem_settings;
 	dword permutation_mask;  /* set bits leave the corresponding model regions at NONE */
 
 	/* One bit per joint, recording constraints already broken or loosened when physics starts. */
 	short broken_constraint_mask;
 	short loosened_constraint_mask;
-	union
+	union /* one field, read as two types to match the original's code */
 	{
-		short creature_ai_type;  /* NONE without a controller */
+		short signed_controller_type;  /* NONE without a controller */
 		word controller_type;
 	};
 	word controller_size;  /* extra bytes for the controller */
@@ -104,8 +96,8 @@ CHECK_OFFSET(s_object_placement_data, unique_id, 0x4);
 CHECK_OFFSET(s_object_placement_data, origin_bsp_type_source, 0x8);
 CHECK_OFFSET(s_object_placement_data, source, 0xb);
 CHECK_OFFSET(s_object_placement_data, model_variant_override, 0xc);
-CHECK_OFFSET(s_object_placement_data, scenario_index, 0x10);
 CHECK_OFFSET(s_object_placement_data, scenario_placement_index, 0x10);
+CHECK_OFFSET(s_object_placement_data, scenario_placement_index_low, 0x10);
 CHECK_OFFSET(s_object_placement_data, bsp_policy, 0x14);
 CHECK_OFFSET(s_object_placement_data, signed_bsp_policy, 0x14);
 CHECK_OFFSET(s_object_placement_data, flags, 0x18);
@@ -119,15 +111,13 @@ CHECK_OFFSET(s_object_placement_data, player_index, 0x5c);
 CHECK_OFFSET(s_object_placement_data, object_index, 0x60);
 CHECK_OFFSET(s_object_placement_data, team, 0x64);
 CHECK_OFFSET(s_object_placement_data, owner, 0x68);
-CHECK_OFFSET(s_object_placement_data, change_color_mask, 0x74);
 CHECK_OFFSET(s_object_placement_data, tint_mask, 0x74);
 CHECK_OFFSET(s_object_placement_data, tint_colors, 0x78);
 CHECK_OFFSET(s_object_placement_data, emblem_settings, 0xa8);
-CHECK_OFFSET(s_object_placement_data, emblem_bits, 0xa8);
 CHECK_OFFSET(s_object_placement_data, permutation_mask, 0xac);
 CHECK_OFFSET(s_object_placement_data, broken_constraint_mask, 0xb0);
 CHECK_OFFSET(s_object_placement_data, loosened_constraint_mask, 0xb2);
-CHECK_OFFSET(s_object_placement_data, creature_ai_type, 0xb4);
+CHECK_OFFSET(s_object_placement_data, signed_controller_type, 0xb4);
 CHECK_OFFSET(s_object_placement_data, controller_type, 0xb4);
 CHECK_OFFSET(s_object_placement_data, controller_size, 0xb6);
 CHECK_OFFSET(s_object_placement_data, has_location, 0xb8);

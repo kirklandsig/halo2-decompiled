@@ -2,7 +2,7 @@
 /* The loading screen uses the console language for its progress label.
    The renderer sets up local player views, shared during cutscenes, and a full-screen view for the interface. */
 
-#include "allocator_storage.h"
+#include "game_state_memory.h"
 #include "base_definitions.h"
 #include "language.h"
 #include <stdio.h>
@@ -145,8 +145,8 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 
 		// After a profile load, the source camera's cluster determines which resources to request.
 		if (g_geometry_cache_wait_frame_count <= 0)
-			g_allocator_storage.state.was_loaded_from_profile = false;
-		else if (g_allocator_storage.state.was_loaded_from_profile)
+			g_game_state_globals.was_loaded_from_profile = false;
+		else if (g_game_state_globals.was_loaded_from_profile)
 			cluster_predict_visible_resources(source->location.cluster_index);
 	}
 	else

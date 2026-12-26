@@ -14,11 +14,11 @@
 #include "actor_forward_flight.h"
 #include "actor_path_maneuvers.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
 #include "actor_flight_avoidance.h"
 #include "actor_flight_turning.h"
 #include "ai_path_locations.h"
 #include "bitstream_vectors.h"
+#include "value_limits.h"
 
 #define k_forward_flight_lookahead 2.0f
 
@@ -36,8 +36,6 @@ PRIVATE inline real dot_product2d_components(vector2f const *direction, real for
 	dot += direction->j * forward_j;
 	return dot;
 }
-
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
 // Steers the vehicle toward the next waypoint and adjusts throttle to the path speed.
 // When idle or at a waypoint, the vehicle replaces path_offset with a vector straight ahead.

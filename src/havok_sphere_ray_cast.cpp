@@ -5,20 +5,12 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_sphere_cast.h"
+#include "havok_dot_products.h"
 #if GAME_BUILD
 #include "float_rounding.h"
 #endif
 
 static __declspec(align(16)) const float g_havok_vector_ones[4] = {1.0f, 1.0f, 1.0f, 1.0f};
-
-inline float havok_sphere_ray_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
 
 // When the closest point on the line is more than ten radii ahead, the quadratic uses that
 // point as its origin to reduce rounding error. The hit fraction still refers to the original segment.
@@ -29,11 +21,11 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 	__m128 start = segment->start;
 	__m128 end = segment->end;
 	__m128 direction = _mm_sub_ps(end, start);
-	float projection = havok_sphere_ray_dot3(direction, start);
+	float projection = havok_vector_dot3(direction, start);
 	float coefficient = projection;
 	if (projection >= 0.0f)
 		return s_havok_sphere_cast_answer(false);
-	float length_squared = havok_sphere_ray_dot3(direction, direction);
+	float length_squared = havok_vector_dot3(direction, direction);
 	__m128 origin;
 	if (projection * projection > length_squared * radius_squared * 100.0f)
 	{
@@ -51,7 +43,7 @@ s_havok_sphere_cast_answer c_havok_sphere_cast_view::havok_sphere_cast_segment(s
 		projection = 0.0f;
 		origin = start;
 	}
-	float origin_squared = havok_sphere_ray_dot3(origin, origin);
+	float origin_squared = havok_vector_dot3(origin, origin);
 	float discriminant = coefficient * coefficient - (origin_squared - radius_squared) * length_squared;
 	if (discriminant <= 0.0f)
 		return s_havok_sphere_cast_answer(false);

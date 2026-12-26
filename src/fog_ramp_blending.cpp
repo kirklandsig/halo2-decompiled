@@ -10,6 +10,7 @@
 #include "fog_ramp_blending.h"
 #include "fog_records.h"
 #include "structure_geometry.h"
+#include "value_limits.h"
 #if GAME_BUILD
 #include "game_notes.h"
 #endif
@@ -42,8 +43,6 @@ struct s_fog_value_range
 // The range table selects one real at a time by its byte offset, including each channel of a color.
 #define FOG_COMPONENT(entry, offset) (*(real *)((byte *)(entry) + (offset)))
 #define FOG_VALUE(field) {offsetof(s_fog_entry, field), sizeof(((s_fog_entry *)0)->field)}
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Writes one copy per cluster with a positive ramp total and returns the number written.
 // Ramp outputs weight the average of the linked fogs. The original fog keeps the product

@@ -18,6 +18,6 @@ CHECK_OFFSET(c_havok_convex_pair_agent, entries, 0x30);
 // @retail 0x2ee2b0
 void c_havok_convex_pair_agent::release_contacts()
 {
-	havok_contact_manifold_clear(entries, &count, owner);
+	havok_contact_manifold_clear(entries, &contact_count_int, owner);
 	destroy(k_destroy_free_memory_flag);
 }

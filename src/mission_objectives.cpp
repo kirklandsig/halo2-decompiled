@@ -5,8 +5,7 @@
 #include "base_definitions.h"
 #include "mission_objectives.h"
 #include "game_state_memory.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 // The scenario keys its objective text by the strings "1" through "5" (string_id_numbers.cpp).
 enum

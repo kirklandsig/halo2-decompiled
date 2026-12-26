@@ -12,7 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include "bitstream_reading_and_writing.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_stream_byte_offset_mask 7
 #define k_stream_dword_offset_mask 0x1f

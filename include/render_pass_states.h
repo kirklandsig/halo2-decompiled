@@ -228,7 +228,7 @@ struct vector4f
 	real l;
 };
 
-/* The light constants kept in g_reset_storage. An axis and its bias make a plane equation that
+/* The light constants kept in g_shader_input_state. An axis and its bias make a plane equation that
    turns a position into a texture coordinate, a depth or a falloff. */
 struct s_light_projection_constants
 {

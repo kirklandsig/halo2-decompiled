@@ -40,7 +40,6 @@
 #include "render_visibility_lists.h"
 #include "structure_location.h"
 #include "structure_cluster_portals.h"
-#include "render_light_setup.h"
 #include "tag_function.h"
 #include "vehicles.h"
 #include "object_list_storage.h"
@@ -744,11 +743,10 @@ void light_compute_fade_sphere(long light_index)
 }
 
 #include "object_markers.h"
+#include "value_limits.h"
 
 /* Set once a light with a flare has been found on a second marker, which gets no flare. Nothing else reads it. */
 byte g_light_extra_markers_seen;
-
-#define PIN(x, low, high) ((x) < (low) ? (low) : ((x) > (high) ? (high) : (x)))
 
 // An axis of a light, by its offset to match the original's code
 #define LIGHT_AXIS(light, axis) ((vector3f *)((byte *)(light) + offsetof(s_light_datum, frame.axis)))
@@ -1418,9 +1416,9 @@ void lights_pool_create()
 	s_record_pool *lights = data_new_inlined("lights", k_light_limit, sizeof(s_light_datum), 0, g_game_state_allocator);
 	g_lights = lights;
 	long size = sizeof(s_light_globals);
-	byte *allocation = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	byte *allocation = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	g_light_globals = (s_light_globals *)allocation;
 	g_light_globals->is_rendering_enabled = true;
 	if (lights)

@@ -9,7 +9,7 @@
 #include "object_markers.h"
 #include <math.h>
 #include "unit_script_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_record.h"
 #include "unit_object_type.h"
 

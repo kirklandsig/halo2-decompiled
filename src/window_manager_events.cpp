@@ -4,7 +4,7 @@
    windows, reads the selected player's clan and starts a pending join. The rest is in window_manager.cpp.
    Start at window_manager_handle_event, at the end. */
 
-#include "filter_storage.h"
+#include "screen_transition.h"
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "globals.h"
@@ -240,7 +240,7 @@ void window_manager_handle_main_menu_event(s_widget_event const *event)
 			!window_manager_channel_in_use(_window_channel_dialog) &&
 			!window_manager_channel_in_use(_window_channel_submenu) &&
 		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
-			session_matchmaking_get_stage() != _matchmaking_stage_starting && !g_filter_storage.state.running)
+			session_matchmaking_get_stage() != _matchmaking_stage_starting && !g_screen_transition.state.running)
 	{
 		window_manager_online_menu_open(event->controller_index);
 	}

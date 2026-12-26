@@ -25,11 +25,7 @@ public:
 		{
 			s_havok_weld_candidate *data;
 			long size;
-			union
-			{
-				unsigned long capacity_and_flags;
-				unsigned long capacity;
-			};
+			unsigned long capacity_and_flags;
 		};
 	};
 

@@ -2,7 +2,7 @@
 /* The uploader reads a multipart HTTP request in chunks. A single offset counts bytes across
    both headers, the data and the closing boundary so a send can resume anywhere. */
 
-#include "transaction_storage.h"
+#include "http_upload_state.h"
 #include "base_definitions.h"
 #include <stdarg.h>
 #include <stdio.h>

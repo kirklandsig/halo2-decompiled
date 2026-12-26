@@ -6,20 +6,12 @@
 #include "sphere_set_shape.h"
 #include "havok_shape_collection.h"
 #include "havok_query_transform.h"
+#include "havok_dot_products.h"
 #if GAME_BUILD
 #include "float_rounding.h"
 #endif
 
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
-
-inline float havok_multisphere_ray_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
 
 struct s_havok_multisphere_element
 {
@@ -50,14 +42,14 @@ s_havok_sphere_set_hit c_havok_multisphere_ray_query::havok_multisphere_cast_ray
 		__m128 const end = _mm_sub_ps(segment->end, centre);
 		__m128 const start = _mm_sub_ps(segment->start, centre);
 		__m128 const direction = _mm_sub_ps(end, start);
-		float const start_distance_squared = havok_multisphere_ray_dot3(start, start);
-		float const linear_term = havok_multisphere_ray_dot3(direction, start) * 2.0f;
+		float const start_distance_squared = havok_vector_dot3(start, start);
+		float const linear_term = havok_vector_dot3(direction, start) * 2.0f;
 		// Skip segments that do not start moving towards the centre (any entry root is negative).
 		if (linear_term >= 0.0f)
 		{
 			continue;
 		}
-		float const length_squared = havok_multisphere_ray_dot3(direction, direction);
+		float const length_squared = havok_vector_dot3(direction, direction);
 		float const discriminant = linear_term * linear_term
 			- (start_distance_squared - spheres[i].radius * spheres[i].radius) * length_squared * 4.0f;
 		if (discriminant <= 0.0f)

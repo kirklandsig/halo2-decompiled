@@ -4,7 +4,7 @@
 #include "ai_actor.h"
 #include "path_sector_traces.h"
 #include "actor_driver_evasion_control.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_path_maneuvers.h"
 #include "actor_state_and_controls.h"
 #include "actor_behavior.h"

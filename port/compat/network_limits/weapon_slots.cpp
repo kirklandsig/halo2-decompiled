@@ -29,7 +29,7 @@ static bool takes(long primary, long secondary, bool whole)
 	bitstream_write_number(&stream, secondary + 1, k_unit_weapon_slot_bits);
 	stream.mode = _bitstream_mode_reading;
 	stream.bit_position = start;
-	return ((c_unit_type *)definition)->c_unit_type::v15(0, &flags, sizeof(update), (long)&update, &stream) &&
+	return ((c_unit_type *)definition)->c_unit_type::read_update(0, &flags, sizeof(update), (long)&update, &stream) &&
 		update.desired_primary_slot == primary && update.desired_secondary_slot == secondary;
 }
 

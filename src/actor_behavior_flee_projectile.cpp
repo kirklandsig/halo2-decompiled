@@ -24,7 +24,7 @@
 #include "axis_rotation.h"
 #include "actor_behavior_flee_projectile.h"
 #include "vocalization_selection.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "ai_clump_iterators.h"
 #include "pathfinding_surfaces.h"
 #include "unit_object_type.h"

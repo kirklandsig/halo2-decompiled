@@ -59,11 +59,10 @@
 #include "simulation_session_tracking.h"
 #include "map_types.h"
 #include "online_player_status_texts.h"
+#include "value_limits.h"
 #if GAME_BUILD // how many players a campaign on one screen takes
 #include "campaign_players.h"
 #endif
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 #define k_map_fraction_per_percent 0.01f
 

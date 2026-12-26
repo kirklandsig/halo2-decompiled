@@ -83,7 +83,7 @@ CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
 CHECK_OFFSET(s_shader_texture_slot, scale_u, 0x1c);
 CHECK_OFFSET(s_shader_texture_slot, rotation, 0x34);
 
-/* The pass occupies g_reset_storage.data. Each change mask selects the values to send to the device. */
+/* The pass occupies g_shader_input_state.data. Each change mask selects the values to send to the device. */
 struct s_render_reset_state
 {
 	long index;  /* the material's tag */
@@ -108,11 +108,7 @@ struct s_render_reset_state
 	/* The inputs whose values are out of date, a bit for each */
 	dword dirty_scalar_mask[k_shader_input_mask_words];
 	dword dirty_vector_mask[k_shader_input_mask_words];
-	union
-	{
-		long dirty_switch_mask;
-		dword pending_switches;
-	};
+	dword dirty_switch_mask;
 	/* The inputs that the variant reads */
 	dword scalar_mask[k_shader_input_mask_words];
 	dword vector_mask[k_shader_input_mask_words];
@@ -125,11 +121,7 @@ struct s_render_reset_state
 	s_shader_texture_slot slots[k_texture_stage_count];  /* those of the four texture stages */
 	dword texture_stage_mask; /* stages to check for bitmap changes */
 	D3DPIXELSHADERDEF program;
-	union
-	{
-		bool program_changed;
-		byte reload_program;
-	};
+	bool program_changed;
 	byte unknown1515[0x3];
 	/* The pixel constants to send again, a bit for each stage and k_shader_final_stage_changed_flag */
 	dword changed_constants0;
@@ -139,7 +131,7 @@ struct s_render_reset_state
 	real constants[k_shader_vertex_slot_count][k_shader_vertex_slot_components];  /* vertex constants */
 	dword changed_attributes;
 	dword changed_constants;
-	/* The stipple patterns in s_reset_storage.texture_masks start eight bytes into this tail. */
+	/* The stipple patterns in s_shader_input_state.texture_masks start eight bytes into this tail. */
 	byte unknown1738[0x888];
 };
 
@@ -159,7 +151,6 @@ CHECK_OFFSET(s_render_reset_state, scale_bias, 0x2c);
 CHECK_OFFSET(s_render_reset_state, dirty_scalar_mask, 0x30);
 CHECK_OFFSET(s_render_reset_state, dirty_vector_mask, 0x38);
 CHECK_OFFSET(s_render_reset_state, dirty_switch_mask, 0x40);
-CHECK_OFFSET(s_render_reset_state, pending_switches, 0x40);
 CHECK_OFFSET(s_render_reset_state, scalar_mask, 0x44);
 CHECK_OFFSET(s_render_reset_state, vector_mask, 0x4c);
 CHECK_OFFSET(s_render_reset_state, switch_mask, 0x54);
@@ -172,7 +163,6 @@ CHECK_OFFSET(s_render_reset_state, textures, 0x320);
 CHECK_OFFSET(s_render_reset_state, slots, 0x1320);
 CHECK_OFFSET(s_render_reset_state, program, 0x1424);
 CHECK_OFFSET(s_render_reset_state, program_changed, 0x1514);
-CHECK_OFFSET(s_render_reset_state, reload_program, 0x1514);
 CHECK_OFFSET(s_render_reset_state, changed_constants0, 0x1518);
 CHECK_OFFSET(s_render_reset_state, changed_constants1, 0x151c);
 CHECK_OFFSET(s_render_reset_state, remapping, 0x1520);

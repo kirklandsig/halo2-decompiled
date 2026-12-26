@@ -9,8 +9,8 @@
 #include "test.h"
 #include "globals.h"
 #include "surface_resource_pairs.h"
-#include "palette_storage.h"
-#include "palette_cache_storage.h"
+#include "default_palette.h"
+#include "lightmap_device_palettes.h"
 #include "lightmap_object_lookup.h"
 #include "map_tags_and_load_progress.h"
 
@@ -77,9 +77,9 @@ static void start_up_palette(void)
 		destination[i] = 0xff000000 | i;
 	D3DPalette_Unlock(palette);
 	TEST_CHECK("device_palette_new", "its 256 colours (g_palette_color_count_table[3]) take palette_create_from_colors's copy", filled);
-	g_palette_storage.palette = palette;
+	g_default_palette.palette = palette;
 	for (int stage = 0; stage < 4; stage++)
-		D3DDevice_SetPalette(stage, g_palette_storage.palette);
+		D3DDevice_SetPalette(stage, g_default_palette.palette);
 	D3DPalette *small = NULL;
 	TEST_CHECK("device_palette_new", "index 0 gives the 32-colour palette",
 		device_palette_new(0, &small) && small != NULL);
@@ -167,7 +167,7 @@ static void lightmap_palettes(void)
 	g_scenario = &globals;
 	g_tag_instances = instances;
 	lightmap_palettes_load();
-	TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_palette_cache_storage.palettes[2].Common == 0x30001);
+	TEST_CHECK("lightmap_palettes_load", "three palette headers (XGSetPaletteHeader)", g_lightmap_palette_count == 3 && g_lightmap_device_palettes.palettes[2].Common == 0x30001);
 	TEST_CHECK("lightmap_palette_get_color", "palette 1, entry 5, read at data | 0x80000000", lightmap_palette_get_color(1, 5) == 0x10005);
 	TEST_CHECK("lightmap_palette_get_color", "palette 2, entry 255", lightmap_palette_get_color(2, 0x1ff) == 0x200ff);
 	lightmap_palette_select(2, 1);
@@ -218,7 +218,7 @@ static void releases(unsigned int start)
 	/* stages 0, 1 and 3 still have the palette
 	   render_device_initialize sets on all four: its last release leaves it
 	   there, and it goes when no stage has it any more */
-	D3DResource_Release(g_palette_storage.palette);
+	D3DResource_Release(g_default_palette.palette);
 	unsigned int held = video_used();
 	for (DWORD stage = 0; stage < 4; stage++)
 	{

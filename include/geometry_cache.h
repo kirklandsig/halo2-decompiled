@@ -29,10 +29,10 @@ struct s_geometry_block_info
 	long resource_count;
 	void *resources;  /* Fixup entries for arrays, data and vertex buffers. */
 	/* Loading uses the slot alone. Unloading compares the full tag index. */
-	union
+	union /* one field, read as two types to match the original's code */
 	{
-		short owner_tag_index;
-		long owner_tag_datum_index;
+		short owner_tag_index_low;
+		long owner_tag_index;
 	};
 	short owner_tag_section_offset;  /* From this record to the section pointer in the tag. */
 	bool runtime_linked;  /* The loader has fixed the pointers in memory. */

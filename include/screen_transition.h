@@ -1,8 +1,8 @@
 /* The campaign loading screen drives the transition with its loading bar.
    Without an external progress value, the renderer uses game time if the duration is positive. */
 
-#ifndef FILTER_STORAGE_H
-#define FILTER_STORAGE_H
+#ifndef SCREEN_TRANSITION_H
+#define SCREEN_TRANSITION_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
@@ -36,12 +36,12 @@ struct s_transition_state
 };
 
 /* Shared by the renderer and the menus that wait for the transition to finish. */
-struct s_filter_storage
+struct s_screen_transition
 {
 	s_transition_state state;
 };
-CHECK_SIZE(s_filter_storage, 0x18);
+CHECK_SIZE(s_screen_transition, 0x18);
 
-extern s_filter_storage g_filter_storage;
+extern s_screen_transition g_screen_transition;
 
 #endif

@@ -20,7 +20,7 @@
 #include "player_profile_storage.h"
 #include "physical_memory.h"
 #include "program_lifecycle.h"
-#include "counters_storage.h"
+#include "vertical_blank_counts.h"
 #include "player_queries.h"
 #include "data_array.h"
 #include "network_voice.h"
@@ -132,14 +132,14 @@ extern s_connection_counter g_main_time_last_frame_vblank_count;
    as render_draw_and_present_frame 0x223240 does in the game.
    g_main_time_last_frame_vblank_count holds that blank's number
    (main_time_advance_frame 0x12b0e0), and the port's graphics device counts
-   the blanks in g_counters_storage.current. The game's own wait
+   the blanks in g_vertical_blank_counts.current. The game's own wait
    (main_time_wait_for_vblank 0x12b2e0) spins, so this sleeps until the next
    blank is the one. When the count stands still it gives up after 100 ms */
 static void pace(void)
 {
 	for (int i = 0; i < 50; i++)
 	{
-		__int64 now = *(__int64 volatile *)&g_counters_storage.current;
+		__int64 now = *(__int64 volatile *)&g_vertical_blank_counts.current;
 		__int64 asked = *(__int64 volatile *)&g_main_time_last_frame_vblank_count;
 		if (now >= asked - 1)
 		{

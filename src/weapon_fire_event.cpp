@@ -40,7 +40,7 @@ CHECK_OFFSET(s_weapon_definition, barrels, 0x2d4);
    or a living unit whose slot selects it. Only the unit path applies the sender's aim and lock target.
    The relative aim point stays valid while all pending barrels fire. Success means the shot was attempted. */
 // @retail 0xa2ba0
-bool c_weapon_fire_event::v11(
+bool c_weapon_fire_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;

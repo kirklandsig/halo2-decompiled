@@ -23,13 +23,13 @@ struct s_word_bit_iterator
 	dword remaining;
 	dword const *words;
 };
-struct s_bit_vector_pool;
+struct s_visibility_query;
 union point3f;
 struct s_geometry_visibility_list;
 struct s_light_shape;
 struct s_object_render_batch;
 
-extern void *g_placement_visible_node_count;  /* count of cells, stored as a pointer */
+extern long g_placement_visible_node_count;
 extern bool g_decal_color_pending;
 extern byte g_decal_current_color[sizeof(dword)];  /* packed vertex color */
 extern long g_render_world_view_count;
@@ -130,7 +130,7 @@ void __fastcall object_render_batch_prepare(
    cast a shadow in it. It is the biped, or else the topmost object, that the light's own object is attached
    to. */
 void __fastcall visibility_object_lists_add_light_carrier(
-	s_bit_vector_pool *query, bool casts_shadow, long object_index);
+	s_visibility_query *query, bool casts_shadow, long object_index);
 
 /* Tests the light's first-person and third-person restrictions. Only a light attached by a marker
    to an object in the viewer's first-person view counts as first-person. NONE returns false. */

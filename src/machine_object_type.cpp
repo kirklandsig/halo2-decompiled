@@ -42,10 +42,7 @@
 #include "object_lifecycle.h"
 #include "game_loop.h"
 #include "bitstream_vectors.h"
-
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
+#include "value_limits.h"
 
 enum
 {

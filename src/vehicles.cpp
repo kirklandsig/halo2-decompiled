@@ -72,32 +72,19 @@
 #include "vector_basis_and_quaternion.h"
 #include "matrix4x3.h"
 #include "view_projection_and_weather.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "real_math_validity.h"
-#include "polygon_clip_and_projection.h"
 #include "effect_instances.h"
 #include "hs_game_evaluators.h"
 #include "motion_smoothing.h"
 #include "sound_play_requests.h"
-#include "fullscreen_passes.h"
 #include "unit_action_status.h"
 #include "game_subsystem_callbacks.h"
 #include "vehicle_trick_start.h"
 #include "game_engine_defaults.h"
 #include "object_base_type.h"
 #include "havok_bounded_ray.h"
-
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
-
-#ifndef MAX
-#define MAX(a,b) ((a)>(b)?(a):(b))
-#endif
-
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
+#include "value_limits.h"
 
 #ifndef FLAG
 #define FLAG(bit) (1 << (bit))

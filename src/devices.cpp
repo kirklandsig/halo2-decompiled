@@ -6,7 +6,7 @@
 #include "tag_groups.h"
 #include "object_kinds.h"
 #include "string_handles.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "animation_channel_state.h"
 
 #include "base_definitions.h"
@@ -35,7 +35,7 @@
 #include "object_attachment.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "object_transforms.h"
 #include "machine_object_type.h"
 #include "motion_smoothing.h"

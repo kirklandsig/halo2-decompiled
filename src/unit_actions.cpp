@@ -66,7 +66,7 @@
 #include "object_transforms.h"
 #include "object_creation.h"
 #include "vector_angle_and_perpendicular.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_eye_position.h"
 #include "simulation_event_senders.h"
 #include "object_deletion.h"
@@ -1778,7 +1778,7 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 	{
 		real blend = 0.0f;
 
-		switch (request->animation_impulse.blend)
+		switch (request->animation_impulse.mode)
 		{
 		case _impulse_blend_short:
 			blend = k_short_blend_seconds;
@@ -3139,7 +3139,7 @@ PRIVATE __forceinline void unit_action_seat_facing_get(s_unit_record *unit, vect
 	{
 		s_unit_record *parent = UNIT_RECORD_AT(unit->parent_index);
 		transform4x3f const *matrix = (transform4x3f const *)((byte *)parent +
-			parent->node_matrices_offset + unit->parent_node * sizeof(transform4x3f));
+			parent->node_matrices_offset + unit->attached_node_index * sizeof(transform4x3f));
 
 		matrix_transform_vector(matrix, &unit->forward, facing);
 	}

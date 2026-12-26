@@ -11,7 +11,7 @@
 #include "normalize3d.h"
 #include "flock_avoidance.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_vector_normalize_epsilon 0.0001f
 #define k_flock_default_avoidance_radius 3.0f

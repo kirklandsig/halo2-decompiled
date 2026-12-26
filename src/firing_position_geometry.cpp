@@ -11,7 +11,7 @@
 #include "layout_checks.h"
 #include <math.h>
 #include "firing_position_geometry.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vocalization_selection.h"
 
 enum

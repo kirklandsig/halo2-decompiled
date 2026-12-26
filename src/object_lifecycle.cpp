@@ -7,7 +7,7 @@
 #include "cluster_marks_storage.h"
 #include "loop_allocator.h"
 #include "object_kinds.h"
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "object_datum.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
@@ -489,7 +489,7 @@ void objects_system_create()
 	g_object_storage_needs_disposal = false;
 	s_object_globals *state = (s_object_globals *)game_state_reserve_block(NULL, NULL, (long)sizeof(s_object_globals));
 	memset(state, 0, (long)sizeof(s_object_globals));
-	memset(&g_object_masks_storage, 0, sizeof(g_object_masks_storage));
+	memset(&g_object_search_marks, 0, sizeof(g_object_search_marks));
 	g_object_globals = state;
 	g_object_indices_by_name = (long *)game_state_reserve_block(NULL, NULL,
 		k_scenario_object_name_count * (long)sizeof(long));

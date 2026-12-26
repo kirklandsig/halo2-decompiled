@@ -11,7 +11,7 @@ enum { PLAYERS = 2, WALKERS = 0, VEHICLES = 1, NOBODY_MOVES = -1000 };
 s_record_pool *g_player_records;
 s_index_table *g_local_player_assignments;
 s_loaded_scenario *g_scenario;
-s_object_masks_storage g_object_masks_storage;
+s_object_search_marks g_object_search_marks;
 short g_scenario_loaded_structure;
 
 static s_players_globals globals;

@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* A slot in g_glyphs_storage. The position gives the top left pixel of the character. */
+/* A slot in g_glyph_cache. The position gives the top left pixel of the character. */
 struct s_font_render_entry
 {
 	long character_index; /* Cache index, or NONE for a free slot. */
@@ -20,6 +20,6 @@ struct s_font_render_entry
 	};
 };
 
-#include "glyphs_storage.h"
+#include "glyph_cache.h"
 
 #endif

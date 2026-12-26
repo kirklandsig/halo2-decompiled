@@ -3,7 +3,7 @@
    local directory. Game results use a separate upload that keeps the compressed data in memory while trying
    servers. For that upload, start at online_result_upload_start and online_result_upload_update. */
 
-#include "transaction_storage.h"
+#include "http_upload_state.h"
 #include "upload_storage.h"
 #include "base_definitions.h"
 #include "globals.h"

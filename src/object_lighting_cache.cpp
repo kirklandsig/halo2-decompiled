@@ -2,7 +2,7 @@
 /* The lighting an object is drawn with, kept from frame to frame in a cache of 256 records, and the choice of
    the unit through whose eyes the view is drawn. */
 
-#include "target_cache_storage.h"
+#include "first_person_render_models.h"
 #include "object_tag_definitions.h"
 #include "player_datum.h"
 #include "object_datum.h"
@@ -32,23 +32,23 @@
 // @retail 0x3d2c0
 void first_person_render_models_update()
 {
-	g_target_cache_storage.object_index = NONE;
-	g_target_cache_storage.model_count = 0;
-	g_target_cache_storage.object_index = camera_scripting_get_first_person_unit();
-	if (g_target_cache_storage.object_index == NONE)
+	g_first_person_render_models.object_index = NONE;
+	g_first_person_render_models.model_count = 0;
+	g_first_person_render_models.object_index = camera_scripting_get_first_person_unit();
+	if (g_first_person_render_models.object_index == NONE)
 	{
-		g_target_cache_storage.object_index = g_first_person_fallback_unit_index;
-		if (g_target_cache_storage.object_index == NONE &&
+		g_first_person_render_models.object_index = g_first_person_fallback_unit_index;
+		if (g_first_person_render_models.object_index == NONE &&
 			g_render_view_storage.view_context.local_user != NONE &&
 			!camera_get_view_type(g_render_view_storage.view_context.local_user))
 		{
 			long unit = local_player_is_active(g_render_view_storage.view_context.local_user) ?
 				PLAYER_DATUM_AT(g_local_player_assignments->entries[
 					g_render_view_storage.view_context.local_user])->unit_index : NONE;
-			g_target_cache_storage.object_index = unit;
-			g_target_cache_storage.model_count = first_person_weapons_get_models(
+			g_first_person_render_models.object_index = unit;
+			g_first_person_render_models.model_count = first_person_weapons_get_models(
 				g_render_view_storage.view_context.local_user, unit, k_first_person_model_limit,
-				g_target_cache_storage.models);
+				g_first_person_render_models.models);
 		}
 	}
 }

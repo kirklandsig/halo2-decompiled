@@ -38,7 +38,7 @@ void object_model_find_active_permutation(long model_index, long object_index, l
 	{
 		s_model_region_mapping *region_entry = &model->region_mappings[region];
 
-		if (region_entry->physics_region_index == physics_region_index)
+		if (region_entry->physics_index == physics_region_index)
 		{
 			long clamped_region;
 

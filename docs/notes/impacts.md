@@ -1,6 +1,6 @@
 # Contact impacts
 
-The contact speed limiter tests each swept shape if the world's collision filter allows
+The contact speed limiter tests each swept shape if the world's pair filter allows
 the pair. It tests the first shape before the second. Both tests use the same closing speed,
 but the second sees any change to the first body's velocity.
 

@@ -18,7 +18,7 @@
 #include "actor_movement_goals.h"
 #include <math.h>
 #include "actor_props.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "biped_airborne.h"
 #include "game_allegiances.h"
 #include "x87_round.h"

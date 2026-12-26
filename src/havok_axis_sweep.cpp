@@ -2,7 +2,7 @@
 // Havok (third-party physics library): the constructor of the three-axis sweep, and the temporary arrays its
 // functions use, for elements of 2, 16, 4 and 1 bytes. These arrays take their storage from the allocator's
 // stack area.
-#include "sweep_short_storage.h"
+#include "havok_sweep_index_arrays.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include <new>
@@ -76,7 +76,7 @@ inline void *havok_sweep_stack_allocate(long size)
 	return block;
 }
 
-// The stack array for 2-byte elements; its class is in sweep_short_storage.h.
+// The stack array for 2-byte elements; its class is in havok_sweep_index_arrays.h.
 // @retail 0x2e1850
 s_havok_sweep_index_stack::s_havok_sweep_index_stack(long capacity)
 {

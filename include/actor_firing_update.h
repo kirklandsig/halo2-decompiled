@@ -143,16 +143,12 @@ CHECK_OFFSET(s_actor_combat_view, offhand_weapon_trigger, 0x824);
 struct s_combat_ramp
 {
 	real initial_blend;
-	union
-	{
-		real final_blend;
-		long final_blend_bits; /* Support and suppression copy the blend without converting it. */
-	};
+	real final_blend;
 	real seconds;
 };
 
 CHECK_SIZE(s_combat_ramp, 0xc);
-CHECK_OFFSET(s_combat_ramp, final_blend_bits, 4);
+CHECK_OFFSET(s_combat_ramp, final_blend, 4);
 
 /* Keeps the target during a burst and mirrors the trigger commands on the offhand weapon.
    A blocked firing line extends the burst. Even a failed grenade attempt takes priority this tick. */

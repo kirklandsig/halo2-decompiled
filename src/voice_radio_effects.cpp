@@ -15,7 +15,7 @@
 #include "sound_play_requests.h"
 #include "player_slot_state.h"
 #include "window_manager.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "sound_speaker_gains.h"
 #include "sound_mixbins.h"
 #include "network_session_records.h"

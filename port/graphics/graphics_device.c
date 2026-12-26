@@ -25,7 +25,7 @@ struct port_graphics_state port_graphics;
 /* ---- the vertical blank ---- */
 
 /* main_frame_timing_reset hands the device main_vblank_callback (a C call), which counts the blanks in
-   g_counters_storage.current (render_device_count_vblanks) and compares the data's word +4 with the
+   g_vertical_blank_counts.current (render_device_count_vblanks) and compares the data's word +4 with the
    one it saw last, counting the blanks between presented frames. main_time_wait_for_vblank sleeps
    until that count reaches its target. The device's thread calls the callback for each blank it gives
    the game, with +0 the blank's number and +4 the number of swaps (D3DDevice_Swap). */

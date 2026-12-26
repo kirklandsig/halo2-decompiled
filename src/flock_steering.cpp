@@ -16,7 +16,7 @@
 #include "creature_object_type.h"
 #include "object_attachment.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "flock_avoidance.h"
 #include "ai.h"

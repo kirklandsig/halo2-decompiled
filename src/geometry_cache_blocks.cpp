@@ -3,7 +3,7 @@
    It frees blocks that have gone unused to make room for new ones.
    Start at geometry_cache_update, at the end, for predicted reads and recovery from failed loads. */
 
-#include "allocator_storage.h"
+#include "game_state_memory.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
@@ -48,7 +48,7 @@ enum
 #define k_geometry_cache_recovery_used_fraction 0.85f
 
 CHECK_SIZE(s_geometry_block_info, 0x24);
-CHECK_OFFSET(s_geometry_block_info, owner_tag_datum_index, 0x18);
+CHECK_OFFSET(s_geometry_block_info, owner_tag_index, 0x18);
 CHECK_OFFSET(s_geometry_block_info, cache_block_index, 0x20);
 
 /* The group gives the byte offset of its root s_fixup_pointer from the start of the group. */
@@ -128,7 +128,7 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 		}
 		long file_location = block->block_offset;
 		/* The unused read of the owner tag and the next two bytes matches the original's code. */
-		volatile long owner_tag_data = block->owner_tag_datum_index;
+		volatile long owner_tag_data = block->owner_tag_index;
 		cache_block->job = cache_file_queue_location_read(file_location, size, (void *)address,
 			NULL, &cache_block->done, _async_category_geometry, priority);
 		cache_block->priority = (byte)priority;
@@ -159,7 +159,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		bool raised_priority = (flags >> _geometry_block_raised_priority_bit) & 1;
 		bool urgent = false;
 		bool structure = false;
-		dword group_tag = g_tag_instances[block->owner_tag_index].group_tag;
+		dword group_tag = g_tag_instances[block->owner_tag_index_low].group_tag;
 		long priority;
 
 		// A structure-only wait includes the lightmap for the level.
@@ -290,7 +290,7 @@ bool geometry_block_touch_or_request(s_geometry_block_info *block)
 				block->runtime_linked = false;
 			}
 		}
-		else if (g_geometry_cache_wait_frame_count > 0 && g_allocator_storage.state.was_loaded_from_profile)
+		else if (g_geometry_cache_wait_frame_count > 0 && g_game_state_globals.was_loaded_from_profile)
 		{
 			geometry_cache_block_acquire(block, k_geometry_block_read_and_wait);
 		}
@@ -530,7 +530,7 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 		iterator.datum_index = NONE;
 		while ((cache_block = (s_cache_block *)data_iterator_next_calling(&iterator)) != NULL)
 		{
-			if (cache_block->block->owner_tag_datum_index == tag_index)
+			if (cache_block->block->owner_tag_index == tag_index)
 			{
 				geometry_cache_block_unload(cache_block->block);
 			}
@@ -542,7 +542,7 @@ void geometry_cache_unload_tag_blocks(long tag_index)
 		iterator.datum_index = NONE;
 		while ((pending = (s_pending_block *)data_iterator_next_calling(&iterator)) != NULL)
 		{
-			if (pending->block->owner_tag_datum_index == tag_index)
+			if (pending->block->owner_tag_index == tag_index)
 			{
 				record_pool_release(g_geometry_cache_requests, iterator.datum_index);
 			}

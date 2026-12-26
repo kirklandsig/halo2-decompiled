@@ -388,7 +388,7 @@ void sound_system_update_while_waiting(void) {}
 bool cutscene_is_playing(void) { return false; }
 /* and the counts of its wait for the display (port/graphics/blank_wait.cpp) */
 struct s_connection_counter { long low, high; } g_main_time_last_frame_vblank_count;
-struct s_counters_storage { s_connection_counter current, previous; } g_counters_storage;
+struct s_vertical_blank_counts { s_connection_counter current, previous; } g_vertical_blank_counts;
 struct s_frame_timing { short frame_interval, requested_interval; bool frame_due; } g_frame_timing;
 __int64 g_main_time_wait_begin_vblank_count, g_main_time_wait_end_vblank_count;
 /* and for a player who aims with the mouse itself (port/window/mouse_look.cpp) */

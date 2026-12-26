@@ -31,6 +31,6 @@ void __stdcall biped_spawn_characters_on_death(long object_index)
 
 		object_get_world_position(object_index, &position);
 		actor_spawn_on_unit_death(&position, object_index, character_tag_index,
-			definition->biped.death_spawn_count_unsigned);
+			definition->biped.death_spawn_count);
 	}
 }

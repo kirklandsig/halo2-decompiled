@@ -34,7 +34,7 @@
 #include "actor_path_planning.h"
 #include "actor_threat_assessment.h"
 #include "ai_path_locations.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "path_point_positions.h"
 #include "object_attachment.h"
 #include "vehicle_trick_start.h"

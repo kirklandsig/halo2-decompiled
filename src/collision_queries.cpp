@@ -5,7 +5,7 @@
 
 #include "collision_flags.h"
 #include "object_kinds.h"
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "collision_model_lookup.h"
 #include "collision_result.h"
 #include "object_datum.h"
@@ -35,14 +35,13 @@
 #include "structure_location.h"
 #include "breakable_surface_state.h"
 #include "collision_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "matrix4x3.h"
 #include "collision_bsp_shapes.h"
 #include "bipeds.h"
 #include "ctf_assault.h"
 #include "collision_shape_tests.h"
 #include "polygon_clip_and_projection.h"
-#include "fullscreen_passes.h"
 #include "structure_geometry.h"
 #include "fog_records.h"
 
@@ -777,8 +776,8 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			}
 			if (flags & k_collision_with_objects_flag)
 			{
-				g_object_masks_storage.stamp++;
-				g_object_masks_storage.active = true;
+				g_object_search_marks.stamp++;
+				g_object_search_marks.active = true;
 				if (!(flags & k_collision_object_types_mask))
 				{
 					flags |= k_collision_object_types_mask;
@@ -870,11 +869,11 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 					{
 						long object_mark_index = object_index & k_record_pool_index_mask;
 
-						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
+						if (g_object_search_marks.marks[object_mark_index] == g_object_search_marks.stamp)
 						{
 							continue;
 						}
-						g_object_masks_storage.marks[object_mark_index] = g_object_masks_storage.stamp;
+						g_object_search_marks.marks[object_mark_index] = g_object_search_marks.stamp;
 						// Check the cached bounds before tracing the object's collision model.
 						if ((type_mask & (1 << reference->type)) && !(reference->flags & object_flags) &&
 							segment_intersects_sphere((*point_reference), (*vector_reference), &reference->center, reference->radius) &&
@@ -897,7 +896,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			}
 			if (flags & k_collision_with_objects_flag)
 			{
-				g_object_masks_storage.active = false;
+				g_object_search_marks.active = false;
 			}
 			if (flags & k_collision_instances_flag)
 			{
@@ -1325,8 +1324,8 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 			}
 			if (flags & k_collision_with_objects_flag)
 			{
-				++g_object_masks_storage.stamp;
-				g_object_masks_storage.active = true;
+				++g_object_search_marks.stamp;
+				g_object_search_marks.active = true;
 				if (!(flags & k_collision_object_types_mask))
 					flags |= k_collision_object_types_mask;
 			}
@@ -1359,16 +1358,16 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 						object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
 					{
 						long object_mark_index = object & k_record_pool_index_mask;
-						if (g_object_masks_storage.marks[object_mark_index] == g_object_masks_storage.stamp)
+						if (g_object_search_marks.marks[object_mark_index] == g_object_search_marks.stamp)
 							continue;
-						g_object_masks_storage.marks[object_mark_index] = g_object_masks_storage.stamp;
+						g_object_search_marks.marks[object_mark_index] = g_object_search_marks.stamp;
 						collision_gather_object_shapes(object, flags, position, extent, height, radius,
 							ignore_object_index, other_ignored_object_index, (s_collision_shape_collection *)shapes);
 					}
 				}
 			}
 			if (flags & k_collision_with_objects_flag)
-				g_object_masks_storage.active = false;
+				g_object_search_marks.active = false;
 			if (flags & k_collision_instances_flag)
 				g_cluster_marks_storage.is_instance_walk_active = false;
 			g_cluster_marks_storage.is_cluster_walk_active = false;
@@ -1555,7 +1554,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 	return result;
 }
 
-s_object_masks_storage g_object_masks_storage;
+s_object_search_marks g_object_search_marks;
 
 // Tests a sphere against each selected BSP of an object's collision model, in the frame of the node that the BSP
 // hangs on, and adds shapes for the surfaces, edges and vertices it touches to the collection. True on a hit

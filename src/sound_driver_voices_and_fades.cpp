@@ -3,7 +3,7 @@
    filter. Also the driver's impulse buffers and the volume fades that scripts and the game start by sound
    class name. Start at sound_driver_voice_update, at the end, and sound_class_fades_update for the fades. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <string.h>

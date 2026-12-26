@@ -6,8 +6,7 @@
 #include "base_definitions.h"
 #include "game_havok_memory.h"
 #include "layout_checks.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 // The runtime allocator starts its pages k_pool_pages_start_offset bytes into its page array.
 // The startup buffer follows the fixed allocator in the same allocation.

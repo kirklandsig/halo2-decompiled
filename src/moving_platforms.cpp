@@ -20,7 +20,7 @@
 #include "object_transforms.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "matrix4x3.h"
 
 /* Search options and result buffer limit for objects_search_by_radius. */

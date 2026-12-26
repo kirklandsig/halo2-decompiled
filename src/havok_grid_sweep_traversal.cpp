@@ -8,7 +8,7 @@
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
-#include "havok_grid_commands.h"
+#include "havok_tree_commands.h"
 
 #define k_havok_shape_type_count 32
 
@@ -197,7 +197,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		{
 		// Diagonal splits project both endpoints onto a sum or difference of coordinates.
 		// Multiply each limit by the number of axes, then subtract 255 for each negative term.
-		case _havok_grid_command_split_y_plus_z:
+		case _havok_tree_command_split_y_plus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[1];
 			reach += reach;
 			second_start = (float)(commands[2] * 2) - reach;
@@ -205,7 +205,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[2] + segment->start.m128_f32[1];
 			end_projection = segment->end.m128_f32[2] + segment->end.m128_f32[1];
 			goto split_4;
-		case _havok_grid_command_split_y_minus_z:
+		case _havok_tree_command_split_y_minus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[1];
 			reach += reach;
 			second_start = (float)(commands[2] * 2 - k_havok_grid_cell_span) - reach;
@@ -213,7 +213,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[1] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[1] - segment->end.m128_f32[2];
 			goto split_4;
-		case _havok_grid_command_split_x_plus_z:
+		case _havok_tree_command_split_x_plus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
 			second_start = (float)(commands[2] * 2) - reach;
@@ -221,7 +221,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[2] + segment->start.m128_f32[0];
 			end_projection = segment->end.m128_f32[2] + segment->end.m128_f32[0];
 			goto split_4;
-		case _havok_grid_command_split_x_minus_z:
+		case _havok_tree_command_split_x_minus_z:
 			reach = walk->half_extents.value.m128_f32[2] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
 			second_start = (float)(commands[2] * 2 - k_havok_grid_cell_span) - reach;
@@ -229,7 +229,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[2];
 			goto split_4;
-		case _havok_grid_command_split_x_plus_y:
+		case _havok_tree_command_split_x_plus_y:
 			reach = walk->half_extents.value.m128_f32[1] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
 			second_start = (float)(commands[2] * 2) - reach;
@@ -237,7 +237,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[1] + segment->start.m128_f32[0];
 			end_projection = segment->end.m128_f32[1] + segment->end.m128_f32[0];
 			goto split_4;
-		case _havok_grid_command_split_x_minus_y:
+		case _havok_tree_command_split_x_minus_y:
 			reach = walk->half_extents.value.m128_f32[1] + walk->half_extents.value.m128_f32[0];
 			reach += reach;
 			second_start = (float)(commands[2] * 2 - k_havok_grid_cell_span) - reach;
@@ -246,21 +246,21 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1];
 			goto split_4;
 		// All three-axis splits share the same box reach.
-		case _havok_grid_command_split_x_plus_y_plus_z:
+		case _havok_tree_command_split_x_plus_y_plus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)(commands[2] * 3) - reach;
 			first_end = (float)(commands[1] * 3) + reach;
 			start_projection = segment->start.m128_f32[2] + segment->start.m128_f32[1] + segment->start.m128_f32[0];
 			end_projection = segment->end.m128_f32[2] + segment->end.m128_f32[1] + segment->end.m128_f32[0];
 			goto split_4;
-		case _havok_grid_command_split_x_plus_y_minus_z:
+		case _havok_tree_command_split_x_plus_y_minus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)((commands[2] - k_havok_grid_third_cell_span) * 3) - reach;
 			first_end = (float)((commands[1] - k_havok_grid_third_cell_span) * 3) + reach;
 			start_projection = segment->start.m128_f32[1] + segment->start.m128_f32[0] - segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[1] + segment->end.m128_f32[0] - segment->end.m128_f32[2];
 			goto split_4;
-		case _havok_grid_command_split_x_minus_y_plus_z:
+		case _havok_tree_command_split_x_minus_y_plus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)((commands[2] - k_havok_grid_third_cell_span) * 3);
 			second_start -= reach;
@@ -268,7 +268,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1] + segment->start.m128_f32[2];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1] + segment->end.m128_f32[2];
 			goto split_4;
-		case _havok_grid_command_split_x_minus_y_minus_z:
+		case _havok_tree_command_split_x_minus_y_minus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)((commands[2] - k_havok_grid_two_thirds_cell_span) * 3) - reach;
 			first_end = (float)((commands[1] - k_havok_grid_two_thirds_cell_span) * 3) + reach;
@@ -276,11 +276,11 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1] - segment->end.m128_f32[2];
 			goto split_4;
 		// Axis splits with a single shared split coordinate, 16-bit child offsets or an 8-bit second-child offset.
-		case _havok_grid_command_split_x_plane:
-		case _havok_grid_command_split_y_plane:
-		case _havok_grid_command_split_z_plane:
+		case _havok_tree_command_split_x_plane:
+		case _havok_tree_command_split_y_plane:
+		case _havok_tree_command_split_z_plane:
 		{
-			axis = op - _havok_grid_command_split_x_plane;
+			axis = op - _havok_tree_command_split_x_plane;
 			second_start = (float)commands[1];
 			first_end = second_start + 1.0f;
 			commands += 3;
@@ -292,10 +292,10 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			end_projection = segment->end.m128_f32[axis];
 			goto split;
 		}
-		case _havok_grid_command_split_x_16:
-		case _havok_grid_command_split_y_16:
-		case _havok_grid_command_split_z_16:
-			axis = op - _havok_grid_command_split_x_16;
+		case _havok_tree_command_split_x_16:
+		case _havok_tree_command_split_y_16:
+		case _havok_tree_command_split_z_16:
+			axis = op - _havok_tree_command_split_x_16;
 			second_start = (float)commands[2];
 			second_start -= walk->half_extents.value.m128_f32[axis];
 			first_end = (float)commands[1] + walk->half_extents.value.m128_f32[axis];
@@ -305,10 +305,10 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			first_offset = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands - 4);
 			second_offset = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands - 2);
 			goto split;
-		case _havok_grid_command_split_x:
-		case _havok_grid_command_split_y:
-		case _havok_grid_command_split_z:
-			axis = op - _havok_grid_command_split_x;
+		case _havok_tree_command_split_x:
+		case _havok_tree_command_split_y:
+		case _havok_tree_command_split_z:
+			axis = op - _havok_tree_command_split_x;
 			second_start = (float)commands[2] - walk->half_extents.value.m128_f32[axis];
 			first_end = (float)commands[1] + walk->half_extents.value.m128_f32[axis];
 			start_projection = segment->start.m128_f32[axis];
@@ -400,11 +400,11 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			}
 			continue;
 		// The 24-bit limits use grid coordinates. The shorter form below uses local coordinates.
-		case _havok_grid_command_clip_x_24:
-		case _havok_grid_command_clip_y_24:
-		case _havok_grid_command_clip_z_24:
+		case _havok_tree_command_clip_x_24:
+		case _havok_tree_command_clip_y_24:
+		case _havok_tree_command_clip_z_24:
 		{
-			axis = op - _havok_grid_command_clip_x_24;
+			axis = op - _havok_tree_command_clip_x_24;
 			unsigned char const *const low_bytes = commands + 1;
 			float const from_low = ((float)havok_grid_read_be24(low_bytes) * cell_scale()) * walk->scale
 				- walk->offset.value.m128_f32[axis];
@@ -414,10 +414,10 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			commands += 7;
 			goto bounds;
 		}
-		case _havok_grid_command_clip_x_8:
-		case _havok_grid_command_clip_y_8:
-		case _havok_grid_command_clip_z_8:
-			axis = op - _havok_grid_command_clip_x_8;
+		case _havok_tree_command_clip_x_8:
+		case _havok_tree_command_clip_y_8:
+		case _havok_tree_command_clip_z_8:
+			axis = op - _havok_tree_command_clip_x_8;
 			low = (float)commands[1];
 			low -= walk->half_extents.value.m128_f32[axis];
 			high = (float)commands[2] + walk->half_extents.value.m128_f32[axis];
@@ -472,20 +472,20 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			}
 			continue;
 		// Jump distances count bytes from the end of the command.
-		case _havok_grid_command_jump_8:
+		case _havok_tree_command_jump_8:
 			commands += commands[1] + 2;
 			continue;
-		case _havok_grid_command_jump_16:
+		case _havok_tree_command_jump_16:
 			commands += HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1) + 3;
 			continue;
-		case _havok_grid_command_jump_24:
+		case _havok_tree_command_jump_24:
 			commands += HAVOK_GRID_SWEEP_READ_THREE_BYTES(commands + 1) + 4;
 			continue;
 		// Move the origin to the encoded corner and increase precision by one to four bits.
-		case _havok_grid_command_rescale_1:
-		case _havok_grid_command_rescale_2:
-		case _havok_grid_command_rescale_3:
-		case _havok_grid_command_rescale_4:
+		case _havok_tree_command_rescale_1:
+		case _havok_tree_command_rescale_2:
+		case _havok_tree_command_rescale_3:
+		case _havok_tree_command_rescale_4:
 		{
 			__m128 corner;
 			corner.m128_f32[0] = (float)commands[1];
@@ -511,21 +511,21 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			continue;
 		}
 		// Adjust or replace the base added to leaf keys in this branch.
-		case _havok_grid_command_add_key_base_8:
+		case _havok_tree_command_add_key_base_8:
 		{
 			long const delta = commands[1];
 			havok_sweep_get_writable_state(walk, copy)->key_base += delta;
 			commands += 2;
 			continue;
 		}
-		case _havok_grid_command_add_key_base_16:
+		case _havok_tree_command_add_key_base_16:
 		{
 			long const delta = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
 			havok_sweep_get_writable_state(walk, copy)->key_base += delta;
 			commands += 3;
 			continue;
 		}
-		case _havok_grid_command_set_key_base_32:
+		case _havok_tree_command_set_key_base_32:
 		{
 			long const new_key_base = HAVOK_GRID_SWEEP_READ_FOUR_BYTES(commands + 1);
 			havok_sweep_get_writable_state(walk, copy)->key_base = new_key_base;
@@ -535,90 +535,90 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		// Commands select one of four slots, but the state holds only slot zero.
 		// As in the original code, selecting any other slot writes past the array. record_value
 		// saves slot zero before the first writable-state request can overwrite copy with the parent's state.
-		case _havok_grid_command_set_value_8_slot_0:
-		case _havok_grid_command_set_value_8_slot_1:
-		case _havok_grid_command_set_value_8_slot_2:
-		case _havok_grid_command_set_value_8_slot_3:
+		case _havok_tree_command_set_value_8_slot_0:
+		case _havok_tree_command_set_value_8_slot_1:
+		case _havok_tree_command_set_value_8_slot_2:
+		case _havok_tree_command_set_value_8_slot_3:
 		{
 			long const slot_value = commands[1];
 			commands += 2;
-			copy.values[op - _havok_grid_command_set_value_8_slot_0] = slot_value;
+			copy.values[op - _havok_tree_command_set_value_8_slot_0] = slot_value;
 			goto record_value;
 		}
-		case _havok_grid_command_set_value_16_slot_0:
-		case _havok_grid_command_set_value_16_slot_1:
-		case _havok_grid_command_set_value_16_slot_2:
-		case _havok_grid_command_set_value_16_slot_3:
-			copy.values[op - _havok_grid_command_set_value_16_slot_0] = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
+		case _havok_tree_command_set_value_16_slot_0:
+		case _havok_tree_command_set_value_16_slot_1:
+		case _havok_tree_command_set_value_16_slot_2:
+		case _havok_tree_command_set_value_16_slot_3:
+			copy.values[op - _havok_tree_command_set_value_16_slot_0] = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
 			commands += 3;
 			goto record_value;
-		case _havok_grid_command_set_value_32_slot_0:
-		case _havok_grid_command_set_value_32_slot_1:
-		case _havok_grid_command_set_value_32_slot_2:
-		case _havok_grid_command_set_value_32_slot_3:
-			copy.values[op - _havok_grid_command_set_value_32_slot_0] = HAVOK_GRID_SWEEP_READ_FOUR_BYTES(commands + 1);
+		case _havok_tree_command_set_value_32_slot_0:
+		case _havok_tree_command_set_value_32_slot_1:
+		case _havok_tree_command_set_value_32_slot_2:
+		case _havok_tree_command_set_value_32_slot_3:
+			copy.values[op - _havok_tree_command_set_value_32_slot_0] = HAVOK_GRID_SWEEP_READ_FOUR_BYTES(commands + 1);
 			commands += 5;
 		record_value:
 			value = copy.values[0];
 			havok_sweep_get_writable_state(walk, copy)->values[0] = value;
 			continue;
 		// Leaf keys are relative to the branch base. Keys below 32 can fit in the opcode.
-		case _havok_grid_command_leaf_byte:
+		case _havok_tree_command_leaf_byte:
 			key = commands[1];
 			goto reached;
-		case _havok_grid_command_leaf_word:
+		case _havok_tree_command_leaf_word:
 			key = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1);
 			goto reached;
-		case _havok_grid_command_leaf_tribyte:
+		case _havok_tree_command_leaf_tribyte:
 			key = HAVOK_GRID_SWEEP_READ_THREE_BYTES(commands + 1);
 			goto reached;
-		case _havok_grid_command_leaf_dword:
+		case _havok_tree_command_leaf_dword:
 		{
 			long &sum = key;
 			sum = HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 1) << 16;
 			sum += HAVOK_GRID_SWEEP_READ_TWO_BYTES(commands + 3);
 			goto reached;
 		}
-		case _havok_grid_command_leaf_0:
-		case _havok_grid_command_leaf_1:
-		case _havok_grid_command_leaf_2:
-		case _havok_grid_command_leaf_3:
-		case _havok_grid_command_leaf_4:
-		case _havok_grid_command_leaf_5:
-		case _havok_grid_command_leaf_6:
-		case _havok_grid_command_leaf_7:
-		case _havok_grid_command_leaf_8:
-		case _havok_grid_command_leaf_9:
-		case _havok_grid_command_leaf_10:
-		case _havok_grid_command_leaf_11:
-		case _havok_grid_command_leaf_12:
-		case _havok_grid_command_leaf_13:
-		case _havok_grid_command_leaf_14:
-		case _havok_grid_command_leaf_15:
-		case _havok_grid_command_leaf_16:
-		case _havok_grid_command_leaf_17:
-		case _havok_grid_command_leaf_18:
-		case _havok_grid_command_leaf_19:
-		case _havok_grid_command_leaf_20:
-		case _havok_grid_command_leaf_21:
-		case _havok_grid_command_leaf_22:
-		case _havok_grid_command_leaf_23:
-		case _havok_grid_command_leaf_24:
-		case _havok_grid_command_leaf_25:
-		case _havok_grid_command_leaf_26:
-		case _havok_grid_command_leaf_27:
-		case _havok_grid_command_leaf_28:
-		case _havok_grid_command_leaf_29:
-		case _havok_grid_command_leaf_30:
-		case _havok_grid_command_leaf_31:
-			key = op - _havok_grid_command_leaf_0;
+		case _havok_tree_command_leaf_0:
+		case _havok_tree_command_leaf_1:
+		case _havok_tree_command_leaf_2:
+		case _havok_tree_command_leaf_3:
+		case _havok_tree_command_leaf_4:
+		case _havok_tree_command_leaf_5:
+		case _havok_tree_command_leaf_6:
+		case _havok_tree_command_leaf_7:
+		case _havok_tree_command_leaf_8:
+		case _havok_tree_command_leaf_9:
+		case _havok_tree_command_leaf_10:
+		case _havok_tree_command_leaf_11:
+		case _havok_tree_command_leaf_12:
+		case _havok_tree_command_leaf_13:
+		case _havok_tree_command_leaf_14:
+		case _havok_tree_command_leaf_15:
+		case _havok_tree_command_leaf_16:
+		case _havok_tree_command_leaf_17:
+		case _havok_tree_command_leaf_18:
+		case _havok_tree_command_leaf_19:
+		case _havok_tree_command_leaf_20:
+		case _havok_tree_command_leaf_21:
+		case _havok_tree_command_leaf_22:
+		case _havok_tree_command_leaf_23:
+		case _havok_tree_command_leaf_24:
+		case _havok_tree_command_leaf_25:
+		case _havok_tree_command_leaf_26:
+		case _havok_tree_command_leaf_27:
+		case _havok_tree_command_leaf_28:
+		case _havok_tree_command_leaf_29:
+		case _havok_tree_command_leaf_30:
+		case _havok_tree_command_leaf_31:
+			key = op - _havok_tree_command_leaf_0;
 			goto reached;
 		default:
 			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case _havok_grid_command_stop:
+		case _havok_tree_command_stop:
 			return;
 		}
 	}

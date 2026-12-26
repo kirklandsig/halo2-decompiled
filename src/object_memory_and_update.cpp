@@ -5,7 +5,7 @@
    end. */
 #include "object_kinds.h"
 #include "scenario_named_objects.h"
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "unit_record.h"
 
 #include "base_definitions.h"
@@ -467,9 +467,9 @@ bool object_stores_pose(long object_index)
 static __forceinline bool object_mark_for_search(long index, long stamp)
 {
 	bool result = false;
-	if (g_object_masks_storage.marks[index] != stamp)
+	if (g_object_search_marks.marks[index] != stamp)
 	{
-		g_object_masks_storage.marks[index] = stamp;
+		g_object_search_marks.marks[index] = stamp;
 		result = true;
 	}
 	return result;
@@ -479,7 +479,7 @@ static __forceinline bool object_mark_for_search(long index, long stamp)
 // @retail 0xbec70
 bool object_mark_once(long object_index)
 {
-	return object_mark_for_search(object_index & 0xffff, g_object_masks_storage.stamp);
+	return object_mark_for_search(object_index & 0xffff, g_object_search_marks.stamp);
 }
 
 // Gives a scenario object name to an object, when no other object bears it.
@@ -554,7 +554,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index)
 	while (child_index != NONE)
 	{
 		s_object_common_datum *child = OBJECT_DATUM_AT(child_index);
-		char type = child->type_code;
+		char type = child->signed_object_type;
 		if (!((1 << type) & k_object_machine_flag))
 			object_refresh_nodes_and_bounds(child_index);
 		child_index = child->next_sibling_index;

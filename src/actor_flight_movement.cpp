@@ -15,7 +15,6 @@
 #include "actor_flight_movement.h"
 #include "actor_path_maneuvers.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
 #include "view_projection_and_weather.h"
 #include "actor_flight_avoidance.h"
 #include "actor_flight_turning.h"
@@ -26,9 +25,7 @@
 #include "object_queries.h"
 #include "actor_state_and_controls.h"
 #include "ai_path_locations.h"
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 /* Forward flight limits the desired pitch to 30 degrees when the heading has a horizontal part. */
 real g_actor_flight_max_pitch_sine = 0.5f;

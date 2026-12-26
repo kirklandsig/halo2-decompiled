@@ -21,7 +21,7 @@
 #include "structure_location.h"
 #include "vector_angle_and_perpendicular.h"
 #include "record_pool.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 
 enum
 {

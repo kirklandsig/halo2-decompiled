@@ -118,7 +118,7 @@ long __stdcall object_new_from_placement(void *creation)
 		// Make room for types that can put pressure on the physics pools.
 		if ((1 << type) & k_object_units_machines_crates_creatures_mask)
 			havok_memory_relieve_pressure();
-		result = object_allocate(object_type->allocation_size);
+		result = object_allocate(object_type->datum_size);
 		if (result != NONE)
 		{
 			s_object_header_datum *header = OBJECT_HEADER_GET(result);
@@ -148,7 +148,7 @@ long __stdcall object_new_from_placement(void *creation)
 			{
 				object->identifier = placement->unique_id;
 				object->identifier_info = placement->origin_bsp_type_source;
-				OBJECT_SHORT(object, scenario_placement_index) = placement->scenario_placement_index;
+				OBJECT_SHORT(object, scenario_placement_index) = placement->scenario_placement_index_low;
 				object->bsp_index = (byte)OBJECT_SHORT(object, origin_bsp_index);
 			}
 
@@ -297,7 +297,7 @@ long __stdcall object_new_from_placement(void *creation)
 					// Choose the appearance and vitality before computing the initial bounds.
 					object_set_variant(result, (string_handle)placement->model_variant_override);
 					object_choose_permutations(result, placement->permutation_mask);
-					object_choose_tint_colors(result, placement->change_color_mask, placement->tint_colors);
+					object_choose_tint_colors(result, placement->tint_mask, placement->tint_colors);
 					object_set_vitality_limits(result, NULL, NULL);
 					object_update_tint_colors(result);
 					object->emblem_settings = placement->emblem_settings;

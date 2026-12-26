@@ -3,8 +3,8 @@
    It also releases the small render targets and fallback textures that src/render_device.cpp creates. */
 
 #include "surface_resource_pairs.h"
-#include "palette_cache_storage.h"
-#include "palette_storage.h"
+#include "lightmap_device_palettes.h"
+#include "default_palette.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include "globals.h"
@@ -294,7 +294,7 @@ void lightmap_palettes_load(void)
 
 	for (stage = 0; stage < k_texture_stage_count; stage++)
 	{
-		D3DDevice_SetPalette(stage, g_palette_storage.palette);
+		D3DDevice_SetPalette(stage, g_default_palette.palette);
 		g_lightmap_stage_palette_indices[stage] = NONE;
 	}
 
@@ -313,7 +313,7 @@ void lightmap_palettes_load(void)
 				{
 					/* lightmap_palette_get_color puts the high address bit back to read the colors. */
 					XGSetPaletteHeader(D3DPALETTE_256,
-						&g_palette_cache_storage.palettes[g_lightmap_palette_count],
+						&g_lightmap_device_palettes.palettes[g_lightmap_palette_count],
 						(group->palettes + i * k_lightmap_palette_size) & k_palette_device_address_mask);
 					g_lightmap_palette_count++;
 				}
@@ -330,7 +330,7 @@ void lightmap_palette_select(long stage, long index)
 	if (index != g_lightmap_active_palette_index && index >= 0 && index < g_lightmap_palette_count &&
 		index != g_lightmap_stage_palette_indices[stage])
 	{
-		D3DDevice_SetPalette(stage, &g_palette_cache_storage.palettes[index]);
+		D3DDevice_SetPalette(stage, &g_lightmap_device_palettes.palettes[index]);
 		g_lightmap_stage_palette_indices[stage] = index;
 		g_lightmap_active_palette_index = index;
 	}
@@ -344,7 +344,7 @@ dword lightmap_palette_get_color(long index, dword entry)
 
 	if (index >= 0 && index < g_lightmap_palette_count)
 	{
-		dword *palette = (dword *)(g_palette_cache_storage.palettes[index].Data | k_palette_cpu_address_bit);
+		dword *palette = (dword *)(g_lightmap_device_palettes.palettes[index].Data | k_palette_cpu_address_bit);
 		// The high address bit makes this check redundant in the original build.
 		if (palette)
 		{
@@ -354,6 +354,6 @@ dword lightmap_palette_get_color(long index, dword entry)
 	return result;
 }
 
-s_palette_storage g_palette_storage;
+s_default_palette g_default_palette;
 
-s_palette_cache_storage g_palette_cache_storage;
+s_lightmap_device_palettes g_lightmap_device_palettes;

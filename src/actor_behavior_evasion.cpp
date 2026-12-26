@@ -20,7 +20,6 @@
 #include "vocalization_selection.h"
 #include "actor_behavior_dive_trigger.h"
 #include "actor_driver_evasion_control.h"
-#include "render_light_setup.h"
 #include "quaternion_and_segment_math.h"
 #include "random_fraction.h"
 #include "actor_props.h"

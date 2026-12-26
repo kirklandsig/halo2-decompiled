@@ -1,8 +1,8 @@
 /* The renderer records visible model sections, clusters and geometry instances for a view.
    First-person geometry has a separate list of indices and a copy of the entries for each light. */
 
-#ifndef INDEX_CACHE_STORAGE_H
-#define INDEX_CACHE_STORAGE_H
+#ifndef VISIBLE_GEOMETRY_ENTRIES_H
+#define VISIBLE_GEOMETRY_ENTRIES_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"

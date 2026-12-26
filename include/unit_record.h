@@ -98,11 +98,7 @@ struct s_unit_record : s_object_common_datum
 	long last_noise_time;
 
 	/* Controls for this tick. The unit can turn its head independently of its aim. */
-	union
-	{
-		long input_buttons;
-		dword input_button_bits;
-	};
+	long input_buttons;
 	long stance_name; /* Animation mode from the control input. */
 	vector3f facing_goal;
 	vector3f aim_goal;
@@ -197,22 +193,14 @@ struct s_unit_record : s_object_common_datum
 	long equipment_index;
 
 	/* Both grenade and zoom selections start at NONE. Zoom levels count from zero. */
-	union
-	{
-		char current_grenade_index;
-		signed char grenade_type;
-	};
+	signed char current_grenade_index;
 	char next_grenade_index;
 	union
 	{
 		char grenade_counts[k_unit_grenade_type_count];
 		short both_grenade_counts;
 	};
-	union
-	{
-		char current_zoom_level;
-		signed char zoom_level;
-	};
+	signed char current_zoom_level;
 	char desired_zoom_level;
 	byte unknown242;
 	byte aim_speed_fraction; /* 0 to 255 for zero to full speed. */
@@ -290,7 +278,7 @@ CHECK_OFFSET(s_unit_record, controlling_player, 0x13c);
 CHECK_OFFSET(s_unit_record, controlling_player_index, 0x13c);
 CHECK_OFFSET(s_unit_record, previous_player_index, 0x140);
 CHECK_OFFSET(s_unit_record, last_noise_time, 0x144);
-CHECK_OFFSET(s_unit_record, input_button_bits, 0x148);
+CHECK_OFFSET(s_unit_record, input_buttons, 0x148);
 CHECK_OFFSET(s_unit_record, facing_goal.i, 0x150);
 CHECK_OFFSET(s_unit_record, facing_goal, 0x150);
 CHECK_OFFSET(s_unit_record, facing_goal.j, 0x154);
@@ -334,9 +322,9 @@ CHECK_OFFSET(s_unit_record, weapon_selection_version, 0x214);
 CHECK_OFFSET(s_unit_record, desired_slots, 0x216);
 CHECK_OFFSET(s_unit_record, weapon_object_indices, 0x218);
 CHECK_OFFSET(s_unit_record, last_weapon_ready_time, 0x228);
-CHECK_OFFSET(s_unit_record, grenade_type, 0x23c);
+CHECK_OFFSET(s_unit_record, current_grenade_index, 0x23c);
 CHECK_OFFSET(s_unit_record, both_grenade_counts, 0x23e);
-CHECK_OFFSET(s_unit_record, zoom_level, 0x240);
+CHECK_OFFSET(s_unit_record, current_zoom_level, 0x240);
 CHECK_OFFSET(s_unit_record, last_weapon_input_time, 0x244);
 CHECK_OFFSET(s_unit_record, driver_index, 0x248);
 CHECK_OFFSET(s_unit_record, gunner_index, 0x24c);
@@ -478,9 +466,9 @@ CHECK_SIZE(s_biped_record, 0x3f0);
 /* The vehicle keeps driving inputs and wheel motion here. Squad placement links vehicles through this record. */
 struct s_vehicle_record : s_unit_record
 {
-	union
+	union /* one field, read as two types to match the original's code */
 	{
-		byte vehicle_flags_low;
+		byte driving_flags_low;
 		word driving_flags;
 	};
 	byte idle_ticks; /* The parking brake waits for the vehicle to idle. */
@@ -532,7 +520,7 @@ struct s_vehicle_record : s_unit_record
 	long starting_location_name;
 };
 CHECK_OFFSET(s_vehicle_record, driving_flags, 0x348);
-CHECK_OFFSET(s_vehicle_record, vehicle_flags_low, 0x348);
+CHECK_OFFSET(s_vehicle_record, driving_flags_low, 0x348);
 CHECK_OFFSET(s_vehicle_record, idle_ticks, 0x34a);
 CHECK_OFFSET(s_vehicle_record, inverted_contact_ticks, 0x34b);
 CHECK_OFFSET(s_vehicle_record, airborne_ticks, 0x34c);

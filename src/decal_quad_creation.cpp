@@ -8,7 +8,7 @@
 #include "normalize3d.h"
 #include <string.h>
 #include "decal_quad_creation.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "render_visibility_lists.h"
 #include "object_surface_lighting.h"
 #include "color_interpolation.h"
@@ -16,6 +16,7 @@
 #include "decal_records.h"
 #include "decal_cluster_spread.h"
 #include "collision_result.h"
+#include "value_limits.h"
 
 struct s_decal_block_request
 {
@@ -30,8 +31,6 @@ union s_decal_vertex_attributes
 	color3f color;
 	vector3f uv_and_luminance;
 };
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 __forceinline real decal_random_fraction(void)
 {

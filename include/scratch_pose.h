@@ -2,8 +2,8 @@
    object_transforms.cpp uses it when the object has no stored pose and when sampling extra animation
    layers on a copy of a unit's pose. */
 
-#ifndef ORIENTATIONS_STORAGE_H
-#define ORIENTATIONS_STORAGE_H
+#ifndef SCRATCH_POSE_H
+#define SCRATCH_POSE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
@@ -20,14 +20,14 @@ struct rigid_transform_scaled
 };
 
 /* Scratch pose shared by the objects whose node matrices are being built. */
-struct s_orientations_storage
+struct s_scratch_pose
 {
 	rigid_transform_scaled orientations[k_animation_node_limit];
 };
 
-CHECK_OFFSET(s_orientations_storage, orientations, 0x0);
-CHECK_SIZE(s_orientations_storage, 0x1fe0);
+CHECK_OFFSET(s_scratch_pose, orientations, 0x0);
+CHECK_SIZE(s_scratch_pose, 0x1fe0);
 
-extern __declspec(align(16)) s_orientations_storage g_orientations_storage;
+extern __declspec(align(16)) s_scratch_pose g_scratch_pose;
 
 #endif

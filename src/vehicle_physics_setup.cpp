@@ -12,7 +12,7 @@
 #include "vehicle_physics_setup.h"
 #include "object_queries.h"
 #include "object_transforms.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "havok_vehicle_query_bounds.h"
 
 /* Expresses the vector in local axes and removes the scale of the matrix. */

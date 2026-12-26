@@ -96,7 +96,7 @@ bool path_can_update_root_location(long object_index)
 	}
 
 	s_object_common_datum *object = OBJECT_DATUM_AT(root);
-	long type = object->type_code;
+	long type = object->signed_object_type;
 
 	switch (type)
 	{
@@ -133,7 +133,7 @@ bool path_can_use_ground_contact(long object_index)
 	}
 
 	s_object_common_datum *object = OBJECT_DATUM_AT(root);
-	long type = object->type_code;
+	long type = object->signed_object_type;
 
 	switch (type)
 	{

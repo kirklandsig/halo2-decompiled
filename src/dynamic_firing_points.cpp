@@ -24,7 +24,6 @@
 #include "actor_unit_management.h"
 #include "actor_path_maneuvers.h"
 #include "record_pool.h"
-#include "render_light_setup.h"
 #include "object_queries.h"
 #include "structure_cluster_portals.h"
 #include "quaternion_and_segment_math.h"

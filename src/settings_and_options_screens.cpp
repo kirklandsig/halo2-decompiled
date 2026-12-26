@@ -16,8 +16,8 @@
 #include "string_handles.h"
 #include "bitmap_sequences.h"
 #include <string.h>
-#include "material_records_storage.h"
-#include "visibility_storage.h"
+#include "visible_geometry_list.h"
+#include "visibility_query_record.h"
 #include "base_definitions.h"
 #include "interface_draw_inputs.h"
 #include "x87_round.h"
@@ -102,7 +102,7 @@
 #include "visibility_object_lists.h"
 #include "object_memory_and_update.h"
 #include "dynamic_lights.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "render_visibility_lists.h"
 #include "visible_geometry_parts.h"
 #include "render_single_views.h"
@@ -6190,7 +6190,7 @@ enum
 };
 
 static s_visibility_object_lists *const model_visibility_lists =
-	(s_visibility_object_lists *)((byte *)g_visibility_camera_query.lists - offsetof(s_bit_vector_pool, lists));
+	(s_visibility_object_lists *)((byte *)g_visibility_camera_query.lists - offsetof(s_visibility_query, lists));
 
 // Only the shared window draws model previews. The widget looks up the objects and lights by name
 // and leaves the objects set to never fade.
@@ -6265,7 +6265,7 @@ void c_ui_model_view::render(long screen_rect_address)
 		vector3f camera_up = { 0.0f, 0.0f, 1.0f };
 		vector3f_normalize_get_length(&camera_forward);
 		vector3f_normalize_get_length(&camera_up);
-		g_material_records_storage.positions.state = (s_bit_vector_pool *)model_visibility_lists;
+		g_visible_geometry.list.query = (s_visibility_query *)model_visibility_lists;
 		// draws the scene with these lights and objects, including attached objects
 		visibility_object_lists_add(light_indices, light_count, model_visibility_lists, object_indices, object_count,
 			false);

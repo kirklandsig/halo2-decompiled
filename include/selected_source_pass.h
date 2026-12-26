@@ -6,7 +6,7 @@
 #define SELECTED_SOURCE_PASS_H
 
 #include "base_definitions.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 #include "render_view_storage.h"
 #include "render_modes_storage.h"
 #include "render_targets.h"
@@ -39,7 +39,7 @@ PRIVATE __forceinline bool render_mode_begin(long mode)
 	bool enabled = true;
 	long group = g_render_mode_pass_table[mode].group;
 	s_render_mode_pass const *settings = &g_render_mode_pass_table[mode];
-	s_record_sources *sources = &g_render_source_storage.groups[group];
+	s_record_sources *sources = &g_render_queues.groups[group];
 
 	/* For each mode in the mask, at least one queued source must request that mode. */
 	if (RENDER_MODE_FLAG(mode) & k_render_modes_with_queue)

@@ -10,17 +10,17 @@
 #include "geometry_materials.h"
 #include "bitmap_sequences.h"
 #include "shader_pass_state.h"
-#include "palette_storage.h"
+#include "default_palette.h"
 #include "render_globals_definition.h"
-#include "shader_storage.h"
+#include "shader_cache_block.h"
 #include "visibility_test_storage.h"
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
 #include "packed_shader_alpha.h"
 #include "frame_storage.h"
-#include "depth_parameters_storage.h"
-#include "light_coefficients_storage.h"
+#include "depth_of_field_layers.h"
+#include "animated_light_sample.h"
 #include <string.h>
 #include <math.h>
 #include <xtl.h>
@@ -47,13 +47,13 @@
 #include "fullscreen_passes.h"
 #include "texture_creation.h"
 #include "render_pass_states.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "render_queue.h"
 #include "render_lights_shadows_sky.h"
 #include "selected_source_pass.h"
 #include "cutscene_state.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "vector_magnitudes.h"
+#include "value_limits.h"
 
 namespace D3D
 {
@@ -180,7 +180,7 @@ void shader_state_load_bitmaps(s_render_reset_state *state, word const *range)
 		{
 			s_material_bitmap *source = TABLE_ENTRY(s_material_bitmap, bitmaps, target->source);
 			slot->bitmap_tag = source->bitmap_tag_index;
-			slot->frame = (real)source->frame;
+			slot->frame = (real)source->bitmap_index_long;
 			slot->detail_bias_bits = source->detail_bias_bits;
 		}
 		else
@@ -292,9 +292,9 @@ void render_state_set_stipple_mode(short mode)
 void bloom_overrides_allocate(void)
 {
 	long size = sizeof(s_bloom_overrides);
-	byte *memory = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	byte *memory = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	s_bloom_overrides *state = (s_bloom_overrides *)memory;
 	g_bloom_overrides = state;
 	state->is_enabled = false;
@@ -793,7 +793,7 @@ inline real segment_get_point_fraction(const point3f *a, const point3f *c, const
 
 
 bool g_light_samples_animated;
-s_light_coefficients_storage g_light_coefficients_storage;
+s_animated_light_sample g_animated_light_sample;
 
 PRIVATE __forceinline void copy_light_sample(s_structure_light_sample const *sample, byte order, real *red, real *green, real *blue, vector3f *direction)
 {
@@ -890,9 +890,9 @@ void __stdcall light_samples_evaluate_at_point(s_light_sample_source const *sour
 		else
 		{
 			// Animated lighting always copies all nine coefficients per color, regardless of order.
-			memcpy(red, g_light_coefficients_storage.red, sizeof(g_light_coefficients_storage.red));
-			memcpy(green, g_light_coefficients_storage.green, sizeof(g_light_coefficients_storage.green));
-			memcpy(blue, g_light_coefficients_storage.blue, sizeof(g_light_coefficients_storage.blue));
+			memcpy(red, g_animated_light_sample.red, sizeof(g_animated_light_sample.red));
+			memcpy(green, g_animated_light_sample.green, sizeof(g_animated_light_sample.green));
+			memcpy(blue, g_animated_light_sample.blue, sizeof(g_animated_light_sample.blue));
 		}
 	}
 	else
@@ -920,7 +920,7 @@ void render_mode_end(void)
 	switch (g_render_active_mode)
 	{
 	case _render_mode_lightmap:
-		D3DDevice_SetPalette(0, g_palette_storage.palette);
+		D3DDevice_SetPalette(0, g_default_palette.palette);
 		g_lightmap_stage_palette_indices[0] = NONE;
 		break;
 	case _render_mode_shadow_casters:
@@ -1186,9 +1186,9 @@ bool __stdcall luminance_filter_set_states(void *context)
 	g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 0xc;
 	g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x2000;
 	D3DDevice_SetPixelShaderProgram(&g_render_pixel_shader_definition);
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache,
+	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache,
 		render_globals_get()->vertex_shaders[_global_vertex_shader_screen_filter].tag_index, 0);
-	vertex_shader_apply(g_shader_storage.binding_cache);
+	vertex_shader_apply(g_shader_cache.binding_cache);
 	return true;
 }
 

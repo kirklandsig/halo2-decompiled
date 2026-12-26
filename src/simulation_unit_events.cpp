@@ -42,6 +42,7 @@
 #include "simulation_player_control_encoding.h"
 #include "bitstream_reading_and_writing.h"
 #include "simulation_position_encoding.h"
+#include "value_limits.h"
 
 // The creation mask selects which pending updates may accompany unit creation.
 enum
@@ -105,10 +106,10 @@ enum
 	k_grenade_type_bits = 1,
 	k_grenade_release_bits = 0x42,
 	k_grenade_position_bits = 16,
-	// As in the original, v6 estimates zero bits for the two written by v9.
+	// As in the original, estimate_bits counts zero bits for the two that encode writes.
 	k_vehicle_trick_bits = 2,
 	_vehicle_trick_loop = 3,
-	// Boarding estimates 32 bits in v6 but writes only the five-bit seat index in v9.
+	// The estimate for boarding is 32 bits, but encode writes only the five-bit seat index.
 	k_vehicle_board_bits = 0x20,
 	k_melee_damage_bits = 0x2a,
 	k_surface_damage_bits = 0xa0,
@@ -234,31 +235,31 @@ static long player_entity_for_engine(c_game_engine_interface *manager, short ind
 // A unit entity represents a biped.
 
 // @retail 0x9d200
-long c_unit_type::v0()
+long c_unit_type::get_entity_type()
 {
 	return _simulation_entity_unit;
 }
 
 // @retail 0x9d210
-const char *c_unit_type::v1()
+const char *c_unit_type::get_name()
 {
 	return "unit";
 }
 
 // @retail 0x9d220
-long c_unit_type::v2()
+long c_unit_type::get_state_size()
 {
 	return sizeof(s_unit_entity_update);
 }
 
 // @retail 0x9d230
-long c_unit_type::v3()
+long c_unit_type::get_creation_data_size()
 {
 	return sizeof(s_unit_entity_state);
 }
 
 // @retail 0x9b940
-long c_unit_type::v4()
+long c_unit_type::get_update_field_count()
 {
 	return k_object_update_field_count + k_unit_extra_field_count;
 }
@@ -267,19 +268,19 @@ long c_unit_type::v4()
 // weapon types and ammunition for slots 0 to 2, and both grenade counts.
 // The mask uses the field numbers in simulation_object_state.h and simulation_objects.h.
 // @retail 0x9d240
-long c_unit_type::v5()
+long c_unit_type::get_creation_update_mask()
 {
 	return k_unit_creation_mask;
 }
 
 // @retail 0x9dcf0
-void c_unit_type::v9(long entity, long observers, long *bits)
+void c_unit_type::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_unit_creation_bits;
 }
 
 // @retail 0x9dd00
-void c_unit_type::v10(s_creation_request *request, long observers, long buffer_size, char *buffer)
+void c_unit_type::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
@@ -291,7 +292,7 @@ void c_unit_type::v10(s_creation_request *request, long observers, long buffer_s
 // Estimates the smallest update by adding 14 unit presence bits to the shared object estimate, then
 // taking the smaller sizes for selected groups. With no shared fields selected the result stays at 14.
 // @retail 0x9df10
-void c_unit_type::v11(long entity, long pending_update, long bits)
+void c_unit_type::estimate_update_bits(long entity, long pending_update, long bits)
 {
 	s_object_update_flags const *flags = (s_object_update_flags const *)pending_update;
 	dword update_flags = flags->flags;
@@ -324,7 +325,7 @@ void c_unit_type::v11(long entity, long pending_update, long bits)
 // Stores the new identifier in the unit. All entities get the next salt at the same time, so the vehicle in
 // the state gets it too.
 // @retail 0x9dea0
-void c_unit_type::v21(s_simulation_entity *entity)
+void c_unit_type::on_identifier_changed(s_simulation_entity *entity)
 {
 	s_simulation_entity *unit = entity;
 	s_unit_entity_update *update = unit->unit_state;
@@ -342,7 +343,7 @@ void c_unit_type::v21(s_simulation_entity *entity)
 // Fills in the unit's creation data from the object and its controlling player. The object supplies
 // emblem_settings even without a player. The player's separate appearance stays zero in that case.
 // @retail 0x9d280
-void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
+void c_unit_type::fill_creation_data(long object_index, long data_size, s_entity_state *state)
 {
 	s_unit_entity_state *unit_state = (s_unit_entity_state *)state;
 	s_unit_record *unit = UNIT_OBJECT(object_index);
@@ -353,7 +354,7 @@ void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 	object = UNIT_OBJECT(object_index);
 	unit_state->definition_index = object->definition_index;
 	unit_state->scenario_index = object->scenario_placement_index;
-	unit_state->map_item_index = object->map_item_code;
+	unit_state->map_item_index = object->map_item_index;
 	unit_state->emblem_settings = object->emblem_settings;
 
 	memset(&unit_state->appearance, 0, sizeof(unit_state->appearance));
@@ -368,14 +369,14 @@ void c_unit_type::v26(long object_index, long data_size, s_entity_state *state)
 
 // A joining machine needs the unit only while its body is intact.
 // @retail 0x9d250
-bool c_unit_type::v28(long object_index)
+bool c_unit_type::object_required_for_join(long object_index)
 {
 	return !TEST_FIELD_BIT(OBJECT(object_index)->body_depleted);
 }
 
 // Forget replicated control and seating when the object is reused.
 // @retail 0x9dc90
-bool c_unit_type::v32(long object_index)
+bool c_unit_type::accept_object(long object_index)
 {
 	s_unit_record *object = UNIT_OBJECT(object_index);
 
@@ -389,43 +390,43 @@ bool c_unit_type::v32(long object_index)
 // The slots in g_multiplayer_match_state hold the entity identifiers of multiplayer players.
 
 // @retail 0x9ac70
-long c_game_engine_player_entity_definition::v0()
+long c_game_engine_player_entity_definition::get_entity_type()
 {
 	return _simulation_entity_game_engine_player;
 }
 
 // @retail 0x9ac80
-const char *c_game_engine_player_entity_definition::v1()
+const char *c_game_engine_player_entity_definition::get_name()
 {
 	return "game-engine-player";
 }
 
 // @retail 0x9beb0
-long c_game_engine_player_entity_definition::v2()
+long c_game_engine_player_entity_definition::get_state_size()
 {
 	return sizeof(s_game_engine_player_update);
 }
 
 // @retail 0x9bec0
-long c_game_engine_player_entity_definition::v3()
+long c_game_engine_player_entity_definition::get_creation_data_size()
 {
 	return sizeof(short);
 }
 
 // @retail 0x9ac90
-long c_game_engine_player_entity_definition::v4()
+long c_game_engine_player_entity_definition::get_update_field_count()
 {
 	return k_player_update_field_count;
 }
 
 // @retail 0x9edd0
-void c_game_engine_player_entity_definition::v9(long entity, long observers, long *bits)
+void c_game_engine_player_entity_definition::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_player_slot_bits;
 }
 
 // @retail 0x9aca0
-void c_game_engine_player_entity_definition::v10(s_creation_request *request, long observers, long buffer_size, char *buffer)
+void c_game_engine_player_entity_definition::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
@@ -435,7 +436,7 @@ void c_game_engine_player_entity_definition::v10(s_creation_request *request, lo
 }
 
 // @retail 0x9ad20
-void c_game_engine_player_entity_definition::v26(long request, dword *update, long buffer_size, char *buffer)
+void c_game_engine_player_entity_definition::describe_update(long request, dword *update, long buffer_size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period = 0;
@@ -444,14 +445,14 @@ void c_game_engine_player_entity_definition::v26(long request, dword *update, lo
 }
 
 // @retail 0x9ad10
-void c_game_engine_player_entity_definition::v11(long entity, long pending_update, long *bits)
+void c_game_engine_player_entity_definition::estimate_update_bits(long entity, long pending_update, long *bits)
 {
 	*bits = k_player_update_field_count;
 }
 
 // Compares the speed multiplier alone, at the precision of 16 bits over the range 0 to 2, and clears it.
 // @retail 0x9b8e0
-bool c_game_engine_player_entity_definition::v16(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused)
+bool c_game_engine_player_entity_definition::compare_states(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused)
 {
 	bool result = false;
 
@@ -464,7 +465,7 @@ bool c_game_engine_player_entity_definition::v16(s_game_engine_player_update *fi
 
 // The search returns 16 if no player owns the entity.
 // @retail 0x9ad80
-void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long data_size, short *slot)
+void c_game_engine_player_entity_definition::capture_creation_data(s_entity_slot *entity, long data_size, short *slot)
 {
 	long index;
 
@@ -477,7 +478,7 @@ void c_game_engine_player_entity_definition::v18(s_entity_slot *entity, long dat
 }
 
 // @retail 0x9afb0
-bool c_game_engine_player_entity_definition::v19(long data_size, short *creation, long state_size, long state)
+bool c_game_engine_player_entity_definition::initialize_state(long data_size, short *creation, long state_size, long state)
 {
 	g_game_engine_table[g_multiplayer_match_state->engine_index]->initialize_player_state(*creation, state_size, (real *)state);
 	return true;
@@ -486,7 +487,7 @@ bool c_game_engine_player_entity_definition::v19(long data_size, short *creation
 // The engine checks the requested fields against the player and replaces the mask with the
 // fields it wrote to the state. Returns false if no player slot holds this entity.
 // @retail 0x9aff0
-bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long flags, long state_size, long state)
+bool c_game_engine_player_entity_definition::collect_state_changes(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	bool result = false;
 	long const &id = entity->id;
@@ -508,7 +509,7 @@ bool c_game_engine_player_entity_definition::v20(s_entity_slot *entity, long fla
 
 // Gives the player whose entity has the same index the new identifier.
 // @retail 0x9b0a0
-void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
+void c_game_engine_player_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
 	long index = 0;
 	c_game_engine_interface *manager = g_game_engine_table[g_multiplayer_match_state->engine_index];
@@ -537,7 +538,7 @@ void c_game_engine_player_entity_definition::v21(s_entity_slot *entity)
 
 // Replaces the entity identifier in the player slot supplied by the sender.
 // @retail 0x9aeb0
-bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
+bool c_game_engine_player_entity_definition::create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
 {
 	short index = *slot;
 
@@ -549,7 +550,7 @@ bool c_game_engine_player_entity_definition::v22(s_entity_slot *entity, long dat
 
 // Lets the engine apply the update to the player of the entity.
 // @retail 0x9b180
-bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long flags, long state_size, long state)
+bool c_game_engine_player_entity_definition::apply_update(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	bool result = false;
 	long index = 0;
@@ -571,7 +572,7 @@ bool c_game_engine_player_entity_definition::v23(s_entity_slot *entity, long fla
 
 // Leaves the player without an entity. Returns false if the entity had no player.
 // @retail 0x9af00
-bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
+bool c_game_engine_player_entity_definition::remove_from_game(s_entity_slot *entity)
 {
 	bool result = false;
 	long index = 0;
@@ -595,31 +596,31 @@ bool c_game_engine_player_entity_definition::v24(s_entity_slot *entity)
 // Each entry in g_breakable_surface_slot_tables.slot_identifiers identifies a group of 32 surfaces.
 
 // @retail 0x9cd70
-long c_breakable_surface_group_entity_definition::v0()
+long c_breakable_surface_group_entity_definition::get_entity_type()
 {
 	return _simulation_entity_breakable_surface_group;
 }
 
 // @retail 0x9cd80
-const char *c_breakable_surface_group_entity_definition::v1()
+const char *c_breakable_surface_group_entity_definition::get_name()
 {
 	return "breakable-surface-group";
 }
 
 // @retail 0x9cd90
-long c_breakable_surface_group_entity_definition::v2()
+long c_breakable_surface_group_entity_definition::get_state_size()
 {
 	return sizeof(dword);
 }
 
 // @retail 0x9cda0
-void c_breakable_surface_group_entity_definition::v9(long entity, long observers, long *bits)
+void c_breakable_surface_group_entity_definition::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_surface_group_index_bits;
 }
 
 // @retail 0x9cdb0
-void c_breakable_surface_group_entity_definition::v10(s_creation_request *request, long observers, long buffer_size, char *buffer)
+void c_breakable_surface_group_entity_definition::describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
@@ -629,7 +630,7 @@ void c_breakable_surface_group_entity_definition::v10(s_creation_request *reques
 }
 
 // @retail 0x9ce30
-void c_breakable_surface_group_entity_definition::v26(long request, dword *update, long buffer_size, char *buffer)
+void c_breakable_surface_group_entity_definition::describe_update(long request, dword *update, long buffer_size, char *buffer)
 {
 	real relevance = 0.0f;
 	long period = 0;
@@ -638,20 +639,20 @@ void c_breakable_surface_group_entity_definition::v26(long request, dword *updat
 }
 
 // @retail 0x9ce20
-void c_breakable_surface_group_entity_definition::v11(long entity, long pending_update, long *bits)
+void c_breakable_surface_group_entity_definition::estimate_update_bits(long entity, long pending_update, long *bits)
 {
 	*bits = k_surface_group_size + 1;
 }
 
 // @retail 0x9cfd0
-void c_breakable_surface_group_entity_definition::v18(s_entity_slot *entity, long data_size, short *slot)
+void c_breakable_surface_group_entity_definition::capture_creation_data(s_entity_slot *entity, long data_size, short *slot)
 {
 	*slot = (short)entity->slot;
 }
 
 // At first no surface is broken.
 // @retail 0x9cff0
-bool c_breakable_surface_group_entity_definition::v19(long data_size, long creation, long state_size, long *state)
+bool c_breakable_surface_group_entity_definition::initialize_state(long data_size, long creation, long state_size, long *state)
 {
 	*state = 0;
 	return true;
@@ -659,7 +660,7 @@ bool c_breakable_surface_group_entity_definition::v19(long data_size, long creat
 
 // Gives the group the new identifier if its entity has the same index.
 // @retail 0x9d0a0
-void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
+void c_breakable_surface_group_entity_definition::on_identifier_changed(s_entity_slot *entity)
 {
 	long slot = entity->slot;
 	long id = surface_group_identifier(slot);
@@ -670,16 +671,16 @@ void c_breakable_surface_group_entity_definition::v21(s_entity_slot *entity)
 
 // Keeps the number of the group in the entity and breaks the surfaces that the first state names.
 // @retail 0x9d0e0
-bool c_breakable_surface_group_entity_definition::v22(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
+bool c_breakable_surface_group_entity_definition::create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
 {
 	entity->slot = *slot;
 	if (flags)
-		v23(entity, flags, state_size, state);
+		apply_update(entity, flags, state_size, state);
 	return true;
 }
 
 // @retail 0x9d1b0
-bool c_breakable_surface_group_entity_definition::v24(s_entity_slot *entity)
+bool c_breakable_surface_group_entity_definition::remove_from_game(s_entity_slot *entity)
 {
 	entity->slot = NONE;
 	return true;
@@ -687,7 +688,7 @@ bool c_breakable_surface_group_entity_definition::v24(s_entity_slot *entity)
 
 // Records the entity identifier only for group numbers 0 through 7.
 // @retail 0x9d1c0
-bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
+bool c_breakable_surface_group_entity_definition::is_valid(s_entity_slot *entity)
 {
 	long slot = entity->slot;
 
@@ -701,26 +702,26 @@ bool c_breakable_surface_group_entity_definition::v25(s_entity_slot *entity)
 }
 
 // @retail 0x9f9e0
-const char *c_unit_melee_initiate_event_definition::v1()
+const char *c_unit_melee_initiate_event_definition::get_event_name()
 {
 	return "unit-melee-initiate";
 }
 
 // @retail 0x9f9f0
-void c_unit_melee_initiate_event_definition::v6(void *queued_event, long context, long *bits)
+void c_unit_melee_initiate_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_melee_action_bits;
 }
 
 // @retail 0x9fe20
-const char *c_unit_pickup_event_definition::v1()
+const char *c_unit_pickup_event_definition::get_event_name()
 {
 	return "unit-pickup";
 }
 
 // An ammunition pickup also carries the number of rounds in 16 bits.
 // @retail 0x9fe40
-void c_unit_pickup_event_definition::v6(void *queued_event, long context, long *bits)
+void c_unit_pickup_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	long result = k_pickup_base_bits;
 	s_unit_pickup_event_data const *pickup = (s_unit_pickup_event_data const *)((s_replication_event_node *)queued_event)->data;
@@ -730,85 +731,85 @@ void c_unit_pickup_event_definition::v6(void *queued_event, long context, long *
 }
 
 // @retail 0x9a5e0
-long c_unit_grenade_release_event_definition::v0()
+long c_unit_grenade_release_event_definition::event_type()
 {
 	return _simulation_event_grenade_release;
 }
 
 // @retail 0x9f330
-const char *c_unit_grenade_release_event_definition::v1()
+const char *c_unit_grenade_release_event_definition::get_event_name()
 {
 	return "unit-grenade-release";
 }
 
 // @retail 0x9f340
-long c_unit_grenade_release_event_definition::v2()
+long c_unit_grenade_release_event_definition::payload_size()
 {
 	return sizeof(s_unit_grenade_release_event_data);
 }
 
 // @retail 0x9f350
-void c_unit_grenade_release_event_definition::v6(void *queued_event, long context, long *bits)
+void c_unit_grenade_release_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_grenade_release_bits;
 }
 
 // @retail 0x9fcf0
-const char *c_vehicle_trick_event_definition::v1()
+const char *c_vehicle_trick_event_definition::get_event_name()
 {
 	return "vehicle-trick";
 }
 
 // @retail 0x9b950
-void c_event_definition::v6(void *queued_event, long context, long *bits)
+void c_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = 0;
 }
 
 // @retail 0x9fb90
-long c_vehicle_flip_event_definition::v0()
+long c_vehicle_flip_event_definition::event_type()
 {
 	return _simulation_event_vehicle_flip;
 }
 
 // @retail 0x9fba0
-const char *c_vehicle_flip_event_definition::v1()
+const char *c_vehicle_flip_event_definition::get_event_name()
 {
 	return "vehicle-flip";
 }
 
 // @retail 0x9f180
-long c_unit_grenade_initiate_event_definition::v0()
+long c_unit_grenade_initiate_event_definition::event_type()
 {
 	return _simulation_event_grenade_start;
 }
 
 // @retail 0x9f190
-const char *c_unit_grenade_initiate_event_definition::v1()
+const char *c_unit_grenade_initiate_event_definition::get_event_name()
 {
 	return "unit-grenade-initiate";
 }
 
 // @retail 0x9f1a0
-void c_unit_grenade_initiate_event_definition::v6(void *queued_event, long context, long *bits)
+void c_unit_grenade_initiate_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_grenade_type_bits;
 }
 
 // @retail 0x9eef0
-const char *c_unit_board_vehicle_event_definition::v1()
+const char *c_unit_board_vehicle_event_definition::get_event_name()
 {
 	return "unit-board-vehicle";
 }
 
 // @retail 0x9ef00
-void c_unit_board_vehicle_event_definition::v6(void *queued_event, long context, long *bits)
+void c_unit_board_vehicle_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_vehicle_board_bits;
 }
 
 // @retail 0x9edc0
-const char *c_unit_exit_vehicle_event_definition::v1()
+const char *c_unit_exit_vehicle_event_definition::get_event_name()
 {
 	return "unit-exit-vehicle";
 }
@@ -816,7 +817,7 @@ const char *c_unit_exit_vehicle_event_definition::v1()
 // Request an exit only if the unit still occupies the vehicle and seat named by the sender.
 // Returns true even if the unit refuses the request.
 // @retail 0x9ee20
-bool c_unit_exit_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_unit_exit_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -852,7 +853,7 @@ static __forceinline void long_clamp_into(long &result, long value, long minimum
 
 // The event accepts tricks 0 through 3. Trick 1 rolls the vehicle left, 2 rolls it right and 3 makes it loop.
 // @retail 0x9fdb0
-bool c_vehicle_trick_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_vehicle_trick_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long vehicle_index = simulation_entity_get_object(entities[0]);
@@ -880,7 +881,7 @@ static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 
 // Requests entry if the unit has no parent, both objects are alive and the seat accepts the unit.
 // @retail 0x9ec50
-bool c_unit_enter_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_unit_enter_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -920,7 +921,7 @@ bool c_unit_enter_vehicle_event_definition::v11(long entity_count, long const *e
 // that the other occupant leave immediately and the unit enter the seat. Returns true once boarding
 // is requested, even if it fails.
 // @retail 0x9efa0
-bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -935,7 +936,7 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 		if (!TEST_FIELD_BIT(unit->body_depleted) && vehicle_index != NONE)
 		{
 			s_unit_record *vehicle = UNIT_OBJECT(vehicle_index);
-			if ((1 << vehicle->type) & k_object_vehicle_flag)
+			if ((1 << vehicle->signed_object_type) & k_object_vehicle_flag)
 			{
 				// The boarding seat must have a target seat.
 				long const *seat_index = (long const *)payload;
@@ -987,7 +988,7 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 // A living biped requests the throw animation. Returns true even if the request fails.
 // The empty branches match the original's code.
 // @retail 0x9f270
-bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_unit_grenade_initiate_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -997,7 +998,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const
 	else
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
-		if (unit->type != _object_kind_biped)
+		if (unit->signed_object_type != _object_kind_biped)
 		{
 		}
 		else if (TEST_FIELD_BIT(unit->body_depleted))
@@ -1021,7 +1022,7 @@ bool c_unit_grenade_initiate_event_definition::v11(long entity_count, long const
 // Request an immediate grenade release for a living biped with the supplied origin and direction.
 // Returns true even if the request fails. The empty branches match the original's code.
 // @retail 0x9f460
-bool c_unit_grenade_release_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_unit_grenade_release_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long unit_index = simulation_entity_get_object(entities[0]);
@@ -1031,7 +1032,7 @@ bool c_unit_grenade_release_event_definition::v11(long entity_count, long const 
 	else
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
-		if (unit->type != _object_kind_biped)
+		if (unit->signed_object_type != _object_kind_biped)
 		{
 		}
 		else if (TEST_FIELD_BIT(unit->body_depleted))
@@ -1057,7 +1058,7 @@ bool c_unit_grenade_release_event_definition::v11(long entity_count, long const 
 // A biped can target another biped or a vehicle. A separate melee damage event deals the damage.
 // The caller ignores the result, which is always false.
 // @retail 0x9fac0
-bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_unit_melee_initiate_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	long unit_index = simulation_entity_get_object(entities[0]);
 	long target_index = simulation_entity_get_object(entities[1]);
@@ -1067,7 +1068,7 @@ bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *
 		if (target_index != NONE &&
 			!((1 << ((s_object_header_datum *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
 			target_index = NONE;
-		if (unit->type == _object_kind_biped && !TEST_FIELD_BIT(unit->body_depleted))
+		if (unit->signed_object_type == _object_kind_biped && !TEST_FIELD_BIT(unit->body_depleted))
 		{
 			s_unit_request request;
 			memset(&request, 0, sizeof(request));
@@ -1083,7 +1084,7 @@ bool c_unit_melee_initiate_event_definition::v11(long entity_count, long const *
 
 // Starts righting an overturned vehicle for a unit (request 0x21), if both are alive.
 // @retail 0x9fbf0
-bool c_vehicle_flip_event_definition::v11(long entity_count, long const *entities, long data_size, void const *payload)
+bool c_vehicle_flip_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
 	bool result = false;
 	long vehicle_index = simulation_entity_get_object(entities[0]);
@@ -1114,74 +1115,74 @@ done:
 }
 
 // @retail 0x9f550
-long c_unit_melee_damage_event_definition::v0()
+long c_unit_melee_damage_event_definition::event_type()
 {
 	return _simulation_event_melee_damage;
 }
 
 // @retail 0x9f560
-const char *c_unit_melee_damage_event_definition::v1()
+const char *c_unit_melee_damage_event_definition::get_event_name()
 {
 	return "unit-melee-damage";
 }
 
 // @retail 0x9f570
-void c_unit_melee_damage_event_definition::v6(void *queued_event, long context, long *bits)
+void c_unit_melee_damage_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_melee_damage_bits;
 }
 
 // @retail 0x9ebe0
-const char *c_unit_enter_vehicle_event_definition::v1()
+const char *c_unit_enter_vehicle_event_definition::get_event_name()
 {
 	return "unit-enter-vehicle";
 }
 
 // @retail 0x9ca40
-const char *c_breakable_surface_damage_event_definition::v1()
+const char *c_breakable_surface_damage_event_definition::get_event_name()
 {
 	return "breakable-surface-damage";
 }
 
 // @retail 0x9ca50
-long c_breakable_surface_damage_event_definition::v2()
+long c_breakable_surface_damage_event_definition::payload_size()
 {
 	return sizeof(s_surface_damage_event_data);
 }
 
 // @retail 0x9ca60
-void c_breakable_surface_damage_event_definition::v6(void *queued_event, long context, long *bits)
+void c_breakable_surface_damage_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_surface_damage_bits;
 }
 
 // A surface damage event always has zero relevance.
 // @retail 0xa51e0
-real c_breakable_surface_damage_event_definition::v7(long queued_event, long context, long maximum_distance_bits)
+real c_breakable_surface_damage_event_definition::relevance(long queued_event, long context, long maximum_distance_bits)
 {
 	return g_math_real_zero;
 }
 
 // @retail 0x9c7d0
-const char *c_damage_section_response_event_definition::v1()
+const char *c_damage_section_response_event_definition::get_event_name()
 {
 	return "damage-section-response";
 }
 
 // @retail 0x9c7e0
-void c_damage_section_response_event_definition::v6(void *queued_event, long context, long *bits)
+void c_damage_section_response_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_section_response_bits;
 }
 
 // @retail 0x9bea0
-const char *c_damage_aftermath_event_definition::v1()
+const char *c_damage_aftermath_event_definition::get_event_name()
 {
 	return "damage-aftermath";
 }
 
 // @retail 0x9bee0
-void c_damage_aftermath_event_definition::v6(void *queued_event, long context, long *bits)
+void c_damage_aftermath_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
 	*bits = k_damage_aftermath_bits;
 }
@@ -1197,19 +1198,19 @@ struct s_vehicle_event_data
 };
 
 // @retail 0x9fa00
-void c_unit_melee_initiate_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_melee_initiate_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit-melee-initiate: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit-melee-initiate: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9fa40
-void c_unit_melee_initiate_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_unit_melee_initiate_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	stream_write_checked(stream, ((s_unit_action_event_data const *)payload)->type, k_melee_action_bits);
 }
 
 // @retail 0x9fa90
-bool c_unit_melee_initiate_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_unit_melee_initiate_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_unit_action_event_data *event = (s_unit_action_event_data *)payload;
 	event->type = (short)bitstream_read_number(stream, k_melee_action_bits);
@@ -1219,56 +1220,56 @@ bool c_unit_melee_initiate_event_definition::v10(long data_size, void *payload, 
 }
 
 // @retail 0x9fe70
-void c_unit_pickup_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_pickup_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit-pickup : relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit-pickup : relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f360
-void c_unit_grenade_release_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_grenade_release_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit-grenade-release: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit-grenade-release: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9fd00
-void c_vehicle_trick_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_vehicle_trick_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "vehicle-trick: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "vehicle-trick: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9fd40
-void c_vehicle_trick_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_vehicle_trick_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->trick, k_vehicle_trick_bits);
 }
 
 // @retail 0x9fd90
-bool c_vehicle_trick_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_vehicle_trick_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	((s_vehicle_event_data *)payload)->trick = bitstream_read_number(stream, k_vehicle_trick_bits);
 	return true;
 }
 
 // @retail 0x9fbb0
-void c_vehicle_flip_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_vehicle_flip_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "vehicle-flip relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "vehicle-flip relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f1b0
-void c_unit_grenade_initiate_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_grenade_initiate_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit-grenade-initiate: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit-grenade-initiate: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f1f0
-void c_unit_grenade_initiate_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_unit_grenade_initiate_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	stream_write_checked(stream, ((s_unit_action_event_data const *)payload)->type, k_grenade_type_bits);
 }
 
 // @retail 0x9f240
-bool c_unit_grenade_initiate_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_unit_grenade_initiate_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_unit_action_event_data *event = (s_unit_action_event_data *)payload;
 	event->type = (short)bitstream_read_number(stream, k_grenade_type_bits);
@@ -1278,44 +1279,44 @@ bool c_unit_grenade_initiate_event_definition::v10(long data_size, void *payload
 }
 
 // @retail 0x9ef10
-void c_unit_board_vehicle_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_board_vehicle_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit board vehicle: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit board vehicle: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9ef50
-void c_unit_vehicle_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_unit_vehicle_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	stream_write_checked(stream, ((s_vehicle_event_data const *)payload)->seat_index, k_unit_seat_bits);
 }
 
 // @retail 0x9ec30
-bool c_unit_vehicle_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_unit_vehicle_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	((s_vehicle_event_data *)payload)->seat_index = bitstream_read_number(stream, k_unit_seat_bits);
 	return true;
 }
 
 // @retail 0x9ede0
-void c_unit_exit_vehicle_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_exit_vehicle_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit exit vehicle: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit exit vehicle: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9f580
-void c_unit_melee_damage_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_melee_damage_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit-melee-damage: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit-melee-damage: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9ebf0
-void c_unit_enter_vehicle_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_unit_enter_vehicle_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "unit enter vehicle: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "unit enter vehicle: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9ca70
-void c_breakable_surface_damage_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_breakable_surface_damage_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
 	// As in the original, a broken surface is reported as a damage section response.
 	// The description names the wrong event and omits relevance.
@@ -1323,13 +1324,13 @@ void c_breakable_surface_damage_event_definition::v8(long queued_event, long con
 }
 
 // @retail 0x9c7f0
-void c_damage_section_response_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_damage_section_response_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "damage section response: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "damage section response: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
 
 // @retail 0x9c830
-void c_damage_section_response_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_damage_section_response_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_damage_section_response_event_data const *event = (s_damage_section_response_event_data const *)payload;
 	stream_write_checked(stream, event->section_index, k_section_index_bits);
@@ -1338,7 +1339,7 @@ void c_damage_section_response_event_definition::v9(long data_size, void const *
 }
 
 // @retail 0x9c8e0
-bool c_damage_section_response_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_damage_section_response_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_damage_section_response_event_data *event = (s_damage_section_response_event_data *)payload;
 	event->section_index = bitstream_read_number(stream, k_section_index_bits);
@@ -1348,13 +1349,13 @@ bool c_damage_section_response_event_definition::v10(long data_size, void *paylo
 }
 
 // @retail 0x9ae30
-void c_game_engine_player_entity_definition::v12(long data_size, short const *player_slot, long observers, s_bitstream *stream)
+void c_game_engine_player_entity_definition::write_creation_data(long data_size, short const *player_slot, long observers, s_bitstream *stream)
 {
 	stream_write_checked(stream, *player_slot, k_player_slot_bits);
 }
 
 // @retail 0x9ae80
-bool c_game_engine_player_entity_definition::v13(long data_size, void *creation, s_bitstream *stream)
+bool c_game_engine_player_entity_definition::read_creation_data(long data_size, void *creation, s_bitstream *stream)
 {
 	short *index = (short *)creation;
 	*index = (short)bitstream_read_number(stream, k_player_slot_bits);
@@ -1366,7 +1367,7 @@ bool c_game_engine_player_entity_definition::v13(long data_size, void *creation,
 // Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
 // Can return true even if no requested part fits.
 // @retail 0x9b240
-bool c_game_engine_player_entity_definition::v14(long is_creation, long requested_flags, dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+bool c_game_engine_player_entity_definition::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_game_engine_player_update const *update = (s_game_engine_player_update const *)state;
 	s_bitstream *stream = (s_bitstream *)output_stream;
@@ -1438,7 +1439,7 @@ bool c_game_engine_player_entity_definition::v14(long is_creation, long requeste
 
 // Reads an update and sets the flags of the parts it had. Returns false if it had none.
 // @retail 0x9b710
-bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
+bool c_game_engine_player_entity_definition::read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
 	s_game_engine_player_update *update = (s_game_engine_player_update *)state;
 	dword update_flags = 0;
@@ -1518,14 +1519,14 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 }
 
 // @retail 0x9ce90
-void c_breakable_surface_group_entity_definition::v12(long data_size, void const *creation, long observers, s_bitstream *stream)
+void c_breakable_surface_group_entity_definition::write_creation_data(long data_size, void const *creation, long observers, s_bitstream *stream)
 {
 	bitstream_write_buffer(stream, creation, k_surface_group_index_bits);
 }
 
 // The number of the group must not be -1.
 // @retail 0x9ceb0
-bool c_breakable_surface_group_entity_definition::v13(long data_size, short *group_index, s_bitstream *stream)
+bool c_breakable_surface_group_entity_definition::read_creation_data(long data_size, short *group_index, s_bitstream *stream)
 {
 	bitstream_read_buffer(stream, group_index, k_surface_group_index_bits);
 #if GAME_BUILD /* The other methods look for a number that is too large, but not for one below zero. */
@@ -1540,7 +1541,7 @@ bool c_breakable_surface_group_entity_definition::v13(long data_size, short *gro
 // Writes the group's mask of broken surfaces if requested and space permits.
 // Returns true even if only the presence bit fits.
 // @retail 0x9cef0
-bool c_breakable_surface_group_entity_definition::v14(long is_creation, long requested_flags, dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
+bool c_breakable_surface_group_entity_definition::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
 	s_bitstream *stream = (s_bitstream *)output_stream;
 	s_flags_writer writer;
@@ -1558,7 +1559,7 @@ bool c_breakable_surface_group_entity_definition::v14(long is_creation, long req
 }
 
 // @retail 0x9cfa0
-bool c_breakable_surface_group_entity_definition::v15(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
+bool c_breakable_surface_group_entity_definition::read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream)
 {
 	if (bitstream_read_flag(stream))
 	{
@@ -1571,7 +1572,7 @@ bool c_breakable_surface_group_entity_definition::v15(long is_creation, dword *f
 // Sets the bits of the surfaces of the group that are broken and clears those of the whole ones. A slot
 // stands for no surface when both its numbers are NONE. The flag stays set even when no bit changed.
 // @retail 0x9d000
-bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dword *flags, long state_size, dword *mask)
+bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity_slot *entity, dword *flags, long state_size, dword *mask)
 {
 	if (*flags & k_surface_group_update_flag)
 	{
@@ -1612,7 +1613,7 @@ bool c_breakable_surface_group_entity_definition::v20(s_entity_slot *entity, dwo
 
 // Breaks the surfaces that the state names, without effects, unless breakable surfaces are turned off.
 // @retail 0x9d110
-bool c_breakable_surface_group_entity_definition::v23(s_entity_slot *entity, long flags, long state_size, long state)
+bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *entity, long flags, long state_size, long state)
 {
 	dword *mask = (dword *)state;
 	for (long i = 0; i < k_surface_group_size; i++)
@@ -1657,7 +1658,7 @@ __forceinline long event_read_scenario_definition(s_bitstream *stream)
 }
 
 // @retail 0x9feb0
-void c_unit_pickup_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_unit_pickup_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_unit_pickup_event_data const *event = (s_unit_pickup_event_data const *)payload;
 	stream_write_checked(stream, event->type, k_pickup_type_bits);
@@ -1669,7 +1670,7 @@ void c_unit_pickup_event_definition::v9(long data_size, void const *payload, s_b
 // A hit on a breakable surface always includes the collision surface index. Only a hit on an
 // instance also needs the instance index.
 // @retail 0x9f5c0
-void c_unit_melee_damage_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_unit_melee_damage_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_unit_melee_damage_event_data const *event = (s_unit_melee_damage_event_data const *)payload;
 	scenario_definition_index_encode(event->damage_definition_index, stream);
@@ -1690,7 +1691,7 @@ void c_unit_melee_damage_event_definition::v9(long data_size, void const *payloa
 // Adding one reserves zero for NONE in each surface index. The pointer to a pointer matches the
 // original's code.
 // @retail 0x9ca90
-void c_breakable_surface_damage_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_breakable_surface_damage_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)payload;
 	stream_write_checked(stream, event->instance_index + 1, k_instance_index_bits);
@@ -1707,7 +1708,7 @@ void c_breakable_surface_damage_event_definition::v9(long data_size, void const 
 }
 
 // @retail 0x9f3a0
-void c_unit_grenade_release_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_unit_grenade_release_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_unit_grenade_release_event_data const *event = (s_unit_grenade_release_event_data const *)payload;
 	stream_write_checked(stream, event->type, k_grenade_type_bits);
@@ -1718,7 +1719,7 @@ void c_unit_grenade_release_event_definition::v9(long data_size, void const *pay
 }
 
 // @retail 0x9f410
-bool c_unit_grenade_release_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_unit_grenade_release_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_unit_grenade_release_event_data *event = (s_unit_grenade_release_event_data *)payload;
 	event->type = (short)bitstream_read_number(stream, k_grenade_type_bits);
@@ -1744,7 +1745,7 @@ static inline long event_scenario_definition(long index)
 
 // Uses the up vector when the sender omits the direction.
 // @retail 0x9cbc0
-bool c_breakable_surface_damage_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_breakable_surface_damage_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_surface_damage_event_data *event = (s_surface_damage_event_data *)payload;
 	event->instance_index = bitstream_read_number(stream, k_instance_index_bits) - 1;
@@ -1789,7 +1790,7 @@ enum
 // The scales go from 0 to 2 in 5 bits, the body damage from 0 to 9 in 7 bits and the shield
 // damage from 0 to 3 in 6 bits.
 // @retail 0x9bf30
-void c_damage_aftermath_event_definition::v9(long data_size, void const *payload, s_bitstream *stream)
+void c_damage_aftermath_event_definition::encode(long data_size, void const *payload, s_bitstream *stream)
 {
 	s_damage_aftermath_event_data const *event = (s_damage_aftermath_event_data const *)payload;
 	scenario_definition_index_encode(event->damage_definition_index, stream);
@@ -1831,7 +1832,7 @@ static __forceinline real damage_event_dequantize_real(long value, long maximum,
 // Reads the event. Damage without a direction gets a zero vector. The flags come in the order they are sent,
 // with bit 9 before bit 7.
 // @retail 0x9c350
-bool c_damage_aftermath_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_damage_aftermath_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_damage_aftermath_event_data *event = (s_damage_aftermath_event_data *)payload;
 	event->damage_definition_index = event_read_scenario_definition(stream);
@@ -1873,7 +1874,7 @@ bool c_damage_aftermath_event_definition::v10(long data_size, void *payload, s_b
 }
 
 // @retail 0x9ff20
-bool c_unit_pickup_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_unit_pickup_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_unit_pickup_event_data *event = (s_unit_pickup_event_data *)payload;
 	event->type = (short)bitstream_read_number(stream, k_pickup_type_bits);
@@ -1886,7 +1887,7 @@ bool c_unit_pickup_event_definition::v10(long data_size, void *payload, s_bitstr
 // With no breakable surface, all three surface indices become NONE. A hit on the structure itself
 // leaves only the instance index at NONE. The repeated read matches the original's code.
 // @retail 0x9f780
-bool c_unit_melee_damage_event_definition::v10(long data_size, void *payload, s_bitstream *stream)
+bool c_unit_melee_damage_event_definition::decode(long data_size, void *payload, s_bitstream *stream)
 {
 	s_unit_melee_damage_event_data *event = (s_unit_melee_damage_event_data *)payload;
 	event->damage_definition_index = event_read_scenario_definition(stream);
@@ -1917,12 +1918,10 @@ bool c_unit_melee_damage_event_definition::v10(long data_size, void *payload, s_
 }
 
 // @retail 0x9bef0
-void c_damage_aftermath_event_definition::v8(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
+void c_damage_aftermath_event_definition::describe(long queued_event, long context, long maximum_distance_bits, long buffer_size, char *buffer)
 {
-	string_format_bounded(buffer, buffer_size, "damage aftermath: relevance=%5.3f", v7(queued_event, context, maximum_distance_bits));
+	string_format_bounded(buffer, buffer_size, "damage aftermath: relevance=%5.3f", relevance(queued_event, context, maximum_distance_bits));
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 /* A unit has four weapon slots. A missing slot returns NONE. */
 static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_index)
@@ -1938,7 +1937,7 @@ static __forceinline long unit_get_weapon_in_slot(long unit_index, short slot_in
 
 // Copies requested changes from the unit to its replicated state and returns the bits for changed groups.
 // @retail 0x9d450
-long c_unit_type::v27(long object_index, long requested_flags, long state_size, long state)
+long c_unit_type::collect_object_changes(long object_index, long requested_flags, long state_size, long state)
 {
 	s_unit_entity_update *record = (s_unit_entity_update *)state;
 	long header_offset = (object_index & 0xffff) * (long)sizeof(s_simulation_object_header);

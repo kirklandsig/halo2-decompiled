@@ -11,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "sprite_strip.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 #define k_depth_cone_slope_squared 4.f
 

@@ -47,9 +47,10 @@
 #include "actor_aim_and_gaze.h"
 #include "actor_burst_aim.h"
 #include "weapons.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "ai.h"
 #include "ai_visibility_probes.h"
+#include "value_limits.h"
 
 enum
 {
@@ -113,9 +114,6 @@ static inline s_combat_unit_view *combat_unit_get(long object_index)
 	return (s_combat_unit_view *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= (1 << (bit))) : ((flags) &= ~(1 << (bit))))
 
 // A pending grenade attempt takes priority over gunfire. During a burst the actor skips target

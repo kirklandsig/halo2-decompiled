@@ -59,7 +59,8 @@ choice, damage state, flags and effect index.
 In `object_region_change_damage_state`, `region_index` of `NONE` selects all regions.
 A `state` of `NONE` keeps each region's current damage state. Lowering the state requires
 `force`. A change also needs a matching choice in the model variant. If no choice matches
-the requested damage state and flags, the game tries the same state with the flags clear.
+the requested damage state and the region's present flags, the game tries the same state
+with the flags clear.
 
 Even if no choice matches, the function calls the effect and physics routines and wakes
 the object and its parents. The [effect routine](../../src/effect_instances.cpp) refreshes

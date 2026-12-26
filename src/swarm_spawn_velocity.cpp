@@ -39,7 +39,7 @@ void swarm_launch_spawned_creature(short slot_index, long object_index)
 	else
 	{
 		s_object_common_datum *parent = headers[object->parent_index & 0xffff].object;
-		transform4x3f *node_matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->parent_node;
+		transform4x3f *node_matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->attached_node_index;
 		swarm_rotate_launch_direction(node_matrix, &object->forward, &velocity);
 	}
 	real speed = random_real_between(&g_random_seeds->deterministic_seed, NULL, 0,

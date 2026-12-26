@@ -8,7 +8,7 @@ import os
 from winplay.player.common import LEVEL_BACK_SAME, VOLUME_COUNT_SPEC
 
 SAVE_ASK = "save-now"           # a file of this name in the run's folder asks for a save at once
-SAVE_CHECKPOINT = "g_allocator_storage+0x2518:u32"      # the game time of the newest checkpoint
+SAVE_CHECKPOINT = "g_game_state_globals+0x2518:u32"      # the game time of the newest checkpoint
 SAVE_AGE = 900                  # ticks: a newer one is worth a save
 SAVE_QUIT = (("+1", "start-button"), ("+4", "dpad-down"), ("+2", "dpad-down"), ("+2", "dpad-down"),
              ("+2", "dpad-down"), ("+3", "a-button"), ("+5", "dpad-up"), ("+3", "a-button"))

@@ -28,7 +28,7 @@
 #include "actor_behavior_follow_leader.h"
 #include "scenario_squads.h"
 #include "squads.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "firing_position_geometry.h"
 #include "pathfinding_surfaces.h"
 #include "quaternion_and_segment_math.h"
@@ -38,8 +38,7 @@
 #include "structure_point_cluster.h"
 #include "ai_visibility_probes.h"
 #include "view_projection_and_weather.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 enum
 {

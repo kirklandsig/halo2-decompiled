@@ -16,8 +16,9 @@ the stored entry point must also lie within 0.3 units of the start of the link.
 - With a destination, the search stops when it removes a node in the goal sector.
   Otherwise it checks the node's unrounded estimated cost against a cutoff. The cutoff
   is the estimated cost of the closest node plus ten times its distance to the goal,
-  using at least 5 units for that distance. The search stops if the cost exceeds the
-  cutoff. Without a destination it skips both tests.
+  using at least 5 units for that distance. For a goal without a radius, such as a firing
+  position, the start always counts as the closest node. The search stops if the cost
+  exceeds the cutoff. Without a destination it skips both tests.
 
 ## Crossing an obstacle
 
@@ -35,8 +36,9 @@ direction back to the actor and the marker's left axis. The multiplier is 3 perp
 to that axis and 1 along it.
 
 `path_align_animation_starts` places the second animation so the unit starts both
-animations at the same world position and facing. Both animations must exist. The
-function probes the ground only if the caller requests a path location or sector index.
+animations at the same world position and facing. Each must exist or have `idle` to stand in
+for it. The function probes the ground only if the caller requests a path location or
+sector index.
 On a miss it still succeeds. The location receives the second animation's placement in
 world coordinates and the sector index receives `NONE`, if requested.
 

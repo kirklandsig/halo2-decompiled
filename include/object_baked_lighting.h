@@ -1,5 +1,4 @@
-/* Matching placed objects to baked light in the structure, setting shield recharge delay, testing
-   flags and measuring the difference between two angles. */
+/* Matching placed objects to baked light in the structure, and setting shield recharge delay. */
 
 #ifndef OBJECT_BAKED_LIGHTING_H
 #define OBJECT_BAKED_LIGHTING_H
@@ -8,16 +7,6 @@
 
 extern real g_angle_wrap_period;  /* one turn in radians */
 extern real g_angle_wrap_limit;   /* half a turn in radians */
-
-/* Bit numbers start at zero. The setters take bits 0 to 31 in a dword or 0 to 15 in a word.
-   The test takes a bit number across an array of dwords. */
-void __fastcall dword_flag_set(dword *flags, long bit, bool value);
-void __fastcall word_flag_set(word *flags, long bit, bool value);
-bool __fastcall bit_vector_has_bit(const dword *flags, long bit);
-
-/* Subtracts reference_angle from angle in radians and adjusts by at most one turn.
-   For inputs within one turn of each other the result is in (-pi, pi]. */
-real __fastcall angle_subtract_wrapped(real angle, real reference_angle);
 
 /* True while the initial awake countdown runs. NONE gives false. */
 bool __fastcall object_is_settling_after_creation(long object_index);

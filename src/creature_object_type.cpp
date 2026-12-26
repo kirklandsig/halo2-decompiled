@@ -26,7 +26,7 @@
 #include "game_havok_world.h"
 #include "simulation_entity_create.h"
 #include "object_memory_and_update.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "creature_object_type.h"
 #include "pathfinding_surfaces.h"
 #include "motion_smoothing.h"
@@ -235,7 +235,7 @@ PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up
 	{
 		s_object_common_datum *parent = OBJECT_DATUM_AT(object->parent_index);
 		transform4x3f *matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset +
-			object->parent_node * (long)sizeof(transform4x3f));
+			object->attached_node_index * (long)sizeof(transform4x3f));
 		real i = object->up.i, j = object->up.j, k = object->up.k;
 		up->i = matrix->up.i * k + matrix->left.i * j + matrix->forward.i * i;
 		up->j = matrix->up.j * k + matrix->left.j * j + matrix->forward.j * i;
@@ -513,7 +513,7 @@ void object_get_facing_vector(long object_index, vector3f *forward)
 
 	s_object_common_datum *parent = headers[object->parent_index & 0xffff].object;
 	transform4x3f *matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset +
-		object->parent_node * (long)sizeof(transform4x3f));
+		object->attached_node_index * (long)sizeof(transform4x3f));
 
 	if (forward)
 	{
@@ -664,7 +664,7 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 	if (result)
 	{
 		// Appending the swarm or flock data can move the whole object.
-		short controller_type = placement->creature_ai_type;
+		short controller_type = placement->signed_controller_type;
 		if (controller_type != NONE)
 		{
 			CREATURE_FIELD(long, controller_type) = controller_type;

@@ -15,6 +15,7 @@
 #include "animation_channel_decoders.h"
 #include "animation_keyframe_decoders.h"
 #include "animation_uncompressed_decoders.h"
+#include "value_limits.h"
 
 /* the last callback of every codec; it always returns 0 */
 char __stdcall animation_codec_noop(long unused1, long unused2, long unused3, long unused4);
@@ -111,9 +112,6 @@ enum
 	k_animation_prefetch_limit = 0x400,
 	k_processor_cache_line_size = 0x20,
 };
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Applies the animation to nodes selected by node_mask (NULL allows all). A weight of nearly 0 does nothing.
 // interpolate requests interpolation within each sample. blend mixes in a second sample at

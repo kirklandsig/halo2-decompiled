@@ -6,13 +6,13 @@
 #include "object_render_setup.h"
 #include "projection_storage.h"
 #include "base_definitions.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "camera_storage.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "object_datum.h"
 #include "weapon_definition.h"
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 #include "depth_groups_storage.h"
 #include <math.h>
 #include "visible_object_submit.h"
@@ -35,7 +35,7 @@ PRIVATE __forceinline real visible_object_get_distance(point3f const *first_poin
 // If a light pass selects first-person models, it revisits the object for the ordinary model's shadow.
 // The first-person models themselves cast no shadow.
 // @retail 0x133720
-void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
+void visibility_submit_objects(s_visibility_query *query, bool includes_children)
 {
 	visibility_move_lit_models_first(query);
 	long group_counter = 0;
@@ -60,7 +60,7 @@ void visibility_submit_objects(s_bit_vector_pool *query, bool includes_children)
 // with first-person models, even if none are submitted. Lights and shadows skip a camouflaged object.
 // group_counter counts the depth groups allocated for overlays.
 // @retail 0x133790
-bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool only_casts_shadow,
+bool visibility_submit_object(s_visibility_query *query, short list_index, bool only_casts_shadow,
 	long *group_counter, long group_index, bool includes_children)
 {
 	bool ignores_first_person = query->mode == _visibility_query_shadow || only_casts_shadow;
@@ -154,7 +154,7 @@ bool visibility_submit_object(s_bit_vector_pool *query, short list_index, bool o
 // Function and camouflage overlays request children even if the original request did not.
 // First-person batches never walk the attachments.
 // @retail 0x133ab0
-void s_bit_vector_pool::submit_object_with_children(s_object_render_request *entry, bool includes_children,
+void s_visibility_query::submit_object_with_children(s_object_render_request *entry, bool includes_children,
 	bool is_overlay, bool ignores_first_person)
 {
 	long child_index;

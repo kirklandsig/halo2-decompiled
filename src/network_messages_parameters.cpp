@@ -10,8 +10,7 @@
 #include "network_session_records.h"
 #include <string.h>
 #include "network_session_codecs.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 #include "session_parameters_update.h"
 #include "network_session_messages.h"

@@ -45,7 +45,7 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 	ground_bsp_key = NONE;
 
 	// Bipeds and vehicles bind their contact to a node only when a sector is known.
-	switch (object->type_code)
+	switch (object->signed_object_type)
 	{
 	case _object_kind_biped:
 	{

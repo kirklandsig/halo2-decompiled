@@ -17,7 +17,7 @@
 #include "reciprocal_normalize.h"
 #include "particle_motion_rules.h"
 #include "vector_basis_and_quaternion.h"
-#include "polygon_clip_and_projection.h"
+#include "vector_magnitudes.h"
 #include "particle_simulation_and_rendering.h"
 #include "vocalization_selection.h"
 #include "curve_tables.h"

@@ -3,7 +3,7 @@
 // c_window_channel::update and c_window_channel::render. Also handles menu history, the main menu
 // background, priority dialogs, the online prompt and notices, and drawing widgets back to front.
 
-#include "filter_storage.h"
+#include "screen_transition.h"
 #include "base_definitions.h"
 #include <xtl.h>
 #include <new>
@@ -952,7 +952,7 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
-	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_filter_storage.state.running &&
+	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_screen_transition.state.running &&
 		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
 		session_matchmaking_get_stage() != _matchmaking_stage_starting)
 	{
@@ -1095,7 +1095,7 @@ int __cdecl screen_compare_widget_depth(void const *first, void const *second)
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {
-	if (!g_filter_storage.state.running)
+	if (!g_screen_transition.state.running)
 	{
 		s_screen_sort_entry entries[k_drawn_widget_limit];
 		long count = 0;

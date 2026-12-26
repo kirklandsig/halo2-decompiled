@@ -5,7 +5,7 @@
 #define SHADER_CACHE_H
 
 #include "base_definitions.h"
-#include "shader_storage.h"
+#include "shader_cache_block.h"
 #include "render_device.h"
 
 enum
@@ -35,7 +35,7 @@ struct s_shader_stream
 };
 CHECK_SIZE(s_shader_stream, 0xc);
 
-/* g_shader_storage.binding_cache holds this cache. vertex_shader_build_inputs builds the device
+/* g_shader_cache.binding_cache holds this cache. vertex_shader_build_inputs builds the device
    attributes from the wanted layouts and records those layouts in current. */
 struct s_shader_cache
 {
@@ -66,12 +66,12 @@ CHECK_OFFSET(s_shader_cache, streams, 0x210);
 PRIVATE __forceinline void select_immediate_descriptor(long layout)
 {
 	byte const *descriptor = g_vertex_stream_descriptor_table[layout];
-	vertex_streams_reset(g_shader_storage.binding_cache);
-	s_shader_cache *state = (s_shader_cache *)g_shader_storage.binding_cache;
+	vertex_streams_reset(g_shader_cache.binding_cache);
+	s_shader_cache *state = (s_shader_cache *)g_shader_cache.binding_cache;
 	state->wanted[0] = descriptor;
 	if (state->current[0] != descriptor)
 		state->descriptors_changed = true;
-	vertex_shader_apply(g_shader_storage.binding_cache);
+	vertex_shader_apply(g_shader_cache.binding_cache);
 }
 
 #endif

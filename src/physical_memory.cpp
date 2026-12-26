@@ -11,6 +11,7 @@
 #include "record_pool.h"
 #include "layout_checks.h"
 #include "physical_memory_candidates.h"
+#include "value_limits.h"
 
 enum
 {
@@ -186,8 +187,6 @@ long physical_memory_used_pages(s_page_cache_allocator *physical, long age)
 	}
 	return used_pages;
 }
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 struct s_physical_block_iterator
 {

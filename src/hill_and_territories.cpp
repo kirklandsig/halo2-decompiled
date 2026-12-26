@@ -50,8 +50,9 @@
 #include "multiplayer_starting_weapons.h"
 #include "game_loop.h"
 #include "render_queue.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 #include "flexible_surface_calls.h"
+#include "value_limits.h"
 
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword draw, t_transparent_draw_callback callback, void *context, point3f const *position);
@@ -240,8 +241,6 @@ s_hill_state *g_hill_game_state;
 s_territories_state *g_territories_game_state;
 // Points past the alpha component of g_color_opaque_white.
 point3f *g_color_rgb_white = (point3f *)&g_color_opaque_white.red;
-
-#define MAX(a, b) (((a) > (b)) ? (a) : (b))
 
 class c_territories_game_engine : public c_game_engine
 {
@@ -1427,7 +1426,7 @@ long territory_create_item(long player_index, long territory)
 		territory_marker_position_copy(&placement.position,
 			&g_scenario->marker_entries[(short)g_territories_game_state->marker_indices[territory]].position);
 		s_player_datum *player = player_get_unchecked(player_index);
-		placement.change_color_mask |= k_all_tint_colors_mask;
+		placement.tint_mask |= k_all_tint_colors_mask;
 		game_engine_get_player_colors((s_player_appearance const *)player->appearance, player->team,
 			placement.tint_colors);
 		placement.emblem_settings = player->emblem.value;

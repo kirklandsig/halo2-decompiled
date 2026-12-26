@@ -21,7 +21,7 @@
 #include "network_voice.h"
 #include "structure_geometry.h"
 #include "sound_dsp_fixed_point.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "sound_speaker_gains.h"
 #include "sound_effects_image.h"
 #include "sound_playback_lookup.h"

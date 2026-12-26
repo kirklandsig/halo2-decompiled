@@ -76,7 +76,7 @@ public:
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
 };
 
-CHECK_LAYOUT(offsetof(c_havok_allocated_sphere_set, count) == offsetof(c_sphere_set_shape, count));
+CHECK_LAYOUT(offsetof(c_havok_allocated_sphere_set, count) == offsetof(c_sphere_set_shape, sphere_count));
 CHECK_LAYOUT(offsetof(c_havok_allocated_sphere_set, points) == offsetof(c_sphere_set_shape, spheres));
 CHECK_SIZE(c_havok_allocated_sphere_set, 0x90);
 CHECK_LAYOUT(offsetof(c_havok_allocated_box, half_extents) == offsetof(c_box_shape, half_extents));

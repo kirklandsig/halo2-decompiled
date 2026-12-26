@@ -1,8 +1,8 @@
 /* Visible materials go into three queues, one for the view, one for what a light falls on and one for
    what casts a shadow in it. */
 
-#ifndef RENDER_SOURCE_STORAGE_H
-#define RENDER_SOURCE_STORAGE_H
+#ifndef RENDER_QUEUE_SOURCES_H
+#define RENDER_QUEUE_SOURCES_H
 
 #include "base_definitions.h"
 
@@ -33,11 +33,11 @@ struct s_record_sources
 };
 
 /* render_queues_initialize allocates a separate source array for each queue. */
-struct s_render_source_storage
+struct s_render_queues
 {
 	s_record_sources groups[k_render_queue_count];
 };
 
-extern s_render_source_storage g_render_source_storage;
+extern s_render_queues g_render_queues;
 
 #endif

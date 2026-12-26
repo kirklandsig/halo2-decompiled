@@ -17,6 +17,7 @@
 #include "files.h"
 #include "saved_game_locations.h"
 #include "file_search.h"
+#include "value_limits.h"
 
 struct s_saved_game_file_id
 {
@@ -75,8 +76,6 @@ enum
 	_save_work_pending = 0,
 	_save_work_finished = 1
 };
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 // A removed memory unit has no drive letter.
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)

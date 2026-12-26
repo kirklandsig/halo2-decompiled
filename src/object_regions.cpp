@@ -12,7 +12,7 @@
 #include "model_name_lookup.h"
 #include <string.h>
 
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "partition_colliding_storage.h"
 #include "partition_noncolliding_storage.h"
 #include "simulation_entity_create.h"
@@ -436,8 +436,8 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 	if (!mask)
 		mask = NONE;
 	// An object can touch several clusters. Mark it once for the whole search.
-	++g_object_masks_storage.stamp;
-	g_object_masks_storage.active = true;
+	++g_object_search_marks.stamp;
+	g_object_search_marks.active = true;
 	for (short i = 0; i < cluster_count; i++)
 	{
 		short cluster = clusters[i];
@@ -452,12 +452,12 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 			while (object != NONE)
 			{
 				long index = object & k_object_pool_index_mask;
-				if (g_object_masks_storage.marks[index] != g_object_masks_storage.stamp)
+				if (g_object_search_marks.marks[index] != g_object_search_marks.stamp)
 				{
-					g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
+					g_object_search_marks.marks[index] = g_object_search_marks.stamp;
 					if (count >= maximum)
 					{
-						g_object_masks_storage.active = false;
+						g_object_search_marks.active = false;
 						return count;
 					}
 					objects[count++] = object;
@@ -473,12 +473,12 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 			while (object != NONE)
 			{
 				long index = object & k_object_pool_index_mask;
-				if (g_object_masks_storage.marks[index] != g_object_masks_storage.stamp)
+				if (g_object_search_marks.marks[index] != g_object_search_marks.stamp)
 				{
-					g_object_masks_storage.marks[index] = g_object_masks_storage.stamp;
+					g_object_search_marks.marks[index] = g_object_search_marks.stamp;
 					if (count >= maximum)
 					{
-						g_object_masks_storage.active = false;
+						g_object_search_marks.active = false;
 						return count;
 					}
 					objects[count++] = object;
@@ -487,7 +487,7 @@ short objects_find_in_clusters(long mask, short cluster_count, short const *clus
 			}
 		}
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 	return count;
 }
 

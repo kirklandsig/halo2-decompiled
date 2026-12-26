@@ -14,6 +14,7 @@
 #include "sound_permutation_timing.h"
 #include "sound_speaker_gains.h"
 #include "layout_checks.h"
+#include "value_limits.h"
 
 #define k_level_change_db 0.1f
 #define k_pitch_change_steps 1.5f
@@ -119,7 +120,6 @@ public:
 /* Silence for a gain below the floor; a second constant beside g_sound_silence_db, to match the original's code. */
 extern s_decibel_constant const g_sound_driver_channel_silence = { k_sound_silence_db };
 
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
 #define CHANNEL_EFFECTS() ((c_channel_effects_view *)SOUND_DRIVER_GLOBALS->effects)
 
 /* how far apart two levels are */

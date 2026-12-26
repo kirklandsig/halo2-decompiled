@@ -1,5 +1,4 @@
-/* Clipping polygons and projecting points onto a plane, plus vector normalization
-   and the reach of a two-bone chain. */
+/* Clipping polygons and projecting points onto a plane, and the reach of a two-bone chain. */
 
 #ifndef POLYGON_CLIP_AND_PROJECTION_H
 #define POLYGON_CLIP_AND_PROJECTION_H
@@ -23,9 +22,6 @@ long __fastcall polygon_clip_to_plane(
    if either bone or the distance from root to target has squared length at most 0.0001. */
 void __fastcall two_bone_chain_reach_target(
 	transform4x3f *target, transform4x3f *end, transform4x3f *root, transform4x3f *mid);
-
-/* Returns the old length. Below 0.0001, copies fallback into vector and returns zero. */
-real __fastcall vector3f_normalize_or_default(vector3f *vector, vector3f const *fallback);
 
 /* Returns out with the two projected coordinates restored to their axes and the third solved from
    the plane (normal followed by distance). Uses zero if the omitted normal component is below

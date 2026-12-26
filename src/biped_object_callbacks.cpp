@@ -8,7 +8,7 @@
 #include "globals.h"
 #include "biped_object_callbacks.h"
 #include "bipeds.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_record.h"
 #include "object_placement_data.h"
 #include "object_tag_definitions.h"

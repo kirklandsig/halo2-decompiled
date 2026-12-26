@@ -62,10 +62,10 @@ class c_havok_sphere_pair_agent : public c_havok_sphere_agent_base
 public:
 	HAVOK_REFERENCED_NEW(block_category)
 
-	union
+	union /* one field, read as two types to match the original's code */
 	{
 		short index;
-		unsigned short id;
+		unsigned short index_word;
 	};
 
 	c_havok_sphere_pair_agent(long contact_manager) : c_havok_sphere_agent_base(contact_manager), index(-1) {}

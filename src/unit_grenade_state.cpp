@@ -11,5 +11,5 @@
 long unit_action_get_grenade_state(long unit_index)
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
-	return UNIT_ACTIONS_GET(unit)->grenade_state_code;
+	return UNIT_ACTIONS_GET(unit)->grenade_state;
 }

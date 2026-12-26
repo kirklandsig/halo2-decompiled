@@ -18,26 +18,16 @@ struct s_unit_weapon_set
 		struct
 		{
 			short identifier; /* Inventory version, wrapping from 15 to 0. NONE if no unit is selected. */
-			union
-			{
-				char primary_index;
-				byte primary_slot;
-			};
-			union
-			{
-				char secondary_weapon_index;
-				byte secondary_slot;
-			};
+			char primary_index;
+			char secondary_index;
 		};
 	};
 };
 CHECK_SIZE(s_unit_weapon_set, 0x4);
 CHECK_OFFSET(s_unit_weapon_set, identifier, 0x0);
 CHECK_OFFSET(s_unit_weapon_set, primary_index, 0x2);
-CHECK_OFFSET(s_unit_weapon_set, secondary_weapon_index, 0x3);
+CHECK_OFFSET(s_unit_weapon_set, secondary_index, 0x3);
 CHECK_OFFSET(s_unit_weapon_set, bits, 0x0);
-CHECK_OFFSET(s_unit_weapon_set, primary_slot, 0x2);
-CHECK_OFFSET(s_unit_weapon_set, secondary_slot, 0x3);
 #pragma pack(pop)
 
 #endif

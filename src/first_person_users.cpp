@@ -8,10 +8,10 @@
 #include "player_datum.h"
 #include "object_markers.h"
 #include "string_handles.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "quaternion_and_segment_math.h"
 #include "first_person_storage.h"
-#include "target_cache_storage.h"
+#include "first_person_render_models.h"
 #include "view_context_storage.h"
 #include "hud_messages.h"
 #include "base_definitions.h"
@@ -49,8 +49,8 @@
 #include "weapon_definition.h"
 #include "sound_playback.h"
 #include "animation_channel_state.h"
-#include "fullscreen_passes.h"
-#include "object_baked_lighting.h"
+#include "vector_magnitudes.h"
+#include "angles.h"
 #include "cutscene_state.h"
 #include "player_control_view.h"
 #include "motion_smoothing.h"
@@ -59,10 +59,8 @@
 #include "object_transforms.h"
 #include "object_nodes_access.h"
 #include "animation_state.h"
+#include "value_limits.h"
 
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 #define FLAG(bit) (1 << (bit))
 #define TEST_FLAG(flags, bit) (((flags) & FLAG(bit)) != 0)
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))

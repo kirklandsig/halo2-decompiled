@@ -82,7 +82,7 @@ typedef real (__stdcall *t_shader_input_function)(long source, long name);
 
 /* The object that a shader pass is drawn for (shader_inputs_set_context). For the interface and the
    particles, object_index and read_function_value belong to a source of their own.
-   Beams use s_function_context_storage with a queue index in place of object_index. */
+   Beams use s_beam_shader_inputs with a queue index in place of object_index. */
 struct s_shader_input_context
 {
 	long object_index;  /* or the address of a particle system */

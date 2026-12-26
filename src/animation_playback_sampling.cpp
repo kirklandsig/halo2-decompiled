@@ -16,6 +16,7 @@
 #include <float.h>
 #include "animation_frame_motion.h"
 #include "animation_node_sampling.h"
+#include "value_limits.h"
 
 enum
 {
@@ -222,8 +223,6 @@ bool c_animation_channel_frame_sample(c_animation_channel const *channel, real f
 	}
 	return result;
 }
-
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 // Records the types of upcoming frame events as bits in remaining_events. The current frame is excluded.
 // A zero rate looks back toward frame zero just like a negative rate.

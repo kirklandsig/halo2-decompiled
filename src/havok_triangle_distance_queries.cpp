@@ -5,13 +5,7 @@
 #include <math.h>
 #include <xmmintrin.h>
 #include "havok_triangle_distance_queries.h"
-
-inline void havok_triangle_projection_store_dot3(float *result, __m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	_mm_store_ss(result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-}
+#include "havok_dot_products.h"
 
 // The closest point is the projection onto the line, clamped to the segment. The return value is
 // 8 at the start, 4 at the end and 0 between them. A segment of zero length always selects the start.
@@ -21,9 +15,9 @@ long __cdecl havok_segment_find_closest_point(__m128 const &point, __m128 const 
 	__m128 const b = start;
 	__m128 const direction = _mm_sub_ps(end, b);
 	float along;
-	havok_triangle_projection_store_dot3(&along, direction, _mm_sub_ps(b, point));
+	havok_vector_store_dot3(&along, direction, _mm_sub_ps(b, point));
 	float length_squared;
-	havok_triangle_projection_store_dot3(&length_squared, direction, direction);
+	havok_vector_store_dot3(&length_squared, direction, direction);
 	if ((along = -along) <= 0.0f)
 	{
 		out = b;
@@ -64,9 +58,9 @@ void __cdecl havok_triangle_prepare_barycentric_terms(__m128 const *corners, flo
 	float length_a_squared;
 	__m128 const edge_a = _mm_sub_ps(corners[0], corners[1]);
 	__m128 const edge_b = _mm_sub_ps(corners[2], corners[1]);
-	havok_triangle_projection_store_dot3(&length_a_squared, edge_a, edge_a);
-	havok_triangle_projection_store_dot3(&length_b_squared, edge_b, edge_b);
-	havok_triangle_projection_store_dot3(&edges_dot, edge_b, edge_a);
+	havok_vector_store_dot3(&length_a_squared, edge_a, edge_a);
+	havok_vector_store_dot3(&length_b_squared, edge_b, edge_b);
+	havok_vector_store_dot3(&edges_dot, edge_b, edge_a);
 	// The determinant is the square of twice the area. The parentheses and order of stores match the original's code.
 	double const inverse = 1.0f / ((length_b_squared * length_a_squared) - (edges_dot * edges_dot));
 	__m128 const normal = havok_triangle_distance_cross3(edge_a, edge_b);
@@ -212,15 +206,6 @@ const s_triangle_corner_tables g_triangle_corner_tables =
 	{2, 0, 1, 2, 0, 0, 0, 0, 0, 0}
 };
 
-__forceinline float havok_triangle_distance_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
-
 // One Newton step refines the reciprocal square root of the first component for use in all four.
 __forceinline __m128 havok_triangle_distance_inverse_sqrt(__m128 const &value)
 {
@@ -238,9 +223,9 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 {
 	__m128 const edge_0 = _mm_sub_ps(corners[0], corners[1]);
 	__m128 const to_corner = _mm_sub_ps(corners[1], *point);
-	float const along_0 = havok_triangle_distance_dot3(to_corner, edge_0);
+	float const along_0 = havok_vector_dot3(to_corner, edge_0);
 	__m128 const edge_2 = _mm_sub_ps(corners[2], corners[1]);
-	float const along_2 = havok_triangle_distance_dot3(to_corner, edge_2);
+	float const along_2 = havok_vector_dot3(to_corner, edge_2);
 	float const u = along_2 * terms[2] - along_0 * terms[1];
 	float const v = along_0 * terms[2] - along_2 * terms[0];
 	// The union lets one comparison test all three weights. A margin of 0.001 on each weight
@@ -260,7 +245,7 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 		__m128 const normal = havok_triangle_distance_cross3(edge_0, edge_2);
 		out->normal = normal;
 		__m128 const scaled = _mm_mul_ps(havok_triangle_distance_splat(terms[3]), normal);
-		float const distance = havok_triangle_distance_dot3(scaled, to_corner);
+		float const distance = havok_vector_dot3(scaled, to_corner);
 		out->normal = scaled;
 		out->distance = distance;
 		if (distance > 0.0f)
@@ -299,8 +284,8 @@ int __cdecl havok_triangle_get_point_distance(__m128 const *point, __m128 const 
 	havok_segment_find_closest_point(*point, corners[g_triangle_corner_tables.indices[index]], corners[index], second);
 	__m128 const first_offset = _mm_sub_ps(*point, first);
 	__m128 const second_offset = _mm_sub_ps(*point, second);
-	float const first_squared = havok_triangle_distance_dot3(first_offset, first_offset);
-	float const second_squared = havok_triangle_distance_dot3(second_offset, second_offset);
+	float const first_squared = havok_vector_dot3(first_offset, first_offset);
+	float const second_squared = havok_vector_dot3(second_offset, second_offset);
 	if (first_squared < second_squared)
 	{
 		float const inverse = 1.0f / (float)sqrt(first_squared);

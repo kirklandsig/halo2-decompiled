@@ -10,7 +10,7 @@
 #include "real_math_types.h"
 #include "shader_external_vector.h"
 #include "globals.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "color_conversion.h"
 #include "render_lights_shadows_sky.h"
 
@@ -113,10 +113,10 @@ void shader_external_vector_get(long selector, vector3f *out)
 
 	// The projected light supplies two RGB triples to the shader.
 	case _shader_vector_projected_primary_color:
-		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_reset_storage.projection_constants)->primary_red);
+		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_shader_input_state.projection_constants)->primary_red);
 		break;
 	case _shader_vector_projected_secondary_color:
-		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_reset_storage.projection_constants)->secondary_red);
+		copy_vector(out, (vector3f *)&((s_light_projection_constants *)g_shader_input_state.projection_constants)->secondary_red);
 		break;
 
 	// Objects without a lighting context contribute no light.
@@ -163,9 +163,9 @@ void shader_external_vector_get(long selector, vector3f *out)
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.primary_color_vector;
 		*out = *vector;
-		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale);
-		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale);
-		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale);
+		out->i = pin_unit(out->i * g_shader_input_state.primary_light_scale);
+		out->j = pin_unit(out->j * g_shader_input_state.primary_light_scale);
+		out->k = pin_unit(out->k * g_shader_input_state.primary_light_scale);
 		break;
 	}
 	case _shader_vector_half_scaled_primary_color:
@@ -173,9 +173,9 @@ void shader_external_vector_get(long selector, vector3f *out)
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.primary_color_vector;
 		*out = *vector;
-		out->i = pin_unit(out->i * g_reset_storage.primary_light_scale * 0.5f);
-		out->j = pin_unit(out->j * g_reset_storage.primary_light_scale * 0.5f);
-		out->k = pin_unit(out->k * g_reset_storage.primary_light_scale * 0.5f);
+		out->i = pin_unit(out->i * g_shader_input_state.primary_light_scale * 0.5f);
+		out->j = pin_unit(out->j * g_shader_input_state.primary_light_scale * 0.5f);
+		out->k = pin_unit(out->k * g_shader_input_state.primary_light_scale * 0.5f);
 		break;
 	}
 	case _shader_vector_boosted_ambient_color:
@@ -183,9 +183,9 @@ void shader_external_vector_get(long selector, vector3f *out)
 		vector3f *vector = !g_shader_input_context ? &g_color_argb_black->vector :
 			&g_shader_input_context->lighting.ambient_color_vector;
 		*out = *vector;
-		out->i = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->i);
-		out->j = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->j);
-		out->k = pin_unit((g_reset_storage.ambient_light_boost + 1.0f) * out->k);
+		out->i = pin_unit((g_shader_input_state.ambient_light_boost + 1.0f) * out->i);
+		out->j = pin_unit((g_shader_input_state.ambient_light_boost + 1.0f) * out->j);
+		out->k = pin_unit((g_shader_input_state.ambient_light_boost + 1.0f) * out->k);
 		break;
 	}
 

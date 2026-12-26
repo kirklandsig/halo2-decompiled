@@ -5,7 +5,7 @@
 #define VISIBLE_GEOMETRY_FRUSTUMS_H
 
 #include "havok_tree_visibility.h"
-#include "material_records_storage.h"
+#include "visible_geometry_list.h"
 #include "globals.h"
 #include "render_visibility_lists.h"
 #include "render_geometry.h"
@@ -60,7 +60,7 @@ PRIVATE __forceinline void release_visibility_list(s_visibility_query_list *list
 /* Returns the geometry of an entry by its index, or NULL if it is not loaded. */
 PRIVATE __forceinline s_draw_geometry *visible_entry_geometry(long index)
 {
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 	s_draw_geometry *geometry;
 	if (entry->tag != NONE)
 	{

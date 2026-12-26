@@ -4,7 +4,7 @@
 #ifndef LIGHTMAP_OBJECT_LOOKUP_H
 #define LIGHTMAP_OBJECT_LOOKUP_H
 
-#include "light_coefficients_storage.h"
+#include "animated_light_sample.h"
 #include "geometry_cache.h"
 #include "render_geometry.h"
 #include "layout_checks.h"

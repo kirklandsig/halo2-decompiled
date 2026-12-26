@@ -23,9 +23,7 @@
 #include "light_datum.h"
 #include "bitmap_sequences.h"
 #include "vertex_inputs.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 #include "vector_products.h"
 #include "normalize3d.h"

@@ -11,6 +11,7 @@
 #include "render_targets.h"
 #include "bitmap_sequences.h"
 #include "timed_effects.h"
+#include "value_limits.h"
 
 enum
 {
@@ -30,11 +31,11 @@ point3f *g_color_rgb_green = (point3f *)&g_color_opaque_green.red;
 void timed_effect_initialize(void)
 {
 	long size = sizeof(s_timed_effect_globals);
-	byte *memory = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	byte *memory = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
 	s_timed_effect_globals *globals;
 
-	game_state_globals.cpu_allocation_size += size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	g_game_state_globals.cpu_allocation_size += size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 
 	globals = (s_timed_effect_globals *)memory;
 	g_timed_effect_globals = globals;
@@ -120,10 +121,6 @@ void timed_effect_set_bitmap(long tag_index)
 		}
 	}
 }
-
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#endif
 
 PRIVATE inline void timed_effect_interpolate(real initial, real target, real fraction, real *result)
 {

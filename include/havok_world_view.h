@@ -52,12 +52,7 @@ public:
 	char unknownd4[0x144 - 0xd4];
 	c_havok_collection_collision_filter *step_collision_filter;
 	char unknown148[0x23e - 0x148];
-	/* Registration tests a bool. Cleanup compares the stored byte with 1. */
-	union
-	{
-		bool is_contact_threshold_enabled;
-		char contact_threshold_flag;
-	};
+	bool is_contact_threshold_enabled;
 	byte uses_threshold_listener;
 	bool is_listener_registered;
 	char unknown241[0x250 - 0x241];

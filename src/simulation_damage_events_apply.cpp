@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Applies the damage, breakable surface, melee and pickup events that a machine receives in a network game.
    The other event methods are in simulation_unit_events.cpp. The dispatcher ignores the return value
-   of v11, so even a successful hit or pickup can return false. */
+   of apply, so even a successful hit or pickup can return false. */
 
 #include "tag_groups.h"
 #include "object_kinds.h"
@@ -55,7 +55,7 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 // Applies the destruction of a stage of an object's damage region or plays its delay effect as the host reports.
 // Ignores stages already destroyed here and delay notifications with no effect to play.
 // @retail 0x9c910
-bool c_damage_section_response_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
+bool c_damage_section_response_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
 	bool result = false;
 	long object_index = simulation_entity_get_object(entities[0]);
@@ -122,7 +122,7 @@ CHECK_OFFSET(s_surface_break_parameters, material_index, 0x7c);
 /* Plays the effects of a breakable surface that broke on the host. The surface itself is not changed here:
    which surfaces are left comes with the entity of their group. */
 // @retail 0x9cca0
-bool c_breakable_surface_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
+bool c_breakable_surface_damage_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
 	s_surface_damage_event_data const *event = (s_surface_damage_event_data const *)event_data;
 	if (cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
@@ -153,7 +153,7 @@ extern short g_surface_material_none;
 // Applies a client's melee hit if a living biped struck an object or a valid breakable surface
 // and the damage definition is valid. Discards a stale surface reference even if the object is valid.
 // @retail 0x9f880
-bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
+bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
 	long attacker_index = simulation_entity_get_object(entities[0]);
 	long target_index = simulation_entity_get_object(entities[1]);
@@ -212,7 +212,7 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
    A hit on a lethal region of a biped passes the hit node and direction to biped_on_death.
    Returns true if the target exists, even if the damage tag is invalid. */
 // @retail 0x9c610
-bool c_damage_aftermath_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
+bool c_damage_aftermath_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
 	bool result = false;
 	long object_index = simulation_entity_get_object(entities[0]);
@@ -275,7 +275,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 
 // Show the pickup or blocked teleporter message only to the local user who controls this unit.
 // @retail 0x9ffa0
-bool c_unit_pickup_event_definition::v11(long entity_count, long const *entities, long data_size, void const *event_data)
+bool c_unit_pickup_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
 	long unit_index = simulation_entity_get_object(entities[0]);
 	if (unit_index != NONE)

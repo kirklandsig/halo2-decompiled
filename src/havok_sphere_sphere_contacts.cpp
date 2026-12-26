@@ -68,13 +68,13 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 		contact.position = _mm_add_ps(b_position, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), contact.normal));
 		contact.position_and_distance[3] = gap;
 		// The same ID follows the contact as the spheres move.
-		if (id == k_havok_contact_id_none)
+		if (index_word == k_havok_contact_id_none)
 		{
-			id = owner->add_contact(first_body, second_body, input, &contact);
+			index_word = owner->add_contact(first_body, second_body, input, &contact);
 		}
-		if (id != k_havok_contact_id_none)
+		if (index_word != k_havok_contact_id_none)
 		{
-			contact.id = id;
+			contact.id = index_word;
 		}
 		else
 		{
@@ -83,11 +83,11 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_contact_body con
 	}
 	else
 	{
-		unsigned short held = id;
+		unsigned short held = index_word;
 		if (held != k_havok_contact_id_none)
 		{
 			owner->release_id(held);
-			id = k_havok_contact_id_none;
+			index_word = k_havok_contact_id_none;
 		}
 	}
 	havok_timer_try_append("Et");

@@ -259,7 +259,7 @@ bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_pa
 	// The weapon set, both slots and zoom use zero for NONE on the wire.
 	state->weapons.identifier = (short)(bitstream_read_number(stream, k_unit_weapon_set_bits) - 1);
 	state->weapons.primary_index = (char)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
-	state->weapons.secondary_weapon_index = (char)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
+	state->weapons.secondary_index = (char)(bitstream_read_number(stream, k_unit_weapon_slot_bits) - 1);
 	state->zoom_level = (short)(bitstream_read_number(stream, k_control_zoom_bits) - 1);
 
 	state->triggers[_packet_main_primary] = bitstream_read_flag(stream);
@@ -273,7 +273,7 @@ bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_pa
 		result = simulation_read_aim_target(stream, &state->aim_target) != false;
 	state->did_dry_fire[_control_main_hand] = bitstream_read_flag(stream);
 	state->did_dry_fire[_control_offhand] = bitstream_read_flag(stream);
-	state->motion_sensor_active_bool = bitstream_read_flag(stream);
+	state->has_reported_motion = bitstream_read_flag(stream);
 
 	// The validator reads the prefix through zoom_level.
 	if (result && player_input_state_is_valid((s_player_input_state const *)state))
@@ -310,7 +310,7 @@ void simulation_write_player_control(s_bitstream *stream, s_simulation_control_p
 
 	stream_write_checked(stream, state->weapons.identifier + 1, k_unit_weapon_set_bits);
 	stream_write_checked(stream, state->weapons.primary_index + 1, k_unit_weapon_slot_bits);
-	stream_write_checked(stream, state->weapons.secondary_weapon_index + 1, k_unit_weapon_slot_bits);
+	stream_write_checked(stream, state->weapons.secondary_index + 1, k_unit_weapon_slot_bits);
 	stream_write_checked(stream, state->zoom_level + 1, k_control_zoom_bits);
 
 	stream_write_bit(stream, state->triggers[_packet_main_primary]);
@@ -322,7 +322,7 @@ void simulation_write_player_control(s_bitstream *stream, s_simulation_control_p
 		simulation_write_aim_target(&state->aim_target, stream);
 	stream_write_bit(stream, state->did_dry_fire[_control_main_hand]);
 	stream_write_bit(stream, state->did_dry_fire[_control_offhand]);
-	stream_write_bit(stream, state->motion_sensor_active_bool);
+	stream_write_bit(stream, state->has_reported_motion);
 }
 
 PRIVATE inline void limit_motion_correction(vector3f *correction, real maximum)

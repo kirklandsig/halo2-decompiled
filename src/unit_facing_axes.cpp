@@ -7,8 +7,7 @@
 #include "globals.h"
 #include "object_script_values.h"
 #include "unit_facing_axes.h"
-#include "render_light_setup.h"
-#include "polygon_clip_and_projection.h"
+#include "vector_magnitudes.h"
 
 /* These axes describe facing relative to travel. Facing left of the path means walking
    right relative to the body, so _facing_axis_left has the value of _movement_axis_right. */

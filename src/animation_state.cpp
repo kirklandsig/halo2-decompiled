@@ -20,8 +20,9 @@
 #include "animation_channel_status.h"
 #include "scenery_animation.h"
 #include "animation_frame_motion.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "object_datum.h"
+#include "value_limits.h"
 
 // The graph's weapons are sorted by weapon type. A class other than NONE or any overrides non-dual lookups.
 struct s_graph_weapon_class_entry
@@ -29,8 +30,6 @@ struct s_graph_weapon_class_entry
 	long weapon_type;
 	long weapon_class;
 };
-
-#define PIN(value, lower, upper) ((value) < (lower) ? (lower) : (value) > (upper) ? (upper) : (value))
 
 enum
 {

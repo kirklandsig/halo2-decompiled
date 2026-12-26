@@ -92,6 +92,7 @@
 #include "damage_report.h"
 #include "simulation_event_shots.h"
 #include "animation_playback_sampling.h"
+#include "value_limits.h"
 
 // object_regions.h declares a different view of the object header.
 void __stdcall object_set_region_state_flag(long object_index, long region_index, long bit_index, long bit_mask);
@@ -222,8 +223,6 @@ enum
 #define TRIGGER_FLAGS(trigger) (*(dword *)((byte *)(trigger) + offsetof(s_weapon_trigger, flags)))
 #define BARREL_SETTING(type, definition, field) (*(type *)((byte *)(definition) + offsetof(s_weapon_barrel_definition, field)))
 #define BARREL_FIELD(type, barrel, field) (*(type *)((byte *)(barrel) + offsetof(s_weapon_barrel, field)))
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 enum
 {

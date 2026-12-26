@@ -12,6 +12,7 @@
 #include "game_results_recording.h"
 #include "damage.h"
 #include "game_results_record_and_updates.h"
+#include "value_limits.h"
 
 enum
 {
@@ -40,8 +41,6 @@ enum
 	_damage_unannounced_without_attacker = 0x19,
 	_damage_melee_1a = 0x1a
 };
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 // Gets the team of a player from the final results, or -1.
 // @retail 0x196d20

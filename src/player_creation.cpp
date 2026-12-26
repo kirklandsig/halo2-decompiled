@@ -11,7 +11,7 @@
 #include "data_iterator.h"
 #include "vehicle_ray.h"
 #include <string.h>
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "player_creation.h"
 #include "game_option_records.h"
 #include "game_state_module_callbacks.h"
@@ -163,8 +163,8 @@ void players_relocate_after_bsp_load()
 			offset.k = destination->z - origin->z;
 
 			/* Move each root object once even if it carries several players. */
-			++g_object_masks_storage.stamp;
-			g_object_masks_storage.active = true;
+			++g_object_search_marks.stamp;
+			g_object_search_marks.active = true;
 			s_data_datum_iterator player_walk;
 			player_walk.data = g_player_records;
 			player_walk.index = NONE;
@@ -184,9 +184,9 @@ void players_relocate_after_bsp_load()
 					while (unit != NONE);
 					long slot = root & 0xffff;
 
-					if (g_object_masks_storage.marks[slot] != g_object_masks_storage.stamp)
+					if (g_object_search_marks.marks[slot] != g_object_search_marks.stamp)
 					{
-						g_object_masks_storage.marks[slot] = g_object_masks_storage.stamp;
+						g_object_search_marks.marks[slot] = g_object_search_marks.stamp;
 						point3f translated;
 						object_get_world_position(root, &translated);
 						translated.x += offset.i;
@@ -196,7 +196,7 @@ void players_relocate_after_bsp_load()
 					}
 				}
 			}
-			g_object_masks_storage.active = false;
+			g_object_search_marks.active = false;
 		}
 
 		// Other players can regroup on foot or bring a vehicle to the alternate flag.

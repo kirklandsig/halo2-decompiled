@@ -107,7 +107,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		// When the unit changes the selection, take its version and both requested slots together.
 		if (control_state->weapon_set_identifier != unit->weapon_selection_version)
 			*(long *)&control_state->weapon_set_identifier = unit->desired_weapon_set;
-		byte request_flags = input_sample.requests;
+		byte request_flags = input_sample.request_flags_low;
 
 		// A second weapon blocks cycling. If the primary hand is empty, direction zero asks
 		// unit_find_next_weapon_slot for the most recently readied weapon.
@@ -289,7 +289,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	action->buttons = control_state->action_buttons;
 	action->desired_weapons.bits = *(long *)&control_state->weapon_set_identifier;
 	action->next_grenade_index = control_state->next_grenade_index;
-	action->zoom_bits = control_state->desired_zoom_level;
+	action->desired_zoom_level = control_state->desired_zoom_level;
 	action->throttle_i = control_state->movement.i;
 	action->throttle_j = control_state->movement.j;
 	action->main_weapon_pressure = control_state->main_fire_pressure;

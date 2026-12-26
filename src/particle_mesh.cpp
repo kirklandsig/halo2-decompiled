@@ -12,7 +12,7 @@
 #include <stddef.h>
 #include "particle_mesh.h"
 #include "particle_simulation_and_rendering.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "matrix_products.h"
 #include "render_device.h"

@@ -7,7 +7,7 @@
 #include "globals.h"
 #include "impacts.h"
 #include "camera_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "sound_sources.h"
 #include "real_math_types.h"
 #include "vector_products.h"
@@ -20,9 +20,8 @@
 #include "liquid_draw.h"
 #include "tag_function.h"
 #include "particle_properties.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "render_device.h"
-#include "render_light_setup.h"
 #include "render_filters_and_visibility.h"
 #include "liquids.h"
 #include "collision_queries.h"
@@ -286,7 +285,7 @@ void __stdcall liquid_draw(void *payload_data)
 	// Reset render state before building and drawing the arcs.
 	g_sprite_render_state_dirty = true;
 	g_render_shader_state_dirty = true;
-	shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+	shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 
 	s_noise_point points[k_liquid_maximum_arc_points];
 	s_liquid_collision collision;

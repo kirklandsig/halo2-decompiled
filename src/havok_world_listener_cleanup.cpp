@@ -19,9 +19,9 @@ class c_havok_owned_contact_listener : public c_havok_referenced_object, public 
 // @retail 0x30c500
 void c_havok_world::havok_world_disable_contact_threshold()
 {
-	if (contact_threshold_flag == 1)
+	if (is_contact_threshold_enabled == 1)
 	{
-		contact_threshold_flag = 0;
+		is_contact_threshold_enabled = 0;
 		if (is_listener_registered)
 		{
 			((c_havok_world_contact_unsubscription *)this)->havok_world_remove_contact_listener(owned_threshold_listener);

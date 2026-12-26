@@ -4,8 +4,8 @@
 #ifndef LIGHT_VISIBILITY_STORAGE_H
 #define LIGHT_VISIBILITY_STORAGE_H
 
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 
-extern s_bit_vector_pool g_visibility_light_query;
+extern s_visibility_query g_visibility_light_query;
 
 #endif

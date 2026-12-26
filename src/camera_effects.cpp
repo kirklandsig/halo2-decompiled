@@ -23,7 +23,7 @@
 #include "camera_effects.h"
 #include "damage_screen_response.h"
 #include "curve_tables.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "game_time_and_random.h"
 #include "vector_angle_and_perpendicular.h"
 #include "object_queries.h"

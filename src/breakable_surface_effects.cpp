@@ -30,6 +30,7 @@
 #include "sound_level_constants.h"
 
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
+// The PIN of value_limits.h gives other code here.
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 
 enum

@@ -22,7 +22,7 @@
 #include "machine_address.h"
 #include "structure_geometry.h"
 #include "player_input_lifecycle.h"
-#include "launch_stack_storage.h"
+#include "physical_memory_bounds.h"
 #if GAME_BUILD
 #include "campaign_players.h"
 #endif
@@ -1847,10 +1847,10 @@ struct s_player_control_flags
 	dword has_looked_down : 1;
 	dword has_turned_left : 1;
 	dword has_turned_right : 1;
-	dword bit14 : 1;
-	dword bit15 : 1;
-	dword bit16 : 1;
-	dword bit17 : 1;
+	dword has_moved_forward : 1;
+	dword has_moved_backward : 1;
+	dword has_moved_left : 1;
+	dword has_moved_right : 1;
 	dword has_pressed_start : 1;
 	dword has_pressed_back : 1;
 	dword has_requested_flashlight : 1;

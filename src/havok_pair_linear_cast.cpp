@@ -8,6 +8,7 @@
 #include "havok_agent_queries.h"
 #include "havok_closest_hit_collector.h"
 #include "havok_pair_linear_cast.h"
+#include "havok_dot_products.h"
 
 class c_havok_cast_shape
 {
@@ -157,15 +158,6 @@ struct s_havok_linear_cast_input
 	float extra_tolerance;
 };
 
-inline float havok_pair_cast_dot3(__m128 const &a, __m128 const &b)
-{
-	__m128 const product = _mm_mul_ps(a, b);
-	float result;
-	_mm_store_ss(&result, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
-		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	return result;
-}
-
 // Both shape types select the closest point routine. Before testing for approach, the cast sends
 // the nearest starting contact to the optional second collector if its gap is below the original tolerance.
 // If the iteration limit runs out, the main collector still receives the last estimate.
@@ -199,7 +191,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 
 	// Project the entire sweep onto the starting normal. A negative projection closes the gap.
 	// If the gap is already within cast_tolerance, finish with this plane's fraction (or 0 if overlapping).
-	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
+	float const approach = havok_vector_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
 	{
@@ -247,7 +239,7 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 			{
 				return;
 			}
-			float const moved_approach = havok_pair_cast_dot3(moved_closest.hit.normal, input->direction);
+			float const moved_approach = havok_vector_dot3(moved_closest.hit.normal, input->direction);
 			if (moved_approach >= 0.0f)
 			{
 				return;
@@ -315,7 +307,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 		second_collector->add_hit(&result);
 	}
 	// The sweep must close the gap along the normal.
-	float const approach = havok_pair_cast_dot3(closest.hit.normal, input->direction);
+	float const approach = havok_vector_dot3(closest.hit.normal, input->direction);
 	float const end_distance = closest.hit.distance() + approach;
 	if (end_distance > 0.0f)
 	{
@@ -359,7 +351,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 			__m128 const single = _mm_set_ss(result.hit.distance());
 			moved.rows[5] = _mm_add_ps(translation, _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
 			query->get_closest(&moved_a, b, &header, &moved_closest);
-			float const moved_approach = havok_pair_cast_dot3(moved_closest.hit.normal, input->direction);
+			float const moved_approach = havok_vector_dot3(moved_closest.hit.normal, input->direction);
 			if (moved_approach >= 0.0f)
 			{
 				return;

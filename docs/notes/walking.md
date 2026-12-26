@@ -9,13 +9,14 @@ An order can fix the walking axis to forward, backward, right or left. Otherwise
 can use its aim to choose an axis. Before walking it checks that the dot product of its
 forward direction and the desired facing exceeds the facing threshold.
 
-Weaving alternates sides every half period. It needs a positive period and angle, a valid
-path sector and more than 0.8 units to the point. The angle narrows below 1.6 units.
-The actor tests the new direction for 0.5 units through the path sectors. An obstruction
-resets the weave timer and leaves the direction unchanged.
+A retreating actor weaves, changing sides every half period. This needs a positive period
+and angle, a valid path sector and more than 0.8 units to the point. The angle narrows
+below 1.6 units. The actor tests the new direction for 0.5 units through the path sectors.
+An obstruction resets the weave timer and leaves the direction unchanged.
 
-Inside the estimated stopping distance the actor reduces throttle unless it can pass
-through the point. A half throttle order overrides braking. The actor then applies any
+Inside the estimated stopping distance the actor cuts its throttle to zero unless it can
+pass through the point. Only one that moves backward faster than 2.5 units per second slows
+down by degrees. A half throttle order overrides braking. The actor then applies any
 positive maximum throttle limit from its movement settings.
 
 Entering the destination sector counts as reaching a jump or perch point. Otherwise a

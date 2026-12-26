@@ -31,6 +31,7 @@
 #include "euler_vector_conversion.h"
 #include "color_conversion.h"
 #include "trigger_volumes.h"
+#include "value_limits.h"
 
 // Only source 0 includes the origin BSP when comparing placement identifiers.
 enum
@@ -157,16 +158,6 @@ long g_object_placement_limit_table[k_object_type_count] =
 	1024, // crates
 	128   // creatures
 };
-
-#ifndef PIN
-#define PIN(n, floor, ceiling) ((n) < (floor) ? (floor) : ((n) > (ceiling) ? (ceiling) : (n)))
-#endif
-#ifndef MIN
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#endif
-#ifndef MAX
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#endif
 
 PRIVATE inline s_scenario_block *scenario_get_placement_block(void *scenario, long type, long *datum_size)
 {
@@ -700,7 +691,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 			placement->flags |= k_placement_data_physics_at_rest_flag;
 		else
 			placement->flags &= ~k_placement_data_physics_at_rest_flag;
-		placement->scenario_index = placement_index;
+		placement->scenario_placement_index = placement_index;
 	}
 	return result;
 }

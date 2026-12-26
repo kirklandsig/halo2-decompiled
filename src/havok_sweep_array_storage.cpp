@@ -2,18 +2,18 @@
 // Sweep arrays use the high bit of capacity to mark storage they do not own.
 // An empty axis starts with this bit set and no endpoint storage.
 
-// sweep_short_storage.h includes this file again to supply the inline destructor.
-#ifdef SWEEP_SHORT_STORAGE_H
+// havok_sweep_index_arrays.h includes this file again to supply the inline destructor.
+#ifdef HAVOK_SWEEP_INDEX_ARRAYS_H
 // @retail 0x2e17d0
 inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 {
-	if ((capacity & k_havok_array_unowned_flag) == 0)
+	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * 2, k_havok_array_block_tag);
+		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * 2, k_havok_array_block_tag);
 	}
 }
 #else
-#include "sweep_short_storage.h"
+#include "havok_sweep_index_arrays.h"
 #include "contact_array_storage.h"
 #include "physics_allocator.h"
 #include "havok_axis_sweep.h"
@@ -25,6 +25,6 @@ s_havok_sweep_axis::s_havok_sweep_axis()
 {
 	data = 0;
 	size = 0;
-	capacity = k_havok_array_unowned_flag;
+	capacity_and_flags = k_havok_array_unowned_flag;
 }
 #endif

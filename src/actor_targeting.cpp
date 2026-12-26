@@ -26,7 +26,6 @@
 #include "actor_lifecycle.h"
 #include "simulation_entity_create.h"
 #include "character_animation_tracking.h"
-#include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"
 #include "ai_projectile_clearance.h"
 #include "view_projection_and_weather.h"

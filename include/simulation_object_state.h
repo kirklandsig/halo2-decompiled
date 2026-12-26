@@ -88,18 +88,10 @@ struct s_simulation_object_state
 		real body_vitality; /* -1 to 1 */
 		long body_vitality_bits;
 	};
-	union
-	{
-		bool body_recharge_enabled;
-		byte can_recharge_body;
-	};
+	bool can_recharge_body;
 	byte unknown45[0x3];
 	real shield_vitality; /* 0 to 3 */
-	union
-	{
-		bool shield_recharge_enabled;
-		byte can_recharge_shield;
-	};
+	bool can_recharge_shield;
 	union
 	{
 		bool dead;
@@ -121,10 +113,8 @@ CHECK_OFFSET(s_simulation_object_state, scale, 0x24);
 CHECK_OFFSET(s_simulation_object_state, linear_velocity, 0x28);
 CHECK_OFFSET(s_simulation_object_state, angular_velocity, 0x34);
 CHECK_OFFSET(s_simulation_object_state, body_vitality, 0x40);
-CHECK_OFFSET(s_simulation_object_state, body_recharge_enabled, 0x44);
 CHECK_OFFSET(s_simulation_object_state, can_recharge_body, 0x44);
 CHECK_OFFSET(s_simulation_object_state, shield_vitality, 0x48);
-CHECK_OFFSET(s_simulation_object_state, shield_recharge_enabled, 0x4c);
 CHECK_OFFSET(s_simulation_object_state, can_recharge_shield, 0x4c);
 CHECK_OFFSET(s_simulation_object_state, dead, 0x4d);
 CHECK_OFFSET(s_simulation_object_state, dead_byte, 0x4d);

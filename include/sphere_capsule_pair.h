@@ -14,10 +14,10 @@ struct s_havok_collision_output;
 class c_havok_sphere_capsule_agent : public c_single_contact_pair
 {
 public:
-	union
+	union /* one field, read as two types to match the original's code */
 	{
 		short index; // -1 until the owner accepts a contact.
-		unsigned short id;
+		unsigned short index_word;
 	};
 
 	explicit c_havok_sphere_capsule_agent(long contact_manager) :
@@ -82,6 +82,6 @@ public:
 		c_havok_capsule_overlap_collector *collector);
 };
 
-CHECK_LAYOUT(offsetof(c_havok_sphere_capsule_agent, id) == offsetof(c_havok_single_contact_view, id));
+CHECK_LAYOUT(offsetof(c_havok_sphere_capsule_agent, index_word) == offsetof(c_havok_single_contact_view, id));
 CHECK_SIZE(c_havok_sphere_capsule_agent, 0x10);
 #endif

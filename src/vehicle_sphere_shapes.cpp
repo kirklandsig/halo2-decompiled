@@ -24,7 +24,7 @@ CHECK_OFFSET(c_havok_shape_list, inline_children, 0x18);
 inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
 	*(long volatile *)&user_value = 0;
-	*(long volatile *)&shape_count = count;
+	*(long volatile *)&this->count = count;
 	*(s_vehicle_sphere_set_child *volatile *)&sphere_set_children = list;
 	*(dword volatile *)&capacity_and_flags = count | k_havok_array_unowned_flag;
 }

@@ -22,22 +22,19 @@
 #include "vector2f_products.h"
 #include "layout_checks.h"
 
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "game_time_and_random.h"
 #include "matrix4x3.h"
 #include "havok_bsp_surface_shapes.h"
 #include "havok_contact_properties.h"
 #include "matrix_products.h"
 #include "vehicles.h"
-#include "render_light_setup.h"
-#include "polygon_clip_and_projection.h"
 #include "physics_globals.h"
 #include "view_projection_and_weather.h"
 #include "real_math_validity.h"
 #include "vector_basis_and_quaternion.h"
 #include "moving_platform_velocity.h"
-
-#define PIN(x, lower, upper) ((x) < (lower) ? (lower) : ((x) > (upper) ? (upper) : (x)))
+#include "value_limits.h"
 
 enum e_movement_direction
 {
@@ -163,17 +160,17 @@ void character_physics_select_step_direction(s_shape_side *side, s_shape_contact
 // @retail 0x1f1df0
 void character_physics_set_ground_surface(s_shape_state *state, long component_index, long contact_index, vector3f const *normal)
 {
-	union
+	union /* one field, read as two types to match the original's code */
 	{
-		short signed_material_index;
+		short signed_ground_material_index;
 		word ground_material_index;
 	} contact_material;
-	contact_material.signed_material_index = 0;
+	contact_material.signed_ground_material_index = 0;
 	s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * sizeof(s_havok_component));
 
 	state->normal = *normal;
 	if (contact_index != NONE)
-		contact_material.signed_material_index = component->contacts.data[contact_index].material_b;
+		contact_material.signed_ground_material_index = component->contacts.data[contact_index].material_b;
 	if (contact_index == NONE)
 		state->material = g_havok_default_material_index;
 	else

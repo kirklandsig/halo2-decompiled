@@ -14,7 +14,7 @@ void c_sphere_set_shape::get_bounds(c_query_transform const *transform, float to
 	__m128 centres[k_havok_multisphere_capacity];
 	__m128 const *sphere = spheres;
 	__m128 *centre = centres;
-	for (int i = count - 1; i >= 0; i--)
+	for (int i = sphere_count - 1; i >= 0; i--)
 	{
 		__m128 const local_centre = *sphere;
 		*centre = _mm_add_ps(_mm_add_ps(
@@ -26,7 +26,7 @@ void c_sphere_set_shape::get_bounds(c_query_transform const *transform, float to
 	}
 	__m128 lower = _mm_set1_ps(k_havok_max_float);
 	__m128 upper = _mm_set1_ps(-k_havok_max_float);
-	for (int j = 0; j < count; j++)
+	for (int j = 0; j < sphere_count; j++)
 	{
 		__m128 const radius = _mm_shuffle_ps(spheres[j], spheres[j], 0xff);
 		lower = _mm_min_ps(lower, _mm_sub_ps(centres[j], radius));

@@ -4,7 +4,7 @@
    decals_frame_update for fading and decal_delete_group for removal. */
 
 #include "data_array.h"
-#include "handles_storage.h"
+#include "decal_vertex_block_owners.h"
 #include "bitmap_pixels.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -57,10 +57,10 @@ void decals_allocate_pool(void)
 	g_decals = data_new_inlined("decals", k_decal_limit, sizeof(s_decal_datum), 0, g_game_state_allocator);
 
 	long globals_size = sizeof(s_decal_globals);
-	byte *base = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
+	byte *base = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
 
-	game_state_globals.cpu_allocation_size += sizeof(s_decal_globals);
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &globals_size, (long)sizeof(globals_size));
+	g_game_state_globals.cpu_allocation_size += sizeof(s_decal_globals);
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &globals_size, (long)sizeof(globals_size));
 	g_decal_globals = (s_decal_globals *)base;
 	decal_vertex_cache_initialize();
 }
@@ -391,7 +391,7 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		// Keep the second lookup for the compiler. The cache's deletion callback finds the group head through this table.
 		s_decal_datum *added_decal = DECAL(decal_index);
 		if (added_decal->first_index == decal_index)
-			g_handles_storage.handles[added_decal->vertex_block_index & k_record_pool_index_mask] = decal_index;
+			g_decal_vertex_block_owners.handles[added_decal->vertex_block_index & k_record_pool_index_mask] = decal_index;
 
 		// As in the original, joining a protected group loses the copied flag but keeps the count.
 		// Every temporary decal consumes a roll, but only a new group can win protection.
@@ -425,9 +425,9 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		// No record owns this block. Clear its entry if the handle is in range.
 		long index = vertex_block_index & k_record_pool_index_mask;
 
-		if ((index < 0 ? 0 : (index > (long)NUMBEROF(g_handles_storage.handles) - 1 ?
-			(long)NUMBEROF(g_handles_storage.handles) - 1 : index)) == index)
-			g_handles_storage.handles[index] = NONE;
+		if ((index < 0 ? 0 : (index > (long)NUMBEROF(g_decal_vertex_block_owners.handles) - 1 ?
+			(long)NUMBEROF(g_decal_vertex_block_owners.handles) - 1 : index)) == index)
+			g_decal_vertex_block_owners.handles[index] = NONE;
 	}
 	return decal_index;
 }

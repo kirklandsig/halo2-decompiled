@@ -17,7 +17,7 @@ Each later node blends a point one segment length from its predecessor with a ro
 rest position. Node `i` uses the length and stiffness of segment `i` but the rest offset
 of segment `i - 1`. The tip uses the last segment for both. The first rest offset rotates
 from vertical toward the marker's forward direction. Each later offset rotates from
-vertical toward the link that ends at the current node.
+vertical toward the link before it.
 
 The product of the chain and segment stiffness gives the weight of the rest position.
 Each node's displacement after the marker shift, divided by the step time, gives its
@@ -30,7 +30,8 @@ count is below five, it runs one step of at most 1/15 second. From the fifth upd
 onward the count keeps rising but the ordinary step stops.
 
 `antenna_catch_up` resets a swinging chain's count. If the count exceeds five, it first
-runs three steps of 1/20 second each. At exactly five it just resets the count.
+runs three steps of 1/20 second each. At exactly five it just resets the count. The table
+of widget types holds the function, but nothing calls it.
 
 `antenna_queue_draw` submits the antenna only for the view group (0). If the transparent
 queue has room, it stores a callback sorted by the depth of the attachment point.

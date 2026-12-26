@@ -7,9 +7,9 @@
 // @retail 0x30d130
 void c_havok_object_property_array::release()
 {
-	if ((capacity & k_havok_array_unowned_flag) == 0)
+	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
 		havok_allocator()->release(data,
-			(capacity & k_havok_array_capacity_mask) * sizeof(s_havok_description_property), k_havok_array_block_tag);
+			(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_description_property), k_havok_array_block_tag);
 	}
 }

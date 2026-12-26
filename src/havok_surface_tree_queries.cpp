@@ -2,7 +2,7 @@
 // Box and sphere queries append candidate child keys from a tree of spatial cells.
 // The tree stores commands that test the query in a fixed-point grid and skip branches it misses.
 
-#include "havok_grid_commands.h"
+#include "havok_tree_commands.h"
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 #include "havok_text_stream.h"
@@ -112,44 +112,44 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		switch (op)
 		{
 		// Diagonal splits project the range onto a sum or difference of two or three coordinates.
-		case _havok_grid_command_split_y_plus_z:
+		case _havok_tree_command_split_y_plus_z:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			below = range->lower[2] + range->lower[1];
 			above = range->upper[2] + range->upper[1];
 			goto split;
-		case _havok_grid_command_split_y_minus_z:
+		case _havok_tree_command_split_y_minus_z:
 			first_maximum = node[1] * 2 - k_havok_grid_cell_span;
 			second_minimum = node[2] * 2 - k_havok_grid_cell_span;
 			below = range->lower[1] - range->upper[2];
 			above = range->upper[1] - range->lower[2];
 			goto split;
-		case _havok_grid_command_split_x_plus_z:
+		case _havok_tree_command_split_x_plus_z:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			below = range->lower[2] + range->lower[0];
 			above = range->upper[2] + range->upper[0];
 			goto split;
-		case _havok_grid_command_split_x_minus_z:
+		case _havok_tree_command_split_x_minus_z:
 			first_maximum = node[1] * 2 - k_havok_grid_cell_span;
 			second_minimum = node[2] * 2 - k_havok_grid_cell_span;
 			below = range->lower[0] - range->upper[2];
 			above = range->upper[0] - range->lower[2];
 			goto split;
-		case _havok_grid_command_split_x_plus_y:
+		case _havok_tree_command_split_x_plus_y:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			below = range->lower[1] + range->lower[0];
 			above = range->upper[1] + range->upper[0];
 			goto split;
-		case _havok_grid_command_split_x_minus_y:
+		case _havok_tree_command_split_x_minus_y:
 			first_maximum = node[1] * 2 - k_havok_grid_cell_span;
 			second_minimum = node[2] * 2 - k_havok_grid_cell_span;
 			below = range->lower[0] - range->upper[1];
 			above = range->upper[0] - range->lower[1];
 			goto split;
 		// These splits project onto diagonals between opposite cell corners.
-		case _havok_grid_command_split_x_plus_y_plus_z:
+		case _havok_tree_command_split_x_plus_y_plus_z:
 			{
 				long const &scaled_first_maximum = node[1] * 3;
 				long const &scaled_second_minimum = node[2] * 3;
@@ -159,7 +159,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			below = range->lower[2] + range->lower[1] + range->lower[0];
 			above = range->upper[2] + range->upper[1] + range->upper[0];
 			goto split;
-		case _havok_grid_command_split_x_plus_y_minus_z:
+		case _havok_tree_command_split_x_plus_y_minus_z:
 			{
 				long const &scaled_first_maximum = (node[1] - k_havok_grid_third_cell_span) * 3;
 				long const &scaled_second_minimum = (node[2] - k_havok_grid_third_cell_span) * 3;
@@ -169,7 +169,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			below = range->lower[1] - range->upper[2] + range->lower[0];
 			above = range->upper[1] - range->lower[2] + range->upper[0];
 			goto split;
-		case _havok_grid_command_split_x_minus_y_plus_z:
+		case _havok_tree_command_split_x_minus_y_plus_z:
 			{
 				long const &scaled_first_maximum = (node[1] - k_havok_grid_third_cell_span) * 3;
 				long const &scaled_second_minimum = (node[2] - k_havok_grid_third_cell_span) * 3;
@@ -179,7 +179,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			below = range->lower[2] - range->upper[1] + range->lower[0];
 			above = range->upper[2] - range->lower[1] + range->upper[0];
 			goto split;
-		case _havok_grid_command_split_x_minus_y_minus_z:
+		case _havok_tree_command_split_x_minus_y_minus_z:
 			{
 				long const &scaled_first_maximum = (node[1] - k_havok_grid_two_thirds_cell_span) * 3;
 				long const &scaled_second_minimum = (node[2] - k_havok_grid_two_thirds_cell_span) * 3;
@@ -213,15 +213,15 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			continue;
 
 		// These splits test one coordinate directly.
-		case _havok_grid_command_split_x:
-		case _havok_grid_command_split_y:
-		case _havok_grid_command_split_z:
+		case _havok_tree_command_split_x:
+		case _havok_tree_command_split_y:
+		case _havok_tree_command_split_z:
 		{
 			long const second_start = node[2];
 			long const first_end = node[1];
-			long const along_below = range->lower[op - _havok_grid_command_split_x];
+			long const along_below = range->lower[op - _havok_tree_command_split_x];
 			node += 4;
-			if (range->upper[op - _havok_grid_command_split_x] <= second_start)
+			if (range->upper[op - _havok_tree_command_split_x] <= second_start)
 			{
 				if (along_below >= first_end)
 				{
@@ -240,18 +240,18 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		}
 
 		// A single split plane gives an offset only for the second child.
-		case _havok_grid_command_split_x_plane:
-		case _havok_grid_command_split_y_plane:
-		case _havok_grid_command_split_z_plane:
+		case _havok_tree_command_split_x_plane:
+		case _havok_tree_command_split_y_plane:
+		case _havok_tree_command_split_z_plane:
 		{
 			long const plane = node[1];
 			node += 3;
-			if (range->upper[op - _havok_grid_command_split_x_plane] <= plane)
+			if (range->upper[op - _havok_tree_command_split_x_plane] <= plane)
 			{
 				continue;
 			}
 			long const skip = node[-1];
-			long const along_below = range->lower[op - _havok_grid_command_split_x_plane];
+			long const along_below = range->lower[op - _havok_tree_command_split_x_plane];
 			node += skip;
 			if (along_below > plane)
 			{
@@ -261,15 +261,15 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			continue;
 		}
 		// Two split planes come with separate offsets for both children.
-		case _havok_grid_command_split_x_16:
-		case _havok_grid_command_split_y_16:
-		case _havok_grid_command_split_z_16:
+		case _havok_tree_command_split_x_16:
+		case _havok_tree_command_split_y_16:
+		case _havok_tree_command_split_z_16:
 		{
 			long const low_2 = node[1];
 			long const high_2 = node[2];
-			long const axis_lower = range->lower[op - _havok_grid_command_split_x_16];
+			long const axis_lower = range->lower[op - _havok_tree_command_split_x_16];
 			long const first_skip = havok_surface_tree_read_be16(node + 3);
-			long const axis_upper = range->upper[op - _havok_grid_command_split_x_16];
+			long const axis_upper = range->upper[op - _havok_tree_command_split_x_16];
 			node += 7;
 			if (axis_upper <= high_2)
 			{
@@ -290,46 +290,46 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			continue;
 		}
 		// Reject the subtree if the range misses this slab in local cell coordinates.
-		case _havok_grid_command_clip_x_8:
-		case _havok_grid_command_clip_y_8:
-		case _havok_grid_command_clip_z_8:
-			if (range->upper[op - _havok_grid_command_clip_x_8] < node[1])
+		case _havok_tree_command_clip_x_8:
+		case _havok_tree_command_clip_y_8:
+		case _havok_tree_command_clip_z_8:
+			if (range->upper[op - _havok_tree_command_clip_x_8] < node[1])
 			{
 				return;
 			}
-			if (range->lower[op - _havok_grid_command_clip_x_8] >= node[2])
+			if (range->lower[op - _havok_tree_command_clip_x_8] >= node[2])
 			{
 				return;
 			}
 			node += 3;
 			continue;
 		// These slab limits use 24-bit coordinates in the full grid.
-		case _havok_grid_command_clip_x_24:
-		case _havok_grid_command_clip_y_24:
-		case _havok_grid_command_clip_z_24:
-			if (upper[op - _havok_grid_command_clip_x_24] < havok_surface_tree_read_be24(node + 1))
+		case _havok_tree_command_clip_x_24:
+		case _havok_tree_command_clip_y_24:
+		case _havok_tree_command_clip_z_24:
+			if (upper[op - _havok_tree_command_clip_x_24] < havok_surface_tree_read_be24(node + 1))
 			{
 				return;
 			}
-			if (lower[op - _havok_grid_command_clip_x_24] > havok_surface_tree_read_be24(node + 4))
+			if (lower[op - _havok_tree_command_clip_x_24] > havok_surface_tree_read_be24(node + 4))
 			{
 				return;
 			}
 			node += 7;
 			continue;
-		case _havok_grid_command_jump_8:
+		case _havok_tree_command_jump_8:
 			node += node[1] + 2;
 			continue;
-		case _havok_grid_command_jump_16:
+		case _havok_tree_command_jump_16:
 			node += havok_surface_tree_read_be16(node + 1) + 3;
 			continue;
-		case _havok_grid_command_jump_24:
+		case _havok_tree_command_jump_24:
 			node += havok_surface_tree_read_be24(node + 1) + 4;
 			continue;
-		case _havok_grid_command_rescale_1:
-		case _havok_grid_command_rescale_2:
-		case _havok_grid_command_rescale_3:
-		case _havok_grid_command_rescale_4:
+		case _havok_tree_command_rescale_1:
+		case _havok_tree_command_rescale_2:
+		case _havok_tree_command_rescale_3:
+		case _havok_tree_command_rescale_4:
 		{
 			// Move to the encoded corner and recover one to four more bits from the full grid.
 			long const step = op;
@@ -354,7 +354,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			continue;
 		}
 		// Changes to the key base stay within this branch.
-		case _havok_grid_command_add_key_base_8:
+		case _havok_tree_command_add_key_base_8:
 		{
 			long const delta = node[1];
 			if (range != &copy)
@@ -366,7 +366,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			node += 2;
 			continue;
 		}
-		case _havok_grid_command_add_key_base_16:
+		case _havok_tree_command_add_key_base_16:
 		{
 			long const delta = havok_surface_tree_read_be16(node + 1);
 			if (range != &copy)
@@ -378,7 +378,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			node += 3;
 			continue;
 		}
-		case _havok_grid_command_set_key_base_32:
+		case _havok_tree_command_set_key_base_32:
 		{
 			long const start = havok_surface_tree_read_be32(node + 1);
 			if (range != &copy)
@@ -393,28 +393,28 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 
 		// Commands select one of four slots, but the walk saves only the first.
 		// As in the original, selecting any other slot writes past the array.
-		case _havok_grid_command_set_value_8_slot_0:
-		case _havok_grid_command_set_value_8_slot_1:
-		case _havok_grid_command_set_value_8_slot_2:
-		case _havok_grid_command_set_value_8_slot_3:
+		case _havok_tree_command_set_value_8_slot_0:
+		case _havok_tree_command_set_value_8_slot_1:
+		case _havok_tree_command_set_value_8_slot_2:
+		case _havok_tree_command_set_value_8_slot_3:
 		{
 			long const byte = node[1];
 			node += 2;
-			copy.values[op - _havok_grid_command_set_value_8_slot_0] = byte;
+			copy.values[op - _havok_tree_command_set_value_8_slot_0] = byte;
 			break;
 		}
-		case _havok_grid_command_set_value_16_slot_0:
-		case _havok_grid_command_set_value_16_slot_1:
-		case _havok_grid_command_set_value_16_slot_2:
-		case _havok_grid_command_set_value_16_slot_3:
-			copy.values[op - _havok_grid_command_set_value_16_slot_0] = havok_surface_tree_read_be16(node + 1);
+		case _havok_tree_command_set_value_16_slot_0:
+		case _havok_tree_command_set_value_16_slot_1:
+		case _havok_tree_command_set_value_16_slot_2:
+		case _havok_tree_command_set_value_16_slot_3:
+			copy.values[op - _havok_tree_command_set_value_16_slot_0] = havok_surface_tree_read_be16(node + 1);
 			node += 3;
 			break;
-		case _havok_grid_command_set_value_32_slot_0:
-		case _havok_grid_command_set_value_32_slot_1:
-		case _havok_grid_command_set_value_32_slot_2:
-		case _havok_grid_command_set_value_32_slot_3:
-			copy.values[op - _havok_grid_command_set_value_32_slot_0] = havok_surface_tree_read_be32(node + 1);
+		case _havok_tree_command_set_value_32_slot_0:
+		case _havok_tree_command_set_value_32_slot_1:
+		case _havok_tree_command_set_value_32_slot_2:
+		case _havok_tree_command_set_value_32_slot_3:
+			copy.values[op - _havok_tree_command_set_value_32_slot_0] = havok_surface_tree_read_be32(node + 1);
 			node += 5;
 			break;
 		default:
@@ -422,54 +422,54 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case _havok_grid_command_stop:
+		case _havok_tree_command_stop:
 			return;
-		case _havok_grid_command_leaf_byte:
+		case _havok_tree_command_leaf_byte:
 			offset = node[1];
 			goto found;
-		case _havok_grid_command_leaf_word:
+		case _havok_tree_command_leaf_word:
 			offset = havok_surface_tree_read_be16(node + 1);
 			goto found;
-		case _havok_grid_command_leaf_tribyte:
+		case _havok_tree_command_leaf_tribyte:
 			offset = havok_surface_tree_read_be24(node + 1);
 			goto found;
-		case _havok_grid_command_leaf_dword:
+		case _havok_tree_command_leaf_dword:
 			offset = havok_surface_tree_read_be32(node + 1);
 			goto found;
 		// Small leaf offsets fit in the command byte itself.
-		case _havok_grid_command_leaf_0:
-		case _havok_grid_command_leaf_1:
-		case _havok_grid_command_leaf_2:
-		case _havok_grid_command_leaf_3:
-		case _havok_grid_command_leaf_4:
-		case _havok_grid_command_leaf_5:
-		case _havok_grid_command_leaf_6:
-		case _havok_grid_command_leaf_7:
-		case _havok_grid_command_leaf_8:
-		case _havok_grid_command_leaf_9:
-		case _havok_grid_command_leaf_10:
-		case _havok_grid_command_leaf_11:
-		case _havok_grid_command_leaf_12:
-		case _havok_grid_command_leaf_13:
-		case _havok_grid_command_leaf_14:
-		case _havok_grid_command_leaf_15:
-		case _havok_grid_command_leaf_16:
-		case _havok_grid_command_leaf_17:
-		case _havok_grid_command_leaf_18:
-		case _havok_grid_command_leaf_19:
-		case _havok_grid_command_leaf_20:
-		case _havok_grid_command_leaf_21:
-		case _havok_grid_command_leaf_22:
-		case _havok_grid_command_leaf_23:
-		case _havok_grid_command_leaf_24:
-		case _havok_grid_command_leaf_25:
-		case _havok_grid_command_leaf_26:
-		case _havok_grid_command_leaf_27:
-		case _havok_grid_command_leaf_28:
-		case _havok_grid_command_leaf_29:
-		case _havok_grid_command_leaf_30:
-		case _havok_grid_command_leaf_31:
-			offset = op - _havok_grid_command_leaf_0;
+		case _havok_tree_command_leaf_0:
+		case _havok_tree_command_leaf_1:
+		case _havok_tree_command_leaf_2:
+		case _havok_tree_command_leaf_3:
+		case _havok_tree_command_leaf_4:
+		case _havok_tree_command_leaf_5:
+		case _havok_tree_command_leaf_6:
+		case _havok_tree_command_leaf_7:
+		case _havok_tree_command_leaf_8:
+		case _havok_tree_command_leaf_9:
+		case _havok_tree_command_leaf_10:
+		case _havok_tree_command_leaf_11:
+		case _havok_tree_command_leaf_12:
+		case _havok_tree_command_leaf_13:
+		case _havok_tree_command_leaf_14:
+		case _havok_tree_command_leaf_15:
+		case _havok_tree_command_leaf_16:
+		case _havok_tree_command_leaf_17:
+		case _havok_tree_command_leaf_18:
+		case _havok_tree_command_leaf_19:
+		case _havok_tree_command_leaf_20:
+		case _havok_tree_command_leaf_21:
+		case _havok_tree_command_leaf_22:
+		case _havok_tree_command_leaf_23:
+		case _havok_tree_command_leaf_24:
+		case _havok_tree_command_leaf_25:
+		case _havok_tree_command_leaf_26:
+		case _havok_tree_command_leaf_27:
+		case _havok_tree_command_leaf_28:
+		case _havok_tree_command_leaf_29:
+		case _havok_tree_command_leaf_30:
+		case _havok_tree_command_leaf_31:
+			offset = op - _havok_tree_command_leaf_0;
 			goto found;
 		}
 		// The new value survives the copy of the parent's state.
@@ -619,74 +619,74 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		{
 		// Enlarge the radius for the diagonal test. Each subtracted coordinate adds 255
 		// to the projected centre, equivalent to subtracting 255 from both split limits.
-		case _havok_grid_command_split_y_plus_z:
+		case _havok_tree_command_split_y_plus_z:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			position = sphere_state->centre[1] + sphere_state->centre[2];
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
-		case _havok_grid_command_split_y_minus_z:
+		case _havok_tree_command_split_y_minus_z:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			position = sphere_state->centre[1] - sphere_state->centre[2] + k_havok_grid_cell_span;
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
-		case _havok_grid_command_split_x_plus_z:
+		case _havok_tree_command_split_x_plus_z:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			position = sphere_state->centre[0] + sphere_state->centre[2];
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
-		case _havok_grid_command_split_x_minus_z:
+		case _havok_tree_command_split_x_minus_z:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			position = sphere_state->centre[0] - sphere_state->centre[2] + k_havok_grid_cell_span;
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
-		case _havok_grid_command_split_x_plus_y:
+		case _havok_tree_command_split_x_plus_y:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			position = sphere_state->centre[0] + sphere_state->centre[1];
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
-		case _havok_grid_command_split_x_minus_y:
+		case _havok_tree_command_split_x_minus_y:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
 			position = sphere_state->centre[0] - sphere_state->centre[1] + k_havok_grid_cell_span;
 			extent = sphere_state->radius + (sphere_state->radius >> 1) + 1;
 			goto split;
 		// Diagonals across all three axes use four times the radius.
-		case _havok_grid_command_split_x_plus_y_plus_z:
+		case _havok_tree_command_split_x_plus_y_plus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[2] + sphere_state->centre[1] + sphere_state->centre[0];
 			extent = sphere_state->radius * 4;
 			goto split;
-		case _havok_grid_command_split_x_plus_y_minus_z:
+		case _havok_tree_command_split_x_plus_y_minus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[1] - sphere_state->centre[2] + sphere_state->centre[0] + k_havok_grid_cell_span;
 			extent = sphere_state->radius * 4;
 			goto split;
-		case _havok_grid_command_split_x_minus_y_plus_z:
+		case _havok_tree_command_split_x_minus_y_plus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[2] - sphere_state->centre[1] + sphere_state->centre[0] + k_havok_grid_cell_span;
 			extent = sphere_state->radius * 4;
 			goto split;
-		case _havok_grid_command_split_x_minus_y_minus_z:
+		case _havok_tree_command_split_x_minus_y_minus_z:
 			first_maximum = node[1] * 3;
 			second_minimum = node[2] * 3;
 			position = sphere_state->centre[0] - sphere_state->centre[2] - sphere_state->centre[1] + 2 * k_havok_grid_cell_span;
 			extent = sphere_state->radius * 4;
 			goto split;
 
-		case _havok_grid_command_split_x:
-		case _havok_grid_command_split_y:
-		case _havok_grid_command_split_z:
+		case _havok_tree_command_split_x:
+		case _havok_tree_command_split_y:
+		case _havok_tree_command_split_z:
 			first_maximum = node[1];
 			second_minimum = node[2];
-			position = sphere_state->centre[op - _havok_grid_command_split_x];
+			position = sphere_state->centre[op - _havok_tree_command_split_x];
 			extent = sphere_state->radius;
 		// If the sphere reaches both children, visit the first recursively and resume at the second.
 		split:
@@ -707,13 +707,13 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		}
 
 		// A single split plane gives an offset only for the second child.
-		case _havok_grid_command_split_x_plane:
-		case _havok_grid_command_split_y_plane:
-		case _havok_grid_command_split_z_plane:
+		case _havok_tree_command_split_x_plane:
+		case _havok_tree_command_split_y_plane:
+		case _havok_tree_command_split_z_plane:
 		{
 			long const plane = node[1];
 			long const reach = sphere_state->radius;
-			position = sphere_state->centre[op - _havok_grid_command_split_x_plane];
+			position = sphere_state->centre[op - _havok_tree_command_split_x_plane];
 			node += 3;
 			if (position + reach < plane)
 			{
@@ -729,13 +729,13 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			continue;
 		}
 		// Two split planes come with separate offsets for both children.
-		case _havok_grid_command_split_x_16:
-		case _havok_grid_command_split_y_16:
-		case _havok_grid_command_split_z_16:
+		case _havok_tree_command_split_x_16:
+		case _havok_tree_command_split_y_16:
+		case _havok_tree_command_split_z_16:
 		{
 			long const first_end = node[1];
 			long const second_start = node[2];
-			long const along = sphere_state->centre[op - _havok_grid_command_split_x_16];
+			long const along = sphere_state->centre[op - _havok_tree_command_split_x_16];
 			long const reach = sphere_state->radius;
 			long const first_skip = havok_surface_tree_read_be16(node + 3);
 			node += 7;
@@ -754,11 +754,11 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			continue;
 		}
 		// Reject the subtree if the sphere misses the slab in local cell coordinates.
-		case _havok_grid_command_clip_x_8:
-		case _havok_grid_command_clip_y_8:
-		case _havok_grid_command_clip_z_8:
+		case _havok_tree_command_clip_x_8:
+		case _havok_tree_command_clip_y_8:
+		case _havok_tree_command_clip_z_8:
 		{
-			long const along = sphere_state->centre[op - _havok_grid_command_clip_x_8];
+			long const along = sphere_state->centre[op - _havok_tree_command_clip_x_8];
 			long const reach = sphere_state->radius;
 			if (along + reach < node[1])
 			{
@@ -772,11 +772,11 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			continue;
 		}
 		// These slab limits use 24-bit coordinates in the full grid.
-		case _havok_grid_command_clip_x_24:
-		case _havok_grid_command_clip_y_24:
-		case _havok_grid_command_clip_z_24:
+		case _havok_tree_command_clip_x_24:
+		case _havok_tree_command_clip_y_24:
+		case _havok_tree_command_clip_z_24:
 		{
-			long const along = centre[op - _havok_grid_command_clip_x_24];
+			long const along = centre[op - _havok_tree_command_clip_x_24];
 			long const reach = radius;
 			unsigned char const *const first = node + 1;
 			if (reach + along < havok_surface_tree_read_be24(first))
@@ -790,20 +790,20 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			node += 7;
 			continue;
 		}
-		case _havok_grid_command_jump_8:
+		case _havok_tree_command_jump_8:
 			node += node[1] + 2;
 			continue;
-		case _havok_grid_command_jump_16:
+		case _havok_tree_command_jump_16:
 			node += havok_surface_tree_read_be16(node + 1) + 3;
 			continue;
-		case _havok_grid_command_jump_24:
+		case _havok_tree_command_jump_24:
 			node += havok_surface_tree_read_be24(node + 1) + 4;
 			continue;
 		// The finer grid allows one extra cell for the radius.
-		case _havok_grid_command_rescale_1:
-		case _havok_grid_command_rescale_2:
-		case _havok_grid_command_rescale_3:
-		case _havok_grid_command_rescale_4:
+		case _havok_tree_command_rescale_1:
+		case _havok_tree_command_rescale_2:
+		case _havok_tree_command_rescale_3:
+		case _havok_tree_command_rescale_4:
 		{
 			long const shift = op;
 			copy.shift = sphere_state->shift - shift;
@@ -821,7 +821,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			continue;
 		}
 		// Changes to the key base stay within this branch.
-		case _havok_grid_command_add_key_base_8:
+		case _havok_tree_command_add_key_base_8:
 		{
 			long const delta = node[1];
 			if (sphere_state != &copy)
@@ -833,7 +833,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			node += 2;
 			continue;
 		}
-		case _havok_grid_command_add_key_base_16:
+		case _havok_tree_command_add_key_base_16:
 		{
 			long const delta = havok_surface_tree_read_be16(node + 1);
 			if (sphere_state != &copy)
@@ -845,7 +845,7 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			node += 3;
 			continue;
 		}
-		case _havok_grid_command_set_key_base_32:
+		case _havok_tree_command_set_key_base_32:
 		{
 			long const start = havok_surface_tree_read_be32(node + 1);
 			if (sphere_state != &copy)
@@ -860,28 +860,28 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 
 		// Commands select one of four slots, but the walk saves only the first.
 		// As in the original, selecting any other slot writes past the array.
-		case _havok_grid_command_set_value_8_slot_0:
-		case _havok_grid_command_set_value_8_slot_1:
-		case _havok_grid_command_set_value_8_slot_2:
-		case _havok_grid_command_set_value_8_slot_3:
+		case _havok_tree_command_set_value_8_slot_0:
+		case _havok_tree_command_set_value_8_slot_1:
+		case _havok_tree_command_set_value_8_slot_2:
+		case _havok_tree_command_set_value_8_slot_3:
 		{
 			long const byte = node[1];
 			node += 2;
-			copy.values[op - _havok_grid_command_set_value_8_slot_0] = byte;
+			copy.values[op - _havok_tree_command_set_value_8_slot_0] = byte;
 			break;
 		}
-		case _havok_grid_command_set_value_16_slot_0:
-		case _havok_grid_command_set_value_16_slot_1:
-		case _havok_grid_command_set_value_16_slot_2:
-		case _havok_grid_command_set_value_16_slot_3:
-			copy.values[op - _havok_grid_command_set_value_16_slot_0] = havok_surface_tree_read_be16(node + 1);
+		case _havok_tree_command_set_value_16_slot_0:
+		case _havok_tree_command_set_value_16_slot_1:
+		case _havok_tree_command_set_value_16_slot_2:
+		case _havok_tree_command_set_value_16_slot_3:
+			copy.values[op - _havok_tree_command_set_value_16_slot_0] = havok_surface_tree_read_be16(node + 1);
 			node += 3;
 			break;
-		case _havok_grid_command_set_value_32_slot_0:
-		case _havok_grid_command_set_value_32_slot_1:
-		case _havok_grid_command_set_value_32_slot_2:
-		case _havok_grid_command_set_value_32_slot_3:
-			copy.values[op - _havok_grid_command_set_value_32_slot_0] = havok_surface_tree_read_be32(node + 1);
+		case _havok_tree_command_set_value_32_slot_0:
+		case _havok_tree_command_set_value_32_slot_1:
+		case _havok_tree_command_set_value_32_slot_2:
+		case _havok_tree_command_set_value_32_slot_3:
+			copy.values[op - _havok_tree_command_set_value_32_slot_0] = havok_surface_tree_read_be32(node + 1);
 			node += 5;
 			break;
 		default:
@@ -889,54 +889,54 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case _havok_grid_command_stop:
+		case _havok_tree_command_stop:
 			return;
-		case _havok_grid_command_leaf_byte:
+		case _havok_tree_command_leaf_byte:
 			offset = node[1];
 			goto found;
-		case _havok_grid_command_leaf_word:
+		case _havok_tree_command_leaf_word:
 			offset = havok_surface_tree_read_be16(node + 1);
 			goto found;
-		case _havok_grid_command_leaf_tribyte:
+		case _havok_tree_command_leaf_tribyte:
 			offset = havok_surface_tree_read_be24(node + 1);
 			goto found;
-		case _havok_grid_command_leaf_dword:
+		case _havok_tree_command_leaf_dword:
 			offset = havok_surface_tree_read_be32(node + 1);
 			goto found;
 		// Small leaf offsets fit in the command byte itself.
-		case _havok_grid_command_leaf_0:
-		case _havok_grid_command_leaf_1:
-		case _havok_grid_command_leaf_2:
-		case _havok_grid_command_leaf_3:
-		case _havok_grid_command_leaf_4:
-		case _havok_grid_command_leaf_5:
-		case _havok_grid_command_leaf_6:
-		case _havok_grid_command_leaf_7:
-		case _havok_grid_command_leaf_8:
-		case _havok_grid_command_leaf_9:
-		case _havok_grid_command_leaf_10:
-		case _havok_grid_command_leaf_11:
-		case _havok_grid_command_leaf_12:
-		case _havok_grid_command_leaf_13:
-		case _havok_grid_command_leaf_14:
-		case _havok_grid_command_leaf_15:
-		case _havok_grid_command_leaf_16:
-		case _havok_grid_command_leaf_17:
-		case _havok_grid_command_leaf_18:
-		case _havok_grid_command_leaf_19:
-		case _havok_grid_command_leaf_20:
-		case _havok_grid_command_leaf_21:
-		case _havok_grid_command_leaf_22:
-		case _havok_grid_command_leaf_23:
-		case _havok_grid_command_leaf_24:
-		case _havok_grid_command_leaf_25:
-		case _havok_grid_command_leaf_26:
-		case _havok_grid_command_leaf_27:
-		case _havok_grid_command_leaf_28:
-		case _havok_grid_command_leaf_29:
-		case _havok_grid_command_leaf_30:
-		case _havok_grid_command_leaf_31:
-			offset = op - _havok_grid_command_leaf_0;
+		case _havok_tree_command_leaf_0:
+		case _havok_tree_command_leaf_1:
+		case _havok_tree_command_leaf_2:
+		case _havok_tree_command_leaf_3:
+		case _havok_tree_command_leaf_4:
+		case _havok_tree_command_leaf_5:
+		case _havok_tree_command_leaf_6:
+		case _havok_tree_command_leaf_7:
+		case _havok_tree_command_leaf_8:
+		case _havok_tree_command_leaf_9:
+		case _havok_tree_command_leaf_10:
+		case _havok_tree_command_leaf_11:
+		case _havok_tree_command_leaf_12:
+		case _havok_tree_command_leaf_13:
+		case _havok_tree_command_leaf_14:
+		case _havok_tree_command_leaf_15:
+		case _havok_tree_command_leaf_16:
+		case _havok_tree_command_leaf_17:
+		case _havok_tree_command_leaf_18:
+		case _havok_tree_command_leaf_19:
+		case _havok_tree_command_leaf_20:
+		case _havok_tree_command_leaf_21:
+		case _havok_tree_command_leaf_22:
+		case _havok_tree_command_leaf_23:
+		case _havok_tree_command_leaf_24:
+		case _havok_tree_command_leaf_25:
+		case _havok_tree_command_leaf_26:
+		case _havok_tree_command_leaf_27:
+		case _havok_tree_command_leaf_28:
+		case _havok_tree_command_leaf_29:
+		case _havok_tree_command_leaf_30:
+		case _havok_tree_command_leaf_31:
+			offset = op - _havok_tree_command_leaf_0;
 			goto found;
 		}
 		// The new value survives the copy of the parent's state.

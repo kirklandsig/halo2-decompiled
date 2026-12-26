@@ -19,7 +19,7 @@ start the game clears the object headers, the index array and both sets of lists
 | `0x80` | Attached to a parent |
 
 `objects_run_tick_updates` visits active, awake objects before physics, skipping those
-with mask 8. Moving platforms go first. If a platform still has mask 4 and lacks mask 8
+with mask 8. Moving platforms go first. If a platform has mask 4 and lacks mask 8
 after its update, it searches for up to 1024 units, items and projectiles whose bounding
 spheres touch or overlap its own.
 

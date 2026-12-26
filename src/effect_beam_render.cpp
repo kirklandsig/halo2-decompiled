@@ -14,7 +14,7 @@
 #include <xtl.h>
 #include <d3d8.h>
 
-#include "function_context_storage.h"
+#include "beam_shader_inputs.h"
 #include "shader_cache.h"
 #include "real_math_types.h"
 #include "effect_beam_render.h"
@@ -24,7 +24,7 @@
 #include "shader_pass_parameters.h"
 #include "render_device.h"
 #include "render_queue.h"
-#include "render_source_storage.h"
+#include "render_queue_sources.h"
 #include "render_modes_storage.h"
 #include "render_pass_states.h"
 #include "geometry_materials.h"
@@ -87,7 +87,7 @@ long __stdcall effect_beam_fill_material_record(long tag, long context, long pas
 	record->group = _sort_group_effects;
 	record->material_variant = 0;
 	record->vertex_shader_variant = _vertex_shader_variant_second_quad;
-	record->object = (dword)&g_function_context_storage.beam_index;
+	record->object = (dword)&g_beam_shader_inputs.beam_index;
 	record->subkey = k_no_sort_subkey;
 	record->geometry_key = NONE;
 	long program = record->pass->program;
@@ -193,11 +193,11 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	D3DDevice_SetVertexShaderConstant(_vertex_constant_shape_transform, matrix, 3);
 
 	// The shader asks effect_beam_on_shader_input for this beam's event progress as its system age.
-	g_function_context_storage.beam_index = beam_index;
-	shader_inputs_set_context(&g_function_context_storage.beam_index);
+	g_beam_shader_inputs.beam_index = beam_index;
+	shader_inputs_set_context(&g_beam_shader_inputs.beam_index);
 	shader_pass_set(definition->material_tag, pass, stage, entry, 0, k_shader_scale_for_full_detail);
 	texture_stages_apply();
-	vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, variant->program, _vertex_shader_variant_second_quad);
+	vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, variant->program, _vertex_shader_variant_second_quad);
 	select_immediate_descriptor(_vertex_layout_effect_sprite);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();
@@ -252,4 +252,4 @@ void effect_beam_queue_draw(s_effect_beam *definition, real progress, transform4
 	++g_effect_beam_queue_count;
 }
 
-s_function_context_storage g_function_context_storage;
+s_beam_shader_inputs g_beam_shader_inputs;

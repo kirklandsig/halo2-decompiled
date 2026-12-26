@@ -181,6 +181,7 @@
 #include "interface_draw_inputs.h"
 #include "simulation_view_records.h"
 #include "network_session_description.h"
+#include "value_limits.h"
 
 enum
 {
@@ -911,8 +912,6 @@ void game_engine_get_clock_for_summary(long *clock_type, long *seconds)
 	}
 }
 
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 
 static inline s_engine_player *engine_player_get(long player_index)
@@ -5566,7 +5565,7 @@ void game_engine_clear_map_for_round(void)
 			bool remove;
 			if (object->map_item_index == NONE && engine_object_get(root)->netgame_entry == NONE)
 			{
-				switch (object->type_code)
+				switch (object->signed_object_type)
 				{
 				case _object_kind_weapon:
 					remove = ((s_weapon_definition *)g_tag_instances[((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes)->objective_type == 0;
@@ -5655,12 +5654,12 @@ void game_engine_remove_abandoned_objects(void)
 			long index = state.iterator.object_index;
 			if ((index & 0xffff) % k_cleanup_period_ticks != g_game_time_globals->game_time % k_cleanup_period_ticks)
 				continue;
-			long type = object->type_code;
+			long type = object->signed_object_type;
 			if ((1 << type) & k_object_item_mask)
 			{
 				bool has_ammunition = true;
 				long objective_type = 0;
-				if ((1 << object->type_code) & k_object_weapon_flag)
+				if ((1 << object->signed_object_type) & k_object_weapon_flag)
 				{
 					s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[
 						((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes;
@@ -6065,9 +6064,9 @@ void game_engine_start_game(void)
 					s_simulation_entity *entry = &table->entries[handle & k_entity_index_mask];
 					c_simulation_entity_definition *handler = table->handlers->handlers[entry->handler_index];
 					handler->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
-					handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
+					handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
 					entry->has_game_entity = true;
-					entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
+					entry->dirty_fields = (1 << handler->get_update_field_count()) - 1;
 				}
 			}
 		}

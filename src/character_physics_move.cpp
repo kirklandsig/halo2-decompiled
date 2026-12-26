@@ -81,7 +81,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	vector3f &velocity = move->velocity;
 	move->direction = _movement_direction_none;
 	move->may_interrupt = false;
-	move->placement_valid = false;
+	move->placed = false;
 	move->placement = *g_real_math_origin3d;
 	move->ground_velocity = *zero;
 
@@ -108,7 +108,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		long rounded;
 		rounded = real_to_long(ticks);
 		state->lunge_countdown = (byte)rounded;
-		biped_lunge_update_velocity((s_biped_movement_input *)input, MODE_STATE(s_ease_state), (s_biped_physics_move *)output);
+		biped_lunge_update_velocity((s_biped_movement_input *)input, MODE_STATE(s_biped_lunge_state), (s_biped_physics_move *)output);
 		break;
 	}
 	case _biped_physics_animation:

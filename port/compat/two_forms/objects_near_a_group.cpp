@@ -8,7 +8,7 @@
 
 s_record_pool *g_actors, *g_clumps, *g_object_headers;
 s_structure_bsp_tag *g_loaded_level_section;
-s_object_masks_storage g_object_masks_storage;
+s_object_search_marks g_object_search_marks;
 
 /* nothing is kept (see below), so there is nothing to sort */
 extern "C" void __cdecl port_qsort(void *, size_t, size_t, int (__cdecl *)(void const *, void const *)) {}

@@ -19,7 +19,8 @@ those times have not changed.
 | `samples` | `0x4f94` |
 | `addresses` | `0xdc34` |
 
-One union exposes the game rules as individual fields or as the byte array `options`.
+One union holds the game rules as the byte array `options` and names two fields in them,
+`game_type` and `variant_flags`.
 Another exposes the map path, times and players together or as a path prefix followed by
 [`player_records`](../../include/globals.h). The map path extends into the first `0x20` bytes
 of `player_records`. Each of the 16 player views starts four bytes into its `entries` element.

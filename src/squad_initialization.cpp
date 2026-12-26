@@ -25,7 +25,7 @@ void squad_initialize_orders_and_activity(long squad_index)
 		memset(handled_groups, 0, sizeof(handled_groups));
 		// Mark the squad first so a parent initializing its orders can pass them down to it.
 		squad->flags |= k_squad_orders_initialized_flag;
-		word group_index = definition->parent_group;
+		word group_index = definition->parent;
 		if (group_index != (word)NONE)
 		{
 			group = squad_group_get(group_index);

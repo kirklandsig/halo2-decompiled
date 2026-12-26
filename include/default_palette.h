@@ -1,22 +1,22 @@
 /* The renderer sets the default palette on all four texture stages at startup and when loading
    lightmap palettes. Ending the lightmap pass restores it on stage 0. */
 
-#ifndef PALETTE_STORAGE_H
-#define PALETTE_STORAGE_H
+#ifndef DEFAULT_PALETTE_H
+#define DEFAULT_PALETTE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "xtl.h"
 
 /* The device palette the renderer builds from g_bitmap_normal_palette_table. */
-struct s_palette_storage
+struct s_default_palette
 {
 	D3DPalette *palette;
 };
 
-CHECK_OFFSET(s_palette_storage, palette, 0x0);
-CHECK_SIZE(s_palette_storage, 0x4);
+CHECK_OFFSET(s_default_palette, palette, 0x0);
+CHECK_SIZE(s_default_palette, 0x4);
 
-extern s_palette_storage g_palette_storage;
+extern s_default_palette g_default_palette;
 
 #endif

@@ -144,10 +144,10 @@
 #include "timed_effect_values.h"
 #include "sound_driver_channels.h"
 #include "cutscene_points.h"
+#include "value_limits.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
 #define k_minimum_weather_fade_seconds 0.0001f
@@ -10295,7 +10295,7 @@ extern s_hs_builtin_signature const g_hs_checkpoint_is_pending_signature =
 void __stdcall hs_game_is_at_loaded_tick(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	result.boolean = game_state_globals.game_time == g_game_time_globals->game_time;
+	result.boolean = g_game_state_globals.game_time == g_game_time_globals->game_time;
 	hs_thread_return_value(thread_index, result.bits);
 }
 
@@ -10948,7 +10948,7 @@ void __stdcall hs_hud_override_hint(short function_index, long thread_index, boo
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_player_hint_globals->override_enabled = arguments[0].boolean;
+		g_player_hint_globals->is_hint_overridden = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10986,7 +10986,7 @@ void __stdcall hs_hud_enable_hints(short function_index, long thread_index, bool
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_player_hint_globals->show_hints = arguments[0].boolean;
+		g_player_hint_globals->hints_enabled = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }

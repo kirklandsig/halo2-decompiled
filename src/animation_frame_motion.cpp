@@ -218,9 +218,9 @@ void animation_merge_node_flags(s_animation_motion_data *clip, byte *dest)
 void sound_permutation_history_initialize(void)
 {
 	long size = k_sound_permutation_history_size;
-	dword reserved_address = (dword)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += k_sound_permutation_history_size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &size, sizeof(size));
+	dword reserved_address = (dword)g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += k_sound_permutation_history_size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &size, sizeof(size));
 	g_sound_permutation_history_saved_address = reserved_address;
 	void *memory = VirtualAlloc(NULL, k_sound_permutation_history_size, MEM_COMMIT | MEM_TOP_DOWN, PAGE_READWRITE);
 	if (!memory)

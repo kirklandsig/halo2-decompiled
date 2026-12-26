@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
 /* The static memory pool: one block of memory from which mainly the sound code cuts its record pools. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "crc.h"
 #include "data_array.h"
 #include "globals.h"
@@ -38,4 +38,4 @@ s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *
 	return (s_record_pool *)pool_start;
 }
 
-s_pool_storage g_static_memory_pool;
+s_static_memory_pool g_static_memory_pool;

@@ -22,7 +22,7 @@
 #include "simulation_entity_create.h"
 #include "game_havok_world.h"
 #include "pathfinding_surfaces.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 
 enum
 {
@@ -144,7 +144,7 @@ void character_physics_set_mode(void *state, long mode)
 		break;
 
 	case _biped_physics_lunge:
-		biped_lunge_reset((s_ease_state *)&physics_state->mode_state);
+		biped_lunge_reset((s_biped_lunge_state *)&physics_state->mode_state);
 		break;
 
 	case _biped_physics_animation:

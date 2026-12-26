@@ -57,6 +57,8 @@
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"
+#include "vector_magnitudes.h"
+#include "value_limits.h"
 #if GAME_BUILD
 #include "game_notes.h"
 #endif
@@ -408,20 +410,11 @@ struct s_damage_object_definition
 	} flags;
 };
 
-#ifndef MAX
-#define MAX(a,b) ((a)>(b)?(a):(b))
-#endif
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
 #ifndef CEILING
 #define CEILING(n,ceiling) ((n)>(ceiling)?(ceiling):(n))
 #endif
 #ifndef FLOOR
 #define FLOOR(n,floor) ((n)<(floor)?(floor):(n))
-#endif
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : CEILING((n),(ceiling)))
 #endif
 
 enum
@@ -4100,7 +4093,7 @@ PRIVATE inline long damage_find_model_region(long model_index, short physics_reg
 
 	for (long i = 0; i < model->region_count; i++)
 	{
-		if ((short)model->region_mappings[i].physics_region_index == physics_region)
+		if ((short)model->region_mappings[i].physics_index == physics_region)
 		{
 			result = i;
 			break;

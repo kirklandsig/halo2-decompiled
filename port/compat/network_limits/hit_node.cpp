@@ -35,7 +35,7 @@ static long sticks_to(short node)
 	event.has_target_node = node != NONE;
 	event.node_index = node;
 	attached_to = NOWHERE;
-	((c_projectile_attached_event *)definition)->c_projectile_attached_event::v11(2, entities, sizeof(event), &event);
+	((c_projectile_attached_event *)definition)->c_projectile_attached_event::apply(2, entities, sizeof(event), &event);
 	return attached_to;
 }
 
@@ -46,7 +46,7 @@ static long shows_at(long node)
 	memset(&event, 0, sizeof(event));
 	event.node_index = node;
 	effect_at = NOWHERE;
-	((c_projectile_object_impact_effect_event *)definition)->c_projectile_object_impact_effect_event::v11(
+	((c_projectile_object_impact_effect_event *)definition)->c_projectile_object_impact_effect_event::apply(
 		1, hit, sizeof(event), &event);
 	return effect_at;
 }

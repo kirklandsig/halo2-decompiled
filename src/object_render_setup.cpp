@@ -17,7 +17,8 @@
 #include "render_visibility_lists.h"
 #include "geometry_cache.h"
 #include "object_function_lookup.h"
-#include "target_cache_storage.h"
+#include "first_person_render_models.h"
+#include "value_limits.h"
 
 enum
 {
@@ -32,8 +33,6 @@ enum
 #define k_detail_override_distance_scale 0.3f
 #define k_body_depleted_distance_scale 1.7f
 #define k_model_camouflage_strength 0.99f
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 // Sets up an object's render batch, choosing the detail level and overlays. Returns the number of models
 // to draw, or zero when hidden. Nonzero query_mode (light and shadow queries) skips vertex lighting
@@ -52,7 +51,7 @@ short object_render_batch_setup(byte *batch_storage, long object_index, real dis
 	if (!object_or_parent_hidden(object_index))
 	{
 		visible = true;
-		is_target = object_index == g_target_cache_storage.object_index;
+		is_target = object_index == g_first_person_render_models.object_index;
 	}
 	if (uses_first_person_models)
 		*uses_first_person_models = is_target;

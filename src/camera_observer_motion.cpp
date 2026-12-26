@@ -20,7 +20,6 @@
 #include "matrix_transform.h"
 #include "axis_rotation.h"
 
-#include "fullscreen_passes.h"
 #include "view_limits.h"
 #include "resource_requests.h"
 #include "matrix4x3.h"
@@ -692,6 +691,7 @@ static inline short list_next(s_visibility_window_lists const *lists, short list
 struct s_view_frustum;
 struct s_frustum_camera_view;
 #include "array_sort.h"
+#include "value_limits.h"
 
 // Lists as many clusters as fit that may be seen from a cluster, by the visibility bits stored with the level,
 // each with the whole view volume of the camera.
@@ -836,9 +836,6 @@ void visibility_windows_add_all_clusters(s_visibility_window_lists const *lists,
 		}
 	}
 }
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 static inline void box2f_union(box2f *rect, box2f const *other)
 {

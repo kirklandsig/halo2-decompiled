@@ -45,7 +45,7 @@
 #include "location_queries.h"
 #include "unit_object_type.h"
 #include "path_sector_traces.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_behavior.h"
 #include "unit_weapon_queries.h"
 #include "ai.h"
@@ -62,6 +62,7 @@
 #include "ai_team_sides.h"
 #include "object_datum.h"
 #include "bitstream_vectors.h"
+#include "value_limits.h"
 
 enum
 {
@@ -530,8 +531,6 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 		actor_interpolate_sight_ranges(actor_index, (real)fabs(atan2(components.j, components.i)), forward_range, scale, secondary, primary);
 }
 
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
-
 // Rates sight from 0 (unseen) to 1 (barely visible), 2 (clear) or 3 (clear and closer than 6 units).
 // Mode 0 allows all ratings, mode 1 allows at most 1 and other modes give 0. Only a failed distance
 // test against the base or posture-adjusted range sets out_of_range. The caller must clear it.
@@ -676,8 +675,6 @@ short const g_actor_threat_alert_table[k_prop_threat_level_count] =
 short g_actor_clump_minimum_alertness_table[k_clump_state_count] = { 0, 0, 2, 3 };
 /* The style can keep alertness from dropping below this level once reached. */
 short g_actor_style_minimum_alertness_table[k_style_alertness_count] = { 1, 2, 3 };
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 // Updates the actor's alertness from the greatest threat, its clump and nearby hazards unless a command
 // script fixes the level. A squad order can raise low alertness, or the style can preserve a level already

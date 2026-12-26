@@ -7,7 +7,7 @@
 #include "actor_behavior.h"
 #include "ai_joint_behaviors.h"
 #include "actor_behavior_provoke_ally.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "view_projection_and_weather.h"
 #include "actor_movement_goals.h"
 #include "actor_path_maneuvers.h"

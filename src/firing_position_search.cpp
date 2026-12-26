@@ -24,9 +24,8 @@
 #include "firing_position_selection.h"
 #include "ai.h"
 #include "path.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "actor_props.h"
-#include "render_light_setup.h"
 #include "firing_position_approaches.h"
 #include "character_tag_accessors.h"
 #include "flight_path_reachability.h"
@@ -548,11 +547,11 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
     s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (*squad_reference & 0xffff) * 0x98);
     if (squad->target_object_index != NONE)
     {
-        if (squad->area_count >= 0)
+        if (squad->target_area_count >= 0)
         {
             result = true;
             // In target_areas, entry_index is the zone and block_or_type is the area within it.
-            for (short index = 0; index < squad->area_count; ++index)
+            for (short index = 0; index < squad->target_area_count; ++index)
                 firing_position_add_area_candidates(*actor_reference, squad->target_areas[index].entry_index,
                     squad->target_areas[index].block_or_type, *entries_reference, *count_reference,
                     *maximum_reference, *search_reference, (int)_area_type_default);
@@ -569,7 +568,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
         else
         {
             s_actor_view *actor = actor_get(*actor_reference);
-            s_candidate_range_list *list = squad->alternate_areas ? (s_candidate_range_list *)((byte *)definition + 0x5c) :
+            s_candidate_range_list *list = squad->uses_alternate_areas ? (s_candidate_range_list *)((byte *)definition + 0x5c) :
                 (s_candidate_range_list *)((byte *)definition + 0x54);
             result = true;
             // Always include preferred areas (2). Include search areas (1) while the actor uses them.
@@ -584,7 +583,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
                 bool found = false;
                 for (short index = 0; index < list->count; ++index)
                 {
-                    s_squad_selection *reference = !squad->alternate_areas ?
+                    s_squad_selection *reference = !squad->uses_alternate_areas ?
                         &definition->areas.entries[index] :
                         &definition->alternate_areas.entries[index];
                     if (reference->unsigned_type == (int)_area_type_preferred)
@@ -599,7 +598,7 @@ bool __stdcall firing_position_collect_squad_candidates(long actor_index, long s
                 (*search_reference)->area_type_mask = area_type_mask;
             for (short index = 0; index < list->count; ++index)
             {
-                s_squad_selection *reference = !squad->alternate_areas ?
+                s_squad_selection *reference = !squad->uses_alternate_areas ?
                     &definition->areas.entries[index] :
                     &definition->alternate_areas.entries[index];
                 word type = reference->unsigned_type;

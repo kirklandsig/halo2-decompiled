@@ -10,7 +10,7 @@
 #include "object_render_cache.h"
 #include "object_surface_lighting.h"
 #include "object_queries.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "render_lights_shadows_sky.h"
 
 /* Updates the object's cached lighting by sampling its surroundings and blending toward the sample.

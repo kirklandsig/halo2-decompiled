@@ -46,7 +46,7 @@
 #include "localized_string_tables.h"
 #include "game_variant_fields.h"
 #include "player_configuration_checks.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "level_catalog.h"
 #include "level_definitions.h"
 #include "localized_definition_text.h"

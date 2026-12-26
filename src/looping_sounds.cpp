@@ -3,7 +3,7 @@
    share a controller to coordinate their start times, sound choices and Doppler shifts.
    Start at looping_sound_start_or_continue, near the end. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "base_definitions.h"
 #include "normalize3d.h"
 #include "vector_angles.h"
@@ -39,7 +39,7 @@
 #include "looping_sounds.h"
 #include "sound_driver_channel_properties.h"
 #include "matrix_products.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 
 enum

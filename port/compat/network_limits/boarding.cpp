@@ -22,11 +22,11 @@ static bool boards(long type)
 	s_unit_record *unit = UNIT_OBJECT(SOMEBODY);
 
 	headers[SOMEBODY].type = (byte)type;
-	unit->type = (byte)type;
+	unit->object_type = (byte)type;
 	unit->parent_index = VEHICLE;
 	unit->parent_seat_index = SEAT;
 	asked = NONE;
-	return ((c_unit_board_vehicle_event_definition *)definition)->c_unit_board_vehicle_event_definition::v11(
+	return ((c_unit_board_vehicle_event_definition *)definition)->c_unit_board_vehicle_event_definition::apply(
 		2, entities, sizeof(seat), &seat) && asked == SOMEBODY;
 }
 
@@ -42,7 +42,7 @@ static void port_test(void)
 	objects.data = (byte *)headers;
 	g_object_headers = &objects;
 	headers[VEHICLE].type = _object_kind_vehicle;
-	UNIT_OBJECT(VEHICLE)->type = _object_kind_vehicle;
+	UNIT_OBJECT(VEHICLE)->object_type = _object_kind_vehicle;
 	tag.bytes = (byte *)&vehicle;
 	g_tag_instances = &tag;
 	seats[SEAT].flags.is_boarding_seat = true;

@@ -11,7 +11,7 @@
 #include "actor_object_knowledge.h"
 #include "actor_props.h"
 #include "actor_threat_assessment.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 
 enum { k_reported_prop_priority = 2 };
 

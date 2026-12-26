@@ -25,9 +25,9 @@ s_vocalization_queue *g_vocalization_queues;
 void vocalization_queues_initialize(void)
 {
 	long queue_bytes = k_ai_side_count * sizeof(s_vocalization_queue);
-	byte *memory = (byte *)game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += queue_bytes;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &queue_bytes, sizeof(queue_bytes));
+	byte *memory = (byte *)g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += queue_bytes;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &queue_bytes, sizeof(queue_bytes));
 	g_vocalization_queues = (s_vocalization_queue *)memory;
 	g_vocalization_records = data_new_inlined("vocalization records", k_vocalization_record_limit,
 		sizeof(s_vocalization_record), 0, g_game_state_allocator);

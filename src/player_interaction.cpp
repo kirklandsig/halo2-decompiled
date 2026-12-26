@@ -50,7 +50,7 @@
 #include "simulation_event_senders.h"
 #include "equipment.h"
 #include "object_deletion.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "unit_object_type.h"
 #include "unit_dual_wielding.h"
 #include "unit_eye_position.h"
@@ -1637,7 +1637,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
 	{
 		long object_index = objects[i];
 		s_object_common_datum *object = interaction_object_get(g_object_headers, object_index);
-		long object_kind = object->type;
+		long object_kind = object->signed_object_type;
 		dword type_mask = 1 << object_kind;
 		if (type_mask & k_interaction_skip_mask)
 			continue;
@@ -1788,7 +1788,7 @@ void __stdcall player_touch_nearby_items(long player_index)
 			{
 				long index = objects[i];
 				s_object_common_datum *object = interaction_object_get(g_object_headers, index);
-				long type = object->type;
+				long type = object->signed_object_type;
 				if (type >= _object_kind_weapon && type <= _object_kind_equipment)
 					player_touch_item(player_index, index);
 				if (object->object_type == _object_kind_crate || object->object_type == _object_kind_machine)

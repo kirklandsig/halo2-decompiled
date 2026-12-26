@@ -128,7 +128,7 @@ void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_po
 	memset(&request, 0, sizeof(request));
 	// Draw one bitmap with linear filtering and premultiplied alpha blending.
 	request.flags = 0;
-	request.point_sampling = false;
+	request.point_sampled = false;
 	request.transform_scale_y = 1.0f;
 	request.transform_scale_x = 1.0f;
 	request.shader_scale_y = 1.0f;

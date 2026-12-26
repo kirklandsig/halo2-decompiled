@@ -9,7 +9,7 @@
 #include "slot_handler.h"
 #include "object_default_placement.h"
 #include "swarm_body_attachment.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "object_attachment.h"
 
 enum

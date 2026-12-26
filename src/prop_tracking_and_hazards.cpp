@@ -19,13 +19,13 @@
 #include "ai_clumps.h"
 #include <string.h>
 #include "vector_products.h"
-#include "object_masks_storage.h"
+#include "object_search_marks.h"
 #include "prop_tracking_and_hazards.h"
 #include "object_queries.h"
 #include "game_allegiances.h"
 #include "actor_props.h"
 #include "simulation_entity_create.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_threat_assessment.h"
 #include "ai.h"
 #include "unit_object_type.h"
@@ -44,8 +44,7 @@
 #include "ai_visibility_probes.h"
 #include "ai_path_locations.h"
 #include "actor_aim_and_gaze.h"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
+#include "value_limits.h"
 
 enum
 {
@@ -306,7 +305,7 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 	byte *actor = g_actors->data + (actor_index & 0xffff) * (long)sizeof(s_actor_view);
 	s_prop_datum *reference = prop_ref_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(reference->prop_index);
-	actor[offsetof(s_actor_view, player_gaze_flag)] = false;
+	actor[offsetof(s_actor_view, watched_by_player)] = false;
 	if (!prop->hostile_flag &&
 		k_player_gaze_range > reference->distance && reference->visual_detection_level >= _detection_high)
 	{
@@ -339,13 +338,13 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 				// Only a direct stare keeps the timer running for later remarks.
 				if (category <= _facing_directly)
 				{
-					actor[offsetof(s_actor_view, player_gaze_flag)] = true;
+					actor[offsetof(s_actor_view, watched_by_player)] = true;
 					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) =
 						ai_player_index_get(owner->controlling_player);
 				}
 				else
 				{
-					actor[offsetof(s_actor_view, player_gaze_flag)] = false;
+					actor[offsetof(s_actor_view, watched_by_player)] = false;
 					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) = NONE;
 					*(short *)(actor + (long)offsetof(s_actor_view, player_gaze_ticks)) = 0;
 				}
@@ -776,8 +775,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 	s_actor_perception_origin sample;
 	s_actor_prop_view *actor = actor_prop_view_get(actor_index);
 	// The marks distinguish tracked objects from new candidates.
-	++g_object_masks_storage.stamp;
-	g_object_masks_storage.active = true;
+	++g_object_search_marks.stamp;
+	g_object_search_marks.active = true;
 	long *tracked = actor->tracked_prop_ref_indices;
 	long slots_remaining = k_actor_tracked_prop_limit;
 	do
@@ -789,8 +788,8 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			if (reference && reference->tracking_index != NONE)
 			{
 				long absolute_index = reference->object_index & 0xffff;
-				if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
-					g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
+				if (g_object_search_marks.marks[absolute_index] != g_object_search_marks.stamp)
+					g_object_search_marks.marks[absolute_index] = g_object_search_marks.stamp;
 				short priority = prop_get(reference->prop_index)->shared_priority;
 				reference->tracking_priority = priority;
 				if (priority > k_prop_no_priority &&
@@ -816,9 +815,9 @@ void __stdcall actor_select_tracked_props(long actor_index)
 		if (reference->state >= _prop_perceived)
 		{
 			long absolute_index = reference->object_index & 0xffff;
-			if (g_object_masks_storage.marks[absolute_index] != g_object_masks_storage.stamp)
+			if (g_object_search_marks.marks[absolute_index] != g_object_search_marks.stamp)
 			{
-				g_object_masks_storage.marks[absolute_index] = g_object_masks_storage.stamp;
+				g_object_search_marks.marks[absolute_index] = g_object_search_marks.stamp;
 				short priority = prop_get(reference->prop_index)->shared_priority;
 				reference->tracking_priority = priority;
 				if (g_ai_prop_types_table[reference->type].tracking_mode == _prop_track_by_priority &&
@@ -831,7 +830,7 @@ void __stdcall actor_select_tracked_props(long actor_index)
 			}
 		}
 	}
-	g_object_masks_storage.active = false;
+	g_object_search_marks.active = false;
 	// Priority decides which candidates fit when there are too few slots.
 	if (count > k_actor_tracked_prop_limit)
 		qsort(candidates, count, sizeof(s_tracking_candidate), prop_tracking_compare_priority);

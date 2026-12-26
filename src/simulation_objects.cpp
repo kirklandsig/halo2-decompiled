@@ -865,7 +865,7 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	if (bitstream_read_flag(stream))
 	{
 		state->body_vitality = read_object_scalar(stream, k_vitality_bits, k_vitality_maximum, k_body_vitality_minimum, 1.0f);
-		state->body_recharge_enabled = bitstream_read_flag(stream);
+		state->can_recharge_body = bitstream_read_flag(stream);
 		*flags |= k_object_body_vitality_flag;
 		if (result && (object_scalar_is_finite(state->body_vitality)))
 			result = true;
@@ -875,7 +875,7 @@ bool simulation_object_read_update(dword *read_flags, long state_address, s_bits
 	if (bitstream_read_flag(stream))
 	{
 		state->shield_vitality = read_object_scalar(stream, k_vitality_bits, k_vitality_maximum, 0.0f, k_shield_vitality_limit);
-		state->shield_recharge_enabled = bitstream_read_flag(stream);
+		state->can_recharge_shield = bitstream_read_flag(stream);
 		*flags |= k_object_shield_vitality_flag;
 		if (result && (object_scalar_is_finite(state->shield_vitality)))
 			result = true;
@@ -1021,13 +1021,13 @@ bool simulation_object_write_update(long is_creation, long requested_flags, dwor
 		if (flags_writer_begin(&writer, k_object_body_vitality_field, "body-vitality-exists"))
 		{
 			write_object_scalar(stream, state->body_vitality, k_body_vitality_minimum, k_body_vitality_factor, k_vitality_bits);
-			bitstream_write_flag(stream, state->body_recharge_enabled);
+			bitstream_write_flag(stream, state->can_recharge_body);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_object_shield_vitality_field, "shield-vitality-exists"))
 		{
 			write_object_scalar(stream, state->shield_vitality, 0.0f, k_shield_vitality_factor, k_vitality_bits);
-			bitstream_write_flag(stream, state->shield_recharge_enabled);
+			bitstream_write_flag(stream, state->can_recharge_shield);
 		}
 		flags_writer_end(&writer);
 

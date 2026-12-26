@@ -2,8 +2,8 @@
    With a positive sample cycle length, light_samples_update copies one sample or blends two adjacent samples.
    The channels follow the sample layout so light_samples_evaluate_at_point can copy them out. */
 
-#ifndef LIGHT_COEFFICIENTS_STORAGE_H
-#define LIGHT_COEFFICIENTS_STORAGE_H
+#ifndef ANIMATED_LIGHT_SAMPLE_H
+#define ANIMATED_LIGHT_SAMPLE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
@@ -40,17 +40,17 @@ CHECK_OFFSET(s_light_sample_source, entries, 4);
 CHECK_OFFSET(s_structure_light_sample, direction, 0xa4);
 
 /* The renderer keeps one animated lighting sample for the current structure, one array per color. */
-struct s_light_coefficients_storage
+struct s_animated_light_sample
 {
 	real red[k_light_sample_coefficient_count];
 	real green[k_light_sample_coefficient_count];
 	real blue[k_light_sample_coefficient_count];
 };
 
-CHECK_OFFSET(s_light_coefficients_storage, green, 0x24);
-CHECK_OFFSET(s_light_coefficients_storage, blue, 0x48);
-CHECK_SIZE(s_light_coefficients_storage, 0x6c);
+CHECK_OFFSET(s_animated_light_sample, green, 0x24);
+CHECK_OFFSET(s_animated_light_sample, blue, 0x48);
+CHECK_SIZE(s_animated_light_sample, 0x6c);
 
-extern s_light_coefficients_storage g_light_coefficients_storage;
+extern s_animated_light_sample g_animated_light_sample;
 
 #endif

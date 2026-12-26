@@ -10,6 +10,7 @@
 #include "fog_records.h"
 #include "scenario_skies.h"
 #include "normalize3d.h"
+#include "value_limits.h"
 #include <string.h>
 
 #define k_structure_has_sky_flag 1
@@ -145,8 +146,6 @@ __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, 
 	out->weight += weight;
 	out->remaining *= 1.0f - weight;
 }
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : ((x) > (hi) ? (hi) : (x)))
 
 // The third base layer supplies color and intensity with fixed distance values.
 __forceinline void fog_accumulate_colored(s_fog_accumulator *out, s_fog_base_layer const *layer, real weight)

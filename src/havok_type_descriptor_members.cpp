@@ -36,5 +36,5 @@ s_havok_type_member *c_havok_type_descriptor::get_entry(int index)
 // @retail 0x2d9690
 int c_havok_type_descriptor::get_entry_count()
 {
-	return entry_count + (parent ? parent->get_entry_count() : 0);
+	return member_count + (parent ? parent->get_entry_count() : 0);
 }

@@ -43,7 +43,7 @@ CHECK_SIZE(s_projectile_object_hit, 0x3c);
 // an attached effect defined by the tag replaces the material effects and sounds.
 // A missing object, invalid tag or scale outside [0, 1] skips playback.
 // @retail 0xa1df0
-bool c_projectile_object_impact_effect_event::v11(
+bool c_projectile_object_impact_effect_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)
 {
 	// Even an ignored event returns true.

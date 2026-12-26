@@ -2,7 +2,6 @@
 
 #include "base_definitions.h"
 #include "globals.h"
-#include "allocator_storage.h"
 #include "crc.h"
 #include "game_subsystem_callbacks.h"
 #include <string.h>
@@ -17,9 +16,9 @@ void game_start_subsystems(void)
 {
 	game_state_allocate_storage();
 	long globals_size = sizeof(s_current_game);
-	byte *storage = game_state_globals.base_address + game_state_globals.cpu_allocation_size;
-	game_state_globals.cpu_allocation_size += globals_size;
-	crc32_add_bytes(&game_state_globals.allocation_size_checksum, &globals_size, sizeof(globals_size));
+	byte *storage = g_game_state_globals.base_address + g_game_state_globals.cpu_allocation_size;
+	g_game_state_globals.cpu_allocation_size += globals_size;
+	crc32_add_bytes(&g_game_state_globals.allocation_size_checksum, &globals_size, sizeof(globals_size));
 	memset(storage, 0, sizeof(s_current_game));
 	g_current_game = (s_current_game *)storage;
 	g_current_game->active_bsp_index = NONE;

@@ -125,7 +125,7 @@ FLAGS = {28: "g_scenario->0x1e4->0x644:float3", 29: "g_scenario->0x1e4->0x67c:fl
 SWITCHES, SWITCH_RECORDS = "g_scenario->0x130", 12
 DIFFICULTY = "g_current_game->0x132:2"
 SCENE = "g_cutscene_globals->0x4"                       # whether a scene of the level plays: its byte at +5
-CHECKPOINT = "g_allocator_storage+0x2518"               # the tick of the last checkpoint (src/game_state_memory.cpp)
+CHECKPOINT = "g_game_state_globals+0x2518"               # the tick of the last checkpoint (src/game_state_memory.cpp)
 # the volumes that kill (include/kill_volumes.h): one with a number other than -1 kills a unit inside it while
 # that number's bit is clear
 KILL_BITS = ("g_kill_volume_globals->0x0", "g_kill_volume_globals->0x4")

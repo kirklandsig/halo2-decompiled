@@ -37,7 +37,7 @@
 #include "game_loop.h"
 #include "cutscene_camera_motion.h"
 #include "object_queries.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "camera_observer_motion.h"
 #include "character_physics_walking.h"
@@ -964,19 +964,19 @@ bool particle_sprite_bind_shader_pass(long tag, transform4x3f const *matrix, lon
 		(dword)(((s_shader_tag *)g_tag_instances[vertex_shader_tag & 0xffff].bytes)->entries[entry].byte_count >> 4) > 0;
 	if (result)
 	{
-		vertex_shader_load((s_shader_cache *)g_shader_storage.binding_cache, vertex_shader_tag, entry);
+		vertex_shader_load((s_shader_cache *)g_shader_cache.binding_cache, vertex_shader_tag, entry);
 		if (g_effect_sprite_draw_enabled && g_effect_sprite_immediate_format_enabled)
 			vertex_format_select_immediate(k_sprite_immediate_vertex_layout);
 		else
 		{
-			s_shader_cache *cache = (s_shader_cache *)g_shader_storage.binding_cache;
-			vertex_streams_reset(g_shader_storage.binding_cache);
+			s_shader_cache *cache = (s_shader_cache *)g_shader_cache.binding_cache;
+			vertex_streams_reset(g_shader_cache.binding_cache);
 			cache->wanted[0] = g_vertex_stream_descriptor_table[k_sprite_vertex_layout];
 			if (cache->current[0] != g_vertex_stream_descriptor_table[k_sprite_vertex_layout])
 				cache->descriptors_changed = true;
-			vertex_shader_apply(g_shader_storage.binding_cache);
+			vertex_shader_apply(g_shader_cache.binding_cache);
 		}
-		vertex_shader_apply(g_shader_storage.binding_cache);
+		vertex_shader_apply(g_shader_cache.binding_cache);
 		effect_sprite_upload_shader_constants();
 		effect_sprite_set_attribute_slots();
 	}

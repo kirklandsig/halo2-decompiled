@@ -8,9 +8,9 @@ Before sorting, the six entries of `order` are `{0, 1, 2, 3, 0, 0}`.
 The indices move with the markers during sorting. The vertices paired with the fifth and
 sixth original markers therefore follow the first original marker.
 
-Placement fails without a marker. Otherwise `cloth_place_on_object` places the rest shape
-at the center of the object's bounds. It calls `cloth_solve_links` five times to settle
-the grid. Each link holds two vertices a fixed distance apart.
+Placement fails if the object lacks the named marker. Otherwise `cloth_place_on_object`
+places the rest shape at the center of the object's bounds. It calls `cloth_solve_links`
+five times to settle the grid. Each link holds two vertices a fixed distance apart.
 
 During play `cloths_update` takes one step per frame with positive elapsed game time.
 It solves the links, moves the vertices, updates their normals and checks whether to

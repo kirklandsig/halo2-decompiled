@@ -49,10 +49,9 @@
 #include "actor_lifecycle.h"
 #include "simulation_event_senders.h"
 #include "simulation_item_events.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "collision_queries.h"
 #include "curve_tables.h"
-#include "fullscreen_passes.h"
 #include "object_memory_and_update.h"
 #include "ai_projectile_events.h"
 #include "simulation_entity_create.h"
@@ -67,7 +66,6 @@
 #include "game_havok_world.h"
 #include "simulation_objects.h"
 #include "object_deletion.h"
-#include "polygon_clip_and_projection.h"
 #include "breakable_surface_destruction.h"
 #include "simulation_event_shots.h"
 #include "game_subsystem_callbacks.h"
@@ -78,10 +76,7 @@
 #include "string_handles.h"
 #include "damage_report.h"
 #include "structure_geometry.h"
-
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
+#include "value_limits.h"
 
 enum e_projectile_action
 {

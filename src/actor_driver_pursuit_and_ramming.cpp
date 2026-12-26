@@ -12,7 +12,7 @@
 #include "vocalization_selection.h"
 #include "game_time_conversion.h"
 #include "actor_movement_goals.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "actor_unit_management.h"
 #include "actor_props.h"
 #include "random_fraction.h"

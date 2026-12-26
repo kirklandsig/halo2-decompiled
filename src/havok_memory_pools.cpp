@@ -20,6 +20,7 @@
 #include "texture_cache_update.h"
 #define PHYSICAL_MEMORY_UPDATE texture_cache_update_inlined
 #include "texture_cache_allocation_retry.h"
+#include "value_limits.h"
 #include <xtl.h>
 #include <new.h>
 
@@ -61,8 +62,6 @@ static inline void havok_allocator_dispose(c_havok_abstract_allocator **allocato
 	(*allocator)->~c_havok_abstract_allocator();
 	*allocator = NULL;
 }
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 void havok_memory_rebuild_simulation(void);
 long havok_memory_get_pressure(void);

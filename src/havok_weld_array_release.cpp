@@ -11,9 +11,9 @@
 // @retail 0x2f9ef0
 inline s_havok_inline_weld_array::~s_havok_inline_weld_array()
 {
-	if ((capacity & k_havok_array_unowned_flag) == 0)
+	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * 0x80, k_havok_array_block_tag);
+		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * 0x80, k_havok_array_block_tag);
 	}
 }
 #endif

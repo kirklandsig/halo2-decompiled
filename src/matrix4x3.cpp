@@ -3,7 +3,7 @@
    The game converts between axes and quaternions for animation and camera movement.
    The renderer also rotates the lighting stored in spherical harmonics. */
 
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
 #include "vector_products.h"
@@ -12,7 +12,7 @@
 #include <string.h>
 #include "matrix4x3.h"
 #include "vector_angle_and_perpendicular.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "character_physics_walking.h"
 #include "matrix_products.h"
 #include "vector_basis_and_quaternion.h"

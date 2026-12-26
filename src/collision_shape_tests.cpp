@@ -10,7 +10,7 @@
 #include "globals.h"
 #include <float.h>
 #include <math.h>
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "matrix_products.h"
 #include "collision_shape_tests.h"
 #include "effects.h"

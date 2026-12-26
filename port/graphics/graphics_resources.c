@@ -184,7 +184,7 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 
 /* XGSetPaletteHeader(size, palette, data) initializes an unlocked palette header with one reference
    (Common = 0x30001) and the data address as given. lightmap_palettes_load fills up to 32 headers
-   of 0xc bytes each in g_palette_cache_storage.palettes. The colors stay in the lightmap tag.
+   of 0xc bytes each in g_lightmap_device_palettes.palettes. The colors stay in the lightmap tag.
    The loader passes D3DPALETTE_256 and the colors' address with bit 31 clear.
    lightmap_palette_get_color reads them at data | 0x80000000. */
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)

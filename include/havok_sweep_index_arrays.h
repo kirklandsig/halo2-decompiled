@@ -1,7 +1,7 @@
 /* Havok keeps box indices and endpoint slots in arrays of 16-bit values during a sweep. */
 
-#ifndef SWEEP_SHORT_STORAGE_H
-#define SWEEP_SHORT_STORAGE_H
+#ifndef HAVOK_SWEEP_INDEX_ARRAYS_H
+#define HAVOK_SWEEP_INDEX_ARRAYS_H
 
 #include "physics_allocator.h"
 
@@ -12,11 +12,7 @@ struct s_havok_sweep_index_array
 {
 	short *data;
 	long size;
-	union
-	{
-		unsigned long capacity_and_flags;
-		unsigned long capacity;
-	};
+	unsigned long capacity_and_flags;
 
 	s_havok_sweep_index_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_sweep_index_array();

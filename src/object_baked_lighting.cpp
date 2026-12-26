@@ -12,6 +12,8 @@
 #include "model_tag.h"
 #include "render_model_tag.h"
 #include "animation_sampling.h"
+#include "angles.h"
+#include "bit_vector.h"
 
 enum
 {

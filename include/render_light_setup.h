@@ -70,10 +70,6 @@ bool __fastcall render_project_displacement(
 	vector3f const *displacement, point3f const *point, s_camera const *camera, point2f const *scale,
 	bool perspective, bool scale_and_negate, point2f *out);
 
-/* Scales the vector to length 1 and returns its old length. A vector shorter than 0.0001 is kept and gives
-   0. */
-real __fastcall vector3f_normalize_get_length(vector3f *vector);
-
 /* Sets or clears one of the flags that describe the light being drawn. */
 void __fastcall light_pass_flag_set(long bit, bool enabled);
 
@@ -97,10 +93,6 @@ long __fastcall light_second_color_pass_variant(bool uses_secondary_color);
    With add false, removes the object's entry regardless of marker_name. Ignores object_index
    NONE and rejects new objects when all 16 slots are in use. */
 void __fastcall object_shadow_marker_set(long object_index, long marker_name, bool add, real radius);
-
-/* Turns vector, in the plane of both, until it is perpendicular to axis, and scales it to length 1. The
-   result is that of vector3f_normalize_get_length, 0 when the two are parallel. */
-real __fastcall vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector);
 
 /* Applies the light tag's lighting and shadow exceptions to level geometry, objects and the
    carrier and its root. A light with k_light_has_full_shadow_flag gets full shadow opacity

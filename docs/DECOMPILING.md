@@ -280,7 +280,7 @@ graphics headers changes the code for the player count parser.
   conversion can change the integer at a rounding boundary.
 - The linker can give two functions one address. The always true
   `looping_sound_tracking_data_equal` in [looping sounds](../src/looping_sounds.cpp)
-  and `c_object_type_definition::v8` in
+  and `c_object_type_definition::can_create_for_view` in
   [object simulation](../src/simulation_object_entities.cpp) share the same
   body in the link map. Check the map before assigning another retail marker.
 

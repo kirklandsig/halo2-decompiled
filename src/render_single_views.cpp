@@ -16,7 +16,7 @@
 
 #include "render_single_views.h"
 #include "render_frame_views.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 #include "frame_storage.h"
 #include "render_visibility_lists.h"
 #include "shader_pass_parameters.h"

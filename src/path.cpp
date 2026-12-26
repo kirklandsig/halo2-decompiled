@@ -15,15 +15,14 @@
 #include "dot_product_jki.h"
 #include <float.h>
 #include <string.h>
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vocalization_selection.h"
 #include "path_sector_traces.h"
 #include "path_transitions.h"
 #include "path_obstacles_and_smoothing.h"
 #include "avoidance_search.h"
 #include "actor_behavior.h"
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
+#include "value_limits.h"
 
 // The jump and vertical surface types are shared with actor movement.
 enum e_path_surface_type

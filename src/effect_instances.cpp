@@ -8,7 +8,7 @@
 #include "object_kinds.h"
 #include "string_handles.h"
 #include "object_placement_data.h"
-#include "cluster_mask_storage.h"
+#include "visible_cluster_mask.h"
 #include "render_view_storage.h"
 #include "visibility_slot.h"
 #include "bit_vector.h"
@@ -1410,7 +1410,7 @@ bool effect_source_is_in_range(s_effect_parameters *parameters)
 					if (nearest_distance_squared > upper_distance * upper_distance)
 						result = false;
 					else
-						result = (g_cluster_mask_storage.bits[parameters->source->cluster_index >> k_bit_vector_dword_shift] &
+						result = (g_visible_cluster_mask.bits[parameters->source->cluster_index >> k_bit_vector_dword_shift] &
 							(1 << (parameters->source->cluster_index & k_bit_vector_dword_mask))) != 0;
 				}
 			}
@@ -3506,4 +3506,4 @@ void effects_submit_for_menu(void)
 	}
 }
 
-s_cluster_mask_storage g_cluster_mask_storage;
+s_visible_cluster_mask g_visible_cluster_mask;

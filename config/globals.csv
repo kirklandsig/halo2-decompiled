@@ -1384,7 +1384,7 @@ address,name,description
 004670bc,g_render_shader_state_dirty,Flag indicating that device render states must be reset before applying the next shader pass.
 004670c0,g_text_draw_call_count,Counter initialized to 12 and incremented on each text draw call.
 004670c8,g_render_viewport_scale,Viewport resolution scale factor clamped between 1/16 and 1 for scaled render targets.
-004670cc,g_filter_storage,
+004670cc,g_screen_transition,
 004670e4,g_render_detail_scale,Split-screen detail scale factor multiplying part priority for shader and material LOD selection.
 004670ec,g_render_builtin_vertex_shader_table,Table of built-in vertex shader program descriptors and their immediate vertex formats.
 004670fc,g_weather_fade_current,Current weather intensity scale between 0 and 1 updated during weather fade transitions.
@@ -2014,8 +2014,8 @@ address,name,description
 0047fc8c,g_territories_engine,Holds the singleton Territories multiplayer game engine instance.
 0047fc90,g_camera_axis_defaults_table,"Stores default input indices, scale, bounds and enable flags for four camera control axes."
 0047fd10,g_render_current_gamma,Caches the last gamma exponent applied to the Direct3D device gamma ramp.
-0047fd18,g_light_frame_storage,
-0047fda0,g_light_definition_storage,Holds the default light definition record reused when rendering object shadows.
+0047fd18,g_shadow_light_frame_data,
+0047fda0,g_shadow_light_definition_data,Holds the default light definition record reused when rendering object shadows.
 0047fe84,g_render_shadow_multisample_enabled,Controls whether shadow map rendering enables Direct3D multisampling.
 0047fe85,g_render_push_buffer_warn_once,Tracks whether an immediate-mode push buffer overflow has not yet been flagged.
 0047fe88,g_simulation_position_nudge_table,Lists fourteen one-quantum neighbor offsets tried when a quantized position leaves the world.
@@ -2115,9 +2115,9 @@ address,name,description
 00484b44,g_havok_text_record_service,"Holds the shared object that owns a list of text records, made at startup."
 00484b4c,g_havok_default_filter_type,Describes the class of the default collision filter.
 00484ce8,g_render_device_capabilities,"Holds a copy of the fixed description of the graphics device, made when the device is created."
-00484dbc,g_palette_storage,
+00484dbc,g_default_palette,
 00484dc0,g_lightmap_stage_palette_indices,"Holds the lightmap palette set in each of the four texture stages, or -1."
-00484dd0,g_palette_cache_storage,
+00484dd0,g_lightmap_device_palettes,
 00484f50,g_render_shadow_map_color_surface,"Describes a color surface laid over the memory of the shadow map, to draw depth alone into it."
 00484f68,g_render_pixel_shader_definition,Holds the pixel shader that a pass is filling in before it is applied.
 00485058,g_shader_input_change_masks,"Holds bit masks of the shader inputs that go stale with a new shader, view, light or object."
@@ -2129,7 +2129,7 @@ address,name,description
 004858b4,g_render_mode_target,"Holds the render target of the render mode in progress, or -1 between modes."
 004858b8,g_render_main_target_index,"Holds the index of the render target the scene is drawn to: 0, or the depth layer's or reflection's own."
 004858bc,g_light_pass_active,"Is true from when a light is made current until its passes, or its shadow, are finished."
-004858c4,g_reset_storage,
+004858c4,g_shader_input_state,
 00485a46,g_object_shadows_rendering,Is true while the shadows of the objects in the view are drawn.
 00485a58,g_shader_input_context,"Points to the function values and lighting of the object whose shader inputs are read, or null."
 00485a5c,g_render_model_transform_table,"Points to the node transforms of the model being drawn, with the range each section uses."
@@ -2141,7 +2141,7 @@ address,name,description
 00485a80,g_render_globals_definition,"Points to the map's global rendering tag block: default bitmaps, vertex shaders and settings."
 00485a88,g_render_display_setup,
 00485aa0,g_render_frame_count,"Counts the frames shown, from 1; its lowest bit tells which of the two back buffers is in use."
-00485ab0,g_counters_storage,
+00485ab0,g_vertical_blank_counts,
 00485ac0,g_video_refresh_rate,"Holds how many pictures a second the display shows, 50 or 60."
 00485ac2,g_video_widescreen_enabled,Is true when the console is set to a wide screen.
 00485ac3,g_video_letterbox_enabled,Is true when the console is set to letterbox; nothing reads it.
@@ -2166,7 +2166,7 @@ address,name,description
 004b6280,g_transparent_queue,Holds the queue of up to 1024 transparent draws that are sorted by depth.
 004b6294,g_immediate_draw_active,"Is true while the states for drawing single primitives are set, until another drawer ends them."
 004b6298,g_immediate_primitive_type,"Holds the kind of primitive that is open: 0 none, 1 lines, 2 line strip, 3 triangles, 4 quads."
-004b62a0,g_glyphs_storage,
+004b62a0,g_glyph_cache,
 004b72b0,g_hs_paired_flags_first,Holds the first boolean argument passed to the script command that sets a pair of flags.
 004b72b1,g_hs_paired_flags_second,Holds the second boolean argument passed to the script command that sets a pair of flags.
 004b72c0,g_first_person_fallback_unit_index,"Holds the unit whose first person models are drawn when the camera script names none, or -1."
@@ -2174,15 +2174,15 @@ address,name,description
 004b82e0,g_render_state_depth_function,Holds the last set comparison of the depth test.
 004b82fc,g_render_state_depth_write_enabled,Tells whether drawing was last set to write depth.
 004b8494,g_stipple_opacity,"Holds the opacity whose stipple pattern the device has now, from 0 to 1."
-004b8940,g_light_coefficients_storage,
+004b8940,g_animated_light_sample,
 004b89b0,g_light_transfer_objects,Holds the up to 24 objects lit with transferred light this frame and where their results lie.
 004b9370,g_exposure_curve_table,"Holds two sets of red, green and blue brightness curves; plain ones when exposure is not adjusted."
 004b9970,g_object_camera,"Holds what the object camera is attached to: object, name, marker and field of view."
 004b99a0,g_screen_transition_progress_filter,Holds the running average that smooths the progress of the screen transition.
-004b99b0,g_filter_buffer_storage,
+004b99b0,g_screen_transition_drawing,
 004b9a00,g_layered_fog_view_index,Holds the view whose layered fog is being moved; 4 is the reflection's.
 004b9a04,g_layered_fog_view_states,Holds for each of five views the movement and wind of the layered fog.
-004b9c74,g_filter_kernel_storage,
+004b9c74,g_layered_fog,
 004b9da0,g_render_view_storage,
 004ba01c,g_render_object_detail_level_limit,Holds the highest detail level objects are drawn with; lower when players share the screen.
 004ba020,g_render_shadows_enabled,Allows lights and objects to throw shadows; off when players share the screen.
@@ -2205,7 +2205,7 @@ address,name,description
 004ba064,g_render_last_leaf_indices,Holds the last leaf in which the camera of each player view was found.
 004ba074,g_object_shadow_markers,
 004ba134,g_object_shadow_marker_count,"Counts the object markers in the list of finer shadows, at most 16."
-004ba138,g_material_records_storage,
+004ba138,g_visible_geometry,
 004c19b0,g_screen_effect_primary_weight,"Holds the first weight of the screen effect being drawn, which its shaders read."
 004c19b4,g_screen_effect_secondary_weight,"Holds the second weight of the screen effect being drawn, which its shaders read."
 004c19b8,g_screen_effect_third_weight,Holds the third weight of the screen effect being drawn.
@@ -2213,16 +2213,16 @@ address,name,description
 004c19c0,g_lens_flare_depth_test_enabled,Is set while the depth test is on for the lens flare parts that ask for it.
 004c19c4,g_lens_flare_glow_list,Lists up to four lens flares whose glow is drawn after all flares.
 004c1a18,g_immediate_draw_interrupted,"Is set when a textured interface quad broke off untextured drawing, which must be set up again."
-004c1a48,g_render_source_storage,
-004c1a90,g_material_shader_storage,
+004c1a48,g_render_queues,
+004c1a90,g_water_shader_inputs,
 004c1b08,g_water_mesh_corners,Holds the four corners of the water surface in its own space.
-004c1b38,g_material_constants_storage,
+004c1b38,g_water_transform,
 004c1b68,g_water_camera_matrix,"Holds the place of the water below the camera, turned to its heading and scaled by its height."
 004c1b9c,g_water_ripple_matrix,Holds the rotation by camera heading and wave angle that turns the bump offsets of the water.
-004c1bd0,g_target_cache_storage,
+004c1bd0,g_first_person_render_models,
 004c5008,g_object_shadow_light_settings,Points to the definition of the made-up light that throws the shadows of objects.
 004c5018,g_sky_render_cache,"Holds the drawing state that is cleared for each map, with the nodes of the sky model in it."
-004c56c0,g_cluster_mask_storage,
+004c56c0,g_visible_cluster_mask,
 004c5700,g_placement_visible_cells,Lists up to 256 octree cells in view whose placed models are drawn.
 004c62f8,g_first_person_light_cache,"Holds the first-person geometry that each of eight lights falls on, then the entries of the view."
 004c8780,g_decal_color_pending,Is set when the vertex color must be sent again before the next decal is drawn.
@@ -2230,7 +2230,7 @@ address,name,description
 004c8788,g_decal_current_bitmap_index,Holds which image of the bitmap was last bound for decals.
 004c878c,g_decal_current_bitmap_tag_index,"Holds the bitmap tag last bound for decals, or -1 at the start of a layer."
 004c8790,g_decal_current_layer,Holds the layer of decals that is being drawn.
-004c8798,g_handles_storage,
+004c8798,g_decal_vertex_block_owners,
 004c9798,g_shadow_map_vertex_constants,Holds the nine vertex shader constants that project the scene into the shadow map of a light.
 004c9828,g_liquid_shared_noise,Holds the noise state that liquid effects without an element of their own share.
 004c9878,g_voice_globals,"Holds the voice chat state: mode, kind of session, memory pools and the state of each port."
@@ -2274,15 +2274,15 @@ address,name,description
 004d8ea8,g_network_link_globals,"Holds the packet link, the message gateway and the state of the system link search."
 004d8ecc,g_online_search_globals,"Holds the state of the online session search: its task, QoS probes and result list."
 004d8f04,g_session_search_globals,
-004d8f20,g_matrices_storage,
-004dc2f0,g_orientations_storage,
+004d8f20,g_overlay_node_matrices,
+004dc2f0,g_scratch_pose,
 004de2d0,g_object_indices_by_name,"Gives the object that bears each of the 640 scenario object names, or -1."
 004de2d4,g_partition_noncolliding_storage,
 004de2e0,g_partition_colliding_storage,
 004de2ec,g_object_memory,Holds the one megabyte heap that the bodies of all objects are allocated from.
 004de2f0,g_object_storage_needs_disposal,Tells shutdown to free the object heap and headers; it is only ever cleared.
 004de2f4,g_object_globals,"Holds the state shared by all objects: update and garbage collection flags, counts and times."
-004de2f8,g_object_masks_storage,
+004de2f8,g_object_search_marks,
 004e0300,g_object_headers,"Holds the pool of object headers, each with its flags, type, cluster and a pointer to the object."
 004e0304,g_light_marks_storage,
 004e030c,g_lights,Holds the pool of dynamic lights.
@@ -2314,7 +2314,7 @@ address,name,description
 004e3b54,g_animation_cache_physical_memory,Manages the pages and blocks of memory that animation resources are loaded into.
 004e3b58,g_animation_cache_memory_size,
 004e3b5c,g_animation_cache_page_count,
-004e3b60,g_allocator_storage,
+004e3b60,g_game_state_globals,
 004e60a0,g_input_gamepad_feedback,Holds the vibration request last sent to each gamepad.
 004e61b8,g_input_globals,"Holds the gamepads, their states and vibration, and the memory units that are present."
 004e636d,g_looping_sound_range_debug_enabled,Turns on the debug pass that reads the distances of each audible looping sound; it is never set.
@@ -2377,7 +2377,7 @@ address,name,description
 004e8c38,g_camera_modes,
 004e9148,g_bink_allocations,Lists the memory blocks the movie decoder has taken and not yet freed.
 004e9188,g_movie_player_state,"Holds the movie being played, its size, flags and texture, and the memory for its decoder."
-004e9268,g_function_context_storage,
+004e9268,g_beam_shader_inputs,
 004e92e0,g_effect_beam_queue_count,Counts the beams queued for drawing in the current view.
 004e92e8,g_effect_beam_queue,"Lists up to 64 beams to draw, with their definition, position, direction and progress."
 004e9ae8,g_multiplayer_match_state,"Points to the state of the multiplayer game: its engine index, teams, scores and timers."
@@ -2702,7 +2702,7 @@ address,name,description
 0051ecd0,g_clan_member_privileges_list,Points to the list holding the proposed clan rank until the player confirms the change.
 0051ecd4,g_online_message_confirmation_list,Points to the message list while the player confirms a block or accepts a game invitation.
 0051ecf0,g_exposure_histogram_table,Holds the 256 brightness bins used to measure exposure and build the tone curve.
-0051f0f0,g_shader_storage,
+0051f0f0,g_shader_cache,
 0051f3c8,g_texture_stage_storage,
 0051f400,g_transparent_plane_table,Maps cluster and instanced geometry parts to their transparent sorting planes.
 0051f408,g_visibility_test_storage,
@@ -2857,7 +2857,7 @@ address,name,description
 0055ee58,g_placement_quads_sizes_initialized,Marks with two bits that the unused numbers of the placed quads have been set.
 0055ee5c,g_placement_flat_shapes_sizes_initialized,Marks with two bits that the unused numbers of the flat placed shapes have been set.
 0055ee60,g_object_lighting_uncached_record,Holds the lighting worked out for an object that got no place in the render cache.
-0055eeb4,g_sample_mask_storage,
+0055eeb4,g_sampled_node_mask,
 0055eed4,g_object_animation_sample_mask_initialized,Has bit 0 set once the mask of animated nodes has been used; nothing else reads it.
 0055eed8,g_render_object_camera_player_view,Holds the view drawn from the object camera: a copy of a player view with the camera's place.
 0055eff0,g_render_object_camera_view_initialized,Has bit 0 set once the object camera view was first copied from a player view.

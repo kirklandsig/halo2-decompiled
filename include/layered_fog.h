@@ -1,7 +1,7 @@
 /* Each frame layered_fog_update sets the textures, motion and depth of four sheets of fog. */
 
-#ifndef FILTER_KERNEL_STORAGE_H
-#define FILTER_KERNEL_STORAGE_H
+#ifndef LAYERED_FOG_H
+#define LAYERED_FOG_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
@@ -13,7 +13,7 @@ enum
 	k_fog_sheet_row_width = 14  /* in reals */
 };
 
-/* One row of g_filter_kernel_storage per fog sheet. bitmap selects the animation frame, whose low short the blend pass reads, and
+/* One row of g_layered_fog per fog sheet. bitmap selects the animation frame, whose low short the blend pass reads, and
    fraction gives the progress through it. The first three weights go to the shader as an RGB color.
    The fourth gives the sheet's depth between the near and far bounds, from 0 to 1. */
 struct s_layered_fog_sheet
@@ -39,7 +39,7 @@ CHECK_OFFSET(s_layered_fog_sheet, coordinates, 0x18);
    as a long, an animation fraction, three blend weights and the sheet's relative depth from 0 to 1.
    The last eight values map screen positions to texture coordinates. scale adjusts for target size,
    aspect stretches the sheets and multiplier scales the blend weights. */
-struct s_filter_kernel_storage
+struct s_layered_fog
 {
 	real rows[k_fog_sheet_row_count][k_fog_sheet_row_width];
 	long render_target_index;
@@ -49,10 +49,10 @@ struct s_filter_kernel_storage
 	bool cuts_sheets_separately; /* Keeps one channel per sheet so scene depth can cut each separately. */
 };
 
-CHECK_OFFSET(s_filter_kernel_storage, render_target_index, 0x118);
-CHECK_OFFSET(s_filter_kernel_storage, cuts_sheets_separately, 0x128);
-CHECK_SIZE(s_filter_kernel_storage, 0x12c);
+CHECK_OFFSET(s_layered_fog, render_target_index, 0x118);
+CHECK_OFFSET(s_layered_fog, cuts_sheets_separately, 0x128);
+CHECK_SIZE(s_layered_fog, 0x12c);
 
-extern s_filter_kernel_storage g_filter_kernel_storage;
+extern s_layered_fog g_layered_fog;
 
 #endif

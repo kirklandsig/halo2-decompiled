@@ -6,7 +6,7 @@
 #include "game_loop.h"
 #include "ai_team_sides.h"
 #include "game_allegiances.h"
-#include "object_baked_lighting.h"
+#include "bit_vector.h"
 #include "biped_airborne.h"
 
 // Campaign uses the alliance even during a dispute. Multiplayer asks the current game engine.

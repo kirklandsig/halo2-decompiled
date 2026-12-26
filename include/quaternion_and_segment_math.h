@@ -8,7 +8,7 @@
 #include "real_math_types.h"
 
 /* A point is scaled and rotated first and then moved by the position.
-   Animation layers use this view of rigid_transform_scaled from orientations_storage.h.
+   Animation layers use this view of rigid_transform_scaled from scratch_pose.h.
    The animation decoders use s_animation_output to treat the position as a vector. */
 struct real_quaternion_transform
 {

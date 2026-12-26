@@ -935,7 +935,7 @@ bool world_buffer_complete(c_simulation_world_state *world, long size)
 	if (world_receiving_join_data(world) && world->buffer_size == *size_reference && world->buffer)
 	{
 		long decompressed_size;
-		byte *destination = game_state_globals.base_address;
+		byte *destination = g_game_state_globals.base_address;
 		game_state_modules_call_before_load(0);
 #if GAME_BUILD /* The host sends this size, and more than the game state would be written past its end. */
 		if (zlib_block_get_unpacked_size(world->buffer, *size_reference) == k_game_state_size &&

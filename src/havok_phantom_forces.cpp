@@ -21,14 +21,13 @@
 #include "bipeds.h"
 #include "creature_object_type.h"
 #include "object_transforms.h"
-#include "render_light_setup.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "real_math_validity.h"
 #include "matrix4x3.h"
 #include "vector_basis_and_quaternion.h"
+#include "value_limits.h"
 
 // @flags /O2 /arch:SSE /Gr
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
 
 real havok_component_rigid_body_mass_get(long body_index, s_havok_component *component);
 

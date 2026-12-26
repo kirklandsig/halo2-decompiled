@@ -79,11 +79,7 @@ struct s_squad_placement_definition
 		short team; /* Zero lets the character determine the team. */
 		byte team_byte;
 	};
-	union
-	{
-		short parent; /* Parent squad group or NONE. */
-		word parent_group;
-	};
+	short parent; /* Parent squad group or NONE. */
 	byte unknown28[0x4];
 	short normal_count; /* Easy and Normal. Heroic averages this with legendary_count. */
 	short legendary_count;
@@ -111,7 +107,7 @@ CHECK_OFFSET(s_squad_placement_definition, flags, 0x20);
 CHECK_OFFSET(s_squad_placement_definition, team, 0x24);
 CHECK_OFFSET(s_squad_placement_definition, team_byte, 0x24);
 CHECK_OFFSET(s_squad_placement_definition, parent, 0x26);
-CHECK_OFFSET(s_squad_placement_definition, parent_group, 0x26);
+CHECK_OFFSET(s_squad_placement_definition, parent, 0x26);
 CHECK_OFFSET(s_squad_placement_definition, substitution_mode, 0x30);
 CHECK_OFFSET(s_squad_placement_definition, vehicle_type_index, 0x34);
 CHECK_OFFSET(s_squad_placement_definition, character_type_index, 0x36);

@@ -36,28 +36,28 @@ static void object_state_clear(s_entity_state *state)
 }
 
 // @retail 0x9fe30
-long c_vehicle_type::v0()
+long c_vehicle_type::get_entity_type()
 {
 	return _simulation_entity_vehicle;
 }
 
 // Name shown for this entity type in simulation reports.
 // @retail 0xa09a0
-const char *c_vehicle_type::v1()
+const char *c_vehicle_type::get_name()
 {
 	return "vehicle";
 }
 
 // The creation estimate is fixed. The shared data varies in length and the model variant adds 32 bits.
 // @retail 0xa0880
-void c_object_type_definition::v9(long entity, long observers, long *bits)
+void c_object_type_definition::estimate_creation_bits(long entity, long observers, long *bits)
 {
 	*bits = k_object_creation_bits;
 }
 
 // Stores the identifier of the entity in its object, if there is one.
 // @retail 0xa0930
-void c_object_type_definition::v21(s_simulation_entity *link)
+void c_object_type_definition::on_identifier_changed(s_simulation_entity *link)
 {
 	if (link->object_index != NONE)
 	{
@@ -68,7 +68,7 @@ void c_object_type_definition::v21(s_simulation_entity *link)
 
 // Copies the live object's placement, appearance and model variant into the creation message.
 // @retail 0xa0700
-void c_object_type_definition::v26(long object_index, long data_size, s_entity_state *state)
+void c_object_type_definition::fill_creation_data(long object_index, long data_size, s_entity_state *state)
 {
 	// The object pointer for the model variant is saved before the state is cleared.
 	// The object pointer is read again after the clear to match the original's code.
@@ -81,7 +81,7 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 	object = OBJECT_DATUM_AT(object_index);
 	state->definition_index = object->definition_index;
 	state->placement_index = object->scenario_placement_index;
-	state->map_item_index = object->map_item_code;
+	state->map_item_index = object->map_item_index;
 	state->emblem_settings = object->emblem_settings;
 
 	definition = (s_object_definition *)g_tag_instances[variant_source->definition_index & k_tag_index_mask].bytes;
@@ -100,7 +100,7 @@ void c_object_type_definition::v26(long object_index, long data_size, s_entity_s
 // Creates the announced object and clears the flags used for placement. Scenario placement can request
 // deletion of the old object even if creation fails. Returns the object index or NONE.
 // @retail 0xa07f0
-long c_object_type_definition::v29(long data_size, s_entity_info *info, long *flags, long state_size, long state)
+long c_object_type_definition::place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state)
 {
 	s_object_placement_data creation;
 	long object_index;
@@ -114,7 +114,7 @@ long c_object_type_definition::v29(long data_size, s_entity_info *info, long *fl
 	if (object_index != NONE)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-		object->map_item_code = info->map_item_index;
+		object->map_item_index = info->map_item_index;
 		object_set_physics_at_rest(object_index, true);
 	}
 	return object_index;
@@ -122,7 +122,7 @@ long c_object_type_definition::v29(long data_size, s_entity_info *info, long *fl
 
 // The 32-bit model variant name follows the shared creation data.
 // @retail 0xa0900
-void c_object_type_definition::v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
+void c_object_type_definition::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
 	bitstream_write_buffer(stream, &info->variant_name, k_model_variant_name_bits);
@@ -130,7 +130,7 @@ void c_object_type_definition::v12(long data_size, s_entity_info *info, long obs
 
 // Reads the creation data. Returns false if the shared part is not valid or the stream ended early.
 // @retail 0xa0a60
-bool c_object_type_definition::v13(long data_size, s_entity_info *info, s_bitstream *stream)
+bool c_object_type_definition::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
 	bool creation_valid = simulation_object_read_creation(info, stream, this);
 
@@ -144,7 +144,7 @@ bool c_object_type_definition::v13(long data_size, s_entity_info *info, s_bitstr
 
 // The creation report shows -1 for relevance when the vehicle type has a positive fixed weight.
 // @retail 0xa09f0
-void c_vehicle_type::v10(s_creation_request *request, long observers, long size, char *buffer)
+void c_vehicle_type::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
 	real relevance = k_fixed_creation_relevance;
 	s_creation_weight *entry = &g_network_configuration.creation_weights[request->definition_index];
@@ -157,7 +157,7 @@ void c_vehicle_type::v10(s_creation_request *request, long observers, long size,
 
 // Tells whether an object stays in the game when its entity is removed. By default it is deleted.
 // @retail 0x2bcc80
-bool c_object_type_definition::v30(long object_index)
+bool c_object_type_definition::keeps_object(long object_index)
 {
 	return false;
 }

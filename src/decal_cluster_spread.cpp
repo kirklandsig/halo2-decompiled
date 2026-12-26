@@ -12,8 +12,7 @@
 #include "collision_result.h"
 #include "cluster_marks_storage.h"
 #include "floor_to_long.h"
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
+#include "value_limits.h"
 
 #define k_packed_vector_xy_scale 1023.5f
 #define k_packed_vector_z_scale 511.5f

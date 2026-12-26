@@ -38,7 +38,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 	if (g_ai_shared_state->active)
 	{
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
-		short type = object->type_code;
+		short type = object->signed_object_type;
 		long type_bit = 1 << type;
 		if ((type_bit & (k_object_unit_mask | k_object_creature_flag)) || (object->ai_flags & k_object_had_prop_flag))
 		{
@@ -50,7 +50,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 					simulation_unit_release_actor_slot(object_index);
 				if (unit->actor_index != NONE)
 					actor_release_and_unlink(unit->actor_index, false);
-				if (unit->type_code == _object_kind_vehicle && ((s_vehicle_record *)unit)->squad_index != NONE)
+				if (unit->signed_object_type == _object_kind_vehicle && ((s_vehicle_record *)unit)->squad_index != NONE)
 					squad_unlink_vehicle_member(((s_vehicle_record *)unit)->squad_index, object_index);
 
 				// Clear any remaining tracked vehicle and role references to this unit.

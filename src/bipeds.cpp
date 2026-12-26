@@ -12,7 +12,7 @@
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
 #include "character_physics_records.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "player_datum.h"
 #include "unit_record.h"
 
@@ -56,7 +56,6 @@
 #include "object_queries.h"
 #include "game_time_conversion.h"
 #include "unit_requests.h"
-#include "render_light_setup.h"
 #include "unit_animation_control.h"
 #include "object_memory_and_update.h"
 #include "unit_request_ticks.h"
@@ -64,7 +63,6 @@
 #include "game_havok_world.h"
 #include "object_attachment.h"
 #include "impact_damage_events.h"
-#include "polygon_clip_and_projection.h"
 #include "havok_scenery_map.h"
 #include "multiplayer_score_tracking.h"
 #include "object_surface_lighting.h"
@@ -99,7 +97,6 @@
 #include "simulation_objects.h"
 #include "object_deletion.h"
 #include "ai_dialogue_requests.h"
-#include "fullscreen_passes.h"
 #include "cutscene_state.h"
 #include "biped_death_physics.h"
 #include "location_queries.h"
@@ -107,7 +104,6 @@
 #include "character_physics_move.h"
 #include "animation_movement_input.h"
 #include "unit_actions.h"
-#include "object_baked_lighting.h"
 #include "object_set_placement.h"
 #include "game_subsystem_callbacks.h"
 #include "game_engine_defaults.h"
@@ -123,6 +119,7 @@
 #include "bitstream_vectors.h"
 #include "object_datum.h"
 #include "physics_model_body_assembly.h"
+#include "value_limits.h"
 #include <stddef.h>
 
 enum
@@ -332,14 +329,6 @@ enum
 	_sprint_square_root_curve = 1
 };
 
-#ifndef PIN
-#define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
-#endif
-
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
-
 PRIVATE inline real biped_tick_length()
 {
 	return g_game_time_globals->seconds_per_tick;
@@ -478,10 +467,10 @@ struct s_biped
 	word biped_flags;
 	byte animation_movement_class;
 	/* 0 no ragdoll, 1 an active ragdoll, 2 a ragdoll at rest that keeps its pose */
-	union
+	union /* one field, read as two types to match the original's code */
 	{
 		byte ragdoll_mode;
-		char ragdoll_state;
+		char signed_ragdoll_mode;
 	};
 	short landing_kind;
 	byte landing_ticks;
@@ -2748,7 +2737,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 	s_biped *biped = BIPED_GET(biped_object_index);
 	bool result = false;
 
-	switch (biped->ragdoll_state)
+	switch (biped->signed_ragdoll_mode)
 	{
 	case _ragdoll_inactive:
 	{

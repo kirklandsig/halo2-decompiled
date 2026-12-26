@@ -21,7 +21,7 @@
 #include "collision_queries.h"
 #include "color_interpolation.h"
 #include "color_packing.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "color_conversion.h"
 #include "resource_requests.h"
 #include "unit_actions.h"

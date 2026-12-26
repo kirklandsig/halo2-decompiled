@@ -5,7 +5,7 @@
 #include "bitmap_sequences.h"
 #include "base_definitions.h"
 #include "globals.h"
-#include "target_cache_storage.h"
+#include "first_person_render_models.h"
 #include "geometry_cache.h"
 #include "bitmap_texture_fetch.h"
 #include "first_person_model_request.h"
@@ -25,11 +25,11 @@ enum
 // @retail 0x3d600
 void first_person_models_request_resources(void)
 {
-	for (long model_index = 0; model_index < g_target_cache_storage.model_count; ++model_index)
+	for (long model_index = 0; model_index < g_first_person_render_models.model_count; ++model_index)
 	{
 		s_render_model_tag_view *definition =
 			(s_render_model_tag_view *)g_tag_instances[
-				g_target_cache_storage.models[model_index].render_model_index & k_tag_index_mask].bytes;
+				g_first_person_render_models.models[model_index].render_model_index & k_tag_index_mask].bytes;
 
 		for (long section = 0; section < definition->section_count; ++section)
 		{

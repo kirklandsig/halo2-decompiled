@@ -39,14 +39,14 @@ struct s_component_joint
 };
 
 /* A spring specifies the distance between its anchors at rest. */
-struct s_component_joint_kind3
+struct s_component_joint_spring
 {
 	byte unknown00[0x78];
 	real rest_length;
 };
 
 /* A slider limits travel along its axis. */
-struct s_component_joint_kind5
+struct s_component_joint_slider
 {
 	byte unknown00[0x78];
 	real minimum_travel;
@@ -66,10 +66,10 @@ struct s_component_joint_physics
 	long hinge_count;
 	s_component_joint_hinge *hinges;
 	byte unknownf0[0xf8 - 0xf0];
-	long kind3_count;
-	s_component_joint_kind3 *kind3;
-	long kind5_count;
-	s_component_joint_kind5 *kind5;
+	long spring_count;
+	s_component_joint_spring *springs;
+	long slider_count;
+	s_component_joint_slider *sliders;
 };
 
 struct s_component_joint_model_link
@@ -88,10 +88,6 @@ struct s_physics_model_joint_owner_view
 	s_component_joint_physics *physics_model_data;
 };
 #undef s_physics_model_joint_owner_view
-
-typedef c_havok_spring c_component_joint_3;
-typedef c_havok_ball_socket c_component_joint_4;
-typedef c_havok_prismatic c_component_joint_5;
 
 static __forceinline char rigid_body_list_get(s_list_rigid_bodies const *bodies, long node)
 {
@@ -179,12 +175,12 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 		break;
 	case _physics_joint_spring:
 		{
-			s_component_joint_kind3 *spring = &owner->physics_model_data->kind3[index];
+			s_component_joint_spring *spring = &owner->physics_model_data->springs[index];
 			s_havok_spring_description info;
 			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad);
 			info.rest_length = spring->rest_length;
-			constraint = (s_havok_constraint_entities *)new c_component_joint_3(&info);
+			constraint = (s_havok_constraint_entities *)new c_havok_spring(&info);
 		}
 		break;
 	case _physics_joint_ball_and_socket:
@@ -194,12 +190,12 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 			info.body_b = rigid_body_b;
 			info.pivot_a = frame_a.m_translation.m_quad;
 			info.pivot_b = frame_b.m_translation.m_quad;
-			constraint = (s_havok_constraint_entities *)new c_component_joint_4(&info);
+			constraint = (s_havok_constraint_entities *)new c_havok_ball_socket(&info);
 		}
 		break;
 	case _physics_joint_slider:
 		{
-			s_component_joint_kind5 *slider = &owner->physics_model_data->kind5[index];
+			s_component_joint_slider *slider = &owner->physics_model_data->sliders[index];
 			s_havok_prismatic_description info;
 			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
@@ -208,7 +204,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 			info.maximum = slider->maximum_travel;
 			info.minimum = slider->minimum_travel;
 			info.friction = slider->friction;
-			constraint = (s_havok_constraint_entities *)new c_component_joint_5(&info);
+			constraint = (s_havok_constraint_entities *)new c_havok_prismatic(&info);
 		}
 		break;
 	default:

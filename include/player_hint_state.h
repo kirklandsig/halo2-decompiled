@@ -193,25 +193,15 @@ struct s_player_hint_globals
 {
 	s_player_hint_state players[k_local_player_limit];
 	long scripted_hint_string_id;
-	union
-	{
-		byte is_hint_overridden;
-		bool override_enabled;
-	};
-	union
-	{
-		byte hints_enabled;
-		bool show_hints;
-	};
+	bool is_hint_overridden;
+	bool hints_enabled;
 	byte unknown6c6[0x2];
 };
 CHECK_SIZE(s_player_hint_globals, 0x6c8);
 CHECK_OFFSET(s_player_hint_globals, players, 0x0);
 CHECK_OFFSET(s_player_hint_globals, scripted_hint_string_id, 0x6c0);
 CHECK_OFFSET(s_player_hint_globals, is_hint_overridden, 0x6c4);
-CHECK_OFFSET(s_player_hint_globals, override_enabled, 0x6c4);
 CHECK_OFFSET(s_player_hint_globals, hints_enabled, 0x6c5);
-CHECK_OFFSET(s_player_hint_globals, show_hints, 0x6c5);
 
 /* A hint in the HUD settings tag. Times are in seconds. */
 struct s_player_hint_definition

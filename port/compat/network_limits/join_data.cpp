@@ -9,7 +9,7 @@
 #include "../../../src/zlib_inflate_loop.cpp"
 #include "limits.h"
 
-s_allocator_storage g_allocator_storage;      /* where the game's state is, among others */
+s_game_state_globals g_game_state_globals;            /* where the game's state is, among others */
 static bool unloads_the_map;
 void main_request_map_unload() { unloads_the_map = true; }
 void game_state_modules_call_before_load(dword) {}
@@ -80,7 +80,7 @@ static bool unpacks_without_its_end(void)
 	unsigned char *part = memory_before_a_wall(size);
 
 	memcpy(part, packed, size);
-	return zlib_block_decompress(part, size, game_state_globals.base_address, &unpacked);
+	return zlib_block_decompress(part, size, g_game_state_globals.base_address, &unpacked);
 }
 
 /* What becomes of a game that unpacks to this size. */
@@ -100,7 +100,7 @@ static void port_test(void)
 {
 	texture_cache.page_count = 1;
 	packed = memory_before_a_wall(k_join_buffer_size);
-	game_state_globals.base_address = memory_before_a_wall(k_game_state_size);
+	g_game_state_globals.base_address = memory_before_a_wall(k_game_state_size);
 	limit_check(joins_with(k_game_state_size) && !unloads_the_map, "a state of the right size is taken");
 	limit_check(!unpacks_without_its_end(), "data that breaks off is refused");
 	limit_check(!joins_with(k_game_state_size - 1) && unloads_the_map, "one that is too small ends the join");

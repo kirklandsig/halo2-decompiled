@@ -176,7 +176,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	collision_filter = new c_havok_world_default_filter();
 	collision_input = new s_havok_collision_query_settings();
 	collision_input->dispatcher = dispatcher;
-	collision_input->tolerance = description.contact_margin;
+	collision_input->contact_margin_bits = description.contact_margin;
 	collision_input->values = new s_havok_collision_step_settings();
 	collision_input->values->contact_merge_distance = description.contact_merge_distance;
 	collision_input->values->contact_slide_limit = description.contact_slide_limit;
@@ -214,7 +214,7 @@ c_havok_world::c_havok_world(s_havok_world_settings const &description, long ver
 	s_havok_solver_iteration_factors &pair = iteration_factors;
 	pair.inverse_iteration_count = steps.inverse_iteration_count;
 	pair.coupling_scale = steps.coupling_scale;
-	step_time = 0;
+	delta_time = 0;
 	contact_threshold_listener = 0;
 	is_contact_threshold_enabled = false;
 	is_listener_registered = false;

@@ -12,7 +12,7 @@ static s_record_pool port_objects;
 static byte port_headers[12];
 static int port_given, port_asked;
 s_record_pool *g_object_headers = &port_objects;
-s_object_masks_storage g_object_masks_storage;
+s_object_search_marks g_object_search_marks;
 s_record_pool *g_clumps = &port_clumps;
 s_structure_bsp_tag *g_loaded_level_section = &port_map;
 

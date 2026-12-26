@@ -16,6 +16,7 @@
 #include "character_physics_walking.h"
 #include "cutscene_state.h"
 #include "view_limits.h"
+#include "value_limits.h"
 
 // Returns the unit through whose eyes the scripted camera looks, or NONE.
 // @retail 0x16c2b0
@@ -50,8 +51,6 @@ void object_get_root_matrix(long object_index, transform4x3f *matrix)
 
 #define k_radians_per_script_degree 0.017453292f
 #define k_real_exponent_mask 0x7f800000
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
 static inline bool real_is_finite(real value)
 {

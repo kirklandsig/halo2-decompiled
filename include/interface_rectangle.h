@@ -110,11 +110,7 @@ struct s_interface_quad_request
 		short blend_mode;
 		word unsigned_blend_mode;
 	};
-	union
-	{
-		bool point_sampled;
-		byte point_sampling;
-	};
+	bool point_sampled;
 	byte preserve; /* Only interface_quad_set_material skips its usual state and pixel shader setup. */
 };
 CHECK_SIZE(s_interface_quad_request, 0x98);
@@ -141,7 +137,7 @@ CHECK_OFFSET(s_interface_quad_request, alphas, 0x84);
 CHECK_OFFSET(s_interface_quad_request, blend_mode, 0x94);
 CHECK_OFFSET(s_interface_quad_request, unsigned_blend_mode, 0x94);
 CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
-CHECK_OFFSET(s_interface_quad_request, point_sampling, 0x96);
+CHECK_OFFSET(s_interface_quad_request, point_sampled, 0x96);
 CHECK_OFFSET(s_interface_quad_request, preserve, 0x97);
 
 /* Bounds are in pixels. All four corners use the same packed ARGB color and sample the top left of the

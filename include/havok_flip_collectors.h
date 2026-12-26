@@ -38,11 +38,7 @@ public:
 		add((s_havok_child_query_body const *)body_a, (s_havok_child_query_body const *)body_b);
 	}
 
-	union
-	{
-		bool early_out;
-		bool can_stop_early;
-	};
+	bool early_out;
 };
 
 /* A point collector can shorten the search by lowering its distance or path fraction limit. */

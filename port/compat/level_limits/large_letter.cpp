@@ -39,9 +39,9 @@ static void letter_of(short width, short height, long dots)
 	letter->header.height = height;
 	letter->header.pixels_size = (word)(packed - g_font_cache_pixel_buffer);
 	letter->render_index = NONE;
-	g_glyphs_storage.cursor.pair = g_glyphs_storage.oldest = 0;
-	g_glyphs_storage.cursor.fields.x = g_glyphs_storage.y = 1;
-	g_glyphs_storage.line_height = 0;
+	g_glyph_cache.cursor.pair = g_glyph_cache.oldest = 0;
+	g_glyph_cache.cursor.fields.x = g_glyph_cache.y = 1;
+	g_glyph_cache.line_height = 0;
 	for (long i = 0; i < SIDE * SIDE; i++)
 		picture[i] = NO_DOT;
 }
@@ -51,7 +51,7 @@ static bool shows(short width, short height, long dots)
 {
 	letter_of(width, height, dots);
 	font_render_cache_add_character(0);
-	return letter->render_index == 0 && g_glyphs_storage.cursor.fields.next == 1 && picture[SIDE + 1] == DOT &&
+	return letter->render_index == 0 && g_glyph_cache.cursor.fields.next == 1 && picture[SIDE + 1] == DOT &&
 		picture[height * SIDE + width] == DOT && picture[SIDE + width + 1] == NO_DOT;
 }
 
@@ -60,7 +60,7 @@ static bool stays_out(short width, short height, long dots)
 {
 	letter_of(width, height, dots);
 	font_render_cache_add_character(0);
-	return letter->render_index == NONE && g_glyphs_storage.cursor.fields.next == 0 && picture[SIDE + 1] == NO_DOT;
+	return letter->render_index == NONE && g_glyph_cache.cursor.fields.next == 0 && picture[SIDE + 1] == NO_DOT;
 }
 
 static s_record_pool *pool_of(void *records)
@@ -89,7 +89,7 @@ static void port_test(void)
 	((s_bitmap_element *)bitmap)->width = ((s_bitmap_element *)bitmap)->height = SIDE;
 	((s_bitmap_predict_view *)bitmap)->texture = (D3DTexture *)bitmap;
 	((s_bitmap_predict_view *)bitmap)->last_valid_frame = 1;
-	g_glyphs_storage.bitmap = (s_bitmap_view *)bitmap;
+	g_glyph_cache.bitmap = (s_bitmap_view *)bitmap;
 
 	limit_check(shows(20, 30, 600), "a letter of 20 by 30 dots shows");
 	limit_check(shows(64, 64, ROOM), "so does the largest one, 64 by 64");

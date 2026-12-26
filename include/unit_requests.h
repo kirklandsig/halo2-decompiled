@@ -97,11 +97,7 @@ struct s_unit_request
 		   An unparented unit turns toward the horizontal direction in target if has_impulse_facing is set. */
 		struct
 		{
-			union
-			{
-				byte mode;
-				char blend;
-			};
+			char mode;
 			byte unknown5[3];
 			long animation;
 			bool has_impulse_facing;

@@ -13,28 +13,28 @@
 #include "light_beams.h"
 #include "weather_particles.h"
 #include "object_bounds.h"
-#include "filter_storage.h"
+#include "screen_transition.h"
 #include "render_globals_definition.h"
 #include "player_datum.h"
 #include "object_datum.h"
 #include "placement_table.h"
 #include "render_state_cache.h"
 #include "timed_effect.h"
-#include "material_records_storage.h"
-#include "render_source_storage.h"
-#include "visibility_storage.h"
+#include "visible_geometry_list.h"
+#include "render_queue_sources.h"
+#include "visibility_query_record.h"
 #include "visible_clusters.h"
 #include "lightmap_object_lookup.h"
 #include "camera_storage.h"
 #include "frame_storage.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "object_shadow_markers.h"
-#include "filter_buffer_storage.h"
+#include "screen_transition_drawing.h"
 #include "light_visibility_storage.h"
-#include "light_definition_storage.h"
-#include "light_frame_storage.h"
+#include "shadow_light_definition.h"
+#include "shadow_light_frame.h"
 #include "light_datum.h"
-#include "orientations_storage.h"
+#include "scratch_pose.h"
 #include "projection_storage.h"
 #include "view_context_storage.h"
 #include "layout_checks.h"
@@ -52,7 +52,7 @@
 #include "geometry_materials.h"
 #include "shader_pass_records.h"
 #include "screen_quad_parameters.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 #include "vertex_inputs.h"
 #include "unit_record.h"
 #include "structure_geometry.h"
@@ -122,6 +122,7 @@
 #include "visibility_object_lists.h"
 #include "object_memory_and_update.h"
 #include "collision_result.h"
+#include "vector_magnitudes.h"
 
 matrix3x3 g_camera_tumbling_axes = {
 	{ 1.0f, 0.0f, 0.0f },
@@ -613,7 +614,7 @@ real object_get_biped_transparency(long index)
 	return result;
 }
 
-s_filter_storage g_filter_storage = {{0, 0, 0, {0.0f}, {-1.0f}, {0.0f}}};
+s_screen_transition g_screen_transition = {{0, 0, 0, {0.0f}, {-1.0f}, {0.0f}}};
 struct s_transition_filter
 {
 	long unknown00;
@@ -626,8 +627,8 @@ s_transition_filter g_screen_transition_progress_filter;
 // @retail 0x28950
 void screen_transition_reset(void)
 {
-	memset(&g_filter_storage.state, 0, sizeof(g_filter_storage.state));
-	memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
+	memset(&g_screen_transition.state, 0, sizeof(g_screen_transition.state));
+	memset(g_screen_transition_drawing.data, 0, sizeof(g_screen_transition_drawing.data));
 }
 
 // Starts the transition now. A nonzero progress_address supplies progress from 0 to 1. At 1 the transition
@@ -636,17 +637,17 @@ void screen_transition_reset(void)
 void screen_transition_start(long progress_address)
 {
 	memset(&g_screen_transition_progress_filter, 0, sizeof(g_screen_transition_progress_filter));
-	g_filter_storage.state.first_frame = true;
-	g_filter_storage.state.running = true;
-	g_filter_storage.state.progress_address = progress_address;
+	g_screen_transition.state.first_frame = true;
+	g_screen_transition.state.running = true;
+	g_screen_transition.state.progress_address = progress_address;
 	real now;
 	if (g_game_time_globals && g_game_time_globals->active)
 		now = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 	else
 		now = 0.0f;
-	g_filter_storage.state.start.value = now;
-	g_filter_storage.state.threshold_time.value = 0.0f;
-	g_filter_storage.state.duration.value = 0.0f;
+	g_screen_transition.state.start.value = now;
+	g_screen_transition.state.threshold_time.value = 0.0f;
+	g_screen_transition.state.duration.value = 0.0f;
 }
 
 /* The part of g_sky_render_cache in which sky_model_build_nodes saves the node matrices for sky_model_render */
@@ -808,13 +809,13 @@ extern byte g_light_pass_active;
 void light_apply_shader_constants(void)
 {
 	shader_inputs_mark_light_changed();
-	D3DDevice_SetVertexShaderConstantFast(_vertex_constant_light, g_reset_storage.projection_constants, 9);
-	if (g_reset_storage.light_definition->shader_index != NONE && g_reset_storage.light_definition->shader_index != 0 &&
-		g_reset_storage.light_definition->shader_tag == _tag_code_shader)
+	D3DDevice_SetVertexShaderConstantFast(_vertex_constant_light, g_shader_input_state.projection_constants, 9);
+	if (g_shader_input_state.light_definition->shader_index != NONE && g_shader_input_state.light_definition->shader_index != 0 &&
+		g_shader_input_state.light_definition->shader_tag == _tag_code_shader)
 	{
 		g_light_shader_rendering = true;
 		shader_inputs_set_context(0);
-		shader_draw_to_target(g_reset_storage.light_definition->shader_index, _render_mode_offscreen, NONE, 0, _render_target_shader_texture, true);
+		shader_draw_to_target(g_shader_input_state.light_definition->shader_index, _render_mode_offscreen, NONE, 0, _render_target_shader_texture, true);
 		g_light_shader_rendering = false;
 	}
 }
@@ -1136,7 +1137,7 @@ real shader_input_get_scalar(long selector)
 	case 2: result = 0.0f; break;
 	case 13: result = 0.0f; break;
 	case 38: result = 0.0f; break;
-	case 16: result = 1.0f > g_reset_storage.shadow_opacity ? g_reset_storage.shadow_opacity : 1.0f; break;
+	case 16: result = 1.0f > g_shader_input_state.shadow_opacity ? g_shader_input_state.shadow_opacity : 1.0f; break;
 	case 23:
 		if (g_shader_input_context)
 		{
@@ -1150,7 +1151,7 @@ real shader_input_get_scalar(long selector)
 		break;
 	case 12: result = 1.0f; break;
 	case 22: result = 1.0f; break;
-	case 17: result = g_reset_storage.shadow_opacity; break;
+	case 17: result = g_shader_input_state.shadow_opacity; break;
 	case 10: result = g_frame_storage.first_layer_amount; break;
 	case 24: result = g_frame_storage.first_layer_amount; break;
 	case 3: result = g_frame_storage.plane_amount; break;
@@ -1163,7 +1164,7 @@ real shader_input_get_scalar(long selector)
 	case 36: result = g_frame_storage.plane_viewer_depth * g_frame_storage.plane_amount; break;
 	case 20: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
 	case 35: result = (1.0f - g_frame_storage.plane_viewer_depth) * g_frame_storage.plane_amount; break;
-	case 21: result = g_reset_storage.primary_light_scale; break;
+	case 21: result = g_shader_input_state.primary_light_scale; break;
 	case 26: result = (1.0f - g_frame_storage.layers_fraction) * g_frame_storage.plane_amount; break;
 	case 28: result = g_frame_storage.second_layer_amount; break;
 	case 29: result = g_frame_storage.first_layer_priority; break;
@@ -1376,6 +1377,7 @@ bool sky_object_transform_nodes(long object_index, long count, transform4x3f con
 
 #include "quaternion_and_segment_math.h"
 #include "box3f_points_and_edges.h"
+#include "value_limits.h"
 
 struct c_entry_list;
 
@@ -1499,10 +1501,6 @@ void weather_fog_layers_initialize(byte *state)
 		entry->jitter[2].k = signed_fraction::evaluate(random);
 	}
 }
-
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#endif
 
 /* A field of the s_screen_quad_parameters, which the code reads as a row of numbers. index counts the entries
    of offsets and scales, which hold two numbers each, and of weights. */
@@ -1950,7 +1948,7 @@ void sky_queue_light_flares()
 			if (1.0f > g_render_view_storage.view_context.flat_amount)
 			{
 				g_render_shader_state_dirty = true;
-				shader_state_reset((s_render_reset_state *)g_reset_storage.data);
+				shader_state_reset((s_render_reset_state *)g_shader_input_state.data);
 				s_object_marker marker;
 				marker.matrix.position.x = local.i * k_sky_flare_distance + g_render_view_storage.camera.position.x;
 				marker.matrix.position.y = local.j * k_sky_flare_distance + g_render_view_storage.camera.position.y;
@@ -2011,7 +2009,7 @@ void __stdcall placement_octree_find_visible(s_placement_table_view const *tree,
 	upper = center->z + radius;
 	if (original.z1 > upper)
 		bounds.z1 = upper;
-	g_placement_visible_node_count = NULL;
+	g_placement_visible_node_count = 0;
 	if (tree->node_count > 0)
 	{
 		// Half the width of the whole tree
@@ -2039,12 +2037,12 @@ void c_octree_radius_view_ab::octree_gather_visible_leaves(short index, plane3f 
 	{
 		if (cube_is_outside_planes(planes, center, radius))
 			return;
-		long count = (long)g_placement_visible_node_count;
+		long count = g_placement_visible_node_count;
 		if (count < k_placement_visible_cell_limit)
 		{
 			g_placement_visible_cells[count].node = index;
 			g_placement_visible_cells[count].center = *center;
-			g_placement_visible_node_count = (void *)(count + 1);
+			g_placement_visible_node_count = count + 1;
 		}
 		return;
 	}
@@ -2196,11 +2194,11 @@ struct s_fade_list_input
 		dword data[5];
 		struct
 		{
-			union { byte first_person; bool in_first_person; };
+			byte first_person;
 			union { byte priority; bool has_priority; };
 			byte weapon_attachment;
 			byte exempt_from_fade;
-			union { dword source_index; long light_index; };
+			long light_index;
 			dword object_index;
 			union { dword strength_bits; real strength; };
 			real screen_size;
@@ -2212,7 +2210,6 @@ CHECK_OFFSET(s_fade_list_input, first_person, 0);
 CHECK_OFFSET(s_fade_list_input, priority, 1);
 CHECK_OFFSET(s_fade_list_input, weapon_attachment, 2);
 CHECK_OFFSET(s_fade_list_input, exempt_from_fade, 3);
-CHECK_OFFSET(s_fade_list_input, source_index, 4);
 CHECK_OFFSET(s_fade_list_input, light_index, 4);
 CHECK_OFFSET(s_fade_list_input, object_index, 8);
 CHECK_OFFSET(s_fade_list_input, strength, 0xc);
@@ -2270,7 +2267,7 @@ long __stdcall light_gather_visible(s_fade_list_input *output)
 			point3f position = entry->centre;
 			real radius = entry->radius;
 			s_fade_list_input *result = &output[count];
-			result->source_index = index;
+			result->light_index = index;
 			result->object_index = parent;
 			result->strength_bits = entry->distance_fade_bits;
 			// The size on the screen, from the depth in the view
@@ -2305,7 +2302,7 @@ void fade_list_update_entries(s_fade_list *state, s_fade_list_input const *input
 	{
 		for (long j = 0; j < count; ++j)
 		{
-			if (entry->input.source_index == inputs[j].source_index)
+			if (entry->input.light_index == inputs[j].light_index)
 			{
 				entry->input = inputs[j];
 				entry->last_seen = g_render_frame_number;
@@ -2366,7 +2363,7 @@ long __stdcall fade_list_rank_and_fade(s_fade_list *state, s_fade_list_input *ou
 		{
 			s_fade_list_entry *entry = &state->entries[i];
 			bool promote = false;
-			if (last > i && entry->input.in_first_person)
+			if (last > i && entry->input.first_person)
 				promote = entry->input.has_priority;
 			if (promote)
 			{
@@ -2771,7 +2768,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 	byte **object_slot = &header->object;
 	s_object_common_datum *object = (s_object_common_datum *)*object_slot;
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	long kind = object->type;
+	long kind = object->signed_object_type;
 	real alpha = 0.0f;
 	// The shadow mode determines which objects cast their own shadows.
 	if (!(((byte *)&object->object_flags)[2] & k_object_shadow_disabled_in_third_byte))
@@ -2863,7 +2860,7 @@ long shadow_gather_casters(c_entry_list const *list, s_fade_list_input *output, 
 				point3f position = object->bounds_center;
 				real radius = object->bounds_radius;
 				s_fade_list_input *entry = &output[selected];
-				entry->source_index = object_index;
+				entry->light_index = object_index;
 				entry->object_index = object_index;
 				entry->strength = alpha;
 				real depth = g_render_view_storage.projection.camera.world_y_axis.k * position.y + g_render_view_storage.projection.camera.world_x_axis.k * position.x + g_render_view_storage.projection.camera.world_z_axis.k * position.z + g_render_view_storage.projection.camera.world_origin.z;
@@ -2911,7 +2908,7 @@ void placement_submit_visible(void)
 		dword value;
 		struct { dword cell_index : 8; dword record : 22; dword distance : 2; } fields;
 	} handle;
-	for (long cell_index = 0; cell_index < (long)g_placement_visible_node_count; ++cell_index)
+	for (long cell_index = 0; cell_index < g_placement_visible_node_count; ++cell_index)
 	{
 		s_octree_output *node = &g_placement_visible_cells[cell_index];
 		s_placement_node const *range = TABLE_ENTRY(s_placement_node const, table->nodes, node->node);
@@ -3081,45 +3078,45 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 		light = (s_light_datum *)(g_lights->data + (light_index & 0xffff) * sizeof(s_light_datum));
 	s_visible_cluster_collection const *context = g_visibility_camera_query.context;
 	g_light_pass_active = true;
-	g_reset_storage.light_definition = light_definition;
+	g_shader_input_state.light_definition = light_definition;
 	if (light && light->attachment_index != NONE)
-		g_reset_storage.attached_object_index = light->owner_index;
+		g_shader_input_state.attached_object_index = light->owner_index;
 	else
-		g_reset_storage.attached_object_index = NONE;
+		g_shader_input_state.attached_object_index = NONE;
 	// Only the primary color takes the ranked strength. The secondary uses the smaller of its two distance fades.
 	s_light_source_frame const *input = (s_light_source_frame const *)light_frame;
-	g_reset_storage.colors.first = input->primary_color;
-	copy_vector(&g_reset_storage.colors.second, &input->secondary_color);
-	g_reset_storage.intensity = input->intensity;
-	g_reset_storage.unknown_485960 = 0.0f;
-	g_reset_storage.light_kind = light_shape->kind_low;
+	g_shader_input_state.colors.first = input->primary_color;
+	copy_vector(&g_shader_input_state.colors.second, &input->secondary_color);
+	g_shader_input_state.intensity = input->intensity;
+	g_shader_input_state.unknown_485960 = 0.0f;
+	g_shader_input_state.light_kind = light_shape->kind_low;
 	if (light)
 	{
-		g_reset_storage.shadow_opacity = input->shadow_opacity;
-		g_reset_storage.primary_color_fade = input->distance_fade * light_strength;
-		g_reset_storage.secondary_color_fade = input->secondary_color_fade > input->distance_fade
+		g_shader_input_state.shadow_opacity = input->shadow_opacity;
+		g_shader_input_state.primary_color_fade = input->distance_fade * light_strength;
+		g_shader_input_state.secondary_color_fade = input->secondary_color_fade > input->distance_fade
 			? input->distance_fade : input->secondary_color_fade;
-		g_reset_storage.shadow_resolution_scale = input->shadow_resolution_scale;
-		g_reset_storage.shadow_filter_fade = input->shadow_filter_fade;
-		g_reset_storage.colors.first.i *= g_reset_storage.primary_color_fade;
-		g_reset_storage.colors.first.j *= g_reset_storage.primary_color_fade;
-		g_reset_storage.colors.first.k *= g_reset_storage.primary_color_fade;
-		g_reset_storage.colors.second.i *= g_reset_storage.secondary_color_fade;
-		g_reset_storage.colors.second.j *= g_reset_storage.secondary_color_fade;
-		g_reset_storage.colors.second.k *= g_reset_storage.secondary_color_fade;
+		g_shader_input_state.shadow_resolution_scale = input->shadow_resolution_scale;
+		g_shader_input_state.shadow_filter_fade = input->shadow_filter_fade;
+		g_shader_input_state.colors.first.i *= g_shader_input_state.primary_color_fade;
+		g_shader_input_state.colors.first.j *= g_shader_input_state.primary_color_fade;
+		g_shader_input_state.colors.first.k *= g_shader_input_state.primary_color_fade;
+		g_shader_input_state.colors.second.i *= g_shader_input_state.secondary_color_fade;
+		g_shader_input_state.colors.second.j *= g_shader_input_state.secondary_color_fade;
+		g_shader_input_state.colors.second.k *= g_shader_input_state.secondary_color_fade;
 	}
 	else
 	{
-		g_reset_storage.secondary_color_fade = g_reset_storage.primary_color_fade = g_reset_storage.shadow_resolution_scale = g_reset_storage.shadow_opacity = 1.0f;
-		g_reset_storage.shadow_filter_fade = 0.0f;
+		g_shader_input_state.secondary_color_fade = g_shader_input_state.primary_color_fade = g_shader_input_state.shadow_resolution_scale = g_shader_input_state.shadow_opacity = 1.0f;
+		g_shader_input_state.shadow_filter_fade = 0.0f;
 	}
 	light_build_projection_constants((s_light_shape_view *)light_shape,
-		(s_light_projection_constants *)g_reset_storage.projection_constants,
+		(s_light_projection_constants *)g_shader_input_state.projection_constants,
 		(s_light_frame_view *)light_frame, light_definition,
-		&g_reset_storage.colors.first, &g_reset_storage.colors.second,
-		g_reset_storage.intensity, &g_reset_storage.color_halvings,
-		(vector4f *)g_reset_storage.unshifted_projection_rows,
-		(vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
+		&g_shader_input_state.colors.first, &g_shader_input_state.colors.second,
+		g_shader_input_state.intensity, &g_shader_input_state.color_halvings,
+		(vector4f *)g_shader_input_state.unshifted_projection_rows,
+		(vector4f *)(g_shader_input_state.unshifted_projection_rows + 4));
 
 	// The rectangle of the screen that it can reach
 	s_bounds3d bounds;
@@ -3141,27 +3138,27 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
 			bounds.x1 = clip_to_screen_x(screen, context, bounds.x1);
 			bounds.y0 = clip_to_screen_y(screen, context, bounds.y0);
 			bounds.y1 = clip_to_screen_y(screen, context, bounds.y1);
-			memcpy(g_reset_storage.light_screen_bounds, &bounds, sizeof(g_reset_storage.light_screen_bounds));
+			memcpy(g_shader_input_state.light_screen_bounds, &bounds, sizeof(g_shader_input_state.light_screen_bounds));
 		}
 		else
 		{
-			screen_light_bounds(g_reset_storage.light_screen_bounds, screen, context);
+			screen_light_bounds(g_shader_input_state.light_screen_bounds, screen, context);
 		}
 	}
 	else
 	{
-		screen_light_bounds(g_reset_storage.light_screen_bounds, screen, context);
+		screen_light_bounds(g_shader_input_state.light_screen_bounds, screen, context);
 	}
 	// Its sphere, whether it casts a shadow, and the constants of the shaders
 	if (!light)
-		g_reset_storage.has_bounding_sphere = false;
+		g_shader_input_state.has_bounding_sphere = false;
 	else
 	{
-		g_reset_storage.has_bounding_sphere = true;
-		g_reset_storage.bounding_center = light->centre;
-		g_reset_storage.light_radius = light->radius;
+		g_shader_input_state.has_bounding_sphere = true;
+		g_shader_input_state.bounding_center = light->centre;
+		g_shader_input_state.light_radius = light->radius;
 	}
-	g_reset_storage.casts_shadow = casts_shadow;
+	g_shader_input_state.casts_shadow = casts_shadow;
 	light_apply_shader_constants();
 }
 
@@ -3403,10 +3400,6 @@ long object_choose_detail_level(long object_index, real distance, real const *de
 	return level;
 }
 
-#ifndef PIN
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-#endif
-
 // Blends the base scale toward width and height scales sampled at the sprite's position along the beam.
 // The first sprite sets the blend from the viewing angle and, for a positive blend and a nonzero
 // projection, aligns the strip with the beam on screen. Later sprites reuse the blend and rotation.
@@ -3465,13 +3458,13 @@ s_frame_storage g_frame_storage;
 
 /* The light frame that object_shadow_render draws with, as it is at the start: it points down with y up, has
    a radius of 1, a warm white first color, no second color and an intensity of 2. */
-s_light_frame_storage g_light_frame_storage = {{{
+s_shadow_light_frame_data g_shadow_light_frame_data = {{{
 	{0}, {0}, 0.0f, {0},
 	{0.0f, 0.0f, -1.0f}, {0.0f, 1.0f, 0.0f}, 1.0f, 0.0f, 1.0f, 1.0f,
 	{0.9f, 0.9f, 0.8f}, {0}, 2.0f, {0}, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f
 }}};
 
-s_light_definition_storage g_light_definition_storage = {{{
+s_shadow_light_definition_data g_shadow_light_definition_data = {{{
 	k_light_without_second_color_flag | k_light_casts_no_shadow_flag | k_light_without_level_shadows_flag, 2,
 	{0}, 0.0f, 0, {0}, {2.0f, 1.0f, 1.0f / 180.0f, 1.5f, 2.0f}, {0},
 	{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
@@ -3479,7 +3472,7 @@ s_light_definition_storage g_light_definition_storage = {{{
 	{0}, 1.0f, {0}
 }}};
 
-s_filter_buffer_storage g_filter_buffer_storage;
+s_screen_transition_drawing g_screen_transition_drawing;
 
 extern byte g_transparent_objects_rendering, g_first_person_rendering;
 extern long g_render_active_mode, g_render_mode_target;
@@ -3515,9 +3508,9 @@ PRIVATE inline short visible_item_list_find(c_entry_list const *list, long key)
 void light_render_marked_object_shadows()
 {
 	bool rendered = false;
-	s_bit_vector_pool *state = g_material_records_storage.positions.state;
-	c_entry_list *list = state->lists[2];
-	long first_group = g_material_records_storage.positions.entry_count;
+	s_visibility_query *query = g_visible_geometry.list.query;
+	c_entry_list *list = query->lists[2];
+	long first_group = g_visible_geometry.list.entry_count;
 	long counter = 0;
 	for (long i = 0; i < g_object_shadow_marker_count; ++i)
 	{
@@ -3526,7 +3519,7 @@ void light_render_marked_object_shadows()
 		if (index == NONE || !(list->entry_flags[(short)index] & k_visible_item_is_lit_flag))
 			continue;
 		s_object_marker marker;
-		s_planar_camera *camera = &state->context->cameras[0];
+		s_planar_camera *camera = &query->context->cameras[0];
 		long marker_name = entry->marker_name;
 		long object_index = entry->object_index;
 		if (object_find_markers(object_index, marker_name, &marker, 1, false) <= 0)
@@ -3534,7 +3527,7 @@ void light_render_marked_object_shadows()
 		s_bounds3d bounds3d;
 		if (!view_project_sphere((s_planar_camera_view *)camera, &marker.matrix.position, &bounds3d, entry->radius))
 			continue;
-		s_record_sources &group = g_render_source_storage.groups[_render_queue_lit];
+		s_record_sources &group = g_render_queues.groups[_render_queue_lit];
 		group.saved_flags = group.flags;
 		group.flags = 0;
 		group.first = group.count;
@@ -3549,7 +3542,7 @@ void light_render_marked_object_shadows()
 			r[2] = camera->volume.rectangle.y0;
 		if (r[3] > camera->volume.rectangle.y1)
 			r[3] = camera->volume.rectangle.y1;
-		visibility_submit_object((s_bit_vector_pool *)state, index, false, &counter, first_group + i, true);
+		visibility_submit_object((s_visibility_query *)query, index, false, &counter, first_group + i, true);
 		visible_entries_queue_marked_parts(_render_queue_lit_only, VISIBLE_ENTRY_FLAG(_visible_entry_is_lit_bit), first_group + i);
 		shadow_map_fit_window((real const *)&bounds3d, clip);
 		render_mode_draw_configured(_render_mode_shadow_casters);
@@ -3558,12 +3551,12 @@ void light_render_marked_object_shadows()
 		group.first = 0;
 		rendered = true;
 	}
-	g_material_records_storage.positions.entry_count = first_group;
+	g_visible_geometry.list.entry_count = first_group;
 	if (rendered)
 		render_queues_build(_depth_layer_none);
 }
 
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 extern long g_first_person_light_count;
 void light_render(long light_tag_index, s_light_shape_view *light_shape, long light_index, s_light_frame_view *light_frame, bool casts_shadow, real light_strength);
 
@@ -3612,7 +3605,7 @@ void light_lights_draw_all()
 		// The first-person models get their light later (first_person_geometry_draw_lights).
 		if (g_first_person_light_count < k_first_person_light_limit)
 			FIRST_PERSON_LIGHT_RECORDS[g_first_person_light_count++].index = light_index;
-		s_bit_vector_pool *parent_visibility = g_render_view_storage.is_interface_scene ? 0 : &g_visibility_camera_query;
+		s_visibility_query *parent_visibility = g_render_view_storage.is_interface_scene ? 0 : &g_visibility_camera_query;
 		// What the light reaches
 		bool casts_shadow = !(definition->flags & k_light_casts_no_shadow_flag) && g_render_shadows_enabled && light->shadow_opacity > 0.0f && *(short *)shape != 0;
 		long bsp = light->location.cluster_index;
@@ -3622,17 +3615,17 @@ void light_lights_draw_all()
 		long mask = (definition->flags >> 12) & k_visibility_query_only_colliding_machines_flag;
 		short projection_count;
 		light_shape_build_projections(&light->frame, (s_light_shape *)shape, projections, &projection_count);
-		s_bit_vector_pool *visibility = visibility_query_run(_visibility_query_light, mask, projections, projection_count,
+		s_visibility_query *visibility = visibility_query_run(_visibility_query_light, mask, projections, projection_count,
 			&light->centre, light->radius, parent_visibility, false, 0.0f, bsp);
 		light_mark_shadow_casters(light_index, light->tag_index, (s_visibility_object_lists *)visibility, parent, root, *(short *)shape == 0, &casts_shadow);
 		if (definition->flags & k_light_marks_its_carrier_flag)
 			visibility_object_lists_add_light_carrier(visibility, casts_shadow, parent);
 		// Its geometry, then its passes
-		s_bit_vector_pool *state = g_material_records_storage.positions.state;
+		s_visibility_query *query = g_visible_geometry.list.query;
 		visible_geometry_reset();
-		visibility_submit_clusters(state);
-		visibility_submit_instances(state);
-		visibility_submit_objects(state, true);
+		visibility_submit_clusters(query);
+		visibility_submit_instances(query);
+		visibility_submit_objects(query, true);
 		visible_entries_mark_parts();
 		light_render(light->tag_index, (s_light_shape_view *)shape, light_index,
 			(s_light_frame_view *)&light->frame, casts_shadow, records[i].strength);
@@ -3647,7 +3640,7 @@ void __stdcall overlay_object_render(void *payload)
 	// The marked bit alone lets an entry through on either side of the depth layer's plane.
 	dword selection_mask = selection[1] | ~(VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) | VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit));
 	long level = (long)selection[0];
-	s_record_sources &group = g_render_source_storage.groups[_render_queue_view];
+	s_record_sources &group = g_render_queues.groups[_render_queue_view];
 	group.saved_flags = group.flags;
 	group.flags = 0;
 	group.first = group.count;
@@ -3676,19 +3669,19 @@ void light_render(long light_tag_index, s_light_shape_view *light_shape, long li
 	s_light_projection_definition *light_definition = (s_light_projection_definition *)g_tag_instances[light_tag_index & 0xffff].bytes;
 	render_queues_build(_depth_layer_none);
 	if (casts_shadow)
-		casts_shadow = (g_render_source_storage.groups[_render_queue_shadow_casters].flags & RENDER_MODE_FLAG(_render_mode_shadow_casters)) != 0;
+		casts_shadow = (g_render_queues.groups[_render_queue_shadow_casters].flags & RENDER_MODE_FLAG(_render_mode_shadow_casters)) != 0;
 	// The constants of the light, and the flags that choose the variants of its passes
 	light_begin_rendering(light_index, light_frame, light_shape, light_definition, 1024.0f, casts_shadow, light_strength);
 	g_render_view_storage.is_rendering_light = 1;
 	g_render_view_storage.flags = 0;
 	if ((!g_cutscene_globals || !g_cutscene_globals->is_playing) && light_definition->kind == _light_kind_sphere)
-		g_reset_storage.colors.second.k = g_reset_storage.colors.second.j = g_reset_storage.colors.second.i = 0.0f;
+		g_shader_input_state.colors.second.k = g_shader_input_state.colors.second.j = g_shader_input_state.colors.second.i = 0.0f;
 	g_render_view_storage.flags = light_shape->kind_low == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
-	bit_vector_set(&g_render_view_storage.flags, _view_light_has_second_color_bit, g_reset_storage.colors.second.i > k_least_second_color || g_reset_storage.colors.second.j > k_least_second_color || g_reset_storage.colors.second.k > k_least_second_color);
+	bit_vector_set(&g_render_view_storage.flags, _view_light_has_second_color_bit, g_shader_input_state.colors.second.i > k_least_second_color || g_shader_input_state.colors.second.j > k_least_second_color || g_shader_input_state.colors.second.k > k_least_second_color);
 	if (casts_shadow && !(bool)((g_render_view_storage.flags >> _view_light_is_omnidirectional_bit) & 1))
 	{
 		g_render_view_storage.flags |= (1 << _view_light_casts_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit);
-		bit_vector_set(&g_render_view_storage.flags, _view_light_filters_shadow_bit, g_reset_storage.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode != k_shadow_filter_mode_none);
+		bit_vector_set(&g_render_view_storage.flags, _view_light_filters_shadow_bit, g_shader_input_state.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode != k_shadow_filter_mode_none);
 	}
 	else
 		g_render_view_storage.flags &= ~((1 << _view_light_casts_shadow_bit) | (1 << _view_light_filters_shadow_bit) | (1 << _view_light_uses_full_shadow_map_bit));
@@ -3745,7 +3738,7 @@ void __stdcall transparent_objects_render(void *payload)
 	dword mask = RENDER_MODE_FLAG(_render_mode_transparent_object);
 	if (transparent_fog_pass_is_enabled())
 		mask = RENDER_MODE_FLAG(_render_mode_transparent_object) | RENDER_MODE_FLAG(_render_mode_transparent_object_fog);
-	s_record_sources &group = g_render_source_storage.groups[_render_queue_view];
+	s_record_sources &group = g_render_queues.groups[_render_queue_view];
 	g_transparent_objects_rendering = 1;
 	group.saved_flags = group.flags;
 	group.flags = 0;
@@ -3845,7 +3838,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				g_water_refraction_capture_checked = 0;
 				if (!((byte)g_render_view_storage.view_context.flags & k_view_hides_water_flag))
 				{
-					bool clear_alpha = render_queue_stage_is_empty(_render_mode_water, &g_render_source_storage.groups[_render_queue_view]);
+					bool clear_alpha = render_queue_stage_is_empty(_render_mode_water, &g_render_queues.groups[_render_queue_view]);
 					render_mode_draw_configured(_render_mode_water);
 					water_render(true, clear_alpha);
 				}
@@ -3855,7 +3848,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 				{
 					if (g_render_view_storage.view_context.draws_sheets_early)
 						fog_sheets_draw(true, true);
-					else if (g_material_records_storage.positions.entry_count > 0)
+					else if (g_visible_geometry.list.entry_count > 0)
 						fog_sheets_draw(true, false);
 					lens_flares_submit_for_view(show_lens_flares);
 				}
@@ -3873,7 +3866,7 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			{
 				if (layer_mode != _depth_layer_near && !g_render_view_storage.view_context.draws_sheets_early)
 				{
-					if (g_material_records_storage.positions.entry_count > 0)
+					if (g_visible_geometry.list.entry_count > 0)
 						fog_sheets_draw(false, true);
 					else
 						fog_sheets_draw(true, true);
@@ -3943,7 +3936,7 @@ PRIVATE __forceinline real screen_transition_get_game_time()
 bool screen_transition_render()
 {
 	// The running flag stays set throughout the transition. Drawing clears first_frame.
-	bool active = g_filter_storage.state.running;
+	bool active = g_screen_transition.state.running;
 	if (active && g_render_globals_definition)
 	{
 		s_render_globals_definition *settings = render_globals_get();
@@ -3951,26 +3944,26 @@ bool screen_transition_render()
 		long last_tag = settings->last_filter.tag_index, slide_tag = settings->slide.tag_index;
 		long overlay_tag = settings->overlay.tag_index;
 		// The settings of the effect
-		g_filter_buffer_storage.state.is_blur_enabled = 1;
-		g_filter_buffer_storage.state.is_distortion_enabled = 0;
-		g_filter_buffer_storage.state.color = *(color3f const *)&g_color_argb_white->red;
-		g_filter_buffer_storage.state.blend_red = 0.7f;
-		g_filter_buffer_storage.state.blend_green = 0.7f;
-		g_filter_buffer_storage.state.blend_blue = 0.7f;
-		g_filter_buffer_storage.state.zoom_step_x = 0.05f;
-		g_filter_buffer_storage.state.zoom_step_y = 0.05f;
-		g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
-		g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
-		if (g_filter_storage.state.first_frame)
+		g_screen_transition_drawing.state.is_blur_enabled = 1;
+		g_screen_transition_drawing.state.is_distortion_enabled = 0;
+		g_screen_transition_drawing.state.color = *(color3f const *)&g_color_argb_white->red;
+		g_screen_transition_drawing.state.blend_red = 0.7f;
+		g_screen_transition_drawing.state.blend_green = 0.7f;
+		g_screen_transition_drawing.state.blend_blue = 0.7f;
+		g_screen_transition_drawing.state.zoom_step_x = 0.05f;
+		g_screen_transition_drawing.state.zoom_step_y = 0.05f;
+		g_screen_transition_drawing.state.distortion_scale_x = 0.0f;
+		g_screen_transition_drawing.state.distortion_scale_y = 0.0f;
+		if (g_screen_transition.state.first_frame)
 		{
 			// The first frame starts with an empty primary target.
-			g_filter_buffer_storage.state.primary_target_index = _render_target_offscreen;
-			g_filter_buffer_storage.state.alternate_target_index = _render_target_depth_as_color;
+			g_screen_transition_drawing.state.primary_target_index = _render_target_offscreen;
+			g_screen_transition_drawing.state.alternate_target_index = _render_target_depth_as_color;
 			surface_select_with_viewport(_render_target_offscreen, 0, false);
 			render_target_clear(k_clear_color, 0, 1.0f, 0);
-			if (g_filter_buffer_storage.state.is_distortion_enabled)
+			if (g_screen_transition_drawing.state.is_distortion_enabled)
 			{
-				surface_select_with_viewport((short)g_filter_buffer_storage.state.alternate_target_index, 0, false);
+				surface_select_with_viewport((short)g_screen_transition_drawing.state.alternate_target_index, 0, false);
 				if (g_frame_storage.scaled && !g_render_main_target_index)
 					render_target_clear_full_screen();
 				D3DDevice_Clear(0, 0, k_device_clear_color, 0x8080ff, 1.0f, 0);
@@ -3978,7 +3971,7 @@ bool screen_transition_render()
 		}
 		// The progress, from the value that the starter gave or from the time
 		real fraction = 0.0f;
-		real *override_value = (real *)g_filter_storage.state.progress_address;
+		real *override_value = (real *)g_screen_transition.state.progress_address;
 		if (override_value)
 		{
 			if (*override_value < 0.0f)
@@ -3988,14 +3981,14 @@ bool screen_transition_render()
 			else
 				fraction = *override_value;
 		}
-		else if (g_filter_storage.state.duration.value > 0.0f)
+		else if (g_screen_transition.state.duration.value > 0.0f)
 		{
-			real elapsed = screen_transition_get_game_time() - g_filter_storage.state.start.value;
+			real elapsed = screen_transition_get_game_time() - g_screen_transition.state.start.value;
 			if (elapsed < 0.0f)
 				elapsed = 0.0f;
 			else
-				elapsed = game_time_get_seconds() - g_filter_storage.state.start.value;
-			real ratio = elapsed / g_filter_storage.state.duration.value;
+				elapsed = game_time_get_seconds() - g_screen_transition.state.start.value;
+			real ratio = elapsed / g_screen_transition.state.duration.value;
 			if (ratio < 0.0f)
 				fraction = 0.0f;
 			else if (ratio > 1.0f)
@@ -4003,13 +3996,13 @@ bool screen_transition_render()
 			else
 				fraction = ratio;
 		}
-		g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
-		if (g_filter_buffer_storage.state.progress > 0.15f &&
-			g_filter_storage.state.threshold_time.value == 0.0f)
-			g_filter_storage.state.threshold_time.value = screen_transition_get_game_time();
+		g_screen_transition_drawing.state.progress = screen_transition_smooth_progress(fraction);
+		if (g_screen_transition_drawing.state.progress > 0.15f &&
+			g_screen_transition.state.threshold_time.value == 0.0f)
+			g_screen_transition.state.threshold_time.value = screen_transition_get_game_time();
 		// The whole screen and the part of the rings bitmap sampled as it slides to the left
-		real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
-		real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
+		real slide_x = (1.0f - g_screen_transition_drawing.state.progress) * 640.0f;
+		real fade_raw = 1.0f - g_screen_transition_drawing.state.progress * g_screen_transition_drawing.state.progress;
 		real fade;
 		if (fade_raw < 0.0f)
 			fade = 0.0f;
@@ -4027,21 +4020,21 @@ bool screen_transition_render()
 		sliding[2] = 0.0f;
 		sliding[1] = slide_x + 640.0f;
 		sliding[3] = 480.0f;
-		g_filter_buffer_storage.state.final_fade = pow(g_filter_buffer_storage.state.progress, 3.0f) - 0.25f;
-		real c = g_filter_buffer_storage.state.progress * 2.0f - 1.0f;
+		g_screen_transition_drawing.state.final_fade = pow(g_screen_transition_drawing.state.progress, 3.0f) - 0.25f;
+		real c = g_screen_transition_drawing.state.progress * 2.0f - 1.0f;
 		real center = 1.0f - c * c;
-		g_filter_buffer_storage.state.initial_fade = 1.0f - center * center * 0.66f;
+		g_screen_transition_drawing.state.initial_fade = 1.0f - center * center * 0.66f;
 		// The background, three pairs of turning layers and the rings that move to the right
 		screen_transition_draw_bitmap(first_tag, 0, rectangle, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, false, false, false, false, false);
 		real second_alpha = fade * 0.26666668f, first_alpha = fade * 0.20392157f;
 		for (long i = 0; i < 3; ++i)
 		{
 			real phase = 0.0f;
-			real started = g_filter_storage.state.threshold_time.value;
+			real started = g_screen_transition.state.threshold_time.value;
 			if (started != 0.0f)
 			{
 				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
-				real period = (started - g_filter_storage.state.start.value) * 1.1f + (real)i * 0.5f;
+				real period = (started - g_screen_transition.state.start.value) * 1.1f + (real)i * 0.5f;
 				if (period > 0.0f)
 				{
 					if (period >= phase)
@@ -4052,7 +4045,7 @@ bool screen_transition_render()
 				else
 					phase *= 2.0f;
 			}
-			real size = 0.71999997f / (1.0f - g_filter_buffer_storage.state.progress * 0.7f) / (1.0f + (real)i * g_filter_buffer_storage.state.progress * 2.0f);
+			real size = 0.71999997f / (1.0f - g_screen_transition_drawing.state.progress * 0.7f) / (1.0f + (real)i * g_screen_transition_drawing.state.progress * 2.0f);
 			screen_transition_draw_rotating_layers(
 				last_tag,
 				0,
@@ -4068,42 +4061,42 @@ bool screen_transition_render()
 		screen_transition_draw_bitmap(rings_tag, 0, sliding, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, true, false, false, false, false);
 		// Blend the frame buffer into the picture and copy the result to the screen. Zoom and blur the picture
 		// in the targets for the next frame.
-		if (g_filter_buffer_storage.state.is_blur_enabled || g_filter_buffer_storage.state.is_distortion_enabled)
+		if (g_screen_transition_drawing.state.is_blur_enabled || g_screen_transition_drawing.state.is_distortion_enabled)
 		{
-			g_filter_buffer_storage.state.zoom_strength = 0.0f;
-			g_filter_buffer_storage.state.is_blur_pass = 0;
-			g_filter_buffer_storage.state.uses_warp_coordinates = g_filter_buffer_storage.state.is_distortion_enabled;
-			g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
+			g_screen_transition_drawing.state.zoom_strength = 0.0f;
+			g_screen_transition_drawing.state.is_blur_pass = 0;
+			g_screen_transition_drawing.state.uses_warp_coordinates = g_screen_transition_drawing.state.is_distortion_enabled;
+			g_screen_transition_drawing.state.output_target_index = g_screen_transition_drawing.state.primary_target_index;
 			screen_quad_draw(screen_transition_distort_begin, 0, screen_transition_vertex, 0, 0);
-			g_filter_buffer_storage.state.zoom_strength = 0.0f;
-			g_filter_buffer_storage.state.is_blur_pass = 0;
-			g_filter_buffer_storage.state.uses_warp_coordinates = 0;
-			g_filter_buffer_storage.state.output_target_index = _render_target_frame_buffer;
+			g_screen_transition_drawing.state.zoom_strength = 0.0f;
+			g_screen_transition_drawing.state.is_blur_pass = 0;
+			g_screen_transition_drawing.state.uses_warp_coordinates = 0;
+			g_screen_transition_drawing.state.output_target_index = _render_target_frame_buffer;
 			screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
 			screen_transition_draw_bitmap(slide_tag, 0, 0, 0, -14, (color3f const *)&g_color_argb_white->red, fade, true, false, false, true, true, false);
 			screen_transition_draw_scrolling_strips(overlay_tag, fade);
-			if (g_filter_buffer_storage.state.is_blur_enabled)
+			if (g_screen_transition_drawing.state.is_blur_enabled)
 			{
-				g_filter_buffer_storage.state.zoom_strength = 1.0f;
-				g_filter_buffer_storage.state.is_blur_pass = 0;
-				g_filter_buffer_storage.state.uses_warp_coordinates = 0;
-				g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.alternate_target_index;
+				g_screen_transition_drawing.state.zoom_strength = 1.0f;
+				g_screen_transition_drawing.state.is_blur_pass = 0;
+				g_screen_transition_drawing.state.uses_warp_coordinates = 0;
+				g_screen_transition_drawing.state.output_target_index = g_screen_transition_drawing.state.alternate_target_index;
 				screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
-				g_filter_buffer_storage.state.zoom_strength = 2.0f;
-				g_filter_buffer_storage.state.is_blur_pass = 1;
-				g_filter_buffer_storage.state.uses_warp_coordinates = 0;
-				g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
+				g_screen_transition_drawing.state.zoom_strength = 2.0f;
+				g_screen_transition_drawing.state.is_blur_pass = 1;
+				g_screen_transition_drawing.state.uses_warp_coordinates = 0;
+				g_screen_transition_drawing.state.output_target_index = g_screen_transition_drawing.state.primary_target_index;
 				screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
 			}
 		}
-		active = g_filter_storage.state.running;
-		g_filter_storage.state.first_frame = 0;
+		active = g_screen_transition.state.running;
+		g_screen_transition.state.first_frame = 0;
 	}
-	if (!g_filter_storage.state.progress_address && g_filter_buffer_storage.state.progress == 1.0f)
+	if (!g_screen_transition.state.progress_address && g_screen_transition_drawing.state.progress == 1.0f)
 	{
-		memset(&g_filter_storage.state, 0, sizeof(g_filter_storage.state));
-		memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
-		return g_filter_storage.state.running;
+		memset(&g_screen_transition.state, 0, sizeof(g_screen_transition.state));
+		memset(g_screen_transition_drawing.data, 0, sizeof(g_screen_transition_drawing.data));
+		return g_screen_transition.state.running;
 	}
 	return active;
 }
@@ -4139,8 +4132,8 @@ struct s_shadow_object
 
 /* A fainter projected shadow is not drawn. */
 #define k_least_shadow_opacity 0.09f
-#define g_shadow_light (*(s_light_source_frame *)g_light_frame_storage.data)
-#define g_shadow_light_definition (*(s_light_settings *)g_light_definition_storage.data)
+#define g_shadow_light (*(s_light_source_frame *)g_shadow_light_frame_data.data)
+#define g_shadow_light_definition (*(s_light_settings *)g_shadow_light_definition_data.data)
 
 // Draws the shadow of a root object. Creatures use a ground quad and always return false.
 // Other shadows project along the cached shadow direction if the scaled opacity exceeds k_least_shadow_opacity.
@@ -4227,17 +4220,17 @@ bool __stdcall object_shadow_render(long index, real input_alpha)
 							short cluster_count = g_visibility_light_query.lists[0]->count;
 							if (cluster_count > 0)
 							{
-								g_object_shadow_light_settings = g_light_definition_storage.data;
+								g_object_shadow_light_settings = g_shadow_light_definition_data.data;
 								// The constants of this light, then the pass of the caster and that of the receivers
 								g_render_view_storage.flags = (1 << _view_light_casts_shadow_bit) | (1 << _view_light_is_object_shadow_bit);
 								light_pass_flag_set(_view_light_uses_full_shadow_map_bit, false);
 								light_begin_rendering(NONE, (s_light_frame_view *)&g_shadow_light, (s_light_shape_view *)&shape,
 									(s_light_projection_definition *)&g_shadow_light_definition, 1.0f, true, 1.0f);
 								light_shadow_set_constants((s_light_frame_view const *)&g_shadow_light, (s_light_shape_view const *)&shape, (s_light_projection_definition const *)&g_shadow_light_definition);
-								g_reset_storage.shadow_opacity = alpha;
+								g_shader_input_state.shadow_opacity = alpha;
 								render_queues_build(_depth_layer_none);
-								dword pass_flags = g_render_source_storage.groups[_render_queue_shadow_casters].flags;
-								dword mode_flags = g_render_source_storage.groups[_render_queue_lit].flags;
+								dword pass_flags = g_render_queues.groups[_render_queue_shadow_casters].flags;
+								dword mode_flags = g_render_queues.groups[_render_queue_lit].flags;
 								if (!(bool)((~(pass_flags >> _render_mode_shadow_casters)) & 1) && !(bool)((~(mode_flags >> _render_mode_shadow_receivers)) & 1))
 								{
 									render_mode_draw_configured(_render_mode_shadow_casters);

@@ -6,8 +6,7 @@
 #include "base_definitions.h"
 #include "new_hud_unit_and_seat.h"
 #include "object_tag_definitions.h"
-
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
+#include "value_limits.h"
 
 PRIVATE inline long new_hud_layout_block_choose(s_tag_array const *layouts, char prefer_second)
 {

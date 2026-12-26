@@ -4,7 +4,7 @@
    (g_sound_voices) to play through a channel of the sound driver. The stream can fade out after the voice is freed.
    Start at sound_system_update, at the end. */
 
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -35,7 +35,7 @@
 #include "sound_cache_dispose.h"
 #include "sound_driver_channels.h"
 #include "sound_driver_listener.h"
-#include "fullscreen_passes.h"
+#include "vector_magnitudes.h"
 #include "static_memory_pool.h"
 #include "looping_sounds.h"
 #include "sound_effect_playback.h"
@@ -45,9 +45,7 @@
 #include "sound_definition_bounds.h"
 #include "sound_gain_curves.h"
 #include "biped_airborne.h"
-#include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"
-#include "object_baked_lighting.h"
 #include "main_requests.h"
 #include "structure_location.h"
 #include "structure_cluster_portals.h"

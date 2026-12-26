@@ -20,8 +20,6 @@
 #include <math.h>
 #include <string.h>
 
-#include "render_light_setup.h"
-#include "fullscreen_passes.h"
 #include "moving_platform_velocity.h"
 #include "trigger_volumes.h"
 #include "object_transforms.h"
@@ -32,7 +30,6 @@
 #include "havok_component_main_body.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
-#include "polygon_clip_and_projection.h"
 #include "impacts.h"
 #include "object_default_placement.h"
 #include "object_queries.h"
@@ -40,6 +37,7 @@
 #include "vector_magnitudes.h"
 #include "physics_part_tables.h"
 #include "havok_multisphere_query.h"
+#include "value_limits.h"
 #include <float.h>
 #include <xmmintrin.h>
 
@@ -110,13 +108,9 @@ enum
 #define k_settled_speed_tolerance 0.05f
 #define k_sphere_test_clearance 0.001f
 
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-#define MIN(a, b) ((a) > (b) ? (b) : (a))
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
-
 // Travel and braking are measured in units per tick. A zero distance limit allows
 // the endpoint to move as the gap to the target changes.
-struct s_ease_state
+struct s_biped_lunge_state
 {
 	long ticks_left;
 	long elapsed_ticks;
@@ -138,15 +132,15 @@ struct s_ease_state
 	real braking_distance;
 	vector3f initial_aim;
 };
-CHECK_OFFSET(s_ease_state, fast, 0xc);
-CHECK_OFFSET(s_ease_state, active, 0xd);
-CHECK_OFFSET(s_ease_state, limit, 0x48);
-CHECK_OFFSET(s_ease_state, initial_aim, 0x58);
-CHECK_SIZE(s_ease_state, 0x64);
+CHECK_OFFSET(s_biped_lunge_state, fast, 0xc);
+CHECK_OFFSET(s_biped_lunge_state, active, 0xd);
+CHECK_OFFSET(s_biped_lunge_state, limit, 0x48);
+CHECK_OFFSET(s_biped_lunge_state, initial_aim, 0x58);
+CHECK_SIZE(s_biped_lunge_state, 0x64);
 
 // Called when a biped enters the lunge mode.
 // @retail 0x1eb640
-void biped_lunge_reset(s_ease_state *state)
+void biped_lunge_reset(s_biped_lunge_state *state)
 {
 	state->distance = 0.0f;
 	state->elapsed_ticks = 0;
@@ -216,17 +210,17 @@ void biped_ragdoll_align_to_ground(vector3f *forward, vector3f *up, s_biped_move
 	}
 }
 
-void biped_lunge_step(s_ease_state *state, bool has_target, vector3f *target_velocity, point3f *target_position,
+void biped_lunge_step(s_biped_lunge_state *state, bool has_target, vector3f *target_velocity, point3f *target_position,
 	s_biped_physics_move *output, real target_distance, vector3f *facing, vector3f *velocity, point3f *position);
 
 // Computes the biped's lunge velocity relative to its moving platform, if any.
 // The target speed limit applies after subtracting platform motion from both velocities.
 // The platform velocity is added back to the result.
 // @retail 0x1eb6f0
-inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_state *state, s_biped_physics_move *output)
+inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_biped_lunge_state *state, s_biped_physics_move *output)
 {
 	/* Written this way to match the original's code. */
-	s_ease_state *const *state_reference = &state;
+	s_biped_lunge_state *const *state_reference = &state;
 	vector3f target_velocity = input->lunge_target_velocity;
 	vector3f biped_velocity = input->body_velocity;
 	vector3f platform_velocity;
@@ -272,7 +266,7 @@ static inline real distance_squared(point3f const *start, point3f const *end)
 // Losing the target stops tracking but an active lunge keeps moving.
 // @retail 0x1eb8a0
 void biped_lunge_step(
-	s_ease_state *state,
+	s_biped_lunge_state *state,
 	bool has_target,
 	vector3f *target_velocity,
 	point3f *target_position,
@@ -522,7 +516,7 @@ void kill_volume_clear_disable_flag(long trigger_volume_index)
 // @retail 0x1ec570
 void biped_ragdoll_reset(s_biped_ragdoll_state *state)
 {
-	state->ground_normal = g_real_math_up3d->xyz;
+	state->ground_normal = *g_real_math_up3d;
 	state->contact_ticks = 0;
 	state->grounded_ticks = 0;
 	state->slow_ticks = 0;
@@ -715,7 +709,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				if (vector3f_normalize_get_length(&matrix.forward) != 0.0f)
 				{
 					object_set_position_and_axes(object_index, &matrix.position, &matrix.forward, &matrix.up, NULL, false);
-					state->ground_normal = matrix.up.xyz;
+					state->ground_normal = matrix.up;
 				}
 				else
 					biped_ragdoll_detach_platform(state, object_index);
@@ -752,20 +746,20 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 			{
 				contact = &component->contacts.data[support_contact_index];
 				if (contact_flags & k_contact_was_airborne)
-					state->ground_normal = contact->normal.xyz;
+					state->ground_normal = contact->normal;
 				else
 				{
-					state->ground_normal.x += contact->normal.i;
-					state->ground_normal.y += contact->normal.j;
-					state->ground_normal.z += contact->normal.k;
+					state->ground_normal.i += contact->normal.i;
+					state->ground_normal.j += contact->normal.j;
+					state->ground_normal.k += contact->normal.k;
 				}
-				vector3f_normalize_or_default((vector3f *)&state->ground_normal, g_real_math_up3d);
+				vector3f_normalize_or_default(&state->ground_normal, g_real_math_up3d);
 				found_support = true;
 				state->is_on_static_ground = contact->component_b == NONE;
 			}
 			else
 			{
-				state->ground_normal = g_real_math_up3d->xyz;
+				state->ground_normal = *g_real_math_up3d;
 				found_support = false;
 			}
 			if (havok_component_any_rigid_body_active(component) && !found_support)
@@ -776,7 +770,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				state->grounded_ticks = movement_counter_increment(state->grounded_ticks);
 				goto increment_duration;
 			}
-			state->grounded_ticks = direction_faces_up((vector3f *)&state->ground_normal)
+			state->grounded_ticks = direction_faces_up(&state->ground_normal)
 				? movement_counter_increment(state->grounded_ticks) : 0;
 
 			// Contact time can span several objects. Only the current contact must be
@@ -812,11 +806,11 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 				goto increment_duration;
 			// Store the fallen pose relative to the main body so the platform can move it.
 			transform4x3f const *node_matrix = object_node_transform(platform_index, (short)node_index);
-			state->ground_normal = contact->normal.xyz;
-			vector3f_normalize_or_default((vector3f *)&state->ground_normal, g_real_math_up3d);
+			state->ground_normal = contact->normal;
+			vector3f_normalize_or_default(&state->ground_normal, g_real_math_up3d);
 			transform4x3f matrix;
 			object_compute_world_transform(object_index, &matrix);
-			matrix.up.xyz = state->ground_normal;
+			matrix.up = state->ground_normal;
 			matrix.forward.i -= matrix.up.i;
 			matrix.forward.j -= matrix.up.j;
 			matrix.forward.k -= matrix.up.k;

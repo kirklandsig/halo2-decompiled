@@ -37,7 +37,7 @@ void __stdcall recorded_animation_on_aiming_mode(long controller, byte *control,
 // @retail 0x29ec70
 void __stdcall recorded_animation_on_control_flags(long controller, byte *control, long header, long **cursor)
 {
-	((s_unit_control_input *)control)->input_bits = **cursor;
+	((s_unit_control_input *)control)->buttons = **cursor;
 	(*cursor)++;
 }
 
@@ -45,7 +45,7 @@ void __stdcall recorded_animation_on_control_flags(long controller, byte *contro
 // @retail 0x29ec90
 void __stdcall recorded_animation_on_primary_weapon(long controller, byte *control, long header, byte **cursor)
 {
-	((s_unit_control_input *)control)->weapons.primary_slot = **cursor;
+	((s_unit_control_input *)control)->weapons.primary_index = **cursor;
 	*cursor += k_weapon_event_payload_size;
 }
 
@@ -53,7 +53,7 @@ void __stdcall recorded_animation_on_primary_weapon(long controller, byte *contr
 // @retail 0x29ecb0
 void __stdcall recorded_animation_on_secondary_weapon(long controller, byte *control, long header, byte **cursor)
 {
-	((s_unit_control_input *)control)->weapons.secondary_slot = **cursor;
+	((s_unit_control_input *)control)->weapons.secondary_index = **cursor;
 	*cursor += k_weapon_event_payload_size;
 }
 

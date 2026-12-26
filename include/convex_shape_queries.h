@@ -14,15 +14,11 @@ enum { k_convex_shape_header_size = 0x10 };
    the owner is the tag element that contains the shape. */
 struct c_model_shape : c_havok_object_base
 {
-	union
-	{
-		long element;
-		long user_value;
-	};
+	long user_value;
 
-	c_model_shape() : element(0) {}
-	c_model_shape(word references) { reference_count = references; element = 0; }
-	c_model_shape(void *owner) : element((long)owner) {}
+	c_model_shape() : user_value(0) {}
+	c_model_shape(word references) { reference_count = references; user_value = 0; }
+	c_model_shape(void *owner) : user_value((long)owner) {}
 };
 
 struct s_havok_convex_shape_bounds;
@@ -56,11 +52,7 @@ struct c_shape_first_vector
 /* A convex shape carries a collision radius around its vertices. */
 struct __declspec(novtable) c_convex_shape : c_model_shape
 {
-	union
-	{
-		float radius;
-		long collision_radius;
-	};
+	float radius;
 
 	c_convex_shape() {}
 	c_convex_shape(word references) : c_model_shape(references) {}

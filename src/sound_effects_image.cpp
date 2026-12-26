@@ -8,7 +8,7 @@
 #include "crc.h"
 #include "movie_player.h"
 #include "network_voice.h"
-#include "pool_storage.h"
+#include "static_memory_pool_state.h"
 #include "sound_effects_image.h"
 #include "sound_mixbins.h"
 #include "sound_speaker_gains.h"

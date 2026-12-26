@@ -11,7 +11,7 @@
 #include "swarm_creature_steering.h"
 #include "character_tag_accessors.h"
 #include "swarm.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "swarm_creature_motion.h"
 #include "game_time_conversion.h"
 #include "creature_object_type.h"

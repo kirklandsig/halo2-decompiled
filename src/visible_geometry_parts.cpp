@@ -2,13 +2,13 @@
 /* Marks which parts of the entries in the visible geometry list can be seen, or reached by a light, and puts
    these parts in the render queues. */
 
-#include "material_records_storage.h"
+#include "visible_geometry_list.h"
 #include "base_definitions.h"
-#include "visibility_storage.h"
+#include "visibility_query_record.h"
 #include "globals.h"
 #include "visible_geometry_frustums.h"
 #include "shader_external_vector.h"
-#include "index_cache_storage.h"
+#include "visible_geometry_entries.h"
 #include "visible_geometry_parts.h"
 #include "render_device.h"
 #include "render_queue.h"
@@ -40,23 +40,23 @@ void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center
 // @retail 0x44720
 void visible_entries_mark_parts(void)
 {
-	s_bit_vector_pool *state = g_material_records_storage.positions.state;
+	s_visibility_query *current = g_visible_geometry.list.query;
 	// Camera entries precede the entries appended for a light or shadow.
-	long end = g_material_records_storage.positions.previous;
-	if (state->mode != _visibility_query_camera)
-		end = g_material_records_storage.positions.current;
+	long end = g_visible_geometry.list.previous;
+	if (current->mode != _visibility_query_camera)
+		end = g_visible_geometry.list.current;
 	end = (word)end;
-	word index = (word)(state->mode != _visibility_query_camera ? g_material_records_storage.positions.previous : 0);
+	word index = (word)(current->mode != _visibility_query_camera ? g_visible_geometry.list.previous : 0);
 	while (index < end)
 	{
-		dword entry_flags = g_material_records_storage.visible_geometry_entries[(short)index].render_flags;
+		dword entry_flags = g_visible_geometry.visible_geometry_entries[(short)index].render_flags;
 		if (!(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) &&
 			(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_tests_parts_bit)))
 		{
-			s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
-			if (state->query_type == _visibility_query_in_sphere)
+			s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
+			if (current->query_type == _visibility_query_in_sphere)
 			{
-				point3f center = state->center;
+				point3f center = current->center;
 				transform4x3f const *transform = VISIBLE_ENTRY_TRANSFORM(entry);
 				if (transform)
 				{
@@ -84,16 +84,16 @@ void visible_entries_mark_parts(void)
 						center.z = 0.0f;
 					}
 				}
-				visible_entry_mark_parts_in_sphere((short)index, &center, state->radius);
+				visible_entry_mark_parts_in_sphere((short)index, &center, current->radius);
 			}
 			else if (entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_has_cluster_mask_bit))
 			{
 				// Each set bit gives a position in the query's visible clusters, not a level cluster index.
 				long mask_index = VISIBLE_ENTRY_CLUSTER_MASK(entry);
-				dword const *words = g_material_records_storage.positions.state->entries[mask_index];
+				dword const *words = g_visible_geometry.list.query->entries[mask_index];
 				s_word_bit_iterator iterator =
 				{
-					(short)(sizeof(state->entries[mask_index]) / sizeof(dword)), 0, words[0], words
+					(short)(sizeof(current->entries[mask_index]) / sizeof(dword)), 0, words[0], words
 				};
 				long cluster_position;
 				while (word_bit_iterator_next(&iterator, &cluster_position))
@@ -113,24 +113,24 @@ void visible_entries_mark_parts(void)
 void __stdcall visible_entries_queue_parts(long group, dword selection_mask, long depth_group_index,
 	dword and_mask, dword or_mask, dword fallback_and_mask, dword fallback_or_mask, bool force_material_override)
 {
-	long end = (word)(!group ? g_material_records_storage.positions.previous : g_material_records_storage.positions.current);
-	long begin = !group ? 0 : (word)g_material_records_storage.positions.previous;
+	long end = (word)(!group ? g_visible_geometry.list.previous : g_visible_geometry.list.current);
+	long begin = !group ? 0 : (word)g_visible_geometry.list.previous;
 	for (long index = begin; index < end; ++index)
 	{
-		dword entry_flags = g_material_records_storage.visible_geometry_entries[(short)index].render_flags;
-		s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[(short)index];
+		dword entry_flags = g_visible_geometry.visible_geometry_entries[(short)index].render_flags;
+		s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[(short)index];
 		if (!((entry_flags & selection_mask) & k_visible_entry_flags_mask) ||
 			VISIBLE_ENTRY_DEPTH_GROUP(entry->flags) != depth_group_index ||
 			!(entry_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) || VISIBLE_ENTRY_OPACITY(entry) <= 0)
 			continue;
-		byte weight = g_material_records_storage.positions.weights[index];
+		byte weight = g_visible_geometry.list.weights[index];
 		long region_index = VISIBLE_ENTRY_REGION(entry->flags);
-		byte material_index = g_material_records_storage.positions.material_indices[(short)index];
+		byte material_index = g_visible_geometry.list.material_indices[(short)index];
 		long material = NONE;
 		if (material_index != k_no_replacement_material)
-			material = g_material_records_storage.positions.materials[material_index];
+			material = g_visible_geometry.list.materials[material_index];
 		s_draw_geometry *geometry = visible_entry_geometry(
-			&g_material_records_storage.visible_geometry_entries[(short)index], entry_flags);
+			&g_visible_geometry.visible_geometry_entries[(short)index], entry_flags);
 		if (!geometry)
 			continue;
 		// Full camouflage switches the draw stage masks for this and all subsequent entries in the call.
@@ -159,9 +159,9 @@ void __stdcall visible_entries_queue_parts(long group, dword selection_mask, lon
 void visible_entry_mark_parts_in_sphere(short entry_index, point3f const *center, real radius)
 {
 	long index = entry_index;
-	s_draw_geometry *geometry = visible_entry_geometry(&g_material_records_storage.visible_geometry_entries[index],
-		g_material_records_storage.visible_geometry_entries[index].render_flags);
-	s_visible_geometry_entry *entry = &g_material_records_storage.visible_geometry_entries[index];
+	s_draw_geometry *geometry = visible_entry_geometry(&g_visible_geometry.visible_geometry_entries[index],
+		g_visible_geometry.visible_geometry_entries[index].render_flags);
+	s_visible_geometry_entry *entry = &g_visible_geometry.visible_geometry_entries[index];
 	point3f test_center = *center;
 	if (geometry)
 	{

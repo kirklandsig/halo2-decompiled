@@ -5,8 +5,7 @@
 #include "cache_copy_globals.h"
 #include "map_transfer_status.h"
 #include "cache_copy_requests.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 // A queued or active copy counts as pending. The optional fraction runs from 0 to 1 and uses
 // byte counts only while the data is copied. Cleanup reports 1 even after a failed or cancelled copy.

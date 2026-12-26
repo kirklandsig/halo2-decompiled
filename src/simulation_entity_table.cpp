@@ -110,7 +110,7 @@ void c_simulation_entity_database::advance_identifiers()
 			c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 			byte salt = (byte)(((long)(entry->identifier >> (long)k_entity_salt_shift) + 1) % k_entity_salt_count);
 			entry->identifier = (entry->identifier & k_entity_index_mask) | ((dword)salt << (long)k_entity_salt_shift);
-			handler->advance(entry);
+			handler->on_identifier_changed(entry);
 		}
 	}
 }
@@ -126,8 +126,8 @@ dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 	long size = handler->get_state_size();
 	byte buffer[k_initial_state_buffer_size];
 	memset(buffer, 0, size);
-	handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, size, buffer);
-	long bits = handler->get_bit_count();
+	handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, size, buffer);
+	long bits = handler->get_update_field_count();
 	result = (1 << bits) - 1;
 	if (!handler->collect_state_changes(entry, (long *)&result, size, buffer))
 	{
@@ -250,7 +250,7 @@ bool c_simulation_entity_database::allocate_creation_data(long handler_index, lo
 {
 	void *block = 0;
 	bool result = true;
-	long block_size = handlers->handlers[handler_index]->get_data_size();
+	long block_size = handlers->handlers[handler_index]->get_creation_data_size();
 	if (block_size > 0)
 	{
 		block = entity_creation_data_block_allocate(block_size, g_network_heap.allocator);
@@ -343,7 +343,7 @@ bool c_simulation_entity_database::write_creation(dword identifier, dword flags,
 	*written_mask = 0;
 	stream_write_checked(stream, entry->handler_index, k_entity_type_bits);
 	handler->write_creation_data(entry->creation_data_size, entry->creation_data, observers, stream);
-	dword mask = handler->get_update_mask();
+	dword mask = handler->get_creation_update_mask();
 	if (mask)
 	{
 		dword update_flags = mask & flags;
@@ -385,7 +385,7 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 	c_simulation_entity_definition *handler = handlers->handlers[handler_index];
 	if (handler)
 	{
-		long creation_size = handler->get_data_size();
+		long creation_size = handler->get_creation_data_size();
 		long state_size = handler->get_state_size();
 		void *creation_data = 0;
 		void *state;
@@ -403,10 +403,10 @@ long c_simulation_entity_database::read_creation(long identifier, long *handler_
 			if (creation_size > 0)
 				memset(creation_data, 0, creation_size);
 			if (handler->read_creation_data(creation_size, creation_data, stream) &&
-				handler->build_creation_state(creation_size, (long)creation_data, state_size, state))
+				handler->initialize_state(creation_size, (long)creation_data, state_size, state))
 			{
 				// Only fields allowed at creation may override the initial state.
-				dword mask = handler->get_update_mask();
+				dword mask = handler->get_creation_update_mask();
 				result = 0;
 				if (!mask || !bitstream_read_flag(stream) ||
 					(handler->read_update(true, (dword *)&result, state_size, state, stream) && !(result & ~mask)))
@@ -486,7 +486,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 		}
 		*relevance = priority;
 		handler->estimate_creation_bits(entry, observers, bits);
-		dword mask = handler->get_update_mask();
+		dword mask = handler->get_creation_update_mask();
 		if (mask)
 		{
 			(*bits)++;
@@ -554,7 +554,7 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 			if (stream->mode == _bitstream_mode_skipping)
 			{
 				memset(state, 0, entry->state_size);
-				if (handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, state))
+				if (handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, state))
 					success = true;
 			}
 			else
@@ -692,9 +692,9 @@ void c_simulation_entity_database::capture_from_game(dword identifier)
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	handler->capture_creation_data(entry, entry->creation_data_size, entry->creation_data);
-	handler->build_creation_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
+	handler->initialize_state(entry->creation_data_size, (long)entry->creation_data, entry->state_size, entry->state);
 	entry->has_game_entity = true;
-	entry->dirty_fields = (1 << handler->get_bit_count()) - 1;
+	entry->dirty_fields = (1 << handler->get_update_field_count()) - 1;
 }
 
 static __forceinline void discard_block(s_allocator_globals *source_globals, void *block)

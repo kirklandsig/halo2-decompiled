@@ -9,7 +9,7 @@
 #include "shader_pass_records.h"
 #include "geometry_materials.h"
 #include "tag_function_data.h"
-#include "reset_storage.h"
+#include "shader_input_state.h"
 #include "timed_effect.h"
 #include "base_definitions.h"
 #include "packed_shader_alpha.h"
@@ -31,6 +31,7 @@
 #include "render_visibility_lists.h"
 #include "view_projection_and_weather.h"
 #include "camera_storage.h"
+#include "value_limits.h"
 
 // A range of a shader table (SHADER_RANGE_FIRST in shader_pass_records.h). Some of the functions below read it
 // through this struct, whose types match the original's code.
@@ -221,7 +222,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	shader->inverse_scale = inverse;
 	shader->scale_bias = (real)log((double)inverse) * k_natural_log_of_two;
 	memset(&shader->changed_switches, 0, sizeof(dword));
-	shader->reload_program = false;
+	shader->program_changed = false;
 	shader->changed_constants0 = 0;
 	shader->changed_constants1 = 0;
 	// Load what stays the same as long as the material and the pass do.
@@ -244,7 +245,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 			shader->dirty_scalar_mask[word_index] |= g_shader_input_change_masks.shader_scalar_mask[word_index];
 		for (long mask_index = 0; mask_index < 2; ++mask_index)
 			shader->dirty_vector_mask[mask_index] |= g_shader_input_change_masks.shader_vector_mask[mask_index];
-		shader->pending_switches |= g_shader_input_change_masks.shader_switch_mask;
+		shader->dirty_switch_mask |= g_shader_input_change_masks.shader_switch_mask;
 		shader_state_load_bitmaps(shader, &range->texture_range);
 		shader_load_fixed_vertex_values(shader, &range->vertex_value_range);
 		if (changed)
@@ -269,7 +270,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	if (changed || (shader->changed_switches & shader->switch_mask))
 	{
 		record = shader->variant;
-		shader->reload_program = true;
+		shader->program_changed = true;
 		// A nonzero count of parts, in the upper byte of the range, means that the program is put together.
 		if (!(((byte const *)&record->combiner_range)[1] & 0xfe))
 			memcpy(&shader->program, record->pixel_program, sizeof(shader->program));
@@ -293,7 +294,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	shader_state_apply_vertex_constants(shader);
 	shader_state_bind_textures(shader);
 	texture_stages_apply();
-	if (shader->reload_program)
+	if (shader->program_changed)
 		shader_state_apply_pixel_program(shader);
 	else
 		shader_submit_changed_pixel_constants(shader);
@@ -525,27 +526,27 @@ long real_floored_to_long(real value)
 }
 
 // Marks the shader inputs that need fresh values for the new view, including the camera and fog.
-// The input_masks in g_reset_storage cover dirty_scalar_mask, dirty_vector_mask and pending_switches
+// The input_masks in g_shader_input_state cover dirty_scalar_mask, dirty_vector_mask and dirty_switch_mask
 // in s_render_reset_state.
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
 {
-	g_reset_storage.input_masks[0] |= g_shader_input_change_masks.view_scalar_mask[0];
-	g_reset_storage.input_masks[1] |= g_shader_input_change_masks.view_scalar_mask[1];
-	g_reset_storage.input_masks[2] |= g_shader_input_change_masks.view_vector_mask[0];
-	g_reset_storage.input_masks[3] |= g_shader_input_change_masks.view_vector_mask[1];
-	g_reset_storage.input_masks[4] |= g_shader_input_change_masks.view_switch_mask;
+	g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.view_scalar_mask[0];
+	g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.view_scalar_mask[1];
+	g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.view_vector_mask[0];
+	g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.view_vector_mask[1];
+	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.view_switch_mask;
 }
 
 // HUD widgets also use the light change masks to refresh their colors between draws.
 // @retail 0x1be50
 void shader_inputs_mark_light_changed(void)
 {
-	g_reset_storage.input_masks[0] |= g_shader_input_change_masks.light_scalar_mask[0];
-	g_reset_storage.input_masks[1] |= g_shader_input_change_masks.light_scalar_mask[1];
-	g_reset_storage.input_masks[2] |= g_shader_input_change_masks.light_vector_mask[0];
-	g_reset_storage.input_masks[3] |= g_shader_input_change_masks.light_vector_mask[1];
-	g_reset_storage.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
+	g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.light_scalar_mask[0];
+	g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.light_scalar_mask[1];
+	g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.light_vector_mask[0];
+	g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.light_vector_mask[1];
+	g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.light_switch_mask;
 }
 
 // The context supplies the object's function values and lighting. Clearing it always marks both
@@ -556,20 +557,18 @@ void shader_inputs_set_context(void *context)
 	if (g_shader_input_context != context || !context)
 	{
 		g_shader_input_context = (s_shader_input_context *)context;
-		g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
-		g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
-		g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];
-		g_reset_storage.input_masks[3] |= g_shader_input_change_masks.object_vector_mask[1];
-		g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
-		g_reset_storage.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
-		g_reset_storage.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
-		g_reset_storage.input_masks[2] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
-		g_reset_storage.input_masks[3] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
-		g_reset_storage.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
+		g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.object_scalar_mask[0];
+		g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.object_scalar_mask[1];
+		g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.object_vector_mask[0];
+		g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.object_vector_mask[1];
+		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_switch_mask;
+		g_shader_input_state.input_masks[0] |= g_shader_input_change_masks.object_lighting_scalar_mask[0];
+		g_shader_input_state.input_masks[1] |= g_shader_input_change_masks.object_lighting_scalar_mask[1];
+		g_shader_input_state.input_masks[2] |= g_shader_input_change_masks.object_lighting_vector_mask[0];
+		g_shader_input_state.input_masks[3] |= g_shader_input_change_masks.object_lighting_vector_mask[1];
+		g_shader_input_state.input_masks[4] |= g_shader_input_change_masks.object_lighting_switch_mask;
 	}
 }
-
-#define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
 // Evaluates a shader animation curve using an input from the context or frame time divided by the period.
 // For curves with two ranges, the context supplies the blend between them. Time inputs need a curve header.
@@ -1647,7 +1646,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 		scalar_pending[mask] = shader->dirty_scalar_mask[mask] & shader->scalar_mask[mask];
 	for (long mask = 0; mask < 2; ++mask)
 		vector_pending[mask] = shader->dirty_vector_mask[mask] & shader->vector_mask[mask];
-	switches_pending = shader->pending_switches & shader->switch_mask;
+	switches_pending = shader->dirty_switch_mask & shader->switch_mask;
 	// Each scalar bit selects one value, such as shadow opacity.
 	for (long mask = 0; mask < 2; ++mask)
 	{
@@ -1687,7 +1686,7 @@ void shader_inputs_refresh(s_render_reset_state *shader)
 		__asm { mov bit, ecx }
 		shader->switches[bit] = shader_external_index_get(bit, shader->stage_group->stage_mask);
 		remaining &= ~(1 << bit);
-		(&shader->pending_switches)[bit >> 5] &= ~(1 << (bit & 31));
+		(&shader->dirty_switch_mask)[bit >> 5] &= ~(1 << (bit & 31));
 		(&shader->changed_switches)[bit >> 5] |= 1 << (bit & 31);
 	}
 }

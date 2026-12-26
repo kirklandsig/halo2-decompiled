@@ -57,11 +57,7 @@ struct s_havok_hull_vertex_array
 {
 	s_havok_hull_point_block *data;
 	long size; /* blocks of four points, including the last partial block */
-	union
-	{
-		long capacity_and_flags;
-		unsigned long capacity;
-	};
+	long capacity_and_flags;
 	HAVOK_GROWABLE_ARRAY_OPERATIONS(s_havok_hull_point_block)
 	s_havok_hull_point_block storage[k_havok_hull_inline_blocks];
 
@@ -92,11 +88,7 @@ struct s_havok_hull_plane_array
 {
 	__m128 *data;
 	long size;
-	union
-	{
-		unsigned long capacity_and_flags;
-		unsigned long capacity;
-	};
+	unsigned long capacity_and_flags;
 
 	s_havok_hull_plane_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_hull_plane_array();

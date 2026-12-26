@@ -34,7 +34,7 @@
 #include "object_default_placement.h"
 #include "game_havok_world.h"
 #include "havok_object_deactivation.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "vector_angle_and_perpendicular.h"
 #include "unit_object_type.h"
 #include "object_attachment.h"
@@ -193,7 +193,7 @@ void object_unlink_from_parent(long object_index)
 	object_sibling_list_unlink(&((s_object_common_datum *)parent)->first_child_index, object_index);
 	header->flags &= k_object_header_without_parent;
 	object->parent_index = NONE;
-	((s_object_common_datum *)object)->parent_node = NONE;
+	((s_object_common_datum *)object)->attached_node_index = NONE;
 }
 
 // Returns the object that supplies the markers for a lookup. A definition can pass the lookup up the
@@ -620,7 +620,7 @@ void object_detach_from_parent(long object_index)
 
 	// The volatile read forces a fresh parent lookup after the walk to the root.
 	s_attachment_object_view *node_parent = OBJECT_GET(*(long volatile *)&object->parent_index);
-	long node_offset = ((s_object_common_datum *)object)->parent_node * sizeof(transform4x3f);
+	long node_offset = ((s_object_common_datum *)object)->attached_node_index * sizeof(transform4x3f);
 	transform4x3f const *matrix = (transform4x3f *)((byte *)node_parent + node_offset + node_parent->node_matrices_offset);
 	if (root_in_clusters)
 		object_relink_attached_lights(object_index, k_remove_attached_lights, 0, 0, false);
@@ -715,7 +715,7 @@ bool object_is_seen_by_player(long object_index)
 						offset.k = center->z - position.z;
 						real distance_squared = offset.k * offset.k + offset.j * offset.j + offset.i * offset.i;
 						s_unit_record *unit = (s_unit_record *)OBJECT_GET(player->unit_index);
-						long zoom_index = unit->zoom_level;
+						long zoom_index = unit->current_zoom_level;
 						real zoom = unit_zoom_level_scale(player->unit_index, zoom_index);
 						if (zoom > k_real_epsilon)
 							distance_squared /= zoom * zoom;

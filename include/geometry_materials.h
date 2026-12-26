@@ -52,7 +52,7 @@ struct s_material_bitmap
 	union
 	{
 		short bitmap_index;
-		long frame;  /* The shader state reads all four bytes. */
+		long bitmap_index_long;  /* The shader state reads all four bytes. */
 	};
 	long detail_bias_bits;  /* the bits of a real */
 };

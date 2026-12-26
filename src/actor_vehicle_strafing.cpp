@@ -17,9 +17,7 @@
 #include "vector2f_products.h"
 #include <math.h>
 #include "actor_vehicle_strafing.h"
-#include "render_light_setup.h"
 #include "vector_angle_and_perpendicular.h"
-#include "fullscreen_passes.h"
 #include "simulation_entity_create.h"
 #include "ai_path_locations.h"
 #include "actor_path_maneuvers.h"

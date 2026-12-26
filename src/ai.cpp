@@ -487,7 +487,7 @@ void ai_allocate_game_state(void)
 	// Extra players use the end of saved memory so the original blocks keep their offsets.
 	g_ai_player_records.first_two = (s_ai_player *)game_state_reserve_block(
 		"ai players", NULL, k_ai_player_slot_count * sizeof(s_ai_player));
-	g_extra_ai_player_records = (s_ai_player *)(game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
+	g_extra_ai_player_records = (s_ai_player *)(g_game_state_globals.base_address + k_game_state_cpu_bytes) - k_ai_player_slot_count;
 #else
 	g_ai_player_records = (s_ai_player *)game_state_reserve_block("ai players", NULL, MAXIMUM_AI_PLAYERS * sizeof(s_ai_player));
 #endif
@@ -800,7 +800,7 @@ void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, 
 void ai_object_get_position(long object_index, point3f *position)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-	long type_mask = 1 << object->type_code;
+	long type_mask = 1 << object->signed_object_type;
 
 	if (type_mask & k_object_unit_mask)
 	{
@@ -1192,7 +1192,7 @@ long __stdcall actor_create(long definition_index)
 			actor->unassigned_flag = 0;
 			actor->awaiting_squad_flag = 0;
 			actor->awake_flag = 0;
-			actor->cleanup_flag = 0;
+			actor->is_cleanup_eligible = 0;
 			actor->creation_time = g_game_time_globals->game_time;
 
 			// Clear tracking and firing positions before any behavior can request them.
@@ -1206,7 +1206,7 @@ long __stdcall actor_create(long definition_index)
 			actor->clump_index = NONE;
 			actor->highest_threat_prop_ref_index = NONE;
 			actor->claimed_firing_position = g_firing_position_none;
-			actor->search_areas_flag = 0;
+			actor->uses_search_areas = 0;
 			actor->location_record_index = NONE;
 			actor->location_record_owner_index = NONE;
 			actor->location_record_update_count = NONE;
@@ -1229,15 +1229,15 @@ long __stdcall actor_create(long definition_index)
 			actor->alert_state = k_alert_baseline;
 			actor->alert_decay_ticks = 0;
 			actor->searching_flag = 0;
-			actor->share_sightings_flag = 0;
+			actor->can_share_sightings = 0;
 			actor->flying = (bool)((definition->flags >> (long)_character_flying_bit) & 1);
 			actor->reached_firing_position_flag = 0;
 			actor->blind_flag = 0;
 			actor->is_retreat_blocked = 0;
 			actor->deployable_weapon_flag = 0;
-			actor->close_approach_flag = 0;
-			actor->pursuit_flag = 0;
-			actor->pursuit_action_flag = 0;
+			actor->is_close_approach_enabled = 0;
+			actor->is_pursuing_aggressively = 0;
+			actor->has_handled_pursuit_action = 0;
 			actor->avoids_vehicles = 0;
 
 			// Start with an empty stack so the root can choose its first child.
@@ -1308,7 +1308,7 @@ long __stdcall actor_create(long definition_index)
 			actor->firing_state = _actor_firing_initial_delay;
 			actor->moved_during_burst_flag = 1;
 			actor->moving_flag = 0;
-			actor->movement_aiming_flag = 0;
+			actor->movement_aiming_valid = 0;
 			actor->perch_expiration_time = NONE;
 			actor->weapon_flags = 0;
 			actor->firing_state_ticks = 0;
@@ -1325,7 +1325,7 @@ long __stdcall actor_create(long definition_index)
 			actor->grenade_target_prop_ref_index = NONE;
 			actor->tracks_target_flag = 0;
 			actor->projectile_speed = 0.0f;
-			actor->firing_pattern_blend_fraction = 1.0f;
+			actor->firing_pattern_blend = 1.0f;
 
 			// Aim and look straight ahead until the first movement update.
 			actor->is_weapon_lowered = 0;
@@ -1352,15 +1352,15 @@ long __stdcall actor_create(long definition_index)
 			// Forget previous threats and vehicle seats.
 			actor->prop_ref_index = NONE;
 			actor->target_marker = 0;
-			actor->target_marker_flag = 0;
+			actor->has_checked_target_marker = 0;
 			actor->lost_contact_ticks = NONE;
 			actor->threat_prop_ref_index = NONE;
 			actor->sight_blocker_index = NONE;
-			actor->reduce_target_bonus_flag = 0;
+			actor->reduces_target_bonus = 0;
 			actor->last_vehicle_index = NONE;
 			actor->last_seat_index = NONE;
 			actor->vehicle_memory_ticks = NONE;
-			actor->overturned_flag = 0;
+			actor->was_vehicle_overturned = 0;
 			actor->vehicle_exit_delay_ticks = g_game_time_globals->ticks_per_second * k_actor_initial_vehicle_exit_seconds;
 			actor->seat_reentry_delay_ticks = NONE;
 			actor->vehicle_crouch_start_time = 0;
@@ -1371,7 +1371,7 @@ long __stdcall actor_create(long definition_index)
 			actor->last_damage_callout_time = NONE;
 
 			// Clear gaze and dialogue timers tied to individual players.
-			actor->player_gaze_flag = 0;
+			actor->watched_by_player = 0;
 			actor->player_gaze_ticks = 0;
 			actor->watching_player_index = NONE;
 			actor->damage_since_taunt = 0.0f;

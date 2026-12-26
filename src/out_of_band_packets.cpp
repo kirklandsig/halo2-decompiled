@@ -11,10 +11,7 @@
 #include "out_of_band_packets.h"
 #include "message_type_and_size.h"
 #include "bitstream_vectors.h"
-
-#ifndef MIN
-#define MIN(a,b) ((a)>(b)?(b):(a))
-#endif
+#include "value_limits.h"
 
 enum
 {

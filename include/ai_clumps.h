@@ -73,19 +73,11 @@ struct s_clump
 	short state; /* e_clump_phase */
 	long state_time; /* Game tick when the phase began. */
 	real prop_priority_range; /* Distance scale for scoring props. At least 50 world units. */
-	union
-	{
-		byte has_seen_enemy;
-		bool enemy_seen;
-	};
+	bool has_seen_enemy;
 	byte unknown31[3];
 	long last_enemy_sighting_time; /* Game tick, or NONE before the first sighting. */
 	long last_player_contact_time; /* Game tick used to postpone cleanup, or NONE before first contact. */
-	union
-	{
-		byte cleanup_pending;
-		bool has_marked_actors;
-	};
+	bool has_marked_actors;
 	byte unknown3d;
 	union
 	{
@@ -109,7 +101,7 @@ CHECK_OFFSET(s_clump, prop_priority_range, 0x2c);
 CHECK_OFFSET(s_clump, has_seen_enemy, 0x30);
 CHECK_OFFSET(s_clump, last_enemy_sighting_time, 0x34);
 CHECK_OFFSET(s_clump, last_player_contact_time, 0x38);
-CHECK_OFFSET(s_clump, cleanup_pending, 0x3c);
+CHECK_OFFSET(s_clump, has_marked_actors, 0x3c);
 CHECK_OFFSET(s_clump, signed_casualty_count, 0x3e);
 
 /* The same iterator visits a clump's actors, a clump's props or the references of an actor or prop. */

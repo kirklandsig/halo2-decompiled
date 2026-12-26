@@ -32,7 +32,7 @@
 #include "actor_props.h"
 #include "actor_movement.h"
 #include "string_handles.h"
-#include "render_light_setup.h"
+#include "vector_magnitudes.h"
 #include "simulation_entity_create.h"
 #include "actor_behavior_command_script.h"
 #include "view_projection_and_weather.h"
@@ -1027,7 +1027,7 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_fi
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_index != NONE && !clump_get_by_index(actor->clump_index)->enemy_seen)
+	if (actor->clump_index != NONE && !clump_get_by_index(actor->clump_index)->has_seen_enemy)
 	{
 		if (is_first_notice)
 		{

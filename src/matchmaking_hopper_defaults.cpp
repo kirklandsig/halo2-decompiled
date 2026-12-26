@@ -15,8 +15,7 @@
 #include "unicode_strings.h"
 #include "utf8_string.h"
 #include "matchmaking_hopper.h"
-
-#define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+#include "value_limits.h"
 
 enum
 {

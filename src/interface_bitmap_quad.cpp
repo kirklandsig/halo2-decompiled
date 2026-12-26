@@ -14,7 +14,7 @@
 #include "user_interface_hud_functions.h"
 #include "shader_pass_parameters.h"
 #include "render_device.h"
-#include "depth_parameters_storage.h"
+#include "depth_of_field_layers.h"
 #include "render_globals_definition.h"
 #include "vertex_inputs.h"
 

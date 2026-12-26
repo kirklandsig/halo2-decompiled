@@ -22,6 +22,7 @@
 #include "collision_queries.h"
 #include "hud_marker_pointer.h"
 #include "hud_marker_border.h"
+#include "vector_magnitudes.h"
 
 /* Returns the root object to ignore in the sight test, or NONE if the viewer has no unit.
    A vehicle carrying the viewer can be the root. */

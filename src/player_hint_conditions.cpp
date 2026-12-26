@@ -575,7 +575,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					if (status.magazine_count > 0 && status.magazines[_first_magazine].magazine_capacity != 0 &&
 						status.magazines[_first_magazine].loaded_round_count <
 							status.magazines[_first_magazine].magazine_capacity &&
-						(unit->input_button_bits & k_unit_reload_button))
+						(unit->input_buttons & k_unit_reload_button))
 						result = true;
 				}
 				break;
