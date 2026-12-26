@@ -81,7 +81,7 @@ struct s_havok_sweep_dispatch;
 class c_havok_sweep_leaf_filter
 {
 public:
-	virtual s_havok_sweep_filter_result slot_0(s_havok_sweep_dispatch *dispatcher, void const *swept, s_havok_sweep_target_body const *body,
+	virtual s_havok_sweep_filter_result accepts(s_havok_sweep_dispatch *dispatcher, void const *swept, s_havok_sweep_target_body const *body,
 		c_havok_sweep_collection *shape, long key) = 0;
 };
 
@@ -245,6 +245,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			start_projection = segment->start.m128_f32[0] - segment->start.m128_f32[1];
 			end_projection = segment->end.m128_f32[0] - segment->end.m128_f32[1];
 			goto split_4;
+		// All three-axis splits share the same box reach.
 		case _havok_grid_command_split_x_plus_y_plus_z:
 			reach = walk->diagonal_reach;
 			second_start = (float)(commands[2] * 3) - reach;
@@ -348,6 +349,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 						child_segment.end = havok_grid_sweep_lerp(start, end, start_minus_high / (start_minus_high - end_minus_high));
 					}
 					havok_grid_walk_sweep_cells(walk, (char const *)(commands - second_offset + first_offset), &child_segment);
+					// The remaining sweep starts where the box enters the second child.
 					if (end_minus_low * start_minus_low < 0.0f)
 					{
 						((s_havok_segment *)segment)->start = havok_grid_sweep_lerp(
@@ -380,6 +382,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 						((s_havok_segment *)segment)->start = havok_grid_sweep_lerp(
 							segment->start, segment->end, start_minus_high / (start_minus_high - end_minus_high));
 					}
+					// A closer hit can put the first child out of reach.
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
@@ -495,6 +498,7 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			havok_grid_subtract_offset(((s_havok_segment *)segment)->end, corner);
 			((s_havok_segment *)segment)->start = _mm_mul_ps(segment->start, factor4);
 			((s_havok_segment *)segment)->end = _mm_mul_ps(segment->end, factor4);
+			// The box and its reach follow the new scale.
 			copy.offset.value = _mm_mul_ps(_mm_add_ps(walk->offset.value, corner), factor4);
 			copy.precision_bits = walk->precision_bits + op;
 			copy.scale = factor * walk->scale;
@@ -624,7 +628,7 @@ reached:
 	{
 		key += walk->key_base;
 		c_havok_sweep_collection *shape = input->tree_body->holder->shape;
-		if (!input->cast->filter->slot_0(input->cast, input->swept_body, input->tree_body, shape, key).value)
+		if (!input->cast->filter->accepts(input->cast, input->swept_body, input->tree_body, shape, key).value)
 		{
 			return;
 		}
@@ -641,6 +645,7 @@ reached:
 		((s_havok_grid_leaf_cast *)&dispatcher->table->handler_tables[_havok_handler_table_linear_cast][0][0])
 			[swept_type * k_havok_shape_type_count + leaf_type](input->swept_body, &leaf_body, dispatcher,
 			collector, start_collector);
+		// The collector sets how far the sweep continues.
 		fraction = collector->fraction;
 	}
 }

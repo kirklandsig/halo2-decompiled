@@ -168,10 +168,12 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 		last_block_end = last->offset + last->size;
 	}
 
+	// The new entry takes space from the unused tail.
 	long limit = m_size - (m_count + 1) * (long)sizeof(s_fixed_memory_entry);
 
 	if (last_block_end < limit)
 	{
+		// The allocator takes the first gap that fits after alignment.
 		for (long i = 0; i < m_count; i++)
 		{
 			long gap_end = ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].offset;
@@ -184,6 +186,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 				result = havok_fixed_memory_place_block(alignment, gap_end, size, placed, gap_start);
 				if (result)
 				{
+					// Only the entries move to make room.
 					m_count++;
 					for (long j = m_count - 1; j > i; j--)
 					{
@@ -197,6 +200,7 @@ void *c_havok_fixed_memory::allocate_aligned(long alignment, long size, long mem
 			gap_start = gap_end + ((s_fixed_memory_entry *)((byte *)m_buffer + m_size))[-1 - i].size;
 		}
 
+		// If no gap fits, the block can follow the last one.
 		if (!result)
 		{
 			s_fixed_memory_entry entry;

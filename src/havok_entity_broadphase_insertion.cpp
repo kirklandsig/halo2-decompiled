@@ -92,7 +92,7 @@ void c_havok_entity_inserter::havok_broadphase_insert_entity(s_havok_world_entit
 	c_havok_broadphase_insertion_shape *const shape = collidable->get_shape();
 	float const tolerance_value = tolerance->value;
 	shape->get_bounds(collidable->motion->transform, tolerance_value * 0.5f, &bounds);
-	pair_finder->slot_1(&collidable->handle, &bounds, &added);
+	pair_finder->havok_sweep_add_box(&collidable->handle, &bounds, &added);
 	if (added.size > 0)
 	{
 		if (member->immovable())

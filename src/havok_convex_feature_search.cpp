@@ -230,6 +230,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	differences[0] = _mm_sub_ps(s.a[0], s.b[0]);
 	simplex.first[0] = s.a[0];
 	simplex.second[0] = s.source_b[0];
+	// The second shape supplies the triangle whenever possible.
 	if (s.second_vertex_count >= 3)
 	{
 		differences[1] = _mm_sub_ps(s.a[0], s.b[1]);
@@ -238,6 +239,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		differences[2] = _mm_sub_ps(s.a[0], s.b[2]);
 		simplex.first[2] = s.a[0];
 		simplex.second[2] = s.source_b[2];
+		// Either shape can supply the fourth vertex of the simplex.
 		if (s.second_vertex_count > 3)
 		{
 			differences[3] = _mm_sub_ps(s.a[0], s.b[3]);
@@ -257,6 +259,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 	}
 	else if (s.first_vertex_count >= 3)
 	{
+		// The first shape supplies the triangle if the second cannot.
 		differences[1] = _mm_sub_ps(s.a[1], s.b[0]);
 		simplex.first[1] = s.a[1];
 		simplex.second[1] = s.source_b[0];
@@ -285,6 +288,7 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		simplex.count = 1;
 	}
 
+	// The penetration search updates the support pairs in place.
 	int status = havok_shapes_compute_penetration((long)first_shape, (long)second_shape,
 		(s_havok_penetration_transform const *)transform, (long)&simplex, (long)differences, (long)&penetration);
 

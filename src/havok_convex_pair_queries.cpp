@@ -42,12 +42,12 @@ void c_havok_convex_pair_agent::havok_convex_cached_penetrations(s_havok_convex_
 	{
 		if (closest.normal_and_distance.m128_f32[3] - first_shape->radius - second_shape->radius < 0.0f)
 		{
-			collector->slot_1(first_body, second_body);
+			collector->add_pair(first_body, second_body);
 		}
 	}
 	else
 	{
-		collector->slot_1(first_body, second_body);
+		collector->add_pair(first_body, second_body);
 	}
 }
 
@@ -80,7 +80,7 @@ void __cdecl havok_convex_query_penetrations(void const *first_side, void const 
 	if (status != _convex_search_result_ok ||
 		closest.normal_and_distance.m128_f32[3] - first_shape->radius - second_shape->radius < 0.0f)
 	{
-		collector->slot_1(first_body, second_body);
+		collector->add_pair(first_body, second_body);
 	}
 }
 

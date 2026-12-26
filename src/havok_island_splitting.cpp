@@ -23,7 +23,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	virtual long slot_5() { return 0; }
+	virtual long output_size() { return 0; }
 };
 
 struct s_havok_island_member
@@ -300,7 +300,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						s_havok_island_member *body = island->bodies.data[groups.data[group_index].data[member_index]];
 						body->island = created;
 						body->index = member_index;
-						long motion_state_bytes = body->motion->slot_5();
+						long motion_state_bytes = body->motion->output_size();
 						island->motion_state_bytes -= motion_state_bytes;
 						created->motion_state_bytes += motion_state_bytes;
 						created->bodies.data[member_index] = body;

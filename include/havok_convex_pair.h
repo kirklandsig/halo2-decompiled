@@ -54,7 +54,7 @@ class c_havok_convex_penetration_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_convex_query_body const *first_body,
+	virtual void add_pair(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body) {}
 };
 

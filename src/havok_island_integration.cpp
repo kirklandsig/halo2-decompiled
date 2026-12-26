@@ -22,15 +22,15 @@ public:
 	virtual void slot_4() {}
 
 	// The action receives the step timing before any bodies move.
-	virtual void slot_5(void *step) {}
+	virtual void apply_action(void *step) {}
 };
 
 class c_havok_integrated_motion
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(void *step) {}
-	virtual void slot_2(void *step, void *world_info) {}
+	virtual void integrate(void *step) {}
+	virtual void apply_accumulated(void *step, void *world_info) {}
 };
 
 struct s_havok_integrated_entity
@@ -57,7 +57,7 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 	c_havok_integrated_action **end = actions.end();
 	for (; action != end; action++)
 	{
-		(*action)->slot_5(step->step_timing);
+		(*action)->apply_action(step->step_timing);
 	}
 	if (constraint_count == 0)
 	{
@@ -65,8 +65,8 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 		for (int i = body_count - 1; i >= 0; i--)
 		{
 			c_havok_integrated_motion *motion = bodies[i]->integrated;
-			motion->slot_2(step->step_timing, world->gravity);
-			motion->slot_1(step->step_timing);
+			motion->apply_accumulated(step->step_timing, world->gravity);
+			motion->integrate(step->step_timing);
 		}
 		havok_timer_try_append("Et");
 	}

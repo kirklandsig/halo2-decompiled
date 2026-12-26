@@ -102,6 +102,7 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 		{
 			bodies.size = 0;
 			actions[i]->list_bodies(&bodies);
+			// The first movable body anchors the action's links.
 			long j = 0;
 			long first = NONE;
 			for (; first == NONE && j < bodies.size; j++)
@@ -122,6 +123,7 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 			}
 		}
 	}
+	// A constraint links its bodies only if both can move.
 	for (i = 0; i < constraints_used; i++)
 	{
 		if (!constraints[i]->first->fixed && !constraints[i]->second->fixed)
@@ -131,6 +133,7 @@ void c_havok_island_connectivity::havok_island_list_connected_bodies(s_havok_bod
 			pair->second = constraints[i]->second->id;
 		}
 	}
+	// Overlapping bodies can share an island without a constraint.
 	for (i = 0; i < link_count; i++)
 	{
 		s_havok_island_connectivity_body *first = links[i].first->body;

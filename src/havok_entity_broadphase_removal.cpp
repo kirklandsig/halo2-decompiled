@@ -54,7 +54,7 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 	{
 		return;
 	}
-	pair_finder->slot_3(collidable->handle, &removed);
+	pair_finder->havok_sweep_remove_box(collidable->handle, &removed);
 	if (removed.size > 0)
 	{
 		if (member->fixed)

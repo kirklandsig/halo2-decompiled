@@ -39,10 +39,10 @@ class c_havok_broadphase_overlap_finder
 public:
 	virtual void slot_0() {}
 	/* Adding an object reports its new overlaps. */
-	virtual void slot_1(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
+	virtual void havok_sweep_add_box(void *handle, s_havok_query_volume_bounds const *bounds, s_havok_stack_pair_array *added) {}
 	virtual void slot_2() {}
 	/* Removing an object reports the overlaps that end. */
-	virtual void slot_3(void *handle, s_havok_stack_pair_array *removed) {}
+	virtual void havok_sweep_remove_box(void *handle, s_havok_stack_pair_array *removed) {}
 	virtual void slot_4() {}
 	virtual void update_bounds(void **handles, s_havok_query_volume_bounds const *bounds, long count,
 		s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}

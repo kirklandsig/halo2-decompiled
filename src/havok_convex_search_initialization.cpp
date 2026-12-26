@@ -214,11 +214,13 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x22:
 			commands = p + p[2] + 3;
 			continue;
+		// The second 16-bit offset leads to the last branch.
 		case 0x23:
 		case 0x24:
 		case 0x25:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 5) + 7;
 			continue;
+		// The walk skips bounds because it never tests for overlap.
 		case 0x26:
 		case 0x27:
 		case 0x28:
@@ -244,6 +246,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x04:
 			commands = p + 4;
 			continue;
+		// Each branch carries its own base for leaf offsets.
 		case _tree_command_add_offset_8:
 		{
 			long const delta = p[1];
@@ -311,6 +314,7 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
 		}
+		// Leaf offsets below 32 fit in the opcode.
 		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
@@ -348,11 +352,13 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x22:
 			commands = p + 3;
 			continue;
+		// The first 16-bit offset leads to the first branch.
 		case 0x23:
 		case 0x24:
 		case 0x25:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 3) + 7;
 			continue;
+		// The walk skips bounds because it never tests for overlap.
 		case 0x26:
 		case 0x27:
 		case 0x28:
@@ -378,6 +384,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x04:
 			commands = p + 4;
 			continue;
+		// Each branch carries its own base for leaf offsets.
 		case _tree_command_add_offset_8:
 		{
 			long const delta = p[1];
@@ -445,6 +452,7 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 			sum += HAVOK_LEAF_READ_TWO_BYTES(p + 3);
 			goto found;
 		}
+		// Leaf offsets below 32 fit in the opcode.
 		case k_tree_command_inline_leaf_base: case 0x31: case 0x32: case 0x33: case 0x34: case 0x35: case 0x36: case 0x37:
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
