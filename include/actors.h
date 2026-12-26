@@ -1,9 +1,9 @@
-/* A unit mirrors its actor's aggressive pursuit flag. */
+/* An actor can pursue a target aggressively. */
 
 #ifndef ACTORS_H
 #define ACTORS_H
 
-// A change also updates the unit and resets the pursuit trigger for a non-swarm actor.
+/* Only a change updates the flag. For a non-swarm actor it also updates the unit and resets the pursuit trigger. */
 void __fastcall actor_set_aggressive_pursuit(long actor_index, bool enabled);
 
 #endif

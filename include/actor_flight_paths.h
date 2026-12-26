@@ -1,4 +1,4 @@
-/* Flying actors take a direct route when possible. */
+/* Flying actors try a straight flight first, then a detour through the flight points of a firing position's area. */
 
 #ifndef ACTOR_FLIGHT_PATHS_H
 #define ACTOR_FLIGHT_PATHS_H
@@ -10,7 +10,9 @@ struct s_reference;
 struct s_flight_reachability_cache;
 struct s_flight_path_result;
 
-/* Perches (goal 6) and landings (goal 4) use the animation start when available, else the requested point. */
+/* Returns true for a usable route, even if the last step must wait for another search. A perch or landing
+   can lead to the start of an animation. The direct test ignores the flying unit's root and target_root_index.
+   Only fixed firing positions allow a detour. Pass NULL for reachability to collect the area's points here. */
 bool __stdcall path_build_flight_route(
 	s_actor_flight_request *request, long actor_index, point3f const *start_position,
 	s_path_node_position const *requested_point, s_reference reference,

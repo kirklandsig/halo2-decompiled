@@ -628,7 +628,7 @@ short prop_ref_get_event_priority(long prop_ref_index)
 // search (0x32) and type 3 an unreachable position (0x35 or 0x3b). Only type 3 marks failure.
 // The lookups and the pragma are written this way to match the original's code.
 // @retail 0x25d420
-void prop_search_finish(long prop_ref_index, short type, long actor_index)
+void prop_search_finish(long prop_ref_index, short reason, long actor_index)
 {
 	// Keep the actor index on the stack.
 	long const *actor_reference = &actor_index;
@@ -642,7 +642,7 @@ void prop_search_finish(long prop_ref_index, short type, long actor_index)
 		if (view)
 		{
 			view->is_search_complete = true;
-			if (type == _search_unreachable)
+			if (reason == _search_unreachable)
 			{
 				view->has_search_failed = true;
 			}
@@ -651,7 +651,7 @@ void prop_search_finish(long prop_ref_index, short type, long actor_index)
 			{
 				bool started;
 
-				switch (type)
+				switch (reason)
 				{
 				case _search_timeout:
 					started = ai_dialogue_request_actor_line(_dialogue_search_timeout, actor_index, NULL, datum->object_index, NONE);
@@ -753,9 +753,9 @@ s_actor_object_observation *prop_state_get_from_ref(s_prop_datum *datum)
 
 // Returns the tracking view for a prop reference index or null when there is no tracking record.
 // @retail 0x25d700
-s_prop_tracking_view *prop_view_get_by_index(long index)
+s_prop_tracking_view *prop_view_get_by_index(long prop_ref_index)
 {
-	long slot_index = index & 0xffff;
+	long slot_index = prop_ref_index & 0xffff;
 	s_prop_tracking_view *result = NULL;
 	s_prop_datum *datum = (s_prop_datum *)(g_prop_references->data + slot_index * sizeof(s_prop_datum));
 	if (datum->tracking_index != NONE)
@@ -1247,7 +1247,7 @@ struct s_character_dive_settings
 // weapons (class 15) are silent and occupants use the vehicle's sound. Campaign modifier 14 gives
 // sources sound type 2, the full hearing range. The result is 0 for silence or 2 or 3 for audible sounds.
 // @retail 0x25cb60
-short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short sight_result)
+short prop_rate_audibility(long listener_index, long object_index, short event_type, void *origin, void *point, s_location const *location, short perception_mode)
 {
 	s_actor_view *listener = actor_get(listener_index);
 	s_squad_datum *squad = listener->squad_index != NONE ? squad_get(listener->squad_index) : NULL;
@@ -1277,7 +1277,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 			s_unit_definition *definition = (s_unit_definition *)g_tag_instances[source->tag_index & 0xffff].bytes;
 			short sound_type = g_current_game->game_type == _game_state_campaign && g_campaign_modifiers_active[k_full_hearing_modifier] ?
 				k_full_volume : definition->unit.constant_sound_volume;
-			result = actor_rate_audibility(listener_index, (s_perception_origin_view const *)origin, (point3f const *)point, location, sound_type, sight_result);
+			result = actor_rate_audibility(listener_index, (s_perception_origin_view const *)origin, (point3f const *)point, location, sound_type, perception_mode);
 		}
 	}
 	return result;
@@ -1288,7 +1288,7 @@ short prop_rate_audibility(long listener_index, long object_index, short event_t
 // 0.8 for others hides an enemy at any distance and a friendly player beyond 4 units. Where the actor faces
 // matters only for an enemy or a projectile that it does not perceive already.
 // @retail 0x25c9d0
-short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short sight_result, void *origin, byte *motion, long out_of_range)
+short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player, short perception_mode, void *origin, byte *motion, long out_of_range)
 {
 	short result;
 	s_squad_datum *squad = actor_get(actor_index)->squad_index != NONE ? squad_get(actor_get(actor_index)->squad_index) : NULL;
@@ -1320,7 +1320,7 @@ short prop_rate_visibility(long actor_index, long prop_ref_index, bool is_player
 		else
 			detection_tier = actor_get(actor_index)->activity_mode >= _activity_alert;
 		result = actor_rate_visual_detection((point3f const *)origin, actor_index, &((s_prop_motion_sample const *)motion)->sight_point,
-			&((s_prop_motion_sample const *)motion)->position, _posture_2, (short)sight_result, use_facing, (bool *)out_of_range);
+			&((s_prop_motion_sample const *)motion)->position, _posture_2, (short)perception_mode, use_facing, (bool *)out_of_range);
 	}
 	return result;
 }

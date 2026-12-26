@@ -406,14 +406,14 @@ struct s_perception_origin_view
 // Sounds behind the actor, activity modes 1 and 3, poor visibility and modes other than 0 or 1 cut range.
 // @retail 0x263ed0
 short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
-	s_location const *location, short type, short mode)
+	s_location const *location, short sound_type, short perception_mode)
 {
-	short const *type_reference = &type;
-	short const *mode_reference = &mode;
+	short const *type_reference = &sound_type;
+	short const *mode_reference = &perception_mode;
 	s_actor_view *actor = actor_get(actor_index);
 	s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	short result = 0;
-	if (settings && type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
+	if (settings && sound_type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
 	{
 		vector3f delta;
 		vector3d_from_points3d(&origin->point, point, &delta);
@@ -546,10 +546,10 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 // Mode 0 allows all ratings, mode 1 allows at most 1 and other modes give 0. Only a failed distance
 // test against the base or posture-adjusted range sets out_of_range. The caller must clear it.
 // @retail 0x263810
-short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
+short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short perception_mode, bool use_facing, bool *out_of_range)
 {
 	long result = _detection_none;
-	if (mode == _perception_full || mode == _perception_limited)
+	if (perception_mode == _perception_full || perception_mode == _perception_limited)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 		s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
@@ -648,7 +648,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 						primary = scaled_range;
 						secondary = scaled_range * k_secondary_sight_scale;
 					}
-					if (mode == _perception_full && secondary * secondary > distance_squared)
+					if (perception_mode == _perception_full && secondary * secondary > distance_squared)
 					{
 						if (distance_squared < k_close_detection_range_squared)
 							result = _detection_high;
@@ -1410,9 +1410,9 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 
 // Checks whether the actor behind a prop meets the global threshold for base strength.
 // @retail 0x2675b0
-bool prop_has_strong_actor(long node_index)
+bool prop_has_strong_actor(long prop_ref_index)
 {
-	s_prop_node_view *node = prop_node_get(node_index);
+	s_prop_node_view *node = prop_node_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(node->prop_index);
 	bool result = false;
 	if (prop->actor_index != NONE)
@@ -1422,9 +1422,9 @@ bool prop_has_strong_actor(long node_index)
 
 // Keep the prop lookup separate from the header read that checks the object type.
 // @retail 0x267680
-bool prop_has_powerful_weapon(long node_index)
+bool prop_has_powerful_weapon(long prop_ref_index)
 {
-	s_prop_node_view volatile *node = prop_node_get(node_index);
+	s_prop_node_view volatile *node = prop_node_get(prop_ref_index);
 	long object_index = node->object_index;
 	long type = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type;
 	bool result = false;
@@ -1633,13 +1633,13 @@ short const g_actor_prop_notice_rate_table[k_notice_table_rows][k_detection_leve
 // With situation settings, allies, projectiles, vehicle props (type 4), props of type 8 and enemies riding
 // in vehicles need just one tick. For other tracked types, perception level runs from 0 to 3.
 // @retail 0x2683f0
-real actor_get_prop_notice_increment(long actor_index, long node_index, short perception_level)
+real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short perception_level)
 {
 	real result = 0.0f;
 	s_sight_range_settings *definition = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	if (definition)
 	{
-		s_prop_datum *node = prop_ref_get(node_index);
+		s_prop_datum *node = prop_ref_get(prop_ref_index);
 		switch (node->type)
 		{
 		case _prop_ally:

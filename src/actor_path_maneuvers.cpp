@@ -299,7 +299,7 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 
 // Consume the pending jump, writing its velocity only when the actor is on foot.
 // @retail 0x1f5560
-bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused)
+bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool preparing_jump_or_rising)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 

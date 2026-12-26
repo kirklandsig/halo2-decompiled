@@ -651,13 +651,13 @@ enum
 
 // Record who attacked, limit damage callouts to one per second and check for a reason to flee.
 // @retail 0x1e2570
-void __stdcall actor_on_damage(long actor_index, word type, long object_index, real amount, long direction)
+void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long direction)
 {
 	// Update the attacker even if the actor has not seen it yet.
 	long prop_ref_index = NONE;
-	if (object_index != NONE)
+	if (attacker_index != NONE)
 	{
-		prop_ref_index = actor_resolve_object_prop(object_index, actor_index, true);
+		prop_ref_index = actor_resolve_object_prop(attacker_index, actor_index, true);
 		if (prop_ref_index != NONE)
 		{
 			s_prop_datum *reference = prop_ref_get(prop_ref_index);
@@ -691,7 +691,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 				s_actor_view *actor = actor_get(actor_index);
 				if (actor->vehicle_index != NONE)
 				{
-					long player_index = object_get(object_index)->player_index;
+					long player_index = object_get(attacker_index)->player_index;
 					if (player_index != NONE)
 					{
 						short player = ai_player_index_get(player_index);
@@ -716,7 +716,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 			|| time - actor_get(actor_index)->last_damage_callout_time > g_game_time_globals->ticks_per_second)
 		{
 			if (actor->unit_index != NONE)
-				vocalization_request(k_damage_callout, actor->unit_index, object_index, NONE, type, NULL);
+				vocalization_request(k_damage_callout, actor->unit_index, attacker_index, NONE, damage_type, NULL);
 			actor->last_damage_callout_time = time;
 		}
 		actor->damage_since_taunt += amount;
@@ -730,7 +730,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 	}
 
 	// The first projectile that combines with others sets the limit for the whole group.
-	if (type == k_check_attached_projectiles_damage_type)
+	if (damage_type == k_check_attached_projectiles_damage_type)
 	{
 		actor = actor_get(actor_index);
 		if (actor->unit_index != NONE)

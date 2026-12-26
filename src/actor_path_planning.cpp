@@ -296,7 +296,7 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 
 // Express the direction relative to forward. A planar frame discards the vertical component.
 // @retail 0x1f8510
-void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *out)
+void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *direction_out)
 {
 	if (full_frame)
 	{
@@ -305,10 +305,10 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 		vector3f normalized_forward;
 
 		axes_from_forward_and_up(forward, g_real_math_up3d, &normalized_forward, &left, &up);
-		out->i = dot3f(forward, vector);
-		out->j = dot3f(vector, &left);
-		out->k = dot3f(vector, &up);
-		vector3f_normalize_get_length(out);
+		direction_out->i = dot3f(forward, vector);
+		direction_out->j = dot3f(vector, &left);
+		direction_out->k = dot3f(vector, &up);
+		vector3f_normalize_get_length(direction_out);
 	}
 	else
 	{
@@ -316,10 +316,10 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 
 		left.i = 0.0f - forward->j;
 		left.j = forward->i;
-		out->i = vector->i * forward->i + forward->j * vector->j;
-		out->j = vector->i * left.i + left.j * vector->j;
-		out->k = 0.0f;
-		vector3f_normalize_get_length(out);
+		direction_out->i = vector->i * forward->i + forward->j * vector->j;
+		direction_out->j = vector->i * left.i + left.j * vector->j;
+		direction_out->k = 0.0f;
+		vector3f_normalize_get_length(direction_out);
 	}
 }
 

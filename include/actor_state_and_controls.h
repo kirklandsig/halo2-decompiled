@@ -1,5 +1,5 @@
-/* The state and the simple controls of an actor: its timers, its requests to lower the weapon, jump, boost
-   or throw a grenade, its alert state, whether it is active, and the orders of its squad. */
+/* An actor keeps timers, responds to squad orders and sends weapon, jump and boost requests to its unit.
+   Sleeping and waking change the number of active actors. */
 
 #ifndef ACTOR_STATE_AND_CONTROLS_H
 #define ACTOR_STATE_AND_CONTROLS_H
@@ -22,13 +22,13 @@ void __fastcall actor_request_jump(long actor_index);
    the vehicle is in the air. The request then stays as it is. */
 void __fastcall actor_set_boost(long actor_index, bool enabled);
 
-// Orders can lower alertness enough for the actor to forget props or end its searches.
+/* Lowering alertness can make the actor forget props or end its searches. */
 void __fastcall actor_set_alert_state(long actor_index, short alert_state);
 
 /* Requests a grenade throw and saves the time of it if the unit accepts. */
 bool __fastcall actor_request_grenade_throw(long actor_index);
 
-// Notify all running behaviors. Only the first four get their slot.
+/* Notify all running behaviors. Only the first four receive their slot. */
 void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
 /* Checks whether the unit or at least one swarm member has an enabled root object. */
@@ -42,7 +42,9 @@ bool __fastcall actor_change_activation(long actor_index, bool active);
    clusters whose bits are set. */
 bool __fastcall actor_is_in_active_clusters(long actor_index, const dword *clusters);
 
-/* The actor gives up its firing position and dynamic firing points. */
+/* Release firing positions and apply the order's alertness, camouflage and movement rules.
+   An actor avoiding vehicles asks to get out unless a command script controls it. NULL clears the
+   order without changing alertness. */
 void __fastcall actor_apply_squad_orders(long actor_index, s_scenario_order const *order);
 
 #endif

@@ -46,11 +46,11 @@ PRIVATE __forceinline real point_distance_squared(point3f const *first, point3f 
 // Update a prop from another actor's report or from the object itself. Only a missing reference
 // can fail the update. The source prop identifies the observation without reference_actor_index.
 // @retail 0x25d020
-bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long prop_ref_argument,
+bool __stdcall actor_update_object_knowledge(long actor_index, long object_index, long knowledge_type, long listener_prop_ref_index,
 	long reference_actor_index, long source_prop_ref_index)
 {
 	/* The volatile reference matches the original's code. */
-	long volatile &prop_ref_index = prop_ref_argument;
+	long volatile &prop_ref_index = listener_prop_ref_index;
 	bool result = false;
 	s_prop_datum *source = NULL;
 	short priority = k_reported_prop_priority;
@@ -71,7 +71,7 @@ bool __stdcall actor_update_object_knowledge(long actor_index, long object_index
 	}
 
 	// A current or just-lost sighting takes precedence over a report.
-	s_prop_datum *prop_ref = prop_ref_get(prop_ref_argument);
+	s_prop_datum *prop_ref = prop_ref_get(listener_prop_ref_index);
 	s_actor_object_observation *state = prop_state_get_from_ref(prop_ref);
 	s_prop_tracking_view *view = prop_ref_tracking_view(prop_ref);
 	if (!(prop_ref->state >= _prop_perceived && prop_ref->state <= _prop_just_lost))

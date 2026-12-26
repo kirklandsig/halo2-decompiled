@@ -1,5 +1,4 @@
-/* The walk over all actors (g_actors), or only the active ones. The step is in actors.cpp. While the ai is
-   off, the start leaves the iterator unset and the step returns NULL. */
+/* Walk all actors in g_actors or just the ones that are awake. */
 
 #ifndef AI_ACTOR_TRAVERSAL_H
 #define AI_ACTOR_TRAVERSAL_H
@@ -8,6 +7,7 @@
 #include "data_array.h"
 #include "globals.h"
 
+/* The caller keeps the current actor and its datum index together for the walk. */
 struct s_actor_iterator
 {
 	void *actor;
@@ -16,6 +16,7 @@ struct s_actor_iterator
 	long actor_index;
 };
 
+/* Leave the iterator untouched while AI is off. */
 static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool active_only)
 {
 	if (g_ai_shared_state->active)
@@ -27,6 +28,7 @@ static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool ac
 	}
 }
 
+/* Return the next matching actor and record its index, or return NULL at the end or while AI is off. */
 void *actor_iterator_advance(s_actor_iterator *iterator);
 
 #endif

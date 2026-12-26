@@ -6,8 +6,8 @@
 union point3f;
 struct s_path_node_position;
 
-/* Uses the current target's marker from actor_select_target_marker if available, else the stored torso
-   point. */
+/* Use the current target's marker if available, otherwise its stored torso point.
+   Either output can be NULL. Only a requested path conversion can fail, after writing the world point. */
 bool __fastcall actor_get_prop_aim_point(
 	long actor_index, long prop_ref_index, point3f *world_point_out, s_path_node_position *path_point_out);
 

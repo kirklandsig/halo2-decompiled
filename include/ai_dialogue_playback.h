@@ -1,15 +1,18 @@
-/* Plays lines of scripted dialogue. */
+/* Scripts can play a named line in an actor's voice or use the first recorded variant on an object.
+   The optional duration in seconds starts at zero. */
 
 #ifndef AI_DIALOGUE_PLAYBACK_H
 #define AI_DIALOGUE_PLAYBACK_H
 
 #include "base_definitions.h"
 
-/* Returns true if the first variant matching the unit's dialogue definition has a sound. */
+/* Stop at the first matching voice. Return false if it has no sound or no match exists.
+   The script waits for the line. With script_index set to NONE the actor can hold fire instead. */
 bool __fastcall ai_dialogue_play_actor_line(
 	long line_name, long actor_index, long script_index, real *duration_seconds);
 
-// Returns whether the line had a first variant to send to playback.
+/* Send the first variant to playback regardless of voice, even for a sound index of NONE.
+   Return true if the line had a variant. */
 bool __fastcall ai_dialogue_play_object_line(long object_index, long line_name, real *duration_seconds);
 
 #endif

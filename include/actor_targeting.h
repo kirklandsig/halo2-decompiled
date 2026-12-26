@@ -1,5 +1,4 @@
-/* How an actor aims at its targets: the direction of a weapon's barrel, the choice of a marker on the
-   target, and the trajectory, the safety and the release of a grenade throw. */
+/* Actors choose where to aim a weapon, test the arc and blast of a grenade and adjust the throw at release. */
 
 #ifndef ACTOR_TARGETING_H
 #define ACTOR_TARGETING_H
@@ -9,28 +8,38 @@
 union point3f;
 union vector3f;
 
-/* Requires character weapon settings. */
+/* Return whether the barrel has an aim solution. Requires character settings for the weapon.
+   For a falling projectile, scale flight time by range. For other shots on foot, aim from the
+   actor's position at muzzle height. Flight time is in seconds and speed in world units per second. */
 bool __fastcall actor_aim_weapon_barrel(
 	long actor_index, long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
-	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out, real *speed_out, bool *is_linear_out);
+	bool high_arc, vector3f *direction, real *flight_time_out, real *distance_out,
+	real *speed_out, bool *is_linear_out);
 
-/* Finds the direction and speed with which a grenade of the type reaches the target. */
+/* Try the requested arc at speed, then just above the minimum speed if it is lower.
+   time_scale can be NULL. On success, flight time is in seconds. The optional velocity
+   uses the solved speed and the optional gravity is zero for straight flight. */
 bool __fastcall actor_solve_grenade_trajectory(
-	short grenade_type, point3f const *origin, real speed, point3f const *target, real const *time_scale, bool high_arc,
-	vector3f *direction, real *speed_out, real *time, vector3f *velocity, real *gravity);
+	short grenade_type, point3f const *origin, real speed, point3f const *target, real const *time_scale,
+	bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out, vector3f *velocity, real *gravity);
 
-// Check range and hostility. A valid prop supplies its vehicle index.
+/* The point must lie strictly between the grenade range limits. With a prop reference other
+   than NONE, require a live enemy seen, just lost or still to be checked. Only a valid prop writes
+   target_vehicle_index, which can itself be NONE. */
 bool __fastcall actor_is_grenade_target_valid(
 	long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index);
 
-/* Rejects a nonhostile actor or player inside friendly_radius. */
+/* Return false for a nonhostile actor or player inside friendly_radius. The optional count
+   includes enemies within enemy_radius, counting a nearby swarm in full. It can be partial on failure. */
 bool __fastcall actor_is_blast_area_safe(
 	long actor_index, point3f const *point, real enemy_radius, real friendly_radius, short *count_out);
 
-/* Skips player bipeds and targets outside weapon range. */
+/* Prefer markers facing the actor and favor the previous choice. Return false for player
+   bipeds, targets outside marker range or no usable marker. */
 bool __stdcall actor_select_target_marker(long actor_index, long object_index);
 
-/* Computes the launch velocity at release and returns the noticed object or NONE. */
+/* Write the velocity at release and return the perceived object's index or NONE.
+   A tracking throw can follow a moving target. On foot, a backward throw turns sideways. */
 long __fastcall actor_get_grenade_launch_velocity(long actor_index, point3f const *release_origin, vector3f *velocity);
 
 #endif

@@ -1,11 +1,9 @@
-/* The movement update of an actor: it picks the direction to move in, runs the steering for the actor's
-   unit or the kind of vehicle it drives, notices when the actor stays in one place and decides whether
-   it crouches. */
+/* Each tick an actor steers its unit or vehicle, checks whether it is stuck and chooses whether to crouch. */
 
 #ifndef ACTOR_MOVEMENT_H
 #define ACTOR_MOVEMENT_H
 
-// actor_refresh_movement_state chooses the steering routine for this tick.
+/* actor_refresh_movement_state chooses the steering routine for this tick. */
 enum e_actor_steering_mode
 {
 	_actor_steer_unit = 0,

@@ -1,9 +1,9 @@
-/* Which type of actor may lead which: every actor type names one type as its leader. */
+/* An actor class can name a leader class to follow or leave it unset. */
 
 #ifndef ACTOR_LEADER_TYPES_H
 #define ACTOR_LEADER_TYPES_H
 
-/* Tells whether the second actor is of the type that leads the type of the first. */
+/* Returns true if the other actor's class is the leader type for this actor's class. */
 bool __fastcall actor_can_follow_type(long actor_index, long other_actor_index);
 
 #endif

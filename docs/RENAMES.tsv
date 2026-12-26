@@ -31099,3 +31099,13 @@ field	s_deploy_weapon_slot_state.unknown0c	deployment_status
 field	s_actor_view.unknown34c	threat_detection_flags
 field	s_actor_view.unknown507	path_failure_data
 field	s_actor_view.unknown606	movement_override_data
+field	s_actor_moving.unknown228	blind_flag
+field	s_actor_moving.unknown265	submerged_flag
+field	s_actor_moving.unknown267	is_passenger
+field	s_actor_moving.unknown484	allows_idle_animation
+field	s_actor_moving.unknown485	allows_moving_idle_animation
+field	s_actor_moving.unknown5d1	movement_aiming_flag
+field	s_actor_moving.unknown6c0	idle_animation_allowed
+field	s_actor_combat_view.unknown266	is_driver
+field	s_actor_combat_view.unknown48a	ignores_firing_direction
+field	s_ai_event_payload.unknown10	invitation_expiration_time

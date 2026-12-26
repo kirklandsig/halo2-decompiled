@@ -146,7 +146,7 @@ PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *ch
 // A straight shot has zero gravity.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,
-	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *time,
+	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out,
 	vector3f *velocity, real *gravity)
 {
 	bool result = false;
@@ -157,10 +157,10 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 		real minimum_speed;
 		bool linear = false;
 		if (projectile_solve_launch_trajectory(definition_index, &speed, origin, target, &minimum_speed, time_scale, NULL,
-			high_arc, direction, speed_out, time, NULL, &linear) ||
+			high_arc, direction, speed_out, flight_time_out, NULL, &linear) ||
 			(minimum_speed > 0.0f && speed > minimum_speed &&
 				projectile_solve_launch_trajectory(definition_index, &(minimum_speed += k_grenade_retry_speed_increment),
-					origin, target, NULL, time_scale, NULL, high_arc, direction, speed_out, time, NULL, &linear)))
+					origin, target, NULL, time_scale, NULL, high_arc, direction, speed_out, flight_time_out, NULL, &linear)))
 		{
 			result = true;
 			if (velocity)
