@@ -411,8 +411,8 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			node += 5;
 			break;
 		default:
-			havok_tree_get_output_streams()->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->slot_1())->havok_text_stream_flush_target();
+			havok_tree_get_output_streams()->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case _havok_grid_command_stop:
@@ -869,8 +869,8 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 			node += 5;
 			break;
 		default:
-			havok_tree_get_output_streams()->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->slot_1())->havok_text_stream_flush_target();
+			havok_tree_get_output_streams()->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)havok_tree_get_output_streams()->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case _havok_grid_command_stop:

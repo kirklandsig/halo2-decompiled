@@ -40,13 +40,13 @@ class c_havok_child_agent
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(void const *, void const *, void const *, void *) {}
-	virtual void slot_2(void const *, void const *, void const *, void *) {}
-	virtual void slot_3(void const *, void const *, void const *, void *, void *) {}
-	virtual void slot_4(void const *, void const *, void const *, void *) {}
-	virtual void slot_5() {}
+	virtual void get_penetrations(void const *, void const *, void const *, void *) {}
+	virtual void get_closest_points(void const *, void const *, void const *, void *) {}
+	virtual void linear_cast(void const *, void const *, void const *, void *, void *) {}
+	virtual void process_collision(void const *, void const *, void const *, void *) {}
+	virtual void cleanup() {}
 	virtual void slot_6(bool *) {}
-	virtual void slot_7(void const *, void const *, void const *) {}
+	virtual void update_filter(void const *, void const *, void const *) {}
 };
 
 /* The agent keeps the original index even when the dispatcher skips earlier spheres. */

@@ -23,7 +23,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_penetrations(s_havok_chi
 		sphere.radius = point.m128_f32[3];
 		child.shape = &sphere;
 		child.key = child_key;
-		entry->agent->slot_1(&child, other_body, input, collector);
+		entry->agent->get_penetrations(&child, other_body, input, collector);
 		if (((s_havok_stop_collector *)collector)->get_early_out())
 			break;
 	}

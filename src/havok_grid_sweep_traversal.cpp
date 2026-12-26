@@ -610,8 +610,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			key = op - _havok_grid_command_leaf_0;
 			goto reached;
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		case _havok_grid_command_stop:

@@ -16,7 +16,7 @@ class c_havok_box_contact_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_box_box_contact const *contact) {}
+	virtual void add(s_havok_box_box_contact const *contact) {}
 };
 
 // The fourth component holds the smallest half extent before the radius is added.
@@ -83,7 +83,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_closest(s_havok_transform_agent
 		query.havok_box_find_contact(&found, &contact);
 		if (found.value)
 		{
-			collector->slot_1(&contact);
+			collector->add(&contact);
 		}
 	}
 	havok_timer_try_append("Et");
@@ -111,7 +111,7 @@ void __cdecl havok_box_box_closest_points(void const *first_side, void const *se
 		query.havok_box_find_contact(&found, &contact);
 		if (found.value)
 		{
-			((c_havok_box_contact_collector *)collector)->slot_1(&contact);
+			((c_havok_box_contact_collector *)collector)->add(&contact);
 		}
 	}
 	havok_timer_try_append("Et");
@@ -122,7 +122,7 @@ class c_havok_box_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side) {}
+	virtual void add(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side) {}
 };
 
 // Passes the pair on when the two boxes overlap or are within the tolerance.
@@ -141,7 +141,7 @@ void c_havok_box_pair_agent::havok_box_box_agent_penetrations(s_havok_transform_
 		c_havok_box_overlap_result overlap = ((c_havok_box_box_overlap_view *)&query)->havok_box_pair_is_overlapping();
 		if (overlap.value)
 		{
-			collector->slot_1(first_side, second_side);
+			collector->add(first_side, second_side);
 		}
 	}
 	havok_timer_try_append("Et");
@@ -166,7 +166,7 @@ void __cdecl havok_box_box_penetrations(void const *first_side, void const *seco
 		c_havok_box_overlap_result overlap = ((c_havok_box_box_overlap_view *)&query)->havok_box_pair_is_overlapping();
 		if (overlap.value)
 		{
-			((c_havok_box_overlap_collector *)collector)->slot_1(first_body, second_body);
+			((c_havok_box_overlap_collector *)collector)->add(first_body, second_body);
 		}
 	}
 	havok_timer_try_append("Et");

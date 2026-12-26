@@ -21,6 +21,6 @@ void c_havok_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_c
 		sphere.radius = point.m128_f32[3];
 		child.shape = &sphere;
 		child.key = child_key;
-		entry->agent->slot_2(&child, other_body, input, collector);
+		entry->agent->get_closest_points(&child, other_body, input, collector);
 	}
 }

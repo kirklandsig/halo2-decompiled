@@ -54,7 +54,7 @@ void c_havok_wrapper_agent::get_penetrations(
 {
 	s_havok_child_query_body child(wrapped_body, wrapped_body->placement,
 		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
-	agent->slot_1(&child, other_body, input, collector);
+	agent->get_penetrations(&child, other_body, input, collector);
 }
 
 // @retail 0x2e64a0
@@ -79,7 +79,7 @@ void c_havok_wrapper_agent::get_closest_points(
 {
 	s_havok_child_query_body child(wrapped_body, wrapped_body->placement,
 		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
-	agent->slot_2(&child, other_body, input, collector);
+	agent->get_closest_points(&child, other_body, input, collector);
 }
 
 // @retail 0x2e6560
@@ -105,7 +105,7 @@ void c_havok_wrapper_agent::linear_cast(
 {
 	s_havok_child_query_body child(wrapped_body, wrapped_body->placement,
 		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
-	agent->slot_3(&child, other_body, input, collector, start_collector);
+	agent->linear_cast(&child, other_body, input, collector, start_collector);
 }
 
 // @retail 0x2e6620
@@ -130,12 +130,12 @@ void c_havok_wrapper_agent::process_collision(
 {
 	s_havok_child_query_body child(wrapped_body, wrapped_body->placement,
 		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
-	agent->slot_4(&child, other_body, input, contact_output);
+	agent->process_collision(&child, other_body, input, contact_output);
 }
 
 void c_havok_wrapper_agent::cleanup()
 {
-	agent->slot_5();
+	agent->cleanup();
 	delete this;
 }
 
@@ -158,7 +158,7 @@ void c_havok_wrapper_agent::update_filter(
 {
 	s_havok_child_query_body child(wrapped_body, wrapped_body->placement,
 		(s_havok_child_shape_wrapper const *)wrapped_body->shape);
-	agent->slot_7(&child, other_body, input);
+	agent->update_filter(&child, other_body, input);
 }
 
 // The collector swaps each overlapping pair back before passing it to the caller.
@@ -188,7 +188,7 @@ void c_havok_wrapper_agent_swapped::get_penetrations(
 	c_havok_flip_body_pair_collector flipped((c_havok_collision_body_pair_collector *)collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	agent->slot_1(&child, other_body, input, &flipped);
+	agent->get_penetrations(&child, other_body, input, &flipped);
 }
 
 // @retail 0x2e68c0
@@ -198,7 +198,7 @@ void c_havok_wrapper_agent_swapped::get_closest_points(
 	c_havok_flip_point_collector flipped((c_havok_collision_point_collector *)collector);
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	agent->slot_2(&child, other_body, input, &flipped);
+	agent->get_closest_points(&child, other_body, input, &flipped);
 }
 
 // The output may already contain contacts. Only the points added by this child need reversed normals.
@@ -210,7 +210,7 @@ void c_havok_wrapper_agent_swapped::process_collision(
 	long i = output->points->count;
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	agent->slot_4(&child, other_body, input, contact_output);
+	agent->process_collision(&child, other_body, input, contact_output);
 	for (; i < output->points->count; ++i)
 	{
 		output->points->data[i].normal = _mm_xor_ps(output->points->data[i].normal, *(const __m128 *)g_havok_vector_sign_mask);
@@ -223,7 +223,7 @@ void c_havok_wrapper_agent_swapped::update_filter(
 {
 	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	agent->slot_7(&child, other_body, input);
+	agent->update_filter(&child, other_body, input);
 }
 
 void c_havok_wrapper_agent_swapped::is_swapped(bool *result)
@@ -277,12 +277,12 @@ void c_havok_wrapper_agent_swapped::linear_cast(
 	{
 		c_havok_flip_cast_collector flipped_start(cast_input->direction, (c_havok_collision_point_collector *)start_collector);
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-		agent->slot_3(&child, other_body, &flipped_input, &flipped, &flipped_start);
+		agent->linear_cast(&child, other_body, &flipped_input, &flipped, &flipped_start);
 	}
 	else
 	{
 		s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-		agent->slot_3(&child, other_body, &flipped_input, &flipped, 0);
+		agent->linear_cast(&child, other_body, &flipped_input, &flipped, 0);
 	}
 }
 

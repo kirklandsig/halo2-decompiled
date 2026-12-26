@@ -21,6 +21,6 @@ void c_havok_multisphere_agent::havok_multisphere_agent_collect_contacts(s_havok
 		sphere.radius = point.m128_f32[3];
 		child.shape = &sphere;
 		child.key = child_key;
-		entry->agent->slot_4(&child, other_body, input, collector);
+		entry->agent->process_collision(&child, other_body, input, collector);
 	}
 }

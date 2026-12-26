@@ -452,8 +452,8 @@ void c_havok_tree_plane_query::havok_tree_collect_within_planes(s_havok_tree_wal
 			continue;
 		// The game reports an unknown command and then stops by writing to address 0.
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		// Stop at an empty branch, or decode a leaf offset and record it.
@@ -791,8 +791,8 @@ void c_havok_tree_sphere_collector::havok_tree_collect_touching_sphere(s_havok_t
 			continue;
 		// The game reports an unknown command and then stops by writing to address 0.
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
-			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
+			g_havok_output_streams->first_stream()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			((c_havok_text_stream_flush_view *)g_havok_output_streams->first_stream())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
 		// Stop at an empty branch, or decode a leaf offset and record it.

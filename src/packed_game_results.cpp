@@ -650,7 +650,7 @@ struct s_grs_mac_source
 	byte connected;
 	byte is_host;
 	byte was_initial_host;
-	byte unknown0a;
+	byte extra_machine_flag;
 };
 
 // Like s_match_player_rating_collection, the upload starts at g_game_results.valid.
@@ -711,7 +711,7 @@ struct s_packed_mac
 	byte has_connection;
 	byte hosts_game;
 	byte was_initial_host;
-	byte unknown0e;
+	byte extra_machine_flag;
 	dword end;
 };
 
@@ -867,7 +867,7 @@ void packed_grs_write(s_grs_source const *source, s_packed_grs *packed)
 		mac->has_connection = mac_source->connected;
 		mac->hosts_game = mac_source->is_host;
 		mac->was_initial_host = mac_source->was_initial_host;
-		mac->unknown0e = mac_source->unknown0a;
+		mac->extra_machine_flag = mac_source->extra_machine_flag;
 		mac->end = 'emac';
 	}
 	packed->end = 'egrs';

@@ -402,7 +402,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 			stream_write_bit(stream, machine_update->address.connected);
 			stream_write_bit(stream, machine_update->address.was_initial_host);
 			stream_write_bit(stream, machine_update->address.is_host);
-			stream_write_bit(stream, machine_update->address.unknown0a);
+			stream_write_bit(stream, machine_update->address.extra_machine_flag);
 		}
 	}
 }
@@ -540,7 +540,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 			machine_update->address.connected = stream_read_bit(stream);
 			machine_update->address.was_initial_host = stream_read_bit(stream);
 			machine_update->address.is_host = stream_read_bit(stream);
-			machine_update->address.unknown0a = stream_read_bit(stream);
+			machine_update->address.extra_machine_flag = stream_read_bit(stream);
 		}
 	}
 

@@ -36,7 +36,7 @@ void game_state_map_begin(void)
 {
 	game_state_protect_memory(game_state_globals.base_address);
 
-	game_state_globals.flag1 = true;
+	game_state_globals.has_started_map = true;
 	game_state_globals.has_selected_save = false;
 	game_state_globals.has_previous_save = false;
 	memset(game_state_globals.saved_headers, 0, sizeof(game_state_globals.saved_headers));

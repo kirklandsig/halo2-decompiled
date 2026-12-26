@@ -28,6 +28,6 @@ void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_chil
 		sphere.radius = point.m128_f32[3];
 		child.shape = &sphere;
 		child.key = i;
-		first_entry->agent->slot_3(&child, other_body, input, collector, start_collector);
+		first_entry->agent->linear_cast(&child, other_body, input, collector, start_collector);
 	}
 }
