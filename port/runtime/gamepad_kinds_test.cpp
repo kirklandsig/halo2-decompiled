@@ -133,9 +133,10 @@ static const char g_line[] = "03000000de2800004211000011010000,Steam Controller,
 
 #define LIBRARY_FILE "a window library.so"
 #define LIBRARY_STICKS "leftx:a0,lefty:a1,rightx:a2,righty:a3,dpup:h0.1,dpright:h0.2,dpdown:h0.4,dpleft:h0.8,"
-/* (a line's crc field is for one name alone: a51f for the stand-ins', DEVICE_NAME) */
 
-/* (as in the library: among other texts, each with a zero behind it) */
+/* the pads' lines lie among other texts, as in the library, each with a zero
+   behind it. A line's crc field is for one name alone: a51f is that of the
+   stand-ins' (DEVICE_NAME) */
 static const char g_library_text[] = "a text of the library's that is no line at all, however long it goes on\0"
 	"03000000341200001100000011010000,A Joystick Pad,a:b1,b:b2,x:b0,y:b3,back:b8,start:b9,leftshoulder:b4,rightshoulder:b5,"
 	"lefttrigger:b6,righttrigger:b7,leftstick:b10,rightstick:b11," LIBRARY_STICKS "\0"
@@ -289,14 +290,11 @@ int main()
 	setenv("HALO2_PORT_GAMEPAD_MAP", g_line, 1);
 	setenv("HALO2_PORT_WINDOW_LIBRARY", LIBRARY_FILE, 1);
 	searched(getenv("HALO2_PORT_ROOT"));
-	for (int i = 0; i < PLUGGED; i++)
-	{
+	setenv("HALO2_PORT_GAMEPADS", "0", 1); /* (none is searched for yet) */
 #ifdef HOST_IOCTL
-		if (i == 0)
-			setenv("HALO2_PORT_GAMEPADS", "0", 1); /* (none is searched for yet) */
+	for (int i = 0; i < PLUGGED; i++)
 		check_kind(&g_kinds[i]);
 #endif
-	}
 	setenv("HALO2_PORT_GAMEPADS", "", 1);
 	XInitDevices(0, NULL);
 	for (long i = 0; i < 2000; i++) /* two searches at least */

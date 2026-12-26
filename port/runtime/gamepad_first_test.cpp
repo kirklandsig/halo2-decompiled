@@ -228,7 +228,9 @@ int main()
 {
 	const char *mode = getenv("HALO2_PORT_TEST_MODE");
 	test_own_root();
-	if (test_same(mode, "gamepad-first"))
+	if (!mode || test_same(mode, "keyboard-first"))
+		test_keyboard_first();
+	else if (test_same(mode, "gamepad-first"))
 		test_gamepad_first();
 	else if (test_same(mode, "same"))
 		test_same();
@@ -241,7 +243,7 @@ int main()
 	else if (test_same(mode, "unknown"))
 		test_unknown();
 	else
-		test_keyboard_first();
+		TEST_CHECK("XInputGetState", "HALO2_PORT_TEST_MODE names one of the starts above", false);
 	printf("done %s\n", test_failures ? "with failures" : "ok");
 	return test_failures != 0;
 }

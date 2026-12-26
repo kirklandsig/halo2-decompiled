@@ -166,6 +166,10 @@ LINUX_TEST_RUNS = {
         ("lines in a file of 16-bit letters", {"HALO2_PORT_TEST_MODE": "editors-16", "HALO2_PORT_GAMEPAD_MAP": "a:b0"}),
     ],
     "gamepad_first_test.cpp": output_checks.FIRST_RUNS,
+    "gamepad_script_test.cpp": [
+        (None, {}),
+        ("a step that never comes", {"HALO2_PORT_TEST_MODE": "never"}),
+    ],
     "drives_test.cpp": output_checks.DRIVES_RUNS,
     "finish_test.cpp": output_checks.FINISH_RUNS,
     "places_test.cpp": output_checks.PLACES_RUNS_LINUX,
