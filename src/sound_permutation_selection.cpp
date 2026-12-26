@@ -1,11 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
-/* Chooses variations (permutations) of a sound within a pitch range and remembers which were used.
+/* Chooses variations (permutations) of a sound within a pitch range, the group of them for one band of pitch, and
+   remembers which were used.
    Start at sound_choose_unused_permutation. The caller supplies the mask of used choices.
    Normally the sound globals hold the mask and the pitch range holds the last choice and the pending one, which plays
    next. For classes with uses_separate_history, sound_permutations.cpp manages a separate bit array.
    A looping track with a controller can also keep its own mask (looping_sound_get_permutations).
-   Two small lookups are here too: the next chunk of a permutation, and a sound's platform playback settings, which
-   are the filters, oscillators and effects that the sound device applies to it. */
+   Two small lookups are here too. One finds the next chunk of a permutation, whose samples the sound cache loads one
+   chunk at a time. The other finds a sound's platform playback settings, which are the filters, oscillators and
+   effects that the sound device applies to it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -125,7 +127,7 @@ struct s_sound_history_class_table
 // Returns the settings of a sound's class. The callers test uses_separate_history to know which history counts.
 // The head of the sound globals block names the sound classes tag. The block's count is read before its address to
 // match the original's code.
-PRIVATE s_sound_class_settings *sound_get_class_history_view(s_sound_definition *definition)
+PRIVATE s_sound_class_settings *sound_definition_get_class_settings(s_sound_definition *definition)
 {
 	s_tag_header_globals *globals = g_globals_tag;
 	s_sound_globals_head *sound_globals = globals->sound_globals_present ? globals->sound_globals_head : 0;
@@ -137,7 +139,7 @@ PRIVATE s_sound_class_settings *sound_get_class_history_view(s_sound_definition 
 void s_sound_pitch_range::sound_set_previous_permutation(s_sound_definition *definition,
 	byte permutation_index)
 {
-	if (!(TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history)))
 	{
 		previous_permutation = permutation_index;
 	}
@@ -148,7 +150,7 @@ void s_sound_pitch_range::sound_set_previous_permutation(s_sound_definition *def
 void s_sound_pitch_range::sound_set_pending_permutation(s_sound_definition *definition,
 	short permutation_index)
 {
-	if (!(TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history)))
 	{
 		pending_permutation = permutation_index;
 	}
@@ -159,7 +161,7 @@ void s_sound_pitch_range::sound_set_pending_permutation(s_sound_definition *defi
 short sound_get_previous_permutation(s_sound_pitch_range *pitch_range, s_sound_definition *definition)
 {
 	long result;
-	if (!(TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history)))
 	{
 		result = pitch_range->previous_permutation;
 	}
@@ -174,7 +176,7 @@ short sound_get_previous_permutation(s_sound_pitch_range *pitch_range, s_sound_d
 // @retail 0x2193d0
 long sound_get_pending_permutation(s_sound_pitch_range *pitch_range, s_sound_definition *definition)
 {
-	if (!(TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history)))
 	{
 		return pitch_range->pending_permutation;
 	}
@@ -185,7 +187,7 @@ long sound_get_pending_permutation(s_sound_pitch_range *pitch_range, s_sound_def
 // @retail 0x219430
 long sound_permutation_history_bit_offset(s_sound_pitch_range *pitch_range, s_sound_definition *definition)
 {
-	if (TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history))
+	if (TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history))
 	{
 		word bit_offset = pitch_range->history_bit_offset;
 		if (bit_offset == k_no_history_bit_offset)
@@ -214,7 +216,7 @@ byte *sound_definition_get_platform_playback(s_sound_definition *definition)
 dword sound_permutation_get_used_mask(s_sound_definition *definition, s_sound_pitch_range *range)
 {
 	dword result = 0;
-	if (!(TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history)))
 	{
 		if (range->permutation_count > 1)
 		{
@@ -230,7 +232,7 @@ dword sound_permutation_get_used_mask(s_sound_definition *definition, s_sound_pi
 void sound_permutation_set_used_mask(s_sound_pitch_range *range, s_sound_definition *definition,
 	dword used_mask)
 {
-	if (!(TEST_FIELD_BIT(sound_get_class_history_view(definition)->uses_separate_history)))
+	if (!(TEST_FIELD_BIT(sound_definition_get_class_settings(definition)->uses_separate_history)))
 	{
 		if (range->permutation_count > 1)
 		{

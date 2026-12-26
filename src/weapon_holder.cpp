@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Questions about a weapon: whether it is idle, who holds and controls it and where, how far its trigger is
-   charged, and whether the next shot of a barrel is due. */
+/* Questions about a weapon: whether it is idle, which object shows it, who holds and controls it and where, how far
+   its trigger is charged, and whether the next shot of a barrel is due. Each function stands alone. The longest,
+   weapon_barrel_shot_is_due, sets the rate of fire. The records before the first function are short views that name
+   only the fields read here. */
 
 #include "weapons.h"
 #include "object_kinds.h"
@@ -15,8 +17,8 @@
 #include "bitstream_vectors.h"
 #include "items.h"
 
-// The timer counts ticks since the last shot attempt. This view of s_weapon_barrel reads state
-// as an unsigned byte. Whole units of shots_due pay for extra shots on a firing tick.
+// The state of one barrel: a view of s_weapon_barrel in weapons.cpp that reads state as an unsigned byte.
+// The timer counts ticks since the last shot attempt. Whole units of shots_due pay for extra shots on a firing tick.
 struct s_weapon_barrel_view
 {
 	signed char timer;
@@ -33,7 +35,7 @@ struct s_weapon_barrel_view
 CHECK_OFFSET(s_weapon_barrel_view, shots_due, 0x24);
 CHECK_SIZE(s_weapon_barrel_view, 0x34);
 
-// The timer counts down in ticks. The trigger can stay in the same state at zero.
+// The state of one trigger. The timer counts down in ticks. The trigger can stay in the same state at zero.
 struct s_weapon_trigger_state_view
 {
 	signed char state;
@@ -43,7 +45,8 @@ struct s_weapon_trigger_state_view
 };
 CHECK_SIZE(s_weapon_trigger_state_view, 0xc);
 
-// The slots from s_unit_record overlap the triggers in this view of a weapon or its holder.
+// The weapons that a unit carries, by inventory slot, and the slots of those in its two hands, as in s_unit_record.
+// In the view below they overlap the triggers, since a record is either a weapon's or its holder's.
 struct s_holder_weapon_slots
 {
 	byte unknown00[6];
@@ -53,8 +56,9 @@ struct s_holder_weapon_slots
 	long weapon_object_indices[k_unit_weapon_slot_count];
 };
 
-// This view of s_object_common_datum serves object_try_get, which returns either a weapon or the unit holding it.
-// The header of object_try_get names its result s_object, so the view takes that name below.
+// The record of a weapon or of the unit holding it, since one view serves both. Its start is that of
+// s_object_common_datum. object_queries.h only declares s_object, the type that object_try_get returns. The macro
+// makes this view the definition of s_object in this file.
 #define s_weapon_or_holder_view s_object
 struct s_weapon_or_holder_view
 {
@@ -97,6 +101,7 @@ struct s_weapon_or_holder_header
 	s_object *object;
 };
 
+// The firing settings of one barrel in a weapon tag. A burst is the run of shots until the barrel stops to recover.
 // Firing level interpolates between the two rates. Zero disables either burst limit.
 struct s_barrel_definition_view
 {
@@ -113,6 +118,7 @@ struct s_barrel_definition_view
 };
 CHECK_SIZE(s_barrel_definition_view, 0xec);
 
+// The tag of a weapon or of a unit, for the view of either object above.
 // The holder supplies the control flag. Only weapon tags supply firing settings.
 struct s_weapon_or_holder_tag
 {
@@ -324,7 +330,7 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 		*must_end_burst = false;
 	}
 
-	// A dry fire ends even a burst that has yet to reach its minimum.
+	// A dry fire, a pull without rounds or charge, ends even a burst that has yet to reach its minimum.
 	if (barrel->flags & k_barrel_dry_fired)
 	{
 		shot_due = false;

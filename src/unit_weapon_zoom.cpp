@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Unit and weapon actions can cancel zoom. These routines reset the unit and local controls
-   and choose the sound the player hears when zoom ends. */
+/* Takes a unit out of zoom when something ends it, such as a reload or a hit: resets the zoom of the unit and of its
+   local player's controls and plays the sound of zooming out. */
 
 #include "base_definitions.h"
 #include "object_datum.h"
@@ -16,6 +16,7 @@
 #include "sound_play_requests.h"
 #include "player_lifecycle.h"
 
+// Returns the tag index of the sound that the weapon makes when zoom ends, or NONE.
 static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 {
 	if (weapon_index == NONE)
@@ -23,12 +24,13 @@ static __forceinline long weapon_get_zoom_out_sound(long weapon_index)
 
 	s_object_common_datum *weapon = OBJECT_DATUM_AT(weapon_index);
 
-	return ((s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes)->zoom_out_sound;
+	return ((s_weapon_definition *)g_tag_instances[weapon->definition_index & k_tag_index_mask].bytes)->zoom_out_sound;
 }
 
-// With keep_weapon_zoom set, zoom stays in effect only if the current weapon can zoom now.
-// Otherwise a local player leaving zoom hears the weapon's sound if it can zoom, or the global
-// sound if it cannot. A missing sound leaves the transition silent.
+// Clears the unit's current and requested zoom and the zoom controls of its local player, if it has one.
+// With keep_weapon_zoom set, zoom stays in effect if the current weapon can zoom now.
+// A local player leaving zoom hears the weapon's sound if it can zoom, or the global sound if it cannot.
+// A missing sound leaves the transition silent.
 // @retail 0xc86e0
 void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 {
@@ -39,13 +41,13 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		user_index = NONE;
 	else
 		user_index = ((s_player_datum *)(g_player_records->data +
-			(unit_get_player_index(unit_index) & 0xffff) * (long)sizeof(s_player_datum)))->user_index;
+			(unit_get_player_index(unit_index) & k_player_slot_mask) * (long)sizeof(s_player_datum)))->user_index;
 
-	// The unit is looked up twice to match the original's code.
+	// The unit is looked up again, through a reference to the pool, to match the original's code.
 	s_record_pool *objects = g_object_headers;
 	s_record_pool *&pool = objects;
 	s_unit_weapon_view *weapon_unit =
-		(s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & 0xffff].object;
+		(s_unit_weapon_view *)((s_object_header_weapon_view *)pool->data)[unit_index & k_object_pool_index_mask].object;
 	short slot_index = weapon_unit->current_weapon_index;
 	long weapon_index = unit_weapon_in_slot(weapon_unit, slot_index);
 	bool weapon_can_zoom_now = weapon_index == NONE ? false : weapon_can_zoom(weapon_index);
@@ -60,6 +62,7 @@ void unit_zoom_cancel(long unit_index, bool keep_weapon_zoom)
 		unit->zoom_transition = 0.0f;
 		if (user_index != NONE)
 		{
+			// The globals declare their entries by a shorter view, s_player_control_view.
 			s_player_control_action_state *controls =
 				(s_player_control_action_state *)&g_player_control_globals->entries[user_index];
 

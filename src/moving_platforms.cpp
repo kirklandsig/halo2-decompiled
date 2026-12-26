@@ -1,6 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* Before physics, moving platforms wake nearby objects and mark them as riders.
-   After physics, platforms due for a late update record their motion so riders can follow it. */
+/* Moving platforms, such as lifts, carry the objects near them, their riders. That takes three steps in a tick.
+   Before physics, platform_mark_carried_objects wakes the objects near a platform and marks them as its riders.
+   After physics, platform_update_motion takes a sample of the platform's pose and velocities, if the platform asked
+   for a late update (one after physics). Two samples in a row give the change in pose.
+   object_move_with_platform then moves one rider by that change. Items and projectiles call it as they update.
+   Read the three in this order, though the last stands first in the file. The samples are in
+   g_object_carrier_list, which has one slot for each platform. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -30,23 +35,25 @@ enum
 	k_platform_search_maximum_objects = 1024
 };
 
-/* Marks the physics model rigid body tracked for carrier motion. */
+/* In the flags of s_physics_rigid_body. Marks the body of the platform that riders follow. */
 #define k_physics_body_carrier_motion_flag 0x10
 
-/* This rate converts motion over one tick to world units per second. */
-static inline real game_time_ticks_as_real(void)
+/* Returns the number of game ticks in a second, which turns a distance moved in one tick into world units per second. */
+static inline real game_time_ticks_per_second_as_real(void)
 {
 	s_game_time_globals *globals = g_game_time_globals;
-	short ticks = globals->ticks_per_second;
-	real rate = (real)ticks;
+	short ticks_per_second = globals->ticks_per_second;
+	real rate = (real)ticks_per_second;
 	return rate;
 }
 
-// Only the root of an attachment chain moves directly with the platform.
+// Moves a rider by its platform's change in pose and returns true if it moved. This is all of
+// object_move_with_platform, whose comment describes delta and velocity.
+// Only the root of an attachment chain moves here. What is attached to it follows its parent.
 static __forceinline bool carried_object_motion_apply(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_object_common_datum *object = headers[object_index & 0xffff].object;
+	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
 	bool result = false;
 
 	// Moving this rider needs two samples in the carrier slot and a main body.
@@ -60,13 +67,13 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 				s_object_carrier_list_entry *motion = &g_object_carrier_list->entries[i];
 				if (motion->valid && motion->active && object->parent_index == NONE)
 				{
-					s_object_common_datum *platform = headers[platform_index & 0xffff].object;
+					s_object_common_datum *platform = headers[platform_index & k_object_pool_index_mask].object;
 					s_object_definition *definition =
-						(s_object_definition *)g_tag_instances[platform->definition_index & 0xffff].bytes;
+						(s_object_definition *)g_tag_instances[platform->definition_index & k_tag_index_mask].bytes;
 					long component_index = platform->havok_component_index;
 					if (component_index != NONE &&
 						havok_component_main_body_index((s_havok_component *)(g_havok_components->data +
-							(component_index & 0xffff) * (long)sizeof(s_havok_component))) != NONE)
+							(component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component))) != NONE)
 					{
 						transform4x3f matrix;
 						object_compute_world_transform(object_index, &matrix);
@@ -93,11 +100,12 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 						else
 						{
 							// Keep the rider facing the same way and subtract the motion already applied to its position.
+							// displacement points from the new position back to the old one.
 							point3f moved;
 							transform4x3f_apply_point(&motion->delta_transform, &matrix.position, &moved);
 							vector3f displacement;
 							displacement.i = matrix.position.x - moved.x;
-							real ticks_per_second = game_time_ticks_as_real();
+							real ticks_per_second = game_time_ticks_per_second_as_real();
 							displacement.j = matrix.position.y - moved.y;
 							displacement.k = matrix.position.z - moved.z;
 							vector3f change =
@@ -123,8 +131,10 @@ static __forceinline bool carried_object_motion_apply(long object_index, vector3
 	return result;
 }
 
-// Moves an unparented rider with its platform and leaves the caller to add delta back after movement.
-// When turning, delta is the new platform velocity at the rider and velocity is the rotated relative velocity.
+// Moves an unparented rider along with its platform and returns true if it moved. That also takes the platform's
+// motion out of the rider's velocity. The caller moves the rider by what is left, then adds delta back.
+// The rider turns too if both rotate and the platform's definition allow it. Then delta is the new platform velocity
+// at the rider and velocity is the rider's velocity relative to the platform, turned with it.
 // With facing fixed, delta is displacement per second and velocity is the rider's velocity before subtraction.
 // @retail 0x109a00
 bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity)
@@ -132,7 +142,8 @@ bool object_move_with_platform(long object_index, vector3f *delta, bool rotate, 
 	return carried_object_motion_apply(object_index, delta, rotate, velocity);
 }
 
-// Wakes nearby objects and marks them as riders. The first platform to find a rider keeps it for this tick.
+// Wakes the objects near a platform and marks them as its riders. The first platform to find a rider keeps it for
+// this tick.
 // Weapons, equipment, garbage and projectiles wait until objects_finish_tick to use the platform's new motion.
 // @retail 0x109580
 void platform_mark_carried_objects(long object_index)
@@ -141,24 +152,24 @@ void platform_mark_carried_objects(long object_index)
 	(void)&object_index;
 	long objects[k_platform_search_maximum_objects];
 	s_record_pool *pool = g_object_headers;
-	s_object_common_datum *object = ((s_object_header_datum *)pool->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = ((s_object_header_datum *)pool->data)[object_index & k_object_pool_index_mask].object;
 	long count = objects_search_by_radius(k_object_search_all_partitions,
 		(k_object_unit_mask | k_object_item_mask | k_object_projectile_flag),
 		&object->location, &object->bounds_center, object->bounds_radius, objects, k_platform_search_maximum_objects);
 	for (long i = 0; i < count; i++)
 	{
 		long index = objects[i];
-		s_object_header_datum *header = &((s_object_header_datum *)pool->data)[index & 0xffff];
+		s_object_header_datum *header = &((s_object_header_datum *)pool->data)[index & k_object_pool_index_mask];
 		if ((header->flags & k_object_header_active) &&
 			!(header->flags & (k_object_header_deferred | k_object_header_pending_deletion)))
 		{
-			s_object_common_datum *child = header->object;
-			if (!TEST_FIELD_BIT(child->carried_by_platform))
+			s_object_common_datum *rider = header->object;
+			if (!TEST_FIELD_BIT(rider->carried_by_platform))
 			{
 				// The stores use a second lookup through the rider's header to match the original's code.
-				s_object_common_datum *attached = ((s_object_header_datum *)pool->data)[index & 0xffff].object;
-				attached->carried_by_platform = true;
-				attached->platform_index = object_index;
+				s_object_common_datum *marked_rider = ((s_object_header_datum *)pool->data)[index & k_object_pool_index_mask].object;
+				marked_rider->carried_by_platform = true;
+				marked_rider->platform_index = object_index;
 				object_wake_with_parents(index);
 				if ((1 << header->type) & (k_object_item_mask | k_object_projectile_flag))
 				{
@@ -170,7 +181,8 @@ void platform_mark_carried_objects(long object_index)
 	}
 }
 
-// Read the three components separately, including for the center of mass, to keep scalar loads.
+// The four reals of an hkVector4 (four numbers of the physics library) without its SSE type. Reading three of them
+// one at a time through this view gives the scalar loads of the original's code.
 struct s_carrier_vector4
 {
 	real n[4];
@@ -181,6 +193,7 @@ struct s_carrier_vector4
 	}
 };
 
+// Sets the three components of a vector.
 PRIVATE inline void carrier_make_vector3f(vector3f *vector, real x_component, real y_component, real z_component)
 {
 	vector->i = x_component;
@@ -188,12 +201,13 @@ PRIVATE inline void carrier_make_vector3f(vector3f *vector, real x_component, re
 	vector->k = z_component;
 }
 
+// Copies the first three components of a vector of the physics library.
 PRIVATE inline void carrier_vector_from_havok(vector3f *vector, s_carrier_vector4 const *havok)
 {
 	carrier_make_vector3f(vector, (*havok)(0), (*havok)(1), (*havok)(2));
 }
 
-// Fixed bodies contribute no linear or angular velocity.
+// Reads the linear velocity of a rigid body, which is zero for a fixed one.
 PRIVATE inline void carrier_body_velocity_get(hkRigidBody const *body, vector3f *velocity)
 {
 	if (!body->m_fixed)
@@ -206,6 +220,7 @@ PRIVATE inline void carrier_body_velocity_get(hkRigidBody const *body, vector3f 
 	}
 }
 
+// Reads the angular velocity of a rigid body, which is zero for a fixed one.
 PRIVATE inline void carrier_body_angular_velocity_get(hkRigidBody const *body, vector3f *velocity)
 {
 	if (!body->m_fixed)
@@ -218,7 +233,7 @@ PRIVATE inline void carrier_body_angular_velocity_get(hkRigidBody const *body, v
 	}
 }
 
-/* Either input can also hold the difference. */
+/* Subtracts the second vector from the first. Either input can also hold the difference. */
 static __forceinline void vector3f_subtract(vector3f const *first, vector3f const *second, vector3f *result)
 {
 	result->i = first->i - second->i;
@@ -226,8 +241,9 @@ static __forceinline void vector3f_subtract(vector3f const *first, vector3f cons
 	result->k = first->k - second->k;
 }
 
-/* The current transform times the inverse of the previous one maps a rider's old pose to its
-   new pose. Rebuilding the perpendicular unit axes keeps the rotation from distorting the rider. */
+/* Works out the change in pose between the two samples of a slot. The current transform times the inverse of the
+   previous one maps a rider's old pose to its new pose. Rebuilding the perpendicular unit axes keeps the rotation
+   from distorting the rider. */
 static __forceinline void carrier_motion_delta_update(s_object_carrier_list_entry *entry)
 {
 	transform4x3f inverse;
@@ -245,14 +261,15 @@ static __forceinline void carrier_motion_delta_update(s_object_carrier_list_entr
 	vector3f_normalize_get_length(&entry->delta_transform.left);
 }
 
-// Records the platform's pose and velocities so riders can follow its motion.
-// The first body with the carrier motion flag takes precedence over the component's default body.
+// Records the platform's pose and velocities so riders can follow its motion. entry_index is the platform's slot in
+// g_object_carrier_list.
+// The first body with the carrier motion flag takes precedence over the component's main body.
 // A sample makes the slot active. The next sample in an active slot gives the change in pose.
 // @retail 0x109660
 void platform_update_motion(long object_index, long entry_index)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_object_common_datum *object = headers[object_index & 0xffff].object;
+	s_object_common_datum *object = headers[object_index & k_object_pool_index_mask].object;
 	// The carrier entry is located by a signed byte offset to match the original's code.
 	// Direct indexing changes the stack frame and the motion calculation.
 	s_object_carrier_list_entry *entry = (s_object_carrier_list_entry *)((byte *)g_object_carrier_list->entries +
@@ -263,15 +280,15 @@ void platform_update_motion(long object_index, long entry_index)
 	if (component_index != NONE)
 	{
 		component = (s_havok_component *)(g_havok_components->data +
-			(component_index & 0xffff) * (long)sizeof(s_havok_component));
+			(component_index & k_record_pool_index_mask) * (long)sizeof(s_havok_component));
 		long model_index =
-			((s_object_definition const *)g_tag_instances[object->definition_index & 0xffff].bytes)->model_tag_index;
-		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+			((s_object_definition const *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes)->model_tag_index;
+		s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_tag_index_mask].bytes;
 		if (model->physics_model_index != NONE)
 		{
 			// A simulated body may combine several bodies from the physics model.
-			s_shape_block_table *definition =
-				(s_shape_block_table *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
+			s_shape_block_table *physics_model =
+				(s_shape_block_table *)g_tag_instances[model->physics_model_index & k_tag_index_mask].bytes;
 			body_index = havok_component_main_rigid_body_index_get(component);
 			bool found_carrier_body = false;
 			for (long i = 0; i < component->rigid_bodies.size && !found_carrier_body; i++)
@@ -279,7 +296,7 @@ void platform_update_motion(long object_index, long entry_index)
 				for (long j = 0; j < component->rigid_bodies.data[i].model_body_count; j++)
 				{
 					char physics_body_index = component->rigid_bodies.data[i].model_body_indices[j];
-					if (definition->rigid_bodies[physics_body_index].flags & k_physics_body_carrier_motion_flag)
+					if (physics_model->rigid_bodies[physics_body_index].flags & k_physics_body_carrier_motion_flag)
 					{
 						body_index = i;
 						found_carrier_body = true;
@@ -290,8 +307,8 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 	}
 
-	// The slot starts out with its previous sample, since some ticks skip the update. As in the original,
-	// a reused slot can supply the previous carrier's sample.
+	// The slot still holds its last sample, which now becomes the previous one. Some ticks skip the update, so it can
+	// be more than a tick old. As in the original, in a reused slot it can be the previous carrier's sample.
 	bool valid;
 	if (body_index != NONE)
 	{
@@ -305,6 +322,7 @@ void platform_update_motion(long object_index, long entry_index)
 		}
 
 		// The two velocities and the center of mass use separate body lookups to match the original's code.
+		// The center, a point, is filled as the vector with the same layout.
 		component->rigid_body_matrix_get(body_index, &entry->current_transform);
 		carrier_body_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->linear_velocity);
 		carrier_body_angular_velocity_get(havok_component_rigid_body_get(body_index, component), &entry->angular_velocity);
