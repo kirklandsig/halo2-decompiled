@@ -155,7 +155,7 @@ FILES = {
     "short": "patch.lvl has 100 bytes (0 records and 100 bytes), there is no patch_v3.lvl",
     "none": "there is no patch.lvl and no patch_v3.lvl in it",
     "later": "patch_v3.lvl has %d bytes (%d records and %d bytes), patch.lvl has 185340 and is passed over",
-    "later alone": "patch_v3.lvl has 370680 bytes (2 records and 0 bytes), there is no patch.lvl"}
+    "later alone": "patch_v3.lvl has 556020 bytes (3 records and 0 bytes), there is no patch.lvl"}
 RECORD = 185340
 FACTS = "Its file has 4096 bytes, version 8, this game's build, goes with the shared files here."
 LISTED, NO_MATCH = " The menu lists it.", " The menu lists it. No match on it can begin."
@@ -239,6 +239,7 @@ LATER_PACKS = [
         "pack {n}, byte 0: 371320 bytes are no record: type 2, kind 1, sum right for 185660 bytes."], "bad list"),
     ("d/content/z7 alone", FILES["later alone"], 3, [
         letters_line("a", 0, FACTS + " Left out: pack 13 has the same map."), letters_line("q", RECORD),
+        letters_line("q", 2 * RECORD, FACTS + " Left out: pack {n} has the same map."),
         "pack {n}: no record names 1 of its map files."], None),
     ("d/content/z8 a drive/a/b/pack", FILES["alone"], 1, [letters_line("s", 0)], None),
     ("d/content/z9 too deep", FILES["none"], 0, [], "no list"),

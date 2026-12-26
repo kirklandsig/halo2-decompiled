@@ -340,13 +340,14 @@ static void make_later_packs()
 	patch.size = LONGER_BYTES;
 	add_later(folder, patch);
 
-	/* a map that another pack has, and one whose file no record names */
+	/* a map that another pack has, one that two records name, and one whose file no record names */
 	folder = "d:\\content\\z7 alone";
 	CreateDirectoryA(folder, NULL);
 	make_map(folder, "map_a.map", usual_map(), 1);
 	make_map(folder, "map_q.map", usual_map(), 1);
 	make_map(folder, "map_r.map", usual_map(), 1);
 	add_record(folder, "PATCH_V3.LVL", map_of('a'));
+	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 	add_record(folder, "PATCH_V3.LVL", map_of('q'));
 }
 

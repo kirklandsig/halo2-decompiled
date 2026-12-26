@@ -220,6 +220,18 @@ static struct port_names port_names_in(const char *folder)
 	return names;
 }
 
+/* takes a name out of a list, if it is in it. The last one gets its place */
+static void port_names_take_out(struct port_names *names, const char *name)
+{
+	int i;
+	for (i = 0; i < names->count && strcmp(names->names[i], name) != 0; i++)
+		;
+	if (i == names->count)
+		return;
+	free(names->names[i]);
+	names->names[i] = names->names[--names->count];
+}
+
 /* puts "FOLDER/NAME" into PATH; 0 when it does not fit */
 static int port_join(char *path, const char *folder, const char *name)
 {
@@ -245,17 +257,29 @@ static int port_file_in(const char *folder, const char *name, char *path)
 	return there;
 }
 
-static int port_maps_in(const char *folder)
+/* the names in a folder that are a map's */
+static struct port_names port_maps_in(const char *folder)
 {
 	struct port_names names = port_names_in(folder);
 	int i, maps = 0;
 	for (i = 0; i < names.count; i++)
 	{
 		const char *ending = strrchr(names.names[i], '.');
-		maps += ending && strcasecmp(ending, ".map") == 0;
+		if (ending && strcasecmp(ending, ".map") == 0)
+			names.names[maps++] = names.names[i];
+		else
+			free(names.names[i]);
 	}
-	port_names_free(&names);
-	return maps;
+	names.count = maps;
+	return names;
+}
+
+static int port_has_maps(const char *folder)
+{
+	struct port_names maps = port_maps_in(folder);
+	const int count = maps.count;
+	port_names_free(&maps);
+	return count != 0;
 }
 
 static unsigned long long port_file_length(const char *path)
@@ -512,7 +536,8 @@ struct port_pack
 	int several;                /* that is patch_v3.lvl */
 	unsigned char *bytes;       /* the file's */
 	long length;
-	int map_files, records_with_files; /* the maps in the folder, and the records that name a file there */
+	int map_files;             /* the maps in the folder */
+	struct port_names unnamed; /* those of them that no record has named so far */
 	int records;
 	int refused; /* the game is to say that something is wrong with it */
 	enum port_pack_fault fault;
@@ -616,9 +641,11 @@ static void port_pack_record(struct port_packs *found, struct port_pack *pack, l
 	LINE_ADD(&line, "pack %d, byte %ld: type %d, kind %d, sum right, map %lu.", found->packs, at, PATCH_TYPE, PATCH_NEW_MAP, map);
 	port_map_file_name(record, file_name, sizeof(file_name));
 	there = port_file_in(pack->folder, file_name, path);
-	pack->records_with_files += there;
 	if (there)
+	{
+		port_names_take_out(&pack->unnamed, strrchr(path, '/') + 1);
 		fault = port_say_map(&line, path);
+	}
 	else
 		LINE_ADD(&line, " Its file is not in the folder.");
 	port_blame(&pack->fault, fault);
@@ -677,7 +704,8 @@ static void port_pack_read(struct port_packs *found, struct port_pack *pack)
 	const int has_patch = port_file_in(pack->folder, PORT_PATCH_NAME, alone);
 	struct port_line line = {"", 0};
 	pack->several = port_file_in(pack->folder, PORT_PATCHES_NAME, pack->patch);
-	pack->map_files = port_maps_in(pack->folder);
+	pack->unnamed = port_maps_in(pack->folder);
+	pack->map_files = pack->unnamed.count;
 	if (!pack->several && has_patch)
 		snprintf(pack->patch, sizeof(pack->patch), "%s", alone);
 	LINE_ADD(&line, "pack %d: ", found->packs);
@@ -724,7 +752,7 @@ static void port_pack_say_fault(struct port_packs *found, const struct port_pack
    If the pack has content the search refuses, an extra empty package makes the game's menu report a problem. */
 static void port_pack_look(struct port_packs *found, const char *folder)
 {
-	struct port_pack pack = {folder, "", 0, NULL, 0, 0, 0, 0, 0, PACK_IS_GOOD};
+	struct port_pack pack = {folder, "", 0, NULL, 0, 0, {NULL, 0}, 0, 0, PACK_IS_GOOD};
 	struct port_line line = {"", 0};
 	char name[16];
 	long at = 0;
@@ -742,12 +770,12 @@ static void port_pack_look(struct port_packs *found, const char *folder)
 		at = record + PATCH_BYTES;
 	}
 	free(pack.bytes);
-	if (pack.records && pack.map_files > pack.records_with_files)
+	if (pack.records && pack.unnamed.count)
 	{
-		const int more = pack.map_files - pack.records_with_files;
-		LINE_ADD(&line, "pack %d: no record names %d of its map files.", found->packs, more);
+		LINE_ADD(&line, "pack %d: no record names %d of its map files.", found->packs, pack.unnamed.count);
 		port_line_end(&found->facts, &line);
 	}
+	port_names_free(&pack.unnamed);
 	if (!pack.records)
 	{
 		pack.refused = 1;
@@ -800,7 +828,7 @@ static void port_packs_in(struct port_packs *found, const char *content)
 	struct port_line line = {"", 0};
 	char folder[PORT_PATH_SIZE];
 	int i;
-	if (port_is_pack(content) || port_maps_in(content))
+	if (port_is_pack(content) || port_has_maps(content))
 		port_pack_look(found, content);
 	for (i = 0; i < names.count; i++)
 	{
