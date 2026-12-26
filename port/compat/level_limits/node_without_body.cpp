@@ -1,0 +1,52 @@
+// The body of a vehicle that a rider pushes on getting in or out. The game looks it up by the node that the seat hangs
+// on. A model can have a node without a body of its own whose parent has none either.
+
+#include "../../../src/havok_components.cpp"
+#include "../network_limits/limits.h"
+
+enum { NODES = 4, WITH_BODY = 1, BODIES = 3 };
+
+s_record_pool *g_object_headers;
+s_tag_instance *g_tag_instances;
+
+static void port_test(void)
+{
+	static s_record_pool objects;
+	static s_component_transform_header header;
+	static s_tag_instance tags[3];
+	static s_component_node_body_model physics;
+	static s_component_node_body_link link;
+	static s_component_node_parent nodes[NODES];
+	static s_havok_component_rigid_body bodies[BODIES];
+	s_havok_component *component = (s_havok_component *)memory_before_a_wall(sizeof(s_havok_component));
+
+	limit_seconds(3);
+	/* The object, its definition (tag 0), the definition's model (tag 1) and that one's physics model (tag 2). */
+	header.object = (s_component_object_transform_view *)memory_before_a_wall(4096);
+	objects.data = (byte *)&header;
+	g_object_headers = &objects;
+	for (long i = 0; i < 2; i++)
+		tags[i].bytes = memory_before_a_wall(4096);
+	((s_component_transform_definition *)tags[0].bytes)->model_index = 1;
+	((s_component_collision_model_link *)tags[1].bytes)->physics_model_index = 2;
+	tags[2].bytes = (byte *)&physics;
+	g_tag_instances = tags;
+	/* The nodes are a chain, and the second alone has a body. */
+	physics.body_count = 1;
+	physics.bodies = &link;
+	physics.node_count = NODES;
+	physics.nodes = nodes;
+	link.node = WITH_BODY;
+	for (long i = 0; i < NODES; i++)
+		nodes[i].parent = (short)(i - 1);
+	component->rigid_bodies.data = bodies;
+	component->rigid_bodies.size = BODIES;
+	bodies[1].model_body_count = 1;
+
+	limit_check(havok_component_last_mapped_body(component, WITH_BODY) == 1, "the body is found for the node that has one");
+	limit_check(havok_component_last_mapped_body(component, WITH_BODY + 1) == 1, "for its child");
+	limit_check(havok_component_last_mapped_body(component, 0) == 1, "for the first node");
+	limit_check(havok_component_last_mapped_body(component, WITH_BODY + 2) == 1, "and for a node two below it");
+	bodies[1].model_body_count = 0;
+	limit_check(havok_component_last_mapped_body(component, WITH_BODY) == NONE, "one without bodies of the model has none");
+}
