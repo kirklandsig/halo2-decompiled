@@ -1971,6 +1971,7 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 		long count;
 		long i;
 
+		// Test the center or three heights along the target's capsule.
 		if (target_definition->biped.physics.flags & k_biped_centered_shape)
 		{
 			center = ((s_object_common_datum *)target)->bounds_center;
@@ -1986,6 +1987,7 @@ bool __stdcall biped_can_see_melee_target(long biped_object_index, long target_i
 			center.z -= target_definition->biped.physics.radius * 0.5f;
 			count = k_melee_height_samples;
 		}
+		// One clear sightline from the attacker's eye is enough.
 		biped_eye_point(&eye, self_index, _eye_current, NULL, NULL, NULL);
 		result = false;
 
@@ -3468,6 +3470,7 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 {
 	s_biped *biped = BIPED_GET(biped_object_index);
 
+	// A hard landing takes precedence over movement.
 	if (biped->landing_kind != _landing_hard)
 	{
 		switch (biped->physics_mode)
@@ -3483,6 +3486,7 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 			*mode_name = _animation_mode_vertical;
 			break;
 		}
+		// Only an idle request can yield to a directional animation.
 		if (*state_name == _animation_idle)
 		{
 			switch (direction)
@@ -3521,6 +3525,7 @@ void __stdcall biped_choose_movement_animation(long biped_object_index, long *mo
 				*state_name = _animation_move_down;
 				break;
 			}
+			// Pass along whether idle may interrupt the current animation.
 			if (direction)
 			{
 				*may_interrupt_out = may_interrupt;
@@ -4366,6 +4371,7 @@ void biped_play_pivot_effect(long biped_object_index)
 	long name;
 	bool timed = false;
 
+	// After steps or airborne motion, idle and turns advance the timer.
 	switch ((char)biped->animation_movement_class)
 	{
 	case _movement_idle_or_turn:
@@ -4386,6 +4392,7 @@ void biped_play_pivot_effect(long biped_object_index)
 		biped->pivot_effect_ticks = 0;
 		break;
 	}
+	// A turn triggers on frame zero or without a valid animation.
 	if (!timed)
 	{
 		state = (byte *)biped + ((s_object_common_datum *)biped)->animation_state_offset;
@@ -4401,6 +4408,7 @@ void biped_play_pivot_effect(long biped_object_index)
 			return;
 		}
 	}
+	// Only timed pivots take their strength from the last footstep.
 	{
 		real scale = 1.0f;
 

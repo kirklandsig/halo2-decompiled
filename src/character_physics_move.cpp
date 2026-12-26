@@ -49,7 +49,7 @@ public:
 	virtual void v2() = 0;
 	virtual void v3() = 0;
 	virtual void v4() = 0;
-	virtual long v5() = 0;
+	virtual long shape_kind() = 0;
 };
 
 struct s_character_body_view
@@ -131,14 +131,14 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			k_character_root_rigid_body_index, component);
 		c_z_shape_view *shape = body->shape;
 		bool matches_requested_shape;
-		if (shape->v5() == _havok_shape_type_convex_sweep)
+		if (shape->shape_kind() == _havok_shape_type_convex_sweep)
 			matches_requested_shape = body->shape == requested ||
 				(c_z_shape_view *)((c_havok_swept_shape *)body->shape)->child == requested;
 		else
 			matches_requested_shape = body->shape == requested;
 		if (matches_requested_shape)
 			move->flags |= k_move_can_stand;
-		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_type_capsule)
+		else if ((shape = movement_input->requested_shape)->shape_kind() == _havok_shape_type_capsule)
 		{
 			// Test a slightly thinner capsule lifted by half the clearance margin.
 			shape = movement_input->requested_shape;
@@ -157,9 +157,9 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 				move->flags &= ~k_move_can_stand;
 		}
 		// A sphere needs no clearance test, even inside a transform.
-		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_type_sphere ||
-			((shape = movement_input->requested_shape)->v5() == _havok_shape_type_transform &&
-			(shape = (c_z_shape_view *)((c_physics_transform_shape *)movement_input->requested_shape)->child)->v5() ==
+		else if ((shape = movement_input->requested_shape)->shape_kind() == _havok_shape_type_sphere ||
+			((shape = movement_input->requested_shape)->shape_kind() == _havok_shape_type_transform &&
+			(shape = (c_z_shape_view *)((c_physics_transform_shape *)movement_input->requested_shape)->child)->shape_kind() ==
 				_havok_shape_type_sphere))
 			move->flags |= k_move_can_stand;
 		else

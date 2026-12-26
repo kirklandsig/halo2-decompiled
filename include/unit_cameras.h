@@ -32,12 +32,12 @@ void __fastcall camera_get_follow_view(long unit_index, point3f *position, vecto
 struct s_camera_follow_mode_state
 {
 	bool initialized;
-	byte unknown01;
+	byte unknown01; /* Cleared when following starts, never read. */
 	bool constrained;
-	byte unknown03;
+	byte unknown03; /* Cleared when following starts, never read. */
 	bool alternate;
 	byte unknown05;
-	short unknown06;
+	short unknown06; /* Cleared when following starts, never read. */
 	long unit_index;
 	short seat_index;
 	byte unknown0e[2];

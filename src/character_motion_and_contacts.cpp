@@ -96,6 +96,7 @@ void character_physics_set_mode(void *state, long mode)
 	byte old_mode_byte = physics_state->header.mode;
 	long old_mode = old_mode_byte;
 
+	// Finish tracking before the next mode reuses the same storage.
 	if (old_mode_byte != _biped_physics_none)
 	{
 		switch (old_mode)
@@ -122,6 +123,7 @@ void character_physics_set_mode(void *state, long mode)
 		}
 	}
 
+	// Each mode starts fresh, even when selected twice.
 	byte new_mode_byte = (byte)mode;
 	physics_state->header.mode = new_mode_byte;
 
@@ -158,6 +160,7 @@ void character_physics_set_mode(void *state, long mode)
 		__assume(0);
 	}
 
+	// Entering or leaving ragdoll or animation tracking rebuilds the body.
 	byte current_mode = physics_state->header.mode;
 
 	if (old_mode != current_mode &&
@@ -549,6 +552,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 {
 	s_animation_state *animation = (s_animation_state *)animation_state;
 	s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * (long)sizeof(s_havok_component));
+	// Carry the current support and contact conditions into this move.
 	state->mode = ((s_character_motion_header *)physics)->mode;
 	state->definition = (s_biped_movement const *)definition;
 	state->component_index = component_index;
@@ -572,6 +576,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 		state->flags &= ~k_movement_input_rotation_unlocked_flag;
 	state->gravity = gravity;
 	state->boost = boost;
+	// Keep the body's motion separate from the requested movement.
 	memcpy(&state->control, control, sizeof(vector3f));
 	memcpy(&state->position, position, sizeof(point3f));
 	memcpy(&state->forward, forward, sizeof(vector3f));
@@ -584,6 +589,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 	state->acceleration = k_default_movement_acceleration;
 	state->direct_acceleration = 0.0f;
 	state->enabled = false;
+	// A death pose contributes neither speed nor turning.
 	if (animation->graph_tag_index != NONE && animation->channels[_animation_channel_base].graph_tag_index != NONE &&
 		animation->channels[_animation_channel_base].animation_id.index != NONE && !holds_death_pose)
 	{
@@ -591,6 +597,7 @@ void character_physics_initialize_movement_input(s_biped_movement_input *state, 
 		real turn_rate;
 		animation->movement_rate_get(object_index, &movement, &turn_rate);
 		vector3f_scale(&movement, state->scale, &state->velocity);
+		// Apply one tick of turning around the biped's up axis.
 		if (!(fabs(turn_rate) < k_minimum_rotation_rate))
 		{
 			vector3f rotated;
