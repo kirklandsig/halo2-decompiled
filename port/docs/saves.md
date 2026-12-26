@@ -25,6 +25,9 @@ file itself stays where it was. Here is what to look for in the drives' folder.
 
 - **To keep your saves**, close the game and copy `u` somewhere else. **To start from nothing**, delete
   the drives' folder. This also deletes any files copied from a disc image into `d` and any map packs there.
+- **Everything in one folder**, on a USB stick for example: make an empty folder named `drives` beside the program
+  before you start it. Profiles, saved games, `settings.txt` and the cache are then in it. What you have in the usual
+  place already you can move into it while no game runs.
 - **A newer version** finds the usual saves wherever you unpack it. If you keep them in `drives`
   beside the program, move that folder beside the new program. On Windows, if you have no saves
   in the usual place yet, the first start also looks for an older copy nearby and copies its saves.
