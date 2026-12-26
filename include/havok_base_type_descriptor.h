@@ -1,4 +1,4 @@
-/* Type descriptor at the root of all described types. */
+/* The shared hkSerializable descriptor is the root of the physics type hierarchy. */
 
 #ifndef HAVOK_BASE_TYPE_DESCRIPTOR_H
 #define HAVOK_BASE_TYPE_DESCRIPTOR_H

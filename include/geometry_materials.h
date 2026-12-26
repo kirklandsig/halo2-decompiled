@@ -1,5 +1,6 @@
-/* These structures let geometry_material_get_bitmap follow a material's shader reference
-   to the bitmap used for surface lighting. */
+/* Model and level geometry is split into parts by material. Each material selects a shader,
+   its textures and the curves that animate them. */
+
 #ifndef GEOMETRY_MATERIALS_H
 #define GEOMETRY_MATERIALS_H
 
@@ -8,57 +9,30 @@
 #include "real_math_types.h"
 #include "tag_function_data.h"
 
-struct s_material_bitmap
+/* The renderer requests compound materials' bitmaps in advance and skips baked lighting for them. */
+enum
 {
-	long bitmap_tag_index;
-	union
-	{
-		short bitmap_index;
-		long frame;  /* the whole of it, as the shader state takes it */
-	};
-	long detail_bias_bits;  /* the bits of a real */
+	k_material_is_compound_flag = 1,
+	k_material_draws_transparent_objects_flag = 4,
 };
-CHECK_SIZE(s_material_bitmap, 0xc);
-CHECK_OFFSET(s_material_bitmap, bitmap_tag_index, 0);
-CHECK_OFFSET(s_material_bitmap, bitmap_index, 4);
 
-/* The animated values of a group of passes. Each table holds ranges of the next one, packed like
-   SHADER_RANGE_FIRST: a group has stages, a stage passes and a pass variants. */
-#pragma pack(push, 2)
-struct s_shader_animation_group
+enum { k_material_template_reads_screen_flag = 1 };  /* its transparent passes read a copy of the screen */
+
+/* How a part is lit. The renderer leaves out parts of the types 0 and 5. */
+enum e_geometry_part_type
 {
-	dword stage_mask;
-	word stage_range;
+	_geometry_part_not_drawn = 0,
+	/* 1 to 3 take their light from the lightmap */
+	_geometry_part_lightmapped_first = 1,
+	_geometry_part_lightmapped_second = 2,
+	_geometry_part_lightmapped_third = 3,
+	_geometry_part_without_lightmap = 4,
+	_geometry_part_not_drawn_without_lightmap = 5,
 };
-#pragma pack(pop)
-CHECK_SIZE(s_shader_animation_group, 6);
-CHECK_OFFSET(s_shader_animation_group, stage_range, 4);
 
-/* The ranges of a variant in animated_targets, one for each kind of value */
-struct s_shader_animated_value_ranges
-{
-	word texture_range;
-	word render_state_range;
-	word sampler_state_range;
-	word pixel_color_range;
-	word vertex_value_range;
-};
-CHECK_SIZE(s_shader_animated_value_ranges, 0xa);
-CHECK_OFFSET(s_shader_animated_value_ranges, vertex_value_range, 8);
+enum { k_geometry_part_is_list_flag = 8 };  /* its indices are a triangle list even where others are strips */
 
-/* A curve over an input of the object. Input 0 is the time in periods. */
-struct s_shader_animated_parameter
-{
-	long input_index;
-	long range_index;
-	real period;
-	s_function_data function;
-};
-CHECK_SIZE(s_shader_animated_parameter, 0x14);
-CHECK_OFFSET(s_shader_animated_parameter, function, 0xc);
-
-/* The numbers of a texture that a curve can drive, in the order in which they lie in s_shader_texture_slot
-   from frame on */
+/* Texture properties in the order the shader stores them, starting at the frame. */
 enum e_shader_texture_value
 {
 	_shader_texture_frame = 0,
@@ -71,7 +45,57 @@ enum e_shader_texture_value
 	_shader_texture_rotation,
 };
 
-/* An animated parameter and, if it moves a texture, the number that it drives (e_shader_texture_value) */
+/* A texture selected by a material. The shader can animate its frame. */
+struct s_material_bitmap
+{
+	long bitmap_tag_index;
+	union
+	{
+		short bitmap_index;
+		long frame;  /* The shader state reads all four bytes. */
+	};
+	long detail_bias_bits;  /* the bits of a real */
+};
+CHECK_SIZE(s_material_bitmap, 0xc);
+CHECK_OFFSET(s_material_bitmap, bitmap_tag_index, 0);
+CHECK_OFFSET(s_material_bitmap, bitmap_index, 4);
+
+/* The shader stores packed ranges at each step from groups to stages, passes and variants.
+   SHADER_RANGE_FIRST and SHADER_RANGE_COUNT unpack the start and length. */
+#pragma pack(push, 2)
+struct s_shader_animation_group
+{
+	dword stage_mask;
+	word stage_range;
+};
+#pragma pack(pop)
+CHECK_SIZE(s_shader_animation_group, 6);
+CHECK_OFFSET(s_shader_animation_group, stage_range, 4);
+
+/* A shader variant selects one range of animated targets for each kind of value. */
+struct s_shader_animated_value_ranges
+{
+	word texture_range;
+	word render_state_range;
+	word sampler_state_range;
+	word pixel_color_range;
+	word vertex_value_range;
+};
+CHECK_SIZE(s_shader_animated_value_ranges, 0xa);
+CHECK_OFFSET(s_shader_animated_value_ranges, vertex_value_range, 8);
+
+/* A shader curve takes an object input. Input 0 gives elapsed time in periods. */
+struct s_shader_animated_parameter
+{
+	long input_index;
+	long range_index;  /* Object input for the range of the curve. */
+	real period;  /* Seconds per cycle for a time input. */
+	s_function_data function;
+};
+CHECK_SIZE(s_shader_animated_parameter, 0x14);
+CHECK_OFFSET(s_shader_animated_parameter, function, 0xc);
+
+/* Each curve selects a parameter and, for textures, the property it drives. */
 struct s_shader_curve_reference
 {
 	short parameter_index;
@@ -81,9 +105,8 @@ CHECK_SIZE(s_shader_curve_reference, 4);
 
 struct s_shader_value_target;
 
-/* The values that a material gives to its shader. bitmap_index_table holds pairs: a place in bitmaps and the
-   range in curve_ranges that animates that bitmap, either of which can be NONE. The first pair is the bitmap
-   used for surface lighting. */
+/* Each pair in bitmap_index_table selects a bitmap and the range of curves that animate it. Either
+   index can be NONE. Surface lighting uses the bitmap from the first pair. */
 struct s_material_shader_data
 {
 	long template_index;
@@ -127,20 +150,17 @@ CHECK_OFFSET(s_material_shader_data, curve_ranges, 0x50);
 CHECK_OFFSET(s_material_shader_data, animated_targets, 0x58);
 CHECK_OFFSET(s_material_shader_data, bitmap_index_table, 0x60);
 
-/* The flags of a material that the renderer asks for. A compound material gets no baked light, and its bitmaps
-   are asked for ahead. */
-enum
-{
-	k_material_is_compound_flag = 1,
-	k_material_draws_transparent_objects_flag = 4,
-};
-
+/* The shader tag pairs its template with the material values and lighting settings. */
 struct s_material_shader
 {
 	byte unknown00[4];
 	long template_index;
 	byte unknown08[0x16 - 8];
-	union { word flags; byte low_flags; };
+	union
+	{
+		word flags;
+		byte low_flags;
+	};
 	byte unknown18[0x24 - 0x18];
 	s_material_shader_data *data;
 	byte unknown28[0x3c - 0x28];
@@ -164,9 +184,7 @@ CHECK_OFFSET(s_material_shader, ambient_light_boost, 0x48);
 
 struct s_shader_pass_tables;
 
-enum { k_material_template_reads_screen_flag = 1 };  /* its transparent passes read a copy of the screen */
-
-/* The template can request two textures drawn at separate stages. */
+/* A template can draw two textures. Each mode chooses the render stage. NONE skips that shader. */
 struct s_material_shader_template
 {
 	byte unknown00[0xe];
@@ -188,29 +206,15 @@ CHECK_OFFSET(s_material_shader_template, second_shader, 0x50);
 CHECK_OFFSET(s_material_shader_template, second_mode, 0x54);
 CHECK_OFFSET(s_material_shader_template, tables, 0x5c);
 
-/* How a part is lit. The renderer leaves out parts of the types 0 and 5. */
-enum e_geometry_part_type
-{
-	_geometry_part_not_drawn = 0,
-	/* 1 to 3 take their light from the lightmap */
-	_geometry_part_lightmapped_first = 1,
-	_geometry_part_lightmapped_second = 2,
-	_geometry_part_lightmapped_third = 3,
-	_geometry_part_without_lightmap = 4,
-	_geometry_part_not_drawn_without_lightmap = 5,
-};
-
-enum { k_geometry_part_is_list_flag = 8 };  /* its indices are a triangle list even where others are strips */
-
-/* A part selects a material and a range of strip indices. Visibility is tracked per subpart. */
+/* A geometry section groups indices into parts by material. Visibility is tracked per subpart. */
 struct s_geometry_part_range
 {
 	word type;  /* e_geometry_part_type */
 	byte low_flags;
 	byte unknown03;
 	short material_index;
-	word first;
-	word count;
+	word first;  /* First index in the section. */
+	word count;  /* Number of indices. */
 	short first_subpart;
 	short subpart_count;
 	byte unknown0e[2];
@@ -229,6 +233,7 @@ CHECK_OFFSET(s_geometry_part_range, subpart_count, 0xc);
 CHECK_OFFSET(s_geometry_part_range, position, 0x10);
 CHECK_OFFSET(s_geometry_part_range, sort_priority, 0x2c);
 
+/* The parts of a loaded geometry section. */
 struct s_geometry_part_list
 {
 	long count;
@@ -238,23 +243,24 @@ CHECK_SIZE(s_geometry_part_list, 8);
 CHECK_OFFSET(s_geometry_part_list, count, 0);
 CHECK_OFFSET(s_geometry_part_list, ranges, 4);
 
+/* A model or level material links a part to its shader and any breakable surface. */
 struct s_material_shader_reference
 {
 	byte unknown00[0xc];
-	long shader_tag_index;
+	long shader_tag_index;  /* NONE for no shader. */
 	byte unknown10[0x1c - 0x10];
-	byte breakable_surface_bit;
+	byte breakable_surface_bit;  /* 0xff for no breakable surface. */
 	byte unknown1d[3];
 };
 CHECK_SIZE(s_material_shader_reference, 0x20);
 CHECK_OFFSET(s_material_shader_reference, shader_tag_index, 0xc);
 CHECK_OFFSET(s_material_shader_reference, breakable_surface_bit, 0x1c);
 
-/* For types 4 and 5, surface_lighting_sample_triangle skips the lightmap and returns success. It writes a
-   fixed gray only when the caller requests a value. The type is the first word of a 0x48-byte part. */
+/* True only for the two part types without a lightmap. Unrecognized types use the lightmap. */
 bool __fastcall geometry_part_skips_lightmap(long type);
 
-/* Finds the bitmap tag that the first bitmap index of the material's shader picks, or NONE. */
+/* Returns the first bitmap tag selected for surface lighting, or NONE if the material is null,
+   has no shader or selects no bitmap. */
 long __fastcall geometry_material_get_bitmap(s_material_shader_reference const *material);
 
 #endif

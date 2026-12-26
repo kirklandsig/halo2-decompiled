@@ -1,18 +1,19 @@
+/* A sphere built from a physics description has one support vertex at its local origin. */
+
 #ifndef HAVOK_ALLOCATED_SPHERE_H
 #define HAVOK_ALLOCATED_SPHERE_H
 
 #if GAME_BUILD
-/* The factory and the constructor must see the same virtual functions. */
 #include "havok_shape_base.h"
 #include "physics_part_tables.h"
 #include "havok_sphere_cast.h"
 
-/* The descriptor matches the definition in havok_sphere_vertices.cpp. */
+/* The sphere reports one vertex with a stride of 16 bytes. */
 struct s_havok_sphere_vertex_layout
 {
 	long kind;
 	bool flag;
-	long stride;
+	long stride;  /* Bytes per vertex. */
 
 	s_havok_sphere_vertex_layout(long kind_, long stride_, bool flag_)
 	{
@@ -22,46 +23,80 @@ struct s_havok_sphere_vertex_layout
 	}
 };
 
+/* The factory and constructor share this virtual table. The sphere uses the same layout and
+   collision queries as a sphere stored in tag data. */
 class c_havok_allocated_sphere : public c_havok_rounded_shape_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x22)
+	enum
+	{
+		_havok_memory_tag_shape = 0x22,
+		k_havok_object_has_name_flag = 0x8000,
+		k_havok_object_size_mask = 0x7fff
+	};
+
+	HAVOK_REFERENCED_NEW(_havok_memory_tag_shape)
 
 	c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info);
-	/* The PC version supplies all 16 virtual functions expected by the physics code. The sphere has
-	   its own destructor. The other 15 calls use c_physics_sphere_shape, the sphere in tag data, and its bases
-	   because the two spheres have the same layout. */
-	/* Bit 0x8000 of memory_size says that the sphere was given a name. The name is given up here, and the
-	   bit is cleared so that the block is released with its true size. */
+
+	/* Remove any registered name and restore the allocation size before freeing the shape. */
 	virtual ~c_havok_allocated_sphere()
 	{
-		if (memory_size & 0x8000)
+		if (memory_size & k_havok_object_has_name_flag)
 		{
-			memory_size &= 0x7fff;
+			memory_size &= (long)k_havok_object_size_mask;
 			part()->c_part_registry::set_name(0);
 		}
 	}
-	virtual unsigned int copy_name(char *buffer, unsigned int size) { return part()->c_part_registry::copy_name(buffer, size); }
+
+	/* Returns the full length even if truncated, or zero without a name. Pass null to set_name to remove it. */
+	virtual unsigned int copy_name(char *buffer, unsigned int size)
+	{
+		return part()->c_part_registry::copy_name(buffer, size);
+	}
 	virtual void set_name(char const *name) { part()->c_part_registry::set_name(name); }
 	virtual void *get_type_descriptor() { return part()->c_physics_sphere_shape::get_type_descriptor(); }
-	virtual void add_referenced_object(dword value) { part()->c_part_registry::add_referenced_object(value); }
+
+	/* The base implementation ignores the object. */
+	virtual void add_referenced_object(dword object) { part()->c_part_registry::add_referenced_object(object); }
 	virtual long shape_kind() const { return part()->c_physics_sphere_shape::shape_kind(); }
-	virtual void get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
+
+	/* Writes the world bounds expanded by the radius and tolerance. */
+	virtual void get_bounds(
+		s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 	{
 		part()->c_physics_sphere_shape::get_bounds(transform, tolerance, out);
 	}
+
+	/* The origin projects to zero in every direction, so reach is the radius. */
 	virtual float reach(__m128 const *direction) const { return part()->c_radius_part::reach(direction); }
-	virtual s_havok_sphere_cast_answer cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+
+	/* Writes entry fraction and outward normal. Tangencies, starts inside and the far endpoint miss. */
+	virtual s_havok_sphere_cast_answer cast_ray(
+		s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
 	{
 		return part()->c_physics_sphere_shape::cast_ray(segment, hit);
 	}
-	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
+
+	/* Reports a hit with the body key and a world-space normal. */
+	virtual void collect_hit(
+		void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const
 	{
 		part()->c_radius_part::collect_hit(query, body, collector);
 	}
-	virtual s_havok_sphere_vertex_layout get_descriptor() const { return part()->c_physics_sphere_shape::get_descriptor(); }
+	virtual s_havok_sphere_vertex_layout get_descriptor() const
+	{
+		return part()->c_physics_sphere_shape::get_descriptor();
+	}
+
+	/* Writes the local center with the radius in its fourth component and returns out. */
 	virtual __m128 *get_vertices(__m128 *out) const { return part()->c_physics_sphere_shape::get_vertices(out); }
-	virtual void get_support(__m128 const *direction, __m128 *out) const { part()->c_physics_sphere_shape::get_support(direction, out); }
+
+	/* All support vertices are zero. Gather writes count copies regardless of the indices. */
+	virtual void get_support(__m128 const *direction, __m128 *out) const
+	{
+		part()->c_physics_sphere_shape::get_support(direction, out);
+	}
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const
 	{
 		part()->c_physics_sphere_shape::gather(indices, count, out);
@@ -77,6 +112,7 @@ private:
 		return (c_physics_sphere_shape *)(void *)this;
 	}
 };
+
 #endif
 
 #endif

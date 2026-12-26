@@ -63,9 +63,10 @@ public:
 };
 
 // @retail 0x2f1ea0
-void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector)
+void c_havok_sphere_box_closest_view::havok_sphere_box_agent_closest(
+	void const *sphere_body, void const *box_body, void const *input, void *collector)
 {
-	havok_sphere_box_report_contact(a, b, input, collector);
+	havok_sphere_box_report_contact(sphere_body, box_body, input, collector);
 }
 
 // @retail 0x2f2130

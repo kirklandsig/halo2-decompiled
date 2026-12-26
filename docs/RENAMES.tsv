@@ -31288,3 +31288,8 @@ field	s_slot_table.player_times	warning_ticks
 field	s_long_triple.a	first
 field	s_long_triple.b	second
 field	s_long_triple.c	third
+field	c_havok_rigid_body.unknown10	shape_key
+field	s_havok_broadphase_endpoint.unknown0	sweep_box_index
+field	c_havok_box_contact_manifold.unknown0	cached_normals
+field	s_havok_box_pair_input.field_0	dispatcher
+field	s_havok_box_pair_input.field_4	filter

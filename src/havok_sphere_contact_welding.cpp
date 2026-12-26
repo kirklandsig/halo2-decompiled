@@ -271,11 +271,12 @@ static __forceinline s_havok_transform_child_factory havok_sphere_welder_get_fac
 // The welder gathers triangle contacts and lets other shapes report directly. It selects the smallest
 // signed separation first so each retained contact can rule out redundant hits at that distance or farther.
 // @retail 0x2fb150
-void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(void const *a_, void const *b_, void const *input_, void *collector)
+void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
+	void const *sphere_body, void const *wrapper_body, void const *collision_input, void *collector)
 {
-	s_havok_sphere_weld_body const *a = (s_havok_sphere_weld_body const *)a_;
-	s_havok_sphere_weld_body const *b = (s_havok_sphere_weld_body const *)b_;
-	s_havok_sphere_weld_input const *input = (s_havok_sphere_weld_input const *)input_;
+	s_havok_sphere_weld_body const *a = (s_havok_sphere_weld_body const *)sphere_body;
+	s_havok_sphere_weld_body const *b = (s_havok_sphere_weld_body const *)wrapper_body;
+	s_havok_sphere_weld_input const *input = (s_havok_sphere_weld_input const *)collision_input;
 	c_havok_sphere_weld_agents *agents = (c_havok_sphere_weld_agents *)this;
 	s_havok_sphere_weld_body container_side(b, b->placement, b->shape);
 	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, &container_side, input, havok_create_pair_agent);

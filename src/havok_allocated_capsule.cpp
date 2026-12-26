@@ -76,9 +76,9 @@ void *c_havok_allocated_capsule::get_type_descriptor()
 	return heap_capsule_segment(this)->c_physics_capsule_shape::get_type_descriptor();
 }
 
-void c_havok_allocated_capsule::add_referenced_object(unsigned long value)
+void c_havok_allocated_capsule::add_referenced_object(unsigned long object)
 {
-	heap_capsule_segment(this)->c_part_registry::add_referenced_object(value);
+	heap_capsule_segment(this)->c_part_registry::add_referenced_object(object);
 }
 
 void c_havok_allocated_capsule::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const

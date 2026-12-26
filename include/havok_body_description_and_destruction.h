@@ -1,5 +1,4 @@
-/* Filling a rigid body's description with its default values, and destroying a rigid body together with
-   its motion. */
+/* Default settings for a rigid body before it gets a shape and motion. */
 
 #ifndef HAVOK_BODY_DESCRIPTION_AND_DESTRUCTION_H
 #define HAVOK_BODY_DESCRIPTION_AND_DESTRUCTION_H

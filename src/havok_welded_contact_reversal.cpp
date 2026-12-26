@@ -8,10 +8,11 @@
 // The collector can already hold other contacts. Only the new normals need reversing
 // to point from the caller's second body toward the first.
 // @retail 0x2faa60
-void c_havok_convex_contact_welder::havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+void c_havok_convex_contact_welder::havok_reversed_convex_welder_update(
+	void const *wrapper_body, void const *convex_body, void const *input, s_havok_collision_output *collector)
 {
 	int i = collector->points->count;
-	havok_convex_welder_update_contacts(b, a, input, collector);
+	havok_convex_welder_update_contacts(convex_body, wrapper_body, input, collector);
 	for (; i < collector->points->count; i++)
 	{
 		__m128 *normal = &collector->points->data[i].normal;

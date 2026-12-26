@@ -355,7 +355,7 @@ struct s_havok_box_manifold_entry
 class c_havok_box_contact_manifold
 {
 public:
-	char unknown0[0x20];
+	char cached_normals[0x20];
 	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;

@@ -7,6 +7,6 @@ class c_havok_allocated_capsule;
 struct s_havok_rounded_primitive_settings;
 
 /* The new capsule starts with one reference, which belongs to the caller. */
-c_havok_allocated_capsule *__cdecl havok_capsule_type_create(s_havok_rounded_primitive_settings const &info);
+c_havok_allocated_capsule *__cdecl havok_capsule_type_create(s_havok_rounded_primitive_settings const &description);
 
 #endif

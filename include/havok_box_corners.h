@@ -1,9 +1,15 @@
+/* The three low bits of a corner index select the negative ends of the x, y and z axes.
+   Multiply the signs by the box half extents to get the local corner. The fourth component is zero. */
+
 #ifndef HAVOK_BOX_CORNERS_H
 #define HAVOK_BOX_CORNERS_H
-// Havok (third-party physics library): the signs of the eight corners of a box, four floats each, the last of
-// them 0. The index is the corner's three bits, where a set bit means the negative end of the x, y or z axis.
-// The table is defined in src/havok_box_contact_reconstruction.cpp.
 
-extern __declspec(align(16)) const float g_havok_box_contact_sign_table[8][4];
+enum
+{
+	k_havok_box_sign_count = 8,
+	k_havok_box_sign_lanes = 4
+};
+
+extern __declspec(align(16)) const float g_havok_box_contact_sign_table[k_havok_box_sign_count][k_havok_box_sign_lanes];
 
 #endif

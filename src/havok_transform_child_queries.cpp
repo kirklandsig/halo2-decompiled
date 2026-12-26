@@ -143,9 +143,10 @@ void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side cons
 }
 
 // @retail 0x2ece10
-void c_havok_transform_distance_view::havok_transform_agent_closest_points(void const *a, void const *b, void const *input, void *out)
+void c_havok_transform_distance_view::havok_transform_agent_closest_points(
+	void const *transform_body, void const *other_body, void const *input, void *collector)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
@@ -153,7 +154,7 @@ void c_havok_transform_distance_view::havok_transform_agent_closest_points(void 
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot2(&child, (long)b, (long)input, (long)out);
+	target->slot2(&child, (long)other_body, (long)input, (long)collector);
 }
 
 struct s_havok_transform_closest_table
@@ -186,9 +187,10 @@ void __cdecl havok_transform_query_closest_points(void const *a, void const *b, 
 }
 
 // @retail 0x2ecf20
-void c_havok_transform_overlap_view::havok_transform_agent_penetrations(void const *a, void const *b, void const *input, void *out)
+void c_havok_transform_overlap_view::havok_transform_agent_penetrations(
+	void const *transform_body, void const *other_body, void const *input, void *collector)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
@@ -196,7 +198,7 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations(void con
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot1(&child, (long)b, (long)input, (long)out);
+	target->slot1(&child, (long)other_body, (long)input, (long)collector);
 }
 
 struct s_havok_transform_penetration_table
@@ -229,9 +231,10 @@ void __cdecl havok_transform_query_penetrations(void const *a, void const *b, vo
 }
 
 // @retail 0x2ed030
-void c_havok_transform_filter_view::havok_transform_agent_update_filter(void const *a, void const *b, void *input)
+void c_havok_transform_filter_view::havok_transform_agent_update_filter(
+	void const *transform_body, void const *other_body, void *input)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
@@ -239,5 +242,5 @@ void c_havok_transform_filter_view::havok_transform_agent_update_filter(void con
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot7(&child, (long)b, (long)input);
+	target->slot7(&child, (long)other_body, (long)input);
 }

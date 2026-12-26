@@ -75,10 +75,11 @@ s_havok_triangle_contact_stack::~s_havok_triangle_contact_stack()
 // The child tree keeps the wrapper's placement and key. The query tests the sphere first,
 // then the collector puts the tree part first in each overlapping pair.
 // @retail 0x2faff0
-void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(
+	void const *wrapper_body, void const *sphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
 	s_havok_child_query_body child;
@@ -86,16 +87,17 @@ void c_havok_tree_penetration_query::havok_reversed_sphere_welder_penetrations(v
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	havok_tree_agent_penetrations(b, &child, input, &swapped);
+	havok_tree_agent_penetrations(sphere_body, &child, input, &swapped);
 }
 
 // The distance test takes the sphere first. The collector moves each point to the sphere
 // and reverses its normal for the caller.
 // @retail 0x2fb070
-void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(
+	void const *wrapper_body, void const *sphere_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector swapped(collector);
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)a;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
 	s_havok_child_query_body child;
@@ -103,5 +105,5 @@ void c_havok_tree_closest_points::havok_reversed_sphere_welder_proximity(void co
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	havok_tree_agent_closest_points(b, &child, input, &swapped);
+	havok_tree_agent_closest_points(sphere_body, &child, input, &swapped);
 }

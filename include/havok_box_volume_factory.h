@@ -6,7 +6,7 @@
 class c_contact_query_bounds_volume;
 struct c_contact_query_bounds_info;
 
-/* The create operation of the type descriptor g_havok_box_volume_type. */
+/* Copies the filter and both corners. The list of overlapping bodies starts empty. */
 c_contact_query_bounds_volume *__cdecl havok_box_volume_create(c_contact_query_bounds_info const *info);
 
 #endif

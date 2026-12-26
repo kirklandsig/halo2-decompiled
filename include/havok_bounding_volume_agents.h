@@ -1,11 +1,13 @@
+/* A bounding volume screens queries against the shape inside it. An overlap test stops at the volume.
+   Closest points, contacts and casts test the inner shape only after the volume is hit. */
+
 #ifndef HAVOK_BOUNDING_VOLUME_AGENTS_H
 #define HAVOK_BOUNDING_VOLUME_AGENTS_H
-// Havok (third-party physics library): the agents and queries for a shape inside a bounding volume (shape
-// type 0x11). The agent always keeps a child agent for the bounding volume. Penetration queries
-// stop at that volume and leave the agent for the inner shape alone.
+
 #include "havok_wrapper_agents.h"
 #include "havok_timer_marks.h"
 
+/* The wrapper shape supplies both the outer test volume and the actual collision shape. */
 struct s_havok_bounding_volume_shape
 {
 	char prefix[0xc];
@@ -13,38 +15,42 @@ struct s_havok_bounding_volume_shape
 	void const *child;
 };
 
-// Records only that some pair was found, by setting early_out.
+/* The bounding test stops on the first pair. The collector ignores the bodies themselves. */
 class c_havok_flag_body_pair_collector : public c_havok_collision_body_pair_collector
 {
 public:
 	c_havok_flag_body_pair_collector() { early_out = false; }
-	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b);
+	virtual void add(s_havok_child_query_body const *, s_havok_child_query_body const *);
 };
 
-// The fourth component of the contact position holds the distance.
+/* The cast collector saves the contact position, distance and normal. */
 struct s_havok_point_contact
 {
 	__m128 position;
 	__m128 normal;
 };
 
-// Keeps the closest point found. early_out is its distance.
+/* The first hit sets early_out. Only a strictly closer point replaces it. */
 class c_havok_closest_point_collector : public c_havok_collision_point_collector
 {
 public:
+	enum { k_havok_hit_distance_lane = 3 };
+
 	c_havok_closest_point_collector() : has_hit(false)
 	{
-		hit.position.m128_f32[3] = FLT_MAX;
+		hit.position.m128_f32[k_havok_hit_distance_lane] = FLT_MAX;
 		early_out = FLT_MAX;
 	}
 	virtual void add(s_havok_collision_point const *point)
 	{
-		if (!has_hit || point->position.m128_f32[3] < hit.position.m128_f32[3])
+		if (!has_hit ||
+			point->position.m128_f32[k_havok_hit_distance_lane] <
+				hit.position.m128_f32[k_havok_hit_distance_lane])
 		{
 			has_hit = true;
 			hit.position = point->position;
 			hit.normal = point->normal;
-			early_out = point->position.m128_f32[3];
+			early_out = point->position.m128_f32[k_havok_hit_distance_lane];
 		}
 	}
 
@@ -52,53 +58,104 @@ public:
 	s_havok_point_contact hit;
 };
 
-// The agent of a pair whose first shape is the one inside a bounding volume.
+/* The agent of a pair whose first shape is the one inside a bounding volume. */
 class c_havok_bounding_volume_agent : public c_wrapper_pair_base
 {
 	typedef c_wrapper_pair_base c_havok_agent_base;
 public:
-	c_havok_bounding_volume_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
-	virtual void get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	// Releases the bounding agent and any inner agent before deleting itself.
+	c_havok_bounding_volume_agent(s_havok_child_query_body const *bounded_body,
+		s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager);
+
+	/* Reports the bounding pair even if the inner shape misses. */
+	virtual void get_penetrations(
+		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input,
+		void *collector);
+	virtual void get_closest_points(
+		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input,
+		void *collector);
+
+	/* Check the volume both at the start and along the path before casting the inner shape. */
+	virtual void linear_cast(
+		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input,
+		void *collector, void *start_collector);
+	virtual void process_collision(
+		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input,
+		void *collector);
+	/* Releases the bounding agent and any inner agent before deleting itself. */
 	virtual void cleanup();
-	// Reports whether the agent swaps the two bodies.
+	/* Reports whether the agent swaps the two bodies. */
 	virtual void is_swapped(bool *result);
-	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
+
+	/* Refresh the outer agent and any existing inner agent. */
+	virtual void update_filter(
+		s_havok_child_query_body const *bounded_body, void const *other_body, void const *input);
 
 	c_havok_child_agent *bounding_agent;
-	// Collision steps, closest-point queries and casts create this agent on a hit and release it on a miss.
+	/* Collision steps, closest-point queries and casts create this agent on a hit and release it on a miss. */
 	c_havok_child_agent *child_agent;
 };
 
-// The agent of a pair whose second shape is the one inside a bounding volume. It swaps the two bodies when it
-// is built and in every query, and turns the results back.
+/* The agent of a pair whose second shape is the one inside a bounding volume. It swaps the two bodies when it
+   is built and in every query, and turns the results back. */
 class c_havok_bounding_volume_agent_swapped : public c_havok_bounding_volume_agent
 {
 public:
-	c_havok_bounding_volume_agent_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager)
-		: c_havok_bounding_volume_agent(b, a, input, manager)
+	c_havok_bounding_volume_agent_swapped(s_havok_child_query_body const *other_body,
+		s_havok_child_query_body const *bounded_body, s_havok_dispatch *const *input, void *manager)
+		: c_havok_bounding_volume_agent(bounded_body, other_body, input, manager)
 	{
 	}
-	virtual void get_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void process_collision(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	virtual void get_penetrations(
+		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input,
+		void *collector);
+	virtual void get_closest_points(
+		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input,
+		void *collector);
+	virtual void linear_cast(
+		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input,
+		void *collector, void *start_collector);
+	virtual void process_collision(
+		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input,
+		void *collector);
 	virtual void is_swapped(bool *result);
-	virtual void update_filter(s_havok_child_query_body const *a, void const *b, void const *input);
+	virtual void update_filter(
+		s_havok_child_query_body const *other_body, void const *bounded_body, void const *input);
 };
 
-// What the collision dispatcher calls: the two create functions make an agent, and the queries serve a pair
-// that has none. The swapped functions take the bounded shape as the second body.
-c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
-void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector, void *start_collector);
-void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector);
-void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *collector);
-void __cdecl havok_bounding_volume_query_penetrations_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
-void __cdecl havok_bounding_volume_query_closest_points_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
-void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector, c_havok_collision_point_collector *start_collector);
-c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create_swapped(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
+/* Each factory initially creates only the bounding agent. The independent queries below use
+   the same outer tests without keeping an agent. Swapped calls restore the original body order. */
+c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create(
+	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *manager);
+
+/* A hit at the start also qualifies the inner shape for the cast. start_collector may be null. */
+void __cdecl havok_bounding_volume_query_linear_cast(
+	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *collector, void *start_collector);
+
+/* Test the child for closest points only if the other body overlaps the bounding volume. */
+void __cdecl havok_bounding_volume_query_closest_points(
+	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *collector);
+
+/* Both penetration queries report only the bounding volume. */
+void __cdecl havok_bounding_volume_query_penetrations(
+	s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body,
+	s_havok_dispatch *const *input, void *collector);
+void __cdecl havok_bounding_volume_query_penetrations_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
+	s_havok_dispatch *const *input, c_havok_collision_body_pair_collector *collector);
+
+/* These handlers take the bounded body second and turn the results back. */
+void __cdecl havok_bounding_volume_query_closest_points_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
+	s_havok_dispatch *const *input, c_havok_collision_point_collector *collector);
+void __cdecl havok_bounding_volume_query_linear_cast_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
+	s_havok_linear_cast_query const *input, c_havok_collision_point_collector *collector,
+	c_havok_collision_point_collector *start_collector);
+c_havok_bounding_volume_agent *__cdecl havok_bounding_volume_agent_create_swapped(
+	s_havok_child_query_body const *other_body, s_havok_child_query_body const *bounded_body,
+	s_havok_dispatch *const *input, void *manager);
 
 #endif

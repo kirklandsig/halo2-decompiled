@@ -1,36 +1,41 @@
+/* A linear cast uses the closest contact at each position to decide how far it can advance. */
+
 #ifndef HAVOK_CLOSEST_HIT_COLLECTOR_H
 #define HAVOK_CLOSEST_HIT_COLLECTOR_H
-// Havok (third-party physics library): the collector of a query that keeps only the nearest of the hits it is
-// given.
+
 #include <xmmintrin.h>
 #include "layout_checks.h"
 
-// The fourth component of position holds the signed separation between the shapes.
+/* The query stores signed separation in the fourth component of the contact position. */
 struct s_havok_closest_hit
 {
+	enum { k_havok_hit_distance_lane = 3 };
+
 	__m128 position;
 	__m128 normal;
-	float distance() const { return position.m128_f32[3]; }
+	float distance() const { return position.m128_f32[k_havok_hit_distance_lane]; }
 };
 
-// What a query reports its hits to. A hit farther away than early_out is of no more use to the collector.
+/* What a query reports its hits to. A hit farther away than early_out is of no more use to the collector. */
 class c_havok_hit_collector_base
 {
 public:
- virtual ~c_havok_hit_collector_base() {}
- virtual void add_hit(s_havok_closest_hit const *) = 0;
- float early_out;
+	virtual ~c_havok_hit_collector_base() {}
+	virtual void add_hit(s_havok_closest_hit const *candidate) = 0;
+	float early_out;
 };
 
-// The caller clears has_hit and sets the initial early_out limit before the query.
+/* The caller clears has_hit and sets the initial early_out limit before the query. */
 class c_havok_closest_hit_collector : public c_havok_hit_collector_base
 {
 public:
 	bool has_hit;
 	s_havok_closest_hit hit;
 
+	/* The first hit sets early_out. Only a smaller separation replaces it, so the deepest overlap wins. */
 	virtual void add_hit(const s_havok_closest_hit *candidate);
 };
 
 CHECK_SIZE(c_havok_hit_collector_base, 8);
+
 #endif

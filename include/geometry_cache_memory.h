@@ -12,15 +12,14 @@ enum
 };
 
 struct s_page_cache_allocator;
-extern s_page_cache_allocator *g_geometry_cache_physical_memory;
 
-/* Allocates 4096-byte pages for the stage chosen by game_memory_select_stage. Stages 2 and 4 get 6.5 MiB
-   and the others get 7 MiB. Stages 3 and 5 are for cooperative games. */
+extern s_page_cache_allocator *g_geometry_cache_physical_memory;
+extern dword g_geometry_cache_memory;  /* Base address of the pages, zero after disposal. */
+
+/* If the cache exists, reserves 6.5 MiB for solo campaign stages or 7 MiB for other stages, including co-op. */
 void __stdcall geometry_cache_memory_initialize(long stage);
 
 /* Setting the page count to zero frees all blocks before the game releases the stage memory. */
 void __fastcall geometry_cache_memory_dispose(void);
-
-extern dword g_geometry_cache_memory;
 
 #endif

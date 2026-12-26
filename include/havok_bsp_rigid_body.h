@@ -1,49 +1,71 @@
-// The shapes that the level's fixed physics body is made of: the collection of everything in the level that
-// does not move, and a wrapper that holds one child shape.
+/* The fixed body of the level uses one collection for all its collision surfaces.
+   A wrapper can place the whole collection under a single child shape. */
+
 #ifndef HAVOK_BSP_RIGID_BODY_H
 #define HAVOK_BSP_RIGID_BODY_H
+
 #include "shape_query_base.h"
 #include "havok_referenced_objects.h"
 #include "layout_checks.h"
 #include "havok_reference.h"
+
+enum
+{
+	k_havok_level_shape_memory_tag = 0x22,
+	k_havok_child_wrapper_kind = 0x14
+};
+
+/* Surface shapes built in caller storage start with one reference. */
 struct c_shape_counted_base : c_havok_object_base
 {
 	c_shape_counted_base() { reference_count = 1; }
 };
 
+/* The level also keeps a reference count on the collection of bounded shapes. */
 struct referenced_bounds_collection : bounded_shape_collection
 {
 	referenced_bounds_collection() { reference_count = 1; }
 };
 
-// The surfaces of the structure BSP, the instances of its geometry and the placed scenery as one collection.
-// A key names a child; havok_bsp_surface_keys.cpp explains the keys. child_count and first_key are not
-// supported and stop the program at a breakpoint.
+/* The fixed body groups structure surfaces, geometry instances and placed scenery in one collection. */
 struct c_havok_level_surface_collection : referenced_bounds_collection
 {
 	c_havok_level_surface_collection();
 	virtual ~c_havok_level_surface_collection();
+
+	/* Both queries stop at a breakpoint. The search tree supplies the starting keys. */
 	virtual long child_count() { unsupported_query(); }
 	virtual long first_key() const { unsupported_query(); }
+
+	/* Advances a valid key without testing activity. Returns NONE after the last scenery permutation. */
 	virtual dword next_key(dword key) const;
+
+	/* Builds the child in storage. Inactive keys give an empty shape. */
 	virtual void const *make_shape(dword key, void *storage) const;
 
 	void operator delete(void *block)
 	{
-		g_havok_memory_allocator->release_block((long)block, ((c_havok_level_surface_collection *)block)->size_and_flags, 0x22);
+		g_havok_memory_allocator->release_block((long)block,
+			((c_havok_level_surface_collection *)block)->size_and_flags, k_havok_level_shape_memory_tag);
 	}
 };
 
 struct s_havok_child_wrapper_info;
 class c_havok_wrapped_ray_target;
 
-// A shape of type 0x14 that passes its queries on to one child shape and holds a reference to it.
+/* The wrapper retains a single child and forwards bounds and ray tests to it. */
 class c_havok_child_shape_wrapper : public c_shape_query_base
 {
 public:
-	union { c_havok_reference_counted *wrapped_shape; c_havok_wrapped_ray_target *target; };
+	union
+	{
+		c_havok_reference_counted *wrapped_shape;
+		c_havok_wrapped_ray_target *target;
+	};
+
+	/* The fixed body builder fills in the child itself when it uses the default constructor. */
 	c_havok_child_shape_wrapper() {}
-	explicit c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &info);
+	explicit c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &description);
 	explicit c_havok_child_shape_wrapper(c_havok_reference_counted *child)
 		: c_shape_query_base(1)
 	{
@@ -54,15 +76,18 @@ public:
 
 	virtual ~c_havok_child_shape_wrapper();
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return 0x14; }
+	virtual long shape_kind() const { return k_havok_child_wrapper_kind; }
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
+	virtual c_havok_ray_test_result cast_ray(
+		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
+	/* Reports the hit through a child body linked to the wrapper. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	// size_and_flags keeps the size of the block, which is needed to give it back.
+	/* size_and_flags keeps the size of the block, which is needed to give it back. */
 	static void *operator new(unsigned int size)
 	{
-		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)g_havok_block_allocator->allocate_block(size, 0x22);
+		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)
+			g_havok_block_allocator->allocate_block(size, k_havok_level_shape_memory_tag);
 		object->size_and_flags = (word)size;
 		return object;
 	}
@@ -72,6 +97,7 @@ public:
 CHECK_SIZE(c_havok_child_shape_wrapper, 0x10);
 CHECK_OFFSET(c_havok_child_shape_wrapper, wrapped_shape, 0xc);
 
+/* Builds the level tree and its optional wrapper. The fixed body keeps its shape and has no object component. */
 void __fastcall havok_bsp_create_fixed_body();
 
 #endif

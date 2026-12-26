@@ -1,28 +1,31 @@
+/* The geometry cache links arrays and vertex buffers after a block loads and checks when the graphics
+   device has finished with them. */
+
 #ifndef GEOMETRY_FIXUPS_H
 #define GEOMETRY_FIXUPS_H
 
 #include "base_definitions.h"
 
-// target_offset starts at the section data. For arrays, target_index gives the element size.
-// For vertex streams it selects a stream in the array, or 0xFFFF for an inline stream.
+/* Each entry in a block tells the loader where to install one array, data pointer or vertex stream. */
 struct s_fixup_entry
 {
 	byte type;
 	byte unknown1;
 	word unknown2;
-	word target_offset;
-	word target_index;
-	long resource_size;
-	long offset;  // Relative to the resource data, or NONE to skip this entry.
+	word target_offset;  /* Bytes from the start of the section. */
+	word target_index;  /* Array element size in bytes, or stream index (0xffff for an inline stream). */
+	long resource_size;  /* Bytes. */
+	long offset;  /* Bytes from the resource data, or NONE to skip this entry. */
 };
 
+/* The loader writes one of these in the tag for the section and in the section for each data block. */
 struct s_fixup_pointer
 {
-	long count;
+	long count;  /* One for the section, elements for an array, bytes for raw data. */
 	byte *pointer;
 };
 
-// The graphics device uses the low 28 bits of the buffer address.
+/* The vertex stream holds this resource header. The device uses the low 28 bits of the address. */
 struct s_fixup_trailer
 {
 	long common;
@@ -30,35 +33,38 @@ struct s_fixup_trailer
 	long resource_lock;
 };
 
-// The loader writes the vertex count as a signed short and the data address as a long.
+/* A geometry stream as the loader writes it. The renderer reads it as s_geometry_stream. */
 struct s_fixup_element
 {
 	byte format;
-	byte stride;
+	byte stride;  /* Bytes per vertex. */
 	short vertex_count;
-	long data_offset;
-	long buffer_offset;
+	long data_offset;  /* Bytes to the first vertex from the processor address. */
+	long buffer_offset;  /* Bytes to the first vertex in the graphics buffer. */
 	long data_address;
 	s_fixup_trailer *trailer;
 	s_fixup_trailer inline_trailer;
 };
 
-/* The description of a block. It is the same memory as s_geometry_block_info (geometry_cache.h):
-   data_offset is the size of the section data, behind which the resource data lies. pointer_offset locates
-   the root s_fixup_pointer relative to the start of this structure. */
+/* The loader reads s_geometry_block_info from geometry_cache.h through this view. */
 struct s_fixup_group
 {
 	byte unknown0[8];
-	long data_offset;
+	long data_offset;  /* Section size in bytes. The resource data follows the section. */
 	byte unknownc[4];
 	long entry_count;
 	s_fixup_entry *entries;
 	byte unknown18[4];
-	short pointer_offset;
+	short pointer_offset;  /* Bytes from this record to the root s_fixup_pointer. */
 };
 
+/* Link the section and its resources. In all three calls base includes the block header. */
 void fixup_group_apply(s_fixup_group *group, byte *base);
+
+/* True while the device still uses any vertex buffer in the block. */
 bool fixup_group_is_busy(s_fixup_group *group, byte *base);
+
+/* Wait for each linked vertex buffer before reusing the pages. */
 void fixup_group_wait_until_idle(s_fixup_group *group, byte *base);
 
 #endif

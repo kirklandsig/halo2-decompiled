@@ -8,9 +8,10 @@
 #include "havok_tree_overlap.h"
 
 // @retail 0x2fab30
-void c_havok_tree_penetration_query::havok_welder_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_penetration_query::havok_welder_agent_penetrations(
+	void const *other_body, void const *wrapper_body, void const *input, void *collector)
 {
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
 	s_havok_child_query_body child;
@@ -18,7 +19,7 @@ void c_havok_tree_penetration_query::havok_welder_agent_penetrations(void const 
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	havok_tree_agent_penetrations(a, &child, input, collector);
+	havok_tree_agent_penetrations(other_body, &child, input, collector);
 }
 
 // @retail 0x2fab70
@@ -30,9 +31,10 @@ void __cdecl havok_welder_query_penetrations(void const *a, void const *b, void 
 }
 
 // @retail 0x2fabb0
-void c_havok_tree_closest_points::havok_welder_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_closest_points::havok_welder_agent_closest_points(
+	void const *other_body, void const *wrapper_body, void const *input, void *collector)
 {
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
 	s_havok_child_query_body child;
@@ -40,5 +42,5 @@ void c_havok_tree_closest_points::havok_welder_agent_closest_points(void const *
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	havok_tree_agent_closest_points(a, &child, input, collector);
+	havok_tree_agent_closest_points(other_body, &child, input, collector);
 }

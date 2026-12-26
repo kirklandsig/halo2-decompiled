@@ -230,14 +230,16 @@ inline s_havok_part_agent_entry *havok_nearest_agents_end(s_havok_nearest_agent_
 // Each cached entry retains a key and an agent. The collection supplies the current child
 // shape for the distance test.
 // @retail 0x2ea830
-void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_closest_points::havok_tree_agent_closest_points(
+	void const *other_body, void const *tree_body, void const *input, void *collector)
 {
 	havok_timer_try_append("LtBvTree");
-	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
+		havok_create_pair_agent);
 	havok_timer_try_append("StNarrowPhase");
 	s_havok_part_agent_entry const *entry = entries;
 	s_havok_part_agent_entry const *const end = havok_nearest_agents_end(*(s_havok_nearest_agent_array *)&entries);
-	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)tree_body;
 	s_havok_child_query_body part;
 	part.parent = container_body;
 	part.placement = container_body->placement;
@@ -248,7 +250,7 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a,
 		c_havok_nearest_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_child_shape_key const geometry = { shape, entry->key };
 		static_cast<s_havok_child_shape_key &>(part) = geometry;
-		entry->agent->slot_2(a, &part, input, collector);
+		entry->agent->slot_2(other_body, &part, input, collector);
 	}
 	havok_timer_try_append("lt");
 }

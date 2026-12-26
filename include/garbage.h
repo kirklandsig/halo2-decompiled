@@ -1,5 +1,4 @@
-/* The garbage object type, which is temporary debris: the creation of such an object and the definition of
-   the type. */
+/* Temporary debris uses the item callbacks. Its own creation callback sets a lifetime of 10 to 20 seconds. */
 
 #ifndef GARBAGE_H
 #define GARBAGE_H

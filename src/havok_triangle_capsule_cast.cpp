@@ -41,10 +41,11 @@ void __cdecl havok_triangle_capsule_linear_cast(void const *a, void const *b, vo
 // The update appends up to three contacts. Only their normals change sign, so earlier hits
 // in the same array keep their original orientation.
 // @retail 0x2f7a10
-void c_havok_triangle_capsule_agent::process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+void c_havok_triangle_capsule_agent::process_contacts(
+	void const *triangle_body, void const *capsule_body, void const *input, s_havok_collision_output *collector)
 {
 	int i = collector->points->count;
-	havok_capsule_triangle_agent_update(b, a, input, collector);
+	havok_capsule_triangle_agent_update(capsule_body, triangle_body, input, collector);
 	for (; i < collector->points->count; i++)
 	{
 		__m128 *normal = &collector->points->data[i].normal;

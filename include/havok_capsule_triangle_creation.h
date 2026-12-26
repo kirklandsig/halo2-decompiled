@@ -8,11 +8,10 @@ struct s_havok_transform_agent_side;
 struct s_havok_capsule_query_triangle;
 struct s_havok_transform_factory_table;
 
-/* The first handler of the pair in the collision dispatcher. The agent measures the edges and the area of
-   the triangle when it is built. manager is the contact manager of the pair, which gives out the
-   contact ids. */
+/* Caches the triangle's edge and area measures and keeps the pair's contact manager.
+   The capsule and dispatcher are unused during creation. */
 c_havok_capsule_triangle_agent *__cdecl havok_capsule_triangle_agent_create(
-	s_havok_transform_agent_side const *description, s_havok_capsule_query_triangle const **other,
-	s_havok_transform_factory_table **dispatcher, long manager);
+	s_havok_transform_agent_side const *capsule_side, s_havok_capsule_query_triangle const **triangle_side,
+	s_havok_transform_factory_table **dispatcher, long contact_manager);
 
 #endif

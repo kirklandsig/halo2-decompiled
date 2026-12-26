@@ -124,24 +124,26 @@ struct s_havok_overlap_agent_list
 // The overlap update gives filtered children the shared empty agent. The loop can then
 // query every entry without checking the filter again.
 // @retail 0x2eab70
-void c_havok_tree_penetration_query::havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_penetration_query::havok_tree_agent_penetrations(
+	void const *other_body, void const *tree_body, void const *input, void *collector)
 {
 	HAVOK_ADD_TIMER("LtBvTree");
-	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
+		havok_create_pair_agent);
 	HAVOK_ADD_TIMER("StNarrowPhase");
 	s_havok_overlap_agent_entry *entry = ((s_havok_overlap_agent_list *)this)->entries.data;
 	s_havok_overlap_agent_entry *const end = ((s_havok_overlap_agent_list *)this)->entries.end();
 	s_havok_overlap_query_side part;
-	part.parent = (s_havok_overlap_query_side const *)b;
-	part.placement = ((s_havok_overlap_query_side const *)b)->placement;
-	s_node const *tree = (s_node const *)((s_havok_overlap_query_side const *)b)->shape;
+	part.parent = (s_havok_overlap_query_side const *)tree_body;
+	part.placement = ((s_havok_overlap_query_side const *)tree_body)->placement;
+	s_node const *tree = (s_node const *)((s_havok_overlap_query_side const *)tree_body)->shape;
 	c_havok_overlap_shape_view const *container = (c_havok_overlap_shape_view const *)tree->get_next_event();
 	__declspec(align(16)) char buffer[0x100];
 	while (entry != end)
 	{
 		c_havok_overlap_shape_view const *child = container->part(entry->key, buffer);
 		part.set_part(entry->key, child);
-		entry->agent->query(a, &part, input, collector);
+		entry->agent->query(other_body, &part, input, collector);
 		byte stop;
 		if (((s_flag_byte *)((c_havok_collector_stop_flag const *)collector)->copy_value(&stop))->is_set())
 		{

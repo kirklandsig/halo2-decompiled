@@ -4,13 +4,15 @@
 #define HAVOK_BOX_BOX_QUERIES_H
 
 /* Uses the general convex agent if 1.999 times either box's smallest half extent is at most the collision
-   tolerance. The test excludes the rounding radii. value is the contact manager. */
-void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long value);
+   tolerance. The test excludes the rounding radii. Otherwise returns an agent with a box contact manifold. */
+void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long collision_input, long contact_manager);
 
-/* The same query for a pair that has no agent. */
-void __cdecl havok_box_box_closest_points(void const *a_, void const *b_, void const *input_, void *collector_);
+/* Reports the deepest contact if the boxes pass the overlap test and a contact feature is found. */
+void __cdecl havok_box_box_closest_points(
+	void const *first_side, void const *second_side, void const *collision_input, void *collector);
 
-/* The same test for a pair that has no agent. */
-void __cdecl havok_box_box_penetrations(void const *a_, void const *b_, void const *input_, void *collector_);
+/* Reports the pair if the boxes overlap or are within the collision tolerance. */
+void __cdecl havok_box_box_penetrations(
+	void const *first_side, void const *second_side, void const *collision_input, void *collector);
 
 #endif

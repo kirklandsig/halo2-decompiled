@@ -5,8 +5,9 @@
 
 #include <xmmintrin.h>
 
-/* query is the transform, and out receives the lower and the upper corner. */
+/* Writes the lower and upper world corners, adding tolerance on each side. The transform gives
+   three rotation columns followed by the center. */
 void __cdecl havok_box_compute_transformed_bounds(
-	void const *query, const __m128 *half_extents, float tolerance, void *out);
+	void const *box_transform, const __m128 *half_extents, float tolerance, void *out);
 
 #endif
