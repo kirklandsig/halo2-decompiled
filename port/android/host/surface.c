@@ -443,7 +443,7 @@ static int record(struct frame_slot *slot, VkImage target, const struct port_win
 
 enum { PRESENTED = 1, SKIPPED = -1, DRIVER_LATE = -2 };
 
-/* Return one of these, or 0 to discard the surface and try opening it again. */
+/* Return one of these, or 0 to discard the surface. Some errors also stop the game. */
 static int present(ANativeWindow *window, const struct port_frame *frame)
 {
 	if (!view.chain && !open_surface(window))
@@ -490,8 +490,8 @@ static int present(ANativeWindow *window, const struct port_frame *frame)
 	VkPresentInfoKHR show = {.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR,
 		.waitSemaphoreCount = 1, .pWaitSemaphores = &view.ready[index],
 		.swapchainCount = 1, .pSwapchains = &view.chain, .pImageIndices = &index};
-	/* A sideways phone can report suboptimal on every frame. Android
-	   supplies a new window when the size changes. */
+	/* A sideways phone can report suboptimal on every frame. The app
+	   reattaches the window when the size changes. */
 	VkResult shown = vkQueuePresentKHR(view.queue, &show);
 	return shown == VK_SUCCESS || shown == VK_SUBOPTIMAL_KHR ? PRESENTED : failed("present", shown);
 }

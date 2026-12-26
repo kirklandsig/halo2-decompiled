@@ -10,8 +10,8 @@ class ProfileSteps:
     """How a copy takes a profile, a saved one or a new one, and an account."""
 
     def profile_target(self, view):
-        """The position of the item the step wants in the list as read, or
-        (None, why not)."""
+        """(The position of the item the step wants in the list as read, None),
+        or (None, why not)."""
         items, focus = view["items"], view["focus"]
         # the drive's own profiles: not "create new profile", and not the game's cached "Default"
         # (bit 21 of the file index: saved_game_list_by_type's cached locations)
@@ -37,7 +37,8 @@ class ProfileSteps:
     def profile_read(self, t, screens):
         """The list as the copy's memory holds it: the step's next press
         (A on the item it wants, or one dpad tap towards it). False when the
-        list cannot be read, so the step presses A on the item in focus."""
+        list cannot be read, so the step stops for --profile-name or presses
+        A on the item in focus."""
         view = self.read_list() if self.read_list else None
         if view is None or not view["items"] or view["focus"] is None:
             if self.read_list and not self.list_views:
@@ -78,7 +79,7 @@ class ProfileSteps:
 
     def profile_step(self, t, screens, settled):
         """("profile",): see the list of steps. What is under way is [the phase, the
-        screens at its last press, when, how many presses]."""
+        screens it last acted on, when it last pressed, how many presses]."""
         if self.profile is None:
             if settled and PROFILE_LIST in screens and not self.profile_read(t, screens):
                 self.take_unread_profile(t, screens)
@@ -100,7 +101,7 @@ class ProfileSteps:
              "title": self.after_title, "signin-cancel": self.after_signin_cancel, "retitle": self.after_title}[phase](t, screens)
 
     def take_unread_profile(self, t, screens):
-        """The list cannot be read: A on whatever is in focus."""
+        """The list cannot be read: stop for --profile-name, otherwise A on whatever is in focus."""
         if self.profile_name is not None:
             self.give_up(t, "--profile-name needs the list read from the copy's memory")
             return
@@ -177,7 +178,7 @@ class ProfileSteps:
 
     def after_signin_at_once(self, t, screens):
         """The online task screen came between A and a dialog: the game took the
-        profile and signed it in at once with the account it remembers
+        profile and tried to sign it in at once with the account it remembers
         (profile_list_on_selection, the console's automatic sign-in on:
         online_find_automatic_signin_user), and the dialog is that sign-in's end. A
         plan that goes on to the main menu cannot get there so, for no service
@@ -258,7 +259,7 @@ class ProfileSteps:
         (AccountList); the focus moved onto the item wanted a checked dpad
         tap at a time, then A, and the plan goes on when the screens
         change, as after a press. WANT None is "Don't sign in", a number N
-        the machine's Nth account. The list's focus starts on the account
+        the Nth account shown. The list's focus starts on the account
         the profile taken remembers (focus_signed_in_gamertag), so a
         profile that remembers one of the machine's accounts does not start
         on "Don't sign in". When the list cannot be read: A for "Don't

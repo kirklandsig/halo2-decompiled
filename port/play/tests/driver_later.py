@@ -32,8 +32,8 @@ def goal_of(d):
 
 @check
 def later_goals():
-    """Every goal is a volume the level has or a wait that is told, and none is in two levels; the last one is the
-    level's end."""
+    """Every goal but the last is a volume the level has or a wait that is told, and none is in two levels; the last
+    one is the level's end."""
     levels = later.LEVELS
     assert sorted(lv["thousand"] for lv in levels.values()) == list(range(5000, 13000, 1000))
     assert len(set(later.ALL_GOALS)) == len(later.ALL_GOALS)
@@ -53,7 +53,8 @@ def later_goals():
 
 
 def check_step(name, what, rest):
-    """One step of a wait: what it is about has its form, and its conditions are known ones."""
+    """One step of a wait: what it is about has its form, and its conditions are known ones.
+    Take the words before the conditions out of rest."""
     place = rest.pop(0) if STEPS[what] else None
     if what in ("fly", "land"):
         assert len(place) > 1 and all(len(p) == 3 for p in place), (name, place)
@@ -118,7 +119,7 @@ def people_in_the_plan():
 @check
 def one_left_alone_is_gone_up_to():
     """Where a script waits for the last one's fall, one that bursts did no harm is gone up to, and fought again at
-    arm's length; one that was not left alone is only looked at from near."""
+    arm's length; one that was not left alone is looked at first from near."""
     for far, alone, walks, again in ((4.0, True, True, False), (2.0, True, True, True), (4.0, False, False, False),
                                      (9.0, False, True, False)):
         planner, there = NoPlanner(121), (far, 0.0, 0.0)
@@ -148,8 +149,8 @@ def first_waits_at_a_hole():
 
 @check
 def volumes_that_count_at_once():
-    """A volume whose scene takes the unit away, and a level's last one, count as soon as it is in there, any other
-    after so many ticks."""
+    """A volume whose scene takes the unit away, and one just before the level's end, count as soon as it is in
+    there, any other after so many ticks."""
     for goal, ticks in ((8017, 0), (8015, 0), (8014, later_play.INSIDE)):
         d, _, _ = begun(79, goal)
         reads, tick = box_reads({goal % 1000: ((-1.0, -1.0, -1.0), (2.0, 2.0, 2.0))}), 200
@@ -175,8 +176,8 @@ def volume_whose_scene_was_missed():
 
 @check
 def volumes_in_a_scene():
-    """In a scene nothing is pressed toward a volume; it is what a level's last volume waits for, though the unit is not
-    seen in there."""
+    """In a scene nothing is pressed toward a volume; a volume just before the level's end counts when its scene plays,
+    though the unit is not seen in there."""
     assert watches.SCENE in load_drive().WATCHES
     for goal, over in ((8015, True), (8014, False)):
         d, sent, logs = begun(79, goal)

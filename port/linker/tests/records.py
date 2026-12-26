@@ -144,8 +144,8 @@ long *port_test_past_nowhere = &port_test_past_elsewhere[9];
 
 def check_past(link, compile_cmd, out):
     """The places past a variable's end (port/link/past.py): the made-up files' four are listed, each with its distance and
-    its file; the same files with every place in its variable give none; a place in a variable no object defines is not
-    judged, nor what the code of one of the port's C files names (they are optimised); an object that cannot be read is said."""
+    its file. The same files with those four places in bounds give none. A place in a variable no object defines is not
+    judged, nor what the code of a file marked as C names. An object that cannot be read is said."""
     pdir, bad = out / "past", []
     shutil.rmtree(pdir, ignore_errors=True)
     pdir.mkdir(parents=True)
@@ -234,12 +234,12 @@ class InsideCase:
                                        self.case.compile_cmd + list(defines), self.folder / "fields", 1, reuse)
 
     def planned(self, objects, known=False):
-        """(the objects' symbols, a row for each name inside another object)"""
+        """(the objects' symbols, a row for each pair of a name and an object it lies inside)"""
         tables = self.read(objects)
         return tables, self.link.inside_plan(tables, self.index, False, known, self.fields()[0])[0]
 
     def rows_with(self, *defines, known=False):
-        """The rows of the program built with these macros, which make one of its names another."""
+        """The rows of the program built with these macros, which change its names, tables or code."""
         return self.planned(self.build(*defines, suffix="-other.o"), known)[1]
 
     def answer(self, objects, tables, rows, name):
@@ -306,7 +306,7 @@ class InsideCase:
                                                                  (bases, elsewhere)))
 
     def lists_after(self):
-        """The link's lists have each joined name once, as the joined copies do."""
+        """Update the link's lists in place and check that each joined name is defined once, as in the joined copies."""
         inside.joined_tables(self.rows, self.tables)
         defined = collections.Counter(inside.ident_of(n) for symbols in self.tables.values() for n, kind, _ in symbols
                                       if kind not in self.link.UNDEF_TYPES and inside.ident_of(n))
@@ -404,7 +404,7 @@ class InsideCase:
     # ---- the same in a Windows program
 
     def windows_build(self, rows, objects, *defines, **how):
-        """The program's objects for Windows, and the rows with them in the ELF ones' places."""
+        """The program's objects for Windows, and the rows to join with them in the ELF ones' places."""
         cmd = [c for c in self.link.game_command(options_with(self.link, compiler="clang", target="msvc"), self.case.probe)[0]
                if c != "-fsyntax-only"]
         coff = self.build(*defines, cmd=cmd, **how)

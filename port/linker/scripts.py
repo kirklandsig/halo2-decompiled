@@ -140,7 +140,7 @@ def read_scripts(read_mem, addrs):
                     frames.append(("value",))
                 else:
                     entry = u32(addrs["g_hs_functions_table"] + 4 * index) if 0 <= index < 0x1000 else None
-                    # the innermost frame also gets its expression: what a waiting thread tests each tick
+                    # the innermost frame also gets its expression: what a waiting thread tests at each poll
                     frames.append(("function", index, u32(entry + 4) if entry else None) +
                                   ((tree(node, HS_TREE_DEPTH, [HS_TREE_NODES]),) if not frames else ()))
             frame = nxt
@@ -159,7 +159,7 @@ def read_script_bodies(read_mem, addrs, wanted, cache=None):
     Return (script count, bodies, block key), or None if the required data is unavailable.
     bodies maps each index to (type, return type, root node, nodes read, expression, name).
     The block key holds the script block's address, count and checksum.
-    The cache also checks the node pool's address, byte count and checksum before reusing all the bodies."""
+    The cache also checks the node pool's address, byte count and checksum. Use one cache per selection of scripts."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None
@@ -277,8 +277,8 @@ def script_body_lines(expr, name_of, types, indent="  "):
 
 
 def script_body_list(texts):
-    """Parse --script-body values. Return (sorted unique indexes, None), (None, None) for all,
-    or (None, error message) for an invalid index."""
+    """Parse --script-body values. Return (sorted unique indexes, None), (None, None) on reaching all,
+    or (None, error message) on reaching an invalid index."""
     got = set()
     for text in texts:
         for item in text.split(","):
@@ -306,8 +306,8 @@ def script_bodies(args):
 
 class ScriptBodies:
     """--script-body, read at each sample. A body becomes a row (seconds, game time, script count, index, body) when it is
-    first read, when it differs from its last read, and when the level's script block does: another map, whose bodies are
-    all kept."""
+    first read, when it differs from its last read, and when the level's script block changes. Then all the requested
+    bodies are kept."""
 
     def __init__(self, wanted):
         self.wanted, self.rows, self.last, self.reads, self.counts = wanted, [], {}, 0, set()

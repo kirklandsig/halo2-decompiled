@@ -14,7 +14,8 @@ void sound_image_dispose(void)
 }
 
 /* sound_effects_load_image and sound_effects_reload_image request the named section and supply
-   indices 9 and 10. The voice layer borrows the returned descriptor. */
+   indices 9 and 10. The voice layer borrows the returned descriptor.
+   Reloading resets the rooms and maps in place. */
 ENTRY(XAudioDownloadEffectsImage, 16);
 HRESULT WINAPI XAudioDownloadEffectsImage(const char *name, const DSEFFECTIMAGELOC *location,
                                           DWORD flags, PORT_ADDRESS(LPDSEFFECTIMAGEDESC) *out)
@@ -80,7 +81,7 @@ void WINAPI IDirectSound_GetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD 
 }
 
 /* sound_driver_apply_effect_blocks compares against the exposed map before writing. The
-   driver's four eight-byte voice updates must be visible there as well. */
+   driver's four eight-byte speaker updates must be visible there as well. */
 ENTRY(IDirectSound_SetEffectData, 24);
 void WINAPI IDirectSound_SetEffectData(LPDIRECTSOUND sound, DWORD effect, DWORD offset,
                                        const void *data, DWORD size, DWORD apply)

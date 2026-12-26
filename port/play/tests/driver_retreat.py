@@ -89,7 +89,7 @@ def retreat_away_from_enemies():
 
 
 def in_play(d, passed, **more):
-    """The driver ready for play() at tick 1000: its readings of enemies and its fight are left out."""
+    """The driver ready for play() at tick 1000, with its readings of enemies left out."""
     d.actors = lambda *a: None
     d.s.update(more, play=1.0, fa_settled=True, max_tick=1000, passed=[(passed, 10)])
 
@@ -261,8 +261,8 @@ def ahead(off):
 @check
 def run_on_the_last_stretch():
     """The last stretch to volume 4 is run: from within 10 of it, no fight and no way back until the unit is there,
-    however low the shield gets, for 900 ticks; not from farther off, nor begun with less than 0.6 of the shield, or
-    from a retreat with less than all of it."""
+    however low the shield gets, for 900 ticks. No start farther off, nor with less than 0.6 of the shield, or
+    from a retreat with less than 0.95 of it."""
     for off, shield, later, runs in ((6.0, 0.96, 0, True), (6.0, 0.96, 300, True), (6.0, 0.96, 950, False),
                                      (12.0, 0.96, 0, False), (6.0, 0.9, 0, False)):
         d, sent, log = fighter([(1, 61, 3, (1.5, 0.0, 0.0), 3, 2.0)], hints=0)
@@ -301,8 +301,8 @@ def run_over():
 
 @check
 def run_off_the_platform():
-    """On the platform before volume 21, at its lower end: 150 ticks, then a run off it; none while it is on its way or
-    once the unit is off it."""
+    """On the platform before volume 21, at its lower end: 150 ticks, then a run off it for 200 ticks. None begun
+    while it is on its way or once the unit is off it."""
     d, sent, logs = fighter([])
     framed(d).s["goal"] = level3.GOALS.index(21)
     for tick, at, runs in ((1000, (1.9, -70.8, -13.0), False), (1149, (1.9, -70.8, -13.0), False),

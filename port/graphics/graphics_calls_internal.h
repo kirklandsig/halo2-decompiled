@@ -6,8 +6,8 @@
 #include "graphics_draw_internal.h"
 #include "graphics_second.h"
 
-/* PORT_CALL_NAMED(Name, "_Name@N"): port_game_<Name>, defined next, has the name the game's objects call
-   by; it goes on to the device's port_<Name> */
+/* PORT_CALL_NAMED(Name, "_Name@N"): port_game_<Name> has the name the game's objects call
+   by. The device's port_<Name> is declared here too */
 #define PORT_CALL_NAMED(name, symbol) \
 	PORT_GFX_CALL(name); \
 	__typeof__(name) port_game_##name PORT_SYMBOL(name, symbol)
@@ -38,8 +38,8 @@ enum port_piece
 extern void const *port_looked_of[PORT_PIECES];
 extern DWORD port_looked_streams[16][3];
 
-/* with the check, a draw is queued: the vertices it names, by START and COUNT or through INDICES (COUNT 0:
-   none), and the texels its stages read are kept */
+/* with the check, a draw is queued: sums are kept for the vertex range given by START and COUNT or
+   spanned by INDICES (COUNT 0: none), and for the textures and palettes set on its stages */
 void port_calls_check_draw(UINT start, UINT count, WORD const *indices);
 /* and a target is set: the device writes its memory itself */
 void port_calls_check_target(struct D3DPixelContainer const *target);

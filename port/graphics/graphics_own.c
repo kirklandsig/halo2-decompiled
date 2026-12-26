@@ -2,7 +2,7 @@
    code draws, which no material of a level names: the pictures of the menus,
    the blur and the glow, the fog, the sprites, the motion sensor, the weather
    and the like. Each is a function of the game's that puts a pixel program
-   together, sets the states and draws a rectangle or a few, so its shapes are
+   together, sets the states and draws, so its shapes are
    known before anything is loaded. The backend makes them while the game
    still reads its files (vulkan/level_shapes.h, port_vk_own_begin).
 
@@ -116,7 +116,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 		{0x30c00, 0x30d00, 0x30c00, 0x20d00}, {0x18201920, 0x1a201b20, 0x1c201d20, 0x1c110000},
 		{0x30c00, 0x30d00, 0x30c00, 0x10d00}},
 	/* the blur's four reads (render_filters_and_visibility.cpp), in its four ways: with a
-	   weight for the alpha, plain, and both with a tint */
+	   weight for the alpha, plain, and both with more weight for brighter samples */
 	[P_GATHER_HALF] = {0x11003, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
 		{0x18201920, 0x1a201b20, 0x1c121d12}, {0x30c00, 0x30d00, 0xc00}},
 	[P_GATHER] = {0x11003, 0x8421, 0, 0xc, 0x1c00, {0x8200920, 0xa200b20, 0xc200d20}, {0x30c00, 0x30d00, 0x30c00},
@@ -146,9 +146,9 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	/* render_filter_depth_of_field: where something near stands, alone in the alpha */
 	[P_NEAR] = {0x11001, 0, 0, 0, 0x2000},
 	/* fog_flat_begin: the fog of the sky; fog_layers_begin and
-	   fog_sheets_depth_begin: the fog by a table (its depth read as a colour, stages
-	   1 and 2), of the air and of the patches; fog_sheets_composite_begin: by the depth
-	   alone */
+	   fog_sheets_depth_begin: the fog by a table (its depth read as a color, stages
+	   0 and 2), of the air and of the patches; fog_sheets_composite_begin: by the saved
+	   coverage of the patches */
 	[P_FOG_FLAT] = {0x11001, 0, 0, 0x1200000, 0x1100},
 	[P_FOG_TABLE] = {0x11004, 0x2621, 0x44, 0xc, 0x1c00, {0x10a021a, 0xc3c0d3d, 0, 0x3d0c1d01}, {0xcd, 0xc00, 0, 0xc00},
 		{0x111a120a, 0x110a121a, 0x3c3d0820, 0x3d3c1d11}, {0xcd, 0xcd, 0xcd, 0xc00}},
@@ -205,7 +205,7 @@ static struct port_own_program const port_own_programs[P_COUNT] = {
 	[P_WEATHER_LINES] = {0x11101, 0, 0, 0xc200000, 0x1c80, {0xc4200000}, {0xc0}, {0xd4301010}, {0xc0}},
 	/* lens_flare_draw_glow: the rays of a light the player looks towards: the
 	   alpha cleared around it, then written where the light is seen; that
-	   times a round mask into a small target (lens_flare_capture_mask), blurred
+	   and a round mask into two small targets (lens_flare_capture_mask), blurred
 	   there (lens_flare_blur_mask), and added to the picture in sixteen sizes */
 	[P_RAY_CLEAR] = {0x1, 0, 0, 0, 0x1100},
 	[P_RAY_SEEN] = {0x1, 0x1, 0, 0x1c, 0x1c00, {0}, {0}, {0x18200000}, {0x200c0}},
@@ -276,7 +276,7 @@ static struct port_own_row const port_own_rows[] = {
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEFORE},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
-	/* (fog_layers_begin draws behind the fog's plane where the eye is not in it) */
+	/* (fog_layers_begin skips the far depth where the fog does not cover the sky) */
 	{P_FOG_TABLE, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
 		{{OWN_SURFACE, OWN_CLAMP}, {OWN_NONE, 0}, {OWN_BITMAP, OWN_LINEAR | OWN_CLAMP}}},
 	{P_FOG_TABLES, PORT_OWN_ALWAYS, 1, {OWN_RGBA, B_FOG, Z_BEHIND},
@@ -353,12 +353,12 @@ enum
 struct port_own_ramp
 {
 	unsigned char use, doublings, near_form;
-	unsigned char depth;                 /* the depth test, off where the ramp starts at the eye */
+	unsigned char depth;                 /* the depth test, off where the ramp starts at or before the near plane */
 	unsigned char rank;
 };
 
 static struct port_own_ramp const port_own_ramps[] = {
-	/* the numbers of doublings met first, then the rest the function can have */
+	/* the numbers of doublings met first, then others the function can have */
 	{RAMP_AIR, 5, 0, 1, 0}, {RAMP_AIR, 4, 0, 1, 1}, {RAMP_AIR, 5, 0, 0, 1}, {RAMP_AIR, 6, 0, 1, 1},
 	{RAMP_AIR, 6, 0, 0, 1}, {RAMP_AIR, 3, 0, 1, 1}, {RAMP_AIR, 2, 0, 1, 1}, {RAMP_AIR, 1, 0, 1, 1},
 	{RAMP_AIR, 4, 0, 0, 1}, {RAMP_AIR, 3, 0, 0, 1}, {RAMP_AIR, 2, 0, 0, 1}, {RAMP_AIR, 1, 0, 0, 1},
@@ -498,8 +498,8 @@ static unsigned char const port_own_formats[OWN_FORMATS] = {0x06, 0x05, 0x04, 0x
 
 static void port_own_header(int kind, int format, struct D3DPixelContainer *header)
 {
-	/* Size stores each dimension minus one. Use 64 by 64 for powers
-	   of two and 60 by 60 otherwise. */
+	/* For linear textures Size stores each dimension minus one. Use 64 by 64
+	   for powers of two and 60 by 60 otherwise. */
 	DWORD linear = 0x10029u,
 		side = kind == OWN_WORDS_POWERS || kind == OWN_WORDS_FOUR || kind == OWN_SURFACE_POWERS ? 63 : 59;
 	header->Common = 0x40001;
@@ -628,7 +628,8 @@ int port_own_count(int most_rank)
 
 /* Visit the menus, levels or both as selected by WHEN, in increasing
    rank through MOST_RANK. Call PASS with the device set for each pass.
-   Return the number of calls, including the one that returns 0 to stop. */
+   Return the number of calls, including the one that returns 0 to stop.
+   PASS must not call port_own_passes again. */
 int port_own_passes(int when, int most_rank, int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	static struct D3DBaseTexture headers[PORT_TEXTURE_STAGES];

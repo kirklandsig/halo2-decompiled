@@ -56,9 +56,9 @@ class PlannedWalk:
             self.later_follow(seconds, tick, reads, pos, fw, key, w)
 
     def ask_way(self, seconds, tick, reads, pos, key, to, structure):
-        """The question to the planner. Whoever stands near stands in the way as a rock does; but every third plan for a
-        goal that held the unit is made without people, and without jumps: a comrade before a control shuts the way to
-        it, and overhead there may be what the floors do not tell of. That one may drop as deep as the floors let it."""
+        """The question to the planner. A way past people near costs more. After the second shut way and every third
+        one since, the plan is made without people and without jumps: a comrade before a control shuts the way to it,
+        and overhead there may be what the floors do not tell of. That plan may drop as deep as the floors let it."""
         s, third = self.s, self.s.get("later_blocks", {}).get(key, 0) % 3 == 2
         people = [] if third else [list(a[3]) for a in s.get("actors") or () if 0.8 < math.dist(a[3], pos) < 15.0 and
                                    key != ("foe", a[0])]
@@ -76,8 +76,8 @@ class PlannedWalk:
         self.later_stop()
 
     def way_planned(self, seconds, tick, pos, w):
-        """The planner's answer taken into the way: False while there is none, or none better than the last one, or one
-        for a place that a car has carried the unit away from meanwhile."""
+        """The planner's answer taken into the way: False while there is none, or again no floor for the same goal and
+        structure, or one for a place that a car has carried the unit away from meanwhile."""
         s, key, structure = self.s, w["key"], w["st"]
         got = s["planner"].got(w["ask"])
         if got is not None and flat(pos, w["asked_from"]) > CARRIED_OFF:
@@ -124,8 +124,8 @@ class PlannedWalk:
 
     def later_switches(self, structure, reads, pos, aim, key):
         """The volumes in which the level goes over from a structure to another, the best first: near the
-        unit and near what it is after, to a structure it has not seen, and not where it went over and back
-        again for this same goal."""
+        unit and near what it is after, better to a structure it has not seen and away from where it went
+        over before for this same goal."""
         s, was = self.s, self.s.get("later_st")
         if was is None or was[-1] != structure:
             if was:
@@ -285,8 +285,8 @@ class PlannedWalk:
     # ---- where it is shut
 
     def later_blocked(self, seconds, tick, pos, fw, key, w, why):
-        """The way is shut: what stands there to the log, the enemies near for a while, and then another
-        plan round that place."""
+        """The way is shut: the machines near to the log, a wait unless the way is to an enemy, and then
+        another plan round that place."""
         s, way = self.s, w["way"]
         to = way[min(w["i"], len(way) - 1)] if way else pos + ("walk",)
         if not w.get("shut"):
@@ -320,17 +320,17 @@ class PlannedWalk:
             self.log("t%d machines near: %s" % (tick, "; ".join(near) or "none"))
 
     def hop_off(self, tick, pos, fw, aim, times):
-        """On a rim or a wreck beside the floor that leads on: a hop toward the goal, but into no fall; from the fourth
-        time on to the other sides in turn, for in a crack beside the floor the goal's side is a wall."""
+        """On a rim or a wreck beside the floor that leads on: a hop toward the goal, but into no fall. From the fifth
+        time on, a quarter turn more each time, for in a crack beside the floor the goal's side is a wall."""
         way = heading(pos, aim) + (math.radians(90.0 * (times % 4)) if times > 3 else 0.0)
         to = pos[0] + math.cos(way), pos[1] + math.sin(way), pos[2]
         if self.later_safe(pos, to, 1.2):
             self.step_to(pos, fw, to, 14, tick, jump="crouched")
 
     def no_way_out(self, tick, pos, key, w):
-        """Whether the unit does not come out of here: ways shut ten times at one place, a gap deeper than a jump say,
-        five of them lately; or six times, or eight anywhere, where the planner sees a way and the unit does not get
-        along it."""
+        """Count this shut way. Whether the unit does not come out of here: ten times at one place, or six where the
+        planner sees a way, and five lately for this goal. Where it sees a way, eight lately for this goal anywhere
+        do too."""
         s, near, pit = self.s, w["end"] == "near", self.s.get("later_pit")
         pit = s["later_pit"] = (pit[0], pit[1] + 1) if pit and math.dist(pit[0], pos) <= 3.0 else (pos, 1)
         s["later_late"] = [(k, t) for k, t in s.get("later_late", ()) if 0 <= tick - t < SENT_BACK_FOR] + [(key, tick)]
@@ -390,7 +390,7 @@ class PlannedWalk:
         rows, size = g["rows"], g["size"]
 
         def ground(along, aside):
-            """The floor's letter at a place beside the line: # a wall, o a fall."""
+            """The floor's letter at a place beside the line: # a wall or a narrow gap, o a fall."""
             x = pos[0] + along * math.cos(way) - aside * math.sin(way) - g["corner"][0]
             y = pos[1] + along * math.sin(way) + aside * math.cos(way) - g["corner"][1]
             i, j = int(y // size), int(x // size)

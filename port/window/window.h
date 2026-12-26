@@ -146,7 +146,7 @@ struct port_window_status
 	/* ---- the picture ---- */
 	unsigned width, height;                 /* the window's inside in the display's pixels, as the last
 	                                           frame was drawn into it */
-	unsigned scale;                         /* the whole factor from the frame to the window's first size */
+	unsigned scale;                         /* the current whole scale of the window's natural size */
 	unsigned frame_width, frame_height;     /* the last frame's size */
 	unsigned picture_x, picture_y;          /* the picture's place in the window's inside (the rest is bars) */
 	unsigned picture_width, picture_height; /* and its size */

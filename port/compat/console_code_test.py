@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """port/compat/console_code_test.py: the port's functions beside the console's own code.
 
-    python3 port/compat/console_code_test.py --tag TAG            # the functions that work with floats
+    python3 port/compat/console_code_test.py --tag TAG            # functions with at least two float arithmetic instructions
     python3 port/compat/console_code_test.py --tag TAG --all      # the others too
     python3 port/compat/console_code_test.py --tag TAG --show FUNCTION ...
 
 tools/check.py leaves the game's source as the console's compiler makes it in build/halo2.exe, where every function has the
 console's code. (An old one will not do: a function that did not match yet is not the console's in it.) This test takes the functions out of it that can run alone, with all that they call (no call through a
 pointer, none of the system), calls each and the port's function of the same name on the same made-up input, and compares
-what comes back and what they wrote, bit by bit. So it finds the last digit of a float that the port rounds elsewhere than
-the console. The input is made of numbers, for the records that a function is given and for the game's variables that it
+what comes back and what they write, bit by bit, ignoring returned pointers and treating two NaNs in memory or a
+float result as equal. So it finds the last digit of a float that the port rounds elsewhere than the console. The input is made of numbers, for the records that a function is given and for the game's variables that it
 uses; which words of these are pointers or counts is learnt by trying (console_code/learn.h and truths.h).
 
 The port's functions are those of a linked game, the player's kind:
@@ -17,7 +17,8 @@ The port's functions are those of a linked game, the player's kind:
     python3 port/link.py --compiler clang --tag TAG --game-opt 2
 
 Where a difference is known, console_code/known.txt says why. Needs clang with a 32-bit host C library and GNU's objdump and
-nm. The exit status is 0 when no other function differs, 1 when one does, 2 when one of the two programs is not there."""
+nm. The exit status is 0 when no other function differs, 1 when one does or none are compared, 2 when either program
+is missing."""
 
 import argparse
 import collections
@@ -153,7 +154,7 @@ def choose(console, port, every, only):
 
 
 def table(console, chosen):
-    """The C text of the functions and of the console's program (console_code/functions.h)."""
+    """The C tables of functions and parts of the console's program for the temporary functions.h."""
     parts = ", ".join("{0x%x, 0x%x, 0x%x, %d}" % part for part in console.parts)
     lists, rows = [], []
     for i, f in enumerate(chosen):
@@ -198,7 +199,7 @@ def known_differences():
 
 
 def report(chosen, found, args):
-    """Prints what came of each function; the exit status"""
+    """Prints differences and a summary, or each function with --list; the exit status"""
     compared, bad, without, reasons = 0, 0, collections.Counter(), known_differences()
     for name in sorted({f.name for f in chosen}):
         variety, differ = found.get(name, (0, -4))       # (one that crashed or went on for ever said nothing)

@@ -15,8 +15,8 @@
 
    The lines are read one after the other, each into the map as it is by then.
    A part of a line that cannot be read is left out, and a line of the log says
-   which one and what would be right. check-pc looks for those lines by their
-   first words (port/runtime/windows/pc_check.c, port/runtime/linux/check-pc.sh). */
+   which one and what would be right. The start programs look for those lines by
+   their first words (port/runtime/launch_windows.c, port/runtime/linux/play.sh). */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -481,8 +481,8 @@ static int port_window_map_lines(struct port_window_map *map, const char *text, 
 	return found;
 }
 
-/* a file's text, in whatever letters an editor saved it, as plain ones; the
-   caller frees it. NULL when it cannot be read */
+/* a file's text, with marked UTF-16 turned into plain letters, by length
+   alone. The caller frees it. NULL on failure to open, seek or allocate */
 static char *port_window_file_text(const char *path, size_t *length)
 {
 	FILE *file = fopen(path, "rb");

@@ -110,7 +110,8 @@ class Grid(menu_fight.Ways):
 
 
 class Search:
-    """Search one grid. Exclude shut doors and kill volumes. most_drop limits a single drop.
+    """Search one grid. Exclude shut doors and kill volumes from steps. Shortcuts may cross kill volumes.
+    most_drop limits a single drop.
     longest limits the cost so far plus the estimated distance left, so an unreachable goal
     need not send the search over the whole grid."""
 

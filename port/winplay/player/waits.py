@@ -42,7 +42,7 @@ class Waits:
         """What is kept only until the level is set back."""
         self.outs = set()                       # the waits that ask the player to be out of the volume
         self.waiting_now = {}                   # a script: "structure", "finished" or "other"
-        self.stand_for = None                   # [the script stood for, since when]
+        self.stand_for = None                   # [the script stood for, when its step timer began]
         self.stand_doing = None                 # what that script did at the newest read
         self.living_first = False               # whether a squad's end was stood for before a far wait
         self.go_on = set()                      # the scripts a stand ended for because the structure has to change
@@ -103,7 +103,7 @@ class Waits:
         return note
 
     def note_waits(self, threads, second):
-        """The waits of the newest read, in the threads' order; each distinct one is kept for the report."""
+        """The volume waits of the newest read, in the threads' order; the first WAITS_KEPT distinct waits go to the report."""
         got, self.waiting_now = [], {}
         for _, script, function, expr, sleep, chain in threads:
             waits = LEVEL_SLEEP_UNTIL in chain

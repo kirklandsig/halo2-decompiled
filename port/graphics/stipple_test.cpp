@@ -143,7 +143,7 @@ struct result
 {
 	unsigned long colors, depths;   /* pixels and depth words that are not as the rule has them */
 	unsigned long kept, holes;      /* the pixels drawn without the pattern: those it keeps, those it leaves out */
-	bool counted;                   /* the visibility test counted what the rule says, in both pictures */
+	bool counted;                   /* both visibility counts agree with the rule, or the scene is plain */
 };
 
 /* a scene with the stipple off, then through its pattern, held against

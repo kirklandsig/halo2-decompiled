@@ -8,9 +8,9 @@ top of the tree, with Python 3 and clang:
     python3 port/window/test.py --only keys,screen   # these runs or parts alone, with what they need
     python3 port/window/test.py --frame-file FILE    # also show a frame file of the graphics device
 
-README.md ("Tests") has a table of the modes, and each one's function in the parts of window_test.cpp says what it does. No window ever
-reaches a display: every run has the window library's off-screen or dummy driver, no display named in its environment and a
-fresh runtime folder. Without the 32-bit window library the modes that need it are reported as skipped and the rest must pass.
+README.md ("Tests") has a table of the modes. No window ever reaches a display. The Linux program has a fresh runtime
+folder and no display named in its environment. It opens windows on the off-screen or dummy driver. Wine has no display
+driver. Without the 32-bit window library the modes that need it are reported as skipped and the rest must pass.
 Output: build/port/window/ (the objects, the programs, each mode's output, summary.txt)."""
 
 import argparse
@@ -39,7 +39,7 @@ import test_settings  # noqa: E402  (port/test_settings.py)
 # entry (the game's code keeps it 4-byte aligned, as Microsoft's ABI does),
 # floating point in the SSE registers as the port's link builds every port
 # C object on Linux (not the x87 stack, clang's default for this target).
-# A literal list: the port's link reads it (port/link.py, folder_c_command)
+# A literal list: the port's link reads it (port/linker/commands.py, folder_c_command)
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g", "-mstackrealign", "-msse2",
               "-mfpmath=sse", "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
 LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
@@ -69,8 +69,8 @@ TEST_LOST = "window_test_lost.c"
 # two programs with everything outside the window's own
 # files made up, so they run on any Linux host and a call can fail when a
 # check needs it (made_up_runs): the library backend and the common part, on
-# a made-up window library and clock; the Windows backend's file, on a
-# made-up window system. The calls the first takes from the window's objects
+# a made-up window library and clock; the Windows backend's files, on a
+# made-up window system.
 TEST_LIBRARY = "window_test_library.c"
 TEST_SYSTEM = "window_test_system.c"
 # long random walks of a made-up player over each backend, always from the
@@ -177,7 +177,7 @@ def window_files(*without):
 
 
 def build(log):
-    """the program: (path, list of problems)"""
+    """the program: (path, window objects, list of problems, probe)"""
     probe = load_probe()
     problems = []
     objs = []
@@ -446,8 +446,8 @@ def summary_checks(out, err):
     at each. The window's line for each frame is held against this
     script's own numbers for the rule; the same picture with other fourth
     bytes, other room after its rows and the other format must give the
-    same line; and the seconds since the window opened never go back and
-    grow by at least the pause the test leaves after each frame"""
+    same pixel counts and checksum; and the seconds since the window opened
+    grow by at least 98 percent of the pause the test leaves after each frame"""
     said = frame_lines(window_lines(err))
     made = [(int(m.group(1)), int(m.group(2)), int(m.group(3)), int(m.group(4)), int(m.group(5)) * 1e-6)
             for m in map(SUMMARY_NOTE_RE.match, out.splitlines()) if m]
@@ -615,7 +615,8 @@ def made_up_runs(window_objs, log):
 
 def host_library_link():
     """a link to the host's 32-bit window library (as the system's library
-    list gives it) in a folder whose path is long, or None"""
+    list gives it) in a folder whose path is long, or None.
+    Replaces any file at the link's place."""
     try:
         listing = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True).stdout
     except OSError:
@@ -634,8 +635,8 @@ def host_library_link():
 
 
 def screen_checks(window_objs, win_objs, checks):
-    """what the sources and the objects show with nothing run: nothing of the library imported, the system's
-    calls imported and not looked up, every defined name the window's own"""
+    """what the sources and the objects show with nothing run: nothing of the library imported, only four
+    newer system calls looked up, every defined name the window's own"""
     imported = sorted({s for obj in window_objs + win_objs if os.path.exists(obj) for s in symbols(obj, True)
                        if LOADED_NAME_RE.match(s)})
     checks.append(("PASS" if not imported else "FAIL", "screen",
@@ -762,7 +763,7 @@ def script_runs(exe, log, checks, notes):
                        "lines left out says why" % (label, steps, len(KEYS_REFUSED))))
         made = [line for line in lines if re.match(r"^port window: key script: [\d.]+ s \(line \d+, read \d+\): ",
                                                    line)]
-        # each step's own line, a press's release too (17 timed
+        # each step's own line, a press's release too (13 timed
         # presses among the twins, 6 among the others)
         presses = sum(1 for _, _, keys in KEYS_TWINS if keys.startswith("press ")) + \
             sum(1 for line in KEYS_ALONE if " press " in line)
@@ -933,10 +934,10 @@ def cost_runs(exe, log, checks, notes):
 
 def picture_runs(exe, log, checks, notes):
     """every picture byte for byte, and what the lines of counts say of the frames"""
-    # every presented picture byte for byte, each way of
-    # drawing on each driver, the surface at scales 1 to 4 (the
-    # window's rows written at scale 1, 2, 3 and 4), the renderers at
-    # 1 to 3 (the software renderer's clear left out under a
+    # every presented picture byte for byte, the surface at scales
+    # 1 to 4 on the dummy driver and 1 to 2 off-screen, the default
+    # drawing at 1 to 3 off-screen and the software renderer at
+    # 1 and 2 on the dummy driver (its clear left out under a
     # covered picture)
     for name, scale, how in IDENTICAL_RUNS:
         label = "identical-%s-%s-%s" % (name, scale, how or "auto")
@@ -1159,7 +1160,7 @@ def linux_runs(exe, log, checks, notes, args):
 
 
 def report(checks, notes, skipped):
-    """the failures and the counts, printed and kept beside the logs: the exit status"""
+    """the failures printed, the counts printed and kept beside the logs: the exit status"""
     parts = {}
     for state, part, what in checks:
         parts.setdefault(part, [0, 0])[0 if state == "PASS" else 1] += 1
@@ -1206,7 +1207,7 @@ def main():
         screen_checks(window_objs, win_objs, checks)
     if asked_for("demo"):
         checks.take(demo_checks(log))
-    # the programs under Wine run beside the Linux ones (which share neither their folder nor their display), still one
+    # the modes under Wine run beside the Linux ones (which share neither their folder nor their display), still one
     # after another
     linux_done, wine, wine_log, skipped = threading.Event(), None, [], []
     if args.wine and not win_problems:

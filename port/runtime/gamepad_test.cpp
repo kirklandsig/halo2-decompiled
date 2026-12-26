@@ -62,7 +62,7 @@ static void report(int fd)
 static XINPUT_STATE g_state;
 
 /* reads the gamepad until the change counter moves past what it was (the
-   backend's thread hands each report over), at most two seconds */
+   backend hands each report over), at most 2,000 tries a millisecond apart */
 static bool next_state(HANDLE pad, DWORD *counter)
 {
 	for (long i = 0; i < 2000; i++)
@@ -223,8 +223,8 @@ static int g_stream;
 static HANDLE g_pad;
 static DWORD g_counter;
 
-/* waits until the gamepad of a port is out, and nothing else has changed; at
-   most ten seconds, since the host may be busy */
+/* waits for a report of the removal of that port alone, passing over other
+   reports, for up to ten seconds since the host may be busy */
 static bool wait_for_removal(int port)
 {
 	DWORD insertions, removals;
@@ -534,8 +534,8 @@ static void check_stop_and_refusals(HANDLE rumbler, XINPUT_FEEDBACK *feedback)
 		next_state(rumbler, &rumbler_counter) && g_state.Gamepad.bAnalogButtons[0] == 0xff);
 }
 
-/* the rumble, on the stand-in device in port 3 (freed first); none of the pipes
-   above took it (each is open for reading only) */
+/* the rumble, on the stand-in device in port 3 (closes FOURTH to free it first).
+   None of the pipes above took it (each is open for reading only) */
 static void check_rumble(int fourth)
 {
 	DWORD insertions, removals;

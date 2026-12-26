@@ -3,7 +3,7 @@
 
 #include "vulkan_watch.h"
 
-/* what ../vulkan_api.h has no name for, as the port itself never uses it */
+/* names the watch uses for image properties and errors */
 enum
 {
 	LAYOUT_PREINITIALIZED = 8, USED_AS_STORAGE = 0x8, STORAGE_FORMAT = 0x2, TILING_LINEAR = 1, VIEW_OF_CUBES = 6,
@@ -305,7 +305,7 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 	double mb = (double)i->allocationSize / 1048576.0;
 	int hollow = 0;
 	/* WATCH_MB limits all allocations when the watch uses the host's memory types.
-	   With simulated types it limits device-local memory alone. A heap with its own
+	   With simulated types it limits memory whose only property is device-local. A heap with its own
 	   limit, such as the host-visible window into device memory, has a separate count. */
 	uint32_t const kind = i->memoryTypeIndex;
 	uint32_t const heap = memory_kind_count && kind < memory_kind_count ? memory_kinds[kind].heap : 0;
@@ -326,7 +326,7 @@ EXPORT VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *i, cons
 		hollow = 1;
 	}
 	if (memory_kind_count)
-		info.memoryTypeIndex = 0;   /* The host backs every simulated memory type with its first type. */
+		info.memoryTypeIndex = 0;   /* Ask the host for its first type for every simulated memory type. */
 	__atomic_add_fetch(&threads_allocating, 1, __ATOMIC_SEQ_CST);
 	call_slow("vkAllocateMemory");
 	r = real_vkAllocateMemory(d, &info, a, m);
@@ -402,6 +402,7 @@ static int has_cached_coherent_host_memory(void)
 	return k < memory_kind_count;
 }
 
+/* Hollow memory maps successfully with all address bits set. */
 EXPORT VkResult vkMapMemory(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p)
 {
 	struct object *o;

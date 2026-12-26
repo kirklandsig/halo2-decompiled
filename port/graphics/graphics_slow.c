@@ -49,7 +49,7 @@ uint64_t port_slow_over(void)
 }
 
 /* what the backend did since the last frame's end, and the waits for the
-   card by their reasons. The game's thread alone writes them */
+   card by their reasons. The thread that owns the device writes them */
 static unsigned long port_slow_counts[PORT_SLOW_COUNTS];
 static struct port_slow_why port_slow_whys[PORT_SLOW_WHYS];
 static char const *port_slow_reason;
@@ -159,7 +159,7 @@ static uint64_t port_slow_beside(struct port_slow_frame const *f, int part)
 		(uint64_t)((double)f->beside_ns[part] / (double)all * (double)f->ns[PORT_TIME_SECOND]);
 }
 
-/* a frame's time by its causes. The parts timed for a times' file alone
+/* a frame's time by its causes. The parts timed only when all parts are measured
    (the vertices, a draw's triangles) belong to the work */
 static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_CAUSES])
 {
@@ -183,7 +183,7 @@ static void port_slow_split(struct port_slow_frame const *f, uint64_t out[SLOW_C
 		case PORT_TIME_MEMORY: out[SLOW_MEMORY] += ns; break;
 		case PORT_TIME_PRESENT: out[SLOW_PICTURE] += ns; break;
 		case PORT_TIME_CHECK: case PORT_TIME_FILE: out[SLOW_OWN] += ns; break;
-		/* (every frame waits for the display. It is a cause where the
+		/* (the wait for the display is a cause where the
 		   frame stands for several, or did little else) */
 		case PORT_TIME_PACE: out[SLOW_PACE] += f->held || ns > f->frame_ns / 2 ? ns : 0; break;
 		default: break;
@@ -405,16 +405,17 @@ void port_slow_frame(struct port_slow_frame *f)
 /* ---- a rate that stays low ----
 
    The game makes 30 pictures a second (25 at 50 Hz). Every two seconds the
-   rate is looked at, which costs an addition a frame. Where it is under 28,
+   rate is looked at, which costs an addition a frame. Where it is under 28
+   at 60 Hz, or proportionally less at 50 Hz,
    every part of the next PORT_STEADY_MEASURED frames is timed, and if they
    too were slow a line has the mean of them: a player's log then says
    whether it is the game, the drawing's own work or waits for the card, and
    how often a picture does what makes it wait. */
 
 #define PORT_STEADY_LOOK 2000000000ull   /* the nanoseconds between two looks */
-#define PORT_STEADY_RATE 28              /* pictures a second at 60 Hz that are too few */
+#define PORT_STEADY_RATE 28              /* fewer pictures a second than this at 60 Hz are too few */
 #define PORT_STEADY_MEASURED 30
-#define PORT_STEADY_APART 900            /* the frames from one line to the next, half a minute */
+#define PORT_STEADY_APART 900            /* frames before another measurement may begin */
 #define PORT_STEADY_LINES 60             /* a run's, at most */
 
 static struct

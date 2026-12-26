@@ -193,7 +193,7 @@ long snd_pcm_writei(struct stand_in_stream *s, const void *data, unsigned long f
     return (long)frames;
 }
 
-/* What it holds not played yet (not listed: it is asked at every write). */
+/* What it holds not played yet, plus the headset delay (not listed: asked after each successful write). */
 int snd_pcm_delay(struct stand_in_stream *s, long *frames)
 {
     (void)s;

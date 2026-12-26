@@ -78,7 +78,7 @@ def options():
 
 def build(args, work, step):
     """{True: the Windows program, False: the Linux one}, as far as the run needs
-    them; None when one is not built."""
+    them; None when one is not built. Removes the old work folder even with --reuse."""
     programs = {}
     if args.mixed and os.path.exists(work):
         shutil.rmtree(work)
@@ -121,8 +121,9 @@ class Copy:
 
     def end(self, deadline, tell_kind):
         """Wait until the group's deadline, allowing Windows its extra grace
-        period. Print the end of the output and return whether the exit
-        status is zero. tell_kind labels Windows copies in mixed runs."""
+        period. Stop a POSIX copy that runs past the deadline. Print the end
+        of the output and return whether the exit status is zero. tell_kind
+        labels Windows copies in mixed runs."""
         if self.on_windows:
             code = whole_game.wait_windows(self.process, deadline + whole_game.WINDOWS_GRACE_SECONDS - time.time())
             code = whole_game.describe_windows_status(code) if code else code

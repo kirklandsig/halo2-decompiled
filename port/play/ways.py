@@ -2,7 +2,8 @@
 """port/play/ways.py: ways over a level's floors by hand, from the player's own map file, before any run has been there.
 
 The output identifies objects by number and prints no names from the map.
-For the early levels, coordinates are relative to the player's start, with x forward, y left and z up.
+The third level uses the player's start, x forward, y left and z up. The fourth and fifth share an origin and use
+world axes. For the sixth and seventh give --frame.
 From the eighth level on, the driver plans routes in world coordinates.
 
     python3 port/play/ways.py --data FOLDER --volumes 52 --structure 3 --region=-72,2,-100,-25,-32,-2 \\
@@ -14,8 +15,8 @@ From the eighth level on, the driver plans routes in world coordinates.
     ... --boxes 21,26   those trigger volumes' corners and heights
 
 A place is x,y,z or a trigger volume number. A number normally means the centre of the volume.
-From the eighth level on, a numbered destination means anywhere the planner can stand inside that volume.
---machines adds floors missing from the structure's mesh, such as the third level's gun arm across a gap."""
+From the eighth level on, a numbered destination means a place to stand clear of the volume's sides and top.
+On earlier levels --machines adds floors missing from the structure's mesh, such as the third level's gun arm across a gap."""
 import argparse
 import math
 import os
@@ -50,8 +51,8 @@ def shown(point):
 
 
 def frame_of(volumes, reads, asked):
-    """The frame a level's places are in: the one asked for, the world's for the later levels, or the start's; None
-    where that is not known."""
+    """The requested frame, the world's for later levels, the fourth level's for the fourth and fifth, or the third
+    level's from its boxes. None if those boxes are unread."""
     if asked:
         return Frame(asked[:3], math.radians(asked[3]))
     if volumes in LEVELS:
@@ -104,7 +105,8 @@ def tell_way(start, goal, end, way):
 
 def later_ways(a, places):
     """Ask the driver's planner for a route between each consecutive pair of places.
-    Print the routes and return the number that fall short of their destination."""
+    Use its saved grids and movement rules, ignoring --region, --machines, --jump and --drop.
+    Print the routes and return the number that fall short."""
     floors, bad = Floors(a.data, a.volumes, GRIDS), 0
     for start, goal in zip(places, places[1:]):
         at = list(centre(floors.boxes[start])) if isinstance(start, int) else start

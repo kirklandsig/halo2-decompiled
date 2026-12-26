@@ -1,6 +1,6 @@
 """port/runtime/player_checks.py: player_test.cpp started in each way a Linux desktop starts a program: with a standard
 error that nobody reads, that has a reader, or that is the system's log; with each program that can show a message; and
-ending in each kind of crash. test.py runs it."""
+ending in several kinds of crash. test.py runs it."""
 
 import concurrent.futures
 import os
@@ -14,7 +14,7 @@ import time
 import output_checks
 import test_tools as tools
 
-# player_test.cpp's message, as test.py must find it in the log and in the
+# player_test.cpp's message, as the checks here must find it in the log and in the
 # message window
 MESSAGE = "a message with \"quotes\", 'more', $HOME, `ls`, 100%s & <b>letters</b>: \u00e9."
 # the lines its "play" way writes, in their order
@@ -95,6 +95,7 @@ class PlayerRun:
         return self
 
     def end(self, timeout=60):
+        """Wait for the program, killing it if the time runs out."""
         try:
             output = self.process.communicate(timeout=timeout)[0]
         except subprocess.TimeoutExpired:
@@ -128,7 +129,7 @@ class PlayerRun:
         return found == SAVES
 
     def message(self, wait=10.0):
-        """what the message program was started with, one word a line; None
+        """what the message program was started with, a newline after each argument; None
         when none was in time"""
         end = time.monotonic() + wait
         while True:
@@ -145,7 +146,7 @@ def lines_of_play(word="a run"):
 
 
 def said(call, what, good, run):
-    """(the check, the run it is of), with all that the run left where it is not as it should be"""
+    """(the check, the run it is of), with some of what the run left where it is not as it should be"""
     return ("PASS" if good else "FAIL", call, what + ("" if good else " (status %s, logs %s, %s; %r; %r)" % (
         run.status, run.logs(), run.lines(), run.written[-300:], run.message(0)))), run
 

@@ -9,7 +9,7 @@
      4 French, 5 Spanish, 6 Italian, 7 Korean, 8 Chinese, 9 Portuguese (to
      English), anything else to English.
    - XGetAutoLogonFlag (declared by the game in profile_selection_callbacks.cpp):
-     online_can_sign_in_automatically signs in automatically when it is 1.
+     online_can_sign_in_automatically requires 1 for an automatic sign-in attempt.
    - XGetGameRegion: console_get_region knows NA 1, Japan 2, rest of world 4
      and manufacturing 0x80000000.
    - XGetVideoStandard and XGetVideoFlags: video_settings_read treats standard 3
@@ -149,8 +149,8 @@ DWORD WINAPI port_XGetGameRegion(void)
 	return port_setting_number("HALO2_PORT_GAME_REGION", XC_GAME_REGION_NA);
 }
 
-/* automatic sign-in to the online service (online_can_sign_in_automatically signs in when
-   it is 1): never on the port, which is offline (0), unless
+/* the automatic sign-in flag (online_can_sign_in_automatically requires 1):
+   off on the port, which is offline (0), unless
    $HALO2_PORT_AUTO_LOGON says otherwise */
 unsigned long __stdcall port_XGetAutoLogonFlag(void) PORT_SYMBOL(XGetAutoLogonFlag, "_XGetAutoLogonFlag@0");
 unsigned long __stdcall port_XGetAutoLogonFlag(void)
@@ -267,7 +267,7 @@ void WINAPI port_XLaunchNewImage(const char *path, PLAUNCH_DATA data)
 
 /* Every part of the port's image is always in memory, so a section loads at once.
    The game only tests the result for NULL (sound_effects_load_image,
-   sound_effects_reload_image) before the sound device reads the DSP image by name:
+   sound_effects_reload_image) before asking the sound device for the DSP image by name:
    it gets a stand-in's address (the port's choice). */
 static char port_section_stand_in[16];
 
@@ -288,10 +288,10 @@ void WINAPI port_XFreeSection(const char *name)
 	(void)name;
 }
 
-/* ---- the floating-point state (exposure_histogram_read_back wraps a callback in these) ---- */
+/* ---- the floating-point state (the callback exposure_histogram_read_back wraps its work in these) ---- */
 
 /* each thread's own stack of saved states (fxsave's 512 bytes, 16-byte
-   aligned) */
+   aligned). Beyond eight levels, saves and matching restores do nothing */
 #define PORT_FPU_DEPTH 8
 struct port_fpu_stack
 {

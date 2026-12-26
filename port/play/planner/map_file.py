@@ -103,14 +103,14 @@ class MapFile:
         return kind, name, self.get(at + 8, "<3f"), self.get(at + 0x14, "<f")[0], self.word(at + 0x3c)
 
     def never_opens(self, index):
-        """Whether a placed machine is a door that nothing in the level opens: not by itself, no script, no device
-        group, and not placed open."""
+        """Whether a placed machine looks shut for good: not automatic, no script object number, no device
+        group, and not placed open. A melee hit may still open it."""
         at, (_, name, _, _, flags) = self.machine_at(index), self.machine(index)
         return bool(flags & 1) and name < 0 and not self.word(at + 0x38) & 1 and self.get(at + 0x34, "<hh") == (-1, -1)
 
     def stands_in(self, at):
-        """A bit for each structure that a placed object without a number stands in, by the game's own rule
-        (object_placement_can_spawn_here): its mask, where its policy is 2, else the one it was made for, or all."""
+        """A bit for each structure the planner puts a placed object without a number in:
+        its mask, where its policy is 2, else the one it was made for, or all."""
         mask, origin, policy = self.get(at + 0x26, "<H")[0], self.get(at + 0x2c, "<h")[0], self.get(at + 0x30, "<b")[0]
         return mask if policy == 2 else 0xffff if origin == -1 else 1 << origin
 
@@ -134,8 +134,8 @@ class MapFile:
         return self.word(self.instances + (index & 0xffff) * INSTANCE + 8)
 
     def shape(self, index):
-        """A placed machine's own collision surfaces in the world, [(corners, the way up)]: every part where the
-        model's nodes first are (an animation may move it)."""
+        """A placed machine's own collision surfaces in the world, [(corners, the way up)]: the first look of each
+        region where the model's nodes first are (an animation may move it)."""
         kind, _, place, yaw, _ = self.machine(index)
         model = self.tag_of(self.type_tag(kind), b"hlmt", 0xc0)
         shape = self.tag_of(model, b"coll", 0x100) if model else 0

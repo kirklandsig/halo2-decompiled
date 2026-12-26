@@ -141,7 +141,7 @@ class Builder:
         with concurrent.futures.ThreadPoolExecutor(8) as pool:
             objects = list(pool.map(lambda f: self.compile(*f), files))
         if self.library == "ucrtbase":
-            # a call of the host layer's print this DLL lacks (test.py)
+            # a call of the host layer's print this DLL lacks (windows_tests.py)
             obj = self.out / "compat_msvc_runtime.obj"
             self.quiet(self.probe.windows_runtime_command(self.probe.settings(), obj), warnings=False)
             objects.append(obj)
@@ -174,7 +174,7 @@ MAKE_REPORT_TEXT = """@echo off
 rem Makes report.txt, the one file to send when you ask for help.
 if not exist "%~dp0check-pc.exe" goto alone
 "%~dp0check-pc.exe" --report
-rem (0 and 1 are the program's own ends. Windows ends a program with a number below 0)
+rem (with --report the program ends with 0 if it writes the file, 2 if it cannot)
 if not "%errorlevel%"=="0" if not "%errorlevel%"=="1" goto none
 echo.
 pause

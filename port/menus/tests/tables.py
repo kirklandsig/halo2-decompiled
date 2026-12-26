@@ -25,8 +25,8 @@ from tests.stand_ins import GAME_C, SCRIPT, STAND_IN, TAP_PLAY, TAP_SCRIPT, buil
 
 @check
 def a_press_with_no_picture_of_its_own_is_counted():
-    """The table counts the presses whose kept picture was taken after the game read them: one read later than its
-    picture, or not read and later than it, has none of its own; a press with no picture is not counted."""
+    """The table counts the presses whose kept picture was taken at or after the game's read, or at or after the
+    press itself when no read was seen; a press with no picture is not counted."""
     def row(at, read, picture):
         return {"line": 1, "run second": at, "step": "a-button down", "note": "", "expected": 6, "as expected": "yes",
                 "screen before": "", "screen after": "", "read": None if read is None else {
@@ -238,7 +238,7 @@ FRAME_WRITER = textwrap.dedent('''\
 
 @check
 def every_frame_reads_each_frame_once():
-    """--every-frame: the runner reads each frame the device writes, only while its note names it (a picture newer than
+    """--every-frame: the runner reads each frame at most once, only while its note names it (a picture newer than
     the note is the next frame's), counts its pixels not black (the fourth byte ignored), and the table gives the frames
     read, the numbers missed and the frames without the backdrop by parity; the run asks the device for every frame on
     its presenting thread."""
@@ -302,7 +302,7 @@ def a_levels_fade_in_is_no_black_picture():
 
 @check
 def two_presses_of_a_button_close_together_keep_their_own_reads():
-    """At a short pace two moves of one d-pad button are 0.7 s apart, and on a busy machine the game reads the first 0.3
+    """At a short pace three moves of one d-pad button are 0.7 s apart, and on a busy machine the game reads the second 0.3
     s after it came: each press has its own read all the same, and one whose read was missed has none."""
     pad = [{"line": n, "run second": at, "what": "dpad-down tap", "pad": 1} for n, at in (
         (1, 142.0), (2, 142.7), (3, 143.4))]

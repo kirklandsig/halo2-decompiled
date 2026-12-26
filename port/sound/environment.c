@@ -9,8 +9,8 @@
    so a one-pole low-pass has that level there: tones between are turned down
    less and those above more. Where the highs are to be louder than the lows
    (a room whose highs last longer), or as loud, HIGH is the level they come
-   to well above HZ. The sound is HIGH times itself and the rest of LOW times
-   its low band, which STEP sets. */
+   to well above HZ. The sound is BANDS->HIGH times itself and the rest of LOW
+   times its low band, which STEP sets. */
 void sound_bands_set(struct sound_bands *bands, double low, double high, double hz)
 {
     static const double open_step = 7. / 8;
@@ -29,7 +29,7 @@ void sound_bands_set(struct sound_bands *bands, double low, double high, double 
 
 /* Each path's two bands: they depend on the room settings alone, so they
    are set with them (each write of a source's settings, buffer.c) and kept
-   in ROOM_LEVELS. The reference is the effect's own, 5,000 Hz. */
+   in ROOM_LEVELS. The reference is fixed at 5,000 Hz. */
 void sound_room_levels(struct source_settings *source)
 {
     const DSI3DL2BUFFER *e = &source->environment;
@@ -44,8 +44,8 @@ void sound_room_levels(struct source_settings *source)
     }
 }
 
-/* The direct path (BANDS[0], DIRECT, OUTPUT[0]) and the reflected path
-   (BANDS[1], ROOM, OUTPUT[1]) in one pass: their band states are apart, and
+/* The direct path (BANDS[0], DIRECT, OUT[0]) and the reflected path
+   (BANDS[1], ROOM, OUT[1]) in one pass: their band states are apart, and
    the two paths' steps overlap in the processor. */
 void sound_room_shape(const struct source_settings *source, struct sound_split bands[2][2], double distance,
                       const struct sound_pair *direct, const struct sound_pair *room,

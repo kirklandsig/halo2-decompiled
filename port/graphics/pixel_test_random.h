@@ -67,13 +67,13 @@ static void draw_large_triangles(void)
 	TEST_CHECK("pixel", "300 large triangles (corners up to 2,600 pixels outside the window, each at its own w) "
 		"cover most of the window, and the frame the backend drew is the software path's pixel for pixel",
 		apart == 0 && covered > g_width * g_height / 2);
-	/* what was read back becomes the test's copy, which test.py compares with the frame file */
+	/* what was read back becomes the test's copy, whose checksum test.py compares across runs */
 	memcpy(g_expected, g_read, g_width * g_height * 4);
 	present();
 }
 
 /* Random texels read between their centres, through the linear and the point filters, under the four address modes,
-   magnified and minified, with the alpha test on in half the draws.
+   magnified and minified, with the alpha test on in half the rows.
 
    A pixel steps 37/64 of a texel, or 2 5/16 texels where the texture is minified. Both paths get exactly these places,
    and the filter's weights are sixty-fourths. So a weighed byte often lies half-way between two steps, where a filter

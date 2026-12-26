@@ -3,13 +3,12 @@
    drives, and a drive is wherever HALO2_PORT_ROOT or a HALO2_PORT_DRIVE_X
    setting says: it could be the player's own copy of the game.
 
-   test.py puts a file named TEST_ROOT_MARK into each folder it makes for a
-   test. test_own_root(), the first call of every test program, looks for
-   it: the root has to hold one, and each drive that is set has to be inside
+   test.py marks a test's root with the file named by TEST_ROOT_MARK.
+   test_own_root() looks for it before the test works on its files: the
+   root has to hold one, and each drive that is set has to be inside
    the root or hold one itself (the small disk of the drives' test). Any
    other folder may be the player's, and the program ends with status
-   TEST_ROOT_STATUS before it has opened a file. It names the setting, not
-   the folder. */
+   TEST_ROOT_STATUS. It names the setting, not the folder. */
 #ifndef PORT_RUNTIME_TEST_ROOT_H
 #define PORT_RUNTIME_TEST_ROOT_H
 

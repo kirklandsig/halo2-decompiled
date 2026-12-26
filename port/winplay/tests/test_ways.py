@@ -106,7 +106,7 @@ def way_frame():
 
 def stair_places(level):
     """Return the route through stair_level() in the player's start frame.
-    Go round the platform's east end, under the deck and up both flights. Heights are relative to the
+    Go round the platform's east end, past the deck and up both flights. Heights are relative to the
     lowest floor, where the unit's centre starts 1.0 above ground."""
     x0, y0 = level["start"][:2]
     world = [(1.0, -4.8, 0.0), (3.6, -4.8, 0.0), (3.6, 0.75, 0.0), (0.7, 0.75, 0.0), (-0.7, 0.75, 0.65), (-1.6, 0.75, 1.1),
@@ -152,7 +152,7 @@ def strip_ways():
 @check
 def way_strip():
     """strip_level(): the stair shut toward the platform, its foot reached only from the far room by the strip under the
-    landing. The way walks it, each place reached, no push failed."""
+    landing. The way walks it, all but at most the last place reached, no push failed."""
     real, ways = strip_ways()
     w, a = stair_run(ways, real, 600.0)
     n = first_walk(a)
@@ -277,7 +277,7 @@ def sill_run(kind, **more):
 def way_jump():
     """A low sill across the way that only a jump passes: a push that gained nothing is followed by one with a jump. A place
     marked as jumped to: every push at it is a crouched jump, the first one over the sill, and none is made at the places
-    before and after it."""
+    before it."""
     w, a = sill_run(SillWorld)
     n = first_walk(a)
     assert w.passed and w.crossed and n.get("jumps", 0) >= 1 and n["backs"] <= 1 and not a.level.searches, (
@@ -364,7 +364,7 @@ def way_hold():
 
 
 class PlaceWorld(StandWorld):
-    """StandWorld whose machine moves only while the unit is within 0.5 of one place of the box."""
+    """StandWorld whose machine moves only while the unit is within 0.5 of a place just outside the box."""
     spot = (3.6, 2.6)
 
     def __init__(self, start, boxes, waits_for, scene_end=20.0, also=None, **world):
@@ -386,7 +386,7 @@ class PlaceWorld(StandWorld):
 
 @check
 def way_stand_place():
-    """A stand place: the straight walk ends elsewhere in the box, and the file's stand line leads to the place once the
+    """A stand place: the straight walk ends in the box, and the file's stand line leads just outside it once the
     volume's wait has passed. One out of reach is not walked to."""
     boxes = {**near_box(), 15: ((7.0, 3.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)}
 

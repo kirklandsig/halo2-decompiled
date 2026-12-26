@@ -2,9 +2,9 @@
    settings and the log are the test's own, so each case is a line as a player
    writes it, the map that comes of it and what the log says.
 
-       window_test_map FILE
+       made_up_map [FILE]
 
-   FILE is a name the test may write a map file under. */
+   The test overwrites and removes FILE (by default window_test_map.txt). */
 
 #include <stdio.h>
 #include <string.h>
@@ -110,7 +110,7 @@ static int rest(int first, int second, int third)
 
 static void names(void)
 {
-	/* the numbers of the USB standard's table of keys */
+	/* the USB key numbers, numbered keys and mouse inputs */
 	static const struct { const char *name; int kind, code; } known[] = {
 		{"a", PORT_WINDOW_KEY, 4}, {"Z", PORT_WINDOW_KEY, 29}, {"1", PORT_WINDOW_KEY, 30}, {"0", PORT_WINDOW_KEY, 39},
 		{"f1", PORT_WINDOW_KEY, 58}, {"F12", PORT_WINDOW_KEY, 69}, {"kp1", PORT_WINDOW_KEY, 89}, {"kp0", PORT_WINDOW_KEY, 98},

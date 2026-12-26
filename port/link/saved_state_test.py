@@ -31,7 +31,7 @@ NAMES = {FIRST + 0x10: "?%s@@YG_NJJ@Z" % AGAIN, FIRST + 0x40: "?%s@@YGXXZ" % ONL
 
 
 def linux_program():
-    """a 32-bit Linux program of one piece, with its names as link.py writes them"""
+    """a 32-bit Linux program of one piece, with '~' in place of '@' in its names"""
     text, symbols = b"\0", b"\0" * 16
     for value, name in NAMES.items():
         symbols += struct.pack("<IIIBBH", len(text), value, 0x10, 0x12, 0, 1)
@@ -142,7 +142,8 @@ def check_places(saves):
 
 
 def check_refused(saves):
-    """Expect status 2 for an absent or incomplete campaign, an unreadable or invalid program, or a missing map."""
+    """Expect status 2 for an absent or incomplete campaign, an unreadable or invalid program, or a missing map.
+    The last check removes game.map."""
     got = saves.ask(bytes(saved_state.STATE + 20))
     check("a profile with no campaign", got[0] == 2 and "has no campaign in it" in got[1], got)
     got = saves.ask(state(KNOWN)[:-4096])

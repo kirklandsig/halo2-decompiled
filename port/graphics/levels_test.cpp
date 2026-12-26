@@ -17,12 +17,12 @@
      few     Load a level without drawing. Check which pipelines go first.
      late    Keep drawing while slow pipeline builds finish just before
              the backend checks for unused pipelines.
-     left    Leave each level immediately. Count builds that finish anyway.
+     left    Leave each level immediately. Count pipelines given back undrawn.
      refused Retry the same level after the driver refuses some pipelines.
      place   After a refusal, let another level reuse the shader slots.
      ends    Lose the device permanently during pipeline builds.
-     stood   Count draws that use open pipelines when the driver refuses
-             their own pipelines.
+     stood   Count the fewest draws in a frame and the pipelines the driver
+             refuses.
      asked   Request more shapes than fit on the list, first with small
              bitmaps and then with full ones.
      part    Draw the first N materials or all of them. Count pipelines
@@ -43,7 +43,7 @@
 extern "C" int __cdecl pthread_create(unsigned long *thread, const void *kind, void *(__cdecl *main)(void *), void *word);
 typedef struct port_level_pass level_pass;
 
-/* the program's own memory in pages of 4 KB */
+/* the program's resident memory in pages */
 static long memory_pages(void)
 {
 	long all = 0, own = 0;
@@ -293,7 +293,7 @@ static void refused_part(int again)
 	TEST_CHECK("refused", "the level come again has the picture it had", !again || hash[0] == hash[1]);
 }
 
-/* the threads beside the first end with the wait for a level, and the first
+/* the extra threads end with the wait for a level, and the rest
    when the device is lost for good */
 static void ends_part(void)
 {
@@ -378,7 +378,7 @@ static void part_part(int many)
 	D3DDevice_Swap(0);
 	port_vulkan_level_counts(&counts);
 	printf("part %lu %lu %lu\n", counts.told, counts.over, counts.own);
-	/* (on until every shape is made: the list this run leaves has them all) */
+	/* (draw on while the draws wait for their own pipelines) */
 	for (int i = 0; i < 400 && (i < 20 || counts.standing); i++)
 	{
 		clear_all(0xff203040);
@@ -571,7 +571,7 @@ static void damage_part(int tries)
 			case 0: value = next(); break;                                   /* anything */
 			case 1: value = 0x84000000u - (next() & 63); break;              /* the end of the game's memory */
 			case 2: value = 0x83145000u + (next() & 63) - 32; break;         /* its beginning */
-			case 3: value = base + next() % ROOM; break;                     /* somewhere among the tables */
+			case 3: value = base + next() % ROOM; break;                     /* somewhere in the room for the tables */
 			case 4: value = 0xffffffffu; break;
 			default: value = *(DWORD *)place(where) + (next() & 1 ? 1 : -1); break;
 			}
@@ -602,7 +602,7 @@ static void damage_part(int tries)
 
 /* ---- trails ---- */
 
-/* trail T: its blend mode, whether its picture is doubled, and how its
+/* trail T: its blend mode, whether it has a bright core, and how its
    bitmap is read (1 the nearest texel, 2 clamped across, 4 down) */
 enum { TRAILS = 20 };
 static int trail_blend(int t) { return t % 10; }

@@ -70,7 +70,8 @@ void PORT_HOST_CALL port_gamepad_rumble(int port, unsigned short *left, unsigned
    before_read(port) runs just before the game's XInputGetState copies that
    port's state, so the game reads the device as it is at that moment (the
    backend calls port_gamepad_set_state, or port_gamepad_disconnect when it
-   finds the gamepad gone). The runtime calls send_rumble() on a change
+   finds the gamepad gone). XGetDeviceChanges also polls all ports when
+   choosing player one. The runtime calls send_rumble() on a change
    of focus or a stop. On Windows the worker sends the speeds except
    at exit. Set these calls before plugging a gamepad in. */
 void PORT_HOST_CALL port_gamepad_backend_calls(void (PORT_HOST_CALL *before_read)(int port),
@@ -154,13 +155,13 @@ int PORT_HOST_CALL port_evdev_attach(int fd);
 
 /* The Windows backend (gamepad_windows.c; built only for Windows). It
    starts with the game's XInitDevices, loads the system's gamepad library
-   at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with the same
-   two calls; HALO2_PORT_GAMEPADS=0 turns the backend off), plugs each
+   at run time (HALO2_PORT_GAMEPAD_LIBRARY names another one with
+   XInputGetState and optionally XInputSetState; HALO2_PORT_GAMEPADS=0 turns the backend off), plugs each
    gamepad the library reports into a free port, polls it every 8 ms
    and sends the motor speeds the game asks for. PlayStation pads, the
    Switch Pro Controller and the Joy-Con, which the library does not report,
-   are read by their own reports (gamepad_reports.c), and any other pad that
-   the player has a map for through the system's joystick calls
+   are read by their own reports (gamepad_reports.c) unless the player's
+   settings give them a map. Mapped pads use the system's joystick calls
    (gamepad_windows_maps.c).
    port_windows_gamepad_library gives the name of the library in use, or
    NULL (none found, turned off, or not started yet). */

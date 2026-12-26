@@ -142,8 +142,8 @@ class LastFight(Rule):
     # ---- the hall
 
     def climb(self, tick, pos, fw):
-        """Out of the space under the hall's walkway: to its opening place by place, and a jump up. False where the unit is
-        not in it."""
+        """Out of the space under the hall's walkway: to its opening place by place, and a jump up. False outside it
+        once the jump is over."""
         s = self.s
         if 0 < s.get("climb_until", 0) - tick < 200:
             return True                         # (the jump is let end)

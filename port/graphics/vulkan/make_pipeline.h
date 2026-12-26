@@ -128,8 +128,8 @@ static int port_vk_make_pipeline(VkShaderModule vertex, VkShaderModule fragment,
 	return made;
 }
 
-/* the pipeline that writes the colour parts the mask names (the device's
-   bits: red 1, green 2, blue 4, alpha 8) */
+/* the pipeline that writes the color parts the mask names (the device's
+   bits: red 1, green 2, blue 4, alpha 8). Failure turns the backend off */
 static VkPipeline port_vk_pipeline(VkFlags write)
 {
 	write &= 15;

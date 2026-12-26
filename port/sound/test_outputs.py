@@ -166,7 +166,7 @@ def linux_outputs(bench, check):
 
 
 def mixer_through(bench, check, kind):
-    """The mixer's own spans and the game's capture through an output, held against the wave file's"""
+    """The mixer's own spans through an output, held against the wave file's, and the game's capture checked separately"""
     run = bench.start("mixer_test", [], HALO2_PORT_SOUND_OUTPUT=kind).finish()
     wanted = (OUT / "mix-check.wav").read_bytes()[WAVE_HEADER_BYTES[2]:]
     problems = reported(run, kind) + ([] if "OUTPUT 0 1" in run.stdout else ["the output is not open"])

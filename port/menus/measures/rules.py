@@ -99,7 +99,7 @@ class Rules:
                      teams=sorted(set(p["team"] for p in playing if p["team"] >= 0)), **self.scores(got))
 
     def lives(self, got, tick):
-        """Each death and each next life since the last look."""
+        """The deaths and next lives seen by comparing this look with the last."""
         waiting = dict((d["player"], d) for d in self.now["deaths"] if d["back"] is None)
         for i, p in got["players"].items():
             before = self.last and self.last["players"].get(i)
@@ -224,16 +224,16 @@ def wins_of(entry, teams):
 
 
 def standings(table, settled):
-    """The places scoreboard_get_player_rank gives the players of a game without teams that nobody left, from their
-    score TABLE: the rounds' points, the points in all, and with setting 0xc (SETTLED) the lives taken, the fewer lives
-    lost and the last count (game_engine_compare_player_criterion's criteria 4, 6, 7, 8 and 9). Players who are equal in
-    all of them share a place."""
+    """The places from scoreboard_get_player_rank for a game without teams that nobody left, from the players'
+    score TABLE: rounds won, total points plus the current round's points, and with setting 0xc (SETTLED) the lives
+    taken, the fewer lives lost and the assists (game_engine_compare_player_criterion's criteria 4, 6, 7, 8 and 9).
+    Players who are equal in all of them share a place."""
     keys = [(-v[9], -(v[3] + v[2])) + ((-v[4], v[5], -v[8]) if settled else ()) for v in table]
     return [sum(other < key for other in keys) for key in keys]
 
 
 def judge_standings(game, shown):
-    """{game places NAME}: the verdict on the results' places SHOWN."""
+    """{game places NAME}: the verdict on the places SHOWN, regardless of which player has each."""
     values, _ = values_of_game(game)
     want = sorted(standings(game["table"], values[0xc]))
     deaths = ", ".join("%d taken and %d lost" % (v[4], v[5]) for v in game["table"])
@@ -384,7 +384,7 @@ def judge_lives(game, lives):
 
 
 def game_round_after(game, number, tick):
-    """Whether a round after NUMBER had begun by TICK."""
+    """Whether a round after NUMBER had begun by TICK, allowing WAIT_SLACK ticks more."""
     return any(r["number"] > number and r["began"] <= tick + WAIT_SLACK for r in game["rounds"])
 
 
@@ -532,7 +532,7 @@ def judge_weapons(look, choices):
         not wrong and (empty == len(guns) if value == 1 else empty <= len(guns) // 3))]
     waits = [(respawn_seconds(p.seconds, values[0x57]), p.wait) for p in guns if p.stands is None and p.wait != 1]
     gone = (look.probe.tick - look.got["began"]) / TICKS
-    if waits:       # (each is counted down from the round's begin, and over again)
+    if waits:       # (the check counts repeating waits from the round's beginning, except for no respawn)
         out.append(("weapon respawn", "setting 0x57 at %d: %s" % (values[0x57], ", ".join(
             sorted(set("never" if s < 0 else "%d s" % s for s, _ in waits)))),
                     "the waits now: %s" % " ".join(map(str, sorted(set(w for _, w in waits)))),
@@ -542,7 +542,7 @@ def judge_weapons(look, choices):
 
 def judge_equipment(look):
     """The grenades, overshields and camouflage on the map. (game_engine_filter_item_by_options: such a place goes by
-    what it names, not by its kind, and other things than these always stand.)"""
+    what it names, not by its kind, and the filter lets other things through.)"""
     values, (grenades, powers), out = look.values, look.level.extras(), []
     places = look.level.places((POWER_PLACE, GRENADE_PLACE))
     lets = dict([(t, values[0x56]) for t in grenades] +
@@ -574,13 +574,13 @@ def is_grown(probe):
 
 
 def clock_within(got, seconds):
-    """Whether a round goes on and has no more than SECONDS left."""
+    """Whether a round goes on and its clock shows at most SECONDS, counting up or down."""
     return bool(got) and got["going"] == 1 and got["clock"] <= seconds
 
 
 def same_end_as_others(probe, game):
-    """In a game of several copies: whether this one's players, teams and scores at the end are those the copies asked
-    before it had."""
+    """In a game of several copies: whether this one's players, teams and scores at the end match the last other
+    copy asked in the past 90 seconds."""
     if not game or not game["rounds"]:
         return []
     mine = [[i, team, score, wins] for i, team, score, wins in game["rounds"][-1].get("scores") or []]

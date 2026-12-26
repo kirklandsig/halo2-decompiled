@@ -20,7 +20,7 @@ SAMPLE_STACK_SPAN = 0x400000      # how far above a frame its caller's frame may
 
 
 class ImageCode:
-    """A program's code: the bytes of its executable segments, its code symbols and the objects they came from (sym_obj), to
+    """A program's code: the bytes of its executable segments, its code symbols and their source files (sym_obj), to
     name an address and to tell a return address, just before which a call ends, from any other on a stack."""
 
     def __init__(self, image, unlink=None, sym_obj=None):
@@ -46,8 +46,8 @@ class ImageCode:
         return None
 
     def function(self, addr):
-        """(start, name, its source) of the image's function holding addr, or None outside the image's code (or past its last
-        function)."""
+        """(start, name, its source) of the last code symbol at or below addr, or None outside the image's code
+        or too far from a symbol."""
         i = bisect.bisect_right(self.addrs, addr) - 1
         if i < 0 or addr - self.addrs[i] >= 0x100000 or self.read(addr, 1) is None:
             return None
@@ -56,7 +56,7 @@ class ImageCode:
 
     def call_before(self, ret):
         """What ends just before a return address: ('direct', target) for a call by displacement, ('indirect', None) for a
-        call through a register or memory, or None (not a return address)."""
+        call through a register or memory, or None (no recognized call into the image)."""
         b = self.read(ret - 7, 7) if ret >= 7 else None
         if b is None:
             return None
@@ -79,8 +79,8 @@ class ImageCode:
         return None
 
     def frame_links(self, sp, data, read_mem):
-        """The frame pointer chain in a stack: [(a frame's slot, its return address)], from the lowest slot that starts one: it
-        holds a higher stack address, the next a return address, for at least three links."""
+        """The frame pointer chain in a stack: [(a frame's slot, its return address)], from the lowest slot that starts
+        at least three links. Each but the last points to a higher slot."""
         def pair(slot):
             off = slot - sp
             words = data[off:off + 8] if 0 <= off and off + 8 <= len(data) else read_mem(slot, 8)
@@ -104,8 +104,8 @@ class ImageCode:
 
     def calls_among(self, words, inner, indirect):
         """The return addresses among a stack's words that lead to the function inner, innermost first: [(address, how)], and
-        the function the last of them is in. A call by displacement has to go to the function the frame before is in; one
-        through a register or memory counts only where indirect ones are asked for, and may be stale."""
+        the function the last of them is in. A call by displacement must lead to the preceding function if known,
+        otherwise it counts as "indirect". Calls through registers or memory count only when requested and may be stale."""
         found = []
         for word in words:
             call, caller = self.call_before(word), self.function(word - 1)
@@ -127,8 +127,8 @@ class ImageCode:
         """The callers of the place pc, innermost first, by a stack's words alone, as a report from a player has them: [(return
         address, sure)]. Return addresses of calls that were over lie between them. So of all the ways outwards the one that
         fits best is taken. A call by displacement names the function it goes to: when that is the function inside it, the link
-        is sure. When it is another, the way is broken, unless that one jumped on to the function inside. Of a call through a
-        register or memory nobody can tell."""
+        is sure. When it is another, the link counts as broken even if that one jumped on to the function inside.
+        Of a call through a register or memory nobody can tell."""
         calls = []                      # (the return address, the start of the function it goes to or None, the caller's start)
         for word in words:
             call, caller = self.call_before(word), self.function(word - 1)
@@ -142,7 +142,7 @@ class ImageCode:
             word, target, _ = calls[n]
             if target is not None:
                 return LINK_SURE if target == inside else LINK_BROKEN
-            if word == before:                                  # the same call twice: one of them is over
+            if word == before:                                  # the same indirect call twice: treat one as over
                 return LINK_BROKEN
             return LINK_UNLIKELY if last.get(inside, -1) >= first and inside is not None else LINK_UNKNOWN
         ways = {}                       # {a call: (how well the best way outwards from it fits, the next call or None)}
@@ -163,7 +163,7 @@ class ImageCode:
 
     def call_chain(self, sp, pc, data, read_mem):
         """The calls that led to pc, innermost first: [(return address, how it was found)]. The game's code keeps a frame
-        pointer, so its chain is followed ("frame"). The port's own, built with optimisation, keeps none: below the chain's
+        pointer, so its chain is followed ("frame"). The port's optimized C code may keep none: below the chain's
         first slot, and between two links where such a function saved the register, the stack's return addresses are taken
         that lead on ("call", or "indirect"). read_mem(address, n) gives a stack's bytes past data, or None."""
         words = struct.unpack_from("<%dI" % (len(data) // 4), data)

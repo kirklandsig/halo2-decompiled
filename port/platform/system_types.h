@@ -52,8 +52,8 @@ typedef void *HANDLE;                 /* the game stores handles in void * field
 typedef unsigned short WCHAR;         /* the game passes its word strings where WCHAR ones are
                                          taken (saved-game names), as its own compiler allowed */
 
-/* as three of the game's own files define them where they use them without
-   this header; FALSE is also CreateMutexA's initial owner in async_queue_start */
+/* as breakable_surface_groups.cpp defines them without this header.
+   FALSE is also CreateMutexA's initial owner in async_queue_start */
 #ifndef FALSE
 #define FALSE 0
 #endif

@@ -12,7 +12,7 @@ def symbols(nm, path, option):
 
 
 def check(compiler, path, bundled=None):
-    """Check the ELF layout and dependencies. Return the required imports in name order.
+    """Check the ELF layout and dependencies. Exit on failure. Return the required imports in name order.
 
     bundled maps required library names to the files shipped with the app.
     Check other dependencies against the Android API 30 stubs beside the compiler.

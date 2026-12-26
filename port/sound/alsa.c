@@ -17,8 +17,7 @@ enum { alsa_playback = 0, alsa_no_wait = 1, alsa_s16le = 2, alsa_interleaved = 3
 struct alsa_stream;
 typedef void (*alsa_message)(const char *file, int line, const char *function, int error, const char *format, ...);
 
-/* The device is asked for 100 ms of buffer (sound_host_reserve), so a write
-   waits at most that. */
+/* The device is asked for 100 ms of buffer (sound_host_reserve). */
 enum { alsa_latency_us = sound_host_reserve / (sound_output_rate / 1000) * 1000 };
 
 static void *library;
@@ -132,8 +131,8 @@ static int alsa_play(const int16_t *samples, unsigned frames)
 }
 
 /* The frames written and not played yet, by the library's delay (the
-   queue follows the device's clock with it); unknown without the call, or
-   when the device is not running. */
+   queue follows the device's clock with it). Unknown without the call,
+   when it fails or when the delay is negative. */
 static unsigned alsa_holding(void)
 {
     long frames;
@@ -165,8 +164,8 @@ static void alsa_finish(int played)
     release();
 }
 
-/* The device's own channel map for the six channels it was opened with,
-   when the library can say it (the map is the caller's to free). */
+/* The device's own channel order for the six channels it was opened with,
+   or the usual order when the library gives no usable map. */
 static void device_order(void)
 {
     struct alsa_map *(*current)(struct alsa_stream *) = dlsym(library, "snd_pcm_get_chmap");
@@ -181,10 +180,9 @@ static void device_order(void)
    library's own channel conversion (flag 0x20000), so it answers with the
    channels it takes itself, and is closed again; nothing is written. A
    device that takes six channels and no fewer has them (a surround device);
-   one that takes six among others (a card that can carry six) has them when
-   it offers a channel map of the six speakers. One that takes fewer than
-   six, or only more (a studio's interface, whose first two play), or offers
-   no such map, has the pair. */
+   otherwise a device that takes up to six channels or more has them when
+   it offers a channel map of the six speakers. The rest have the pair.
+   A device that gives no answer leaves the question open. */
 enum { alsa_own_channels = 0x20000 };
 struct alsa_shape;
 

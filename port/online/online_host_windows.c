@@ -18,7 +18,7 @@
 
    Where Windows's sockets differ from a POSIX host's, and what is done:
    - a socket cannot be asked whether it waits, so the answer is kept here
-     for every socket this file opened, 256 at once; one more is refused,
+     for every socket port_net_socket opened, 256 at once; one more is refused,
      as by a system that has no more sockets;
    - a read has no flag for not waiting: the socket is asked first whether
      something is there;
@@ -27,11 +27,11 @@
    - a datagram that could not be delivered (nothing held the far port, or
      it was passed on too often) fails the next read or send of the socket
      that sent it. Anyone on the network can cause such notices, so they
-     never count as a failure of the socket. Both kinds are turned off for
-     every datagram socket. One that comes all the same at a read is passed
+     never count as a failure of the socket. The port asks to turn both kinds
+     off for each datagram socket it hands out. One that comes at a read is passed
      over, and a send that got one in place of its own answer is made again.
-     After 64 in a row a read says that nothing is there now (a socket that
-     waits goes on reading), and a send that it would have to wait;
+     At the 65th in a row a read says that nothing is there now (a blocking
+     read goes on reading), and a send that it would have to wait;
    - a send for which the system has no room for the moment has an error of
      its own; here it is a call that would have to wait, as on a POSIX
      host. A cable pulled out, a network adapter that is off after a sleep
@@ -260,7 +260,7 @@ void port_net_host_error_text(int detail, char *text, int size)
 	snprintf(text, (size_t)size, "%s (%d)", words, detail);
 }
 
-/* the reason for one of the library's error numbers */
+/* records the reason for one of the library's error numbers and returns -1 */
 static int ws_failed_with(int detail)
 {
 	switch (detail)
@@ -366,7 +366,7 @@ static int ws_from_host(const union ws_address *host, struct port_net_address *a
 	return -1;
 }
 
-/* ---- the sockets this file opened, and whether each waits ---- */
+/* ---- the sockets port_net_socket opened, and whether each waits ---- */
 
 #define WS_SOCKETS 256
 
@@ -488,6 +488,7 @@ int PORT_NET_CALL port_net_socket(int family, int kind)
 	return (int)s;
 }
 
+/* forgets whether the socket waits even if closing it fails */
 int port_net_host_close(int s)
 {
 	if (!ws_ready())
@@ -551,7 +552,7 @@ int PORT_NET_CALL port_net_receive(int s, void *buffer, int length)
 	return read < 0 ? ws_failed() : read;
 }
 
-/* the notices of datagrams sent earlier that one call passes over */
+/* the notices passed over before a send or a nonblocking read gives up on the next */
 #define WS_NOTICES 64
 
 static int ws_is_notice(int detail)

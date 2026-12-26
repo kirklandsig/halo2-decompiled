@@ -39,7 +39,8 @@ static double peak_gain(DWORD word)
    below. The corner's end, 8,000 Hz, is a step of one: with no resonance the
    loop then gives back what it is given, frame for frame, so the word 0,
    which the helper returns for every corner from 8,000 Hz up, is no filter
-   at all. A damping over the critical one, 2 - step, is held to it, and one
+   at all unless the cutoff shifts down. A damping over the critical one,
+   2 - step, is held to it, and one
    under the game's strongest resonance, 22.5 dB, to that. */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
@@ -89,7 +90,7 @@ static double evaluate(struct sound_biquad *s, double x)
 }
 
 /* Set F up for D: returns 0 when D leaves the samples as they are, which
-   also a low-pass at its end does (no stage; it still has its channels). */
+   also a low-pass at its end without resonance does (no stage; it still has its channels). */
 static int prepare(struct sound_filter *f, const DSFILTERDESC *d, unsigned channels, double shift)
 {
     int combined = d->dwMode == DSFILTER_MODE_MULTI && channels == 1;

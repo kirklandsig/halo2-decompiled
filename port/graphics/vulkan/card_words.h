@@ -237,7 +237,8 @@ static VkDeviceSize port_vk_depth_words(struct port_vulkan_image *held, int raw)
 	return (VkDeviceSize)numbers[0] * 4;
 }
 
-/* whether the card can make a depth image's words: the shader, and the buffer's room */
+/* whether the card can make a depth image's words: the shader, and the buffer's room.
+   Growing the buffer flushes the recorded commands */
 static int port_vk_depth_words_ready(struct port_vulkan_image const *held)
 {
 	uint32_t const groups = PORT_VK_WORDS_GROUPS(held->width * held->height);

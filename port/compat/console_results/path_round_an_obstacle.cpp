@@ -31,7 +31,7 @@ static unsigned long const port_paths[][29] =
 	  0x3f7ff944, 0xbc6ae57a, 0x3f7f9270, 0x3d6cbf7e, 0x401666b5 }
 };
 
-/* Only point2f_set affects the results for these paths. */
+/* point2f_set supplies the tangent directions. The fixed angles decide between corners on the same side. */
 inline void point2f_set(point2f *point, real x, real y)
 {
 	point->x = x;

@@ -51,7 +51,7 @@ enum
 	PATCH_FLAGS = 0xc58,
 	PATCH_TYPE = 2,    /* the type of file that the game takes for one */
 	PATCH_NEW_MAP = 1, /* the one kind of package it knows */
-	PATCH_HIDDEN = 1,  /* the flag of a map that the menu hides (level_build_multiplayer_list, src/level_catalog.cpp) */
+	PATCH_HIDDEN = 1,  /* the flag of a map that the menu can hide (c_custom_game_maps_list, src/profile_and_variant_screens.cpp) */
 	PATCH_MOST = 64,   /* of a longer file only so many records are looked at */
 	/* a map's header (include/map_tags_and_load_progress.h and s_copy_header_view, include/cache_copy_globals.h) */
 	MAP_HEADER_BYTES = 0x800,
@@ -142,7 +142,7 @@ struct port_packs
 	int count, room;
 	int asked;                        /* the game asks for them, with its list of maps at hand */
 	int packs, refused;               /* how many packs there are, and how many the game is to refuse */
-	int maps, good, hidden, no_place; /* the maps with a record, and what becomes of them */
+	int maps, good, hidden, no_place; /* the maps passed to the game, and what becomes of them */
 	int placed;                       /* how many of the menu's free places they take */
 	struct port_lines faults, facts;
 };
@@ -192,7 +192,7 @@ static void port_names_free(struct port_names *names)
 	names->names = NULL;
 }
 
-/* no names where the folder is missing or does not open. Hidden ones are left out */
+/* no names where the folder is missing or does not open. Names beginning with a dot are left out */
 static struct port_names port_names_in(const char *folder)
 {
 	struct port_names names = {NULL, 0};
@@ -510,7 +510,7 @@ struct port_pack
 	int several;                /* that is patch_v3.lvl */
 	unsigned char *bytes;       /* the file's */
 	long length;
-	int map_files, map_files_used; /* the maps in the folder, and those that a record names */
+	int map_files, map_files_used; /* the maps in the folder, and the records that name a file there */
 	int records;
 	int refused; /* the game is to say that something is wrong with it */
 	enum port_pack_fault fault;
@@ -899,8 +899,7 @@ long port_map_pack_start(const char *console_path)
 	return port_package_behind(console_path, &package, &rest) && port_is_patch(rest) ? package.start : 0;
 }
 
-/* A start that only looks at the player's files says what it finds here too. Its number puts it before the look at the
-   copy of the game, which ends the program (port/link/data_folder.c) */
+/* A start that only looks at the player's files says what it finds here too. */
 static void __attribute__((constructor(206))) port_packs_check(void)
 {
 	const int saved = errno;

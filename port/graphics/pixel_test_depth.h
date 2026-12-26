@@ -98,7 +98,7 @@ static void test_depth_across_quads(void)
 		"nothing; a triangle across the near plane is cut where its w reaches it", drawn_as_expected("depth"));
 	static unsigned char depth_words[g_width * g_height * 4];
 	bool depth_ok = port_backend_read_depth_buffer(depth_words, bytes) == bytes;
-	/* the word at a pixel of each quad, and the clear's outside them and where nothing may be drawn */
+	/* the word at a pixel of each visible flat quad, and the clear's outside them and where nothing may be drawn */
 	struct check { long x, y; DWORD word; } const checks[] = {
 		{ 10, 10, CLEARED_DEPTH }, { 30, 30, 6000u << 8 }, { 60, 60, 4000u << 8 }, { 150, 100, 2000u << 8 },
 		{ 260, 320, 3000u << 8 }, { 450, 330, CLEARED_DEPTH }, { 560, 330, CLEARED_DEPTH }, { 450, 430, CLEARED_DEPTH },
@@ -127,9 +127,9 @@ static void test_depth_across_quads(void)
    words in the push buffer, the slot's draw, the end with the index slot * 3 + set, and the result read later. No draw
    writes a colour or a depth.
 
-   The first is lens_flare_draw_test_quad's draw: 0, 0 to 320, 240 at w 3000. It passes everywhere but over the 160 x
-   100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
-   The second is water_draw_visibility_quad's, which also turns the stencil on (always, replaced by 0): 100, 60 to 200,
+   The first uses lens_flare_draw_test_quad's depth test over 0, 0 to 320, 240 at w 3000. It passes everywhere but
+   over the 160 x 100 pixels at w 2000: 76,800 - 16,000 = 60,800 pixels.
+   The second also uses water_draw_visibility_quad's stencil test (always, replaced by 0) over 100, 60 to 200,
    120 at w 3500. It lies before the quad at w 4000, but behind the one at w 2000 in 120, 80 to 200, 120: 6,000 - 3,200
    = 2,800 pixels */
 static void test_visibility_tests(void)

@@ -30,7 +30,7 @@ def start_up_text():
 
 @check
 def names_for_others():
-    """The modules here have every name that another folder's program imports from them."""
+    """The modules here have every name imported from them by a program directly in another folder under port/."""
     taken = []
     for path in sorted(glob.glob(os.path.join(ROOT, "port", "*", "*.py"))):
         with open(path) as f:
@@ -52,7 +52,7 @@ def names_for_others():
 def program_threads():
     """--new-threads: the run is given the setting, the start-up's thread lines are counted apart from the layers' other
     lines (the main thread, the stacks' sizes, the threads still running), and a run without it has neither; the lines'
-    pattern reads what port/runtime/windows/start.c writes."""
+    pattern reads what port/runtime/windows/start_watch.h writes."""
     with Stage() as stage:
         status, o, err = capture(stage.argv("--no-data", "--new-threads", "--name", "threads"), stage.env())
         assert status == 0, err + o
@@ -79,7 +79,7 @@ def program_threads():
 
 @check
 def start_up_lines():
-    """The harness's copies of the Windows start-up's lines and statuses are what port/runtime/windows/start.c writes."""
+    """The harness's copies of the Windows start-up's lines and statuses match start.c and its headers."""
     text = start_up_text()
     if not text:
         raise Skip("port/runtime/windows/start.c is not there")
@@ -165,7 +165,7 @@ def dry_run():
 def whole_run_to_the_limit():
     """A whole run against the stand-ins, up to the program's own time limit: what the link and Wine were given, no display
     among it, how far the run came and where it stopped, the frames kept, the gamepad's steps, the drives' counts, and the
-    scratch folders gone. The report has no map file's name and no path of this checkout. --clean deletes the frames, and
+    scratch folders gone. The report hides the level map's name and the path of this checkout. --clean deletes the frames, and
     keeps the reports and the prefix."""
     play = paths.load_play()
     script = play.find_script("title")

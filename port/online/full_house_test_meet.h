@@ -80,9 +80,9 @@ static long houses_listed(void)
 }
 
 /* finds the session and asks to join it with every local user: how the
-   join ended (_session_join_result_*, include/session_states.h), or NONE when
-   the session was not on the list within 15 s; found and took are the
-   milliseconds of the two steps */
+   join stands (_session_join_result_*, include/session_states.h), still pending
+   after 20 s if it has not ended, or NONE when the session was not on the list
+   within 15 s; found and took are the milliseconds of the two steps */
 static long try_to_join(unsigned int *found, unsigned int *took)
 {
 	*took = 0;

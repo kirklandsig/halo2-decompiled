@@ -1,6 +1,6 @@
 /* Exercise the game's calling conventions on AArch64. This side uses
    four-byte pointers and Microsoft's layout. The native C side in
-   arm64_test.c checks each value that crosses between them. */
+   arm64_test.c checks the values that cross between them. */
 #include "arm64_test.h"
 
 extern "C" int printf(const char *format, ...);
@@ -41,7 +41,7 @@ SIDE void game_hand_on(test_values *out, take_function to, const test_values *v)
 }
 SIDE take_function game_take_address() { return game_take; }
 
-/* narrow results of functions that leave the register's other bits as they come */
+/* narrow results of functions that set extra bits above the result */
 SIDE bool c_dirty_bool(int value);
 SIDE short c_dirty_short(int value);
 SIDE unsigned char c_dirty_byte(int value);
@@ -116,7 +116,7 @@ public:
 	c_test_more(int v) : c_test(v * 2) {}
 	virtual int get(int add) { return c_test::get(add) + 1; }
 };
-static c_test_more g_object(21); /* made before main */
+static c_test_more g_object(21); /* made before the test's main */
 static int g_order = c_dirty_byte(200);
 SIDE c_test *game_object() { return &g_object; }
 SIDE int game_order() { return g_order; }

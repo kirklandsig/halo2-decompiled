@@ -20,7 +20,7 @@ static double now(void)
 
 /* the server's times in seconds, from the first time it was asked for; and
    how long it takes over an answer until it has come. The microphone's and the
-   earpiece's threads ask at the same moment */
+   earpiece's threads may ask at the same moment */
 static const double comes = 1, goes = 4, comes_back = 5;
 enum { first_answer_us = 600000 };
 static double begun;

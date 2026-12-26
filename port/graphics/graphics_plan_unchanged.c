@@ -8,7 +8,7 @@
 
    PORT_W(textures_dark) tests these inputs as it reads a span. If every
    live lane passes a zero test and PORT_W(numbers) accepts its inputs,
-   the span skips the remaining texture reads and the combiners. It
+   the span skips the remaining optional texture reads and the combiners. It
    supplies zero colour to the usual blend, depth and stencil steps.
 
    HALO2_PORT_PIXEL_DARK enables this by default. Set it to 0 to disable it. */

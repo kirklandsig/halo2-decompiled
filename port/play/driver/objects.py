@@ -13,7 +13,7 @@ NONE = 0xffff               # the low half of a handle to nothing
 UNIT, VEHICLE, WEAPON = 0, 1, 2             # sorts of an object
 STANDING = (0, 1, 6, 7, 11)                 # units, vehicles, scenery, machines and crates
 PLACE, PARENT, CHILD, NEXT, SEAT = 0x64, 0x14, 0x10, 0xc, 0x1fc             # fields of an object's record
-WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # flags of one that the game lets nobody into (vehicle_seat_can_take_unit)
+WRECK, CLOSED = (0x10a, 4), (0x135, 0x10)   # a wreck, or closed to players (vehicle_seat_can_take_unit)
 # a weapon's: the share of its charge that is spent, and its rounds, two numbers; and in its definition
 # (include/weapon_definition.h) the magazines, the triggers and the barrels, a count and a place each; the most rounds
 # that a magazine holds loaded; a trigger's behavior and its barrel, and the behaviors of one shot a pull; and a
@@ -34,7 +34,7 @@ class Objects:
     """The pool, read at the moment it is asked for."""
 
     def pool(self, reads):
-        """The pool's places as (handle, whether the object is on the level's lists, sort, address);
+        """The pool's places as (handle, whether the object is active, sort, address);
         () while it is not read."""
         at = reads.get(watches.POOL)
         raw = self.memory(at, 12 * watches.POOL_SIZE) if isinstance(at, int) else None
@@ -44,8 +44,8 @@ class Objects:
         return [(salt << 16 | i, flags & 1, sort, address) for i, (salt, flags, sort, _, address) in enumerate(rows)]
 
     def vehicles(self, reads, every=False):
-        """The level's vehicles of the kinds the unit drives here that nobody drives; with every, those of any kind,
-        driven or not. Of the first those that the game lets nobody into are left out, and kept in s["barred"] as
+        """The level's vehicles of the kinds the unit drives here that nobody drives; with every, those in RIDE_SIZE,
+        driven or not. Of the first, wrecks and those closed to players are left out, and kept in s["barred"] as
         (handle, kind, place, why)."""
         pool, types = self.pool(reads), reads.get(watches.VEHICLE_TYPES)
         used = [sort for _, listed, sort, _ in pool if listed]
@@ -87,8 +87,8 @@ class Objects:
         return got
 
     def left_in(self, raw, table):
-        """What is left in the weapon with this record, as watches.rounds counts it: rounds, or the hundredths of a
-        charge. None for a blade."""
+        """What is left in the weapon with this record: rounds, or the hundredths of a charge.
+        None for a blade."""
         make = self.make_of(struct.unpack_from("<I", raw)[0], table)
         if make is None or not make.fires:
             return None

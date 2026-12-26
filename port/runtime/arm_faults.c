@@ -183,7 +183,7 @@ int PORT_HOST_CALL port_host_fault_stack(void)
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
 
-/* as sse_fixup.c's: the program ends as at Ctrl+C */
+/* as sse_fixup.c's: send the interrupt signal as at Ctrl+C. A handler may return. */
 void PORT_HOST_CALL port_host_interrupt(void)
 {
 	static const char line[] = "port runtime: an interrupt from the program (port_host_interrupt); the program "

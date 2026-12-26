@@ -16,7 +16,7 @@ NO_ANSWER = 24              # presses for nothing after which the unit goes back
 SLOW = 0.7                  # the stick for a step that must end at its place, and the way of such a one in a tick
 SLOW_SPEED = 0.046
 HUNT_FOR, LEFT_FOR = 900, 1500              # ticks one enemy is gone to, and those it is then left alone
-HUNT_DROP = 1.5             # and the way to it drops no deeper than that at once: a ledge below is easily missed
+HUNT_DROP = 1.5             # the usual limit on one drop on the way to it: a ledge below is easily missed
 # ticks the others are waited for at a hole's edge: what let the first one down may shut again
 WAITS_FOR_OTHER = 300
 
@@ -33,7 +33,7 @@ class LaterSteps:
         self.s["later_moves"] = True
 
     def later_stop(self):
-        """The sticks let go, if a step or a way has moved them."""
+        """The sticks let go and pending steps dropped, if a step or a way has moved them."""
         if self.s.pop("later_moves", None):
             self.send(LET_GO)
 
@@ -74,7 +74,8 @@ class LaterSteps:
             self.send(LET_GO + ("+0 press x-button 30t",))
 
     def nearest_control(self, seconds, tick, reads, pos, goal, numbers):
-        """The place of the nearest of these controls, script objects that may move, or None."""
+        """The place of the nearest of these controls, script objects that may move, or None.
+        A change of place may discard the planned way."""
         s, places = self.s, [triple(reads.get(middle_specs(n)[1])) for n in numbers]
         place = min((p for p in places if p), key=lambda p: math.dist(p, pos), default=None)
         if place and math.dist(place, s.get("control_at", (0.0, 0.0, 0.0))) > 0.5:
@@ -229,7 +230,7 @@ class LaterSteps:
     # ---- whoever is left
 
     def later_hunt(self, seconds, tick, reads, pos, fw, reach=60.0):
-        """To the nearest enemy within reach, over a planned way; the fight takes over once it is near. One that the
+        """To an enemy within reach, favoring those near and on the same floor, over a planned way. One that the
         fight has left alone, since bursts do it no harm from there, is gone right up to, and is an enemy again then.
         False with none."""
         s = self.s

@@ -29,7 +29,7 @@ with open(os.path.join(here, "seen.json"), "w") as f:
                "preferences": open(os.path.join(kept_z, "preferences.dat")).read()
                if kept_z and os.path.isfile(os.path.join(kept_z, "preferences.dat")) else None}, f)
 if kept:
-    with open(os.path.join(kept, "cache000.map"), "w") as f:   # a copy the game would make
+    with open(os.path.join(kept, "cache000.map"), "w") as f:   # a stand-in for a copy on n:
         f.write("x")
 if kept_z and os.path.isdir(kept_z):
     for name in ("preferences.dat", "cache001.map"):           # what the game writes on z: as a game starts

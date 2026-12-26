@@ -46,7 +46,7 @@ int main(int argc, char **argv)
     /* a program that starts this one may have left it ignored, and then no child's end can be waited for */
     signal(SIGCHLD, SIG_DFL);
 
-    /* a quit is held back until there is a child to pass it on to; the child itself gets the signals as they were */
+    /* during the spawn a quit is held back until there is a child to pass it on to. The child gets the old signal mask. */
     sigset_t quits, before;
     sigemptyset(&quits);
     sigaddset(&quits, SIGTERM);

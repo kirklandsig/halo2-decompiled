@@ -125,15 +125,15 @@ long port_snap_library(float steps);
 /* a place in the window to the fixed-point step: the centre at the whole
    step; 0 when it is too far out (or not a number) to work on. FAST as
    port_snap_fast gives it, taken once a draw's band by the rasteriser: the
-   SSE unit's conversion (below 2^28 in size: a long's range), not the
+   SSE unit's conversion (within a long's range), not the
    library's call */
 static inline __attribute__((always_inline)) int port_snap_with(float value, long *out, int fast)
 {
 	float offset, steps;
 	if (!(fabsf(value) < 1048576.0f))
 		return 0;
-	/* in single precision (the build keeps floats in SSE registers, so
-	   nothing is held wider), then to the nearest step, ties to even */
+	/* in single precision, then to a whole step with the rounding
+	   in force (normally to the nearest, ties to even) */
 	offset = value - 0.5f;
 	steps = offset * (float)PORT_RASTER_STEP;
 	*out = fast ? (long)_mm_cvtss_si32(_mm_set_ss(steps)) : port_snap_library(steps);
@@ -198,7 +198,7 @@ static inline unsigned long long port_raster_rows_bands(long top, long bottom, u
 	return run & all;
 }
 
-/* the bands a draw has pixels in, a bit each, of the BANDS that a target's rows
+/* the bands a draw may have pixels in, a bit each, of the BANDS that a target's rows
    are dealt to; *WEIGHED is its triangles weighed through 1/w. The bands' work
    is shorter with LIST, room for port_raster_list_bytes, which is filled on
    the way (0 bytes: the walk is to go without) */
@@ -224,7 +224,7 @@ struct port_raster_holes
 void port_raster_holes_of(struct port_raster_holes *holes);
 void port_raster_holes_hold(struct port_raster_holes const *holes);
 
-/* a stage that reads the memory its draw writes: how many bytes it reads from
+/* a stage that reads the memory its draw writes: how many bytes it may read from
    its texture's first, whether each pixel reads its own texel alone, and the
    plan told of such stages */
 size_t port_raster_stage_bytes(struct port_sampler const *sampler);

@@ -31,7 +31,7 @@ class Structures:
         self.changes = []               # each one gone for, for the report
         self.tables = []                # the level's table as read: [{run second, now, rows}]
         self.structures_left = {}       # structure left -> last game time seen there before the change, or 0
-        self.backs_noted = set()        # the rows back to one of those, told once
+        self.backs_noted = set()        # the rows taken to lead back, told once per script
 
     def globals_read(self, tests):
         """Return (all tests pass, values read) for TESTS of the form (global number, "is" or "not", value).
@@ -134,7 +134,7 @@ class Structures:
 
     def change_over(self, second, r, fresh):
         """Return True when the index changes or the unit spends STRUCTURE_INSIDE seconds inside without a change.
-        Check the index only on a fresh read of the scripts."""
+        Check the index only on a fresh read of the scripts. Drop the wait in either case."""
         change = self.change
         now_at = self.structure_now() if fresh else change["from"]
         if now_at is not None and now_at != change["from"]:

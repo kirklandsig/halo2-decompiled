@@ -59,11 +59,11 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
 
     def __init__(self, send, script, log, held=None, opts=None):
         """send(lines) appends lines to the run's followed script; script() gives its text so far; log(text) writes a
-        line to the driver's log; held is the kept script's lines after its hand-over (run.py's cut), appended once the
-        driver has done its part in the second level, or at once when it cannot."""
+        line to the driver's log; held is the kept script's lines between hand-overs (harness/script_copy.py's drive_cut),
+        appended in parts as the driver finishes each walk in the second level or gives it up."""
         self.send_lines, self.script, self.write = send, script, log
         self.held = list(held or [])
-        # set by Beside before each look: the followed script's last line the runtime has made; the run's
+        # set by Beside before each look: the highest script line number the runtime has reported; the run's
         # folder, where a file named save-now asks for a save; link.py's sampler, whose interval sample_rate
         # sets; and the run's process
         self.made_line = self.folder = self.sampler = self.pid = None
@@ -81,7 +81,7 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
     @property
     def level(self):
         """The number of the level that is played: the third where nothing says otherwise, the first one that
-        the driver walks through."""
+        the driver follows goals through."""
         return self.s.get("level", 3)
 
     @property
@@ -90,14 +90,14 @@ class Driver(Menus, LevelChanges, LevelState, Goals, SetBacks, Saves, Pace,
 
     @property
     def goal(self):
-        """The goal that is gone to, a trigger volume's number or a name; None before the level is played."""
+        """The goal that is gone to, a volume number with the level's offset or a name; None before play."""
         return self.goals[self.s["goal"]] if "goal" in self.s else None
 
     def log(self, text):
         self.write("drive: " + text + "\n")
 
     def send(self, lines):
-        """Appends the lines to the followed script; the number of the last one."""
+        """Appends the lines to the followed script; the last line number, or None if send_lines gives none."""
         if any("right-trigger" in l for l in lines):
             self.s["pulled_at"] = self.s.get("prev_tick") or 0
         if self.s.get("trigger") and "+0 drop" in lines and not any("right-trigger" in l for l in lines):

@@ -6,8 +6,8 @@
 #include <string.h>
 #include "check.h"
 
-/* The comparison and logical operators set only the low byte of their result. All three pass the
-   word to hs_thread_return_value, which looks up the result width in the script type table. */
+/* The comparison and logical operators set only the low byte on the console. The port clears the other three.
+   All three pass the word to hs_thread_return_value, which looks up the result width in the script type table. */
 enum { k_equal = 13, k_test_function = 900 };
 static s_record_pool port_threads, port_nodes;
 s_record_pool *g_hs_expression_nodes = &port_nodes;

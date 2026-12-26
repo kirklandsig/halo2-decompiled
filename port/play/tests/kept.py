@@ -234,8 +234,8 @@ def saves_kept():
 
 @check
 def saves_with_a_kept_cache():
-    """A run from kept saves deletes a kept cache's preferences first, so that the profile list opens on its first
-    entry."""
+    """A run from kept saves deletes a kept cache's preferences first unless --freeze-preferences is given, so that
+    the profile list opens on its first entry."""
     r = SavesRuns("saves-cache")
     preferences = os.path.join(r.play, "cache", "c", "z", "preferences.dat")
     os.makedirs(os.path.dirname(preferences))

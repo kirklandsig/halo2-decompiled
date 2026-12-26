@@ -160,7 +160,7 @@ EXPORT void vkCmdDraw(VkCommandBuffer c, uint32_t n, uint32_t in, uint32_t f, ui
 	ENTER_BUFFER(vkCmdDraw);
 	if (!in_pass)
 		report("a draw outside a pass");
-	/* (a set only where the pipeline's shaders read one) */
+	/* (a set only where the pipeline's shaders declare bindings) */
 	lacking = ~bound.state & (S_VIEWPORT | S_SCISSOR | S_PIPELINE |
 		(bound.pipeline && bound.pipeline->bindings ? S_SET : 0));
 	if (lacking)
@@ -603,7 +603,7 @@ EXPORT void vkCmdEndQuery(VkCommandBuffer c, VkQueryPool q, uint32_t k)
 VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
 	VkFlags flags)
 {
-	/* (nothing passed; the word after a count says that it is there) */
+	/* (nothing passed; the word after a count, when asked for, says that it is there) */
 	uint32_t k, wide = flags & 1 ? 8 : 4;
 	memset(p, 0, size);
 	for (k = 0; k < n && flags & 4; k++)

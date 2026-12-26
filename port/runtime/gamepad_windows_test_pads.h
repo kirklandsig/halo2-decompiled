@@ -72,9 +72,9 @@ struct fake_report_pad
 	volatile long refuses;          /* it takes no motor report */
 	volatile long out_kept;         /* another program lets nobody write to it */
 	volatile long out_opened, out_closed, writes, wrong;
-	volatile unsigned char strong, weak; /* the motors, as last sent */
+	volatile unsigned char strong, weak; /* the motors, as last written without waiting */
 	/* Hold a motor write pending. With 1 the backend can cancel it.
-	   With 2 it stays pending until the test clears busy. */
+	   With 2 it stays pending until a read sees busy cleared. */
 	volatile long busy;
 	unsigned long *volatile on_its_way; /* the pending write's status record, or null */
 	volatile long taken_back;
@@ -98,7 +98,7 @@ struct fake_switch_pad
 	volatile long mute;            /* ignore orders but keep sending input */
 	volatile long out_kept;        /* another program prevents opening the pad for writing */
 	volatile long quiet;           /* block all reports while the pad remains connected */
-	volatile long sits;            /* 0 whole pad, 1 left half, 2 right half, higher values for other grip contents */
+	volatile long sits;            /* 0 whole pad or empty grip side, 1 left half, 2 right half, higher for other contents */
 	volatile unsigned char keys[3]; /* the bytes of its full report */
 	volatile unsigned short place[4]; /* the sticks: 12 bits each, right and up positive */
 	volatile unsigned char makers[18], players[22]; /* factory and player stick calibration data */
@@ -107,10 +107,10 @@ struct fake_switch_pad
 	volatile long full;            /* send full reports continuously */
 	/* Counts of cable greetings, speed changes, stay commands and other
 	   orders except lamp commands, then the motor enable flag and the
-	   count of requests to return to short reports. */
+	   count of accepted requests to return to short reports. */
 	volatile long greeted, line, stays, asked, motors_on, shortened;
 	volatile long opened, closed, reads, out_opened, out_closed, writes, wrong, motor_reports;
-	volatile long left_step, right_step; /* the motors: 0 to 100 */
+	volatile long left_step, right_step; /* the motors: 0 to 100, or -1 for a bad encoding */
 	volatile long lamps, lamp_orders;    /* lit lamp bits (0 while blinking) and number of lamp orders */
 
 	/* The library keeps a pending reply, the next output sequence number

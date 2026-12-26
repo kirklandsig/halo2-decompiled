@@ -8,7 +8,7 @@ from winplay import geometry
 
 class ScriptMemory:
     """A made-up process memory for script_reader: bytes at addresses, read through a file-like object as the watcher's /proc
-    memory is (seek, then read; short where nothing was put)."""
+    memory is (seek, then read). A read stops at the first missing byte and leaves the address unchanged."""
 
     def __init__(self):
         self.bytes, self.at, self.fail = {}, 0, False
@@ -36,9 +36,9 @@ class ScriptMemory:
 
 
 class DeviceWorld:
-    """A stand-in level for the device answer: a player whose eyes, turn and up-down angle the right stick moves and whose
-    place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds); a control with a
-    bounding sphere, whose front faces the flag, 0.49 from it; and the action button setting the device group when the game
+    """A stand-in level for the device answer: a player whose turn and up-down angle the right stick moves and whose
+    place the left stick moves, one step for each of the game's reads (a frame every FRAME seconds). A control with a
+    bounding sphere, the flag 0.49 from it, normally in front, and the action button setting the device group when the game
     would take the control as its target (a segment one unit long from the eyes along the view meets the sphere, from the
     front). The pad reads the lines the harness adds as port/runtime does: "+0" at the next read, "+Nr" N reads after the
     line before was made, a press held its reads; each step made is noted by its line. TURN is the turn angle a read of the
@@ -74,7 +74,7 @@ class DeviceWorld:
         return now
 
     def reads_of(self, amount):
-        """A hold or a time in reads: "Nr", or "Nt" in the game's ticks (30 a second), a read at the least."""
+        """A hold or a time in reads: "Nr", or "Nt" in the game's ticks (30 a second), ticks giving at least one read."""
         if amount.endswith("t"):
             return max(1, int(round(int(amount[:-1]) / 30.0 / self.FRAME)))
         return int(amount.rstrip("r"))
@@ -238,7 +238,7 @@ def volume_box(centre, turn, extents):
 class VolumeWorld(FollowWorld):
     """FollowWorld with one of the level's trigger volumes (a box turned TURN degrees, its middle at CENTRE) and the script
     global that begins the walk (0 until CHANGES_AT, then a countdown). The unit's centre is 0.6 below the eyes. COUNT
-    volumes in the level; the volume on an object when OBJECT is not 0xffff."""
+    volumes in the level. The volume is on an object when OBJECT_NAME is not 0xffff."""
 
     def __init__(self, start, centre=(0.3, 0.0, 0.8), turn=45.0, extents=(0.8, 0.8, 2.0), changes_at=None,
                  count=6, object_name=0xffff, lift_after=None, carry_after=None, more=(), **world):
@@ -246,10 +246,10 @@ class VolumeWorld(FollowWorld):
         self.extents = list(extents)
         self.position, self.vforward, self.vup = volume_box(list(centre), turn, self.extents)
         self.changes_at, self.count, self.object_name = changes_at, count, object_name
-        # LIFT_AFTER: once the unit has been inside this long, the floor under the box rises 4.0 at 0.4 a second, the player
+        # LIFT_AFTER: this long after the unit first enters, the floor under the box rises 4.0 at 0.4 a second, the player
         # on it; MORE: the level's other volumes, (centre, turn, extents, object)
         self.lift_after, self.inside_since, self.lifted = lift_after, None, 0.0
-        # CARRY_AFTER: once the unit has been inside this long, the floor carries the player 20.0 along x at 0.4 a second (a
+        # CARRY_AFTER: this long after the unit first enters, the floor carries the player 20.0 along x at 0.4 a second (a
         # ride)
         self.carry_after, self.carried = carry_after, 0.0
         self.more = [(volume_box(list(c), t, list(e)), list(e), o) for c, t, e, o in more]

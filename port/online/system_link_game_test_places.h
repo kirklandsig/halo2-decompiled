@@ -136,14 +136,15 @@ struct s_beside_search
 	real distance, ground[3];
 	double angle;
 	long skipped, refused[PLACE_REASONS];
-	long first_volume;		/* the first place in a kill volume, or NONE */
+	long first_volume;		/* the trigger volume of the first place in a kill volume, or NONE */
 	real first_killing[3];
 	long first_seat_side;		/* the first that the seat-entry test refused, or NONE; how far away, and why */
 	real first_seat_distance;
 	char first_seat_why[512];
 };
 
-/* goes round the table from its place number first until one keeps the rules */
+/* goes round the table from its place number first until one keeps the rules;
+   counts the refusals in the game's totals too */
 static void search_beside(long unit_index, long vehicle, const point3f *centre, const real *vehicle_forward, long first,
 	const bool *moving, real given[][3], long given_count, bool seat_test, s_beside_search *search)
 {

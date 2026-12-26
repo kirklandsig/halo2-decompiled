@@ -27,7 +27,7 @@
      t + (other - t) * 0 gives t.
    - Skip the level of detail when it cannot affect the read (any_level).
 
-   For unsupported reads or a level of detail that is NaN, port_wide_alone
+   For unsupported reads or a NaN in the level calculation, port_wide_alone
    uses the same inputs to read textures one pixel at a time. The combiners
    still run on groups of four. The plan and code checks disable this path.
 
@@ -542,8 +542,8 @@ unsigned port_pixel_plan_alike(struct port_pixel_plan const *plan)
 	return plan->alike;
 }
 
-/* whether a span of the draw side by side asks a triangle's planes for a
-   cube map's or a dot-product read's level (port_lod_planes' NEEDS) */
+/* whether to keep a triangle's planes for cube maps and dot-product
+   reads (port_lod_planes' NEEDS), or for stages read pixel by pixel */
 int port_pixel_plan_points(struct port_pixel_plan const *plan)
 {
 	return plan->points || plan->cube_lods || plan->wide == 2;
@@ -896,8 +896,8 @@ static int port_wide_texture_of(struct port_pixel_plan *plan, struct port_pixel_
 	return t->fetch || t->fetch_volume || t->shadow;
 }
 
-/* the flat stages whose level of detail an earlier one's numbers give too
-   (LIKE) */
+/* the flat stages that can share an earlier one's level of detail if
+   their coordinate planes match (LIKE) */
 static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
 	DWORD stage, i;
@@ -914,11 +914,10 @@ static void port_wide_like_of(struct port_pixel_plan *plan, struct port_pixel_st
 }
 
 /* Choose how to shade this draw's spans. plan->wide selects the path.
-   0  Draw one pixel at a time.
+   0  Walk one pixel at a time. The combiners may still run in parallel.
    1  Run the texture stages and combiners in parallel across pixels.
    2  Read textures per pixel, then run the combiners in parallel.
-   3  As for 1, with dot products whose levels of detail depend on
-      earlier texture reads.
+   3  As for 1, with dot products that use earlier stages' results.
    plan->wide_reads records which inputs the rasteriser must supply. */
 void port_plan_wide_of(struct port_pixel_plan *plan, struct port_pixel_state const *state)
 {
@@ -1182,7 +1181,7 @@ static struct port_even_rows *port_even_rows_ready(void)
 }
 
 /* where a stage's texels lie as words in rows: in the texture itself, or in its level
-   kept worked out; 0 when it is not kept */
+   kept worked out; 0 when neither is available */
 static int port_even_words(struct port_plan_texture const *t, BYTE const **bits, size_t *pitch)
 {
 	struct port_plan_level const *l = &t->level[0];

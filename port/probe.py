@@ -70,7 +70,7 @@ CLANG_COMMON = [
     "-fno-delete-null-pointer-checks",                         # "this" is null
     "-fno-strict-return",                                      # a function ends with no return, at an __assume(0)
     "-fno-finite-loops",                                       # a loop waits for another thread
-    "-fmax-type-align=4",                                      # a vector lies at any address
+    "-fmax-type-align=4",                                      # a vector may be aligned to only 4 bytes
     "-fno-builtin-exp2",                                       # pow(2, x) stays pow, on Linux and on Windows
     "-fno-builtin-wcslen",                                     # Linux's own counts characters of 4 bytes
     "-w", "-ferror-limit=50", "-fno-color-diagnostics"]
@@ -85,7 +85,7 @@ CLANG_TARGETS = {
     # 32-bit ARM with Microsoft's layout. clang has no such target that writes ELF objects: arm_object has the second
     # step. __ELF__ tells the headers what the objects will be.
     "arm": ["--target=thumbv7-pc-windows-msvc", "-fms-compatibility-version=13.10", "-D__ELF__=1"],
-    # 32-bit ARM Linux, but for a 32-bit wchar_t and a char without a sign
+    # 32-bit ARM Linux, but for a 16-bit wchar_t and a signed char
     "arm-linux": ["--target=armv7a-linux-gnueabihf", "-fshort-wchar", "-fsigned-char"],
     # 64-bit ARM code with pointers of 4 bytes, as the game's structures and map files have them. The second step is
     # compat/not_x86/arm64.py's
@@ -296,7 +296,7 @@ def pc_shifts(code):
     does them: an x86 takes the count's lowest five bits, so a shift by 32
     leaves the number as it is and one by -1 is one by 31. C++ gives no answer
     for these counts. 32-bit ARM takes eight bits of the count (32 and more
-    leave nothing), and the vector unit of 64-bit ARM takes a negative count
+    leave nothing in a logical shift), and the vector unit of 64-bit ARM takes a negative count
     for a shift the other way."""
     number = iter(range(1 << 30))
 
@@ -409,7 +409,7 @@ def strip_ms_asm(text):
 
 
 def log_name(src):
-    """A file's log name: its name without .cpp for files directly in src/,
+    """A file's log name without its extension: its name for files directly in src/,
     its path with / turned into __ for any other."""
     rel = os.path.relpath(src, "src")
     if rel.startswith("..") or os.sep in rel:
@@ -418,7 +418,7 @@ def log_name(src):
 
 
 def compile_file(args, src, out_dir):
-    """Compiles one file as the options say: (the compiler's status, its messages), which its log has too."""
+    """Compiles one file as the options say: (the compiler's status, its messages). The log has the command and messages."""
     stem = log_name(src)
     env = dict(os.environ, LC_ALL="C", LANG="C")
     cmd = command(args, src, out_dir)
@@ -445,7 +445,8 @@ def run_compiler(cmd, env):
 
 
 def compile_without_asm(args, cmd, plain, env):
-    """--strip-asm: the file's preprocessed text with its __asm blocks taken out, compiled. plain: the file for it."""
+    """--strip-asm: the file's preprocessed text with its __asm blocks taken out, compiled. plain: the file for it,
+    removed after compilation."""
     limits = ("-fmax-errors", "-ferror-limit")
     done = run_compiler([word for word in cmd if word != "-fsyntax-only" and not word.startswith(limits)] + ["-E"], env)
     if done.returncode:
@@ -503,11 +504,11 @@ ELF_ONLY = {"_chkstk", "_alldiv", "_aulldiv", "_allrem", "_aullrem"}
 
 
 def only_stubs(names, root=ROOT):
-    """Of these outside names, the functions that have a body in src/stubs/
-    and none in a C or C++ file of the port. The link leaves the stubs out
+    """Of these outside names, the functions named before a round bracket in src/stubs/
+    and nowhere in the port's C or C++ files or headers. The link leaves the stubs out
     and puts a stand-in in such a function's place, which stops the program
-    at the first call. A comment or a test of the port's that names the
-    function doesn't count as having one."""
+    at the first call. Comments and files whose names end in _test before
+    the extension don't count."""
     def text(folder, kinds):
         whole = "\n".join(p.read_text(errors="replace") for kind in kinds
                           for p in sorted((root / folder).rglob(kind))
@@ -539,7 +540,7 @@ def object_names(tool, objects):
 
 
 def runtime_names(compat):
-    """what the compiler layer's runtime defines, by its text"""
+    """names the compiler layer's runtime declares or defines, by its text"""
     files = [ROOT / compat / "msvc_runtime.c", *(ROOT / compat / "runtime").glob("*.h")]
     text = "\n".join(path.read_text() for path in files if path.exists())
     return set(re.findall(r"^\w[\w\s\*]*?\b(\w+)\(", text, re.M)) | set(re.findall(r"\.globl (\w+)", text)) | \
@@ -547,9 +548,8 @@ def runtime_names(compat):
 
 
 def two_conventions(names, needed):
-    """The console library's functions that some files call by one calling convention and others by another, which no
-    file shows alone: the convention is a part of the name (_f@8 __stdcall, @f@8 __fastcall, f __cdecl), and one body
-    cannot answer to both."""
+    """The console library's functions whose names have more than one spelling in the objects.
+    The convention and the argument bytes can be part of the name (_f@8 __stdcall, @f@8 __fastcall, f __cdecl)."""
     spellings = collections.defaultdict(list)
     for name in names:
         m = re.match(r"^[_@]?([A-Za-z]\w*?)(@\d+)?$", name)
@@ -562,7 +562,7 @@ def two_conventions(names, needed):
 
 def symbol_survey(args, out_dir):
     """The names the objects need that none of them defines, in groups by who has them: written to undefined.txt.
-    Returns the summary's lines."""
+    Includes earlier objects still in obj/. Returns the summary's lines."""
     tool, objects = nm_tool(), sorted((out_dir / "obj").glob("*.o"))
     if not tool or not objects:
         return ["objects: no objects or no nm tool"]
@@ -621,8 +621,8 @@ WINDOWS_LINK_FLAGS = [
     "/LARGEADDRESSAWARE",   # the game's physical memory and the graphics memory's views lie above 2 GB
     "/STACK:8388608",       # as much as a Linux program's; Windows gives 1 MB
     "/DEMANGLE:NO"]         # the map has the names as the objects have them
-# The port's own C files. A file that needs the C library's or POSIX's headers is built with WINDOWS_HOST_HEADERS first on
-# the include path: they lead to the runtime's host layer (host_windows.h).
+# The port's own C files. A file that needs the C library's or POSIX's headers is built with WINDOWS_HOST_HEADERS after
+# port/platform on the include path: they lead to the runtime's host layer (host_windows.h).
 WINDOWS_PORT_CC = ["clang", "--target=i686-pc-windows-msvc", "-std=c99", "-O1", "-w", "-msse2",
                    "-fms-extensions", "-Iport/platform"]
 WINDOWS_HOST_HEADERS = "port/runtime/windows"
@@ -634,7 +634,7 @@ WINDOWS_DLL_DIRS = ("/usr/lib/i386-linux-gnu/wine/i386-windows", "/usr/lib/wine/
                     "/opt/wine-devel/lib/wine/i386-windows")
 # the C libraries, of which a program takes one: the older one of the system's, and today's
 WINDOWS_C_LIBRARIES = ("msvcrt", "ucrtbase")
-# always linked: the stack probe, the 64-bit helpers and the mark of a file with floats are ntdll's
+# system DLLs for which windows_import_libraries makes plain import libraries
 WINDOWS_SYSTEM_LIBRARIES = ("ntdll", "kernel32", "winmm")
 # whose import libraries name each call with the size of its arguments (windows_decorated_libraries). One that no object
 # asks for is not imported
@@ -647,8 +647,8 @@ WINE_INF = ("/usr/share/wine/wine.inf", "/usr/share/wine/wine/wine.inf",
 
 
 def windows_start_objects(win, run):
-    """builds the start-up's files in win: {"start": object, "msvcrt": ...,
-    "ucrtbase": ...}, or (None, the file that does not compile)"""
+    """builds the start-up's files in win: ({"start": object, "msvcrt": ...,
+    "ucrtbase": ...}, None), or (None, the file that does not compile)"""
     objects = {}
     for key, src in [("start", WINDOWS_START)] + sorted(WINDOWS_START_LIBRARY.items()):
         obj = win / ("start_" + key + ".obj")
@@ -660,7 +660,7 @@ def windows_start_objects(win, run):
 
 def load_runtime_test():
     """port/runtime/test.py as a module: its list of the Windows files, its compiler command and its maker of import
-    libraries"""
+    libraries. Turns off bytecode writes for the process."""
     sys.dont_write_bytecode = True
     return port_module("port_runtime_test", "port/runtime/test.py")
 
@@ -691,7 +691,7 @@ def coff_names(tools, objects, run, step=200):
 
 
 def windows_tools():
-    """the LLVM tools a Windows link needs, or None"""
+    """the tools a Windows link needs, or None"""
     tools = {"lld": find_tool("lld-link", "lld-link-18"),
              "readobj": find_tool("llvm-readobj", "llvm-readobj-18"),
              "dlltool": find_tool("llvm-dlltool", "llvm-dlltool-18"),
@@ -787,12 +787,10 @@ def windows_runtime_command(args, obj):
 
 
 def wine_ready():
-    """(the wine command, None), or (None, why not). The probe runs a
-    program under Wine only in a prefix that exists and that Wine will not
-    update first: a prefix whose .update-timestamp differs from wine.inf's
-    time makes Wine run wineboot before the program, which the probe never
-    starts (other work on the host may use the same prefix). It never stops
-    a Wine process either: a program that does not finish is waited for."""
+    """(the wine command, None), or (None, why not). Checks that the prefix
+    exists and that its .update-timestamp records wine.inf's time or says
+    disable. An update would run wineboot before the program, and other
+    work on the host may use the same prefix."""
     wine = find_tool("wine")
     if not wine:
         return None, "no wine on PATH"

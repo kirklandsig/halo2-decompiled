@@ -37,7 +37,7 @@
 #define PORT_SAVE_NO_NEXT "00000000"
 #define PORT_SAVE_PAIRS 4 /* one for each player */
 
-/* the host folders of the saves made last whose own file is not whole yet,
+/* the host folders of new saves still waiting for a whole main file,
    and of the old one that waits for each; empty for none */
 static struct port_save_pair
 {
@@ -98,7 +98,7 @@ void port_save_remove(const char *folder, const char *last)
 
 /* ---- the new save and the old one ---- */
 
-/* the old save of a pair has its name back */
+/* try to restore the old save's name; forget it even on failure */
 static void port_save_give_back(struct port_save_pair *pair)
 {
 	char from[PORT_PATH_SIZE + 96], to[PORT_PATH_SIZE + 96];

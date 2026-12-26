@@ -5,7 +5,7 @@ from films import FILM, FILM_PLAYS, read_film
 from runner.memory import read_word
 from runner.screens import MANAGER
 
-# in the window manager: the menus' own time, the time of the last press, the music that was asked for
+# in the window manager: the menus' own time, the time of the last press, the last music request applied
 MENU_TIME, LAST_PRESS, MUSIC = 0x20, 0x24, 0x1248
 # Last reset of the idle timer and delay before the title or main menu opens a film, both in milliseconds.
 LAST_FILM, IDLE_WAIT = "g_attract_mode_idle_start_time", "g_attract_mode_delay"
@@ -41,7 +41,7 @@ class IdleFilm:
         self.wait = self.number(IDLE_WAIT) or 0             # how long the game waits for it, in milliseconds
         # Idle time at the last check and estimated start of silence, both in idle milliseconds.
         self.idle_before, self.quiet_from = 0, 0
-        # whether the music played, and the screen in front with its row
+        # whether the last music request applied was on, and the screen in front with its row
         self.music_before = self.front_before = None
 
     def number(self, name, at=0):
@@ -110,7 +110,7 @@ class IdleFilm:
                  bool(not self.shown() and count and at >= count - 5))]
 
     def look_after(self):
-        """Check that music resumes and the same screen and row regain focus."""
+        """Check that the music setting comes back on and the same screen and row regain focus."""
         probe, closed = self.probe, self.probe.now
         yield lambda: self.music() or probe.now > closed + 20
         out = [("the music", "again after the film",

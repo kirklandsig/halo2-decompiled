@@ -33,14 +33,14 @@ def hidden_blocks():
     if not runs:
         return
     check(what + " of a triangle left out: the same colours, depths and stencils in eight forms", *right(runs, "300 scenes, ", 5))
-    # scenes, draws, triangles made smaller or left out, pixels of theirs, wrong
+    # scenes, draws, triangle boxes made smaller or left out, pixels left out, wrong
     numbers = [r.numbers for r in runs]
     check(what + ": thousands of triangles made smaller or left out, each of their pixels through the test itself",
           all(len(n) == 5 and n[2] > 3000 and n[3] > 1000000 for n in numbers[:-1]) and numbers[-1][2:3] == [0], numbers)
 
 
 def joined_draws():
-    """Small draws of one state joined in the queue, half of all draws given by their corners, against the same
+    """Small draws of one state joined in the queue, about half of all draws given by their corners, against the same
     with every draw apart and written out. Without the queue, and under its check, nothing is joined."""
     what = "small draws"
     runs = host_test(what + " joined", "joined_draws_test.c", [(60, form) for form in (

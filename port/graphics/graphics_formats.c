@@ -68,7 +68,7 @@ int port_format_linear(DWORD format)
 	return 0;
 }
 
-/* Return the matching linear format, or the input format if there is no match. */
+/* Return the matching linear format from the table, or the input format if there is no match. */
 DWORD port_format_linear_of(DWORD format)
 {
 	int b;

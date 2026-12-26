@@ -1,8 +1,8 @@
 /* port/graphics/host/stream_test.c: the vertex streams' attributes read
    straight into the vertex stage's rows (graphics_streams.c's
    port_stream_rows_fill), a host C test of test.py's (one
-   folder down, so port/link.py, which links every C file one level under
-   port/, never takes it into the game). Two parts:
+   folder down, so port/link.py, which looks one level under port/
+   and skips tests by name, never takes it into the game). Two parts:
 
    - random attribute tables (every type the device reads, every count,
      vertex sizes one or several, any indices) over random bytes, NaNs

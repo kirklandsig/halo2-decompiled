@@ -4,8 +4,8 @@
    checks the counts. test.py runs it with the setting and without, and reads
    the list it leaves. The program's word says which run it is:
 
-   on      each count is checked, a function below for each part of the list
-   off     the setting is not there, and nothing is counted
+   on      the scene's counts are checked, a function below for each part tested
+   off     the setting is absent or "0", and nothing is counted
    stop    as on, but the program ends without its exit-time functions, as a
            run the port stops does. The list must be in its file if it is
            written as the run goes, and not if it is written at the end alone
@@ -166,7 +166,7 @@ static void nothing_counted(void)
 		row_is(-1, D3DRS_SRCBLEND, 0, 0, 0, 0, 0) && row_is(0, D3DTSS_COLORKEYOP, 0, 0, 0, 0, 0));
 }
 
-/* the four kinds a state's set is counted as */
+/* three of the four kinds a state's set is counted as: done, same and over */
 static void four_kinds(void)
 {
 	TEST_CHECK("passed", "a read state with a value its reader knows: done", row_is(-1, D3DRS_CULLMODE, 1, 0, 0, 0, 0));

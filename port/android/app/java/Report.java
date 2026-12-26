@@ -22,7 +22,7 @@ final class Report {
                 if (words.length >= 8 && words[7].matches("0x[0-9a-f]+\\+[0-9a-f]+"))
                     text.append("port app: no room for fixed place ").append(words[7]).append('\n');
             } else if (line.startsWith("port runtime: map packs: ")) {
-                // The name of the player's folder is at its end.
+                // The name of the player's folder, if present, is at its end.
                 text.append(line.split(" The folder: ")[0]).append('\n');
             } else if (line.startsWith("port app: heap ") || line.startsWith("port app: ended ") ||
                     line.startsWith("port app: no room for ") || line.startsWith("port app: abort ") ||

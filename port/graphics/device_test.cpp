@@ -111,7 +111,7 @@ static void first_frame(void)
 	DWORD *words = (DWORD *)D3D__pDevice;
 	TEST_CHECK("Direct3D_CreateDevice", "push pointer below the push limit",
 		words && words[0] && words[1] && words[0] < words[1]);
-	/* push_buffer_reserve writes up to 0x80 words past the limit */
+	/* push_buffer_reserve allows its caller to write past the limit */
 	TEST_CHECK("Direct3D_CreateDevice", "the 0x80 words past the limit are writable",
 		words && test_writable((DWORD *)words[1], 0x80 * 4, 3));
 	TEST_CHECK("Direct3D_CreateDevice", "the state flag word starts clear", words && (words[2] & 0x1800) == 0);
@@ -175,7 +175,8 @@ static void palettes(void)
 	TEST_CHECK("D3DResource_Release", "a created palette's last release frees its memory", video_used() < before);
 }
 
-/* lightmap_palettes_load: the map's palette headers */
+/* lightmap_palettes_load: the map's palette headers.
+   Stage 1 keeps a pointer to a local header. */
 static void palette_headers(void)
 {
 	D3DPalette headers[2];
@@ -761,8 +762,8 @@ static void states_and_shaders(void)
 	drawing_calls();
 }
 
-/* Check that render_target_clear affects only the viewport set by surface_select_with_viewport.
-   Read back the full colour, then clear just the alpha channel. */
+/* Check that D3DDevice_Clear affects only the viewport set by D3DDevice_SetViewport.
+   Read back the full color, then clear just the alpha channel. */
 static void clear_in_the_viewport(void)
 {
 	D3DVIEWPORT8 saved;

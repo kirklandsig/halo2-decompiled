@@ -13,8 +13,9 @@ from .run_threads import THREAD_REAL, THREAD_WRAP, thread_wrap_on
 GROUPS = ("game-not-compiled",          # the source file has no object in this link
           "game-other-signature",       # a built object defines it with another signature or type
           "game-not-emitted",           # its source is in a built file whose object does not define it
-          "game-no-source",             # a name of the game's or the physics library's with no definition in src/
-          "platform",                   # a name the port must supply, including calls the host's convention cannot serve
+          "game-no-source",             # a game or physics library name with no definition found outside the stubs
+          "platform",                   # a name for the port to supply, sometimes optional, including calls the
+                                        # host's convention cannot serve
           "runtime",                    # the PC's C or C++ library defines it
           "compiler-helper")            # the compiler's own support libraries or the linker do
 
@@ -28,7 +29,7 @@ Missing = collections.namedtuple("Missing", "group name mangled objects where we
 
 
 def optional_line(rows):
-    """The summary's line for the functions the port's own code would call and no file of it gives, or None."""
+    """The summary's line for missing platform names only the port's own code asks for, and weakly, or None."""
     found = ["%s (called by %s)" % (r.name, ", ".join(r.objects)) for r in rows if r.where == OPTIONAL_WHERE]
     return found and "not in the program, and nothing fails for it: %s. A file of the port calls %s only where there is one, and " \
         "none gives %s" % ("; ".join(found), *(("it", "it") if len(found) == 1 else ("each", "them"))) or None
@@ -76,7 +77,7 @@ class Grouping:
         self.defined_as = collections.defaultdict(set)
         for name in link.symbols.defined_in:
             self.defined_as[name_parts(self.plain.get(name, name), name)[0]].add(name)
-        # the outermost scopes (namespaces, classes) src/ defines a member of
+        # the outermost scopes (namespaces, classes) with a member defined outside src/stubs/
         self.game_scopes = set(key.split("::")[0] for key, defs in self.index.defs.items()
                                if "::" in key and any(not d.file.startswith("src/stubs/") for d in defs))
 

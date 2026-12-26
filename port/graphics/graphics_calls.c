@@ -13,7 +13,7 @@
    What the device looks at in the game's memory only when it draws are the headers of the textures, the
    palettes, the targets and the vertex buffers, the vertices' layout and the stipple pattern. A picture's
    queued draws find copies of them: before each draw the game's thread compares them with those it sent
-   last, and sends the ones that changed (port_calls_look). Vertices and texels are not copied: the game
+   last, and sends the ones that changed (port_calls_look). Vertex buffers and texels are not copied: the game
    asks before it writes over what a draw may still read, and gives no block of its caches away in the
    picture that used it. HALO2_PORT_SECOND_THREAD=check holds it to that (graphics_calls_check.c). */
 
@@ -96,7 +96,8 @@ void const *port_calls_header_of(void const *header)
 	return at < sizeof(port_looked_copy.textures) ? port_looked_textures[at / sizeof(port_looked_copy.textures[0])] : header;
 }
 
-/* a stream's three words: the first names its buffer's header, or nothing the device can read */
+/* a stream's three words: the first names its buffer's header, or nothing the device can read.
+   Replace the header's address with the copy's */
 static void port_calls_stream(unsigned stream, DWORD words[3])
 {
 	void const *header = words[0] < 0x10000u ? NULL : (void const *)PORT_LOAD(void const *, words[0]);
@@ -250,7 +251,7 @@ static void port_calls_begin(void)
 }
 
 /* whether calls are queued now. If so the device is the second thread's, and the words the game wrote
-   before this call are in the queue */
+   before this call have run or are in the queue */
 static int port_calls_queued(void)
 {
 	if (!port_calls_open)
@@ -270,7 +271,7 @@ static void *port_call_room(void (*run)(void const *call), size_t bytes)
 	return room;
 }
 
-/* the same for a call that draws; port_second_go follows once its words are in */
+/* the same for a call that draws. For Begin, port_second_go waits until End */
 static void *port_draw_call_room(void (*run)(void const *call), size_t bytes)
 {
 	if (port_calls_queued())
@@ -614,8 +615,8 @@ static void port_run_palette(void const *at)
 	port_graphics.palettes[call->stage] = port_piece_copy(PORT_PIECE_PALETTE + call->stage, call->texture);
 }
 
-/* 1 where the stage gets another texture or palette through the queue. What it had goes with this call
-   where the game has released it already (port_resource_unset): the device does that itself */
+/* 1 where the change is queued or the stage already has this texture or palette. Where the game has
+   released the old one already, the device makes the change itself (port_resource_unset) */
 static int port_game_stage(unsigned first, DWORD stage, void *header, void (*run)(void const *call))
 {
 	struct D3DResource const *before;
@@ -881,8 +882,8 @@ HRESULT WINAPI port_game_D3DDevice_EndVisibilityTest(DWORD index)
 	return S_OK;
 }
 
-/* a test's pixels: the game reads those of a picture or two ago, which are there. A test ended in this
-   picture, and one whose count the card still has, wait for the queue */
+/* a test's pixels: the game reads those of earlier pictures. A test ended since the device was given
+   to the second thread, and one whose count the card still has, wait for the queue */
 HRESULT WINAPI port_game_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
 	if (port_calls_away && index < PORT_VISIBILITY_TESTS && !(port_calls_tests[index / 32] >> index % 32 & 1) &&

@@ -10,9 +10,9 @@
      shader;
    - when vertex constants go past the last address;
    - when the game releases a texture or a palette a stage still has;
-   - after thousands of textures, resets and devices: the video memory in
-     use and the headers alive as before them;
-   - when the disk refuses a part of the push recorder's table, or all of it;
+   - after 20,000 textures and palettes, 200 resets and 40 devices: the
+     video memory in use as before them;
+   - when the disk refuses the first part of the push recorder's table;
    - when the host gives no thread for the vertical blank, and none or too
      few to draw with;
    - when a thread whose stack lies low asks how many addresses are left;
@@ -200,8 +200,8 @@ static void test_stream(DWORD physical, DWORD stride, DWORD offset, long format)
 		(D3DSTREAM_INPUT *)(void *)streams);
 }
 
-/* a draw from the streams in a process of its own: 1 it was drawn, 0 it
-   was counted as not drawn, -1 it ended the process */
+/* a draw from the streams in a process of its own: 1 it was counted as drawn, 0 as
+   not drawn, -1 the process failed or the counts were unexpected */
 static unsigned test_children;
 static int test_draw_alone(UINT start, UINT count, WORD const *indices)
 {
@@ -216,7 +216,7 @@ static int test_draw_alone(UINT start, UINT count, WORD const *indices)
 		alarm(20);
 		signal(SIGSEGV, SIG_DFL);
 		port_stream_counts(&drawn0, &vertices, &undrawn0);
-		/* points out of sight: the vertices are read, no pixel is made */
+		/* points out of sight for the four-float vertices */
 		if (indices)
 			port_D3DDevice_DrawIndexedVertices(D3DPT_POINTLIST, count, indices);
 		else

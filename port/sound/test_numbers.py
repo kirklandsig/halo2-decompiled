@@ -133,7 +133,9 @@ def tone_level(heard, hz, first=9600, count=9600):
 
 
 def tone_pitch(heard, near, first, count=4800):
-    """The frequency of a tone near NEAR, by how far its phase turns between two stretches of 0.1 s"""
+    """The frequency of a tone near NEAR, by how far its phase turns between two stretches of 0.1 s.
+    The calculation assumes COUNT is 4,800 frames.
+    """
     a, b = (tone_level(heard, near, start, count) for start in (first, first + count))
     turned = (cmath.phase(b / a) - 2 * math.pi * near / 10 + math.pi) % (2 * math.pi) - math.pi
     return near + turned / (2 * math.pi) * 10

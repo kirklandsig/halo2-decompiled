@@ -38,8 +38,8 @@ Image = collections.namedtuple("Image", "library file missing twice log")
 
 class WindowsLink:
     """Link the objects in WindowsFiles against each selected C library.
-    Each Image maps missing symbols to the files that refer to them. For each duplicate symbol,
-    it records all the files that define it and the file whose definition the linker kept."""
+    Each Image maps missing symbols to the files the linker names as referring to them. For each duplicate symbol,
+    it records the definitions the linker reports and the file the map names, if any."""
 
     def __init__(self, link):
         self.began = time.monotonic()
@@ -65,7 +65,8 @@ class WindowsLink:
     # ---- what the linker takes
 
     def make_import_libraries(self):
-        """The import libraries, from the DLLs' export lists alone, and the C libraries a program is made for."""
+        """The import libraries, from the DLLs' export lists and the port and start-up objects' names,
+        and the C libraries a program is made for."""
         files, tools = self.files, self.files.tools
         self.ports, self.games = [obj for _, obj in files.port], [obj for _, obj in files.game]
         self.c_libraries = self.probe.windows_import_libraries(tools, self.dlls, self.out, files.run)
@@ -102,7 +103,7 @@ class WindowsLink:
             raise NotMade("a name inside a record could not be joined to it: %s" % e)
 
     def choose_definitions(self):
-        """Of a name the port and the game both define, the program has the one the Linux program has."""
+        """Choose between the port's and the game's definitions, following the Linux link's choices where applicable."""
         link, start = self.link, self.files.start
         begins = [start["start"]] + [start[library] for library in self.libraries]
         self.program = whole.Program(
@@ -216,7 +217,7 @@ class WindowsLink:
             for files, kept in [image.twice[name]]))
 
     def find_lacking(self):
-        """List missing symbols referenced by the port separately from those reachable from the entry point.
+        """List missing symbols referenced by the port separately from those reachable from the entry point or root sections.
         For a whole-game build, remove the executables if a reachable symbol is missing and unaccepted,
         unless --allow-missing is set."""
         link = self.link
@@ -348,7 +349,8 @@ def why_not_run(windows):
 
 
 def link_windows(link):
-    """--windows: the programs, their lists, and with --windows-run the first of them run under Wine."""
+    """--windows: replace earlier images and write the lists. With --windows-run, relink for the first C library
+    with stand-ins and run under Wine."""
     if not link.args.windows:
         return
     delete(*(link.out / "windows").glob("image-*.exe"))             # an earlier link's

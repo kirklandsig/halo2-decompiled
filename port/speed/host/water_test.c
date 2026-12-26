@@ -13,9 +13,10 @@
    whose place is within a hair of a texel's edge, on its own stage or one it
    is fed by, is passed over and counted.
 
-   The draws go into the queue, and right after each one its stages' numbers
-   are set to others: a draw must keep the numbers it was queued with. Sixteen
-   draws, each with textures of its own, are waited for at once.
+   After the first wait the draws may go into the queue, and right after each
+   one its stages' numbers are set to others: a draw must keep the numbers it
+   was queued with. Up to sixteen draws, each with textures of its own, are
+   waited for at once.
 
    Prints "water: <draws> draws, <pixels> pixels, <passed> passed over,
    <signed> of them of signed pairs, <fed> fed by a stage of mode 6, <wrong>
@@ -276,7 +277,7 @@ static void test_one(struct test_draw *d)
 	if (port_pixel_counts.formats_unknown != before)
 		printf("a format is not read\n");
 	port_raster(&target, triangles, 2, 0, 0, TEST_WIDTH, TEST_HEIGHT, 0xffffffffu, &pixel);
-	/* and at once the numbers of a draw to come */
+	/* and at once another set of numbers */
 	test_make_numbers();
 	test_set(test_numbers);
 }

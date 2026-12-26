@@ -22,7 +22,7 @@ static const real *trigger_volume_extents(long volume)
 }
 
 /* how far a point is from a trigger volume's box, 0 inside it, and the box's
-   centre; -1 when the volume has no place now, since the object it names is gone.
+   centre; -1 when the volume has no place now or its scale is zero.
    The box runs from its matrix's position along the matrix's forward, left and
    up */
 static real volume_distance(long volume, const real *point, real *centre)
@@ -96,7 +96,7 @@ static void survey_kill_volumes(const long *vehicles, long vehicle_count)
 /* the places in a kill volume on one side of a vehicle that is surveyed */
 struct s_survey
 {
-	long tried;		/* places, or ways, that have the ground under them */
+	long tried;		/* all places beside, or ways in front that have ground */
 	long killing;
 	long volume;		/* the first one's, or NONE */
 	real first[3];
@@ -214,13 +214,13 @@ static void survey_places(bool armed, long others)
    kill volume, so a plain run never asks the place rules to refuse one for that.
    With this switch the host moves a vehicle, before the first cycle, to the
    ground just outside a kill volume, its left towards it. The vehicle is the
-   first armed one, beside which the first shooter is put. Then the first places
-   on its left and some in front of it lie in the volume, and the rules must pass
-   them over (check_host_fire).
+   first armed one, beside which the first shooter is put. The first place on
+   its left lies in the volume. The rules must refuse at least one place beside
+   a vehicle or in front of one (check_host_fire).
 
-   The spots looked at are along each upright side of each kill volume's box, one
-   every KILL_EDGE_STEP, at heights from the box's top to its bottom, and
-   KILL_EDGE_OUT outside it. Of these the vehicle goes to the nearest one that
+   The spots looked at are along each side of each upright, unscaled kill volume's
+   box that is on, about KILL_EDGE_STEP apart, at heights from the box's top to
+   its bottom, and KILL_EDGE_OUT outside it. Of these the vehicle goes to the nearest one that
    - has ground, no more than KILL_EDGE_DROP below the vehicle's own (the box
      under a whole map has its spots at the foot of the cliffs);
    - is in no kill volume, and is level: from a slope the vehicle would slide
@@ -229,7 +229,7 @@ static void survey_places(bool armed, long others)
    With no such spot nothing is moved, and nothing is checked */
 #define KILL_EDGE_TICKS 150		/* the game time from which the vehicle may be moved */
 #define KILL_EDGE_STEP 2.0f
-#define KILL_EDGE_CLIMB 4.0f	/* a unit up or down counts as so many along: a spot at the vehicle's height comes first, one on a roof last */
+#define KILL_EDGE_CLIMB 4.0f	/* a unit up or down counts as so many along, favoring spots at the vehicle's height */
 #define KILL_EDGE_LEVEL 0.3f	/* the ground around a level spot is this near its height */
 #define KILL_EDGE_DROP 8.0f
 static const real KILL_EDGE_OUT[] = {0.6f, 0.5f, 0.7f};
@@ -340,8 +340,8 @@ static bool kill_edge_side(s_kill_edge *best, const transform4x3f *matrix, const
 	return true;
 }
 
-/* moves the vehicle to the spot, its left towards the box and as high above the
-   ground as it was; sides: how many sides were looked along */
+/* moves the vehicle to the spot, its left towards the box and 0.05 higher above
+   the ground than it was; sides: how many sides were looked along */
 static void kill_edge_put(long vehicle, const s_kill_edge *edge, const point3f *origin, real height, long sides)
 {
 	point3f place;
@@ -393,7 +393,7 @@ static void kill_edge_move(void)
 			continue;
 		transform4x3f matrix;
 		if (!trigger_volume_get_matrix(volume, &matrix) || matrix.scale != 1.0f || matrix.up.k < 0.9f)
-			continue;	/* placed on an object, scaled or not upright */
+			continue;	/* no matrix, scaled or not upright */
 		const real *extents = trigger_volume_extents(volume);
 		for (int side = 0; side < 4; side++)
 			sides += kill_edge_side(&best, &matrix, extents, side >> 1, (side & 1) != 0, index, volume, &origin, height);

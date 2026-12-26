@@ -50,8 +50,8 @@ class Stands:
                    for _, number, _, expr, _, chain in threads or [] if script is None or number == script)
 
     def stand_for_living(self, threads, second, r):
-        """With no wait to go for, a stand for a script that waits for a squad's end; first for one seen at a volume the
-        player has passed."""
+        """With no wait near to go for, a stand for a script that waits for a squad's end, first for one seen at a volume
+        the player has passed."""
         went, found = [v for _, v in self.passed], []
         for script in [t[1] for t in threads if self.for_the_living([t])]:
             seen = [v for w in self.waits if w["script"] == script for v in w["volumes"] if v in went]

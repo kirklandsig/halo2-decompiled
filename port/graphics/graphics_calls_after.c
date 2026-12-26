@@ -1,6 +1,7 @@
 /* port/graphics/graphics_calls_after.c: the game's calls that find the device's work done: the memory it
    is about to write or read, resources made, taken and released, the picture's end, the device itself.
-   With a second thread for the drawing each waits until every queued call has run (graphics_calls.c). */
+   With a second thread for the drawing all but SetVerticalBlankCallback and GetDesc wait until every
+   queued call has run (graphics_calls.c). */
 
 #define _GNU_SOURCE
 #include "graphics_calls_internal.h"
@@ -14,7 +15,8 @@
 		return port_##name arguments; \
 	}
 
-/* the memory the game is about to write, or reads */
+/* the memory the game is about to write, or reads.
+   D3DResource_IsBusy waits and returns FALSE. InsertCallback runs its callback now */
 PORT_CALL_AFTER(void, D3DDevice_IsBusy, "_D3DDevice_IsBusy@0", (void), ())
 PORT_CALL_AFTER(void, D3DDevice_FlushVertexCache, "_D3DDevice_FlushVertexCache@0", (void), ())
 PORT_CALL_AFTER(void, D3DDevice_InsertCallback, "_D3DDevice_InsertCallback@12",

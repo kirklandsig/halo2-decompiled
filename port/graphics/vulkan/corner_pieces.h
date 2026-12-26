@@ -44,7 +44,8 @@ static void port_vk_corners_frame(void)
 	memset(&port_vk_pieces_now, 0, sizeof(port_vk_pieces_now));
 }
 
-/* Return the last drawn frame's total corner bytes and the bytes in its largest piece, in that order. */
+/* Return the last drawn frame's total corner bytes and largest piece in bytes.
+   With one shared part, only a flush counts its bytes. */
 void port_vulkan_corner_pieces(unsigned long counts[2])
 {
 	pthread_mutex_lock(&port_vulkan_lock);

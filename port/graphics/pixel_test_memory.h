@@ -127,7 +127,7 @@ static void test_depth_buffer_read_as_colours(void)
 	words.Common = TEXTURE_HEADER;
 	words.Data = g_depth->Data;
 	words.Format = COLOR_LEVEL;
-	/* (the pitch, height and width of a linear texture, each less one) */
+	/* (the pitch in units of 64 bytes, height and width of a linear texture, each less one) */
 	words.Size = ((g_width * 4 / 64 - 1) << 24) | ((g_height - 1) << 12) | (g_width - 1);
 	port_vulkan_depth_colour_counts(made_before);
 	port_backend_counts(targets_before);
@@ -300,13 +300,13 @@ static void test_colour_target_over_depth_target(void)
 /* A texture written again between two draws of a frame, through the pointer its first lock gave, with no lock between.
    Each draw must read the bytes the memory held when it was made.
 
-   Before it writes, the test waits until the device is done with the texture (BlockUntilNotBusy). The game does so too
-   before it writes over a texture's memory or frees it (fixup_group_wait_until_idle, render_target_release): without
-   the wait it would race the console's own drawing. The software path makes its queued draws at that wait.
+   Before it writes, the test waits until the device is done with the texture (BlockUntilNotBusy). The game waits too
+   before it reuses a geometry block (fixup_group_wait_until_idle) or checks for busy targets before freeing them
+   (render_target_release). The software path makes its queued draws at that wait.
 
    A 64 x 32 texture is drawn, a texel a pixel; a row of it and its last texel are written; it is drawn again beside.
-   The backend fills its image at both draws, as it compares a texture's bytes at each draw with the copy it kept at
-   the last filling */
+   The backend fills its image at both draws, as it compares the texture's bytes after the wait with the copy it kept
+   at the last filling */
 static void test_texture_written_between_draws(void)
 {
 	D3DTexture *texture = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);
@@ -371,14 +371,14 @@ static void test_texture_written_between_draws(void)
 		(unsigned long)wrong);
 }
 
-/* What a busy test tells the device: the game writes only after one has said no, as the texture cache does
-   (texture_cache_entry_busy), so the memory it asked about may change, and the texture must be read anew.
+/* What a busy test tells the device: once it says no, the game may reuse the memory, as the texture cache does
+   (texture_cache_entry_busy), so the texture must be read anew.
 
    Two 64 x 32 textures, A and B, are drawn three times, a texel a pixel, and each draw must read the bytes the memory
    holds then:
      1. both as they were filled
      2. after a busy test of A, which marks A's own memory alone, and new rows in A
-     3. after a busy test of a header of type 0, as fixup_group_is_busy makes one, which marks all memory, and more new
+     3. after a busy test of a header of type 0, as fixup_group_is_busy tests one, which marks all memory, and more new
         rows in A
    So the backend fills A's image at each draw, and B's at the first alone. It compares B's bytes with its kept copy at
    the third draw but not at the second. test.py checks these counts by run (the "busy own" line) */
@@ -485,7 +485,7 @@ static void test_busy_test_marks_its_own_memory(void)
 		printf("note a busy test, then the tested texture's memory written: %lu pixels wrong\n", (unsigned long)wrong);
 }
 
-/* What a lock tells the device: the game writes into a texture's memory only after a lock in the same function, so a
+/* What a lock tells the device: the game may write into a texture's memory as soon as it locks it, so a
    lock alone, with no other wait or clear, must make the next draw read the texture anew.
 
    A 64 x 32 texture is drawn three times, a texel a pixel: as it was filled; after a lock with no unlock and new
@@ -841,7 +841,7 @@ static DWORD shared_block_word(DWORD i)
    x 128, from the same address.
 
    The first is cleared and gets a quad. The second gets a quad with no clear, so its other pixels are the first one's
-   bytes, 128 to a row. The first gets another quad over what the second left. At the end the memory must hold every
+   words, 128 to a row. The first gets another quad over what the second left. At the end the memory must hold every
    word where the clear and the three draws put it.
 
    Without its check the backend carries the pixels from one target's image to the next on the host device: none is

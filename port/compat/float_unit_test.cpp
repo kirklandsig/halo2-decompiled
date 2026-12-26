@@ -201,7 +201,8 @@ T field_summed_in_a_loop(v3 *o, float const *v, float a, float b) { o->i = 0.0f;
 T two_fields_summed_in_a_loop(v3 *o, float const *v, float a, float b) { for (int i = 0; i < 12; i += 2) { o->i += v[i] * a; o->j += v[i + 1] * b; } }
 T variable_stored_in_a_loop(v3 *o, float const *v, float a, float b) { float t = b; for (int i = 0; i < 12; i += 2) { t = t * a + v[i]; o->i = t; } o->j = t * b; }
 
-/* a variable that two roots ask for is one of SSE if it starts from there; a divisor that is written out divides each time */
+/* a variable that two roots ask for is one of SSE if it starts from there. A divisor written out divides each time
+   if the numerator needs working out too */
 T variable_for_two_roots(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; o[0] = (0.0f - y - (float)sqrt(q)) / c; o[1] = ((float)sqrt(q) - y) / c; o[2] = x; }
 T roots_of_an_equation(float *o, float a, float b, float c, float e) { float v = b - 3.5f; float x = 0.0f - e, y = v * 2.0f; float q = y * y - x * a * 4.0f; float f = (0.0f - y - (float)sqrt(q)) / (x * 2.0f); float h = ((float)sqrt(q) - y) / (x * 2.0f); float t; if (f >= 0.0f && (0.0f > h || h > f)) t = f; else t = 0.0f > h ? 0.0f : h; o[0] = t; }
 T by_a_divisor_written_out(float *o, float a, float b, float c) { o[0] = (b - c) / (a * 2.0f); o[1] = (c - a) / (a * 2.0f); }
@@ -209,7 +210,7 @@ T by_a_divisor_with_a_name(float *o, float a, float b, float c) { float d = a * 
 T parameters_by_a_sum(float *o, float a, float b, float c) { o[0] = b / (a + c); o[1] = c / (a + c); o[2] = a / (a + c); }
 T product_with_its_sign_turned(float *o, float a, float b, float c, float e) { float k = a * b + c; o[0] = -(k * e); o[1] = k * a; }
 
-/* three products added in one expression (float_order.py): the highest rank is not left for last, unless they are squares of
+/* three products added in one expression (float_order.py): the highest rank often comes earlier, except for squares of
    numbers in memory. A sum over several statements, or with another term than a product, is added as it is written */
 struct rows { v3 i, j, k; float scale; };
 inline float dot(v3 const *a, v3 const *b) { return a->i * b->i + a->j * b->j + a->k * b->k; }

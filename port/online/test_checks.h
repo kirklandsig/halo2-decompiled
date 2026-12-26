@@ -8,7 +8,7 @@
 
 static int failures;
 static int checks;
-static const char *who = "";               /* which copy speaks, as "(client) "; nothing where there is one */
+static const char *who = "";               /* which copy speaks, as "(client) "; empty by default */
 
 static void check(bool ok, const char *what)
 {

@@ -88,8 +88,8 @@ class Aboard:
         return self.d
 
     def put(self, seconds, tick, q):
-        """Run one sample at platform coordinates q. Return whether the driver handles it and record any
-        requested route or hunt in self.asked."""
+        """Run one sample at platform coordinates q. Return whether the driver handles it and replace self.asked
+        with the routes or hunts requested in this sample."""
         place = self.d.on_platform(q)
         self.d.deck(seconds, tick, place)
         self.asked.clear()
@@ -100,7 +100,7 @@ class Aboard:
         return bool(self.asked) and self.asked[-1][0] == name and (way is None or len(self.asked[-1][2]) == len(way))
 
     def by(self, way):
-        """Whether it went by that way of the platform's frame."""
+        """Whether the two ways agree up to the end of the shorter one."""
         return all(math.dist(a, self.d.frame(self.d.on_platform(b))) < 1e-6 for a, b in zip(self.asked[-1][2], way))
 
     def foe(self, q, sight=3, squad=84):
@@ -142,8 +142,7 @@ def fifth_level_ways():
 
 @check
 def fifth_level_begins():
-    """Its play begins once its opening scene is over, whether the ticks begin again after that or go on; no vehicle is
-    taken there."""
+    """Its play begins once its opening scene is over, whether the ticks begin again after that or go on."""
     for again in (True, False):
         d, _, logs = a_driver()
         d.s["lvl"] = 1.0
@@ -159,7 +158,7 @@ def fifth_level_begins():
             seconds += 2.0
             d.sample(seconds, tick, world(level5.PLAY_START + (-5.43,)))
         assert d.level == 5 and d.goal == 2003 and "the fifth level's play begins" in "\n".join(logs), logs
-        assert not d.board(4000, {}, ORIGIN, AHEAD) and not d.fetch(4000, {}, ORIGIN)       # (a seat is left)
+        assert not d.board(4000, {}, ORIGIN, AHEAD) and not d.fetch(4000, {}, ORIGIN)       # (no vehicle is read)
 
 
 @check
@@ -413,7 +412,7 @@ def crew_called_up():
     assert p.put(108.4, 21610, FRONT) and not p.asked
     assert p.put(108.5, 21300 + QUIET, FRONT) and p.goes("deck5"), p.asked
     d.s["actors"] = []
-    assert p.put(108.6, 23000, FRONT) and p.goes("deck5")               # (nobody there: down at once)
+    assert p.put(108.6, 23000, FRONT) and p.goes("deck5")               # (nobody there, the quiet wait over)
 
 
 @check
@@ -464,9 +463,9 @@ def seen_on_the_way_down():
 
 @check
 def crew_that_is_fought():
-    """On board, fight enemies on the same floor and stay within striking distance when out of ammunition.
-    From the ledge, target the upper floor even when unseen. A nearly beaten enemy can take priority if
-    it is within 2.5 units of the nearest enemy's distance."""
+    """On board, fight enemies on the same floor, only within striking distance when out of ammunition.
+    From the ledge, target enemies upstairs even when they cannot see the unit. A nearly beaten enemy can
+    take priority if it is within 2.5 units of the nearest enemy's distance."""
     for on, up, rounds, far, fights in ((1, -1.8, (8, 144), 3.0, False), (1, 0.0, (8, 144), 3.0, True),
                                         (None, -1.7, (8, 144), 6.0, True), (None, -3.7, (8, 144), 5.0, False),
                                         (1, 0.0, (0, 0), 3.0, False), (1, 0.0, (0, 0), 1.4, True)):
@@ -504,7 +503,8 @@ def steps_end_on_the_floor():
 
 @check
 def bursting_weapon_on_board():
-    """It is changed for the other one, once in 60 ticks, and not back; and no grenade is thrown there."""
+    """It is changed for the other one, once in 60 ticks, and not back after repeated bursts.
+    No grenade is thrown at an enemy less than 4.5 away on board."""
     d = on_level5("aboard5", team=1, actors=[])
     for on, weapon, rounds, tick, changes in ((9000, 7, (8, 144), 9100, True), (9000, 7, (8, 144), 9130, False),
                                               (9000, 7, (8, 144), 9170, True), (None, 7, (8, 144), 9300, False),

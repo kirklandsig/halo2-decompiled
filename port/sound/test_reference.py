@@ -9,7 +9,7 @@ import tempfile
 from test_bench import capture, wave_samples
 from test_build import OUT
 
-# what the player can do, which each line about a sound that is missing ends with
+# what the player can do, at the end of the lines for a missing device or Linux sound library
 PLUG_IN = ". Plug in or switch on speakers or headphones: the sound comes by itself"
 INSTALL = ". Set HALO2_PORT_SOUND_OUTPUT to auto, and install its 32-bit library: check-pc.sh names the package"
 
@@ -74,7 +74,7 @@ def mix_reference():
     expected.update(ordered=[(3000, 400)] * 2, ordered_levels=[(300, 400)] * 2,
                     packet_start=stereo([0, 1000, 2000]), packet_edge=stereo([4000]),
                     pitch_and_refill=stereo([6000, 8000, -4000, -2000, 1000, 0]),
-                    # two voices that add up to 60,000, which is cut flat, then to 30,000
+                    # two voices add up to 60,000, which is cut flat, then a third brings the sum to 30,000
                     sum=stereo([32767, -32768, 30000, -30000]))
     return expected
 
@@ -305,7 +305,7 @@ def check_impulse(samples, markers):
 
 def check_cached_packet(samples, output, channels):
     """Check the cached packet from game_test.cpp. Its 144 blocks change level halfway through.
-    The mixer resamples it from 44,100 to 48,000 Hz, then plays silence for the rest of the capture."""
+    The mixer resamples it from 44,100 to 48,000 Hz, then plays silence for the rest of that interval."""
     markers = re.search(rf"^CACHED {channels} (\d+) (\d+)$", output, re.M)
     if not markers:
         raise RuntimeError(f"missing game cache interval for {channels} channels")

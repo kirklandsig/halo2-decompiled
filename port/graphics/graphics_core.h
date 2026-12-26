@@ -18,25 +18,24 @@
 #include "graphics_test_calls.h"
 
 /* PORT_GFX_CALL(Name): port_<Name>, the device's function for a call of the game's. The game's own
-   calls come to it through graphics_calls.c, which has the names the game's objects call by.
+   calls come to it through graphics_calls.c and graphics_calls_after.c, under the names the game's objects call by.
 
    PORT_GFX_EXPORT(Name, "_Name@N"): a function the game's objects call directly (the push buffer's,
-   graphics_push.c). They (Microsoft ABI) call a standard-call C function by its Microsoft name; the
-   host's linker sees that spelling as an ordinary symbol, so the function takes it as its assembler
-   name */
+   graphics_push.c). On x86 the function takes its Microsoft standard-call name as its assembler
+   name. On ARM it takes the plain C name (symbol_names.h). */
 #define PORT_GFX_CALL(name) __typeof__(name) port_##name
 #define PORT_GFX_EXPORT(name, symbol) __typeof__(name) port_##name PORT_SYMBOL(name, symbol)
 
 /* ---- calls the game declares itself ---- */
 
-/* namespace D3D (push_buffer_reserve.cpp, texture_creation.cpp,
-   render_filters_and_visibility.cpp, render_device.cpp, fullscreen_passes.cpp): C++
-   names, so each is defined under its Microsoft name directly */
+/* namespace D3D (push_buffer_reserve.cpp, render_filters_and_visibility.cpp,
+   render_device.cpp, fullscreen_passes.cpp): C++ names, so the first three
+   calls are defined under their Microsoft names directly */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 	__asm__("?MakeRequestedSpace@D3D@@Y" PORT_CC("G") "PCKKK@Z");
 DWORD __stdcall port_SetFence(DWORD flags) __asm__("?SetFence@D3D@@Y" PORT_CC("G") "KK@Z");
 void __thiscall port_LazySetStateVB(void *device, DWORD value) __asm__("?LazySetStateVB@CDevice@D3D@@QA" PORT_CC("E") "XK@Z");
-/* (these two come through graphics_calls.c) */
+/* (these two come through graphics_calls_after.c) */
 void __stdcall port_BlockOnResource(struct D3DResource *resource);
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice);
@@ -54,7 +53,7 @@ void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *p
    limit + 0x80 words, so 0x200 bytes past the limit must be writable),
    +8 the state flags (immediate_primitive_end clears 0x1800 and asks for a fence
    when 0x1000 was set), and the depth clip planes at +0x1c10 and +0x1c14
-   with their flag word at +0x1c18 (depth_range_apply_parameters's inline form) */
+   with their flag word at +0x1c18 (D3DDevice_SetDepthClipPlanes in graphics_state.c) */
 #define PORT_DEVICE_SIZE 0x2000
 #define PORT_DEVICE_CLIP_NEAR 0x1c10
 #define PORT_DEVICE_CLIP_FAR 0x1c14
@@ -87,10 +86,10 @@ struct port_device_words
 /* ---- resources ---- */
 
 /* the common word: a reference count in the low 16 bits, the type in bits
-   16-18 (screen_overlay_draw masks 0x70000: 3 a palette, 4 a texture, 5 a
-   surface; the game's own headers write 0x30001, 0x40001 and 0x50001),
-   and bit 24 for a resource the device created (the game's inlined
-   creation writes 0x1040001, texture_create_2d) */
+   16-18 (mask 0x70000: 3 a palette, 4 a texture, 5 a surface,
+   with 0x30001, 0x40001 and 0x50001 for their headers with one reference),
+   and bit 24 for a resource the device creates (port_resource_new
+   gives a new texture 0x1040001) */
 #define PORT_COMMON_REFCOUNT_MASK 0xffffu
 #define PORT_COMMON_TYPE_PALETTE 0x30000u
 #define PORT_COMMON_TYPE_TEXTURE 0x40000u
@@ -229,7 +228,7 @@ static inline struct port_device_words *port_device_words(void)
 	return (struct port_device_words *)port_graphics.device;
 }
 
-/* (graphics_state.c) the render state a simple state's method word names, -1 for none */
+/* (graphics_state.c) the render state index a simple state's method word gives, unchecked against the table size */
 int port_simple_state(DWORD method);
 /* the push buffer (graphics_push.c): a pointer with room for that many words, which
    the game fills and hands back through the device's push pointer */
@@ -237,9 +236,9 @@ DWORD *port_push_reserve(DWORD words);
 /* the push buffer at the size the game asked for (or the default) */
 int port_push_create(void);
 void port_push_destroy(void);
-/* the push words the game wrote itself (graphics_draw.c): those written
-   since the device last read them, up to the push pointer, are run (the
-   device's calls do this first whenever they get control); after a space
+/* the push words the game wrote itself (graphics_push.c): those written
+   since the device last read them, up to the push pointer, are run
+   before calls that need them. After a space
    request or a new buffer the reading goes on from the pointer. The
    attribute table the game passes with its vertex program (vertex_shader_build_inputs's)
    lays out the inline vertex array. With a second thread for the
@@ -252,7 +251,7 @@ void port_push_vertex_anew(void);
 void port_inline_attributes(void const *table);
 /* push words read, and those passed over (methods not run) */
 void port_push_counts(unsigned long *read, unsigned long *passed);
-/* the push recorder (record.c): with HALO2_PORT_PUSH_RECORD naming a
+/* the push recorder (graphics_record.c): with HALO2_PORT_PUSH_RECORD naming a
    file, every space request goes through it, so each block of words the
    game writes is read and counted under the game function that asked */
 #define PORT_RECORD_HEADROOM_WORDS 0x80
@@ -262,7 +261,7 @@ void port_record_start(void);
 DWORD *port_record_reserve(void *writer, DWORD words);
 void port_record_frame(void);
 void port_record_close(void);
-/* the vertical blank (device.c) */
+/* the vertical blank (graphics_device.c) */
 void port_vblank_start(void);
 void port_blank_wait(long long const volatile *count, long long until);
 void port_vblank_stop(void);
@@ -272,12 +271,12 @@ void port_draw_held_run(void);
 
 /* ---- the device's log and its own files ---- */
 
-/* a log line on the host's standard error, at most once per message (graphics_log.c) */
+/* a log line on the host's standard error, at most once per message address (graphics_log.c) */
 void port_graphics_note(char const *message);
-/* whether the program has so many megabytes of addresses left (graphics_memory.c) */
+/* whether the program has so many megabytes of addresses left, 1 if unknown (graphics_memory.c) */
 int port_addresses_left(unsigned megabytes);
-/* (graphics_files.c) the path of a file of this name in the port's own folder; 0 where there is no
-   such folder or the path is too long */
+/* (graphics_files.c) the path of a file of this name in the port's own folder, which need not exist.
+   0 when the path does not fit */
 int port_own_file(char *out, size_t room, char const *name);
 /* a file that was written whole beside another takes its name and its place, so that a run stopped
    before leaves the old one; where it cannot, it goes. 1 when it is there */

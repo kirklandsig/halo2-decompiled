@@ -52,7 +52,7 @@ static short port_stick(const struct port_evdev_pad *pad, int axis, int value, i
 	return (short)scaled;
 }
 
-/* an axis value as an analog button, 0 to 255: the highest 8 bits of a range
+/* an axis value as an analog button, 0 to 255: 256 equal parts of a range
    of 256 steps or a multiple of that, else in proportion */
 static unsigned char port_trigger(const struct port_evdev_pad *pad, int axis, int value)
 {
@@ -305,8 +305,8 @@ static int port_evdev_rest(struct port_evdev_pad *pad)
 	return pad->turned;
 }
 
-/* reads the device's axes as they are; those of a device that has not told
-   of them yet stay at rest */
+/* reads the device's axes as they are; the hats are read even while the
+   device has not told of its sticks yet */
 static void port_evdev_sync_axes(struct port_evdev_pad *pad)
 {
 	static const int axes[] = {ABS_X, ABS_Y, ABS_RX, ABS_RY, ABS_Z, ABS_RZ, ABS_BRAKE, ABS_GAS, ABS_HAT2X, ABS_HAT2Y, ABS_HAT0X,

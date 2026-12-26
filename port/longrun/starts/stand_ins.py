@@ -1,4 +1,4 @@
-"""Build the libraries in host/ that simulate a clock jump or a sound card disconnect on Linux and under Wine."""
+"""Build the libraries from host/ that simulate a clock jump or a sound card disconnect on Linux and under Wine."""
 
 import argparse
 import importlib.util

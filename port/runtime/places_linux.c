@@ -113,6 +113,7 @@ static void port_name_again(void)
 	prctl(PR_SET_NAME, (unsigned long)(uintptr_t)(name ? name + 1 : place), 0, 0, 0); /* 15 letters of it, as at a first start */
 }
 
+/* May start the program again to get its places. */
 void port_linux_places(char **argv, char *holder)
 {
 	if (port_places_before())

@@ -3,7 +3,7 @@
    the shader and pipeline keys (struct port_vk_shape_record in vulkan/shapes_ahead.h).
 
    HALO2_PORT_SHAPES names the file. Set it to 0 to disable the list. The default is shapes.bin
-   in the port's own folder if that folder exists. The file contains no game data. */
+   in the port's own folder if that folder exists. The keys include the game's pixel program words. */
 
 #include <stdint.h>
 #include <stdio.h>

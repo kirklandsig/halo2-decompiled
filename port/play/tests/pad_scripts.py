@@ -16,7 +16,7 @@ def scripts_read():
         name = os.path.relpath(path, ROOT)
         assert not problems, "%s: %s" % (name, problems)
         assert steps, "%s has no step" % name
-        # each clock's own times in order
+        # known times in order on the seconds and reads clocks
         for clock in ("seconds", "reads"):
             times = [s["time"] for s in steps if s["clock"] == clock and s["time"] is not None]
             assert times == sorted(times), "%s: %s steps out of time order" % (name, clock)

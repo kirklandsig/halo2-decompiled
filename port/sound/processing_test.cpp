@@ -296,7 +296,7 @@ static void early_returns(room_scene *scene)
     b->StopEx(0, 0);
 }
 
-/* The late field by itself, then with less diffusion and density. */
+/* The late field by itself, then with more diffusion and density. */
 static void late_field(room_scene *scene)
 {
     LPDIRECTSOUNDBUFFER b = scene->b;

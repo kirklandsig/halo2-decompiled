@@ -27,8 +27,7 @@
    environment. It adds their names to HALO2_PORT_FILE_FIRST so a restart
    can still tell where they came from. port_settings_say reports errors
    once logging is ready. It prints up to 20 errors and counts the rest.
-   settings_test.py compares the readers here, in settings.py and in
-   linux/play.sh and linux/check-pc.sh.
+   settings.py and linux/play.sh also read the player's file.
 
    Once the game has its folders to itself, port_settings_start creates
    a file of commented defaults if the file is missing, empty or all zeros.
@@ -213,7 +212,7 @@ static int port_addresses(const char *text, int most)
 /* one part of the table's words for the values between two |, and whether it
    allows a value: 0 no, 1 yes, 2 yes as the name of a file or folder. (The
    forms with an open end or a second number are for variables alone, which
-   nobody checks here: settings_test.py keeps them out of the player's) */
+   nobody checks here) */
 static int port_part_takes(const char *part, size_t length, const char *value)
 {
 	double low, high, number;
@@ -371,7 +370,7 @@ static void port_line_read(const char *at, const char *end, struct port_line *li
 /* ---- the file as a text ---- */
 
 #define PORT_SETTINGS_NAME "settings.txt"
-/* no settings file is so long; one that is was named by mistake */
+/* the longest settings file the game reads, in bytes */
 #define PORT_SETTINGS_MOST (1024 * 1024)
 
 enum port_letters { PORT_LETTERS_PLAIN, PORT_LETTERS_MARKED, PORT_LETTERS_LITTLE, PORT_LETTERS_BIG };
@@ -579,7 +578,7 @@ void port_settings_say(void)
 		free(names.data);
 	}
 	port_complaint_count = 0;
-	/* linux/check-pc.sh asks for them with its look at the player's data */
+	/* HALO2_PORT_DATA_CHECK=settings asks for the settings too */
 	if (port_given("HALO2_PORT_DATA_CHECK") && strcmp(port_given("HALO2_PORT_DATA_CHECK"), "settings") == 0)
 		port_settings_tell();
 }
@@ -612,8 +611,8 @@ static int port_takes_address(const struct port_setting_row *row)
 }
 
 /* what a line about a setting may say of its value: a folder or a file of the
-   player's is not named, nor any other text of the player's own words (a
-   device's name, a map of keys, an account, an address). A number is shown,
+   player's is not named, nor an address. For free text, digits, colons, commas
+   and x alone pass for numbers and are shown,
    and so is a plain word where the table takes no text */
 static const char *port_value_shown(const struct port_setting_row *row, const char *value)
 {
@@ -683,7 +682,7 @@ static int port_whole_path(const char *path)
 #endif
 }
 
-/* a file's or folder's name from the file, whole */
+/* a file's or folder's name from the file, relative to that file where needed */
 static void port_path_put(struct port_text *text, const char *value)
 {
 	const char *end = port_settings_path + strlen(port_settings_path);
@@ -867,7 +866,7 @@ void PORT_HOST_CALL port_settings_load(void)
 	}
 	if (length >= sizeof(port_settings_path))
 	{
-		port_settings_path[0] = 0; /* no such file can be opened either */
+		port_settings_path[0] = 0; /* the path does not fit */
 		errno = saved;
 		return;
 	}
@@ -900,8 +899,8 @@ void PORT_HOST_CALL port_settings_load(void)
 #define PORT_LINE_END "\n"
 #endif
 
-/* words as a remark, without the README's backquotes, in lines of a width
-   any window has */
+/* words as a remark, without the README's backquotes, wrapped at 78 columns
+   between words */
 static void port_remark(struct port_text *text, const char *words, const char *line_end)
 {
 	const size_t width = 78;
@@ -1031,8 +1030,8 @@ static int port_write_whole(int file, const char *data, size_t length)
 	return 0;
 }
 
-/* A disk may refuse the bytes only at flush or close. Keep the first
-   error even if the disk refuses to undo an addition too. */
+/* A disk may refuse the bytes only at flush or close. Close the file and
+   keep the first error even if the disk refuses to undo an addition too. */
 static int port_settings_write(int file, const struct port_text *text, off_t before)
 {
 	int e;

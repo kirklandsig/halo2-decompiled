@@ -24,6 +24,7 @@ int sound_output_live(void);          /* to a sound card, at its own pace. A wav
    for a host). For what has to be seen as its sound is heard, a film's
    pictures (port/library/movie.c). Any thread may ask. */
 unsigned sound_output_behind(void);
+/* A failed write closes the output. */
 void sound_output_write(const int16_t *frames, unsigned count); /* an output that fails is closed, and it is said */
 void sound_output_close(void);
 

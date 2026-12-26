@@ -1,7 +1,8 @@
 /* Check the reciprocal and reciprocal square root tables against the
    error bound and the rules for special inputs. Verify that the scalar
-   intrinsic selects the requested implementation and preserves the
-   other lanes. On Intel processors compare every 256th input with the
+   intrinsic selects the requested implementation. Check all other lanes
+   with the table and lane 1 with the instruction.
+   On Intel processors compare every 256th input with the
    instructions, or every input with "all". */
 
 #include <cpuid.h>

@@ -127,8 +127,8 @@ class Run(object):
 
     status holds the program's own exit status. If the time limit or Ctrl+C stops the run, status stays None.
     threads and census describe the threads before the signal. ended records the subsequent status, seconds
-    after the signal and whether the program was killed. interrupted gives the time of Ctrl+C from the start.
-    again records whether another Ctrl+C cut short the wait for exit."""
+    after the signal and whether the program was killed. Its interrupted entry gives the time of Ctrl+C from the start.
+    Its again entry records whether Ctrl+C cut short the wait for exit."""
 
     def __init__(self, program, folder, seconds, words=(), env=None, trace=None, fields=(), sampler=None,
                  stack_limit=None, table=None, notes=None, early=None):

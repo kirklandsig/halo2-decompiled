@@ -99,7 +99,7 @@ static bool sign(DWORD flags, const char *first, unsigned long first_size, const
 	return XCalculateSignatureEnd(handle, signature) == ERROR_SUCCESS;
 }
 
-/* the names in a folder, "." and ".." apart */
+/* the names in a folder, those beginning with a dot apart */
 static long count_names(const char *pattern)
 {
 	WIN32_FIND_DATA found;
@@ -195,7 +195,7 @@ static void saves_half_way()
 /* another program's hold on a file of a save in v: (a virus scanner, a
    backup): against its deletion, or against its reading too. Windows has
    such a hold, taken here with the C library's own open; on Linux, which
-   has none, the test's own unlink and rename refuse that name, and the file loses its
+   has none, the test's own unlink and rename refuse that name, or the file loses its
    permissions. The host path of the drive is the runtime's */
 extern "C" char *__cdecl getenv(const char *name);
 static char held_path[1200];
@@ -444,8 +444,8 @@ static void saves_of_two_copies()
 	TEST_CHECK("XDeleteSaveGame", "leaves nothing of it, nor of the lock", count_names("v:\\*") == before);
 }
 
-/* the four functions that follow are called one after another: the first save, which the first of them makes in v:, is
-   there until the last */
+/* the four functions that follow are called one after another: the first save made in v: is
+   deleted and made again by the second, then deleted by the last */
 static XGAME_FIND_DATA found_save;
 
 /* what a run left that ended before the save's name was written, and one
@@ -516,7 +516,7 @@ static void names_beside_a_hold()
 		XCreateSaveGame("v:\\", first_name, OPEN_EXISTING, 0, again, sizeof(again)) == ERROR_SUCCESS);
 	let_go();
 	XDeleteSaveGame("v:\\", second_name);
-	/* a folder the runtime did not name (a disk's own, which nobody may
+	/* a folder the runtime did not name (a disk's own, whose savename.port nobody may
 	   read) stops no save */
 	CreateDirectoryA("v:\\of the disk", NULL);
 	make_empty("v:\\of the disk\\savename.port");
@@ -613,7 +613,7 @@ static void test_region_and_logon()
 	TEST_CHECK("XGetAutoLogonFlag", "HALO2_PORT_AUTO_LOGON sets it", XGetAutoLogonFlag() == 1);
 }
 
-/* what the game asks before a campaign begins and at each checkpoint (include/campaign_players.h) */
+/* what the game asks before a campaign begins and during play (include/campaign_players.h) */
 static void test_campaign_players()
 {
 	TEST_CHECK("port_campaign_players", "a campaign on one screen takes two by default", port_campaign_players() == 2);
@@ -770,9 +770,8 @@ static void test_save_deleted()
 	TEST_CHECK("XFindFirstSaveGame", "no memory unit (an empty root) finds none", XFindFirstSaveGame("", &g_save) == INVALID_HANDLE_VALUE);
 }
 
-/* the search's order: by the saves' folders' names, which is the order the saves were made in, a folder a delete
-   freed taken by the next save made, whatever the host's order of a folder's entries (the game lists a drive's
-   profiles in the search's order) */
+/* the search's order: by the saves' folders' names, the lowest free folder taken by the next save made,
+   whatever the host's order of a folder's entries (the game lists a drive's profiles in the search's order) */
 static char g_made[13][256];
 static WCHAR g_names[13][10];
 

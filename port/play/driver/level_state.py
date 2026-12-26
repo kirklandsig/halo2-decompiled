@@ -23,11 +23,11 @@ class LevelState:
         return self.s.get("dev", {}).get(n)
 
     def thread(self, n):
-        """What script n evaluates (threads below), or None when it does not run."""
+        """What script n last evaluated (threads below), or None when it is not among the scripts kept."""
         return self.s.get("threads", {}).get(n)
 
     def shield_now(self):
-        """The unit's shield, 0 to 1; 0 where it is not read."""
+        """The unit's shield, 1 when full and more when overcharged, 0 where it is not read."""
         return (self.s.get("vit_now") or (0.0,) * 4)[3]
 
     def healed(self):

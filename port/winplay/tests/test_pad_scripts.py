@@ -84,9 +84,9 @@ def script_hold():
 @check
 def difficulty_taps():
     """--difficulty: the run's copy of port/play's campaign script keeps every line under its own number, with the direction
-    pad's taps added after them, DIFFICULTY_LEAD seconds before the press whose comment names the difficulty screen (moved by
-    the script's delay): one up for easy, one down for heroic, two for legendary, none for normal; the settings name it; a
-    script with no such line is refused before Wine runs."""
+    pad's taps added after them, starting DIFFICULTY_LEAD seconds before the press whose comment names the difficulty screen
+    (moved by the script's delay): one up for easy, one down for heroic, two for legendary, none for normal; the settings
+    name it; a script with no such line is refused before Wine runs when a tap is needed."""
     with Stage() as stage:
         play = paths.load_play()
         script = pad_scripts.timed_script(play, play.find_script("campaign"))
@@ -140,8 +140,8 @@ def campaign_script(play):
 
 @check
 def second_script_copy():
-    """--then's copy: the first script's lines as they were, with their numbers, then the second one's rounds; a comment is
-    not repeated, nor a press of the second script held longer."""
+    """--then's copy: the first script's lines with their numbers and their times moved, then the second one's rounds; a
+    comment line is not repeated, nor a press of the second script held longer."""
     play = paths.load_play()
     first, steps, first_lines = campaign_script(play)
     with scratch_folder() as d:
@@ -242,8 +242,8 @@ def second_scripts_kept():
 
 @check
 def pad_step_forms():
-    """The runtime's step notes in each form the harness reads ( port/runtime's ): a step timed in seconds, one timed in
-    reads, and the two forms of a step timed in the level's ticks; a line that is not a step note is not taken for one."""
+    """The runtime's step notes in four forms the harness reads ( port/runtime's ): a step timed in seconds, one in reads,
+    one in ticks and one in levels; a line that is not a step note is not taken for one."""
     head = "port runtime: gamepad script: 12.50 s "
     for extra in ("", ", read 40", ", tick 300 of level 2", ", level 2, its tick 300"):
         m = pad_notes.PAD_STEP_RE.match(head + "(line 7%s): a-button down" % extra)
@@ -281,8 +281,8 @@ def title_frames():
 
 @check
 def title_delay():
-    """The delay --script-delay auto makes of the times measured: whole seconds, the first press MARGIN after the latest of
-    them, never before the script's own time."""
+    """The delay --script-delay auto makes of the times measured: whole seconds, the first press at least TITLE_MARGIN
+    seconds after the latest of them, never before the script's own time."""
     play = paths.load_play()
     steps, _ = play.read_script(pad_scripts.timed_script(play, play.find_script("campaign")))
     assert title_times.first_press(steps) == min(s["time"] for s in steps) and title_times.first_press([]) is None

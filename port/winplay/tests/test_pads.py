@@ -114,8 +114,8 @@ def live_run():
     library's file and plays a level whose three look tests want the view down, up and down: the run gets the library and no
     script, the harness finds the library in the process and plays the first script's press on its record, then answers the
     three tests from the camera (a test inverted the other way round too, with another value watched before the camera) and
-    walks; the report has the steps, the answer's rows and the walk; --answer-view without --pad live, or with --then, is
-    refused."""
+    walks; the report has the steps, the answer's rows and the walk; --answer-view without --pad live or --pad follow,
+    or with --then, is refused."""
     with Stage() as stage:
         status, o, err = capture(stage.argv("--dry-run", "--no-data", "--answer-view"), stage.env())
         assert status != 0 and "--answer-view needs --pad follow or --pad live" in err, err
@@ -170,7 +170,8 @@ def live_run():
 @check
 def followed_pieces():
     """--pad follow's parts: the runtime's source is read for the setting; a round of a second script moved to its start on
-    the script's clock with its heading, its comments in the first round only and its +TIME lines kept; the pad adds the view
+    the script's clock with its heading, its comment lines in the first round only and its +TIME lines kept; the pad adds
+    the view
     answer's steps as lines made at once and gives their lines back; it is ready once the runtime says it reads the copy, and
     says so when the runtime does not follow it."""
     with scratch_folder() as d:
@@ -222,7 +223,7 @@ def followed_pieces():
 
 
 def follow_stage(stage):
-    """For a run with --pad follow in STAGE: (a script source that follows its file, a first script of one press)."""
+    """For a run with --pad follow in STAGE: (a script source naming the follow setting, a first script of one press)."""
     source, script = os.path.join(stage.dir, "gamepad_script.c"), os.path.join(stage.dir, "first.txt")
     for path, text in ((source, '/* getenv("%s") */\n' % follow_pad.FOLLOW_SETTING),
                        (script, "0.5 press start-button 0.5 # title screen: start\n")):

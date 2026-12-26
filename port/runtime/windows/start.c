@@ -117,13 +117,13 @@ void __cdecl port_windows_start(void)
 			ExitProcess(status);
 		port_report_there = port_is_beside(argv[0], PORT_REPORT_FILE);
 	}
-	/* the player's settings file, before anything else asks for a setting */
+	/* the player's settings file, before the watchers and the game ask for settings */
 	if (port_settings_load)
 		port_settings_load();
 	if (port_settings_say)
 		port_settings_say();
-	/* the places in memory the program cannot do without, before anything
-	   of its own runs or takes memory; it may go on in a new process,
+	/* the places in memory the program cannot do without, before the
+	   constructors and main run; it may go on in a new process,
 	   whose status this one then ends with */
 	if (port_windows_places)
 		port_windows_places();

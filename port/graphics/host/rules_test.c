@@ -5,8 +5,8 @@
 
        rules_test NAME
 
-   NAME is a rule of the list at the end; card_tests.py (RULES) has what each must be reported as, and which card the
-   stand-in plays for it. The last line is "done NAME"; a line "result N" is what the call in question gave back. */
+   NAME is a case in the list at the end. card_tests.py (RULES) has what each must report or return and which card the
+   stand-in plays for it. The last line is "done NAME". A line "result N" gives a call's answer or a count of refusals. */
 #define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
@@ -357,7 +357,7 @@ static void layout_out(VkImage image, VkFlags parts, uint32_t from)
 		STAGE_TRANSFER, ACCESS_TRANSFER_READ, 1);
 }
 
-/* the whole of an image's first level, one part of it, from the start of a buffer */
+/* the whole of an image's first level, the parts asked for, from the start of a buffer */
 static void region_of(VkBufferImageCopy *region, VkFlags parts)
 {
 	memset(region, 0, sizeof(*region));
@@ -397,7 +397,7 @@ static void to_processor(VkBuffer buffer)
 	vkCmdPipelineBarrier(commands, STAGE_TRANSFER, STAGE_HOST, 0, 0, NULL, 1, &barrier, 0, NULL);
 }
 
-/* a buffer's bytes written by the processor, and flushed where its memory is not coherent; it stays mapped */
+/* a buffer's bytes written by the processor and flushed if asked. It stays mapped */
 static void fill(VkDeviceMemory memory, int flush)
 {
 	void *at = NULL;
@@ -491,7 +491,7 @@ static VkShaderModule module_of(uint32_t across, uint32_t down, int wide, int st
 	return module;
 }
 
-/* a sampler; SLANT: one that takes two reads along a slant, which is a feature */
+/* a sampler. SLANT asks for anisotropy up to 2, which is a feature */
 static VkSampler sampler_of(int slant)
 {
 	VkSamplerCreateInfo info;
@@ -810,7 +810,7 @@ static void rule_clean(int stale)
 	vkFreeMemory(device, memory, NULL);
 }
 
-/* ---- an object named after it was destroyed ---- */
+/* ---- an object named after it was destroyed, or a buffer used without memory ---- */
 
 static void rule_buffer_gone(int variant)
 {
@@ -1082,7 +1082,7 @@ static void rule_part_of_levels(int variant)
 		STAGE_TOP, 0, STAGE_TRANSFER, ACCESS_TRANSFER_WRITE, 0);
 }
 
-/* a write of a colour image, which the copies' stage never makes */
+/* a color attachment write, which the copies' stage never makes */
 static void rule_access_of_no_stage(int variant)
 {
 	VkDeviceMemory third = 0;
@@ -1311,7 +1311,7 @@ static void rule_empty_place(int variant)
 	empty_place();
 }
 
-/* a set written with a part of a buffer that ends 16 bytes past it; below: whose size is 16 bytes less than nothing */
+/* a set written with a part of a buffer that ends 16 bytes past it. With below set, its size wraps to 2^64 - 16 */
 static void rule_set_past(int below)
 {
 	VkDeviceMemory memory = 0;

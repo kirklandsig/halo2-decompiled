@@ -3,7 +3,7 @@
 
     python3 port/link/name_report_test.py
 
-It needs clang, lld and nm, as a link does, and none of the game's files.
+It needs clang, lld, nm, readelf, c++filt and llvm-undname, and none of the game's files.
 """
 
 import contextlib
@@ -73,7 +73,7 @@ def functions(lines):
 
 
 def ask(folder, program, text):
-    """(the status, the lines it printed)"""
+    """(the status, the lines it printed). Overwrites report.txt in folder."""
     (folder / "report.txt").write_text(text)
     said = io.StringIO()
     with contextlib.redirect_stdout(said):
@@ -175,7 +175,8 @@ def check_links_lines(folder, program):
 
 
 def check_refused(folder, linux, windows):
-    """Check the exit status and explanation for each unusable input and for a report without a crash."""
+    """Check the exit status and explanation for each unusable input and for a report without a crash.
+    Deletes the Windows program's map."""
     # None of these offsets follows the direct call at the start of its function.
     line = crash_line(INSIDE, [place("made_middle", 6), place("made_outer", 9), place("made_start", 1)])
     got = ask(folder, windows, BUILD + line)

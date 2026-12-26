@@ -5,7 +5,7 @@
 
 static void input_keys(void)
 {
-	/* keys, by their scan codes; each read takes the waiting messages */
+	/* keys, by their scan codes; each read sees the waiting messages handled */
 	post_key(SCAN_W, 1, 0);
 	post_key(SCAN_D, 1, 0);
 	read_pad();

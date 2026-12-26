@@ -304,7 +304,7 @@ static void *test_waits(void *argument)
 	return NULL;
 }
 
-/* the processors that get a drawing thread: a PC's all, a phone's large ones */
+/* the processors counted for drawing: those at least half as fast as the fastest */
 static int test_fast_ones(void)
 {
 	static long const alike[4] = { 1024, 1024, 1024, 1024 }, phone[8] = { 290, 290, 290, 290, 780, 780, 780, 1024 };

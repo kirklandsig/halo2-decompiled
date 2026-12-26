@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_doors.py: shut doors: waited at, looked for from the other side, and left."""
+"""port/winplay/tests/test_doors.py: shut doors waited at and left, and the units that hold doors open."""
 
 import math
 import os
@@ -190,8 +190,9 @@ def level_door_hunt():
 
 @check
 def level_door_holders():
-    """Who holds a door is told as the game tells it: a unit whose sphere meets the door's and that is not marked dead,
-    whatever is left of its body. One with nothing left of it is an enemy to the fight only while it is to be struck."""
+    """Who else holds a door is told as the game tells it: a unit other than the player's whose sphere meets the door's and
+    that is not marked dead, whatever is left of its body. One with nothing left of it is an enemy to the fight only while
+    it is to be struck."""
     # (index, kind, where, its sphere, its body, its team, marked dead)
     units = [(1, 0, 0.5, 0.5, 1.0, 0, 0), (2, 0, 1.9, 0.5, 0.0, 3, 0), (3, 0, 0.6, 0.5, 0.0, 3, 4), (4, 0, 2.1, 0.5, 1.0, 3, 0),
              (6, 1, 2.8, 1.5, 1.0, 1, 0)]
@@ -224,8 +225,8 @@ def level_door_holders():
 @check
 def level_leave_door():
     """The player's own unit holds a door open whose shutting the script waits for: the walk ends just inside the volume, in
-    the door's reach. The unit goes on into the box, to the first place out of reach, the door shuts and the wait passes;
-    without the rule it stands there."""
+    the door's reach. The unit goes on toward the box's middle, out of reach, and the wait passes; without the rule it
+    stands there."""
     door = [3.0, 0.4, 1.3]
 
     class OwnWorld(FireWorld):
@@ -310,8 +311,8 @@ class DoorWatcher(FightWatcher):
 @check
 def level_doors():
     """The doors near the unit, read as the game's machine update keeps them: how far open, the flags, on which side the unit
-    stands, who else is within its radius; a row each time a door's state changes; a machine that is no door is left out, a
-    door out of reach counted with no rows; the report says what the flags mean."""
+    stands, how many others are within its radius; a row each time a door's state changes; a machine that is no door is left
+    out, a door out of reach counted with no rows; the report says what the flags mean."""
     w, lv = fire_world_run(watcher=DoorWatcher, kind=FightWorld, foe_until=-1.0, fight=True, limit=120.0,
                            ways={"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "ways": {}})
     door_rows = dict((str(d["object"]), d) for d in lv.summary()["doors"])

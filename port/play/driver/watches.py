@@ -63,7 +63,7 @@ def magazine_specs(i):
 
 def charged(reads, i):
     """Whether that weapon fires from a charge: its definition has no magazine, or a first one that holds no rounds (the
-    rule of weapon_has_ammunition). None when it is not read."""
+    rule of weapon_has_ammunition). None when the magazine count is not read."""
     count, most = (reads.get(w) for w in magazine_specs(i)[1:])
     return None if not isinstance(count, int) else count <= 0 or most is not None and most & 0xffff == 0
 
@@ -217,7 +217,7 @@ def first_known(i):
     return "g_actors->0x44->0x%x" % (0x888 * i + 0x58)
 
 
-# ---- the screens: the window manager's current screen of each window, the front one first, its number and the widget
+# ---- the screens: the window manager's current screen of each watched window, the front one first, its number and the widget
 # that has its focus; whether a menu or the campaign is on; and the film in front of them (g_movie_player_state: whether
 # films can play, whether this one takes a button yet, its flags, and its handle)
 MENU_WINDOWS = (0x40c, 0x3d4, 0x2f4, 0x618, 0x2bc, 0x1dc, 0x450, 0x19c, 0x15c, 0x11c, 0xdc, 0x9c, 0x34)

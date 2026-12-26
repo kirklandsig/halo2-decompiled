@@ -59,7 +59,7 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 	return s;
 }
 
-/* until the socket has something to read: 0, or -1 when it has not in time */
+/* until poll reports an event on the socket: 0, or -1 on timeout or poll failure */
 static int port_test_wait(int s)
 {
 	struct pollfd p;
@@ -155,7 +155,7 @@ static void port_test_signal(int number)
 }
 
 /* how long port_net_wait takes on a socket with nothing to read, in milliseconds,
-   while the signals come; far too long when the wait fails */
+   while the signals come; replaces and cancels any earlier real-time timer */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	struct itimerval every, none;

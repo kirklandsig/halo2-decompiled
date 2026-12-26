@@ -38,7 +38,7 @@ struct stand_in
 	unsigned long rate, step;          /* samples a second, bytes of one sample of every channel */
 	unsigned long taken;               /* bytes written, for the log */
 	int number;
-	int looked;                        /* its calling thread's stack has been looked at */
+	int looked;                        /* the first read or write has asked about the stack settings */
 	char *piece;                       /* a recording's, of the size that it asked for */
 	size_t piece_size;
 	int piece_given;                   /* and not dropped yet */

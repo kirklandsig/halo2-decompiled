@@ -131,9 +131,9 @@ bool port_frame_for_another(const port_net_frame *frame)
 	return mark && port_own_address(&own, NULL) && mark != port_mark_of(&own);
 }
 
-/* A datagram that was sent more than one way comes more than once, all of
-   them within the network's delay and at the same socket: the last
-   port_seen_room of that kind are kept, and true is one that came before */
+/* A datagram sent more than one way may come more than once at the same
+   socket: the last port_seen_room distinct arrivals of that kind are kept
+   across all sockets, and true is one that came before at this socket */
 const int port_seen_room = 256;
 
 bool port_came_before(long s, const port_net_frame *frame)
@@ -213,7 +213,7 @@ struct port_read_budget
 {
 	long s;
 	unsigned start;                        /* the host's clock at the first of the reads, or when it was enough */
-	unsigned reads;                        /* since the socket was empty */
+	unsigned reads;                        /* since the start of this read budget */
 	bool enough;
 };
 
@@ -264,6 +264,7 @@ static bool port_is_broadcast(const port_net_address *plain)
 	return plain->family == PORT_NET_FAMILY_IPV4 && memcmp(plain->address, all, 4) == 0;
 }
 
+/* a yes uses one of the allowance */
 bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 {
 	unsigned now = port_net_milliseconds(), back = (now - allowance->since) / time;
@@ -283,15 +284,16 @@ bool port_allowed(port_allowance *allowance, unsigned most, unsigned time)
 	return true;
 }
 
-/* The host broadcasts an answer of about 1 KB to every search it reads
+/* The host can broadcast an answer of about 1 KB to each search it reads
    (network_message_answer_search 0x93fa0), and one datagram has room
    for 99 searches, so a stranger could fill the whole network with answers. A
    searching machine asks every 1.5 seconds (system_link_search_update 0xb2ea0):
-   20 answers a second are enough for twice as many as a session holds. */
+   20 answers a second are enough for 30 searching machines. */
 static port_allowance port_broadcasts;
 
-/* sends one plain datagram to everybody: the byte count when one is sent,
-   or the last failure. Without a host address there is no route. */
+/* sends one plain datagram to everybody: the byte count when one is sent
+   or the broadcast limit stops it, or the last failure.
+   Without a host address there is no route. */
 static int port_send_broadcast(int s, port_net_frame *frame, const char *buffer, int length, const port_net_address *to)
 {
 	static port_net_address ways[port_everybody_room];
@@ -437,7 +439,7 @@ bool port_is_taken(void)
    (network_link_open_endpoint 0x92ae0: ports 1000, 1001, 1005 and 1006);
    the host port is the game's plus the base. A port the host will not
    give fails as the host says, and the port says so once
-   (port_net_report_bind): the game reads no reason
+   (port_net_report_bind): the game reads the reason but ignores it
    (transport_endpoint_open_at_local_address 0xb4ed0). */
 int __stdcall bind(long s, const struct sockaddr *address, int length)
 {
@@ -494,8 +496,8 @@ int __stdcall recv(long s, char *buffer, int length, int flags)
 /* One datagram to a peer's secure address: each of the ways to the peer
    (port_ways), at the peer's own ports, under the association's key. An
    address that is no peer's has no route (WSAEHOSTUNREACH:
-   transport_endpoint_send_to 0xb5110 gives -1). A peer's always counts as
-   sent while the port has an address of its own: the game ends the
+   transport_endpoint_send_to 0xb5110 gives -1). A peer's counts as sent
+   even on "no route" while the port has an address of its own: the game ends the
    connection at the first "no route" (network_link_update_connections
    0x93090), but then the way there is only gone for a moment (a cable, a
    wireless network that changes its station). The datagram is lost, as any
@@ -551,8 +553,8 @@ int __stdcall sendto(long s, const char *buffer, int length, int flags, const st
 /* Whether a datagram that came is for the game: PORT_NET_TRACE_RECEIVE, with
    its sender as the game is to see it, or why it is dropped (a
    PORT_NET_TRACE_DROP_*). The game sends no empty one (network_link_send_packet
-   0x932f0), and one read as 0 bytes would end network_link_receive's look at
-   that socket for the frame. The sender's port is given less the sender's
+   0x932f0), and one read as 0 bytes would make network_link_receive move
+   on to the next socket. The sender's port is given less the sender's
    base. A plain one's sender is given by its host address, a secure one's by
    its secure address here, made if there was none
    (transport_security_resolve_address 0x7ab60 then finds its console address
@@ -666,8 +668,8 @@ int __stdcall shutdown(long s, int how)
 	return port_net_shutdown((int)s);
 }
 
-/* the milliseconds a wait may take: -1 for no limit, or the time limit
-   rounded up; -2 for a limit that is not one */
+/* the time limit in milliseconds, rounded up; -2 for a negative
+   limit. select itself supplies -1 for no limit */
 static int port_milliseconds(long seconds, long microseconds)
 {
 	if (seconds < 0 || microseconds < 0)

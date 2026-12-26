@@ -2,29 +2,29 @@
 
 /* ---- the pixel stage's draws ----
 
-   A draw through the pixel stage is drawn on the target's image by its shape's shader (shaders.h),
+   A draw through the pixel stage uses its shape's shader (shaders.h),
    with
 
-   - its textures as images: every level of each, a cube map as six flat layers, a volume's slices as
-     layers. The texels are the ones the software path's reader gives (port_sampler_decode);
-   - one sampler for every stage (the nearest texel, the edges clamped): the shader fetches each texel
-     whole and does the filter, the address modes and the border colour itself (graphics_shader_texture.c). It
-     reads at the level of detail the software path works out, not at the card's own;
-   - its constants (the program's, the fog colour, the coordinate scales, the alpha reference, the depth
+   - its textures as images: in the exact way, a cube map as six flat layers, a volume's slices as
+     layers. The lighter way uses the card's own cube maps and volumes and may round texels to bytes;
+   - in the exact way, one sampler for every stage (the nearest texel, the edges clamped). The shader
+     does the filter, the address modes and the border color itself (graphics_shader_texture.c), at the
+     level of detail the software path works out. The lighter way can use the card's filters (light_reads.h);
+   - its constants (the program's, the fog color, the coordinate scales, the alpha reference, the depth
      clip planes) in a uniform slot of its own;
-   - one pipeline per shape and state, made when first needed; the blend colour and the stencil's
-     reference and masks are set for the draw. Where the card reads its colour attachment in the order
-     pixels are drawn (port_vk_blend_reads) the shader blends too, in the software path's steps: a card's
+   - one pipeline per shape and state, made ahead or when needed. The blend color and the stencil's
+     reference and masks are set for the draw. Where the card reads its color attachment in the order
+     pixels are drawn (port_vk_blend_reads) the shader blends too, in the software path's steps. A card's
      blend unit rounds in its own way;
-   - with a depth or stencil test, the depth buffer's image beside the colour image in one pass.
+   - with a depth or stencil test, the depth buffer's image beside the color image, or alone if no color is written.
 
    Every such draw comes here first, so the depths a later equal-depth test compares were all
-   written by one rasteriser. What the backend cannot take (a shader the driver refused, a texture
-   larger than the staging ring, a target larger than the depth buffer or overlapping it) goes to
-   the software path, counted by its reason. */
+   written by one rasterizer. What the backend cannot take (a shader the driver refused, a texture
+   larger than the staging ring, a target larger than the depth buffer or overlapping it in a color pass)
+   goes to the software path, counted by its reason. */
 
 #define PORT_VULKAN_TEXTURES 1024                /* the most kept (port_vk_texture_rooms) */
-#define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the texture images together, at most */
+#define PORT_VULKAN_TEXTURE_BYTES (768u << 20)   /* the limit used to make room for texture images */
 /* the same where the processor draws, whose memory is the program's own addresses: past this many
    bytes those textures go that no draw has read for ten seconds. What a view reads stays, up to the
    bound above: a level may read 700 MB, and with a lower bound for all they would be made again in
@@ -34,7 +34,7 @@
 #define PORT_VULKAN_UNIFORM_SLOTS 4096           /* one for each draw that is not joined to the one before (like_draws.h):
                                                     four players' 4,600 draws of a frame take some 500 */
 #define PORT_VULKAN_UNIFORM_SLOT 1024            /* PORT_U_VECTORS vectors of four floats (graphics_shader.h) and 8
-                                                    of the stipple pattern's rows, rounded up to 256 bytes, the
+                                                    vectors for the stipple pattern's 32 rows, rounded up to 256 bytes, the
                                                     largest alignment a host may ask of a slot */
 #define PORT_VULKAN_PIPELINES 4096
 /* a pixel stage triangle in the corners' buffer: its three corners (the place, the two colours,
@@ -60,11 +60,11 @@ struct port_vulkan_texture
 	int kind;                            /* how its texels are read (one format has kinds of its own,
 	                                        some of a pair's parts signed) */
 	int cube, swizzled;
-	int volume;                          /* a volume: its slices as layers, depth of them at level 0 */
+	int volume;                          /* a volume: its slices as layers in the exact way, depth of them at level 0 */
 	DWORD depth;
-	uint32_t layers;                     /* the image's layers: 6 a cube map, depth a volume, else 1 */
+	uint32_t layers;                     /* the image's layers: 6 a cube map, depth a volume in the exact way, else 1 */
 	unsigned char *kept;                 /* a copy of the bytes its image was filled from, which the
-	                                        next draw compares with the memory (port_vk_texture_spans), */
+	                                        next draw in a new epoch compares with the memory, or sooner if marked, */
 	size_t kept_size;                    /* and their count */
 	unsigned long compared_epoch;        /* the memory's epoch at which the kept copy was last found the
 	                                        memory's bytes (compared, or filled); 0 none */
@@ -79,14 +79,14 @@ struct port_vulkan_texture
 	uint64_t used_at;                    /* the last draw that read it */
 	struct port_vulkan_image *target;    /* a render target's own image, read as it is: the view alone is this
 	                                        entry's (image and layout are the target's) */
-	int depth_colour;                    /* an image that holds the depth buffer's words as colour
-	                                        bytes, made on the host device (port_vk_depth_colour) */
+	int depth_colour;                    /* an image that holds the depth buffer's words as color
+	                                        bytes or its raw depths, made on the host device (port_vk_depth_colour) */
 	int snapshot;                        /* an image of a render target's format that holds a copy of
 	                                        a target, made on the host device for a draw into that target,
 	                                        or, with levels, of the targets its levels are */
 	struct port_vulkan_image const *snapshot_of;  /* the target it was last copied from (level 0's), */
-	uint64_t snapshot_at;                /* and the draw it was copied for */
-	unsigned long snapshot_changes;      /* and the target's change stamp then (the levels' latest) */
+	uint64_t snapshot_at;                /* and the last draw that took the copy */
+	unsigned long snapshot_changes;      /* the change stamp for a depth copy or the latest of the mip levels' */
 	int raw_depths;                      /* a shadow map's raw depths (a float a texel, read in all
 	                                        four parts: port_vk_depth_colour) */
 	DWORD texel_bytes;                   /* a texture's image: 4 bytes a texel (each channel a whole
@@ -110,7 +110,7 @@ static size_t port_vk_texture_total;
    software host device their images lie in the game's own address space
    (about 1 MB each: a texel of an image of fours is 16 bytes); where that
    runs out the textures no draw needs are let go and the memory asked for
-   again (port_vk_allocate). The table's loops go to port_vk_texture_top,
+   again (port_vk_allocate). Most searches go to port_vk_texture_top,
    past the last entry used so far. The counts for the notes: the most
    bytes of their images, those let go to make room for another */
 static int port_vk_texture_top;
@@ -130,11 +130,11 @@ static int port_vk_texture_rooms(void)
 	}
 	return rooms;
 }
-/* HALO2_PORT_VULKAN_TEXTURE_BYTES (port_vk_texture_bytes_on, below): 1 textures as images of bytes
-   where they are whole numbers, 0 not; -1 not read yet */
+/* HALO2_PORT_VULKAN_TEXTURE_BYTES (port_vk_texture_bytes_on in texel_formats.h): 1 allows images of
+   bytes, 0 disables them in the exact way, -1 not read yet */
 static int port_vk_texture_bytes_mode = -1;
-/* HALO2_PORT_VULKAN_TEXTURE_FOURS (port_vk_texture_fours_on, below): unset or 1 textures as images of
-   fours where they are whole numbers, 0 not; -1 not read yet */
+/* HALO2_PORT_VULKAN_TEXTURE_FOURS (port_vk_texture_fours_on in texel_formats.h): unset or 1 allows
+   fours with fixed state where byte images are off, 0 disables them, -1 not read yet */
 static int port_vk_texture_fours_mode = -1;
 #define PORT_VK_FOURS 0x110u             /* texel_bytes of an image of fours: its low byte the bytes a texel */
 
@@ -148,7 +148,7 @@ static DWORD port_vk_texel_size(DWORD texel_bytes)
    epoch */
 static unsigned long port_vk_compare_count[3];
 
-static VkSampler port_vk_the_sampler;    /* every stage's (draw_states.h) */
+static VkSampler port_vk_the_sampler;    /* every stage's default (draw_states.h) */
 
 /* a pipeline's shape and state */
 struct port_vulkan_pipeline_key
@@ -175,7 +175,7 @@ struct port_vulkan_pipeline
 static struct port_vulkan_pipeline *port_vk_pipeline_table;
 static int port_vk_pipeline_last;        /* the entry the last lookup gave */
 static int port_vk_pipeline_count;
-/* the pipelines' keys' hashes (as the shapes', above) */
+/* the pipelines' keys' hashes (as the shapes' in shaders.h) */
 static uint32_t port_vk_pipeline_hashes[PORT_VULKAN_PIPELINES];
 
 static int port_vk_pixel_drawing;        /* 0 not tried yet, 1 ready, -1 failed */
@@ -193,10 +193,9 @@ static size_t port_vk_texture_staging_used;
    kept. (llvmpipe maps a page to make a set and unmaps it when the pool is reset: two system calls
    for every draw.) A set is written again whenever its slot is (port_vk_pixel_set), which is only
    once the card has finished the commands that read the slot before. The two buffers' descriptors
-   never change for a slot and are written when the set is made; the textures and the attachments a
-   draw reads are written at every draw. A binding a draw does not write keeps what an earlier draw
-   wrote, and no shader reads one: graphics_shader_fragment.c declares a sampler for the stages a shape reads
-   alone */
+   never change for a slot and are written when the set is made. Each time the slot is filled, every
+   stage gets a texture, port_vk_nothing for an unused stage (draw_sets.h). An attachment binding the
+   draw leaves alone may keep what an earlier draw wrote. Its shader does not read it */
 static VkDescriptorSet port_vk_slot_sets[PORT_VULKAN_SUBMITS][PORT_VULKAN_UNIFORM_SLOTS];
 
 /* the uniform slots and the textures' staging from the start: after a wait
@@ -209,7 +208,8 @@ static void port_vk_pixel_flushed(void)
 }
 
 /* a buffer in the PC's memory, mapped: for the processor to write in order and the card to read,
-   for both to do both, or for the processor to read what the card wrote (memory.h). 0, and nothing
+   for both to do both, or for the processor to read what the card wrote (call port_vk_to_read first,
+   memory.h). 0, and nothing
    left of it, where there is no room */
 static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuffer *buffer, VkDeviceMemory *memory,
 	unsigned char **bytes)
@@ -240,11 +240,10 @@ static int port_vk_host_buffer(VkDeviceSize size, VkFlags usage, int use, VkBuff
 }
 
 /* what the pixel stage's draws need besides the shapes: the pipelines'
-   table, the uniform buffer, the descriptor pool, the textures' staging
-   ring and the pass with the depth buffer; the first time a draw needs
-   them (the lock held). The textures are images of four floats a texel,
-   each texel fetched whole (the shaders filter): a host device that
-   cannot read that format leaves the pixel stage to the software path. */
+   table, the uniform buffer, the descriptor pools and the textures' staging
+   ring, the first time a draw or the making of shapes ahead needs them
+   (the lock held). Textures may need four floats a texel. A host device
+   that cannot read that format leaves the pixel stage to the software path. */
 static void port_vk_shapes_begin(void);
 
 static int port_vk_pixel_draw_ready(void)
@@ -266,8 +265,8 @@ static int port_vk_pixel_draw_ready(void)
 			"stays in the software path");
 		return 0;
 	}
-	/* the images of bytes (port_vk_texture_divisors), where
-	   the host device reads them; else four floats for every texture */
+	/* the images of bytes and of fours (port_vk_texture_divisors),
+	   each where the host device reads its format */
 	memset(&properties, 0, sizeof(properties));
 	vkGetPhysicalDeviceFormatProperties(port_vk_physical, VK_FORMAT_R8G8B8A8_UNORM, &properties);
 	if ((properties.optimalTilingFeatures & wanted) != wanted)

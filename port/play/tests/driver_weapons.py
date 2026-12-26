@@ -118,8 +118,8 @@ def what_a_weapon_is():
 
 @check
 def blade_is_put_away():
-    """With a blade in the hand the other weapon, if that has anything left; not while the blade is at work. A blade
-    counts as empty in the hand and out of it."""
+    """With a blade in the hand the other weapon, if that has more than two rounds left; not while the blade is at work.
+    A blade counts as empty in the hand and out of it."""
     there = LyingAbout()
     for held, spare, cutting, away in ((0, 40, 0, True), (0, 0, 0, False), (0, 40, 990, False), (1, 40, 0, False)):
         d, sent, _ = fighter([])
@@ -136,9 +136,9 @@ def blade_is_put_away():
 
 @check
 def weapon_gone_to():
-    """Both weapons dry: to the nearest that lies about with something in it, and the action button held there; taken
-    when the weapon in hand is another, which counts as good for 10 bursts more though it reads no round; else three
-    tries, and not to that one again for a while. With rounds left, or on the later levels, nothing is looked for."""
+    """Both weapons dry: to the nearest that lies about with enough left in it, and the action button held there; taken
+    when the weapon in hand changes or reads rounds. A new one counts as good for 10 bursts though it reads no round.
+    Else three tries, then leave it awhile. With plenty left, or on the later levels, nothing is looked for."""
     there = LyingAbout(((1.5, 0.0, 0.0), 0, 4, 0.0, 0), ((3.0, 0.0, 0.0), 0, 40, 0.0, 0),
                        ((-6.0, 0.0, 0.0), 0, 0, 0.0, 1))
     for takes in (True, False):
@@ -207,7 +207,7 @@ def second_weapon_is_changed():
 @check
 def weapon_that_bursts_is_changed():
     """On board of the fifth level's platform the second weapon that bursts is changed for one that lies about, whatever
-    the first one has left, once, and the unit goes back to its stand; elsewhere, or with the other one in hand,
+    the first one has left, once, and the unit goes back to its stand; elsewhere, or with the one that bursts in hand,
     nothing is."""
     for more, takes in (({}, True), ({"on_deck": None}, False), ({"weapon": 9}, False), ({"blast": -1}, False)):
         d, sent, log = near_a_weapon((96, 8), **dict({"blast": 9, "on_deck": 500, "fronts": 3, "due": 3}, **more))
@@ -253,7 +253,8 @@ def near_the_racks(goal=41, **more):
 
 
 def way_to_a_rack(d, tick, at):
-    """The places of the way to a rack from a place of the start's frame, in that frame, or None."""
+    """The places of the way to a rack from a place of the start's frame, in that frame, or None.
+    Counts the rack as gone to."""
     way = d.arms(tick, in_world(d, at))
     return way and [d.frame(q) for q in way]
 
@@ -265,7 +266,7 @@ def same(a, b):
 @check
 def racks_when():
     """Low on rounds near them; not with many rounds, far off or under them, just hit or with the shield half down. With
-    none left at all with the shield half down too, once nothing has hit the unit for 60 ticks."""
+    none left at all with the shield half down too, once nothing has hit the unit for more than 60 ticks."""
     for more, at, takes in (({}, DOORWAY, True), ({"rounds": (170, 40)}, DOORWAY, False),
                             ({"hit_at": 950}, DOORWAY, False), ({"vit_now": (30.0, 70.0, 1.0, 0.5)}, DOORWAY, False),
                             ({}, (28.6, -45.49, -4.0), False), ({}, (19.75, -45.49, -5.4), False),
@@ -298,7 +299,7 @@ def rack_gone_to():
 
 @check
 def rack_gone_to_again():
-    """A trip broken off by a fight of 900 ticks before the unit is there is made again; after two in vain the place is
+    """A trip that takes more than 900 ticks before the unit is there is made again. After two in vain the place is
     left alone, but not with both weapons dry."""
     d, _, log = near_the_racks()
     at = in_world(d, DOORWAY)
@@ -312,8 +313,8 @@ def rack_gone_to_again():
 
 @check
 def each_rack_once():
-    """Each place once until the level is set back; from volume 40's side by the way back through the doorway, but not
-    so far with rounds left."""
+    """Each place once until more than 3000 ticks pass or the level is set back. From volume 40's side by the way
+    back through the doorway, but not so far with many rounds left."""
     d, _, _ = near_the_racks()
     far = (28.4, -56.9, -4.0)
     d.s["rounds"] = (0, 0)

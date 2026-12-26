@@ -4,7 +4,7 @@
     python3 port/winplay/test.py            # every check
     python3 port/winplay/test.py -k stop    # the checks whose name has 'stop'
 
-The checks live in tests/. Whole runs use stand-ins for port/link.py and Wine (tests/stage.py).
+The checks live in tests/. Whole runs expect stand-ins for port/link.py and Wine from winplay.tests.stage.
 The player walks and fights in simulated levels (tests/worlds.py, level_worlds.py and fight_worlds.py).
 
 The runner clears inherited HALO2_PORT_* settings. Each check keeps scratch files under build/winplay.

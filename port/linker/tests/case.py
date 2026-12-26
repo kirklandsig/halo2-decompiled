@@ -185,7 +185,7 @@ class Case:
         return self.built(command, folder / (file.stem + ".o"), file)
 
     def handler(self, folder):
-        """The object with the handler that every program of the link's has, for its faults and its time limit."""
+        """The object with the Linux run image's handler for its faults and its time limit."""
         text = folder / "stand-ins.s"
         text.write_text(self.link.standins_text([]))
         return self.built(self.asm, text.with_suffix(".o"), text)
@@ -197,7 +197,8 @@ class Case:
 
     def for_linker(self, folder, objects):
         """Return objects ready to link. For Microsoft names, replace '@' because the linker reads it as a version marker.
-        Choose one replacement character unused across all the objects' symbol tables."""
+        Choose one replacement character unused across all the objects' symbol tables.
+        Renaming removes and recreates folder and all its contents."""
         keys = [rel(obj) for obj in objects]
         tables = dict((key, self.link.read_symbols(ROOT / key)) for key in keys)
         names = self.link.link_name_map(tables)[0] if self.ms_names else {}

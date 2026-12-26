@@ -83,8 +83,8 @@ def card_program():
 
 def graphics_devices(environment, seconds=CARD_SECONDS, loader=None):
     """Run the probe with the game's environment and an optional loader library.
-    Return ([(kind, name)], None) in loader order, ([], why) if the loader
-    reports no devices, or (None, why) if the probe cannot give an answer."""
+    Return ([(kind, name)], None) in loader order, ([], why) if the probe
+    reports no devices or cannot list them, or (None, why) if the probe itself fails."""
     program, why = card_program()
     if program is None:
         return None, why
@@ -201,10 +201,9 @@ def card_advice(cards, only_64, version=None):
 
 
 def second_card_advice(cards, only_64, version=None):
-    """what a player is told when the game draws on the card in the
-    processor's package while the host has an NVIDIA card too, whose own
-    driver is here in its 64-bit form alone (a laptop's two cards); [] when
-    that is not so"""
+    """what a player is told when the host has an NVIDIA card using
+    NVIDIA's own driver, whose Vulkan library is here in its 64-bit
+    form alone; [] when that is not so"""
     if NVIDIA_LIBRARY not in only_64 or not any(maker == "NVIDIA" and driver == "nvidia" for maker, driver in cards):
         return []
     return ["This host has an NVIDIA card too, whose Vulkan driver is here in its 64-bit form alone. With its 32-bit "
@@ -220,9 +219,9 @@ def nvidia_version():
 
 
 def print_cards(wanted):
-    """demo.py --cards: the graphics devices the game can draw on, the one
-    a run would take marked; exit 1 where there is none, or they could not
-    be listed"""
+    """--cards: the graphics devices the loader lists, the one
+    device_choice takes marked; exit 1 where there is none, or they could
+    not be listed"""
     devices, why = graphics_devices(dict(os.environ))
     if not devices:
         print("no graphics device for the game here: %s" % why)

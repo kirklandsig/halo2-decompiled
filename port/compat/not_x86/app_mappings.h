@@ -120,7 +120,7 @@ void *port_app_mmap(void *start, size_t size, int prot, int flags, int fd, off_t
 		struct mapping *mapping = malloc(sizeof(*mapping));
 		if (mapping)
 		{
-			/* Try the address as a hint. Enforce MAP_FIXED_NOREPLACE ourselves. */
+			/* Try the address as a hint. Enforce MAP_FIXED_NOREPLACE ourselves, except for borrowed pages. */
 			result = mmap(start, size, prot, flags & ~MAP_FIXED_NOREPLACE, fd, offset);
 			if (result != MAP_FAILED && (flags & MAP_FIXED_NOREPLACE) && result != start)
 			{

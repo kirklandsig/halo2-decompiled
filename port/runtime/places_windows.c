@@ -80,10 +80,10 @@ PORT_IMPORT long __stdcall NtClose(void *handle);
 
 /* what sits in a range, in words: the first part of it that has a name,
    a library's or a file's, without its folder (letters outside ASCII
-   become a "?"), or else that there is other memory. (Wine calls a free
-   stretch up there reserved, so the first part that is not free may be
-   nothing at all; one with a name is always there.) The name is asked of
-   ntdll.dll, as the crash report asks it (windows/start.c): kernel32.dll's
+   become a "?"), or else that there is other memory or nothing there.
+   (Wine calls a free stretch up there reserved, so the first part that
+   is not free may be nothing at all.) The name is asked of
+   ntdll.dll, as the crash report asks it (windows/start_crash.h): kernel32.dll's
    call for it came with Windows 7, and a program that imports it does not
    start on an older one. */
 static void port_holder_in(void *process, const void *start, size_t length, char *words, size_t size)
@@ -138,8 +138,9 @@ int port_host_pages_given(const void *start, size_t length)
 /* ---- the new start ---- */
 
 /* Ctrl+C, the text window's closing and the like are the second process's
-   to answer; this one ends when that one has. The system runs this on a
-   thread of its own, which stays to the end: at the window's closing the
+   to answer. This one normally ends when that one has. The system runs
+   this on a thread of its own, which waits unless the job allows an early
+   end. At the window's closing the
    system ends a process as soon as this returns, and a process that ends
    while one of its threads is still starting or ending may lose its status
    (seen under Wine) */
@@ -185,8 +186,8 @@ static int port_again_job_rules(unsigned long flags)
 }
 
 /* a job whose processes the system ends when its last handle is closed.
-   This process has the only one and never closes it, so the program does
-   not go on without the process it was started as. Where there is none to
+   This process keeps the only handle while the second runs. At the text
+   window's closing and the like it lifts the rule. Where there is none to
    be had, or the second process cannot be put into it (a Windows before 8
    takes a process into one job only, and whatever started this one may
    have put it into another), the program goes on all the same */
@@ -196,7 +197,7 @@ static void port_again_job(void)
 	port_again_job_rules(JOB_ENDS_AT_CLOSE);
 }
 
-/* a standard handle the new process may use too */
+/* a standard handle, made inheritable for the new process and later ones */
 static void *port_again_handle(unsigned long which)
 {
 	void *handle = GetStdHandle(which);

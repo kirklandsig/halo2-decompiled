@@ -17,7 +17,7 @@ def world(place, count=level6.VOLUMES):
 
 @check
 def sixth_level_ways():
-    """Its goals are its own, and their known ways are joined end to end."""
+    """Its goals are its own, and each known way comes near the end of the one before it."""
     goals = [g for g in level6.GOALS if isinstance(g, int)]
     assert level6.GOALS[-1] == "end6" and len(set(level6.GOALS)) == len(level6.GOALS)
     assert not set(goals) & set(level3.GOALS + level4.GOALS + level5.GOALS)
@@ -48,7 +48,7 @@ def sixth_level_begins():
             d.begin_level(1.0, 50000, (490.0, 1.7, -7.5), 2066, "a check")
             d.s.update(goal=len(level5.GOALS) - 1, passed=[("aboard5", 49490)])
             d.sample(seconds, 49500, world((476.0, -34.0, -5.6), level5.VOLUMES))
-        for tick in range(0, 1000, 60):                 # (a scene, the unit 160 away)
+        for tick in range(0, 1000, 60):                 # (a scene, the unit about 146 away on the flat)
             seconds += 2.0
             d.sample(seconds, tick, world((-23.7, -0.4, -56.2)))
             assert d.level != 6, logs
@@ -158,8 +158,8 @@ def great_machine_is_started():
 
 @check
 def room_below_is_hunted_through():
-    """With a full shield; with less the unit stands, until the room's door is open. One that flies 10 over it, or
-    stands in an opening of its side, is not gone to; one on the ring round it by the ramp on its own side."""
+    """With a full or nearly full shield, otherwise the unit stands until the room's door is open. One that flies
+    high over it or stands in a side opening is not gone to. One on the ring is reached by the ramp on its side."""
     w = Waits("arena6", since=1800, actors=[], hunts={})
     d = w.d
     went, d.approach = [], lambda *a, **k: went.append(a[0])
@@ -205,8 +205,8 @@ def gallery_doors_in_turn():
 
 
 class Flight:
-    """The sky for the level's vehicle: it goes where the view points as fast as the stick says, and the view turns by
-    what the driver asks of it, 9 degrees a sample at the most."""
+    """The sky for the level's vehicle. It goes where the view points as fast as the stick says, and the view turns
+    as the driver asks, at most 9 degrees across and 6 up or down a sample."""
 
     def __init__(self, w):
         self.w, self.d, self.turns, self.tick = w, w.d, [0.0, 0.0], 10000
@@ -220,7 +220,7 @@ class Flight:
         return (0, 0), 1.0
 
     def fly(self):
-        """From the last room's seat until it is left: (where that is, the places flown over)."""
+        """From the last room's seat until the driver asks to leave it. Return that place and the places flown over."""
         d, pressed = self.d, self.w.pressed
         pos, yaw, pitch, seen = (115.5, 3.0, 27.2), 180.0, 0.0, []
         d.s.update(goal=level6.GOALS.index("board6"), view=(yaw, pitch), fw_seen=(-1.0, 0.0, 0.0))

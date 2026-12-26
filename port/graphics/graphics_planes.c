@@ -84,7 +84,7 @@ static void port_setup_last_report(void)
 /* 1 when the x87 unit (the 32-bit host library's lrintf converts there)
    and the SSE unit both round to the nearest, ties to even, as they do from
    the start and the game leaves them. Then the SSE unit's conversion gives
-   lrintf's whole number for any number in a long's range, tiny ones
+   lrintf's whole number for any number in the signed 32-bit range, tiny ones
    included (0 either way, whether or not the SSE unit takes them as 0) */
 static inline int port_raster_both_nearest(void)
 {
@@ -464,10 +464,10 @@ static __attribute__((noinline)) int port_lod_planes_other(int mode, struct port
 		struct port_lod_planes four;
 		int made_four, same;
 		DWORD stage;
-		/* (what the quick form leaves out keeps a pattern no plane has) */
+		/* (what the quick form leaves out keeps the fill pattern) */
 		memset(&four, 0xa5, sizeof(four));
 		made_four = port_lod_planes_four(triangle, state, &four, spreads);
-		/* the two masks always, the planes where some are made, and of those
+		/* the two masks when the results agree, the planes where some are made, and of those
 		   the stages the masks name */
 		same = made_four == made && four.stages == planes->stages && four.needs == planes->needs &&
 			(!made || memcmp(four.q, planes->q, sizeof(four.q)) == 0);

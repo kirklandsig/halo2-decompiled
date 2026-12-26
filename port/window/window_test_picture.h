@@ -106,7 +106,7 @@ static long compare_fitted_area(const unsigned char *area, unsigned int area_wid
 			if (near)
 			{
 				/* the places allowed across and down: the rule's, and the
-				   one over an edge the centre lies on */
+				   one over an edge the center lies on or near */
 				const double edge = 1.0 / 16;
 				int across[2] = { 0, 0 }, down[2] = { 0, 0 };
 				across[1] = ux - fx < edge ? -1 : ux - fx > 1 - edge ? 1 : 0;
@@ -148,8 +148,8 @@ static void mode_frames()
 {
 	struct port_window_status status;
 	TEST_CHECK("port_window_wanted", "HALO2_PORT_WINDOW=1 asks for a window", port_window_wanted() == 1);
-	/* the device's back buffer as the frame file has it: 640 x 480, rows
-	   with room after them, format 0x12 */
+	/* the device's back buffer: 640 x 480, rows with room after them,
+	   format 0x12 */
 	unsigned int pitch = 640 * 4 + 64;
 	make_frame(640, 480, pitch, 0);
 	int shown = port_window_present(g_frame, 640, 480, pitch, PORT_WINDOW_FORMAT_LINEAR_A);
@@ -643,7 +643,7 @@ static void present_noise(unsigned int width, unsigned int height, unsigned int 
 /* window_test_lost.c makes texture updates fail for *lost frames, or
    indefinitely for -1. It adds *with to the window flags and clears
    *without. Check that the renderer recovers after a brief failure and
-   that only failures while focused count towards the fallback to the surface. */
+   that once it has drawn, only failures while focused count toward the fallback to the surface. */
 extern "C" int __cdecl host_usleep(unsigned int microseconds) __asm__("usleep");
 static void mode_lost()
 {
@@ -752,7 +752,7 @@ static void mode_filter()
 		TEST_CHECK("filter", sizes[k].what, window_is(sizes[k].width, sizes[k].height) &&
 			FILTER_RIGHT(320, 240, 320 * 4, false));
 	}
-	/* a frame of another size in the player's window, and back */
+	/* frames of two other sizes in the player's window */
 	g_set_size(test_window(), 1000, 750);
 	present_noise(640, 480, 30);
 	TEST_CHECK("filter", "a frame of another size (640 x 480) in the player's 1000 x 750",
@@ -761,7 +761,7 @@ static void mode_filter()
 	TEST_CHECK("filter", "and of 160 x 120 (6.25 times: sharp's factor 6)",
 		window_is(1000, 750) && FILTER_RIGHT(160, 120, 160 * 4, false));
 	/* the renderer's device lost, its targets lost: the frame again at
-	   once, filtered right (the sharp filter's texture made again) */
+	   once, filtered right (the sharp filter's texture made again on device loss) */
 	port_window_read_status(&status);
 	unsigned long redraws = status.redraws;
 	library_event event;

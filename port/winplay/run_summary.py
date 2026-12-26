@@ -1,4 +1,4 @@
-"""port/winplay/run_summary.py: what a finished run reached and where it stopped, from its output and its kept frames.
+"""port/winplay/run_summary.py: what a finished run reached and where it stopped, from its output and frame progress.
 
 The report's numbers come from here: the gamepad's steps with the run second of each, what the port's layers said, the
 program's threads (--new-threads) and the kept frames."""

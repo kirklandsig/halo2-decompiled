@@ -270,7 +270,7 @@ static void test_caster_depth_range(shadow_target *target)
    18 in the window; C is behind the eye, at w -2.
 
    Each corner's z before the division is w - 1, so the depth is 16777215 (1 - 1/w). It reaches 0 at w 1, and there the
-   triangle must be cut: at window y 26, from x 30 to 66. What is left lies below A and B, in rows 18 to 26, and 1/w
+   triangle must be cut: at window y 26, from x 30 to 66. What is left lies below A and B, in rows 18 to 25, and 1/w
    runs evenly from 0.5 to 1 over them. Uncut the triangle would cover the rows above A and B instead, up to C's own
    window place at 48, 2 */
 static void test_caster_behind_the_light(shadow_target *target)

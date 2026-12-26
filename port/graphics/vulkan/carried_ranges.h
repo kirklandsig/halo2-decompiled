@@ -21,7 +21,7 @@
    writes them there: a lock, the surface found within a texture, a draw or clear the software path
    takes, a texture read from that memory. They are dropped when the memory is handed on
    (port_vulkan_handed_on) or when an image over them is copied back, as its pixels are newer. A
-   target whose first use is a clear of all of it is not filled at all. The check
+   target whose first use is a clear of all of it needs no fill outside the check. The check
    (HALO2_PORT_GRAPHICS_CHECK) carries nothing: its images are never ahead of the memory. */
 
 #define PORT_VULKAN_CARRY_BYTES 0x4000000u
@@ -61,7 +61,8 @@ enum
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];
 
-/* Return 1 if [start, end) overlaps a stored range. Adjacent ranges share no bytes. */
+/* Return 1 if [start, end) overlaps a stored range. The caller must supply a nonempty range.
+   Adjacent ranges share no bytes. */
 static int port_vk_ranges_touch(struct port_vk_ranges const *set, DWORD start, DWORD end)
 {
 	int i;
@@ -102,7 +103,8 @@ static int port_vk_ranges_add(struct port_vk_ranges *set, DWORD start, DWORD end
 	return 1;
 }
 
-/* Remove [start, end). Splitting a range needs one free entry or the upper
+/* Remove [start, end). The caller must supply a nonempty range.
+   Splitting a range needs one free entry or the upper
    part is lost. port_vk_copy_back makes room before a possible split. */
 static void port_vk_ranges_remove(struct port_vk_ranges *set, DWORD start, DWORD end)
 {

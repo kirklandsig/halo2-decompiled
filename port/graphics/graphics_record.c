@@ -173,7 +173,7 @@ static void port_record_flush(void)
 }
 
 /* Finish the previous block and reserve WORDS for the caller whose
-   return address is WRITER. Return the new push pointer or NULL. */
+   return address is WRITER. The buffer may move. Return the new push pointer or NULL. */
 DWORD *port_record_reserve(void *writer, DWORD words)
 {
 	struct port_device_words *device = port_device_words();

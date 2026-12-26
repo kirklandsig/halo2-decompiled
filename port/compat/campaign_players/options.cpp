@@ -1,4 +1,4 @@
-/* How many players the options of a campaign may have. The game asks as a level begins and at each checkpoint. */
+/* How many players the options of a campaign may have. The game asks when starting a session or loading a save. */
 
 #include "game.h"
 #include "game_loop.h"

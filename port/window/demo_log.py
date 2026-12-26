@@ -19,14 +19,14 @@ RUN_FAULT_RE = re.compile(r"^the run stopped at signal %d\b" % signal.SIGSEGV)
 # the same in rows of its own: "ended" with its kind and its words, and "end", how the game went after a time limit or
 # Ctrl+C
 ENDED_ROW, AFTER_ROW = "ended", "end"
-# lines of the game's log that belong to its end: the loader's (port/library) and the window's
+# lines of the game's log that help explain its end: the loader's at startup and the window's at close
 VALUES_NOT_FOUND = "start-up values were not found"
 WINDOW_CLOSED = "port window: the window was closed"
 # the window's lines of counts and of single frames (window_counts.c)
 COUNTS_RE = re.compile(r"^port window: (\d+) frames shown \(([\d.]+) a second over the last (\d+)\)")
 FRAME_RE = re.compile(r"^port window: frame (\d+), ([\d.]+) s after the window opened: (\d+) x (\d+), "
                       r"(\d+) of (\d+) pixels not black, checksum ([0-9a-f]{8})$")
-# the most rows of the table that are printed: the first and the last
+# the most rows printed unless the whole table is asked for: the first and the last
 FRAME_ROWS_FIRST, FRAME_ROWS_LAST = 20, 40
 # port/link.py keeps the end of a long stream in run.log and names the file that has all of it
 WHOLE_STREAM_RE = re.compile(r"its last (\d+) characters; the whole of it in (run-std(?:out|err)\.txt)")
@@ -48,7 +48,7 @@ FRAMES_FILE = "frames.tsv"
 
 def log_text(log, began=0.0):
     """Return (log text, files used to restore truncated streams).
-    Read each byte as one character. Ignore files older than began.
+    Read each byte as one character. Ignore stream files older than began.
 
     For the link's log, the full file's advertised tail must occur exactly
     once in the log. For Windows, the full file must end with the text
@@ -126,9 +126,9 @@ def frame_table(rows, whole=False):
     """the frames' table for a person: a heading and a row a frame, the
     first FRAME_ROWS_FIRST and the last FRAME_ROWS_LAST of a longer run
     (every row when whole).
-    A row says when the frame is black, and when it is the same picture
-    as the row before (the same checksum: nothing moved, or the game
-    stood still)"""
+    A row says when the frame is black, or when a non-black frame is the
+    same picture as the row before (the same checksum: nothing moved, or
+    the game stood still)"""
     if not rows:
         return []
     lines = ["%7s  %9s  %9s  %-17s  %s" % ("frame", "seconds", "a second", "not black", "checksum")]
@@ -232,14 +232,14 @@ def frames_file_text(rows):
 
 
 def level_lines(text):
-    """the first level's lines in a run's log: the loader's word on the
-    physics library's start-up values (it says when they were not found)"""
+    """the lines in a run's log about the physics library's start-up
+    values (the loader says when they were not found)"""
     return [line for line in text.splitlines() if "start-up values" in line.lower()]
 
 
 def run_logs(out, began):
     """the logs of this run in the link's output folder: the run's own
-    (run.log) and, with the link's --windows, the Windows program's
+    (run.log) and, with the link's --windows-run, the Windows program's
     (windows/run.log); a log older than the run's start is an earlier
     run's and left out"""
     logs = [out / "run.log", out / "windows" / "run.log"]
@@ -248,7 +248,7 @@ def run_logs(out, began):
 
 def run_reports(out, began):
     """the link's reports of this run in its output folder: the run's own
-    (run.txt) and, with the link's --windows, the Windows program's
+    (run.txt) and, with the link's --windows-run, the Windows program's
     (windows/run.txt), each only when written since the run began"""
     reports = [out / "run.txt", out / "windows" / "run.txt"]
     return [report for report in reports if report.is_file() and report.stat().st_mtime >= began]

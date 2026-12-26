@@ -139,7 +139,7 @@ def shadow_maps():
     check(what + ": every compare, filter and edge, every pixel by the rule, in eight forms", *right(runs, "400 draws, "))
     lines = sorted(set(r.line for r in runs))
     check(what + ": the same bits and the same number of reads in every form, wild places too", len(lines) == 1, lines)
-    # draws, pixels, passed over, partly lit, past an edge with a border, wrong
+    # draws, pixels, passed over, partly lit, past an edge with a border, wrong, reads, checksum
     numbers = runs[0].numbers
     check(what + ": many pixels partly lit, and many past an edge with a border",
           len(numbers) >= 6 and numbers[3] > 200000 and numbers[4] > 200000, runs[0].line)

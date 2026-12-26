@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Checks the platform layer's record layouts (layout_test.c) in every form
-the port's builds read the headers in. The checks are made by the compiler,
+"""Checks the platform layer's record layouts (layout_test.c) in five
+32-bit x86 forms. The checks are made by the compiler,
 so nothing is run and no game data is needed:
 
     python3 port/platform/test.py
@@ -28,7 +28,7 @@ def load_probe():
 
 
 def forms():
-    """(name, command) for each way the headers are read."""
+    """(name, command) for each form the layout test checks."""
     probe = load_probe()
     includes = ["-iquote", "port/platform"] + probe.INCLUDES
     out = []

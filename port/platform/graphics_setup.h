@@ -51,7 +51,7 @@ typedef struct port_d3dpresent_parameters
 #define D3DSWAPEFFECT_FLIP 2
 
 /* presentation interval: render_device_create_basic stores 0x80000000, and
-   render_device_configure adds it to an interval of 1 or 2 */
+   render_device_configure can add it to an interval of 1 or 2 */
 #define D3DPRESENT_INTERVAL_IMMEDIATE 0x80000000
 
 /* ---- creating the device ---- */
@@ -161,7 +161,7 @@ void WINAPI D3DDevice_GetViewport(D3DVIEWPORT8 *viewport);
 void WINAPI D3DDevice_SetGammaRamp(DWORD flags, D3DGAMMARAMP const *ramp);
 /* the flag frame_apply_parameters passes with its ramp: of the single bits, only 2
    gives back retail's bytes there (the inline call uploads the ramp at
-   once). The port applies every ramp at once and ignores the flags. */
+   once). The port copies the ramp at once, applies it at presentation and ignores the flags. */
 #define D3DSGR_IMMEDIATE 2
 void WINAPI D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(struct D3DSurface *) *out);
 struct D3DSurface *WINAPI D3DDevice_GetBackBuffer2(int index);

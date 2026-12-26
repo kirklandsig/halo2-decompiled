@@ -1,4 +1,4 @@
-"""port/winplay/tests/test_script_threads.py: the level's script threads, read from the running program's memory."""
+"""port/winplay/tests/test_script_threads.py: the level's script threads, read from a made-up program's memory."""
 
 import os
 import re

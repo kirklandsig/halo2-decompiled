@@ -34,10 +34,9 @@ PICTURE_AFTER = 1.0
 
 
 def keep_pictures(data, run_dir, folder):
-    """Copies, for each press of a path's table that found its screen on top, the newest frame kept before the game read
-    it, to FOLDER as PATH-LINE-SCREEN.bmp: the picture that press's own screen was drawn as, with the row the press was
-    for in the focus. The same path played on two programs gives pictures of the same names. Returns how many it
-    kept."""
+    """Copies, for each press with a known screen, the newest frame kept before the game read it and at least
+    PICTURE_AFTER seconds after the previous such read, if there is one, to FOLDER as PATH-LINE-SCREEN.bmp.
+    SCREEN is the screen the game read the press on, whatever the script names. Returns how many it kept."""
     try:
         with open(os.path.join(run_dir, "report.json")) as f:
             frames = sorted((x["second"], x["number"]) for x in json.load(f).get("frames") or [])
@@ -132,8 +131,7 @@ def run_report(run_dir, settings, since):
 
 
 def frame_time(progress):
-    """The time between two frames of the menus from 100 s of the run on, past the title and the profile screens; None
-    with too few of them."""
+    """The time between frames presented from 100 s of the run on, whatever screen is up; None with too few of them."""
     gaps = sorted(frame_intervals(progress, 100.0))
     return None if len(gaps) < 10 else {
         "frames": len(gaps) + 1, "median": gaps[len(gaps) // 2], "p90": gaps[int(len(gaps) * 0.9)], "slowest": gaps[-1]}
@@ -210,7 +208,7 @@ def script_mark(report, taps):
 
 def write_table(name, run_dir, out_dir, steps, settings, names, since=None, watched=None):
     """Writes the path's table from the harness's files in RUN_DIR, when written after SINCE, and from the runner's own
-    readings, WATCHED (Watch.readings); from the readings alone where the guard stopped the run. Returns (its data, its
+    readings, WATCHED (Watch.readings); without the harness's report where the guard stopped the run. Returns (its data, its
     text)."""
     os.makedirs(out_dir, exist_ok=True)
     data = table_data(name, run_dir, out_dir, steps, settings, names, since, watched or {})

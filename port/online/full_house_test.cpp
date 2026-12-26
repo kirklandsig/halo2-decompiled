@@ -1,7 +1,7 @@
 /* port: a full house: a system link game of up to 16 copies of the game
    with up to four players each (split screen), and up to 16 players in
-   all, which is the most a session takes. full_house_test.py builds it and
-   runs the copies, each in a network of its own.
+   all, which is the most a session takes. The copies can run in separate
+   networks or share one.
 
    A copy starts, runs its frames and signs in as the system link game test's do
    (system_link_game_test_run.h and the headers beside it). Here each copy
@@ -17,8 +17,8 @@
    (session_lobby_begin_leave 0x199e3c) make:
 
      0  nobody: the game goes on to its own end (PORT_TEST_TIME_LIMIT
-        seconds, the game's own 8 minutes without it), and the host takes
-        everybody back to the lobby
+        seconds per round, the variant's own limit without it), and the
+        host takes everybody back to the lobby
      1  the last client leaves in the middle of the game, waits at its main
         menu, joins the game again and is in it at its end
      2  the host leaves in the middle of the game: the session makes one of
@@ -29,7 +29,7 @@
         host's lobby and leaves it, again and again, and says how many
         joins held, how long they took and what the others ended with (2
         is a join that held), with PORT_TEST_REST milliseconds between
-        two tries. A failed join fails no check: how many a bad network
+        two tries. At least one join must hold: how many a bad network
         costs is what the scene measures
      5  as 1, but the last client does not leave: its PC goes to sleep.
         The script stops the program and takes its network away once it
@@ -39,24 +39,25 @@
 
    With PORT_TEST_VOICE 1 the first player of every copy has the scripted
    headset and everybody talks (full_house_test_voice.h): in the lobby each in
-   turn and then all at once, and in the map two at a time while they play.
+   turn and then all at once, and in the map one at a time, or two with
+   four or more talkers.
 
    PORT_TEST_VARIANT is the kind of game, 0 (slayer) to 6. The others are
    about more than the fighting: full_house_test_objective.h says how the
    copies play them and what each writes down. In a game of teams the talkers
-   of every second turn in the map hold the white button: their whole team
-   must hear them, however far. PORT_TEST_VARIANT2 and so on are the kinds of
+   of every second turn in the map hold the white button: while alive they
+   reach their living teammates, however far. PORT_TEST_VARIANT2 and so on are the kinds of
    the games that follow the first (and_another), and PORT_TEST_PRESET
    takes one of the ready-made variants of the kind (choose_the_variant).
 
    PORT_TEST_SWITCH, PORT_TEST_BOARD, PORT_TEST_DRIVE, PORT_TEST_HITS and
    PORT_TEST_MUTE at 1 add what full_house_test_world.h, _board.h, _drive.h,
-   _hits.h and _mute.h tell of, and the settings of port/window that
-   full_house_test.py --mouse gives a copy what _mouse.h does. In every game a
+   _hits.h and _mute.h tell of, and the mouse settings of port/window
+   give a copy what _mouse.h does. In every game a
    copy writes down who jumps on its screen (_jumps.h).
 
-   With PORT_TEST_SLOW each of this copy's frames in the map takes so many
-   milliseconds longer, as on a PC that is slow at drawing.
+   With PORT_TEST_SLOW this copy sleeps so many milliseconds each frame
+   of play_the_house, as on a PC that is slow at drawing.
 
    After the frames in the map each copy writes where it had every player
    (DIR/NAME-samples: the count, a word with bits for the players of this
@@ -138,8 +139,8 @@ static long scene;
 static long locals = 1;
 static long house_frames;		/* of all plays: every third is a sample */
 static long house_plays;		/* the frames of this play */
-static long slow_frames;		/* PORT_TEST_SLOW: each frame in the map takes so many milliseconds more, as on a PC that draws slowly */
-static real house_path[PLAYERS];	/* how far each player went on foot here, in steps of less than 2 */
+static long slow_frames;		/* PORT_TEST_SLOW: milliseconds to sleep each frame of play_the_house, as on a PC that draws slowly */
+static real house_path[PLAYERS];	/* how far each player went here, in steps of less than 2 */
 static real house_last[PLAYERS][3];
 static long house_seen[PLAYERS];	/* the frames it had a unit */
 static long house_units[PLAYERS];	/* how many units it had, one after another */
@@ -149,7 +150,8 @@ static long house_most;			/* the most players with a unit in one frame */
 /* the number of this game, from 1: others can follow the first (and_another) */
 static long house_game = 1;
 
-/* the name of a copy's file about this game: a later one's ends with its number */
+/* the name of a copy's file about this game: a later one's ends with its number.
+   The next call replaces the name */
 static const char *house_file(const char *what)
 {
 	static char name[64];
@@ -207,7 +209,7 @@ static unsigned int marked(unsigned int now)
 
 /* what each gamepad does: runs in turns of two seconds, turning, and from
    ten seconds on jumps, shoots and throws, every one at another time. The
-   X button stays up: a dead player's would ask for the betrayal boot */
+   X button stays up unless an action calls for it: a dead player's would ask for the betrayal boot */
 static void house_pads(unsigned int now)
 {
 	long machine = who[1] == 'h' ? 0 : port_link_test_setting_number("PORT_TEST_CLIENT", 1);
@@ -372,7 +374,7 @@ static void forget_the_walks(void)
 
 static s_game_variant house_variant;	/* of this game (choose_the_variant) */
 
-/* every player had a unit here and went somewhere. Some of the ready-made
+/* who had a unit here and how many went somewhere. Some of the ready-made
    variants let only so many live at once, the others wait (0x15d770) */
 static void house_walks(const char *directory, long players)
 {
@@ -518,7 +520,7 @@ static void choose_the_variant(void)
 static long house_maps_passed;	/* the maps of the list that no game was played on (one_lacks_the_map) */
 
 /* of a list of maps with commas between them the one for this game; the
-   list goes round */
+   list goes round. The next call replaces the name */
 static const char *map_of_this_game(const char *names)
 {
 	static char name[64];
@@ -561,7 +563,7 @@ static bool start_the_game(long map_id, const char *map_path)
 	if (limit >= 0)
 		variant.round_time_limit = limit;
 	if (variant.round_limit >= 5)
-		variant.round_limit = 2;	/* three rounds, and not until somebody has won three: with rounds so short many are drawn */
+		variant.round_limit = 2;	/* four rounds instead of playing to three or four wins: with rounds so short many are drawn */
 	if (objective_kind != KIND_SLAYER && (scene != SCENE_WHOLE || house_talks))
 		variant.score_limit = 0;	/* no score to win: three flags could end it before anybody leaves, or had their talk */
 	printf("%sthe game's time limit: %ld s\n", who, (long)variant.round_time_limit);
@@ -699,7 +701,7 @@ static void sleep_and_wake(const char *directory)
 }
 
 /* waits until the machines from to to - 1 (the host is 0) have written
-   their file of that name */
+   their file of that name, or returns silently at the time limit */
 static void wait_for_files(const char *directory, const char *what, long from, long to, unsigned int limit)
 {
 	unsigned int start = port_link_test_milliseconds();
@@ -752,7 +754,7 @@ static void look_for_the_house(const char *directory)
 	}
 }
 
-/* the others come one after another, up to a minute for all, and then every
+/* up to a minute for the other machines to come, and then every
    machine's guests; true when the lobby has everybody */
 static bool fill_the_lobby(const char *directory, const s_house_size *size)
 {

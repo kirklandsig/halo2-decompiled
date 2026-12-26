@@ -1,20 +1,20 @@
 /* port: what the distance between the copies does to a fight, in the full
-   house. full_house_test.cpp includes this file and nothing else does.
+   house. full_house_test.cpp and full_house_plans_test.cpp include this file.
 
-   A client's shot goes to the host as an event, and the host alone finds
-   what it hit (simulation_event_send_weapon_fire 0xa7d50,
+   A client's shot goes to the host as an event or by the trigger in its
+   controls, and the host decides the damage (simulation_event_send_weapon_fire 0xa7d50,
    simulation_event_send_damage_aftermath 0xa80f0). So a hit counts once the
    shot is there, and who fired sees the shield fall once the host's word is
    back.
 
    With PORT_TEST_HITS 1 players of different machines meet in twos, again and
-   again, up to four pairs at a time: the host puts one beside the other and
-   writes the plan into a file that every copy reads (hits_plan_file). The first
+   again, up to four pairs at a time: the host writes the plan into a file
+   that every copy reads (hits_plan_file), then puts one beside the other. The first
    aims at the other, where its own copy draws it, and from the plan's time on
-   holds the trigger, for HITS_FIRE or until the other is dead there. The other
-   faces it and stands still, or in every second meeting runs from side to
-   side; nobody aims ahead of a runner. Everybody else runs about and fires at
-   nothing. Each copy writes down (DIR/NAME-hits, a line for each meeting) when
+   attacks for HITS_FIRE or until the other is dead there. The other
+   faces it and stands still or runs from side to side; nobody aims ahead
+   of a runner. Everybody else only runs about.
+   Each copy writes down (DIR/NAME-hits, a line for each meeting) when
    it saw the first shot, the first loss of shield or body, and the death, by
    the clock that all copies share, how many rounds went and how many times the
    other was hurt, how far apart the two were as it began, with a clear line or
@@ -44,7 +44,7 @@ short player_control_requested_magnification_index(long user_index);	/* the zoom
 enum
 {
 	HITS_STOP = 800,	/* who is fired at stands still for so long before the other is put there, */
-	HITS_AIM = 3000,	/* and the first shot is so long after the plan: the moved player is there on every copy, and has turned */
+	HITS_AIM = 3000,	/* and the first shot is due so long after the plan, to give the moved player time to turn */
 	HITS_FIRE = 2500,
 	HITS_AFTER = 1500,	/* and so long after it the copies still look */
 	HITS_REST = 1000,
@@ -63,7 +63,7 @@ enum
 	HITS_SWORD = 17,	/* and the weapon that has nothing that fires */
 	HITS_ZOOM = 1500	/* so long before the first shot who fires looks for its scope */
 };
-static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other a shot beside goes: past its body, and well within what the help reaches */
+static const real HITS_ASIDE = 0.3f;	/* so far from the middle of the other a player aims: past its body, well within what the help reaches */
 
 struct s_hits_pair
 {
@@ -75,7 +75,7 @@ struct s_hits_pair
 struct s_hits_plan
 {
 	long number;		/* from 1 */
-	unsigned int from;	/* the shared clock at the first shot */
+	unsigned int from;	/* the shared clock when the first shot is due */
 	long count;
 	s_hits_pair pairs[HITS_PAIRS];
 };
@@ -178,7 +178,7 @@ struct s_hits_manner
 	real reach;		/* from how near */
 	bool is_a_press;	/* the press itself is the attack, and not the rounds that go */
 	real apart;		/* the two are put so far apart; 0: beside each other */
-	real aside;		/* and the shots go so far beside */
+	real aside;		/* and the shooter aims so far beside */
 };
 
 static s_hits_manner hits_manner(void)
@@ -213,7 +213,7 @@ static s_hits_seen *hits_now(s_hits_seen *after = NULL)
 	return seen < hits_seen + hits_count ? seen : NULL;
 }
 
-/* where who attacks looks: at the other's chest, from its own eyes */
+/* where each looks from its own eyes: at the other's chest unless the attack calls for another aim */
 static vector3f hits_direction(const real *at, const real *there, bool attacks)
 {
 	vector3f along = {there[0] - at[0], there[1] - at[1], there[2] + FIRE_AIM - at[2] - 0.62f};
@@ -295,8 +295,8 @@ static void hits_pad(long local, s_pad_state *pad)
 		pad->left_x = (since + HITS_SIDE / 2) / HITS_SIDE % 2 ? -32767 : 32767;
 }
 
-/* a loaded weapon in the player's hand, for all of a meeting when the
-   trigger is held; or grenades (a unit's two counts are at 0x23e) */
+/* ammunition for the meeting, or grenades (a unit's two counts are at
+   0x23e); a blow needs neither */
 static bool hits_is_armed(long player)
 {
 	const byte *unit = object_data(player_unit(player, NULL));
@@ -335,7 +335,7 @@ static void hits_host_frame(void)
 	s_hits_plan plan;
 	memset(&plan, 0, sizeof(plan));
 	dword busy = 0;
-	/* every pair in turn, one time standing and the next running */
+	/* pairs in turn, alternating standing and running within a plan unless aiming beside */
 	for (long k = 0; k < players * (players - 1) && plan.count < (hits_manner().aside ? 1 : HITS_PAIRS); k++)
 	{
 		long number = turn + k, shooter = number % players, victim = (shooter + 1 + number / players % (players - 1)) % players;
@@ -404,7 +404,7 @@ static void hits_look(s_hits_seen *seen, unsigned int now)
 	seen->body = body;
 }
 
-/* every copy, each frame: a new plan is read, and the meetings under way are looked at */
+/* every copy looks for a new plan every tenth of a second and watches the meetings each frame */
 static void hits_frame(void)
 {
 	if (!hits_asked)

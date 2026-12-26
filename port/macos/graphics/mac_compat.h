@@ -1,8 +1,8 @@
 /* port/macos/graphics/mac_compat.h: the Linux calls that the drawing code and
    the window make and macOS does not have, for the tests of build.py, which
    put it in front of each C file (-include). The game's own build has
-   port/macos/host/compat.h in its place, never both: here no memory lies in
-   the window and no address is moved. */
+   port/macos/host/compat.h in its place, never both. Only the plain tests
+   leave the game's addresses where they are. */
 #ifndef PORT_MACOS_GRAPHICS_COMPAT_H
 #define PORT_MACOS_GRAPHICS_COMPAT_H
 
@@ -85,7 +85,7 @@ static inline int malloc_trim(size_t keep)
 #define st_mtim st_mtimespec
 #endif
 
-/* a reservation of disk room: the file grows as it is written */
+/* no reservation of disk room here (ENOSYS): the file grows as it is written */
 static inline int fallocate(int descriptor, int mode, off_t offset, off_t length)
 {
 	(void)descriptor, (void)mode, (void)offset, (void)length;

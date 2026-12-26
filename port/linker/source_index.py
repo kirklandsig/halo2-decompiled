@@ -183,8 +183,8 @@ class SourceIndex:
             return {}
 
     def facts(self, rel):
-        """What this index has, the index of the one file rel, in lists that JSON keeps; add_facts puts them into another
-        index."""
+        """What this index has, in lists that JSON keeps. The index must cover only the one file rel.
+        add_facts puts the facts into another index."""
         return {"defs": [[k, [list(d[1:]) for d in v]] for k, v in self.defs.items()],
                 "decls": [[k, [x[1:] for x in v]] for k, v in self.decls.items()],
                 "var_decls": [[k, [x[1:] for x in v]] for k, v in self.var_decls.items()],
@@ -250,7 +250,7 @@ class SourceIndex:
         return best[1] if best else None
 
     def includes_of(self, rel, seen=None):
-        """The game headers a file includes, directly or through others."""
+        """The files a file includes by quoted name, directly or through others."""
         if seen is None:
             seen = set()
         for cand in self.included_by(rel):
@@ -437,7 +437,7 @@ class SourceIndex:
             if m:
                 self.note_decl(rel, line, m.group(1), "type")
             if "{}" not in s:
-                return        # a forward declaration
+                return        # a type name without a body
             rest = s.split("{}", 1)[1].strip()
             if not rest:
                 return

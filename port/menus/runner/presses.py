@@ -17,7 +17,7 @@ def own_times(report, rows, made):
     and each time by another delay, while a move can have changed the row by then. The runtime has a step no earlier
     than the runner makes it, and some of them at once, so the two clocks are apart by the longest time from the one to
     the other. (The game's reads cannot say it: how long they come after the press is what the times are taken for.)
-    Returns whether there were enough of them."""
+    Updates the report's run seconds in place. Returns whether there were enough of them."""
     apart = [made[r["line"]] - r["script second"] for r in rows
              if r["line"] in made and r.get("script second") is not None]
     if len(apart) < OWN_LEAST:
@@ -98,7 +98,7 @@ def press_rows(report, watch, names, steps, reads=(), progress=(), saves=(), lin
     rows = []
     for i, press in enumerate(presses):
         if press["line"] is None:
-            continue            # the runner's own (StepDriver.move): it has its read, and no line to judge
+            continue            # the runner's own: it can claim a read, and has no line to judge
         at, note = press.get("run second"), notes.get(press["line"], press.get("note", ""))
         later = next((p.get("run second") for p in presses[i + 1:] if p.get("run second") is not None), None)
         until = end if later is None else later
@@ -141,8 +141,8 @@ def press_read(press, read, read_on, progress):
 
 def answers(rows, focus, watch, pictures):
     """Puts into each press's row what the game answered it with: [the second the game read it, the second the screens
-    or the row in focus were seen changed, the second the first picture made after that was there], all from PICTURES,
-    [(second, number)] of every picture the runner saw. A press that changed nothing before the next one has none."""
+    or the row in focus were seen changed, the second the first picture made after that was there]. PICTURES gives
+    [(second, number)] of every picture the runner saw. A press with no change before the next read has none."""
     turns = sorted([f[0] for f in focus] + [w[0] for w in watch])
     reads = [r["read"]["second"] if r.get("read") else None for r in rows]
     for i, r in enumerate(rows):
@@ -153,7 +153,7 @@ def answers(rows, focus, watch, pictures):
         turn = next((t for t in turns if reads[i] - 0.015 < t < until), None)
         if turn is not None:
             shown = [p for p in pictures if p[0] > turn]
-            # (the picture the change was seen beside was begun before it: the next number is the first made after)
+            # (the next picture was already begun when the change was seen: the one after it is the first made after)
             newest = max([p[1] for p in pictures if p[0] <= turn] or [0])
             first = next((p for p in shown if p[1] > newest + 1), None)
             if first is not None:
@@ -176,7 +176,7 @@ def answer_lines(rows):
 
 
 def own_pictures(rows):
-    """[the presses with a picture taken after the game read them and before the next press, the presses with any
+    """[the presses with a picture taken after their read (or their press if unread) and before the next press, those with any
     picture]: a press whose next one comes sooner than a picture is kept (an A right after a d-pad tap) has only the
     picture before it, and its own screen is not seen."""
     seen = [r for r in rows if r.get("frame") and (r.get("read") or r["run second"] is not None)]

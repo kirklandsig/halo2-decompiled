@@ -157,7 +157,7 @@ class Code:
     def writes_what(self, part, reads):
         """Return True if a store might change a value read by an exit condition.
         After ruling out exact matches, allow stores to local allocations and
-        stores to distinct globals when all the reads are from globals."""
+        stores to different address expressions when all the reads and stores are global."""
         places = [re.search(r"ptr (.*?), align", text).group(1) if text.startswith("load") else "" for text in reads]
         all_global = all(map(GLOBAL_PLACE.match, places))
         for text in (text for block in part for text in self.blocks[block] if text.startswith("store")):
@@ -206,7 +206,7 @@ def file_waits(probe, args, path):
 
 
 def short_name(name):
-    """a function's own name out of its decorated one"""
+    """a short name from the decorated one, including the class for Microsoft member functions"""
     name = re.sub(r'^@"?\??|@@.*|"$', "", name)
     m = re.match(r"_Z(\d+)", name)
     return name[m.end():m.end() + int(m.group(1))] if m else name

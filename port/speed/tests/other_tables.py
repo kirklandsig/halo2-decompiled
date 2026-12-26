@@ -1,4 +1,4 @@
-"""run.py's other tables: runs compared, scenes, slow places, source lines; on made-up runs."""
+"""Other tables on made-up runs: runs compared, scenes, slow places, source lines."""
 import json
 import os
 import shutil
@@ -116,7 +116,7 @@ def slowest():
 
 
 def lines():
-    """--lines: each function's samples on a line of its own source, a function or a span alone, one thread alone."""
+    """--lines: each function's samples on a line of its own source, a function and a span together, one thread alone."""
     program, at = known_program()
     three, one = at["speed_test_three"] + 4, at["speed_test_one"] + 4
     # 0 to 10 s: 60 samples in one function; 10 to 20: 30 in another, and 10 in a library

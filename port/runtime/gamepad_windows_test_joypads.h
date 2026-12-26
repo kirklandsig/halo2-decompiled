@@ -289,7 +289,7 @@ static bool two_sticks_play(const char *buttons, const int sticks[4])
 
 /* "joypads-sticks": one pad of each order that the port knows by the model,
    then one that nobody knows with a PlayStation 3 pad's form, a flight stick
-   with as many buttons and axes, and a pad whose buttons are too few to tell */
+   with one fewer button and as many axes, and a pad whose buttons are too few to tell */
 static int run_with_two_sticks(const char *, void *library)
 {
 	static const int straight[] = {0, 1, 2, 3}, right_xy_swapped[] = {0, 1, 3, 2};

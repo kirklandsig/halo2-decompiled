@@ -21,7 +21,7 @@ from winplay.tests.fight_worlds import (
 def level_vitality():
     """The level answer reads the body and shield of the player's unit and the units near it (the object headers: a unit of
     another team, one of its own), and keeps each hit with the nearest units of another team (distance, height, place) and each
-    death (a set back after its reads) with the last read before it; the report says so in counts and places."""
+    death (a set back after its reads) with the last read near the lowest body; the report says so in counts and places."""
     w, lv = fire_world_run(retreat=False)
     s = lv.summary()["vitality"]
     assert w.deaths >= 1 and len(s["deaths"]) == w.deaths and s["hits"], (w.deaths, s["deaths"], len(s["hits"]))
@@ -93,8 +93,8 @@ def level_retreat_way():
 @check
 def level_climb():
     """A weapon whose trigger is held lifts the view. The aim is lower by half of what the bursts before lifted it, the view
-    is brought down with the trigger up and by as many reads as it needs, and no push that fires teaches how the look stick
-    turns the view: more of the fire tells than without, and the enemy is gone sooner. A small error of the aim is taken away
+    is brought down with the trigger up and by as many reads as it needs, and no tilt that fires teaches how the look stick
+    tilts the view. More of the fire tells than without, and the enemy is gone sooner. A small error of the aim is taken away
     though the stick's turn grows with the square of its way."""
     go = lambda **kw: fire_world_run(watcher=FightWatcher, kind=ClimbWorld, foe_until=1e9, fight=True, hit=0.03,
                                      foe=(0.5, 5.2, 1.0), limit=200.0, **kw)
@@ -106,7 +106,7 @@ def level_climb():
         w.foe_gone, w.deaths, w.told, w.fired, lv.climbs)
     assert w2.told < 0.5 * w2.fired and (w2.foe_gone is None or w2.foe_gone > w.foe_gone + 10.0), (
         w2.foe_gone, w2.told, w2.fired)
-    # what the pushes that fire teach: nothing, whatever way the view went meanwhile
+    # what the tilts that fire teach: nothing, whatever way the view went meanwhile
     lv3 = answer_of(w, FightWatcher)
     here = lambda up: {"point": [0.0, 0.0, 1.6], "unit centre": [0.0, 0.0, 1.0],
                        "direction": [math.cos(math.radians(up)), 0.0, math.sin(math.radians(up))]}
@@ -126,7 +126,7 @@ def level_climb():
 
 
 class SpunWorld(ClimbWorld):
-    """ClimbWorld (its weapon lifting nothing) whose look stick, right over, turns the view 2.1 times as fast from its sixth
+    """ClimbWorld (its weapon lifting nothing) whose look stick, right over, turns the view 2.1 times as fast from its seventh
     read in a row on."""
 
     def __init__(self, *args, **world):
@@ -195,7 +195,7 @@ def level_look_slow():
 @check
 def look_rule_push():
     """The game's rule for the look stick turns the view by what a push was made for, on one axis and on both; it is not used
-    where one of its settings is not read."""
+    where one of its required settings is not read."""
     w = RuleWorld([0.0, 0.0, 1.6], {}, (9,))
     rule = look.read_look(lambda q: RuleWatcher(w).value((q,)))
     assert rule is not None and rule.near == 0.6 and rule.curve == w.CURVE, rule
@@ -423,7 +423,7 @@ def level_fight_not():
 
 
 def beside_enemy(away, shield=0.0):
-    """A quiet_answer() with one enemy AWAY to the east, on its way to volume 27."""
+    """A quiet_answer() with one enemy AWAY to the east and volume 27 in its list of hops."""
     lv = quiet_answer()
     lv.last_second, lv.hops = 10.0, [{"index": 27}]
     lv.vital = {"second": 10.0, "body": 1.0, "shield": 1.0, "max shield": 1.0, "place": None}
@@ -517,8 +517,8 @@ def loads_of(lv):
 @check
 def level_load():
     """A weapon with nothing loaded and rounds to spare is taken in hand between fights and loaded, and a load that does not
-    come is given up; on a way that is run, only with no round loaded in either weapon. The live table has each row with the
-    rounds held."""
+    come is given up. On a way that is run, only at a rest or with no round loaded in either weapon. The live table has
+    each row with the rounds held."""
     far = (30.0, 30.0, 1.0)
     w, lv = in_hands(rounds=((20, 40), (0, 108)), fills=36, foe=far)
     a = lv.summary()["vitality"]["arms"]
@@ -606,7 +606,7 @@ def quiet_answer():
 
 
 def track_east(count, start=0.0):
-    """COUNT places a second apart on the way east from START, the first with the shield full."""
+    """COUNT places one unit apart on the way east from START, the first with the shield full."""
     return [{"at": [x + start, 0.0, 1.0], "full": x == 0, "second": 1.0} for x in range(count)]
 
 
@@ -751,7 +751,7 @@ class StrikeWorld(FightWorld):
 @check
 def level_backing():
     """An enemy with a shield, which kills with one stroke at touching distance and walks at the unit, is fired at from
-    FIGHT_FAR away on, the unit walking away from it once it is nearer than KEEP_OFF: it is gone and the unit
+    LEVEL_FIGHT_RANGE away on, the unit walking away from it once it is within KEEP_OFF. It is gone and the unit
     never touched; with neither distance kept the unit is killed. One that no burst reaches begins one such fight, not
     one after the other. FIGHT_FAR lies within the range that enemies are looked for in."""
     assert common.LEVEL_FIGHT_NEAR < fight.FIGHT_FAR <= common.LEVEL_FIGHT_RANGE, fight.FIGHT_FAR
@@ -784,7 +784,7 @@ def level_backing():
 
 @check
 def level_throw():
-    """A grenade at an enemy with a shield 2.8 to 7.5 away that the view is on, at most three in a fight and 5 s apart, none
+    """A grenade at an enemy with a shield 2.8 to 6.5 away that the view is on, at most three in a fight and 5 s apart, none
     with a unit at peace within 3.0 of it, and none at a lone enemy whose shield is gone; the fight is over sooner by them.
     """
     class ThrowWorld(FightWorld):
@@ -835,9 +835,9 @@ def level_throw():
 
 
 class RamWorld(FightWorld):
-    """FightWorld with a vehicle: from second FROM on, every EVERY seconds, it starts 26 from the player's unit, the way it
-    comes from another each time, and drives at SPEED to where the unit stood then and on for 14 more. Within 1.0 of the unit
-    it takes 0.45 of its body, once a pass."""
+    """FightWorld with a vehicle. From second RAM_FROM on, every EVERY seconds, it starts 26 from the player's unit, the way
+    it comes from another each time, and drives at SPEED to where the unit stood then and on for 14 more. Within 1.0 of
+    the unit it takes up to 0.45 of its body, once a pass, leaving at least 0.05."""
 
     def __init__(self, start, boxes, waits, ram_from=24.0, every=17.0, speed=6.0, **world):
         FightWorld.__init__(self, start, boxes, waits, **world)
@@ -927,7 +927,7 @@ def level_aside():
     assert n3.get("dashed", 0) >= 2 and [p[0] for p in w3.passed] == [9, 12] and min(pushes) <= common.WARY_READS, (
         n3, w3.passed, pushes)
     # On a dash way: the unit's own speed counts. One that follows the unit no faster than it goes itself never
-    # comes, one 1.4 to the side goes by, one on its line comes sooner than at a unit that stands
+    # comes, one 1.4 to the side goes by, one the unit runs toward comes sooner than at a unit that stands
     lv.movers = {4: {"second": 10.0, "at": [0.0, 0.0, 0.0], "v": [6.0, 0.0], "speed": 6.0, "away": 4.0, "peace": False}}
     dash = lambda u, own: lv.coming(u, 10.0, movers.DASH_WIDE, movers.DASH_SOON, own)
     assert dash([4.0, 0.5, 0.0], (6.0, 0.0)) is None and dash([4.0, 1.4, 0.0], (0.0, 0.0)) is None and \
@@ -1039,7 +1039,7 @@ def ambush_run(out, times=stands.AMBUSH_TIMES):
 
 @check
 def level_ambush():
-    """A way to an enemy behind something is stopped AMBUSH_NEAR short of it and the view turned to it. One that comes out is
+    """A way to an enemy behind something is stopped within AMBUSH_NEAR of it and the view turned to it. One that comes out is
     fought from there; one that does not ends the way after AMBUSH_FOR seconds, AMBUSH_TIMES in all, and only then is it
     walked up to. Without the rule the first way leads on, to where it strikes."""
     least = stands.AMBUSH_NEAR - 2.2
@@ -1097,7 +1097,7 @@ def level_sight():
 @check
 def level_sight_height():
     """An enemy well above the unit's floor is fought when the planner says it is seen, and only then. One at touching distance
-    counts as seen on the unit's floor, not under it."""
+    counts as seen even when called hidden on the unit's floor, but not under it."""
     (seen, _), (hidden, _), (untold, lv) = (sight_run(p, 4.0, 150.0) for p in (SightPlanner(0), SightPlanner(1e9), None))
     assert seen.foe_gone is not None and hidden.foe_gone is None and untold.foe_gone is None and not lv.fights, (
         seen.foe_gone, hidden.foe_gone, untold.foe_gone)

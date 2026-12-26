@@ -102,7 +102,7 @@ class AtTheKeyboard(Vehicles, Things, Walking, Careful):
             yield from self.do(inputs, lines, rule)
 
     def steadily(self, rule, seconds=0.5, within=5):
-        """Return True if RULE holds continuously for SECONDS of game time.
+        """Return True if RULE holds at every reading for SECONDS of game time.
         The interval must start within WITHIN game seconds. Give up after 60 real seconds."""
         began = since = self.game.tick or 0
         last = self.now + 60

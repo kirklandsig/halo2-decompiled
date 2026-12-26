@@ -113,6 +113,7 @@ static int look_at_memory(void)
 	return 0;
 }
 
+/* ends the process with the result of the check */
 void part_memory(void) { exit(look_at_memory()); }
 
 /* ---- the folder of the saves ---- */
@@ -143,6 +144,7 @@ static int second_names(const char *folder)
 	return count;
 }
 
+/* overwrites and deletes one.bin and two.bin in folder */
 static void look_at_files(const char *folder)
 {
 	char one[PATH_ROOM + 40], two[PATH_ROOM + 40], back[16];
@@ -151,7 +153,7 @@ static void look_at_files(const char *folder)
 	int held, i, failed = 0;
 	snprintf(one, sizeof(one), "%s\\one.bin", folder);
 	snprintf(two, sizeof(two), "%s\\two.bin", folder);
-	/* a file replaced while it is open, as the game's saves are, and one
+	/* a file replaced while it is open, as a game's save may be, and one
 	   deleted while it is open */
 	memset(back, 0, sizeof(back));
 	if (put_file(one, "first") || put_file(two, "second"))
@@ -298,8 +300,8 @@ static int folders_protected(void)
 	"address line; error %d), so it can keep no saves there. Make an empty folder named drives beside halo2-port.exe: the game " \
 	"then keeps them in that one."
 
-/* the files' second names (port~...) an earlier game left: a game that
-   ended by itself or was closed leaves none */
+/* the names beginning with port~ an earlier game left or a running
+   game still uses, apart from the room kept for a save */
 static unsigned long names_left(const char *folder, int depth)
 {
 	char path[PATH_ROOM + 300];
@@ -311,7 +313,7 @@ static unsigned long names_left(const char *folder, int depth)
 		if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
 			continue;
 		if (strcmp(entry->d_name, "port~saves.room") == 0)
-			continue; /* room kept for one more save (saves.c): there after every game */
+			continue; /* room kept for one more save (saves.c) when the disk allows */
 		if (strncmp(entry->d_name, "port~", 5) == 0)
 			count++;
 		else if (snprintf(path, sizeof(path), "%s\\%s", folder, entry->d_name) < (int)sizeof(path) && is_folder(path))

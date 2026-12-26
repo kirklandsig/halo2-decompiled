@@ -96,7 +96,7 @@ def parts_are_cut_from_outside():
 
 @check
 def objects_are_found_by_number():
-    """In the pool: not one of another number, nor one that hangs on something, nor what a free place still has."""
+    """In the pool: even one that hangs on something, but not one of another number nor what a free place still has."""
     objects = Objects((93, 0x100, 0), (378, 0x101, 1), (5, 0x102, 1), (92, 0, 0))
     d = Top("cut7", objects).d
     got = d.named(500, objects.reads, (378, 93, 379, 92))
@@ -201,9 +201,9 @@ def crew_is_awaited():
 
 @check
 def blows_at_the_crew():
-    """With the blade whoever stands near on the unit's own level is turned to and struck, once in 30 ticks; not
-    one that flies, nor one farther off or on another level, for the blow carries the unit to its mark. A gun is
-    changed for the blade first; and the blade for the gun, if there is anything in it, where the blow would carry the
+    """With the blade whoever stands near on the unit's own level is turned to and struck, once in 30 ticks. No
+    blow at one farther off or on another level, for the blow carries the unit to its mark. A gun is changed for
+    the blade first, and the blade for the gun, if more than two rounds are left, where the blow would carry the
     unit over an edge."""
     w, at = Waits("cut7", vit_now=(1, 1, 1.0, 0.5)), (0.0, 0.5, 92.1)
     w.slow_look(looks=1)
@@ -300,8 +300,8 @@ def down_from_the_top_floor():
 
 @check
 def core_once_more():
-    """To its north door, whoever is there; the drop behind it is taken from the brink; and out of the vehicle by the A
-    button, and into the hall."""
+    """To its north door, whoever is there. The drop behind it is taken from the brink, and the A button skips the
+    scene that takes the unit out of the vehicle and into the hall."""
     w = Waits("core8", threads={278: "f1"}, actors=[(5, 0, 6, (3.0, 3.0, 25.0), 2, 1.0)])
     pushed = []
     w.d.push, w.d.hunt = lambda pos, fw, to, *_, **__: pushed.append(to), lambda *_: False
@@ -351,8 +351,8 @@ def down_the_cores_ramp():
 
 @check
 def landing_under_the_core():
-    """Each place of its known ways is on it, with 0.2 to spare; and a fight's step ends on it, not over its inner
-    side."""
+    """The higher places of its known ways are on it, allowing 0.2 either way on each axis. A fight's step ends
+    on it, not over its inner side."""
     near = [(i, j) for i in (-0.2, 0.0, 0.2) for j in (-0.2, 0.0, 0.2)]
     for goal in (4050, 4051, 4053):
         for x, y, z in levels.WAYS[goal]:

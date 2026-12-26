@@ -9,8 +9,8 @@ SITS_FILE = "port_test_overlay.dll"
 # the sound's stand-in: no device from the start on
 SOUND_AWAY = "0:600000:absent"
 
-# every part's line in a run without a fault; a case may turn some of them
-# into others ("not": texts of this list that do not come then)
+# lines that pass in a run without a fault; a case may turn some of them
+# into others (its last list names the lines that do not come then)
 GOOD = {
     "windows": "A 64-bit Windows, version",
     "letters": "Folders with letters of any language in their names can be used.",
@@ -45,7 +45,7 @@ ONLY_WHEN_ASKED = ("This folder is in a synced one", "The settings file", "This 
                    "If you play from the image of your disc", "The game cannot write in \"halo2-port\"",
                    "Windows does not let a program write into the game's own folder")
 # what depends on the host the test runs on, not on the check: how evenly it
-# waits under load, and the kind of network it is on
+# waits under load, how fast it writes files and the kind of network it is on
 HOST_LINES = ("Short waits are short", "200 waits of a millisecond took", "This PC is on ", "200 small files were written, but")
 
 # Windows's settings for the test ("settings": lines of the file the check
@@ -228,7 +228,7 @@ CASES = [
     ("a decoder of the films cut short", {"decoder": DECODER, "folder": "cut decoder"},
      ["Windows does not load the films' decoder beside the game"], ["films"]),
     # the folder a player gets (port/link/player_folder.py): the saves are the
-    # user's, and the program has written down where the copy of the game is
+    # user's, and after a start the program has written down where the copy of the game is
     ("a player's folder before its first start", {"layout": "player", "data": None, "PORT_PC_CHECK_PC": "half-disk"},
      ["not checked:No folder with the game's files was given. The game asks for your copy at its first start",
       "to know:If you play from the image of your disc, its files are copied there too, once"],

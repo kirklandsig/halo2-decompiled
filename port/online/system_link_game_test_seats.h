@@ -24,7 +24,7 @@ enum
 	SEAT_FIRST_PLACES = 64
 };
 #define SEAT_HOME 3.0f		/* how far a vehicle may be from its first place */
-#define SEAT_RAISED 2.0f	/* how much higher than the lowest vehicle's first place a raised one starts */
+#define SEAT_RAISED 2.0f	/* how far above the lowest vehicle's first place a low one may start */
 #define SEAT_NEAR 3.0f		/* how close the player must be to the vehicle */
 #define SEAT_UPRIGHT 0.5f	/* how upright it must stand (vehicle_uprightness): one left on its back has -0.9 */
 static long first_vehicles[SEAT_FIRST_PLACES];

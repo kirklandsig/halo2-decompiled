@@ -10,7 +10,7 @@ struct library_parameters { int type, id; uint32_t tag; uint8_t *settings; int s
 struct library_packet { void *owner; int64_t shown, decoded; uint8_t *data; int size; };
 struct library_frame { uint8_t *data[8]; int line[8]; uint8_t **planes; int width, height, samples, kind; };
 /* FFmpeg's output format numbers. Each chroma plane has half the picture's
-   width and height. Some pictures also have an alpha plane.
+   width and height, rounded up. Some pictures also have an alpha plane.
    Sound samples are 16-bit integers or floats, interleaved or in separate
    planes for each channel. */
 enum { kind_yuv420 = 0, kind_yuva420 = 33 };
@@ -246,7 +246,8 @@ static void film_decoder_close(struct film_decoder *decoder)
 
 /* Allocate the decoder and set its common parameters. The four settings
    bytes go to the codec in low-byte-first order. On success, return 1
-   and leave the caller to set the picture or sound options and open *codec. */
+   and leave the caller to set the picture or sound options and open *codec.
+   On failure the caller still closes the decoder. */
 static int film_decoder_init(struct film_decoder *decoder, const char *name, uint32_t tag, uint32_t settings,
 	const struct library_codec **codec)
 {

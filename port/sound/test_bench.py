@@ -73,7 +73,7 @@ class Bench:
 
     def __init__(self, host, nm, device, env, log):
         """HOST: the command for the port's C files. DEVICE: the objects by name, of the device, the runtime and
-        observe_test.c"""
+        observe_test.c. Clears the runs directory."""
         self.host, self.nm, self.device, self.env, self.log = host, nm, device, env, log
         self.programs, self.numbers = {}, itertools.count(1)
         self.folder = fresh_folder(self.out / "runs")

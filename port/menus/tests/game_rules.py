@@ -113,7 +113,7 @@ def the_games_readings_are_where_the_source_keeps_them():
 @check
 def a_running_game_shows_what_its_variant_sets():
     """{game holds NAME} on a made-up game: each thing the variant sets is found right when the game has it so, and is
-    named, and it alone, when the game has it another way. (The map's places need a map: the runs have those.)"""
+    named, and it alone, when the game has it another way. (The map's places are made up too.)"""
 
     def held(engine, variant, change=lambda game: None, teams=None, handicaps=(0, 2), shields=(1.0, 0.5), hidden=0.0,
              grenades=2, sensor=1, waits=None):
@@ -208,7 +208,7 @@ def a_running_game_shows_what_its_variant_sets():
 @check
 def the_hills_points_go_to_whom_its_settings_say():
     """{game stands N}: a player that walks into a made-up hill, in a game that keeps to the hill's settings and in ones
-    that do not. The points are counted as hill_update_scores counts them, tick by tick, on teams and without."""
+    that do not. The points are counted once a second, on teams and without."""
     for teams, inside, contested, each, wants in (
             (None, (0,), 1, 0, [((0,), 9), ((1,), 0)]), (None, (0, 1), 1, 0, [((0,), 0), ((1,), 0)]),
             (None, (0, 1), 0, 0, [((0,), 9), ((1,), 9)]), ([0, 0], (0, 1), 1, 0, [((0, 1), 9)]),
@@ -342,7 +342,7 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
         names = re.search(r"const byte %s\[\] =\s*\{([^}]*)\}" % name, code).group(1).split(",")
         lists.append([criteria[x.strip()] for x in names])
         assert lists[-1].pop() == 0xff
-    # (the settled list goes on with the lives; what else it names counts only for players who left, and for teams)
+    # (the settled list adds kills, deaths and assists for teams and players)
     assert lists[0] == [0, 2, 3, 10, 12, 14, 18, 4, 6]
     assert lists[1][-3:] == [7, 8, 9] and [x for x in lists[1] if x not in lists[0]] == [15, 16, 17, 7, 8, 9], lists
     assert "CHECK_OFFSET(s_multiplayer_match_state, score_view, 0x%x)" % SCORE_TABLE in read_file(
@@ -361,7 +361,8 @@ def a_tie_is_nobodys_and_settled_only_by_its_setting():
         assert judge_standings(game.rules.games[-1], shown)[3] == right, (settled, shown)
 
     def played(won, more=True, wrong=0):
-        """Three rounds: the first ends by the time with nobody ahead, then player 0 wins two; WON: what a tie gives."""
+        """The first round ends by the time with nobody ahead. WON gives player 0 that round. MORE lets play continue
+        until player 0 has two wins."""
         game = PlayedGame(2, {0xa: 50, 0x0: 4, 0x2: 1})
         wins = 0
         game.run(50)

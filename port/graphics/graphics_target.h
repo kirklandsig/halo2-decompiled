@@ -29,8 +29,8 @@ enum
 };
 void port_raster_wait(int step);
 /* each step's waits, those of 20 microseconds or more (one that finds nothing queued takes less), and their nanoseconds
-   in all. The time is read only where the frame times' file or the frame file's notes are asked for, and never for
-   PORT_STEP_BACKEND, whose waits are several a draw with nothing queued */
+   in all. The time is read where graphics timing is on, including for slow frames and the Android app's report, but never
+   for PORT_STEP_BACKEND, whose waits are several a draw with nothing queued */
 struct port_step_counts
 {
 	unsigned long waits[PORT_STEPS], longer[PORT_STEPS];
@@ -48,8 +48,8 @@ void port_target_window_answer(void);
    run), and where the device does (a software draw or clear, a swizzled copy given back, the backend's images and
    carried bytes brought to the memory).
 
-   Between two of these no texture changes, as the game writes memory that a pending draw reads only after such a wait.
-   So the Vulkan backend compares a texture's bytes with its kept copy once an epoch, not at every draw. A present does
+   Between two of these a busy test can mark individual textures for comparison again (port_memory_changes_of).
+   Otherwise the Vulkan backend compares a texture's bytes with its kept copy once an epoch, not at every draw. A present does
    not move the epoch: each write of the game's own into a texture follows a lock in the same function, and memory that
    gets a new texture was tested for busy when the old one went */
 extern unsigned long port_memory_epoch;
@@ -81,7 +81,8 @@ struct port_target
 	int swizzled;
 };
 /* the depth and stencil format the device works on, which render_device_create_basic asks for, and
-   render_device_configure too unless g_runtime_device_configuration.flags is set (then 0x2b, the floating-point depth,
+   render_device_configure too unless the low byte of g_runtime_device_configuration.flags is set (then 0x2b,
+   the floating-point depth,
    which the device only counts). back_buffer_swap reads it at 4 bytes a pixel */
 #define PORT_DEPTH_FORMAT 0x2a
 /* a depth word: the depth in the top 24 bits, the stencil in the low 8, as the public register descriptions of the
@@ -122,7 +123,7 @@ enum port_download_why
 };
 /* a frame ends (D3DDevice_Swap): the back buffer is the frame */
 void port_target_present(void);
-/* the device's frame buffers go or change (release, reset, creation) */
+/* the device is released: discard all the backend's target images and carried bytes */
 void port_target_forget_all(void);
 /* a block of video memory goes */
 void port_target_forget(void const *memory);
@@ -139,7 +140,7 @@ struct port_target_counts
 	unsigned long downloads_by[PORT_DOWNLOAD_REASONS]; /* of them, by what asked */
 	unsigned long frames_written;    /* frame files written, or handed to the thread that writes them */
 	unsigned long frames_checked;    /* the check: frames whose image was compared with the memory */
-	unsigned long frames_different;  /* and how many of them differed (more than below) */
+	unsigned long frames_different;  /* and how many of them differed by more than one step in a byte */
 	unsigned long frames_near;       /* how many differed by one step in a byte alone, in few pixels (blended
 	                                    colours weighed either side of a rounding point) */
 	/* the depth and stencil buffer */
@@ -147,23 +148,23 @@ struct port_target_counts
 	unsigned long depth_backend_clears;    /* done by the drawing backend on its image */
 	unsigned long depth_uncleared;         /* no depth target, or one the device cannot work on */
 	unsigned long depth_checked;           /* the check: depth images compared with the memory */
-	unsigned long depth_different;         /* and how many of them differed */
+	unsigned long depth_different;         /* and how many differed by more than one depth step or in the stencil */
 	/* drawing */
 	unsigned long software_draws;          /* primitives drawn in the device's memory */
 	unsigned long backend_draws;           /* drawn by the drawing backend on its image */
 	unsigned long undrawn;                 /* no program, no memory, no target the device works on, or a kind not drawn */
-	unsigned long triangles;               /* triangles drawn (either way) */
+	unsigned long triangles;               /* triangles after culling, before the guard and viewport cuts */
 	unsigned long pixels;                  /* pixels the software rasteriser wrote */
 	unsigned long line_draws, point_draws; /* draws of lines and of points (each line or point two triangles) */
 	/* memory the game hands on (port_vulkan_handed_on) */
 	unsigned long memory_handed_on;        /* its page-protection calls that the backend heard */
-	unsigned long images_dropped;          /* the backend's images dropped then, not copied back */
+	unsigned long images_dropped;          /* the backend's active images dropped then, not copied back */
 	unsigned long images_dropped_newer;    /* of them, those whose pixels were newer than the memory */
 	/* swizzled colour targets */
-	unsigned long swizzled_draws, swizzled_clears;       /* primitives drawn and clears done on one */
+	unsigned long swizzled_draws, swizzled_clears;       /* draws requested and clears done on one */
 	unsigned long swizzled_backend_draws, swizzled_backend_clears;   /* of them, by the backend on its image */
 	/* the check (port_vulkan_check_swizzled): the backend's images of them compared with the memory at a presented
-	   frame, those that differed, and those one step apart in a byte at most */
+	   frame, those more than one step apart in a byte, and those one step apart at most */
 	unsigned long swizzled_checked, swizzled_different, swizzled_near;
 	/* the first eight shapes met, so that a run's notes say which of the game's swizzled targets it used */
 	struct port_swizzled_shape

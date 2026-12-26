@@ -54,8 +54,8 @@ static struct
 	unsigned target;    /* the texture drawn into, 0: the window */
 	struct place drawn; /* the last copy into the window */
 	unsigned long handed; /* frames the display got */
-	/* On leaving full screen, the library restores the old size after a
-	   delay and adds back_x and back_y to the old position. */
+	/* On leaving full screen, the first my_get_size after the delay
+	   restores the old size and adds back_x and back_y to the position. */
 	int x, y, back_x, back_y, old_width, old_height, placed; /* placed counts calls to my_set_place */
 	double back_takes; /* delay in seconds */
 	long long back_at; /* time to restore the size, in nanoseconds on the test clock */

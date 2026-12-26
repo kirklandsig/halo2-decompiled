@@ -1,6 +1,6 @@
 /* port: a program that faults, for fault_report_test.py: on the main thread, on a
-   thread that has another one's stack above its own, or where one of the two
-   stacks has run out. The report is the whole-game tests' own
+   thread started after another one, or where the faulting thread's
+   stack has run out. The report is the whole-game tests' own
    (system_link_test_host.c). */
 #define _GNU_SOURCE
 #include <pthread.h>

@@ -238,7 +238,7 @@ static bool after_a_vanish(const char *directory)
 }
 
 /* every copy, before the first game's end: the machine that is to go goes,
-   and the others play on; true when there is a game to end */
+   and the others play on; true also when the lone player's game has ended */
 static bool without_the_vanished(const char *directory)
 {
 	if (!vanish_asked || game_number != 1)

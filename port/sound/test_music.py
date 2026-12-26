@@ -19,7 +19,7 @@ NAMES = {name: bytes.fromhex(text) for name, text in {
     "stream": "9107dcb7b7a9cf118ee600c00c205365", "audio": "409e69f84d5bcf11a8fd00805f5c442b",
     "spread": "50cdc3bf8f61cf118bb200aa00b4e220", "data": "3626b2758e66cf11a6d900aa0062ce6c",
     "other": "00112233445566778899aabbccddeeff"}.items()}
-REQUEST_BYTES = 65536           # what the game asks for at a time
+REQUEST_BYTES = 65536           # what the game asks for at a time in the main menu
 
 
 def music_block(number, refused=False):

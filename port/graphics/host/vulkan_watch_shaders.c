@@ -13,7 +13,7 @@ static uint64_t bytes_hash(uint64_t mark, void const *bytes, size_t count)
 	return mark;
 }
 
-/* WATCH_CODE stores a 32-byte device header followed by a 256-byte record per pipeline.
+/* WATCH_CODE stores a 32-byte device header followed by a 256-byte record per cached graphics pipeline hash.
    Each record contains the pipeline hash, its bitwise complement and padding derived from the hash. */
 enum { CODE_HEAD = 32, CODE_BYTES = 256, CODES = 4096 };
 struct codes { int count; uint64_t marks[CODES]; };

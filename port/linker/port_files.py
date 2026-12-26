@@ -54,8 +54,8 @@ def one_object_twice(files):
 
 
 def one_name_in_two(tables):
-    """A sentence where two port files define one function or global, of which the linker would keep the first without a word,
-    or None. tables: [(file, its object's symbols)]."""
+    """A sentence where two port files strongly define one function or global, of which the linker would keep the first
+    without a word, or None. tables: [(file, its object's symbols)]."""
     found = {}
     for src, symbols in tables:
         for name in {n for n, kind, _ in symbols if kind in STRONG_TYPES}:
@@ -127,7 +127,8 @@ def port_command(args, compile_cmd, src):
 def build_port_sources(args, compile_cmd, objdir, compiles=None):
     """Compile the port sources, starting the largest first. Return one result per file in port_link_files order.
     Each result has file and status, plus object and command on success or error, where and log on failure.
-    A --source replacement keeps the original command and object name. built_from names the replacement.
+    A --source replacement keeps the original object name and adds the original folder to the command for quoted includes.
+    built_from names the replacement.
     reused marks an object kept under --reuse. compiles shares the job limit with the game's compiles."""
     scratch, reuse = getattr(args, "scratch_sources", None) or {}, bool(getattr(args, "reuse", False))
     folder, plan = objdir / "port", []
@@ -169,7 +170,7 @@ def build_port_sources(args, compile_cmd, objdir, compiles=None):
 
 
 def scratch_lines(port_results):
-    """One summary line for each port file built from its --source form."""
+    """One summary line for each --source replacement, whether it compiles or fails."""
     return ["  %s %s %s in its place (%s)" % (r["file"], "built from" if r["status"] == "built" else
                                               "NOT built: its form does not compile:", r["built_from"], SOURCE_FLAG)
             for r in port_results if r.get("built_from")]
@@ -230,8 +231,8 @@ def left_out_rules(rows, link):
 
 
 def left_out_line(rows, link, allowed):
-    """One summary line for a link's rows: the files that do not compile, by name with the first error, and the files left out
-    by rule, counted by rule (port-left-out.tsv names each)."""
+    """One summary line for a link's rows: the failures that count against the link, by name with the first error,
+    and the files left out by rule, counted by rule (port-left-out.tsv names each)."""
     failing = left_out_failing(rows, link)
     by_rule = left_out_rules(rows, link)
     if not failing:

@@ -1,10 +1,10 @@
-"""port/online/menu_screens.py: what menu_run.py reads from a copy's memory: the
+"""port/online/menu_screens.py: what the menu tests read from a copy's memory: the
 names of an image's addresses, the screens the game shows, the lists on them
 with the item in focus, the session, and the results.
 
-Nothing here changes a copy. Each reader is made for one image, since a Linux
-and a Windows program have their own addresses; every one takes a menu_copies.Copy
-and gives None when the copy's memory does not hold a whole answer."""
+Nothing here changes the game's memory. Each reader is made for one image, since
+a Linux and a Windows program have their own addresses. The session and results
+readers also keep logs on the copy and in its folder."""
 import os
 import re
 import struct
@@ -72,7 +72,7 @@ def image_symbols(image):
 def mapped_base(pid, image):
     """Where the image's file is mapped from its first byte in the process
     (/proc/PID/maps), or None while it is not: a Windows copy's image in
-    its Wine process, which Wine starts in the process the runner started."""
+    its Wine process, which may be separate from the launcher."""
     real = os.path.realpath(image)
     try:
         with open("/proc/%d/maps" % pid) as f:
@@ -103,8 +103,8 @@ class Names:
 
     @staticmethod
     def plain(name):
-        # ?member@class@@... or ?function@@..., with '@' as it is or as the
-        # character link.py's renamed link puts in its place ('~')
+        # ?member@class@@... or ?function@@..., with '@' as it is or as
+        # '~', one of the characters link.py can put in its place
         m = re.match(r"\?([A-Za-z_]\w*)[@~](?:([A-Za-z_]\w*)[@~])?[@~]", name)
         if m:
             return m.group(2) + "::" + m.group(1) if m.group(2) else m.group(1)
@@ -133,9 +133,9 @@ VTABLE_RE = re.compile(r"^\?\?_7([A-Za-z_]\w*)[@~][@~]6B[@~]$")
 
 class Screens:
     """The screens a copy shows, read from its memory as link.py's sampler
-    reads a run's (the parent may read /proc/PID/mem): every screen object
-    the window manager points at, named by its class's table of virtual
-    functions in the image's symbols."""
+    reads a run's (the parent may read /proc/PID/mem): objects the window
+    manager points at whose tables of virtual functions name a class with
+    'screen' in its name in the image's symbols."""
 
     def __init__(self, image):
         self.tables = {}
@@ -213,7 +213,7 @@ class Unreadable(Exception):
 
 class ScreenReader:
     """What a copy's memory says of the screen of one class (SCREEN). Its list has
-    an item widget for each item, in order (c_ui_item_list::child, then each
+    an item widget for each visible item, in order (c_ui_item_list::child, then each
     one's next), and each has its datum in the list's pool. The item in focus is
     the one the focus of a window of the window manager is in
     (c_ui_widget::has_focus_in_subtree: the window's focus or one of its
@@ -307,7 +307,7 @@ class ScreenReader:
 PROFILE_LIST = "c_profile_mode_screen"
 PROFILE_SCREEN_LIST = 0x614       # c_profile_mode_screen::menu (c_profile_mode_list), after c_screen_with_menu
 DATUM_INDEX = 4                   # s_profile_list_datum::index: the profile's file index, NONE for "create new profile"
-LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (c_profile_selection_list_base::v24)
+LIST_ENTRIES = 0x2a8              # c_profile_mode_list::profiles: the shown items' profiles (refresh_cached_records)
 LIST_ENTRY_SIZE = 0x248           # s_profile_list_entry
 LIST_ENTRY_COUNT = 4              # c_profile_mode_list::get_items: always four
 ENTRY_INDEX = 0                   # s_profile_list_cached_entry::profile_index: the profile's file index, or NONE
@@ -318,11 +318,12 @@ ENTRY_ACCOUNT = 0x4c              # the account the profile remembers, 16 bytes 
 # (c_gamertag_select_list, a c_ui_item_list like the profile list's) is the
 # first member after c_screen_with_menu, and each datum of its pool is an s_gamertag_datum (0x74 bytes): a kind, and the
 # account's record (XONLINE_USER, the gamertag at +0xc). initialize fills it:
-# "Don't sign in" first (kind 0x1023: handle_item signs the profile in
-# with no account), then the machine's accounts, then the new account
+# "Don't sign in" first if no controller has an online account (kind 0x1023:
+# handle_item allows offline sign-in unless online play is required), then
+# the machine's accounts, then the new account
 # item (kind 0x1971: the dashboard's sign-up); focus_signed_in_gamertag
 # puts the focus on the account the profile remembers.
-PROFILE_ACCOUNTS = "c_gamertag_select_screen"   # the list of accounts (online_open_account_picker), "Don't sign in" first
+PROFILE_ACCOUNTS = "c_gamertag_select_screen"   # the list of accounts (online_open_account_picker)
 ACCOUNT_SCREEN_LIST = 0x614       # c_gamertag_select_screen::list
 ACCOUNT_DATUM_KIND = 2            # s_gamertag_datum::type
 ACCOUNT_DATUM_TAG = 4 + 0xc       # s_gamertag_datum::user (+4), the record's gamertag (+0xc), 16 bytes
@@ -335,7 +336,7 @@ class ProfileList(ScreenReader):
     """The title's list of profiles. A datum's index is a profile's file index, or
     NONE for "create new profile" (profile_list_rebuild). The name and the account
     a profile remembers come from the list's four entries, which
-    c_profile_selection_list_base::v24 fills for the items shown."""
+    c_profile_selection_list_base::refresh_cached_records fills for the items shown."""
 
     SCREEN = PROFILE_LIST
 
@@ -381,8 +382,8 @@ class ProfileList(ScreenReader):
 
 
 class AccountList(ScreenReader):
-    """The list of accounts: "Don't sign in", the accounts by their gamertags,
-    and the new account item."""
+    """The visible items of the account list: "Don't sign in" when offered,
+    the accounts by their gamertags, and the new account item."""
 
     SCREEN = PROFILE_ACCOUNTS
 
@@ -413,7 +414,7 @@ class AccountList(ScreenReader):
 # list's pool holds an s_list_item_datum (4 bytes, the item at +2) for
 # each item the game put in: 0 quit, 1 the player's settings, 2 the
 # handicap, 3 change teams (when the game allows it), 4 the squad's
-# privacy (the session's leader, on the online service) and 5 end game
+# privacy (the session's leader, on System Link or the online service) and 5 end game
 # (the session's leader, network_session_manager_is_leader, while the game may end). Its five
 # item widgets are the list's own array. The choice dialog
 # (c_dialog_choice_screen) keeps the dialog's number and its default
@@ -511,7 +512,7 @@ class ResultsScreen(ScreenReader):
 # 1 the pre-game state (the lobby), 2 the game's start, 3 in the
 # game, 4 the post-game state (the results), 5 joining. Each change goes
 # to <copy>/session.txt and the summary, and the copy's history gets the
-# mark "=state N" with the time the state began, for the plans' steps.
+# mark "=state N" with the time the state was first seen, for the plans' steps.
 SESSION_MANAGER = "g_session_lifecycle_state"
 SESSION_STATE = 4                 # s_session_states::state
 # whether the copy leads its session, as network_session_manager_is_leader decides
@@ -569,8 +570,8 @@ class Session:
 
     def house(self, copy):
         """{"members", "players", "type", "teams": the session's, or None
-        each while there is none; "local": whether each of the machine's
-        four controllers is signed in and a player of the session}, or None
+        each while there is no live session; "local": whether each of the machine's
+        four controllers is signed in and has a local session user index}, or None
         when the copy cannot be read."""
         where = copy.memory()
         if self.address is None or self.slots is None or where is None:

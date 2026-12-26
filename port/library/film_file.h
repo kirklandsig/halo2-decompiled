@@ -202,7 +202,7 @@ static int film_file_frame(const struct film_file *file, uint32_t frame, uint8_t
 
 /* Read the first track's packet into buffer, including its decoded size word.
    Return 1 and set *bytes to the packet length. A packet shorter than four
-   bytes counts as silence and succeeds with *bytes set to 0.
+   bytes counts as an empty packet and succeeds with *bytes set to 0.
    Return 0 for a missing frame or track, a bad length or a failed read. */
 static int film_file_sound(const struct film_file *file, uint32_t frame, uint8_t *buffer, uint32_t *bytes)
 {

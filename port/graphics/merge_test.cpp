@@ -120,8 +120,8 @@ static void set_part(int part, int value)
 	}
 }
 
-/* a draw a visibility test counts, begun with the two words that visibility_slots_draw puts into the push buffer (the
-   count cleared, the counting on); its pixels are written like any other's */
+/* a draw a visibility test counts, begun with the header and two words that visibility_slots_draw puts into the push
+   buffer (the count cleared, the counting on); its pixels are written like any other's */
 static void counted_quad(DWORD index)
 {
 	DWORD **device = (DWORD **)D3D__pDevice;
@@ -301,7 +301,7 @@ static bool many_textures(int target, int first, int count, int frame)
 /* the sampled squares: how many, a side of one, how many in a row of them, and their textures' levels */
 enum { SQUARES = 96, SQUARE_SIZE = 46, SQUARES_ACROSS = 13, LEVELS = 4 };
 
-/* a texel of a random colour that hides nothing */
+/* an opaque texel of a random color */
 static DWORD random_texel(void)
 {
 	return 0xff000000u | (next() & 0x7f7f7f);
@@ -485,7 +485,7 @@ static bool small_triangles(void)
 	for (int i = 0; i < ACROSS * DOWN; i++)
 		for (int k = 0; k < 3; k++)
 		{
-			/* (the corners turn round the cell's middle, 2 to 5 pixels from it) */
+			/* (the corners turn round the cell's middle, each direction scaled by 2 to just under 5) */
 			static float const turn[3][2] = { { -0.6f, -1.0f }, { 1.0f, 0.1f }, { -0.5f, 0.9f } };
 			float const reach = 2.0f + (float)(next() % 768) / 256.0f, w = 1.0f + (float)(next() % 768) / 256.0f;
 			float const x = (float)(i % ACROSS * CELL + CELL / 2) + turn[k][0] * reach;
@@ -529,7 +529,7 @@ static unsigned long passes_since(void)
 	return begun;
 }
 
-/* a texture of one colour, made or written anew */
+/* Fill a 4 by 4 texture of 32-bit texels with one color. */
 static void paint(D3DTexture *texture, DWORD color)
 {
 	D3DLOCKED_RECT locked;
@@ -539,9 +539,9 @@ static void paint(D3DTexture *texture, DWORD color)
 	D3DTexture_UnlockRect(texture, 0);
 }
 
-/* Textures that come in the middle of a frame, each filled at the draw that
-   reads it first: in the draws' one pass. The last is then written anew, and
-   the draw before that must keep the old colour */
+/* Textures filled before the frame, each uploaded for the draw that reads
+   it first, without breaking the draws' one pass. The last is then written
+   anew, and the draw before that must keep the old color */
 static void filled_and_passes(bool counts)
 {
 	enum { COUNT = 30 };
@@ -813,8 +813,8 @@ static void textures_let_go(void)
 		"its texture's colour, and the host is not waited for", right && (!vulkan || (after.lets[0] - before.lets[0] > 100 &&
 		after.lets[2] == before.lets[2] && after.drains[TEXTURE_DRAIN] == before.drains[TEXTURE_DRAIN])));
 	before = after;
-	/* 254 and what the draws before them read fill the table, so the
-	   first let go in a frame is one the frame just given reads */
+	/* 254 and the texture the draws before them read nearly fill the
+	   table, so the next frame lets go textures the frame just given reads */
 	right = many_textures(1, 0, 762, 254);
 	port_vulkan_waits_of(&after);
 	printf("762 textures, 254 a frame: %lu, %lu, %lu\n", after.lets[0] - before.lets[0], after.lets[1] - before.lets[1],

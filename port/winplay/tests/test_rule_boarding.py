@@ -8,7 +8,7 @@ from winplay.tests.support import check
 
 def tried(d, tick, car, *guards):
     """What the driver does at a tick, the car's place given and those of its guards: whether it goes back for its shield,
-    fights, takes a weapon and stands after a set back; and the driver's own that were called."""
+    fights, takes a weapon and stands after a set back; and the driver's own calls, cleared on the next try."""
     d.s["actors"] = [(7, 137, 3, (0.0, 0.0, 50.0), 3, 1.5)] + [(8 + i, 156, 3, g, 3, 1.0) for i, g in enumerate(guards)]
     d.later_sample(0.0, tick, {7: car}, None, HERE, HERE)
     d.calls[:] = []

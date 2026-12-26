@@ -30,7 +30,7 @@ def drive_folders(proot):
 
 def traced_files(trace, proot):
     """Return (console drive rows, number of distinct other host paths) from the strace log.
-    Each drive path gets one row in order of first appearance, including paths that never opened successfully.
+    Each matched drive path gets one row in order of first completed call, including paths that never opened successfully.
     The columns are drive, relative path, attempts, failures, write attempts, first error, current size and kind."""
     # When drive folders overlap, the longest matching path identifies the drive.
     folders = sorted(drive_folders(proot).items(), key=lambda kv: -len(kv[1]))
@@ -162,7 +162,7 @@ def companion_file(frame_file):
     return Path(str(frame_file) + ".txt")
 
 
-RUN_LOG_KEEP = 20000              # characters of each stream run.log keeps (the last ones)
+RUN_LOG_KEEP = 20000              # maximum bytes of each stream run.log keeps (the last ones)
 
 
 def log_tail(text):

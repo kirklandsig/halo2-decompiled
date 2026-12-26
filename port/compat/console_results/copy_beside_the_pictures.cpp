@@ -1,6 +1,6 @@
 // port/compat/console_results/copy_beside_the_pictures.cpp: a map's copy to the hard disk goes on at the pace of a PC's
-// disk while the menus and the loading screen are shown (src/loading.cpp, src/main_loop_frame.cpp). The original takes
-// one step of the copy for each picture, which kept a console's disc busy. In a level it is still one step.
+// disk on the loading screen, and one piece per picture in the menus (src/loading.cpp, src/main_loop_frame.cpp).
+// The original takes one step of the copy per picture, which kept a console's disc busy. In a level it is still one step.
 
 #include "../../../src/main_loop_frame.cpp"
 #include "../../../src/loading.cpp"

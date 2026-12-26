@@ -39,7 +39,7 @@
 
 /* the pixel stage's counts: this test links without it */
 struct port_pixel_counts port_pixel_counts;
-static float test_near;      /* the depth test's near plane; 0: none */
+static float test_near;      /* the depth test's near plane; 0 takes the default of 1 */
 
 /* the device's near plane (graphics_target_draw.c) */
 static float test_new_near(void)
@@ -49,7 +49,7 @@ static float test_new_near(void)
 }
 
 /* a corner with any numbers but a place on a window SPREAD wide, begun ASIDE
-   of its edge, before the NEAR plane */
+   of its edge, at or past the NEAR plane */
 static void test_corner(struct port_vertex_out *v, float spread, float aside, float near)
 {
 	float *parts = (float *)v;
@@ -210,7 +210,7 @@ static void test_random_draw(struct test_draw *d)
 	d->kind = (D3DPRIMITIVETYPE)kinds[test_next(sizeof(kinds) / sizeof(kinds[0]))];
 	d->no_triangle = test_next(40) == 0;
 	if (d->no_triangle && test_next(2))
-		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, a strip of lines */
+		d->kind = (D3DPRIMITIVETYPE)(1 + test_next(3));   /* points, lines, primitive 3 */
 	else if (d->no_triangle)
 		d->count = test_next(3);
 	d->depth = (int)test_next(3);
@@ -277,7 +277,7 @@ static int test_same_triangles(struct test_draw const *d, struct port_triangle *
 	return same;
 }
 
-/* the same once those past a side are taken out */
+/* the same once those past a side are taken out of NAMED's corner list in place */
 static int test_same_inside(struct test_draw const *d, struct port_triangle const *now,
 	struct port_named_triangles const *named, unsigned past)
 {

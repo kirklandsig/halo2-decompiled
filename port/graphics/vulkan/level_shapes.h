@@ -3,8 +3,8 @@
    materials. shapes_ahead.h has the list they go on and the threads that make
    them.
 
-   Shapes that earlier runs drew with come from the file. For a level this
-   computer has not drawn yet, the game has loaded every material by the time it
+   Shapes that earlier runs drew with come from the file. For each level,
+   the game has loaded every material by the time it
    draws the first frame, and graphics_level.c goes through them: for each
    different pass of a material it sets the device's states as the game would.
    Here the keys of the shape and of the pipeline are made from those states, as at
@@ -22,7 +22,7 @@
    (PORT_VK_PIPELINES_PROCESSOR).
 
    A host device whose driver makes a pipeline's code when the pipeline is made
-   has it all before the frame. llvmpipe puts its code off to a pipeline's first
+   has that code for each pipeline ready before the frame. llvmpipe puts its code off to a pipeline's first
    draw (0.4 to 0.6 s a shape on a busy computer, once for each computer, as it
    keeps that code on the disk), which this does not reach.
 
@@ -88,8 +88,8 @@ static int port_vk_pass_record(struct port_level_pass const *pass, struct port_v
 	return 1;
 }
 
-/* whether the host device has a record's pipeline already; one that is there
-   counts as used from here on */
+/* whether the pipeline table has the record already, even with another pipeline
+   standing in; one that is there counts as used from here on */
 static int port_vk_pass_there(struct port_vk_shape_record const *record)
 {
 	int i;
@@ -110,8 +110,8 @@ static int port_vk_pass_there(struct port_vk_shape_record const *record)
 	return 0;
 }
 
-/* One of the game's own passes put on the list; 0 with no place left. One thread
-   makes them beside the game, before what is left of the file's. A pass that the
+/* One of the game's own passes put on the list; 0 with no place left. The threads
+   make them beside the game, before what is left of the file's. A pass that the
    file has too keeps its place there and is made in the game's own turn, also
    where the file's part had no room for it */
 static int port_vk_own_pass(struct port_level_pass const *pass, void *unused)
@@ -149,8 +149,8 @@ static int port_vk_own_pass(struct port_level_pass const *pass, void *unused)
 	return 1;
 }
 
-/* all of them, once for a device, at the first clear with a depth buffer (the
-   backend's lock held). HALO2_PORT_SHAPES_WAIT=1: made before this returns */
+/* those of the chosen rank or below, once for a device, at the first clear with
+   a depth buffer (the backend's lock held). HALO2_PORT_SHAPES_WAIT=1: wait for the list */
 static void port_vk_own_begin(void)
 {
 	char const *wait = getenv("HALO2_PORT_SHAPES_WAIT");
@@ -245,7 +245,7 @@ static int port_vk_level_append(struct port_vk_shape_record const *record, int s
 /* What this computer has drawn before is the surest to be drawn. So the file's
    shapes that a pass of the level may come to (their open shape is the pass's)
    are made with the level's and before the others, and once more where they were
-   given back meanwhile. Returns how many the file has. past: also when the level
+   given back meanwhile. Returns how many matches it finds before stopping. past: also when the level
    has as many as it may (port_vk_level_put) */
 static int port_vk_level_known(struct port_vk_shape_record const *record, int past)
 {
@@ -307,7 +307,7 @@ static struct port_vk_level_told
 {
 	struct port_vk_shape_record record;
 	uint32_t hash;
-	int there, drawn;                    /* the host device has it; some level of this run drew it */
+	int there, drawn;                    /* the pipeline table has it; some level of this run drew it */
 	int place;                           /* how many before it are not there */
 } *port_vk_level_told;
 static int port_vk_level_told_count, port_vk_level_told_room;
@@ -514,7 +514,7 @@ static void port_vk_level_list(void)
 	i = port_vk_shapes_count - port_vk_shapes_listed + port_vk_level_knew - port_vk_level_extra + PORT_VK_LEVEL_BESIDE;
 	if (shorter && i < port_vk_level_limit)
 		port_vk_level_limit = i;
-	/* Then its passes: those some other level drew, and the rest */
+	/* Then its passes: those drawn before in this run, and the rest */
 	for (turn = 1; turn >= 0; turn--)
 		for (i = 0; i < port_vk_level_told_count; i++)
 		{
@@ -607,7 +607,7 @@ static void port_vk_level_wait(uint64_t from, int any)
 		struct timespec const rest = { 0, 2000000 };
 		pthread_mutex_unlock(&port_vk_shapes_lock);
 		nanosleep(&rest, NULL);
-		/* (some seconds with a slow driver: the window takes its events) */
+		/* (some seconds with a slow driver: on the game's thread the window can take its events) */
 		port_target_window_answer();
 		pthread_mutex_lock(&port_vk_shapes_lock);
 	}
@@ -618,7 +618,7 @@ static void port_vk_level_wait(uint64_t from, int any)
 	pthread_mutex_unlock(&port_vk_shapes_lock);
 }
 
-/* at each clear, on the game's thread (graphics_vulkan.h): the game's own passes
+/* at each clear, on the thread that draws (graphics_calls.c): the game's own passes
    once, and a level's shapes when a new level is there */
 void port_vulkan_level(void)
 {

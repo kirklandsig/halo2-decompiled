@@ -104,7 +104,7 @@ static int copy_settings(const struct port_setting_pair *settings, size_t count)
 	return 1;
 }
 
-/* The game's thread with these settings. The lock is held. */
+/* Start the monitor thread with these settings. The lock is held. */
 static int start_monitor(const struct port_setting_pair *settings, size_t count)
 {
 	if (!copy_settings(settings, count))

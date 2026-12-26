@@ -23,23 +23,22 @@ import sys
 import threading
 import time
 
-# the game's globals this file reads (menu_run.py finds them in the image's
-# symbols by these names)
+# the game's globals this file reads, by their names in the image's symbols
 SYMBOLS = ("g_loaded_level_section", "g_structure_collision_bsp", "g_player_records",
            "g_local_player_assignments", "g_object_headers", "g_player_control_globals",
            "g_multiplayer_match_state", "g_current_game",
            "g_game_time_globals", "g_render_view_storage", "menu_pad_reads")
 
 # the structure (g_loaded_level_section): its instances' definitions and the instances
-# (src/collision_queries.cpp's s_structure_bsp_tag and s_structure_geometry_instance)
+# (include/globals.h's s_structure_bsp_tag and include/structure_geometry.h's s_structure_geometry_instance)
 SECTIONS, SECTION_SIZE, SECTION_MESH = 0x13c, 0xc8, 0x70
 INSTANCES, INSTANCE_SIZE, INSTANCE_SECTION = 0x140, 0x58, 0x34
 # a collision mesh (g_structure_collision_bsp, and a section's + 0x70): planes, surfaces of 8
 # bytes, edges of 12, vertices of 16 (src/decal_placement.cpp's
 # s_decal_mesh_view and its records)
 MESH_PLANES, MESH_FACES, MESH_EDGES, MESH_VERTICES = 0x08, 0x28, 0x30, 0x38
-# the data arrays (include/data_array.h), a player (include/player_queries.h)
-# and an object (src/damage.cpp, src/object_transforms.cpp)
+# the data arrays (include/data_array.h), a player (include/player_datum.h)
+# and an object (include/object_datum.h)
 POOL_HIGH, POOL_DATA = 0x38, 0x44
 PLAYER_SIZE, PLAYER_UNIT = 0x21c, 0x2c
 HEADER_SIZE, HEADER_OBJECT = 12, 8
@@ -57,7 +56,7 @@ SCORES, SCORE_SIZE, SCORE_PLAYERS = 0x304 + 4, 0x1c, 16
 OPTIONS_SCORE = 0x18c   # and the time limit, in seconds, behind it
 # Steer only while ROUND_STATE is ROUND_PLAYED and FINISH_STATE is not FINISHED.
 # The first state governs scoring (game_engine_add_player_score). The second
-# marks the end of the round (game_engine_win_round).
+# is the requested round state (game_engine_win_round).
 ROUND_STATE, ROUND_PLAYED = 0x6c, 1
 FINISH_STATE, FINISHED = 0xc04, 2
 
@@ -96,7 +95,8 @@ def turn(a):
 
 
 class Memory:
-    """A copy's memory through /proc/PID/mem, with its globals' addresses."""
+    """A copy's memory through /proc/PID/mem, with its globals' addresses.
+    Failed reads give None, or zero for word and pointer."""
 
     def __init__(self, pid, moved, symbols):
         self.file = open("/proc/%d/mem" % pid, "rb", buffering=0)
@@ -524,10 +524,10 @@ class Fighter:
         self.why = None
         self.rounds = None          # the rounds its weapons hold
         self.target = None          # the enemy fought last: (its unit, where it stood)
-        self.fell = None            # where it fell, until this player has been there: (place, tick)
+        self.fell = None            # where it was last seen and when it disappeared: (place, tick)
         self.games = []             # a record of each game (begin)
         self.active = False
-        self.quiet = 0              # the tick of the last fight, or of this life's begin
+        self.quiet = 0              # the tick of the last fight within RANGE, or of this life's begin
         if fires:
             Fighter.FIRING.append(self)
 
@@ -553,7 +553,7 @@ class Fighter:
             self.memory = None
 
     def run(self, start, proc, every=0.012):
-        """The copy's thread: a step each frame while a game is on. What
+        """The copy's thread: a step every few milliseconds while a game is on. What
         goes wrong in a step ends the steering, not the run."""
         while proc.poll() is None:
             if self.active:
@@ -570,8 +570,8 @@ class Fighter:
         self.log(t, text if tick is None else "tick %d: %s" % (tick, text))
 
     def round_over(self, t, tick):
-        """The game's own state says the round is no longer played: why, by
-        the scores and the limits, and nothing is pressed from then on."""
+        """The game's own state says the round is no longer played. Note whether
+        anyone has the score to win. No more steer lines for this game."""
         game = self.games[-1]
         if game["ended"] is None:
             best = max(self.scores.values()) if self.scores else None
@@ -610,8 +610,8 @@ class Fighter:
                       struct.unpack_from("<i", raw, 0x14)[0])
 
     def look_round(self):
-        """Reads the players, the scores and the view; False when the copy
-        is not in a map with its player."""
+        """Reads the players, the scores and the view. True even when the
+        local player has no unit or its record is missing."""
         m = self.memory
         pool = m.pointer("g_player_records")
         if not pool:
@@ -764,8 +764,8 @@ class Fighter:
         return alive
 
     def wants_rounds(self, foes):
-        """Whether the player walks to where its last enemy fell, for the rounds
-        there: it has few, and no other is about to strike."""
+        """Whether the player walks to where it last saw its enemy, for the rounds
+        there. It has few, and the nearest foe is out of sight or far enough away."""
         mine = self.players[self.me]
         if self.target is not None and not any(p.unit == self.target[0] for p in foes):
             self.fell, self.target = (self.target[1], self.tick), None
@@ -776,7 +776,7 @@ class Fighter:
             foes and self.sees(foes[0]) and distance(foes[0].at, mine.at) <= MELEE * 3)
 
     def step(self, t):
-        """One look, and one line of the pad file when the game has read
+        """One look, and at most one line of the pad file when the game has read
         the pad since the last."""
         if not self.open() or not self.new_read():
             return
@@ -878,7 +878,7 @@ class Fighter:
         self.steer(4, (), self.walk(yaw), self.look(yaw, 0.0))
 
     def next_place(self):
-        """The farthest point of the way that the player can go straight to, and
+        """A point ahead on the way for the player to go straight to, and
         whether it has to jump there. The way is given up when the player has
         come off it."""
         mine, ways, way = self.players[self.me], self.ways, self.way

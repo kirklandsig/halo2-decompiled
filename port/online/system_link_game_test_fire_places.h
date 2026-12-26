@@ -1,6 +1,6 @@
 /* port: the system link game test: where the host puts the players that a
-   shooter in a vehicle fires at: in front of the vehicle, on a way that nothing
-   stands in, at places that keep the rules of system_link_game_test_places.h.
+   shooter in a vehicle fires at: on a way out from the vehicle, clear if
+   possible, at places that keep the rules of system_link_game_test_places.h.
    system_link_game_test_fire.h has the fire's plan. */
 #ifndef PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
 #define PORT_ONLINE_SYSTEM_LINK_GAME_TEST_FIRE_PLACES_H
@@ -66,7 +66,7 @@ static bool shot_line_clear(long shooter, long vehicle, const point3f *centre, r
 }
 
 /* the place t of count on a way: on the ground there, or at ground_z when there
-   is none within 4 below */
+   is none from 1 above to 4 below */
 static void front_place(const point3f *centre, real x, real y, real distance, real shift, long t, long count, real ground_z,
 	real *place)
 {
@@ -153,9 +153,9 @@ static bool find_way_out(const s_fire_party *party, bool clear, s_ways_refused *
 	return false;
 }
 
-/* no way is clear: says what stops the shots to the vehicle's forward, at each
-   distance: the level, or an object (one is a body, or a weapon that a killed
-   player left there) */
+/* no clear way keeps the rules: says what stops the shots to the vehicle's
+   forward, at each distance: the level, or an object (one is a body, or a
+   weapon that a killed player left there) */
 static void tell_what_stops_the_forward(const s_fire_party *party)
 {
 	const point3f &centre = party->centre;
@@ -208,7 +208,7 @@ static void put_on_the_way(const s_fire_party *party, const s_way_out *way)
 	}
 }
 
-/* the host, once a cycle, when the shooter sits: puts every other player whose
+/* the host, when the shooter sits: puts every other player whose
    unit rides in nothing on a way out from the shooter's vehicle, side by side and
    facing it. It takes the first of these that there is, nearer ways before
    farther ones (FIRE_AHEAD), and only ways whose places keep the place rules:

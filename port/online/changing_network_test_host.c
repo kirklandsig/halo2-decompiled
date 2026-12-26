@@ -44,7 +44,7 @@ void CALL cn_sleep(int milliseconds) { usleep((useconds_t)milliseconds * 1000); 
 int CALL cn_system(const char *command) { return system(command); }
 void CALL cn_setenv(const char *name, const char *value) { setenv(name, value, 1); }
 
-/* a tunnel's interface, as a private network's program opens one: it is up
+/* a tunnel's interface, as a private network's program opens one: it exists
    while the program has it, and it cannot broadcast. -1 where the system
    gives none */
 int CALL cn_tunnel(const char *name)
@@ -64,10 +64,10 @@ int CALL cn_tunnel(const char *name)
 	return s;
 }
 
-/* a process that sends length bytes of data to an address and port from
+/* a process that sends length bytes of data (at most 2048) to an address and port from
    another address, rate a second for milliseconds; with number_at of 0 or
    more a running number is written there (4 bytes, low first), and the
-   time in microseconds after it. place (0 to 7) is where it counts those
+   time in microseconds after it. place is where it counts those
    that went out (cn_sent). The pid */
 int CALL cn_send(const char *from, const char *to, int port, const unsigned char *data, int length,
 	int number_at, int rate, int milliseconds, int place)

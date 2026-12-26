@@ -1,9 +1,9 @@
 /* port: players who drive about, in the full house (PORT_TEST_DRIVE 1).
-   full_house_test.cpp includes this file and nothing else does.
+   full_house_test.cpp and full_house_plans_test.cpp include this file.
 
    The host puts players on foot beside vehicles that nobody drives, one after
    another, and they get in with X as in full_house_test_board.h. Who drives
-   heads for some other player at full speed, for another one every few
+   heads for some other player at full speed, picks a target every few
    seconds, backs off when it stands against something, and fires what the
    vehicle has for its driver. Whose vehicle lies on its roof gets out and turns
    it over. Everybody else runs and shoots as in every full house.
@@ -20,7 +20,7 @@ enum
 	DRIVE_AGAIN = 9000,	/* the same player so long after the last time, */
 	DRIVE_SAME = 6000,	/* and one beside the same vehicle */
 	DRIVE_ASKS = 4500,	/* who was put there holds X for so long at most */
-	DRIVE_HEADS = 7000,	/* a driver heads for another player after so long */
+	DRIVE_HEADS = 7000,	/* a driver picks a target again after so long */
 	DRIVE_STUCK = 1500,	/* it stood for so long: it backs off, */
 	DRIVE_BACKS = 1200,	/* for so long */
 	DRIVE_OUT = 1500	/* on its roof for so long: its driver gets out */
@@ -34,9 +34,9 @@ static struct
 	unsigned int asked;	/* X since then, or 0 */
 	unsigned int heads;	/* for this one since then */
 	long target;
-	unsigned int moved;	/* when it moved last */
+	unsigned int moved;	/* when the wait before backing off began */
 	unsigned int backs;	/* it backs off since then, or 0 */
-	unsigned int out;	/* X to get out since then, or 0 */
+	unsigned int out;	/* waiting to get out since then, or 0 */
 } drive_local[4];
 static long drive_frames;		/* frames of a player here with a wheel in its hands */
 static long drive_fires;		/* frames of these in which the vehicle's gun fired */
@@ -53,8 +53,9 @@ static bool drive_is_free(long vehicle)
 	return free;
 }
 
-/* whom a driver at a place heads for: the nearest opponent who is farther away
-   than so much and not in the same vehicle, after skipping so many; or NONE */
+/* whom a driver at a place heads for: the nearest opponent farther away than
+   so much and outside the vehicle, skipping up to so many but keeping the last;
+   or NONE */
 static long drive_target(long player, const real *at, real farther, long skip)
 {
 	long mine = NONE, best = NONE;

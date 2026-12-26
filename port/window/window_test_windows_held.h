@@ -429,7 +429,7 @@ static void held_by_menu(int own)
 	post_key(SCAN_F, 0, 0);
 }
 
-/* the game's picture changes its size meanwhile: the window's thread, in the system's loop, is asked for the new size */
+/* With a thread of its own the window gets the new picture size during the hold, otherwise without a hold. */
 static void held_new_size(int own)
 {
 	if (own)

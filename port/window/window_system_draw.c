@@ -30,8 +30,8 @@ static struct
 	uint32_t shown_at;
 } port_system_last;
 
-/* a frame blended by the filter to the picture's own size, or NULL when the memory for it
-   cannot be had. Kept from one frame to the next */
+/* a frame drawn to the picture's own size, by the nearest pixel if the filter's tables
+   cannot be had, or NULL if the frame itself will not fit in memory. Kept between frames */
 static const unsigned char *port_system_blend(const struct port_window_frame *frame,
 	const struct port_window_picture *picture)
 {
@@ -79,8 +79,8 @@ static double port_system_part(int part, double began, int counted)
 }
 
 /* Fit the frame to the window and put its destination in *picture.
-   Return 1 if the frame was drawn. Only new frames count towards the
-   drawing times. */
+   Return 1 if the frame was drawn. Only draws by the presenting thread
+   count towards the drawing times. */
 static int port_system_draw(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,
 	struct port_window_picture *picture, int counted)
 {
@@ -98,7 +98,7 @@ static int port_system_draw(const unsigned char *pixels, unsigned width, unsigne
 	port_window_fit(width, height, (unsigned)(inside.right - inside.left), (unsigned)(inside.bottom - inside.top),
 		picture);
 
-	/* If blending needs more memory than we can get, let Windows scale the original frame. */
+	/* If the picture's buffer needs more memory than we can get, let Windows scale the original frame. */
 	if (port_window_smoothing(width, height, picture->width, picture->height, &factor_x, &factor_y) !=
 		PORT_WINDOW_NEAREST && (blended = port_system_blend(&frame, picture)) != NULL)
 	{

@@ -162,8 +162,8 @@ class Shooting:
         return lines
 
     def other_weapon(self, f, tick):
-        """The button for the other weapon, where the one in hand reads dry and the other does not, or has done
-        SWAP_AFTER full bursts at one target; else None."""
+        """The button for the other weapon, where the one in hand reads dry and the other does not, fires rounds
+        that burst on deck, or has done SWAP_AFTER full bursts at one target. Else None."""
         s, (now, other) = self.s, self.s.get("rounds") or (None, None)
         if self.burster(tick):
             s["swapped"] = tick
@@ -181,7 +181,7 @@ class Shooting:
 
     def throw(self, f, tick, pos, d, a):
         """The button for a grenade, at two enemies or more together or at a strong one, 2.5 to 7 away and no friend by
-        them; else None. Not between the platform's walls, where it comes back."""
+        them. Else None. On the platform, 4.5 to 7 away."""
         s, others = self.s, self.s.get("actors") or ()
         if not (2.5 if s.get("on_deck") is None else 4.5) <= d <= 7.0 or f.get("throws", 0) >= THROWS or \
                 not due(s, "threw", tick, THROW_EVERY):
@@ -198,8 +198,8 @@ class Shooting:
     # ---- the feet
 
     def feet(self, f, tick, pos, yaw, d, a, clear, crowd):
-        """The next step, where none is under way: up to an enemy for a blow, back from one, or past a friend that stood
-        in the line for 30 ticks."""
+        """The next step, which may cut a dodge short, up to an enemy for a blow, back from one, or past a friend that
+        stood in the line for 30 ticks."""
         if clear:
             f.pop("held", None)
         else:
@@ -216,8 +216,8 @@ class Shooting:
 
     def for_a_blow(self, f, d, a, pos, crowd):
         """How near the unit goes up to the enemy for a blow; 0 where it does not: with both weapons dry, or with one
-        nearly beaten that the last bursts did nothing to. Not into a crowd, nor with a low shield, but at arm's length
-        blows are all that a unit with dry weapons has."""
+        nearly beaten that the last bursts did little to. Into a crowd only with dry weapons, and with a low shield
+        only then and at arm's length."""
         left, dry = self.left_of(a), self.dry()
         empty = dry and (not f.get("harm") or f.get("dry", 0) >= 2)
         if not self.o["charge"] or abs(a[3][2] - pos[2]) > 1.0 or a[1] in levels.ARMOURED.get(self.goal, ()):
@@ -242,9 +242,9 @@ class Shooting:
     # ---- on the move
 
     def moving(self, tick, pos):
-        """Outside a fight, once the sample's walk is decided: the view and the trigger on the nearest enemy that
-        sees the unit, while the feet go on along the push under way. What it did is kept in s["going"], as a fight's
-        is. True while it fires."""
+        """Outside a fight, once the sample's walk is decided, the view and the trigger on a near enemy that sees
+        the unit, favoring the last target, while the feet go on along the push under way. What it did is kept in
+        s["going"], as a fight's is. True while it aims or fires."""
         s, g = self.s, self.s.setdefault("going", {})
         a = self.passing_target(tick, pos, g)
         now, other = s.get("rounds") or (None, None)
@@ -305,7 +305,7 @@ class Shooting:
 
     def moving_over(self, tick, g):
         """Nobody to fire at: the trigger let go, and the look stick, or the view would turn on under the walk's next
-        push; ten ticks later what it did is told and forgotten."""
+        push. After more than ten ticks what it did is forgotten, and told for five samples or more."""
         fights = (self.s.get("fight") or {}).get("on")
         if self.s.get("trigger") and not fights:
             self.send(["+0 " + line for _, line in self.let_go()])

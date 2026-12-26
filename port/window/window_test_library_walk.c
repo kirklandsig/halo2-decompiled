@@ -5,10 +5,10 @@
    fit: the mouse is the window's with the focus only, the picture stays
    within the window, no event is left lying.
 
-       window_test_library_walk SEED STEPS surface|renderer [v]
+       made_up_library_walk SEED STEPS surface|renderer [v]
 
    A seed always gives the same steps. The first rule broken is printed with
-   the steps before it (v: every step as it is made). */
+   the last 16 steps including that one (v: every step as it is made). */
 #define main library_checks
 #include "window_test_library.c"
 #undef main
@@ -275,7 +275,7 @@ static void step(void)
 			did("no click");
 			break;
 		}
-		pass(0.2); /* a click within a moment of the focus only takes the mouse */
+		pass(0.2); /* the clock advances, but these events carry no timestamp */
 		button = want_button = !button;
 		did("the left button %s", button ? "down" : "up");
 		push_button(1, button);

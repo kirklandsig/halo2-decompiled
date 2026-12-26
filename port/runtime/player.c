@@ -78,7 +78,7 @@ static const char port_player_script[] =
 	"esac\n"
 	"done\n"
 	"exec notify-send -u critical -- \"$1\" \"$2\") &";
-/* the game's window has the same (port/window/window_backend.h) */
+/* the game's window has the same title before the build name (port/window/window_backend.h) */
 #define PORT_PLAYER_TITLE "Halo 2 (native port)"
 
 static posix_spawnattr_t port_player_attributes;
@@ -137,8 +137,9 @@ static void port_player_write(int file, const char *text, size_t length)
 }
 
 /* the log opened, the one of the game before kept; the descriptor, or -1.
-   The file is locked as long as a program writes it, by the system, however
-   that ends. It is read too, and not opened to append: port_log_cut */
+   The main log is locked while the program writes it. If it is busy, the
+   second log is opened empty, without a lock. Both are read too, and not
+   opened to append: port_log_cut */
 static int port_player_open(const char **name)
 {
 	struct stat status;
@@ -186,7 +187,7 @@ static int port_player_copy(int memory, int file, off_t *at)
 }
 
 /* the lines so far into the log, and the standard error to it; 0 when that
-   fails, and then nothing has changed */
+   fails, and then the standard error is unchanged */
 static int port_player_move(void)
 {
 	const int memory = fcntl(2, F_DUPFD_CLOEXEC, 3);
@@ -550,7 +551,7 @@ void PORT_HOST_CALL port_host_player_no_window(const char *why)
 		snprintf(text, sizeof(text), "the game's window could not be opened. The reason: %s. The game runs on without one: "
 			"close its text window to end it.", why);
 #else
-		return; /* somebody reads the window's own line */
+		return; /* the game goes on without a message window */
 #endif
 	port_player_say("port runtime: ", text, ends);
 	if (!ends)

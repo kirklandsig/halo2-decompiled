@@ -1,15 +1,16 @@
 /* port: the online service past start-up, checked through the game's own code.
 
    One copy of the whole game starts up with a host address, so its link is up and
-   its transport starts. Then it makes every sign-in, presence and service call
-   that it makes after start-up, as its screens and its frame make them. Each
+   its transport starts. Then it tries sign-in, presence and service calls
+   that the game makes after start-up. Each
    answer must send the game down its offline path cleanly: nobody is signed in, no
    online task is left in the task pool, the transport stays up, and the game's
-   results are those it gives when the service cannot be reached. Every check names
-   the game's function that reads the answer.
+   results are those it gives when the service cannot be reached. The checks name
+   the game's functions that read the answers.
 
-   The offline stand-ins record each online service call they answer
-   (online_offline.cpp's PORT_CALLED; online_service_calls.h names them). So a step
+   The stand-ins record each online service call they answer
+   (online_offline.cpp's PORT_CALLED and online_accounts.cpp's PORT_NATIVE_CALLED;
+   online_service_calls.h names them). So a step
    also fails when the game made a call that is not expected of it, or left one
    out.
 
@@ -133,7 +134,7 @@ static void check_offline(const char *step)
 static void sign_in(void)
 {
 	/* the slot profile's sign_in_live 0x24b824 passes its controller and
-	   its user record (a local account: no id yet), and on NONE runs
+	   its user record (with an id; here we try one without), and on NONE runs
 	   sign_in_failed 0x24ba33. sign_in_live itself is not called here: it
 	   stops and restarts the voice engine, which reads the game state
 	   (g_current_game) that this start-up leaves out. */
@@ -164,7 +165,7 @@ static void sign_in(void)
 /* who could sign in, who is signed in, and an invitation accepted before the start */
 static void accounts(void)
 {
-	/* the gamertag select screen (0x24ae45) lists the machine's accounts */
+	/* the gamertag select list (0x24af1a) lists the machine's accounts */
 	XONLINE_USER users[16];
 	memset(users, 0xab, sizeof(users));
 	check(online_get_users(users) == 0, "accounts: online_get_users 0x6c800 finds none (XOnlineGetUsers: S_OK, 0)");
@@ -197,7 +198,7 @@ static void accounts(void)
 /* which game somebody is in, and what is told to friends and heard of them */
 static void presence(void)
 {
-	/* a game's name, as the friends and messages screens show it */
+	/* a game's name, as the text parser shows it for a selected player or friend */
 	WCHAR name[32];
 	memset(name, 0x55, sizeof(name));
 	online_get_title_name(0x4d530064, name, 32);

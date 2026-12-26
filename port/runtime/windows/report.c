@@ -1,7 +1,7 @@
 /* Build report.txt for check-pc.exe. Decode incoming lines to wide text,
    redact private names, paths, addresses and identifiers, then write UTF-8.
    Stable numbers let a reader follow the same item across log lines.
-   report_cases.py checks these rules against the Linux report too. */
+   pc_check_test.py and linux/report_checks.py use the same report cases. */
 
 #include "../host_windows.h"
 #include "../runtime.h"
@@ -89,7 +89,7 @@ static struct name folders[NAMES], names[NAMES];
 static int folder_count, name_count;
 
 /* the words in which a user's or a PC's name says nothing of anybody, or is
-   one of the lines' own: linux/check-pc.sh has the same list */
+   one of the lines' own */
 static const char PLAIN[] = REPORT_PLAIN_WORDS;
 
 static port_wide folded(port_wide letter)
@@ -296,7 +296,7 @@ static const port_wide *last_part(const port_wide *path)
 }
 
 /* the folder of the user's own files, and under Wine that of the system below,
-   as \??\unix/... or \??\Z:\... Each ends in the user's name */
+   as \??\unix/... or \??\Z:\... Take the last part of each for the user's name */
 static void learn_home(void)
 {
 	port_wide value[NAME_ROOM], drive[NAME_ROOM + 4];
@@ -331,7 +331,7 @@ static void learn_pc(void)
 			put_person(value, "(this PC)", 0);
 	if (GetComputerNameW(value, &size))
 		put_person(value, "(this PC)", 0);
-	/* its name on the network, which may be longer (5: whole, 1: its first part) */
+	/* its name on the network, which may be longer (3: whole, 1: its first part) */
 	library = dlopen("kernel32.dll", RTLD_NOW);
 	if (library)
 		*(void **)&name_of = dlsym(library, "GetComputerNameExW");
@@ -801,14 +801,14 @@ static const struct rule rules[] = {
 	{LOG_DATA, " of another build of the game (", "): ", "left out"},
 	{LOG_DATA, " map files (", " and others)", NULL},
 	{LOG_DATA, " game data: ", MAP_END " ", NULL},
-	{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says how it ended) */
+	{FILM_LINE, FILM_LINE, FILM_END, NULL}, /* (with the console's folder: the rest of the line says what happened) */
 	{"", " map for \"", "\" (", NAMELESS},
 	{"", " mouse map \"", "\" (", NAMELESS}
 };
 
 /* the first map's name of a line, SIZE letters from START on, without its
-   ".map". 0 where they are a path, more words than a name, or a file that
-   every copy of the game has */
+   ".map". 0 where they contain a slash or an opening parenthesis, or name
+   a file that every copy of the game has */
 static int is_map_to_hide(const port_wide *line, size_t start, size_t *size)
 {
 	size_t at;
@@ -849,7 +849,7 @@ static int rule_finds(const struct rule *rule, const port_wide *line, size_t len
 }
 
 /* LINE without the names that the rules find, which the caller frees, or NULL
-   when it has none */
+   when it has none. *length gives its size, without a terminating zero added */
 static port_wide *hide(const port_wide *line, size_t *length)
 {
 	port_wide *last = NULL;

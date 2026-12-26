@@ -1,4 +1,4 @@
-"""small_pc.py: the choice of processors, the game's process and memory, a run's settings, and its table."""
+"""The choice of processors, the game's process and memory, a run's settings, and its table."""
 import argparse
 import os
 import shutil

@@ -195,8 +195,8 @@ extern struct memory_kind memory_kinds[8];
 extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
 
-/* what the instance and the devices were opened with: the version; the features and the ordered read of the target, of
-   the open device and of the last one made (the backend also opens one only to see whether it opens); their cards */
+/* the version asked for, the features and the ordered read of the target asked for on the open device and at the
+   last attempt to open one (the backend also opens one only to see whether it opens); their cards */
 extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
 extern int order_on, last_order_on;
@@ -207,7 +207,7 @@ extern unsigned long serials_given, samplers_live;
 extern unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 extern double megabytes_live, megabytes_most;
 extern long seen_buffers;   /* buffers put into the card's memory that the processor writes too */
-extern unsigned long driver_pipelines;   /* the pipelines the driver made, and the milliseconds they took */
+extern unsigned long driver_pipelines;   /* the calls to the driver's pipeline compiler, and the milliseconds they took */
 extern double driver_time, driver_longest;
 /* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
    the first device was given, and how often they were asked for */
@@ -283,8 +283,8 @@ void object_drop(int kind, uint64_t handle);
    reported, and the caller does not pass the call on: the host's driver
    would read memory it has given back */
 int check_there(int kind, uint64_t handle, char const *what);
-/* the same for one that an older object named: its own number must be the
-   one kept when it was named */
+/* the object that an older one named, or NULL without a report if its own
+   number no longer matches the one kept when it was named */
 struct object *object_still(int kind, uint64_t handle, unsigned long serial);
 /* an image or a buffer is used by a command: it lies in a piece of memory,
    and that piece is the one it was put in */
@@ -323,8 +323,8 @@ VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n
 
 extern struct bound_state bound;
 extern struct object *compute_pipeline, *compute_set;
-/* an object goes: the command buffer's state does not name it any more (a
-   draw after it finds its pipeline never set) */
+/* a pipeline, pass or framebuffer goes: the command buffer's state forgets
+   it (a draw after its pipeline goes finds it never set) */
 void state_forget(struct object *o);
 struct object *image_of_view(uint64_t view);
 

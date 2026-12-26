@@ -7,7 +7,7 @@ from driver.levels import level3, level4, level5, level6, level7
 from tests.common import AHEAD, ORIGIN, Waits, a_driver, check
 
 ROOM, ON_LIFT = (0.3, 109.5, 52.0), (0.5, 83.0, 40.0)
-# a script's calls as link.py tells them: under way, and in a wait of its own
+# a script's calls as level_state.py records them, under way and in a wait of its own
 RUNS, WAITING = "f33,f21,f0", "f13,f21,f0"
 
 
@@ -18,7 +18,7 @@ def world(place, count):
 
 @check
 def seventh_level_ways():
-    """Its goals are its own, and their known ways are joined end to end."""
+    """Its goals are its own, and their known ways meet except after a lift, a scene, a drop or a flight."""
     goals = [g for g in level7.GOALS if isinstance(g, int)]
     before = level3.GOALS + level4.GOALS + level5.GOALS + level6.GOALS
     assert level7.GOALS[-1] == "end7" and not set(level7.GOALS) & set(before)
@@ -56,7 +56,7 @@ def seventh_level_begins():
             d.begin_level(1.0, 50000, (121.87, -1.94, 75.0), 3003, "a check")
             d.s.update(goal=len(level6.GOALS) - 1, passed=[(3121, 75922)])
             d.sample(seconds, 75933, world((1.61, 138.9, 53.91), level6.VOLUMES))
-        for tick in (0, 60, 727, 2):                                        # (the opening scene, the unit 7.3 away)
+        for tick in (0, 60, 727, 2):                                        # (the opening scene, the unit 7.4 away)
             seconds += 2.0
             d.sample(seconds, tick, world((5.69, 130.24, 53.91), level7.VOLUMES))
             assert d.level != 7, logs
@@ -97,7 +97,7 @@ def first_room_is_won():
 
 @check
 def enemies_of_the_first_room():
-    """Pursue an enemy only if it is inside the first room and on the unit's floor."""
+    """Pursue an enemy only if it is inside the first room and no more than 2.5 above the unit."""
     d = Waits("hall7", spent={}).d
     d.approach = lambda *a, **k: False
     for place, gone_to in (((3.0, 100.0, 52.0), True), ((0.0, 90.0, 52.0), False), ((3.0, 100.0, 57.0), False)):

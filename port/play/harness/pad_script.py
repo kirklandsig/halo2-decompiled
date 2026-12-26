@@ -1,4 +1,4 @@
-"""Gamepad scripts, read the way the runtime reads them (port/runtime/gamepad_script.c)."""
+"""Gamepad scripts, one step per action line even where the runtime makes two (port/runtime/gamepad_script.c)."""
 import os
 import re
 

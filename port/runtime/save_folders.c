@@ -34,8 +34,8 @@
 
 /* two threads that make a save of one name at once would each find none and
    make one. The same goes for two copies of the game on one drive folder, so
-   the folder is locked against other programs too for as long as one call
-   takes: on Linux the folder itself (drives.c), on Windows by a file in it
+   the call uses the program's drive lock or takes a lock of its own:
+   on Linux the folder itself (drives.c), on Windows by a file in it
    that goes with the lock (host_windows_files.c). The system lets the lock of
    a program that ended go. A lock that another program keeps longer than a
    save call takes (it was stopped in the middle) is waited for this long, and
@@ -101,7 +101,7 @@ static int port_same_name(const WCHAR *a, const WCHAR *b)
 /* the folder name of the save with that display name; 0 when none, -1
    (errno set) when it may be one that could not be read: "none" would then
    let a second save of the name be made. Should two folders hold the same
-   name (the runtime never makes two, but a user's copy might), the first in
+   name (a user's copy or an unfinished save may leave two), the first in
    the save search's order (by folder name) is the one, whatever the host's
    order. */
 static int port_save_find(const char *host_root, const WCHAR *name, char *folder_name, size_t size)
@@ -307,9 +307,9 @@ void WINAPI port_XDeleteSaveGame(const char *root, const WCHAR *name)
 /* The game asks for a save's folder and then writes its files there. A
    program that was ended between the two leaves a folder with a name and
    nothing of the player's: the game lists no such save, so nobody can choose
-   or delete it. So the drives' start takes such folders away. Only folders
-   named as port_save_make names them, and only those with nothing in them:
-   the first file with something in it makes it the player's */
+   or delete it. So the drives' start takes such folders away after a day.
+   Only folders named as port_save_make names them, and only those with
+   nothing of the player's (port_save_is_bare) */
 void port_saves_start(void)
 {
 	char host_root[PORT_PATH_SIZE];

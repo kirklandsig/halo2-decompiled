@@ -55,7 +55,7 @@ int port_passed_on = -1;
 enum
 {
 	HOW_UNKNOWN,     /* no rule: a state the game's source does not name */
-	HOW_ANY,         /* read, every value has a meaning (a colour, a reference, a mask, a float) */
+	HOW_ANY,         /* read, every value counts as done (a color, a reference, a mask, a float) */
 	HOW_SWITCH,      /* read as off (0) or on */
 	HOW_COMPARE,     /* read: 0x200 to 0x207 */
 	HOW_FACTOR,      /* read: a blend factor port_factor knows */
@@ -148,7 +148,7 @@ static struct port_passed_rule const port_passed_render_rules[] = {
 	   They vary factor A. We treat B and C alike because all three enter
 	   the same sum. With scaling off the console uses a fixed size, so
 	   count point draws with scaling off. The game enables scaling for
-	   both its point draws (view_projection_and_weather.cpp). */
+	   its weather particles drawn as points (view_projection_and_weather.cpp). */
 	{ D3DRS_POINTSCALEENABLE, HOW_FIXED, 1, "D3DRS_POINTSCALEENABLE" },
 	{ D3DRS_POINTSCALE_A, HOW_UNUSED, 0, "D3DRS_POINTSCALE_A" },
 	{ D3DRS_POINTSCALE_B, HOW_UNUSED, 0, "D3DRS_POINTSCALE_B" },
@@ -235,7 +235,7 @@ static struct
 	struct port_passed_row render[PORT_RENDER_STATE_COUNT];
 	struct port_passed_row stage[PORT_TEXTURE_STAGES][PASSED_STAGE_STATES];
 	/* how many rows hold a value of the last two kinds now: a draw looks
-	   at the rows only when some do */
+	   at the rows only when some do or some read states are still unset */
 	unsigned render_wrong, stage_wrong;
 	unsigned long draws, clears;
 	unsigned long draws_no_program, draws_no_program_textured;
@@ -245,8 +245,8 @@ static struct
 	   such vertices as it stood at the draw before) */
 	unsigned long draws_fog, draws_fog_unwritten, fog_unwritten_seen;
 	unsigned long clear_flags[256], clears_other_bits;
-	/* draws made while a stage held a colour sign, by the format of the
-	   texture the stage read (carried out for every one but a depth) */
+	/* draws counted once per stage with a color sign, by the format of the
+	   texture the stage reads (carried out for every one but a depth) */
 	unsigned long sign_draws[256];
 	/* draws with a nonzero slope and depth offset enabled on w.
 	   Only the constant offset contributes to the pixel's w. */

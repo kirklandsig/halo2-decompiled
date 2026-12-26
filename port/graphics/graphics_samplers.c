@@ -294,7 +294,7 @@ static void port_sampler_spread_set(struct port_sampler *s, DWORD most)
 
 /* the stages (a bit each) whose pixels may take several reads: flat
    textures at their own coordinates. Their level, count and step are
-   always worked out at the pixel (graphics_raster.c asks for their planes) */
+   worked out at the pixel unless the rasterizer can settle them for the band (graphics_raster.c) */
 unsigned port_pixel_spreads(struct port_pixel_state const *state)
 {
 	unsigned stage, spreads = 0;
@@ -577,8 +577,8 @@ void port_sampler_setup(DWORD stage, struct port_sampler *s, int kind)
 
 /* the counts of the texture kinds read as another kind and of the volume
    reads, for the tests: flat as a cube map, a volume as flat, flat as a
-   volume, pixels read from a volume, a volume as a cube map, and the draws
-   and pixels that read a depth texture through the shadow compare */
+   volume, pixels read from a volume, a volume as a cube map, the stages
+   set up with a depth texture and the pixels read through the shadow compare */
 void port_pixel_kind_counts(unsigned long counts[7])
 {
 	counts[0] = port_pixel_counts.flat_as_cube;

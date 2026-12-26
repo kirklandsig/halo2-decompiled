@@ -22,7 +22,7 @@ def known_sound(count):
 
 
 def position_gains(at, forward, light):
-    """Return gains for bins 6 to 9 in routing.c's order of calculation.
+    """Return gains for bins 6 to 9 as in routing.c.
     AT is the source position relative to the listener. FORWARD is the listener's facing direction.
     LIGHT selects the game's light four-channel positional processing.
     """
@@ -227,7 +227,7 @@ class GlidingVoice:
                    for path in range(3 * route, 3 * route + 3))
 
     def block(self, frame, frames, routes):
-        """Advance the voice by FRAMES starting at FRAME. Return the path states at the start of the block.
+        """Advance the voice by FRAMES starting at FRAME. Return the starting path states, omitting settled silent routes.
         Each route supplies (route number, bin, level, {path: target gain pair}).
         """
         if not self.light:
@@ -304,7 +304,7 @@ PACE_GLIDES = [[1920, 1920], [1920, 960], [960, 960], [2880, 240], [256, 240], [
 
 
 def moving_calls(mode, listener, light):
-    """Each work call: (its frames, the gains of the voice's place, whether the voice starts its sound before it)"""
+    """Each work call with sound: (its frames, the gains of the voice's place, whether to reset the glide before it)"""
     facing = FACINGS[listener]
     if mode == "pacing":
         at = 0

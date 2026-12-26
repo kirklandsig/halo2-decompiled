@@ -76,7 +76,7 @@ static void play_on_the_clock(LPDIRECTSOUNDBUFFER b)
 }
 
 /* The game's memory in the place of the buffer's own, from its second byte
-   on, and back again. */
+   on, then no sample memory. */
 static void play_game_memory(LPDIRECTSOUNDBUFFER b, const BYTE *owned, BYTE (&game_memory)[1002])
 {
     void *head;

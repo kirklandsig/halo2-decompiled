@@ -4,7 +4,7 @@
     python3 port/compat/float_unit.py [--whole|--sse] clang++ ... -O2 -c -o FILE.o FILE.cpp   # port/probe.py's command
     python3 port/compat/float_unit.py --list FILE.ll [--whole]                                # what it makes of one file
 
-It stands before clang in the command of every file of the game. The files of float_rules/ say what the console rounds and do
+It stands before clang in the game's usual PC build. The files of float_rules/ say what the console rounds and do
 the work, between clang's optimiser and its code writer. This front finds out whether the command is one for it, and asks
 kept_objects.py for the object of an earlier compile first, where somebody keeps them.
 
@@ -21,7 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 PLAIN_FLOATS = "-DPORT_PLAIN_FLOATS"
-# (clang takes more words from this setting of its own, each with a + in front: port/checks/run.py asks for its checks so)
+# (clang takes more words from this setting of its own, each with a + in front)
 OVERRIDES = os.environ.get("CCC_OVERRIDE_OPTIONS", "").split()
 CHECKED = re.compile(r"\+?-fsanitize=")
 CONSOLE_FLAGS = re.compile(r"^\s*//\s*@flags\s+(.+?)\s*$")

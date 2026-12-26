@@ -79,8 +79,8 @@ static void clear_whole_picture(void)
 	expect_clear(0, 0, 640, 480, 0xffffffffu, 0);
 }
 
-/* render_target_clear's clear of the viewport, in the channels its flags name (0x10 red, 0x20 green, 0x40 blue, 0x80
-   alpha) */
+/* render_target_clear's clear of the viewport, in the channels the device's flags name (0x10 red, 0x20 green,
+   0x40 blue, 0x80 alpha) */
 static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, DWORD color)
 {
 	DWORD mask = ((flags & 0x10) ? 0x00ff0000u : 0) | ((flags & 0x20) ? 0x0000ff00u : 0) |
@@ -90,7 +90,7 @@ static void clear_viewport(DWORD x, DWORD y, DWORD width, DWORD height, DWORD fl
 	expect_clear(x, y, width, height, mask, color);
 }
 
-/* render_target_clear's clear of the depth (flag 1) and the stencil (flag 2)
+/* render_target_clear's clear of the depth (device flag 1) and the stencil (device flag 2)
    alone, within the viewport */
 static void clear_depth(DWORD x, DWORD y, DWORD width, DWORD height, DWORD flags, float z, DWORD stencil)
 {
@@ -179,8 +179,8 @@ static bool memory_holds_expected(void)
 	return same;
 }
 
-/* the front buffer's memory, as a lock gives it (the backend's image
-   comes to it first), against the copy of the frame last presented */
+/* the front buffer's memory, as a lock gives it (any newer pixels from the backend's image
+   come to it first), against the copy of the frame last presented */
 static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
@@ -341,7 +341,7 @@ static void third_frame(void)
 		depth_after.backend_clears == depth_before.backend_clears + (g_drawing ? 1 : 0) &&
 		depth_after.software_clears == depth_before.software_clears + (!g_drawing || g_checking ? 1 : 0));
 	/* render_target_clear translates the game's alpha flag 0x10 to the device's 0x80.
-	   The next two clears select red, then green and blue, in device flags. */
+	   The three clears select alpha, then red, then green and blue, in device flags. */
 	clear_viewport(0, 60, 320, 180, 0x80, 0x00ffffff);
 	clear_viewport(320, 60, 320, 180, 0x10, 0x5a000000 | 0x00a50000);
 	clear_viewport(0, 240, 320, 180, 0x60, 0x00123456);
@@ -640,7 +640,7 @@ static void frames_in_any_order(void)
 }
 
 /* On a resize, Reset gives the existing surfaces new memory.
-   The test keeps using g_back, g_front and g_depth without fetching them again. */
+   The test keeps using g_back and g_depth without fetching them again. */
 static void reset_to_another_size(void)
 {
 	D3DPRESENT_PARAMETERS parameters = present_parameters(720, 480);
@@ -682,7 +682,7 @@ static void a_second_device(void)
 	D3DDevice_Release();
 }
 
-/* the totals, and the shutdown */
+/* the totals and shutdown, then one frame on a second device */
 static void totals_and_release(void)
 {
 	counts total = read_counts();

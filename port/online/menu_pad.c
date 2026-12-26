@@ -1,15 +1,15 @@
 /* port/online/menu_pad.c: up to four gamepads that a script outside the
-   program presses while the program runs. menu_run.py drives the whole game
+   program presses while the program runs. menu_planner.py drives the whole game
    through its menus with them. Each press comes when the script decides, from
    what the copy shows; the runtime's scripted gamepad
-   (port/runtime/gamepad_script.c) reads its whole script at the start, so a copy
-   that the host's load slows down can get a press before its screen is there.
+   (port/runtime/gamepad_script.c) can follow added lines too. With presses
+   timed from the start, a slow copy can get one before its screen is there.
    Without the setting PORT_ONLINE_MENU_PAD this file does nothing.
 
    With PORT_ONLINE_MENU_PAD naming a file, a thread plugs one gamepad into the
    runtime's first free port at the start and reads the lines added to the file
-   from then on, every 50 ms. The file may not exist yet. Each line is one
-   press, and they are made one after another, in the file's order, whichever
+   from then on, every 50 ms (10 ms while steering). The file may not exist
+   yet. The presses are made one after another, in the file's order, whichever
    gamepad each is on:
 
        press BUTTON HOLD      down at once, up HOLD seconds later
@@ -44,7 +44,7 @@
                               a guest's gamepad is
 
    BUTTON is one of the names in menu_pad_buttons below. A press or a tap ends a
-   steer line that its gamepad still holds. Each press and release is written to
+   steer line that its gamepad still holds. Each press, release or whole tap is written to
    the standard error as "port online: pad: ..." with its time from the start,
    and a line that does not read whole is reported and left out.
 
@@ -52,17 +52,17 @@
    has been down 250 ms (controller_button_is_repeating). On a slow copy a hold
    of 0.8 s moved two or three items, and a list that wraps round then ends on
    an item that looks like a lost move. A tap of two buttons is for a move and a
-   choice together: the system link browser takes its focus back to the first
-   item whenever its list of games changes, which at slow frames often came
+   choice together: the system link browser can take its focus back to the first
+   item when its list of games changes, which at slow frames often came
    between a tap of the dpad and one of A in the next line.
 
    How the reads are counted. The runtime calls menu_pad_before_read before each
    of the game's reads. That is the hook of a backend that reads its devices when
-   asked, so taps and steer lines need HALO2_PORT_GAMEPADS=0, where no such
-   backend runs. Otherwise a tap is a press of 0.1 s, as it is when the game does
+   asked, so taps and steer lines need HALO2_PORT_GAMEPADS=0, which turns off
+   the device search. Otherwise a tap is a press of 0.1 s, as it is when the game does
    not read the gamepad for 30 s, and a steer line is reported once and left out.
    With the setting the reads are counted from the start (menu_pad_reads;
-   menu_run.py reads it for the copy's frame times).
+   menu_copies.py reads it for the copy's frame times).
 
    Host code, through the runtime's backend calls (port/runtime/host_input.h),
    as a host input device would press the buttons. */
@@ -82,7 +82,7 @@
 #include "../runtime/host_settings.h"
 
 #define MENU_PAD_POLL_SECONDS 0.05
-#define MENU_PAD_STEER_POLL_SECONDS 0.01 /* while steer lines come: a line is read before the next frame */
+#define MENU_PAD_STEER_POLL_SECONDS 0.01 /* while steer lines come: to catch a line before the next frame */
 #define MENU_PAD_STEER_REST 2.0          /* so long after the last of them */
 #define MENU_PAD_LINE 256      /* room for a line, its end included */
 #define MENU_PAD_TAP_WAIT 30.0 /* seconds a tap waits for the game's reads */
@@ -164,7 +164,7 @@ struct menu_pad
 };
 static struct menu_pad menu_pads[MENU_PADS] = {{.port = -1}, {.port = -1}, {.port = -1}, {.port = -1}};
 static pthread_mutex_t menu_pad_lock = PTHREAD_MUTEX_INITIALIZER;
-static volatile unsigned long menu_pad_reads; /* the game's reads of the first gamepad: its frames */
+static volatile unsigned long menu_pad_reads; /* calls before reads of the first gamepad, usually one a frame */
 static double menu_pad_steer_last = -1e9;     /* when the last steer line of any gamepad was read */
 static int menu_pad_taps;                     /* 1: taps count reads; -1: they cannot; 0: not asked yet */
 
@@ -222,8 +222,8 @@ static void menu_pad_steer_end(struct menu_pad *pad)
 	pthread_mutex_unlock(&menu_pad_lock);
 }
 
-/* runs in the game's thread just before XInputGetState copies a port's
-   state, so the state set here is the one that read sees */
+/* runs in the game's thread before XInputGetState reads a port, and
+   when the runtime checks which gamepad takes first place */
 static void PORT_HOST_CALL menu_pad_before_read(int port)
 {
 	struct menu_pad *pad = 0;
@@ -297,8 +297,7 @@ static void menu_pad_tap_names(char *out, size_t room, const struct menu_pad_but
 		snprintf(out + strlen(out), room - strlen(out), "%s%s", i ? ", " : "", buttons[i]->name);
 }
 
-/* what a line about a gamepad begins with: nothing for the first, as
-   menu_run.py reads them */
+/* what a line about a gamepad begins with: nothing for the first */
 static const char *menu_pad_who(const struct menu_pad *pad)
 {
 	static const char *const names[MENU_PADS] = {"", "pad 2: ", "pad 3: ", "pad 4: "};
@@ -319,8 +318,8 @@ static void menu_pad_press_each(int port, const struct menu_pad_button *const *b
 }
 
 /* gives a tap to the game's next reads and waits until they have taken it:
-   the state it is left in (idle: it was made whole). reads: how many there
-   were meanwhile */
+   returns the state before setting it idle (idle: it was made whole).
+   reads: how many there were meanwhile */
 static int menu_pad_tap_by_reads(struct menu_pad *pad, const struct menu_pad_button *const *buttons, int count, unsigned long *reads)
 {
 	double start = menu_pad_now();
@@ -406,7 +405,7 @@ static const struct menu_pad_button *menu_pad_button_named(const char *name)
 	return 0;
 }
 
-/* a stick's position from a word: -1 to 1, or 0 with *bad set */
+/* a stick's position from a word: -1 to 1 scaled to -32767 to 32767, or 0 with *bad set */
 static short menu_pad_axis(const char *word, int *bad)
 {
 	char *end = 0;
@@ -420,8 +419,8 @@ static short menu_pad_axis(const char *word, int *bad)
 }
 
 /* "steer READS [BUTTON ...] [left X Y] [right X Y]", its first word read:
-   the state is set at the game's next read; 0 when the line does not read
-   whole */
+   the newest line takes effect at the game's next read; 0 for a bad line,
+   1 even when steering is off */
 static int menu_pad_steer_line(struct menu_pad *pad, char **save)
 {
 	struct menu_pad_steer_state state;
@@ -547,7 +546,7 @@ static int menu_pad_press_line(struct menu_pad *pad, char **words)
 	return 1;
 }
 
-/* one line of the file, with "pad N" in front of any but "end" */
+/* one line of the file, split in place, with "pad N" in front of any but "end" */
 static int menu_pad_whole_line(char *line)
 {
 	struct menu_pad *pad = menu_pads;
@@ -605,8 +604,8 @@ static void *menu_pad_thread(void *unused)
 	for (;;)
 	{
 		FILE *f;
-		/* the reads are counted from the start (menu_run.py
-		   reads menu_pad_reads, one a frame, for the copy's frame times);
+		/* the reads are counted from the start (menu_copies.py
+		   reads menu_pad_reads, usually one a frame, for the copy's frame times);
 		   set again each time, as the runtime's start of its device
 		   backends may set the calls after this thread has begun */
 		if (menu_pad_taps_counted())

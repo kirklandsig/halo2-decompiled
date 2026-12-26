@@ -9,7 +9,7 @@ MOST = 64 << 20                 # bytes read of one table at most
 
 class ElfFile:
     """Read a little-endian 32-bit or 64-bit ELF file from the open binary stream F.
-    Raise ValueError if the initial header check fails."""
+    Raise ValueError if the initial header check fails. Each read stops at MOST bytes."""
 
     def __init__(self, f):
         self.f = f

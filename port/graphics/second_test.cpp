@@ -1,19 +1,19 @@
 /* port/graphics/second_test.cpp: a second thread for the drawing (graphics_second.h). The console's device
    had taken a call's words when the call returned, so the game writes over them at once, for its next
-   draw. Here each row of a picture is eight rectangles that differ in one thing alone, always given at
-   the same address; and right after its call that thing is spoiled. Every rectangle must have the colour
+   draw. Here each row of eight rectangles tests one thing the game gives a call and writes over
+   afterward, usually at the same address. Every rectangle must have the color
    and the place it was called with, however late the second thread comes to it
    (HALO2_PORT_SECOND_THREAD=late: when the game's thread waits for it and not before).
 
    Two rows are what the game asks before it writes: vertices after a busy test, texels after a lock; and
-   every other call that has to find the device's work done is made once with a draw in the queue. Then the
+   other calls that have to find the device's work done are made with a draw in the queue. Then the
    states read back, a visibility test's count, a texture released while it is set, a picture rounded
    another way, and more calls than the queue holds.
 
    With the word "broken" the game's side writes over vertices that a queued draw still needs and does not
    ask: HALO2_PORT_SECOND_THREAD=check has to find that.
 
-   test.py runs it with the second thread off and on; the pictures' sums must be the same. */
+   test.py runs it with the second thread off and on. The sums must match except where SECOND_ROUNDED allows. */
 #include "test_drawing.h"
 
 enum { WIDTH = 640, HEIGHT = 480, CELLS = 8, WIDE = WIDTH / CELLS, HIGH = 36, EDGE = 4, SIDE = 16, PICTURES = 3 };
@@ -49,7 +49,7 @@ struct corner_words
 	DWORD color, other;
 };
 
-/* a cell's four corners, with its colour and one that is wrong beside it */
+/* a cell's four corners, with two colors side by side */
 static void corners(corner_words *to, int cell, int row, DWORD color, DWORD other)
 {
 	for (int i = 0; i < 4; i++)
@@ -110,7 +110,7 @@ static void indexed_rectangle(int first)
 	spoil(indices, sizeof(indices));
 }
 
-/* ---- the rows, each with one thing that is always at the same address ---- */
+/* ---- the rows, each with one thing the game writes over ---- */
 
 static corner_words *buffer;     /* four corners a cell */
 static D3DTexture *texture, *numbered;     /* one of colours, one of numbers for a palette's */
@@ -518,7 +518,7 @@ static void visibility_pictures(void)
 	D3DDevice_Swap(0);
 }
 
-/* every other call that has to find the device's work done, each made with a draw in the queue */
+/* other calls that have to find the device's work done, each made with a draw in the queue */
 static void __cdecl called_back(DWORD)
 {
 }
@@ -594,8 +594,8 @@ static void round_down(bool down)
 #endif
 }
 
-/* a slanted picture with the game's thread rounding down: the second one must too. (Its sum is held against
-   the run's without a second thread) */
+/* a slanted picture with the game's thread rounding down. The second one must too. The runs outside
+   SECOND_ROUNDED compare its sum with the run's without a second thread */
 static void rounded_picture(void)
 {
 	static DWORD pixels[WIDTH * HEIGHT];

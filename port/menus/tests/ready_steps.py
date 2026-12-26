@@ -23,9 +23,9 @@ from tests.made_up import FakeMemory
 
 
 def ready_drive(drivers, show, until, step=0.02):
-    """Plays StepDrivers on a clock of its own, no game: SHOW(name, second, presses made so far by all as [(second,
-    name, text)]) gives (screen on top, [row, rows] or None, tick, the newest picture (frame, black) or None). Returns
-    the lines added."""
+    """Plays StepDrivers on a clock of its own, no game: SHOW(name, second, lines added so far by all as [(second,
+    name, text)]) gives (screen on top, [row, rows] or None, tick, the newest picture (frame, black) or None). Replaces
+    each driver's add and returns the lines added."""
     added = []
     for i in range(int(until / step) + 1):
         now = i * step
@@ -42,7 +42,7 @@ def ready_drive(drivers, show, until, step=0.02):
 
 
 def ready_pair(texts, most=20.0, ends=6):
-    """StepDrivers of the scripts TEXTS ({name: text}), one game's copies."""
+    """StepDrivers of the scripts TEXTS (a list of (name, text) pairs), one game's copies."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         paths = []
         for name, text in texts:
@@ -63,7 +63,8 @@ def ready_pair(texts, most=20.0, ends=6):
 def ready_presses_wait_for_their_screen_and_row():
     """--ready: a press is made once the screen and the row its comment names are up, not at its time alone, and as a
     tap; the other copy's later steps wait with it, and its earlier ones do not. A game that stands still after a press
-    gets the next one only when it has run again. A press whose screen never comes is made after the longest wait, is
+    gets the next one when it runs again or the wait runs out. A press whose screen never comes is made after the
+    longest wait, is
     named, and the second one ends the run."""
     texts = [("one", """\
         1     press start-button 2    # title screen [0x9]: start
@@ -118,7 +119,7 @@ def ready_presses_wait_for_their_screen_and_row():
 @check
 def ready_steps_count_from_the_levels_own_start():
     """--ready: the level mark goes to the runtime with the step before it, and the steps after it count from the moment
-    the game's tick count went back (a level began), in every copy, the first press in the level only once the level has
+    the last copy's tick count goes back (a level begins), the first press in each copy only once its level has
     presented some frames; with every step made, the run ends on the screen its path ends on. A level that never begins
     ends the run."""
     texts = [("host", """\
@@ -222,7 +223,7 @@ def ready_holds_a_second_games_start_until_its_level():
 @check
 def ready_holds_a_start_until_the_screen_before_it_is_gone():
     """--ready: the second player's start in the game waits until the dialog that the first player's B closes has gone,
-    however long it takes: the dialog would take the press for itself."""
+    up to the longest wait: the dialog would take the press for itself."""
     text = """\
         1     press start-button 2      # title screen [0x9]: start
         level mark                      # [any]: the game's level begins (its tick 0)
@@ -292,10 +293,10 @@ def ready_plays_every_script_in_its_groups_order():
 
 @check
 def a_press_waits_for_its_screens_picture():
-    """With --pictures a step waits until a picture drawn READY_STILL after its screen came is there and the harness has
-    had time to keep it, and without it the step comes as before; and the picture kept for a press is the newest between
-    the press before and its own read, under the path's name, the line and the screen it was read on; none is kept for a
-    press with no such picture."""
+    """With --pictures a press waits until a picture drawn READY_STILL after its screen came is there and the harness
+    has had time to keep it, and without it the press comes as before; the picture kept is the newest before its read,
+    at least a second after the previous read, under the path's name, the line and the screen it was read on; none is
+    kept for a press with no such picture."""
     made = {}
     for wants in (False, True):
         lines = []

@@ -103,7 +103,7 @@ def slow_host(run, kind):
 
 
 def held_host(run, kind):
-    """HELD_HOST. The server's simple library tells of no underrun, and its queue never ran empty"""
+    """HELD_HOST. The server's client library tells of no underrun, and the mixer's queue never ran empty"""
     spells = run.spells(kind)
     held = [spell for spell in spells if spell[2] >= HELD_HOST_MS * 1000]
     others = [spell for spell in spells if spell not in held]
@@ -121,7 +121,7 @@ def held_host(run, kind):
 
 
 def short_hold(run, kind):
-    """SHORT_HOLD: no dry spell but one that began a whole reserve after the write before it"""
+    """SHORT_HOLD: no dry spell but one seen at least nearly a whole reserve after the write before it"""
     spells = run.spells(kind)
     early = [spell for spell in spells if spell[2] < OUTPUT_RESERVE_US - 5000]
     problems = sent_in_order(run, SHORT_HOLD_FRAMES) + hold_up_problems([spell for spell in spells if spell not in early])
@@ -145,7 +145,7 @@ def small_pieces(run, kind):
 
 
 def long_pause(run, kind):
-    """LONG_PAUSE: one dry spell, behind the first pass (give or take what its pass came late or early by)"""
+    """LONG_PAUSE: one long dry spell, behind the first pass (give or take what its pass came late or early by)"""
     spells = run.spells(kind)
     long_ones = [spell for spell in spells if spell[0] >= LONGEST_HOLD_UP_US]
     others = [spell for spell in spells if spell not in long_ones]

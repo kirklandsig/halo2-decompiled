@@ -18,8 +18,8 @@
    - SwitchToThread yields while the game polls for a task to finish.
      game_waits.c measures these waits. Sleep(0) yields before the game
      leaves its sessions in dialog_callbacks.cpp.
-   - GetCurrentThreadId: saved_game_locations.cpp and saved_game_file_lock.cpp compare
-     it with a thread recorded earlier. */
+   - GetCurrentThreadId: saved_game_file_lock.cpp records the thread and
+     saved_game_locations.cpp compares it with the current one. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -134,7 +134,7 @@ __asm__(
 );
 #endif
 
-/* debug output (havok_debug_writer.cpp passes whole lines): the host's
+/* debug output (havok_debug_writer.cpp passes zero-terminated text): the host's
    standard error (the port's choice) */
 void __stdcall port_OutputDebugStringA(char const *text) PORT_SYMBOL(OutputDebugStringA, "_OutputDebugStringA@4");
 void __stdcall port_OutputDebugStringA(char const *text)
@@ -463,6 +463,7 @@ static int port_wait_late(pthread_cond_t *changed, pthread_mutex_t *lock, const 
 }
 
 /* The loading screen waits for a map copy task or the next frame deadline.
+   A wake alone does not mean the task is done.
    Check the flag under the same lock the worker takes to signal completion,
    so the signal cannot slip between the check and the wait. */
 static pthread_mutex_t port_copy_lock = PTHREAD_MUTEX_INITIALIZER;

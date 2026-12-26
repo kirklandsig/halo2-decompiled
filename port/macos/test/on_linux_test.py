@@ -166,8 +166,8 @@ int slow_spawn(pid_t *made, const char *path, const posix_spawn_file_actions_t *
 """
 
 HEAP = r"""
-/* blocks of many sizes, taken and given back in no order, each with its number all through it; then sizes that no window
-   holds, when the lists of free blocks are full */
+/* blocks of many sizes, taken and given back in no order, each with its number all through it; then sizes too large
+   for the heap's part of the window */
 #include <stdio.h>
 #include "../../../port/macos/host/window.h"
 enum { BLOCKS = 600, STEPS = 60000 };
@@ -286,7 +286,7 @@ int main(int count, char **words)
 """
 
 END = r"""
-/* the ways a program is ended from outside, in the middle of a save: "window" closes the window (stubs.c), anything else
+/* the ways a program is ended from outside, with a save to wait for: "window" calls the close handler (stubs.c), the rest
    waits for a signal, which gamepad_mac.c takes once the game has asked for its gamepads */
 #include <signal.h>
 #include <stdio.h>
@@ -317,7 +317,7 @@ int main(int count, char **words)
 }
 """
 
-# the gamepad library with one pad in it, whose motors say what they are told
+# the gamepad library with one pad in it, whose low motor says what it is told
 SDL = r"""
 #include <stdint.h>
 #include <stdio.h>
@@ -396,7 +396,7 @@ SECTOR = 2048
 
 
 def entry(left, right, sector, size, name, folder=False):
-    """One entry of a directory, filled up to four bytes; left and right: links, in units of four bytes."""
+    """One entry of a directory, padded to a multiple of four bytes. Left and right are links in units of four bytes."""
     text = struct.pack("<HHIIBB", left, right, sector, size, 0x10 if folder else 0, len(name)) + name
     return text + b"\xff" * (-len(text) % 4)
 
@@ -418,7 +418,7 @@ def disc_images():
     folder, bad = OUT / "disc", 0
 
     def copy(name):
-        """(status, the lines of a log that takes both outputs, the files that came)"""
+        """Clears the destination first. (status, the lines of a log that takes both outputs, the files that came)"""
         shutil.rmtree(folder, ignore_errors=True)
         with open(OUT / "xiso.log", "w") as log:
             status = subprocess.run([str(xiso), str(OUT / name), str(folder)], stdout=log, stderr=log, timeout=60).returncode
@@ -459,7 +459,7 @@ def application():
     script.write_text('trap "exit 9" TERM\necho "$1"\n[ "$1" = wait ] || exit 7\nwhile :; do sleep 0.05; done\n')
 
     def started(words, quits=False):
-        """(its status, or that it never ended; what it said); quits: told to quit at the launcher's first word"""
+        """(its status or timeout, its first line). With quits, told to quit after the launcher's first line."""
         p = subprocess.Popen(words, stdout=subprocess.PIPE, text=True, start_new_session=True)
         said = p.stdout.readline()
         if quits:

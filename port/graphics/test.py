@@ -7,8 +7,8 @@ Run from the worktree's root, with Python 3 and clang (no Wine):
     python3 port/graphics/test.py --compat DIR     # with another compiler layer
     python3 port/graphics/test.py --require-vulkan # a host with no Vulkan device is a failure
 
-It builds the device (the C files here), and each test program as the game's objects are built: clang for the Microsoft
-ABI in ELF objects, over the platform layer's <xtl.h>. A test prints a line for each check. Most run twice, on the
+It builds the device (the C files here), and the usual 32-bit C++ tests as the game's objects are built: clang for the
+Microsoft ABI in ELF objects, over the platform layer's <xtl.h>. A test prints a line for each check. Many run on the
 headless device and on the Vulkan backend (the host's software device, unless HALO2_PORT_VULKAN_DEVICE names another),
 and leave the same pictures, byte for byte. A test that finds no Vulkan device says so in its line. No run opens a
 window that can be seen.
@@ -22,6 +22,7 @@ over, and the game's own texture and push buffer code on the device. The other t
     code_tests.py       the driver's finished code kept from start to start
     watch_tests.py      a card lost, memory running out, long runs, frames left out
     card_tests.py       other cards than this computer's, and what a player is told
+    second_tests.py     a second thread for the drawing, and checks for races
     graphics_tools.py   what they all use
 
 And two screens: every name the device defines for the game is one the game's source uses, and its symbol is the one a
@@ -64,8 +65,8 @@ CALLS_TEST = "device_test.cpp"      # every call the game makes
 RECORD_TEST = "record_test.cpp"     # the push recorder (graphics_record.c, HALO2_PORT_PUSH_RECORD)
 
 # the device's own parts tested in C: (test, the second word of its PASS and FAIL lines, how the line with its counts
-# begins, its title in the report). They lie one folder down, as port/link.py links every C file directly in a folder
-# of port/ into the game
+# begins, its title in the report). They lie one folder down. port/link.py skips tests by name even directly in a
+# folder of port/
 HOST_TESTS = (
     ("host/program_test.c", "program", "random programs ", "vertex stage on random programs"),
     ("host/wide_test.c", "wide", "random records ", "triangles' records in one pass on random triangles"),
@@ -452,7 +453,7 @@ def run_passed_test(objs, log, report):
 
 
 def judged(test, result, checks, report):
-    """whether a test ran to its end with every one of its checks passing; a line in the report where it did not"""
+    """whether a test ran to its end with every check passing. Report an early stop or a failed exit."""
     whole = result["status"] == 0 and result["done"]
     if not whole:
         report.append("%s: stopped early or failed (exit %s)" % (test, result["status"]))

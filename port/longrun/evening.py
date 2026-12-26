@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """port/longrun/evening.py: plays the port as a person does for an evening, in one session, and writes down what it finds.
 
-It is a file for port/link.py's --sample-module: link.py runs the game and calls sample() with the run's process a few
-times a second. Nothing here is timed by a fixed script. Every press waits for the screen it is meant for, read from the
-running game, and is made again (and counted as lost) when the game shows no answer. The words after the file's name:
+It is a file for port/link.py's --sample-module: link.py runs the game and calls sample() with the run's process at
+each --sample interval. The player reads the screens from the running game. When a press meant to bring up a screen
+leaves the display unchanged, the player counts it as lost and tries again. The words after the file's name:
 
     PLAN PAD_FILE OUT_FOLDER [SECONDS]
 
 PLAN is one of docs/evening.md; "again" has an earlier evening's OUT_FOLDER in place of
 SECONDS. PAD_FILE is the gamepad script the runtime follows (HALO2_PORT_GAMEPAD_SCRIPT, with
 HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW=1). With no such script and HALO2_PORT_INPUT_DIR naming an empty folder, the gamepads are
-pads.py's instead: devices the runtime's own Linux backend finds, reads and loses (Linux only; PAD_FILE is then "-").
+pads.py's instead, with stand_in_pads.so loaded by LD_PRELOAD (Linux only, PAD_FILE is then "-").
 
 OUT_FOLDER gets the tables docs/evening.md lists and, with HALO2_PORT_FRAME_FILE set, pictures of the measured places in
 pictures/. The pictures are the user's data: look, then delete.
@@ -38,7 +38,7 @@ if os.environ.get("HALO2_PORT_INPUT_DIR") and not os.environ.get("HALO2_PORT_GAM
 
 
 class Evening(Plans, Plugs, Player):
-    """The player with a whole session before it, LENGTH seconds long."""
+    """The player with a whole session before it. Timed plans start no new round after LENGTH seconds."""
 
     def __init__(self, game, pad_file, folder, length):
         super().__init__(game, pad_file, folder, GAMEPADS)
@@ -58,7 +58,7 @@ PLAYER = {"player": None, "steps": None}
 
 
 def play(second, memory, words):
-    """One look and the next step; MEMORY is made by the caller once the game runs."""
+    """One look and the next step. The caller makes MEMORY once the game runs. The plan's end closes the Linux game."""
     if PLAYER["player"] is None:
         plan, pad_file, folder = words[:3]
         length = float(words[3]) if len(words) > 3 and plan != "again" else 5400.0

@@ -197,8 +197,8 @@ static int port_second_has_run(unsigned to)
 	return (int)(__atomic_load_n(&port_second_read, __ATOMIC_SEQ_CST) - to) >= 0;
 }
 
-/* until the calls up to TO have run. The game stands still meanwhile as in a long call of the device: its
-   blanks are held back, and the window, whose events this thread takes, is answered */
+/* until the calls up to TO have run. As in a long call of the device, the game's blanks past a quarter
+   of a second per picture are held back, and the window, whose events this thread takes, is answered */
 static void port_second_run_to(unsigned to)
 {
 	int look;

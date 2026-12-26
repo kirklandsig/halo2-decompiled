@@ -30,14 +30,14 @@ struct port_vertex_out
 /* D3DDevice_LoadVertexShaderProgram's words: the program goes into the
    program memory at that address and is the one selected */
 void port_program_load(DWORD const *program, DWORD address);
-/* a program's bytes: its first word, which has their count, and its instructions */
+/* a program's bytes: its first word, which has the instruction count, and its instructions */
 static inline size_t port_program_bytes(DWORD const *program)
 {
 	return (1 + 4 * (size_t)((program[0] >> 16) & 0xffu)) * sizeof(*program);
 }
 /* D3DDevice_SelectVertexShaderDirect's address */
 void port_program_select(DWORD address);
-/* whether a program is loaded where the selected one starts */
+/* whether the selected start lies below the end of program memory loaded so far */
 int port_program_ready(void);
 /* whether the selected program writes a constant: each vertex then hangs on
    those run before it, so none is run twice and none is reused */
@@ -50,7 +50,7 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 
 /* whether the selected program can run four vertices at once: it writes no
    constant, all its operations are known, and no setting asks for one vertex at
-   a time */
+   a time. Call before running fours or blocks to prepare them */
 int port_program_four_ready(void);
 /* n vertices, 1 to 4, at once: lane l reads inputs[l] and fills outs[l]. The
    caller gives the lanes from n on lane 0's inputs, and places whose results it
@@ -84,8 +84,8 @@ int port_program_run_filled(port_program_fill *fill, void const *what, struct po
 void port_program_counts(unsigned long *runs, unsigned long *faults);
 /* blocks run (one of a single group counts too) */
 unsigned long port_program_block_count(void);
-/* plans of a program's rows made: one at the first block after a program is
-   loaded or another selected */
+/* plans of a program's rows made: the first block may use machine code
+   already kept for the program without making a plan */
 unsigned long port_program_row_plan_count(void);
 /* blocks the machine code gave back to be run again without it, as a product of
    0 and an infinity or no number may be in them */

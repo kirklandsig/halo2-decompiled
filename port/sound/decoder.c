@@ -19,7 +19,7 @@ static void METHOD release(struct XMediaObject *decoder)
     free(decoder);
 }
 
-/* c_wma_codec::get_packet requests up to its remaining 0x10000 bytes and
+/* c_wma_codec::get_packet requests the space left in its 0x4000 or 0x10000 bytes and
    tests the signed result and completed length. A short result ends a chunk. */
 static HRESULT METHOD process(struct XMediaObject *decoder, XMEDIAPACKET *input, XMEDIAPACKET *out)
 {

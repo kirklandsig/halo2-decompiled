@@ -136,7 +136,7 @@ enum { UP = 0x01, DOWN = 0x02, LEFT = 0x04, RIGHT = 0x08, START = 0x10, LEFT_THU
 
 static __int64 g_start, g_frequency;
 
-/* seconds since the script started */
+/* seconds since just before XInitDevices */
 static double now()
 {
 	__int64 count;
@@ -184,7 +184,7 @@ static bool digital_down(HANDLE pad, unsigned short bits)
 	return read_state(pad) && state_is(bits, -1, 0, 0, 0, 0, 0);
 }
 
-/* the script the replay checks follow (times in seconds after the start) */
+/* the script the replay checks follow (times in seconds and in the game's reads) */
 static const char g_script[] =
 	"# the replay test's script\n"
 	"0.4   down a-button\n"
@@ -207,7 +207,7 @@ static const char g_script[] =
 	"8.0   down white-button      # made at read count k\n"
 	"+2r   up white-button        # k+2: reads 1 and 2 see it down\n"
 	"+1r   press black-button 3r  # k+3: reads 4, 5 and 6, up at 7\n"
-	"+3r   tap y-button           # k+6: read 7, with B's release; up at 8\n"
+	"+3r   tap y-button           # k+6: read 7, with black's release; up at 8\n"
 	"+1r   tap x-button           # k+7, but waits for Y's release's read: read 9\n"
 	"+0.4  down dpad-left         # 0.4 s after X was made\n"
 	"+2r   up dpad-left           # two reads after that\n"
@@ -368,7 +368,7 @@ static void test_steps(HANDLE pad)
 	TEST_CHECK("XInputGetState", "release: every button up, the sticks centred", nothing_down(pad));
 }
 
-/* the pad taken out and put in again: the game's handle of the new one */
+/* the pad taken out and put in again: closes the old handle and gives the game's handle of the new one */
 static HANDLE test_unplug(HANDLE pad)
 {
 	wait_until(3.4);

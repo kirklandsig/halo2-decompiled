@@ -27,7 +27,7 @@ FAULT_REGISTERS = (("eax", 64), ("ecx", 60), ("edx", 56), ("ebx", 52), ("esp", 4
 REGISTERS_RE = re.compile(r"port link: registers " +
                           " ".join(r"%s 0x([0-9a-f]{8})" % r for r, _ in FAULT_REGISTERS))
 
-# a release the port's runtime refuses (port/compat/msvc_runtime.c): the address, and the call's return address
+# a release the port's runtime refuses (port/compat/runtime/operators.h): the address, and the call's return address
 RUNTIME_STOP_RE = re.compile(r"port runtime: ([\w ]+?) of 0x([0-9A-Fa-f]{8}), called from 0x([0-9A-Fa-f]{8})")
 
 # The runtime's line for a stack overflow (port/runtime/sse_fixup.c), which it writes before the program's own report: the
@@ -103,7 +103,7 @@ def has_memory_operand(insn):
 
 
 def stack_overflow_at(sig, addr, err, trap, esp):
-    """Does the missing page fit the handler's rule for a stack overflow?
+    """Does the missing page fit the rule for a stack overflow, allowing for a push below the handler's range?
     A push or call writes at esp - 4 before esp moves. Accept that page and pages up to FRAME_SPAN bytes above it."""
     if sig not in (7, 11) or trap != PAGE_FAULT_TRAP or err is None or err & 1 or addr is None or esp is None:
         return False
@@ -149,8 +149,8 @@ def protection_words(insn):
 
 
 def overflow_words(touch, addr, overflow, runtime):
-    """A stack overflow, by the handler's rule (overflow) or by the runtime's, which knows the ends of the thread's stack and
-    so knows a large frame's probe too, far below the stack pointer."""
+    """A stack overflow, by stack_overflow_at (overflow) or by the runtime's rule, which can use the ends of the thread's
+    stack to recognize a large frame's probe too, far below the stack pointer."""
     said = "" if runtime is None else "; the port runtime's line: stack overflow on %s; %s" % (
         "the main thread" if runtime["main"] else "thread %d, not the main thread" % runtime["thread"],
         "the runtime kept no ends of the thread's stack" if runtime["low"] is None else

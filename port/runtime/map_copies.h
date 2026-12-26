@@ -46,7 +46,7 @@ DWORD port_promised_read(struct port_file *file, char *buffer, DWORD size);
 /* ---- its way to the disk ---- */
 
 /* SIZE more bytes were written to an unbuffered file, which its caller holds
-   by HANDLE */
+   by HANDLE. May wait for a flush or flush the file itself. */
 void port_behind_add(HANDLE handle, struct port_file *file, DWORD size);
 /* Wait for both the game's flush and any background flush of this file.
    Return the game's flush error or 0. Either flush can fail the next write. */

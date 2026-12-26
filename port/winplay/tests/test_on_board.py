@@ -221,7 +221,7 @@ def deck_sight_and_throws():
 
 @check
 def deck_step_down():
-    """A place under an edge 0.3 before the unit: a push long enough to step off it, with no jump however often it was tried;
+    """A place under an edge 0.5 before the unit: a push long enough to step off it, with no jump however often it was tried;
     one as near on the unit's own floor: a short one, and a jump after three that gained nothing."""
     lv = level_on_board()
     pushed = []

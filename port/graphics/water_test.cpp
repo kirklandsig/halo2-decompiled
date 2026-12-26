@@ -17,9 +17,9 @@ enum
 	SWIZZLED = 0x06, SWIZZLED_NO_ALPHA = 0x07, IN_ROWS = 0x12, IN_ROWS_NO_ALPHA = 0x1e
 };
 
-#define VERTEX_COLOR 0xff0055aau   /* what a path without the mode draws: no texel of a stage 1 to 3 has its blue */
+#define VERTEX_COLOR 0xff0055aau   /* what a path without the pixel program draws: no texel of colors has its blue */
 
-static unsigned long g_quads;      /* the draws made so far, each of one rectangle */
+static unsigned long g_quads;      /* the draws made so far, each of one quad */
 
 /* the pixel stage: stage 0 reads its texture as it is, each stage of
    `stages` (a bit each) by mode 6; stage 1 is always fed by stage 0, stage 2
@@ -43,7 +43,7 @@ static void use_pixel_program(DWORD stages, DWORD two, DWORD three, DWORD shown)
 }
 
 /* how a stage reads its texture: the filter within a level and between
-   levels, the address modes; no other state of it is on */
+   levels, the address modes; leaves the four numbers alone */
 static void sampler_states(DWORD stage, DWORD filter, DWORD mip, DWORD address_u, DWORD address_v)
 {
 	D3DDevice_SetTextureStageState(stage, D3DTSS_ADDRESSU, address_u);
@@ -257,10 +257,10 @@ static int by_rule(D3DSurface *back, DWORD number, DWORD stage, DWORD is_signed,
 
 /* ---- part two: random draws ----
 
-   Slanted rectangles with a q of their own, any filter and address mode, a
-   stage fed by stage 0 or by another of mode 6. Stage 0 reads pairs in rows in
-   a half of them, swizzled pairs in a quarter, a compressed texture in the
-   last. */
+   Slanted quads with a q at each corner, point or linear filtering, any
+   address mode, a stage fed by stage 0 or by an earlier stage that may be off.
+   Stage 0 reads pairs in rows about half the time, swizzled pairs a quarter,
+   a compressed texture the rest. */
 
 static void random_draw(void)
 {
@@ -354,8 +354,8 @@ static void make_noise_textures(void)
 	}
 }
 
-/* a square at a window place that shows a whole texture: stage 0's places go
-   from 0 to WHOLE, the other stages' from 0 to 1 */
+/* a square at a window place: stage 0's places go from 0 to WHOLE,
+   the other stages' from 0 to 1 */
 static void plain_quad(float x, float y, float side, float whole)
 {
 	corner_of corners[4];

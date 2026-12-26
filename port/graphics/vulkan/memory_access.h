@@ -41,7 +41,7 @@ void port_vulkan_memory_access(DWORD physical, int why)
 
 /* Copy back newer pixels and carried bytes anywhere in the range.
    Set written if the caller may change the memory. A texture read
-   leaves the images up to date. */
+   leaves the images' memory_newer flags alone. */
 void port_vulkan_memory_range(DWORD physical, DWORD bytes, int why, int written)
 {
 	pthread_mutex_lock(&port_vulkan_lock);

@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""port/runtime/test.py: builds the port's runtime and tries it: a test program for each family of calls, made as a game
-object is, linked with the runtime and started in a folder of its own.
+"""port/runtime/test.py: builds the port's runtime and tries it: a test program for each family of calls, most made as
+game objects are and linked with the runtime, each started in a folder of its own.
 
     python3 port/runtime/test.py                                # every family, as Linux programs
     python3 port/runtime/test.py --family files                 # one family, by its name or its file
     python3 port/runtime/test.py --windows --wine               # as Windows programs under Wine (windows_tests.py)
 
-It also holds the runtime's names against the game: every call it exports is one the game's source makes, by the very
-symbol a game object asks for. The output is in build/port/runtime/: objects, programs, logs and summary.txt.
+It also holds the runtime's names against the game: each exported game call's name has to be in the game's source,
+its symbol the one a game object asks for. The output is in build/port/runtime/: objects, programs, logs and summary.txt.
 
 No test touches the player's own folders. Each starts with none of the port's settings but those it is given
-(test_tools.test_environment), refuses a folder without this script's mark (test_root.h), and is started twice more to
+(test_tools.test_environment), refuses a root without this script's mark (test_root.h), and is started twice more to
 show that. And while the tests run, every setting that names a folder names a stand-in, which has to be as it was at the
 end (test_tools.StandIns).
 
-test_tools.py has what the tests share, output_checks.py what each has to say and leave behind, player_checks.py,
-saves_test.py and settings_test.py the runs of the three tests that need more than one start."""
+The tests need test_tools.py for what they share. output_checks.py has what each has to say and leave behind,
+player_checks.py and saves_test.py their own runs. The settings file's runs need settings_test.py."""
 
 import argparse
 import concurrent.futures
@@ -41,8 +41,8 @@ import windows_tests  # noqa: E402
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-g",
               "-mstackrealign", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64", "-msse2", "-mfpmath=sse",
               "-Wall", "-Wextra", "-Wno-unused-parameter", "-Iport/platform"]
-# The Windows program's: the host layer, which gives it and the port's other host code C's and POSIX's calls, and every file
-# but the gamepads' and the places' Linux ones.
+# The Windows program's: the host layer, which gives it and the port's other host code C's and POSIX's calls, and the
+# runtime's files for Windows and for both systems.
 WINDOWS_HOST_LAYER = ["host_windows.c", "host_windows_files.c", "host_windows_threads.c"]
 WINDOWS_RUNTIME = ["clock_threads.c", "game_waits.c", "errors.c", "handles.c", "files.c", "file_search.c", "map_copies.c",
                    "paths.c", "drives.c", "times.c", "memory.c", "code_memory.c", "console.c", "map_packs.c",
@@ -179,7 +179,7 @@ LINUX_TEST_RUNS = {
 # the exit status of a mode, where it is not 0 (the window's close is the interrupt signal here)
 LINUX_TEST_STATUS = {**output_checks.DRIVES_STATUS, **output_checks.PLACES_STATUS, **output_checks.FINISH_STATUS,
                      "window": -2, "crash": -11}
-# the system's calls that a test puts its own in place of, by the linker's --wrap
+# the calls that a test puts its own in place of, by the linker's --wrap
 LINUX_TEST_WRAPS = {"places_test.cpp": ["personality", "execve", "memfd_create"], "player_test.cpp": ["getpeername", "getpwuid_r"],
                     "log_test.cpp": ["ftruncate64"],
                     "drives_test.cpp": ["unlink", "port_player_say_end"],
@@ -230,8 +230,8 @@ def build_game_test(source, runtime, log):
 
 
 class Outcome:
-    """How a family's test went. status: the exit status of a run that ended wrongly. whole: every run reached its last
-    line."""
+    """How a family's test went. status: an unexpected exit status or a timeout. whole: every run checked by run_once
+    printed its done line."""
 
     def __init__(self, built=True):
         self.built, self.results, self.status, self.whole, self.notes = built, tools.Results(), 0, True, []
@@ -275,7 +275,7 @@ def run_family(name, test, runtime, log):
 
 
 def run_once(test, program, data, env, shows, extra, outcome, log):
-    """one run in a fresh folder: its output"""
+    """one run in a fresh folder: its output. Removes the old folder and all its files."""
     mode, small = extra.get("HALO2_PORT_TEST_MODE"), None
     if "SMALL" in extra.values():
         if not tools.small_disk():
@@ -333,7 +333,7 @@ RANKED = [
     "QueryPerformanceCounter", "QueryPerformanceFrequency", "OutputDebugStringA",
 ]
 
-# what the runtime gives the port's own host code (the host_*.h headers), as this Linux build has it
+# calls for the port's own host code (the host_*.h headers and runtime.h) checked in this Linux build
 HOST_CALLS = ["port_host_path", "port_host_saves_rest", "port_host_game_waits",
               "port_evdev_attach", "port_gamepad_script_check",
               "port_gamepad_script_port", "port_gamepad_backend_calls", "port_gamepad_port_calls", "port_gamepad_stop_rumble",
@@ -356,8 +356,8 @@ def game_source_words():
 
 
 def screen_exports(runtime, log):
-    """(the runtime's calls, the ones the game's source does not make, the ones a game object asks for by another
-    symbol). The symbols are read from a game object that takes the address of every call."""
+    """(the runtime's exported game calls, the ones whose names are absent from the game's source, the ones a game
+    object asks for by another symbol). The symbols are read from a game object that takes the address of every call."""
     exports = {}
     for obj in runtime:
         for symbol in tools.symbols(obj, True):
@@ -435,7 +435,7 @@ def log_words_faults():
 # ---------------------------------------------------------------------------
 
 def run_linux(args):
-    """every family's test on Linux; returns the exit status"""
+    """the chosen families' tests on Linux; returns the exit status"""
     chosen = [(name, test) for name, test in FAMILIES
               if not args.family or args.family in (name, test, test.replace("_test.cpp", ""))]
     if not chosen:

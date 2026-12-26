@@ -4,10 +4,10 @@
    src/multiplayer_map_packages.cpp). The packs, their maps and the shared map
    file beside them are made up: a record with the game's own sum, alone in a
    patch.lvl or with others in a patch_v3.lvl, and a map that is a header with
-   nothing behind it. What the log says of them is output_checks.py's to check.
+   a little padding behind it. What the log says of them is output_checks.py's to check.
 
    In a second run (HALO2_PORT_TEST_MODE look, with HALO2_PORT_DATA_CHECK) the
-   program only looks at the player's files: its lines come before main. */
+   program only looks at the test's files: the search's lines come before main. */
 
 #include "test.h"
 #include "test_root.h"
@@ -159,7 +159,7 @@ static void test_no_packs()
 		XFindNextContent(INVALID_HANDLE_VALUE, &g_content) == FALSE);
 }
 
-/* good ones and one of each fault, in both places. Their names give the order of the log's lines */
+/* good ones and several faults in the first place, a duplicate in the second. Their names give the order within each */
 static void make_packs()
 {
 	made_patch patch;
@@ -268,7 +268,8 @@ static void test_packs()
 
 /* ---- packs with a file for later versions ---- */
 
-/* the record of a map that goes by a letter: its number is 71000 and the letter's */
+/* the record of a map that goes by a letter: its number is 71000 and the letter's.
+   The next call overwrites the path. */
 static made_patch map_of(char letter)
 {
 	static char path[] = "scenarios\\multi\\made_up\\map_a";

@@ -2,9 +2,9 @@
 and what is done where one is more than a volume to reach. The ways to them are not written down: floors.py plans
 them while the game runs.
 
-"friends": the teams that do not harm the player's own there. "goals": a number is a trigger volume, the level's own
-number and its thousand (5000 for the eighth level, 6000 for the ninth and so on). A name is a wait or a control, told
-in the level's "waits":
+"friends": the teams the player does not fight there. "goals": a number is a trigger volume, the level's own
+number and its thousand (5000 for the eighth level, 6000 for the ninth and so on). A name marks the level's end
+or a wait told in its "waits":
   ("wait", condition...)            stand, or go to the enemies that are left, until one of the conditions holds
   ("hold", condition...)            stand still for it: on a ship or a carrier that moves
   ("use", (x, y, z), condition...)  go to a control and hold the action button before it until one holds
@@ -12,21 +12,21 @@ in the level's "waits":
                                     before the conditions the side to use it from, (x, y) from its middle)
   ("stand", (x, y, z), condition...)  go there and wait there, or go to the enemies near it
   ("aboard", (n, r), condition...)  keep r from the middle of the object n, which moves, away from the enemies
-  ("fall", (x, y, z), condition...)   go to the edge of the hole round it (3 wide, or a fourth number) and in
+  ("fall", (x, y, z), condition...)   walk straight toward it from 3 away (or a fourth number), even over an edge
   ("leap", (x, y, z), (x, y, z), condition...)  jump to the first place from the second
   ("spring", (x, y, z), (x, y, z), (x, y, z), condition...)  the same with a run-up from the second place, off the
                                     edge at the third
   ("take", (n, ...), condition...)    into the seat of the last of these parked vehicles, by their script objects
   ("fly", ((x, y, z), ...), condition...)  in it along these places, and to and fro at their end
   ("land", ((x, y, z), ...), condition...)  along these, down at the last one and out of it
-and a condition is one of
+and among the conditions are
   ("global", n)  the level's global n is set          ("clear", n)  it is 0
   ("device", n, least)  the device with script object n is at least so far; ("device", n, least, most) between the two
-  ("structure", n)  the level has gone over to it     ("runs", n)  script n has begun
+  ("structure", n)  the level has gone over to it     ("runs", n)  script n is running
   ("ended", n)  it ran and is over                    ("ticks", n)  so many since this step began
   ("below", z)  the unit is lower than that; ("below", z, (x, y, ..), r) and within r of that place, seen from above
-                                                      ("again", n)  the device is back at 0: from the first step again
-  ("above", z)  the unit stands higher than that      ("lost", z)  it stands lower: from the first step again
+                                                      ("again", n)  the device is back near 0: start again
+  ("above", z)  the unit stands higher than that      ("lost", z)  it stands at or below that height: start again
   ("presses", n)  the button was held before the control so often: where nothing else tells that it has answered
   ("inside", n)  the unit is in the level's volume n  ("near", (x, y, z), r)  it is so near a place
 "carried": from where to where a column carries whoever stands in it, by structure. "at once": volumes that count as

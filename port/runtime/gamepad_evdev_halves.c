@@ -4,7 +4,7 @@
    and the four buttons. The game needs both sticks, so the two play as one
    gamepad in one port. A half alone waits, in no port.
 
-   New halves go together in the order they come. Two that have played together
+   New halves go together in the order of their entries. Two that have played together
    find each other again: after a break, two players' four halves come back in
    any order, and nobody is to hold a half of the other's gamepad. */
 

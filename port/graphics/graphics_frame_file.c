@@ -144,19 +144,19 @@ static int port_frame_writer;           /* 0 not started, 1 running, -1 none: no
 static int port_frame_asked = -1;
 static char const *port_frame_path;
 static unsigned long port_frame_number;  /* HALO2_PORT_FRAME_NUMBER: that frame alone */
-static long long port_frame_interval;    /* nanoseconds between two files */
+static long long port_frame_interval;    /* nanoseconds between taking frames */
 static int port_frame_threaded;          /* later frames by the writer */
 static int port_frame_notes_only;        /* HALO2_PORT_FRAME_NOTES=1: the notes with no picture */
-static int port_frame_any;               /* the first frame's file is written */
+static int port_frame_any;               /* the first frame is taken */
 /* The interval starts when we take a frame, before the writer finishes. */
 static struct timespec port_frame_written;
 /* Number of the Vulkan frame whose pixels are still due, or 0 for none.
    port_frame_job already holds its notes. */
 static unsigned long port_frame_awaited;
 
-/* what port_host_fault_stack gave the frame file's writer
-   thread (1 an alternate signal stack, 0 none), -1 before it first ran;
-   for the tests (port_frame_writer_fault_stack) */
+/* what port_host_fault_stack reports for the frame file's writer
+   thread (1 an alternate signal stack or Windows startup code, 0 neither),
+   -1 before it first runs; for the tests (port_frame_writer_fault_stack) */
 static volatile int port_frame_writer_stack = -1;
 
 int port_frame_writer_fault_stack(void)
@@ -167,8 +167,7 @@ int port_frame_writer_fault_stack(void)
 static void *port_frame_writer_run(void *unused)
 {
 	(void)unused;
-	/* this thread's own
-	   alternate signal stack first (port/runtime/host_faults.h) */
+	/* this thread's stack for crash reports first (port/runtime/host_faults.h) */
 	port_frame_writer_stack = port_host_fault_stack();
 	pthread_mutex_lock(&port_frame_lock);
 	for (;;)
@@ -354,10 +353,10 @@ enum port_frame_due port_frame_due(void)
 	return port_frame_writer_idle() ? PORT_FRAME_FOR_WRITER : PORT_FRAME_NOT_DUE;
 }
 
-/* the writer's frame on the headless device, copied in the queue's order: no
-   wait. Its notes are taken now, so the counts the drawing threads add when a
-   draw is drawn (the pixels) may leave out draws still queued; every other
-   count is this present's. 0 when it cannot be queued */
+/* the writer's frame on the headless device, copied in the queue's order:
+   only the check waits for the copy here. Its notes are taken now, so the
+   counts the drawing threads add when a draw is drawn may leave out draws
+   still queued. 0 when it cannot be queued */
 static int port_frame_file_queued(struct port_target const *target, size_t bytes)
 {
 	if (port_vulkan_on() || !port_frame_queue_on())
@@ -420,7 +419,7 @@ void port_frame_file(struct port_target const *target, enum port_frame_due due, 
 	size_t const bytes = (size_t)target->width * target->height * 4;
 	if (!port_frame_file_asked())
 		return;
-	/* the copy queued at the present before goes to the writer
+	/* the copy queued at the last drawn frame's present goes to the writer
 	   (no frame is due while one is out: port_frame_due) */
 	port_frame_queued_hand();
 	/* an awaited copy that never came (the backend went off, or the copy
@@ -474,7 +473,7 @@ void port_frame_file_finish(void)
 		port_frame_writer_finish();
 }
 
-/* when it is the frame the file awaits, it goes to the writer with the notes kept since that frame's present */
+/* The awaited frame goes to the writer with its notes. A later frame cancels the awaited copy. */
 void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, unsigned long frame)
 {
 	if (!port_frame_awaited || frame < port_frame_awaited)

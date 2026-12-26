@@ -609,7 +609,7 @@ static DWORD dark_texel(int x, int y)
 
 /* Draw a square. Each set bit in corners selects a corner whose first three
    texture coordinates take the float encoded by bits. The others get 0.5.
-   The fourth coordinate is 1 except at selected corners with a nonfinite value.
+   The fourth coordinate at selected corners takes the same value except for -2^30, where it stays 1.
    With apart set, each corner has a different position w. Otherwise all have w = 1. */
 static void square_with(DWORD bits, int corners, int apart)
 {
@@ -627,7 +627,7 @@ static void square_with(DWORD bits, int corners, int apart)
 	D3DDevice_End();
 }
 
-/* that square drawn: how many of its pixels are not the wanted colour */
+/* that square drawn: how many of its inner pixels are not the wanted colour */
 static long nowhere_apart(DWORD bits, int corners, int apart, DWORD address, DWORD wanted)
 {
 	long wrong = 0;
@@ -1114,7 +1114,7 @@ int main(int count, char **words)
 		{ "tint", tint_part },
 		{ "strips", strips_part }
 	};
-	/* (before the device: its queue's thread keeps the next number) */
+	/* (before the device: the queue takes no new starting number once its threads start) */
 	if (!strcmp(part, "wrap") || !strcmp(part, "half"))
 		port_raster_number_from((part[0] == 'w' ? 0ul : 0x80000000ul) - 400);
 	if (!start())

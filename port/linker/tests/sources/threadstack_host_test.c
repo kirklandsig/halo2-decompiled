@@ -54,8 +54,8 @@ void port_test_library_thread(const char *library)
 		write(2, "port test: no library\n", 22);
 }
 /* a thread of each kind that waits: one of the port's code, one of a library, started
-   with every signal blocked, and the C library's own helper, which its first timer with a
-   function starts */
+   with all four fault signals blocked, and the C library's own helper, which its first
+   timer with a function starts */
 static void *port_test_idle(void *unused)
 {
 	(void)unused;

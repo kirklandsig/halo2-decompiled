@@ -140,8 +140,8 @@ def count_sound_work(link):
 
 
 def list_runtime_calls(link):
-    """runtime-calls.tsv: each C library function the game's objects call and where its definition comes from, then those only
-    the port's own code calls."""
+    """runtime-calls.tsv: the game's runtime calls and where their definitions come from, then the remaining runtime
+    and compiler-helper names from undefined.tsv."""
     calls, planned = link.runtime_calls, set(r[0] for r in link.runtime_calls)
     rows = [(name, kind, "the port: %s" % port if port else "the host: %s" % pc, len(game), len(ours),
              ", ".join(sorted(link.file_of(o) for o in game)[:6])) for name, kind, game, ours, port, pc in calls]

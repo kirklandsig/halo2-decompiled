@@ -1,8 +1,8 @@
 """port/winplay/player/doors.py: the doors near the unit, and what else can stand in its way.
 
-A door opens by itself while a living unit is within its radius, which the game looks at every few ticks, and takes about a
-second to. Some do not (DOOR_NOT_ITSELF: a script opens them), and some open from one side only. It does not shut while a
-living unit is in its reach, and a script may wait for the shut door behind the player: then the unit itself goes on into the
+A door opens by itself for a living unit allowed to open it, which the game looks for every few ticks, and takes about a
+second to. Some do not (DOOR_NOT_ITSELF: a script opens them), and some open from one side only. It stays open while such
+a unit is in its reach, and a script may wait for the shut door behind the player: then the unit itself goes on into the
 box, and an enemy that holds the door open is gone for."""
 
 import math
@@ -28,10 +28,10 @@ STAY_MOST = 300.0               # seconds a "stay" line keeps the unit back from
 # a unit stands before a shut door on its way, so long at most and this near its middle; the door is one that lies this near
 # the way, at its height
 DOOR_WAIT, DOOR_BESIDE, DOOR_ACROSS, DOOR_HIGH = 25.0, 0.9, 0.8, 1.0
-DOOR_LEAVE_AFTER, DOOR_LEAVES = 4.0, 16     # seconds in a box in an open door's reach; the pushes further into it then
+DOOR_LEAVE_AFTER, DOOR_LEAVES = 4.0, 16     # seconds in a box before the pushes out of an open door's reach; how many
 DOOR_HUNT_AFTER = 20.0          # seconds in a box before an enemy that holds a door open is gone for,
 DOOR_HUNT_MOST = 90.0           # for so long at most,
-DOOR_HUNT_STILL = 6.0           # and until nobody has been there to walk to for so long
+DOOR_HUNT_STILL = 6.0           # and until the hunt has gone so long without a step or a wait for a plan
 UNIT_DEAD, UNIT_DEAD_BIT = 0x10a, 2         # the word of a unit's flags that says it is dead
 
 
@@ -271,8 +271,8 @@ class Doors:
                 if self.door_held.get(i) and self.is_shut(i) and self.lies_on(centre, world)]
 
     def open_way(self, vol, second, r):
-        """The first of the file's "or" ways to volume VOL without a door that opens for nobody is taken, for a level may let
-        one of two doors open by itself, by chance; whether the way was changed."""
+        """The first of the file's "or" ways to volume VOL without a shut door that opens for nobody is taken, for a level
+        may let one of two doors open by itself, by chance; whether the way was changed."""
         u, others = r["unit centre"], self.rules("ors").get(vol)
         shut = self.held_doors(self.ways["ways"][vol], u) if others and self.ways["ways"].get(vol) else None
         free = next((k for k, way in enumerate(others) if not self.held_doors(way, u)), None) if shut else None
@@ -287,8 +287,8 @@ class Doors:
     # ---- the doors held open
 
     def door_holders(self, door):
-        """The units that keep DOOR open by the game's own count, but for the player's: every one whose own sphere meets the
-        door's and that is not marked dead. [{index, kind, body, peace, from door}], the nearest first."""
+        """The units that may keep DOOR open, but for the player's: every one whose own sphere meets the door's and that
+        is not marked dead. [{index, kind, body, peace, from door}], the nearest first."""
         w, got, mine = self.watcher, [], self.watch_value(PLAYER_UNIT_HANDLE)
         own = (self.vital or {}).get("team")
         peace = self.watch_value(TEAMS_AT_PEACE % (TEAMS_AT_PEACE_AT + 2 * own)) \
@@ -345,8 +345,8 @@ class Doors:
         return True
 
     def way_into_box(self, u, holds):
-        """The last places of the way file's way, from the nearest on, to the first in the box where the unit HOLDS no door;
-        else to the box's middle."""
+        """The last places of the way file's way, from the nearest on, to the first in the box where the unit HOLDS no door.
+        The box's middle is tried last; [] if none will do."""
         places = [[q[0], q[1], u[2]] for q in self.way_places(self.index)] \
             if self.ways and not self.ways_off and self.frame is not None else []
         if places:
@@ -357,8 +357,8 @@ class Doors:
         return places[:end + 1] if end is not None else []
 
     def door_hunt(self, view, pad, now, second, r):
-        """In a volume's box whose wait goes on: whether the unit is after an enemy that holds a door near it open. The box
-        may be left for it, and is gone back to when the hunt is over."""
+        """In a volume's box whose wait goes on: whether the unit hunts enemies while somebody holds a nearby door open.
+        The box may be left for the hunt, and is gone back to when the hunt is over."""
         if self.door_hunted is not None and self.door_hunted["target"] != self.target:
             self.door_hunted, self.finish = None, set()
         if self.door_hunted is None and not self.begin_door_hunt(second, r):
@@ -379,8 +379,8 @@ class Doors:
         return False
 
     def begin_door_hunt(self, second, r):
-        """Whether somebody has held a door near the box open for long. A body that lies there with nothing left of it may
-        only seem dead, and is struck until it is."""
+        """Whether the hunt begins after a long wait in the box, with somebody now holding a nearby door open. An enemy
+        with next to nothing left of its body may only seem dead, and is fought all the same."""
         if not self.fight_on or self.inside_since is None or r["second"] - self.inside_since < DOOR_HUNT_AFTER:
             return False
         held = [(x, self.door_holders(x)) for x in self.doors_near.values() if x["open"] > 0.0]

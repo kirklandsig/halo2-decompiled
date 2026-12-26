@@ -479,7 +479,7 @@ static void full_minimised(void)
 	test_check("display", "restored: over the display again", present_until_over(full.width, full.height, 8, 1000) >= 0);
 }
 
-/* the hold, while test.py starts another program of Wine's */
+/* the hold, while wine_test.py starts another program of Wine's */
 static void full_hold(void)
 {
 	struct port_window_status status;
@@ -572,7 +572,7 @@ static void mode_fullscreen_display(void)
 		same_rect(&at, &full.before));
 }
 
-/* another program of Wine's, started by test.py during the hold above:
+/* another program of Wine's, started by wine_test.py during the hold above:
    the display as it reads here, on another desktop */
 static void mode_display(void)
 {
@@ -887,7 +887,7 @@ static void display_all_failing(void)
 }
 
 /* the readings back: the display's own size, once it has held (timed
-   by the system's clock from the frame before the first that sees it) */
+   by the system's clock from just before the first frame that sees it) */
 static void display_readings_back(void)
 {
 	struct port_window_status status;

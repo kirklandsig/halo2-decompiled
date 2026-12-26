@@ -79,7 +79,7 @@ uint32_t *port_shader_light_vertex(size_t *count)
 
 /* ---- the texture reads ---- */
 
-/* Use the card's filter unless port_vk_light_by_hand sets PORT_FIXED_SET for a manual read.
+/* In the lighter way use the card's filter unless port_vk_fixed_of sets PORT_FIXED_SET for a manual read.
    The water's ripples need bytes 127 and 128 interpreted as 127 and -128 before filtering.
    Some flat textures also need a border colour the card cannot supply. */
 int port_light_filters(struct port_fragment const *f, DWORD stage)

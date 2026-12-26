@@ -82,7 +82,7 @@ def card(folder):
 
 
 def a_start(folder, case):
-    """Prepare a Run for CASE with one complete save. Leave the process unstarted."""
+    """Delete the case's old drives and prepare a Run for CASE with one complete save. Leave the process unstarted."""
     args = SimpleNamespace(image=pathlib.Path("/bin/sleep"), disk="1m", out=folder, pictures=False)
     run = Run(args, case, None, None, folder / case, folder / (case + "-drives"), 1)
     shutil.rmtree(run.drives, ignore_errors=True)

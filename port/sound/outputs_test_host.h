@@ -19,8 +19,8 @@
    SOUND_STAND_IN_PPM=N         plays N parts in a million fast, below 0 slow
    SOUND_STAND_IN_REFUSE=alsa, pulse or wave refuses the device; six (alsa and
        wave) only a format of more than two channels
-   SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; all: every
-       write
+   SOUND_STAND_IN_FAIL_AFTER=N  every write after the first N fails; 0: none;
+       all: every write
    SOUND_STAND_IN_HOLD=N:MS     the write after the first N is held up so long
    SOUND_STAND_IN_STALL=WHAT:MS a call takes so much longer: the device's open
        (open), and in the Linux libraries the question for the speakers (ask)
@@ -34,8 +34,8 @@
          shape    (kernel library) the device opens again at once, but refuses
                   its format until the time has gone by;
          absent   there is none from the start;
-         taken    the same, with the answer for a device of another program's;
-         halfway  the same, but it opens and then refuses to be held still
+         taken    (wave) the same, with the answer for a device of another program's;
+         halfway  (wave) the same, but it opens and then refuses to be held still
    SOUND_STAND_IN_LOST          20 digits: until when there is no device. The
        Linux outputs let their library go with the device, and this file's
        memory with it, so the time is kept here
@@ -91,9 +91,9 @@ static uint64_t last_write;
 enum { in_hand_writes = 10 };
 static unsigned long in_hand[in_hand_writes];
 static unsigned in_hand_next;
-/* Listed at the close ("least"), once the device has taken a second of
-   sound: the least it had left to play as a write came, in microseconds (how
-   near it was to running dry), and the smallest write before the last. */
+/* Listed at the close ("least"): the least left to play at an unpaused
+   write after the first second of sound, in microseconds (how near it was
+   to running dry), and the smallest write before the last over the whole run. */
 static unsigned long least_left;
 static unsigned least_written, last_written;
 /* SOUND_STAND_IN_HOLD: the write after hold_after is held hold_ms. */
@@ -256,7 +256,7 @@ static void finish(const char *what)
 }
 
 /* SOUND_STAND_IN_LOSE (above): what is lost and how, whether it has been,
-   until when no device opens. */
+   until when the device is lost. */
 enum { lose_none, lose_write, lose_stuck, lose_absent };
 static int lose_how, lose_read, lose_taken, lose_halfway, lose_shape, gone, stuck;
 static unsigned long lose_after, lose_ms, lose_writes;
@@ -324,7 +324,7 @@ static int lost_now(void)
     return gone;
 }
 
-/* 1 while no device is there to open (a lost one's time has not passed). */
+/* 1 while a lost device's time has not passed. */
 static int still_gone(void)
 {
     lose_setting();

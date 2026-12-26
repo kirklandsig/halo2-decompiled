@@ -8,7 +8,7 @@ import xml.etree.ElementTree as xml
 
 
 def introduced(owner, name):
-    """Return the first API level that provides this member, or None if unknown."""
+    """Return the API level of the first matching declaration, or None if no member matches."""
     cls = classes[owner]
     for item in cls:
         if item.get("name") == name:

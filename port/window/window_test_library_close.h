@@ -159,7 +159,7 @@ static void part_close_loading(void)
 
 static void part_close_opening(void)
 {
-	/* (the window's first frame is the title's: the cross in its first moment) */
+	/* (the cross just after the window's first frame) */
 	present();
 	push_cross();
 	present();

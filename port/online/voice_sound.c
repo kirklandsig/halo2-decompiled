@@ -11,9 +11,10 @@
    - The earpiece plays every talker at once, each with a decoder and a queue of
      its own. The game sends voice about 12 times a second, so a talker's frames
      come several at a time: a talk begins to play when enough has come to last
-     until the next ones. That is port_voice_lead_least to _most blocks, more
-     after each time it ran dry in the middle of a word, less after talks that
-     did not. When more waits, quiet blocks are left out until it has caught up.
+     until the next ones, or the first block has waited that long. That is
+     port_voice_lead_least to _most blocks, more after each time it ran dry in
+     the middle of a word, less after talks that did not. When too much waits,
+     blocks are left out, preferably in a pause.
      For a frame that was lost the last one goes on and fades.
    - The host's own sound ("host" in the two settings) is a device of
      voice_sound.h's that is read or written in blocks. Both wait, so each has a
@@ -66,7 +67,7 @@ static pthread_mutex_t port_voice_sound_lock = PTHREAD_MUTEX_INITIALIZER;
 
 #define MICROPHONE_ROOM 12
 static const int port_voice_before_word = 2;          /* blocks kept while nobody speaks */
-static const int port_voice_after_word = 15;          /* blocks sent after the last loud one */
+static const int port_voice_after_word = 15;          /* quiet blocks until speech ends */
 /* levels, in decibels over one step of a sample */
 static const float port_voice_above_quiet = 9.0f;     /* speech is so much louder than the room, */
 static const float port_voice_loud_least = 33.0f;     /* and never less than this */
@@ -76,7 +77,7 @@ static struct
 {
 	short block[MICROPHONE_ROOM][BLOCK];
 	int first, count;
-	int speaking;                /* blocks still to be sent after the last loud one */
+	int speaking;                /* quiet blocks still to go before speech ends */
 	float quiet;                 /* the room's level, in decibels */
 	struct port_voice_encoder encoder;
 	struct port_voice_mask mask;
@@ -412,7 +413,7 @@ static struct port_voice_device_loop port_voice_recording, port_voice_playing;
    in memory. First of all it asks the runtime for a stack for a fault's report
    (port/runtime/host_faults.h), as every thread that host code starts does. So a
    program that links this file links the runtime's file with that call too:
-   sse_fixup.c on Linux, the host layer on Windows. */
+   sse_fixup.c on x86 Linux, arm_faults.c on ARM Linux, the host layer on Windows. */
 static void *device_record_thread(void *unused)
 {
 	short samples[BLOCK];
@@ -509,7 +510,7 @@ static int same_name(const char *a, const char *b)
 	return a == b || (a && b && !strcmp(a, b));
 }
 
-/* at the end of the program the earpiece's file is made whole. The app unloads the
+/* at the end of the program the earpiece's file is made whole if the lock is free. The app unloads the
    game's code after that, so there the threads end first */
 static void port_voice_sound_end(void)
 {

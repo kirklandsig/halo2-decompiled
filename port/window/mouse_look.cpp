@@ -50,7 +50,7 @@ static s_player_datum const *mouse_look_player(long player_index)
 }
 
 /* whether the player's own setting in the game's menu turns up and down round
-   now: always, or while flying */
+   now: always, or while steering a hover or flight vehicle */
 static bool mouse_look_is_inverted(long gamepad_index)
 {
 	s_gamepad_preferences const *preferences =
@@ -94,7 +94,8 @@ void port_mouse_look(long player_index, real *yaw_delta, real *pitch_delta)
 	port_window_mouse_turn(&right, &down);
 
 	/* a script holds the view still, or the game stands in a pause: the
-	   sticks turn nothing then either (player_control_read_gamepad) */
+	   sticks turn nothing then either (player_control_read_gamepad).
+	   The mouse's turn is spent even then. */
 	if ((g_player_control_globals->look_restrictions & k_restrict_look) ||
 		(g_game_time_globals->active && g_game_time_globals->is_paused))
 		return;

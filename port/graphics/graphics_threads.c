@@ -42,8 +42,8 @@ unsigned long long port_thread_ns(void)
 
 /* ---- how many ---- */
 
-/* the processors this process may run on: those the host has, less any it
-   was started without (a run held to 8 of 32 has 8) */
+/* the processors this thread may run on (a run held to 8 of 32 has 8),
+   or the host's online processors where its allowance is unknown */
 long port_raster_processors(void)
 {
 #ifdef CPU_COUNT
@@ -102,7 +102,7 @@ static pthread_mutex_t port_pipe_lock = PTHREAD_MUTEX_INITIALIZER;
    one is called (port_pipe_lock held to change the second) */
 static unsigned port_pipe_looking __attribute__((aligned(64))), port_pipe_idle;
 /* for the notes: times a thread slept, and was called; and the threads that
-   got the runtime's own stack for faults */
+   have stack space for fault reports */
 static unsigned long port_pipe_slept, port_pipe_called;
 static unsigned port_pipe_stacks;
 
@@ -111,17 +111,17 @@ static unsigned port_pipe_stacks;
    With the PC to itself the game gains from more than sixteen drawing
    threads. On a busy PC it loses by them: a thread that loses its processor
    while it holds a band holds up that band's later draws. So a thread is
-   started for each processor (at most PORT_PIPE_THREADS_AT_MOST), the first
+   started for each processor counted worth using (at most PORT_PIPE_THREADS_AT_MOST), the first
    PORT_PIPE_THREADS_FLOOR are always at work, and the others are parked
    (asleep, holding no band) until those at work get a processor nearly
    whenever they are ready to run.
 
-   Every PORT_PIPE_FOLLOW_NS, as a draw is handed over, two times are taken:
+   At least PORT_PIPE_FOLLOW_NS apart, as draws are handed over, two times are taken:
    how long the threads at work were awake, and how long they ran by their own
    clocks. The difference is the time they waited for a processor. Under
    PORT_PIPE_FOLLOW_GROW parts in 1000 of the time awake, two more threads are
    put to work. Over PORT_PIPE_FOLLOW_SHRINK parts, as many fewer as waited on
-   average, two at least. Nothing changes where they slept most of the time.
+   average, two at least. Nothing changes where they slept nearly all the time.
 
    No pixel hangs on which threads draw: the bands are the same whatever the
    count at work.
@@ -131,7 +131,7 @@ static unsigned port_pipe_stacks;
    through a fixed cycle from two threads to all, one step a draw, so that
    frames can be compared while threads park and come back.
    HALO2_PORT_RASTER_THREADS asks for a count, up to PORT_PIPE_THREADS_AT_MOST,
-   all at work. The queue's notes have the counts. */
+   all at work unless the test cycles them. The queue's notes have the counts. */
 #define PORT_PIPE_THREADS_FLOOR 16
 #define PORT_PIPE_FOLLOW_NS 250000000ull
 #define PORT_PIPE_FOLLOW_GROW 30
@@ -456,9 +456,9 @@ static void *port_pipe_thread(void *argument)
 	   back to the rows whose pixels and depths its processor still holds */
 	unsigned const from = self % PORT_PIPE_THREADS_FLOOR * port_pipe_band_count / PORT_PIPE_THREADS_FLOOR +
 		(self >= PORT_PIPE_THREADS_FLOOR ? port_pipe_band_count / (2 * PORT_PIPE_THREADS_FLOOR) : 0);
-	/* the runtime's alternate signal stack first of all, so that a stack
-	   overflow here is reported rather than ending the run with no line
-	   (HALO2_PORT_FAULT_STACK=0 gives none) */
+	/* the runtime's check for stack space for fault reports first of all,
+	   so that a stack overflow here is reported rather than ending the run
+	   with no line (HALO2_PORT_FAULT_STACK=0 skips the Linux signal stack) */
 	if (port_host_fault_stack())
 		__atomic_add_fetch(&port_pipe_stacks, 1, __ATOMIC_RELAXED);
 	for (;;)

@@ -122,8 +122,8 @@ class View:
 
     def face(self, target, pos, fw, tick, close=False):
         """From the configured face goal onward, turn toward the next step in up to three pushes.
-        Before a jump, close allows six pushes to get within 5 degrees because the move stick cannot
-        correct small sideways errors. Return True while the walk must wait."""
+        Before a jump, close allows six pushes to get within 5 degrees for the run-up.
+        Return True while the walk must wait."""
         s = self.s
         if not self.past(self.o["face"]):
             return False
@@ -159,7 +159,7 @@ class View:
         return True
 
     def look_at(self, place, pos, fw, tick, most=12.0):
-        """Level the view, then turn horizontally toward place. Return True while turning.
+        """Level the view if risen calls for it, then turn horizontally toward place. Return True while turning.
         Stop when the yaw error is below most degrees."""
         if not self.risen(fw, tick):
             return True

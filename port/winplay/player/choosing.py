@@ -15,7 +15,7 @@ ROW_AFTER = 30.0        # seconds to defer structure changes ranked after the sc
 WAY_AGAIN = 3           # retry limit for a skipped wait with a way in the file
 LOADED = 0.95           # reload threshold before a save, as a fraction of the most rounds seen loaded
 
-# Lower ranks come first. Without goals, structure changes for a script whose stand has ended rank
+# Lower ranks come first. Without goals, structure changes that ended a script's stand rank
 # before volume tests. Other changes rank after them. ROW is the structure table entry or None.
 Wanted = collections.namedtuple("Wanted", "rank script volume row")
 # NO_WAY penalises a missing nearby way only when there are no goals.
@@ -29,7 +29,7 @@ class Choosing:
     def fresh(self):
         self.went = {}                          # the volumes passed in this level: the game's tick then
         self.again = {}                         # how often a wait left alone was gone for again
-        self.way_firsts = set()                 # the waits that went before a nearer one, for the report
+        self.way_firsts = set()                 # the waits a nearby way put first, for the report
         self.distances = {}                     # each wait's box from the unit when first read, for the report
         self.hop = None                         # the note of the wait gone for now
         self.gone = 0                           # new reads of the scripts in a row in which nobody waits for it
@@ -43,7 +43,7 @@ class Choosing:
         return wait not in self.passed and wait not in self.left
 
     def held_wait(self, waits, tests, second):
-        """The wait the way file holds, whatever other wait is nearer: held from the read that first shows it."""
+        """The wait the way file holds, whatever other wait is nearer. End the hold if its script no longer waits."""
         if self.hold is not None and self.hold["to"] is None:
             wait = (self.hold["script"], self.hold["volume"])
             if wait in tests:

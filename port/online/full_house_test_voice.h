@@ -5,13 +5,13 @@
    The headset's frames carry numbers (online_host.h), so a copy knows how
    many of a talker's frames came. In the lobby the talkers take turns, in
    the order of their player slots, which is the same on every copy, and
-   everybody else must hear more than nine in ten of each one's frames; then
-   all talk at once, as a full house does.
+   everybody else must hear more than nine in ten of each one's frames, less
+   what the network loses; then all talk at once, as a full house does.
 
-   In the map two talk at a time while everybody runs and fights. The game
-   sends a player's voice to those within its reach
+   In the map one talks at a time, or two with four or more talkers. The game
+   sends a live player's voice to those within its reach
    (voice_player_settings_update_proximity 0x57080), and between two that are
-   dead at any distance (voice_player_settings_get_game_recipients 0x56bd0). So
+   dead on the same side at any distance (voice_player_settings_get_game_recipients 0x56bd0). So
    each copy counts for how long a talker was surely in reach of one of its own
    players, and for how long it may have been, by its own view of the places.
    What it heard must lie between the two. The turns go by the clock that all
@@ -37,7 +37,7 @@ enum
 	HOUSE_MAP_QUIET = 500,	/* the talk begins so long into the turn */
 	HOUSE_MAP_TALK = 4000,
 	HOUSE_MAP_LATE = 400,	/* a copy that looks for the first time later than this into a turn does not judge it */
-	HOUSE_MAP_FROM = 5000,	/* nor one that begins sooner than this into its play: by then all play */
+	HOUSE_MAP_FROM = 5000,	/* nor one it first sees sooner than this into its play */
 	HOUSE_RADIO_EARLY = 300,	/* the white button goes down so long before the first word, */
 	HOUSE_RADIO_LATE = 200,		/* and up so long after the last */
 	HOUSE_SURE_AFTER = 500,	/* in reach for so long: the frames come by now */
@@ -64,9 +64,9 @@ struct s_house_turn
 	unsigned int maybe[2];
 	unsigned int last;
 	bool radio;		/* the talkers hold the white button (a game of teams, every second turn) */
-	bool cut[2];		/* and the talker died meanwhile, which ends it until the button is let go */
+	bool cut[2];		/* the talker was dead at some point in the turn */
 	bool mate[2];		/* one of this copy's players is of the talker's team */
-	bool near[2];		/* the talker was, or may have been, near one of them */
+	bool near[2];		/* the talker was, or may have been, in reach without the radio */
 };
 static s_house_turn house_turn;
 static bool house_turn_known;	/* house_turn is the turn under way */
@@ -80,8 +80,8 @@ static bool house_radio_down;		/* this copy's first gamepad holds the white butt
 static long house_turns_wrong;		/* turns in which this copy heard less or more than it should have */
 static unsigned int house_ms_sure, house_ms_heard, house_ms_far_heard;	/* of all turns: surely in reach; heard; heard of a talker never in reach */
 
-/* how many of a talker's frames came since its mark, and how many of them were
-   changed or late */
+/* how many of a talker's frames came with a good check word since its mark,
+   and how many came changed or late */
 static void house_talk_since(const port_voice_heard *then, long talker, unsigned int *frames, unsigned int *spoiled)
 {
 	port_voice_heard now;
@@ -91,7 +91,7 @@ static void house_talk_since(const port_voice_heard *then, long talker, unsigned
 	*spoiled = now.unknown - then->unknown + (now.out_of_order - then->out_of_order);
 }
 
-/* what came of a talker so far, to count from */
+/* what came of a talker so far, to count from; its next frame begins a new run */
 static void house_mark(long talker, port_voice_heard *mark)
 {
 	port_voice_heard_anew((unsigned int)talker);
@@ -124,8 +124,8 @@ static dword house_find_talkers(void)
 	return talkers;
 }
 
-/* until every copy's game has every headset, and counts every machine as
-   connected (the members its voice goes to) */
+/* until this copy's game has every headset and counts every machine as
+   connected (the members its voice goes to), or 15 seconds pass */
 static void house_wait_for_headsets(long machines)
 {
 	dword everyone = (1 << machines) - 1, talkers = 0;
@@ -143,8 +143,8 @@ static void house_wait_for_headsets(long machines)
 	check(house_talker_count == machines && house_own_talker != NONE, "voice: this copy's game has the headset of every machine");
 }
 
-/* the clock at which the talk begins, which the host tells the others once all
-   are ready; or 0 */
+/* the clock at which the talk begins, which the host tells the others after
+   waiting up to 30 seconds for all to be ready; or 0 */
 static unsigned int house_agree_when(const char *directory, bool hosting, long machines)
 {
 	char file[1024];

@@ -26,11 +26,11 @@ WAITS = (1, 2)
 LASTS, COOL = 240, 300          # the ticks a request lasts, or a stop for one without an end; and after a checkpoint none for so many
 CLOSE, NEAR, AFTER = 4.3, 12.3, 15.3    # an enemy so near is in the way: whatever it does; that saw the unit lately; that sees it now
 SAW = 95                        # ticks since it saw the unit, and that is lately
-LOOK, LOOKS = 12, 35            # the ticks to the game's next look, and those its three looks take
+LOOK, LOOKS = 12, 35            # the ticks allowed for the game's next look, and for three looks in a row
 SPEED = 0.06                    # a walk back, a tick
 LOOP = 1.2                      # places of the trail so near each other are beside each other
 GAIN = 1.0                      # a place back there is worth the way if it is so much farther from everybody
-LOW = 0.35                      # with less of its shield it does what it does at any other time: the game wants it whole, too
+LOW = 0.35                      # with less of its shield it does what it does at any other time: a depleted shield holds up the save
 STEPS = (None, "stand", "wait")     # the steps of a level's list during which the unit can stop: not on a ship, in a tube or at a car
 BUSY = ("seat", "ride", "restored", "retreat")  # what of the driver's state says that it is at something else
 RISES, SINCE_LIFT = 0.05, 30    # a unit that rises or falls so much a tick is carried, by a lift or a fall, and for so many ticks after it
@@ -66,7 +66,7 @@ def in_the_way(driver, pos, tick):
 
 def way_back(trail, pos, foes, most):
     """The places of a trail, the newest last, back to the one farthest from FOES that lies no more than MOST along it:
-    [place, ...] from the unit on, or [] where none is farther from them than the unit is. The trail's loops are left out:
+    [place, ...] from the unit on, or [] where none gains at least GAIN. The trail's loops are left out:
     from each place it goes to the oldest one beside it."""
     def clear(p):
         return min((math.dist(f, p) for f in foes), default=0.0)
@@ -84,7 +84,7 @@ def way_back(trail, pos, foes, most):
 
 
 class Checkpoint(Rule):
-    """The stop. s["keeping"]: {"since": tick, "free": the last tick with nobody in the way, "back": the places forward
+    """The stop. s["keeping"]: {"since": tick, "free": the last tick unheld or still on the way back, "back": the places forward
     again, "went": whether the unit has had its way back}; s["kept_at"]: when a request came to nothing;
     s["went_for"]: (the request it went back for, when)."""
 
@@ -120,7 +120,7 @@ class Checkpoint(Rule):
             s["ride_mark"] = (tick, pos)
 
     def request_left(self, tick):
-        """The ticks the game will still wait, or 0: none is asked for, or it is too soon after the last one."""
+        """The ticks left for the stop, or 0 if there is no request or too little time for three looks."""
         s = self.s
         stage, since, _ = s.get("asked") or (None, None, None)
         if not s.get("later") or stage not in WAITS or not isinstance(since, int):
@@ -131,8 +131,8 @@ class Checkpoint(Rule):
         return max(0, over - tick) if since <= tick and over - first >= LOOKS else 0
 
     def end_keeping(self, tick, pos, first=False):
-        """The request is made or gone, or something comes FIRST, after which it goes on for the rest of the time. Forward
-        again by the places the unit went back by."""
+        """The checkpoint is made, the wait is over or something comes FIRST. In the last case the unit may stop again.
+        Forward again by the places the unit went back by."""
         s = self.s
         k = s.pop("keeping")
         for n in ("retreat_path", "retreat_last"):
@@ -166,7 +166,7 @@ class Checkpoint(Rule):
             if k:
                 self.end_keeping(tick, pos, True)
             return False
-        # (what the game itself has found counts more than what is read of the enemies here)
+        # (after a look, what the game itself has found counts too)
         held = foes or bool(k) and tick - k["since"] >= LOOK and s["asked"][2] not in (None, NOBODY)
         if k is None:
             k = s["keeping"] = {"since": tick, "free": tick, "back": [], "went": self.went_back(tick)}

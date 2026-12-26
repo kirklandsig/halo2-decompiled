@@ -1,5 +1,6 @@
 /* Microsoft C++ new and delete for clang. Record addresses returned by
-   new so delete can reject pool addresses. A direct call to free leaves
+   new so delete stops the program on an unrecorded nonnull address.
+   A direct call to free leaves
    the address in the table. If allocation or recording fails, new returns
    null. The game checks for null before running a constructor. */
 #if defined(__clang__)

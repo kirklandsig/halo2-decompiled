@@ -89,6 +89,6 @@ def always_false(expr):
 
 
 def never_ends(expr):
-    """Whether a wait can never pass, for what it waits for is always false: a script that looks after a volume for ever."""
+    """Whether a wait's condition is always false. A timeout can still end the wait."""
     kind, function, args = parts(expr)
     return kind == "call" and function == LEVEL_SLEEP_UNTIL and bool(args) and always_false(args[0])

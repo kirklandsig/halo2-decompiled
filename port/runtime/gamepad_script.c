@@ -33,7 +33,7 @@
 #define PORT_SCRIPT_ROWS 0x2000     /* the most rows a list can have */
 #define PORT_SCRIPT_DEFAULT_HOLD 0.5
 #define PORT_SCRIPT_POLL 0.002      /* how often the thread looks again while
-                                       something waits on the game */
+                                       a tap waits on the game */
 #define PORT_SCRIPT_READS_POLL 0.01 /* and while a step waits on the reads */
 #define PORT_SCRIPT_GAME_POLL 0.01  /* or on the game's ticks or levels */
 #define PORT_SCRIPT_LEVELS_POLL 0.05 /* how often the levels are counted
@@ -410,7 +410,7 @@ static int port_script_parse_control(char **action, int extra, struct port_scrip
 	return 0;
 }
 
-/* reads one line's words into a step (two for a press: its release's time
+/* splits the line in place and reads its words into a step (two for a press: its release's time
    is the hold, after the press); the number of steps it gave, or 0 with
    *problem set; -1 for a line with nothing on it */
 static int port_script_parse_line(char *text, struct port_script_step *steps, struct port_script_time *when,
@@ -629,7 +629,7 @@ static int port_script_take_text(struct port_script *script, const char *path, c
 }
 
 /* reads a script file into steps; the number of lines read as steps, or
-   -1 when the file cannot be read (both reported unless quiet) */
+   -1 when the file cannot be read (open errors reported unless quiet) */
 static int port_script_read(const char *path, struct port_script *script, int following, long *used, int *line,
 	int quiet)
 {
@@ -824,7 +824,7 @@ struct port_script_state
 	unsigned char analog[8];
 	short sticks[4];
 	int plugged;
-	int begun;       /* a step has named it (the first pad: from the start) */
+	int begun;       /* a step other than drop has run (the first pad: from the start) */
 };
 
 static struct port_script_state port_script_pads[PORT_SCRIPT_PADS];
@@ -1088,7 +1088,7 @@ static void port_script_send(int pad)
 			state->sticks[2], state->sticks[3]);
 }
 
-/* a pad's first step plugs it in, unless the step plugs or unplugs it
+/* a pad's first step other than drop plugs it in, unless the step plugs or unplugs it
    itself; a port another source has plugged in already is shared, and the
    log says so. The lock is held. */
 static void port_script_begin_pad(const struct port_script_step *step, double now)
@@ -1418,7 +1418,7 @@ static void port_script_count_taps(const struct port_script_step *step)
 		}
 }
 
-/* the step at AT is made. The answer: whether its pad has something to send */
+/* the step at AT is made. The answer: whether to try to send its pad's state */
 static int port_script_make(struct port_script *script, int at, double now)
 {
 	struct port_script_step *step = &script->steps[at];
@@ -1440,7 +1440,7 @@ static int port_script_make(struct port_script *script, int at, double now)
 		port_script_focus.line = step->line;
 		port_script_focus.pad = step->pad;
 		port_script_focus.row = step->target.focus_row;
-		port_script_focus.screen = -1; /* the one in front at the next look */
+		port_script_focus.screen = -1; /* the first ready screen seen by port_script_move_focus */
 	}
 	port_script_tell(step, now, what);
 	port_script_note_made(step, now);

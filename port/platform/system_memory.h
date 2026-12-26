@@ -52,12 +52,14 @@ extern "C" {
 LPVOID WINAPI VirtualAlloc(LPVOID address, SIZE_T size, DWORD allocation_type, DWORD protection);
 BOOL WINAPI VirtualFree(LPVOID address, SIZE_T size, DWORD free_type);
 
-/* physical (contiguous) memory: the game passes its fixed address as an integer */
+/* physical (contiguous) memory: the game passes its fixed address as an integer.
+   Failure to map it there ends the program. */
 void WINAPI XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWORD protection);
 void WINAPI XPhysicalProtect(LPVOID address, SIZE_T size, DWORD protection);
 void WINAPI MmFreeContiguousMemory(PVOID address);
 
-/* the game's allocator hooks, and the default heap behind them */
+/* the game's allocator hooks, and the default heap behind them.
+   Type 1 sound driver requests share one static block. */
 LPVOID WINAPI XMemAlloc(SIZE_T size, DWORD attributes);
 void WINAPI XMemFree(PVOID address, DWORD attributes);
 LPVOID WINAPI XMemAllocDefault(SIZE_T size, DWORD attributes);

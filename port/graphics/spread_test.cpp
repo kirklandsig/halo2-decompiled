@@ -6,7 +6,7 @@
    have different depths. Each draw uses one texture or multiplies two,
    varying the filters, address modes, mip levels and limit on reads.
    picture_tests.py compares Vulkan with the software path, including
-   runs with one read per pixel (HALO2_PORT_PIXEL_SPREAD=0). Switching
+   runs with one read per texture per pixel (HALO2_PORT_PIXEL_SPREAD=0). Switching
    to one read must change either every software frame or none of them.
 
    With "mean", two checks precede the random draws. The first computes
@@ -26,12 +26,12 @@ enum
 	SIDE = 128, LEVELS = 8     /* the textures: 128 x 128 texels down to one */
 };
 
-/* D3DTSS_MAGFILTER's and MINFILTER's value for several reads along the slant (D3DTSS_MAXANISOTROPY: how many) */
+/* D3DTSS_MINFILTER's value for several reads along the slant (D3DTSS_MAXANISOTROPY: how many at most) */
 #define FILTER_SEVERAL 3
 
 #define VERTEX_COLOR 0xff0055aau      /* no draw here shows it */
 
-/* All stages read 2D textures. Use stage `one` alone when the stages match.
+/* Set all stages to read 2D textures. Use stage `one` alone when the stages match.
    Otherwise multiply their RGB values. Alpha always comes from `one`. */
 static void use_pixel_program(DWORD one, DWORD two)
 {

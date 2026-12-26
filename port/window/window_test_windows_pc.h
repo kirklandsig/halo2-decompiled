@@ -271,7 +271,7 @@ static void pc_post(unsigned virtual_key, int scan, int down)
 	system_post(test_window, down ? MESSAGE_KEY_DOWN : MESSAGE_KEY_UP, virtual_key, lparam);
 }
 
-/* the left control key and the right alt key, which the system queues as one press */
+/* the left control key and the right alt key, queued one after the other */
 static void pc_control_and_alt(int down)
 {
 	pthread_mutex_lock(&settle_lock);
@@ -425,7 +425,7 @@ static void pc_mouse(int old)
 	test_check("mouse", "a place told again is no motion", pc_moves(1, 10, 0, 1000) == 0);
 	test_check("mouse", "nor is the first place on another count of the displays (all of them)",
 		pc_moves(3, 1, 0, 60000) == 0);
-	/* 15 of the desktop's 65,535 parts are two thirds of a pixel here */
+	/* 15 of the desktop's 65,535 parts are about two thirds of a pixel here */
 	test_check("mouse", "whose places turn it too, less than a pixel at a time added up", pc_moves(3, 60, 15, 60000) > 0);
 	pc.raw_fails = 1;
 	pc_settle();
@@ -456,7 +456,7 @@ static void pc_mouse(int old)
 	for (i = 0; i < 4; i++)
 		read_pad();
 
-	/* a button let go outside the window */
+	/* keeping the mouse's messages until the last button is up or the focus goes */
 	takes = pc.takes;
 	leaves = pc.leaves;
 	system_post(test_window, MESSAGE_LEFT_DOWN, 0, 0);
@@ -489,7 +489,7 @@ static void pc_pointer(void)
 	struct port_window_status status;
 	int clips;
 	test_check("pointer", "held inside the window with the focus", same_rect(&pc.room, &inside));
-	/* another program's own room for the pointer */
+	/* another program frees the pointer */
 	pc.room = pc_desktop;
 	pc.later += 300;
 	present_test_frame();

@@ -2,7 +2,7 @@
    (port/window/docs/mouse_aim.md, "Aiming with the mouse itself").
    full_house_test.cpp includes this file and nothing else does.
 
-   full_house_test.py --mouse gives a copy the settings of a PC whose first
+   The mouse test gives a copy the settings of a PC whose first
    player has the mouse: a window of the library's off-screen driver, which
    nobody sees. The test shows that window an empty picture each frame and
    moves its mouse; the port turns the view by that motion, and the game gives
@@ -35,8 +35,8 @@ static void mouse_frame(void)
 	check(shown && port_window_mouse_aims(0), "this copy's first player aims with the mouse, in a window that nobody sees");
 }
 
-/* a local player looks along a direction from now on: turned by the mouse
-   itself if that is what it aims with */
+/* a local player looks along a unit vector: if it aims with the mouse
+   itself, the turn waits for the game's next read of the motion */
 static void look_along(long local, vector3f const *along)
 {
 	if (!port_window_mouse_aims((int)local))

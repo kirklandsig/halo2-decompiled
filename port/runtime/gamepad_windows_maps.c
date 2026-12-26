@@ -90,7 +90,7 @@ static port_joy_caps_call port_joy_caps_of;
 static port_joy_state_call port_joy_state_of;
 static port_joy_anew_call port_joy_anew;
 
-/* the calls, found once; called by the one thread that searches */
+/* the calls, found once by the thread that searches or the reader */
 static int port_joy_calls(void *library)
 {
 	static int looked;
@@ -398,7 +398,7 @@ static void port_joy_axes(struct port_joypad *pad, const struct port_joy_caps *c
 	}
 }
 
-/* a pad's state now: 0, or another number when it is gone */
+/* a pad's state now: 0, or another number when the read fails */
 static unsigned int port_joy_look(unsigned id, struct port_joy_state *now)
 {
 	memset(now, 0, sizeof(*now));
@@ -568,7 +568,7 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 		const struct port_joypad_bind *bind = &pad->bind[i];
 		const unsigned short bit = port_joy_elements[bind->target].bit;
 		const int axis = port_joy_elements[bind->target].axis;
-		long value; /* -32768 to 32767, or 0 to 32767 for what has one way only */
+		long value; /* -32768 to 32767, or 0 to 32767 for half an axis */
 		int down;
 		if (bind->from == 'a')
 		{

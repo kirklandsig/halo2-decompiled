@@ -45,6 +45,7 @@ MADE_OF = {"a.cpp": '#include "x.h"\n#include "b.cpp"\n', "b.cpp": '  #  include
 
 
 def made_of_tree(folder):
+    """Replace the folder and its contents with the made-up tree."""
     fresh(folder)
     (folder / "include").mkdir()
     for name, text in MADE_OF.items():
@@ -55,7 +56,7 @@ def made_of_tree(folder):
 def states_of(link, folder):
     """Return the digests named by the letters in check_made_of.
     a and b cover each source and its included sources. r covers only what b.cpp includes.
-    h covers the test tree's headers. m covers all build inputs for a.cpp, including the repository's headers."""
+    h covers the headers under the test tree's include/. m covers a's sources, the tools and the repository's headers."""
     link.STATES.clear()
     return dict(a=link.source_state(folder / "a.cpp"), b=link.source_state(folder / "b.cpp"),
                 r=link.source_state(folder / "b.cpp", own=False), h=link.headers_state(folder), m=link.made_of(folder / "a.cpp"))
@@ -172,8 +173,8 @@ def check_leftovers(link, out):
 
 
 def check_records(link, out):
-    """The record beside an object built under one tag and copied to another: the object is kept for the same command and the
-    same texts, and for nothing else."""
+    """The record beside an object built under one tag and copied to another: the object is kept for the same command, unit
+    and texts, and for nothing else."""
     folder = fresh(out / "records")
     one, two, faults = folder / "one", folder / "two", []
     for tag in (one, two):
@@ -207,7 +208,7 @@ def check_port_objects(link, out):
     form, own = folder / "blocks_form.c", folder / "own"
 
     def write_form(answer):
-        """Another text of the first file, of one size and with one old date, as a file put back from a copy has."""
+        """Another text of the first file, with one old date, as a file put back from a copy has."""
         form.write_text("int port_test_reuse_form(void) { return %s; }\n" % answer)
         os.utime(form, (10 ** 9, 10 ** 9))
 
@@ -292,8 +293,8 @@ class RefusedLink:
 
 
 def check_refused(link, compile_cmd, out):
-    """game_compile: a file its compiler refuses is not tried again with --reuse until its source, a header or the command
-    changes; one that lacks a header always is."""
+    """game_compile: a file refused for its source is not tried again with --reuse until its source, a header, the compiler
+    or the command changes. One that lacks a header always is."""
     folder, every, faults = fresh(out / "refused"), list(REFUSED_FILES), []
     made = RefusedLink(link, compile_cmd, folder)
     first, tried = made.build()
@@ -321,7 +322,7 @@ def check_refused(link, compile_cmd, out):
 
 
 def check_refused_for_source(link):
-    """A compiler's answer is one on the source only where it names a place in the tree, and not where the compiler was killed,
+    """A compiler's answer is one on the source only where it names a place in an existing file and the compiler was not killed,
     found no room, failed itself or lacked a header."""
     faults, place = [], "%s:1:5: error: port_test\n" % rel(__file__)
     for code, log, want in ((1, place, True), (4, place, False), (-9, place, False), (1, "no place\n", False),
@@ -341,7 +342,7 @@ def check_refused_for_source(link):
                    "has not answered")
 
 
-# an object with a symbol of each kind read_symbols tells apart
+# an object with symbols of several kinds read_symbols tells apart
 SYMBOLS_SOURCE = r"""
 extern "C" {
 int port_test_common[3];
@@ -386,7 +387,7 @@ def symbol_objects(link, folder, builds):
 
 def check_symbols(link, out):
     """read_symbols' own reader (elf_symbols) gives the names, types and sizes that nm and readelf give (tool_symbols), for an
-    object of each compiler with a symbol of every kind a link tells apart. It leaves a COFF object to them, and does not read
+    object of each compiler with several kinds of symbols. It leaves a COFF object to them, and does not read
     one that is cut off."""
     folder, faults, letters, count = fresh(out / "symbols"), [], set(), 0
     *objects, coff = symbol_objects(link, folder, SYMBOL_BUILDS + [COFF_BUILD])
@@ -543,7 +544,8 @@ def check_source_index(link, out):
 
 
 def check_source_record(link, out):
-    """The record itself: another link.py's, a cut-off one and one of another shape are read past and written again. It is the
+    """The record itself: another source_index.py's, a cut-off one and one of another shape are read past and written again.
+    It is the
     same when a process of its own reads the source beside a first link's compilers; one that fails is not taken for done."""
     with index_tree(link, out, "source-record") as tree:
         record, index = tree.record, link.SourceIndex
@@ -658,7 +660,7 @@ def check_coff_names(link, out):
     return verdict("coff names", [] if right else ["%s" % many], "%d objects' names read by one nm as by one each" % len(objects))
 
 
-EARLY_SOURCE = """/* link_test early: writes a line, waits for the limit's signal, ends with status 5 */
+EARLY_SOURCE = """/* link_test early: writes two lines, exits with 7 if ../quick exists, else waits for SIGTERM and exits with 5 */
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -686,7 +688,8 @@ KEY_FILES = ("src/a.cpp", "include/a.h", "port/link.py", "port/link/a.c", "port/
 
 def check_start_key(link, out):
     """start_key: the same for the same files, options and command; another one after a source, a header, a script or a list
-    changed (its size and time kept too), came or went, and with another option, command or CPATH; none for a start that looks
+    changed (its size and modification time kept), came or went, and with another build option, command or CPATH.
+    None for a start that looks
     into the run."""
     tree, faults = fresh(out / "start-key"), []
     for name in KEY_FILES:
@@ -770,6 +773,7 @@ class EarlyStarts:
         return run
 
     def end(self):
+        """End all early runs and delete this tag's folder."""
         for early in self.link.EARLY:
             early.end()
         del self.link.EARLY[:]

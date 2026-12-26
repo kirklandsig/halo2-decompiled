@@ -59,7 +59,7 @@ long players_without_unit();
 long hidden_units();
 
 void script_calls(s_hs_builtin_signature const &function);
-/* A script puts this player's unit at a flag, which stands at x = the flag's number. */
+/* A script puts this player's unit and its partner at a flag, which stands at x = the flag's number. */
 void script_places(long number, short flag);
 /* where a unit is */
 real place_of(long number);

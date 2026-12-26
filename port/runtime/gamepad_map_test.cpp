@@ -13,7 +13,7 @@
      master gives no events, so the one the search must plug in stays; a
      read of the other three ends at once (no data, or refused), so one
      plugged in by mistake is taken out again at once, and the game sees
-     both changes;
+     at least the removal;
    - port_evdev_attach's: one end of a socket pair carries the kernel's
      input events in, and its ioctl calls are answered as another pad's.
    The lines, the device lists and a condition's variable are set before
@@ -23,8 +23,9 @@
    right stick on ABS_Z and ABS_RZ, trigger keys beside trigger axes), what
    a re-read of the device gives, and the port a pad comes back to. Then a
    stream that never runs dry (/dev/zero) must not hold the backend's other
-   pads up, and last the search must open each device that is no gamepad
-   once, however many there are (pty slaves stand in for them). */
+   pads up, the search must open each device that is no gamepad once,
+   and last it must take two pads in number order (pty slaves stand in
+   for them). */
 
 #include "test.h"
 #include "test_root.h"
@@ -96,7 +97,7 @@ struct stand_in
 	unsigned char axes[ABS_BYTES];
 	unsigned char held[KEY_BYTES];  /* the keys down now (EVIOCGKEY) */
 	host_absinfo abs[ABS_COUNT];
-	int asked_keys;       /* EVIOCGKEY calls answered (a read after SYN_DROPPED) */
+	int asked_keys;       /* EVIOCGKEY calls answered (at plug-in and after SYN_DROPPED) */
 	bool could_block;     /* one of them came while a read of the stream could still wait */
 };
 
@@ -297,7 +298,7 @@ static bool device_change(DWORD *insertions, DWORD *removals)
 }
 
 /* a stand-in attached through port_evdev_attach on a socket's end; the
-   port, or -1. *other is the test's end. */
+   port, -2 while waiting for one, or -1 on failure. *other is the test's end. */
 static int attach(stand_in *pad, int *other)
 {
 	int pair[2];
@@ -311,8 +312,8 @@ static int attach(stand_in *pad, int *other)
 	return port_evdev_attach(pair[0]);
 }
 
-/* A alone is down on the pad, within a second: what a new pad holds is read
-   just after the pad is told of, which an emulator can make milliseconds */
+/* A alone is down among the analog buttons, within a second: what a new pad
+   holds is read before the insertion and handed over just after it */
 static bool a_alone_comes(HANDLE pad)
 {
 	for (long i = 0; i < 1000; i++)
@@ -324,7 +325,7 @@ static bool a_alone_comes(HANDLE pad)
 	return false;
 }
 
-/* plugs a stand-in into port 3 with the key of bit 'held' down, reads
+/* plugs a stand-in into port 3 with the key BTN_TRIGGER + held down, reads
    whether the game's A is down (the line bound 'a' to that button), and
    takes it out again */
 static bool a_from(stand_in *pad, int held)
@@ -494,7 +495,7 @@ static int run_lines(const char *mode)
 }
 
 /* the lines, from the four places in the order the backend reads them: the library's file, the library's
-   variable, the port's file, the port's variable (the last line read for a pad wins) */
+   variable, the port's file, the port's variable (of equal lines for a pad the last read wins) */
 static void write_lines(const char *root)
 {
 	char path[512];
@@ -905,7 +906,7 @@ static void test_keyed_pad()
 	visit_end(keyed, &v);
 }
 
-/* a pad whose driver sends each trigger's axis and then its key in one report */
+/* a pad whose driver sends the left trigger's axis and then its key in one report */
 static void test_both_pad()
 {
 	stand_in *both = plain_layout(3, "Both pad");

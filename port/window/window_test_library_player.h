@@ -207,7 +207,7 @@ static void part_late_mouse(void)
 	check("late-mouse", "back at the window, the first motion takes it again, once", library.taken == taken + 1);
 }
 
-/* the sticks after a motion of the hand's */
+/* whether the right stick turns after a motion of the hand's */
 static int view_turns(int across)
 {
 	push_motion(across, 0);

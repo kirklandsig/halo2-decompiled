@@ -21,7 +21,7 @@ VOLUME_SPACING = 0.5            # the way's points: the player's own path, a poi
 VOLUME_JUMP = 1.5               # two reads this far apart are no walk: the path begins again after them
 VOLUME_AT = 0.3                 # within this of a way point (flat): on to the next
 VOLUME_CROSS = 0.4              # a later way point this near the player: the way's loop between is left out
-VOLUME_AIM = 15.0               # degrees: a walk only once the view points this near the way point
+VOLUME_AIM = 15.0               # degrees: turn before walking if farther off, unless already close to the way point
 VOLUME_WALK_READS = 8           # the most reads of a walk push
 VOLUME_STALL = 60.0             # seconds without coming 0.1 nearer the way point: on to the next
 VOLUME_LIFT_STILL = 10.0        # carried up out of the box's top: the height still this long is the lift's end
@@ -74,7 +74,7 @@ class VolumeAnswer(DeviceAnswer):
         self.state = "waiting"      # waiting, walk, inside, lifted, carried, on an object, no such volume,
                                     # another level
         self.lifted_at, self.lift_height, self.lift_still, self.lift_top = None, None, None, None
-        self.visited = [index]      # the volumes walked into, in turn
+        self.visited = [index]      # the volumes gone for, in turn
         self.hops = []              # --volume-next: [{index, distance, began, inside at}]
         self.done_at = None         # run second the device test was answered (the volume answer first polled)
         self.base, self.global_now = None, None     # the global's value then, and now
@@ -88,7 +88,7 @@ class VolumeAnswer(DeviceAnswer):
         self.walks, self.turns, self.steps_aside, self.stalls = 0, 0, 0, 0
         self.sweep = 0
         self.goal_best, self.goal_best_at = None, None
-        self.global_changes = []    # [(run second, value)] as the global changed (the first 60)
+        self.global_changes = []    # [(run second, value)] the first value and its changes (60 entries in all)
         self.count_first = None     # the level's volume count as first read: another count is another level
         self.level_changed_at = None
         self.last_push_end = None   # run second the newest judged push ended

@@ -63,7 +63,7 @@ TOP_ROWS = (((2.8, 3.2),), ((0, 4.6), (6.4, 12.6)), ((0.8, 2.2), (3.8, 5.2), (7,
 
 
 def top_floor(x, y):
-    """Whether the seventh level's top floor has room for the unit at a place of it (TOP_ROWS7)."""
+    """Whether the seventh level's top floor has room for the unit at a place of it (TOP_ROWS)."""
     k = int(round((11.1 - y) / 0.6))
     return 0 <= k < len(TOP_ROWS) and any(x0 <= abs(x) <= x1 for x0, x1 in TOP_ROWS[k])
 
@@ -105,7 +105,7 @@ class Top:
         """The level's own objects of those script object numbers, {number: {place, body, proof}}: the place of an
         object's first node, which is in the world whatever it hangs on, what is left of its body, and whether nothing
         harms it now (bit 7 of its flags at +0x10a, which scripts set and clear). The pool is gone through every 60
-        ticks, and what was found is read at each call."""
+        ticks, and what was found is read at each call. Also updates the floor's position and axes for swung."""
         k, pool, got = self.s.setdefault("named", {}), reads.get(watches.POOL), {}
         if not isinstance(pool, int):
             return got
@@ -275,9 +275,9 @@ class Top:
 
     def strike(self, tick, pos, fw, ready):
         """With a blade the unit turns to the nearest enemy within STRIKE that stands on its own level and strikes.
-        None that flies, nor one on another level: the blow carries the unit to its mark, over whatever is between.
-        Where that would end over an edge it fires the other weapon, if there is anything left in it. True while there
-        is one."""
+        None too far above or below it. The blow carries the unit to its mark, over whatever is between.
+        Where that would end over an edge it fires the other weapon if more than two rounds remain. True while
+        there is an enemy in reach."""
         s, near = self.s, self.foes(pos, STRIKE, 0.6)
         if not near:
             s.pop("strike7", None)

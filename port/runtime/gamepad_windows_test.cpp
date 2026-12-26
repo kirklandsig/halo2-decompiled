@@ -6,7 +6,7 @@
    in, moves and unplugs, and which records what the backend asks of it.
 
    This one file makes both sides. Built with PORT_FAKE_GAMEPAD_LIBRARY it is
-   the stand-in library (test.py links it as port_fake_gamepads.dll, beside
+   the stand-in library (windows_tests.py links it as port_fake_gamepads.dll, beside
    the test program, with its calls exported under the system's names); built
    without, it is the test. Its parts:
 
@@ -66,8 +66,8 @@ enum
 
 /* the host's own calls (kernel32.dll and the C library; none is a name
    the game uses). The first two are imported as the backend imports them;
-   the third is bound by its plain name, as test.py's import libraries
-   give every call the runtime itself does not import. */
+   the third is bound by its plain name, as windows_tests.py's import
+   libraries give calls outside their lists of argument sizes. */
 extern "C" __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 extern "C" __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 extern "C" void *__stdcall GetModuleHandleA(const char *name) __asm__("_GetModuleHandleA");
@@ -222,7 +222,7 @@ static bool reports_can_be_read(void *library)
 	return true;
 }
 
-/* ---- the ways without the stand-in's gamepads ---- */
+/* ---- the ways without the stand-in's gamepads or with other pads beside them ---- */
 
 /* "off" sets HALO2_PORT_GAMEPADS=0. "missing" sets HALO2_PORT_GAMEPAD_LIBRARY
    to a nonexistent library. Neither mode should load a library or find pads. */
@@ -311,7 +311,7 @@ static int run_with_system_library(const char *, void *)
 
 /* "others" and "others-playing": pads that Windows has and the gamepad library
    does not present, two nobody knows and two PlayStation pads that another
-   program keeps. No port gets one, for longer than two searches take. test.py
+   program keeps. No port gets one, for longer than two searches take. output_checks.py
    reads what the program said of them: one line for each, once, and only the
    two kept ones while a gamepad plays ("others-playing") */
 static int run_with_others(const char *mode, void *library)
@@ -456,7 +456,7 @@ static int run_taps(const char *, void *library)
 		asks >= 2 && asks <= seconds + 2);
 
 	/* the end while the library is slow with both: main returns, and the
-	   runtime's stop at exit is the library's last call */
+	   runtime's stop at exit is the library's last motor command */
 	rumble(pad, 3000, 6000, &feedback);
 	TEST_CHECK("XInputSetState", "the gamepad's motors run", motors_reach(TAP_NUMBER, 3000, 6000));
 	g_slow_empty = 100;

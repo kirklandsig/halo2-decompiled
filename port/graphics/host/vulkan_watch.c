@@ -1,5 +1,5 @@
 /* port/graphics/host/vulkan_watch.c: a stand-in for the host's Vulkan loader (libvulkan.so.1) for the backend's
-   tests, by the public specification. Every call goes on to the host's own loader, and what breaks one of the
+   tests, by the public specification. Calls normally go on to the host's own loader, and what breaks one of the
    specification's rules on the way is reported. It can also play cards this PC has not, and lose, slow or refuse
    what it is asked to. README.md has the rules it holds and its settings.
 
@@ -58,7 +58,7 @@ static int report_count;
 
 /* ---- the report ---- */
 
-/* the whole report, written anew each time: what the program came to is there however it ends */
+/* the whole report, written anew each time: what the program came to at the last write */
 void write_log(void)
 {
 	char const *path = getenv("WATCH_LOG");
@@ -390,9 +390,9 @@ EXPORT void watch_ended(void)
 }
 
 /* what the program asks, by a word; -1 for one that is not here:
-   "live", the pieces of the device's memory there are now, and "mb", their megabytes;
-   "asked", the graphics pipelines asked for so far, and "inside", the threads that make one or ask for memory now;
-   "seen", the buffers in the card's memory that the processor writes too (WATCH_SEEN);
+   "live", the pieces of memory there are now, and "mb", the megabytes counted against WATCH_MB;
+   "asked", the graphics graphics pipeline requests so far, and "inside", the threads making pipelines or asking for memory now;
+   "seen", the buffers bound so far to simulated card memory the processor can write too (WATCH_SEEN);
    "silent", whether the device still hangs, and "unanswered", the waits that ended without an answer from one so far;
    "rest", which waits until the host's own driver has done what it was given before the hang (its compiler would crash
    as the program ends) */

@@ -293,7 +293,7 @@ def read_watches(read_mem, watches):
 
 
 def watched_row(read_mem, watches):
-    """Keep a row of missing values if any global's base address is still readable.
+    """Keep a row of missing values if any watch's base address is still readable.
     Otherwise return None to avoid an empty final row when the program exits."""
     vals = read_watches(read_mem, watches)
     if all(v is None for v in vals) and not any(read_mem(addr, 1) for spec, addr, steps, kind in watches):
@@ -356,7 +356,7 @@ class WatchList(object):
 
     def start_watches(self, image, names, specs, source=None, log=None):
         """The watches the run starts with. image: the file the globals' addresses are read from, or names: {plain name:
-        address}. source: a WatchFile, or None. log: where an added watch is written, emptied here."""
+        address}. source: a WatchFile, or None. log: where an added watch is written, deleted here if present."""
         self.watch_from, self.watch_addrs, self.watch_source, self.watch_log = image, names, source, log
         self.watches, self.watch_bad, self.watch_why = \
             watch_globals(image, specs, names) if specs else ([], [], {})

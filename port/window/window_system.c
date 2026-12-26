@@ -230,8 +230,8 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		port_system_display_changed();
 		break;
 	case PORT_SYSTEM_PAINT:
-		/* a part uncovered: the frame again at the next present (the default procedure
-		   marks it painted) */
+		/* a part uncovered: the last frame again if the game has stopped drawing,
+		   and a redraw at present (the default procedure marks it painted) */
 		port_window_on_resize();
 		port_system_draw_last();
 		break;
@@ -371,14 +371,14 @@ static int port_system_open_here(char *why, size_t room)
 /* ---- the window's own thread, and what others ask of it ---- */
 
 /* something asked of the window's own thread by another: its answer, or 0
-   when that thread does not answer in time (it is ending the program) */
+   when the send fails or that thread does not answer in time */
 static int port_system_call(uint32_t what, uintptr_t a, intptr_t b)
 {
 	uintptr_t result = 0;
 	return port_system.send(port_system_window, what, a, b, 0, PORT_SYSTEM_CALL_MS, &result) ? (int)result : 0;
 }
 
-/* whether the thread that calls is not the window's own */
+/* whether the window has a thread of its own and the caller is elsewhere */
 static int port_system_elsewhere(void)
 {
 	return port_system_threaded && port_host_thread_id() != port_system_thread.number;

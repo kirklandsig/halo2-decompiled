@@ -1,7 +1,7 @@
 /* port/runtime/host_windows_calls.h: what the files of the Windows host layer
    share (host_windows.c, host_windows_files.c, host_windows_threads.c): the
-   system's and the C library's calls that more than one of them makes, and
-   the words those take. A call that one file alone makes is declared there.
+   system's and the C library's calls that more than one of them makes,
+   and the words those take. _beginthread is here too for host_windows.c.
    Every Windows call here and there is one whose name the game does not use
    (host_windows.h says why). */
 #ifndef PORT_HOST_WINDOWS_CALLS_H

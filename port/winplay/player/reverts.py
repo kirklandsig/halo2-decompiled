@@ -18,8 +18,8 @@ class Reverts:
         self.reverts = []           # each one's note
         self.revert_off = None      # why they are no longer looked for, or None
         self.revert_pending = None  # a fall of the game time not judged yet: [run second, the time before, the lowest since]
-        self.time_high = None       # the highest game time read since the tests began, or since the last set back
-        self.level_count = None     # the level's count of volumes when a look test first passed
+        self.time_high = None       # the high game time against which the next fall is judged
+        self.level_count = None     # the first count of volumes read after a look test has passed
 
     def note_revert(self, pad, now, second, samples):
         """Whether the newest read shows a set back; the answers have begun again then."""

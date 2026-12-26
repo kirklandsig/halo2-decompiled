@@ -1,7 +1,7 @@
 /* The driver of test.py's host outputs part: it opens the output the
    environment selects as the mixer does, writes a stream through it in the
    mixer's blocks of at most 256 frames, closes it, and prints what it saw.
-   Built for Linux and as a Windows program. Its modes:
+   Built for Linux, Windows and macOS. Its modes:
      replay FILE [paced]  the frames of a stereo wave file (the mixer's own
                           output), all at once or at the rate they play
      burst FRAMES         numbered frames, all at once
@@ -31,7 +31,7 @@
    Options before the mode:
      pieces N       Write up to N numbered frames at a time, as the mixer
                     does during modulation (modulation.c).
-     silent         Write zeros so tests of real host libraries are inaudible.
+     silent         Write zeros for stereo output only.
      wait MS        Stay alive after close so a library thread can keep running.
                     Applies to modes other than steps.
      limit SECONDS  Exit with status 5 after this long. The timer thread
@@ -62,7 +62,7 @@ int __real___clock_gettime64(clockid_t which, struct timespec *now);
 #endif
 
 #ifdef _WIN32
-/* All Windows sleeps pass through this wrapper. A nonzero SOUND_TEST_TICK_US
+/* The Windows program's nanosleeps pass through this wrapper. A nonzero SOUND_TEST_TICK_US
    rounds the requested duration up to a whole number of ticks. The test
    uses 15,625 us to simulate a coarse timer. The game asks for 1 ms. */
 int __real_port_host_nanosleep(const struct timespec *wait, struct timespec *left);
@@ -201,7 +201,7 @@ static void six(unsigned long count)
     }
 }
 
-/* The data of a 44-byte-header stereo wave file, as test.py's captures are. */
+/* The data of a 44-byte-header stereo wave file, as test.py's stereo captures are. */
 static int replay(const char *path, int paced)
 {
     FILE *file = fopen(path, "rb");
@@ -252,9 +252,9 @@ static void spread_numbered(unsigned long first, unsigned long count, unsigned l
     }
 }
 
-/* The game updates its sound once a frame, after drawing it, and that
-   update renders the whole time since the last one (port/sound/docs/mixing.md);
-   this does the same with numbered frames. */
+/* Each pass renders the time since the last one with numbered frames,
+   as the mixer does on the game's calls and its own clock ticks
+   (port/sound/docs/mixing.md). */
 static void passes(unsigned long total, const char *lengths, unsigned long spread_ms)
 {
     uint64_t start = now_us(), due = start;

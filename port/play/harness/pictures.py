@@ -81,7 +81,8 @@ class FrameKeeper:
         return bool(self.numbers or self.every or self.at)
 
     def poll(self, second):
-        """Check requests at this run second. One copy can satisfy several requests."""
+        """Check requests at this run second. One copy can satisfy several requests.
+        A failed copy still uses up the frame and time requests."""
         if not os.path.exists(self.note_file) or not os.path.exists(self.frame_file):
             return
         number = frame_note_number(self.note_file)

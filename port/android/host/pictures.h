@@ -75,7 +75,7 @@ int port_android_preparing(void)
 	return preparing;
 }
 
-/* Count pipelines made before the first visible picture, including
+/* Count graphics pipelines made before the first visible picture, including
    those made by workers or without a driver cache. */
 void port_android_program_made(void)
 {
@@ -100,7 +100,7 @@ static void measure_picture(const struct port_slow_frame *picture)
 		group->count++;
 		group->ns += picture->frame_ns;
 	}
-	/* These parts are exclusive. The window handoff is timed with the
+	/* These parts are exclusive within each thread. The window handoff is timed with the
 	   frame file. Pacing is a separate wait imposed by the game. */
 	p->game += ns[PORT_TIME_GAME];
 	p->vertex += ns[PORT_TIME_VERTEX];

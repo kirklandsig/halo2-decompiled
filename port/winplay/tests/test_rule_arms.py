@@ -186,9 +186,9 @@ def arms_dry():
 
 @check
 def arms_loose():
-    """With its weapons all but dry the driver is given the nearest loaded weapon that nobody carries, by the game's own
-    list, in place of the falls it remembers; a fight fought with nothing waits for one close by; one gone to is not gone to
-    again at once; and with rounds left, or on an earlier level, nothing changes."""
+    """With its weapons all but dry the driver is given the nearest weapon worth the way that nobody carries, by the game's
+    own list, in place of the falls it remembers; a fight fought with nothing waits for one close by; one gone to is not
+    gone to again at once; and with plenty of rounds left, or on an earlier level, nothing changes."""
     field = Field()
     field.lay_ten()
     d, reads = field.unit(), field.reads
@@ -324,9 +324,9 @@ def arms_kinds():
 
 @check
 def arms_grenades():
-    """A grenade goes at an armoured enemy as long as the unit has any, and not beside a friend. With such a one about and
-    hardly a grenade left, the nearest that lies there is gone to before the fight; the unit takes it up as it walks over
-    it, and it is not gone to again."""
+    """A grenade goes at an armored enemy in range when the unit has one to throw, and not beside a friend. With such a one
+    about and hardly a grenade left, the nearest that lies there is gone to before the fight; the unit takes it up as it
+    walks over it, and it is not gone to again at once."""
     field, foe = Field(), [5, 62, 3, (4.0, 0.0, 0.0), 3, 0.8]
     d = field.unit(armoured={62}, grenades=(0, 2), actors=[foe])
     thrown = [d.throw({}, tick, HERE, 4.0, foe) for tick in (100, 110, 100 + arms.THROWN)]
@@ -400,7 +400,7 @@ class Fight:
 def arms_armoured():
     """An enemy from which blows take nothing is left out of the fight while the unit has nothing to fire, and back in it
     after: fired at as far as any, and stepped back from farther. On the way to a volume it is run past, not every moment.
-    A third of its squad, or harm to one of it, and blows had only missed it."""
+    A third member of its squad, or enough harm to one of them, and blows had only missed it."""
     f = Fight()
     d, armoured, n = f.unit, f.table, arms.BLOWS + 1
     d.fight(0.0, 3000, (-0.5, 0.0, 0.0), HERE)      # (from too far off to count)

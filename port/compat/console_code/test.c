@@ -53,7 +53,7 @@ static void tell_shape(struct function const *f)
 		}
 }
 
-/* Report each input word whose replacement makes the two results agree. */
+/* Report each non-pointer block word whose replacement makes the two results agree. */
 static void tell_causes(struct function const *f, struct trial *input)
 {
 	int i;
@@ -71,7 +71,7 @@ static void tell_causes(struct function const *f, struct trial *input)
 	}
 }
 
-/* Retry this input as we identify bool bytes. Return 1 for a remaining difference.
+/* Retry this input as we identify bool bytes. Return 1 for a remaining difference, 0 even if a call fails.
    The function shares a budget of MOST_LOOKS searches across all its inputs. */
 static int difference_of(struct function const *f, unsigned number, struct trial *input)
 {

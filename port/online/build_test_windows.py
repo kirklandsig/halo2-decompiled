@@ -36,8 +36,7 @@ WINDOWS_WAVE_EXPORTS = {
     "waveOutPrepareHeader": "_port_test_wave_out_prepare@12", "waveOutWrite": "_port_test_wave_out_write@12",
     "waveOutReset": "_port_test_wave_out_reset@4", "waveOutUnprepareHeader": "_port_test_wave_out_unprepare@12",
     "waveOutClose": "_port_test_wave_out_close@4",
-    # the sound device's output's pause and restart (for the game test's
-    # --host-sound, where this library serves the output too)
+    # the sound device's output's pause and restart
     "waveOutPause": "_port_test_wave_out_pause@4", "waveOutRestart": "_port_test_wave_out_restart@4",
 }
 # how long a test may run under Wine before the port's start-up ends it
@@ -50,7 +49,8 @@ FROM_THE_PROBE = ("windows_tools", "windows_dll_dir", "WINDOWS_PORT_CC", "WINDOW
 
 
 class WindowsBuild:
-    """A build's Windows part: the probe's tools, the folder of DLLs, the objects."""
+    """A build's Windows part: the probe's tools, the folder of DLLs, the objects.
+    Removes the files in the Windows output folder on creation."""
 
     def __init__(self, build):
         self.build, self.probe = build, build.probe
@@ -138,7 +138,7 @@ class WindowsBuild:
         return [parts[1] for parts in lines if len(parts) == 2 and parts[0] == "U"]
 
     def check_names(self):
-        """Check that no host object refers to a C name defined by the game.
+        """Check that no host object refers to a stdcall name defined by the game.
         Save each name's argument byte count and defining object for the link checks."""
         self.own, self.owner = {}, {}
         for obj in self.game_side:
@@ -200,8 +200,8 @@ class WindowsBuild:
         return self.build.step("link " + name, cmd) and os.path.exists(image)
 
     def check_map(self, program):
-        """The link map: every name the game side shares with a system DLL is defined
-        by the port's own object, and the image imports none of them."""
+        """The link map: every stdcall name the game side shares with a system DLL is defined
+        by the port's own object, and the image imports none of them. Expect at least one."""
         defined_by, imports = {}, set()
         with open(os.path.join(self.folder, program[:-4] + ".map"), errors="replace") as f:
             for line in f:
@@ -240,7 +240,7 @@ class WindowsBuild:
         return good, linked
 
     def run(self, wine, program):
-        """A program under Wine: whether it succeeds. In a settings-free environment, with
+        """A program under Wine: whether it succeeds. With the test's root,
         the stand-in sound library by its name, and the start-up's own time limit, so a
         test that hangs ends itself and no Wine process is ever stopped from here."""
         env = without_settings(self.build.env)

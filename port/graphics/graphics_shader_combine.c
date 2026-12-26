@@ -204,7 +204,7 @@ static void port_shader_combiner_half(struct port_fragment *f, uint32_t next[16]
 }
 
 /* the most the final combiner's V1 + R0 comes to where the program does not hold it at 1 (flag
-   0x80): 2, as in the software path (graphics_shader.h) */
+   0x80): 2, as in the software path (graphics_pixel_colour.c) */
 #define PORT_FINAL_SUM_MOST 2.0f
 
 /* the final combiner's input (port_final_input) */
@@ -230,8 +230,8 @@ static void port_shader_final_input(struct port_fragment *f, unsigned byte, uint
 	}
 }
 
-/* the alpha test's compare (port_compare): 0 never, 1 always, else the
-   condition's id */
+/* the alpha test's compare (port_compare): *constant is 0 for never,
+   1 for always, -1 when the function returns the condition's id */
 static uint32_t port_shader_alpha_compare(struct port_spirv *s, DWORD function, uint32_t value, uint32_t reference,
 	int *constant)
 {

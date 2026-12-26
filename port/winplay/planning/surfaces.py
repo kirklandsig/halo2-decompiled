@@ -98,7 +98,7 @@ class Surfaces:
         """What is kept of a structure, dropped."""
         self.lots = None
         self.near, self.near_at = [], None      # the surfaces round the last eye
-        self.shapes = {}                        # an object's meshes by its model
+        self.shapes = {}                        # an object's meshes by its definition's data address
 
     def level(self):
         """Reads the loaded structure's surfaces, once for each structure: its own mesh and its instances' (Mesh's records,
@@ -201,7 +201,7 @@ class Surfaces:
         return self.near
 
     def sees(self, req):
-        """Which of the places AT can be seen from the EYE."""
+        """Which of the places AT can be seen from the EYE. Only nearby level surfaces are tested."""
         why = self.level()
         if why is not None:
             return {"id": req.get("id"), "sees": None, "why": why}

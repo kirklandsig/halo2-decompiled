@@ -99,9 +99,9 @@ def folded_operand(step, folded):
 
 
 def branches(lines):
-    """The function with a new stretch where the source has a branch that clang has folded: behind each choice (select) between
-    two floats, and behind each comparison of floats that no branch follows (one part of a condition, or a truth that is
-    kept). The console's processor makes no choice and no truth of floats without a branch."""
+    """The function with a new stretch where the source has a branch that clang has folded: behind a run of choices (select)
+    between floats on the same condition, and behind a comparison of floats used for more than a branch alone (one part
+    of a condition, or a truth that is kept). The console's processor makes no choice and no truth of floats without a branch."""
     uses = {}
     for i, line in enumerate(lines[1:], 1):
         for name in set(TOKEN.findall(line)):
@@ -223,8 +223,8 @@ def equal_results(lines, repeated, asked):
 
 
 def widened_at_use(lines):
-    """The function with the double form of a float worked out where it is wanted: clang makes it once for all uses, and the
-    question where the number itself is read has to be asked for each."""
+    """The function with the double form of a float worked out where it is wanted, unless a phi reads it: clang makes it
+    once for all uses, and the question where the number itself is read has to be asked for each."""
     forms, uses = {}, {}
     for i, line in enumerate(lines):
         m = WIDENED.match(line)

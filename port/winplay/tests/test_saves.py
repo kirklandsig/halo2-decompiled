@@ -11,7 +11,7 @@ from winplay.tests.level_worlds import LevelWorld, SaveWorld, answer_of, level_w
 def save_run(at=(12,), limit=700.0, ask=None, resume=None, **world):
     """Run SaveWorld with saves requested before the volumes in at or by the file ask.
     Set resume to the way file's trigger volume count to start from a save.
-    Return the world, the view answer and the volume numbers copied (None for a file request)."""
+    Return the world, the view answer and the volume numbers passed to the stand-in copier (None for a file request)."""
     copies, answers, begin = [], [], view.ViewAnswer.__init__
 
     class World(SaveWorld):

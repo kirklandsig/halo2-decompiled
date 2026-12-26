@@ -17,7 +17,7 @@ THEN_ROUNDS = 2000              # the most rounds of a repeated second script
 # game's ticks each, a read is given as that many ticks: a button would come up too soon for the game to see it otherwise
 STEP_READ_TICKS = 2
 # The campaign's difficulty screen opens on its second entry. The script's line that chooses there names the screen in its
-# comment; the taps to another entry go LEAD seconds before that press, one a second
+# comment; the taps to another entry begin DIFFICULTY_LEAD seconds before that press, one a second
 DIFFICULTIES = ("easy", "normal", "heroic", "legendary")
 DIFFICULTY_LINE, DIFFICULTY_LEAD = "choose difficulty", 8.0
 
@@ -32,7 +32,7 @@ def find_then(name):
 
 
 def timed_script(play, script):
-    """SCRIPT, or the timed one beside it (NAME-timed.txt) when its lines wait for the game's screens: the presses are moved
+    """SCRIPT, or the timed one beside it (NAME-timed.txt) when its lines wait for screens or players. The presses are moved
     and held by their seconds here, and other steps put after them."""
     if not script or not any(s.get("wait") for s in play.read_script(script)[0]):
         return script
@@ -51,7 +51,7 @@ def step_in_ticks(step):
 
 
 def script_end(steps, hold=0.0):
-    """The second at which a script's last step is over: for a press when it comes up again. 0 for no steps."""
+    """The second at which all the script's steps are over, counting each press until it comes up. 0 for no steps."""
     def held(s):
         return max(float(s["words"][1]) if len(s["words"]) > 1 else PRESS_DEFAULT_HOLD, hold) if s["action"] == "press" else 0.0
     return max([s["time"] + held(s) for s in steps], default=0.0)
@@ -139,7 +139,8 @@ def then_lines(then, delay):
 # ---- the copy
 
 def difficulty_lines(lines, name):
-    """The taps that choose the difficulty NAME, for a copy whose lines are LINES; ValueError when no line names the screen."""
+    """The taps that choose the difficulty NAME from LINES. Choosing normal needs no taps or screen line.
+    Other choices need a timed line naming the screen or raise ValueError."""
     if name not in DIFFICULTIES:
         raise ValueError("a difficulty is one of: %s" % ", ".join(DIFFICULTIES))
     moves = DIFFICULTIES.index(name) - 1

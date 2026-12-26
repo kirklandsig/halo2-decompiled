@@ -216,7 +216,7 @@ static void every(void)
 }
 #endif
 
-/* ---- Each try generates fresh inputs. The zero-based trial number i selects special cases. ---- */
+/* ---- Each try generates inputs. The checksum reuses its buffer. The zero-based trial number i selects special cases. ---- */
 
 #define ALIGNED __attribute__((aligned(16)))
 
@@ -331,7 +331,7 @@ static void try_orientation_to_matrix(result *r, long i)
 {
 	ALIGNED real a[16], left[16], right[16];
 	numbers(a, 8, i % 8 == 0);
-	/* Small quaternions exercise the identity matrix case near zero length. */
+	/* Small quaternions exercise the identity rotation case near zero length. */
 	if (i % 5 == 0)
 		for (int k = 0; k < 4; k++)
 			a[k] *= 0.01f;

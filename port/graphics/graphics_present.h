@@ -8,8 +8,8 @@
 
 /* ---- the gamma ramp (graphics_present.c) ---- */
 
-/* Return the gamma ramp saved for this frame, or NULL if the ramp is absent
-   or leaves every colour unchanged. Pass 0 for pixels already corrected. */
+/* Return the saved ramp, or NULL for an absent or unchanged ramp.
+   Later frames reuse the 64 slots. Pass 0 for pixels already corrected. */
 D3DGAMMARAMP const *port_gamma_of(unsigned long frame);
 /* a row of 32-bit pixels (blue first) through a ramp */
 void port_gamma_row(D3DGAMMARAMP const *ramp, unsigned char *to, unsigned char const *from, DWORD width);
@@ -34,7 +34,7 @@ enum port_frame_due port_frame_due(void);
 void port_frame_file(struct port_target const *target, enum port_frame_due due, int copied);
 /* whether the file awaits such a copy */
 int port_frame_file_awaits(void);
-/* a frame's copy from the drawing backend: rows of width * 4 bytes, valid during the call */
+/* a backend copy in rows of width * 4 bytes, valid during the call. A later frame cancels the awaited copy. */
 void port_frame_copy(unsigned char const *pixels, DWORD width, DWORD height, unsigned long frame);
 /* If a software copy is pending, wait for it and hand the frame to the writer. */
 void port_frame_queued_hand(void);

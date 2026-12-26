@@ -16,7 +16,7 @@ import sys
 
 TABLE = pathlib.Path(__file__).resolve().parent / "settings_table.h"
 FILE_SETTING, FIRST_SETTING, FILE_NAME = "HALO2_PORT_SETTINGS_FILE", "HALO2_PORT_FILE_FIRST", "settings.txt"
-MOST = 1024 * 1024      # no settings file is longer
+MOST = 1024 * 1024      # the longest settings file read() accepts, in bytes
 DRIVE = re.compile(r"HALO2_PORT_DRIVE_[A-Z]")
 CALL = re.compile(r"^(GROUP|GROUP_VARIABLES|GROUP_OUTSIDE|ROW|SETTING)\((.*)\)$", re.M)
 
@@ -150,7 +150,7 @@ def parse(data, path, names=None, home=None):
 
 
 def own_root(env):
-    """the folder the saves are in where no setting names one (paths.c)"""
+    """the usual saves folder, using . on Windows without LOCALAPPDATA"""
     if os.name == "nt":
         return os.path.join(env.get("LOCALAPPDATA") or ".", "halo2-port")
     shares = env.get("XDG_DATA_HOME") or ""

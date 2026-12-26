@@ -74,7 +74,7 @@ struct port_window_backend
 };
 
 /* the window's title as it opens (window_title.c has what comes to stand beside it). With
-   the build's name, where it was given one (demo.py --build-name), so that a player's
+   the build's name, where given one (port/link/player_folder.py --build-name), so that a player's
    picture of the window says which build it is of */
 #ifdef PORT_BUILD_NAME
 #define PORT_WINDOW_TITLE "Halo 2 (native port), " PORT_BUILD_NAME
@@ -122,7 +122,7 @@ unsigned long port_window_system_asked_again(void);
 void port_window_on_message_time(unsigned milliseconds);
 void port_window_on_key(unsigned key, int down);
 void port_window_on_button(unsigned button, int down); /* 1 left, 2 middle, 3 right, 4 and 5 the side buttons */
-void port_window_on_motion(int dx, int dy);           /* relative, in pixels; y down */
+void port_window_on_motion(int dx, int dy);           /* relative, in pixels or raw mouse counts, y down */
 void port_window_on_wheel(int steps);                 /* positive away from the player */
 void port_window_on_focus(int gained);
 void port_window_on_resize(void); /* the inside changed size, or a part of it was uncovered */

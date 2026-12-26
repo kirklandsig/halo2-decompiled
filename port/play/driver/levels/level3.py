@@ -24,7 +24,7 @@ VOLUMES = 52
 # 369 shuts device 440 behind the player and opens 439 at volume 32, then waits for 34 and 35.
 #
 # In structure 3, script 373 opens door 424 after volume 29 and the defeat of a group.
-# Volume 48 below the route to 21 kills the player.
+# Volume 48 below the route from 21 to 26 kills the player.
 # 376 shuts 424, opens 425 and waits for 31, a player within 4 of 427, then 26 on the descending lift (410).
 # 380 places the last group at volume 22 at the bottom of the lift. Defeating it ends the level.
 GOALS = (27, 28, "device", 12, 13, 7, 8, 9, 10, 0, 15, 45, 16, 46, 2, 43, 42, 17, 41, 40, 39, 18, 24, 19, 20,
@@ -171,7 +171,7 @@ LEADS[40] += [([(19.6, -50.6, -4.0), (19.5, -49.65, -4.0), (19.4, -48.65, -4.0),
 UP_39 = WAYS[39][:8]
 LEADS.update({18: [(UP_39, 0)], 24: [(UP_39 + WAYS[18], 0)], 19: [(UP_39 + WAYS[18] + WAYS[24], 0)],
               20: [(UP_39 + WAYS[18] + WAYS[24] + WAYS[19], 0)]})
-# Ways to places out of the enemies' sight, for where the unit's own trail has none: each with the box (x0, x1, y0, y1
+# Ways to places out of the enemies' sight, preferred to the unit's own trail: each with the box (x0, x1, y0, y1
 # and, for a slope, its heights) from which the walk to its first place is straight. Chosen by the level's mesh from
 # where the enemies were seen to stand. (volume 17's floor: the corners behind the doorway and beside the south wall;
 # round a loose thing before the doorway at (21.0, -45.4), which the mesh does not have)
@@ -205,7 +205,7 @@ COVER_43 = ((((25.3, -41.2, -6.5), (31.2, -39.4, -6.5)), (21.0, 29.5, -42.5, -38
 COVER = {43: COVER_43, 17: COVER_17, 41: COVER_17, 39: COVER_39, 18: COVER_39, 21: COVER_21, 31: COVER_31,
          "last": COVER_LAST}
 # Ways to where the level keeps weapons, each with the box from which its first place is straight, as COVER's
-# (two rows of racks before volume 17's floor and one weapon at that room's west end, for the goals from there to 39)
+# (two rows of racks before volume 17's floor and one weapon at that room's west end, for goals 17, 41 and 40)
 RACK_17 = ((18.05, -43.75, -4.0), (18.15, -42.85, -4.0), (18.58, -42.7, -4.0))
 WEST_17 = ((18.05, -43.75, -4.0), (16.7, -41.45, -4.0), (15.6, -41.15, -4.0))
 ROWS_17 = (RACK_17, RACK_17 + ((18.5, -41.5, -4.0),), RACK_17 + ((18.5, -41.5, -4.0), (18.3, -40.6, -4.0)), WEST_17)
@@ -267,7 +267,7 @@ NEAR = {43: 7.0, 42: 5.5, 17: 5.5, 45: 6.0, 46: 6.0}
 # Each goal gives (maximum enemy height above the unit, shield fraction below which to retreat).
 # The two enemies above the landing's edge are out of reach from below.
 DASH = {43: (9.0, 0.7), 42: (1.5, 0.12), 17: (1.0, 0.6)}
-# goals run for from this far off (to the box's middle, flat): no fight and no way back until the unit is inside
+# goals run for from this far off (to the box's middle, flat): no fight and no way back while the run lasts
 RUSH = {4: 10.0, 29: 10.0, 31: 29.5, 26: 23.0}
 # the platform before volume 21 goes down and up again with whoever is on it: the box it is in below, its highest, and
 # for how many ticks the unit may fight on it
@@ -356,8 +356,8 @@ class Level3:
 
     def script_is_past(self, goal, since):
         """Words for why a wait of this level counts as over by what its script evaluates now, or None. In a thread's
-        innermost frames f33 is a wait for a player in a volume, f5 with f34 one for every player in it, f18 and f16 are
-        counts and distances, and f13 an equality. since: the ticks since the goal before."""
+        innermost frames f33 is a wait for a player in a volume, f5 with f34 one for every player in it, f18 and f16
+        compare with <= and < respectively, and f13 tests equality. since gives the ticks since the goal before."""
         at = lambda n: self.thread(n) or ""
         if goal == 45 and at(341) == "f33,f21,f0":
             return "script 341 waits for volume 16: its waves are over"
@@ -420,6 +420,7 @@ class Level3:
 
     @staticmethod
     def inside_volume(reads, n, pos):
+        """An unread volume counts as inside."""
         b = box(reads, n)
         return b is None or inside(pos, b)
 
@@ -483,7 +484,7 @@ class Level3:
 
     def head_of_stair(self, tick, pos, fw, goal):
         """Hold the stair before volume 17 and face the nearest enemy from the two undying squads.
-        Entering the volume brings twelve more enemies to the doorway. Stop waiting after 300 ticks without
+        Entering the volume brings eleven or twelve more enemies to the doorway. Stop waiting after 300 ticks without
         a fight or 2,500 ticks in all. Return True while holding the stair."""
         s, at = self.s, self.frame(pos)
         foes = [a for a in s.get("actors") or () if self.enemy(a[2]) and a[1] in UNDYING_SQUADS and

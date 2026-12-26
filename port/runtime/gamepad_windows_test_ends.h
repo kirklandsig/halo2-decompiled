@@ -1,9 +1,9 @@
 /* port/runtime/gamepad_windows_test_ends.h: part of the Windows gamepad test
    (gamepad_windows_test.cpp): the program ends with a gamepad's motors
-   running, by a way with no exit-time function or by the console's events. The
+   running, by a crash, the time limit or the console's events. The
    start-up (windows/start.c) stops the motors itself each time, and the
-   stand-in library hears the zero speeds: the test's last lines, "done ok"
-   among them, are written from the library's call. */
+   stand-in library hears the zero speeds: the test writes "done ok"
+   from the library's call. */
 
 /* ---- a crash, a stack overflow, the time limit ---- */
 
@@ -48,8 +48,8 @@ static unsigned long thread_id()
 }
 
 /* the stand-in library calls this after each motor speed it is sent, once
-   the motors run: the start-up's stop is the only send left, and the
-   program ends as soon as it returns */
+   the motors run: the start-up stops them, and the library may hear
+   the zero speeds again before the program ends */
 static void __cdecl way_out_heard(unsigned long number, unsigned short left, unsigned short right)
 {
 	TEST_CHECK("port_windows_gamepads_motors_off", g_way_out, number == 2 && left == 0 && right == 0);
@@ -65,7 +65,7 @@ static void __cdecl way_out_heard(unsigned long number, unsigned short left, uns
 }
 
 /* the room the start-up keeps at the bottom of a thread's stack for a
-   stack overflow's report (windows/start.c, "A stack overflow"): the
+   stack overflow's report (windows/start_crash.h, "room for a stack overflow's report"): the
    system's stack guarantee, and the page that far above the stack's
    bottom (the reservation holding it) a guard page, where that page is
    committed (Wine commits a thread's whole stack; Windows reserves it,
@@ -129,8 +129,8 @@ static DWORD __stdcall overflow_thread(void *unused)
    - "overflow" and "overflow-thread": a stack overflow of the main thread, or
      of a thread started as the game starts its own (CreateThread, with the
      game's 0x4000-byte stack, which the runtime makes 1 MB). The crash filter
-     has a fresh thread write its line and stop the motors, in the room the
-     start-up keeps at the bottom of each thread's stack. Status 3 */
+     has a fresh thread write its line and stop the motors on its own stack.
+     The filter uses the room kept on the overflowing thread's stack. Status 3 */
 static int run_way_out(const char *mode, void *library)
 {
 	bool crash = test_same(mode, "crash");
@@ -235,7 +235,7 @@ static void __cdecl event_close(void *unused)
    exit-time function of the test's own that runs before the runtime's stop. The
    status is the one the system gives a program that a console event ended
    (0xc000013a).
-   - "interrupt-twice": test.py types Ctrl+C twice. The exit of the first press
+   - "interrupt-twice": windows_tests.py types Ctrl+C twice. The exit of the first press
      stops in the test's function, and the second press ends the process by the
      system's default: the library hears the zero speeds from that press;
    - "close": the system's routine for the console's closing, called by a

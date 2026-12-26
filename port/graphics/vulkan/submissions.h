@@ -16,9 +16,9 @@ static void port_vk_host_reads(void)
 		NULL, 0, NULL);
 }
 
-/* what is recorded ended, for one submission: the commands that go ahead, if
-   there are any, then the frame's. How many buffers; 0 when one could not be
-   ended */
+/* end the frame's commands, then any that go ahead. List the buffers in
+   submission order, those that go ahead first. How many buffers, 0 when
+   one could not be ended */
 static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 {
 	uint32_t count = 0;
@@ -41,7 +41,7 @@ static uint32_t port_vk_commands_end(VkCommandBuffer buffers[2])
 }
 
 /* gives the recorded commands to the host device and waits for them, and
-   for any the present gave without a wait; then every ring is
+   for any the present or a ring's turn gave without a wait, then every ring is
    free again */
 static int port_vk_flush(int why)
 {

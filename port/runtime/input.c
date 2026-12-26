@@ -11,7 +11,7 @@
      used (the game keeps no memory units on the port: always none).
    - XInputOpen(XDEVICE_TYPE_GAMEPAD, port, XDEVICE_NO_SLOT, NULL) returns a
      handle or NULL; XInputGetCapabilities returns ERROR_SUCCESS with
-     SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1) or _ALT (2).
+     SubType XINPUT_DEVSUBTYPE_GC_GAMEPAD (1). The game also accepts _ALT (2).
    - input_read_gamepads tests XInputGetState with SUCCEEDED, so a failure must
      have the top bit set: the port returns E_FAIL then.
    - input_send_rumble sends rumble again only when the request's status is
@@ -133,7 +133,7 @@ static unsigned long port_gamepad_read_change[PORT_GAMEPAD_PORTS];
 static int port_input_film; /* a film is playing */
 static uint64_t port_input_film_from; /* last call to port_gamepad_film, in monotonic nanoseconds */
 static unsigned port_input_forgets; /* how often port_input_forget has cleared pending presses */
-static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2]; /* last two reads per seat, newest first */
+static struct port_input_gamepad port_input_given[PORT_GAMEPAD_PORTS][2]; /* last two reads per seat apart from port_input_read_still, newest first */
 
 /* A seat is the game's port number. port_input_seats[seat] is the port
    the backend supplies. The numbers match until the first Start or A
@@ -179,7 +179,8 @@ void PORT_HOST_CALL port_gamepad_disconnect(int port)
 	pthread_mutex_unlock(&port_input_lock);
 }
 
-/* plugs a gamepad into the lowest free one of some ports (a bit each) */
+/* plugs a gamepad into the lowest free one of some ports (a bit each),
+   or the keyboard's lent port if none is free */
 static int port_gamepad_take(unsigned ports)
 {
 	int port, result = -1;
@@ -441,7 +442,8 @@ unsigned PORT_HOST_CALL port_gamepad_forgotten(void)
 }
 
 /* a film hid a loading in which the game read nothing: the console's game
-   had none of the presses made meanwhile. Lock held, before a port's read */
+   had none of the presses made meanwhile. Forget them on all ports.
+   Lock held, before a port's read */
 static void port_input_film_read(int port)
 {
 	uint64_t last = port_gamepads[port].presses.read;
@@ -643,7 +645,7 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 	}
 	for (port = 0; port < PORT_GAMEPAD_PORTS; port++)
 	{
-		/* (a real gamepad was looked at last when the game read it) */
+		/* (a real gamepad may have changed since its last look) */
 		if (back >> port & 1)
 			port_input_look(&port_gamepads[port].presses, &port_gamepads[port].state.Gamepad);
 		for (i = 0; i < PORT_INPUT_BUTTONS && back >> port & 1; i++)
@@ -655,7 +657,7 @@ void PORT_HOST_CALL port_gamepad_away(unsigned ports)
 	}
 	send = port_gamepad_send_rumble;
 	pthread_mutex_unlock(&port_input_lock);
-	/* the motors, at once (outside the lock, as port_gamepad_stop_rumble) */
+	/* tell the backend at once (outside the lock, as port_gamepad_stop_rumble) */
 	if (send)
 		send();
 }
@@ -756,7 +758,7 @@ static void port_input_register_exit(void)
 #define PORT_INPUT_A 0
 #define PORT_INPUT_START (8 + 4)
 
-/* whether the first press is still to come; lock held */
+/* whether a first press can choose player one now; lock held */
 static int port_input_is_unseated(void)
 {
 	return !port_input_seated && port_gamepad_lent >= 0 && !port_input_film;

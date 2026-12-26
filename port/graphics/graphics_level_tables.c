@@ -239,8 +239,8 @@ int port_level_own(int mode, int way, DWORD *header, DWORD *size)
 	case 15:
 		return port_level_global(0x14, 1, header, size);
 	case 10: case 12: case 27:
-		/* what a light shines through: its own bitmap, which its object
-		   has and no material: blocks with levels, as the ones met */
+		/* stand in for the light's texture or the crosshair with
+		   blocks with levels, as the ones met */
 		port_level_header(0xc, 0, 6, header, size);
 		return 1;
 	case 11:

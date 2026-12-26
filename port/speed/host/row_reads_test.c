@@ -6,12 +6,12 @@
    - A pass whose stages step a texel a pixel reads each texture straight from
      its row (port_wide8_even_begin).
    - A pass that steps another power of two, from an eighth of a texel to
-     eight, weighs each row of a texture along itself once (port_even_fill).
+     eight, weighs each row of a texture along itself once (PORT_W(even_fill)).
    - So does a pass that steps anything else, or begins off the grid of 1/256
      of a texel: its places are the longer way's, a column and a row at a time
-     (port_even_give).
+     (PORT_W(even_give)).
    - A pass that moves a picture's place by a texel of another (modes 17 and 9)
-     reads its other pictures by rows (port_even_moved).
+     reads its other pictures by rows (PORT_W(even_moved)).
    - A stage whose texture is one colour is a number (port_plan_alike_of).
    - A coordinate past 2^23 texels is read with the others of its span, not by
      itself (port_wide8_flat_level).
@@ -26,7 +26,7 @@
    other step. The other kind is a few triangles weighed through 1/w or not,
    whose coordinates may lie millions of texels away or be no numbers. One draw
    in four has a depth test, over a buffer that hides blocks of it, and may
-   write the depth. Half of the passes have a moved read: random mappings,
+   write the depth. Half of the new passes other than glow have a moved read: random mappings,
    coordinates that are the same all over or change along the pass, and now and
    then one that is no number, so its groups go the longer way. Now and then a
    texture's bytes change between two draws, with the wait the device makes;
@@ -47,10 +47,10 @@
 static BYTE __attribute__((aligned(64))) test_bytes[TEST_TEXTURES][TEST_ROOM];
 static struct port_sampler test_textures[TEST_TEXTURES];
 static int test_glow;  /* the draw to make is a low pass, a quarter of a texel a pixel, from 32-bit rows */
-static int test_far;   /* a corner's coordinate past 2^23 texels */
+static int test_far;   /* a corner's coordinate past 2^23 texels or not finite */
 static int test_moved; /* stage 2's place comes from a texel of stage 0's */
 
-/* a texture's bytes: 0 random, 1 one colour, 2 one colour but for a byte, 3 one colour but for its last level */
+/* a texture's bytes: 0 random, 1 a repeated pattern, 2 the same but for a byte, 3 but for the last level */
 static void test_fill(unsigned which, unsigned way)
 {
 	struct port_sampler const *s = &test_textures[which];
@@ -126,11 +126,11 @@ static void test_move(void)
 	test_moved = 1;
 }
 
-/* a pass: where its rectangle lies, where each stage's first pixel reads, in
-   texels, and how far on the next one does */
+/* a pass: where its rectangle lies, each stage's place at the first corner, in
+   texels, and how far a pixel takes it */
 struct test_pass
 {
-	int straight;                /* every stage steps a power of two, and begins on the grid */
+	int straight;                /* every stage steps a power of two, and usually begins on the grid */
 	int scaled;                  /* the steps of a straight pass: any of those (else one) */
 	float both;                  /* the step most of its stages take */
 	unsigned one;                /* the texture most of its stages read, or ~0 */
@@ -213,8 +213,8 @@ static void test_random_triangles(struct test_pass const *pass, int is_pass, uns
 	}
 }
 
-/* one stage's places far away, at every corner or at one; or no number at
-   one */
+/* one stage's places far away or not finite, at every corner or at one
+   of each triangle */
 static void test_go_far(unsigned stages)
 {
 	static float const far[] = { 1.2e7f, 2.0e7f, -3.0e7f, 2.0e9f, 5.0e9f, -1.0e12f, 1.0e30f };
@@ -310,10 +310,10 @@ int main(int argc, char **argv)
 		for (k = 0; k < TEST_WORDS; k++)
 		{
 			test_before[k] = (DWORD)(k * 2654435761u + d * 40503u);
-			/* (the triangles lie at 1000) */
+			/* (the triangles' z is 1000, but the depth test goes by w) */
 			test_depth_before[k] = (DWORD)((k % TEST_WIDTH / 24 + k / TEST_WIDTH / 8 + d) % 3 ? 1200 : 900) << 8 | (k & 255);
 		}
-		port_wide_exact = 0;   /* (no pixels side by side) */
+		port_wide_exact = 0;   /* (no texture reads side by side) */
 		test_make();
 		test_keep_first();
 		port_wide_exact = (int)exact;

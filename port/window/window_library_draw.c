@@ -1,9 +1,9 @@
-/* port/window/window_library_draw.c: a frame in the window on Linux
+/* port/window/window_library_draw.c: a frame in the window on Linux and macOS
    (window_library.h), one of two ways (HALO2_PORT_WINDOW_RENDERER, docs/picture.md,
    "Two ways to draw"):
 
    - by the library's 2-D renderer. It takes the frame at its own size into a
-     texture, and the graphics card scales that to the picture's place;
+     texture, and the graphics card or processor scales that to the picture's place;
    - into the library's surface of the window's pixels, each of them by
      window_draw.c.
 
@@ -137,8 +137,8 @@ static const char *port_library_renderer_asked(void)
 	return NULL;
 }
 
-/* the renderer made: with auto one on the graphics card, else the one HOW names. Where there is none the window's
-   surface draws; a note says so only to a player who asked for a renderer */
+/* the renderer made: with auto one the library calls accelerated, else the one HOW names. Where there is none the
+   window's surface draws; a note says so only to a player who asked for a renderer */
 static int port_library_make_renderer(const char *how)
 {
 	const int software = how && strcmp(how, "software") == 0;
@@ -301,7 +301,7 @@ static struct
 	double last, lasted;
 } port_library_trouble;
 
-/* whether a renderer that failed a frame may yet draw the next */
+/* whether a renderer that failed a frame may yet draw the next; marks its textures for making again */
 static int port_library_try_later(void)
 {
 	const double now = port_window_clock(), step = now - port_library_trouble.last;
@@ -407,7 +407,7 @@ static int port_library_smoothing(unsigned width, unsigned height, const struct 
 	return PORT_WINDOW_LINEAR;
 }
 
-/* the frame's texture drawn into the sharp filter's, each pixel repeated: 1, or 0 */
+/* the frame's texture drawn into the sharp filter's, each pixel repeated: 1, or 0. On failure the target may stay set */
 static int port_library_draw_sharp(void)
 {
 	void *const renderer = port_library_drawing.renderer;

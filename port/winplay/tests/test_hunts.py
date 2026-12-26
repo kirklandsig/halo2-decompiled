@@ -113,7 +113,7 @@ def level_hunt_first():
 
 
 class HuntPlanner:
-    """The planner's process: a way of three places to every enemy asked for, that ends SHORT of it, and none to a box."""
+    """The planner's process: a fixed way of three places to every enemy, reported as SHORT of it, and none to a box."""
     problem = None
 
     def __init__(self, short):
@@ -153,7 +153,7 @@ BACK = "back to the stand place after volume 9"
 
 
 def early_run(short, limit, kind=EarlyWorld, **lines):
-    """A unit with an enemy 26 away, and a planned way to it that ends SHORT of it. LINES: more of the way file. (the world,
+    """A unit with an enemy 26 away, and a planned way reported as SHORT of it. LINES: more of the way file. (the world,
     the answer, the planner, what the report's rows say)."""
     planner, begin = HuntPlanner(short), level.LevelAnswer.__init__
 
@@ -175,8 +175,8 @@ def early_run(short, limit, kind=EarlyWorld, **lines):
 def level_early_hunt():
     """While a wait is only too early and nothing else is asked for, an enemy that is out of reach of straight pushes is gone
     for by a planned way, walked to its end as in a squad's stand; one that two such ways did not come to is asked for again
-    each PLAN_HUNT_AGAIN seconds. A way that ends in the fight's reach of the enemy will do, one that ends further off is not
-    walked."""
+    each PLAN_HUNT_AGAIN seconds. A way reported to end within PLAN_HUNT_SHORT of the enemy will do, one further off is
+    not walked."""
     _, lv, planner, rows = early_run(3.0, 260.0)
     assert planner.ways and planner.ways[0]["to"][:2] == [-3.0, 26.0] and planner.ways[0]["near"] and \
         any(WALKED in q for q in rows), (planner.ways, rows[-8:])
@@ -282,12 +282,12 @@ def level_kept_door():
 
 @check
 def level_long_way():
-    """On a long way with no wait on it each of its places counts once as getting on, whether walked by the file or round one
+    """On a long way with no wait on it, fewer places left counts as getting on, whether walked by the file or round one
     of them."""
     lv, along, stuck = standing_answer(stand_for=None, target=(40, 9), box={}, stuck_on=True, saving=None, dropped=None,
                                        hop={"volume": 9}), [[2.0 * k, 0.0, 0.0] for k in range(200)], []
     for t in range(0, 1600, 4):
-        at = min(t // 4, 150)               # (the unit stands at the 150th place from 600 s on)
+        at = min(t // 4, 150)               # (the unit stands at the 151st place from 600 s on)
         lv.kept = {"volume": 9, "places": along, "at": at} if t < 400 or t >= 480 else {
             "volume": 9, "places": [[0.0, 9.0, 0.0]] * 3 + along[at:], "at": 3}
         here = {"unit centre": [2.0 * at, 0.0, 0.0]}

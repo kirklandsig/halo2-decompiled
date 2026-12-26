@@ -21,7 +21,7 @@ COLLECTIONS = b"cmti", b"chev"                          # the tags that name sev
 # one place: its number and kind, the SECONDS the map gives until the next thing, the tags of the things it NAMES, the
 # tag of what STANDS there or None, and the seconds still to WAIT
 MapPlace = collections.namedtuple("MapPlace", "index kind seconds names stands wait")
-# Watch a full countdown of up to PLACES_WATCH game seconds. Allow PLACES_SLOW real seconds on a slow machine.
+# Watch a full countdown if it fits PLACES_WATCH game seconds with slack. Allow PLACES_SLOW real seconds.
 PLACES_WATCH, PLACES_SLOW = 150.0, 220.0
 # how far from its time a wait may run out: the count is in whole seconds
 CAME_SLACK = 3.0
@@ -145,7 +145,7 @@ def map_places(probe):
 def watch_map_places(probe):
     """Record the initial placements and the longest countdown at each empty place.
     Record the first tick when an object appears (came) or the countdown restarts without one (again).
-    game_engine_restart_map_items sets every countdown to 1. Only active placements count down,
+    On a map reset, game_engine_restart_map_items sets every countdown to 1. Only active placements count down,
     so a place that stays at 1 goes in others."""
     options = read_word(probe.mem, probe.at(GAME_OPTIONS))
     raw = read_block(probe.mem, options and options + VARIANT_AT, VARIANT_SIZE)

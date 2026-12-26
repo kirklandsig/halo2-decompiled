@@ -278,7 +278,7 @@ static int host_page_rights(DWORD address)
 
 extern "C" char *__cdecl getenv(const char *name);
 
-/* the crash way: a function written at byte 0x1230 of a block, whose only
+/* the crash way: a function written at byte 0x1230 of a block, whose first
    instruction reads address 0x10 (nothing is mapped there) */
 static int crash_in_written_code()
 {
@@ -296,7 +296,7 @@ static int crash_in_written_code()
 /* the highest address the system gives the program (host_windows.c) */
 extern "C" unsigned int __cdecl port_host_highest_address(void);
 
-/* the way without addresses above 2 GB: the game's block, asked for twice */
+/* the way without addresses above 2 GB: the game's block, asked for once */
 static int below_two_gigabytes()
 {
 	TEST_CHECK("XPhysicalAlloc", "the program has no address above 2 GB in this run", port_host_highest_address() < 0x80000000);
@@ -762,6 +762,7 @@ static void test_code_long_name()
 		port_host_code_memory_free(renamed);
 }
 
+/* frees code and tests the refusals before and after */
 static void test_code_freed(BYTE *code)
 {
 	TEST_CHECK("port_host_code_memory_free", "refuses an address inside a block, and NULL (errno EINVAL); the block stays",
@@ -777,8 +778,8 @@ static void test_code_freed(BYTE *code)
 		port_host_code_memory_free(code) == -1 && host_errno() == HOST_EINVAL);
 }
 
-/* memory for instructions written at run time (host_memory.h): what the graphics folder's writers of a draw's and a
-   vertex program's steps rely on */
+/* memory for instructions written at run time (host_memory.h): what the graphics folder's writer of a draw's
+   color steps relies on */
 static void test_code_memory()
 {
 	BYTE *code = (BYTE *)port_host_code_memory(code_length, "port test code");

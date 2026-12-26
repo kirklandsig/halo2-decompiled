@@ -115,8 +115,8 @@ class Goals:
         return False
 
     def only_counts(self, seconds, tick, pos):
-        """Whether the followed script's own steps for the third level still run: the driver only counts the
-        goals they pass until then."""
+        """Whether the followed script's own steps for the third level still run or ended less than RUN_ON ticks
+        ago. The driver only counts the goals they pass until then."""
         s = self.s
         passive = s.get("fixed") is not None and tick + s.get("lost", 0) < s["fixed"] + RUN_ON
         if passive != s.get("was_passive"):
@@ -149,8 +149,8 @@ class Goals:
         s, foes = self.s, [a for a in self.s.get("actors") or () if self.enemy(a[2])]
         hit = tick - s.get("hit_at", -10000) <= 100
         runs = self.rush(seconds, tick, pos, goal, volume) or self.refuge(seconds, tick, pos) or self.lure(tick, pos)
-        # (a retreat strikes first at one at the unit's side; once that fight is on it goes on until
-        # none is within step_away)
+        # (a retreat strikes first at one at the unit's side after a recent hit. While the hit is recent
+        # the fight has first turn with any within step_away)
         side = self.o["step_away"] if (s.get("fight") or {}).get("on") else 1.5
         if not runs and s.get("retreat") is not None and hit and any(math.dist(a[3], pos) <= side for a in foes) and \
                 self.fight(seconds, tick, pos, fw, True):
@@ -165,15 +165,15 @@ class Goals:
                              self.returning(tick, pos, fw))
 
     def nearly_inside(self, pos, goal, volume, foes):
-        """Within 2.5 of the volume's middle at its height the unit goes on in, whatever its shield; not before volume
-        17, whose doorway is held."""
+        """Within 2.5 of the volume's middle at its height the unit goes on in, whatever its shield, except at volume
+        17 while an enemy near sees it."""
         if volume is None or flat(pos, centre(volume)) >= 2.5 or \
                 not -1.0 <= local(pos, volume)[2] <= volume[4][2] + 1.0:
             return False
         return goal != 17 or not any(self.sees(a) and math.dist(a[3], pos) <= 7.0 for a in foes)
 
     def waits_for_others(self, seconds, tick, reads, pos, fw):
-        """The stand in a volume that waits for both players, as long as another one is not in it."""
+        """The stand in a volume until all players have stayed in it long enough or the wait runs out."""
         if not self.both(seconds, tick, reads, pos):
             return False
         if self.s.get("later"):

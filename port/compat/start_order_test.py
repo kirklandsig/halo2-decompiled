@@ -9,7 +9,7 @@ another file may get a different value.
 
 Run the Linux image from port/link.py with the game files in their original,
 reversed and shuffled orders. Compare .data and .bss at entry to main.
-Ignore changes in the port's variables and the C++ exception pool.
+Ignore names beginning with port_ or _port_ and the C++ exception pool.
 Both Windows builds use the same constructor list.
 
 First check that the test detects the dependency in SMALL, where the
@@ -129,7 +129,7 @@ class Program:
 
 
 def compare(path, folder, game, what):
-    """Return the names of game variables that change in either reordered run
+    """Return the names left after filtering changes in either reordered run
     and the number of start-up functions selected by the game pattern."""
     program = Program(str(path), game)
     count = len(program.slots)
@@ -139,7 +139,7 @@ def compare(path, folder, game, what):
     own = program.run(copy, range(count))
     for name, turn in (("the other way round", range(count - 1, -1, -1)), ("mixed", mixed)):
         names = program.differ(own, program.run(copy, turn))
-        # Ignore the port's variables and the C++ library's heap-allocated exception pool.
+        # Ignore names beginning with port_ or _port_ and the C++ library's exception pool.
         host = {n for n in names if re.match(r"_?port_|_ZN12_GLOBAL__N_114emergency_poolE$", n)}
         print("%s: %d files' start-up code %s: %d of the game's variables differ%s" % (
             what, count, name, len(names - host), ", %d of the host's" % len(host) if host else ""))

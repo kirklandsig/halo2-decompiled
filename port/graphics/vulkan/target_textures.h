@@ -2,7 +2,7 @@
    to the memory. */
 
 /* The texture for a target that the game reads, or NULL where S is no target's texture or the card cannot read it so. It
-   has to be the target's whole surface in the format the target is drawn in:
+   has to be the target's whole surface, read as raw depths for a shadow map or as colors:
 
    - in rows: 0x12, or 0x1e, which reads its alpha as 1;
    - swizzled: 0x06 or 0x07, the twins of those. The image holds level 0 in rows, as the texture's coordinates address it.

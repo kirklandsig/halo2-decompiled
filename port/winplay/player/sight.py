@@ -1,8 +1,8 @@
 """port/winplay/player/sight.py: which enemies the unit can see, and which it may fight.
 
 The planner is asked, some times a second, which of the enemies near a line from the view reaches without a surface of the
-level's mesh in between. One that is hidden is not fought and keeps nobody from going back; in a stand for a squad's end it
-is walked to by a planned way at once."""
+level's mesh in between. One that is hidden is not fought and keeps nobody from going back. In a stand for a squad's end
+the hunt can ask for a planned way to it."""
 
 import math
 
@@ -50,8 +50,9 @@ class Sight:
         return self.plain(o) and abs(o["height"]) <= min(FIGHT_SEEN, FIGHT_STEEP * o["distance"])
 
     def in_sight(self, o):
-        """Whether the enemy O counts as seen: all do that the planner has not called hidden. On board of an object, with
-        walls and floors all round, only those it has called seen."""
+        """Whether the enemy O counts as seen. One close by at nearly the same height always does.
+        On board with a working planner, others must have been seen recently. Elsewhere a recent sighting or no
+        current report of hiding is enough."""
         got = self.sight.get(o["index"])
         if o["distance"] <= SIGHT_NEAR and abs(o["height"]) <= SIGHT_LEVEL:
             return True

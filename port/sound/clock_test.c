@@ -2,7 +2,7 @@
    test_clock.py checks the samples and the figures printed here.
 
    play PAUSES (Linux and Windows) simulates slow game frames on the real
-   clock. Give at least four comma-separated pauses in milliseconds.
+   clock. Give four to 32 comma-separated pauses in milliseconds.
    LIVE reports a host output. MOVED counts pauses during which the device
    renders on its own. CALLBACKS gives the completion counts before and
    after the third work call following a pause, then the packet order.
@@ -171,7 +171,7 @@ static void check_packets(void)
             printf("FAIL packet %u completed without its size\n", k + 1);
 }
 
-/* The program's processor time, and the time since its start. */
+/* The program's processor time, and the elapsed time since START. */
 static void print_times(uint64_t start)
 {
 #ifdef __linux__

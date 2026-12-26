@@ -1,5 +1,5 @@
 /* port/graphics/vulkan/target_copies.h: a target read as a texture through a copy that the card makes. Three kinds need one:
-   the target that the draw itself draws into, which no shader can read meanwhile; a picture drawn a level at a time, each
+   the target that the draw itself draws into, read as it was before the draw, a picture drawn a level at a time, each
    level of which is a target of its own; and a depth buffer, whose words are read as colours or as depths. The copy lies
    in the texture table like any texture and is kept for the next time. At the end is the same work for a depth buffer's
    image that is parked: its words go to the carry buffer. */

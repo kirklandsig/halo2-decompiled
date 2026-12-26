@@ -15,7 +15,8 @@ TITLE_FALLBACK = 21.4           # seconds to the title screen on a busy machine,
 
 
 def first_press(steps):
-    """Return the earliest script time of a press or down action, or None if there is neither."""
+    """Return the earliest script time of a press or down action, or None if there is neither.
+    Their times must be known and on the same clock."""
     return min((s["time"] for s in steps if s["action"] in ("press", "down")), default=None)
 
 

@@ -1,5 +1,5 @@
-"""The second thread for the drawing (graphics_second.h): second_test.cpp with it off and on. The game's side changes
-whatever a call pointed to right after the call; the pictures must be the same however late the second thread comes."""
+"""The second thread for the drawing (graphics_second.h): second_test.cpp with it off and on. The game's side writes
+over a call's words. The pictures must match however late the second thread comes, except as SECOND_ROUNDED allows."""
 
 import concurrent.futures
 import os
@@ -14,7 +14,7 @@ SECOND_CHECKS = 47              # thirteen rows in each of three pictures, three
                                 # release, a full queue
 SECOND_PICTURES = 4             # those three, and the one rounded another way
 VULKAN = {"HALO2_PORT_GRAPHICS": "vulkan"}
-# the runs whose pictures must be the first one's. "late": no call runs before the game's thread waits for it
+# the runs compared with the first one. In "late" no queued call runs before the game's thread waits for it
 SECOND_MODES = {
     "off": VULKAN,
     "on": dict(VULKAN, HALO2_PORT_SECOND_THREAD="1"),
@@ -42,8 +42,8 @@ def second_numbers(result, start):
 
 
 def run_second_test(objs, log, report):
-    """second_test.cpp in each of SECOND_MODES, and once with a game that breaks its own rule; returns 0 when every
-    check passes, the pictures are the same, and the check finds the broken rule and nothing else"""
+    """second_test.cpp in each of SECOND_MODES, and once with a game that breaks its own rule. Returns 0 without
+    Vulkan or when every check passes, the pictures compared match, and the check finds the broken rule alone"""
     exe = build_test(SECOND_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % SECOND_TEST)
@@ -87,8 +87,8 @@ def run_second_test(objs, log, report):
 
 
 def run_race_test(_objs, log, report):
-    """RACE_TESTS with the second thread on and every access of the device's watched; returns 0 when no two of the threads'
-    accesses were without order, or this computer has not what that needs"""
+    """RACE_TESTS with the second thread on and the device's accesses watched except for the display thread.
+    Returns 0 when the checks pass and no races are reported, or this computer has not what that needs"""
     probe = OUT / "race-probe"
     if run(["clang", *RACE_WORDS, "-x", "c", "-", "-o", str(probe)], log, input="int main(void) { return 0; }\n").returncode or \
             run([str(probe)], log).returncode:

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """port/macos/build_host.py: the program that runs the image (build/port/macos/loader): the loader, the Mac's own calls
-(port/macos/host) and the port's C files that build here, with the second pass. It writes the table of the names the
-image lacks (build/port/macos/stand_ins.txt) that these files define. Run after link_game.py.
+(port/macos/host) and the port's C files that build here, with the second pass. From build/port/macos/stand_ins.txt
+it writes the table of names the Mac supplies to the image, including libm's. Run after link_game.py.
 
     --silent   for tests: build/port/macos/loader-silent, whose sound output can reach only the stand-in for Apple's
                audio calls (sound/coreaudio_stand_in.c). The loader links the real frameworks."""
@@ -103,7 +103,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(6) as pool:
         objects = list(pool.map(compile_one, jobs))
 
-    # the names: a port function has the game's name as it is (no underscore), one of port/macos/host has host_
+    # try host_ first, then the game's name as it is, then with the Mac's leading underscore
     defined = {}
     for line in run([LLVM + "llvm-nm", "-g", "--defined-only", "--no-demangle", "-P"] + objects).splitlines():
         words = line.split()

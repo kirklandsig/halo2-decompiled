@@ -128,12 +128,12 @@ class Walker:
         self.best, self.since, self.turned, self.until, self.was = math.inf, probe.tick, 0.0, 0, None
         self.ground, self.aim, self.route, self.at, self.passed = ground_of(probe), None, None, 0, 0
         self.goal, self.planned, self.heading, self.strays, self.nearest_yet = None, -math.inf, None, 0, math.inf
-        # A patient walker leaves the decision to detour after standing still to the caller.
+        # A patient walker still detours without progress towards its aim, but ignores time spent in one place.
         self.round, self.here, self.leapt, self.stood, self.patient = False, None, -math.inf, None, False
 
     def via(self, mine, there):
-        """Where to walk next from MINE to come to THERE: along what somebody walked before, where that leads much
-        nearer."""
+        """Where to walk next from MINE to come to THERE, along a known way where that leads much nearer.
+        Removes a blocked link from the shared map."""
         tick, ground = self.probe.tick, self.ground
         if (self.goal is None or math.dist(self.goal, there) > 2 or tick - self.planned > 300
                 or self.route is None and tick - self.planned > 30):
@@ -226,7 +226,7 @@ class Walker:
                          (mine[2],))
                 return min((apart(place, ahead) for place in self.ground.places.values()), default=0.0)
             self.turned = max(ways, key=distance_from_known_ground)
-        # (longer each time it was of no use, but for a goal that is close: that one is found by many short tries)
+        # (allow longer tries after failures, up to a limit, but keep the tries short for a goal that is close)
         self.until = (self.probe.tick +
                       int(self.chance.randint(40, 110) * (1 if close else min(1 + 0.5 * self.strays, 5))))
         self.heading = None

@@ -4,7 +4,7 @@ Run saves_test.cpp until a chosen host call or a random moment. Start it again t
 Also start it on the disks that power_cut.py works out for a power cut.
 
 test.py builds the program and calls checks(). Use `--kills N` for N random interruptions and
-`--every-cut` to try every simulated disk under Wine too.
+`--every-cut` to try every simulated journal disk under Wine too.
 """
 
 import concurrent.futures
@@ -16,7 +16,7 @@ import time
 
 import power_cut
 
-# the linker's --wrap for the runtime's calls of the host (saves_test.cpp puts its own in their place)
+# the linker's --wrap or /WRAP for the runtime's calls of the host (saves_test.cpp puts its own in their place)
 LINUX_WRAPS = ("write", "fsync", "rename", "unlink", "open64", "close", "ftruncate64", "fallocate64", "mkdir", "rmdir",
                "statvfs64")
 WINDOWS_WRAPS = ("_write", "_commit", "port_host_rename", "port_host_unlink", "port_host_open", "_close",
@@ -60,7 +60,8 @@ def whole(tally):
 
 
 class Part:
-    """One part of the test, with a folder of its own, so that the parts can run beside each other."""
+    """One part of the test, with a folder of its own, so that the parts can run beside each other.
+    Remove any previous contents of that folder."""
 
     def __init__(self, name, command, env, folder, prefix, mark):
         self.command, self.env, self.root = command, env, folder / ("saves_" + name.replace(" ", "-"))

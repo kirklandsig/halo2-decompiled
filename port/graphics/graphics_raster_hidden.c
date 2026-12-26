@@ -47,7 +47,7 @@ struct port_raster_coarse
 static struct port_raster_coarse __attribute__((aligned(64))) port_raster_coarses[PORT_RASTER_BANDS];
 
 static int port_raster_coarse_value = -1;
-static unsigned long port_raster_coarse_counts[3];             /* the check's: triangles, pixels left out, wrong */
+static unsigned long port_raster_coarse_counts[3];             /* the check's: boxes trimmed or discarded per band, pixels left out, wrong */
 
 static void port_raster_coarse_report(void)
 {

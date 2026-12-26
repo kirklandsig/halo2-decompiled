@@ -3,7 +3,7 @@
 
     python3 port/compat/not_x86/console_floats.py [--sse|--whole] < FILE.ll > NEW.ll     # port/probe.py's arm_object calls this
 
-On a PC ../float_unit.py stands before clang and runs it three times. An ARM object goes through clang's intermediate form in
+On a PC ../float_unit.py stands before clang and runs it up to three times. An ARM object goes through clang's intermediate form in
 any case, in steps of its own, and the rules stand between these: clang reads the source, this program has LLVM's optimiser
 run, rewrites what lies on the console's float unit in double, and hands the text on to the steps that make the object.
 --whole is for a file that the console builds without SSE arithmetic, --sse for the others, and without one of them no
@@ -12,7 +12,7 @@ rounding is looked at: a file of the port, one without optimisation, or one with
 The C body that stands for an assembly block (source.py) is one step here, as the block is on a PC: it stays a call, of which
 the optimiser knows nothing, until the roundings are settled, and is taken into its caller after that.
 
-How a float comes back from a function. By the rules a function returns the unrounded number, a double, in a float's place. On
+How a float comes back from a function. By the rules a function returns a double, rounded for some functions. On
 an x86 that makes no difference to a caller, on ARM the two are different bits of one register. So in ARM objects every C++
 function that returns a float returns a double, also in a file whose roundings are clang's own. A function of the C library
 or of the port's C code returns the float it says. C code that calls a C++ function for a float has to declare a double."""
@@ -55,7 +55,8 @@ class Floats:
         self.words = ["-DPORT_CONSOLE_FLOATS"] + compiling.READING if self.kind else []
 
     def __call__(self, code):
-        """The intermediate form with the roundings settled. A process of its own, since the files are compiled side by side."""
+        """The intermediate form with the roundings settled, or an error message on failure.
+        A process of its own, since the files are compiled side by side."""
         done = subprocess.run([sys.executable, "-B", __file__] + ([self.kind] if self.kind else []), input=code,
                               capture_output=True, text=True, errors="surrogateescape")
         # (what is no intermediate form stops the next step, which quotes it)
@@ -104,7 +105,7 @@ def returned_as_doubles(code):
 
 
 def is_cplusplus(text):
-    """Whether what a line defines, declares or calls is no C function: it has a C++ name, or is called through a pointer."""
+    """Whether to use the C++ return convention. Calls through pointers are taken for C++ calls."""
     return not re.search(r"@(?:llvm\.|%s\()" % C_NAME, text)
 
 

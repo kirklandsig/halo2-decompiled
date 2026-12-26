@@ -143,8 +143,8 @@ def source_state(path, own=True):
 
 
 def made_of(path, own=True):
-    """What an object of a source file is made of, in one digest: the compilers, every header and the source. None when the
-    source cannot be read, and the object is then never kept."""
+    """What an object is made of, in one digest: the compilers, headers and source files. own=False omits the source
+    itself. None when the source cannot be read, and the object is then never kept."""
     source = source_state(path, own)
     return None if source is None else \
         hashlib.sha1("\n".join((tools_state(), headers_state(), source)).encode()).hexdigest()

@@ -50,7 +50,8 @@ def shader_line(name, run):
 
 
 def compare_runs(names, out, span=None):
-    """The runs NAMES of the folder OUT window by window, the shaders' time of each, and with SPAN that part of each."""
+    """The runs NAMES of the folder OUT window by window, the shaders' time of each, and with SPAN
+    the slices wholly inside it."""
     runs = [(name, read_run(out, name)) for name in names]
     labels = list(dict.fromkeys(w["window"] for _, run in runs for w in run["windows"]))
     lines = table(["Window", "Run", "Frames", "Frames a second", "Processor-seconds a frame", "of them the host device's"],

@@ -7,9 +7,9 @@ import zlib
 # --draw-frames: port/graphics' setting for which frames are drawn (port/graphics/docs/measuring.md),
 # and the longest time between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
-# Every frame (--every-frame): the graphics device writes each presented frame to the frame file on the presenting
-# thread (port/graphics' graphics_frame_file.c: HALO2_PORT_FRAME_FILE_THREAD=0 and HALO2_PORT_FRAME_FILE_SECONDS=0), and the
-# runner reads each new one while the run goes, keeping its number, second, pixels not black and a checksum only (no
+# Every frame (--every-frame): the graphics device writes each drawn frame to the frame file on the presenting
+# thread (port/graphics' graphics_frame_file.c: HALO2_PORT_FRAME_FILE_THREAD=0 and HALO2_PORT_FRAME_FILE_SECONDS=0).
+# The runner reads the newest one it finds, keeping its number, second, pixel count, pixels lit and a checksum only (no
 # picture). The picture is renamed into place before its note, so a picture not newer than the note that names it is
 # that frame's. A menu frame with the 3D backdrop has more than BACKDROP_LIT of its 640 x 480 pixels lit, from
 # BACKDROP_FROM seconds of the run on.
@@ -53,7 +53,7 @@ def note_frame(path):
 
 
 class FrameReader:
-    """Reads each new frame of a run's frame file (--every-frame) while the run goes: [second, number, lit, pixels, crc]
+    """Reads the newest frame it finds in a run's frame file while the run goes: [second, number, lit, pixels, crc]
     per frame, the picture itself never kept. A frame is taken when its note names a new number and the picture read is
     not newer than that note (port/graphics renames the picture into place before it writes the note)."""
 
@@ -84,7 +84,7 @@ class FrameReader:
         except OSError:
             return
         if again != note_mtime or picture_mtime > note_mtime:
-            return  # a newer frame came meanwhile: the next poll takes it
+            return  # a newer frame came meanwhile: try again at the next poll
         counts = frame_counts(data)
         self.last_mtime = note_mtime
         self.last_number = number
@@ -113,7 +113,7 @@ def every_frame_summary(frames, after=BACKDROP_FROM):
 
 
 def frames_presented(path):
-    """port/play's progress.tsv (link.py reads it every 0.1 s): [(second, frames presented)]."""
+    """port/play's progress.tsv (link.py reads the counters every 0.1 s): [(second, frames presented)]."""
     rows = []
     if not path or not os.path.exists(path):
         return rows
@@ -140,7 +140,7 @@ def frame_at(rows, second):
 
 
 def frame_intervals(rows, after=0.0):
-    """The seconds between frames presented, from AFTER on (a frame counts from the 0.1 s row it first shows in)."""
+    """The seconds between rows showing new frames, from AFTER on (the counters are read every 0.1 s)."""
     times, prev = [], None
     for s, n in rows:
         if prev is not None and n > prev and s >= after:
@@ -174,7 +174,7 @@ BLACK_PART = 300
 
 
 def draw_frames_env(what):
-    """--draw-frames' setting for the run: WHAT is a whole number N (one frame in N is drawn) or a number with an s
+    """--draw-frames' setting for the run: WHAT is a whole number N (one frame in N, even N rounded up) or a number with an s
     after it (one every so many seconds), as port/graphics reads it; None for anything else. More than DRAW_FRAMES_MOST
     seconds between two drawn frames would leave a press with no picture of its own screen."""
     m = re.match(r"^(\d+)$|^(\d+(?:\.\d+)?)s$", what or "")

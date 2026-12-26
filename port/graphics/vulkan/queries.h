@@ -141,8 +141,8 @@ static void port_vk_queries_copy(void)
 	port_vk_query_copied = port_vk_query_used;
 }
 
-/* each query's pixels to its test, up to the query numbered END (not a place
-   in the pool): the card has finished them */
+/* each query's pixels to its test, stopping before the query numbered END
+   (not a place in the pool): the card has finished them */
 static void port_vk_queries_read_to(uint64_t end)
 {
 	uint64_t results[PORT_VULKAN_QUERIES];
@@ -190,7 +190,7 @@ static void port_vk_finished_look(void)
 		}
 }
 
-/* the queries of the submissions finished by now, read with no wait */
+/* the queries of the submissions finished by now, read without waiting on a fence */
 static void port_vk_queries_finished(void)
 {
 	uint64_t end = port_vk_query_done;

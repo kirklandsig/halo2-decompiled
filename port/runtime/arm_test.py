@@ -160,7 +160,7 @@ class ArmTools:
 
 
 def report(name, outcome):
-    """a family's lines: how many of its checks pass"""
+    """Print a family's total checks and return how many pass."""
     results = outcome.results
     print("%s: %s, %d checks%s" % (name, "passes" if outcome.fine() else "FAILS", results.count,
                                    "" if outcome.fine() or results.bad else

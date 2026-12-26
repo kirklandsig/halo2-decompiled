@@ -321,14 +321,14 @@ def module(name, path):
 
 
 def left_alone(folder):
-    """Commands whose object has to be clang's own, byte for byte. [(what, whether it is)]"""
+    """Commands whose disassembly has to match clang's own. [(what, whether it does)]"""
     plain = folder / "plain.cpp"
     plain.write_text("#include <math.h>\nfloat f(float a, float b) { return (float)sqrt(a) * b / 3.0f; }\n")
     vectors = folder / "vectors.cpp"
     vectors.write_text("#include <xmmintrin.h>\nvoid f(__m128 *a, __m128 *b) {\n"
                        "\t*a = _mm_mul_ss(_mm_add_ss(_mm_add_ss(*a, *b), *b), _mm_sqrt_ss(*b)); }\n")
     out = []
-    checks = "# +-fsanitize=%s +-Wno-unused-command-line-argument"      # (as port/checks/run.py asks for them)
+    checks = "# +-fsanitize=%s +-Wno-unused-command-line-argument"      # (as clang takes them from CCC_OVERRIDE_OPTIONS)
     for what, source, step, level in (("a file that is not the game's", plain, [], ["-O2"]),
                                       ("a file without optimisation", plain, ["--whole"], ["-O0"]),
                                       ("a file whose floats are to be clang's own", plain, ["--whole"], ["-O2", "-DPORT_PLAIN_FLOATS"]),

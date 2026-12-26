@@ -1,6 +1,6 @@
-/* port/runtime/windows/report.h: the call that makes report.txt (report.c) for
-   check-pc.exe (pc_check.c), and the texts that linux/check-pc.sh has too: the
-   test of both holds the two against each other (report_cases.py). */
+/* port/runtime/windows/report.h: the calls that make report.txt (report.c) for
+   check-pc.exe (pc_check.c), and the texts that pc_check_test.py compares
+   with those of the Linux report. */
 #ifndef PORT_WINDOWS_REPORT_H
 #define PORT_WINDOWS_REPORT_H
 
@@ -23,15 +23,14 @@
 	"fedora arch windows wine program window sound music picture graphics online name report saves copy folder address " \
 	"this the and of for file files log line lines settings on in is it no not workgroup"
 
-/* before the check changes a setting for its parts: notes the names that must
-   not come through, and the player's settings. OWN is the program's folder,
-   SAVES the one of the saves */
+/* call once before the check changes a setting for its parts: notes the names
+   that must not come through, and the player's settings. OWN is the program's
+   folder, SAVES the one of the saves */
 void port_report_begin(const char *own, const char *saves);
 
 /* the name of the build a file is of, "" where it has none: the game's program
-   has it in the first line of its log (port/link/data_folder.c), and play.cmd
-   in the line that looks for that one (port/window/demo.py). NAME has room
-   for PORT_BUILD_NAME_SIZE */
+   has it in the first line of its log, and play.cmd in the setting the launcher
+   checks (port/runtime/launch_windows.c). NAME has room for PORT_BUILD_NAME_SIZE */
 #define PORT_BUILD_NAME_SIZE 48
 void port_build_named(const char *path, char *name);
 

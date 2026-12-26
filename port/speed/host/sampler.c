@@ -303,6 +303,7 @@ struct speed_start_of {
 	void *argument;
 };
 
+/* takes and frees ARGUMENT before calling the thread's function */
 static void *speed_thread_start(void *argument)
 {
 	struct speed_start_of of = *(struct speed_start_of *)argument;

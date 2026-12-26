@@ -94,7 +94,7 @@ def own_environment():
 
 
 def build_image(args, tag, log_path):
-    """The link's exit status. Nothing of Wine runs here."""
+    """The link's exit status. Wine runs only if asked for through --link-arg."""
     with open(log_path, "w") as log:
         proc = subprocess.Popen(link_command(args, tag), cwd=ROOT, env=dict(own_environment(), PYTHONDONTWRITEBYTECODE="1"),
                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
@@ -118,14 +118,14 @@ def link_refusal(log_path):
 
 
 def refusal_flag(refusal):
-    """The option that lets a step go on that failed with this line, or None when none does."""
+    """The option suggested by this failure line, or None. A required file cannot be left out."""
     if not refusal or refusal.startswith(LINK_NOT_MADE):
         return None
     return MISSING_FLAG if refusal.startswith(LINK_NAMES_MISSING) else LEFT_OUT_FLAG
 
 
 def link_missing_lines(log_path):
-    """The names the link says an image lacks: [(image, name, group)]."""
+    """The missing names the port's own files refer to: [(image, name, group)]."""
     return [m.groups() for m in map(MISSING_LINE_RE.match, text_lines(log_path)) if m]
 
 

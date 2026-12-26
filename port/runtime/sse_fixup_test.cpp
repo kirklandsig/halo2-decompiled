@@ -24,7 +24,7 @@
 extern "C" char *__cdecl getenv(const char *name);
 
 /* where the test's catcher sends a faulting thread on: the address after
-   the instruction, set just before it runs; 0 when no fault is expected */
+   the instruction, set just before it runs; 0 when the catcher must not resume it */
 static volatile unsigned long g_resume;
 /* the faults the catcher has seen, and the last one's code (Linux: the
    signal's si_code; Windows: the exception's code) */
@@ -119,8 +119,8 @@ static void __cdecl interrupt_heard(int signal_number)
 	_exit(signal_number == TEST_SIGINT ? 7 : 8);
 }
 
-/* the handler of a program whose end never finishes: it returns, and nothing
-   ends the child */
+/* the handler of a program whose end never finishes: it returns, and the
+   time limit ends the child */
 static void __cdecl interrupt_kept(int signal_number)
 {
 	(void)signal_number;
@@ -173,8 +173,8 @@ static int __cdecl test_deeper(int depth)
 	return test_deeper(depth + 1) + g_frame[0] + frame[999];
 }
 
-/* a next handler of the test's own, as the run image's report is set (no
-   SA_ONSTACK): the fix-up in front calls it; it ends the child with 3
+/* a next handler of the test's own, unlike the run image's report (no
+   SA_ONSTACK here): the fix-up in front calls it; it ends the child with 3
    when it runs on an alternate stack and the fault's address lies within
    64 KB of the stack pointer, 6 when not on one, 7 for another address */
 static void __cdecl test_overflow_heard(int signal_number, void *information, void *context)
@@ -300,8 +300,8 @@ static int test_overflow_child(int where, bool own, bool no_stack)
 
 extern "C" __declspec(dllimport) void *__stdcall AddVectoredExceptionHandler(unsigned long first,
 	long (__stdcall *handler)(void *pointers));
-/* the Ex form, which the runtime imports too (test.py's import library
-   gives the argument bytes only to the calls the runtime's files import) */
+/* the Ex form, which the runtime imports too (windows_tests.py's import
+   library gives the argument bytes to calls known to make_import_libraries) */
 extern "C" __declspec(dllimport) void *__stdcall GetCurrentProcess(void);
 extern "C" __declspec(dllimport) int __stdcall VirtualProtectEx(void *process, void *address, unsigned long length,
 	unsigned long protection, unsigned long *before);
@@ -528,7 +528,7 @@ static void load_index_alone(unsigned char *to)
 }
 
 /* movaps 0x11(%esp), %xmm0: the stack pointer as base, on a stack area
-   of the test's own (the fault's frame goes below the stack pointer) */
+   of the test's own (on Linux the fault's frame goes on the alternate stack) */
 static void load_stack(const void *from, unsigned char *to)
 {
 	__asm__ __volatile__(
@@ -703,7 +703,7 @@ static void load_keeping(const void *from, test_state *state)
 
 /* ---- what the fix-up leaves to the next handler ---- */
 
-/* mulps 3(%eax), %xmm0; xmm0 as it was afterwards */
+/* mulps 3(%eax), %xmm0; xmm0 holds the result, unchanged if the catcher takes the fault */
 static void multiply_unaligned(const void *at, unsigned char *xmm0)
 {
 	__asm__ __volatile__(
@@ -907,7 +907,7 @@ static void test_in_place()
 	TEST_CHECK("port_sse_fixup_moves", "an aligned move is the processor's own: not counted",
 		test_bytes_are(result, g_one, 16) && test_moves() == moves + 1);
 	/* Linux: the runtime's alternate stack, given when the program
-	   started (looked at before any call of the test's), kept by the
+	   started (looked at before the test calls port_host_fault_stack), kept by the
 	   call; Windows: the start-up's room is there */
 #ifdef __ELF__
 	test_stack now, after;
@@ -972,7 +972,7 @@ static int crash_left(void (*fault)(void))
 	return 1;
 }
 
-/* each load, each form of operand, at each offset from a boundary */
+/* each load, each form of operand, at various offsets from a boundary */
 static void test_loads()
 {
 	unsigned char result[16];
@@ -1172,7 +1172,7 @@ static void test_switch()
 
 #ifdef __ELF__
 /* a plain handler next (no SA_SIGINFO): the fix-up calls it with the signal's number alone. A load from a page with
-   no access comes to it (an access fault, not one the fix-up makes); it opens the page, the load runs again and
+   no access comes to it (the fix-up cannot read the operand); it opens the page, the load runs again and
    faults as unaligned, and the fix-up makes it */
 static void test_plain_handler()
 {
@@ -1448,7 +1448,7 @@ int main()
 	test_default_action();
 	test_alternate_stacks();
 	test_stack_overflows();
-	/* (begun before the other children, as they take 15 s) */
+	/* (begun before the interrupt checks' children, as they take 15 s) */
 	DWORD from = GetTickCount();
 	int ends = never_ends(), exits = never_exits();
 	test_interrupt();

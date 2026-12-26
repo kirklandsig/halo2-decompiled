@@ -158,7 +158,7 @@ static void test_performance_counter()
 	Sleep(50);
 	QueryPerformanceCounter(&end);
 	/* no 64-bit division: on the Microsoft target it calls a compiler
-	   helper the runtime does not provide */
+	   helper this test can do without */
 	__int64 ticks = end - start;
 	TEST_CHECK("QueryPerformanceCounter", "counts at the frequency (50 ms sleep)",
 		ticks * 1000 >= frequency * 49 && ticks < frequency * 2);

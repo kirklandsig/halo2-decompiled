@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""port/compat/update_rate_test.py: what of the game runs once per update and what once per drawn picture, counted.
+"""port/compat/update_rate_test.py: which calls in the game follow the updates and which follow the pictures, counted.
 
     python3 port/compat/update_rate_test.py                 # the small program and the guides' names, no game data
     python3 port/compat/update_rate_test.py --tag TAG --data FOLDER --script FILE [--seconds N] [--list FILE]
@@ -23,7 +23,7 @@ First check the counter and classification on a small program with known call co
 Then check that the functions named in that page and in picture_size.md still appear in the game source.
 
 Needs Linux, nm and clang with a 32-bit host C library.
-Exit with 0 if the checks pass, 1 if they fail, or 2 if the game program or required data path is missing."""
+Exit with 0 if the checks pass, 1 if they fail, or 2 if the game program is missing or no required data path is given."""
 
 import argparse
 import collections
@@ -74,7 +74,7 @@ int main(void)
 }
 """
 
-# Expected classifications for the functions marked "counted" in picture_and_clock.md.
+# Expected classifications for selected functions in picture_and_clock.md.
 BY_PICTURE = """main_loop_run_frame main_time_advance_frame game_time_compute_frame_ticks
     player_control_submit_local_actions player_control_build_action player_control_read_gamepad
     player_control_apply_look_delta simulation_controller_set_action simulation_world_submit_local_actions
@@ -144,7 +144,7 @@ def counting(folder, places, names, counts):
 
 
 def read_counts(path):
-    """Pictures by (kind of game, updates), and for each function its calls and the pictures it was called in."""
+    """Pictures by (kind of game, updates), and for each function its call count and count of pictures with calls."""
     pictures, calls = collections.Counter(), collections.defaultdict(dict)
     for line in Path(path).read_text().splitlines():
         row = line.split()
@@ -226,7 +226,7 @@ def run_game(args, program, folder, counts):
 
 def report(program, counts, list_file):
     """List classifications by game type. Check ROWS against campaign and multiplayer results.
-    Pass if at least one listed function is classified and all such classifications agree with ROWS.
+    Ignore "seldom". Pass if at least one listed function is classified and all remaining classifications agree with ROWS.
     """
     functions, _ = symbols(program)
     pictures, calls = read_counts(counts)

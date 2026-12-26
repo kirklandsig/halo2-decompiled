@@ -8,20 +8,20 @@
      graphics_triangles_named.c  the same list as its corners' numbers, which
                                  nearly every draw takes
 
-   Each test that decides about a triangle stands here once. The shorter ways
-   ask it early and the longer one late, and both must get the same answer. */
+   The cull and depth bound tests stand here. The shorter ways ask them early
+   and the longer one late, and both must get the same answer. */
 
 #ifndef PORT_GRAPHICS_TRIANGLES_INTERNAL_H
 #define PORT_GRAPHICS_TRIANGLES_INTERNAL_H
 
 #include "graphics_stages.h"
 
-/* the cull mode: the game draws its text and its screen rectangles with
-   0x901 (interface_quad_set_material, render_visibility_lists.cpp) as quads and fans whose corners
+/* the cull mode: the game draws its text with 0x901
+   (interface_quad_set_material, render_device.cpp) as fans whose corners
    go round clockwise on the screen (text_draw_glyph_quad: top left, top right,
-   bottom right, bottom left; solid_rectangle_draw the same), and those are
-   drawn: so 0x901 drops the triangles that turn the other way, and 0x900
-   (cloth_draw_pass writes it as 0x901 - 1) those that turn clockwise. The
+   bottom right, bottom left), and those are drawn: so 0x901 drops the
+   triangles that turn the other way, and 0x900
+   (cloth_draw_pass writes D3DCULL_CW) those that turn clockwise. The
    turn is taken from the corners in the window, y downwards. 1 when the mode
    drops a triangle with these corners */
 static inline __attribute__((always_inline)) int port_cull_drops(float x0, float y0, float x1, float y1, float x2,

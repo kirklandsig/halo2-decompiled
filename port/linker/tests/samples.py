@@ -81,7 +81,7 @@ def lists_of(link, folder, sampler):
 def check_sample(link, out, image, unlink):
     """--sample: each sample stops the run and finds the main thread with its callers, and the script runtime's clock and
     thread, whose expression is a call of function 3 in a call of function 3, six deep, the last with the value 7; and the
-    samples' files and run.txt's lines are written."""
+    samples' files are written and run.txt's lines returned."""
     folder = fresh(out / "sample")
     sampler = sampled(link, folder, image, unlink)
     faults = [] if len(sampler.samples) > 2 else ["%d samples" % len(sampler.samples)]
@@ -192,7 +192,7 @@ class MadeUpScripts:
         """The scenario comes."""
         link = self.link
         self.word(self.addresses["g_hs_expression_nodes"], self.NODES)
-        # each node: its function or type, its flags, the next node, its value (a call's first is the node of its name)
+        # each node: its function, script or type, its flags, the next node, its value (a call's value names its name node)
         nodes = [(9, 0, -1, 1), (9, 1, 2, 0), (6, 1, 3, 0x40200000), (8, 1, -1, -70000), (0, 2, -1, 5), (0, 1, -1, 0)]
         for place, value in ((link.POOL_SIZE, link.HS_NODE_SIZE), (link.POOL_HIGH_WATER, len(nodes)), (link.POOL_DATA, self.NODE_DATA)):
             self.word(self.NODES + place, value)
@@ -356,7 +356,7 @@ def json_rows(path):
 
 @contextlib.contextmanager
 def module_files(out, name):
-    """(a folder of its own, a --sample-module file there), deleted at the end."""
+    """(a folder emptied on entry, a --sample-module file there), deleted on normal exit."""
     folder = fresh(out / name)
     module = folder / "module.py"
     module.write_text(SAMPLE_MODULE_FILE)
@@ -388,7 +388,7 @@ def check_module_loader(link, out):
         faults += refusals_missed("link-test-module-refused", (
             (["--run", "5", "--sample", "1", "--sample-module", ""], "--sample-module: no file named"),
             (["--run", "5", "--sample-module", str(good)], "--sample-module goes with --run and --sample")))
-        # a file with no begin or end is not called for them
+        # a module with no sample function is not called for it
         only = bare_sampler(link, (bare, bare, []), None)
         only.run_module("sample", 1, 0.0)
         if only.module_runs:
@@ -408,8 +408,8 @@ def bare_sampler(link, module, log):
 
 @contextlib.contextmanager
 def wrapped_sampler(link):
-    """(what a caller sees that wraps Sampler.take, the streams one sees that wraps StreamLines.__init__), as a program that loads
-    link.py as a module does: a row for each sample, (seconds, {watch: value}, the scripts' row, the streams' lengths)."""
+    """(what a caller sees that wraps Sampler.take, the streams one sees that wraps StreamLines.__init__),
+    with a row for each sample, (seconds, {watch: value}, the scripts' row, the streams' lengths)."""
     take, init = link.Sampler.take, link.StreamLines.__init__
     seen, streams = [], []
 
@@ -452,8 +452,8 @@ def view_faults(rows, sampler, specs, words, folder):
 
 
 def check_module_views(link, out, image, unlink):
-    """The test program's 'deep' run with a --sample-module file: its begin, a call a sample and its end, each with what the
-    sample holds; a caller that wraps link.py's own functions sees the same values."""
+    """The test program's 'deep' run with a --sample-module file: its begin, a call a sample with what the sample holds
+    and its end. A caller that wraps the linker's own functions sees the same values."""
     if image is None:
         return passed("module views: left out (no test program)")
     specs = [spec for spec in WATCH_SPECS if spec not in WATCH_BAD]
@@ -747,7 +747,7 @@ class ChainRun:
         self.take, self.call_chain = self.sampler.take, self.sampler.code.call_chain
         self.sampler.take, self.sampler.code.call_chain = self.noted_take, self.noted_chain
         link.Run(image, folder, 1.2, sampler=self.sampler).go()
-        # the threads are all there from the second sample at the latest
+        # keep samples with all the threads, leaving out the first such sample
         self.samples = [rows for _, rows, _, _ in self.sampler.samples if len(rows) == CHAIN_THREADS][1:]
 
     def noted_take(self, pid, seconds, may_stop):

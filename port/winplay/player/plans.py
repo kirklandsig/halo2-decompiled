@@ -21,7 +21,7 @@ class Plans:
 
     def fresh(self):
         self.planner = None                         # what plans the ways (planner.WayPlanner), if anything does
-        self.plan_via = []                          # the places of the file's way sent with the last question
+        self.plan_via = []                          # the places of the file's way sent with the last question about a wait
         self.plan_stale, self.stales = {}, 0        # the questions whose answer came too late; how many in all
         self.plans = []                             # each plan's note
         Plans.anew(self)
@@ -29,7 +29,7 @@ class Plans:
     def anew(self):
         """What is kept only until the level is set back."""
         self.planned = None                         # the question not answered yet
-        self.plan_tries = {}                        # how often a wait's way, or an enemy's, was asked for
+        self.plan_tries = {}                        # the tries counted against a wait or an enemy, including those forfeited
 
     def stale(self, key, place, r):
         """Discard this answer for KEY if the unit has moved too far from PLACE.
@@ -45,8 +45,8 @@ class Plans:
         return True
 
     def ask_way(self, u, to, **more):
-        """A way asked for from the unit at U to the place TO, clear of all that is known to stand about; the question's
-        number, or None."""
+        """A way asked for from the unit at U to the place TO, giving preference to steps clear of known obstacles.
+        The question's number, or None."""
         return self.planner.ask(dict(self.carriers_asked(u), **dict({
             "from": list(u), "to": list(to), "blocked": self.plan_held[-HELD_TOLD:],
             "avoid": self.edge_holes() + [list(t) for t in self.things.values()]}, **more)))
@@ -134,7 +134,7 @@ class Plans:
 
     def plan_step(self, second, r):
         """Handle planning for the current wait. Return True to end this step.
-        A newly accepted plan returns False so the caller can start walking it immediately."""
+        A newly accepted plan returns False so the caller can start walking it immediately, except for a detour."""
         if self.planner is None or self.kept is not None or self.search is not None or not self.box:
             return False
         if self.detour is not None and self.detour_step(second, r):

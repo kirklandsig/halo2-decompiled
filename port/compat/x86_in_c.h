@@ -130,8 +130,8 @@ X86_BODY unsigned long x86_pack_alpha(float alpha, float scale)
 	return (unsigned long)x87_rounded((double)alpha * scale) << 24;
 }
 
-/* pmulhw and its neighbours: from the first colour towards the second by t of
-   16384, each of the four bytes in 16-bit steps, which wrap around */
+/* pmulhw and its neighbors: from the first color toward the second by the
+   fraction t, scaled by 16384, with 16-bit steps for each of the four bytes */
 X86_BODY unsigned long x86_pixel32_interpolate(float t, unsigned long second, unsigned long first, float whole)
 {
 	const short part = (short)x87_rounded((double)(t * whole));
@@ -241,7 +241,7 @@ X86_BODY void x86_normalize4(float const *q, float *result)
 		result[i] = q[i] * scale;
 }
 
-/* four 16-bit numbers as a rotation of length one */
+/* four 16-bit numbers as a rotation of approximately unit length */
 X86_BODY void x86_rotation_load(void const *quantized, float *result)
 {
 	short part[4];
@@ -252,7 +252,7 @@ X86_BODY void x86_rotation_load(void const *quantized, float *result)
 	x86_normalize4(q, result);
 }
 
-/* t0 of the one and t1 of the other, as a rotation of length one */
+/* t0 of the one and t1 of the other, as a rotation of approximately unit length */
 X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t1, float *result)
 {
 	short part_a[4], part_b[4];
@@ -264,7 +264,7 @@ X86_BODY void x86_rotation_blend(void const *a, void const *b, float t0, float t
 	x86_normalize4(q, result);
 }
 
-/* from a towards b by t, as a rotation of length one */
+/* from a toward b by t, as a rotation of approximately unit length */
 X86_BODY void x86_rotation_between(float const *a, float const *b, float t, float *result)
 {
 	float q[4];

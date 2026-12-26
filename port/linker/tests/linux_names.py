@@ -307,7 +307,7 @@ class RuntimeCalls:
         self.tested, self.absent = ([n for n in self.defined if (n in asked) == there] for there in (True, False))
 
     def plan(self):
-        """(which file answers each name by link.py's plan, the renames it asks for)"""
+        """(the port file that answers each name by link.py's plan, or "" for the host, the renames it asks for)"""
         row = lambda file, obj: {"file": file, "status": "built", "object": rel(obj)}
         rows, renames = self.link.game_runtime_plan(self.tables, [row(rel(self.folder / "game.cpp"), self.game)],
                                                     [row(self.source, self.port)], self.link.Host())
@@ -346,12 +346,12 @@ def runtime_faults(tested, answers, text, began):
 
 
 def check_runtime(case, link, compiler, ms_names):
-    """The game's C runtime calls (game_runtime_plan): linked by the plan, each call of the game file reaches port/link's
-    definition, gives the meaning the game relies on, and leaves the stack pointer as it was; the names no run of the game
-    reaches give the host library's own answers."""
+    """The game's C runtime calls (game_runtime_plan): linked by the plan, each call tested reaches port/link's
+    definition, gives the meaning the game relies on, and leaves the stack pointer as it was; the calls the game seldom
+    or never reaches give the host library's own answers."""
     calls = RuntimeCalls(case)
     planned, renames = calls.plan()
-    # names a Linux-named build's object may lack; the port's compiler calls each, as the game's objects do
+    # names a Linux-named build's game object may lack, with the reason for each
     own_code = {"atexit": "a static object's destructor registers through __cxa_atexit there",
                 "memcpy": "the compiler copies the aggregate inline"}
     if compiler == "gcc":

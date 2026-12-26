@@ -108,8 +108,8 @@ static void house_mute_talk(unsigned int from, s_house_mute_part *seen)
 	house_frames_until(from + MUTE_TALK + MUTE_LISTEN);
 }
 
-/* whether a talker was played where the game's rule wants it (in nine of ten
-   frames, or looks) and nowhere else (not once) */
+/* whether a talker was played where the game's rule wants it (in more than nine of ten
+   frames, allowing for losses, or looks) and nowhere else (not once) */
 static bool house_mute_is_right(long part, const char *words, long talker, const s_house_mute_part *seen)
 {
 	const unsigned int most = MUTE_TALK / PORT_VOICE_FRAME_MILLISECONDS;

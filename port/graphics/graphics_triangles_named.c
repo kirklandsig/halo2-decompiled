@@ -18,7 +18,7 @@
      vertex whose x, y, z and w are finite, whose w is past the eye's plane and the
      near plane that cuts the draw, whose x and y lie within PORT_GUARD of 0 and,
      where the draw is cut at the depth range, whose z lies in it;
-   - every triangle, four at a time for lists and strips: the cull, on the places
+   - every triangle, up to four at a time for lists and strips: the cull, on the places
      before the step, and the triangles with two corners at one place
      (port_cull_drops, port_cull_no_area: the same steps, a lane each);
    - a triangle with a corner a cut may touch: written out, cut at the near plane,
@@ -188,9 +188,9 @@ static void port_corner_triangle(struct port_corner_draw const *draw, unsigned c
 }
 
 /* what the cut its depth test asks for leaves of a triangle, into PIECES; how
-   many, -1 where the draw is the long way's: a corner of no number where the
-   depth is tested, or one at or behind the eye with the depth on z and no cut at
-   its range */
+   many, -1 where the draw is the long way's: a corner of no finite place with
+   the depth on w, or one of no finite place or at or behind the eye with the
+   depth on z and no cut at its range */
 static int port_corner_pieces(struct port_corner_draw const *draw, struct port_triangle const *one,
 	struct port_triangle pieces[8])
 {
@@ -582,6 +582,7 @@ int port_assemble_named(D3DPRIMITIVETYPE primitive, struct port_vertex_out *vert
 	return 1;
 }
 
+/* shortens the corners' list in place; returns the new count */
 unsigned port_named_inside(struct port_named_triangles const *named)
 {
 	unsigned (*corners)[3] = named->corners;

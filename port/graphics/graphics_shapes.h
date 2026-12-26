@@ -36,7 +36,7 @@ void port_level_counts_of(struct port_level_counts *out);
 /* whether a list is wanted at all (HALO2_PORT_SHAPES is not 0) */
 int port_shapes_wanted(void);
 /* Read records of size bytes and open the file for appending. Keep up to room distinct records,
-   favouring the most recent runs. Return the number kept, or 0 if none. */
+   favoring the most recent runs. Discard excess records from the file. Return the number kept, or 0 if none. */
 int port_shapes_open(size_t size, int room);
 /* Record i, starting at 0, or NULL past the end. Newest runs come first, in order of use within each run. */
 void const *port_shapes_at(int i);
@@ -50,7 +50,7 @@ void port_shapes_close(void);
 struct port_code_card
 {
 	uint32_t vendor, device, driver;
-	uint8_t mark[16];                    /* the driver's own, another one with each of its versions */
+	uint8_t mark[16];                    /* the driver's pipeline cache identifier */
 };
 /* the driver's own head of its bytes: its length, its version (1), the
    card's maker and number, the driver's mark */
@@ -72,7 +72,7 @@ int port_code_wanted(void);
 void port_code_folder(void);
 /* Check that the cache fits the file, has a matching driver header and contains data after the header. */
 int port_code_whole(struct port_code_card const *card, void const *bytes, size_t size);
-/* the bytes kept for this card and driver, the caller's to free; NULL with none */
+/* The bytes kept for this card and driver, the caller's to free. NULL with none. Delete invalid or mismatched files. */
 void *port_code_read(struct port_code_card const *card, size_t *size);
 /* Replace the cache file with these bytes. Return 0 on failure and leave the old file in place. */
 int port_code_write(struct port_code_card const *card, void const *bytes, size_t size);

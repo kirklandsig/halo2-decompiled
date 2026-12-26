@@ -75,7 +75,7 @@ __asm__(".text\n"
 	"c_dirty_bool: cmp w0, #0\n cset w0, ne\n movk w0, #0xabcd, lsl #16\n movk x0, #0x1234, lsl #32\n ret\n"
 	"c_dirty_short: movk w0, #0x7777, lsl #16\n ret\n"
 	"c_dirty_byte: and w0, w0, #0xff\n orr w0, w0, #0xff00\n ret\n"
-	/* game_index(numbers, index, twice) with the other bits of each register set */
+	/* game_index(numbers, index, twice) with extra bits set above index and twice */
 	"dirty_index: movk x1, #0x5a5a, lsl #48\n and w2, w2, #1\n orr w2, w2, #0xff00\n b game_index\n");
 int dirty_index(const int *numbers, int index, _Bool twice);
 

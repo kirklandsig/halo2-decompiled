@@ -12,7 +12,7 @@ from .windows_objects import WINDOWS_BASE
 WINDOWS_CRASH_RE = re.compile(r"port windows: crash: exception 0x([0-9a-f]+) at 0x([0-9a-f]+) \(image base "
                               r"0x([0-9a-f]+)\)(?:; (reading|writing|running) 0x([0-9a-f]+))?(?:; stack: ([0-9a-fx ]+))?")
 
-# the exceptions the start-up's crash report treats on their own
+# the exceptions the Windows run's summary names
 WINDOWS_EXCEPTION_WORDS = (("c0000005", "an access violation"), ("c00000fd", "a stack overflow"))
 
 
@@ -24,7 +24,7 @@ def windows_exception_words(code):
         return ""
 
 
-# The start-up's lines for its threads' places (port/runtime/windows/start.c), at its time limit and at a crash: a line before
+# The start-up's lines for its threads' places (port/runtime/windows/start_places.h), at a time limit or crash: a line before
 # them, a line a thread (its id, its instruction and stack pointers, its stack's top and words, or why it could not be read),
 # and a line after them; each count is checked against the lines.
 WINDOWS_PLACES_HEAD_RE = re.compile(r"^port windows: the threads at (the time limit|the crash): (\d+) .*?up to (\d+) "
@@ -43,7 +43,8 @@ WINDOWS_STACK_WORDS_SETTING = "HALO2_PORT_WINDOWS_STACK_WORDS"   # the start-up'
 # The same on request, which is how a sample reads the threads of a Windows program without stopping it: a thread of the
 # start-up's looks for the file this setting names, writes the places under a line that counts the requests from 1, and
 # removes the file. A request is waited for WINDOWS_REQUEST_WAIT seconds; one without an answer doubles the next one's wait, up
-# to WINDOWS_REQUEST_LONGEST, since a busy machine is slow; after WINDOWS_REQUEST_TRIES without any no more are made.
+# to WINDOWS_REQUEST_LONGEST, since a busy machine is slow. If none of the first WINDOWS_REQUEST_TRIES gets an answer,
+# even a late one, no more are made.
 WINDOWS_PLACES_FILE_SETTING = "HALO2_PORT_WINDOWS_PLACES_FILE"
 WINDOWS_REQUEST_HEAD_RE = re.compile(r"^port windows: the threads at request (\d+): (\d+) .*?up to (\d+) stack words "
                                      r"each.*$", re.M)
@@ -157,8 +158,8 @@ def windows_thread_places(text, code):
 
 class WindowsPlaceRequests:
     """The threads' places of a running Windows program, asked of its start-up. begin() makes the request's file. answer() then
-    says how it stands: None while it is waited for; the answer's list (windows_request_lists' form) once the start-up has
-    removed the file; False when the wait is over, and the file is then taken away again. ask() does both and waits. off says
+    says how it stands: None while it is waited for, the newest complete answer (windows_request_lists' form) once the
+    file is gone, or False if it goes without an answer or the wait runs out. ask() does both and waits. off says
     why no more requests are made. asked, answered and late (answers that came after their wait) count."""
 
     def __init__(self, request_file, errs_path, wait=WINDOWS_REQUEST_WAIT):
@@ -218,12 +219,11 @@ class WindowsPlaceRequests:
         if lists:
             self.number = lists[-1]["number"]
         if gone and lists:
-            # the newest list is this request's; one before it came after an earlier request's wait, and is counted and left
-            # out
+            # take the newest list for this request's and count any before it as late and leave them out
             self.late += len(lists) - 1
             self.answered += 1
             return lists[-1]
-        # the file was still there (no list is this request's), or it went with no list written
+        # the file was still there, or it went without a new complete list
         self.late += len(lists)
         self.wait = max(self.wait, min(2 * self.wait, WINDOWS_REQUEST_LONGEST))
         if self.said:

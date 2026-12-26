@@ -1,4 +1,4 @@
-"""What the runner reads of the menus: each offset against the source, each value out of a stand-in's memory."""
+"""What the runner reads of the menus: offsets against the source, values out of a stand-in's memory."""
 import os
 import re
 import shutil
@@ -141,7 +141,7 @@ def read_buttons_follow_the_games_order():
                "dpad-down": ("bits", 0x02), "dpad-left": ("bits", 0x04), "dpad-right": ("bits", 0x08),
                "start-button": ("bits", 0x10), "back-button": ("bits", 0x20), "left-thumb": ("bits", 0x40),
                "right-thumb": ("bits", 0x80)}
-    # (a button a script may press and the runner does not read would be "not read" in every run)
+    # (a button a script may press and the runner does not read can still be seen by a tap's release)
     assert sorted(READ_BUTTONS) == sorted(PLAY.BUTTONS), READ_BUTTONS
     for button, off in READ_BUTTONS.items():
         kind, value = runtime[button]
@@ -156,8 +156,8 @@ def read_buttons_follow_the_games_order():
 
 @check
 def run_py_has_what_the_windows_games_take_from_it():
-    """port/winplay/games.py reads a lobby's options through run.py, as its "menus" ("m" for short): each name it
-    uses is one of run.py's, and run.py hands on no others."""
+    """The names the Windows games need from run.py as "menus" ("m" for short): each must be one of run.py's,
+    and run.py must hand on no others for them."""
     games = read_file(os.path.join(ROOT, "port", "winplay", "games.py"))
     uses = set(re.findall(r"\b(?:menus|m)\.([A-Za-z_]+)\b", games))
     handed_on = re.findall(r"^from runner\.\w+ import (.*?)  # noqa: E402, F401$", read_file(run.__file__), re.M)
@@ -208,8 +208,8 @@ def image_symbols_come_from_one_nm():
 
 @check
 def session_start_words():
-    """The guard's session rule: a start is the countdown flag of a live session, or the manager past its pre-game
-    state; a lobby at rest is not."""
+    """The guard's session rule: a start is the countdown flag of a live session, or the manager starting or running
+    a game or match. A lobby at rest is not."""
     assert session_start(None) is None
     assert session_start((None, None, None)) is None
     assert session_start((1, 3, 0)) is None
@@ -251,8 +251,8 @@ def session_offsets_in_the_consoles_layout():
 
 @check
 def team_offsets_in_the_consoles_layout():
-    """The offsets of the readings of teams and variants (read_facts, read_builtins,
-    read_option_rows) under the console's layout (clang): the session's
+    """The offsets of the readings of teams and variants (read_facts, read_builtins)
+    under the console's layout (clang): the session's
     variant, the variant's engine and flags, the slots' team and handicap,
     the finish countdown, the saved game cache's built-in files."""
     hold_places(
@@ -348,9 +348,8 @@ def session_player_records_in_the_consoles_layout():
     set_ = set_[:set_.index("\n}")]
     assert "memcpy(session->players[player_index].assigned_properties, properties" in set_ and \
         "requested_properties" not in set_, set_
-    # this copy's member and the host's (the field names read the other way
-    # round): a
-    # copy adds its own players on local_member_index, sends its leave to
+    # this copy's member and the host's: a copy adds its own players on
+    # local_member_index, sends its leave to
     # host_member_index, and a copy that takes the session over keeps
     # host_member_index as the previous host and sets it to its own member
     assert "network_session_add_local_player(session, session->local_member_index, slot, identity);" in session
@@ -376,8 +375,8 @@ def session_player_records_in_the_consoles_layout():
     assert re.search(r"if \(team == -1\)\s*properties\.team = team;\s*"
                      r"else if \(variant->rule_flags & 1\)", body), body
     assert "properties.team = (char)player_index;" in body and "requested_team > 7" in body, body
-    # the rule that ends a team game: the teams with an active player are
-    # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends it
+    # the rule that ends a round with several sides: the teams with an active player are
+    # counted, one a team (game_engine_count_teams_still_in_play), and fewer than two ends the round
     engine = read_file(os.path.join(ROOT, "src", "game_engine_shared_rules.cpp"))
     body = engine[engine.index("void game_engine_count_teams_still_in_play("):]
     body = body[:body.index("\n}")]
@@ -562,7 +561,7 @@ def facts_from_a_stand_in_memory():
     assert read_facts(mem, addrs)["edited variant"] is None      # a live session: the lobby's own variant
     mem.put(0x20000 + SESSION_STATE, 9)
     mem.put(0x60000 + SCREEN_ID, 0xde)
-    # the key leaves the tick and the countdown's ticks out
+    # the key leaves the tick out and keeps only whether the countdown has reached zero
     a = dict(facts, tick=1, finish=[1, 100])
     b = dict(facts, tick=2, finish=[1, 99])
     assert facts_key(a) == facts_key(b) != facts_key(dict(b, finish=[1, 0]))

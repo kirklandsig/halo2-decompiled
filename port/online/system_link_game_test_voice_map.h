@@ -639,7 +639,7 @@ static void speak_map_frame(long own, bool hosting, unsigned int milliseconds)
 	if (hosting && !speak_map.placed && milliseconds >= SPEAK_MAP_PLACE && own != NONE)
 	{
 		/* round its own player, which must be on foot. When it is dead, that has
-		   time until just before the talk */
+		   time until just before 200 ms before the talk */
 		long parent = NONE;
 		if ((player_unit(own, &parent) != NONE && parent == NONE) || milliseconds >= SPEAK_MAP_FROM - 200)
 		{

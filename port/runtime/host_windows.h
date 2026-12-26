@@ -79,7 +79,7 @@ int __cdecl strcmp(const char *a, const char *b);
 int __cdecl strncmp(const char *a, const char *b, size_t size);
 char *__cdecl strcpy(char *to, const char *from);
 char *__cdecl strchr(const char *text, int c);
-/* the C library's own (as port/library/startup.c's Windows lines declare it) */
+/* the C library's own */
 void *__cdecl memchr(const void *block, int value, size_t size);
 char *__cdecl strrchr(const char *text, int c);
 char *__cdecl _strdup(const char *text);
@@ -153,8 +153,8 @@ int port_host_fputc(int character, FILE *stream);
 #define fputc port_host_fputc
 
 /* snprintf with C99's answer (the length the whole text needs, and the
-   buffer always ended); the C library's _vsnprintf ends nothing when the
-   text does not fit */
+   buffer ended on success if there is room for the end); the C library's
+   _vsnprintf ends nothing when the text does not fit */
 int port_host_snprintf(char *buffer, size_t size, const char *format, ...);
 #define snprintf port_host_snprintf
 
@@ -211,10 +211,9 @@ typedef unsigned short mode_t;
 #define O_TRUNC 0x0200
 #define O_EXCL 0x0400
 #define O_CLOEXEC 0x0080 /* not inherited by a child process */
-/* an open that may not wait: on Windows an open of a file never waits (no
-   named pipes or devices among what the port opens), so it means nothing.
-   The same form as port/library/startup.c's own Windows lines, so both
-   may stand (an identical macro may be defined twice) */
+/* an open that may not wait: no named pipes or devices among what the
+   port opens, so the flag means nothing here. An open may still wait
+   to try again when another program holds the file */
 #define O_NONBLOCK 0
 #define SEEK_SET 0
 #define SEEK_CUR 1
@@ -223,7 +222,7 @@ typedef unsigned short mode_t;
 /* a host path as the system's wide calls take it, in a buffer of size
    16-bit words: 0, or -1 with errno ENAMETOOLONG. The bytes are in the
    process's code page, which is UTF-8 with the start-up's manifest
-   (windows/start.c) on Windows 10 version 1903 and later. A path too long
+   (windows/start_image.h) on Windows 10 version 1903 and later. A path too long
    for the system's plain form (260 characters with its end, 248 for a
    folder's), or with a part the plain form reads as something else (a
    device's name such as "aux" or "nul.map", a dot or a space at the end),
@@ -240,7 +239,7 @@ char *port_host_from_utf8(const char *text);
 /* open always in binary mode; the file may be deleted, or another put at
    its name, while it is open, as on Linux; an open that fails makes no
    file and empties none. A file opened with O_TRUNC can be written to,
-   O_RDONLY or not */
+   O_RDONLY or not. The mode given for a new file is ignored */
 int port_host_open(const char *path, int flags, int mode);
 int __cdecl _close(int handle);
 int __cdecl _read(int handle, void *data, unsigned int size);
@@ -263,7 +262,7 @@ void port_host_folder_let_go(intptr_t lock);
 int port_host_folder_identity(const char *folder, uint64_t identity[2]);
 unsigned long port_host_process_id(void);
 /* a line in the program's text window too, when the standard error goes
-   elsewhere (drives.c) */
+   elsewhere (player.c) */
 void port_host_console_say(const char *line);
 /* a text in a message window, with the game's name as its title. Texts wait
    for each other, so one window is there at a time. SECONDS 0: the call
@@ -274,8 +273,8 @@ void port_host_message(const char *text, int seconds);
 /* whether the standard error goes to the file of this name in the
    program's own folder, as a start file sends it: then two descriptors, one
    that writes bytes as they are where the standard error's next line would
-   go (the two share the one position), and one that reads the file
-   (player.c) */
+   go (the two share the one handle, so never close the writer), and one
+   that reads the file (log_limit.c) */
 int port_host_own_log(const char *name, int *writes, int *reads);
 int port_host_unlink(const char *path);
 int port_host_chmod(const char *path, unsigned int mode);
@@ -338,7 +337,7 @@ struct stat
 #define S_IFREG 0x8000
 #define S_IFLNK 0xA000 /* a link's own entry (lstat) */
 #define S_ISDIR(mode) (((mode) & S_IFMT) == S_IFDIR)
-/* the same form as port/library/startup.c's own Windows line */
+/* a regular file */
 #define S_ISREG(mode) (((mode) & S_IFMT) == S_IFREG)
 int port_host_stat(const char *path, struct stat *status);
 int port_host_fstat(int handle, struct stat *status);
@@ -504,9 +503,8 @@ void port_host_set_thread_value(long slot, void *value);
 /* ---- memory ---- */
 
 /* the system's numbers by name, as POSIX's sysconf gives them: the page
-   (4096 on every Windows for x86) and the processors the system has (its
-   count of logical processors; Linux's question counts those online,
-   which on Windows are all of them); -1 with errno EINVAL for any other
+   (4096 on every Windows for x86) and the logical processors the system
+   reports to this 32-bit program (32 at most); -1 with errno EINVAL for any other
    name (Linux's numbers for the two names) */
 #define _SC_PAGESIZE 30
 #define _SC_NPROCESSORS_ONLN 84
@@ -526,7 +524,7 @@ int port_host_virtual_protect(void *address, size_t size, unsigned long protecti
 /* the free physical memory, in bytes */
 uint64_t port_host_free_memory(void);
 /* the highest address the system gives this program: 0xfffeffff on a
-   64-bit Windows, 0x7ffeffff on a 32-bit one */
+   64-bit Windows with /LARGEADDRESSAWARE, 0x7ffeffff without it */
 uintptr_t port_host_highest_address(void);
 /* the language the user's Windows speaks, as a locale's two letters; NULL
    for one the console's settings do not have */
@@ -534,11 +532,11 @@ const char *port_host_language(void);
 /* the folder in which Windows has this user's programs keep their own files,
    as the system itself says it, whatever the environment has: 0, or -1 where
    it names none; and the folder the program is in. Both with no backslash at
-   the end, -1 too when the name does not fit */
+   the end except at a drive's root, -1 too when the name does not fit */
 int port_host_user_folder(char *folder, size_t size);
 int port_host_program_folder(char *folder, size_t size);
 /* whether the program is somewhere inside the folder a variable of the
-   environment names (L"TEMP": it was opened inside a ZIP file) */
+   environment names (L"TEMP": it may have been opened inside a ZIP file) */
 int port_host_program_inside(const unsigned short *variable);
 
 /* memory that can be seen at more than one address (for host_memory.h's

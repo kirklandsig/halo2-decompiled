@@ -381,7 +381,7 @@ static void port_frame_notes_draws(struct port_notes *file)
 	PORT_NOTE(file, "draws of lines, of points (each line or point two triangles)\t%lu, %lu\n",
 		port_target_counts.line_draws, port_target_counts.point_draws);
 	PORT_NOTE(file, "triangles\t%lu\n", port_target_counts.triangles);
-	/* (the count has those of the queue's drawn draws only after the next wait for every draw) */
+	/* (the count includes the queue's finished draws even before the next wait for every draw) */
 	PORT_NOTE(file, "pixels drawn in memory\t%lu\n", port_target_counts.pixels + port_raster_queued_pixels());
 	{
 		unsigned long places[5];
@@ -426,7 +426,7 @@ static void port_frame_notes_pixels(struct port_notes *file)
 		"a volume is read (read as one slice)\t%lu, %lu\n", port_pixel_counts.volume_as_flat,
 		port_pixel_counts.flat_as_volume);
 	PORT_NOTE(file, "draws with a stage in a texture mode not run yet\t%lu\n", port_pixel_counts.texture_modes_unknown);
-	/* which modes and formats those were (number: draws) */
+	/* which modes and formats those were (number: stages) */
 	port_frame_notes_numbers(file, "of them, by the stage's texture mode (mode: draws)", port_pixel_unread.modes, 32);
 	port_frame_notes_numbers(file, "draws with a texture of a format not read yet, by its format code (code: draws)",
 		port_pixel_unread.formats, 256);
@@ -588,7 +588,7 @@ static void port_frame_notes_visibility(struct port_notes *file)
 		v[6], port_vulkan_queries_precise() ? "yes" : "no");
 }
 
-/* where the frames' time went (graphics_time.c). A line that differs from run to run starts with "time:" */
+/* where the frames' time went (graphics_time.c). Each line here starts with "time:" */
 static void port_frame_notes_time(struct port_notes *file)
 {
 	struct port_time_totals t;

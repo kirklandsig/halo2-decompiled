@@ -198,7 +198,7 @@ static const char *house_file(const char *what)
 }
 static void path(char *out, const char *, const char *name) { strcpy(out, name); }
 
-/* the folder that all copies share: the last files written */
+/* the folder that all copies share: the last files written. A read ignores the size given it. */
 static struct { char name[64]; int size; byte bytes[256]; } shared_files[4];
 
 unsigned int PORT_LINK_TEST_CALL port_link_test_milliseconds(void) { return world_clock; }
@@ -234,7 +234,7 @@ int PORT_LINK_TEST_CALL port_link_test_read(const char *name, void *data, int)
 
 enum { FRAME = 33 };
 
-/* --board, or --board roofs: a player turns each vehicle over a second after it was put there */
+/* --board, or --board roofs: each vehicle turns upright BOARD_ROOF plus a second after it was laid there */
 static void every_vehicle_is_laid_on_its_roof(bool nothing_else, const char *what)
 {
 	board_asked = this_copy_leads = true;

@@ -92,8 +92,8 @@ static int learn_whole_numbers(struct function const *f, unsigned number)
 	return found;
 }
 
-/* If the fault lies just beyond the trial, add enough blocks to cover that address.
-   Return 0 if the address falls outside the space available for growth. */
+/* If the fault lies just beyond the trial, add enough blocks to cover the overrun.
+   The trial grows backward from room_end. Return 0 if there is too little room. */
 static int learn_length(void)
 {
 	const unsigned past = fault_at - (unsigned)room_end;

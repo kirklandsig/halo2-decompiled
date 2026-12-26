@@ -87,7 +87,7 @@ static long long wave_nanoseconds(const struct timespec *from, const struct time
 	return (long long)(to->tv_sec - from->tv_sec) * 1000000000 + (to->tv_nsec - from->tv_nsec);
 }
 
-/* the samples the device has got through since it began, less the time
+/* the samples due by the device's clock since it began, less the time
    it stood paused */
 static unsigned long wave_due(const struct wave_device *device)
 {
@@ -143,7 +143,8 @@ static void *wave_thread(void *argument)
 }
 
 /* The default device and plain 16-bit samples: the headset's form from and to the
-   headset's files, any other of one or two channels played to the sound output's */
+   headset's files, other accepted forms played to the sound output's.
+   The recording clock starts here; waveInStart does nothing. */
 static unsigned int wave_open(void **out, unsigned int which, const struct wave_format *format, int recording)
 {
 	const char *name;
@@ -217,7 +218,7 @@ static unsigned int wave_hand_over(struct wave_device *device, struct wave_block
 	return result;
 }
 
-/* every block given back at once */
+/* every block given back at once unless the device has hung */
 static unsigned int wave_reset(struct wave_device *device)
 {
 	if (!device)
@@ -280,7 +281,7 @@ static unsigned int wave_close(struct wave_device *device)
 }
 
 /* the 13 calls, and the output's pause and restart, under the test's own
-   names; build_test.py exports each under the system library's name for it */
+   names; build_test_windows.py exports each under the system library's name for it */
 unsigned int __stdcall port_test_wave_in_open(void **device, unsigned int which, const struct wave_format *format,
 	uintptr_t notice, uintptr_t word, unsigned long flags)
 {

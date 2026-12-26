@@ -39,8 +39,8 @@ static struct stand_in_block *kept[64], kept_as[64];
 static unsigned kept_count;
 static uint64_t kept_until;
 
-/* A wait on the device's lock until a time on the monotonic clock, or at
-   most 10 ms; a write cuts it short. */
+/* A wait on the device's lock until a time on the monotonic clock, in
+   steps of about 10 ms at most; a write cuts it short. */
 static void wait_until(uint64_t when)
 {
     uint64_t now = port_monotonic_us();
@@ -60,7 +60,7 @@ static void wait_until(uint64_t when)
    and lists it ("late", microseconds and the frames taken by then) when
    it was held up 20 ms or more past that time. Like a system library's it
    never ends, so a program that unloaded this library would lose the code
-   from under it within 10 ms. */
+   from under it at its next wake. */
 static void *play(void *unused)
 {
     (void)unused;
@@ -281,7 +281,7 @@ unsigned __stdcall stand_in_close(void *device)
     (void)device;
     if (stuck && held_count) {
         /* the blocks stay with the device: written to 1.1 s after the
-           next one can open, when it plays (the output asks every second) */
+           next one can open, whether it has opened or not */
         pthread_mutex_lock(&lock);
         memcpy(kept, held, held_count * sizeof(held[0]));
         kept_count = held_count;
@@ -308,7 +308,7 @@ unsigned __stdcall stand_in_close(void *device)
    with the library's call. Each object's first word points to its table
    of standard calls, each taking the object first; the first three are
    the interface question (refused), a reference more and a reference
-   less. The setup and the let-go list what the question left behind:
+   less. The let-go lists what the question left behind:
    objects with references and formats not freed. */
 struct stand_in_id { uint32_t first; uint16_t second, third; uint8_t rest[8]; };
 struct stand_in_object { void **calls; long references; const char *what; };

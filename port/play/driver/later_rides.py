@@ -194,7 +194,7 @@ class LaterRides:
 
     def on_car(self, seconds, tick, reads, pos, squads, on):
         """On the car: a blow every 40 ticks, every other one a grenade after a while, for a tank wants one put into it;
-        off it once nobody is left in it."""
+        off it once actors are read but none of these squads is near."""
         s = self.s
         if not on:
             on = s["later_on"] = tick

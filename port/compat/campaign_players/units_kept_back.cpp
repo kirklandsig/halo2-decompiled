@@ -47,7 +47,7 @@ static void a_scene_holds_the_retry()
 		"the countdown moves once beside the last grounded teammate");
 }
 
-/* What belongs to no player is hidden or deleted as the level goes over to its next structure. */
+/* What belongs to no player can be hidden or deleted as the level goes over to its next structure. */
 static void a_change_of_structure_leaves_it()
 {
 	campaign_begin(4);
@@ -71,7 +71,7 @@ static void a_change_of_structure_leaves_it()
 void players_save_loadouts(s_game_options *options);
 long unit_find_unused_weapon(long) { return NONE; }
 
-/* what the next level gives a player: the first set of a player's traits, whose first byte says that there is one */
+/* what the player takes to the next level: the first loadout, whose first byte says that there is one */
 enum { k_traits_offset = 0xac, k_traits_size = 0x1c, k_grenades_offset = 0x1a };
 
 static byte const *taken_along(long number)

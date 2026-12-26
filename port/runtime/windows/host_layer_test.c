@@ -305,9 +305,9 @@ static int make_file(const char *path, const char *bytes)
 	return good;
 }
 
-/* a folder of this name made, a file in it written, found, read, renamed
-   and deleted, the folder listed by its name and removed: the number of the
-   first step that failed, 0 when all worked */
+/* a folder of this name made, a file in it written, found and read,
+   both listed by name, the file renamed and deleted and the folder removed:
+   the number of the first step that failed, 0 when all worked */
 static int use_folder(const char *parent, const char *name)
 {
 	static char folder[1100], file[1200], other[1200];
@@ -730,7 +730,7 @@ static void test_renames(const char *folder)
 	TEST_CHECK("rename", "replaces two open files of a folder one after the other", replace_two_open_files(folder));
 }
 
-/* what the threads below work on, and what each found wrong */
+/* what the threads below work on, the first fault and the counts */
 static char g_shared[1100], g_temporary[1100];
 static volatile int g_race_over;
 static struct { const char *what; int error; } g_race_fault;
@@ -748,9 +748,9 @@ static void race_fault(const char *what)
 	pthread_mutex_unlock(&g_guard);
 }
 
-/* one look at the shared name: by open, by fopen or by stat. A file found
-   there is whole: 4,096 bytes, all the same. gone_is_good: the name may
-   have no file (ENOENT, and nothing else) */
+/* one look at the shared name: by open, by fopen or by stat. A read gives
+   4,096 bytes, all the same. With gone_is_good the file may still be
+   growing or the name may have no file (ENOENT, and nothing else) */
 static void look_once(int way, int gone_is_good)
 {
 	char bytes[4096];
@@ -867,7 +867,7 @@ static void race(const char *call, const char *what, void *(*looker)(void *), in
 		call, made, rounds, g_race_good[0], g_race_good[1], g_race_good[2], g_race_faults, g_race_faults ? g_race_fault.error : 0);
 }
 
-/* each round two threads take one file's name away at once */
+/* each round two threads try to take one file's name away at once */
 static int g_round, g_round_left, g_taken_away;
 static pthread_cond_t g_round_changed = PTHREAD_COND_INITIALIZER;
 enum { DELETE_ROUNDS = 150 };
@@ -1309,7 +1309,7 @@ static double message_seconds(const char *text, int seconds)
 	return (double)(to.tv_sec - from.tv_sec) + (double)(to.tv_nsec - from.tv_nsec) * 1e-9;
 }
 
-/* waits until COUNT message windows have been opened, five seconds at most */
+/* waits until COUNT message windows have been opened, up to 1,000 sleeps of 5 ms */
 static int messages_are(int count)
 {
 	const struct timespec moment = {0, 5000000L};
@@ -2070,7 +2070,7 @@ static void test_write_at(const char *path)
 		close(fd);
 }
 
-/* and so does a read (port/library/startup.c reads the player's executable so) */
+/* and so does a read (port/runtime/log_limit.c reads the log so) */
 static void test_read_at(const char *path)
 {
 	int fd = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
@@ -2102,8 +2102,8 @@ static void test_file_kinds(const char *root, const char *second)
 		S_ISDIR(folder_status.st_mode));
 }
 
-/* a file's write time to 100 ns, where the Windows C library's own is a whole second. test_tools.py makes the files and sets
-   their times, so both systems' programs must read the same units; a link has the time of the file it names */
+/* a file's write time to 100 ns, where the Windows C library's own is a whole second. Both systems' programs must
+   read the same units from the files in the times folder. A link has the time of the file it names */
 static void test_file_times(const char *root)
 {
 	static const struct { const char *name; long long seconds; long units; } kept[4] = {

@@ -51,10 +51,10 @@ def view_answer_rules():
 
 
 class LookWorld(DeviceWorld):
-    """DeviceWorld with the second level's four look tests: from TESTS_FROM seconds, test k waits for the pitch at or past 15
-    degrees its way (up, down, up, down), GAP reads after the one before passed. Global 17 counts an answer made with the
-    look stick let go or held the asked way, global 18 one made with the stick held against the waiting test (a push run on
-    into the next test), each setting the other to 0; their slots read with other bits above the count, as the level's do.
+    """DeviceWorld with the second level's four look tests: from TESTS_FROM seconds, with GAP reads between tests. Global 17
+    counts a pitch at or past 15 degrees the asked way (up, down, up, down) with the look stick let go or held that way.
+    Global 18 counts the stick held against the waiting test, whatever the pitch. Each sets the other to 0. Their slots
+    read with other bits above the count, as the level's do.
     WALL: the move stick does nothing while the player faces within 45 degrees of turn angle 0. SECOND_VIEW: every third read
     of the camera is a view 57 away, turned. SCENE_UNTIL: a scene's camera until then; SKIPPABLE_FROM: an A press from then
     ends the scene."""
@@ -134,8 +134,8 @@ def look_world_run(limit=300.0, skip=False, **world):
 @check
 def look_by_counts():
     """--look-by counts: the four look tests answered by taps of a few reads, each judged by the level's globals 17 and 18,
-    never held on into the next test; the normal path, then walk tries with a turn between two that did not walk; the render
-    view's second view dropped."""
+    never held on into the next test. The normal and inverted paths, then walk tries with a turn after a failed try.
+    The render view's second view dropped."""
     notes = []
     for case in ({}, {"pitch": 20.0, "gap": 1}, {"pitch": 1.5}, {"pitch_at": 40.0}, {"tests_from": 60.0},
                  {"second_view": True}, {"wall": True}, {"pitch": -4.0}, {"scene_until": 40.0, "tests_from": 42.0},
@@ -221,7 +221,7 @@ def look_options():
 
 class RevertWorld(LookWorld):
     """LookWorld with the game time (6 ticks a read) and the level's trigger volume count (7) read after the counts. At
-    LEVEL_START the game time goes back to 0 (a level's start, before any test). At REVERT_AT the level is set back (a
+    LEVEL_START the game time reads 6 again (a level's start, before any test). At REVERT_AT the level is set back (a
     death): the game time to 7, held there HOLD reads (a load), the player back at the start, the four look tests again from
     5 s later; with OTHER the count becomes 52 then (another level, not a revert)."""
 

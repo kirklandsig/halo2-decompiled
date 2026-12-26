@@ -53,12 +53,12 @@ class Changes:
 
 
 class Watch:
-    """The watch over the game of one run. PROGRAM reads it: a LinuxProgram or a WindowsProgram.
+    """The watch over the game of one run. PROGRAM finds it: a LinuxProgram or a WindowsProgram.
 
     GUARD: what the run is stopped for. SAVES_ROOT: the folder whose saves are counted. EVERY_FRAME: the run's picture
-    file, of which each picture is read (--every-frame). DRIVER: the StepDriver that makes the steps (--ready), which
-    goes by the newest picture in the file PICTURE. TIMES: a folder for small build files; the game is then read at each
-    of its frames (--times)."""
+    file, checked for new pictures (--every-frame). DRIVER: the StepDriver that makes the steps (--ready), which
+    goes by the newest picture in the file PICTURE. TIMES: a folder for small build files; the game is then sampled
+    for frame timings (--times)."""
 
     def __init__(self, program, guard=GUARD_STARTS, saves_root=None, every_frame=None, driver=None, picture=None,
                  times=None):
@@ -99,7 +99,7 @@ class Watch:
         return self.readings(process.returncode)
 
     def second(self):
-        """The seconds since the game's process began, which are the run report's within a few hundredths."""
+        """The seconds since process start on Linux or the first sight of the call to main on Windows."""
         return round(time.time() - self.start, 2)
 
     # finding the game
@@ -136,7 +136,7 @@ class Watch:
         return {"manager": self.at[MANAGER], "frames": self.program.counter(self.times), "jobs": jobs and jobs + JOBS}
 
     def probe(self):
-        """The measurements of a script's steps, on this game."""
+        """The measurements of a script's steps, on this game. A {variant puts ...} step writes to game memory."""
         driver, at = self.driver, self.at
         return Probe(
             lambda text: driver.put({"text": text.rstrip("\n"), "line": None}), self.program.address,

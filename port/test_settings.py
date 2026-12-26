@@ -1,8 +1,8 @@
 """port/test_settings.py: keep tests out of the player's folders.
 
 The port reads its drive and save locations from the environment. With
-no HALO2_PORT_ROOT it uses the player's own folder. Each test script
-starts its main function with
+no HALO2_PORT_ROOT it uses the player's own folder. A test script
+sets up its own folder with
 
     test_settings.own(OUT / "root")
 
@@ -35,7 +35,7 @@ BUILD = pathlib.Path(__file__).resolve().parents[1] / "build"
 ROOT_SETTING = "HALO2_PORT_ROOT"
 # the port's settings, by how their names begin
 PORT_SETTINGS = ("HALO2_PORT_", "PORT_")
-# what the runtime's gamepad files read their maps from, and the folders the port has its drives in with no root
+# SDL's gamepad settings and the folders the port uses for its drives with no root
 OTHER_SETTINGS = ("SDL_GAMECONTROLLERCONFIG", "SDL_GAMECONTROLLERCONFIG_FILE", "SDL_GAMECONTROLLER_IGNORE_DEVICES",
                   "SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT", "SDL_GAMECONTROLLER_USE_BUTTON_LABELS",
                   "XDG_DATA_HOME", "LOCALAPPDATA")
@@ -45,7 +45,7 @@ STARTERS = ("wine", "strace", "setarch", "linux32", "timeout", "env", "nice", "s
 
 
 class NoRoot(RuntimeError):
-    """a program of the port started with no root of the test's own"""
+    """a program of the port would start with a missing or misplaced root"""
 
 
 def is_setting(name):
@@ -71,7 +71,8 @@ def own(root, keep=(), rootless=()):
     """Clear inherited settings except those in keep, create root and set
     HALO2_PORT_ROOT. Install the launch check and return the absolute Path.
 
-    rootless lists program file names allowed to run without a root.
+    rootless adds program file names allowed to run without a root.
+    Earlier calls' names remain allowed.
     These tests arrange another location for saves, such as a private HOME
     or the drives beside check-pc.exe."""
     root = pathlib.Path(root).resolve()
@@ -108,8 +109,8 @@ def _inside(path, folder):
 def program(words, folder=None):
     """Return the first program found under BUILD, or None.
     Resolve paths relative to folder or the current directory. Check only
-    the first word unless it names a launcher in STARTERS, whose options
-    may precede the program."""
+    the first word unless its file name begins with an entry in STARTERS,
+    whose options may precede the program."""
     words = [words] if isinstance(words, (str, bytes, os.PathLike)) else list(words)
     words = [os.fsdecode(word) for word in words]
     if not words:

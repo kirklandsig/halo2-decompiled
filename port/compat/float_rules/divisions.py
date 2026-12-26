@@ -7,7 +7,8 @@ from float_rules.function import Function, dominators
 
 
 def divisions(lines, repeated, divisors):
-    """The function's divisions as the console's compiler does them. divisors gets the names of those with one inverse."""
+    """The function's divisions as the console's compiler does them. Divisions by constants change lines in place.
+    divisors gets the names of divisors marked for sharing, except those in repeated."""
     widened = {m.group(1): m.group(2) for m in map(WIDENED.match, lines) if m}
     found = by_variables(lines)
     # what a root is taken of is a double here; where its divisor divides floats too, all have the one inverse, a float

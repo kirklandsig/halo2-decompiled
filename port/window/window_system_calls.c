@@ -53,7 +53,7 @@ PORT_SYSTEM_CALLS(PORT_SYSTEM_DECLARE)
 #undef PORT_SYSTEM_DECLARE
 #endif
 
-/* Only these calls can be replaced by a test. Each entry points to a slot
+/* Only these calls can be replaced through port_window_system_stand_in. Each entry points to a slot
    in port_system. At opening we save the original call in own before
    installing any stand_in the test has supplied. */
 static struct

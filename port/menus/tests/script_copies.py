@@ -68,18 +68,16 @@ def dry_run_commands():
 def slack_waits_longer_for_each_games_start_and_end():
     """--slack plays copies of the game-start scripts, line for line the
     scripts, with other waits only: every step of a group after a game's
-    start, and again every step at or after its first B on the post-game
+    start, and again every step at or after its first press on the post-game
     statistics, comes that much later, on one clock for all its copies,
     and the time limit grows by it for each such moment and once more. On a
     small pair whose guest joins between two games every number is known:
     the guest's join moves with the first game's start and end and its
     steps in the second game with the second's. On the scripts here, group
-    by group, every group has two such moments for each of its games, four at
-    most (and the two paths of kept variants more, with three and four games;
-    a copy that joins a
-    game already going adds its own level), no
-    script loses a step, and the checks of the copies' order hold on the
-    copies too."""
+    by group, each start on the lobby's start entry and each game's first
+    press on the statistics count (a copy that joins a game already going
+    adds its own level), no script loses a step, and the checks of the
+    copies' order hold on the copies too."""
     host = textwrap.dedent("""\
         # a hosting copy
         # menus: --seconds 900 --online-loopback 51800,51900 --game-start --cache c
@@ -122,7 +120,7 @@ def slack_waits_longer_for_each_games_start_and_end():
         assert [w for w, _ in words(got[0])] == ["60", "88", "level", "+90", "+90", "+200", "+128", "+102", "+25"], (
                 got[0])
         # the guest's own B on the second game's statistics (138 s into its level, 450 s on the host's clock) is the
-        # second moment
+        # fourth moment
         assert [w for w, _ in words(got[1])] == ["60", "380", "level", "+170", "+48", "+25"], got[1]
         assert "--seconds 1100 " in got[0] and "--seconds 1000 " in got[1], got
         for old, new in zip((host, guest), got):
@@ -149,7 +147,7 @@ def slack_waits_longer_for_each_games_start_and_end():
             new = read_file(copies[path])
             assert [n for _, n in words(old)] == [n for _, n in words(new)], path
             more = [float(re.search(r"--seconds[ =]([0-9.]+)", x).group(1)) for x in (old, new)]
-            # (a start and an end for each game the script itself starts, and once more; a campaign's level has no end)
+            # (a start and an end for each game of the group, and once more; a campaign has no statistics)
             own = len(re.findall(r"A on the start entry", old))
             alone = "--online-loopback" not in script_settings(path)[0]
             wide = (80, 80 * (own + 1)) if CAMPAIGN in script_settings(path)[0] else (80 * (2 * own + 1),) if alone \
@@ -176,7 +174,7 @@ def pace_shortens_every_wait_alike():
     its game keeps the whole of it. On every script here: the same steps, comments, rows and level mark, and nothing the
     format check says no to."""
     text = textwrap.dedent("""\
-        # a script with every kind of line
+        # a script with waits in seconds and reads
         # menus: --seconds 900 --game-start --cache c
         60    press start-button 8    # title screen [0x9]: start
         190   pad 2 plug              # [any]: the second gamepad goes in
@@ -236,8 +234,8 @@ def pace_shortens_every_wait_alike():
 def a_kept_cache_is_held_for_a_windows_run():
     """The Windows program gets port/play's kept cache by port/play's own functions: its lock is held while the run
     goes, and its preferences file is deleted ('reset': the game keeps the last variant's name there, so a kept one
-    opens the next lobby on the last game's type), put back as an earlier run left it ('frozen') or left alone ('kept').
-    No other file is touched."""
+    opens the next lobby on the last game's type), saved or put back from the saved copy ('frozen') or left alone
+    ('kept'). The map copies stay."""
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
         folder = os.path.join(d, "cache", "test-game")
         for drive in ("z", "n"):
@@ -265,7 +263,7 @@ def kept_cache_preferences_through_port_play():
     """What a run that keeps a cache does with the kept preferences file is the runner's --preferences, or the script's
     own on its settings line: 'reset' (the default) hands port/play its --forget-preferences, 'frozen' its
     --freeze-preferences (the map copies stay), and 'kept' nothing. A script with no --cache gets none, and may not name
-    --preferences; the table's word is port/play's own, from its report."""
+    --preferences; for 'reset' and 'frozen' the table includes port/play's own words from its report."""
     options = PREFERENCES_OPTIONS
     assert sorted(options) == sorted(PREFERENCES), options
     forget, freeze = options["reset"], options["frozen"]
@@ -379,7 +377,7 @@ def the_windows_commands():
     rule = read_file(os.path.join(ROOT, "port", "linker", "run_settings.py"))
     for name, value in (("ONLINE_SETTINGS", NETWORK_SETTINGS), ("ONLINE_ADDRESS_SETTING", NETWORK_OFF[:-4])):
         assert re.search(r'^(\w+, )?%s\b.* = .*"%s"' % (name, value), rule, re.M), (name, value)
-    # the words of each end a Windows run can have
+    # the words of a crash, an exit and a missing function
     for stop, words in (({"kind": "crash", "what": "a bad memory access", "at": {"text": "f (x.cpp)"}, "stack": [
             {"text": "g"}]}, "a bad memory access at f (x.cpp) (chain: g)"),
             ({"kind": "exit", "status": 0}, "the program ended by itself with status 0"),

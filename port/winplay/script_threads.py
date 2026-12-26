@@ -39,7 +39,7 @@ def script_expression(code, t):
 
 class ScriptReader:
     """Sample one run using the port/link.py module passed as link.
-    bodies also reads every script body. live names the table of script thread changes.
+    bodies also reads every script body. live names the table of script thread changes, deleted at the start.
     places names the file used to request the Windows threads' locations from the program."""
 
     def __init__(self, link, map_file, every=SCRIPTS_EVERY, bodies=False, live=None, places=None):
@@ -61,7 +61,7 @@ class ScriptReader:
             os.unlink(str(path))
 
     def environment(self, env):
-        """The setting that names the request file to the program."""
+        """Delete any old request file and add its setting to ENV in place."""
         if self.requests:
             self.drop(self.requests.file)
             env[self.link.WINDOWS_PLACES_FILE_SETTING] = wine_path(str(self.requests.file))

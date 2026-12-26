@@ -166,7 +166,7 @@ static long long port_ulps(double a, double b)
 }
 
 /* the x87 precision control: 0x0 for 24 bits, 0x200 for 53, 0x300 for 64,
-   in the hardware's control word (the game's _control87(0x10000, 0x30000)
+   in the hardware's control word (the game's _control87(0x9001f, 0xfffff)
    is 53 bits) */
 static void port_x87_precision(unsigned short bits)
 {

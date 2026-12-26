@@ -529,8 +529,8 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
    port_pixel_plan_span_lods to work out the span's levels first.
 
    At four pixels or the end of a row, port_pixel_plan_span_shade runs
-   the combiners and returns the colours in pixel order. Unused lanes
-   repeat the first pixel and their results are ignored. In check mode
+   the combiners and returns all four colours in pixel order. Unused
+   lanes repeat the first pixel. In check mode
    each pixel's colour is compared bit for bit with the interpreter's.
    The rasteriser then finishes the pixels in order. */
 
@@ -807,8 +807,8 @@ void port_pixel_plan_span_shade(struct port_pixel_plan *plan, unsigned band, uns
 			b->code_different++;
 	}
 	port_span_turn(parts, pixels);
-	/* all four rows (the caller's array has four and reads LANES of
-	   them): a copy of a known size, made in line */
+	/* all four rows, even for a short span: a copy of a known size,
+	   made in line */
 	memcpy(out, pixels, sizeof(pixels));
 	if (plan->check)
 		for (lane = 0; lane < lanes; lane++)

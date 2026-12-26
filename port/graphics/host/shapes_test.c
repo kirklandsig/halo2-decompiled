@@ -1,7 +1,7 @@
 /* port/graphics/host/shapes_test.c: the list of a run's shapes kept for the next run (graphics_shapes.c). Runs one after
-   another on one file: what a run adds comes back in the next one's order, the last run's first; damaged files, and one
+   another on one file: what a run adds comes back in that run's order, the last run's first; damaged files, and one
    whose read fails half-way, give what is whole in them and are mended; a file that is something else is left as it was;
-   and random runs agree with a plain model of the list. The file is the one SHAPES_TEST_FILE names. */
+   and random runs agree with a plain model of the list. The test removes the file SHAPES_TEST_FILE names. */
 
 #define _GNU_SOURCE
 #include <stdint.h>

@@ -43,7 +43,7 @@ static void fail(const char *why)
     exit(2);
 }
 
-/* what the game's side calls: an address arrives in 4 bytes, with zeros above */
+/* what the game's side calls: the low 4 bytes give the game's address */
 static void host_print(uint64_t text) { printf("guest says: %s\n", (char *)at((uint32_t)text)); }
 static int host_apply(uint64_t callback, int value)
 {

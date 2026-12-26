@@ -146,8 +146,8 @@ static void saves_with_kept_room()
 	TEST_CHECK("CreateFileA", "a full disk with that room: the save is written beside the old one, again and again", good);
 }
 
-/* The game needs 281 free 16 KB blocks for sign-in. Keep room for a campaign
-   unless reserving it would prevent a player from signing in. */
+/* The game looks for 281 free 16 KB blocks at sign-in. Keep room for a campaign
+   unless reserving it would bring up the warning about a full disk. */
 static void how_much_is_kept()
 {
 	const char *room = kept_room();

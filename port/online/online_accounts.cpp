@@ -83,7 +83,7 @@ static bool port_is_account(const XONLINE_USER *user)
 }
 
 /* The accounts, into an array of 16 users: S_OK and how many, 0 without any
-   (online_get_users 0x6c800, from the gamertag select screen 0x24ae45 and
+   (online_get_users 0x6c800, from c_gamertag_select_list::initialize 0x24af1a and
    online_find_automatic_signin_user 0x24ab0c). */
 HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 {
@@ -103,7 +103,8 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 
 /* A sign-in (online_logon_add_user 0x6c8b0, from the slot profile's
    sign_in_live 0x24b824), with four users, the signing-in one at its
-   controller's place. When one of the four is an account of this machine's:
+   controller's place. When one of the four is an account of this machine's
+   and a task slot and output pointer are available:
    S_OK and a task, which online_logon_add_user keeps as
    g_online_logon_task_index and the online task screen
    (online_task_screen_open 0x1487c3) waits for. Otherwise the offline answer, a

@@ -61,7 +61,7 @@ enum	/* milliseconds, but for the number of turns */
 };
 static const real VOICE_EDGE = 1.0f;	/* how far inside or outside a talker's reach a listener is put */
 static const real VOICE_MARGIN = 0.25f;	/* and who is nearer to its edge than this is neither */
-/* how far a place must be from every other player and from every place given
+/* how far a place must be from every other player but the talker and from every place given
    before it in the same turn, or two listeners stand in one spot */
 static const real VOICE_APART = 2.0f;
 
@@ -227,7 +227,7 @@ struct s_speak_look
 	unsigned int held_most[SAMPLED_PLAYERS];
 };
 
-/* the host speaks its file, and every copy goes on until the talk is played */
+/* the host speaks its file, and every copy goes on for VOICE_LOBBY_LISTEN after the talk */
 static void speak_and_look(bool hosting, s_speak_look *look)
 {
 	const unsigned int talk = (unsigned int)speak_milliseconds;

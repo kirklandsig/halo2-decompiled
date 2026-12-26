@@ -1,13 +1,14 @@
 /* port/runtime/windows/start_test.c: the test of the port's Windows start-up (start.c, with start_msvcrt.c or
    start_ucrtbase.c). Only for Windows.
 
-   A plain C program, linked with the start-up for each Windows C library and started under Wine once for each mode
-   (HALO2_PORT_TEST_MODE), with the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start in its environment.
+   A plain C program, linked with the start-up for each Windows C library and started under Wine in several modes
+   (HALO2_PORT_TEST_MODE). The ordinary runs have the arguments "first" and "two words" and HALO2_PORT_TEST_VALUE=start
+   in their environment.
    It prints a line for each check ("ok ..." or "FAIL ...") and one for each exit-time function ("exit-time ...").
    windows_start_tests.py starts it and checks the lines, their order, the exit status and what the start-up says.
 
-   PORT_TEST_PLAIN_MAIN builds it a second time with main under the plain symbol "main", as port/link/start.cpp has it, in
-   place of the C name _main: the start-up takes it by its alternate name. PORT_START_LIBRARY builds the library of the
+   PORT_TEST_PLAIN_MAIN builds it a second time with main under the plain symbol "main", in place of the C name _main
+   that port/link/start.cpp uses on Windows: the start-up takes it by its alternate name. PORT_START_LIBRARY builds the library of the
    "library-" modes. */
 
 #ifdef _WIN32
@@ -16,7 +17,7 @@
 
 /* the library of the "library-" modes, a DLL of its own with no C library:
    its last call (reason 0, with the process ending) says so on the
-   program's standard error, which test.py looks for */
+   program's standard error, which windows_start_tests.py looks for */
 __declspec(dllimport) void *__stdcall GetStdHandle(unsigned long which);
 __declspec(dllimport) long __stdcall NtWriteFile(void *file, void *event, void *routine, void *data, void *result,
 	const void *bytes, unsigned long size, void *place, void *key);
@@ -61,7 +62,7 @@ int __cdecl _write(int file, const void *bytes, unsigned int size);
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *library, const char *name);
 void *__cdecl memset(void *data, int value, unsigned int size);
-/* the start-up's own (start.c; port/runtime/host_faults.h) */
+/* the start-up's own (start_exit.h; port/runtime/host_faults.h) */
 void __cdecl port_host_interrupt(void);
 
 static int port_failures;
@@ -121,7 +122,7 @@ static void __cdecl port_end(int status, void *data)
 	_exit(status);
 }
 
-/* the graphics backend's end, which start.c's exit calls first where the
+/* the graphics backend's end, which start_exit.h's exit calls first where the
    program has one: every run has this one, and "graphics" alone hears it */
 static int port_graphics_heard;
 
@@ -186,7 +187,7 @@ static void __cdecl port_hangs(void)
 	_flushall();
 }
 
-/* still running when test.py's Ctrl+C comes */
+/* still running when windows_start_tests.py's Ctrl+C comes */
 static void __cdecl port_waits(void)
 {
 	printf("exit-time function waits for Ctrl+C\n");
@@ -233,18 +234,17 @@ static void __cdecl port_place(int status, void *data)
 /* With ucrtbase.dll the start-up has abort report no fault to the system
    (start_ucrtbase.c). The DLL says what it holds: _set_abort_behavior
    with a mask of 0 changes nothing and returns the setting (bit 1: write
-   the abort message, bit 2: report a fault). The DLL is the one test.py
-   names in HALO2_PORT_TEST_LIBRARY (Wine's own DLLs may load the other
-   one into the process too), found with LoadLibraryA, which gives an
-   already loaded DLL's handle: the image imports it, so it is loaded
-   before the start-up runs (the test imports only calls that the
-   runtime's files import too, whose import library names carry their
-   argument bytes). Wine's DLL keeps the setting as Microsoft's does, so
+   the abort message, bit 2: report a fault). The DLL is the one
+   windows_start_tests.py names in HALO2_PORT_TEST_LIBRARY (Wine's own
+   DLLs may load the other one into the process too), found with
+   LoadLibraryA, which gives an already loaded DLL's handle: the image
+   imports it, so it is loaded before the start-up runs.
+   Wine's DLL keeps the setting as Microsoft's does, so
    a start-up that left the call out fails here; what Microsoft's abort
    then does is for a run on Windows. msvcrt.dll has no such setting, and
    neither DLL of Wine's says what kind of program it holds (both
    _query_app_type and __get_app_type end the program there as calls
-   Wine does not have): test.py's trace of the start-up's calls covers
+   Wine does not have): windows_start_tests.py's trace of the start-up's calls covers
    the rest */
 static void port_library_checks(void)
 {
@@ -638,7 +638,7 @@ void __cdecl port_settings_load(void);
 void __cdecl port_settings_load(void) {}
 
 /* The game's place where a player starts it (launch_windows.c, play.cmd). With HALO2_PORT_DATA_CHECK the game's program
-   looks at the player's files and ends; so does this one. */
+   looks at the player's files and ends; this one gives the look's lines and ends. */
 static void port_play_lines(const char *lines, unsigned int size)
 {
 	if (!getenv("HALO2_PORT_DATA_CHECK"))
@@ -654,7 +654,7 @@ static int mode_play_fine(void)
 	return 0;
 }
 
-/* one with something to say on each thing that a player can have better; the look before it finds a map pack */
+/* one with something to say on several things that a player can have better; the look before it finds a map pack */
 static int mode_play_advice(void)
 {
 	static const char look[] = "port runtime: map packs: fault: pack 1: a stand-in's, by the look\n";
@@ -682,7 +682,7 @@ static int mode_play_line(void)
 	return 0;
 }
 
-/* one that had no memory addresses left and closed itself, by the way of its window's close */
+/* one that was running out of memory addresses and closed itself, by the way of its window's close */
 static int mode_play_addresses(void)
 {
 	static const char line[] = "port window: room: The game was running out of memory addresses, says a stand-in, and has closed.\n";

@@ -1,5 +1,5 @@
 /* port/runtime/launch_windows.c: the game started by a player, with a double
-   click on halo2-port.exe or through play.cmd, which only calls it.
+   click on halo2-port.exe or through play.cmd, which also reports a failed start.
 
    This process is not the game. It starts the program again, twice, each time
    as a process of its own with its lines in log.txt beside the program, and
@@ -7,7 +7,7 @@
 
    1. the look (HALO2_PORT_DATA_CHECK): the program finds the player's copy of
       the game or asks for it (port/link/first_start.c), looks at it
-      (port/link/data_folder.c), prints its folder and ends. What is wrong is
+      before the game starts, prints its folder and ends. What is wrong is
       said before the game starts;
    2. the game, with that folder.
 
@@ -16,12 +16,12 @@
    anything. This one is still there then, reads the status and the log, and
    says in plain words what happened.
 
-   What it chooses for the player (a window, the graphics card, the sound) it
+   The defaults it chooses for the player (the graphics card, the sound) it
    names in HALO2_PORT_FILE_FIRST, so that the player's settings file goes
-   before it, and what the environment has already stays (settings.c).
+   before them (settings.c). It asks for a window itself.
 
-   A program started in any other way, by a test or with settings of its own,
-   does not come here: port_launch says so and the caller goes on. */
+   When port_launch does not recognize a player's start, as with a test
+   that sets HALO2_PORT_WINDOW, it says so and the caller goes on. */
 
 #ifdef _WIN32
 
@@ -64,7 +64,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 /* how the game ends (port/docs/trouble.md) */
 #define ENDED_BY_CLOSE 0xc000013aul /* Ctrl+C, and the close of a window */
 #define ENDED_AT_LIMIT 5            /* HALO2_PORT_WINDOWS_SECONDS were over */
-#define ENDED_AS_SECOND 2           /* another copy has the folder of the saves */
+#define ENDED_AS_SECOND 2           /* another copy has one of the game's folders, or a memory reservation failed */
 #define ENDED_AT_FAULT 3
 #define ENDED_WITHOUT_WINDOW 4
 #define ENDED_WITHOUT_COPY 6
@@ -98,8 +98,8 @@ enum told
 
 static char here[NAME]; /* the program's own folder; empty when its name cannot be had */
 
-/* the log, open from the start to the end: nobody else can write it, and so a
-   second start from this folder finds out that there is a first */
+/* the log, open except while the last game's is renamed: nobody else can write
+   it while it is open, and so a second start finds out that there is a first */
 static int log_file = -1;
 
 /* the first line of a log that holds a look: such a log is no game's, and the
@@ -139,6 +139,7 @@ static void let_read(const char *words)
 
 /* ---- the folder and its files ---- */
 
+/* The next call writes over the name. */
 static const char *beside(const char *name)
 {
 	static char path[NAME];
@@ -295,7 +296,7 @@ static void choose_settings(void)
 	set("HALO2_PORT_WINDOW_STATE_FILE", beside("window.txt"));
 }
 
-/* The name of a copy that was dropped on play.cmd. The command interpreter
+/* The first name dropped on play.cmd, cut out in place. The command interpreter
    reads the signs & ^ % , ; = in it itself, so play.cmd hands on what stands
    behind its own name in the line it was started with: the names, quoted
    where they have a space, and one quotation mark more */
@@ -323,9 +324,9 @@ static void bare_name(char *name)
 }
 
 /* Which copy of the game: the one that was dropped or typed; the one the
-   environment names, a launcher's; the maps folder beside the program; else
-   the program knows the one of last time, or asks. 1 when it is the program
-   that finds the copy, and writes the place down */
+   environment names, a launcher's; the settings file's; the maps folder beside
+   the program; else the program knows the one of last time, or asks. 1 when
+   this start asks the program to find the copy */
 static int choose_copy(int argc, char **argv)
 {
 	static char line[2 * LINE], name[NAME], asked[NAME + 8];
@@ -497,8 +498,8 @@ static enum told say_end(unsigned long status)
 	return ask_for_help();
 }
 
-/* whether the game had no sound as it ended: no way to the speakers opened, or
-   their device went away and no other came */
+/* whether the log says the game fell silent, or the sound device went away
+   more often than one came back */
 static int was_silent(void)
 {
 	return log_lines(LOG_SILENT, 0) || log_lines(LOG_SILENT_BY_ITSELF, 0) ||
@@ -722,7 +723,7 @@ static int is_the_games_name(const char *program)
    chosen whether there is a window, as whoever starts the game itself does
    (this file, a tool, the check of the PC), and either the program has a text
    window to itself, as after a double click; or it lies in a player's folder,
-   with none of the settings a tool gives it, and its name was typed */
+   with neither the game's copy nor the saves folder named in the environment */
 static int is_for_a_player(const char *program, int alone)
 {
 	if (port_setting(PORT_START_FILE_SETTING))

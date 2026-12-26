@@ -13,7 +13,7 @@ class Plans:
         self.stop(place)
 
     def part(self, name, steps):
-        """Run STEPS, log any GaveUp and try to return to the main menu before the next part."""
+        """Run STEPS, log any GaveUp from them and try to return to the main menu before the next part."""
         began, lost = self.now, self.lost
         self.note("BEGIN " + name)
         try:

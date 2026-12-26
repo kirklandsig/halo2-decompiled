@@ -68,7 +68,7 @@ static bool save_profile(DWORD number)
 }
 
 /* Return the save number, or zero if the file cannot be opened or its length or signature is wrong.
-   size excludes the signature. Read one extra byte to detect an oversized file. */
+   size excludes the signature. Read into g_back, one extra byte to detect an oversized file. */
 static DWORD read_back(const char *path, DWORD size)
 {
 	BYTE mark[MARK];
@@ -128,6 +128,7 @@ static int left_over()
 	return count;
 }
 
+/* The next call overwrites the path returned here. */
 static const char *beside(const char *host, const char *end)
 {
 	static char path[1200];

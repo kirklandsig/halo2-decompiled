@@ -34,7 +34,7 @@ __attribute__((noinline)) static int PORT_W(tile_have)(struct port_wide_tile *p,
 	right = ~bounds[1];
 	top = bounds[2];
 	bottom = ~bounds[3];
-	/* (places read are within 2^23 of 0, so these fit) */
+	/* (block coordinates are texel coordinates divided by four, so these differences fit) */
 	if (right - left >= PORT_WIDE_TILE_COLUMNS || bottom - top >= PORT_WIDE_TILE_ROWS)
 		return 0;
 	if (p->level != l)
@@ -453,7 +453,7 @@ static inline __attribute__((always_inline)) int PORT_W(beside)(struct port_plan
 }
 #endif
 
-/* Sample one level per lane into OUT, one vector per colour channel.
+/* Sample one level per lane into OUT, one vector per needed color channel.
    U and V are fractions of the level's size or distances in texels.
    W is a fraction of the volume's depth. LINEAR and LINEAR_BITS mark
    the same lanes, as a vector mask and a bit set. These lanes filter

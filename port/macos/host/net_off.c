@@ -1,6 +1,6 @@
 /* port/macos/host/net_off.c: the network and the voice are off on the Mac, whose build has none of port/online's host
-   files. Every call of port/online/online_host.h that the game's side makes gets here the answer that header gives for
-   a PC with no network and no headset: no address, no socket, nothing heard. The calls that only tests make are left
+   files. The game's side gets stand-ins for the calls of port/online/online_host.h: no address, no socket, no last
+   error, nothing heard. The clock is in stubs.c. The calls that only tests make are left
    out. Built with the second pass (pass/host_bias.cpp), as the game's addresses come in. */
 #include <stdlib.h>
 #include <string.h>

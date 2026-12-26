@@ -78,8 +78,8 @@ def pad_library_commands(out_dir, entry, clang, lld):
 
 
 def pad_library(args, dry=False):
-    """(the library's file for a run, a note on it): --pad-library, or built, again only when its source or its table has
-    changed. DRY: nothing is built."""
+    """(the library's file for a run, a note on it): --pad-library, or built, kept while its source time and build commands
+    match the saved note. DRY: nothing is built."""
     if args.pad_library:
         path = os.path.abspath(args.pad_library)
         if not dry and not os.path.isfile(path):

@@ -9,7 +9,7 @@
 struct s_sound_run
 {
 	DWORD given;      /* frames the microphone gave */
-	DWORD most;       /* the most handed to the far end at once */
+	DWORD most;       /* the most gathered at once, including lost frames */
 	bool talking;     /* the far end took the talker as talking meanwhile */
 };
 
@@ -18,7 +18,7 @@ struct s_sound_run
 static DWORD sound_crowd;
 
 /* The engine as two machines' at once: what its microphone gives comes back as the
-   far talker's, 83 ms of it together, as the game's sends bring it. The frames
+   far talker's, in batches at least 83 ms apart, as the game's sends bring it. The frames
    from lost_from up to lost_to, counted in the order they were given, are left
    out */
 static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to,
@@ -68,8 +68,8 @@ static void sound_word(const char *spoken, const char *heard, int skip, int word
 		printf("note: word %d: %d ms later, %d of 100 alike, %d of 100 as loud\n", word, later, alike, loud);
 }
 
-/* the sound headset's two settings, read at once (the port reads them at
-   the next call after the secure layer starts) */
+/* the sound headset's two settings, read at once with an engine (the port
+   reads them at the next call for settings after the secure layer starts) */
 static void sound_settings(XHVEngine *engine, const char *microphone, const char *earpiece)
 {
 	port_test_setenv("PORT_ONLINE_HEADSET_MICROPHONE", microphone);
@@ -83,7 +83,7 @@ static void sound_settings(XHVEngine *engine, const char *microphone, const char
    writes, one at another rate, and what the stand-in for the server writes */
 static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
 
-/* the far talker, with nothing of an earlier run left */
+/* the far talker registered anew, with the headset's counts kept */
 static void sound_talker_anew(XHVEngine *engine)
 {
 	engine->UnregisterRemoteTalker(test_talker(5));

@@ -162,7 +162,7 @@ static int port_rows(unsigned long const (*bodies)[32], int rows)
 		memcpy(in, bodies[n], sizeof(in));
 		memcpy(&bits, &in[15], 4);
 		bits >>= 3;
-		/* The first case varies the material count, disables pushes or omits material 1's velocity. */
+		/* The first case varies the material count and whether pushes are disabled. */
 		port_body(in, out, 1 + bits % 3, (bits >> 4) & 1, 14 ^ (((bits >> 5) & 7) == 7 ? 2 : 0));
 		port_body(in, out + 4, 3, 0, 14);
 		port_body(in, out + 8, 2, 1, 14);

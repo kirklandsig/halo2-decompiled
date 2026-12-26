@@ -41,10 +41,10 @@ static unsigned int port_voice_given[PORT_VOICE_PORTS];  /* the frames handed ov
 /* what is heard of each talker */
 static struct port_voice_heard port_voice_ears[PORT_VOICE_TALKERS];
 static int port_voice_ears_used[PORT_VOICE_TALKERS];  /* a run has begun */
-static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the last number came */
+static unsigned int port_voice_ears_time[PORT_VOICE_TALKERS]; /* when the highest number of the run first came */
 
 /* The game takes a headset for a whole one, and the talk of the lobby and the
-   radio goes there and not to the speakers. So the log says once which end is
+   radio normally goes there. So the log says once which end is
    missing, for the player who wonders why nobody is heard */
 static void port_voice_tell_missing(void)
 {
@@ -110,6 +110,7 @@ int PORT_NET_CALL port_voice_headset(int port)
 	return port >= 0 && port < PORT_VOICE_PORTS && port_voice_ports[port];
 }
 
+/* the host's own microphone ignores this switch */
 void PORT_NET_CALL port_voice_talk(int port, int on)
 {
 	if (port >= 0 && port < PORT_VOICE_PORTS)

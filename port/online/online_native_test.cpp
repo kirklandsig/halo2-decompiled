@@ -6,7 +6,7 @@
    0xb52b0 watches it, the reasons WSAGetLastError gives, the key, address and
    connection calls, a peer's datagrams between two processes (a session's host
    and a client joining it, each with its own port base) with the host finding
-   the client's console address and key as transport_security_resolve_address
+   the client's console address and key identifier as transport_security_resolve_address
    0x7ab60 does, quality-of-service probes (in one process and between the two)
    read as network_qos.cpp reads them, what a stranger on the network can send
    (made-up senders, answers to probes nobody asked it, more than the game can
@@ -111,7 +111,7 @@ static bool wait_readable(long s, int milliseconds)
 }
 
 /* transport_endpoint_test_connection 0xb52b0's test, as it makes it, but
-   waiting up to milliseconds between looks: 1 when the connection is
+   waiting up to 10 milliseconds at each look: 1 when the connection is
    made, -1 when it failed, 0 when it is still being made */
 static int test_connection(long s, int milliseconds)
 {
@@ -226,7 +226,7 @@ static XNetStartupParams test_parameters(void)
 	return parameters;
 }
 
-/* the network started anew, with the port base set to this one */
+/* starts the network with this port base; an open QoS socket keeps its old port */
 static void set_base(unsigned base)
 {
 	char text[16];
@@ -236,7 +236,7 @@ static void set_base(unsigned base)
 	XNetStartup(&parameters);
 }
 
-/* the console address the port gives a machine (online_machines.cpp,
+/* the console address the port gives a machine with a set host address (online_machines.cpp,
    port_own_address): its host address, the base in wPortOnline, and the
    two again as abEnet */
 static XNADDR test_console_address(DWORD host, unsigned base)
@@ -296,7 +296,7 @@ static void startup(void)
 static void accounts(void)
 {
 	port_test_setenv("PORT_ONLINE_ACCOUNTS", NULL);
-	static XONLINE_USER users[16];     /* static: main's frame stays small */
+	static XONLINE_USER users[16];     /* static: accounts' frame stays small */
 	memset(users, 0xab, sizeof(users));
 	DWORD count = 7;
 	check(XOnlineGetUsers(users, &count) == S_OK && count == 0 && users[0].hr == (HRESULT)0xabababab,
@@ -473,9 +473,9 @@ struct test_second
 	unsigned base;
 };
 
-/* the client: joins the host's session as network_session_join 0x59e50 does,
-   once under a key the host never registered (dropped there), then
-   under the session's; and reads the host's answer */
+/* the client: resolves the host as network_session_join 0x59e50 does,
+   sends once under a key the host never registered (dropped there), then
+   under the session's; reads the answer, probes the host and exits */
 static void client(const XNADDR *host, const XNKID *kid, const XNKEY *key, unsigned base)
 {
 	failures = 0;
@@ -607,7 +607,7 @@ static void client_joins(long s, const XNKID *kid, unsigned client_base)
 }
 
 /* the host goes on with its frames (answering the client's probes) until the
-   client is done: its exit status */
+   client is done: its exit status, or -1 if stopped after about 15 seconds */
 static int serve_until_done(int child)
 {
 	int status = child > 0 ? -2 : -1;

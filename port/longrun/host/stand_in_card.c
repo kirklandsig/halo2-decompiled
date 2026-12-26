@@ -1,6 +1,6 @@
 /* port/longrun/host/stand_in_card.c: the sound test's stand-in for the
    host's sound library (port/sound/outputs_test_host.h) with a card that goes
-   when it is asked to. trouble.py builds it as the Linux sound server's
+   when it is asked to. starts/stand_ins.py builds it as the Linux sound server's
    library and, with STAND_IN_WAVE, as the wave library of the Windows program.
 
    The asking is done by a file, whose name is in STAND_IN_CARD_ASK. It is
@@ -48,7 +48,7 @@ static unsigned long end_after_ms;
 static char end_folder[600];
 
 /* What lies there from before (a program that ended in a save leaves its
-   file) does not count: those names are kept as the watch is asked for. */
+   file) does not count for up to LEFT_MOST names kept when the watch is asked for. */
 #define LEFT_MOST 16
 static char left_there[LEFT_MOST][300];
 static int left_count;

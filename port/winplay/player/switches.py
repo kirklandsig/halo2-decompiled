@@ -129,7 +129,8 @@ class Switches:
         return note
 
     def other_way(self, vol, shut, second, r):
-        """Try the next "or" way to VOL when door SHUT stays closed. Return True if the unit joins that way."""
+        """Try the next "or" way to VOL when door SHUT stays closed. The old way ends even if joining fails.
+        Return True if the unit joins another way."""
         others = self.rules("ors").get(vol)
         if not others or self.other_ways.get(vol, 0) >= OTHER_WAYS:
             return False

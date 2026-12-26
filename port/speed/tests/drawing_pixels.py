@@ -37,7 +37,7 @@ def unchanged_pixels():
                      forms + [(3000, 0, n, (fault, {})) for n, fault in enumerate(faults, 1)])
     if not runs:
         return
-    # draws, with such a texel, pixels shaded, left as they were, wrong
+    # draws, with such a texel or corner color, pixels shaded, left as they were, wrong
     numbers = [r.numbers for r in runs]
     check(what + ": colour, depth and counts as with every span worked out, in nine forms",
           *right(runs[:9], "3000 draws, ", 5))
@@ -56,7 +56,7 @@ def colour_programs():
         (40000, 7, ("a list", {"HALO2_PORT_PIXEL_CODE": "0"})),
         (40000, 8, ("a list by halves", {"HALO2_PORT_PIXEL_CODE": "0", "HALO2_PORT_PIXEL_WIDE": "halves"}))])
     if not runs or runs[0].numbers[:1] == [0]:
-        return                  # (a processor without SSE4.1 has no such programs)
+        return                  # (an x86 processor without SSE4.1 has no such programs)
     # programs, choosing by the highest bit, by the lowest, lanes, wrong
     check(what + ": every lane as the plan's own steps give it, in six runs", *right(runs, "", 5))
     check(what + ": tens of thousands, many that choose between two sums", all(

@@ -28,7 +28,7 @@ unsigned long _tls_index = 0;
 __declspec(allocate(".tls")) char _tls_start = 0;
 __declspec(allocate(".tls$ZZZ")) char _tls_end = 0;
 
-/* the thread-local callbacks: none of the start-up's own, between two
+/* the thread-local callbacks, including start_watch.h's, between two
    null markers (the list the directory gives starts after the first and
    ends at the second) */
 typedef void (__stdcall *port_tls_callback)(void *image, unsigned long reason, void *reserved);
@@ -60,7 +60,7 @@ __asm__(".globl __tls_array\n.set __tls_array, 0x2c\n");
 
 /* ---- the program's manifest: a resource of type 24 with the
    name 1, which is a program's own. The resource tree has three levels
-   (type, name, language 1033), each a directory of 16 bytes and one entry
+   (type, name, language 1033), each a directory of 16 bytes with entries
    of 8 (a number, and the next level's place from the tree's start with
    the top bit set, or the data's); then the data's own entry: its address
    from the image's base, its bytes, its code page and a zero. The linker

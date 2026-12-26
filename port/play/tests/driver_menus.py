@@ -11,7 +11,7 @@ from tests.common import ROOT, capture, check, line, load_drive, scratch
 from tests.menu_worlds import A, B, QUESTION, START, Screens, SharedScreens, SlowScreens
 
 OPTIONS = 0xda              # the campaign's options
-# Each screen gives its ID, opening row, requested row (None keeps the focus), row count and button to advance.
+# Each screen gives its ID, opening row, requested row (None accepts any row), row count and button to advance.
 AT_TITLE, NEW, NAME = (TITLE, 0, None, 1, START), (PROFILES, 1, 0, 3, A), (KEYBOARD, 0, None, 1, START)
 AT_LEVELS, AT_DIFFICULTY = (LEVEL_LIST, 0, None, 9, A), (DIFFICULTIES, 1, 0, 4, A)
 NEW_WAY = [AT_TITLE, NEW, NAME, (MAIN_MENU, 3, 0, 5, A), (OPTIONS, 0, 0, 2, A), AT_LEVELS, AT_DIFFICULTY]
@@ -97,8 +97,8 @@ def menus_press_again():
 
 @check
 def menus_at_slow_frames():
-    """However long a frame takes, one press waits at a time and none lands on a screen it was not meant for. Without
-    the wait for the last one they pile up; one that the runtime never tells of is given up after MENU_LOST."""
+    """Even at six seconds a frame, one press waits at a time and none lands on a screen it was not meant for.
+    Without the wait for the last one they pile up. One the runtime never tells of is given up after MENU_LOST."""
     saved = [AT_TITLE, (PROFILES, 0, 1, 3, A), AT_MAIN, GOES_ON]
     for frame in (0.5, 2.6, 6.0):
         for way, screens in (("new:easy", NEW_WAY), ("saved", saved)):
@@ -113,7 +113,7 @@ def menus_at_slow_frames():
     assert [l for _, l in m.queue] == ["+0 tap a-button"] * 2, m.queue
 
 
-# ---- the way of two players
+# ---- the way of two to four players
 
 
 @check

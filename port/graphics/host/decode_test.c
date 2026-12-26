@@ -45,7 +45,7 @@ static struct test_format
 };
 #define TEST_FORMATS ((int)(sizeof(test_formats) / sizeof(test_formats[0])))
 
-/* a level's bytes, and its pitch */
+/* a level's bytes per slice, and its pitch */
 static DWORD test_level(struct test_format const *f, struct port_sampler_level *level)
 {
 	int const blocks = f->format >= 0x0c && f->format <= 0x0f;
@@ -160,7 +160,7 @@ static void random_texture(struct test_format const *f, struct port_sampler *s)
 	s->height = s->cube ? s->width : 1u << (test_next() % 9);
 	if (!s->swizzled && test_next() % 2)
 	{
-		/* a size that is no power of two, which only rows and blocks can have */
+		/* for rows and blocks, a size that need not be a power of two */
 		s->width = 1 + test_next() % TEST_SIDE;
 		s->height = s->cube ? s->width : 1 + test_next() % TEST_SIDE;
 	}

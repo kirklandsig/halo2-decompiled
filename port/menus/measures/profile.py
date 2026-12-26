@@ -79,7 +79,8 @@ def view_speed(path, which, likely):
 
 
 def judge_profile(got):
-    """One measurement's verdicts: [(setting, what the profile asks, what the level showed, whether they agree)]."""
+    """One measurement's verdicts: [(setting, what the profile asks, what the level showed, whether the check passes)].
+    Subtitles are reported without a check."""
     profile, wanted = got["profile"], wanted_preferences(got["profile"])
     out = []
 
@@ -109,7 +110,7 @@ def judge_profile(got):
         ", ".join("%s %s for %s" % (b, (got.get("buttons") or {}).get(b), want[b]) for b in other)), not other)
     walk = got.get("walk") or {"pitch before": 0, "pitch after": 0, "levelling seen": False}
     went = abs(walk["pitch before"]) - abs(walk["pitch after"])
-    # (the view comes back faster or slower with the ground and the walls: the game's own flag says it began)
+    # (the view comes back faster or slower with the ground and the walls: the game's own flag says it can begin)
     say("auto level", "on" if profile["auto level"] else "off", "the view's levelling %s in a walk that took it from "
         "%g to %g degrees" % ("began" if walk["levelling seen"] else "never began", walk["pitch before"],
                               walk["pitch after"]),
@@ -149,7 +150,8 @@ def axis_drives(axis):
 
 def keep_profiles(path, results, new):
     """Compare each gamepad's first profile with its saved profile and save its last one in PATH.
-    Also keep named variants for later playback checks. NEW starts without saved readings."""
+    Also keep named variants for later playback checks. Add comparisons and earlier readings to RESULTS.
+    NEW starts without saved readings."""
     before = {}
     if not new and os.path.isfile(path):
         with open(path) as f:

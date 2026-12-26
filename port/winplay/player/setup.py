@@ -70,7 +70,7 @@ def make_level(args, columns, watcher, scripts, map_file, run_dir, keep_saves):
 
 
 def make_answers(args, watcher, scripts, map_file, steps, run_dir, keep_saves):
-    """The view answer with those after it; it begins THEN_GAP seconds after the last of the run's own STEPS."""
+    """The view answer with those after it. It begins THEN_GAP times the answer pace in seconds after STEPS end."""
     columns = Columns(watcher)
     # (an image whose map lacks the counts' globals, as the checks' stand-in does, is answered by the camera alone)
     lacking = set(name for _, name, _, _ in watch_specs(LOOK_COUNTS)[0]) & set(watcher.missing())

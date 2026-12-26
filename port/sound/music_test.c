@@ -4,7 +4,8 @@
 
    Read up to 4 MiB from FILE starting at OFFSET (default 0). The input
    callback supplies at most 7,000 bytes per call to exercise short reads.
-   Ask the decoder for REQUEST bytes at a time (65,536 in the game) and
+   Ask the decoder for REQUEST bytes at a time (65,536 in the main menu,
+   16,384 during play) and
    write the decoded samples to OUT. Report bytes, calls and timings.
    MUSIC_TEST_NO_OUTPUT=1 simulates an inactive output.
    MUSIC_TEST_OTHER_THREAD=1 prepares the decoder on a separate thread. */

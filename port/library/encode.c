@@ -185,6 +185,7 @@ enum { header_bytes = 2, checksum_bytes = 4, container_bytes = header_bytes + ch
 /* Pack source_size bytes into destination. *destination_size gives the
    capacity on entry and the packed size on success. Return block_ok on
    success or an error code with *destination_size unchanged.
+   A short buffer may hold part of the trial block.
    Level 0 stores the input. Levels 1 to 9 search progressively more candidates.
    Level -1 selects 6. Supply both memory callbacks or leave both NULL. */
 long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, const byte *source, long source_size,

@@ -14,10 +14,10 @@
    pointers) it would hand on in one move that faults at such an address. A
    function with so many reads them one by one (PORT_GAME_READ).
 
-   The comments say what the game relies on. port/link/link_test.py calls each
-   function as a game file does, from a stack that is 4 bytes off 16 where that
-   matters. On Windows the program's C library has the console's meanings itself,
-   and this file is empty. */
+   The comments say what the game relies on. check_runtime in
+   port/linker/tests/linux_names.py tests the calls the compiler makes, from a
+   stack that is 4 bytes off 16 where that matters. On Windows this file
+   supplies no functions. */
 
 #if defined(__ELF__)
 
@@ -41,9 +41,10 @@
 
    memset: the game's own clears, and those the compiler writes for a structure
    that is zeroed. memcpy: only the copies the compiler writes for a structure that
-   is assigned, which never overlap; the game's own calls go to port_memcpy
-   (port/compat/string.h). memmove: overlapping blocks, lists shifted in place.
-   memcmp: the game asks only whether the result is zero. */
+   is assigned, which never overlap. The game's own calls go to port_memcpy_forward
+   for constant sizes and port_memcpy otherwise (port/compat/string.h).
+   memmove: overlapping blocks, lists shifted in place.
+   memcmp: the recent players cache uses its sign too. */
 
 PORT_GAME void *port_game_memset(void *destination, int value, size_t count)
 {
@@ -307,10 +308,10 @@ PORT_GAME int port_game_fscanf(FILE *file, const char *format, ...)
 /* ----------------------------------------------------------------- print
 
    printf: the physics library's debug text (src/havok_debug_writer.cpp). sprintf: a
-   network address in hex digits (src/player_configuration_checks.cpp). vsprintf: a
+   player identity in hex digits (src/player_configuration_checks.cpp). vsprintf: a
    number in hex digits (src/havok_string_format_and_compare.cpp). The two libraries
-   differ only in how they print floating-point numbers, and none of these does;
-   what does goes to the compiler layer's _vsnprintf. An argument list is a plain
+   differ in how they print floating-point numbers, and none of these does.
+   What does goes to the compiler layer's _vsnprintf. An argument list is a plain
    pointer to the arguments on both sides. */
 
 PORT_GAME int port_game_printf(const char *format, ...)

@@ -1,4 +1,5 @@
-"""Shared test helpers for running run.py, loading the driver and simulating game state."""
+"""Shared test helpers for running run.py, loading the driver and simulating game state.
+Importing this module clears the drive and executable settings."""
 import contextlib
 import importlib.util
 import io

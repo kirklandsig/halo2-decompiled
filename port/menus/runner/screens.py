@@ -2,7 +2,7 @@
 from measures.results import RESULTS, results_page
 from runner.memory import read_word
 
-# WINDOWS lists each current screen pointer's offset in g_window_manager, topmost first.
+# WINDOWS lists the current screen pointers the runner reads in g_window_manager, topmost first.
 # Labels give the channel and, where needed, the window index (window_manager_get_channel_window).
 # Channel 5 has a separate window for each player's pause screen, dialogs and pages.
 # See c_widget::widget_has_overlying_window for the order and tests/readings.py for the offset checks.
@@ -31,7 +31,7 @@ WIDGET_TYPE, WIDGET_PARENT, WIDGET_CHILD, WIDGET_NEXT = 0x4, 0x10, 0x14, 0x18
 WIDGET_ITEM, WIDGET_BUTTON = 2, 3                       # the types of a list's item and of a button
 WIDGET_DEPTH, WIDGETS_MAX = 16, 256                     # how deep and how long a chain of widgets is followed
 LIST_DATA, ITEM_DATUM = 0x70, 0x70                      # c_ui_item_list::data, c_ui_list_entry::datum_index
-# a record pool: its room, a record's size, the first index never used, its records, and a bit for each that is in use
+# a record pool: its room, a record's size, one past the highest occupied index, its records, and a bit for each in use
 POOL_MAXIMUM, POOL_SIZE, POOL_HIGH_WATER, POOL_DATA, POOL_BITMAP = 0x20, 0x24, 0x38, 0x44, 0x48
 # (the longest list a menu makes, the variants', has room for 0x1066 rows)
 POOL_ROWS_MAX = 0x2000

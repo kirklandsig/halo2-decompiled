@@ -9,10 +9,10 @@ from winplay.player.common import (
     LEVEL_ARMS_SWAP, LEVEL_FIGHT_NEAR, LEVEL_PULL_ROUNDS, TRIGGER_HELD)
 from winplay.player.weapons import definition_field, weapon_charge, weapon_kind, weapon_trigger
 
-UNIT_WEAPON_SLOT, UNIT_WEAPONS = 0x212, 0x218   # a unit's slot in hand (two chars), and its four weapons' handles
+UNIT_WEAPON_SLOT, UNIT_WEAPONS = 0x212, 0x218   # a unit's two hand slots (one char each), and its four weapons' handles
 UNIT_GRENADES = 0x23e           # the grenades of each kind it holds (two chars)
 WEAPON_ROUNDS = 0x22a           # two shorts of a weapon: the rounds to spare, the rounds loaded
-# Release the trigger at HEAT_STOP of maximum heat or when the game shuts the weapon down.
+# Release the trigger at HEAT_STOP of the overheat threshold or when the game shuts the weapon down.
 # Resume at HEAT_GO or below once the shutdown flag clears.
 WEAPON_HEAT, WEAPON_STATE, WEAPON_SHUT, DEFINITION_HEAT = 0x180, 0x16c, 2, 0x154
 HEAT_STOP, HEAT_GO = 0.6, 0.25
@@ -38,7 +38,7 @@ class Arms:
         self.triggers = {}                          # a kind of weapon: what its trigger does while held
         self.with_rounds, self.most_loaded = set(), {}  # the weapons ever read with rounds; the most each was read loaded with
         self.weapon_at = {}                         # a weapon's index: its address
-        self.heat_most, self.cools = {}, set()      # the most heat of each; those that cool now
+        self.heat_most, self.cools = {}, set()      # the overheat threshold of each and those that cool now
         self.mute, self.tried = set(), None         # the kinds that fire nothing; the one in hand whose charge is watched
         self.swaps = 0                              # weapon switches requested
         self.loaded = 0                             # reloads confirmed by an increase in loaded rounds
@@ -46,7 +46,7 @@ class Arms:
 
     def anew(self):
         """What is kept only until the level is set back."""
-        self.swapped_at = None                      # when the weapon in hand was last changed
+        self.swapped_at = None                      # when a weapon switch was last requested
         self.loads = {}                             # the tries to load each
 
     # ---- what is read

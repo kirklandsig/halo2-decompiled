@@ -13,7 +13,7 @@
 
    HALO2_PORT_VERTEX_CODE selects machine code by default or with 1.
    Set it to 0 for the loops. With check, run both from the same input rows
-   and compare the vertex outputs bit for bit. */
+   and compare the vertex outputs bit for bit, using the loops' results where the code raises the invalid flag. */
 
 #define _GNU_SOURCE
 #include <stdint.h>

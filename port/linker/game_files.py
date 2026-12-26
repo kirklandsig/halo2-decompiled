@@ -74,7 +74,7 @@ def game_compile(objdir, syntax_cmd, compile_cmd, reuse):
 
 
 def compile_files(link):
-    """Compiles every game file, and the port's own beside them from the first game file that is built anew: the largest port
+    """Compiles the requested game files, and the port's own from the first new object in input order: the largest port
     files take as long as many small game files. With nothing of an earlier link here the source's names are read in a process
     beside the compilers, begun before the first thread."""
     args, record = link.args, link.out / SOURCE_RECORD
@@ -140,7 +140,8 @@ def say_what_was_built(link):
 
 
 def say_refused(link, refused):
-    """The files the probe refuses, by the kind of their first error, as port/probe.py names it."""
+    """The files the probe refuses, by the kind of their first error, as port/probe.py names it.
+    Replace each result's log with the first error's details."""
     if not refused:
         return
     for r in refused:

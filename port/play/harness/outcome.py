@@ -202,7 +202,8 @@ def pressed(what):
 
 
 def held_frames(pad, progress, around=20.0):
-    """Count frames between each timed press and its release. This estimates how many reads saw the press.
+    """Count frames from each timed press to the next matching release on any pad.
+    This estimates how many reads saw the press.
     Include around seconds on either side when measuring the median and longest gaps between frames
     and the shortest sum of two consecutive gaps."""
     instants, out = frame_instants(progress), []

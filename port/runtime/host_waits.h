@@ -22,8 +22,8 @@ enum port_file_work
 {
 	PORT_WORK_NONE,       /* no file: memory of the texture cache, or another thread */
 	PORT_WORK_CHECKPOINT, /* one of the two files with a level's last checkpoints */
-	PORT_WORK_LEVEL,      /* a map read: textures, shapes, sounds, animations */
-	PORT_WORK_COPY,       /* a map's copy written, or on its way to the disk */
+	PORT_WORK_LEVEL,      /* a read from the disc drive or a map's copy */
+	PORT_WORK_COPY,       /* a disc file or map's copy written, flushed or closed */
 	PORT_WORK_SAVE,       /* a profile or a saved game */
 	PORT_WORK_FILE,       /* any other file */
 	PORT_WORKS

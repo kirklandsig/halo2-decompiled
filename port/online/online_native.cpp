@@ -57,7 +57,7 @@ int __stdcall XNetCleanup(void)
 }
 
 /* polled every frame: it also reads the QoS probes, answers and hellos
-   waiting, and sends this copy's hello */
+   waiting, and sends this copy's hello when due */
 DWORD __stdcall XNetGetEthernetLinkStatus(void)
 {
 	port_read_anew();
@@ -69,9 +69,10 @@ DWORD __stdcall XNetGetEthernetLinkStatus(void)
 
 /* The online service's start-up and clean-up (xonline.h): the service has
    nothing to start natively, so XOnlineStartup returns S_OK and
-   transport_start_network_libraries can start the transport. Every call past it
-   still answers offline (online_offline.cpp): sign-in fails, and the game frees
-   the sign-in task (online_logon_add_user 0x6c8b0). Both go to the online
+   transport_start_network_libraries can start the transport. With an account
+   of this machine's (online_accounts.cpp), sign-in starts a task that ends
+   in failure. The other services still answer offline (online_offline.cpp).
+   Both go to the online
    service trace (online_host.h, PORT_ONLINE_TRACE) as the stand-ins' recorded
    calls do. */
 static unsigned long port_online_startups;

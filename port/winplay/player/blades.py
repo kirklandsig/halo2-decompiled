@@ -120,7 +120,7 @@ class Blades:
             at["object"], at["away"], " ".join("%.1f" % x for x in self.frame_place(at["place"])), at["health"]), r)
 
     def end_cut(self, second, r):
-        """The thing is gone, or out of reach: the unit fell, or the level was set back."""
+        """The thing is gone, out of reach or no longer among those the way calls for."""
         c, self.cut = self.cut, None
         health = self.thing_health(c["object"])
         if health > 0.0:

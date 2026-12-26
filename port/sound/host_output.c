@@ -17,13 +17,13 @@
    frames and lets a slower host fall behind. On overflow discard the
    oldest frames down to the usual lead. */
 enum { default_queue_ms = 200, least_queue_ms = 40, most_queue_ms = 10000 };
-/* demo.py looks for this name to leave the queue at its game default. */
+/* demo_sound.py looks for this name to leave the queue at its game default. */
 enum { whole_game_queue_ms = default_queue_ms };
 /* A hold is looked at again this often (in microseconds), so a burst that
    came during it, or the close, ends it. */
 enum { hold_check_us = 10000 };
-/* A queue that stayed empty this much longer than the host's reserve lasts
-   (in microseconds) has let the host run dry. */
+/* A queue that waited for a whole period this much longer than the host's
+   reserve lasts (in microseconds) has let the host run dry. */
 enum { idle_margin_us = 10000 };
 /* So many writes after the oldest frames gave way the host has long been full
    again, and says rightly what it holds. */
@@ -98,7 +98,7 @@ static void rest(unsigned long us)
     pthread_mutex_lock(&lock);
 }
 
-/* Until the thread sets DONE, US at most: whether it did (under the lock). */
+/* Until the thread sets DONE or the looks count for US: whether it did (under the lock). */
 static int wait_for(const int *done, unsigned long us, unsigned long poll_us)
 {
     uint64_t before = port_monotonic_us();
@@ -549,9 +549,10 @@ static int queue_write(const int16_t *samples, unsigned frames)
 }
 
 /* The end of a run: the thread plays what is queued, lets the host play
-   what it holds, releases it and goes back to waiting, and the counts are
-   reported if any is not zero. A thread stuck in its host is left behind
-   after the grace time: no output starts until it has come back. */
+   what it holds, releases it and goes back to waiting. Nonzero counts are
+   reported, but stops only when there is more than one. A thread stuck in
+   its host is left behind after the grace time: no output starts until it
+   has come back. */
 static void queue_close(void)
 {
     pthread_mutex_lock(&lock);

@@ -5,14 +5,14 @@
 /* ---- the record's planes for the stages read ----
 
    A triangle's planes of each coordinate over w (struct port_lod_planes) are read by the shader on
-   two kinds of stage alone (graphics_shader_lod.c): those a cube map or a dot-product read needs
-   (port_pixel_lookup_needs: the planes' needs), and the flat stages whose level is worked out at
+   two kinds of stage (graphics_shader_lod.c): those a cube map, a dot-product read or a read along
+   the slant needs (port_pixel_lookup_needs and spreads), and the flat stages whose level is worked out at
    each pixel, on a triangle weighed through 1/w (the planes' stages). So the draw's masks are
    worked out once (port_vk_record_stages_of), and a triangle's planes are made for those stages
    alone, with the steps of the software path's port_triangle_lod_planes in the same order: each
    number is the same, bit for bit. Where one is not a number, that call makes them all.
 
-   The other stages' places in the record are not written; no shader reads them. A stage that takes
+   The other stages' places in the record are not written or used for the levels. A stage that takes
    several reads along the slant has its planes on any triangle (the needs have it), and a draw with
    one never goes to that call, which gives such stages by another way. */
 /* the draw's masks: the stages on, of them those whose texture is flat (not a cube map's or a dot
@@ -172,14 +172,14 @@ static float port_vk_over_planes(struct port_triangle const *triangle)
 struct port_vk_one
 {
 	/* Whether the software path weighs it through 1/w. If not it is weighed evenly on the screen: the card gets w 1.
-	   But with the depth on w the card always gets the corners' own, which the fragment shader reads back */
+	   But with the depth on w the card always gets the corners' own. The fragment shader gets w from its plane */
 	int through_w, even;
 	DWORD made;                   /* the stages whose planes it has, a bit each */
 	struct port_lod_planes planes;
 	float plane[8];               /* the plane of its depth, or of 1/w: five numbers */
 	float z_plane[5];             /* with the depth on z, the window z's, the depth offset in it */
 	float lods[PORT_TEXTURE_STAGES];
-	long step_x[3], step_y[3];    /* through 1/w: its corners in the rasteriser's steps (0: too far out for one) */
+	long step_x[3], step_y[3];    /* through 1/w: its corners in the rasteriser's steps (0 also where too far out) */
 	/* one over each corner's w, and over the area in those steps with the area's sign (not through 1/w: 1, 1, 1, and
 	   one over the planes' denominator) */
 	float over_w[3], over_area;
@@ -208,7 +208,7 @@ static void port_vk_one_planes(struct port_vk_recording const *draw, struct port
 }
 
 /* its level of detail on each stage, the software path's own number; -1 on the flat stages whose level is worked out
-   at each pixel. With no stage on no shader reads one */
+   at each pixel. With no stage on no level is needed */
 static void port_vk_one_lods(struct port_vk_recording *draw, struct port_triangle const *triangle, struct port_vk_one *one)
 {
 	float dtdx[4][4], dtdy[4][4];
@@ -256,7 +256,7 @@ static void port_vk_one_steps(struct port_triangle const *triangle, struct port_
    the shader writes the depth itself */
 static void port_vk_one_corner(struct port_triangle const *triangle, struct port_vk_one const *one, int i, float *corner)
 {
-	float const scale = 1.0f / (float)PORT_HOST_VIEWPORT_HALF;     /* (port_vk_draw_some's viewport) */
+	float const scale = 1.0f / (float)PORT_HOST_VIEWPORT_HALF;     /* (port_vk_draw_set's viewport) */
 	float const w = one->even ? 1.0f : triangle->w[i];
 	float x = triangle->x[i], y = triangle->y[i];
 	if (!one->even)

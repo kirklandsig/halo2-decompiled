@@ -7,7 +7,7 @@
 #include <string.h>
 
 /* The level is looked at in windows of five seconds, longer ones for a long
-   queue. Two windows in a row away from the level to keep are a drift. A
+   queue. Two windows in a row far enough to the same side of the level to keep are a drift. A
    jump in the host alone can be a change to a device with another delay: the
    level to keep then moves with it. */
 enum { follow_window_frames = 5 * sound_output_rate };

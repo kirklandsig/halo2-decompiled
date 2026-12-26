@@ -1,12 +1,12 @@
-/* port/window/window_library.c: the window on Linux, through the host's window
+/* port/window/window_library.c: the window on Linux and macOS, through the host's window
    library (window_library.h): its opening, its events, its mouse and its end.
 
-   Only the library's video part is started: the runtime reads gamepads itself
-   (port/runtime/gamepad_evdev.c). Its handlers for the interrupt and termination
+   Only the library's video part is started here: the runtime reads gamepads
+   (on Linux, port/runtime/gamepad_evdev.c). Its handlers for the interrupt and termination
    signals stay off, so that Ctrl+C keeps its meaning. HALO2_PORT_WINDOW_DRIVER picks
-   the library's video driver; the tests take the two that show nothing.
+   the library's video driver; the tests take the dummy and offscreen drivers.
 
-   On Windows this file and those beside it are empty: window_system.c has the window
+   On Windows the window_library C files are empty: window_system.c has the window
    there. */
 
 #ifndef _WIN32
@@ -161,7 +161,7 @@ static struct
 {
 	int captured;
 	double moved_at; /* its last motion; 0: none since it was captured, or since the window got another size */
-	int rested;      /* it was taken again in this rest of the hand */
+	int rested;      /* taking it again was tried in this rest of the hand */
 } port_library_mouse;
 
 static int port_library_capture(int on)
@@ -215,7 +215,7 @@ static void port_library_mouse_turn(double now)
    motion of that place, some hundred pixels long at a switch to full screen, and the
    view would leap aside. So after a new size no motion counts until the place has
    been told: a motion has come PORT_LIBRARY_PLACED seconds later at the earliest, the
-   window drawn twice at that size. What is taken from the queue in one go with it is
+   window handed two frames since the change. What is taken from the queue in one go with it is
    left out too, since the hand's own motions may come before the place. */
 #define PORT_LIBRARY_PLACED 0.3
 static struct

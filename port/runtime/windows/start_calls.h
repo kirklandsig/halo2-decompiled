@@ -7,7 +7,7 @@
 
 #define PORT_IMPORT __declspec(dllimport)
 
-/* ---- the C library's calls (both DLLs export these) ---- */
+/* ---- the C library's calls (start_ucrtbase.c supplies atexit for ucrtbase.dll) ---- */
 
 int __cdecl atexit(void (__cdecl *function)(void));
 void __cdecl _cexit(void);
@@ -19,7 +19,7 @@ int __cdecl _access(const char *path, int mode);
 int __cdecl _unlink(const char *path);
 unsigned long __cdecl _beginthread(void (__cdecl *routine)(void *), unsigned int stack_size, void *argument);
 
-/* ---- the system's (kernel32.dll, winmm.dll; standard calls) ---- */
+/* ---- the system's (kernel32.dll, ntdll.dll, winmm.dll; standard calls) ---- */
 
 PORT_IMPORT __declspec(noreturn) void __stdcall ExitProcess(unsigned int status);
 PORT_IMPORT void *__stdcall SetUnhandledExceptionFilter(long (__stdcall *filter)(void *information));
@@ -85,7 +85,8 @@ static void port_motors_off(void)
 /* ---- the log's cut (port/runtime/log_limit.c, runtime.h): a weak name too.
    Before the lines the program ends with: the log's middle may be on its way
    out just then, and a line written meanwhile would be cut off with it. Two
-   seconds at most, then the lines are written all the same ---- */
+   seconds at most, then the lines are written all the same. No more
+   cuts begin ---- */
 
 void __cdecl port_log_settle(void) __attribute__((weak));
 

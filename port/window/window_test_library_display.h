@@ -75,8 +75,9 @@ static void part_unplugged_without(void)
 }
 
 /* Simulate SDL 2.30.0 removing a display other than the last in its list.
-   It frees each block, reads it and frees it again. Return 1 if both ends
-   of every block still hold their original values at the read. */
+   It gives each block back, reads it and gives it back again.
+   The display watch and memory hook must be in place. Return 1 if
+   both ends of every block still hold their original values at the read. */
 static int display_goes(int pieces)
 {
 	uint32_t event[14] = {0x150u, 0, 0, 3};

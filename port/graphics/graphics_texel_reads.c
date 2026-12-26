@@ -173,8 +173,8 @@ static void port_block_texel(struct port_sampler const *s, DWORD x, DWORD y, flo
    always; any other value never), 1 where it holds. The texel's depth is
    on the left: the game draws its shadow map with the depth cleared to
    1.0, the largest depth, and a depth offset of 550 and a slope of 2
-   (shadow_map_states_begin), and reads it in the light's pass (render mode 11,
-   which adds the light) under 0x204, greater: so a place nothing stands in
+   (shadow_map_states_begin), and reads it in the shadow receivers' pass (render mode 11,
+   before the light adds its color) under 0x204, greater: so a place nothing stands in
    front of, where the texel holds the clear or the offset depth of the
    place itself, gives 1, lit (a choice the game's own passes support; see
    docs/picture_rules.md) */
@@ -502,7 +502,8 @@ static void port_block_texels(struct port_sampler const *s, DWORD bx, DWORD by, 
 
 /* HALO2_PORT_PIXEL_DECODE=0: a compressed level decoded a texel at a time
    (port_block_texel), and no level straight to bytes (port_sampler_bytes);
-   else a block at a time, and to bytes where that is asked for; check, both */
+   else a block at a time where possible, and to bytes where asked for; check,
+   port_sampler_bytes compares its bytes with the decoded values */
 int port_decode_blocks(void)
 {
 	static int value = -1;

@@ -4,7 +4,7 @@
    A draw goes this way where its pixels cannot go side by side
    (graphics_raster_lanes.h): with no pixel stage or no plan, with a stencil that
    waits for the alpha test, past the edge of its depth buffer. It is also what
-   every check of the shorter ways compares them with. */
+   the check of the wide walk compares it with. */
 
 #include <limits.h>
 #include <math.h>
@@ -46,7 +46,7 @@ static int port_depth_stencil_test(struct port_pixel_state const *pixel, DWORD *
 	return 1;
 }
 
-/* the check's map of close calls (PORT_CLOSE_, graphics_raster.h): a bit for a pixel. The
+/* the check's map of close calls (PORT_CLOSE_, graphics_raster.h): a byte for a pixel. The
    drawing threads work on rows of their own, so no two write one byte. */
 unsigned char *port_close_map;
 
@@ -64,7 +64,7 @@ static void port_close_call(long column, long row, unsigned bit)
    plus 2^23): between 0 and 1 the sum is 2^23 plus the nearest whole
    number as lrintf gives it, below 2^23 + 256, so the sum's low byte is
    that number. A part not above 0 (or not a number) is 0, a part of 1 or
-   more 255, as in port_byte (port_ivec: at the top). */
+   more 255, as in port_byte (port_ivec: graphics_stages.h). */
 static inline DWORD port_word_nearest(float const value[4])
 {
 	port_vec v = port_vload(value) - port_vsplat(PORT_RASTER_NUDGE);
@@ -147,8 +147,8 @@ static unsigned long port_raster_span_out(struct port_pixel_state *pixel, struct
 /* ---- a pixel's depth and stencil tests ----
 
    HALO2_PORT_RASTER_BAND (graphics_raster_list.c): the tests in line, each compare
-   function as three bits once a band (port_raster_compare_bits), so no pixel calls
-   port_depth_stencil_test and, through it, port_compare's switch. */
+   function as three bits once a band (port_raster_compare_bits), so the early tests
+   skip port_depth_stencil_test and, through it, port_compare's switch. */
 
 static inline __attribute__((always_inline)) int port_raster_compares(unsigned bits, DWORD value, DWORD reference)
 {
@@ -346,7 +346,7 @@ static void port_raster_plain_begin(struct port_raster_walk const *k, struct por
    An edge's value falls by its step a column, so it is 0 or more up to (a step
    above 0) or from (a step below 0) its value at the left over its step columns
    on; that quotient, in double and widened by a column, holds every column that
-   the tests keep, and each column in it still goes through them. In the band
+   the tests keep. In mode 0 each column in it goes through them. In the band
    walk's shorter forms its ends are then trimmed to the first and the last
    column that are kept, and all between them are. NARROW: every value along the
    row fits 32 bits, so a weight converts it as one (the same number rounded the
@@ -432,8 +432,8 @@ static inline int port_raster_plain_inside(struct port_raster_walk const *k, str
 	return kept;
 }
 
-/* the stencil and depth tests of a pixel, before its colour is worked out (one
-   they keep out needs none); 0 when it is out. The depth's write and the
+/* the early stencil and depth tests of a pixel, before its colour is worked out
+   (one they keep out needs none); 0 when it is out. The depth's write and the
    stencil's pass operation come after the alpha test, on the WORD and DEPTH
    given here */
 static inline int port_raster_plain_tests(struct port_raster_walk const *k, long column, long row, DWORD **word, DWORD *depth)

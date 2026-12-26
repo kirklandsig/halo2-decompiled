@@ -63,7 +63,7 @@ class Steps:
             self.problems.append(f"{what} took {ms} ms, not {least} to {most + HOST_LATE_MS}")
 
     def plays_to(self, last, first=0, whole=False):
-        """The frames taken go to frame LAST and begin at FIRST or later, WHOLE with none left out between"""
+        """The frames taken end at LAST - 1 and begin at FIRST or later, WHOLE with none left out between"""
         if self.numbers[-1:] != [last - 1] or self.numbers[0] < first or whole and set(self.steps) != {1}:
             self.problems.append(f"{len(self.numbers)} frames, from {self.numbers[:1]} to {self.numbers[-1:]} of {last}, "
                                  f"steps {sorted(set(self.steps))[:4]}")
@@ -284,7 +284,7 @@ COARSE_TICK_US = "15625"
 
 
 def lost_device(run, kind, how, auto=None):
-    """AUTO: the output that auto named first, where that was another"""
+    """AUTO: the output that auto named first, even if it is the one that plays"""
     said = [line for line in run.stderr if not re.fullmatch(
         rf"sound: {kind} output: (\d+ underruns, \d+ frames dropped|followed the device's clock: .*)", line)]
     problems = run.write_problems()

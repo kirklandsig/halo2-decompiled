@@ -24,7 +24,7 @@ def at(q):
     return [a + b for a, b in zip(level4.START, q)]
 
 
-# how the road goes at the vehicle: from A to B, and the way to its left
+# how the road goes a little past the vehicle: from A to B, and the way to its left
 A, B = at(ROAD[N + 2]), at(ROAD[N + 3])
 LEFT = math.atan2(B[1] - A[1], B[0] - A[0]) + math.pi / 2.0
 
@@ -156,7 +156,7 @@ def vehicles_left_alone():
 
 @check
 def vehicle_turned_back_up():
-    """Thrown out of it as it goes over, the unit turns it back up by the button beside it, and drives on in it."""
+    """Thrown out of it as it goes over, the unit turns it back up by the button beside it, and gets in again."""
     w = ride()
     w.seat = 1
     w.run(3.0)
@@ -181,7 +181,7 @@ def vehicle_round_a_crate():
 
 @check
 def vehicle_round_another_one():
-    """A big one that somebody drives stands across the road: round it, with no touch."""
+    """A big one that nobody drives stands across the road: round it, with no touch."""
     big = beside(A, 0.8)
     w = boards(ride(other=(6, big), wall=lambda p: math.dist(p, big[:2]) < 3.0))
     assert w.run(90.0, lambda w: geometry.flat(w.at, at(ROAD[N + 4])) < 4.0) and w.seat, w.logs[-8:]
@@ -316,8 +316,8 @@ def tipping_told_from_a_slope():
 
 @check
 def vehicle_slows_before_a_lip():
-    """The lips that throw it up are come to at a slower stick, whole again behind them, with samples at a fight's
-    pace. Each lies on the road."""
+    """A lip that throws it up is come to at a slower stick, whole again behind it, with samples at a fight's
+    pace. Each lip lies on the road."""
     k = nearest(ROAD, (-35.0, 802.7))
     w = ride(ROAD[k - 1], ROAD[k - 1], goal=1062)
     w.seat, seen = 1, []

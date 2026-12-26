@@ -122,7 +122,7 @@ class Unrounded:
         if kind == "negate":
             return "fneg %sdouble %s%s" % (m.group(3), self.wide(m.group(4), i), m.group(5))
         if kind == "binary":
-            # (a stored value times itself: the one still on the unit, the other read from memory)
+            # (a stored value used twice: the first may still be on the unit, the other is read from memory)
             left, right = m.group(4), m.group(5)
             square = right == left and self.f.defined.get(right) in self.memory
             return "%s %sdouble %s, %s%s" % (m.group(2), m.group(3), self.wide(left, i),

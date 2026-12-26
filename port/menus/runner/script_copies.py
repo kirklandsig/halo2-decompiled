@@ -6,9 +6,9 @@ import tempfile
 
 from runner.scripts import GAME_START, expected_screen, level_offsets, read_steps, script_settings
 
-# --slack: the finish countdown (209 game ticks) and the joining screen over a system link level's first frames come at
+# --slack: the finish countdown (7 game seconds) and the joining screen over a system link level's first frames come at
 # the machine's own speed: 17 to 20 s and 2 to 3 s of the run's clock at 6 to 12 frames a second, up to 108 s and 65 s
-# at 1 to 2 and less. A game-start script's first press in a game and its B on the post-game statistics are written for
+# at 1 to 2 and less. A game-start script's first press in a game and its first on the post-game statistics are for
 # the first, so a slow machine plays copies that wait longer before both (slack_copies). LEVEL_START_AFTER: a level
 # begins about this long after the A on a lobby's start entry.
 LEVEL_START_AFTER = 12.0
@@ -41,10 +41,10 @@ def slack_moments(scripts):
     """Where a group waits for a game's start or end: SCRIPTS is a list of {"steps",
     "offsets"} (read_steps, level_offsets), one a copy. Each step's second is
     put on one clock, from the first game's level start: a step before a
-    script's level mark has the run's second, a step after it counts from
+    script's level mark has the run's second less that start, a step after it counts from
     that copy's own level, which is a later one when the copy joined after
     the group's first A on a start entry. Returns the moments (each game's
-    start, a late copy's own level, and the first B on the post-game
+    start, a late copy's own level, and the first press on the post-game
     statistics of each game, any copy's) and, for each script, its level's
     second and {line: second}."""
     def is_start(s):
@@ -151,8 +151,8 @@ GAME_READING_RE = re.compile(r"\s*\+?[0-9][^#]*#.*\{game ")
 
 
 def pace_line(line, pace):
-    """A script's line at PACE: its time, and a press's hold, times PACE. A comment, a level mark and a time in the
-    game's reads or ticks stay."""
+    """A script's line at PACE: its time times PACE, a press's hold shortened no further than PACE_HOLD.
+    A comment, a level mark and a step timed in the game's reads or ticks stay."""
     m = PACE_STEP_RE.match(line.rstrip("\n"))
     if not m or line.lstrip().startswith("#"):
         return line

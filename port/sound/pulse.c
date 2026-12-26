@@ -134,12 +134,12 @@ unsigned sound_pulse_speakers(void)
 }
 
 /* ---- The output. The server is asked to hold the outputs' 100 ms
-   (sound_host_reserve), so a write waits at most that long and the queue's
-   own idle time tells when the server ran dry. */
+   (sound_host_reserve), so the queue's own idle time tells when the
+   server ran dry. */
 
 /* The server has told how long the frames written take to play. That was so
    when it was asked, or very soon after: the answer may have lain here since,
-   as the loop turns only during a write. The library's own reckoning between
+   as the loop turns during writes and the final drain. The library's own reckoning between
    two answers is not used: it wanders by tens of milliseconds with a server
    that takes its frames in large pieces, as PipeWire does. */
 static void timing_told(struct pa_stream *playing, int good, void *unused)

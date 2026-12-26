@@ -2,7 +2,7 @@
 
 Run finds or builds the image, makes the run's folder, starts the program and writes the report. Attempt is one start of the
 program under Wine and the loop beside it, which reads the program's lines, memory and frames and plays the gamepad. There is
-a second attempt only when the first press came too early for the title screen (--script-delay auto)."""
+a fresh attempt only when the title screen cannot have taken the first press (--script-delay auto)."""
 
 import json
 import os
@@ -44,8 +44,8 @@ from winplay.title_times import TITLE_TIMES_NAME, auto_delay, first_press, note_
 
 TITLE_RESTARTS = 2                  # so often a run is started again whose first press the title screen cannot have taken
 PLACES_REQUEST = "places-request"   # --script-places: the request file, in the run's folder
-PASS_MOST = 0.25                    # seconds between two passes of the loop, at most
-PACE_FRAMES = 4                     # the pace of the frames is taken from so many of the newest
+PASS_MOST = 0.25                    # seconds to sleep between two passes of the loop, at most
+PACE_FRAMES = 4                     # the pace of the frames is taken from so many of the newest frame notes
 GAMEPAD_LIBRARY_SETTING = "HALO2_PORT_GAMEPAD_LIBRARY"
 SCRATCH = ("root", "live", "work")  # the folders of a run that go at its end: copies of the user's maps are in them
 # what a run before may have left in the folder
@@ -77,7 +77,7 @@ class Attempt:
         if run.live_pad or run.follow:
             self.make_pad()
         self.progress = []              # (run second, the number of the newest frame), as it changes
-        self.title = None               # (run second, frame) of the title screen's first frame
+        self.title = None               # (run second, frame, second before the pause) of the title screen's first frame
         self.title_over = False         # no title screen can be found any more
         self.first_press_judged = False
         self.early = None               # when the first press began, if the title screen cannot have taken it
@@ -206,7 +206,7 @@ class Attempt:
         if self.note_frame(second) and self.title is None and self.run.args.data and not self.title_over:
             down = second_down(self.pressed()[:2])
             self.title = title_frame(self.progress, down)
-            # (no frame after the second press can be the title's; a run from a kept save shows no title at all)
+            # (no pause beginning after the second press can be the title's)
             self.title_over = down is not None and second > down
         if self.keeper.wanted():
             self.keeper.poll(second)
@@ -336,7 +336,7 @@ class Run:
             os.makedirs(self.path(d))
 
     def make_folders(self):
-        """The run's folder with nothing of a run before in it."""
+        """The run's folder with the old scratch folders, frames, logs and tables cleared away."""
         self.empty_scratch()
         for name in OLD_FILES + (SAVE_ASK, PLAN_ASK):
             if os.path.exists(self.path(name)):
@@ -405,7 +405,7 @@ class Run:
                        % os.path.relpath(args.link, ROOT))
 
     def keep_saves(self, volume):
-        """The player's profile copied at a save before VOLUME (None: one asked for): (its name, the files)."""
+        """The player's profile copied at a save before VOLUME (None: one asked for): (its name, the file count)."""
         kept = "%s-%s" % (self.args.keep_saves, "asked" if volume is None else volume)
         return kept, self.play.copy_saves(self.root, saves_folder(self.args.out, kept))
 
@@ -490,7 +490,8 @@ class Run:
         return answer.summary()
 
     def opened_files(self, lines, letters, summary):
-        """The table of the files the game opened (--trace-files), by drive; the player's executable is not named in it."""
+        """The table of files the game tried to open (--trace-files), by drive. The player's executable is not named in it.
+        Remove Wine's lines from stderr.txt unless its file channel was requested separately."""
         args = self.args
         drives = dict((letter, os.path.join(self.root, letter)) for letter in "abcdefghijklmnopqrstuvwxyz")
         if args.data:

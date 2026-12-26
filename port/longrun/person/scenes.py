@@ -68,7 +68,7 @@ class Scenes:
             raise GaveUp("the level did not go to that part of it")
 
     def own_begins(self):
-        """Reach the middle section and trigger its cutscene without walking to the trigger volume."""
+        """Reach the middle section and trigger its cutscene by enlarging the trigger volume. Leave it enlarged."""
         m = self.game.memory
         yield from self.played()
         if self.thread_of(OWN_TRIGGER) is None:

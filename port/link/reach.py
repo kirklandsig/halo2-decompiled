@@ -581,7 +581,7 @@ def disagreements(files):
 
 def text_form(job):
     """One file's two text forms, read: (source, the two, "", shared_names'
-    answer) or (source, None, an error, None)."""
+    answer or None if names were not requested) or (source, None, an error, None)."""
     source, command, opt, names = job
     p = subprocess.run(command + IR_FLAGS + [source], capture_output=True)
     if p.returncode:
@@ -593,7 +593,7 @@ def text_form(job):
             return source, None, q.stderr.decode("utf-8", "replace").strip()[:300], None
         f = File(source, q.stdout.decode("utf-8", "replace"))
         out.append((f.globals, f.functions, f.starts, f.loose))
-    # (read before the passes above, which drop and add words of a declaration)
+    # (read from the input to the passes above, which drop and add words of a declaration)
     return source, out, "", shared_names(p.stdout.decode("utf-8", "replace")) if names else None
 
 

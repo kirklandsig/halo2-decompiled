@@ -154,7 +154,7 @@ int port_app_pthread_detach(pthread_t thread)
 }
 
 /* Enter and return with the session lock held. Release it while waiting
-   so run_worker can mark the worker done. */
+   so run_worker can mark the worker done. Free the worker on success. */
 static int join_worker(struct worker *worker, void **result)
 {
 	worker->joining = 1;
@@ -228,7 +228,8 @@ __asm__(
 void port_app_callback(void (*call)(void *), void *argument)
 {
 	const size_t size = PORT_STACK_DEFAULT;
-	/* Reuse the current stack if it is low and already has an exit point. */
+	/* Reuse the current stack if it is low and already has an exit point.
+	   Otherwise skip the callback during shutdown. */
 	if (exit_point && (uintptr_t)&call <= UINT32_MAX)
 	{
 		call(argument);
@@ -264,7 +265,7 @@ void port_app_callback(void (*call)(void *), void *argument)
 
 /* The host process outlives the game. Limit waits to 100 ms so sleeping
    workers can check for shutdown after the game finishes its file,
-   frame and sound output. */
+   frame and sound output. Both waits can leave the worker without returning. */
 static void leave_if_finishing(void)
 {
 	if (port_app_finishing())

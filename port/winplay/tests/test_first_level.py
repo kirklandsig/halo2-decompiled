@@ -26,7 +26,7 @@ class DeviceWatcher:
 
 
 def device_answer_world(limit=400.0, inverted=False, gone_at=None, **world):
-    """The view answer in its walk, with the device answer, polled against a DeviceWorld that starts the player 1.8 from the
+    """The view answer in its walk, with the device answer, polled against a DeviceWorld that starts the player 1.75 from the
     flag: (world, answer)."""
     w = DeviceWorld([8.0, 4.0, 1.6], **world)
     # the player 1.75 from the flag, from the same side whichever side of the control the flag is on
@@ -85,7 +85,7 @@ def device_not_usable():
     """A control whose position group is not 1.0 cannot be used: the player waits in front of it, facing it, with no press,
     then tries the next stand point, nearer; the report says so. One switched on only for a player that is nearer than the
     first stand point is pressed once at the next, one switched on later as soon as it is. Reads that fail at the run's end
-    are never taken for usable."""
+    leave the last value in place."""
     w, a = device_answer_world(limit=200.0, position=0.0)
     d, said = a.device, [r["what"] for r in a.device.rows]
     assert d.state in ("face", "go") and w.group == 0.0 and d.presses == 0 and d.usable_at is None and d.stand >= 1, d.summary()
@@ -125,7 +125,7 @@ def device_stands():
 
 @check
 def device_watches():
-    """The watches the answer adds: port/play's chains for object 79, group 6 and flag 1."""
+    """The watches the answer adds: the chains for object 79, group 6 and flag 1."""
     specs = device.device_specs()
     for role, spec in (("flag", "g_scenario->0x1e4->0x5c:f32x3"), ("group", "g_device_groups->0x44->0x4c:f32"),
                        ("centre", "g_object_headers->0x44->0x3bc->0x30:f32x3"), ("type", "g_object_headers->0x44->0x3b7:u8")):
@@ -138,7 +138,7 @@ FOLLOW_COLS = {"point": 0, "direction": 1, "guide": 14, "guide type": 15}
 
 
 def follow_world_run(limit=300.0, near=None, press=False, buttons=("x-button",), every=None, **world):
-    """The view answer with its device answer done (the group set), and the follow answer, polled against a FollowWorld that
+    """The view answer with its device answer marked done, and the follow answer, polled against a FollowWorld that
     starts the player at the origin facing turn angle 0: (world, answer)."""
     w = FollowWorld([0.0, 0.0, 1.6], **world)
     d = device.DeviceAnswer(dict(DEVICE_COLS))
@@ -167,9 +167,9 @@ def follow_text(answer):
 
 @check
 def follow_answer():
-    """--answer-follow: once the device answer is done, the player walks after the guide while it is farther than 1.5 (flat)
-    and turns the view onto it when near; the turn stick's way and the reads' sizes are learnt as in the device answer, and
-    two blocked walks make a step aside."""
+    """--answer-follow: once the device answer is done, the player walks to within 1.5 of the guide (flat), turns the view
+    onto it and follows again beyond 2.0; the turn stick's way and the reads' sizes are learnt as in the device answer,
+    and two blocked walks make a step aside."""
     notes = []
     for name, kw in (("standing 4 away, to the right", {"guide": (2.0, -3.5)}),
                      ("standing behind", {"guide": (-4.0, 0.5)}),
@@ -256,7 +256,7 @@ def follow_presses():
 @check
 def follow_options():
     """The option needs --answer-device, adds the guide's watches (its place and type by the object's header) and is kept in
-    the settings; its own options are refused without it and out of their bounds."""
+    the settings; --follow-press is refused without it, and its options are checked for bounds."""
     specs = guide.follow_specs()
     assert specs == {"guide": "g_object_headers->0x44->0x7e8->0x64:f32x3", "guide type": "g_object_headers->0x44->0x7e3:u8"}, specs
     got, bad = memory.watch_specs(list(specs.values()))
@@ -266,7 +266,7 @@ def follow_options():
             return capture(stage.argv("--dry-run", "--no-data", "--pad", "follow", "--answer-view", *options), stage.env())
 
         def followed(*options):
-            """The settings and the text of a run that follows."""
+            """The settings and the text of a dry run with the device answer."""
             status, out, err = dry("--answer-device", *options)
             assert status == 0, err
             return json.loads(out.split("settings: ", 1)[1].splitlines()[0]), out
@@ -296,7 +296,7 @@ def follow_options():
 
 
 def volume_others(n):
-    """--volume-next's columns for a VolumeWorld with N more volumes: volume 0 the main one, volume K its (K-1)th more."""
+    """--volume-next's columns for a VolumeWorld with N more volumes: volume 0 the main one, volume K the Kth extra one."""
     got = {0: dict((role, VOLUME_COLS[role]) for role in ("volume object", "volume forward", "volume up",
                                                          "volume position", "volume extents"))}
     for k in range(1, n + 1):
@@ -354,7 +354,7 @@ def answer_lines(answer):
 @check
 def volume_box_test():
     """The box test is the game's (trigger_volume_contains_point): a box turned 45 degrees, 0.8 by 0.8 by 2.0, its middle at (0.3,
-    0, 0.8). Its middle and a point 0.5 along its forward are inside, a point 0.5 along the world's x (past its corner's side)
+    0, 0.8). Its middle and a point 0.35 along its forward are inside, a point 0.6 along the world's x (past its corner)
     and one above it are not."""
     position, forward, up = volume_box([0.3, 0.0, 0.8], 45.0, [0.8, 0.8, 2.0])
     inside = lambda p: geometry.volume_inside(p, position, forward, up, [0.8, 0.8, 2.0])[0]
@@ -425,8 +425,8 @@ def volume_answer():
 
 @check
 def volume_left_alone():
-    """No push before the wait's global changes; a box on an object, and a volume the level does not have, are left alone; and a
-    fault of the volume answer's ends it, not the run."""
+    """No push until the wait's global changes or the wait runs out; a box on an object and a volume the level does not
+    have are left alone; and a fault of the volume answer's ends it, not the run."""
     w, a = volume_world_run(limit=60.0, changes_at=1e9)
     assert a.volume.state == "waiting" and not a.volume.rows and a.volume.push is None, a.volume.rows[:3]
     w, a = volume_world_run(limit=30.0, object_name=7, global_index=-1)

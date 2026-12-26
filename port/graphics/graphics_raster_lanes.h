@@ -105,9 +105,8 @@ PORT_W_INLINE wide_vec PORT_W(byte)(wide_ivec bytes)
 		n * port_w_splat((float)(1.0 / 255.0 - (1.0 / 256.0 + 1.0 / 65536.0)));
 }
 
-/* a span's pixels to their colours, then finished (port_raster_pixel_out's
-   steps, a part a vector); the pixels written. ADJACENT: a whole span,
-   its columns side by side in one row */
+/* a span's inputs from the triangle's corners, a part a vector. SKIP:
+   the groups of parts to leave out, a bit a group */
 PORT_W_INLINE void PORT_W(inputs_of)(struct port_raster_wide const *w, struct PORT_W(waiting) const *p, wide_vec in[25],
 	unsigned skip)
 {
@@ -178,8 +177,8 @@ PORT_W_INLINE void PORT_W(inputs)(struct port_raster_wide const *w, struct PORT_
 }
 
 /* a span's written words again in the row below (a draw whose even rows
-   alone are worked out; the target and the depth have an even number of
-   rows, so there is one) */
+   alone are worked out; the target has an even number of rows and the
+   depth has at least as many, so there is one) */
 static __attribute__((noinline)) void PORT_W(twice)(struct port_raster_wide const *w, DWORD *const *pixels,
 	DWORD *const *depths, int bits, unsigned lanes, int adjacent)
 {
@@ -444,8 +443,8 @@ static void PORT_W(even_places)(void const *of, long column, long row, void *inp
 	PORT_W(inputs)(w, &at, (wide_vec *)inputs);
 }
 
-/* a whole group of a triangle whose stages step a texel a pixel: the two
-   colours and the fog alone are weighed */
+/* a whole group of a triangle whose stages read by rows: the two
+   colors and the fog are weighed */
 static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_raster_wide const *w,
 	struct PORT_W(waiting) const *p)
 {
@@ -459,8 +458,8 @@ static __attribute__((noinline)) unsigned long PORT_W(out_even)(struct port_rast
 
 /* COUNT such groups of one row from COLUMN on, of a draw without a depth or
    stencil test, in place of the walk's own steps at each group (its edges,
-   its places set out and read again). A row's groups together let the four
-   parts of each read be taken with nothing asked at each
+   its places set out and read again). Where every stage reads all four
+   parts and none is gray, the unscaled reads take the four together
    (graphics_wide.c's port_wide_even.plain), which is where the time goes;
    the walk alone is not what such a pass waits for. The colours of the
    columns at hand are written before the run goes on to the next, as a draw
@@ -503,8 +502,8 @@ PORT_W_INLINE int PORT_W(whole_groups)(wide_ivec const at[3], wide_ivec const ah
 	return 1;
 }
 
-/* the colour of a triangle of one colour, from its first whole group P, and
-   how its pixels are blended (port_raster_still_of) */
+/* the color of a triangle of one color, from its first whole group P, and
+   how its pixels are blended (port_raster_still_of), saved in NUMBERS */
 static __attribute__((noinline)) void PORT_W(still_begin)(struct port_raster_wide const *numbers, struct PORT_W(waiting) const *p)
 {
 	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
@@ -585,7 +584,7 @@ static __attribute__((noinline)) unsigned long PORT_W(still_run)(struct port_ras
 	return count * PORT_WIDE_LANES;
 }
 
-/* a whole group of a triangle of one colour whose blend is another */
+/* a whole group of a triangle of one color that needs the usual finish */
 static __attribute__((noinline)) unsigned long PORT_W(out_still)(struct port_raster_wide const *w,
 	struct PORT_W(waiting) const *p)
 {
@@ -653,10 +652,10 @@ static __attribute__((noinline)) void PORT_W(carry_begin)(struct port_raster_wid
 	carry->used_count = (unsigned)count;
 }
 
-/* a triangle's last pixels, too few for a span (the lanes past them take
-   the first one's numbers): behind the draw's that wait, or, where a level
-   of detail is not a number or the stages go pixel by pixel, a span of
-   their own */
+/* a triangle's or a row's last pixels, too few for a span (the lanes past
+   them take the first one's numbers): behind the draw's that wait, or,
+   where a level of detail is not a number or the stages go pixel by pixel
+   or use dot products, a span of their own */
 static __attribute__((noinline)) unsigned long PORT_W(rest)(struct port_raster_wide const *w, struct PORT_W(waiting) *p,
 	unsigned lanes)
 {
@@ -805,7 +804,7 @@ struct PORT_W(edges)
 	int top_left[3];
 	/* where the values FIT 32 bits everywhere in the box and two groups to its
 	   right: the same in those, and a group at a time, what its lanes lose,
-	   the least a pixel kept has, and what the next group loses. SMALL: two
+	   the value a kept pixel must exceed, and what the next group loses. SMALL: two
 	   groups across at most, so every group of the box is taken; else 1 over
 	   a column's step finds where a row begins and ends */
 	int fits, small;
@@ -814,7 +813,7 @@ struct PORT_W(edges)
 	wide_ivec steps[3], least[3], ahead[3];
 };
 
-/* a row: its first and last column with a pixel, from the box's left side, and
+/* a row: its first and last column to check, from the box's left side, and
    the edges' values at the group's lanes, in 32 bits (NARROW) or in doubles,
    half a group each, with what the next group loses */
 struct PORT_W(row)
@@ -900,7 +899,7 @@ PORT_W_INLINE void PORT_W(edges_of)(struct port_raster_wide const *w, struct POR
 }
 
 /* a row whose edges' values fit 32 bits: the columns may be a few too many at
-   both ends, as each group asks the edges; 0 where it has none */
+   both ends, as each group asks the edges; 0 where the bounds cross */
 PORT_W_INLINE int PORT_W(row_near)(struct port_raster_wide const *w, struct PORT_W(edges) const *e, struct PORT_W(row) *r,
 	long row, int apart)
 {
@@ -1102,7 +1101,7 @@ PORT_W_INLINE int PORT_W(depths_of)(struct port_pixel_state const *pixel, DWORD 
 		if (pixel->depth_offset)
 			d += port_w_splat(pixel->depth_offset_units);
 	}
-	/* held at 0 and the largest, else to the nearest */
+	/* held at 0 and the largest, else add half and cut toward 0 */
 	inside = d > port_w_splat(0.0f);
 	*depth = port_w_whole(d + port_w_splat(0.5f)) & (inside | (d != d));
 	inside = d >= port_w_splat(16777215.0f);
@@ -1129,8 +1128,8 @@ PORT_W_INLINE int PORT_W(depth_passes)(struct port_raster_wide const *w, wide_iv
 	return port_w_bits(PORT_W(compares)(w->test_bits & 7u, depth ^ turn, port_w_down(words, 8) ^ turn));
 }
 
-/* AFTER, where it changed WORDS, back into the depth buffer; with rows or
-   columns left out into those beside it too */
+/* AFTER back into the depth buffer, into a skipped row too; with columns
+   skipped, only changed words, each in two columns of two rows */
 PORT_W_INLINE void PORT_W(words_back)(struct port_raster_wide const *w, DWORD *depths, long column, wide_ivec words,
 	wide_ivec after, int apart)
 {

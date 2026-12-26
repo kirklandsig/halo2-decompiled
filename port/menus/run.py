@@ -4,18 +4,18 @@
 Every gamepad script of port/menus/scripts is one path. It is played by port/play/run.py on the user's own copy of the
 game's data, while the runner reads the game's memory from outside: the screen on top, the row in focus, and when the
 game read each button. The path's table (build/menus/NAME.txt, .tsv and .json) then has every press with the screen and
-the row it came on beside those its line names, and a picture's numbers after it, never a picture.
+the row it came on beside those its line names, and the latest picture's numbers before the next press, never a picture.
 
     python3 port/menus/run.py                        # every script, one after another
     python3 port/menus/run.py settings online        # some of them
-    python3 port/menus/run.py settings --ready 90    # each press once its screen and row are up
+    python3 port/menus/run.py settings --ready 90    # wait up to 90 seconds for a press's screen and row
     python3 port/menus/run.py settings --windows --ready 90     # on the Windows program, under Wine
     python3 port/menus/run.py settings --look        # keep PNG copies to look at
     python3 port/menus/run.py --dry-run              # the commands only
     python3 port/menus/run.py --table-only settings  # the table again from the last run
-    python3 port/menus/run.py --clean                # delete frames and scratch roots
+    python3 port/menus/run.py --clean                # delete port/play's frames, scratch roots, saves, grids and idle caches
 
-The status is 0 only when every path went as written. The parts are in runner/, by subject, and what a step measures in
+When judging paths, the status is 0 only when every path went as written. The parts are in runner/, and what a step measures in
 a running game in measures/. Python 3, standard library only."""
 import contextlib
 import glob
@@ -29,7 +29,7 @@ import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
-    sys.path.insert(0, HERE)        # (port/winplay/games.py loads this file from its own folder)
+    sys.path.insert(0, HERE)        # (for imports when this file is loaded from another folder)
 from runner import ROOT, arguments  # noqa: E402
 from runner.arguments import listed  # noqa: E402
 from runner.commands import last_of  # noqa: E402
@@ -43,7 +43,7 @@ from runner.script_copies import pace_copy, slack_copies, slack_groups  # noqa: 
 from runner.scripts import DEFAULTS, check_script, script_paths, script_settings  # noqa: E402
 from runner.tables import kept_table, summary_text, write_whole  # noqa: E402
 from runner.windows_program import build_windows_image  # noqa: E402
-# what port/winplay/games.py reads a lobby's game options with, through this file
+# names this file makes available for reading a lobby's game options
 from runner.facts import SESSION_VARIANT, TAGS, read_option_rows  # noqa: E402, F401
 from runner.memory import read_word  # noqa: E402, F401
 from runner.screens import MANAGER, SCREEN_DETAILS, WINDOWS, read_focus  # noqa: E402, F401
@@ -117,7 +117,7 @@ class Pass:
         return own
 
     def build_windows(self):
-        """Links the Windows image, unless it is there."""
+        """Links the Windows image if needed or asked to with --relink."""
         problem = build_windows_image(self.args.port_out, self.args.relink)
         if problem:
             raise Refused(problem)
@@ -160,7 +160,7 @@ class Pass:
                     self.results.append(data)
 
     def play_side_by_side(self, names):
-        """A thread for each link tag: two runs with two tags never share a build."""
+        """A thread for each link tag. Windows runs share one image."""
         by_tag = {}
         for path, steps in self.scripts:
             by_tag.setdefault(last_of(self.own[path], "--tag", self.args.tag or DEFAULTS["tag"]), []).append(

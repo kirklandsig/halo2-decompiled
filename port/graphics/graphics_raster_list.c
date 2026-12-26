@@ -62,7 +62,7 @@ static void port_corners_report(char const *when)
 		port_corners_counts[PORT_BAND_COVERED], port_corners_counts[PORT_BAND_COVERED_DIFFERENT]);
 }
 
-/* a count of the check's, and its report at a difference (the first 20) */
+/* a count of the check's, and its report at a difference (the first 20 of each kind) */
 void port_band_counted(int kind, unsigned long long n, int different_kind)
 {
 	if (!n)

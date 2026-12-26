@@ -19,7 +19,7 @@ struct s_lightmap_tag_view;
 struct s_structure_bsp_tag;
 struct s_loaded_scenario;
 s_tag_instance *g_tag_instances;                   /* the table of loaded tags */
-s_lightmap_tag_view *g_level_baked_lighting;          /* the level's structure, for its light map */
+s_lightmap_tag_view *g_level_baked_lighting;          /* the level's light map */
 s_structure_bsp_tag *g_loaded_level_section;                  /* the level's structure */
 s_loaded_scenario *g_scenario;         /* the level itself */
 unsigned char *g_render_globals_definition;                    /* the globals' bitmaps */
@@ -77,14 +77,14 @@ static void material_step(int level, int m, int step, DWORD out[4])
 	DWORD const a = 4u | (DWORD)(which & 7) << 5, b = 8u | (DWORD)(which >> 3 & 7) << 5, c = 4u | (DWORD)(which >> 6 & 7) << 5;
 	if (step == 0)
 	{
-		/* r0 = the colour by the texture, and the colour as it is */
+		/* r0 = the mapped color by the mapped texture, plus the color mapped separately */
 		out[0] = a << 24 | b << 16 | c << 8 | 0x20u;
 		out[1] = 0xcu << 8 | (m & 1 ? 0x10000u : 0);
 		out[2] = 0x14u << 24 | 0x18u << 16;
 		out[3] = 0xcu << 8;
 		return;
 	}
-	/* r0 = r0 by one, and half of the colour or of the texture */
+	/* r0 = r0 by one, plus the color or the texture by constant 1 */
 	out[0] = 0xcu << 24 | 0x20u << 16 | (DWORD)(step == 1 ? 4 : 8) << 8 | 2u;
 	out[1] = 0xcu << 8;
 	out[2] = 0x1cu << 24 | 0x30u << 16;
@@ -170,7 +170,7 @@ static void tag_at(DWORD tags, DWORD i, DWORD group, DWORD data)
 }
 static DWORD handle_of(DWORD i) { return 0xe1740000u | i; }
 
-enum { TAG_BITMAP, TAG_LEVELS, TAG_MATERIALS };         /* (three tags a material from the second on) */
+enum { TAG_BITMAP, TAG_LEVELS, TAG_MATERIALS };         /* (three tags a material after the two bitmaps) */
 enum { ROOM = 256 * 1024 };
 
 /* the two bitmaps: 32 by 32, eight bits a channel, the second with five smaller levels */
@@ -189,8 +189,8 @@ static void build_bitmaps(DWORD tags)
 	}
 }
 
-/* a pass's program in parts, in its record and tables: two blocks of two steps. The first block's are the material's two
-   ways, and the one it does not name reads as another's would; the second is named by nobody */
+/* a pass's program in parts, in its record and tables: two parts of two blocks each, a step a block. The material
+   names one of the first part's two ways. Nobody names either of the second part's ways */
 static void build_parts(int level, int m, DWORD record, DWORD tables)
 {
 	DWORD const parts = take(8), blocks = take(4 * 6), steps = take(4 * 32);
@@ -262,8 +262,8 @@ static void build_material(int level, int m, DWORD tags)
 	dword_at(parameters, handle_of(mine + 1));
 	table_at(parameters + 4, 1, bitmaps);
 	dword_at(bitmaps, handle_of(TAG_BITMAP + kinds[m % 4].bitmap));
-	/* its template: one level of detail; the second layer has the pass
-	   (the first and the third are drawn with the stencil) */
+	/* its template: one level of detail. The pass is in layer 0,
+	   or in layer 1 for the materials drawn with the stencil */
 	dword_at(shape + 0x5c, t);
 	tag_at(tags, mine + 1, 0x7374656d, shape);
 	table_at(t, 1, lods);
@@ -281,7 +281,8 @@ static void build_material(int level, int m, DWORD tags)
 	build_pass(level, m, pass, tables, record, reads, states, stages);
 }
 
-/* level LEVEL's tables; returns the tag table (past its end no entry has its own number) */
+/* level LEVEL's tables replace the previous level's. Returns the tag table
+   (past its end no entry has its own number) */
 static DWORD build(int level)
 {
 	DWORD tags;
@@ -294,8 +295,8 @@ static DWORD build(int level)
 	return tags;
 }
 
-/* the game's pointers to a level, or none of them; the level's kind is a
-   word of its own */
+/* the game's pointers to a level, or none of them. Even with no level,
+   write its kind in the word at base + ROOM + 32 */
 static int level_kind;
 static void level_there(DWORD tags)
 {
@@ -382,7 +383,7 @@ static void level_draw(int level, int small)
 	}
 }
 
-/* a frame of the level, and its picture's sum */
+/* a frame of the level, and its picture's hash */
 static DWORD frame(int level, int small)
 {
 	DWORD hash = 2166136261u;

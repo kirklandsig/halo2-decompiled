@@ -1,6 +1,7 @@
 /* Count calls on the main loop thread for update_rate_test.py.
    Group pictures by game type and number of updates so the test can
    tell how each function's call count varies with the number of updates.
+   Change the game's display rate during play to vary that number.
    Load this library with LD_PRELOAD into a 32-bit Linux program built
    with -finstrument-functions. Build the hooks with integer registers
    only because they run inside game functions. */

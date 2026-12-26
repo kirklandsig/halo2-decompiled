@@ -114,7 +114,8 @@ void WINAPI DirectSoundCreateBuffer(const DSBUFFERDESC *desc, PORT_ADDRESS(LPDIR
 }
 
 /* sound_driver_create_impulse_buffer supplies a 1000-byte pool allocation which the game owns.
-   Locks on that buffer must address this very allocation. */
+   Locks on that buffer must address this very allocation.
+   NULL with size zero detaches it without restoring owned storage. */
 ENTRY(IDirectSoundBuffer_SetBufferData, 12);
 void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, DWORD size)
 {
@@ -131,7 +132,7 @@ void WINAPI IDirectSoundBuffer_SetBufferData(LPDIRECTSOUNDBUFFER b, void *data, 
 }
 
 /* sound_driver_trigger_impulse writes every returned byte and omits both wrap outputs.
-   The two ranges point into the same allocation for its entire lifetime. */
+   Both ranges point into the current allocation. No lock stays held. */
 ENTRY(IDirectSoundBuffer_Lock, 32);
 void WINAPI IDirectSoundBuffer_Lock(LPDIRECTSOUNDBUFFER b, DWORD offset, DWORD count,
                                     PORT_ADDRESS(void *) *first, DWORD *first_size, PORT_ADDRESS(void *) *second, DWORD *second_size, DWORD flags)
@@ -166,7 +167,8 @@ void WINAPI IDirectSoundBuffer_Play(LPDIRECTSOUNDBUFFER b, DWORD unused0, DWORD 
     sound_unlock();
 }
 
-/* sound_driver_channel_update stops a running submix at time zero and checks it again next frame. */
+/* sound_driver_channel_update stops a running submix at time zero.
+   StopEx stops it immediately regardless of the time and flags. */
 ENTRY(IDirectSoundBuffer_StopEx, 16);
 void WINAPI IDirectSoundBuffer_StopEx(LPDIRECTSOUNDBUFFER b, __int64 time, DWORD flags)
 {
@@ -190,7 +192,8 @@ void WINAPI IDirectSoundBuffer_Pause(LPDIRECTSOUNDBUFFER b, DWORD pause)
     sound_unlock();
 }
 
-/* sound_voice_assign_channel and sound_driver_channel_update use bit zero to choose a free voice. */
+/* sound_voice_assign_channel uses bit zero to choose a free voice.
+   sound_driver_channel_update checks it before starting or stopping a submix. */
 ENTRY(IDirectSoundBuffer_GetStatus, 8);
 void WINAPI IDirectSoundBuffer_GetStatus(LPDIRECTSOUNDBUFFER b, DWORD *status)
 {

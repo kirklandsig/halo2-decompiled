@@ -9,7 +9,8 @@
 /* sound_music_start saves the game's read callback and context for one
    piece. It returns NULL if allocation fails.
    sound_music_read writes up to BYTES of 16-bit stereo at 44,100 Hz
-   into OUT and returns the byte count. A short read ends the piece.
+   into OUT and returns the byte count. Ask for whole stereo pairs
+   so a short read means the piece ends.
    If the host cannot decode a supported piece, it plays in silence.
    sound_music_end releases the decoder and the piece's buffers. */
 struct sound_music;
@@ -44,12 +45,12 @@ int16_t sound_music_sample(double value); /* 1.0 is full scale */
 
 /* One thread at a time calls the host decoder.
    load keeps the library loaded and returns NULL on success. On failure
-   it returns installation advice for the player.
+   it returns a message for the player.
    open returns a decoder for one piece, or NULL if it cannot open the
    format. REFUSED gives the player advice in that case.
    decode appends stereo pairs from one block. A NULL block asks for
    any remaining sound at the end. It returns 1 on success, even when
-   no pairs are ready yet, and 0 on failure.
+   no pairs are ready yet, and 0 on failure, possibly after appending pairs.
    close releases the decoder for that piece. */
 struct sound_music_host {
     const char *name, *refused;

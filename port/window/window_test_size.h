@@ -176,7 +176,7 @@ static void mode_fullscreen()
 	push_window(LIBRARY_FOCUS_LOST);
 	push_window(LIBRARY_FOCUS_GAINED);
 	present(320, 200, 10);
-	/* The last gamepad read saw Enter as A. Losing focus must clear it. */
+	/* Losing focus must clear Alt and the window's claim on Enter. */
 	TEST_CHECK("fullscreen", "with the focus lost nothing is held", read_pad(g_pad) && nothing_held());
 	push_key(KEY_ENTER, true);
 	TEST_CHECK("fullscreen", "after the focus was lost during Alt+Enter, Enter alone is A again", read_pad(g_pad) &&

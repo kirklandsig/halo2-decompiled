@@ -137,8 +137,8 @@ static void input_presses()
 static void input_film()
 {
 	char found[8];
-	/* Any button down ends a film. Discard completed presses when the film
-	   starts or reads resume after loading, but keep buttons still held. */
+	/* An analog button, Start or Back can skip a film. Discard completed presses
+	   when the film starts or reads resume after loading, but keep buttons still held. */
 	push_key(KEY_Q, true);
 	push_key(KEY_Q, false);
 	push_button(1, true);
@@ -230,7 +230,7 @@ static void input_mouse()
 static void input_focus()
 {
 	struct port_window_status status;
-	/* the focus lost lets go of everything */
+	/* the focus lost lets go of the keys and mouse buttons */
 	push_key(KEY_W, true);
 	push_button(1, true);
 	TEST_CHECK("focus", "held: W and the left button", read_pad(g_pad) && g_state.Gamepad.sThumbLY == 32767 &&
@@ -275,8 +275,8 @@ static void mode_input()
 	input_focus();
 }
 
-/* the whole game's order: the window opens at the first frame, and the
-   game starts its input after it. The event-device backend's start then
+/* the window opens at the first frame here, and the game starts its
+   input after it. The event-device backend's start then
    takes the runtime's own call before a read; the window's call is kept
    for its port alone (port_gamepad_port_calls), so every read of that
    port still goes through it. Keys, a tap shorter than a frame and a
@@ -447,7 +447,8 @@ static int g_key_run_count;
 
 /* Add the current read to its run. Start a new run if the previous read
    was idle (!in_run) or the signature changes. Record each right stick
-   axis's range and its value at the middle read. Return false if full. */
+   axis's range and its value at the middle read. Return false if no
+   room for another run. Keep each run below 1200 reads. */
 static bool keys_add(unsigned int signature, bool in_run)
 {
 	static int rx_values[600], ry_values[600];

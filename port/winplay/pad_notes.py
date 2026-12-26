@@ -42,7 +42,7 @@ def pad_seconds(lines):
 
 def paired(steps):
     """The presses among the steps [(run second, script line, what)]: [(second down, second up or None, script line)], a
-    button's down with the next up of the same button."""
+    button's up with the most recent down of the same button."""
     got, held = [], {}
     for second, line, what in steps:
         words = what.split()
@@ -92,7 +92,7 @@ def title_frame(progress, before=None):
 
 
 def frames_while_down(progress, down, up):
-    """The seconds of the frames drawn while a button was down."""
+    """The seconds of the frame notes while a button was down, allowing PRESS_SLACK after release."""
     return [second for second, _ in progress if down < second <= up + PRESS_SLACK]
 
 

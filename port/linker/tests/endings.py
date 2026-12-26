@@ -83,8 +83,8 @@ def check_exit(case, out):
 
 def check_link_killed(link, out):
     """A run without a window ends when link.py is killed: a program that starts a waiting one as link.py starts a game is
-    killed, and the waiting one has to be gone at once, by the signal of the time limit. In a game with a window it stays (the
-    control; the check ends it)."""
+    killed, and the waiting one has to be gone within ten seconds. In a game with a window it stays for at least a second
+    (the control, which the check ends)."""
     starter = out / "killed-starter.py"
     starter.write_text("import sys, time\n"
                        "sys.path.insert(0, sys.argv[1])\n"
@@ -168,7 +168,7 @@ TimeEnd = collections.namedtuple("TimeEnd", "at_limit signal status killed ready
 
 
 def time_end(link, run):
-    """(how a run past its limit ended, as a TimeEnd; what its two late functions said, in their order)"""
+    """(how a run ended at its limit or at Ctrl+C, as a TimeEnd; what its two late functions said, in their order)"""
     fault = link.FAULT_RE.search(run.err)
     return TimeEnd(run.status, int(fault.group(1), 16) if fault else None, run.ended.get("status"), run.ended.get("killed"),
                    "ready" in run.err, "later ran" in run.err, "destructor ran" in run.err, bool(link.TIME_LINE_RE.search(run.err))), \
@@ -264,13 +264,13 @@ class ThreadStacks:
             self.link.runtime_overflow_words(run.overflows[0]), run.status, run.line)
 
     def reported(self, run):
-        """Whether the runtime and the run image name the overflow of a thread's 256 KB, and that it is not the main thread's."""
+        """Whether the runtime names the overflow of a non-main thread's 256 KB and the run image reports SIGSEGV."""
         return run.status == self.link.STOP_EXIT and run.signals == [signal.SIGSEGV] and \
             [(o["main"], o["kb"]) for o in run.overflows] == [(False, THREADSTACK_KB)]
 
     @staticmethod
     def silent(run):
-        """Whether the program ended by the fault with nothing written."""
+        """Whether the program ended by the fault with no fault or overflow report."""
         return run.status == -signal.SIGSEGV and not run.signals and not run.overflows
 
     @staticmethod
@@ -281,7 +281,7 @@ class ThreadStacks:
 def check_thread_stack(link, thread_stacks):
     """A thread the port's own code starts and that uses its 256 KB up: the runtime's line names it and the run image's report
     follows, since every thread gets a stack for signals. Without port/link/thread_start.c, and with
-    HALO2_PORT_FAULT_STACK=0, the program ends by the fault with nothing written."""
+    HALO2_PORT_FAULT_STACK=0, the program ends by the fault with no fault or overflow report."""
     t, (started, given), theirs = thread_stacks, link.THREAD_LABELS, link.THREAD_LIBRARY_LABELS
     wrapped, plain, off = t.run("wrapped"), t.run("plain"), t.run("wrapped", HALO2_PORT_FAULT_STACK="0")
     faults = list(t.faults)
@@ -374,7 +374,7 @@ INTERRUPT_LIMIT = 60        # the run's time limit then (never reached)
 
 
 def press_ctrl_c(link):
-    """Ctrl+C as a terminal gives it: SIGINT to the run (each process this one started) and to this process's main thread,
+    """Ctrl+C as a terminal gives it: SIGINT to the run (each child of the main thread) and to this process's main thread,
     which waits in run_image. Says whether a run was there to get it."""
     kids = link.run_children(os.getpid())
     for k in kids:
@@ -445,7 +445,8 @@ SIGNALEND_WAIT = 15         # seconds a case's run may take to get ready, and to
 def signal_end_run(image, cwd, err_path, sends, ignore_interrupt=False, env=None):
     """Runs image straight from here (not through run_image), its three signals from outside at their default action (or the
     interrupt ignored, as port/link.py starts a run), in a session of its own; once it says it is ready, sends each (signal,
-    the line to wait for first or None). Its end: (status, None when it never ended; its standard error; seconds from the
+    the line to wait for first or None). Its end: (status, None if never ready or still running when the wait ends;
+    its standard error; seconds from the
     first signal to the end; whether it was still going one second after a signal that it ignores)."""
     def child():
         for n in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):

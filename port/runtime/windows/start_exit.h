@@ -29,9 +29,9 @@ static volatile int port_exit_status;
 /* the thread that is ending the program; 0 while none is */
 static volatile unsigned long port_exit_thread;
 
-/* The exit-time functions' time limit, on every way out (a timed run's
-   own, port_time_fallback, is shorter and ends it first). They stop the
-   sound, the graphics card's driver and the threads that serve them, and
+/* The time limit for exit (the time limit's own fallback,
+   port_time_fallback, is shorter and ends it first). The graphics
+   backend and the exit-time functions stop the graphics and sound threads, and
    any of those may wait for ever. The window is closed by then, so the
    player sees nothing, but the program, left running, keeps its folders:
    the next start would say that another copy of the game runs. */
@@ -88,8 +88,8 @@ void __cdecl exit(int status)
 	port_end_process(status);
 }
 
-/* the C library's own quick end, which port/link/start.cpp's last
-   exit-time function calls: this definition comes before the DLL's */
+/* the quick end, which port/link/start.cpp's last exit-time function
+   calls: this definition comes before the DLL's and flushes the streams */
 void __cdecl _exit(int status)
 {
 	_flushall();
@@ -121,7 +121,7 @@ static void (__cdecl *const port_on_exit_runners[PORT_ON_EXIT_PLACES])(void) = {
 	port_on_exit_0, port_on_exit_1, port_on_exit_2, port_on_exit_3
 };
 
-/* 0, or -1 when the function is null or every place is taken */
+/* 0, or -1 when the function is null, every place is taken or atexit fails */
 int __cdecl on_exit(port_on_exit_function function, void *data)
 {
 	int place;

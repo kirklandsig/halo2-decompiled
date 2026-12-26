@@ -280,8 +280,8 @@ unsigned sound_mix_span(const struct sound_format *format, struct sound_player *
 
 /* A sum that is more than 16 bits hold is cut flat at the largest value of
    its sign, for each speaker by itself, as the console's arithmetic does
-   with a sum that is too large for its words. The game sets no headroom
-   for any bin, so its loudest fights do reach this. */
+   with a sum that is too large for its words. The game starts every bin
+   with no headroom, so its loudest fights do reach this. */
 static int16_t quantize(double value)
 {
     if (value >= 32767) return 32767;

@@ -1,16 +1,17 @@
 /* port/graphics/vulkan/driver_code.h: the driver's finished code, kept for the
    next start.
 
-   Every pipeline is asked for with the interface's cache object, which several
-   threads may use at once. The driver looks there first and puts what it had to
-   compile there. The object's bytes go to a file, and the next run's object
-   begins with them (graphics_code.c has the file, and which bytes a driver is
-   given at all). So a second start waits for no compiler.
+   Pipelines are normally asked for with the interface's cache object, which
+   several threads may use at once. The driver can keep what it compiles there.
+   The object's bytes go to a file, and the next run's object begins with them
+   (graphics_code.c has the file, and which bytes a driver is given at all).
+   So a second start may wait less for the compiler.
 
    The bytes are asked for and written on a thread of their own, some seconds
    after a pipeline was made and once more when the device goes, as the driver may
-   take a while over them and they are megabytes. The first pipeline after which
-   the object holds more than its head begins that thread. The driver that draws
+   take a while over them and they are megabytes. Of the first PORT_VK_CODE_TRIES
+   pipelines, the first after which the object holds more than its head begins
+   that thread. The driver that draws
    on the processor keeps its code in a folder of its own and gives the object
    nothing (port_code_folder): there no thread is begun and no file written. */
 #ifndef PORT_VK_CODE_REST                /* (a test's build has shorter ones) */
@@ -29,7 +30,7 @@ static int port_vk_gone;                 /* the open device was lost, also where
 /* pipelines made, and how many there were when the thread last began to write (also where the writing failed) */
 static unsigned long port_vk_code_made, port_vk_code_kept;
 static size_t port_vk_code_size;         /* the object's bytes when they were last asked for (the thread's) */
-/* for the notes: the bytes this run began with, those written last, how often */
+/* for the notes: the bytes this cache began with, those written last, how often */
 static unsigned long port_vk_code_counts[3];
 
 void port_vulkan_code_counts(unsigned long counts[3])

@@ -165,7 +165,7 @@ static int listed(const DSMIXBINVOLUMEPAIR *list, DWORD count, DWORD bin, DWORD 
 }
 
 /* The game omits the quietest of five speakers (voice_observer_compute_mix_bins).
-   As the player turns, the remaining bins can change order. The mixer
+   As the player turns, the remaining bins can change list positions. The mixer
    tracks each level by list position (routing.c), so keep the old bins
    in place, fade omitted bins to silence and append new bins at silence.
    Use the supplied list directly if it repeats a bin or the combined

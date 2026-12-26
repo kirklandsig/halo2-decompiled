@@ -28,7 +28,8 @@ class MadeUpRoad:
     """Simulate one player and one vehicle. The runner's stick commands move the player or the vehicle.
     WAIT sets the replacement delay in seconds for a map location with a 20-second default. A negative value
     disables replacement. STAYS keeps the old vehicle when its replacement arrives. BARS prevents boarding.
-    A positive LEFT gives the expected abandonment delay. GOES_AFTER lets the simulation use a different delay."""
+    A positive LEFT selects abandonment instead and gives its expected delay. GOES_AFTER lets the simulation use
+    a different delay."""
 
     def __init__(self, engine, variant, wait=20, stays=False, bars=False, left=0, goes_after=None, wall=False):
         self.wall = wall        # (between the player and the vehicle)
@@ -268,7 +269,7 @@ def the_seat_a_player_is_offered_is_read():
 
 @check
 def the_vehicle_steps_judge_a_made_up_level():
-    """Check that {game drives N} detects early, late, forbidden or missing replacements and an old vehicle
+    """Check that {game drives N} detects late, forbidden or missing replacements and an old vehicle
     that stays behind. Check that {game boards N} enforces each game type's rule for objective carriers."""
     for value, wait, stays, wrong in ((0, 20, False, []), (2, 10, False, []), (3, 40, False, []), (1, -1, False, []),
                                       (0, 40, False, ["the wait", "the next vehicle"]),

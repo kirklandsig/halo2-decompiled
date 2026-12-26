@@ -2,7 +2,7 @@
 
 The level counts each look test that is passed in one of two script globals: the answers that fit the normal look, and those
 that fit the inverted one. A test that waits takes the view going the wrong way as a wish for the other way round, so the
-look stick is only tapped, a read or two at a time, and once the view is well past a test's threshold it is held still until
+look stick is only tapped, one to three reads at a time, and once the view is well past a test's threshold it is held until
 the count goes up. Then the move stick is tried, with a turn between two tries that did not move the player."""
 
 from winplay.geometry import angles, distance, turn
@@ -38,7 +38,7 @@ class LookByCounts:
 
     def fresh(self):
         self.look_rate, self.turn_rate, self.turn_sign = LOOK_RATE, TURN_RATE, 1.0
-        self.passes = []            # the look tests passed: [{"run second", "way", "17", "18", "asked"}]
+        self.passes = []            # the look tests passed and count resets: [{"run second", "way", "17", "18", "asked"}]
         self.skips = 0
         self.begin_counts(0.0)
 
@@ -122,7 +122,7 @@ class LookByCounts:
                          "before": r, "stick": stick}, **more)
 
     def take_branch(self, second):
-        """The four tests are passed: the level sets the player's look normal or inverted by the counts."""
+        """The four tests are passed: take the normal, inverted or other branch by the counts."""
         g17, g18 = self.seen_counts
         self.branch = "normal" if g17 >= LOOK_NORMAL_AT else "inverted" if g18 >= LOOK_NORMAL_AT else "other"
         if self.branch != "other":
@@ -162,7 +162,7 @@ class LookByCounts:
     # ---- what a push did
 
     def tap_over(self, pad, now, second, samples):
-        """The push that is out judged, once its end can be seen."""
+        """Judge the push once its end can be seen, or without a fresh view after a timeout."""
         t = self.tap
         if t["ended"] is None:
             made = pad.made_lines.get(t["line"])

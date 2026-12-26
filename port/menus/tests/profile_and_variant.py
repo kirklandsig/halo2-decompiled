@@ -83,7 +83,7 @@ def the_settings_readings_are_where_the_source_keeps_them():
 @check
 def a_level_shows_what_each_setting_does():
     """The measurement on a made-up level: every setting is right on a game that does what the profile asks, whatever it
-    asks, and a setting that is kept and does nothing is named, and it alone."""
+    asks, and a setting that is kept and does nothing is named, and it alone except for the stick layout."""
     asked = [{}, {"sticks": 1, "buttons": 2, "speed": 8, "inverted": True, "auto level": True, "vibration off": True},
              {"sticks": 2, "buttons": 1, "speed": 1}, {"sticks": 3, "buttons": 3, "speed": 10, "inverted": True}]
     for settings in asked:
@@ -149,8 +149,8 @@ def each_gamepad_at_one_screen_is_measured_alone():
 
 @check
 def a_variant_is_held_to_the_one_that_was_kept():
-    """A variant's readings: every setting its type offers must change as it is edited, and the running game must have
-    the kept one, in the same run and in a later one on the same saves (settings.keep)."""
+    """A variant's readings: every setting its type offers must change unless the shared pages are left alone, and the
+    running game must have the kept one, in the same run and in a later one on the same saves (settings.json)."""
     def variant(engine, change=(), size=VARIANT_SIZE):
         raw = bytearray(size)
         struct.pack_into("<i", raw, VARIANT_ENGINE, engine)
@@ -362,7 +362,7 @@ def every_place_holds_what_its_setting_asks():
     assert len(wrong) == 1 and wrong[0].startswith("places 1, ") and "1 not as asked" in wrong[0], wrong
     wrong = level([7] * 2 + [4] * 3 + [6] * 2, 3, ("wait",))
     assert len(wrong) == 1 and wrong[0].startswith("respawn, "), wrong
-    # what comes back does so after its wait: half of the seconds (10 and 6), not all of them
+    # what comes back at 8 seconds is close enough to both waits at half time (10 and 6)
     nothing = [7] * 2 + [4] * 3 + [6] * 2
     assert not level(nothing, 2, comes=8) and not level(nothing, 1)
     for respawn, comes in ((2, 16), (0, 8), (1, 8)):

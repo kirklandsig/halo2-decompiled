@@ -27,7 +27,7 @@
    else (0: no limit) */
 #define PORT_LOG_MB 8
 #define PORT_LOG_MB_MOST 2000
-#define PORT_LOG_PART 262144 /* bytes kept of the beginning, and of the end */
+#define PORT_LOG_PART 262144 /* bytes kept at most of the beginning, and of the end */
 #define PORT_LOG_WORDS 200   /* room for the line that says how much is left out */
 /* the log's line on the player's copy of the game's files. The two programs
    that make the file for a helper look for these words */

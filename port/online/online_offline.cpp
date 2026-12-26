@@ -6,8 +6,8 @@
    the few calls the game makes regardless get the answer its callers
    expect.
 
-   Every name defined here is one the game's compiled objects need and the
-   image lacks, with the calling convention the game calls it with
+   Each library function here is one the game's compiled objects need and
+   the image lacks, with the calling convention the game calls it with
    (__stdcall: the callers push the arguments and never take them back), so
    each has the same decorated name as the game's reference. Built as a
    game file is built (port/probe.py's command; the port's compiler is
@@ -21,8 +21,8 @@
    With PORT_ONLINE_NATIVE defined, the families that are native
    (online_native.h names their files: start-up and the link, the title address,
    the socket calls, the secure layer's keys, addresses and connections, the QoS
-   probes between machines, the online service's start-up and clean-up, and the
-   voice engine) are left out here; the byte-order calls stay, being the same
+   probes, the online service's start-up, clean-up, accounts and sign-in,
+   and the voice engine) are left out here. The byte-order calls stay, being the same
    either way, and XNetRandom, which then asks the host for its bytes. Every
    other call still answers offline. */
 
@@ -37,7 +37,7 @@
 namespace
 {
 
-/* any negative HRESULT tells the game the service is not there; E_FAIL is
+/* a negative HRESULT tells the game the call failed. E_FAIL is
    the one the game itself uses */
 const HRESULT port_offline_failure = E_FAIL;
 
@@ -208,10 +208,9 @@ DWORD __stdcall XNetGetTitleXnAddr(XNADDR *address)
 /* reached offline (transport_get_random_bytes): every byte random, since
    transport_get_random_identifier asks again while its 8 bytes are all zero. On
    a network the game makes its session identifiers from these, so there they
-   are the host's own random bytes: two copies started in the same second would
-   draw the same ones from the generator, whose seed is the clock's seconds and
-   an address that is the same in every copy. It is left for a host that has
-   none */
+   are the host's own random bytes. Two copies that first ask in the same second
+   draw the same ones from the generator if its state has the same address in
+   both. It is left for a host that has none */
 int __stdcall XNetRandom(BYTE *buffer, DWORD count)
 {
 #ifdef PORT_ONLINE_NATIVE
@@ -234,7 +233,7 @@ int __stdcall XNetRandom(BYTE *buffer, DWORD count)
 #ifndef PORT_ONLINE_NATIVE
 int __stdcall XNetCreateKey(XNKID *kid, XNKEY *key)
 {
-	port_clear(kid, sizeof(*kid));     /* the result is not tested */
+	port_clear(kid, sizeof(*kid));     /* the game tries to register the key even on failure */
 	port_clear(key, sizeof(*key));
 	return 1;
 }
@@ -316,31 +315,31 @@ int __stdcall XNetQosServiceLookup(DWORD zero0, DWORD zero1, XNQOS **result)
    Every answer below sends the game down the path it takes when the
    online service cannot be reached, with the switch on as well as off: the
    comment above each stand-in names the game functions that read it and
-   what they then do. With the switch on (PORT_ONLINE_NATIVE) the link is
+   what they then do. With the switch on (PORT_ONLINE_NATIVE) and the link
    up, XOnlineStartup succeeds (online_native.cpp) and the transport
-   starts, so the calls the game makes after start-up reach these
-   stand-ins: sign-in fails at once (online_logon_add_user), the sign-in task
-   g_online_logon_task_index stays NONE, and online_logon_connected() (the
-   sign-in test, include/online_tasks.h) is false from then on. Almost every
-   other call is behind that test (online_task_new_if_logged_on 0x6b730, or the
-   test itself), so it is never reached; its answer is the one a call that is
-   reached anyway needs: a task-starting call fails and hands back no task, and
-   the game frees the task slot it took (online_task_close 0x6b640).
+   starts. Without an account sign-in fails at once (online_logon_add_user)
+   and g_online_logon_task_index stays NONE. With an account the sign-in
+   task starts but ends without a service (online_accounts.cpp).
+   online_logon_connected() (the sign-in test, include/online_tasks.h)
+   stays false either way. Almost every other call is behind that test
+   (online_task_new_if_logged_on 0x6b730, or the test itself), so it is never
+   reached. A task-starting call here fails and hands back no task, and
+   the game usually frees the slot it took (online_task_close 0x6b640).
 
-   The record: each stand-in here notes itself the first time it is
-   called and counts every call (PORT_CALLED), so a test of the whole game
+   The record: each stand-in past start-up and clean-up notes itself the
+   first time it is called and counts every call (PORT_CALLED), so a test of the whole game
    can list the calls the game made and check each answer
    (online_service_test.cpp). It keeps each function's address, which the
    test compares with the addresses of the functions it knows, so no name
-   is added to the objects. port_online_offline_calls copies the record
+   is needed in the record. port_online_offline_calls copies the record
    out; it is a C name, called with the host's convention.
 
    With the switch on, each recorded call also goes to the online service
-   trace (port_net_trace, online_host.h): with PORT_ONLINE_TRACE set, a
-   whole-game run writes the call's name, the return addresses in the
-   game's code of the call and of the calls that led to it, and its count
-   on the standard error, so a run through the menus shows which calls
-   the game makes, from where and in what order. */
+   trace (port_net_trace, online_host.h). With PORT_ONLINE_TRACE on, a
+   whole-game run writes the call's name, up to four return addresses and
+   its count on the standard error for each function's first 16 calls
+   and then at powers of two, so a run through the menus shows which
+   calls the game makes and from where. */
 
 namespace
 {
@@ -395,9 +394,8 @@ void port_note_call(const void *function, const char *name, const void *frame)
 
 #ifdef PORT_ONLINE_NATIVE
 /* the same record for the online service calls online_accounts.cpp answers
-   natively, so the record and the
-   trace show every online service call past start-up as before; a C name,
-   called with the host's convention */
+   natively, so the record counts every call as before and the trace
+   samples them. A C name, called with the host's convention */
 extern "C" void __cdecl port_online_note_call(const void *function, const char *name, const void *frame)
 {
 	port_note_call(function, name, frame);
@@ -454,7 +452,7 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 }
 
 /* online_task_get_logon_status 0x6cd50, only for a sign-in task with a
-   handle, which never exists; a failure is its default case, 10 */
+   handle, which never exists offline. E_FAIL is its default case, 10 */
 HRESULT __stdcall XOnlineLogonTaskGetResults(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineLogonTaskGetResults); (void)task; return port_offline_failure; }
 #endif
 
@@ -466,7 +464,7 @@ XONLINE_USER *__stdcall XOnlineGetLogonUsers(void) { PORT_CALLED(XOnlineGetLogon
 
 #ifndef PORT_ONLINE_NATIVE
 /* no accounts on this machine: online_get_users 0x6c800 (the gamertag
-   select screen, 0x24ae45) returns the count, 0; a failure would also give
+   select list, 0x24af1a) returns the count, 0. A failure would also give
    0. Its callers' arrays hold 16 users; nothing is written. */
 HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 {
@@ -479,8 +477,8 @@ HRESULT __stdcall XOnlineGetUsers(XONLINE_USER *users, DWORD *count)
 #endif
 
 /* online_logon_add_user's second path and online_logon_remove_user 0x6cc10
-   (sign-out), both only while a sign-in task exists (g_online_logon_task_index
-   not NONE), which it never does; reached anyway, the game frees the slot and
+   (sign-out), both only while a sign-in task exists and the service is
+   connected, which it never is. Reached anyway, the game frees the slot and
    returns NONE */
 HRESULT __stdcall XOnlineChangeLogonUsers(const XONLINE_USER *users, HANDLE event, PXONLINETASK_HANDLE task)
 {
@@ -531,9 +529,9 @@ BOOL __stdcall XOnlineTitleIdIsSameTitle(DWORD title_id) { PORT_CALLED(XOnlineTi
    online_accounts.cpp's, which has these two there) */
 
 #ifndef PORT_ONLINE_NATIVE
-/* online_task_continue 0x6c670, only for a task with a handle and behind
-   the sign-in test; a failure would mark the task failed and finished
-   (online_task_update 0x6c450) */
+/* online_task_continue 0x6c670, only for a task with a handle. Sign-in
+   needs only the transport, other tasks need a connection. A failure marks
+   the task failed and finished in online_task_update 0x6c450 */
 HRESULT __stdcall XOnlineTaskContinue(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlineTaskContinue); (void)task; return port_offline_failure; }
 
 /* online_task_close 0x6b640, only for a task with a handle */
@@ -541,7 +539,7 @@ HRESULT __stdcall XOnlineTaskClose(XONLINETASK_HANDLE task) { PORT_CALLED(XOnlin
 #endif
 
 /* the task-starting calls: each fails and hands back no task, and the game
-   frees its slot (online_task_close) */
+   usually frees its slot (online_task_close) */
 #define PORT_NO_TASK(task) do { if (task) *(task) = NULL; return port_offline_failure; } while (0)
 
 /* friends and invitations */
@@ -885,8 +883,8 @@ HRESULT __stdcall XOnlineOfferingIsNewContentAvailable(DWORD categories, HANDLE 
 /* the server list query */
 
 /* the server list query, which online_result_cache.cpp declares itself (ten
-   arguments, the task last): online_result_query_start 0xb37f0, behind its
-   own sign-in status test */
+   arguments, the task last): online_result_query_start 0xb37f0, behind
+   online_task_new_if_logged_on's sign-in test */
 extern "C" HRESULT __stdcall XOnlineQuerySearch(DWORD procedure, DWORD query,
 	DWORD flags, DWORD maximum_results, DWORD attribute_count,
 	const void *attributes, DWORD parameter_count, const void *parameters,
@@ -961,8 +959,8 @@ HRESULT __stdcall XHVEngine::SetMixBinMapping(XUID xuid, DWORD port, const void 
 HRESULT __stdcall XHVEngine::SetPlaybackPriority(XUID xuid, DWORD port, XHV_PLAYBACK_PRIORITY priority) { (void)xuid; (void)port; (void)priority; return S_OK; }
 HRESULT __stdcall XHVEngine::SubmitIncomingVoicePacket(XUID xuid, void *data, DWORD size) { (void)xuid; (void)data; (void)size; return S_OK; }
 
-/* these two fail: success would set voice_mail_active, which only the
-   callbacks this stand-in never makes would clear */
+/* these two fail: success would set voice_mail_active, and this stand-in
+   never makes the callbacks that clear it when voice mail ends */
 HRESULT __stdcall XHVEngine::VoiceMailPlay(DWORD port, DWORD size, const BYTE *data, BOOL force) { (void)port; (void)size; (void)data; (void)force; return E_FAIL; }
 HRESULT __stdcall XHVEngine::VoiceMailRecord(DWORD port, DWORD maximum_time, DWORD buffer_size, BYTE *buffer) { (void)port; (void)maximum_time; (void)buffer_size; (void)buffer; return E_FAIL; }
 

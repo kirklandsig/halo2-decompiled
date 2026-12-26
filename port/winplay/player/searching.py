@@ -22,7 +22,7 @@ FINE_CLIMB = 3.0                # extra cost of a possible floor change into an 
 FINE_BEGIN = 2.5                # add this to half the box's horizontal diagonal for the fine search radius at entry
 LEVEL_FINE_MOST = 1200.0        # time limit for the fine search in seconds
 TRAIL_MOST = 20000              # the places kept of where the unit stood during a search
-# Distance to rejoin a way in the file, maximum joins per wait, and seconds before trying to join.
+# Distance to rejoin a way in the file, maximum attempts per wait until the way changes, and seconds before trying.
 SEARCH_TO_WAY, SEARCH_JOINS, SEARCH_JOIN_AFTER = 1.5, 2, 8.0
 
 
@@ -120,7 +120,7 @@ class Searching:
 
     def begin_fine(self, second, r):
         """The finer search begins where the unit stands. Its floors count from the height the wide search began at, and
-        every place the unit was read at since then is one it has stood in."""
+        every place kept in the trail since then is one it has stood in."""
         box, u = self.box, r["unit centre"]
         extents = box["volume extents"]
         reach = int(math.ceil((2.0 * LEVEL_FINE_REACH + math.hypot(extents[0], extents[1])) / self.fine_cell)) + 2
@@ -138,7 +138,7 @@ class Searching:
                               self.floors_text(self.fine)), r)
 
     def end_fine(self, why, second=None):
-        """The finer search ends; the wide one goes on alone."""
+        """The finer search ends, either alone or with the wide one."""
         if self.fine is None:
             return
         self.fine_note.update(self.fine.summary())
@@ -155,8 +155,8 @@ class Searching:
         return [tuple(frame_to_world(self.frame, [x, y, 0.0])[:2]) + (rr,) for x, y, rr in ways["avoid"].get(self.index, [])]
 
     def edge_holes(self):
-        """The holes of the way file, and the avoided places of every volume of its "edges" lines: a plan to an enemy or a
-        weapon, which is for no volume, keeps out of them too."""
+        """The holes of the way file and, when by an edge, the avoided places of every volume of its "edges" lines.
+        A plan to an enemy or a weapon keeps out of them too."""
         ways, edges = self.ways, self.by_edges()
         if self.frame is None or not ways:
             return []

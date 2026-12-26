@@ -104,7 +104,7 @@ typedef struct port_signature
 extern "C" {
 #endif
 
-/* files */
+/* files: the port ignores sharing and SetFileAttributesA only checks existence */
 HANDLE WINAPI CreateFileA(const char *path, DWORD access, DWORD share_mode, void *security,
 	DWORD creation_disposition, DWORD flags, HANDLE template_file);
 #define CreateFile CreateFileA                  /* the game's build calls CreateFileA for it */
@@ -143,7 +143,7 @@ void WINAPI XFindClose(HANDLE find);
 HANDLE WINAPI XFindFirstContent(const char *root, DWORD flags, XCONTENT_FIND_DATA *data);
 BOOL WINAPI XFindNextContent(HANDLE find, XCONTENT_FIND_DATA *data);
 
-/* save signatures */
+/* save signatures: End closes the handle even with a NULL result */
 HANDLE WINAPI XCalculateSignatureBegin(DWORD flags);
 DWORD WINAPI XCalculateSignatureUpdate(HANDLE signature, const BYTE *data, DWORD size);
 DWORD WINAPI XCalculateSignatureEnd(HANDLE signature, XCALCSIG_SIGNATURE *result);

@@ -24,8 +24,8 @@ from tests.made_up import PlayedGame, walking_sticks
 
 @check
 def a_player_is_held_to_its_speed_and_rounds():
-    """{game runs N} and {game fires N} on a made-up game: a juggernaut's speed is measured against that of the player
-    before it, and its weapon is loaded again with nothing left over with setting 0x46, not without it."""
+    """{game runs N} and {game fires N} on a made-up game: a juggernaut's speed is measured against that of the first
+    player, and its weapon is loaded again with nothing left over with setting 0x46, not without it."""
 
     def said(verb, engine, variant, quick=1.0, spends=True, kept=None, free=False, late=0, old=0):
         game = PlayedGame(engine, {0x46: 0, 0x60: 1} | variant)
@@ -164,7 +164,7 @@ def a_strike_is_judged_by_who_had_the_role():
     step began is not the one who strikes, nor the one who is struck."""
 
     def play(step, engine, variant, points, drawn, wrong=0):
-        """The step's verdicts: DRAWN is the tick at which player 1 becomes the juggernaut, WRONG what a life brings too
+        """The step's verdicts: DRAWN is the tick at which player 0 becomes the juggernaut, WRONG what a life brings too
         much."""
         game = PlayedGame(engine, {0x0: 0, 0x11: 5}, players=3)
         at, yaw = [[0.0, 0.0], [5.0, 0.0], [0.0, 6.0]], [0.0] * 3
@@ -323,8 +323,8 @@ def a_walker_takes_the_way_another_found():
 
 @check
 def a_shot_goes_by_who_fires_it_and_who_takes_it():
-    """{game hits N}: the settings that count for a shot are the hill's for who stands in it, the juggernaut's for a
-    juggernaut, and none for anybody else; each type's bits are those its own code asks for."""
+    """{game hits N}: trait_of gives the hill's settings for who stands in it, the juggernaut's for a juggernaut,
+    and none for anybody else; each type's bits are those its own code asks for."""
     for engine, inside, ones, wants in ((KING, 5, 0, (0x29, 0x2a)), (KING, 0, 1, (None, None)),
                                         (JUGGERNAUT, 0, 1, (0x45, 0x6c)), (JUGGERNAUT, 5, 2, (None, None)),
                                         (2, 5, 1, (None, None))):
@@ -466,7 +466,7 @@ def a_walker_finds_its_way_round_a_wall():
 
 @check
 def a_walk_goes_on_past_edges_and_walls():
-    """explores() on a made-up piece of ground, 16 across: straight on the player falls off it, and is back in its
+    """explore() on a made-up piece of ground, 16 across: straight on the player falls off it, and is back in its
     middle a second later with the level's ticks as they were; the way off it is over a bridge on another side."""
     place = [0.0, 0.0, 0.0]
     does, falls, dead = {"left": (0.0, 0.0), "right": (0.0, 0.0)}, [], 0

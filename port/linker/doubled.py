@@ -60,8 +60,8 @@ def doubled_names(tables, built, port_built, leave=()):
 
 
 def set_doubles_aside(rows, doubles, keys, paths, outdir, load, spell):
-    """paths with a copy in outdir for each object that gives a definition up (whole.set_aside); a placeholder gives way in
-    the linker's own hands."""
+    """Clear outdir first. Return paths with a copy there for each object that gives a definition up (whole.set_aside).
+    A placeholder gives way in the linker's own hands."""
     if outdir.exists():
         shutil.rmtree(outdir)
     outdir.mkdir(parents=True)
@@ -193,8 +193,8 @@ def doubled_lines(rows, dem, file_of, gone):
 
 
 def choose_definitions(link):
-    """Choose one definition for each name shared by the game and port.
-    whole.choose checks which missing names each choice makes reachable from the entry points.
+    """Choose one definition for each name shared by the game and port, apart from marked replacements and GCC's thunks.
+    whole.choose checks which missing names a change to the game's definition makes reachable.
     For a non-placeholder pair, turn the losing definition into a reference in both the object copy and its table."""
     keys, tables, spell = link.keys(), link.tables, link.unlink
     link.program = whole.Program(((key, Path(path).read_bytes()) for key, path in zip(keys, link.paths)),
@@ -273,7 +273,7 @@ def uncompiled_words(link):
 
 
 def say_not_whole(link, plain):
-    """The summary's last line, where a program lacks what it can come to."""
+    """The summary's line where a program lacks what it can come to."""
     link.windows_lacking = [("the %s program" % what, found) for what, lacks in link.windows_lacks
                             for found in [[l for l in lacks if l.reached and not l.known]] if found]
     programs = ([("the Linux program", link.lacking)] if link.lacking else []) + link.windows_lacking

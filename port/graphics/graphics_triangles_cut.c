@@ -1,9 +1,9 @@
 /* port/graphics/graphics_triangles_cut.c: a draw's triangles cut where a part
    of them has no place in the picture, for both ways of drawing.
 
-   There are four cuts, and the device (graphics_target_draw.c) asks for those
-   the draw's depth test needs: the near plane, the eye's plane, the depth
-   range, and lines far outside the window. A triangle wholly inside is passed
+   There are four cuts. The device (graphics_target_draw.c) asks for the near
+   plane, the eye's plane or the depth range as the depth test needs, and after
+   the cull for lines far outside the window. A triangle wholly inside is passed
    on as it is, one wholly outside is left out, and one across is cut into
    pieces whose new corners carry every number of the old ones, weighed.
 
@@ -160,8 +160,9 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 
 /* ---- the eye's plane ----
 
-   For the draws with no depth test. A corner at or behind the eye (w at or below
-   0) has a window place mirrored through the centre: drawn from the corners'
+   For draws with no depth test and before the cut at the depth range on z.
+   A corner behind the eye (w below 0) has a window place mirrored through
+   the centre: drawn from the corners'
    window places, a triangle across the eye's plane would go through infinity (its
    corners' places joined the wrong way round, over the part of the screen it does
    not reach), and one wholly behind the eye would be drawn mirrored. No device
@@ -171,10 +172,10 @@ unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, s
 
    So, before the cull and for both paths alike: a triangle with a corner whose x,
    y, z or w is no finite number has no place and is left out; the rest are cut
-   where w reaches PORT_EYE_NEAR, a little before the eye (no depth test gives a
-   near plane of its own): those wholly before it are left out, those across it
-   cut into one or two whose new corners lie far out (the guard lines cut them
-   next). A draw whose corners all lie past it is left as it is. */
+   where w reaches PORT_EYE_NEAR, a little before the eye: those wholly short
+   of it are left out, those across it cut into one or two whose new corners
+   may lie far out (the guard lines cut them after the cull). A draw whose
+   corners all lie past it is left as it is. */
 
 /* whether every corner has a finite place */
 static int port_triangle_placed(struct port_triangle const *t)
@@ -232,13 +233,12 @@ void port_eye_counts(unsigned long counts[2])
    triangle, before the division, as the near plane's: a corner's window z times
    its w, z w, is its place's z before the division times the scale plus w times
    the centre, and so changes evenly along an edge as that place does; the depth
-   range is 0 <= z w <= largest w. That also leaves out every part of a triangle
-   at or behind the eye (w at or below 0: both bounds hold only where w is not
-   negative), which the window place of such a corner cannot show: a light's
-   casters in the second level reach behind the light, and their corners have
-   window z near -2e9 and 3e9. A corner on neither side of a bound (w and z w both
-   0) has no window place, and the rasteriser drops its triangle
-   (port_snap_with). */
+   range is 0 <= z w <= largest w. The cut at the eye's plane first leaves out
+   every part of a triangle at or behind the eye, which the window place of
+   such a corner cannot show: a light's casters in the second level reach
+   behind the light, and their corners have window z near -2e9 and 3e9.
+   Where w and z w are both 0 the two bounds meet, but the corner has no
+   window place. */
 
 /* one bound: LO 1 keeps z w >= 0, LO 0 keeps z w <= LARGEST w. (Every corner
    given lies past the eye's plane.) */
@@ -273,7 +273,8 @@ unsigned port_clip_depth_range(struct port_triangle const *triangles, unsigned c
 	/* the eye's plane first: the two bounds meet where w is 0, so the edge
 	   the first leaves along z w = 0 was cut by the second at a corner with
 	   no window place, and the piece with it was lost. Up to two pieces a
-	   triangle from each cut, eight in all */
+	   triangle from each cut, eight in all. OUT needs eight per triangle,
+	   BETWEEN four */
 	unsigned made = port_clip_eye(triangles, count, out);
 	made = port_clip_depth_bound(out, made, between, 1, 0.0f);
 	return port_clip_depth_bound(between, made, out, 0, largest);

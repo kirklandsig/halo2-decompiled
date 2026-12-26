@@ -179,7 +179,7 @@ int PORT_HOST_CALL port_host_code_memory_free(void *address)
 		{
 			__atomic_store_n(&port_code_blocks[i].address, 0, __ATOMIC_RELEASE);
 			result = port_code_pages_free(address, port_code_blocks[i].size);
-			error = errno; /* the host's, should it refuse */
+			error = errno; /* the Windows free leaves errno alone */
 			if (result != 0)
 				__atomic_store_n(&port_code_blocks[i].address, (uintptr_t)address, __ATOMIC_RELEASE);
 			break;

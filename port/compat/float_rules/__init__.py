@@ -12,7 +12,8 @@ form, between its optimiser and its code writer, and the game's source stays as 
 - in a file the console builds without SSE arithmetic (its own line of flags says so, or --whole here) every step of float
   arithmetic is on the float unit, across branches and loops too;
 - in the others only this is: the result of a root, a sine and their like, of a function that returns a float, of a
-  conversion from a double or from an unsigned integer; what is worked out from such a value in the same stretch of code
+  conversion from a double, an unsigned 32-bit integer or a 64-bit integer; what is worked out from such a value
+  in the same stretch of code
   without a branch; an expression that serves nothing but one of these, or a return; and a variable that nothing else reads
   in the stretch where it is made. A return ends its stretch, also where clang leads several to one place: each has its own
   value on the float unit, where a variable that is returned has one place in memory. Numbers read from memory for several
@@ -24,7 +25,8 @@ form, between its optimiser and its code writer, and the game's source stays as 
   two branches on its way have an arm that does without it. A variable that an arm works on in place (t *= x) lies at the
   bottom on every way and does not count, nor does an arm that gives the variable another value. A step right behind the
   store that begins with the value still finds it unrounded, and a sum of squares begins with the square of the value made
-  last. A function defined in a class or marked inline is no call, its lines stand in the caller's. The root of a vector
+  last. A function defined in a class or marked inline is no call if it calls none itself and is not in
+  float_returns.txt. The root of a vector
   call (sqrtss) is none either, unless the value has to last over a branch as well;
 - what is made of a call's result cannot wait on the unit while another call runs: it is stored;
 - in a file with SSE a variable that the arms of a branch set is in memory where they meet, so each arm rounds what it sets;
@@ -32,8 +34,9 @@ form, between its optimiser and its code writer, and the game's source stays as 
 - a choice between two floats, a step that one arm alone has, and the truth of a comparison that is kept or is one part of a
   condition, are branches on the console, though clang folds them: a stretch ends there;
 - a float that becomes a byte or another unsigned number, (byte)(x * 255.0f), is worked out on the unit and cut off there;
-  one that becomes a signed number is SSE's;
-- a field that a value read through another pointer was added to (field += *step) is read back from memory, but for the step
+  one that becomes a signed number is SSE's unless only its low byte is used;
+- in a file without SSE a field that a value read through another pointer was added to (field += *step) is read back
+  from memory, but for the step
   right behind the store; and so is, in each turn, a field that a loop adds up.
 
 Divisions are done the console's way too: by a constant they are a multiplication by its inverse, and several by one number

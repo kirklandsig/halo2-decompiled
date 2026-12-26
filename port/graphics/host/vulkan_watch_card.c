@@ -11,7 +11,7 @@
 enum { OWN = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, SEEN = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
 	COHERENT = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, CACHED = VK_MEMORY_PROPERTY_HOST_CACHED_BIT,
 	NEVER_KEPT = VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT, PROTECTED = VK_MEMORY_PROPERTY_PROTECTED_BIT };
-/* what vulkan_api.h has no names for: answers of the loader's and the drivers', kinds of device, formats */
+/* answers of the loader's and the drivers', kinds of device, formats, most unnamed in vulkan_api.h */
 enum { NOT_STARTED = -3, NO_EXTENSION = -7, NO_FEATURE = -8, NO_DRIVER = -9, NO_FORMAT = -11 };
 enum { DEVICE_OTHER = 0, DEVICE_VIRTUAL = 3 };
 enum { FORMAT_DEPTH_24_ALONE = 125, FORMAT_DEPTH_16_STENCIL = 128 };
@@ -129,7 +129,7 @@ void kinds_set(void)
 		if (memory_kinds[k].flags & NEVER_KEPT)
 			continue;
 		buffer_kinds |= 1u << k;
-		/* an image lies in the card's own memory; on a phone in any; on the red
+		/* an image lies in the card's own memory; on a phone in any but NEVER_KEPT; on the red
 		   and the blue card in any that is coherent too; and with WATCH_IMAGES_ANY
 		   and no made-up card in the processor's uncached memory too */
 		if (own || PHONE || ((card_played == RED || card_played == BLUE ||
@@ -139,7 +139,7 @@ void kinds_set(void)
 	}
 }
 
-/* the properties of a kind of memory; all of them but NEVER_KEPT where the host's own kinds are played */
+/* the properties of a kind of memory; all but NEVER_KEPT and PROTECTED where the host's own kinds are played */
 VkFlags kind_flags(uint32_t k)
 {
 	return memory_kind_count && k < memory_kind_count ? memory_kinds[k].flags : OWN | SEEN | COHERENT | CACHED;
@@ -495,7 +495,7 @@ EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_d
 	if (option_least)
 		least_limits(&p->rest.limits);
 	own_limits = p->rest.limits;
-	/* (vkCreateImage holds images to WATCH_LAYERS by itself) */
+	/* (vkCreateImage itself reports images over WATCH_LAYERS) */
 	if (option_layers)
 		p->rest.limits.maxImageArrayLayers = option_layers;
 }

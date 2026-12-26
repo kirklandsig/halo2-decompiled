@@ -22,9 +22,9 @@ class Steering:
 
     def fresh(self):
         self.holes_passed = 0                   # the pushes turned to pass a hole by, for the report
-        self.rates, self.rate_walks = [], 0     # the last walks' sizes, a read each; how many walks they come from
+        self.rates, self.rate_walks = [], 0     # the last walks' sizes per read and the count of accepted walks since reset
         self.rate_best = 0.0                    # a free walk's size
-        self.rate_known = 0.0                   # and that before the last set back or save
+        self.rate_known = 0.0                   # the latest established rate, kept across a set back or save
 
     def _push(self, view, pad, now, second, r, kind, steps, note, notes=1, hold=False, go=False, **extra):
         """Send one push. HOLD keeps the right trigger down. GO leaves the move stick where the steps put it.

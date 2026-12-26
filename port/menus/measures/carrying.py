@@ -41,7 +41,7 @@ def hill_points(values, teams, sides, inside, seconds):
 
 def stand_in_hill(probe, seconds):
     """The player at the step's gamepad walks into the hill and stands there for so many SECONDS: what each player's
-    score gains meanwhile, by who stands in it (hill_points), and whether this one is hidden, as setting 0x65 says."""
+    score gains meanwhile, by who stands in it (hill_points), and whether this one is hidden by setting 0x65 or 0x15."""
     most, walker, got, me = probe.now + PROBE_MOST - 60 - seconds, Walker(probe, probe.pad), None, None
     began, there = probe.tick, None
     while probe.now < most:
@@ -152,7 +152,7 @@ def pick_up(probe, seconds):
     probe.said(out)
 
 
-IN_THE_OPEN = 22.0         # how far from the flag's stand it is let fall
+IN_THE_OPEN = 22.0         # how far the carrier walks from its starting place to get out of a base
 
 
 def goals(probe, got, team, own):
@@ -176,8 +176,8 @@ def goals(probe, got, team, own):
 
 def let_fall(probe, walker, me, thing, side, units, look=lambda: False, back=None):
     """The player ME lets THING fall and walks UNITS away from it: (whether it fell, the seconds it was given until it
-    goes home by itself or None, how far off the player came). LOOK is called at every look meanwhile, and ends it with
-    a true word. BACK: a place to which it walks if it knows a way there."""
+    goes home by itself or None, how far off the player came). A true word from LOOK ends the wait for a drop or the
+    walk, but the player may try to drop it again. BACK: a place it walks to by a known way."""
     level, fire, tries, got = Level(probe), BUTTONS[feet(probe)[1]["actions"][7]], 0, read_game(probe.mem, probe.at)
     # (player_apply_unit_action: the button that fires a weapon lets a thing fall that cannot be put away)
     while tries < 4 and carries_something(got, me):
@@ -271,7 +271,7 @@ def drop_flag(probe, units):
 def arm_bomb(probe, seconds, whole):
     """The player at the step's gamepad, who carries a bomb, goes to the other side's goal, where it is armed while its
     carrier stands within the goal's reach. With WHOLE it stays until it is, which takes setting 0x3f's seconds, puts it
-    down, and has SECONDS points once it is gone off. Else it stays for so many SECONDS and lets it fall: the charge
+    down, and gains SECONDS points once it goes off. Else it stays for so many SECONDS and lets it fall: the charge
     stays with setting 0x61 and is gone without it."""
     got, walker, began = read_game(probe.mem, probe.at), Walker(probe, probe.pad), probe.tick
     me, values = player_at(probe), settings_of(got)[0]
@@ -403,7 +403,8 @@ def step_aside(probe, got, me, place, walkers):
 
 def bring_home(probe, seconds):
     """The player at the step's gamepad, who carries the other side's flag, brings it to its own goal: a point for it,
-    and the flag is home again; with setting 0x35, and its own flag away from home, there is none, however long it
+    and the flag is home again; in a game with a flag for each side, with setting 0x35 and its own flag away,
+    there is none, however long it
     stands there (SECONDS)."""
     me, walker, level, began = player_at(probe), Walker(probe, probe.pad), Level(probe), probe.tick
     got, most = read_game(probe.mem, probe.at), probe.now + WALK_MOST - 30
@@ -572,7 +573,7 @@ def send_home(probe, seconds):
 def run_ahead(probe, seconds):
     """The player at the step's gamepad runs ahead for so many SECONDS, turning where a wall holds it. The second
     quickest third of a second counts (a place may be a tick old, which makes one of them quicker than the player was):
-    a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) that of the run's first player of all, who is none."""
+    a juggernaut's is 0.75, 1 or 1.5 times (setting 0x60) the first run's speed with its multiplier taken out."""
     axes, _ = feet(probe)
     got, me, best = read_game(probe.mem, probe.at), player_at(probe), 0.0
     unit, end = got["players"][me]["unit"], probe.tick + seconds * TICKS

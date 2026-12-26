@@ -2,24 +2,24 @@
 """port/compat/not_x86/same_answers.py: the game's own functions on ARM beside a PC, answer by answer.
 
     python3 port/compat/not_x86/same_answers.py [--kinds arm,arm64-32] [--trials 10] [--jobs 6] [--only TEXT]
-    python3 port/compat/not_x86/same_answers.py --show NAME TRIAL      # one call in every program, with what it changed
+    python3 port/compat/not_x86/same_answers.py --show NAME TRIAL      # the first row with that name in every program
 
-Every function of the game whose values are numbers and addresses is called with the same made-up values in a program for
-a PC and in one for each kind of ARM (same_answers.c says how), and what it returns and what it writes through its
-pointers are compared bit for bit. No game data and no platform layer: a function that needs one of those, or a variable
-that only a running game fills, ends in a crash, in every program at the same place, and counts as "no answer".
+The game functions common to the programs that we can call with numbers and addresses get the same made-up values on
+a PC and on each kind of ARM (same_answers.c says how). We compare the recorded result and the count and checksum of
+the words changed in trial memory. No game data and no platform layer. A trial that crashes on both sides, times out
+or leaves no record on either side counts as "no answer".
 
-For arm64-32 the calls come from ordinary 64-bit C code, so each is also a call from the port's side to the game's.
+For arm64-32 the calls come from ordinary 64-bit C++ code, so each is also a call from the port's side to the game's.
 
 The summary counts the functions that gave an answer to one trial at least, and of them:
-  equal            every answer is the PC's, bit for bit
-  last places      all that differs is floats, by at most 16 steps of a float
+  equal            every recorded result, change count and checksum agrees with the PC's
+  last places      floats differ by at most 16 steps, or double results by at most one part in a million
   sign of no number  all that differs is the sign or the bits of a "not a number"
-  division by zero  a PC stops there, and ARM's answer is 0
-  made up          two programs for a PC, optimised at two levels and with the files in another order, do not agree on the
-                   call either: the values led it past a table's end, to a variable that nobody has set or to a bool that is
-                   neither 0 nor 1
-  other            anything else, and a call that crashes in one program alone: to be looked at one by one
+  division by zero  a PC stops with SIGFPE and ARM gives an answer
+  made up          the second PC program, optimized at another level and with the files in another order, gives a different
+                   answer or leaves no record of the call. The values may lead it past a table's end, to an unset variable
+                   or to a bool that is neither 0 nor 1
+  other            anything left over, including some calls that crash on one side alone: to be looked at one by one
 Floats are rounded where the console does it, as in the game (../float_unit.py, console_floats.py); with --plain-floats at
 each step, in every program.
 
@@ -195,7 +195,7 @@ class Program:
         if not self.files:
             sys.exit("no objects in build/port/%s" % tag)
         if self.kind == "pc-other":
-            self.files.reverse()  # other neighbours for each variable: a read past a table's end finds something else
+            self.files.reverse()  # other neighbors for some variables: a read past a table's end may find something else
 
     def names(self, pool):
         nm = self.link.tool("llvm-nm")
@@ -226,8 +226,8 @@ class Program:
         return "missing~" + name.replace("@", "~")
 
     def copies(self, pool):
-        """the objects under names that a linker takes, the missing ones apart from the C library's own, and what runs
-        before main under a name that the program finds itself"""
+        """the objects under names that a linker takes, the missing ones apart from the C library's own, and the game
+        constructors under a name that the program finds itself"""
         objcopy = self.link.tool("llvm-objcopy")
 
         def copy(path):
@@ -313,6 +313,7 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
                   "-Wl,--no-demangle", "-Wl,--error-limit=20", "@%s" % (self.out / "objects.rsp"), "-lm", "-o", self.program])
 
     def play(self, pool):
+        """Remove the old answers before running this program."""
         env = dict(ENV, HALO2_PORT_RECIPROCAL="table")
         jobs = self.args.jobs
 
@@ -346,7 +347,7 @@ static inline long long whole8(const unsigned *u) { return (long long)((unsigned
 
 
 def steps(a, b):
-    """how many floats lie between two, or None when one is no number, or so small that it is a whole number's bits"""
+    """how many float steps from one to the other, or None when one is no number, zero or below the normal range"""
     def place(u):
         return -(u & 0x7fffffff) if u >> 31 else u
     if not all(0x00800000 <= u & 0x7fffffff <= 0x7f800000 for u in (a, b)):
@@ -364,7 +365,7 @@ def kind_of_difference(pc, arm, result):
         return "division by zero" if pc[0] == 8 else "other"
     if max(pc[2], arm[2]) > KEPT:
         return "other"  # past the words written down one by one
-    old = {**pc[5], **arm[5]}  # a word that one side left as it was
+    old = {**pc[5], **arm[5]}  # original values of words that either side changed
     values = [(pc[4].get(w, old[w]), arm[4].get(w, old[w])) for w in sorted(old)]
     values = [pair for pair in values if pair[0] != pair[1]]
     if pc[1] != arm[1]:

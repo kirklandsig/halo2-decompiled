@@ -6,7 +6,7 @@
 
 /* What the last draw set in the command buffer; stencil has the two masks and the reference. The next
    draw records only what differs, as a driver keeps every command, llvmpipe in memory of its own. The
-   state survives a change of render pass. Every pipeline takes the viewport and the scissor from the
+   state survives a change of render pass. Every graphics pipeline takes the viewport and the scissor from the
    commands, but some have the blend colour and the stencil's values fixed, so those are set again
    after a change of pipeline. All of it is forgotten when recording begins, and after any other
    command that binds a pipeline or sets the viewport (port_vk_state_forget). */
@@ -79,7 +79,7 @@ static VkResult port_vk_wait_fence(int at)
 /* gives these command buffers (GIVEN of them, or 0) and waits for everything
    the card was given; *what says what failed. Where the card has no memory
    to take them, what it was given before is waited for all the same: the
-   caller lets go of what those commands use */
+   caller lets go of what those commands use unless the device already hangs */
 static VkResult port_vk_wait_idle(uint32_t given, VkCommandBuffer const *commands, char const **what)
 {
 	VkFence fences[PORT_VULKAN_SUBMITS + 1];
@@ -287,7 +287,7 @@ static void port_vk_held_give(void)
 	port_vk_merge_counts[0]++;
 }
 
-/* ends the render pass a draw left open, if any */
+/* ends the render pass a draw or clear left open, if any */
 static void port_vk_close_pass(void)
 {
 	if (!port_vk_open_colour && !port_vk_open_depth)

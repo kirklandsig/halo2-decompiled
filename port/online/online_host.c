@@ -30,12 +30,12 @@
 /* ---- the port's network settings, as they were read last ---- */
 
 static int port_net_settings_read;        /* 0: read them at the next call */
-static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set */
+static int port_net_address_given;        /* PORT_ONLINE_ADDRESS was set or defaults to "off" */
 static int port_net_address_found;
 static unsigned char port_net_address_bytes[4];
 static unsigned int port_net_base = PORT_NET_PORT_BASE_DEFAULT;
 static int port_net_base_error;           /* not 0: the port chooses its base, and none was free */
-static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was not set */
+static int port_net_base_own_choice;      /* PORT_ONLINE_PORT_BASE was absent or invalid */
 static struct timespec port_net_scanned;  /* the last look at the interfaces (port_net_look) */
 static int port_net_address_missed;       /* no interface held it at the last look */
 static time_t port_net_address_missed_time;   /* and at none since this one */
@@ -218,7 +218,7 @@ static void port_net_read_broadcast_settings(void)
 
 static struct port_net_card port_net_cards[PORT_NET_CARDS_MAX];
 static int port_net_card_count = -1;      /* -1: the host did not say, or was not asked yet */
-static unsigned char port_net_way_out[4]; /* the card the system sends to far hosts from; zeros: it has no way there */
+static unsigned char port_net_way_out[4]; /* the card the system sends to far hosts from; zeros: none was found */
 static struct timespec port_net_cards_looked;
 
 /* asks the host for its cards and for the way out */
@@ -230,7 +230,7 @@ static void port_net_look_at_cards(void)
 	clock_gettime(CLOCK_MONOTONIC, &port_net_cards_looked);
 }
 
-/* the same at most once a second, for what is asked for every datagram */
+/* the same once a second unless the host did not say, for what is asked for every datagram */
 static void port_net_know_cards(void)
 {
 	struct timespec now;
@@ -569,7 +569,7 @@ void port_net_know_settings(void)
 	int reason = port_net_host_last_reason(), detail = port_net_host_last_detail();
 	if (port_net_settings_read)
 		return;
-	/* a copy without a network takes no ports from another */
+	/* a copy with the network turned off chooses no ports */
 	if (!text || strcmp(text, "off"))
 		port_net_choose_base();
 	port_net_host_set_last(reason, detail);

@@ -79,14 +79,14 @@ class Notes:
 
     def rate(self):
         """Return ticks per second on the current map over the last 12 seconds.
-        Return "-" for less than three seconds of samples or a decrease in ticks."""
+        Return "-" for less than three seconds of samples or fewer ticks at the end than at the start."""
         run = [h for h in self.history if h[2] == self.game.map]
         if len(run) < 2 or run[-1][0] - run[0][0] < 3 or run[-1][1] < run[0][1]:
             return "-"
         return "%.1f" % ((run[-1][1] - run[0][1]) / (run[-1][0] - run[0][0]))
 
     def picture(self, place):
-        """The frame file kept as a picture of PLACE, when the run writes one: its name, or "-"."""
+        """The frame file kept as a picture of PLACE, when the run writes one: its name without .bmp, or "-"."""
         frame = os.environ.get("HALO2_PORT_FRAME_FILE")
         if not frame or not os.path.exists(frame):
             return "-"

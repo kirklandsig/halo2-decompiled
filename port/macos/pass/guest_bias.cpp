@@ -45,7 +45,8 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
         at.setOperand(index, move(b, pointer));
     }
 
-    /* memcpy and its kin become calls of the image's own, which take the game's addresses (memory.s) */
+    /* memcpy and its kin become calls of the image's own, which take the game's addresses (memory.s).
+       The original instruction is erased. */
     static void library(MemIntrinsic &at) {
         Module &m = *at.getModule();
         IRBuilder<NoFolder> b(&at);
@@ -59,7 +60,7 @@ struct GuestBiasPass : PassInfoMixin<GuestBiasPass> {
         at.eraseFromParent();
     }
 
-    /* an assembly statement with no instructions that reads and writes one place: it only stops the optimiser, which has
+    /* an assembly statement with no instructions that names one place: it only stops the optimizer, which has
        run by now */
     static bool barrier(const CallBase &call) {
         if (!cast<InlineAsm>(call.getCalledOperand())->getAsmString().empty() || !call.getType()->isVoidTy() ||

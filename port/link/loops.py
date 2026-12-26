@@ -73,7 +73,7 @@ WIDTH = {"low": 0xff, "high": 0xff, "word": 0xffff, "full": 0xffffffff}
 
 
 class GiveUp(Exception):
-    """The walk met a value that grows, or its bound of steps."""
+    """The walk met a value that grows or an instruction it cannot follow."""
 
 
 def number(v):
@@ -103,7 +103,7 @@ def split_operands(text):
 
 
 class State:
-    """The registers, the memory words written so far, the last compare, and
+    """The registers, the memory words written so far, the flags, and
     which way each unknown test went."""
     __slots__ = ("regs", "mem", "flags", "went")
 
@@ -169,7 +169,7 @@ def on_stack(place):
 
 
 def read(state, text, reads=None, mask=0xffffffff):
-    """An operand's value; a read of memory outside the stack goes to reads."""
+    """An operand's value; a read of unwritten memory outside the stack goes to reads."""
     if text.startswith("$"):
         try:
             return ("n", int(text[1:], 16) & mask)
@@ -297,7 +297,7 @@ def step_unknown(state, m, ops, reads):
     changes to implicit state such as the x87 stack."""
     other = state.regs.get("other", ("in", "other"))
     grown = make(m, *([read(state, o, reads) for o in ops] or [other]))
-    if m.startswith("f") or not ops:                    # the x87 stack, string and one-word instructions
+    if m.startswith("f") or not ops:                    # the x87 stack and instructions with no operands
         state.regs["other"] = make(m, grown, other)
     if m.startswith(("mul", "div", "idiv")) or (m.startswith("imul") and len(ops) == 1) or m in ("cltd", "cwtl", "cdq"):
         held = make(m, grown, state.reg("eax"), state.reg("edx"))
@@ -358,7 +358,7 @@ def registers_written(m, ops):
 
 class Walk:
     """One loop followed from one entry. found: "endless", "wait" or None;
-    gave_up: whether a value grew or the bound of steps was met. joins: the
+    gave_up: whether the walk ran out of steps or gave up without finding a cycle. joins: the
     places that more than one other leads to."""
 
     def __init__(self, code, succ, joins, loop, entry):
@@ -548,7 +548,8 @@ def function_loops(name, code):
 
 
 def object_loops(path, objdump="objdump"):
-    """Return the object's loop rows and the number of loops it gave up on."""
+    """Return the object's loop rows and the number of loops it gave up on.
+    A failed disassembly can give an empty list."""
     p = subprocess.run([objdump, "-d", "--no-show-raw-insn", str(path)], capture_output=True, text=True,
                        errors="replace")
     rows, gave_up, name, code = [], 0, None, []

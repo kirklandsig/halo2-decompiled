@@ -28,8 +28,8 @@ static void PORT_HOST_CALL backend_before_read(int port)
 		port_gamepad_set_state(port, (unsigned short)g_reads_asked, analog, 0, 0, 0, 0);
 }
 
-/* a call kept for one port: it counts, and notes how many backend calls
-   had been made when it came */
+/* a call kept for one port: it counts, and notes how many backend reads
+   had been asked for when it came */
 static int g_port_calls, g_port_call_port = -1, g_port_call_backend_reads = -1;
 
 static void PORT_HOST_CALL port_before_read(int port)
@@ -45,8 +45,8 @@ static void PORT_HOST_CALL backend_send_rumble(void)
 	port_gamepad_rumble(1, &g_sent_left, &g_sent_right);
 }
 
-/* walk simulates 20,000 changes to six gamepads and a keyboard. Each step
-   toggles a key or connects or disconnects a pad. A returning pad tries
+/* walk simulates 20,000 steps with six gamepads and a keyboard. Each step
+   toggles a key, tries to connect a pad or disconnects one. A returning pad tries
    its previous port first. Every pad must get a port if fewer than four
    pads have one.
 
@@ -54,7 +54,7 @@ static void PORT_HOST_CALL backend_send_rumble(void)
    each reads. Return a description of the failure, or NULL on success. */
 #define WALK_PADS 6
 
-extern "C" int __cdecl port_gamepad_claim_port(int port); /* runtime.h, which only the runtime's own files read */
+extern "C" int __cdecl port_gamepad_claim_port(int port); /* declared in runtime.h */
 
 static const char *walk(void)
 {
@@ -432,7 +432,7 @@ static unsigned __int64 nanoseconds(void)
 /* Simulate one frame on a real gamepad. After an initial read, timestamp
    alternating presses and releases at the millisecond offsets in at,
    ending at -1. Wait until at least until milliseconds have elapsed,
-   then record count reads in found.
+   then record count reads in found. Allow at least five bytes for retries.
    
    With until set to zero, read immediately. Retry if the initial read
    takes 2 ms or more, or the immediate read misses the 30 ms limit. */
@@ -737,7 +737,7 @@ static void test_backend_that_reads()
 /* the analog buttons of nothing, of a key and of a gamepad's button */
 static const BYTE g_none[8] = {0, 0, 0, 0, 0, 0, 0, 0}, g_key[8] = {200, 0, 0, 0, 0, 0, 0, 90}, g_thumb[8] = {0, 150, 0, 0, 0, 0, 0, 120};
 
-/* a tap of either between two reads, the other held or tapped too */
+/* a tap of either between two reads, the other held */
 static void test_taps_beside(HANDLE pad)
 {
 	port_gamepad_beside(0, 0, g_none, 0, 0, 0, 0);

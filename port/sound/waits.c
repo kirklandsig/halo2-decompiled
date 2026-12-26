@@ -18,7 +18,7 @@ enum { game_plays, game_waits, game_kept };
 static int state;
 static unsigned entered;    /* how often the game's thread went into a wait: tells one long wait from many short ones */
 static unsigned depth;      /* how many pairs it is in, one in another; no other thread touches this */
-static unsigned long game;  /* that thread: the one of the last work call */
+static unsigned long game;  /* that thread: the one of the last work call outside the clock's routine */
 static int game_known;
 static unsigned long kept;  /* how often the routine was called */
 static pthread_mutex_t keeping = PTHREAD_MUTEX_INITIALIZER; /* held while the routine runs */

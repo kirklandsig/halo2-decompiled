@@ -41,8 +41,8 @@ def in_reach(pos, place):
 
 
 def car_first(driver, tick, pos):
-    """Whether the car is in reach, and has not been for so long without a boarding that something holds the unit: then the
-    unit goes to it and does nothing else."""
+    """Whether the car is in reach, and has not been for so long without a boarding that something holds the unit.
+    Then the car comes first unless a guard is at arm's length."""
     s, one = driver.s, chief(driver, pos)
     if s.get("seat") or one is None or not in_reach(pos, one[0]):
         s.pop("car_since", None)

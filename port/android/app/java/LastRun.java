@@ -32,7 +32,7 @@ final class LastRun {
         pending = writer.scheduleWithFixedDelay(this::snapshot, 10, 10, TimeUnit.SECONDS);
     }
 
-    // If the process dies before finish(), this snapshot records the interruption.
+    // Record an interruption unless the game is already stopping or has ended.
     private synchronized void snapshot() {
         if (!finished)
             save(Bridge.ended() ? Ending.GAME : Ending.INTERRUPTED, Bridge.result());

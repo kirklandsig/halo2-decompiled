@@ -32,7 +32,7 @@ SOFTWARE_VULKAN_DEVICE = "llvmpipe"
 RUNTIME_FILES = ["port/runtime/memory.c", "port/runtime/code_memory.c", "port/runtime/places_linux.c",
                  "port/runtime/errors.c"]
 
-# the window (port/window), which the device hands each presented frame (graphics_present.c, port_window_frame). Its C
+# the window (port/window), which the device hands the drawn frames (graphics_present.c, port_window_frame). Its C
 # files, built with the window's own command (the RUNTIME_CC list in port/window/test.py, read as port/link.py reads a
 # folder's), and the runtime's other files (the gamepad the window plugs in, and what that calls), built with the
 # runtime's, go into one archive linked after the device, so each test program takes only the files its calls need
@@ -43,7 +43,7 @@ WINDOW_DRIVER = "dummy"
 WINDOW_CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "SDL_VIDEO_DRIVER")
 
 # a game object: the port's clang command, taken from port/probe.py's own command() (the msvc-elf target, gnu++11, the
-# fastcall default, the whole game's build, the probe's include path with --compat's layer), as port/library/test.py and
+# fastcall default, the whole game's build, the probe's include path with --compat's layer), as port/window/test.py and
 # port/link.py take it, so its flags cannot drift from the probe's; object code at -O1 in place of the syntax check
 GAME_STD = "gnu++11"
 GAME_OPT = "-O1"
@@ -113,7 +113,7 @@ def game_cxx():
     """Return a copy of the compiler command for a game object, without the source file.
     Use the probe's settings from port/link.py and replace -fsyntax-only with -O1.
     If the --compat folder lacks string.h, put an empty header last on the include
-    path. <xtl.h> includes it, but the tests use nothing from it."""
+    path. <xtl.h> includes it, and some tests need its declaration of memcpy."""
     with _GAME_CXX_LOCK:
         if not _GAME_CXX:
             sys.dont_write_bytecode = True
@@ -212,7 +212,7 @@ def build_runtime_files(log):
 
 def build_window_archive(log):
     """the window's C files and the runtime's other files as one
-    archive (the device calls the window at every presented frame); None
+    archive (the device calls the window at the drawn frames); None
     when one does not build or no archive tool is there"""
     objdir = OUT / "obj"
     objdir.mkdir(parents=True, exist_ok=True)

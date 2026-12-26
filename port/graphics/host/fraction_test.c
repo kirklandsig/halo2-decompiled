@@ -7,11 +7,11 @@
    clear and the copies from and to the game's memory must make the same
    fraction of the same word, bit for bit, on every card, or a pass that
    asks for an equal depth misses. A card may round a division some steps
-   of the last place away from the true quotient, so none of them divides:
+   of the last place away from the true quotient, so the exact shaders make the fraction without division:
    - a floating-point depth buffer holds the word times 2 to the power
      -24, which is exact, and its 24 bits come back by a shift;
    - a 24-bit depth buffer is handed the nearest float to the word over
-     the largest word, made of two exact products and their sum.
+     the largest word, made of two products and their sum, the first product exact.
    Each is held here against the plain division. So is what a card would
    make of that division if it multiplied by the reciprocal: the count of
    words that go wrong is printed, and is why no shader divides here.

@@ -28,7 +28,7 @@ CLEARED = ("DISPLAY", "WAYLAND_DISPLAY", "WAYLAND_SOCKET", "SDL_VIDEODRIVER", "S
 TEST_ROOM = "window_test_room.c"
 ROOM_CASES = (("off", "0"), ("bad", "x"), ("campaign", ""), ("stuck", ""), ("shared", ""), ("shared-end", ""),
               ("menu", ""), ("refused", ""), ("driver", ""), ("driver-room", ""), ("driver-gone", ""), ("sleep", ""),
-              # the player's close: in a campaign level it waits for the save
+              # the player's close: in a solo campaign level it waits for the save
               ("close", ""), ("close-again", ""), ("close-menu", ""), ("close-stuck", ""), ("close-now", ""),
               ("close-off", "0"), ("close-hung", ""), ("close-hung-long", ""),
               # and with other machines in the session until they are told
@@ -137,7 +137,7 @@ KEYS_TWINS = (
     ("+2r", "release", "release"),
 )
 # the key script's steps with no twin: the mouse's motion (pixels a second,
-# right and down), the wheel, the map's second keys, a press in seconds
+# right and up), the wheel, the map's second keys, a press in seconds
 KEYS_ALONE = (
     "+6r mouse 500 0", "+10r mouse 0 0", "+4r mouse 0 -250", "+10r mouse 0 0", "+4r wheel up", "+6r wheel down",
     "+6r press enter 2r", "+4r press backspace 2r", "+4r press r 2r", "+4r press c 2r", "+4r press z 2r   # a comment",
@@ -172,9 +172,9 @@ def key_states(text):
 
 
 def key_states_differ(ours, theirs):
-    """the first read at which two runs of the same key script differ, or
+    """the two read counts if unequal, else the first difference or
     None: the buttons and the left stick the same at each read. The right
-    stick is the mouse's measured speed, the same too, but it may begin or
+    stick's keys must match too, but the mouse's measured speed may begin or
     end one read earlier or later: a program with a thread of its own for
     the window, on a busy host, has the motion ready before the read it was
     scripted for (6 of 45 such runs, load 90)"""
@@ -243,13 +243,13 @@ def symbols(obj, undefined, weak=True):
 
 
 def windows_cc(probe):
-    """port/link.py's Windows command for the port's other C files, with the warnings as errors"""
+    """port/probe.py's Windows command for the port's C files, with the host headers and warnings as errors"""
     return [c for c in probe.WINDOWS_PORT_CC if c != "-w"] + ["-I" + probe.WINDOWS_HOST_HEADERS, "-Wall", "-Wextra",
                                                               "-Wno-unused-parameter", "-Werror"]
 
 
 def copy_demo(tree):
-    """demo.py and the modules it is made of, in a made-up tree"""
+    """the demo modules in a made-up tree, leaving out the tests"""
     folder = tree / "port" / "window"
     folder.mkdir(parents=True, exist_ok=True)
     for file in WINDOW.glob("demo*.py"):
@@ -258,6 +258,7 @@ def copy_demo(tree):
 
 
 def environment(mode, extra):
+    """the run's settings; deletes and recreates the mode's root"""
     root = OUT / "root" / mode
     if root.exists():
         shutil.rmtree(root)
@@ -283,7 +284,7 @@ def environment(mode, extra):
 
 # the window's state at the first frame, in the file
 # HALO2_PORT_WINDOW_STATE_FILE names (window.c, port_window_state_write;
-# demo.py reads it while the run goes)
+# demo_run.py reads it while the run goes)
 STATE_SETTING = "HALO2_PORT_WINDOW_STATE_FILE"
 NO_WINDOW_RE = re.compile(r"^port window: no window \((.*)\); the run goes on without one$")
 
@@ -350,6 +351,6 @@ ON = {"HALO2_PORT_WINDOW": "1"}
 
 
 def driver(name):
-    """the settings of a run that shows nothing, by the library's driver of this name. Every mode but renderer reads the
-    picture from the window's surface, so it draws there (renderer: each way)"""
+    """the settings of a run that shows nothing, by the library's driver of this name. Draw on the window's
+    surface unless the run asks for another way"""
     return dict(ON, HALO2_PORT_WINDOW_DRIVER=name, SDL_VIDEODRIVER=name, HALO2_PORT_WINDOW_RENDERER="surface")

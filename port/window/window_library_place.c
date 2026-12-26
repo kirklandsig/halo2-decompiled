@@ -76,8 +76,8 @@ void port_library_size(unsigned *width, unsigned *height)
 #define PORT_LIBRARY_BACK_UNTIL 2.0
 
 /* An X window comes back lower by its title bar, since the library puts its inside
-   where its frame had been. Once it has its old size, a shift no larger than a frame
-   is undone; a larger one is another place, which the desktop chose. */
+   where its frame had been. Once it has its old size, a shift of at most 100 pixels
+   each way is undone. A larger one is another place, which the desktop chose. */
 #define PORT_LIBRARY_SHIFT 100 /* pixels */
 static struct
 {
@@ -118,7 +118,7 @@ static void port_library_place_back(void)
 static struct
 {
 	int displays; /* how many there were as full screen began */
-	int wanted;   /* the window is to be shown anew, once it has its size back */
+	int wanted;   /* the window is to be shown anew after a short wait */
 	double at;
 } port_library_anew;
 

@@ -63,7 +63,7 @@ def frame_time(samples, progress, start, end=None):
     for r in rows:
         at, chain = place(r.get("at", "")), chain_places(r.get(CALLS, ""))
         chain = ([at] if "function" in at else []) + chain
-        # Count each game function once per sample, keeping its innermost occurrence for the depth calculation.
+        # Count each short game function name once per sample, keeping its innermost occurrence for the depth calculation.
         names = {}
         for i, p in enumerate(chain):
             if is_game(p):

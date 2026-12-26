@@ -128,7 +128,8 @@ class PathRun:
                 held.close()
 
     def table_again(self, names):
-        """Writes the last run's table again (--table-only); its data, or None where there is no run."""
+        """Writes the last run's table again (--table-only). Deletes its frames unless --look is set.
+        Returns its data, or None where there is no run."""
         table = kept_table(os.path.join(self.args.menus_out, self.name + ".json"))
         watched, ran = kept_readings(table), table.get("settings") or {}
         self.settings.update((key, ran[key]) for key in RUNS_OWN_SETTINGS if key in ran)
@@ -140,6 +141,7 @@ class PathRun:
         return self.write_table(names, None, watched)
 
     def write_table(self, names, since, watched):
+        """Writes the table and deletes the frames unless --look is set."""
         data, text = write_table(self.name, self.run_dir, self.args.menus_out, self.steps, self.settings, names, since,
                                  watched)
         self.say(text)

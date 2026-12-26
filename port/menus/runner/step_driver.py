@@ -4,8 +4,8 @@ from measures.layout import WALK_MOST
 from runner.ready import READY_END, READY_END_MOST
 
 # A press waits until its screen is on top and its row in focus for so many seconds, and until the game has gone on so
-# many times since that screen came and since the last step (its tick count changed: once a frame at most, so a frame
-# that takes seconds counts once): a dialog takes no press while it opens. Where nothing ticks, so many seconds stand
+# many times since that screen came and since the last step (each change of tick count the runner sees counts once):
+# a dialog takes no press while it opens. Where nothing ticks, so many seconds stand
 # for that: a screen where nothing runs, and the campaign's pause screen, which stops the ticks.
 READY_SCREEN, READY_ROW = 0.7, 0.15
 READY_OPEN, READY_TURNS = 20, 10
@@ -18,7 +18,8 @@ READY_LEVEL = 300.0                 # the longest wait for a level mark, in seco
 # A start in the game names no screen to wait for. The level mark holds a first game's; in a second one the game's own
 # countdown and the load come before it, so it waits until a level has begun since one of these screens was on top: the
 # main menu, the title, the games list, a lobby, the statistics and the sign-in. The last of them may still be there for
-# READY_GOES of the new level's ticks. And it waits until no screen is left: a system link game opens behind the joining
+# READY_GOES changes of the new level's tick count seen by the runner. And it waits until no screen is left:
+# a system link game opens behind the joining
 # screen (0xe7: 1 to 23 s of it), and a pause screen or a dialog that the step before closed takes the press for itself
 # for a moment.
 READY_MENUS, READY_GOES = (0x6, 0x9, 0xd, 0xe, 0x10, 0x1e), 30
@@ -147,7 +148,7 @@ class StepDriver:
         return True
 
     def pass_film(self, now, second):
-        """While a film plays every wait stands still, and a button ends the film as soon as the game takes one for it.
+        """While a film plays the script's clock stands still, and a button skips it when allowed unless measured.
         A step's own wait goes on after it from where it stood: the game plays a film whenever nobody presses for a
         while, and a step whose screen never comes would else never be given up."""
         played = self.films.plays()
@@ -239,8 +240,8 @@ class StepDriver:
             self.put(self.steps[self.next])
 
     def over(self, now):
-        """Why the run may end now, or None: its group failed, or every copy has made its last step and this one is
-        where its path ends."""
+        """Why the run may end now, or None: its script stopped it, its group failed, or every copy has made its last
+        step and this one reached its end or waited long enough."""
         if self.stopped:
             return "the program was stopped, as its script asks"
         if self.clock.failed:

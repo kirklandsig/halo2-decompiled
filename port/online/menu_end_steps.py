@@ -28,8 +28,8 @@ class EndSteps:
         ("quit-game",), with QUIT: the same way with the list's first
         item, quit (mp_pause_game_list_choose_quit), on any copy. Its
         dialog is one of DIALOG_QUIT, whose first choice is
-        mp_pause_game_quit_confirmed. The step then waits until the copy's
-        session is no longer in the game and notes what the copy shows.
+        mp_pause_game_quit_confirmed. The step then waits up to twice CHANGE_WAIT for
+        the copy to leave the game and notes what the copy shows.
 
         ("end-if-leader",), with IF_LEADER: the first way on a copy that
         may or may not lead the session. A pause list with no end game
@@ -64,8 +64,8 @@ class EndSteps:
         self.index += 1
 
     def game_is_over(self, t, screens, history):
-        """("end-if-leader",): the game has ended meanwhile, so there is nothing
-        to end and the step is done."""
+        """("end-if-leader",): without an in-game mark, pause screen or dialog,
+        take the game to be over and finish the step."""
         seen = history.get(self.copy.name, {})
         if (SESSION_MARK % SESSION_IN_GAME) in seen or PAUSE_SCREEN in screens or DIALOG_SCREEN in screens:
             return False
@@ -153,8 +153,8 @@ class EndSteps:
         return view
 
     def pause_target(self, t, view, item, quit, if_leader):
-        """(the position of the item in the pause list, its name), or (None, None)
-        when it has none: what follows is done here."""
+        """(the item's position, its name), one past the visible list to scroll,
+        or (None, None) when absent: what follows is done here."""
         number, name = item
         targets = [i for i, one in enumerate(view["items"]) if one["item"] == number]
         if targets:
@@ -225,8 +225,8 @@ class EndSteps:
             self.end_goes_on(t, "closing", count + 1)
 
     def await_quit(self, t, screens, history):
-        """After the quit: the copy's session out of the in-game state, and a
-        screen shown."""
+        """After the quit: mark the copy "=left" when out of the game with a
+        screen shown, or after twice CHANGE_WAIT regardless."""
         seen = history.get(self.copy.name, {}) if history is not None else {}
         state = session_state(seen)
         if state not in (None, SESSION_IN_GAME) and screens and PAUSE_SCREEN not in screens or \
@@ -322,8 +322,8 @@ class EndSteps:
         holds. In the game (owner state 3, no screen) for SECONDS more: a
         tap of START, the pause list read from the copy's memory and
         noted, then a tap of B, which closes the pause screen and chooses
-        nothing (c_mp_pause_game_list_item::handle_event). The step ends with no
-        screen shown again; when the game ends meanwhile, it ends there."""
+        nothing (c_mp_pause_game_list_item::handle_event). The step ends when the
+        pause screen is gone; when the game ends meanwhile, it ends there."""
         n = self.index + 1
         seen = history.get(self.copy.name, {})
         if (SESSION_MARK % SESSION_IN_GAME) not in seen:
@@ -393,8 +393,8 @@ class EndSteps:
         session_lobby_leave_both). The dialog is read from the copy's memory
         (ChoiceDialog) and must be that one; the focus is moved onto its
         first choice a checked tap at a time, then A. The step ends when
-        the session's owner state is no longer the post-game state and
-        the results are gone."""
+        the post-game mark, the results and the dialog are gone. It
+        marks the copy "=left"."""
         seen = history.get(self.copy.name, {})
         post_game = (SESSION_MARK % SESSION_POST_GAME) in seen
         if self.leaving is None:

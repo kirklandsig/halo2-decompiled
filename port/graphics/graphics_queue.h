@@ -52,7 +52,7 @@ struct port_raster_queued
 	DWORD push[PORT_TEXTURE_STAGES][4];
 	DWORD clear_color;
 	BYTE *rows;
-	/* The visibility test's serial number at queue time, or 0 if none. */
+	/* The visibility test's serial number for a count to come, or 0 otherwise. */
 	unsigned long visibility;
 	/* When ANSWERED is set, the device thread waits for this draw and
 	   returns its pixel count from PIXELS. Otherwise the count goes into
@@ -79,7 +79,8 @@ extern unsigned long port_raster_queue_written; /* the drawn draws' pixels not y
 
 /* a draw's state out of its place into a band's own copy */
 void port_raster_state_take(struct port_pixel_state *to, struct port_pixel_state const *from);
-/* the check of a draw as it is handed over (HALO2_PORT_RASTER_QUEUE=check) */
+/* the check of a draw as it is handed over (HALO2_PORT_RASTER_QUEUE=check);
+   releases the thread's hold on the fog color */
 void port_raster_queue_checks(struct port_raster_queued const *q, unsigned long number);
 /* the bytes a stage reads, hashed: 0 for a stage that is off */
 unsigned long long port_raster_stage_hash(struct port_pixel_state const *pixel, unsigned stage);
@@ -102,7 +103,7 @@ struct port_pipe_range
 	BYTE const *from, *to;
 	DWORD pitch, width, height, format;
 	enum port_range_kind kind;
-	int swizzled;       /* the pixels lie in the swizzled order */
+	int swizzled;       /* a swizzled texture or target, including the target's row copy */
 	/* a read made band by band in the layout given here, as a write is (0:
 	   any part of it, by any band) */
 	int banded;
@@ -219,7 +220,7 @@ unsigned long long port_pipe_stage_hash(struct port_pipe_draw const *d, unsigned
 
 /* ---- graphics_threads.c ---- */
 
-extern unsigned port_pipe_threads;   /* the drawing threads started; 0 before the first draw is queued */
+extern unsigned port_pipe_threads;   /* the drawing threads started; 0 until the queue first asks for them */
 
 /* Start the drawing threads. Returns 1 if at least one starts, 0 otherwise. */
 int port_pipe_start(void);

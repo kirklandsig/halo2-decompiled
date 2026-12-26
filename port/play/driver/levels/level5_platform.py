@@ -80,7 +80,7 @@ class Platform:
 
     def platform_footing(self, to, reach):
         """Whether a step of reach that ends at a place of the world has floor there, on the platform (or its roof) once
-        on board, and at the edge before it; None elsewhere."""
+        on board, and at the edge before it. Assume floor below height 2.7 on board. None elsewhere."""
         if self.s.get("on_deck") is not None:
             at = self.body_frame(to)
             if at is None:
@@ -178,7 +178,7 @@ class Platform:
 
     def fights_from_rim(self, seconds, tick, pos, fw, to):
         """Hold the rim for up to 4 * QUIET ticks while enemies remain above. With one left and the shield
-        nearly full, cross after 200 ticks. Once the deck clears, allow 150 ticks after the last sighting or fight.
+        nearly full, cross after 200 ticks. Once the deck clears, allow 150 ticks after the last sighting, fight or hit.
         Return True while holding the rim."""
         s, up = self.s, []
         for a in self.foes():

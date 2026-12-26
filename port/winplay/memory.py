@@ -28,7 +28,7 @@ WATCH_KINDS = {"u8": "<B", "u16": "<H", "u32": "<I", "i32": "<i", "u64": "<Q", "
                "f32x3": "<3f", "f32x4": "<4f", "unit": "<i"}
 WATCH_EVERY = 1.0               # seconds between two reads (--watch-every)
 # names for groups of specs: the render camera's point and forward vector, the first player's unit, and the count of the
-# game's sound calls, which port/link.py's Windows images keep
+# game's sound work calls, which port/link.py's Windows images keep
 WATCH_ALIASES = {"camera": ("g_render_view_storage:f32x3", "g_render_view_storage+0xc:f32x3"),
                  "player": ("g_player_records->0x44->0x2c:unit",), "sound-work": ("port_link_work_calls:u32",)}
 # the globals read with no watch that asks for them: the record steps' tables, the look stick's settings and the objects the
@@ -130,7 +130,7 @@ class Watcher:
     # ---- the process
 
     def _find(self, session):
-        """Whether one of the session's processes holds the image: its header is at the image's base."""
+        """Whether one of the session's processes holds the image, with its PE header at the expected offset from the base."""
         if self.header is None:
             self.problem = "the image has no PE header to find its process by"
             return False
@@ -241,7 +241,7 @@ class Watcher:
     # ---- the objects
 
     def object_address(self, handle):
-        """The address of the object of a handle, or None."""
+        """The address of the object in the handle's slot, or None. The salt is not checked."""
         return self.record("@", handle)
 
     def unit_centre(self, handle):

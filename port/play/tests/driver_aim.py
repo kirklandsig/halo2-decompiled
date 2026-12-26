@@ -49,8 +49,8 @@ def look_rule_turns():
 
 @check
 def aim_in_a_made_up_fight():
-    """The view is on a walking target most of the time and the trigger held then; also with the view slowed by half
-    near a target."""
+    """The view is on a walking target with the trigger held for over two fifths of the fight, also with the view
+    slowed by half near a target."""
     drive, frames = load_drive(), aim.FRAMES
 
     def shares(**how):
@@ -112,7 +112,7 @@ def feet_on_the_move():
 
 @check
 def view_stops_with_the_target():
-    """The one fired at is gone while the view still turns to it: the look stick is let go, or the walk's next push
+    """The one aimed at is gone while the view still turns to it: the look stick is let go, or the walk's next push
     would lead off beside its way. Once, and not when that turn is over or another has begun."""
     for later, more, stops in ((0.2, {}, True), (3.0, {}, False), (0.2, {"turn": {"t0": 108, "n": 9}}, False)):
         d, sent = on_the_move()
@@ -159,8 +159,8 @@ def weapon_changed_on_the_move():
 
 @check
 def up_to_one_for_a_blow():
-    """One at arm's length, nothing left to fire and the shield gone: the feet go up to it for a blow, not away from
-    it; with rounds left they do not."""
+    """One at arm's length, nothing left to fire and the shield nearly gone: the feet go up to it for a blow,
+    not away from it. With rounds left they do not."""
     for rounds, up in (((0, 0), True), ((60, 0), False)):
         d, sent = on_the_move(rounds=rounds, pending=None, actors=[(3, 60, 3, (1.4, 0.0, 0.0), 2, 0.7)],
                               vit_now=(30.0, 70.0, 1.0, 0.1), hit_at=95, trail=[(-3.0, 0.0, 0.0), ORIGIN])
@@ -173,8 +173,8 @@ def up_to_one_for_a_blow():
 
 @check
 def trigger_pulled_or_held():
-    """A weapon that fires once a pull is pulled as fast as it can fire, whatever the samples' times, and let go of for
-    PULL_UP ticks before each; any other is held."""
+    """A weapon that fires once a pull is pulled as fast as it can fire, with samples four ticks apart, and let go of
+    for PULL_UP ticks between pulls. Any other is held."""
     for pull in (None, 7, 11):
         d, _ = on_the_move(weapon=7, rounds=(60, 0), in_hand=objects.Make(True, False, pull))
         kept, line = {}, {}
@@ -192,7 +192,7 @@ def trigger_pulled_or_held():
 
 @check
 def trigger_let_go():
-    """Whatever drops the lines to come lets a held trigger go."""
+    """Dropping the lines to come without a new trigger command lets a held trigger go."""
     d, sent = on_the_move(trigger=True)
     d.send(["+0 drop", "+0 stick left 0 0"])
     assert sent == ["+0 drop", "+0 up right-trigger", "+0 stick left 0 0"] and not d.s["trigger"], sent

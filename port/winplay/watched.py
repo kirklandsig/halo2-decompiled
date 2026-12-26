@@ -2,7 +2,7 @@
 
 Treat triples as directions if their lengths stay close to one, otherwise as points.
 Report angles for directions and paths and jumps for points. With --then, also summarise movement
-for each step of the second script across all rounds.
+for steps of the second script with completed spans of at least one second across rounds.
 """
 
 import json
@@ -66,7 +66,7 @@ def pad_spans(pad, copy=None):
 
 
 def then_steps(copy):
-    """Map each line number in the copy that belongs to the second script to (round, step, text without the time).
+    """Map each second-script step's line number in the copy to (round, step, text without the time).
     Each round heading restarts the step count at 1."""
     got, rnd, step = {}, None, 0
     try:

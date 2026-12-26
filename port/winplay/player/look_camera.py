@@ -1,6 +1,6 @@
 """port/winplay/player/look_camera.py: the look tests answered by the camera alone (--look-by camera), and the walks after them.
 
-The first level played opens with tests of the player's look: the view down, then up, then down again. Each is answered by a
+The camera answer tries three directions for the player's look: down, then up, then down again. Each is answered by a
 push of the look stick, one view direction at a time, and the next begins only once the camera shows the view gone that way:
 a test still waiting when the next push comes the other way would take it as a wish for the other way round. Then the move
 stick is tried, and once the camera's point moves the player walks a square spiral, for the next test wants it at a place
@@ -9,7 +9,7 @@ near by."""
 from winplay.geometry import angles, distance, turn
 from winplay.player.look_counts import LOOK_HELD, LOOK_STILL, WALKED
 
-LOOK_ORDER = (-1, 1, -1)        # the look tests' view directions: down, up, down
+LOOK_ORDER = (-1, 1, -1)        # the camera answer's view directions: down, up, down
 LOOK_PUSH, LOOK_SETTLE = 2.0, 1.5   # seconds a look push is held, and from its end until it is judged,
 LOOK_QUIET = 3.0                # with the camera held still so long before it: a scene's camera moves.
 LOOK_FRAMES = (2.5, 2.0, 2.0)   # each of the three lasts so many frames at least: a busy game reads the stick late
@@ -17,9 +17,9 @@ LOOK_GAP = 4.0                  # seconds between the end of a push's judging an
 LOOK_ANSWER = 30.0              # degrees of up-down change that are the view's answer; a scene's camera tilts less
 LOOK_REACH = 20.0               # and the view ends this far up or down, the way asked; short of it, the same push again
 LOOK_TURN = 5.0                 # nor does the view turn more than this
-# A view already this far up or down after so many pushes that did not move it is there: its test is met. One as far the other
-# way, with no push yet that showed the stick's way, has the other way tried. Both only once a push has tilted the view, for a
-# menu's camera is held steep and still
+# A view already this far up or down after so many pushes with no clear answer is there: its test is met. One as far
+# the other way, with no push yet that showed the stick's way, has the other way tried. Both only once a push has tilted
+# the view, for a menu's camera is held steep and still
 LOOK_THERE, LOOK_THERE_PUSHES = 60.0, 2
 WALK_TRY = 4.0                  # seconds the move stick is pushed to see whether the player walks
 WALK_LEGS = (4, 4, 8, 8, 12, 12, 16, 16, 20, 20, 24, 24)   # the seconds of the spiral's walks
@@ -27,7 +27,8 @@ WALK_TURN = 0.5                 # seconds of a full turn right after each walk
 
 
 class LookByCamera:
-    """The pushes and the walks. push: {"kind", "stick", "began", "ends", "settle", "released"}."""
+    """The pushes and the walks. A turn has only "kind" and "ends", other pushes also have "stick", "began",
+    "settle" and "released"."""
 
     def fresh(self):
         self.begin_camera()
@@ -35,7 +36,7 @@ class LookByCamera:
     def begin_camera(self):
         """From the first look test on, at the start and after a set back."""
         self.target = LOOK_ORDER[0]     # the view direction asked for now
-        self.unmoved = 0            # pushes for it in a row that did not move the view
+        self.unmoved = 0            # pushes in a row with no clear answer from the view
         self.extra = False          # whether this is the look push between two walk tries
         self.leg = 0                # the walks of the spiral so far
 
@@ -106,7 +107,7 @@ class LookByCamera:
     def judge(self, samples, began, ends):
         """What the camera did in a push, or None with too few reads: {swing: the widest up-down change from the read before
         it, moved: the point's farthest from there, turned: the widest turn, quiet: whether it was still before the push,
-        held: and again at the end, pitch: the up-down angle there}."""
+        held: whether the pitch holds steady at the end, pitch: the up-down angle there}."""
         _, settle, quiet = self.times()
         before, during = self.window(samples, began - quiet, began), self.window(samples, began, ends + settle)
         if not before or not during:

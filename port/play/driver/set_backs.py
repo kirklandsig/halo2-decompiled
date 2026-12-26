@@ -6,7 +6,7 @@ QUICK = 400                 # fewer ticks lost on a repeat restore count as a sh
 # Maximum wait for the shield and usual minimum wait from the second restore of a save onward, in ticks.
 STAND_MOST, STAND_MORE = 600, 300
 SHIELD_STEP = 0.02          # a shield lower by more than this share has fallen
-SAME_SAVE = 60              # a save's restores begin within so many ticks of each other
+SAME_SAVE = 60              # a save's restores begin within so many ticks of its first restore
 # Discard actions and timestamps from the lost stretch of play when the game clock goes back.
 LATER_MARKS = ("retreat", "trail", "trail_full", "retreat_back", "return", "return_last", "return_stuck", "return_from",
                "hit_at", "actors_at", "fight", "turn", "going", "moving_at", "swapped", "threw", "aligning", "rushed",

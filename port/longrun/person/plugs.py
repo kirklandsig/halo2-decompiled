@@ -180,7 +180,7 @@ class Plugs:
         self.stop("late gamepad")
         for pad in (2, 3, 4):
             yield from self.arrives(pad, "the menus")
-        self.say("+0 unplug")           # (a place for the fourth, which found none beside the keyboard)
+        self.say("+0 unplug")           # (the fourth can already share the keyboard's port)
         yield from self.wait(6)
         self.note("GONE the first gamepad: %s" % self.state_words())
         self.note("END")

@@ -6,7 +6,7 @@
    and a material's passes say nearly everything a draw's shape is made of: its pixel program, its
    render states (the blend, the depth test, the alpha test, the colour mask), its stages' filters
    and address modes, and which of its bitmaps a stage reads. So before a level's first frame this
-   file goes through every material the game has loaded, sets the device's states as the game would
+   file goes through the materials it finds in shader and particle tags, sets the device's states as the game would
    for each pass (and puts them back), and calls the drawing backend for each different one
    (vulkan/level_shapes.h, port_vk_level_pass), which makes the shape's key as at a draw.
 
@@ -23,7 +23,7 @@
    order of how likely a draw is: those wanted least last, for a backend that stops at some number.
 
    The game's tables are read through graphics_level_tables.c, which looks at every address first: a
-   table that does not lie in the game's memory ends the pass, not the game. The trails of shots and
+   table outside the game's memory can cost a pass or a texture. The trails of shots and
    sparks, which no material tells of, are graphics_level_trails.c's. */
 
 #include <stddef.h>
@@ -52,7 +52,7 @@ struct port_level_entry
 	DWORD record, tables;                /* the implementation's record, and the pass's tables (addresses) */
 	DWORD format[PORT_TEXTURE_STAGES], size[PORT_TEXTURE_STAGES];   /* the texture headers; 0 no texture */
 	unsigned char parts[8];              /* a program from parts: which of each part's ways */
-	unsigned char layer, surfaces;       /* the stages that read what the game has drawn, a bit each */
+	unsigned char layer, surfaces;       /* the layer drawn in, and the stages marked as surfaces, a bit each */
 	unsigned char small;                 /* its textures of few levels taken with one (port_level_bitmap) */
 	unsigned char rank;                  /* how far from the likeliest way (0) */
 	unsigned char kind;                  /* the first of the pass's implementations that comes to it */
@@ -112,7 +112,7 @@ struct port_level_use
 	struct port_level_range places;            /* places, in this range of the layout */
 	DWORD tables, record;                      /* the pass's tables, and the implementation's record */
 	int kind, layer;                           /* which of the pass's implementations it is; the layer drawn in */
-	unsigned const *kinds;                     /* the material's two kinds of light */
+	unsigned const *kinds;                     /* the material's secondary color mode and material switch */
 };
 
 /* whether the record sets the depth test off (1) or not; -1 where its tables do not hold */
@@ -204,8 +204,8 @@ static int port_level_stages(struct port_level_use const *use, unsigned char con
 	return (int)more;
 }
 
-/* the pass kept once for each way of its program's parts: each part has several, the material names two of them, and the
-   rest are the lights' and the objects' (shader_external_index_get), of which every way is taken, the likeliest first */
+/* the pass kept for up to 64 combinations of its program's parts: the material sets switches 4 and 5, and the
+   rest are tried from zero up (shader_external_index_get) */
 static void port_level_keep_parts(struct port_level_use const *use, unsigned char const *t, unsigned char const *record,
 	int rank, struct port_level_entry *e)
 {
@@ -253,8 +253,8 @@ static void port_level_keep_parts(struct port_level_use const *use, unsigned cha
 	}
 }
 
-/* an implementation of a pass kept, with its textures as WAY says, and in every other way they may be; RANK: how far
-   from the likeliest */
+/* an implementation of a pass kept, with its textures as WAY says, and from the likeliest way in each other
+   variant separately; RANK: how far from the likeliest */
 static void port_level_implementation(struct port_level_use const *use, int rank, int way)
 {
 	unsigned char const *t = port_level_at(use->tables, 0x38), *record = port_level_at(use->record, 0x132);
@@ -294,7 +294,7 @@ static void port_level_implementation(struct port_level_use const *use, int rank
 }
 
 /* a material: its parameters' template has levels of detail, each with a
-   pass or more for every layer the game draws in, each pass with an
+   pass or more for each layer it supports, each pass with an
    implementation or more */
 static void port_level_material(DWORD parameters, unsigned const kinds[2])
 {
@@ -425,7 +425,7 @@ static int port_level_states(struct port_level_entry const *e, struct D3DBaseTex
 	D3D__RenderState[D3DRS_FOGENABLE] = 1;
 	D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 0;
 	D3D__RenderState[D3DRS_STENCILENABLE] = 0;
-	/* the light's depths are compared so (shadow_map_states_end's map) */
+	/* the light's depths are compared so (shadow_compare_states_begin) */
 	D3D__RenderState[D3DRS_SHADOWFUNC] = 0x204;
 	range = port_level_range_of(record + 2);
 	for (i = 0; i < range.count; i++)
@@ -510,7 +510,7 @@ static int port_level_ways(int layer, struct port_level_way out[4])
 
 /* Which passes a draw is likely for. Of all a level's shapes only one
    in ten or so is ever drawn, and where the host device is the processor
-   the likeliest 120 are all that is made (graphics_vulkan.c). So for each
+   the default is the likeliest 120 plus shapes drawn before (vulkan/level_shapes.h). So for each
    kind of pass this is how many of a hundred were drawn, counted over runs
    on four maps. What tells most is the layer and what the layer's drawing
    adds to a pass; then, for the layer that is drawn with the light map
@@ -568,7 +568,7 @@ static int port_level_turns(void const *a, void const *b)
 {
 	struct port_level_turn const *x = a, *y = b;
 	/* (what is far from the likeliest way comes after all the rest,
-	   whatever its layer: a backend that stops at some number has none) */
+	   whatever its layer: a backend that stops early may have none) */
 	if ((x->way.rank >= PORT_LEVEL_FAR) != (y->way.rank >= PORT_LEVEL_FAR))
 		return x->way.rank < y->way.rank ? -1 : 1;
 	if (x->chance != y->chance)
@@ -655,7 +655,7 @@ static void port_level_walk(void)
 			break;                       /* (past the table's end) */
 		if (group == 0x73686164u && (at = port_level_at(data, 0x4c)))
 		{
-			/* a material, and its two kinds of light (shader_pass_set) */
+			/* a material, and its secondary color mode and material switch (shader_pass_set) */
 			kinds[0] = port_level_word(at + 0x3e);
 			kinds[1] = port_level_word(at + 0x40);
 			port_level_material(port_level_dword(at + 0x24), kinds);
@@ -667,7 +667,7 @@ static void port_level_walk(void)
 	}
 }
 
-/* the passes kept, each in every way its layer is drawn, the likeliest first: how many, in room for four a pass */
+/* the passes kept in the ways tried for each layer, the likeliest first: how many, in room for four a pass */
 static unsigned port_level_turns_of(struct port_level_turn *turns)
 {
 	unsigned count = 0, i, k;
@@ -699,7 +699,7 @@ static void port_level_way_states(int layer, struct port_level_way const *way)
 	if (layer == 10)
 	{
 		/* the light passes' casters: the depth test on z with the
-		   depth offset, no colour (shadow_map_states_begin) */
+		   depth offset (shadow_map_states_begin) */
 		D3D__RenderState[D3DRS_ZENABLE] = 1;
 		D3D__RenderState[D3DRS_SOLIDOFFSETENABLE] = 1;
 	}
@@ -758,6 +758,7 @@ static void port_level_tell(struct port_level_turn const *turns, unsigned count,
 	}
 }
 
+/* Returns the number of material turns prepared, excluding trails, even if PASS stops early. */
 int port_level_passes(int (*pass)(struct port_level_pass const *, void *), void *context)
 {
 	struct port_level_saved *saved = malloc(sizeof(*saved));

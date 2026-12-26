@@ -1,16 +1,17 @@
 """port/runtime/windows_start_tests.py: the tests of the port's Windows start (windows/start.c and the part for each of
 Windows's two C libraries), for windows_tests.py.
 
-windows/start_test.c is linked with each C library's part, and once more with its main under the plain symbol "main", as
-port/link/start.cpp names its own: four programs. Each is run
+windows/start_test.c is linked with each C library's part, and once more with its main under the plain symbol "main":
+four programs. Each is run
 
 - in every mode of RUNS, which end it in some way or let it crash: the status, the lines of its output in their order, and
   what the start says on the standard error;
 - under Wine's trace of calls, for what the start asks of Windows before the program's own first call (TRACE);
-- by windows/run_program.py (RUNNER_RUNS), and, linked once more with a player's start in it (launch_windows.c), by a
-  double click and in the other ways a player may start the program (ALONE_RUNS), twice from one folder, and behind the
-  start file of a player's folder, play.cmd (PLAY_RUNS);
-- by the system's command shell, which has to see its whole status."""
+- by the system's command shell, which has to see its whole status.
+
+The two with _main are also run by windows/run_program.py (RUNNER_RUNS), and, linked once more with a player's start
+in it (launch_windows.c), by a double click and in the other ways a player may start the program (ALONE_RUNS), twice
+from one folder, and behind the start file of a player's folder, play.cmd (PLAY_RUNS)."""
 
 import concurrent.futures
 import importlib.util
@@ -28,7 +29,7 @@ TEST = "windows/start_test.c"
 CONSOLE_EVENT_STATUS = 0xC000013A
 
 # ---------------------------------------------------------------------------
-# The lines the start writes of the program's threads (start.c, port_threads_places)
+# The lines the start writes of the program's threads (start_places.h, port_threads_places)
 
 # a thread: its instruction and stack pointers, its stack's top and its words from the stack pointer up (group 2); or one
 # that ended or could not be read
@@ -104,18 +105,18 @@ RUNS = [
     ("crash-timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 3, ["ok the main thread holds the heap's lock"], [],
      ["port windows: crash: exception 0xc0000005 at ", PLACES_LATE_LINE]),
     # a crash in an exit-time function after the time limit's list: the
-    # crash line alone, the one list the time limit's
+    # crash line and the crash in words, the one list the time limit's
     ("timed-crash", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 3, ["exit-time function crashes"],
      ["the time limit did not come"],
      ["port windows: still running after 1 s; the program ends itself through exit",
       "port windows: the threads at the time limit: ", "port windows: crash: exception 0xc0000005 at "]),
-    # the callers past the first 4096 words: the three functions above the
-    # one that crashed, main and the start-up
+    # the callers past the first 4096 words: three more calls of port_deep,
+    # mode_crash_deep, main and the start-up
     ("crash-deep", {}, 3, [], [], [re.compile(r"^port windows: crash: exception 0xc0000005 at .*; stack: "
                                               r"0x[0-9a-f]{8}(?: 0x[0-9a-f]{8}){4,}$")]),
     # a stack overflow of the main thread: the line with its callers, once
-    # (by the filter's own thread, in the room the start-up kept; checked
-    # below), and the threads' places after it
+    # (by the report's own thread; checked below), and the threads' places
+    # after it
     ("overflow", {}, 3, [], [], [output_checks.OVERFLOW_LINE_RE, "port windows: the threads at the crash: 1 ("]),
     ("abort", {}, 3, [], [], None),
     ("timed", {"HALO2_PORT_WINDOWS_SECONDS": "1"}, 5,
@@ -161,7 +162,7 @@ RUNS = [
     # the lines themselves checked below, new_thread_problems
     ("new-threads", {"HALO2_PORT_WINDOWS_NEW_THREADS": "1"}, 0, ["ok a thread of the test's begins"], [],
      [NEW_THREAD_LINE, ENDED_THREAD_LINE]),
-    # an exit-time function that never finishes: 15 s, on every way out
+    # an exit-time function that never finishes: 15 s, by exit or the window's close
     ("exit-hang", {}, 15, ["exit-time function begins and does not finish"],
      ["exit-time function done", "exit-time on_exit status 15 data ok"],
      "port windows: the exit-time functions did not finish in 15 s; the process ends at once"),
@@ -205,7 +206,7 @@ RUNS = [
       "exit-time on_exit status -1073741510 data ok", "exit-time atexit registered before on_exit"],
      ["no event came", "the system's routine returned"], "port windows: the console closed; the program ends through exit"),
 ]
-# the crash runs whose report lists the threads: whether the thread that
+# the crash runs whose list of threads is checked: whether the thread that
 # crashed, the first of the list, is the main thread
 CRASH_PLACES = {"crash": True, "crash-thread": False, "crash-threads": True, "crash-words": True,
                 "crash-deep": True, "overflow": True}
@@ -272,8 +273,8 @@ def crash_words_problems(errors, mode, library):
 
 
 def thread_places_problems(lines, crash_main=None):
-    """What is wrong with the threads' places a timed start-up test run
-    wrote on its standard error (start.c, port_threads_places): the count
+    """What is wrong with the threads' places a start-up test run
+    wrote on its standard error (start_places.h, port_threads_places): the count
     before them, the lines and the count after them must agree, every
     line must have its form (THREAD_LINE), the main thread must be
     listed once, and no line may give more words than the count before
@@ -326,7 +327,7 @@ def thread_places_problems(lines, crash_main=None):
 
 def new_thread_problems(lines, errors):
     """What is wrong with the lines a start-up test run wrote as its
-    threads began and ended (start.c, port_thread_seen; the "new-threads"
+    threads began and ended (start_watch.h, port_thread_seen; the "new-threads"
     run): every such line in its form, one "new thread" line a thread, the
     main thread's marked and the other's not, the word each thread said it
     keeps on its stack inside the stack its line gives, and the second
@@ -371,7 +372,7 @@ def new_thread_problems(lines, errors):
 
 def request_places_problems(lines, requests):
     """What is wrong with the threads' places a start-up test run wrote
-    at its requests (start.c, port_requests): a list for each request, in
+    at its requests (start_watch.h, port_requests): a list for each request, in
     order, each with its line before and after, their counts the lines',
     every line in its form, the main thread once in each, and the test's
     marked thread's word in each."""
@@ -451,8 +452,8 @@ def error_problems(mode, errors, wanted, library):
 
 # The calls the program makes on its first thread before its own first one, which is the first constructor's getenv
 # (TRACE_STOP): (the call, a pattern of its arguments, what it has to return, or None for anything), in this order and no
-# others. Wine's DLLs make the program's arguments and environment as they load, so no run shows that the start asks for
-# them, which Windows's need. What Windows then does with each is for a run on Windows.
+# others. Wine's DLLs make the program's arguments and environment as they load, so the trace shows whether the start asks
+# for them, as Windows's need. What Windows then does with each is for a run on Windows.
 TRACE_STOP = ("getenv", r'[0-9a-f]{8} "HALO2_PORT_TEST_VALUE"')
 TRACE_BEGIN = [
     ("SetUnhandledExceptionFilter", r"[0-9a-f]{8}", None),
@@ -610,9 +611,9 @@ ALONE_RUNS = [
 # the same program behind play.cmd (port/runtime/windows/play.cmd), run by
 # Wine's command interpreter, one after another in one folder up to a None and
 # in the next folder after it, the folders side by side: (the start, the mode,
-# the status the system ends the game with, play.cmd's own status, the words
+# the status given to play-status, play.cmd's own status, the words
 # it must say, words it must not say, whether a crash is in log.txt
-# afterwards, and in log-before.txt). Before PLAY_CLOSED's the folder
+# afterwards, and whether log-before.txt must hold one). Before PLAY_CLOSED's the folder
 # is as a player leaves it who closed the text window while it told them what
 # is wrong with their files: that log is no game's, and the crash's stays.
 # Before PLAY_HELD's another program opens log-before.txt for a second. In
@@ -674,8 +675,8 @@ PLAY_RUNS = [
 # seconds each request to end gets, what it takes to end it, the program's
 # status, words its output must have). The first two are programs of one
 # name at one time: the second is asked to close and the first is not. The
-# last cannot be ended in the time given (its exit-time function hangs): it
-# must be named as left, and the start-up ends it 15 s after the request
+# last has an exit-time function that hangs: it must be named as left
+# unless the start-up's 15 s run out while the helper asks and waits
 RUNNER = "windows/run_program.py"
 RUNNER_RUNS = [
     ("a program of the same name beside it", "window-short", False, 100, 20, "itself", 21, ["ok the window is open"]),
@@ -837,7 +838,7 @@ def runner_problems(exe, library, env):
         text = (folder / "out" / "output.txt").read_text(errors="replace")
         said.append("$ (under Wine) run_program.py, %s: %s\n%s" % (name, result, text))
         if how == "left" and not result.left and time.monotonic() - begun - result.seconds > 15:
-            # on a busy host the asking alone took longer than the start-up gives a program that hangs: it has ended this one
+            # on a busy host the asking and waiting took longer than the start-up gives a program that hangs
             how, status = "interrupt", 0xC000013A
         wrong = [] if (result.how, result.status) == (how, status) else ["ended by %s, status %s" % result[:2]]
         wrong += ["no '%s'" % words for words in has if words not in text]
@@ -874,7 +875,7 @@ class StartProgram:
         self.env.update(HALO2_PORT_TEST_VALUE="start", HALO2_PORT_TEST_LIBRARY=library)
 
     def run(self):
-        """every run, two at a time: a Part"""
+        """every run, the modes two at a time: a Part"""
         self.part = tools.Part()
         self.part.programs = 1
         with concurrent.futures.ThreadPoolExecutor(2) as pool:

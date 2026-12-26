@@ -190,7 +190,7 @@ static uintptr_t PORT_SYSTEM_CALL my_timer(void *window, uintptr_t number, uint3
 	return 1;
 }
 
-/* a message of the player's or of the system's, handled when this returns */
+/* a message of the player's or of the system's, handled when this returns unless the wait runs out */
 static void tell(uint32_t message, uintptr_t wparam, intptr_t lparam)
 {
 	uintptr_t answer;
@@ -229,7 +229,7 @@ static void *PORT_SYSTEM_CALL my_create(uint32_t extended, const char *class_nam
 	return THE_WINDOW;
 }
 /* The system tells the window with a message, and waits for as long as that takes. Here it is
-   20 s, so that a check of this wait comes to an end. */
+   20 s plus any allowance for a busy host, so that a check of this wait comes to an end. */
 static int PORT_SYSTEM_CALL my_show(void *window, int how)
 {
 	uintptr_t answer;

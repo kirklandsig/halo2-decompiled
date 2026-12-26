@@ -35,7 +35,7 @@ class Things:
     def lying(self, flag=0, carried=False):
         """Return nearby weapons with all FLAG bits set, nearest first, in about() order.
         Exclude the kind in the right hand. With CARRIED, exclude every kind the player carries,
-        since the game can take just the ammunition. Also exclude weapons this player dropped last
+        since the game can take just the ammunition. Also exclude weapons still ignoring this player after a drop
         (player_interaction_consider_weapon in src/player_interaction.cpp)."""
         m, at = self.game.memory, Reading(self.game)
         # The first word of an object identifies its kind.

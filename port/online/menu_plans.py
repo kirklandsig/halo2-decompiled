@@ -1,5 +1,5 @@
-"""port/online/menu_plans.py: the plans of menu_run.py: which steps a copy's
-gamepad takes through the menus. menu_planner.py carries them out."""
+"""port/online/menu_plans.py: the plans for a copy's gamepad: which steps it
+takes through the menus. menu_planner.py carries them out."""
 from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION_MARK, SESSION_POST_GAME,
                           SESSION_PRE_GAME)
 
@@ -31,8 +31,8 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       makes its main menu choice again, from item ITEM
 #   ("join", SCREEN): choose the game below "Create New Game" in the
 #       system link browser. Tap dpad-down and A on consecutive reads.
-#       A change in the number of games resets the focus to the first item
-#       (network_squad_browser_rebuild_items). A game can disappear after
+#       A change in the number of games rebuilds the list and tries to keep
+#       the focus (network_squad_browser_rebuild_items). A game can disappear after
 #       2 s without a reply (system_link_search_update).
 #       A key made in the trace means this copy created its own game.
 #       Press B and retry unless the attempt count has reached JOIN_TRIES.
@@ -111,17 +111,18 @@ from menu_screens import (LOBBY_SCREEN, RESULTS_SCREEN, SESSION_IN_GAME, SESSION
 #       "=guests" when every guest has had a turn. The host waits for this mark.
 #   lobby_steps(MAP, TYPE) builds "press" and "move" steps for the leader.
 #       MAP and TYPE count moves down each list. Zero leaves that setting
-#       alone. For a new game type, choose its first variant.
+#       alone. For a new game type, choose the variant in focus.
 #   ("accounts", WANT, BUTTON, HOLD): choose "Don't sign in" for None
-#       or account number WANT, counting from 1. Planner.accounts_step
-#       checks each move in AccountList and presses A on the chosen item.
+#       or account number WANT among those shown, counting from 1.
+#       Planner.accounts_step checks each move in AccountList and presses A
+#       on the chosen item. BUTTON and HOLD are for retries.
 #   ("profile",): choose a profile at the title screen. The focus starts
 #       on the gamepad's last profile or the first item.
 #       Planner.profile_target prefers --profile-name. Otherwise --profile
 #       selects a new profile, a saved one on the drive (kept), or the
 #       item in focus (any). The cached "Default" does not count as kept.
 #       Check each move in ProfileList. If the list cannot be read,
-#       press A on the item in focus.
+#       stop for --profile-name, otherwise press A on the item in focus.
 #       For a new profile, START accepts the suggested name. Stop if
 #       --profile new selects a saved profile instead.
 #       If --profile kept opens the name screen and the drive had a saved
@@ -269,7 +270,7 @@ VARIANTS_SCREEN = "c_custom_game_profile_screen"  # and of a type's variants
 SIGN_IN_SCREEN = "c_4way_signin_screen"
 EDIT_SCREEN = "c_profile_edit_menu_screen"        # a new profile's edit menu, which opens after its name
 GUESTS_MARK = "=guests"
-GUEST_WAIT = 60.0                                 # a guest's list or its player's coming, at most, after its press
+GUEST_WAIT = 60.0                                 # seconds to read a guest's list once shown or wait for its player after A
 
 
 def lobby_steps(map_moves, type_moves):
@@ -308,7 +309,7 @@ def games_without_the_host(name, args, quitter, stayers):
     """The steps of a copy that stays when the host quits: the session has
     another leader. With one copy left its game ends. With two or more it goes on,
     and the one that leads now ends it from its pause list. Each staying copy then
-    taps B on the results, one after another."""
+    gets a turn to tap B on the results unless the lobby returns first."""
     later = QUIT_STAGGER * stayers.index(name)
     end = [("wait", RESULTS_SCREEN, SESSION_POST_GAME), ("results-any", RESULTS_SECONDS + later)]
     plan = [("in-game", 0), ("after", quitter, "=left", QUIT_AFTER + later), ("end-if-leader",)] + end

@@ -44,8 +44,8 @@ static void port_target_no_memory(void)
 	port_graphics_note("graphics: no memory for a draw: what it draws is missing from the picture");
 }
 
-/* a draw by the software rasteriser; the pixels drawn. A swizzled target is drawn in a copy of its pixels in rows,
-   which goes back to the memory in the swizzled order */
+/* a draw by the software rasteriser; the pixels drawn, 0 where the count comes later. A swizzled target is drawn
+   in a copy of its pixels in rows, which goes back to the memory in the swizzled order */
 static unsigned long port_target_raster(struct port_target const *target, struct port_triangle_list const *list,
 	DWORD const at[4], DWORD mask, struct port_pixel_state *pixel)
 {
@@ -222,10 +222,10 @@ static unsigned port_target_cut_guard(struct port_target_list *triangles, unsign
    A triangle goes where its three corners lie more than a pixel outside the same side of the rectangle. A pixel is
    drawn where its middle lies in the triangle, so neither path has one there, however the corners are rounded. This
    holds for a corner at or behind the eye too: the cuts above leave none with no depth test and on w, and on z both
-   paths draw at the corners' places in the window. A corner that is no number keeps its triangle.
+   paths draw at the corners' places in the window. A coordinate that is no number rules out neither side on its axis.
 
-   The list is packed only where at least one in eight goes, since every triangle after the first one left out is
-   moved. A draw that a visibility test counts keeps its list where all would go, so that the test has its answer.
+   The list is packed only where about one in eight or more go, since the kept triangles after the first one left
+   out are moved. A draw that a visibility test counts keeps its list where all would go, so that the test has its answer.
 
    With the backend's check on, the same draw is made in the memory with the whole list (port_outside_whole): a pixel
    lost here would show there.
@@ -504,15 +504,15 @@ static struct port_vertex_out const *port_target_corners(struct port_target_vert
    same triangles in the same order, the same ones left out beside the rectangle, the same counts.
 
    Every triangle of a draw is written out here where that call gives the draw back, where the draw has a
-   depth bias (a triangle's own slope) or colours for the back (a vertex has one colour there), and with
+   depth bias (a triangle's own slope) or colors for the back (a vertex has two colors there), and with
    the backend's check on, which draws all of them in the memory as well.
 
    HALO2_PORT_PLACES: unset or 1, so; 0, every draw's triangles written out; check, both: the triangles
-   written out are drawn, and each is compared with its places' one, byte for byte, and so is what was
-   cut and culled on the way to them. -1: not read yet */
+   written out are drawn, and each is compared with its places' one, byte for byte, and so are the counts
+   of what was cut and culled on the way to them. -1: not read yet */
 #define PORT_PLACES_CHECK 2
 static int port_places_mode = -1;
-/* draws made from places, their triangles, and how many of those draws the software path drew after all; with the
+/* draws made from places, their triangles, and how many of those draws the backend did not take when on; with the
    check, draws compared and how many of them differed */
 enum
 {
@@ -758,7 +758,7 @@ static void port_target_draw_on(D3DPRIMITIVETYPE primitive, struct port_target_v
 		port_target_bias(triangles.at, made, &pixel, D3D__RenderState[D3DRS_ZBIAS]);
 	if (pixel_on)
 		port_target_places(triangles.at, made, &pixel);
-	/* the draw stays within the viewport: only the triangles that can touch it */
+	/* the draw stays within the viewport: leave out triangles wholly past a side */
 	port_viewport_rectangle(&target, &at[0], &at[1], &at[2], &at[3]);
 	made = port_target_inside(triangles.at, made, at[0], at[1], at[2], at[3]);
 	port_places_compare(triangles.at, made);

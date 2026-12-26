@@ -12,9 +12,9 @@
 enum
 {
 	WIDTH = 640, HEIGHT = 480,
-	SIDE = 64, LEVELS = 5,   /* of the flat textures and the cube map, */
+	SIDE = 64, LEVELS = 5,   /* of the flat texture with mipmaps and the cube map, */
 	SOLID = 16, MAP = 128,   /* the sides of the volume and of the shadow map */
-	DRAWS = 40               /* a frame */
+	DRAWS = 40               /* per kind, with another 40 behind the blended draws */
 };
 
 /* a corner at a window place with its w, its colour and its four texture
@@ -48,7 +48,7 @@ enum kind
 	REFLECTED,      /* a cube map where the eye's reflection points */
 	PUSHED,         /* a flat texture at a place moved by a texel of a target */
 	ONE_W,          /* a flat texture on a rectangle with one w, whose place comes from the change across a pixel */
-	/* a blended colour never lies on the line between two bytes, but of two million some lie within a step of it */
+	/* of two million blended colors some lie within a step of the line between two bytes */
 	BLENDED,
 	/* a change across a pixel whose level lies half-way between two: of a flat texture, one repeated thousands of times
 	   before the rectangle, a cube map, and a cube map by reflection */
@@ -343,7 +343,7 @@ static void level_corner(draw_numbers const &d, int i, corner_of &c)
 {
 	bool const right = i == 1 || i == 2, low = i >= 2;
 	float *s = c.sets[0];
-	/* Vary w slightly to force a mip level calculation at each pixel.
+	/* Vary w slightly to force a mip level calculation at each pixel of the first triangle.
 	   Along one screen axis, u and v each change by `rate` texels per pixel.
 	   Their combined change is sqrt(2) times `rate`, so subtracting log2(rate)
 	   in random_draw puts the level near a half-integer.

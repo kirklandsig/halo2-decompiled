@@ -1,8 +1,8 @@
 /* port/graphics/host/wide_test.c: the Vulkan backend's record of a
    triangle written from the SSE registers (vulkan/corners_wide.h's
    port_vk_record_wide) on random draws, a host C test of
-   test.py's (one folder down, so port/link.py, which links every C file
-   one level under port/, never takes it into the game). Each draw has a
+   test.py's (one folder down, and port/link.py leaves tests out by
+   name too). Each draw has a
    random pixel state (stages on and off, their texture modes with the
    cube map's and the dot-product reads' among them, sizes, linear or not,
    mip filters, level counts, largest levels and level biases, the depth
@@ -40,7 +40,7 @@ static float test_between(float low, float high)
 	return low + (high - low) * ((float)(test_next() & 0xffffffu) / 16777216.0f);
 }
 
-/* a number no draw should have */
+/* any bits, or a number chosen to try the limits */
 static float test_odd(void)
 {
 	static float const odd[] = { 0.0f, -0.0f, 1e-40f, -1e-40f, 1e30f, -1e30f, 3e38f, -3e38f, 1e-30f, 1.0f, -1.0f };
@@ -78,7 +78,7 @@ static void test_draw_state(struct port_pixel_state *state)
 		s->lod_bias = biases[test_next() % (sizeof(biases) / sizeof(biases[0]))];
 		if (test_next() % 16 == 0)
 			s->lod_bias = test_between(-4.0f, 4.0f);
-		/* the device's rule (graphics_pixel.c), and now and then not */
+		/* the device's rule (graphics_samplers.c), and now and then not */
 		s->mip_reads = test_next() % 16 ? (s->mip_levels > 1 && s->mip_filter != D3DTEXF_NONE) : (int)(test_next() % 2);
 	}
 	state->depth = (int)(test_next() % 3);
@@ -110,16 +110,16 @@ static void test_triangle(struct port_triangle *triangle, struct port_pixel_stat
 	}
 	switch (kind)
 	{
-	case 0:   /* one w, any of them */
+	case 0:   /* one w, 1 or the first corner's */
 		triangle->w[1] = triangle->w[2] = triangle->w[0] = test_next() % 4 ? 1.0f : triangle->w[0];
 		break;
 	case 1:   /* a w at or behind the eye */
 		triangle->w[test_next() % 3] = test_next() % 3 ? test_between(-10.0f, 0.0f) : 0.0f;
 		break;
-	case 2:   /* two of three the same */
+	case 2:   /* copy one w to a random corner, perhaps its own */
 		triangle->w[test_next() % 3] = triangle->w[test_next() % 3];
 		break;
-	case 3:   /* no area, or none in whole steps */
+	case 3:   /* two corners together or less than a step apart */
 		i = (int)(test_next() % 3);
 		triangle->x[i] = triangle->x[(i + 1) % 3];
 		triangle->y[i] = triangle->y[(i + 1) % 3] + (test_next() % 2 ? 0.0f : 1.0f / 4096.0f);

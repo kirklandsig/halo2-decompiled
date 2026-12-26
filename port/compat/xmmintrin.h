@@ -5,7 +5,7 @@
 #ifndef PORT_XMMINTRIN_H
 #define PORT_XMMINTRIN_H
 
-/* each call below is one instruction on the console, rounded by itself: not
+/* each arithmetic instruction below is rounded by itself on the console: not
    the arithmetic of the game's own lines (msvc.h, compat/float_unit.py) */
 #ifdef PORT_CONSOLE_FLOATS
 #pragma clang fp contract(off)

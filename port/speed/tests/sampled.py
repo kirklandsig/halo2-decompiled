@@ -242,7 +242,7 @@ def known_program():
 
 def sampled(program, name, *arguments, only=None):
     """Run PROGRAM with the sampler loaded. ONLY selects the executable name the sampler accepts.
-    Return the process result and the expected sample file path."""
+    Clear NAME's scratch folder first. Return the process result and the expected sample file path."""
     folder = scratch(name)
     samples = os.path.join(folder, run_files.SAMPLES)
     env = dict(os.environ, HALO2_SPEED_EXE=only or os.path.basename(program),
@@ -356,7 +356,7 @@ def code_without_a_file():
 
 
 def vulkan_calls():
-    """Every call the Vulkan path asks its loader for, by the path's own list."""
+    """Every call the Vulkan path requires of its loader, by the path's own list."""
     return set(re.findall(r"^\s*X\((vk\w+),", read(os.path.join(folders.ROOT, "port", "graphics", "vulkan_api.h")), re.M))
 
 

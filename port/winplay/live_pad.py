@@ -1,7 +1,7 @@
 """port/winplay/live_pad.py: the gamepad played from outside (--pad live), through the stand-in library of pad_library.py.
 
 The library's first gamepad record is found in the run's process, by the library's exports, and written as the script's steps
-come due. Every step is noted in the run's lines as the runtime's own script reader notes it, so the report reads both alike.
+come due. The steps are noted in the run's lines in the runtime's format, so the report reads both alike.
 """
 
 import struct
@@ -61,7 +61,7 @@ def process_regions(pid):
 
 def pad_events(steps):
     """A script's steps in the order they are made: [(script second, order, line, action, words)], a press as a down and an
-    up of its own."""
+    up of its own. All times are taken as seconds, all pads as one."""
     got = []
     for s in steps:
         if s["action"] == "press":
@@ -160,7 +160,7 @@ class LivePad:
         return int(scaled - 0.5) if scaled < 0 else int(scaled + 0.5)
 
     def apply(self, action, words):
-        """One step made on the state, as port/runtime's reader makes it; its note, as that writes it."""
+        """One step made on the state and its note. Only triggers take partial amounts. Tap and focus are noted only."""
         if action in ("down", "up"):
             name, amount = words[0], 0.0 if action == "up" else float(words[1]) if len(words) > 1 else 1.0
             if name in ("left-trigger", "right-trigger"):

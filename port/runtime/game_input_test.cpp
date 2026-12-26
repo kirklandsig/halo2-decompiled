@@ -62,7 +62,7 @@ static void send_event(int fd, unsigned short type, unsigned short code, long va
 }
 
 /* runs the game's input update (input_update_all, once a frame in the
-   game) until a condition holds, at most two seconds */
+   game) until a condition holds, at most 400 tries */
 #define UPDATE_UNTIL(condition) \
 	do { \
 		for (long tries_ = 0; tries_ < 400 && !(condition); tries_++) \
@@ -168,8 +168,8 @@ static void check_unplugged(int stream)
 	TEST_CHECK("input_gamepads.cpp", "and reports the removal on port 0 (0x1)", g_changes == 0x1);
 }
 
-/* the keyboard's port and a fourth gamepad: what the game is told of. Any
-   change ends the film that the menus begin when left alone
+/* the keyboard's port and a fourth gamepad: what the game is told of. A
+   change can end the film that the menus begin when left alone
    (input_on_gamepad_change), so a gamepad that joins the keyboard in a port the
    game has open must be none */
 static void check_keyboard_and_four()

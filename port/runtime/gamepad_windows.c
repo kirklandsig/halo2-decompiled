@@ -23,7 +23,7 @@
    on Linux), and a script (HALO2_PORT_GAMEPAD_SCRIPT) takes its place.
 
    The mapping. The game's side comes from the game's code and is told in
-   gamepad_evdev.c: eight digital buttons by bit, eight analog buttons by
+   host_input.h: eight digital buttons by bit, eight analog buttons by
    index, sticks with up and right positive. The library's side is its
    documented state: a number that changes when the state does; one bit
    per button (the pad's four directions, start, back, the two stick
@@ -33,7 +33,7 @@
    sticks go as they are, A, B, X and Y become analog buttons that are
    fully down or up, and the port's choices are the Linux backend's: the
    left bumper is the white button and the right bumper the black one;
-   HALO2_PORT_GAMEPAD_SWAP_XY=1 (read when a gamepad is plugged in) swaps
+   HALO2_PORT_GAMEPAD_SWAP_XY=1 (read when a gamepad claims a port) swaps
    X and Y.
 
    Reading. The game reads the latest sample without waiting for a driver.
@@ -43,8 +43,8 @@
 
    Checking an empty slot or sending motor speeds can delay a read long
    enough to miss a press. A separate thread handles both jobs. It checks
-   unused library slots once a second and slots that previously had a pad
-   four times a second. If the reader thread cannot start, the search
+   unused library slots once a second and empty slots that previously had
+   a port four times a second. If the reader thread cannot start, the search
    thread also polls the pads.
 
    Ports. A gamepad found gets the port its number had when it was last
@@ -53,12 +53,12 @@
 
    Rumble. The searching thread sends a gamepad's two motor speeds when the
    game has changed them (the game's speeds and the library's are both 0 to
-   65535), never from the game's thread, since the library may wait for the
+   65535), outside the game's thread except at exit, since the library may wait for the
    device. A gamepad's motors are stopped when it is plugged in, and
    at exit the runtime stops them all before it returns. Windows may leave
    a gamepad's motors running after the program that started them has ended.
 
-   The library presents some pads only. PlayStation pads, the Switch Pro
+   The library presents some pads only. PlayStation 4 and 5 pads, the Switch Pro
    Controller and the Joy-Con are read by their own reports
    (gamepad_reports.c), which also lets us compare their sticks with those of
    a possible copy. One that has a line in the port's own settings goes to the
@@ -144,7 +144,7 @@ struct port_winpad
 	unsigned presses;  /* and how often one has */
 	/* the motor speeds last sent (changed only with the send lock held) */
 	unsigned sent; /* both together for the lock-free stop */
-	int waits; /* plugged in, and in no port until its first press ("Two kinds" above) */
+	int waits; /* plugged in, waiting for a press of its own or the other kind to leave ("Two kinds" above) */
 	long long asked; /* the press that is to bring it in, or 0 */
 	struct port_joypad joypad; /* one of another kind: its map */
 };
@@ -199,7 +199,7 @@ static void port_winpad_publish(const struct port_winpad *pad, const struct port
 /* ---- the ports ---- */
 
 /* whether a gamepad of the other kind is in a port, and has had a button
-   go down since a moment; lock held */
+   go down since a moment if SINCE is not zero; lock held */
 static int port_winpad_other_plays(int number, long long since)
 {
 	int other;
@@ -245,8 +245,8 @@ static void port_winpad_claim(int number)
 		port_winpad_tell_joypad(pad->joypad.model, port);
 }
 
-/* a gamepad found, with its state: into a port, or one that waits for its
-   first press, when it may be one that plays already, seen a second time;
+/* a gamepad found, with its state: into a port, or one that waits for a
+   press of its own, when it may be one that plays already, seen a second time;
    lock held */
 static void port_winpad_found(int number, const struct port_winpad_state *state)
 {
@@ -272,8 +272,8 @@ static long long port_winpad_milliseconds(void)
 }
 
 /* reads a plugged-in gamepad: its state goes to its port when it changed,
-   and the gamepad comes out of its port when the library no longer has
-   it; called with the table's lock */
+   and the gamepad comes out of its port when the library or the joystick
+   calls can no longer read it; called with the table's lock */
 static void port_winpad_read(int number)
 {
 	struct port_winpad *pad = &port_winpads[number];
@@ -380,9 +380,9 @@ void PORT_HOST_CALL port_windows_gamepads_motors_off(void)
 
 /* ---- the search ---- */
 
-/* asks the library about each number with no gamepad in a port (or only
-   those that had one), and plugs in the ones it finds; only one of the
-   backend's threads searches */
+/* asks the library about each number with no gamepad playing or waiting
+   (or only those that had a port), and plugs in the ones it finds; only
+   one of the backend's threads searches */
 static void port_winpad_search(int lost_only)
 {
 	int number;
@@ -534,8 +534,8 @@ void port_windows_gamepad_moves(int number, int port)
 	pthread_mutex_unlock(&port_winpad_lock);
 }
 
-/* After a full search, warn once per unmapped model while no library or
-   mapped pad has a port. Skip models handled by the report reader. */
+/* After a full search, warn once for each of up to eight unmapped models
+   while no library or mapped pad has a port. Skip models handled by the report reader. */
 static void port_winpad_tell_others(const unsigned long *models, int count)
 {
 	static unsigned long told[8];
@@ -564,8 +564,8 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 
 /* A pad must go to just one reader. One that the port reads by its own
    reports goes to the joystick reader where a line in the port's own settings
-   says how to read it, since that one alone knows such lines. What a launcher
-   sets is no reason: the joystick calls have no motors, and say nothing of a
+   says how to read it, since that one alone knows such lines. A launcher's
+   map is no reason: the joystick calls have no motors, and say nothing of a
    pad without a cable once the launcher has it report in the maker's own
    form. */
 static void port_winpad_others(void)
@@ -663,8 +663,8 @@ static void *port_winpad_thread(void *unused)
 
 /* ---- the start ---- */
 
-/* loads a library and finds its calls; 0 when it is not there or has no
-   state call */
+/* loads a library and finds its XInputGetState; 0 when it is not there or
+   has no such call */
 static int port_winpad_load(const char *name, int system_folder_only)
 {
 	void *library = system_folder_only ? LoadLibraryExA(name, NULL, PORT_LOAD_FROM_SYSTEM_FOLDER) : LoadLibraryA(name);

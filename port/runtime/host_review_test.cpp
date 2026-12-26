@@ -35,7 +35,7 @@ enum { FROM_THE_POSITION = 1 /* SetFilePointer's method */ };
 
 static char g_root[512];
 
-/* the host path of a name under the test's root */
+/* the host path of a name under the test's root, good until the next call */
 static const char *host(const char *relative)
 {
 	static char path[1024];
@@ -96,7 +96,7 @@ static unsigned long __stdcall pipe_thread(void *parameter)
 	return 0;
 }
 
-/* the bytes in the pipe, once they are a number (or the time is up) */
+/* whether the pipe holds the wanted number of bytes before time is up */
 static bool pipe_holds(int descriptor, int wanted)
 {
 	int waiting = -1;
@@ -203,7 +203,7 @@ static void closed_in_flight()
 /* ---- stale handles, and one handle closed by two threads ---- */
 
 static HANDLE g_shared_handle;
-static HANDLE g_round_done; /* counts the closes made in a round */
+static HANDLE g_round_done; /* counts the attempts to close the handle in a round */
 static volatile long g_go;
 static volatile long g_closed[2];
 
@@ -320,8 +320,8 @@ static unsigned long __stdcall held_thread(void *parameter)
 	return 0;
 }
 
-/* closes the object under a wait of two seconds; whether the close came
-   back at once and the wait ran to its end, with no error */
+/* closes the object under a wait of two seconds; whether the close
+   succeeded and the wait ran to its end, with no error */
 static bool closed_under_wait(HANDLE object, DWORD *close_time)
 {
 	wait_call call;
@@ -622,7 +622,7 @@ static void the_wrong_way()
 	TEST_CHECK("GetFileSize", "on a closed handle fails with an error", GetFileSize(file, NULL) == INVALID_FILE_SIZE && GetLastError() != 0);
 }
 
-/* what one run left, the next opens */
+/* what the earlier calls left, OPEN_ALWAYS opens */
 static void opened_again()
 {
 	HANDLE file = create("z:\\edges.bin", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS);
@@ -648,7 +648,7 @@ static void positions()
 
 /* ---- names ---- */
 
-static char g_found_name[MAX_PATH]; /* the last search's last name */
+static char g_found_name[MAX_PATH]; /* the last name found in any search */
 
 static long count_found(const char *pattern)
 {
@@ -805,8 +805,8 @@ static void clocks()
 	}
 	TEST_CHECK("GetTickCount", "never moves back in any of four threads", g_clock_faults == 0);
 
-	/* file times: a day's worth of hours either way of a date, there and
-	   back through the local time, and the parts of a known time */
+	/* file times: the parts of a known time, and the local time
+	   within a day of it */
 	FILETIME time, local;
 	SYSTEMTIME parts;
 	/* 2004-11-09 00:00:00 UTC is 1099958400 seconds after 1970: from 1601,
@@ -821,7 +821,7 @@ static void clocks()
 		local.dwHighDateTime - time.dwHighDateTime + 202 < 404);
 }
 
-/* ---- memory: sizes about a page, parts of a block, two threads ---- */
+/* ---- memory: sizes about a page, parts of a block, four threads ---- */
 
 static volatile long g_memory_faults;
 

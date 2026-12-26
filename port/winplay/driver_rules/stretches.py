@@ -136,7 +136,7 @@ class Stretches(Rule):
         return no_way_back(self) if runs(self, tick, pos) else super().shield(seconds, tick, pos, fw)
 
     def restored(self, seconds, tick, pos):
-        # (after a set back the unit stands until its shield is full, but not in sight of those it is to hide from)
+        # (after a set back the unit waits for its shield, but not far from where it is to hold out)
         if out_of_place(self, pos):
             self.s.pop("restored", None)
             return False

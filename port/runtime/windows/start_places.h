@@ -8,8 +8,8 @@
 
 /* ---- the callers on a stack ---- */
 
-/* the callers a report names at most (the Linux run's report names
-   twelve: port/link) */
+/* the callers a report names at most (port/link/name_report.py shows
+   up to twelve) */
 #define PORT_REPORT_CALLERS 12
 
 /* the image's code: the span of its executable sections, from the section
@@ -34,11 +34,11 @@ static void port_code_span(unsigned long *start, unsigned long *end)
 	}
 }
 
-/* 1 when an address in the image's code follows a call instruction (a
-   return address): e8 and a 32-bit offset, or ff /2 with any register or
-   memory operand (a register; a base register with no, an 8-bit or a
-   32-bit displacement; an index byte; a 32-bit address). The 7 bytes
-   before it are in the code span */
+/* 1 when an address looks like a return address: e8 and a 32-bit
+   offset, or ff /2 with a register or one of the memory operands
+   below (a base register with no, an 8-bit or a 32-bit displacement;
+   an index byte; a 32-bit address). The 7 bytes before it are in
+   the code span */
 static int port_follows_call(unsigned long word, unsigned long code_start, unsigned long code_end)
 {
 	const unsigned char *at = (const unsigned char *)word;
@@ -60,9 +60,10 @@ static int port_follows_call(unsigned long word, unsigned long code_start, unsig
 	return 0;
 }
 
-/* "; stack: " and the callers found on a stack from its pointer to its top
-   (the words between are read only when the pointer is inside the bounds
-   given), most recent first; nothing when none is found */
+/* "; stack: " and the possible return addresses found on a stack from
+   its pointer to its top (the words between are read only when the
+   pointer is inside the bounds given), nearest the pointer first;
+   nothing when none is found */
 static char *port_callers(char *at, const unsigned long *stack, unsigned long stack_low, unsigned long stack_high)
 {
 	unsigned long code_start, code_end;
@@ -91,9 +92,9 @@ struct port_thread_context
 	unsigned long id, eip, esp, stack_low, stack_top;
 };
 
-/* one list at a time: 1 while one is being written. A list waits for the
-   one before it, at most wait_ms milliseconds (a list takes a few
-   milliseconds a thread); 1 when the list is the caller's to write */
+/* 1 while the list is taken. Wait up to wait_ms sleeps of a millisecond
+   each; 1 when the list is the caller's to write. A crash or the time
+   limit goes ahead even if the wait runs out */
 static volatile long port_places_busy;
 
 static int port_places_take(int wait_ms)
@@ -110,7 +111,7 @@ static int port_places_take(int wait_ms)
 	return 1;
 }
 
-/* who writes the one list of a run: 0 nobody yet, 1 the time limit, 2 a
+/* who writes the run's final list: 0 nobody yet, 1 the time limit, 2 a
    crash's report */
 static volatile long port_places_owner;
 
@@ -124,7 +125,7 @@ static volatile long port_places_owner;
 static void *port_main_thread;
 static unsigned long port_main_stack_high, port_main_thread_id;
 /* the stack words each thread's line gives (HALO2_PORT_WINDOWS_STACK_WORDS),
-   and the most it may ask for; the threads listed at most */
+   and the most it may ask for; the threads listed at most besides the one that crashed */
 #define PORT_PLACE_WORDS 256
 #define PORT_PLACE_WORDS_MOST 4096
 #define PORT_PLACE_THREADS 512
@@ -158,8 +159,7 @@ static void port_main_thread_place(void)
 		at = port_text(at, " (image base ");
 		at = port_hex(at, (unsigned long)__ImageBase);
 		at = port_text(at, ")");
-		/* the stack's committed part is from the thread's stack pointer up
-		   to its top */
+		/* read the stack from the thread's stack pointer up to its top */
 		at = port_callers(at, stack, (unsigned long)stack, port_main_stack_high);
 	}
 	else
@@ -272,16 +272,16 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
 	port_say(text);
 }
 
-/* every thread of the process, from a snapshot of the system's thread
-   list, which is made before any thread is held (making it takes the
-   heap's lock); a line before them gives their number, one after them
-   how many lines were written.
-   At the time limit (crashed null): every thread but the time limit's
-   two (this one, whose place is known: here, and the fallback's, waiting
+/* up to PORT_PLACE_THREADS threads of the process, from a snapshot of
+   the system's thread list, which is made before any thread is held
+   (making it takes the heap's lock); a line before them gives their
+   number, one after them how many lines were written.
+   At the time limit (crashed null): leave out the time limit's two
+   (this one, whose place is known: here, and the fallback's, waiting
    in its sleep).
-   At a crash: the thread that crashed first, as the exception left it,
-   then every other thread but this one, the report's own.
-   At a request: every thread but this one, the requests' own */
+   At a crash: add the thread that crashed first, as the exception
+   left it, and leave out this one, the report's own.
+   At a request: leave out this one, the requests' own */
 static void port_threads_places(const struct port_thread_context *crashed, unsigned long request)
 {
 	static unsigned long ids[PORT_PLACE_THREADS];

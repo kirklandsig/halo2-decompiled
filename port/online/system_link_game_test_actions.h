@@ -125,7 +125,8 @@ static bool in_gunner_seat(long unit_index)
 }
 
 /* the vehicles whose gunner held the trigger through a whole fire and hurt
-   nobody, on this copy: its later cycles leave them out (judge_the_fire) */
+   nobody, on this copy: its later cycles leave them out while there is another
+   to choose (judge_the_fire) */
 static long silent_vehicles[MAXIMUM_VEHICLES];
 static long silent_count;
 

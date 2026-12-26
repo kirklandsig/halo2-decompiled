@@ -42,7 +42,7 @@ def link_patterns():
 def left_out_images():
     """A port file that does not compile for Windows: a link that refuses the image without --allow-left-out stops the
     harness with the link's own line and the flag named, before Wine runs; with the flag the link is asked for the image, the
-    build's note keeps it (an image built without it is built anew), and the report calls the image a scratch one and names
+    build's note keeps it (the image is built anew when the flag is dropped), and the report calls it a scratch one and names
     the file, not a file left out by rule."""
     with Stage() as stage:
         env = dict(stage.env(), FAKE_LEFT_OUT="port/library/example.c")

@@ -1,9 +1,9 @@
 /* port/graphics/graphics_program.c: the vertex stage, on the host's processor: the graphics
    unit's vertex programs, which the game loads itself (D3DDevice_LoadVertexShaderProgram:
    vertex_shader_load loads its built-in program, g_vertex_shader_builtin_code, or a shader tag's),
-   run one vertex at a time with the vertex registers as inputs and the constants the game sets
+   run singly or in blocks with the vertex registers as inputs and the constants the game sets
    (D3DDevice_SetVertexShaderConstant and its forms). The result of each vertex is its place in the
-   window and its colour, which the device's drawing (graphics_draw.c) hands to the rasteriser of
+   window and its color, which the device's drawing (graphics_draw.c and graphics_streams.c) hands to the rasterizer of
    the backend that is on: both draw from the vertices worked out here.
 
    What the game's code shows:
@@ -48,7 +48,7 @@
    the scalar one goes to temporary 1.
 
    An instruction's fields are taken out of its words once,
-   the first time it runs after it was loaded (port_program_decode), and
+   the first time its decoded fields are needed after loading (port_program_decode), and
    each vertex then runs the decoded instructions through the same
    single-precision steps in the same order as the words' own
    interpreter, which stays as the reference (port_program_run_words).
@@ -58,7 +58,7 @@
    once, decoded: running it twice would write the constant twice), the
    vertices that differed counted and noted.
 
-   A draw from the vertex streams runs its vertices in blocks of 16 (port_program_run_block), one vertex a lane of the
+   A draw from the vertex streams can run its vertices in blocks of up to 16, one vertex a lane of the
    host's four-wide float registers, each lane the same steps in the same order as one vertex alone
    (graphics_program_rows.c); HALO2_PORT_VERTEX_FOUR=0 runs one at a time. */
 
@@ -212,7 +212,7 @@ static float port_rcc(float x)
 	return r < 0.0f ? -size : size;
 }
 
-/* a product and a sum of two floats as the one host instruction with
+/* a product and a sum of two floats as the one x86 instruction with
    the first operand in the result register, for the two runners of one
    vertex below (the words' interpreter and the steps'). Where both
    operands are NaNs the host keeps the one its result register held; the
@@ -602,8 +602,8 @@ static int port_program_blocks_on(void)
 	return on && port_program_mode() != 0;
 }
 
-/* Each lane's arithmetic is the same operations in the same order as port_program_run_steps (the host's floats are
-   single-precision SSE there too), so each vertex comes out the same, bit for bit. Only a program that writes no
+/* Each lane's arithmetic follows port_program_run_steps, with a shortcut for exponents alone
+   (port_row_exponent), so each vertex comes out the same, bit for bit. Only a program that writes no
    constant and whose operations are all known runs this way, the others one vertex at a time.
    HALO2_PORT_VERTEX_PLAN=check compares each lane with the words' interpreter, and the vertex reuse's check (which runs
    a reused vertex again by itself) compares it with the one-vertex run */
@@ -668,8 +668,8 @@ int port_program_run(float const inputs[PORT_VERTEX_REGISTERS][4], struct port_v
 	return 1;
 }
 
-/* n vertices (1 to PORT_PROGRAM_BLOCK) at once, in groups of four; the lanes past n up to the next multiple of four
-   repeat lane 0 and their results go nowhere. With fill, it fills the rows' inputs, and inputs is NULL */
+/* n vertices (1 to PORT_PROGRAM_BLOCK) at once, in groups of four; the caller supplies inputs and output places
+   through the next multiple of four. With fill, it fills the rows' inputs, and inputs is NULL */
 static int port_program_block(float const (*const inputs[])[4], port_program_fill *fill, void const *what,
 	struct port_vertex_out *const outs[], int n)
 {
@@ -704,8 +704,8 @@ int port_program_run_filled(port_program_fill *fill, void const *what, struct po
 	return port_program_block(NULL, fill, what, outs, n);
 }
 
-/* n vertices (1 to 4) at once; the lanes past n repeat lane 0
-   and their results go nowhere (a block of one group) */
+/* n vertices (1 to 4) at once; the caller supplies inputs and output
+   places for all four lanes (a block of one group) */
 int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_out *const outs[4], int n)
 {
 	return port_program_run_block(inputs, outs, n);

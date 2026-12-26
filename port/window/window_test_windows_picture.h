@@ -26,7 +26,8 @@ static void make_frame(unsigned width, unsigned height, unsigned pitch, unsigned
 }
 
 /* Present test_frame and return 1 if shown, 0 otherwise. In the +own modes,
-   wait for the window's thread to drain its queue before and after the call. */
+   once the window's handle is known, wait for its thread to drain its queue
+   before and after the call. */
 static int show_frame(unsigned width, unsigned height, unsigned pitch, unsigned format)
 {
 	int shown;

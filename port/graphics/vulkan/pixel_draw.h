@@ -39,7 +39,7 @@ struct port_vk_draw
 	uint32_t stencil[3];                         /* its masks (read, written) and reference */
 };
 
-/* These three return 0 when done, else why the software path draws it: a
+/* These four return 0 when done, else why the software path draws it: a
    PORT_VKP_ count. PORT_VKP_DRAWN is 0 */
 
 /* the draw's shape, and the textures its shader reads */
@@ -141,7 +141,7 @@ static int port_vk_draw_pipeline(struct port_vk_draw *draw)
 		draw->depth && draw->depth->over_w, &key);
 	/* most draws have the pipeline of the draw before: both its keys are
 	   compared before either is hashed (its place in the table may have
-	   changed hands, and only a finished pipeline owns its shader) */
+	   changed hands, and an entry using an open pipeline owns its shader too) */
 	if (port_vk_merging && port_vk_pipeline_last < port_vk_pipeline_count)
 	{
 		struct port_vulkan_pipeline const *last = &port_vk_pipeline_table[port_vk_pipeline_last];
@@ -225,8 +225,8 @@ static void port_vk_draw_set(struct port_vk_draw const *draw, VkRect2D const *sc
 
 /* the draw's triangles from number FIRST on, as many as the corners' buffer
    has room for: their corners written and the command recorded, or added to
-   the one held back (like_draws.h). Returns how many; 0 where the rings had
-   to be made free first (it is asked again); -1 when it cannot go on */
+   the one held back (like_draws.h). Returns how many. 0 where the rings or
+   queries need room first (it is asked again), -1 when it cannot go on */
 static int port_vk_draw_some(struct port_vk_draw const *draw, struct port_vk_recording *recording, unsigned first)
 {
 	size_t const triangle_bytes = (port_vk_light ? PORT_VULKAN_LIGHT_FLOATS : PORT_VULKAN_TRIANGLE_FLOATS) * sizeof(float);

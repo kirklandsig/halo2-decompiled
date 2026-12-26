@@ -126,8 +126,8 @@ static void house_reach_adds_up(int t, unsigned int now, unsigned int passed, bo
 		house_turn.maybe[t] += passed;
 }
 
-/* a frame in the map: the turn's two talk, and this copy follows how near
-   they are to its players */
+/* a frame in the map: the turn's one or two talkers talk, and this copy follows
+   how near they are to its players */
 static void house_voice_frame(void)
 {
 	house_radio_down = false;
@@ -143,8 +143,8 @@ static void house_voice_frame(void)
 		if (!house_turn_begins(turn, into <= HOUSE_MAP_LATE && now - house_play_from >= HOUSE_MAP_FROM, now))
 			return;
 	}
-	/* this copy's own talk: from before its first word to after its last it
-	   holds the button, less than the ten seconds the game lets it be held */
+	/* this copy's own talk: on a radio turn it holds the button from before
+	   its first word to after its last, less than the ten seconds the game lets it be held */
 	bool talking = into >= HOUSE_MAP_QUIET && into < HOUSE_MAP_QUIET + HOUSE_MAP_TALK;
 	bool own_turn = house_turn.talker[0] == house_own_talker || house_turn.talker[1] == house_own_talker;
 	port_voice_talk(0, talking && own_turn);

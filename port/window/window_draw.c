@@ -15,7 +15,7 @@
 
 #include "window_parts.h"
 
-/* the settings: the wide shape, whole multiples alone, and the filter
+/* the settings: the wide shape, whole multiples where they fit, and the filter
    (PORT_WINDOW_NEAREST, _LINEAR or _SHARP) */
 static struct
 {
@@ -74,7 +74,7 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	if (port_window_view.whole)
 	{
 		/* the frame's height times the largest whole factor whose picture
-		   fits; none fits (an area smaller than the frame): any size */
+		   fits. When even the unscaled picture does not fit, any size */
 		unsigned factor = area_height / frame_height;
 		while (factor >= 1 && port_window_width_for(frame_height * factor, across, down) > area_width)
 			factor--;
@@ -88,7 +88,7 @@ void port_window_fit(unsigned frame_width, unsigned frame_height, unsigned area_
 	{
 		if ((unsigned long long)area_width * down <= (unsigned long long)area_height * across)
 		{
-			/* the area is narrower than the shape: bars above and below */
+			/* the area is no wider than the shape: any bars above and below */
 			width = area_width;
 			height = (unsigned)(((unsigned long long)area_width * down * 2 + across) / (2ull * across));
 		}

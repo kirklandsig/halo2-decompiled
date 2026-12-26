@@ -2,7 +2,7 @@
    texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
    bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures"). */
 
-/* An image has every level the sampler found, each half the one before, and
+/* In the exact way an image has every level the sampler found, each half the one before, and
    these layers: one for a flat texture; six for a cube map (+x, -x, +y, -y, +z,
    -z, as the software path reads them); for a volume the slices of its level 0,
    of which a later level fills as many as it is deep. The exact way's shader
@@ -197,7 +197,7 @@ static void port_vk_texture_keep(struct port_vulkan_texture *texture, struct por
 	DWORD runs)
 {
 	size_t total = port_vk_texture_spans(s, levels, runs, NULL, PORT_VK_SPANS_COUNT);
-	/* where the last of those bytes lies in the memory */
+	/* just past the last face or slice in the memory, apart from the palette */
 	size_t end = s->size + (size_t)(runs ? runs - 1 : 0) * s->face_bytes;
 	DWORD level;
 	for (level = 1; level < levels; level++)
@@ -319,7 +319,7 @@ static void port_vk_back_kind_add(struct port_vk_back_kind *added)
 
 /* ---- a texture found again ----
 
-   Every stage of every draw looks for its entry in the table. So a hint is
+   Each stage that reads a texture from memory looks for its entry in the table. So a hint is
    looked at first: a slot chosen by the texture's address, which names the
    entry that the last search found. A key has one entry at most, as one is made
    only after the search found none, and it keeps its key until it is destroyed.
@@ -445,7 +445,7 @@ static VkCommandBuffer port_vk_fill_commands(uint64_t read)
 /* a texture filled from the memory, and made first where there is none yet
    (TEXTURE NULL); NULL when the backend cannot take it. need: the bytes of its
    texels in the staging. draw: this draw's number, so that no texture it reads
-   goes for another of its stages */
+   goes for another of its stages. A failed fill may destroy TEXTURE */
 static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler const *s,
 	struct port_vulkan_texture *texture, size_t need, uint64_t draw, DWORD runs, DWORD faces, DWORD levels,
 	DWORD texel_bytes, float const divisors[4])
@@ -474,7 +474,7 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 	texture->used_at = draw;
 	for (;;)
 	{
-		/* the texels into the staging; with its part used up, into the other */
+		/* the texels into the staging; with its part used up, turn the ring */
 		if (port_vk_texture_staging_used + need + 16 > PORT_VULKAN_STAGING_BYTES && !port_vk_ring_turn())
 			return NULL;
 		if (!port_vk_begin())
@@ -482,9 +482,9 @@ static struct port_vulkan_texture *port_vk_texture_filled(struct port_sampler co
 		offset = PORT_VK_PART * PORT_VULKAN_STAGING_BYTES + ((port_vk_texture_staging_used + 15) & ~(size_t)15);
 		if (port_vk_texture_to_staging(texture, s, faces, levels, offset, regions))
 			break;
-		/* A channel is no whole number over its divisor. The texture is made
-		   again of four floats, in the same place, and its format never of
-		   bytes again. (Nothing was recorded for it yet) */
+		/* A channel is no whole number over its divisor, or scratch space
+		   ran out. The exact way makes the texture again of four floats
+		   in the same place, and uses floats for its format from here on */
 		if (s->format < 256)
 			port_vk_bytes_refused[s->format] = 1;
 		/* (the lighter way takes the nearest bytes then, as a small chip

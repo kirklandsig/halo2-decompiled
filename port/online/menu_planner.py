@@ -20,8 +20,8 @@ class Guests(threading.Thread):
     nobody there is ending it, each guest's gamepad gets a steer line
     (menu_pad.c) about once a second: it runs, turns, and in turn jumps,
     shoots, throws a grenade and strikes, each guest at other times. X stays
-    up: a dead player's would ask the game to boot the machine that killed
-    it. What the players do is not aimed at anything; it is there so that
+    up: at a betrayal prompt it would ask the game to boot the betrayer's
+    machine. What the players do is not aimed at anything; it is there so that
     the session carries every player's moves."""
 
     ACTS = ((), ("right-trigger",), ("a-button",), ("right-trigger",), ("left-trigger",), (), ("b-button",),
@@ -67,14 +67,14 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.steps = list(plan)
         self.pad_file = pad_file
         self.index = 0
-        self.since = None          # when the screens last changed
+        self.since = None          # when the screens last changed or a guest moved up the profile list
         self.shown = None
         self.pressed = None        # (time, screens, presses) of a press that waits for a change
         self.wait_until = 0
         self.notes = []
         self.focus = 0             # the main menu's item in focus, as far as is known
         self.menu = None           # a "menu" step under way: its phase and the screens at its A
-        self.join = None           # a "join" step under way: its phase, the screens and the time at its A
+        self.join = None           # a "join" step under way: its phase, the screens and the time at its last press
         self.join_tries = 0
         self.join_failures = 0
         self.join_windows = []     # (from, to, how it ended) of each join: its A to its result
@@ -82,22 +82,22 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.tries = 0
         self.stopped = None        # the step a plan stopped at before its end (halt), from 1
         self.profile = None        # a "profile" step under way: its phase, the screens and the time at its press, the presses
-        self.profile_moved = False  # --profile kept: the step went back to the title and moved down the list once
+        self.profile_moved = False  # --profile kept: the step left the name screen and moved down the list once
         self.profile_taken = None  # what the step found: "kept" (a saved profile) or "new" (the name screen), and when
         self.read_list = None      # () -> the list of profiles as the copy's memory holds it (ProfileList.read), or None
         self.profile_name = None   # --profile-name: the saved profile to take, by its name
-        self.list_views = []       # (time, ProfileList.describe) each time the step read the list and acted
-        self.profile_moves = 0     # dpad taps the step made in the list
+        self.list_views = []       # (time, description) when the profile list changed and when a guest read it
+        self.profile_moves = 0     # moves asked for from the list read in memory, without retries
         self.moving_from = None    # the focus before the last of them: (its position, the profile of the item there)
         self.moving_button = None  # and its button
         self.profile_item = None   # the item A was pressed on, as the list read then
         self.profile_signed_in = False  # the game signed the profile taken in at once (the online task screen after A)
         self.profile_auto_dialog = None  # when the automatic sign-in's dialog was answered with Cancel
-        self.profile_retaken = False    # and the step took the profile again from the title's list
+        self.profile_retaken = False    # and the step reached the list again to take the profile
         self.read_accounts = None  # () -> the list of accounts as the copy's memory holds it (AccountList.read)
         self.accounts = None       # an "accounts" step's move under way: [time, taps, focus before, button]
         self.account_moves = 0
-        self.account_views = []    # (time, AccountList.describe) each time the step read the list and acted
+        self.account_views = []    # (time, AccountList.describe) when the list's description changed
         self.peers = []            # the other copies whose plans have a join step ("after" with "*")
         self.read_pause = None     # () -> the pause screen's list as the copy's memory holds it (PauseList.read)
         self.read_choice = None    # () -> the choice dialog as the copy's memory holds it (ChoiceDialog.read)
@@ -107,7 +107,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
         self.end_move = None       # its move under way: [time, taps, focus before, button]
         self.end_moves = 0
         self.end_tries = 0
-        self.end_views = []        # (time, what) each time the step read the pause list or the dialog and acted
+        self.end_views = []        # (time, what) the pause lists and dialogs the steps noted
         self.end_asked = []        # when each game's end was asked (the dialog gone after A on its first choice)
         self.quit_asked = []       # (time, dialog) of a "quit-game" step: the quit's dialog gone after the same
         self.results = None        # a "results" step's B under way: [time, taps]
@@ -257,7 +257,8 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
 
     def still_moving(self, t, move, focus, where):
         """Whether a move has not come about yet, with the focus as it is read
-        now. It is tapped again after MOVE_WAIT, PRESSES times at most."""
+        now. It is tapped again after MOVE_WAIT. After PRESSES unsuccessful
+        taps the plan stops and this still returns True."""
         at, taps, before, button = move
         if focus != before:
             return False
@@ -279,7 +280,7 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
 
     def tap(self, t, buttons, why, pad=1):
         """A tap (menu_pad.c): each button down for one of the game's reads
-        of the gamepad."""
+        of the gamepad, two for an analog button."""
         which = "" if pad == 1 else "pad %d " % pad
         with open(self.pad_file, "a") as f:
             f.write("%stap %s\n" % (which, buttons))
@@ -467,8 +468,8 @@ class Planner(ProfileSteps, GuestSteps, EndSteps):
 
     def join_asked(self, t, screens):
         """The step's A on the game under the first item. One tap of the two
-        (menu_pad.c): A goes down at the read after the move's, so the browser's
-        list has no time to change in between (with two taps, three reads apart,
+        (menu_pad.c): A goes down at the read after the move's, giving the browser's
+        list less time to change in between (with two taps, three reads apart,
         the focus was often back on the first item when A came)."""
         with open(self.pad_file, "a") as f:
             f.write("tap dpad-down a-button\n")

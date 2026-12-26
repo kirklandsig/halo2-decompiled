@@ -109,7 +109,7 @@ class WindowsFiles:
 
         done = list(kept_or_built(self.link.built, keep, self.compile_game_file, self.args.jobs))
         self.game = [(file, obj) for file, obj, _ in done if obj is not None]
-        # Compare the original Linux and Windows objects before generated units replace any of them.
+        # Save the original Linux and Windows object pairs for comparison after the link.
         self.pairs = [(self.link.out / "obj" / (stem_of(file) + ".o"), obj) for file, obj in self.game]
         refused = [(file, why) for file, obj, why in done if obj is None]
         (self.out / "codegen-fail.txt").write_text("".join("%s\t%s\n" % row for row in refused))
@@ -315,8 +315,8 @@ class WindowsFiles:
     # ---- the start-up
 
     def compile_start(self):
-        """The start-up's entry file and its part for each C library. A build with a name (window/demo.py --build-name) says it
-        under Properties, Details."""
+        """The start-up's entry file and its part for each C library. A build with a name
+        (link/player_folder.py --build-name) says it under Properties, Details."""
         names, details = [d.split("=", 1)[1].strip('"') for d in self.args.define if d.startswith("PORT_BUILD_NAME=")], []
         if names:
             version = self.out / "version.bin"

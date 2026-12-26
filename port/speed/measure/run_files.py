@@ -108,7 +108,7 @@ def log_lines(path):
 
 
 def slices(end, every):
-    """The run cut into windows of EVERY seconds, [(label, start, end)], the last one shorter; none for 0."""
+    """The run cut into windows of EVERY seconds, [(label, start, end)], the last one possibly shorter. None for 0."""
     out, a = [], 0.0
     while every > 0 and a < end:
         b = min(a + every, end)

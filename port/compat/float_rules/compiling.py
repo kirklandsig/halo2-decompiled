@@ -1,4 +1,4 @@
-"""port/compat/float_rules/compiling.py: a file of the game compiled by these rules, in three runs of clang."""
+"""port/compat/float_rules/compiling.py: a file of the game compiled by these rules, in two or three runs of clang."""
 
 import os
 import re
@@ -13,7 +13,7 @@ from float_rules.unrounded import convert
 
 def as_calls(text, stays=gives_rounded):
     """The functions of float_returns.txt stay calls until the roundings are settled, also those that the source marks inline:
-    the console's linker left them calls. STAYS answers for other functions, by the first line of each."""
+    the console's linker left them calls. An argument STAYS decides instead, by the first line of each."""
     def marked(m):
         head = m.group(0)
         return re.sub(r"( #\d+)(?= )", r"\1 noinline " + A_CALL, head, count=1) if stays(head) else head
@@ -22,7 +22,7 @@ def as_calls(text, stays=gives_rounded):
 
 
 def free_to_inline(text):
-    """What the first run was told to leave a call, the second may take in. A function that is marked inline and not to be
+    """What the first run was told to leave a call, the last may take in. A function that is marked inline and not to be
     taken in is so in the source, and stays so: other files call the copy that lies here."""
     freed = set(re.findall(r"^attributes #(\d+) =.*" + A_CALL, text, re.M))
     kept = set(re.findall(r"^define linkonce_odr [^\n]*? #(\d+) ", text, re.M)) - freed
@@ -90,7 +90,7 @@ def compile_rounded(command, whole, rule=None):
     vectors would hide which steps are whose. A function it takes into its caller by itself would hand its result over
     unrounded where the console's compiler made a call and a store: only what the source marks inline or defines in a
     class is taken in. And a loop written out would show the same division several times.
-    Where the file may use SSE, sums are put in the console's order between clang's reading and its optimiser."""
+    Where the file may use SSE, sums are put in the console's order before the optimiser, sums of squares after it."""
     target = command[command.index("-o") + 1]
     handle, middle = tempfile.mkstemp(suffix=".ll", prefix=".float-unit-", dir=os.path.dirname(target) or ".")
     os.close(handle)

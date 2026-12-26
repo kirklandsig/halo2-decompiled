@@ -10,20 +10,20 @@ DEFAULTS = {
     "menus": "",
     "players": 2,           # how many go the way "shared", each on a gamepad of its own: 2, 3 or 4
     "resume": -1,           # a run that begins from a kept save: the goal that it stands before (-1: none)
-    "skip": 1,              # the closing scenes skipped by the A button (0: watched)
+    "skip": 1,              # the closing scenes and, with menus, the first scenes skipped by the A button (0: watched)
     "level2": 1,            # the second level's hand-overs taken (0: its held lines go back to the script at once)
     # ---- saves
-    # at each of these goals, once: pause, quit, which writes the state to the profile, and go on from the save
+    # at each of these goals or soon after, once: pause, quit, save the last checkpoint and go on from it
     "save_at": "",
     "save_by": 0.0,         # and at this many seconds of the run, wherever it is (0: never)
     # ---- the way
     "hints": 1,             # walk the levels' known ways (0: the search finds each way by itself)
-    "ways": "",             # a file of ways that takes the place of the known ones (read_ways)
+    "ways": "",             # a file of ways that replaces the known ways for the volumes it names (read_ways)
     "cell": 1.0,            # the search's cell
     "avoid": ((20.7, -13.9, 2.5),),         # (x, y, radius) from the start: places the search keeps out of
     "jump": 43,             # from this goal on a blocked step is made again with a jump
     "face": 46,             # from this goal on the view is turned the way the walk goes
-    "ride": 1,              # drive the vehicles on the way (0: on foot)
+    "ride": 1,              # drive the vehicles on the way (0: skip the road's boarding rules)
     "take": 1,              # go for another weapon when the rounds run out
     # ---- the fight; port/winplay's rule for the weapons sets those of distance and count by the weapon in hand
     "fight": 1,             # (0: walk on)
@@ -32,7 +32,7 @@ DEFAULTS = {
     "step_away": 2.2,       # a step back from one nearer than this
     "melee": 1.5,           # a blow at one this near
     "charge": 4,            # full bursts at one target after which the unit goes up to it for a blow (0: never)
-    "dry": 4,               # full bursts that take nothing from a target before it is left alone (0: never)
+    "dry": 4,               # full bursts that take nothing from a target before it is left alone (0: skip this test)
 }
 
 
@@ -68,7 +68,7 @@ def read_goal(value):
 
 
 def read_option(name, value):
-    """One option's value from its word; ValueError with the reason where it is none."""
+    """One option's value from its word; ValueError for a bad value, OSError for an unreadable file of ways."""
     if name == "save_at":
         return ",".join(str(read_goal(x.strip())) for x in value.split(",") if x.strip())
     if name == "menus":

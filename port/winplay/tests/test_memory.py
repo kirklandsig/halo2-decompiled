@@ -136,7 +136,7 @@ def spans_of_two_rounds(copy):
 @check
 def watch_script_steps():
     """Find the second script's steps in the run's copy and restart their numbering each round.
-    Each span ends at the next step. Steps at the same time give zero-length spans until the last one."""
+    Each span but the last ends at the next step. Steps at the same time give zero-length spans until the last one."""
     with scratch_folder() as d:
         copy = copy_of_two_rounds(d)
         own, spans = watched.then_steps(copy), spans_of_two_rounds(copy)
@@ -259,7 +259,7 @@ def watched_run():
 def address_room():
     """Read this process's mapped space and largest free block below 4 GB.
     Check that RoomLog samples at ROOM_EVERY intervals, skips failed reads and reports the sample
-    with the smallest free block."""
+    with the smallest of the largest free blocks."""
     held, free = room.read_room(os.getpid())
     assert held >= 0 and 0 < free <= 4096 and room.read_room(2 ** 30) is None, (held, free)
     with scratch_folder() as folder:

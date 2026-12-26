@@ -402,7 +402,7 @@ VkResult vkAllocateMemory(VkDevice d, const VkMemoryAllocateInfo *info, const vo
 	if (!m)
 		return VK_ERROR_OUT_OF_HOST_MEMORY;
 	m->size = (size_t)info->allocationSize;
-	/* the card's own memory takes no addresses of the program */
+	/* the card's memory hidden from the processor takes no addresses of the program */
 	if (info->memoryTypeIndex != 0)
 	{
 		m->at = mmap(NULL, m->size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

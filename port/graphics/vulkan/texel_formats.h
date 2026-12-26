@@ -30,17 +30,17 @@
 
    The byte readers give k directly. Where both decline, every channel is
    checked (k over d must be the decoded value, bit for bit). If one fails,
-   the texture is made again of four floats, and its format is not made of
-   bytes again. Four floats stay for a volume (port_shader_volume_level reads its own
-   texels), a depth texture's raw depths and any other format.
+   the texture and its format use four floats from then on, or rounded bytes
+   in the lighter way. Volumes use four floats except in the lighter way.
+   Raw depths and other unlisted formats use four floats.
    HALO2_PORT_VULKAN_TEXTURE_BYTES: 1, images of bytes; 0, of fours, or four
    floats where those are off too; unset, 1 on a card and 0 where the
    processor draws (port_vk_texture_bytes_mode, above). The lighter way has
    them always: a card filters no fours */
-static unsigned char port_vk_bytes_refused[256];     /* formats found not whole numbers (made of floats since) */
+static unsigned char port_vk_bytes_refused[256];     /* formats whose byte encoding failed */
 /* the counts (port_vulkan_texture_byte_counts): images made of bytes, of
-   four floats (not a render target's own), fillings of bytes, textures
-   made again of floats (a channel not a whole number over its divisor) */
+   four floats (not a render target's own), fillings of bytes, failed
+   attempts to stage texels as bytes */
 static unsigned long long port_vk_byte_counts[4];
 static float port_vk_over[4][256];                   /* k / 255, 63, 31 and 15: port_over_255 and the rest */
 static int port_vk_over_made;
@@ -63,7 +63,7 @@ static int port_vk_texture_bytes_on(void)
    for a texel of four bytes as for one of four floats. So each texel of such an image
    holds the bytes of the four texels a read there weighs: its own, the one
    after it, the one below and the one below and after, the texture taken to
-   repeat (graphics_shader_texture.c's port_shader_fetch_fours says how a read that does
+   repeat (graphics_shader_texture.c's port_shader_level_texels says how a read that does
    not repeat uses it): one fetch where there were four, in the memory of
    the four floats. The bytes are the images of bytes'
    (port_vulkan_texture_level), and the same formats have them. The shaders
@@ -96,7 +96,7 @@ static int port_vk_rounds(struct port_sampler const *s)
 static DWORD port_vk_texture_divisors(struct port_sampler const *s, float divisors[4])
 {
 	float d[4] = {255.0f, 255.0f, 255.0f, 255.0f};
-	/* the lighter way has every texture in bytes, as a small chip filters no
+	/* the lighter way favors bytes, as a small chip filters no
 	   four floats: port_vk_texels_rounded where they are not exact */
 	if (port_vk_light && s->format != PORT_SHADOW_FORMAT && port_vk_rounds(s))
 	{
@@ -214,9 +214,9 @@ static int port_vk_texels_rounded(struct port_sampler const *s, DWORD level, DWO
 	return 1;
 }
 
-/* One face in the staging buffer. Only fours need an intermediate row
-   of texels for each row of the image. Refill it even for a texture at
-   the same address, since the game can rewrite it or its palette. */
+/* One face in the staging buffer. Supply the format's own divisors.
+   Only fours need an intermediate face of texels. Refill it even for a
+   texture at the same address, since the game can rewrite it or its palette. */
 int port_vulkan_texture_level(struct port_sampler const *s, DWORD level, DWORD face, float const divisors[4],
 	int fours, BYTE *out)
 {

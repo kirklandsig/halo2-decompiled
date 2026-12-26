@@ -38,8 +38,8 @@ WINE_MODES = ("no-display", "frames", "input", "resize", "wide", "scale-auto", "
 # by the presenting thread (HALO2_PORT_WINDOW_THREAD=0), and, named with OWN,
 # once with the window's own thread, which the test program then waits for
 # (PORT_WINDOW_TEST_SETTLE, window_test_windows.c). The held modes run that
-# thread with nobody waiting for it, and once more without it, where the old
-# stop must show
+# thread with nobody waiting for it, and the -old modes run without it,
+# where the old stop must show
 OWN = "+own"
 WINE_MODES += tuple(mode + OWN for mode in WINE_MODES if mode not in ("no-display", "answer"))
 # what a held mode is started with (None: nothing set, the thread is there)
@@ -119,7 +119,7 @@ def wine_link(tools, probe, exe, objects, libraries, log):
 
 
 def wine_environment():
-    """what every program under Wine is started with: no display, and a window of twice the frame's size"""
+    """the settings programs under Wine start with: no display, and by default a window of twice the frame's size"""
     env = {name: value for name, value in os.environ.items() if name not in CLEARED and not name.startswith("HALO2_PORT_WINDOW")}
     env.update(WINEDEBUG="-all", LC_ALL="C", HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_SCALE="2",
                HALO2_PORT_GAMEPADS="0")
@@ -297,7 +297,7 @@ def wine_state_file(r):
 
 
 def wine_display_none(r):
-    """a display that never reads a size"""
+    """a display that reads no size until after the first full-screen request"""
     checks = []
     said = sum("full screen cannot be had here" in line for line in r.lines)
     checks.append(("PASS" if said == 1 and "as the display's free room is not known" in r.said else "FAIL",
@@ -380,7 +380,7 @@ def wine_events(r):
 def wine_keys(r):
     """the Windows program's reads of the key script
     against the Linux program's (window_test_input.h, mode_keys, there
-    equal read for read to the runtime's scripted gamepad)"""
+    equal read for read to the runtime's scripted gamepad for the steps with twins)"""
     checks = []
     mode, text = r.mode, r.text
     steps = len(KEYS_TWINS) + len(KEYS_ALONE)
@@ -503,8 +503,8 @@ class WineModes:
         return dict(self.env, **more, **({"HALO2_PORT_WINDOW_THREAD": thread} if thread else {}))
 
     def start(self, given, where):
-        """starts one mode of the Windows test under Wine; the program ends
-        itself (its watchdog at the latest), it is waited for, never stopped"""
+        """starts one mode of the Windows test under Wine and returns without waiting.
+        The program ends itself (its watchdog at the latest), and finish waits for it"""
         own = given.endswith(OWN)
         mode = given[:-len(OWN)] if own else given
         file = lambda end: self.out / (given + end)

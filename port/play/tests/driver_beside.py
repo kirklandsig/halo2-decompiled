@@ -84,7 +84,8 @@ def beside_words():
 
 
 class BesideRun:
-    """Simulate link.py's calls to a private copy of the driver. Pass this object as link.py's view of the run."""
+    """Simulate link.py's calls to a copy of drive.py. Pass this object as link.py's view of the run.
+    Loading the driver clears the driver and planner packages from sys.modules."""
 
     def __init__(self, name):
         self.folder = os.path.join(scratch(), name)

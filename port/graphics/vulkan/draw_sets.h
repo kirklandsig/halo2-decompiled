@@ -51,7 +51,7 @@ static float port_vk_on_step(float value)
 
 /* The same place where the caller has its step already (port_raster_snap_corners
    rounds as port_vk_on_step does), so that no corner is rounded twice. A place
-   too far out has no step and comes back as it is */
+   too far out comes back as it is even if it has a step */
 static inline float port_vk_from_step(float value, long step)
 {
 	if (!(fabsf(value) < 32768.0f))

@@ -82,7 +82,7 @@ def in_memory(function, on, stored, before):
         if i not in memory:
             direct.update((i, u) for u in reads if lasts(i, u))
             continue
-        # The store leaves the value on the unit for a step right behind it that begins with it, and for a second store.
+        # The store leaves the value on the unit for a step right behind it that begins with it, and up to a second store.
         near = [u for u in reads if u > i and f.here(i, u)]
         if not near or any(f.stores[i + 1:near[0]]):
             continue
@@ -146,7 +146,7 @@ def begins(function, i, use, on, memory):
     if kind == "widen" or kind == "intrinsic" and use in on:
         return True
     if kind == "compare":
-        # a > b puts b on the unit first; what clang writes as "not a <= b" is the same comparison
+        # With SSE, a > b puts b on the unit first. Without SSE it puts a there first.
         if f.whole:
             return m.group(4) == name            # (the other one is compared where it lies)
         right = m.group(3) in ("ogt", "oge", "ult", "ule", "oeq", "une", "ueq", "one")

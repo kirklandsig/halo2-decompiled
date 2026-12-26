@@ -8,7 +8,8 @@
    In waits of its own (a map being read, a save being written) the game
    calls a routine that keeps its sounds going. So whoever makes the game's
    thread wait says so, and past a moment the device's clock thread calls
-   that same routine in the game's place, until the game is back. The two
+   that same routine in the game's place, except in a campaign cutscene,
+   until the game is back. The two
    never run at once: the game's thread comes back from
    sound_game_back only when no such call is under way.
 
@@ -28,7 +29,7 @@ void sound_waits_tick(unsigned ms);
 /* the sound's work call is made on this thread (common.c) */
 void sound_waits_here(void);
 
-/* how often the routine was called for the game (the tests) */
+/* how often the clock called sound_game_update_waiting (the tests) */
 unsigned long sound_waits_kept(void);
 
 #endif

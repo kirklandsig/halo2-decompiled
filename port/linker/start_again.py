@@ -55,8 +55,7 @@ def start_key(asked, defaults, compile_cmd, root=None):
 
 
 def write_start_record(out, key, image, **notes):
-    """Writes the start's record, last of all and in one step: the program is on the disk before it, so neither a link that is
-    cut off nor a power cut leaves a record of another program."""
+    """Writes the start's record after the program. Flush both to disk before replacing the old record in one step."""
     tools_state()                                 # the tools' marks from before the first compile (READ)
     with open(image, "rb") as f:
         os.fsync(f.fileno())
@@ -106,7 +105,8 @@ EARLY = []                      # this link's EarlyRun, for the end of link.py
 
 
 def early_start(args, out, key):
-    """The EarlyRun of the program the tag's last link left, or None when that is not made of what is here now."""
+    """The EarlyRun of the program the tag's last link left, or None if the checks or start fail.
+    Starting it deletes the previous run folder."""
     image = out / "image-run.elf"
     try:
         kept = json.loads((out / START_RECORD).read_text())

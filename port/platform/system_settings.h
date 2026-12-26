@@ -56,12 +56,12 @@ DWORD WINAPI XGetVideoStandard(void);
 DWORD WINAPI XGetVideoFlags(void);
 DWORD WINAPI XGetGameRegion(void);
 
-/* launching (the game's build calls the narrow-character form) */
+/* launching (narrow-character form): the port rejects paths and exits on a dashboard request */
 DWORD WINAPI XGetLaunchInfo(DWORD *type, LAUNCH_DATA *data);
 void WINAPI XLaunchNewImage(const char *path, PLAUNCH_DATA data);
 
 /* loadable code and data sections, by name (narrow-character forms in the
-   game's build) */
+   game's build). The port returns a stand-in and frees nothing. */
 void *WINAPI XLoadSection(const char *name);
 void WINAPI XFreeSection(const char *name);
 

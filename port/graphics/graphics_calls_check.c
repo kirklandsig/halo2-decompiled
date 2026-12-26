@@ -1,11 +1,11 @@
 /* port/graphics/graphics_calls_check.c: HALO2_PORT_SECOND_THREAD=check: whether the game leaves alone what
    its queued draws refer to.
 
-   The queue holds no vertices and texels (graphics_calls.c): the game asks before it writes over them,
-   and then every queued call has run. Here each piece of memory a call refers to is
+   The queue holds no vertex buffers or texels (graphics_calls.c): the game asks before it writes over them,
+   and then every queued call has run. Here each piece of memory kept for the check is
    summed up when the first call that needs it is queued, and once more when all have run: a piece that
-   changed was written while a draw might still have to read it. Memory the game draws into may change by
-   the device's own hand, which brings a target's pixels back to it, and is left out. */
+   changed was written while a draw might still have to read it. Memory set as a target may change by
+   the device's own hand, which brings a target's pixels back to it, and is left out of the reports. */
 
 #define _GNU_SOURCE
 #include <stdio.h>
@@ -28,7 +28,7 @@ static struct port_kept_piece
 static unsigned port_kept_places[PORT_KEPT_PIECES], port_kept_count;
 static unsigned long port_kept_compared, port_kept_changed;
 
-/* the memory of the targets the run has drawn into, by its physical address */
+/* the memory of the targets set through the queue, by its physical address */
 static struct
 {
 	DWORD from, bytes;
@@ -45,7 +45,7 @@ static void port_kept_add(void const *at, size_t bytes, char const *what)
 {
 	unsigned place = (unsigned)(((size_t)at >> 2) * 2654435761u + bytes) % PORT_KEPT_PIECES;
 	struct port_kept_piece *piece;
-	/* (with the table nearly full the rest of the picture goes unlooked at) */
+	/* (with the table half full no more pieces are kept until the queue is emptied) */
 	if (!bytes || port_kept_count >= PORT_KEPT_PIECES / 2)
 		return;
 	for (; (piece = &port_kept_pieces[place])->at; place = (place + 1) % PORT_KEPT_PIECES)

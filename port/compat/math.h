@@ -146,7 +146,7 @@ struct port_root_length_sq3f
 #else
 #define sqrt(x) __extension__({ _Pragma("clang fp eval_method(double)") (sqrt)(x); })
 #endif
-/* The console uses the same instruction for both roots. */
+/* The console uses the same instruction for both roots. Here sqrtf also returns double. */
 #define sqrtf(x) sqrt(x)
 #endif
 

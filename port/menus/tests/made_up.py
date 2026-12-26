@@ -1,4 +1,5 @@
-"""Made-up games in memory, which keep the source's rules or break the one a check names."""
+"""Made-up games in memory, which keep the source's rules or break the one a check names.
+Reading memory leaves the file position unchanged."""
 import itertools
 import math
 import struct
@@ -174,7 +175,7 @@ class PlayedLevel(object):
 
 
 class PlayedGame(object):
-    """A made-up lobby game for games.Rules: the options, the engine's globals and the players' records in one block of
+    """A made-up lobby game for measures.rules.Rules: the options, the engine's globals and the players' records in one block of
     memory, and a clock of ticks. VARIANT gives settings; WRONG the ones the game does not keep to. GUEST: the copy of a
     guest, where the host's own fields stay as they were."""
 
@@ -299,6 +300,6 @@ PROBE_GLOBALS = (MANAGER, PLAYER_SLOTS, GAMEPAD_PREFERENCES, CONTROL, INPUT, PLA
 
 
 def walking_sticks(probe, pad=None):
-    """What feet() gives for a player with the first layouts: the left stick walks, the right one turns and looks."""
+    """A stand-in for feet() with the first stick layout and numbered actions: the left stick walks, the right turns and looks."""
     return ({"ahead": ("left", 1), "side": ("left", 0), "turn": ("right", 0), "look": ("right", 1)},
             {"actions": list(range(16)), "inverted": False})

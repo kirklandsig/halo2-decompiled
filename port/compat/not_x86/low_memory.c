@@ -217,6 +217,7 @@ void *aligned_alloc(size_t alignment, size_t size)
 	return memalign(alignment, size);
 }
 
+/* Assumes valid alignment. Failure sets *memory to NULL. */
 int posix_memalign(void **memory, size_t alignment, size_t size)
 {
 	*memory = memalign(alignment, size);
@@ -363,6 +364,7 @@ static void *take_stack(size_t size)
 	return NULL;
 }
 
+/* Keep only the stack size and detach state from attributes. */
 int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes,
 	void *(*function)(void *), void *argument)
 {
@@ -394,8 +396,8 @@ int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attributes,
 
 /* ---- the start ---- */
 
-/* The game's main reads four-byte argv entries. A native test driver
-   such as arm64_test.c reads full-width pointers. */
+/* The game's main gets four-byte argv entries. A native test driver
+   such as arm64_test.c gets full-width pointers. */
 #ifdef PORT_LOW_LINK
 typedef uint32_t port_low_word;
 #else

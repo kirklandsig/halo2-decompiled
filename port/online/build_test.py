@@ -4,10 +4,10 @@
 are built, link them with the host's C library, run the test, and list the
 names the stand-ins define. With --native, build the native networking too
 (NATIVE_GAME_SIDE as game files, and the host side's files; all with
-PORT_ONLINE_NATIVE), and run both
+PORT_ONLINE_NATIVE), and run the
 tests: the offline one checks that every family not yet native still
-answers offline, and online_native_test.cpp drives the native families on
-the loopback interface. The native programs link the runtime's file with
+answers offline, online_native_test.cpp drives the native families on
+the loopback interface, and menu_pad_test.c checks the scripted gamepads. The native programs link the runtime's file with
 the fault calls too (RUNTIME_FAULTS: the sound headset's threads ask it
 for their alternate signal stack), and the native test is then run twice
 more, each time with one of the headset's two threads made to run its
@@ -21,7 +21,7 @@ Use port/probe.py's command() to compile the game-side files with the game's
 compiler layer and platform headers. Build objects at -O1 in place of the
 syntax check. If the tree lacks port/probe.py, only --compiler gcc works.
 
-Usage, from any directory:
+Usage, from the tree's root:
 
     python3 port/online/build_test.py                     # the port's compiler: clang, msvc-elf,
                                                           #   gnu++11, __fastcall default
@@ -142,7 +142,7 @@ def compile_command(probe, args, src):
 
 class Build:
     """One build: its options, the tree's probe, the output folder, and the log
-    of every command."""
+    of the build and test commands. Clears inherited settings and sets the test's root."""
 
     def __init__(self, args):
         self.args = args

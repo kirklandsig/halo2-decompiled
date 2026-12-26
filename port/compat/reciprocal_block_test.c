@@ -1,6 +1,6 @@
 /* Check the five routines that replace reciprocal instructions in
    assembly blocks. Run each from the same processor state as an empty
-   routine and compare every register and flag except the result.
+   routine and compare the saved registers and flags except the result and x87 pointers.
    Check the result against the instruction or the table as selected.
    A mark below the stack shows whether the routine saved registers
    for a table lookup even when both paths give the same answer. */
@@ -36,7 +36,8 @@ struct registers
 
 /* Load the general registers, flags and SSE state from in. Set up the
    same x87 stack for every call. If push is set, push in->pushed.
-   Call routine and save the resulting processor state in out. */
+   Call routine and save the resulting processor state in out.
+   The caller's x87 state is lost. */
 void harness(const struct registers *in, struct registers *out, void (*routine)(void), int push) NAMED(harness);
 unsigned int harness_out NAMED(harness_out), harness_routine NAMED(harness_routine), harness_stack NAMED(harness_stack);
 unsigned int harness_eax NAMED(harness_eax), harness_control NAMED(harness_control);
@@ -187,7 +188,7 @@ static unsigned int word_for(const struct routine *routine, int table, unsigned 
 }
 
 /* Randomize the registers and put the four inputs in xmm0.
-   For a memory operand, push the first input and randomize lane 0 instead. */
+   For a memory operand, set aside the first input for harness to push and randomize lane 0 instead. */
 static void fill(struct registers *in, unsigned int arguments[4], const struct routine *routine, int call)
 {
 	static const unsigned int controls[4] = { 0x1f80, 0x9fc0, 0x3f80, 0x7f80 };

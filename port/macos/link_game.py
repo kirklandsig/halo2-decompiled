@@ -98,7 +98,7 @@ def main():
         print("  not built: %s: %s" % (source, next((l for l in text.split("\n") if "error" in l), "")[:200]))
     failed = {source for source, _, _ in bad}
 
-    # Follow the PC link order, each numbered PC object replaced by its arm64 object.
+    # Follow the PC link order for the objects that have an arm64 counterpart.
     objects, seen = [], set()
     for path in map(Path, (pc / "objects.rsp").read_text().split()):
         stem = re.sub(r"^\d{5}_", "", path.stem)

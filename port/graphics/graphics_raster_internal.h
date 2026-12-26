@@ -180,7 +180,7 @@ struct port_raster_wide
 	int half;             /* 1, every second row worked out, and written to two (port_raster_half_of);
 	                         2, every second column of those too, each pixel written to four */
 	/* the groups of coordinates no pixel needs (a bit each: a stage of one
-	   colour), and whether the stages step a texel a pixel, for the groups
+	   color), and whether the stages can reuse texture reads, for the groups
 	   of eight that start from column EVEN_LEAST to EVEN_MOST
 	   (port_wide8_even_begin) */
 	unsigned skip;
@@ -248,9 +248,8 @@ static inline int port_raster_edges_keep(long long const row_edge[3], long long 
    stages' coordinates, then the fog factor: port_part's order), four at a
    time: each lane takes the steps of one part, with the same operands in
    the same order as a part alone. The corners' places are numbers
-   (port_snap_with leaves out a triangle with a corner that is not), so no
-   step has two operands that are not numbers, and each lane's bits are the
-   part's whichever operand of a step comes first. */
+   (port_snap_with leaves out a triangle with a corner that is not), but
+   the parts themselves may be NaNs. */
 static inline __attribute__((always_inline)) void port_raster_part_planes(struct port_triangle const *triangle,
 	float dx01, float dy01, float dx20, float dy20, float inverse, float dpdx[PORT_PIXEL_PARTS],
 	float dpdy[PORT_PIXEL_PARTS])
@@ -273,7 +272,7 @@ static inline __attribute__((always_inline)) void port_raster_part_planes(struct
 #if defined(__i386__) || defined(__x86_64__)
 		__asm__("" : "+x"(across), "+x"(down));
 #else
-		__asm__("" : "+m"(across), "+m"(down));   /* (four floats have no register of their own there) */
+		__asm__("" : "+m"(across), "+m"(down));   /* (use memory operands outside x86) */
 #endif
 		px = (da01 * vdy20 - across) * vinverse;
 		py = (da20 * vdx01 - down) * vinverse;
@@ -309,7 +308,7 @@ void port_raster_coarse_begin(unsigned band);
 /* Trim hidden blocks from BOX in place for this band. Its inclusive
    bounds are left, right, top, bottom. Return 0 if nothing remains,
    1 if unchanged, or 2 if smaller. PLANE holds 1/w at the first corner,
-   its changes per column and row, then the corner's x and y. */
+   its changes per column and row, then the corner's x and y less a half each. */
 int port_raster_coarse_box(struct port_pixel_state const *pixel, unsigned band, unsigned bands, float const plane[5],
 	long box[4], int mode);
 

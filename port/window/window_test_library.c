@@ -9,7 +9,7 @@
    here as well: the gamepad's state is only kept. Each part runs in a
    process of its own, as the window opens once in a program.
 
-   With no word every check is made, as "PASS <part> <what>" or "FAIL
+   With no word every check except threads is made, as "PASS <part> <what>" or "FAIL
    <part> <what>". With the word threads (test.py builds the program a
    second time for that, with the compiler's race detector and the calls
    renamed by the compiler, as the linker would hand over the detector's

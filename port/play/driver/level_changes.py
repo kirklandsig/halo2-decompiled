@@ -32,7 +32,7 @@ class LevelChanges:
 
     def no_level(self, seconds, count):
         """No level with a play of its own is loaded (or its volumes are not read): the last one is over
-        once three samples say so."""
+        after three such samples, once the volume count is read."""
         s = self.s
         s["gone"] = s.get("gone", 0) + 1
         if s.get("lvl") is not None and s["gone"] >= 3 and isinstance(count, int):
@@ -85,7 +85,7 @@ class LevelChanges:
     def begin_after_scene(self, seconds, tick, prev_tick, count, reads):
         """The third level's play, once its opening scene is over: the tick goes back then. Skipped in its first ticks,
         the scene leaves a tick that has gone back by too little to tell; the play is on then once the A button was
-        pressed and no scene has played since."""
+        pressed and no scene has played for SCENE_OVER seconds."""
         s = self.s
         if prev_tick is not None and tick < prev_tick - 50 and (s.get("lvl_tick") or 0) > 1000:
             # (the new level's volumes were read while the tick was still the level before's: this drop is

@@ -1,9 +1,9 @@
 """port/winplay/player/weapons.py: what a weapon's own record and its definition say: its kind, how it fires, what is left in
 it, and whether a player may take it.
 
-A weapon with a charge has no rounds and no magazine: the part used of its charge is kept in the weapon, and it counts here
-as so many rounds when whole. Of a kind the unit holds the game gives none beside it: the one that lies there is changed for
-the held one, and only when more of that one's charge is used (src/unit_object_type.cpp). A definition can name another that
+For a weapon without a magazine, the part used of its charge is kept in the weapon, and a whole charge counts here
+as so many rounds. Unless the unit can wield a pair, the game gives no second weapon of a kind it holds. One replaces
+another of its kind only when it has more charge left (src/unit_object_type.cpp). A definition can name another that
 counts as its kind, and one with a flag set is no player's, however many rounds it has."""
 
 import math
@@ -13,12 +13,12 @@ from winplay.player.common import CUT_BLADE, OBJECT_PARENT
 
 WEAPON_USED = 0x184             # the part used of a weapon's charge
 CHARGE_ROUNDS = 80              # the rounds a whole charge counts as
-# a definition's fields: its flags, its first trigger's count and address, its magazines, the kind it counts as
+# a definition's fields: its flags, its trigger count and first trigger's address, its magazines, the kind it counts as
 DEFINITION_FLAGS, BARRED = 0x12c, 1 << 29
 DEFINITION_MAGAZINES, DEFINITION_TRIGGERS, DEFINITION_LIKE = 0x2c0, 0x2c8, 0x304
 TRIGGER_BEHAVIOR = 6            # what a trigger does while it is held
-# An item in a unit's keeping that is not in its hand has no holder either: the game hides it at the unit's place and marks it
-# by a flag. One may also be taken from a machine and from a crate (src/player_interaction.cpp)
+# A stowed item has no parent but still belongs to the unit: the game hides it and keeps its carried flag set.
+# One may also be taken from a machine and from a crate (src/player_interaction.cpp)
 ITEM_FLAGS, ITEM_KEPT = 0x12c, 1
 ITEM_HOLDERS = (7, 11)
 

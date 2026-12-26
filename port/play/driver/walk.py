@@ -73,7 +73,7 @@ class Walk:
             self.send([stick, "+%dt stick left 0 0" % ticks])
         self.s["pending"] = {"t0": tick, "n": ticks, "from": pos, "target": target, "why": why}
         if jump or pace < 1.0:
-            self.s["pending"]["careful"] = True         # (nothing else is done with the sticks meanwhile)
+            self.s["pending"]["careful"] = True         # (no fire on the move meanwhile)
         return True
 
     def reset_walk(self):
@@ -109,7 +109,7 @@ class Walk:
             self.log("t%d: out of volume %s again at %s" % (tick, goal, self.where(pos)))
         s["inside_since"] = None
         if last:
-            # (a jump up to a landing is judged once it is over, 46 ticks from its start on the flat)
+            # (a jump up to a landing is judged at least 50 ticks from the start of the push)
             if tick < last["t0"] + (max(50, last["n"] + 10) if last.get("up") else last["n"] + 10):
                 return False
             self.settle(last, pos, b, tick)
@@ -174,7 +174,7 @@ class Walk:
             tick, self.where(pos), moved, gain, s["straight_fail"]))
 
     def walk_straight(self, goal, b, pos, fw, tick):
-        """A straight walk at the volume's middle, until two in a row did not come nearer. True while it goes on."""
+        """A straight walk at the volume's middle, until two in a row make too little progress. True while it goes on."""
         s, c = self.s, centre(b)
         away = flat(pos, c)
         if away < 0.5:
@@ -362,7 +362,7 @@ class Walk:
     def gains_nothing(self, goal, way, lines, pos, tick, last):
         """After four pushes without gaining more than 0.2, try to rejoin a route.
         Return True if rejoin succeeds. Otherwise skip to the nearest later waypoint up to three times
-        per goal, then mark the route blocked."""
+        per goal, then try to get around the block."""
         s, gain, away = self.s, self.s.get("hint_gain"), self.away_from(way, pos)
         if not gain or gain[:2] != [goal, s["hint_i"]] or away < gain[2] - 0.2:
             s["hint_gain"] = [goal, s["hint_i"], away, 0]
@@ -418,8 +418,8 @@ class Walk:
         return True
 
     def rejoin(self, lines, pos, tick, goal, away):
-        """Try to resume at an earlier waypoint or on another route, up to three times per goal.
-        Require a gain of at least 0.5 and penalize previously abandoned waypoints."""
+        """Resume at an earlier waypoint or on another route up to three times per goal.
+        Require a gain of at least 0.5. Penalize the current waypoint even if the attempt fails."""
         s = self.s
         if any(w is None for w in lines) or s.setdefault("rejoins", {}).get(goal, 0) >= 3:
             return False

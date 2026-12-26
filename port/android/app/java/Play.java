@@ -115,8 +115,8 @@ public final class Play extends Activity implements SurfaceHolder.Callback {
             update();
     }
 
-    // Only window handoffs take this lock. Detach never has to wait behind
-    // a queued pause or stop, which can take a whole game frame or longer.
+    // Only window handoffs take this lock. The UI can detach without waiting
+    // behind a queued pause or stop, which can take a whole game frame or longer.
     private synchronized void attach() {
         if (started && surface != null) {
             Bridge.window(surface);

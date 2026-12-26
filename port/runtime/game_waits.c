@@ -36,7 +36,7 @@ static struct
 	uint64_t last, last_own;
 	int work;          /* what the file thread had in hand, */
 	uint64_t work_seen; /* and when it was last seen with it */
-	uint64_t unnamed;   /* the wait's time before the file thread came to anything */
+	uint64_t unnamed;   /* the wait's time still to be assigned to file work */
 } port_wait;
 
 /* The file thread reads this summary in port_game_waits_long.

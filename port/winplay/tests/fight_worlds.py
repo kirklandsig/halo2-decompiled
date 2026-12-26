@@ -46,7 +46,7 @@ class FireWorld(BackWorld):
 class UnitWatcher(LevelWatcher):
     """LevelWatcher with the object headers of a FireWorld: the player's unit (index 1, team 1), the unit of another team
     (index 2, team 2, while it lives) and one of the player's team (index 3), each object's centre, vitality and team at the
-    offsets run.py reads."""
+    offsets player/vitals.py reads."""
 
     def value(self, spec):
         if spec[0] == common.PLAYER_UNIT_HANDLE:
@@ -93,7 +93,7 @@ class FightWorld(FireWorld):
     """FireWorld whose unit of another team can be shot: each read of the right trigger held with the view within 7 degrees
     of it (more when it is near: 0.3 at its distance), flat and up, takes HIT from its shield and then its body; with none
     left it is gone. WALL: nothing reaches it. PEACE: the player's team's 16 bits of the table of teams at peace. ALLY: the
-    unit of the player's own team stands between the two, 1 from the player's, whatever the player does."""
+    unit of the player's own team stands 1 from the player's toward the enemy, on the flat."""
 
     def __init__(self, start, boxes, waits, hit=0.06, wall=False, peace=2, ally=False, foe_shield=1.0, **world):
         FireWorld.__init__(self, start, boxes, waits, **world)
@@ -328,7 +328,7 @@ class ArmsWorld(FightWorld):
 
 class ArmsWatcher(FightWatcher):
     """FightWatcher with an ArmsWorld's weapons: the slot in hand and the handles in the unit, each weapon's rounds, and the
-    one that lies free (index 12) among the objects of the weapons' type."""
+    one that lies nearby (index 12), free or kept, among the objects of the weapons' type."""
 
     def objects(self, types=memory.OBJECT_UNIT_TYPES, most=memory.OBJECT_MOST):
         if tuple(types) == common.OBJECT_WEAPON_TYPES:

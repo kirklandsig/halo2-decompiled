@@ -111,7 +111,7 @@ class Function:
         return False
 
     def from_call(self, i):
-        """Is the value of line i made of what a call has returned in the same stretch"""
+        """Is the value of line i made of what a call has returned in the same stretch, through steps used only once"""
         return any(self.steps[d][0] == "call" or len(self.uses[x]) == 1 and self.from_call(d)
                    for x in self.operands(i) for d in [self.defined.get(x)] if d in self.steps and self.stretch[d] == self.stretch[i])
 

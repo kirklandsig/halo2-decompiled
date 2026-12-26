@@ -1,5 +1,5 @@
 """port/online/full_house_compare.py: whether the copies of a full house agree.
-full_house_test.py plays the games; each copy writes down what it saw
+full_house_test.cpp plays the games; each copy writes down what it saw
 (full_house_test_*.h, a file for each subject), and here the lists are held
 against each other: the results, what the game says of a ball, a flag or a
 hill, where things lie, who jumps on whose screen, and who hit whom.
@@ -21,9 +21,9 @@ PLACE = 0.5                    # and have a thing that lies still so far from wh
 SANK = 2.0                     # what a crate that came before the one below it is off by, at most
 TURNED = 0.05                  # a machine may be so far from where it has to be, of its whole way
 BENT = 0.2                     # of the rounds that were aimed beside so many may hit by their own spread
-SHOWN = 0.75                   # of the rounds that went, a copy that only looks on has to show so many
+SHOWN = 0.75                   # of the rounds that went, the copies that only look on have to show so many between them
 WORLD = {1: "vehicle", 2: "weapon", 3: "grenade", 6: "scenery", 7: "machine", 8: "control", 11: "crate"}   # the types of the map's own things
-BENT_WAYS = ("beside", "scope")            # aimed beside: only the game's help with the aim makes these hit
+BENT_WAYS = ("beside", "scope")            # aimed beside: the game's help with the aim or a round's own spread makes these hit
 UNCOUNTED_WAYS = ("blow", "grenade", "17")     # a blow, a throw and the sword's stroke are no rounds that another copy could count
 APART = {"beside": 10, "scope": 18, "needles": 10, "charged": 10}   # the two of a meeting are nearer than this, or something came between; else 4
 
@@ -125,7 +125,7 @@ def same_objective(exchange, names, kind, later="", what="-objective"):
     leader = next((n for n in names if os.path.exists(os.path.join(exchange, n + "-leads" + later))), names[0])
     host, rides = lists[leader], what == "-rides"
     about = (lambda key: "where player %d sits" % key if key < 100 else "whether vehicle %d lies on its roof" % (key - 100)) if rides else key_name
-    # as long as every copy looked: one that froze has to be found wrong, and not to end the comparison
+    # as long as every copy looked: stop when the first copy stopped looking
     end = min(notes.pop(-1)[0][0] for notes in lists.values())
     good, behind = True, []
     for name in (n for n in names if n != leader):
@@ -267,7 +267,7 @@ def same_places(exchange, names, later=""):
 
 def world_rows(path):
     """What a copy wrote of the map's own things: for each number the clock,
-    the values, the type and whether there is ground under it, twice a second."""
+    the values, the type and whether there is ground under a crate, twice a second."""
     lists = {}
     with open(path) as f:
         for clock, number, kind, x, y, z, ground in (line.split() for line in f):
@@ -381,7 +381,7 @@ def same_world(exchange, names, later=""):
     item that is awake looks for the floor from a hair under it (0x10b850): it
     falls through, on every client alike. The leader sends only what has moved
     again (0xa5e70), so nothing puts it right until somebody moves the leader's.
-    That is one in some 160; more than one in twenty is wrong. Crates can
+    That is one in some 160; more than two plus one in twenty is wrong. Crates can
     go on too, down a slope or over a rim (went_on). And a new round's crates come
     to a client one by one, the nearest first (0x8a460), so one that stands on
     another may be there before it, and sinks."""
@@ -452,13 +452,13 @@ def same_world(exchange, names, later=""):
     return good
 
 
-JUMPS = (0, 0.5, 1.0, 1e9)                         # what a player who jumps on the screen is counted by, in world units a tick
+JUMPS = (0, 0.5, 1.0, 1e9)                         # a player's step in world units, or a vehicle's change of motion in world units a tick
 Jump = collections.namedtuple("Jump", "clock player step to drives")
 
 
 def jumps_of(path):
     """Who jumped on a copy's screen: when, who, how far (0: the test moved it),
-    to where, and whether it was a vehicle that the player drove
+    or how much a vehicle's motion changed, to where, and whether the player drove
     (full_house_test_jumps.h's 3 and 4); and the ticks it looked at others'
     players and at its own, and at both kinds of drivers."""
     jumps = []
@@ -494,7 +494,7 @@ def same_jumps(exchange, names, later=""):
     jumps where the player is somebody's own (a teleporter, a push, a bump)
     really moved so, one's own player when it does so on another copy too, and
     one that the test had moved; the rest is what the network between the
-    copies does. Told, and wrong only when a copy wrote nothing: how much there
+    copies does. Told, and wrong only when a copy's list is missing or unfinished: how much there
     may be depends on the network."""
     lists = lists_of(exchange, names, "-jumps" + later, jumps_of)
     if not lists:
@@ -537,8 +537,8 @@ def meetings_of(path):
 
 
 def came_about(fired, was_hit, on_leader, way):
-    """Whether a meeting counts: both copies heard of it in time, the weapon
-    was loaded and its scope found where one is asked for, and nobody had
+    """Whether a meeting counts: both copies heard of it in time, the player
+    attacked and used a scope exactly when asked for, and nobody had
     pushed one of the two away or run between them."""
     return fired and was_hit and fired["shot"] and on_leader["sees"] and 0 <= on_leader["apart"] < APART.get(way, 4) and \
         fired["scope"] == (way == "scope")
@@ -601,7 +601,7 @@ class Fights:
 
 
 def shots_beside(kinds):
-    """Shots aimed beside: only the game's help brings them to the other, and
+    """Shots aimed beside: the game's help brings them to the other, and
     who aims with the mouse has none. A round or two of theirs hit by the
     rifle's own spread, and of the bent ones more than half. Whether the
     mouse's missed."""
@@ -644,7 +644,7 @@ def same_hits(exchange, names, far, later="", way="start"):
         good = shots_beside(kinds) and good
     if left_out:
         print("  and %d meetings that did not come about" % left_out)
-    # those who run may be missed, and so may who aims beside with the mouse
+    # those who run may be missed, and so may those aimed beside with the mouse
     stands = [fights for (shooter, _, runs), fights in kinds.items() if not runs and not (way in BENT_WAYS and shooter.endswith("the mouse"))]
     # a grenade can roll past
     enough = sum(fights.hit for fights in stands) >= (0.5 if way == "grenade" else 0.75) * sum(fights.meetings for fights in stands) > 0

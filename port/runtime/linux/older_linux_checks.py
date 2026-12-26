@@ -13,8 +13,8 @@ NEWEST_LIBRARY = 34
 
 
 def with_runtime(source, program):
-    """Build a 32-bit program from source and the whole runtime. Link as
-    port/link.py does so the same start-up functions run in the same order.
+    """Build a 32-bit program from source and the whole runtime. Link the
+    runtime's objects in the same order as port/link.py.
     Return the compiler's or linker's error output, or "" on success."""
     folder = OUT / "runtime"
     files = sorted((ROOT / "port/runtime").glob("*.c"))

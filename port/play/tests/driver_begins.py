@@ -84,8 +84,8 @@ class ToyPlay:
 
 @check
 def two_levels_walked():
-    """Through the second level's three hand-overs, each part given back inside its volume, and past every wait of the
-    third in its order."""
+    """Through the second level's three hand-overs, each part given back inside its volume, and up to the last wait of
+    the third in order."""
     toy = ToyPlay()
     world, log = toy.world, toy.log
     assert world.given_back_T is not None and world.inside5_at_give_back and world.inside0_at_give_back and \
@@ -112,7 +112,7 @@ def two_levels_walked():
 
 @check
 def watches_and_options():
-    """What the driver reads is all among its watches, once; and its options' forms."""
+    """Some of what the driver watches, no watch twice; and its options' forms."""
     drive = load_drive()
     for spec in (watches.PLACE, watches.FACING, watches.VOLUMES, watches.DEVICE_VALUE, watches.VITALITY,
                  watches.global_spec(37), watches.global_spec(36), watches.TEAM, watches.device_specs(445)[3],
@@ -191,7 +191,7 @@ def second_level_carried_off():
 
 @check
 def second_level_by_its_script():
-    """With the option level2 at 0 every held line goes back to the script as the level begins."""
+    """With the option level2 at 0 every held part goes back to the script without the hand-over marks as the level begins."""
     drive, sent = load_drive(), []
     held = ["+1t stick left 0 0", "# drive: hand over volume 0", "+2t press a-button 4t"]
     d = drive.Driver(sent.extend, lambda: "600 stick left 0 1\n", lambda text: None, held,
@@ -356,7 +356,7 @@ def third_level_begins_on_few_looks():
     # (seen to go back)
     n, pressed = begins([(10, True), (70, True), (95, True), (130, True), (20, False)])
     assert n == 4 and len(pressed) == 1, (n, pressed)
-    # (gone back unseen: from 70 to 40, or looked at first when it was past 70 again)
+    # (gone back too little to tell, from 70 to 40, or looked at first when it was past 70 again)
     for rest in ([40 + 30 * k for k in range(12)], [80 + 30 * k for k in range(12)]):
         n, pressed = begins([(10, True), (40, True), (70, True)] + [(t, False) for t in rest])
         assert n is not None and 2 + level_changes.SCENE_OVER <= n <= 3 + level_changes.SCENE_OVER and \
@@ -370,8 +370,8 @@ def third_level_begins_on_few_looks():
 
 @check
 def third_level_ends():
-    """After the level's end the driver only watches: the next level's ticks, begun again, are no set back. Its closing
-    scene the A button skips, from 300 ticks on, every 150; not with skip=0."""
+    """After the level's end the driver watches for the next level's play: its ticks, begun again, are no set back.
+    The A button skips the closing scene from 300 ticks on, every 150, unless skip=0."""
     drive = load_drive()
     logs, sent = [], []
     dz = drive.Driver(sent.extend, lambda: "", logs.append, [], drive.parse_opts([]))
@@ -446,7 +446,7 @@ BEFORE_IT = ((1.0, 18700), (2.0, 18712), (3.0, 18724))              # the looks 
 @check
 def saves_and_goes_on():
     """The state saved before a goal and gone on from: the pause's presses 60 ticks after the way is open, the menus'
-    once the level is gone, no walk until the save's ticks run on, and once a run."""
+    once the level is gone, no walk until the save's ticks run on, and once a goal."""
     w = KeptSave()
     assert not any("start-button" in l for l in w.play(BEFORE_IT)), w.sent
     assert w.look(5.0, 18790) == ["+0 drop", "+0 stick left 0 0", "+0 stick right 0 0", *saves.QUIT_LINES], w.sent
@@ -486,7 +486,7 @@ def save_waits_for_a_checkpoint():
 
 @check
 def save_asked_for():
-    """A file named save-now in the run's folder asks for a save of the next checkpoint, or, with "at once" in it, of
+    """A file named save-now in the run's folder asks for a save of a recent checkpoint, or, with "at once" in it, of
     the last one, however old, and is taken away."""
     w = KeptSave(checkpoint=11000)
     w.d.folder, ask = scratch(), os.path.join(scratch(), "save-now")
@@ -540,8 +540,8 @@ def set_back_stand():
 
 @check
 def set_back_in_somebodys_view():
-    """Lives lost quickly one after the other at one save: from the third on no stand, and a fight from farther off,
-    before the first hit; every fourth by the old rule."""
+    """After two quick lives at one save, no minimum stand, and a fight from farther off before the first hit.
+    At five quick lives and every fourth thereafter the old rule applies."""
     for quick, old_rule in ((0, True), (1, True), (2, False), (3, False), (4, False), (5, True), (6, False)):
         d, _ = set_back(9, 1.0, quick=quick, goal=level3.GOALS.index(31), team=1,
                         actors=[(3, 95, 3, (11.0, 0.0, 0.0), 2, 2.0)])
@@ -578,8 +578,8 @@ def set_back_turns_the_view():
 
 @check
 def actors_are_read():
-    """Those in use with a unit, by squad and team, the nearest to the log; and a hit is any drop of the shield, and of
-    the body with the shield gone."""
+    """Those in use with a unit, by squad and team, the nearest to the log; and a hit is a drop of more than 0.002
+    of the shield or body."""
     drive = load_drive()
     logs = []
     d = drive.Driver(lambda l: None, lambda: "", logs.append, [], drive.parse_opts([]))
@@ -594,7 +594,7 @@ def actors_are_read():
     assert "2 read (own team 1; by team 2: 1, 3: 1)" in logs[-1] and "squad 61 team 2 2.0 away at -90 degrees" in \
         logs[-1] and "squad 60 team 3 5.1 away at +37 degrees, +1.0 high" in logs[-1], logs
     assert all(w in drive.WATCHES for i in range(watches.ACTORS_WATCHED) for w in watches.actor_specs(i))
-    # (a hit is any drop of the shield, and of the body with the shield gone; a rising shield is none)
+    # (a hit is a drop of more than 0.002 of the shield or body; a rising shield alone is none)
     for k, (body, shield, hit) in enumerate((
             (1.0, 0.25, False), (1.0, 0.24, True), (1.0, 0.0, True), (0.99, 0.0, True),
                                                 (0.99, 0.0, False), (1.0, 0.3, False))):
@@ -653,8 +653,8 @@ def volumes_are_read():
 
 @check
 def lines_count_from_now():
-    """In a run every batch of lines begins with a mark of its own, at the moment it is read, so that it does not wait
-    for the batch before it."""
+    """In a run every batch beginning with a relative time gets a mark of its own, at the moment it is read, so that
+    it does not wait for the batch before it."""
     d, sent, logs = fighter([], face=-1)
     d.send(["+0 drop"])
     d.pid = 1

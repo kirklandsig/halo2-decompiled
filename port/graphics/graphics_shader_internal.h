@@ -31,7 +31,7 @@ struct port_spirv
 	uint32_t constant_bits[176], constant_ids[176];
 	int constants;
 	int reciprocal;                /* the host device's quotients made a step off at times (port_card_inverse; a test's) */
-	int steps;                     /* the host device's quotient is not the nearest one: port_inverse corrects it */
+	int steps;                     /* port_inverse and port_root take the steps to correct the card's results */
 	uint32_t int_ids[PORT_U_VECTORS_ROOM];
 	/* other integer constants: their values and ids */
 	uint32_t int_values[48], int_value_ids[48];
@@ -170,8 +170,8 @@ static inline uint32_t port_binary(struct port_spirv *s, uint32_t code, uint32_t
 }
 
 /* a result no later step may be joined with (decoration 42, NoContraction): the
-   host device's compiler then does each multiply and add as written. Every sum,
-   difference, product and quotient of the shaders is marked: with the
+   host device's compiler then does each multiply and add as written. Every floating-point
+   sum, difference, product and quotient of the exact shaders is marked: with the
    combiners' left to it, a compiler took A x B + (1 - A) x C in another order,
    and about one pixel in a million came out a step from the software path's
    (combine_test.cpp). The lighter way leaves the order to the compiler */
@@ -220,8 +220,8 @@ static inline uint32_t port_glsl3(struct port_spirv *s, uint32_t which, uint32_t
 	return id;
 }
 
-/* within low and high, as graphics_plan.h's port_clamp (a value below
-   low gives low, above high gives high). No number gives low: the plain
+/* within low and high (a value below low gives low, above high gives high).
+   No number gives low here, where graphics_plan.h's port_clamp keeps it: the plain
    clamp leaves open which end it gives then, and a card may show a full
    channel where another shows a black one */
 static inline uint32_t port_clamp_between(struct port_spirv *s, uint32_t a, float low, float high)
@@ -309,13 +309,13 @@ uint32_t port_to_whole_far(struct port_spirv *s, uint32_t x);
 /* ---- what the vertex shader passes to the fragment shader (graphics_shader_vertex.c) ---- */
 
 /* what the vertex shader passes on, by row: row 0 the place (already
-   given the way the device puts the window: graphics_vulkan.c), rows 1
+   given the way the device puts the window: vulkan/pixel_draw.h), rows 1
    to 6 the colour, the specular colour and the four texture coordinates,
    row 7 the triangle's level of detail on the four stages and rows 8 and
    9 its depth plane or its plane of 1/w, with the triangle's first float
-   in the buffer, its flag and one over its area (flat), row 10
+   in the buffer, its flag and one over its area or plane denominator (flat), row 10
    the fog factor in its first part (then one over the corner's
-   w and its x and y as the software path takes them), rows 11 to 22 its
+   w or 1 for plane interpolation, and its x and y as the software path takes them), rows 11 to 22 its
    planes of each coordinate over w on the four stages (flat;
    port_lod_planes's numbers in order), row 23 the window z's
    plane with the depth on z (flat: port_triangle_z_plane's first three
@@ -371,7 +371,7 @@ struct port_fragment
 	uint32_t lods[PORT_TEXTURE_STAGES];   /* the level of detail of each stage's read */
 	/* each stage's four coordinates at the pixel and their changes across
 	   one pixel in x and in y, from the triangle's planes, for the stages
-	   a cube map or dot-product read needs (port_pixel_lods_at's point) */
+	   a cube map, dot product or read along a slant needs (port_pixel_lods_at's point) */
 	uint32_t point[PORT_TEXTURE_STAGES][3][4];
 	uint32_t regs[16][4];
 	/* the lighter way's: the types of its cube and volume images (0: not
@@ -381,7 +381,7 @@ struct port_fragment
 	/* and the place a flat read's level is taken from, where that is not its own (0) */
 	uint32_t level_place[2];
 	/* the variables of the interface: the vertex shader's outputs (0: read
-	   from the corners' buffer), the triangle's number in place of them, the
+	   from the corners' buffer or unused), the record's first vector index in place of the flat ones, the
 	   colour, the depth and the pixel's place; and the inputs' numbers */
 	uint32_t inputs[PORT_FRAGMENT_INPUTS], number, output, depth_output, frag_coord;
 	uint32_t loaded[PORT_FRAGMENT_INPUTS][4];
@@ -416,7 +416,7 @@ void port_light_shadow(struct port_fragment *f, DWORD stage, uint32_t u, uint32_
 /* graphics_shader_weigh.c */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord);
 
-/* graphics_shader_lod.c (RHO: the square of the longer change across a pixel, in texels) */
+/* graphics_shader_lod.c (RHO: the squared change across a pixel in texels, adjusted for reads along a slant) */
 uint32_t port_shader_lod_of(struct port_fragment *f, DWORD stage, uint32_t rho);
 void port_shader_cube_place(struct port_spirv *s, uint32_t const direction[3], uint32_t place[3], uint32_t *valid);
 uint32_t port_shader_lookup_lod(struct port_fragment *f, DWORD stage, DWORD mode,

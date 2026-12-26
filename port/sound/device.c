@@ -33,7 +33,7 @@ HRESULT WINAPI IDirectSound_GetCaps(LPDIRECTSOUND sound, DSCAPS *caps)
 
 /* sound_driver_query_surround selects the ordinary output path for zero
    flags, and surround when the low word is 2 and bit 16 is set: so six
-   speakers (HALO2_PORT_SOUND_CHANNELS=6, set when the device opened its
+   speakers (HALO2_PORT_SOUND_CHANNELS=6 or detected when the device opens its
    output) answer that, and the game routes its effects and its sends for
    them as it does with surround speakers. */
 ENTRY(IDirectSound_GetSpeakerConfig, 8);
@@ -106,7 +106,7 @@ void WINAPI IDirectSound_SetOrientation(LPDIRECTSOUND sound, float x, float y, f
     sound_unlock();
 }
 
-/* sound_driver_begin_frame services playback before testing each channel for its final stop. */
+/* sound_driver_begin_frame services playback before testing channels out of chunks for their final stop. */
 ENTRY(DirectSoundDoWork, 0);
 void WINAPI DirectSoundDoWork(void)
 {
@@ -138,8 +138,8 @@ void WINAPI IDirectSound_SynchPlayback(LPDIRECTSOUND sound)
     sound_unlock();
 }
 
-/* sound_driver_dispose releases voices and streams first. Its effects, submixes
-   and impulse buffers have no separate releases at shutdown. */
+/* sound_driver_dispose releases streams and voices, including their submixes, first.
+   Its effects, reverb returns and impulse buffers have no separate releases at shutdown. */
 ENTRY(IDirectSound_Release, 4);
 void WINAPI IDirectSound_Release(LPDIRECTSOUND sound)
 {

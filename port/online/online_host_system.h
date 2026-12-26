@@ -7,9 +7,9 @@
    their Windows test (online_windows_test.c) and the PC check
    (port/runtime/windows/pc_check_network.c) include this.
 
-   Every socket call of online_host.h that is not named here is defined
-   by the host's part directly (open, connect, send and receive on a
-   stream, the options, shutdown, blocking or not, random bytes).
+   The host's part defines these calls of online_host.h directly:
+   open, connect, send and receive on a stream, the options, shutdown,
+   blocking or not, random bytes.
 
    What the game's callers need from a host's part (they are named in
    online_sockets.cpp):
@@ -96,7 +96,7 @@ int port_net_host_wait(int count, const int *sockets, const unsigned char *wante
 	unsigned char *ready, int milliseconds);
 
 /* 1 for a datagram socket, 0 for any other; 1 for a socket that does not
-   wait, 0 for one that does */
+   wait or is unknown, 0 for one that waits */
 int port_net_host_is_datagram(int s);
 int port_net_host_is_nonblocking(int s);
 
@@ -149,8 +149,8 @@ static __inline int port_net_host_way_out(unsigned char *from)
      virtual machine's network is not;
    - whether its address was given to it: one of 169.254.x.y a card gave
      itself.
-   A search for games goes out on all the cards, and the machine's other
-   addresses are told beside this one, so another machine finds it by any. */
+   By default a search for games goes out on the cards that can broadcast,
+   and up to PORT_NET_OTHERS other addresses are told beside this one. */
 static __inline int port_net_interface_worth(const unsigned char *own, int broadcasts, int way_out)
 {
 	return 1 + !(own[0] == 169 && own[1] == 254) + 2 * way_out + 4 * broadcasts;

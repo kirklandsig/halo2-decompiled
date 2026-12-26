@@ -1,5 +1,5 @@
 /* Test Android sound output against the simulated AAudio devices in audio_test.c.
-   Check recovery after a disconnect, playback delay and six-channel fallback. */
+   Check recovery after a disconnect, playback delay and stereo fallback. */
 #include "../../sound/output.h"
 #include <assert.h>
 #include <stdatomic.h>

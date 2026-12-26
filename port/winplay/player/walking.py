@@ -32,7 +32,7 @@ class Walking(WayWalk):
         self.kept, self.kept_notes = None, []   # the way that is walked (way_walk.py); each one's note
         self.plan_held = []                     # the places that held it
         self.detours = []                       # what came of each detour
-        self.dash_at = None                     # when a push that keeps the stick over ended
+        self.dash_at = None                     # when a push that keeps the stick over was judged
         Walking.anew(self)
 
     def anew(self):
@@ -141,8 +141,8 @@ class Walking(WayWalk):
         return self.kept is not None
 
     def walk_through(self, second, r):
-        """Start an immediate onward way inside the current box, before the script confirms the wait has passed.
-        Return True if the unit joins the way."""
+        """Try an immediate onward way inside the current box, before the script confirms the wait has passed.
+        Return True if the unit joins the way. Even a failed try counts for this wait."""
         if not self.leads_on(self.index) or self.change is not None or self.target in self.outs or \
                 self.hop.get("through") is not None:
             return False
@@ -222,8 +222,8 @@ class Walking(WayWalk):
         return near
 
     def begin_way(self, vol, count, second, r, on=False):
-        """The way file's way to volume VOL, with those that lead into it, joined at its place nearest the unit. There is
-        none (self.kept stays None) when the file has no way, or no place of it is near."""
+        """The way file's way to volume VOL, with those that lead into it, joined at its nearest place or the next.
+        The old way is dropped even when the file has no way, or no place of it is near."""
         self.kept = None
         ways = self.ways_here(count)
         if not ways or not ways["ways"].get(vol) or self.frame is None:

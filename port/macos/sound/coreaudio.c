@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Five blocks of 10 ms: host_output.h's reserve. */
+/* Ten blocks of 10 ms: host_output.h's reserve. */
 enum { block_count = sound_host_reserve / sound_host_period };
 /* A block that does not come back this long means the device is lost. */
 enum { patience_ms = 1000 };
@@ -267,7 +267,7 @@ static int play(const int16_t *samples, unsigned frames)
     unsigned many;
     in_flight(&many);
     /* Every block handed over has played: the device ran dry. It is paused
-       until it has all its blocks again, so the reserve comes back. */
+       until it has all its blocks again or the output closes. */
     if (running && !many) {
         sound_host_underrun();
         if (calls.pause(queue))

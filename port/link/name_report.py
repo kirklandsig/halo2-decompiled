@@ -13,7 +13,7 @@ REPORT is the player's report.txt or log.txt. PROGRAM must match the build that 
 For each crash the output gives the crash line, the function and its callers, innermost first.
 Linux reports the callers directly. On Windows the stack can contain return addresses from calls that
 have already ended. The script finds the chain of calls that fits best and marks uncertain callers
-with "perhaps". It also lists the other Windows threads.
+of the crashed thread with "perhaps". It also lists the other Windows threads.
 
 Exit status is 0 for a crash, 1 for no crash and 2 for unreadable input or an unsuitable program.
 """

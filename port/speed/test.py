@@ -6,8 +6,8 @@
     python3 port/speed/test.py --arm    # the drawing's, as 64-bit ARM programs in the host's emulator
     python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check   # port/graphics/test.py under a setting of the drawing
 
-Needs clang, nm and addr2line; no game data, no Wine. Exit 0 when every check passes. Its scratch files go to a folder of
-their own under build/speed, which is deleted at the end.
+Needs clang, nm and addr2line, no game data, no Wine. Exit 0 when every check passes. Except with --graphics, its scratch
+files go to a folder of their own under build/speed, which is deleted at the end.
 """
 import argparse
 import concurrent.futures
@@ -30,7 +30,7 @@ DRAWING = [drawing_order.named_corners, drawing_pixels.alpha_kill, drawing_pixel
            drawing_pixels.stipple, drawing_reads.water, drawing_reads.shadow_maps, drawing_reads.several_reads,
            drawing_order.hidden_blocks, drawing_order.joined_draws, drawing_order.waiting_bands, drawing_pixels.one_colour,
            drawing_reads.row_reads, drawing_pixels.half_rows]
-# and those of what a PC alone has (AVX2), or that hold ARM against it
+# and those run on the PC alone, or that hold ARM against it
 PC_ALONE = [drawing_reads.level_as_bytes, drawing_reads.wide_reads, drawing_pixels.vector_steps]
 SIDE_BY_SIDE = 4
 # the sampler first: its program is sampled while nothing else runs
@@ -52,8 +52,8 @@ def side_by_side(tests):
 
 
 def graphics_with(settings):
-    """port/graphics/test.py with SETTINGS (NAME=VALUE, the drawing's) in every program it runs: by itself it takes a
-    caller's settings away, so that nobody's own change its frames. Its answer."""
+    """port/graphics/test.py with SETTINGS (NAME=VALUE, the drawing's) unless a test sets its own.
+    Return its answer. Leave the environment, sys.argv, sys.path and test_settings.without changed."""
     given = dict(setting.partition("=")[::2] for setting in settings)
     wrong = [name for name in given if not name.startswith(("HALO2_PORT_PIXEL_", "HALO2_PORT_RASTER_"))]
     if wrong:

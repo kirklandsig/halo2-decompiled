@@ -35,7 +35,7 @@ def speaker_problems(data, order=SIX):
 
 
 def pair_problems(data):
-    """A stereo stream as long as the sound, and not silent"""
+    """A stereo stream at least as long as the sound, and not silent"""
     return [] if len(data) % 4 == 0 and len(data) >= 4 * SOUND_FRAMES and any(data) else [f"no stereo sound ({len(data)} bytes)"]
 
 
@@ -92,8 +92,8 @@ def alsa_asked(fewest, most, maps, looked):
     return steps + ["shape free", "close"]
 
 
-# (label, settings, channels taken, the six bins' places in each frame, the question's steps (None: not asked), what is
-# said, the line of the open)
+# (label, settings, channels taken, the bin at each place in a six-channel frame, the question's steps (None: not asked),
+# what is said, the line of the open)
 HOST_SPEAKER_CASES = (
     ("pulse: a sink of the six speakers", {"HALO2_PORT_SOUND_OUTPUT": "pulse", "SOUND_STAND_IN_SPEAKERS": "1,2,3,7,5,6"},
      6, SIX, PULSE_ASKED, [HOST_SPEAKERS_SAID.format("pulse")],

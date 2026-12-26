@@ -51,12 +51,13 @@ class SharedCampaign:
                 self.log("%.1f s: %s" % (seconds, other.words()))
 
     def goes_to_fly(self):
-        """Whether the first player, on foot, is about to take a vehicle for the sixth level's flight."""
+        """Whether the first player is at the boarding goal and the sixth level's flight may begin."""
         return self.level == 6 and self.goal == "board6" and self.by_road(None)
 
     def vehicle_for_wingman(self, tick, reads):
-        """Return the wingman's vehicle for level six, or None. Keep the previous choice if available,
-        otherwise choose the nearest eligible vehicle. Once the wingman pilots it, omit the approach details."""
+        """Return the wingman's vehicle for level six, or None. The followers must already exist.
+        Keep the previous choice if available, otherwise choose the nearest eligible vehicle.
+        Once the wingman pilots it, omit the approach details."""
         wingman = self.wingman
         if tick is None or wingman.own is None or self.goal not in ("board6", "fly6"):
             return None

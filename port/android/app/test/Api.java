@@ -55,7 +55,7 @@ public class Api extends TreePathScanner<Void, Integer> {
                 file.getSourceFile().getName() + ":" + file.getLineMap().getLineNumber(pos));
     }
 
-    // A test of the form SDK_INT >= N raises the minimum API level
+    // A test of the form Build.VERSION.SDK_INT >= N raises the minimum API level
     // only inside the true branch. Keep any stronger outer guard.
     public Void visitIf(IfTree tree, Integer minimum) {
         scan(tree.getCondition(), minimum);

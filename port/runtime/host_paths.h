@@ -40,8 +40,8 @@ int PORT_HOST_CALL port_host_path(const char *console_path, char *host_path, siz
 
 /* The milliseconds since the last file or folder of a save was done; 0
    while one is being written or made, and -1 where this program has made
-   none. A save is several files, one soon after the other, so one second
-   without any means that it is whole. The game's map copies, its lists on
+   none. A save is several files, one soon after the other, so the app
+   waits for a quarter second of quiet. The game's map copies, its lists on
    z: and n: and the settings beside them are no saves. Any thread may call
    it, but not a signal handler. */
 int PORT_HOST_CALL port_host_saves_rest(void);

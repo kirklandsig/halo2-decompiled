@@ -32,7 +32,7 @@
    With "join" the client then joins the session it found, as the network squad
    browser does (session_search_menu_join 0x199c47). A join needs one thing that
    the game makes when it loads a map, and this test makes it alone: the link's
-   connections, their message streams and the network's heap
+   connections, their message streams and the network's plus 30 frame periods for a join heap
    (network_memory_initialize 0x81780 with stage 1). The process then ends without
    the functions a program runs at its end, as the console never ran the game's:
    they would close the connection after the network is gone.

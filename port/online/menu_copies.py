@@ -1,4 +1,4 @@
-"""port/online/menu_copies.py: a copy of the game that menu_run.py runs: its
+"""port/online/menu_copies.py: a copy of the game in a menu run: its
 process, its output, its pictures and its drives, and what is noted of it all the
 while: its frames, its map cache, and the globals that --watch names."""
 import glob
@@ -97,8 +97,8 @@ class Copy:
         self.windows = None       # --windows: (the image, its preferred load address)
         self.base = None          # where the Windows image is mapped in the copy's process
         self.asked_end = False    # --windows: the pad's "end" line has been written
-        self.saved_profiles = None  # the saved profiles the copy's drives had at the start (saved_profiles)
-        self.profiles_start = None  # and each one's name and remembered account (profile_accounts)
+        self.saved_profiles = None  # the count of named save folders at the start (saved_profiles)
+        self.profiles_start = None  # each saved profile's name and remembered account (profile_accounts)
         self.state_log = []       # (seconds, the session's owner state) each time it changed (Session)
         self.results_log = []     # (seconds, results text) when the screen opens or the results change
         self.results_shown = False
@@ -206,9 +206,8 @@ def describe_accounts(profiles):
 
 
 def saved_profiles(root):
-    """Count saved profiles on the copy's u: drive by counting save
-    folders with a display name file. The menu lists them after "create
-    new profile"."""
+    """Count save folders with a display name file on the copy's u:
+    drive. These can hold game variants as well as profiles."""
     return len(glob.glob(os.path.join(root, "u", "*", SAVE_NAME_FILE)))
 
 
@@ -310,8 +309,8 @@ def snapshot(copy, start):
 
 # ---------------------------------------------------------------- its frames, and what --watch names
 
-# The copy's frames: menu_pad.c counts the game's reads of its
-# gamepad (menu_pad_reads), which the game makes once a frame (its input
+# The copy's frames: with HALO2_PORT_GAMEPADS=0, menu_pad.c counts the game's reads of its
+# first gamepad (menu_pad_reads), which the game makes once a frame (its input
 # update, XInputGetState for the port); the runner reads the count with the
 # screens, once a second, and the summary gives the seconds a frame over the
 # whole run, each minute and each join (from the join's A to its end).
@@ -384,7 +383,7 @@ class Watch:
 
     Read SIZE bytes at the global's address plus OFFSET. With ->OFFSET2,
     read a pointer there and take the bytes at that pointer plus OFFSET2.
-    Treat pointers below 0x10000 as null.
+    Treat pointers below 0x10000 as null. A bad specification or unknown name exits the runner.
 
     Sample with the screens. Log changes to <copy>/watch.txt as whole
     4-byte words, or "(null)" for empty data."""

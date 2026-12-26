@@ -10,8 +10,8 @@
    gamepad_evdev_twice.c    a pad that a program shows a second time
    gamepad_evdev_rumble.c   the motors
 
-   Every change of a pad goes to input.c, which has the game's side: it keeps
-   a short press until the game has read it. */
+   Each report goes to input.c, which has the game's side: it keeps
+   short presses that the console would have sampled for the game's next reads. */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -155,8 +155,8 @@ static struct port_evdev_pad *port_evdev_free_entry(void)
 	return NULL;
 }
 
-/* whether a stream with these FLAGS can be read, and without waiting from now
-   on: a read that waits would hold the lock */
+/* whether a stream with these FLAGS can be read, setting it nonblocking
+   if needed: a read that waits would hold the lock */
 static int port_evdev_readable(int fd, int flags)
 {
 	return flags >= 0 && (flags & O_ACCMODE) != O_WRONLY && ((flags & O_NONBLOCK) || fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);

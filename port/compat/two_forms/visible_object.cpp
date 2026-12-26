@@ -1,6 +1,6 @@
 // Compare the render request for an object without a depth group. Check the
 // depth group type separately because the console code can leave it unset.
-// @part a agree: the render request apart from its depth group type
+// @part a agree: selected fields of the render request apart from its depth group type
 // @part b differ: the depth group type
 
 #include "../../../src/visible_object_submit.cpp"

@@ -13,8 +13,7 @@ word FAULT where the game did not do what its code says:
 - a save (game_state_write_next_copy) keeps the game time it is made at;
 - a death, or "go back to the last save" (main_perform_revert, game_state_restore_selected_save), puts the game back to
   exactly that time, on the same map;
-- save and leave (game_state_save_to_profile) goes back to the last save first, so that is the time the profile
-  keeps;
+- save and leave (game_state_save_to_profile) keeps the last save's time, or the current time if there is no save;
 - going on (game_state_load_from_profile) comes back to the time the profile has, on the same map, and makes a save of
   its own there;
 - a new level (its game time begins again) has no save of the level before. (As its opening scene ends, the game goes
@@ -25,7 +24,7 @@ DIED is told when the player's unit is gone, so a way back that a death made can
 --leave: at that second of the run the player saves and leaves, and the game is closed. kept.tsv then says what the
 profile must hold; --kept names it to a later run that starts from those saves (run.py --keep-saves, --saves-from).
 
-OUT (default: beside the driver's log) gets progress.tsv. Maps are named by letters, in the order seen.
+OUT (default: beside the driver's log) gets progress.tsv. Maps get letters in order seen, with A reserved for --kept's map.
 """
 
 import importlib.util
@@ -51,7 +50,7 @@ class Leave:
         self.at, self.send, self.note, self.began, self.out = at, send, note, None, None
 
     def hold(self, seconds, state, lines, pid):
-        """True from AT on; LINES are the driver's presses for the pause screen's last row and the dialog's yes."""
+        """True from AT on unless AT is zero. LINES are the driver's presses for the pause screen's last row and the dialog's yes."""
         if not self.at or seconds < self.at:
             return False
         if state == CAMPAIGN:

@@ -89,7 +89,7 @@ void player_set_unit(long player_index, long index)
 		units[index & 0xffff].controlling_player = player_index;
 }
 
-/* Record each attempt to spawn a new unit. The test level has no unit types or starting places,
+/* Record which players try to spawn a new unit. The test level has no unit types or starting places,
    so only a player with a kept unit can get one back. */
 static s_tag_header_globals no_bodies;
 s_tag_header_globals *g_globals_tag = &no_bodies;

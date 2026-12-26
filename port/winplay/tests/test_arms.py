@@ -52,8 +52,8 @@ def level_arms():
 @check
 def level_arms_near():
     """With next to no rounds and no enemy near the unit goes to a weapon that lies near its walk and takes it, also for one
-    empty weapon beside one with rounds. One it cannot take is let be, and one in another unit's keeping, in no hand, neither
-    gone to nor pressed over."""
+    weapon with few rounds beside one with many. One it cannot take is let be, and one in another unit's keeping, in no hand,
+    neither gone to nor pressed over."""
     lying = lambda: [[2.0, 4.5, 1.0], [30, 90]]
     w, lv, s = armed_run(rounds=((0, 2), (1, 0)), foe=FAR, lying=lying())
     gone_to = s["arms"]["weapons gone to"]
@@ -101,7 +101,7 @@ def weapon_held_by():
 @check
 def weapon_heat():
     """The trigger of a weapon that heats is let go at HEAT_STOP of its most, or when the game has shut it, and held again at
-    HEAT_GO; one that does not heat is never hot."""
+    HEAT_GO or below once the game lets it fire; one that does not heat is never hot."""
     lv = answer_of(FightWorld([0.0, 0.0, 1.6], {}, (9,)), FightWatcher)
     lv.arms = {"slot": 0, "held": [{"slot": 0, "index": 10, "loaded": 50, "spare": 0, "kind": 0x770010}]}
     lv.weapon_at, lv.heat_most, lv.cools = {10: 0x1000}, {}, set()
@@ -120,7 +120,7 @@ def weapon_heat():
 @check
 def level_trigger_kind():
     """What a weapon's trigger does while it is held is read from its definition: one that fires on is held whatever its
-    magazine, one that fires a shot a pull, or loads up while it is held, is pulled time after time; where the definition is
+    magazine, one that fires a shot a pull, or tells a press from a hold, is pulled time after time; where the trigger is
     not read the magazine says it."""
     class Kinds:
         mem = True
@@ -196,7 +196,7 @@ def level_charge():
     """A weapon with a charge has no rounds and no magazine: what is left of its charge counts as rounds, so it is taken up
     when it lies near and the unit has next to nothing, fires, and is empty once the charge is gone. One with a magazine and
     no round, or with nothing left, is not gone to."""
-    for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine: the held ones are empty too)
+    for weapon in ({"magazines": 1}, {"left": 0}):      # (an empty weapon with a magazine, and one with no charge left)
         w, _, gone = charge_run(**weapon)
         assert not gone and w.lying is not None, (weapon, gone)
     w, lv, gone = charge_run()
@@ -247,7 +247,7 @@ def level_charge_blade():
 
 
 class PlannerStub:
-    """A planner that answers each request at once: a straight way ROUND times as long as the distance, or none."""
+    """A planner that answers each request at once: a way whose reported length is ROUND times the flat distance, or none."""
     problem = None
 
     def __init__(self, whole=True):
@@ -339,7 +339,7 @@ def level_fetch_off_way():
 @check
 def level_fetch_same_kind():
     """A weapon of a kind the unit carries gives its rounds as it is walked over, and is not changed for; one of a kind that
-    has all the rounds it can gives none, and is let be until some are fired."""
+    has all the rounds it can gives none, and is let be until more than BRIM_NEAR rounds are gone."""
     class SameKind(ArmsWorld):
         """The one that lies is of a kind the unit holds: its rounds are the unit's once it is walked over."""
 
@@ -403,7 +403,7 @@ def level_fetch_when():
 
 @check
 def level_fetch_long_way():
-    """A weapon near by with a long way round to it lies past an edge, and is let be."""
+    """A weapon near by with a long way round to it may lie past an edge, and is let be."""
     lv = BesideAWeapon().answer
     lv.planner.whole = True
     for times, went in ((1.0, True), (pickups.FETCH_ROUND - 0.1, True), (pickups.FETCH_ROUND + 1.5, False)):

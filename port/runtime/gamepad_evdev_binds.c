@@ -368,8 +368,8 @@ void port_map_state(const struct port_evdev_pad *pad, unsigned short *buttons, u
 		analog[PORT_ANALOG_X] = analog[PORT_ANALOG_Y];
 		analog[PORT_ANALOG_Y] = x;
 	}
-	/* rounded: the axis was cut twice on its way here, and cutting once more
-	   would give nearly every place of a trigger one step too few */
+	/* rounded: the axis may have been cut twice on its way here, and cutting
+	   once more can give a trigger one step too few */
 	analog[PORT_ANALOG_LEFT_TRIGGER] = (unsigned char)(pad->map_axes[PORT_MAP_LEFT_TRIGGER] <= 0 ? 0 :
 		(pad->map_axes[PORT_MAP_LEFT_TRIGGER] * 255 + PORT_MAP_AXIS_MAX / 2) / PORT_MAP_AXIS_MAX);
 	analog[PORT_ANALOG_RIGHT_TRIGGER] = (unsigned char)(pad->map_axes[PORT_MAP_RIGHT_TRIGGER] <= 0 ? 0 :

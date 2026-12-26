@@ -61,8 +61,8 @@ static void port_vk_order_run(struct port_vulkan_image const *image, int to_rows
 {
 	uint32_t const pixels = image->width * image->height;
 	uint32_t const wide = (uint32_t)__builtin_ctz(image->width), high = (uint32_t)__builtin_ctz(image->height);
-	/* (where the result starts, where the input does, the sides and the way:
-	   port_shader_pixel_order) */
+	/* (where the result starts, where the input does, the column bits,
+	   the bits shared by both sides and the way: port_shader_pixel_order) */
 	uint32_t const numbers[3] = { pixels, 0, wide | (wide < high ? wide : high) << 8 | (to_rows ? 0x10000u : 0) };
 	port_vk_words_run(port_vk_order_pipeline, numbers, pixels / PORT_SHADER_WORDS_GROUP);
 }

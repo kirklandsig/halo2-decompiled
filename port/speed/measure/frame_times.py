@@ -1,4 +1,4 @@
-"""Build small_pc.py's frame rate tables from the graphics device's timings or the frame counter in memory.
+"""Build frame rate tables from the graphics device's timings or the frame counter in memory.
 With timings, also show late frames and where each frame spends its time."""
 import os
 
@@ -103,7 +103,7 @@ def processors_in(looks, a, b):
 
 
 def below(values, part):
-    """The value that PART of the values (0 to 1) lie below."""
+    """The value at fraction PART (0 to 1) of the sorted list."""
     return sorted(values)[min(len(values) - 1, int(part * len(values)))]
 
 

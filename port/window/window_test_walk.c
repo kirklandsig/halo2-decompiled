@@ -9,7 +9,7 @@
    window has the focus. The window has the size the player gave it and lies on a
    display, and full screen covers its display.
 
-       window_test_walk SEED STEPS [v]
+       made_up_walk SEED STEPS [v]
 
    A seed always gives the same steps. The first rule broken is printed with the
    steps before it (v: every step as it is made). HALO2_PORT_WINDOW_THREAD says

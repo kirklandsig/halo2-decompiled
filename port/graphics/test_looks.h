@@ -1,6 +1,6 @@
 /* port/graphics/test_looks.h: the tests' own looks into the device, which no game makes: its counts, its
    pixels past the game's locks, its switches. With a second thread for the drawing (graphics_second.h)
-   such a look waits until every queued call has run, as each question of the game's does. */
+   such a look from the thread that queues the calls waits until every queued call has run. */
 #ifndef PORT_GRAPHICS_TEST_LOOKS_H
 #define PORT_GRAPHICS_TEST_LOOKS_H
 

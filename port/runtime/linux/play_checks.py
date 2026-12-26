@@ -49,7 +49,7 @@ class Play:
                "env | grep '^HALO2_PORT_' | sort > \"$PORT_TEST_STARTED\"\n%sexit %d\n" % (keeps, status))
 
     def window(self, asked, before="true"):
-        """the stand-in for the message program; asked: its answer when it asks for a folder; before: what it does before it
+        """the stand-in for the message program; asked: its answer when it asks for a file; before: what it does before it
         shows a message"""
         script(self.tools / "zenity", "case $1 in --file-selection) %s ;; esac\n%s\n{ printf '%%s\\n' \"$@\"; cat; } > \"$PORT_TEST_SHOWN\"\n"
                % (asked, before))
@@ -62,8 +62,8 @@ class Play:
                "PORT_TEST_SHOWN": str(self.shown), "LANG": "C.UTF-8"}
         if desktop:
             env["DISPLAY"] = ":port-test"
-        # everything that is started has the pipe's one end: at the other the end comes when the last of them has gone, a
-        # message window too, for which the start file does not wait
+        # the start file has the pipe's one end: at the other the end comes when the last to hold it has gone, the
+        # message window after a game too, for which the start file does not wait
         open_until, kept_open = os.pipe()
         p = subprocess.run((command or [shutil.which(self.shell), str(self.folder / "play.sh")]) + list(words),
                            env=dict(env, **settings), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=errors, text=True,
@@ -91,7 +91,7 @@ class Play:
         return self.plays("ask:%s" % (copy or self.copy), True, **more)
 
     def file(self, text, name=".local/share/halo2-port/settings.txt"):
-        """the player's settings file; no TEXT: none"""
+        """the player's settings file; no TEXT: delete the existing file"""
         path = self.home / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text) if text else path.unlink()
@@ -278,8 +278,8 @@ def no_program_checks(shell):
 
 
 def settings_checks(shell):
-    """another settings file. The program reads it, by HALO2_PORT_FILE_FIRST (settings.c); play.sh and the check find the
-    folder of the saves by it (settings_test.py has the rules)"""
+    """another settings file. The program reads it, by HALO2_PORT_SETTINGS_FILE (settings.c); play.sh and the check find
+    the folder of the saves by it"""
     check = Checks()
     play = Play(shell, 6)
     file = play.file("HALO2_PORT_ROOT = saves\n", "my settings.txt")

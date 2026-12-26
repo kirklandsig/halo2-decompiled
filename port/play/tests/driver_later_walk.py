@@ -10,7 +10,7 @@ RUN, EVERY = 0.066, 4       # a unit's way in a tick, and the ticks between two 
 
 
 class Due:
-    """The lines the driver sends, as the runtime makes them: each at its tick, and a `drop` forgets those to come."""
+    """The lines the driver sends, each at its tick. A `drop` forgets all lines still waiting as soon as it is sent."""
 
     def __init__(self):
         self.tick, self.due = 0, []
@@ -23,7 +23,7 @@ class Due:
         return 1
 
     def now(self):
-        """The words of the lines that are due."""
+        """Take the lines that are due off the list and return their words."""
         made = [words for at, words in self.due if at <= self.tick]
         self.due = [x for x in self.due if x[0] > self.tick]
         return made
@@ -71,7 +71,7 @@ class Walk:
         self.goal = d.goals[0]
 
     def look(self, tick):
-        """A look of the driver; global 8 comes on once the wait for it has lasted 200 ticks."""
+        """A look of the driver; global 8 comes on once the wait for it has lasted more than 200 ticks."""
         d = self.d
         self.goal = d.goals[d.s["goal"]]
         self.seen.add(self.goal)
@@ -132,8 +132,8 @@ def on_a_way(places=WAY, i=1, end="there", aim=None):
 
 
 class OneWay:
-    """A driver on the made-up level's only way. sent has the walks it pushes for, pushes the driver's own steps and
-    jumps (their jump: None for a step)."""
+    """A driver on the made-up level's only way. sent has the walks it pushes for; with pushes_only, pushes keeps
+    the driver's own steps and jumps (their jump: None for a step)."""
 
     def __init__(self, pushes_only=False):
         self.sent, self.pushes = [], []
@@ -166,7 +166,7 @@ def ground(row):
 
 @check
 def later_column():
-    """In a column that carries upwards nothing is pressed until the unit is up, and then it walks out."""
+    """At the foot of a column that carries upwards the unit stays in place until it is up, and then walks out."""
     w = on_a_way([(0.0, 0.0, 0.0, "walk"), (4.0, 0.0, 0.0, "walk"), (5.0, 0.0, 3.0, "carried"),
                   (9.0, 0.0, 3.0, "walk")], i=2)
     with made_up_level(UP):
@@ -269,7 +269,7 @@ def later_held_while_the_view_turns():
 
 @check
 def later_low_rim():
-    """Held before a low rim: hopped onto where the way itself goes down behind it, not where the fall behind it is
+    """Held before a low rim: hopped over where the way itself goes down behind it, not where the fall behind it is
     none of the way's."""
     for how, z, hops in (("drop", -3.4, 2), ("walk", 0.2, 0)):
         with made_up_level(UP):
@@ -294,8 +294,8 @@ def later_deep_drop():
 
 @check
 def stranded_unit_goes_back():
-    """900 ticks at a place from which no floor leads to the goal: back to the checkpoint. Not where the way is for an
-    enemy: a unit that waits on a car looks for one too."""
+    """More than 900 ticks at a place where the planner finds no floor: back to the checkpoint. Not where the way is
+    for an enemy: a unit that waits on a car looks for one too."""
     for key, back in ((1, True), (("foe", 7), False)):
         with made_up_level(UP):
             one, went = OneWay(), []
@@ -324,7 +324,7 @@ def answer_for_a_place_left_behind():
 
 @check
 def later_floors_end():
-    """Where the floors go no nearer: from the second time on one hop toward the goal, but into no fall."""
+    """Where the floors go no nearer: the second time one hop toward the goal, but into no fall."""
     for blocks, letter, hops in ((0, ".", 0), (1, ".", 1), (1, "o", 0)):
         with made_up_level(UP):
             one, w = OneWay(pushes_only=True), on_a_way((), end="near", aim=(9.0, 0.0, 0.0))
@@ -401,7 +401,7 @@ def later_leap_ends():
 @check
 def later_rim_before_a_fall():
     """A low rim 1.0 before the place, which a step aside does not lead round, holds the unit whatever is pushed: a jump
-    over it, and again, with no push while it is in the air. From 5 off it counts as held after 300 ticks."""
+    over it, and again, with no push while it is in the air. From 5 off it tries a jump only after 300 ticks."""
     with made_up_level(one_wait(rim=(("fall", (1.0, 0.0, 0.0, 14.0), ("ticks", 9000)),))):
         for x, first, last in ((0.0, 220, 300), (-4.0, 400, 500)):
             w = AtWait("rim", (0, 100))

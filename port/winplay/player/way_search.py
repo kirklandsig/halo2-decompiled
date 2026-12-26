@@ -39,8 +39,8 @@ class WaySearch:
         self.cells = {}             # each cell asked about: whether it is one of the grid's
         self.visited = set()        # the places the unit has stood in
         self.cols = {}              # a cell: the floors it has stood on there
-        self.shut = set()           # the steps that failed: (from place, to cell)
-        self.fails = {}             # a place never stood in: the places a step into it failed from
+        self.shut = set()           # failed steps and their reverses: (from place, to cell)
+        self.fails = {}             # a place: where steps into it failed before the unit stood there or nearby in height
         self.known = {}             # a step that worked: the place it led to
         self.not_goal = set()       # the places in the footprint that turned out not to be in the box
         self.tries = {}             # the pushes at a step so far

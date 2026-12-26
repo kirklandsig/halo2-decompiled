@@ -1,7 +1,7 @@
 """port/winplay/player/guide.py: the player follows the first level's guide (--answer-follow).
 
-Once its control is used, the level sends the guide on and waits. The player walks after the guide whenever it is farther
-than FOLLOW_NEAR, and turns the view onto it when near."""
+Once its control is used, the level sends the guide on and waits. The player walks after the guide until near, turns the
+view onto it and follows again once it moves farther away."""
 
 import math
 
@@ -19,7 +19,7 @@ FOLLOW_PITCH = 20.0             # degrees up or down from the guide's place, whe
 FOLLOW_WALK_READS = 8           # the most reads of a walk push
 FOLLOW_GONE = 0.05              # the guide read at the world's origin (0, 0, 0 within this) is not read
 FOLLOW_PRESS_EVERY = 10.0       # --follow-press: seconds between two presses while near and facing it
-MOVES_KEPT, PRESSES_KEPT = 200, 400     # the guide's places and the presses the report keeps
+MOVES_KEPT, PRESSES_KEPT = 200, 400     # the guide's places and the presses kept; the report takes the first 60 places
 FOLLOW_ROW_KEYS = ("run second", "what", "turned", "up-down change", "moved", "to the guide", "guide moved",
                    "guide")
 

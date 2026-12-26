@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """port/online/full_house_compare_test.py: full_house_compare.py has to find a
-copy that is wrong, in what the games say of a ball, a flag or a hill, in
+copy that is wrong, in what the games say of a ball and the players' scores, in
 where a flag, a vehicle or a machine is, and in who hit whom. Made-up lists
 take the place of the copies', most with one thing wrong, and some with
 nothing wrong.
 
     python3 port/online/full_house_compare_test.py      # needs nothing, no time
 
-A list is what full_house_test_objective.h writes: at each change the
+An objective list is what full_house_test_objective.h writes: at each change the
 clock, the game time, a number for what changed, and the value."""
 import contextlib
 import io
@@ -25,7 +25,7 @@ CARRIER, OTHER_SCORE = 24, 1                       # the numbers for who carries
 
 
 def game():
-    """A game with one ball and two players: each carries it in turn, and has
+    """A game with one ball and two players: either may take it each time, and has
     a point for it a moment later."""
     notes, at, carrier, score = [(1000, CARRIER, -1), (1000, 0, 0), (1000, OTHER_SCORE, 0)], 1000, -1, [0, 0]
     while at < 100000:
@@ -189,8 +189,8 @@ def world_judged_right(good, client, host=world()):
 
 def meetings(change=lambda name, number, row: row):
     """Six meetings of the host's player 0 and the client's player 1 as both
-    copies and a third one saw them, the clients 90 ms later; each row as
-    change makes it."""
+    copies and a third one saw them, the clients seeing hits and deaths 90 ms later;
+    each row as change makes it."""
     text = {name: "" for name in COPIES}
     for number in range(1, 7):
         fires, at = number % 2, 10000 * number
@@ -217,7 +217,7 @@ def looks_on(rounds):
 
 def aimed_beside(hits, scope=0):
     """The client's player aims beside the other with the mouse, and the host's
-    with a gamepad: only the game's help brings the shots to the other. So many
+    with a gamepad: the game's help brings the gamepad's shots to the other. So many
     of the mouse's 20 rounds hit all the same. Both look through a scope, or not."""
     def change(name, number, row):
         if row[0] == 0:

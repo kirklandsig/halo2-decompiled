@@ -183,7 +183,7 @@ def level_thing():
 @check
 def level_holes():
     """A `hole` line diverts the walk around a hole on the current floor. Compare the same walk with
-    no hole and with a hole on another floor. At the rim, turn an inward push sideways and leave an
+    no hole and with a hole on another floor. Inside the rim, turn an inward push sideways and leave an
     outward push alone."""
     class HoleWorld(BackWorld):
         """Notes how near the unit came to the hole's middle."""

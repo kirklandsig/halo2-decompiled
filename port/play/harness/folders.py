@@ -40,7 +40,7 @@ def lock_holder(lock):
 
 
 def take_lock(lock, refusal):
-    """Acquire the lock directory and return its path. Remove a stale lock and retry once.
+    """Acquire the lock directory and return its path. Remove a stale lock or this process's own and retry once.
     If another process holds it, raise SystemExit with its PID substituted for %d in refusal."""
     os.makedirs(os.path.dirname(lock), exist_ok=True)
     for _ in range(2):
@@ -92,7 +92,7 @@ def run_locks(out_root, name, tag):
 
 
 def run_is_live(out_root, name):
-    """Whether a run of that name is going now."""
+    """Whether another process has a run of that name going now."""
     return lock_holder(run_lock_paths(out_root, name, "")[0]) is not None
 
 
@@ -135,7 +135,8 @@ def kept_preferences(folder):
 
 
 def remembered_difficulty(args):
-    """Return the difficulty row the menu opens on. Use the default when preferences are absent,
+    """Estimate the difficulty row the menu opens on without checking the signature or version.
+    Use the default when preferences are absent,
     discarded or the wrong size. With frozen preferences, read the saved copy first."""
     folder = cache_folder(args)
     if not folder or args.forget_preferences or args.saves_from and not args.freeze_preferences:

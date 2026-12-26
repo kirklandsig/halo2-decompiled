@@ -26,7 +26,7 @@ struct port_session
 	pthread_cond_t changed;
 	struct port_progress progress;
 	int pause, stop, worker_failed;
-	/* All times are in nanoseconds. A zero pause_start means running. */
+	/* All times are in nanoseconds. A zero pause_start means the clocks are not frozen. */
 	uint64_t began, pause_start, paused_wall_time, paused_duration;
 	char last[4096]; /* the end of the game's log */
 	char kept[PORT_LAST_BYTES - 4096]; /* its lines that are to stay (port_app_keep) */

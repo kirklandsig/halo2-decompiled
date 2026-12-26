@@ -26,8 +26,8 @@ EDITED_VARIANT = 0xf08
 EDIT_SCREENS = (0xb2, 0xdd, 0xdf)
 SLOT_TEAM, SLOT_HANDICAP = 0x1fc, 0x200                 # in a player slot: its side and its handicap, 0 to 3
 # The finish countdown in the game options (s_current_game): its flag and the ticks left.
-# game_finish_countdown_start sets it to 7 s when a round ends, or when fewer than two are left of a game that more than
-# one began (game_engine_check_round_survivors)
+# game_finish_countdown_start sets it to 7 s when the last round ends, or when too few sides still have players
+# (game_engine_check_round_survivors)
 GAME_OPTIONS = "g_current_game"
 FINISH_FLAG, FINISH_TICKS = 0x1128, 0x112c
 # The lobby (0xde) and variant category (0xdd) screens list one row per setting.

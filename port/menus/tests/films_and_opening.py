@@ -78,8 +78,8 @@ def a_start(film, menu, title=None, music=None, end=30.0, black=0.0):
 
 @check
 def the_opening_film_has_nothing_under_it():
-    """The menu map, title and music must wait for the film, even when the player skips it.
-    Check that opening.judge reports a missing film, menu or music, a late start to the black screen
+    """When the menu map needs copying, the map, title and music must wait for the film, even when the player skips it.
+    Check that opening.judge reports a missing film, menu or music, an early start to the black screen
     and an incomplete fade."""
     for good in (a_start((0.1, 18.6), 18.7), a_start((0.1, 6.0), 6.2)):
         assert opening.judge(good) == [], opening.judge(good)
@@ -193,7 +193,7 @@ def the_opening_follows_a_program_that_starts_itself_again():
 
 @check
 def the_opening_is_read_from_the_games_memory():
-    """opening.py's reading, out of a stand-in's memory: the film, the menu's map and not a level's, the title, the
+    """The opening read out of a stand-in's memory: the film, the menu's map and not a level's, the title, the
     music, and the time since the map was opened, over the clock's end too."""
     mem, at = FakeMemory(0x3000), {FILM: 0x100, MANAGER: 0x200, GAME_OPTIONS: 0x140}
 

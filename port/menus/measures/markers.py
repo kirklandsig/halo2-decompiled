@@ -19,7 +19,7 @@ DRAWS_FOR, DRAWS_MOST = "game_engine_render_hud_for_player", 0x40
 
 def marker_due(engine, value, side, state, carrier, own):
     """Whether draw_player_hud should show the objective marker to team OWN under setting VALUE.
-    SIDE owns the objective, STATE holds its flags and CARRIER is the carrier's team or None."""
+    SIDE is the owning team, neutral slot or ball number. STATE holds its flags and CARRIER is the carrier's team or None."""
     away = bool(state & FLAG_AWAY)
     if engine == ODDBALL:
         return value == 0 and carrier != own or value == 1 and carrier is None

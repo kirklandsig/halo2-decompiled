@@ -1,6 +1,6 @@
 /* port/runtime/sse_fixup.c: the fix-up of SSE instructions whose memory
    operand has to be on a 16-byte boundary and is not, in every program that
-   links the runtime, on Linux and on Windows.
+   links the runtime, on 32-bit x86 Linux and Windows.
 
    Why. The console's compiler happens to put some of the game's stack
    buffers on a 16-byte boundary, and the game's code then reads the
@@ -8,10 +8,9 @@
    kind). The port's compiler owes a char array no alignment (on the 32-bit
    x86 targets a local array of any size is aligned to 1; only the 64-bit
    targets' ABI gives a large one 16), so there such a move faults: a
-   general protection fault, for which the processor gives no address. One
-   such place: havok_tree_walk_ray_cells builds a leaf's shape in a char
-   buffer[0x100], and the leaf's code (havok_transform_shape_collect_hits, havok_rotate_by_transform_columns) reads
-   it with movaps, on the vehicles' ray tests in a multiplayer game. The
+   general protection fault, for which the processor gives no address.
+   In havok_tree_walk_ray_cells the game build now gives the leaf's char
+   buffer[0x100] a 16-byte boundary of its own. The
    port's compile command (-fmax-type-align=4, port/probe.py) has a vector
    read through a pointer with an instruction that takes any address. What
    that leaves is a type declared with a boundary of its own that lies in
@@ -35,8 +34,8 @@
      index, all but one of them in the physics.
 
    Any 32-bit memory operand goes (a base, an index with its scale, a
-   displacement). A packed instruction is done by the same instruction, on two
-   registers of the handler's own, with the thread's rounding and its rule for
+   displacement). Except for the shuffles, a packed instruction is done by the
+   same instruction on two registers of the handler's own, with the thread's rounding and its rule for
    very small numbers; the marks it leaves (a result that was rounded, a
    division by zero) are added to the thread's. An error the thread asked to be
    stopped at is marked and not stopped at; the game asks for none.
@@ -52,19 +51,19 @@
    that cannot be done so is not done: the fault goes on as below.
 
    What goes on. Any other fault, and one that cannot be answered so, goes to
-   what handled faults before: on Linux the SIGSEGV action that was in
+   what handled faults before: on Linux the signal's handler that was in
    place when the fix-up was put in (port/link.py's run image's report, a
-   test host's own), called as the kernel would call it; with the
+   test host's own), called directly by the fix-up. With the
    default action, that action is put back and the instruction runs again,
    so the process ends as it did without the fix-up. On Windows the
    handler is the first vectored exception handler, and it lets every
    exception it does not fix go on to the rest (the start-up's crash
    report at the end, windows/start.c).
 
-   Reports. Each new place (the instruction's address) is written once to
+   Reports. Each of the first 64 places (instruction addresses) is written once to
    the standard error with the instruction, its address and the callers found on
    the frame pointer chain (the game's code keeps a frame pointer;
-   only return addresses inside the program's image are named),
+   only return addresses inside the program's image are named when its bounds are known),
    and a count at 1000 moves and each power of ten after ("N moves made
    unaligned so far, at P places": "at 1 place" for one, and "places or
    more" once the list is full); the first 64 places are
@@ -110,7 +109,7 @@
    the library it is in with the distance from its start, the callers; for
    a call to where there is no code, the place that made the call). It comes
    in front of any other handler's report too: a player's program has
-   port/link's, which is addresses alone, and the PC check knows a crash by
+   port/link's, which gives the signal, addresses and registers, and the PC check knows a crash by
    this line. Then the message window where nobody reads the lines
    (port_player_crashed, player.c), and the fault goes on as above. A signal
    another program sent is no crash: it goes on without a word.
@@ -122,8 +121,8 @@
    its own fault report from the first object of its link, so the fix-up
    comes after it and keeps it as the next handler. Host code that sets a
    SIGSEGV action later calls port_sse_fixup_install again (host_faults.h).
-   On Windows the order does not matter: a vectored handler runs before any
-   other way of handling an exception.
+   On Windows the vectored handler runs before the start-up's unhandled
+   exception filter.
 
    Plain C for the 32-bit x86 hosts; on Windows only the compiler's own
    headers (host_windows.h), and every Windows call here is one whose name
@@ -618,10 +617,10 @@ static int port_sse_new_place(uint32_t at)
 	return 0;
 }
 
-/* The program's own image, where a caller must lie: on Linux its code
-   (from the start of the executable to the end of its text, which the
-   linker defines when asked); on Windows the whole image (its base and
-   the size its header gives). Both ends 0 when the linker gave none. */
+/* The program's own image: on Linux its code (from the start of the
+   executable to the end of its text, which the linker defines when asked);
+   on Windows the whole image (its base and the size its header gives).
+   Both ends left untouched when the image bounds are unknown. */
 #ifdef _WIN32
 extern char __ImageBase[] __attribute__((weak));
 
@@ -655,7 +654,7 @@ static void port_sse_image(uint32_t *start, uint32_t *end)
    return address; a link must be 4-byte aligned and lie above the one
    before it, within PORT_SSE_FRAME_SPAN. A return address outside the
    program's image (the host's libraries, or a word of a function that
-   keeps no frame pointer) is left out. Every word is read through
+   keeps no frame pointer) is left out when the image bounds are known. Every word is read through
    port_sse_read, so a chain into memory that is not there ends the walk
    and faults nowhere (the stack overflow's report, below, walks a stack
    whose last page is gone) */
@@ -889,7 +888,7 @@ static int port_sse_fix(ucontext_t *state)
 }
 
 /* ---- each thread's alternate signal stack, and a stack overflow's
-   report (Linux; see "A stack overflow on Linux" in host_faults.h) ---- */
+   report (Linux; see "A stack overflow on Linux" above) ---- */
 
 #define PORT_FAULT_STACK_LEAST 0x10000u   /* an alternate stack's bytes, at least */
 #define PORT_FAULT_THREADS 256            /* the threads whose stacks are kept in the table */
@@ -901,7 +900,7 @@ static int port_sse_fix(ucontext_t *state)
 
 /* a thread's stack, as the C library's thread attributes give it when the
    thread asks for its alternate stack: the thread (its kernel id; 0 for a
-   free slot) and its stack's lowest and highest address (high 0 while the
+   free slot), its stack's lowest address and the address past its top (high 0 while the
    slot is being written: such a slot is read as holding nothing) */
 struct port_fault_thread
 {
@@ -956,7 +955,7 @@ static void port_fault_forget(struct port_fault_thread *slot)
 }
 
 /* the calling thread's stack put in the table (a slot taken first, then
-   its ends written); nothing when the table is full */
+   its ends written); no new slot when the table is full */
 static void port_fault_record(int thread)
 {
 	pthread_attr_t attributes;
@@ -983,8 +982,8 @@ static void port_fault_record(int thread)
 }
 
 /* the key's destructor, when a thread that asked for an alternate stack
-   ends: its slot freed, and the runtime's stack (when it is the thread's
-   alternate stack still) taken off and unmapped */
+   ends: its slot freed, and the runtime's stack taken off if still in
+   use, and unmapped in either case */
 static void port_fault_thread_end(void *mapping)
 {
 	struct port_fault_thread *slot = port_fault_find(port_fault_thread_id());
@@ -1163,9 +1162,9 @@ static uint32_t port_fault_hex(const char **at)
 	}
 }
 
-/* the file whose code holds the address at, from the kernel's list of the
-   process's mappings: its name without its folder, and in *start where its
-   first mapping begins (a library's own addresses count from there). 0
+/* the file mapped at the address at, from the kernel's list of the
+   process's mappings: its name without its folder, and in *start where
+   the run of file mappings with that name begins. 0
    when no file does. Read a piece at a time, with nothing of the C
    library's that could wait for a lock the crashed thread holds */
 static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start)
@@ -1207,7 +1206,7 @@ static int port_fault_file(uint32_t at, char *name, size_t size, uint32_t *start
 					k++;
 				if (name[k] || (k < size - 1 && file[k]))
 				{
-					/* another file than the line before's */
+					/* a different name from the last file mapping's */
 					for (k = 0; k < size - 1 && file[k]; k++)
 						name[k] = file[k];
 					name[k] = 0;
@@ -1250,8 +1249,8 @@ static void port_fault_put_place(struct port_sse_line *line, uint32_t at)
 	port_sse_put_hex(line, at - start);
 }
 
-/* player.c's: the log left alone, and the message window; weak names, null
-   in a program without it */
+/* log_limit.c's: the log left alone, and player.c's: the message window;
+   weak names, null in a program without them */
 void port_log_settle(void) __attribute__((weak));
 void port_player_crashed(void) __attribute__((weak));
 
@@ -1378,17 +1377,17 @@ int PORT_HOST_CALL port_sse_fixup_install(void)
    Windows one is the start-up's (windows/start.c) ---- */
 
 /* Ctrl+C at a terminal sends the interrupt signal, whose action ends the
-   run: the system's default (the port sets no handler of its own; the
-   process ends at once, with no exit-time function), or a handler the
-   program has set. The call sends the same signal to its own process
+   run: the system's default (the process ends at once, with no exit-time
+   function), or a handler the program has set (the run image's, in
+   port/link/time_limit.c). The call sends the same signal to its own process
    (never to its process group). An action of "ignore" (a run started in
    the background by a shell without job control has it) is set back to
    the default first, and the calling thread lets the signal in, so the
    run ends however the program's other threads hold it off. With the
    default action the process has ended before kill returns; should it
    not have in two seconds, it ends with the shell's status for the
-   signal, 130. With a handler of the program's own, that handler runs as
-   at Ctrl+C, and the call returns; the end then has PORT_END_SECONDS. */
+   signal, 130. With a handler of the program's own, the PORT_END_SECONDS
+   limit starts before the signal is sent, and the call can return. */
 /* files.c's; a weak name, null in a program without it */
 void port_files_finish(void) __attribute__((weak));
 

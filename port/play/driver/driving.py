@@ -56,7 +56,7 @@ class Driving:
         self.ride_goals(seconds, tick, reads, pos)
         if not r["went"] and 0 <= tick - r["t0"] < 1500 and any(o.comes(seat["handle"], pos) for o in self.followers):
             r["tick"], r["last"] = tick, pos
-            # (nothing is pushed until the others sit in it too, or have given it up)
+            # (up to 1,500 ticks for the others to sit in it too or give it up)
             return True
         ticks, moved = tick - r["tick"], flat(pos, r["last"])
         if not ticks:
@@ -124,8 +124,8 @@ class Driving:
             self.run_for(seconds, tick, pos, "on foot before the last volume", 900)
 
     def ride_goals(self, seconds, tick, reads, pos):
-        """Every goal up to the last one whose volume the vehicle is in counts as passed: some are a short walk from the
-        road, and no script needs them."""
+        """Of the next twelve goals, every one up to the last whose volume the vehicle is in counts as passed:
+        some are a short walk from the road, and no script needs them."""
         s = self.s
         for k in range(min(len(self.goals), s["goal"] + 12) - 1, s["goal"] - 1, -1):
             goal = self.goals[k]
@@ -149,7 +149,7 @@ class Driving:
         return off, along
 
     def way_on(self, tick, reads, r, at, road, along, speed):
-        """The way to drive, in degrees round: to the road's place some ticks of its own speed ahead, round
+        """The way to drive, in degrees round: to a place on the road farther ahead at higher speed, round
         what stands before it."""
         if tick - r.get("looked", -1000) >= 10:
             r["looked"], r["others"] = tick, self.others(reads, r, at, road)
@@ -183,7 +183,7 @@ class Driving:
 
     @staticmethod
     def learn_gain(r, yaw):
-        """A seat has a look speed of its own: r["gain"] is what the pushes are made longer by, from what the last one
+        """A seat has a look speed of its own: r["gain"] scales the turn asked for, from what the last push
         turned the view against what it was to."""
         last = r.get("push")
         if not last or abs(last[1]) <= 6.0:
@@ -224,8 +224,8 @@ class Driving:
 
     @staticmethod
     def bump(r, at, way, road):
-        """What holds the vehicle, 1.0 before its middle, kept with the side to pass it by: the road's, and the other
-        one from the third time there on, turn about."""
+        """What holds the vehicle, 1.0 before its middle, kept with the side to pass it by: the road's at first,
+        changing sides every other time from the third on."""
         q = at[0] + math.cos(way), at[1] + math.sin(way)
         old = [b for b in r["bumps"] if math.dist(b["at"], q) < 2.0]
         if old:
@@ -240,8 +240,8 @@ class Driving:
         r["bumps"].append({"at": q, "n": 1, "side": 1 if to[1] * math.cos(way) - to[0] * math.sin(way) >= 0.0 else -1})
 
     def tips(self, r, tick, up, stick, speed):
-        """Whether the vehicle is tipping over, its upward axis at up, so that the stick is let go; not again before it
-        was up at 0.8. One that something held, and that rode up on it, then goes the other way for 30 ticks."""
+        """Whether the vehicle is tipping over, its upward axis at up, so that the stick is let go. A fresh fall below
+        TIP_LOST can start another tip. One that rode slowly forward onto something then backs up for 30 ticks."""
         was, r["up"] = r.get("up"), (tick, up)
         if up < 0.9:
             self.s["tilt_at"] = tick
@@ -294,8 +294,8 @@ class Driving:
     # ---- the gun
 
     def gun(self, pos, yaw, pitch):
-        """How many degrees the view goes up, a little down along the road or to the nearest enemy before the vehicle,
-        and whether its gun fires at that one."""
+        """How many degrees the view goes up, a little down along the road or to the nearest enemy if ahead,
+        and whether to fire at that one."""
         foe = min(self.foes(pos, SIGHT), key=lambda a: math.dist(a[3], pos), default=None)
         if foe is None:
             return -4.0 - pitch, False

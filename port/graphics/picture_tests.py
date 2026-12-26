@@ -38,13 +38,12 @@ DEPTH_CHECKS = 6
 DEPTH_FRAMES = 10       # presented in the run with the check
 
 # the game's water (water_test.cpp): texture mode 6 and the textures of pairs of bytes, on the headless device, on the
-# backend and there with its check; every path makes the same pictures. A software path that does not read the mode is
-# reported and no failure
+# backend and there with its check; every path must make the same pictures.
 WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
 WATER_CHECKS = 8
-WATER_FRAMES = 18       # the rule's, the six random ones, four with a texture that was drawn into, three with shared memory,
-                        # four with pictures drawn a level at a time
+WATER_FRAMES = 18       # the rule's, six random ones, four comparing drawn and written textures, three with shared memory,
+                        # four comparing pictures drawn and written a level at a time
 WATER_PICTURES = 10     # (each four have one picture, the three one sum and the shared memory's)
 # textures seen at a slant, read several times along it (spread_test.cpp): the software path, the same with one read,
 # the backend, and the backend with its check: as it is, with the levels' numbers settled in the shaders, with all of a
@@ -213,7 +212,7 @@ def run_depth_test(objs, log, report):
 
 def run_stipple_test(objs, log, report):
     """stipple_test.cpp in each of STIPPLE_MODES; returns 0 when its checks pass (and with the backend's check
-    every presented frame was compared and none differed)"""
+    at least STIPPLE_FRAMES frames are compared and none differ)"""
     status = 0
     for mode in STIPPLE_MODES:
         env = test_settings.fresh()
@@ -255,7 +254,7 @@ def run_stipple_test(objs, log, report):
 
 def run_sides_test(objs, log, report):
     """twosided_test.cpp in each of SIDES_MODES and gamma_test.cpp's frames on both paths; returns 0 when
-    every check passes and every picture has the ramp"""
+    every check passes and each picture shows the expected colors, with or without the ramp"""
     sides, gamma = (build_test(test, objs, log) for test in (SIDES_TEST, GAMMA_TEST))
     if sides is None or gamma is None:
         report.append("%s: did not build" % (SIDES_TEST if sides is None else GAMMA_TEST))
@@ -348,7 +347,7 @@ def run_spread_test(objs, log, report):
     for mode, result in zip(modes, results):
         lines = result["output"].splitlines()
         backend = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
-        # (a run stopped at the time limit has said nothing, not that there is no Vulkan)
+        # (a run stopped at the time limit may say nothing about whether Vulkan is here)
         if result["status"] == "timeout":
             report.append("  FAIL spread (%s): stopped at the time limit" % mode)
             pictures[mode], status = [], 1
@@ -531,8 +530,8 @@ def run_water_test(objs, log, report):
 
 
 def run_merge_test(objs, log, report):
-    """merge_test.cpp in each of MERGE_MODES; returns 0 when its checks pass (and with the backend's check every
-    presented frame was compared and none differed)"""
+    """merge_test.cpp in each of MERGE_MODES; returns 0 when its checks pass (with the backend's check at least
+    six frames are compared and none differ), also when all runs are skipped for lack of Vulkan"""
     status = 0
     exe = build_test(MERGE_TEST, objs, log)
     if exe is None:
@@ -549,7 +548,7 @@ def run_merge_test(objs, log, report):
                                 MERGE_MODES))
     for mode, result in zip(MERGE_MODES, results):
         lines = result["output"].splitlines()
-        # (a run stopped at the time limit has said nothing, not that there is no Vulkan)
+        # (a run stopped at the time limit may say nothing about whether Vulkan is here)
         if result["status"] == "timeout":
             report.append("like draws made as one (%s, %s): FAIL: stopped at the time limit" % (MERGE_TEST, mode))
             status = 1

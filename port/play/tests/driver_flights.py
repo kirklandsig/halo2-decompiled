@@ -231,7 +231,7 @@ def flight_begun_again():
 
 @check
 def flight_told_to_the_second():
-    """The second player gets "on" as soon as the level 7 scene seats the first player. After the last
+    """The second player gets "on" as soon as the level 7 scene seats the first player. From the last
     flight tick, the status is "over" for 3,000 ticks unless the first player boards again."""
     d, seat = load_drive().Driver(lambda lines: 1, lambda: "", lambda text: None), {"handle": 1, "seat": 0}
     assert d.flight(5000) is None

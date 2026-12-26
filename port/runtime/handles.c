@@ -35,8 +35,8 @@ struct port_handle_entry
 
 static struct port_handle_entry port_handles[PORT_HANDLE_COUNT];
 /* where the search for a free place starts: past the last one given, so a
-   closed handle's value comes back only after the rest of the table, and a
-   stale handle fails instead of reaching the object opened next */
+   closed handle's value need not come back at once. A stale handle fails
+   until its place is given out again */
 static long port_handle_next;
 static pthread_mutex_t port_handle_lock = PTHREAD_MUTEX_INITIALIZER;
 

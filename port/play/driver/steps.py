@@ -21,7 +21,7 @@ class Steps:
 
     @staticmethod
     def step_over(f, pos, tick):
-        """The last step forgotten once it is over: where it met a wall the next one of its kind goes another way."""
+        """The last step forgotten once it is over. Where it met a wall, another way is favored for a later step."""
         st = f.get("step")
         if not st or tick < st["t0"] + (DODGE if st.get("dodge") else STEP):
             return
@@ -47,8 +47,8 @@ class Steps:
                 (max(1, st["t0"] + (DODGE + 6 if st.get("dodge") else STEP) - tick), "stick left 0 0")]
 
     def footing(self, pos, way, reach=STEP_WIDE):
-        """Whether a step of reach from pos along way (radians, in the world) ends on known floor, where a goal has an
-        edge near: within 0.5 of a place of the unit's trail, or by the level's own floors."""
+        """Whether a step from pos along way (radians, in the world) has footing where an edge is near. The level's
+        floors are checked at reach, the unit's trail usually at STEP_WIDE."""
         to = pos[0] + reach * math.cos(way), pos[1] + reach * math.sin(way), pos[2]
         if self.level in (6, 7):
             return self.tower_footing(to)

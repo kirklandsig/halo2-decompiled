@@ -5,8 +5,9 @@
    A session gives each such object a number that every copy knows it by
    (network_entity_index, include/simulation_objects.h), so what two copies say
    of one can be laid side by side. Twice a second each copy writes down a line
-   for each that it has (DIR/NAME-world): the clock all copies share, the
-   number, the object's type, three values, and 0 for a crate on a rim, else 1.
+   for each free one it knows by number (DIR/NAME-world, with -2, -3 and so on
+   for later games): the shared clock, number, type, three values, and 0 for a
+   crate without ground under its middle or a side, else 1.
    The values are its place, or a machine's power and position (0 to 1). The
    last line has -1 for the number, and the clock when the copy stopped looking.
    The players' grenades push vehicles and crates about. Nobody gets in here:

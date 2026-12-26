@@ -15,7 +15,8 @@ HOW_COUNTED = {"tick back": "its tick count gone back: the last level's end not 
 
 
 def table_text(data, names, after_mark=0):
-    """The whole text of a table's DATA. NAMES are the screens' names, AFTER_MARK the count of the steps in the game."""
+    """The whole text of a table's DATA. NAMES are the screens' names, AFTER_MARK the count of presses and taps
+    after the level mark."""
     rows = data.get("presses") or []
     lines = ["port/menus path: %s" % data["name"], "", "settings: %s" % data["settings"]]
     lines += run_lines(data, after_mark) + reading_lines(data)

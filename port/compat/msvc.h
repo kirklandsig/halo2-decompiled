@@ -22,10 +22,10 @@ typedef __WCHAR_TYPE__ wchar_t;
    uses __forceinline as a hint. */
 #define __forceinline inline
 
-/* Keep the register and stack conventions the assembly expects. The game's
-   own functions are __fastcall whether a declaration says so or not. GCC has
-   no option for that default and would take a declaration that says so and
-   one that does not for two functions, so here none says it. */
+/* Keep the explicit __cdecl and __stdcall conventions. The game's
+   default is __fastcall. GCC has no option for that default and would
+   take a declaration that says so and one that does not for two
+   functions, so here neither says it. */
 #define __cdecl __attribute__((cdecl))
 #define __stdcall __attribute__((stdcall))
 #define __fastcall
@@ -67,11 +67,11 @@ inline unsigned long long operator"" ui64(unsigned long long value) { return val
 
 #endif /* GCC */
 
-/* The game reaches some switch defaults marked __assume(0). Report
-   the location and continue instead of letting optimization discard
+/* If the game reaches a switch default marked __assume(0), report
+   the location and normally continue instead of letting optimization discard
    the path. Leave nonconstant arguments unevaluated in ordinary builds.
-   Two places are reached (contrail_rendering.cpp, light_shadow_constants.cpp):
-   there the source has a part for the port that runs the console's case. */
+   In contrail_rendering.cpp and light_shadow_constants.cpp the port
+   selects the console's case before the switch. */
 #ifdef __cplusplus
 #define PORT_ASSUME_TEXT(x) #x
 #define PORT_ASSUME_PREFIX(x) PORT_ASSUME_TEXT(x)

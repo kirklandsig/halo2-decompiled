@@ -29,7 +29,8 @@ def copy(*words, **more):
     """Start online_host_test.c with command arguments and extra settings.
     Normally it prints its base, waits for a newline to bind the ports,
     prints 'bound' and waits for another newline to exit. With 'again'
-    it retries until it binds the ports, then prints the base."""
+    it retries until it binds the ports, printing 'refused' after 30
+    failures and the base on success."""
     with subprocess.Popen([PROGRAM, *words], cwd=OUT, env=test_settings.fresh(PORT_ONLINE_ADDRESS="127.0.0.1", **more),
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as process:
         try:
@@ -99,8 +100,8 @@ def said(player, base):
 
 
 def refused_once():
-    """A copy whose ports are taken: one line, whatever it tries, another when
-    the reason is another, and one when it gets them."""
+    """A copy whose ports are taken: one warning while it retries, a line
+    when a port comes free and another warning if the next is taken."""
     good = []
     # every set is taken, and then the third is not
     others = [holds(30000 + 100 * k + 1003) for k in range(4)]

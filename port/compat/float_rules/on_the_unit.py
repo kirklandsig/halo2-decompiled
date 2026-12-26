@@ -163,7 +163,7 @@ class Beside:
                                if d in self.unit and d not in lines and f.stretch[d] == f.stretch[i])
 
     def takes_from_the_unit(self, i):
-        """Is line i a return, a root, a sine or their like, or a number cut to an unsigned one"""
+        """Is line i an unrounded return, a widening to double, a root or its like, or a number cut on the float unit"""
         kind = self.f.steps[i][0]
         if kind == "return":
             return not self.f.rounds_result

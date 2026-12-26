@@ -396,7 +396,8 @@ int port_target_passed(int clear)
 /* ---- the clear ----
 
    A clear covers the viewport; every caller passes no rectangles. With a letterboxed picture
-   (g_frame_storage.scaled) render_target_clear first calls render_target_clear_full_screen, which sets the viewport to
+   (g_frame_storage.scaled) on the frame buffer, render_target_clear first calls render_target_clear_full_screen,
+   which sets the viewport to
    the whole 640 x 480, clears, and puts the saved viewport back.
 
    The flags are the graphics unit's clear word. render_target_clear makes it of the game's own flags: bit 0 gives 0xf0
@@ -411,7 +412,7 @@ static DWORD port_clear_mask(DWORD flags)
 		((flags & 0x40) ? 0x000000ffu : 0) | ((flags & 0x80) ? 0xff000000u : 0);
 }
 
-/* every caller clears to 1.0 but render_target_clear, which passes on its caller's. The public register descriptions
+/* every depth clear uses 1.0 but render_target_clear, which passes on its caller's. The public register descriptions
    have the depth in a word as a fraction of the largest 24-bit number */
 DWORD port_depth_of(float z)
 {
@@ -427,7 +428,7 @@ static void port_software_clear(struct port_target const *target, DWORD x, DWORD
 	DWORD mask, D3DCOLOR color)
 {
 	DWORD row, column;
-	/* in the queue, after the draws queued before it, with nothing to wait for */
+	/* in the queue, after the draws queued before it, without waiting for them to finish */
 	if (port_raster_clear(target, x, y, width, height, mask, color))
 	{
 		port_memory_changes();

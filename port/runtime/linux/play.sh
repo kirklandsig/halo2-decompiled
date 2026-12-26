@@ -13,8 +13,8 @@
 # It lies beside the game's program, halo2-port, and check-pc.sh
 # (port/link/player_folder.py makes such a folder).
 #
-# The copy: the word it was started with, else HALO2_PORT_DRIVE_D's folder,
-# else the folder this file is in when the maps folder is there; else the
+# The copy: the word it was started with, else HALO2_PORT_DRIVE_D in the
+# environment or the settings file, else this folder when maps is here; else the
 # program takes the one of last time, or asks for one.
 #
 # The game's own settings (the HALO2_PORT_ names) are left as they are where
@@ -23,13 +23,13 @@
 # window, the graphics card, the sound. HALO2_PORT_FILE_FIRST names those that
 # this file chose, so that the program puts the settings file before them.
 #
-# With no terminal everything it says is a message window. When the program
+# With nobody reading its lines it tries a message window. When the program
 # cannot start, or has no window to open, check-pc.sh says why. After a game
 # that had no sound or no music, or that could not use a map pack or something
 # of the player's settings file, one message says so (after_game).
 #
-# A build with a name (such as "test build 5"): the program has it, and says it
-# first in its log (port/link/data_folder.c). The script that makes the folder
+# A build with a name (such as "test build 5"): the program has it behind
+# "port build: ". The script that makes the folder
 # writes the same name into the line below. When the two differ, one of the
 # files is another version's that stayed in the folder, so the game is not
 # started and the player is told.
@@ -83,8 +83,7 @@ drives=$shares/halo2-port
 [ -d "$here/drives" ] && drives=$here/drives
 
 # ---- the player's settings file, by the game's own rules
-# (port/runtime/settings.c; settings_test.py holds the two against each
-# other, and this part is the same in play.sh and check-pc.sh) ----
+# (port/runtime/settings.c) ----
 
 # the value of the last line for a name, or nothing
 in_file()
@@ -287,7 +286,7 @@ trap ':' TERM
 status=$?
 case $status in
 0 | 130)
-	# (the game's own end, and its window's close)
+	# (the game's own end, its window's close or Ctrl+C)
 	after_game
 	;;
 4 | 99 | 126 | 127)

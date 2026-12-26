@@ -1,7 +1,7 @@
-/* The game's side of check_runtime (../linux_names.py): calls each C library function that
-   port/link/game_runtime.c defines, as the game calls it, through port/compat's headers.
-   Two calls the compiler makes itself: memcpy, for a structure that is assigned, and
-   atexit, for a static object with a destructor.
+/* The game's side of check_runtime (../linux_names.py): tests the C library functions that
+   port/link/game_runtime.c defines, as the game calls them, through port/compat's headers.
+   The compiler writes the structure copy and registers a static object's destructor.
+   With Linux names it can copy inline and registers through __cxa_atexit.
 
    For each name one line says whether it did what the game relies on, how often it was
    called and whether the stack pointer stayed the same. The functions that runs of the
@@ -102,7 +102,7 @@ static void t_memcpy(void)
 	for (int i = 0; i < 1024; i++)
 		block_a.bytes[i] = (unsigned char)(i * 7);
 	PORT_TEST_SP(a);
-	block_b = block_a;          /* the compiler's own copy: a call of memcpy */
+	block_b = block_a;          /* the compiler's own copy: memcpy or an inline copy */
 	PORT_TEST_SP(b);
 	bool good = block_b.bytes[0] == 0 && block_b.bytes[1023] == (unsigned char)(1023 * 7) &&
 		block_b.bytes[500] == (unsigned char)(500 * 7);
@@ -287,8 +287,8 @@ static void t_atexit(void)
 
 /* ---- compared with the PC's own ----
 
-   Each function below is called as the game calls it and with edge cases, and
-   port_test_host_NAME (runtime_host_test.c) with the same arguments. For each name three
+   Each function below is called as the game calls it and with edge cases. Many calls
+   are repeated through port_test_host_NAME (runtime_host_test.c). For each name three
    things are kept: how often it was called, whether a call moved the stack pointer, and
    the line of the first check that failed. The comparisons read through volatile
    pointers, so that no compiler makes a library's call of them. */

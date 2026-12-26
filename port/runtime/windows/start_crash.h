@@ -1,5 +1,5 @@
-/* port/runtime/windows/start_crash.h: the report of a crash (start.c): a line with the exception and its callers, every
-   thread's place, and a last line in words for the player. A thread of the report's own writes the places, since the one
+/* port/runtime/windows/start_crash.h: the report of a crash (start.c): a line with the exception and its callers, the
+   threads' places, and a last line in words for the player. A thread of the report's own writes the places, since the one
    that crashed may hold any lock; after a stack overflow it writes the first line too, as the other has no room left. */
 #ifndef PORT_WINDOWS_START_CRASH_H
 #define PORT_WINDOWS_START_CRASH_H
@@ -158,8 +158,8 @@ static int port_report_there;
 
 /* The report's last line: what the crash was, in words, once. The threads'
    places come after the crash's own line and are thousands of words, and
-   whoever opens the log is told to look at its end; the start file shows
-   this line to the player (play.cmd looks for its first words). It ends with
+   whoever opens the log is told to look at its end; the launcher shows
+   this line to the player (launch_windows.c looks for its first words). It ends with
    the file to send, where the program's folder has what makes it. STACK_LIMIT
    and STACK_UPPER as for port_crash_line */
 static void port_crash_in_words(void *information, unsigned long stack_limit, unsigned long stack_upper)
@@ -316,7 +316,7 @@ static long __stdcall port_crashed(void *information)
 		port_crash_line(information, stack_limit, stack_upper);
 		port_motors_off();
 	}
-	/* the run's one list of threads: this report's, unless the time
+	/* the run's last list of threads: this report's, unless the time
 	   limit's has begun */
 	first = 0;
 	report.places = __atomic_compare_exchange_n(&port_places_owner, (long *)&first, 2, 0, __ATOMIC_SEQ_CST,

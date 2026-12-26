@@ -52,7 +52,7 @@ def time_per_frame():
     assert "39 frames in 19.5 s" in text and "250.0 ms  c_text_widget::v4+0x1a8 -> port_vk_flush" in text, text
     assert frame_time.frame_time(samples, progress, 50.0) is None, "a window with no sample gives nothing"
 
-    # Only frames 100 and 104 fall in the time window. Divide the change in each counter by four frames.
+    # Only the notes for frames 100 and 104 fall in the time window. Divide each counter's change by four frames.
     work = tempfile.mkdtemp(prefix="notes-", dir=scratch())
     try:
         notes = []

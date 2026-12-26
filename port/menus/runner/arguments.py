@@ -79,7 +79,7 @@ def parser(summary):
 def parse(summary, argv):
     args = parser(summary).parse_args(argv)
     args.menus_out = args.menus_out or (os.path.join(MENUS_OUT, "windows") if args.windows else MENUS_OUT)
-    args.plays = not (args.dry_run or args.table_only)          # whether any game is started
+    args.plays = not (args.dry_run or args.table_only)          # whether paths are to be played if the runner gets that far
     return args
 
 

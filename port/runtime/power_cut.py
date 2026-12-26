@@ -8,8 +8,8 @@ and the complete new contents.
 
 Two models determine which changes to file and folder names survive.
 In "journal", changes survive in order and any flush preserves all earlier
-changes. In "strict", each folder has its own order and only a flush of
-that folder guarantees its changes survive.
+changes. In "strict", each folder has its own order and flush. A rename
+counts as a change to the source folder.
 """
 
 import itertools
@@ -84,8 +84,8 @@ class Disk:
 
     def take(self, call, number, first, second, path, to, data):
         """Apply one record. For a campaign or profile, first and second are
-        the last save begun and the last one reported complete. For a write
-        they are the offset and byte count."""
+        the last save begun and the last one reported complete, cleared to
+        zero before deletion. For a write they are the offset and byte count."""
         if call in self.told:
             self.told[call] = (first, second)
         elif call == "open":
@@ -139,7 +139,7 @@ class Disk:
             yield [self.names[at] for at in sorted(itertools.chain(*choice))]
 
     def disks(self, kind):
-        """each disk a cut can leave now, as {path: bytes, or None for a folder}"""
+        """the disks tried for a cut now, as {path: bytes, or None for a folder}"""
         for changes in self.tables(kind):
             entries = {}
             for folder, name, file in itertools.chain(*changes):

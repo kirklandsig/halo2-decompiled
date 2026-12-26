@@ -131,7 +131,7 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except FileNotFoundError as e:
-        # Give a short diagnostic for a missing command. Let other missing files raise normally.
+        # Give a short diagnostic for a missing name without a slash, presumed to be a command.
         if e.filename and os.sep not in str(e.filename) and not os.path.exists(str(e.filename)):
             sys.exit("port/link.py: stopped: the program %s is not installed (or not on the PATH); "
                      "--check-tools with the same options lists what this link needs" % e.filename)

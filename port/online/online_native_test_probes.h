@@ -19,8 +19,8 @@ static long qos_status(const XNQOS *qos, long index)
 	return info->cProbesXmit > 0;
 }
 
-/* polls the link once a frame (as transport_update does) until nothing is
-   pending (qos_is_complete 0x7b6c0) or the time is up */
+/* polls the link as transport_update does, with 10 ms between calls, until
+   nothing is pending (qos_is_complete 0x7b6c0) or the time is up */
 static bool qos_wait(const XNQOS *qos, int milliseconds)
 {
 	for (int waited = 0; qos && waited <= milliseconds; waited += 10)

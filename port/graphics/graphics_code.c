@@ -78,7 +78,7 @@ int port_code_whole(struct port_code_card const *card, void const *bytes, size_t
 
 /* Return the saved cache bytes and set *SIZE to their length. The caller
    frees them. On failure return NULL with *SIZE zero. Discard invalid
-   files but keep the file if allocation fails. */
+   files and files that give a short read, but keep the file if allocation fails. */
 void *port_code_read(struct port_code_card const *card, size_t *size)
 {
 	char path[PORT_CODE_PATH];

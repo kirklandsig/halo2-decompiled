@@ -5,7 +5,7 @@
 
 #include "../host_windows.h"
 #include "../host_settings.h"
-#include "../host_input.h" /* PORT_MAP_DIGITS */
+#include "../host_input.h"
 #include "../gamepad_windows.h"
 
 #include "../../graphics/vulkan_api.h"

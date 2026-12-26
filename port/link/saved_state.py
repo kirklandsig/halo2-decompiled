@@ -3,7 +3,7 @@
 
     python3 port/link/saved_state.py SAVE PROGRAM
 
-The game saves a campaign as its state lies in memory, 4 MB at one address,
+The game saves a campaign as its state lies in memory, 0x3fe000 bytes at one address,
 and reads it back the same way. The console has one program for ever, so an
 address in the state stayed right there. The port's program is another one in
 each version, on each system, and on Windows at another place after each start
@@ -14,15 +14,15 @@ is sent the host's state in the same way.
 
 SAVE is a saved campaign, or a folder that has some below it (the saves' folder
 u: the newest is taken). PROGRAM is the one that wrote it: link.py's
-image-run.elf, or a Windows image with its .map beside it. Which one wrote it
-is seen by the state's first object, whose class table is the program's own; it
-also says how far Windows had moved the program.
+image-run.elf, or a Windows image with its .map beside it. The state's first
+object gives the address of the program's class table. This can rule out a
+program and says how far Windows may have moved it.
 
 Every word of the state that is the start of one of the program's functions,
 variables or class tables is listed by its name and by the table of the state
 it is in, and held to saved_known.tsv, which says why each known one does no
 harm. Exit status: 0 when all are known, 1 when one is not, 2 when there is
-nothing to read, or another program wrote the save. Nothing else of the save is
+nothing to read, or the class table does not fit the program. Nothing else of the save is
 printed. Standard library only.
 """
 
@@ -124,7 +124,7 @@ def plain(name):
 # ---- the save ----
 
 def saved(path):
-    """the state in a saved campaign, or in the newest one below a folder"""
+    """the state in a saved campaign, or in the newest auxilary.bin below a folder, even if empty"""
     if path.is_dir():
         found = sorted(path.rglob(FILE), key=lambda p: p.stat().st_mtime)
         if not found:
@@ -167,7 +167,7 @@ def moved(state, loads, names, moves):
 
 
 def addresses(state, loads, names):
-    """{(name, place): how often} of the program's names in the state, and how many words more lie inside one of them:
+    """{(name, place): how often} of the program's names in the state, and how many other words fall in its loaded ranges:
     numbers, as far as anyone has seen"""
     base = struct.unpack_from("<I", state, 4)[0]
     known, found, inside = tables(state, base), collections.Counter(), 0

@@ -28,7 +28,7 @@
    draw setup. Otherwise the first band to ask checks the level. Other
    bands read memory while it is busy and can try again later.
 
-   Beats measure use. Each draw, clear or copy adds one beat and each
+   Beats measure use. Each draw, queued clear or swizzled write adds one beat and each
    advance of port_kept_now adds PORT_KEPT_MOVE. This counts repeated
    draws even on a loading screen with no waits. Compare beat counts by
    subtraction because the counter wraps.
@@ -74,7 +74,7 @@ static struct port_kept_write
 	unsigned long at;
 } port_kept_writes[PORT_KEPT_WRITES];
 /* what is counted, for the queue's notes: how often a level was asked for, found
-   right at the time or compared (and the bytes); worked out; found changed;
+   right at the time or compared and found unchanged (and the level's bytes); worked out; found changed;
    found stale (the check's); and left to the memory: as draws write it or its
    kind is not kept, as it is read too seldom, for want of room, as it keeps
    changing, or while another thread is at it */
@@ -599,7 +599,7 @@ static enum port_kept_told port_kept_bring(struct port_kept_level *k, unsigned l
 	return 0;
 }
 
-/* Publish the choice for the rest of this draw. All bands use k,
+/* Publish the choice for the rest of this draw. Bands that see it use k,
    or read memory directly if k is port_kept_none. */
 static struct port_kept_level const *port_kept_give(struct port_plan_level const *l, struct port_kept_level const *k)
 {
@@ -613,7 +613,7 @@ static struct port_kept_level const *port_kept_leave_to_memory(struct port_plan_
 	return port_kept_give(l, port_kept_none);
 }
 
-/* Choose how this draw reads level l.
+/* Choose how this draw reads level l. Store a settled choice in l->kept.
    A cached level or port_kept_none (read memory) settles the choice
    for the draw. NULL leaves it open for a later request.
    At draw setup, ahead limits the work to known, recently used levels.

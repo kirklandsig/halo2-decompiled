@@ -3,7 +3,7 @@
 Both axes turn at once. At each read of the view the push is made again, for where the enemy will be as it ends, less what
 the push before still turns: what waited of that one in the script is dropped. The trigger goes on meanwhile, held or pulled.
 How long a step takes to be made, and how much the game's aim help slows the view near an enemy, are learnt as it goes. Where
-the rule's settings are not read, or the pad cannot drop a waiting step, the fight aims by one push at a time (fight.py)."""
+the rule's settings are not read, the fight aims by one push at a time (fight.py)."""
 
 import math
 
@@ -17,7 +17,7 @@ LOOK_LAG = 0.12                 # seconds from the aim's steps to the runtime's 
 LOOK_RULE_KEPT = 20.0           # seconds the settings read stand for
 LOOK_CONE = 8.0                 # degrees round the enemy in which the game's aim help slows the view
 LOOK_WIDE, LOOK_HIGH, LOOK_OVER = 0.25, 0.3, 1.5    # on the enemy: so far beside or above its middle, and degrees more
-LOOK_SOON = 0.3                 # a push that ends within this many seconds has the trigger held from its end on
+LOOK_SOON = 0.3                 # a push that ends within this many seconds may start firing at its end
 LOOK_LET_GO = 1.5               # a held trigger is let go for one read after so long: a weapon that charges fires then
 LOOK_TOLD = 1.0                 # seconds between two rows of the report about it
 PULL_QUICK = 8                  # one pull in so many ticks for a weapon that fires at each
@@ -36,8 +36,8 @@ class Aim:
         self.rule, self.rule_at = None, None        # the rule, and when it was read
         self.tracked = False                        # whether steps of the aim may still wait in the script
         self.look_lag = LOOK_LAG                    # seconds from the aim's steps to their making, learnt
-        self.tracks = [0, 0, 0, 0.0]                # its samples, those on the enemy, those that fired, the seconds
-        self.trigger_on, self.left_on = False, False    # what the last push of a fight left on: the trigger, the move stick
+        self.tracks = [0, 0, 0, 0.0]                # its samples, those on the enemy, those that call for fire, the seconds
+        self.trigger_on, self.left_on = False, False    # what may need letting go after a push: the trigger, the move stick
         self.threw_at = None                        # when a grenade was last thrown
 
     def untrack(self):
@@ -56,7 +56,7 @@ class Aim:
             view._step(pad, now, steps, "the level: %s, the trigger and the stick let go" % why)
 
     def look_rule(self, second):
-        """The game's look rule by its settings as read now, or None."""
+        """The game's look rule by its last settings read, or None, kept for LOOK_RULE_KEPT seconds."""
         if self.rule_at is None or second - self.rule_at >= LOOK_RULE_KEPT:
             self.rule_at, self.rule = second, read_look(self.watch_value)
         return self.rule
@@ -192,7 +192,8 @@ class Aim:
         return lines
 
     def trigger_lines(self, s, now, begin):
-        """The trigger's lines of one read; BEGIN: the seconds until it may go down, None for not at all."""
+        """The trigger's lines of one read. BEGIN gives the delay for a new pull or hold, None for letting go.
+        Pulls already begun keep their timing."""
         f, down, up = self.fight, ("down", ["right-trigger", "1"]), ("up", ["right-trigger"])
         if begin is None:
             f.pop("tap", None)

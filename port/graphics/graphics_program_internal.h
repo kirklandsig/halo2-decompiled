@@ -38,8 +38,8 @@ enum port_vector_operation
 	PORT_VECTOR_NOT_BELOW,           /* 1 where A >= B, else 0 */
 	PORT_VECTOR_ADDRESS              /* A's x, to the address register alone */
 };
-/* The scalar one reads C. Up to PORT_SCALAR_OVER_ROOT four vertices are worked out at once; the others call the C
-   library for each */
+/* The scalar one reads C. Up to PORT_SCALAR_OVER_ROOT four vertices are worked out at once, and so are exponents
+   alone where port_row_exponent succeeds. The others call the C library for each */
 enum port_scalar_operation
 {
 	PORT_SCALAR_NONE,
@@ -48,7 +48,7 @@ enum port_scalar_operation
 	PORT_SCALAR_OVER_HELD,           /* the same held within the console's range (port_rcc) */
 	PORT_SCALAR_OVER_ROOT,           /* one over the square root of C's x without its sign, in every part */
 	PORT_SCALAR_POWER,               /* 2 to the power of C's x: of its whole part, its fraction, of all of it, 1 */
-	PORT_SCALAR_LOGARITHM,           /* C's x to the base 2: the exponent, the mantissa, the logarithm, 1 */
+	PORT_SCALAR_LOGARITHM,           /* C's x without its sign to the base 2: the exponent, the mantissa, the logarithm, 1 */
 	PORT_SCALAR_LIGHT                /* 1, the diffuse and the specular light by C's x, y and w, 1 */
 };
 
@@ -74,7 +74,7 @@ struct port_program_step
 	unsigned char vector_mask, result_temporary, scalar_mask, output_mask;
 	unsigned char output_is_register, output_from_scalar, indexed, last;
 	unsigned char reads;             /* the operands its operations read: A 1, B 2, C 4 */
-	unsigned char position;          /* whether it reads or writes PORT_POSITION_TEMPORARY */
+	unsigned char position;          /* whether it reads PORT_POSITION_TEMPORARY or names it as its result temporary */
 	DWORD output_address;
 	long constant_index;
 };
@@ -122,8 +122,8 @@ static inline float const *port_program_constant(long index)
 
 /* a row: one part (x, y, z or w) of one register for every vertex of the block, a host register for each group of four
    vertices. The rows are the temporaries' 64 (temporary t's part p at 4t + p), the outputs' 64, the input registers' 64,
-   the step's constant's four, four of zeros (an operand from nowhere), and the machine code's own: the address
-   register, four to work in, and the address register's whole numbers beside its floats */
+   the step's constant's four, four of zeros (an operand from nowhere), the address register, and the machine code's
+   own: four to work in and the address register's whole numbers beside its floats */
 #define PORT_PROGRAM_GROUPS (PORT_PROGRAM_BLOCK / 4)
 typedef __m128 port_row[PORT_PROGRAM_GROUPS];
 #define PORT_ROW_POSITION (4 * PORT_POSITION_TEMPORARY)
@@ -167,7 +167,7 @@ struct port_row_shape
 	   lane, so a part written before anything reads it never shows what it held */
 	int zero_count, one_count;
 	unsigned char zeros[PORT_ROW_INPUT], ones[16];
-	/* its scalar operations done on all lanes at once, and lane by lane, for a group */
+	/* its scalar operations planned for all lanes at once, and lane by lane, for a group */
 	int wide_steps, lane_steps;
 };
 extern struct port_row_shape port_row_shape;
@@ -236,7 +236,7 @@ static inline int port_row_exponent(int scalar_op, unsigned parts, __m128 x, __m
 int port_row_code_mode(void);
 /* finds the selected program's code or writes it, with port_row_shape; 0 where the loops must run the program */
 int port_row_code_find(void);
-/* a block by that code; 0 where its result may not be the loops', which must then run the block again */
+/* a block by that code; 0 where its result may not be the loops', whose result the caller must use */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups);
 /* a block run both ways was compared */
 void port_row_code_compared(int different);

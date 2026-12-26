@@ -4,7 +4,7 @@
    server or another program does, end the program at one, or write down what
    the disk is told. */
 
-/* what is watched: the calls on files in the save's folder */
+/* what is watched: the calls on the save's folder and its files */
 static bool g_watch;
 static int g_calls, g_last_call;          /* counted, and the one the program ends at (0: none) */
 static int g_renames, g_flushes, g_writes_not_flushed, g_renamed_not_flushed;
@@ -16,7 +16,7 @@ static long g_room;                       /* bytes the disk still has for second
 static int g_fill_at;                     /* the call from which on the disk is full (0: none) */
 static bool g_filled;
 static long g_filled_room;                /* bytes freed since the disk filled, less any reused */
-static long g_has[4096];                  /* bytes already allocated to each open file, by descriptor */
+static long g_has[4096];                  /* bytes already allocated to each save file open for writing, by descriptor */
 static int g_reserved;                    /* fallocate64 calls that pass the space check */
 static bool g_empty_write;                /* one write makes no progress */
 static int g_fail_write;                  /* the write to a second file that fails (0: none) */
@@ -54,7 +54,7 @@ static void watch()
 
 static double seconds_now();
 
-/* whether another program holds a second file against every use just now */
+/* whether another program holds a second file against read-only opens and renames just now */
 static bool is_scanned(const char *path)
 {
 	return strstr(path, ".port-new") != NULL && seconds_now() < g_scanned_until;
@@ -143,7 +143,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		if (counted("write"))
 		{
 			if (!g_second_file[file])
-				printf("CUT in the save itself\n"); /* this end costs it */
+				printf("CUT in the save itself\n"); /* this end can cost it */
 			fflush(NULL);
 			HOST_WRITE(__real_)(file, bytes, size / 2);
 			if (g_power && path_of(file))
@@ -180,7 +180,7 @@ host_write_result __cdecl HOST_WRITE(__wrap_)(int file, const void *bytes, unsig
 		const host_write_result done = HOST_WRITE(__real_)(file, bytes, size);
 		if (g_watch && is_of_a_save(file) && !g_second_file[file])
 		{
-			printf("WROTE the save itself\n"); /* no end after this one costs it */
+			printf("WROTE the save itself\n"); /* with no spare room, no end after this write costs it */
 			fflush(NULL);
 		}
 		return done;
@@ -455,7 +455,8 @@ static void gives_room(const char *path)
 
 /* ---- the power goes (saves_test_power.h) ---- */
 
-/* Copy the file through the real host calls so the test does not count or interrupt the copy. */
+/* Copy through the real host calls so the test does not count or interrupt the copy.
+   Empty the destination even if the source cannot be opened. */
 static void file_goes_to(const char *from, const char *to)
 {
 	static char bytes[0x10000];

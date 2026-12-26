@@ -190,7 +190,7 @@ final class Copy {
         remove(incoming);
     }
 
-    // Map packs beside the maps that are there. One of the same name is replaced.
+    // Map packs beside the maps that are there. A same-named folder in content is replaced in full.
     void add(GameFiles source, String location, LongSupplier space, Progress bar) throws IOException {
         if (source.packs().isEmpty() || !game.exists())
             throw new IOException();

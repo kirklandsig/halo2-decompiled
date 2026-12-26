@@ -72,8 +72,8 @@ static void fire_cycle_begins(long k, long shooter)
 }
 
 /* whether the shooter presses X, t milliseconds into a try for a seat: to get
-   one, and to leave one that does not fire (a driver's or a passenger's) when
-   there is another try to come */
+   one, and to leave one that does not fire when there is another try to come.
+   On foot it also turns the shooter towards the nearest armed vehicle */
 static bool shooter_presses_x(long own, long local_index, bool seated, unsigned int t, bool another_try)
 {
 	bool pressed = t >= VARIED_TRY_PRESS && t < VARIED_TRY_LET_GO;
@@ -105,8 +105,8 @@ static void note_the_start(s_fire_cycle *cycle, long shooter, long shooter_unit,
 	}
 }
 
-/* a frame of the fire, or of the time after it until the seat is left, in which
-   shots are still on their way: the shooter's weapon, and what the others lost */
+/* a frame of the fire, or of the second after it, in which shots are still
+   on their way: the shooter's weapon, and what the others lost */
 static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 {
 	if (firing)
@@ -144,9 +144,9 @@ static void note_the_fire(s_fire_cycle *cycle, bool firing, bool sits)
 		cycle->hurt = port_link_test_shared_milliseconds();
 }
 
-/* once the shots have landed: a vehicle whose gunner held the trigger for the
+/* half a second after the fire: a vehicle whose gunner held the trigger for the
    whole fire and hurt nobody is left out from now on, unless it is the last one
-   with a weapon. Each copy judges by its own record */
+   the shooters can choose. Each copy judges by its own record */
 static void judge_the_fire(s_fire_cycle *cycle)
 {
 	cycle->judged = 1;

@@ -3,29 +3,30 @@
 /* ---- the pixel stage's shaders (graphics_shader_*.c) ----
 
    Each shape of pixel stage the game draws with (struct port_shader_key)
-   is made into a fragment shader and a pipeline once, with the vertex
-   shader that passes a corner's eleven vectors on and a layout of the
-   textures (bindings 0 to 3) and the uniform buffer (binding 4): a
-   draw of the pixel stage is made with these (port_vulkan_pixel_draw). */
+   has a fragment shader that its pipelines share, with the vertex
+   shader that passes a corner's numbers on and a layout of the
+   textures (bindings 0 to 3), the uniform buffer (binding 4) and the
+   corners' buffer (binding 5). A draw of the pixel stage is made with
+   these (port_vulkan_pixel_draw). */
 
-/* room for 2048, before 512: with the texel reads' state in the
+/* room for 4096: with the texel reads' state in the
    key (port_vk_fixed_of) a map makes about 200 shapes where it made about
-   130, none is let go, and a shape past the room is left to the software
-   path for the rest of the run. As many as pipelines are kept at most, each
-   of which may have one of its own */
+   130. A shader goes with its last pipeline, and a shape past the room
+   is left to the software path until a place is free. As many as pipelines
+   are kept at most, each of which may have one of its own */
 #define PORT_VULKAN_SHADERS 4096
 struct port_vulkan_shader
 {
 	struct port_shader_key key;
 	VkShaderModule module;
 	int made;
-	int pipelines;                       /* those made of it; given back with the last */
+	int pipelines;                       /* pipelines holding it, including those using an open shape; given back with the last */
 	int gone;                            /* given back: the entry is free, its number kept */
 };
 static struct port_vulkan_shader *port_vk_shaders;
 static int port_vk_shader_count;
 static int port_vk_shaders_gone;         /* the free entries among them */
-/* the shapes' and the pipelines' tables are searched at every draw.
+/* the shapes' and the pipelines' tables are searched when the last pipeline will not do.
    Each entry's key is compared whole (memcmp) only with a key of the
    same hash, which is kept beside the table in an array of its own
    (port_vk_key_hash): the entry found is the same, since no two
@@ -138,8 +139,8 @@ static DWORD port_vk_depth_read_of(struct port_pixel_state const *state, int dep
 }
 
 /* the shape's key but for what its textures settle (port_vk_fixed_of).
-   depth_pass: the draw is in the pass with the colour image and the depth
-   buffer's (port_vk_depth_read_of) */
+   depth_pass: the draw is in a pass with the color image
+   (port_vk_depth_read_of) */
 static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass, struct port_shader_key *key)
 {
 	port_shader_key_of(state, key);
@@ -165,14 +166,14 @@ static void port_vk_key_of(struct port_pixel_state const *state, int depth_pass,
    (graphics_shader.h's PORT_FIXED_ bits): the numbers port_vk_pixel_uniforms
    writes for the stage that are flags or modes and not sizes. bytes: the
    stage reads an image of bytes; fours: the divisors of the image of fours
-   it reads, or NULL. What the read never looks at is left out (one level:
-   the mip filter, the bias and the rest; no volume: the third address
+   it reads, or NULL. What the read never looks at is left out (one level
+   and one filter: the mip filter, the bias and the rest; no volume: the third address
    mode; a cube map's faces always clamp), so that two draws whose shaders
-   would be the same have the same key. A read under mode 2 is a volume's, all
-   three of its address modes its own, also where the texture is a flat one
-   (one slice). A volume's depth is always a power of two.
-   HALO2_PORT_VULKAN_FIXED_STATE: unset or 1, so; 0, the shaders read all
-   of it from the uniform buffer. -1 not read yet */
+   would be the same have the same key. A read under mode 2 except a shadow
+   compare is a volume's, also where the texture is flat (one slice).
+   A volume's depth is always a power of two.
+   HALO2_PORT_VULKAN_FIXED_STATE: unset or 1, so; 0, the exact shaders leave
+   only the spread in the key. -1 not read yet */
 static int port_vk_fixed_state = -1;
 
 /* open shapes alone (port_vk_open_shape): a draw's own shape
@@ -276,9 +277,9 @@ unsigned long port_vulkan_stipple_draws(void)
 	return port_vk_stipple_draws;
 }
 
-/* the shape's entry in the table, made the first time (the lock held); -1 when the shapes cannot be
-   made or the table is full. Whether the driver takes the shader shows when the draw's pipeline is
-   made (port_vk_pixel_pipeline): refused, the draw is the software path's */
+/* the shape's entry in the table, made the first time (the lock held), even for a refused module.
+   -1 when the table cannot be started or is full. If the driver refuses the pipeline
+   (port_vk_pixel_pipeline), the draw tries its open shape before the software path */
 static int port_vk_shader_of(struct port_shader_key const *wanted)
 {
 	struct port_shader_key key = *wanted;

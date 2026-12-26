@@ -71,8 +71,8 @@ static void wait_for_resume(void)
 		pthread_cond_wait(&session->changed, &session->lock);
 }
 
-/* Wait out a pause unless the host requests a stop. Leave the calling
-   thread if the game is finishing. */
+/* Wait out a pause unless the host requests a stop. Leave the current
+   worker or callback if the game is finishing. */
 void port_app_wait(void)
 {
 	pthread_mutex_lock(&session->lock);

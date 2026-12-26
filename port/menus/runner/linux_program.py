@@ -10,8 +10,8 @@ from runner.screens import MANAGER
 
 
 def symbol_address(image, name=MANAGER):
-    """A variable's or a function's address in the run image (nm; link.py writes a Microsoft name's '@' as '~~'), or
-    None."""
+    """A variable's or a function's address in the run image (nm; link.py replaces a Microsoft name's '@' with an
+    unused character), or None."""
     wanted = re.compile(r"^\??%s(?:$|[^\w])" % re.escape(name))
     for address, symbol in image_symbols(image):
         if wanted.match(symbol):

@@ -18,7 +18,7 @@
 #define PORT_MACOS_BASE 0ull
 #endif
 
-/* Return the host page boundary at or below the requested address.
+/* Return the page boundary at or below the requested address, with the build's base added.
    Extend *length by the leading bytes so the mapping still covers the whole view.
    The video addresses are 4 KB aligned on a host with 16 KB pages. */
 static void *port_mac_view(void *address, size_t *length)
@@ -28,8 +28,8 @@ static void *port_mac_view(void *address, size_t *length)
 	return (void *)((uintptr_t)PORT_MACOS_BASE | (at & ~(page - 1)));
 }
 
-/* Map the same shared memory at both video addresses. Keep the mappings only
-   if both land at the requested addresses. */
+/* Map the same shared memory at both video addresses, even when second is NULL.
+   Keep the mappings only if both land at the requested addresses. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length)
 {
 	char name[32];
@@ -68,6 +68,7 @@ int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length
 	return munmap(a, whole) | munmap(b, other);
 }
 
+/* The tests discard the callback for changes to physical memory. */
 void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call)
 {
 	(void)call;

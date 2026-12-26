@@ -28,7 +28,7 @@ from winplay.player.saves import SAVE_ASK
 from winplay.title_times import TITLE_MARGIN
 
 NAME_RE = re.compile(r"^[\w.-]+$")
-ANSWER_WATCH_EVERY = 0.5        # seconds between two reads for the answers, unless --watch-every says
+ANSWER_WATCH_EVERY = 0.5        # seconds between two reads for the answers, unless --watch-every differs from its default
 ANSWER_FRAME_EVERY = 60.0       # and between two kept frames, when none is asked for
 # the buttons --follow-buttons may name, by port/runtime's script names; the start and back buttons open menus
 FOLLOW_BUTTONS = ("a-button", "b-button", "x-button", "y-button", "black-button", "white-button", "left-trigger",

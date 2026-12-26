@@ -4,7 +4,7 @@
    here too. */
 
 static int port_vk_textures_release(int all);
-static int port_vk_short;                /* the last memory asked for was not to be had */
+static int port_vk_short;                /* the last call of port_vk_allocate failed */
 
 /* Whether a piece has addresses. Where the processor draws, its memory is the
    program's own addresses, 4 GB for everything. The software driver counts a
@@ -99,8 +99,8 @@ static int port_vk_room_hold(int hold, unsigned megabytes)
 }
 
 /* The watch's question. WHAT: whether a piece of so many megabytes fits, one is held
-   back, or that one is let go. Before a no, what no draw has read lately goes and the
-   driver is asked once more, as a level left behind is no reason to end the game */
+   back, or that one is let go. Where a piece does not fit, the driver is asked again
+   if letting go what no draw has read lately frees any room */
 int PORT_WINDOW_CALL port_vulkan_room(int what, unsigned megabytes)
 {
 	int fits;

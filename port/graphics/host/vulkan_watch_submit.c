@@ -53,7 +53,7 @@ void leave_commands(void)
 
 /* ---- submissions ---- */
 
-/* WATCH_LAZY queues submissions here until a wait, a full queue or more than
+/* WATCH_LAZY queues submissions here until a wait, another submission to a full queue or more than
    ASKED_MOST fence status checks. The checks count across all fences. */
 static struct
 {
@@ -271,6 +271,7 @@ EXPORT VkResult vkResetFences(VkDevice d, uint32_t n, const VkFence *f)
 	return real_vkResetFences(d, n, f);
 }
 
+/* The watch treats a successful wait as covering every fence. */
 EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool32 all, uint64_t t)
 {
 	VkResult r;

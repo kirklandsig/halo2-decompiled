@@ -132,7 +132,7 @@ static int port_vk_image_attachment(struct port_vulkan_image *image, uint32_t fo
 	return vkCreateFramebuffer(port_vk_device, &framebuffer, NULL, &image->framebuffer) == VK_SUCCESS;
 }
 
-/* the buffer the pixels pass through, mapped: a colour target's rows as the memory has them, pitch bytes each; or a
+/* the buffer the pixels pass through, mapped: a color target's pixels in rows of pitch bytes each; or a
    depth buffer's depths, then its stencils (port_vk_copy_regions) */
 static int port_vk_image_staging(struct port_vulkan_image *image)
 {
@@ -173,7 +173,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	image->pitch = target->pitch;
 	image->layout = VK_IMAGE_LAYOUT_UNDEFINED;
 	image->changes = ++port_vk_change_clock;   /* a new image */
-	/* the memory has the pixels: they go to the image before its first use */
+	/* the image needs its pixels before first use unless a full clear replaces them */
 	image->memory_newer = 1;
 	if (!port_vk_image_picture(image, format) || !port_vk_image_attachment(image, format) || !port_vk_image_staging(image))
 		return 0;
@@ -182,8 +182,7 @@ static int port_vk_image_create(struct port_vulkan_image *image, struct port_tar
 	return !port_vulkan_check || image->shadow;
 }
 
-/* a copy of the whole image from or to a buffer that has its rows as the memory
-   has them */
+/* a copy of the whole color image from or to a buffer with rows of pitch bytes */
 static void port_vk_copy_region(struct port_vulkan_image const *image, VkBufferImageCopy *region)
 {
 	memset(region, 0, sizeof(*region));
@@ -414,8 +413,8 @@ static int port_vk_upload(struct port_vulkan_image *image)
 
 /* the memory compared with the copies kept of it, in the order of
    port_vulkan_memory_compare_counts: the textures' compares and their bytes;
-   the targets', of them the depth buffer's, of them those that found a change,
-   and their bytes */
+   the targets', of them the depth buffer's, the target compares that found a change,
+   and the targets' bytes */
 enum
 {
 	PORT_COMPARED_TEXTURES, PORT_COMPARED_TEXTURE_BYTES, PORT_COMPARED_TARGETS, PORT_COMPARED_DEPTHS, PORT_COMPARED_CHANGED,

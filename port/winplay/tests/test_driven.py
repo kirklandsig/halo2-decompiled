@@ -73,8 +73,7 @@ def driven_pieces():
 
 @check
 def driven_record():
-    """A row of what a program holds every so many seconds and one as the run ends, for a process that is there and one that
-    is not."""
+    """A row of what a program holds every so many seconds and one as the run ends; no row for a process that is gone."""
     with scratch_folder() as folder, mock.patch.object(d, "read_room", lambda pid: (1200, 1777)):
         path = os.path.join(folder, "held.tsv")
         record = d.Record(path, 600)

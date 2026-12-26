@@ -9,13 +9,13 @@ For work that is meant to change no behaviour: new names, a macro written out, a
 out. The console's checker shows that such work kept the console's code, but it never sees what the source has under
 GAME_BUILD, and another compiler may take a line differently that made no difference to the console's.
 
-It builds every game file twice with the port's compiler and the player's flags, from COMMIT and from this checkout,
+It builds the selected game files with the port's compiler and the player's flags, from COMMIT and from this checkout,
 each with its own port/compat and port/platform, and compares each function's machine code and what it refers to. Names
 are carried over by docs/RENAMES.tsv and by both sides' config/globals.csv, and a name that neither has is known by its
 code. The names of types in a signature are left out, texts are compared by their letters, and the line numbers that
-__assume(0) reports count as equal. A file is left out when nothing but comments changed in it and in the headers that
-it reaches: its code cannot be other code. --all takes those too. It needs git and clang, and about two minutes for
-every file; its files are in build/port/same-code/.
+__assume(0) reports count as equal. By default it skips files whose source and headers look unchanged after removing
+comments, blank lines and indentation. --all takes those too. It needs git, tar and clang, and about two minutes for
+every file. It clears build/port/same-code/ before putting its files there.
 
 A small program of its own comes first: two renamed ones must come out the same, and six changed ones must not. The exit
 status is 0 when nothing differs, 1 when something does: read each function named, since other code need not be other
@@ -97,8 +97,8 @@ def plain(name):
 
 
 def functions(path, rename):
-    """{name: what it is made of} for each function and table of an ELF object: its bytes, and each place that refers to
-    something with the name of that thing."""
+    """{name: what it is made of} for each function and data object with a size, except string literals: its bytes,
+    size and references, with strings and unnamed constants given by their contents."""
     data = path.read_bytes()
     table, = struct.unpack_from("<I", data, 32)
     count, = struct.unpack_from("<H", data, 48)
@@ -206,9 +206,9 @@ def how_built(tree):
 
 
 def changed_files(tree, sources):
-    """Those of the checkout's SOURCES that may make other code than in TREE: a changed one, and one that reaches a
-    changed header, comments aside. A header counts by its name alone, wherever it lies: rather a file too many than
-    one too few."""
+    """All the checkout's SOURCES if how_built differs. Otherwise take changed files and those that reach a changed
+    header, ignoring comments, blank lines and indentation. A header counts by its name alone, wherever it lies:
+    rather a file too many than one too few."""
     if how_built(tree) != how_built(ROOT):
         return sources
     old, new = texts(tree), texts(ROOT)
@@ -226,7 +226,7 @@ def changed_files(tree, sources):
 
 
 def by_code(side, single):
-    """SIDE's functions with each name of SINGLE, those that the other side lacks, replaced by the code it stands for."""
+    """Replace references to names in SINGLE by their code. Within SINGLE itself, use one common name for them."""
     def replaced(name, stands_for):
         return frozenset((code, size, tuple((at, how, stands_for.get(target, target), added)
                                             for at, how, target, added in places)) for code, size, places in side[name])
@@ -342,7 +342,7 @@ def renamed_since(commit):
 
 
 def before_renaming(files, rows, tree):
-    """What these files of this checkout were called in TREE."""
+    """For files missing from TREE, look back one rename."""
     back = {}
     for _, old, new in rows:
         back.setdefault(new, old)

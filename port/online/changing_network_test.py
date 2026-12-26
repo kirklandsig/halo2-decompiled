@@ -25,7 +25,7 @@ this machine and the host's network settings stay unchanged.
 - others checks who receives the PC's other address. nobody checks that
   the game sends no probes to a broadcast or loopback address.
 - flood sends 5,000 and 10,000 datagrams a second alongside a member's traffic.
-  drown floods all four ports at once. probes repeatedly requests session data.
+  drown floods all four ports at once. probes repeatedly asks for replies without session data.
 
 The last three measure time and run one at a time. The others run alongside
 them. Needs Linux with user namespaces, the ip command and the port's compiler.

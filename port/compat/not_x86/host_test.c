@@ -8,6 +8,7 @@
 
 int _vsnprintf(char *buffer, size_t count, const char *format, unsigned values);
 
+/* A full buffer has no terminating zero. */
 int port_values_snprintf(char *buffer, unsigned count, const char *format, unsigned values)
 {
 	return _vsnprintf(buffer, count, format, values);

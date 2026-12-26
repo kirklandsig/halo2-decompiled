@@ -2,10 +2,10 @@
    its backends) through the game's own input calls. Built the way a game
    object is (port/window/test.py: the port's clang command, <xtl.h> from
    port/platform), linked with the window's and the runtime's host code.
-   The window library runs with its off-screen or dummy video driver
-   (test.py sets it), so no window ever reaches a display. The test
+   The window library runs with its off-screen or dummy video driver,
+   or X11 without a display (test.py sets it). The test
    presents frames as the graphics device would and reads them back from
-   the library's surface of the window, puts keyboard, mouse and window
+   the window's surface or the renderer, puts keyboard, mouse and window
    events in the library's own event queue, and reads the gamepad the
    runtime then gives the game (XGetDeviceChanges, XInputOpen,
    XInputGetState). The player's resizing is made through the library's
@@ -226,7 +226,7 @@ static void make_frame(unsigned int width, unsigned int height, unsigned int pit
 }
 
 /* the window's surface against the frame, each frame pixel scale x scale;
-   the pixels that differ, or -1 when the surface cannot be read */
+   the pixels that differ, or -1 when the surface cannot be read or is the wrong size */
 static long compare_window(unsigned int width, unsigned int height, unsigned int pitch, unsigned int scale)
 {
 	struct port_window_status status;
@@ -384,7 +384,7 @@ static const struct
 	{"fullscreen", mode_fullscreen}, {"fullscreen-start", mode_fullscreen_start},
 	{"fullscreen-key", mode_fullscreen_key}, {"answer", mode_answer}};
 
-/* a mode by its name and its words; false: there is none of that name */
+/* a mode by its name and its words; false: no such name or too few words */
 static bool run_mode(const char *mode, int words, char **word)
 {
 	for (unsigned i = 0; i < sizeof(g_modes) / sizeof(g_modes[0]); i++)
@@ -426,7 +426,7 @@ int main(int argc, char **argv)
 		printf("%s %s\n", library ? "LIBRARY" : "ACCELERATES", (library ? load_library() : library_accelerates()) ? "yes" : "no");
 		return 0;
 	}
-	/* (these three are about a host without the library) */
+	/* (these three are about a window switched off or unable to open) */
 	if (test_same(mode, "off"))
 		mode_off();
 	else if (test_same(mode, "no-library"))

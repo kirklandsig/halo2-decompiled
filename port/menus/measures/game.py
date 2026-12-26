@@ -26,7 +26,7 @@ PLAYER_WAIT, PLAYER_OWES, PLAYER_LIVES, PLAYER_DIED = 0x164, 0x168, 0x1ac, 0x1b4
 UNIT_PLACE, UNIT_CAMOUFLAGE = 0x30, 0x2b0
 # in the rules: how near a player keeps a vehicle from being replaced
 NEAR_RULES, NEAR_BY = 0x534, 0x28
-# Flags, bombs and balls. The count precedes entries of (object, side, carrier unit, carrier player).
+# Flags, bombs and balls. The count precedes entries of (object, side or ball number, carrier unit, carrier player).
 THINGS, THING_SIZE, THINGS_MOST = 0xc18, 0x10, 9
 ROUNDS_AT = 0x22a                                         # a weapon's rounds: those left over, and those loaded
 # game_engine_is_team_game reads bit 0 of the variant's rule flags (setting 0x5b).
@@ -47,8 +47,7 @@ HILL_MIDDLE, PLAYER_INSIDE = 0x164, 0x1b8
 # FLAG_AWAY is the bit in FLAG_STATE that says the item is away from home.
 FLAG_SECONDS, FLAG_STATE, FLAG_AWAY = 0x114, 0x170, 1
 # more of the same table: a base's two goals (markers of the scenario, -1 for none), each goal's radius and how far it
-# reaches down and up; a bomb's charge in ticks (-1: none) and what is known of it: planted, armed; and the side each
-# base belongs to
+# reaches down and up; a bomb's charge in ticks (-1: none) and what is known of it: planted, armed
 GOALS_AT, GOAL_BOUNDS, BOUNDS_APART, BASES, CHARGE_AT, PLANTED, ARMED = (0x14, 0x26), 0x3c, 0x6c, 9, 0x1a0, 2, 8
 # Bonuses for players in the hill (c_hill_game_engine::player_has_bonus).
 HILL_HIDES, HILL_HARMS, HILL_RESISTS = 0x65, 0x29, 0x2a
@@ -150,7 +149,7 @@ def start_choices(root):
 
 
 def placed(choices, value, named):
-    """The listed weapon that stands where the map names NAMED, with setting 0x53 at VALUE."""
+    """The listed weapon that replaces NAMED, or -1 for none. Resolve random setting 0x53 before passing VALUE."""
     way = choices.get(value)
     return named if way is None else way if isinstance(way, int) else way.get(named, named)
 
@@ -195,7 +194,7 @@ class Level:
         return struct.unpack_from("<3f", raw, UNIT_PLACE) if raw else None
 
     def rounds(self, unit):
-        """Return (reserve rounds, loaded rounds) summed over all weapons the unit carries."""
+        """Return (reserve rounds, loaded rounds) summed over the first magazine of each weapon the unit carries."""
         raw = read_block(self.mem, self.object(unit), UNIT_WEAPONS + 16) or bytes(UNIT_WEAPONS) + b"\xff" * 16
         weapons = [self.object(w) for w in struct.unpack_from("<4i", raw, UNIT_WEAPONS) if w != -1]
         each = [struct.unpack("<2h", read_block(self.mem, w and w + ROUNDS_AT, 4) or bytes(4)) for w in weapons]
@@ -215,7 +214,7 @@ class Level:
 
 
 def player_at(probe, pad=None):
-    """The number of the player at a gamepad of this screen, or None."""
+    """The player number for local user PAD on this screen, or None."""
     got = read_game(probe.mem, probe.at)
     pad = probe.pad if pad is None else pad
     return next((i for i, p in (got or {"players": {}})["players"].items() if p["local"] == pad), None)
@@ -253,7 +252,7 @@ def slot_state(probe, side):
 
 
 def held_by(got, player):
-    """(the flag or bomb a player has, its side), or (-1, -1)."""
+    """(the flag, bomb or ball a player has, its side or ball number), or (-1, -1)."""
     return next(((t, s) for t, s, who in got["loose"] if who == player), (-1, -1))
 
 

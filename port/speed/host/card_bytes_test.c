@@ -8,7 +8,7 @@
    port_sampler_decode gives, to the bit; no byte past the level may be
    written; and the same texels four together (port_texels_fours) must be each
    texel, the one after it, the one below and the one below and after. A kind
-   that has no such bytes, and divisors of another kind, must be refused.
+   that has no such bytes, and a divisor one too small, must be refused.
 
    Argument 1: how many levels; 2: another row of random numbers. With "time" in
    place of them it prints how long each kind takes a texel, the long way and

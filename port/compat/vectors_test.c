@@ -144,7 +144,7 @@ static void setting(void)
 
 static void loading(int count)
 {
-	char room[64] __attribute__((aligned(16))); /* Offset both operands from a 16-byte boundary. */
+	char room[64] __attribute__((aligned(16))); /* Offset the unaligned loads from a 16-byte boundary. */
 	int k = 4 * (1 + (count & 1));
 	memcpy(room + k, &a, 16);
 	memcpy(room + k + 16, &b, 16);

@@ -190,7 +190,8 @@ class MainTable:
 def write_tables(folder, program=None, top=25, span=None, every=30.0):
     """Write table.md and speed.json and return the Markdown text.
     TOP limits the function table. EVERY sets the time window in seconds, with zero disabling that table.
-    SPAN is a pair of start and end times in seconds. It limits the sample tables and grouped thread activity.
+    SPAN is a pair of start and end times in seconds. It limits the sample tables, grouped thread activity
+    and queue notes. The queue counts seconds from its own start.
     With SPAN, write only table-START-END.md."""
     lines, kept = MainTable(run_files.KeptRun(folder, program)).make(top, span, every)
     text = "\n".join(lines)

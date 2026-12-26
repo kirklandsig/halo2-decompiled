@@ -52,13 +52,13 @@ static struct
 static struct
 {
 	int on;
-	/* its display has another size than the window, since when, and which; changed: the
+	/* its display has other bounds than the window, since when, and which; changed: the
 	   system told of a change of the display's settings */
 	int waiting, changed;
 	uint32_t waiting_since;
 	struct port_system_rect waiting_for;
 	/* the window before it: its outside, its inside, its placement and whether it was
-	   maximised; the display it was on (all 0: none was named) and the density there */
+	   maximized, the display it was on (zero bounds if none was named) and the density there */
 	struct port_system_rect outside;
 	unsigned inside[2];
 	struct port_system_placement placement;

@@ -58,7 +58,7 @@ static void __cdecl port_watchdog(void *seconds)
 	/* a crash's report is being written: it ends the program, with its
 	   own list of the threads and its own time limits. Otherwise the
 	   run's one list of threads is the time limit's from here (a crash
-	   from now on writes its line alone) */
+	   from now on writes its line and its summary) */
 	if (__atomic_load_n(&port_crash_thread, __ATOMIC_SEQ_CST) ||
 		!__atomic_compare_exchange_n(&port_places_owner, &none, 1, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
 		for (;;)
@@ -95,7 +95,7 @@ static void __cdecl port_watchdog(void *seconds)
 	exit(PORT_TIME_STATUS);
 }
 
-/* ---- the threads on request ---- */
+/* ---- the threads on request: the request file is removed afterward ---- */
 
 /* how often the request file is looked for */
 #define PORT_REQUEST_MS 50
@@ -132,12 +132,12 @@ static void __cdecl port_requests(void *path)
 
 /* ---- the threads as they start ---- */
 
-/* the threads kept (each later one still gets its line) */
+/* the threads kept (later ones get their lines once the setting is on) */
 #define PORT_SEEN_THREADS 1024
 struct port_seen_thread
 {
 	unsigned long id, low, top, main;
-	/* 1 once its numbers are in; 1 once its line is written (by the
+	/* 1 once its numbers are in; 1 once its line is claimed (by the
 	   thread itself, or by the start-up for a thread seen before the
 	   setting was read) */
 	volatile long ready, written;
@@ -201,8 +201,8 @@ static void __stdcall port_thread_seen(void *image, unsigned long reason, void *
 	__asm__ volatile("movl %%fs:0xe0c, %0" : "=r"(seen->low));
 	seen->main = reason == 1;
 	__atomic_store_n(&seen->ready, 1, __ATOMIC_SEQ_CST);
-	/* the setting read: the line now. Otherwise the start-up writes it
-	   when it reads the setting (one of the two sees the other's mark) */
+	/* the setting on: the line now. Otherwise the start-up writes the
+	   lines kept if it turns the setting on */
 	if (__atomic_load_n(&port_seen_lines, __ATOMIC_SEQ_CST) == 1)
 		port_seen_say(seen);
 }
@@ -212,7 +212,7 @@ __declspec(allocate(".CRT$XLB")) __attribute__((used))
 const port_tls_callback port_thread_seen_callback = port_thread_seen;
 
 /* the setting, read once by the entry point (the C library's environment
-   is there by then): on, the lines of every thread seen so far */
+   is there by then): on, the lines of the threads kept so far */
 static void port_seen_threads_start(void)
 {
 	const char *setting = port_setting("HALO2_PORT_WINDOWS_NEW_THREADS");
@@ -241,7 +241,7 @@ static void port_begin_and_wait(void (__cdecl *thread)(void *), void *argument, 
 }
 
 /* what the settings ask of the start-up: the threads' places, on request and at
-   a time limit. The answer: the limit's seconds, 0 for none */
+   a time limit. The answer: the limit's seconds, zero or less for none */
 static long port_start_watchers(void)
 {
 	const char *limit = port_setting("HALO2_PORT_WINDOWS_SECONDS");

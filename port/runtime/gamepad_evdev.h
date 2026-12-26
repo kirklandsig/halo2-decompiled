@@ -17,7 +17,7 @@
 #define PORT_EVDEV_WAITS (-2) /* port_evdev_add: taken, with no port yet */
 #define PORT_EVDEV_STIRS 32 /* a real pad's last presses, for a copy that is read after several */
 
-/* two makers, by the vendor's number in struct input_id */
+/* two makers, by the vendor's number in struct input_id and no pad takes rumble */
 #define PORT_EVDEV_SONY 0x054c
 #define PORT_EVDEV_NINTENDO 0x057e
 
@@ -102,7 +102,7 @@ struct port_evdev_bind
 	unsigned char target;   /* the element: a PORT_MAP_ button or axis */
 	unsigned char hat_mask; /* a hat input's directions, PORT_HAT_ */
 	int code;               /* the device's key or axis code, or a hat's number (0-3) */
-	int input_minimum;      /* an axis input's range, -32768 to 32767; reversed by ~ */
+	int input_minimum;      /* an axis input's range, -32768 to 32767 or either half; reversed by ~ */
 	int input_maximum;
 	int output_minimum;     /* an axis output's range */
 	int output_maximum;

@@ -51,8 +51,7 @@ static void report_pad_out(int pad)
 	g_report_pads[pad].here = 0;
 }
 
-/* waits until the backend's search has found a pad and opened it, which on a
-   busy host can take seconds */
+/* waits up to ten seconds for the backend's search to find a pad and open it */
 static void wait_until_opened(int pad)
 {
 	DWORD start = GetTickCount();
@@ -127,7 +126,7 @@ static void check_report_buttons(HANDLE pad)
 	TEST_CHECK("XInputGetState", "all buttons at once", good);
 }
 
-/* every step of the sticks and the triggers, each on a way of its own */
+/* every step of the sticks and the triggers, the two sticks each on a way of its own */
 static void check_report_steps(HANDLE pad)
 {
 	bool sticks = true, triggers = true;
@@ -272,7 +271,7 @@ static int run_playstation(const char *, void *library)
 }
 
 /* "playstation-form": a pad in a form nobody can read. It gets no port, and the
-   log names it once (test.py reads that), until it is switched off and on */
+   log names it once (output_checks.py reads that), until it is switched off and on */
 static int run_playstation_form(const char *, void *library)
 {
 	DWORD seen_in, seen_out;
@@ -298,7 +297,7 @@ static int run_playstation_form(const char *, void *library)
 }
 
 /* "playstation-kept": a launcher's list of pads that it keeps names the first
-   kind (test.py sets it); the other kind plays */
+   kind (windows_tests.py sets it); the other kind plays */
 static int run_playstation_kept(const char *, void *library)
 {
 	DWORD seen_in, seen_out;
@@ -692,7 +691,7 @@ static int run_playstation_adapter(const char *, void *library)
 }
 
 /* "playstation-busy" checks that a pending motor write leaves other pads
-   free to play. It also checks cancellation, recovery and shutdown. */
+   free to play. It also checks cancellation, recovery and unplugging a busy pad. */
 static int run_playstation_busy(const char *, void *library)
 {
 	DWORD seen_in, seen_out;

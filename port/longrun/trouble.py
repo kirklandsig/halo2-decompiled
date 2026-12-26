@@ -58,7 +58,7 @@ class Trouble(command.Case):
         self.tell_all(run, "%-18s " % place)
 
     def kill(self, number, moment):
-        """One start that is gone MOMENT ms into a save, or left as usual (None)."""
+        """One start that is gone MOMENT ms after the new save file is seen, or left as usual (None)."""
         name = "%d %s" % (number, "left as usual" if moment is None else "killed at %d ms" % moment)
         run = self.start(Troubled, lambda player: player.killed(self.kept, moment), 900, name)
         after, unfinished = saves(self.drives)

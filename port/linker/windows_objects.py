@@ -66,7 +66,7 @@ def windows_elf_name(name):
 
 
 def windows_coff_name(name):
-    """windows_elf_name the other way."""
+    """Keep names beginning with '?' and prefix the others with an underscore."""
     return name if name.startswith("?") else "_" + name
 
 
@@ -160,6 +160,6 @@ class WindowsCode(ImageCode):
         return start + self.delta, self.names[name], self.owner.get(name)
 
     def place(self, address):
-        """An address in words, or None outside the program's functions."""
+        """An address in words, or None without a nearby preceding map symbol."""
         function = self.function(address)
         return function and "%s+0x%x" % (function[1], address - function[0])

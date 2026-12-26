@@ -39,7 +39,7 @@ enum port_report_half
    what the pad has answered, and has the measures to itself */
 struct port_switch_pad
 {
-	int step, tries;   /* the step, and how often it was sent */
+	int step, tries;   /* the step, and how often it or the lamp report was tried */
 	long long sent_at;
 	int answered;      /* 1 more than the last step that was answered */
 	int speaks;        /* the pad reports by itself */
@@ -104,7 +104,7 @@ struct port_report_pad
 	int push;          /* a stick is pushed on the current press */
 	int like;          /* number of the matching library pad, or -1 */
 	int like_before;   /* library pad that matched the previous press */
-	unsigned presses;  /* this pad's press count */
+	unsigned presses;  /* press count for this place in the table */
 	unsigned ahead;    /* library count minus this pad's count at the first match */
 	long long pressed; /* start time of the press under comparison, or 0 */
 	unsigned down;     /* the buttons of the last report */
@@ -119,7 +119,7 @@ struct port_report_pad
 	   and its own share of the state (gamepad_reports.c, "a gamepad in two halves") */
 	enum port_report_half half;
 	struct port_report_pad *other_half;
-	struct port_report_pad *last_half; /* kept like last_port while the path stays the same */
+	struct port_report_pad *last_half; /* kept until either path changes hands or either half pairs anew */
 	struct port_report_state share;
 	/* the sending side: the sending lock's, but for the length */
 	unsigned long out_length; /* the longest output report's */

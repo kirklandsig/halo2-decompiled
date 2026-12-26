@@ -56,7 +56,7 @@ unsigned char port_room_requests[0x54] __asm__("?main_globals@@3Us_main_globals@
 #define PORT_ROOM_QUIT 0x49
 #define PORT_ROOM_CAMPAIGN 1
 #define PORT_ROOM_SHARED 2
-#define PORT_ROOM_TWO 0x134 /* whether two play the campaign on this copy */
+#define PORT_ROOM_TWO 0x134 /* whether the campaign is cooperative */
 
 /* The game time record holds the active flag at byte 0, the pause flag
    at byte 1 and the tick count at byte 8. A menu also has a map.
@@ -78,7 +78,7 @@ int port_window_level_ticks(unsigned *ticks)
 	return 1;
 }
 
-/* The session manager holds an active flag and two session addresses.
+/* The window checks the session manager's initialized flag and its party and match addresses.
    port_room_machines counts machines in the party. port_room_leave(0)
    starts a normal exit from both sessions, allowing time to notify peers
    and hand over hosting. Each session's state reaches 0 when it ends. */
@@ -114,7 +114,7 @@ void PORT_WINDOW_CALL port_player_say_end(const char *prefix, const char *text)
 #define PORT_CLOSE_LEAVE 30.0 /* the same for a player who closed the window and waits */
 #define PORT_CLOSE_AGAIN 0.5 /* a close this soon after the first is the same one: one library tells it twice */
 #define PORT_ROOM_TELL 12.0  /* seconds the game has to leave the others' session at the most */
-#define PORT_ROOM_TOLD 0.5   /* and the frames after it: the last message is on its way */
+#define PORT_ROOM_TOLD 0.5   /* and the seconds after it: the last message is on its way */
 
 static struct
 {
@@ -123,7 +123,7 @@ static struct
 	void *piece;                   /* the piece held back */
 	double asked_at;               /* the last question */
 	int step;                      /* PORT_WINDOW_ROOM_... */
-	int campaign;                  /* a campaign level was left for it */
+	int campaign;                  /* the game was asked to leave a campaign level */
 	int ending;                    /* the end is decided: the others are told first */
 	double since, menu_since;
 	port_window_room_call driver;  /* the graphics driver's own answer */
@@ -263,6 +263,7 @@ static int port_others_wait(double now)
 	return port_others.step != PORT_OTHERS_DONE;
 }
 
+/* A driver joining after startup may be asked for the reserve at once. */
 void PORT_WINDOW_CALL port_window_room_driver(port_window_room_call call)
 {
 	port_room.driver = call;

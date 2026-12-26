@@ -60,7 +60,7 @@ int main(int argc, char **argv)
         size_t at = 0;
         while (at + 16 < header_size && memcmp(header + at, audio, 16))
             ++at;
-        const BYTE *wave = header + at + FORMAT_AT; /* read as music.c reads it */
+        const BYTE *wave = header + at + FORMAT_AT; /* at the offsets music.c uses */
         struct sound_music_form form = {wave[2], wave[4] | wave[5] << 8, wave[8] | wave[9] << 8 | wave[10] << 16,
                                         wave[12] | wave[13] << 8, {0}};
         memcpy(form.settings, wave + SETTINGS_AT, sizeof(form.settings));

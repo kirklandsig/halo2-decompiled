@@ -36,7 +36,7 @@ QUANT = 61              # the step every band of a sound block is given
 UNIT = math.exp(QUANT * 0.15289164787221953823) * 2 / math.sqrt(2048)
 BARS = ((235, 128, 128), (16, 128, 128), (81, 90, 240), (145, 54, 34), (41, 240, 110))
 PURE = ((255, 255, 255), (0, 0, 0), (255, 0, 0), (0, 255, 0), (0, 0, 255))
-PACKET = 512 / SOUND_RATE   # the sound goes to the device in packets of this length, and it counts whole ones
+PACKET = 512 / SOUND_RATE   # the sound goes to the device in packets up to this long, and it counts whole ones
 SLACK = 0.010               # how far the film's clock may run past the packet that plays
 WAIT = 0.002                # a wait for a picture ends this close to its time
 GUARD = 900                 # seconds after which a run is taken for one that never ends: no measure of anything
@@ -141,7 +141,7 @@ def sound_packet(blocks):
                 bits.put(QUANT, 8)
             for first in range(2, 2048, 8):
                 last = min(first + 8, 2048)
-                bits.put(0, 1)              # eight coefficients
+                bits.put(0, 1)              # up to eight coefficients
                 if tone and first <= tone[0] < last:
                     width = tone[1].bit_length()
                     bits.put(width, 4)
@@ -283,7 +283,7 @@ class Cases:
         self.log.write("%s %s\n" % ("PASS" if good else "FAIL", label))
 
     def play(self, path, *words, environment=None, show=True, binary=None):
-        """the fixture's lines for one film as a record of what it said"""
+        """the fixture's lines for one film as a record of what it said; measure removes the played= file afterward"""
         played = None
         for word in words:
             if word.startswith("played="):
@@ -342,7 +342,7 @@ def in_order(said, count, squares=True):
 
 
 def timing(said, late=0.0):
-    """Return two lists of offsets in seconds from each picture's due time, starting with picture 2.
+    """Return two lists of offsets in seconds from each picture's due time, skipping the first picture shown.
     The first uses the display time, the second the amount of sound played. Add late to each due time."""
     told = [(p, (int(p["number"]) - 1) * PERIOD + late) for p in said["pictures"][1:]]
     return [float(p["at"]) - due for p, due in told], [float(p["sound"]) - due for p, due in told]
@@ -527,7 +527,7 @@ def run_cases(cases, check, play, films, drive, mac):
                  heard_later(play(plain, "behind=100:20:300", "samples=1"), [(2, 0.1), (21, 0.3)], [(1, 0.1), (20, 0.2)]))
 
     def awake(said, after, seconds):
-        """the same run on a clock that left out the sleep of so many seconds behind picture AFTER"""
+        """change the run in place to leave out the sleep of so many seconds behind picture AFTER"""
         for told in [p for p in said["pictures"] if int(p["number"]) > after]:
             told["at"] = float(told["at"]) - seconds
         if "end" in said:
@@ -541,7 +541,7 @@ def run_cases(cases, check, play, films, drive, mac):
         problems = in_order(said, count)
         if problems:
             return problems
-        # the film stands from the end of its first packet until the device has taken nothing for a second
+        # the film stands one packet and SLACK seconds in until the device has taken nothing for a second
         problems += within("the film's length", [float(said["end"]["seconds"])], length + 1 - PACKET - SLACK - 0.001,
                            length + 1 - PACKET - SLACK + WAIT)
         if "the sound device takes none of its sound" not in said["errors"]:

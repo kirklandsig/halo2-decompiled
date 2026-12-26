@@ -25,8 +25,8 @@
 
 static const struct port_wave_calls *wave;
 
-/* called with the headset's lock held (voice_sound.c opens its devices
-   so), so one thread at a time; both sets of calls are needed */
+/* voice_sound.c opens its devices with the headset's lock held, so one
+   thread at a time there; both sets of calls are needed */
 static int wave_library(void)
 {
 	const struct port_wave_calls *calls;
@@ -79,7 +79,7 @@ struct port_voice_device
 	int record;
 	struct wave_stream *stream;        /* NULL while there is no device */
 	int tried;                         /* one has been asked for */
-	unsigned int asked;                /* when that was, the last time */
+	unsigned int asked;                /* when the device was last asked for or lost */
 	unsigned int due;                  /* with none: when the next block's time is over */
 	int told;                          /* port_voice_device_tell's */
 };
@@ -129,7 +129,7 @@ static void wave_stream_close(struct wave_stream *stream, int record)
 		struct port_wave_block *block = &stream->blocks[i];
 		if (!(wave_flags(block) & PORT_WAVE_PREPARED))
 			continue;
-		/* the patience is one for all of them */
+		/* after one block times out, no more are waited for */
 		if ((wave_flags(block) & PORT_WAVE_OUT) && (kept || wave_wait(block, PORT_WAVE_OUT, 0)))
 			kept = 1;
 		if (record)

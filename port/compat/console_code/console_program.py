@@ -68,15 +68,17 @@ class Console:
         return self.starts[max(bisect.bisect_right(self.starts, address) - 1, 0)]
 
     def variable_at(self, address):
-        """Return the nearest symbol address at or below this address and the byte offset from it."""
+        """Return the nearest symbol address at or below this address and the byte offset from it.
+        Below the first symbol, this wraps to the last.
+        """
         start = self.named[bisect.bisect_right(self.named, address) - 1]
         return start, address - start
 
     def read_function(self, start):
-        """Return call targets, global references, float instruction count and stack words popped on return.
+        """Return call targets, global references, float arithmetic count and stack words popped on return.
 
-        The targets are None if the function cannot run in isolation. The stack count is None
-        if the return instructions give no single answer.
+        If the function cannot run in isolation, the targets are None and the scan stops early.
+        The stack count is None if the returns give no single answer.
         """
         calls, variables, steps, ends = set(), set(), 0, set()
         for word, operands in self.code[start]:

@@ -143,8 +143,8 @@ static inline double sound_low_band(struct sound_split *s, double input, double 
     return s->low;
 }
 
-/* Once a block, for what a filter keeps: a value too small for a float counts
-   as silence. Left alone it would never get to zero, since each step among
+/* Once a block, for what a filter keeps: a value too small for a normal float counts
+   as silence. Left alone it may never get to zero, since each step among
    the smallest numbers rounds back to the same one, and a processor can take
    a hundred times as long over those. */
 static inline void sound_settle(double *kept)

@@ -70,7 +70,7 @@ class KeyCases(AtTheKeyboard):
         yield from self.close_the_window()
 
     def shared_with(self, step=0):
-        """From the title into a split screen game of one player, on the map STEP rows on in the lobby's list."""
+        """From the lobby into a split screen game of one player, on the map STEP rows on in the lobby's list."""
         if step:
             yield from self.pick(0, screens.MAPS, step)
         yield from self.shared_begins()

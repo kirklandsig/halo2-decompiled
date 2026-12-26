@@ -3,7 +3,7 @@
 
    The drawing thread's time by the device's parts; the time in no part is the game's own.
    port_time_enter(part) and port_time_leave() pair up around a part (nested parts take their time
-   out of the outer one's); port_time_frame() ends a frame (D3DDevice_Swap's end). */
+   out of the outer one's); port_time_frame() ends a frame after D3DDevice_Swap's pace wait. */
 #ifndef PORT_GRAPHICS_TIME_H
 #define PORT_GRAPHICS_TIME_H
 
@@ -21,12 +21,12 @@ enum port_time_part
 	PORT_TIME_TEXTURE,  /* a texture's texels decoded into the staging ring for the backend */
 	PORT_TIME_PIPELINE, /* the backend's shaders and pipelines made (the host device compiles them) */
 	PORT_TIME_MEMORY,   /* the game's memory to the backend's images and back */
-	PORT_TIME_WAIT,     /* the host device working through the commands recorded (submit and wait) */
-	PORT_TIME_RASTER,   /* the software rasteriser (headless, or the check's twin of a draw) */
+	PORT_TIME_WAIT,     /* waits for the host device's commands, including earlier submissions */
+	PORT_TIME_RASTER,   /* the software rasterizer (headless, draws the backend declines, or the check's twin of a draw) */
 	PORT_TIME_CLEAR,    /* clears */
 	PORT_TIME_PRESENT,  /* the present: the back buffer's image brought up to date */
 	PORT_TIME_CHECK,    /* the check's comparisons at a present */
-	PORT_TIME_FILE,     /* the frame file and its notes */
+	PORT_TIME_FILE,     /* the frame file and its notes, and the frame for the window */
 	PORT_TIME_PACE,     /* D3DDevice_Swap's wait for the presentation interval, and the game's own for a blank (blank_wait.cpp) */
 	PORT_TIME_SECOND,   /* the game's thread waiting for the second one's calls (graphics_second.h) */
 	PORT_TIME_PARTS
@@ -39,11 +39,11 @@ struct port_time_totals
 	unsigned long waits[PORT_TIME_PARTS];
 	unsigned long frames;              /* frames ended */
 	uint64_t frame_ns, slowest_ns;     /* their time, and the longest one's */
-	unsigned long draws, triangles;    /* at the last frame's end (the per-frame rows) */
+	unsigned long draws, triangles;    /* at frame's end in port_time_at_frame only; zero in port_time_totals_get */
 	unsigned long other_threads;       /* parts entered on a thread not measured */
-	/* what the backend recorded (port_time_count): render passes begun,
-	   of them on a framebuffer other than the pass before's, layout
-	   changes (pipeline barriers), copies between buffers and images */
+	/* what the backend recorded (port_time_pass and port_time_count):
+	   render passes begun, framebuffer switches (the first framebuffer
+	   counts), pipeline barriers, copies of buffers and images */
 	unsigned long counts[4];
 	unsigned long counts_at_frame[4];
 };
@@ -66,12 +66,12 @@ void port_time_second_thread(void);
 /* the game comes to its wait for a blank, once a turn of its main loop. A
    frame with more than one held pictures back (graphics_slow.c) */
 void port_time_blank_wait(void);
-/* the steady clock in nanoseconds where the times are read (the frame
-   times' file, the frame file's notes, the lines for slow frames), else 0 */
+/* the steady clock in nanoseconds where the times are read (the Android
+   report, the frame times' file, the frame file's notes, the lines for slow frames), else 0 */
 uint64_t port_time_clock(void);
 void port_time_totals_get(struct port_time_totals *out);
-/* 1: every part is timed from here on, 0: the rare ones alone again (graphics_slow.c, for a rate
-   that stays low). Nothing changes where a file or the notes have them all timed anyway */
+/* 1: raise timing from the rare parts to all, 0: undo that change (graphics_slow.c, for a rate
+   that stays low). Nothing changes where timing is off or all parts are timed anyway */
 void port_time_all_parts(int all);
 char const *port_time_part_name(int part);
 /* ---- why a frame took long (graphics_slow.c) ----
@@ -85,9 +85,9 @@ enum port_slow_counted
 {
 	PORT_SLOW_SHADERS,         /* shaders the card's driver made while the draw waited */
 	PORT_SLOW_SHADERS_IN_HAND, /* and those a thread of the port was still making */
-	PORT_SLOW_LEVELS,          /* levels that came, with their shaders made before their first picture */
+	PORT_SLOW_LEVELS,          /* levels that came, with their shaders asked for before their first picture */
 	PORT_SLOW_TEXTURES,        /* textures' images made and filled */
-	PORT_SLOW_TEXTURES_AGAIN,  /* images filled once more, as the texture's bytes had changed */
+	PORT_SLOW_TEXTURES_AGAIN,  /* images filled once more, as the texture's bytes may have changed */
 	PORT_SLOW_TEXTURE_BYTES,   /* the bytes written for both */
 	PORT_SLOW_COMPARES,        /* textures' bytes compared with those their images were made from */
 	PORT_SLOW_COMPARE_BYTES,
@@ -105,12 +105,12 @@ struct port_slow_frame
 	uint64_t frame_ns, usual_ns;         /* the frame's time, and about what those before it took */
 	uint64_t ns[PORT_TIME_PARTS];        /* its parts' times */
 	uint64_t beside_ns[PORT_TIME_PARTS]; /* of them, on the second thread, beside the game */
-	uint64_t worked_ns;                  /* what the game's thread had a processor for outside the rare parts */
-	struct port_game_waits waits;        /* and what of that time it waited for another thread */
+	uint64_t worked_ns;                  /* processor time outside the rare parts, or the frame's time without a processor clock */
+	struct port_game_waits waits;        /* elapsed and processor time waiting for another thread */
 	unsigned long held;                  /* pictures the game made and did not show before this one */
 	unsigned long second;                /* since the first frame */
 	unsigned long draws, triangles;
-	int on_card;                         /* the card draws, not the software path */
+	int on_card;                         /* the Vulkan backend is on */
 	unsigned long left_out;              /* slow frames before it that got no line */
 	unsigned long counts[PORT_SLOW_COUNTS];
 	struct port_slow_why whys[4];
@@ -124,8 +124,10 @@ struct port_slow_rest
 struct port_slow_rest port_slow_rest(struct port_slow_frame const *frame);
 uint64_t port_slow_over(void);           /* the nanoseconds a frame may take, 0 never too many */
 void port_slow_count(int what, unsigned long number);
+/* keeps the pointer, even across frames */
 void port_slow_waits_for(char const *words);
 void port_slow_waited(uint64_t ns);
+/* updates *usual even for a slow frame */
 int port_slow_judge(uint64_t *usual, uint64_t frame_ns, uint64_t limit);
 void port_slow_text(char *out, size_t room, struct port_slow_frame const *frame);
 void port_slow_frame(struct port_slow_frame *frame);

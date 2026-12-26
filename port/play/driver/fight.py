@@ -16,7 +16,7 @@ CLOSE = 3.0
 CROWD = 3                   # so many that see the unit begin a fight before the first hit
 # ticks a fight lasts at the most (three times as long while it does harm), and those of the walk after it
 MOST, REST = 450, 200
-NO_USE = 150                # ticks without harm, the shield whole, after which a fight is left
+NO_USE = 150                # ticks without harm, the shield at least 0.8, after which a fight may be left
 # ticks a target counts as seeing the unit after it last did, and ticks a new one is kept
 KEEP_SIGHT, KEEP_TARGET = 40, 60
 # what one fight leaves for the next
@@ -79,7 +79,7 @@ class Fight:
     # ---- whom
 
     def left_alone(self, a):
-        """Whether an enemy stands where bursts have done it no harm."""
+        """Whether an enemy stands where the fight left it alone."""
         return math.dist(a[3], self.s.get("spent", {}).get(a[0], (1e9, 0.0, 0.0))) <= 0.5
 
     def fight_with(self, tick, pos, f):
@@ -138,9 +138,8 @@ class Fight:
         return d, a
 
     def leave_alone(self, tick, f, d, a):
-        """Whether the target is let be while it stays where it is: bursts take nothing from it, or it stood still
-        under eight of them and nothing has hit the unit. Not one that would then have the unit's back, or that dry
-        weapons leave only blows for."""
+        """Whether the target is let be while it stays where it is. Bursts take nothing from it and it is far enough
+        away, or it stood still under eight of them and nothing has hit the unit for 250 ticks."""
         s, hit = self.s, tick - self.s.get("hit_at", -10000)
         if self.o["dry"] and self.left_of(a) is not None and f.get("dry", 0) >= self.o["dry"] and \
                 d > self.o["step_away"] and \
@@ -162,8 +161,8 @@ class Fight:
     # ---- from when to when
 
     def begins(self, tick, pos, f, foes, seeing, near, stand):
-        """Whether a fight begins: an enemy near, or any in reach once the unit was hit or a crowd sees it; after the
-        last one only when its rest is over, or is cut short by one close or by a hit since."""
+        """Whether a fight begins: an enemy near, or any in reach after a recent hit or when a crowd sees the unit.
+        A stand or an ambush skips the rest, and one close or a hit since with one near cuts it short."""
         if not foes:
             return False
         nearest, hit_at = foes[0][0], self.s.get("hit_at", -10000)
@@ -186,7 +185,7 @@ class Fight:
         return f
 
     def fight_done(self, tick, f, foes, near):
-        """Why the fight ends now, or None. One that takes of its target is not broken off."""
+        """Why the fight ends now, or None. One that takes of its target lasts up to three times as long."""
         s, long, nearest = self.s, tick - f["since"], foes[0][0] if foes else 1e9
         good = bool(foes) and tick - f.get("harm_at", -10000) <= 120
         if long > MOST * (3 if good else 1):

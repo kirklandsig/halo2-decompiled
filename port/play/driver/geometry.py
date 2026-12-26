@@ -29,7 +29,8 @@ def half_turn(degrees):
 
 
 def box(reads, n):
-    """Trigger volume n as (forward, left, up, corner, extent), or None when unread or not a box."""
+    """Trigger volume n as (forward, left, up, corner, extent), or None when unread or not a box.
+    A box on an object is in that object's node frame."""
     got = []
     for off in BOX_FIELDS:
         v = triple(reads.get(box_spec(n, off)))

@@ -52,7 +52,8 @@ static float test_value(void)
 /* the operations they use, by the numbers an instruction has for them: one of the vector ones and one of the scalar */
 enum { NO_OPERATION = 0, MOVE = 1, MULTIPLY = 2, MULTIPLY_ADD = 4, DOT_3 = 5, DOT_3_ADD = 6, DOT_4 = 7, LARGER = 10 };
 enum { SCALAR_MOVE = 1, RECIPROCAL = 2, INVERSE_ROOT = 4, POWER_OF_TWO = 5, LIGHTING = 7 };
-/* an operand: a temporary, the input or the constant, its number, and its swizzle (two bits a part) */
+/* an operand: a temporary, the input or the constant, its number (given separately for a constant),
+   and its swizzle (two bits a part) */
 enum { TEMPORARY = 1, INPUT = 2, CONSTANT = 3 };
 enum { AS_IT_IS = 0x1b, ALL_X = 0x00, ALL_Y = 0x55, ALL_W = 0xff, XZXZ = 0x22 };
 struct test_operand
@@ -76,7 +77,7 @@ static void test_step(DWORD w[4], DWORD vector_op, DWORD scalar_op, DWORD consta
 		(scalar_mask << 16) | (output_mask << 12) | (1u << 11) | (output << 3) | (from_scalar << 2) | flags;
 }
 
-/* A program of COUNT instructions run in every way the stage has, each vertex with the same two inputs. The ways: a
+/* A program of COUNT instructions (STEPS starts with a spare header word), each vertex with the same two inputs. The ways: a
    vertex alone (0), four at once (1), a block of 16 by the loops over the plan (2) and by the program's own code (3).
    1 where each vertex's position is the one given */
 static int test_known(DWORD const *steps, DWORD count, float const input[2][4], float const expected[4])
@@ -165,7 +166,7 @@ static void test_known_positions(void)
 		test_check("a write to one part of temporary 12 keeps the others of the position",
 			test_known(words, 3, input, expected));
 	}
-	/* the scalar result to output 0's x, the vector one to temporary 12's */
+	/* the scalar result to output 0's x, the vector one to temporary 12's x and y */
 	test_step(&words[5], MOVE, SCALAR_MOVE, 0, r2, none, v0, 12, 0xc, 0, 0, 0x8, 1, 0);
 	{
 		static float const expected[4] = { 3.0f, 13.0f, 0.0f, 1.0f };
@@ -174,10 +175,10 @@ static void test_known_positions(void)
 	}
 }
 
-/* 0 times anything is 0: each operation that multiplies, with an infinity
-   and with a NaN beside the 0, from a constant, from an input and from an
-   earlier instruction, and where a later instruction would have hidden
-   the NaN the host's product is */
+/* 0 times anything is 0: the products and dot products, with an infinity
+   and with a NaN from a constant beside the input's 0, and with an infinity
+   from an earlier instruction, and where a later instruction would have
+   hidden the NaN the host's product is */
 static void test_known_products(void)
 {
 	static DWORD words[1 + 4 * 32];
@@ -288,8 +289,8 @@ static void test_random_inputs(float inputs[][PORT_VERTEX_REGISTERS][4], int ver
 
 /* a program of 1 to MOST random instructions: every vector operation the stage knows (0 to 13), every scalar one (0 to
    7), and random operands, swizzles, negations, temporaries, masks and constants, some of them by the address register.
-   Each writes an output register, never a constant. With SOME_NONE one in three writes no output; with SOME_PLACES some
-   write the position (temporary 12, output 0) */
+   An output goes to a register, never a constant. With SOME_NONE one in three has its output mask cleared;
+   with SOME_PLACES some name the position (temporary 12, output 0) */
 enum { SOME_NONE = 1, SOME_PLACES = 2 };
 static void test_random_words(DWORD *words, DWORD most, int kinds)
 {
@@ -474,8 +475,8 @@ static void test_change_constant(void)
 		*cell = *cell == 0.0f ? -*cell : 0.0f;
 }
 
-/* what port_program_code_counts counts: blocks run by the programs' own code; programs written, found again after another
-   had run, and refused; blocks compared with the loops, and those that differed */
+/* what port_program_code_counts counts: blocks run by the programs' own code; programs written, found again in the
+   cache, and refused; blocks compared with the loops, and those that differed */
 enum { CODE_RUN, CODE_WRITTEN, CODE_FOUND, CODE_REFUSED, CODE_COMPARED, CODE_DIFFERENT, CODE_COUNTS };
 
 /* blocks of 1 to 16 by the loops over the plan, by the program's own code
@@ -628,7 +629,7 @@ static int test_block_alone(float const numbers[PORT_PROGRAM_BLOCK])
 }
 
 /* The exponential and the logarithm where only their exponents are taken (port_row_exponent), as the game's invisible
-   figures have them at each corner. A vertex alone calls the C library, a block must not, and has to give the same: for
+   figures have them at each corner. A vertex alone calls the C library, a block avoids it where it can and must agree: for
    the numbers around each power of two, where the library's logarithm may round up to it, and for random ones */
 #define TEST_NEAR 300                  /* so many numbers to each side of a power of two */
 static void test_exponents(void)

@@ -1,4 +1,4 @@
-/* port/macos/sound/darwin.h: put in front of each file of port/sound that
+/* port/macos/sound/darwin.h: put in front of the device and test drivers that
    build.py compiles for macOS (-include), so that the files stay as they are.
    The comment over each name says which file needs it. */
 #ifndef PORT_MACOS_SOUND_DARWIN_H

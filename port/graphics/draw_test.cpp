@@ -226,8 +226,8 @@ static bool memory_holds_expected(void)
 	return same;
 }
 
-/* the front buffer's memory through a lock (the backend's image comes to
-   it first) against the copy of the frame last presented */
+/* the front buffer's memory through a lock (the backend's newer pixels come to
+   it first unless the check is on) against the copy of the frame last presented */
 static bool shown_holds_expected(void)
 {
 	D3DSurface *front = NULL;
@@ -256,7 +256,7 @@ static draw_counts read_draw_counts(void)
 	return c;
 }
 
-/* so many primitives drawn since, by the backend or in the memory, and none counted as not drawn */
+/* so many draw calls since, by the backend or in the memory, and none counted as not drawn */
 static bool draws_made(draw_counts const &before, unsigned long draws)
 {
 	draw_counts const after = read_draw_counts();
@@ -807,7 +807,7 @@ static void memory_holds_the_draws(void)
 	else
 		apart = ~0ul;
 	printf("apart %d %lu pixels, by at most %d\n", g_frames + 1, apart, most);
-	/* every draw goes through the backend's pixel stage, which weighs the colours in the
+	/* with the check on, the backend's pixel stage weighs the colors in the
 	   software path's steps, so the two frames are the same, byte for byte */
 	TEST_CHECK("draw", "the back buffer's memory holds the frame the backend drew, through a lock (with the check: "
 		"the software rasteriser's frame, the same)",
@@ -868,9 +868,9 @@ static void push_two_quads(void)
 		backend_holds_expected());
 }
 
-/* effect_sprite_draw_quad's form: the colour as a constant input (0x1a00 + register 9 * 16, four floats), then an
-   inline array of positions alone (the table with register 9 off), written through the device's pointer;
-   immediate_primitive_end's end word the same way, run at the next call that reaches the device */
+/* constant inputs and inline corners as in effect_sprite_draw_quad: here the color is four floats
+   (0x1a00 + register 9 * 16), then an inline array of positions alone (the table with register 9 off),
+   written through the device's pointer; immediate_primitive_end's end word the same way, run at the next device call */
 static void push_constant_colour(void)
 {
 	static float const strip[4][2] = { { 300, 300 }, { 380, 300 }, { 300, 360 }, { 380, 360 } };
@@ -1057,7 +1057,7 @@ static void print_vertex_counts(void)
 {
 	unsigned long four_runs = 0, four_lanes = 0, wide = 0, lanes = 0, planned = 0, plan_checked = 0, plan_different = 0;
 	unsigned long row_blocks = 0, rows_checked = 0, rows_different = 0, code[6];
-	/* the stream draws' vertices run four at once */
+	/* the stream draws' and immediate draws' vertices run four at once */
 	port_program_four_counts(&four_runs, &four_lanes);
 	printf("vertices four at once %lu %lu\n", four_runs, four_lanes);
 	/* the scalar steps of those runs (the game's program takes the clamped reciprocal of w) on all lanes at once, and

@@ -25,7 +25,7 @@ Unless the line specifies another frame, X Y Z are relative to the start frame, 
   run V                         run toward V, bypassing fights and retreats where possible
   dash V                        run with the move stick held between pushes
   rest V X Y Z                  pause here on a run to let the shield recharge. A hit or a nearby enemy can end the pause.
-  avoid V X Y R                 for the search and the planner nothing within R of (X, Y) can be walked
+  avoid V X Y R                 the search excludes cells within R of (X, Y); the planner charges extra for steps there
   hole X Y Z R                  a hole in a floor of height Z: a push that would lead over it is turned to pass it by
   edges V ..                    treat ground away from known paths as unsafe on the way to V and during the stand after it
 

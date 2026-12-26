@@ -178,7 +178,7 @@ void WINAPI port_D3DDevice_SetPixelShader(DWORD handle)
    shader_state_apply_pixel_program, pixel_shader_apply and others pass a 0xf0-byte definition
    (often on their stack, or the shared g_render_pixel_shader_definition they fill again for the
    next draw), or null. Copied, so later changes to the caller's words do not reach the draws
-   already made; its final combiner constants become the final combiner's (graphics_pixel.c runs
+   already made; its final combiner constants become the final combiner's (graphics_pixel_colour.c runs
    the program per pixel). */
 PORT_GFX_CALL(D3DDevice_SetPixelShaderProgram);
 void WINAPI port_D3DDevice_SetPixelShaderProgram(D3DPIXELSHADERDEF const *program)
@@ -241,8 +241,8 @@ void WINAPI port_D3DDevice_LoadVertexShaderProgram(DWORD const *program, DWORD a
 /* D3DDevice_SelectVertexShaderDirect(attributes, address) and
    D3DDevice_SetVertexShaderInputDirect(attributes, streams, inputs):
    vertex_shader_apply passes its own buffers (the attribute table, which the
-   inline arrays and the stream draws read, graphics_draw.c) and the
-   address its last load used (field_84, set to 0 by vertex_shader_load). Kept;
+   inline arrays and the stream draws read, graphics_push.c and graphics_streams.c) and the
+   address its last load used (program_start, set to 0 by vertex_shader_load). Kept;
    the address selects the program the vertex stage runs. */
 PORT_GFX_CALL(D3DDevice_SelectVertexShaderDirect);
 void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, DWORD address)
@@ -258,7 +258,7 @@ void WINAPI port_D3DDevice_SelectVertexShaderDirect(D3DVERTEXATTRIBUTEFORMAT *at
    above 0, else NULL): s_shader_cache's 12-byte entries, the buffer word,
    the stride and the offset (vertex_stream_add). They are copied, since the
    game fills the same entries again for the next draw; the stream draws
-   (graphics_draw.c) read the vertices through them. */
+   (graphics_streams.c) read the vertices through them. A count of 0 leaves the old streams set. */
 PORT_GFX_CALL(D3DDevice_SetVertexShaderInputDirect);
 void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *attributes, UINT stream_count,
 	D3DSTREAM_INPUT *streams)
@@ -275,15 +275,15 @@ void WINAPI port_D3DDevice_SetVertexShaderInputDirect(D3DVERTEXATTRIBUTEFORMAT *
 }
 
 /* D3DDevice_SetStipple(pattern): the game passes one of its own patterns
-   (opacity_mask_for_value's, g_reset_storage.layout.texture_masks's), which stay; kept. */
+   (opacity_mask_for_value's, g_reset_storage.texture_masks's), which stay; kept. */
 PORT_GFX_CALL(D3DDevice_SetStipple);
 void WINAPI port_D3DDevice_SetStipple(DWORD *pattern)
 {
 	port_graphics.stipple = pattern;
 }
 
-/* D3DDevice_SetScissors(count, exclusive, rectangles): every caller
-   clears them (0, FALSE, null). Kept. */
+/* D3DDevice_SetScissors(count, exclusive, rectangles): every game caller
+   clears them (0, FALSE, null). Only the count and exclusive flag are kept. */
 PORT_GFX_CALL(D3DDevice_SetScissors);
 void WINAPI port_D3DDevice_SetScissors(DWORD count, BOOL exclusive, void const *rectangles)
 {
@@ -313,11 +313,11 @@ void WINAPI port_D3DDevice_SetDepthClipPlanes(float near_plane, float far_plane,
 
 /* D3DDevice_SetTexture(stage, texture) and D3DDevice_SetPalette(stage, palette): stages 0
    to 3 (texture_stages_apply and texture_stages_apply_all set textures;
-   render_device_initialize sets g_palette_storage.palette on all four palettes,
-   lightmap_palette_select and lightmap_palettes_load a map's); nothing read back. Kept,
+   render_device_initialize and lightmap_palettes_load set g_palette_storage.palette on all four stages,
+   lightmap_palette_select sets a map's); nothing read back. Kept,
    without a reference (the game keeps its own; one it releases while it is set stays
    until the stage gets another, port_resource_unset of graphics_resources.c); the pixel
-   stage reads the texture's level 0 at each pixel, and a palette texture through the
+   stage reads the texture at the pixel's level of detail, and a palette texture through the
    stage's palette (graphics_texel_reads.c). */
 PORT_GFX_CALL(D3DDevice_SetTexture);
 void WINAPI port_D3DDevice_SetTexture(DWORD stage, struct D3DBaseTexture *texture)
@@ -343,7 +343,8 @@ void WINAPI port_D3DDevice_SetPalette(DWORD stage, struct D3DPalette *palette)
 	}
 }
 
-/* D3DDevice_SetIndices(indices, base): render_device_unbind_resources clears them (0, 0). */
+/* D3DDevice_SetIndices(indices, base): render_device_unbind_resources clears them (0, 0).
+   Indexed draws use the base but supply their own indices. */
 PORT_GFX_CALL(D3DDevice_SetIndices);
 void WINAPI port_D3DDevice_SetIndices(struct D3DResource *indices, UINT base)
 {

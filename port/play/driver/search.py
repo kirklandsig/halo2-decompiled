@@ -149,9 +149,9 @@ class Search:
         return search
 
     def over_goal(self, search, goal, b, goals, here, floor, pos, fw, tick):
-        """The unit is over the footprint but outside the volume. At the wrong height, rule out all its
-        goal cells on this floor. Otherwise try one nudge toward the centre before ruling out this cell.
-        Return True for the nudge."""
+        """The cell's middle is over the footprint but the unit is outside the volume. At the wrong height,
+        clear goals and rule out its cells on this floor. Otherwise try one nudge toward the center before
+        removing this cell from goals. Return True for the nudge."""
         s, height = self.s, local(pos, b)[2]
         if not 0.0 <= height <= b[4][2]:
             search["notgoal"].update((g, floor) for g in goals)
@@ -180,8 +180,8 @@ class Search:
 
     def settle_step(self, pend, pos, tick, moved, want):
         """Compare the distance moved with the intended distance (want). Allow up to three short steps
-        that make progress within the starting cell. A blocked step there can get one jump retry from
-        the configured jump goal onward. Otherwise a failed step closes the edge in both directions."""
+        that move the unit far enough within the starting cell. A blocked step there can get one jump retry
+        from the configured jump goal onward. Otherwise a failed step closes the edge in both directions."""
         search, floor, start, to = self.s["search"], pend["floor"], pend["cell"], pend["to"]
         now, now_floor, key = self.cell_of(search, pos), self.floor_of(search, pos), (start, to, floor)
         search["steps"] += 1

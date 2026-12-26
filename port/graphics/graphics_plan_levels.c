@@ -235,7 +235,8 @@ void port_pixel_plan_lods_at(struct port_pixel_plan *plan, unsigned band, struct
 /* Apply port_stage_lod to four pixels of one stage. rho is the squared
    change in texels and half is half its base 2 logarithm when needed.
    port_stage_lod_numbers supplies the sampler settings in numbers.
-   A result of 0.25 selects level 0 with the minifying filter. */
+   A result of 0.25 selects level 0 with the minifying filter,
+   blended with level 1 where linear mip filtering applies. */
 static inline __attribute__((always_inline)) port_vec port_stage_vlod(port_vec rho, port_vec half,
 	float const numbers[8])
 {
@@ -386,8 +387,8 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 	rho = port_vselect(a > b, a, b);
 	/* the logarithm only where the stage's rule reads it: a stage that reads its
 	   levels, or one that has a bias and is not minified always (otherwise
-	   port_stage_lod's value comes from rho alone, and the half it is given goes
-	   unread) */
+	   port_stage_lod's value comes from rho alone, whatever the half it is
+	   given) */
 	if (numbers[5] > 0.5f || (!(numbers[6] > 0.5f) && numbers[2] != 0.0f))
 		half = port_vsplat(0.5f) * port_vlog2(rho);
 	lod = port_stage_vlod(rho, half, numbers);
@@ -524,7 +525,7 @@ static int port_cube_near(float const p[4][3], float const q[3], float const x[2
 	least = port_most(port_most(l[0], l[1]), l[2]);
 	if (!(least > 0.0f))
 		return 0;
-	/* the parts' changes, by the flat stages' steps above */
+	/* the parts' changes, by the flat stages' steps below */
 	across = _mm_max_ps(
 		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[0])), _mm_mul_ps(q1, at_y0)), sizes),
 		_mm_and_ps(_mm_sub_ps(_mm_mul_ps(p1, _mm_set1_ps(q[0] + q[2] * y[1])), _mm_mul_ps(q1, at_y1)), sizes));

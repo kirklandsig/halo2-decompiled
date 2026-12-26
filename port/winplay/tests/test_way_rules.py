@@ -17,9 +17,8 @@ from winplay.tests.fight_worlds import FightWatcher, FightWorld, FireWorld, Unit
 @check
 def level_way_first():
     """A wait the way file has a way for, with a place of the way near the unit, goes before another script's nearer wait
-    that has none; the answer says so once;
-    without the rule the nearer wait goes first, and so it does when only a way linked before the wait's own way is near the
-    unit. Of two waits with ways, the one whose way leads to the other's goes first."""
+    that has none, and the answer says so once. The nearer wait goes first when only a way linked before the wait's own
+    way is near the unit. Of two waits with ways, the one whose way leads to the other's goes first."""
     boxes = {9: ((2.5, -1.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
              12: ((-3.0, 4.0, 0.8), 0.0, (1.2, 1.2, 2.0), 0xffff)}
     ways = {"level": None, "start": (0.0, 0.0, 1.0, 0.0), "file": "first.txt", "holds": {}, "avoid": {},
@@ -154,7 +153,7 @@ def level_onward():
 @check
 def level_onward_at_once():
     """With 0 seconds the way on is begun in volume 9's box, not when its wait is seen gone, and is walked to its end though
-    the script ends with that wait; one that passes before the unit is seen in its box has it begun then, once."""
+    the script ends with that wait. If not begun in the box, it is begun when the wait is seen gone, once."""
     w, lv, _ = onward_run(AT_ONCE, limit=260.0)
     s = lv.summary()
     begun = [n["run second"] for n in s["way file"]["walked"] if n["volume"] == 25]
@@ -197,8 +196,8 @@ def level_onward_gone_back():
 @check
 def level_onward_from_save():
     """From a save that lies past volume 9's wait, no script waiting for anything: on a level with goals the way on beside the
-    unit is joined, once, also by a unit on the last place of the way before it with the way's first place too low to count as
-    near; with no goals the unit stands."""
+    unit is joined, once, also by a unit on the first place of the way before it with the way on too low to count as
+    near. With no goals the unit stands."""
     from_save = dict(limit=60.0, waits=(), also=None, start=(1.0, 0.0, 1.6))
     w, lv, ways = onward_run(AT_ONCE, goals=[[9], [25]], **from_save)
     assert ways == [(25, "walked to its end")] and geometry.flat(w.unit(), (5.0, 0.0)) <= 0.8, (ways, w.unit(), last_rows(lv))
@@ -213,7 +212,7 @@ def level_onward_from_save():
 @check
 def level_onward_chain():
     """One way on leads into the next when that volume has such a line too. Past the end of such a chain the stand for the
-    first script, whose machine never moves, ends once another script waits for a volume whose way is beside the unit."""
+    first script, whose machine never moves, ends once the unit is beside the way to the other script's volume."""
     chain, links = {25: ONWARD_WAY[:3], 26: ONWARD_WAY[3:]}, {9: (25, 0.0), 25: (26, 0.0)}
     w, lv, ways = onward_run(links, waits=(9,), also=None, ways=chain)
     assert ways == [(25, "walked to its end"), (26, "walked to its end")] and \
@@ -279,8 +278,8 @@ def level_onward_in_a_fight():
 @check
 def level_run():
     """A way that is run (a way file's run line): its pushes go on over several places, no fight and no retreat begins on it
-    though enemies are near and the unit is hit, every place of it is reached and the unit is there in less time than by the
-    same way walked; it begins with a full shield."""
+    though enemies are near and the unit is hit, all but at most the last place are reached and the unit is there sooner
+    than by the same way walked. It begins with a full shield."""
     way = lambda runs: {"level": None, "start": None, "file": "stand-in", "holds": {}, "avoid": {}, "runs": runs,
                         "ways": {12: [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0],
                                       [-1.0, 5.2, 0.0],
@@ -317,9 +316,9 @@ def level_run():
 
 @check
 def level_dash():
-    """A way file's dash line: a run way whose move stick stays over from one push to the next. Every place of it is reached,
-    the unit is there in less time than by the same way only run, the stick is let go at the way's end, and no size of a step
-    is learnt from it."""
+    """A way file's dash line: a run way whose move stick stays over from one push to the next. All but at most the last
+    place are reached, the unit is there sooner than by the same way only run, the stick is let go at the way's end,
+    and no size of a step is learned from a push that keeps the stick over."""
     places = [[2.4, 2.6, 0.0], [1.8, 3.4, 0.0], [1.0, 4.0, 0.0], [0.0, 4.6, 0.0], [-1.0, 5.2, 0.0], [-2.0, 5.2, 0.0],
               [-3.0, 5.4, 0.0], [-4.5, 5.6, 0.0], [-6.0, 6.0, 0.0], [-7.5, 6.6, 0.0], [-9.0, 7.6, 0.0],
               [-10.4, 8.8, 0.0], [-11.6, 10.2, 0.0], [-12.6, 11.8, 0.0]]
@@ -396,9 +395,9 @@ def with_look_record(watcher):
 
 @check
 def level_look_walk():
-    """A walk steered by the look's own record. Where a picture comes only each 0.8 s, a push is judged as soon as it is over
-    and not two pictures later, with the camera still behind; and a view turned since the last picture does not send the unit
-    the wrong way. Without the record, or with --camera-walk, the walk goes by the camera."""
+    """A walk steered by the look's own record. Where a picture comes only each 0.8 s, a push is judged soon after it ends,
+    with the camera still behind, and a view turned since the last picture does not send the unit the wrong way.
+    Without the record, or with --camera-walk, the walk goes by the camera."""
     boxes = {9: ((9.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff), 12: ((-6.0, 6.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     begin = level.LevelAnswer.__init__
 
@@ -421,8 +420,8 @@ def level_look_walk():
 
 @check
 def level_look_far():
-    """With the look's record and nobody near, a push goes over several places of a way, though it is not one that is run. None
-    does on a planned way: that goes close by edges, and a push over several places ends where the load lets it."""
+    """With the look's record and no enemy near, a push goes over several places of a way, though it is not one that is run.
+    No such walking push does on a planned stretch: that goes close by edges, and a push ends where the load lets it."""
     begin = level.LevelAnswer.begin_way
 
     def go(record):
@@ -447,7 +446,7 @@ def level_look_far():
 
 @check
 def level_other_way():
-    """A way file's "or" line: one door of two opens, by chance. At the first way's door, which stays shut, the unit takes
+    """A way file's "or" line: one of two ways is open. At the first way's door, which stays shut, the unit takes
     the file's other way to the volume; without the line it does not get there."""
     boxes = {9: ((7.0, 0.0, 0.8), 0.0, (0.8, 1.0, 1.0), 0xffff)}
     ways = {"ways": {9: [[1.0, 0.0, 0.0], [2.2, 0.0, 0.0], [3.5, 0.0, 0.0], [5.2, 0.0, 0.0], [7.0, 0.0, 0.0]]},
@@ -550,8 +549,8 @@ class CarrierWorld(LevelWorld):
 
 @check
 def level_carried():
-    """A box placed on an object is where the object's node has it now, as the game works it out; it is gone for only while
-    it stands, the walk to it ends when it moves off, and one whose object is not in the level is left alone."""
+    """A box placed on an object is where the object's node has it now, as the game works it out. The walk to it begins
+    when it stands and ends when it moves far enough off. One whose object is not in the level is left alone."""
     # its middle 0.25 to each side of the node (the game scales the box's place, not its extents)
     carried = {9: ((0.0, 0.0, 0.5), 0.0, (1.0, 1.0, 2.0), 102), 12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff)}
     w, a = level_world_run(kind=CarrierWorld, boxes=carried, waits=(9, 12), limit=260.0)
@@ -575,7 +574,7 @@ def level_carried():
 
 
 class PitWorld(SaveWorld):
-    """SaveWorld with a pit across the way from 9 to 12: the unit falls into it FALLS times, DEEP, and only the checkpoint,
+    """SaveWorld with a pit across the way from 9 to 12: the unit falls into it at most FALLS times, DEEP, and only the checkpoint,
     where 9 was passed, gets it out."""
     falls, deep, fell, save = 1, 9.0, 0, None
 
@@ -599,7 +598,7 @@ class PitWorld(SaveWorld):
 
 
 def pit_run(limit=400.0, on=True, **pit):
-    """A walk over the pit: (the world, the answer, the times it went back to the checkpoint, the copies made of the saves).
+    """A walk over the pit: (the world, the level answer, the notes of returns to the checkpoint, the volumes asked to save).
     ON: whether it may go back at all."""
     copies, begin = [], level.LevelAnswer.__init__
 

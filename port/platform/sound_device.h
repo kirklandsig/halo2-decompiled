@@ -19,8 +19,8 @@
 
 #include "system_types.h"
 
-/* sound_driver_voices_and_fades.cpp and sound_driver_initialization.cpp pass FLT_MAX as a distance with
-   no float header of their own (the build pushes 0x7f7fffff) */
+/* sound_driver_voices_and_fades.cpp passes FLT_MAX as a distance with
+   no float header of its own (the build pushes 0x7f7fffff) */
 #include <float.h>
 
 struct IDirectSound;

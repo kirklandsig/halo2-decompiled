@@ -125,7 +125,7 @@ TOLD_RUNS = (
      ("taken: watch discrete", "watch discrete cannot be used", "the next graphics card is tried",
       "Vulkan backend on (watch integrated)"), 1))
 # Each entry gives a case in host/rules_test.c, the card's settings and the expected result.
-# A string must occur in a report. None means no reports. An integer is the call's return value.
+# A string must occur in a report. None means no reports. An integer is the test's printed result.
 # Two entries for the same case and card can check both the report and the return value.
 RULES_TEST = "host/rules_test.c"
 RULES = (
@@ -269,8 +269,8 @@ def blends_apart(pictures):
 
 
 def run_least_test(objs, log, report):
-    """LEAST_TESTS on each of LEAST_CARDS and on the headless device; returns 0 when every check passes, the pictures are
-    the same (but for blends_apart's) and the backend asked nothing of a card that the specification does not promise"""
+    """LEAST_TESTS on each of LEAST_CARDS and on the headless device; returns 0 when every check passes, the pictures
+    match apart from the blend frame (but for blends_apart's) and the backend asks only what the specification promises. Skip with 0 without Vulkan."""
     folder = build_watch("least", log, report)
     built = {test: build_test(test, objs, log) for test in LEAST_TESTS}
     if folder is None or None in built.values():
@@ -326,6 +326,7 @@ def run_least_test(objs, log, report):
 
 def build_layer_tests(log, tests=tuple(sorted({test for _, test, _, _ in LAYER_RUNS})), place="layer", more=()):
     """Build the device and these tests for 64 bits under OUT/PLACE, with MORE words for the compiler and the linker.
+    Remove the platform and obj folders there first.
     Return ({test: executable}, "") on success or (None, reason) on failure."""
     folder = OUT / place
     platform, objdir = folder / "platform", folder / "obj"
@@ -436,8 +437,8 @@ def run_layer_test(objs, log, report):
 
 
 def run_made_test(objs, log, report):
-    """MADE_TESTS on each of MADE_CARDS and on the headless device; returns 0 when every check passes, the pictures are
-    the same (but for blends_apart's) and the backend asked nothing of a card that the card does not promise"""
+    """MADE_TESTS on each of MADE_CARDS and on the headless device; returns 0 when every check passes, the pictures
+    match apart from the blend frame (but for blends_apart's) and the backend asks only what the card promises. Skip with 0 without Vulkan."""
     title = "made-up cards of the big makers and of phones, and one with memory that is not coherent"
     folder = build_watch("made", log, report)
     built = {test: build_test(test, objs, log) for test in MADE_TESTS}
@@ -511,8 +512,8 @@ def run_with_light(exe, test, name, settings, folder, log):
 
 
 def run_light_test(objs, log, report):
-    """LIGHT_TESTS in each of LIGHT_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES); returns 0 when every
-    check passes, the lighter way drew, and the watch reported nothing"""
+    """LIGHT_TESTS in each of LIGHT_RUNS, and who takes the lighter way unasked (LIGHT_CHOICES); returns 0 when the
+    requested runs pass without watch reports and the choices hold. Skip with 0 without Vulkan."""
     title = "the lighter way of shading"
     folder = build_watch("light", log, report)
     built = {test: build_test(test, objs, log) for test in LIGHT_TESTS}
@@ -547,7 +548,7 @@ def run_light_test(objs, log, report):
 
 def run_told_test(objs, log, report):
     """TOLD_TEST in each of TOLD_RUNS; returns 0 when the log has each run's lines, the test's own checks pass and
-    what draws in the end is what the table says (the processor wherever no card can)"""
+    what draws in the end is what the table says (the processor wherever no card can). Skip with 0 without Vulkan."""
     folder = build_watch("told", log, report)
     lacking = build_watch("told-lacking", log, report, TOLD_LACKS)
     exe = build_test(TOLD_TEST, objs, log)

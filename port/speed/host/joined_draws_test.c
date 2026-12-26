@@ -5,10 +5,10 @@
 
    Each scene is a row of small draws, most of them the draw before with other
    triangles, over two targets, two textures and one depth buffer. Between two
-   draws, now and then, one thing changes, each thing a draw is made of in its
-   turn: the target, the rectangle, the mask, a texture or its filter, the
-   blend, the depth test, the fog's colour, the stipple pattern, the numbers of
-   texture mode 6, a constant, the processor's rounding; or something comes
+   draws, now and then, one thing changes: the target, the rectangle, the
+   mask, a texture or its filter, the blend, the depth test, the fog or its
+   colour, the stipple pattern, the alpha test, alpha kill, a constant,
+   the processor's rounding; or something comes
    between: a clear, a copy, a wait for the texture's memory and new texels in
    it, a wait for other memory, a large draw, a draw that reads the other
    target, a wait for everything. A scene is drawn with every draw apart, and
@@ -17,7 +17,7 @@
    to the last bit.
 
    Prints "joined_draws: <scenes> scenes, <draws> draws, <joined> of them
-   joined, <pixels> pixels drawn, <wrong> wrong". */
+   joined, <pixels> pixels changed, <wrong> wrong". */
 
 #include <fenv.h>
 #include <math.h>
@@ -83,7 +83,7 @@ static void test_square(struct port_triangle *t, float size, float far)
 }
 
 /* the triangles of LIST by their corners' numbers among vertices, which lie in
-   another order */
+   another order. The next call overwrites the vertices and corners. */
 static struct port_triangle_list test_by_corners(struct port_triangle const *list, unsigned count)
 {
 	static struct port_vertex_out vertices[3 * TEST_LARGE];
@@ -183,7 +183,7 @@ static void test_between(struct test_common *c, struct test_memory *m, unsigned 
 			m->texels[c->texture][(number + k * 7) % (TEST_TEXELS * TEST_TEXELS)] = number * (k + 1);
 		port_memory_epoch++;
 		break;
-	case 21:   /* a wait for other memory, which nothing draws with */
+	case 21:   /* a wait for the other texture, which earlier draws may still read */
 		port_raster_wait_memory(m->texels[!c->texture], sizeof(m->texels[0]));
 		break;
 	case 23: port_raster_finish(); break;

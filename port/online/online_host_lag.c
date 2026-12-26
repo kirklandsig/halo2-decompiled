@@ -4,8 +4,8 @@
    Every datagram is taken from the host's socket as soon as the game
    looks, and kept until its time has come: the delay and a random part of
    the jitter, so a datagram can overtake an earlier one. Some are dropped.
-   The far end's copy does the same with what this one sends, so the way
-   there and back takes twice the delay. With PORT_NET_LAG_ROOM datagrams
+   With the same setting the far end's copy does the same with what this
+   one sends, so the way there and back takes twice the delay. With PORT_NET_LAG_ROOM datagrams
    kept, what comes stays in the host's buffer, and is lost when that is
    full, as on a real link. */
 
@@ -93,7 +93,7 @@ static unsigned int port_net_lag_random(unsigned int range)
 	return port_net_lag_seed % range;
 }
 
-/* everything the host has for a socket is kept, or dropped */
+/* everything the host has for a socket is kept, or dropped, until the list is full */
 static void port_net_lag_take(int s, unsigned int now)
 {
 	static unsigned char data[0x10000];
@@ -206,8 +206,7 @@ int port_net_lag_read_frame(int s, struct port_net_frame *frame, void *buffer, i
 			free(item);
 			return read;
 		}
-		/* what the last look at the host's socket found: nothing more, or
-		   the socket's own failure */
+		/* nothing more, no room in the list, or the socket's own failure */
 		if (port_net_host_last_reason() != PORT_NET_ERROR_WOULD_BLOCK)
 			return -1;
 		if (port_net_host_is_nonblocking(s))

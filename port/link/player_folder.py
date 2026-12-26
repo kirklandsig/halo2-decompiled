@@ -23,8 +23,9 @@ other user's folder, the user's name, the computer's), and a folder with one
 of them in it is not made. Nor is one whose Linux program needs more of the
 system than its C library, or a newer one than Ubuntu 22.04 and Debian 12
 have: what else it uses it opens by name as it runs, and check-pc.sh says
-which package brings it. Two builds of one state of the tree are the same,
-byte for byte, wherever the tree lies: the files' dates are the commit's.
+which package brings it. Two builds of one state of the tree with the same
+tools and options are the same, byte for byte, wherever the tree lies:
+the files' dates are the commit's.
 
 On Windows the program chooses the settings and reports errors
 (port/runtime/launch_windows.c). play.cmd starts it and keeps the text
@@ -38,7 +39,8 @@ the log in the saves folder and link to it beside play.sh.
                        start gives the game where the player has set none
     --build-name TEXT  this build's name, such as "test build 5": the window's
                        title, the first line of log.txt, the page and
-                       built-from.txt say it. The start file checks it too.
+                       built-from.txt say it. On Linux the start file checks
+                       it, on Windows the program does.
     --film-decoder DIR the decoder of the game's films for a Windows PC, as
                        port/library/film_decoder_build.sh left it in DIR (a
                        Linux PC has its own)
@@ -72,7 +74,7 @@ TAG = "player-folder"
 LINK = ["--compiler", "clang", "--reuse", "--game-opt", "2", "--port-opt", "3", "--online-native", "--no-loops", "--short"]
 WINDOWS_LINK = ["--windows", "--windows-library", "msvcrt"]
 # the places whose changes make a build another one than the commit's, but for
-# the pages and the tests there
+# the Markdown pages and some of the tests there
 BUILT_OF, NOT_BUILT = ("port", "src", "include"), re.compile(r"\.md$|_test[._]|(^|/)test\.py$|(^|/)__pycache__/")
 PAGE, LICENCE, BUILT_FROM = "READ ME FIRST.txt", "LICENSE.txt", "built-from.txt"
 WINDOWS_IMAGE = "image-msvcrt.exe"         # as the link names it
@@ -194,7 +196,7 @@ def linux_start(settings, build=None):
         raise Refused("port/runtime/linux/play.sh has changed: the settings or the step that keeps the log cannot be found.")
     more = "".join("choose %s '%s'\n" % row for row in sorted(settings.items()))
     if more:
-        # choose keeps the first value, so the folder's settings precede play.sh's defaults.
+        # choose keeps the first value, so the folder's settings precede play.sh's window, graphics and sound defaults.
         mark = "\nchoose HALO2_PORT_WINDOW 1\n"
         if text.count(mark) != 1:
             raise Refused("port/runtime/linux/play.sh has changed: --set does not know where to put a setting in it.")
@@ -628,7 +630,7 @@ def linux_needs(image):
 
 
 def folder_of_a_user(kind):
-    """any user's folder, as the three systems have them, in one of the two encodings"""
+    """the usual paths to users' folders on the three systems, in one of the two encodings"""
     letters = "".join
     text = lambda words: letters(re.escape(c) + ("\\0" if kind == "utf-16-le" else "") for c in words)
     one = r"[A-Za-z0-9._-]" + (r"\0" if kind == "utf-16-le" else "")
@@ -636,7 +638,7 @@ def folder_of_a_user(kind):
 
 
 def as_word(name, kind):
-    """Match a name regardless of case, with no adjacent ASCII letter, digit or underscore."""
+    """Match a name ignoring ASCII case, with no adjacent ASCII letter, digit or underscore."""
     wide = rb"\0" if kind == "utf-16-le" else b""
     return re.compile(rb"(?<![A-Za-z0-9_]" + wide + rb")" + re.escape(name.encode(kind)) +
                       rb"(?![A-Za-z0-9_]" + wide + rb")", re.I)
@@ -693,7 +695,7 @@ def report_files(folder):
 
 
 def version_file(commit):
-    """version.txt, with which that file begins (port/runtime/build_version.py)"""
+    """version.txt, which goes into the build section of report.txt (port/runtime/build_version.py)"""
     spec = importlib.util.spec_from_file_location("port_build_version", ROOT / "port" / "runtime" / "build_version.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -756,7 +758,7 @@ def archive_name(folder, system):
 
 
 def write(folder, files, system, when):
-    """the folder, and the same as one file beside it"""
+    """the folder and its archive beside it; older, unrelated files stay in the folder alone"""
     if folder.exists() and not folder.is_dir():
         raise Refused("%s is a file, not a folder." % folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -800,7 +802,7 @@ def pc_check(folder):
 
 
 def build_name_of(name):
-    """the build's name, as port/window/demo.py takes it"""
+    """the build's name, or None for a build without one"""
     if name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 .()-]{0,39}", name):
         raise Refused("--build-name is up to 40 letters, digits, spaces, points, hyphens and round brackets, "
                       "the first a letter or a digit.")
@@ -847,7 +849,7 @@ def read_options(words):
 
 
 def command_again(args, more, systems, settings):
-    """The command that makes the same folder, for built-from.txt: without the folder's place on this machine."""
+    """The command for built-from.txt, without --built or the folder's place on this machine."""
     return " ".join(["python3 port/link/player_folder.py"] +
                     ["--%s FOLDER%s" % (system, "-" + system if len(systems) > 1 else "") for system in systems] +
                     ["--set '%s=%s'" % pair for pair in sorted(settings.items())] + ["--film-decoder DECODER"] * bool(args.film_decoder) +

@@ -6,7 +6,7 @@
 
 #include "test.h"
 
-/* render_device_configure's block for a display of this size, presenting at once */
+/* like render_device_configure's block for a display of this size, but with discard and immediate presentation */
 static inline D3DPRESENT_PARAMETERS present_parameters(DWORD width, DWORD height)
 {
 	D3DPRESENT_PARAMETERS parameters;
@@ -71,7 +71,7 @@ static inline void own_program_tail(DWORD *words)
 struct own_move { DWORD from, to; };
 
 /* Load and select a vertex program with up to eight moves followed by the four
-   colour and position instructions. The header holds the instruction count in bits 16 and up. */
+   colour and position instructions. The header holds the instruction count in bits 16 to 23. */
 static inline void load_own_program(own_move const *moves, DWORD count)
 {
 	static DWORD own[1 + 4 * (8 + 4)];
@@ -106,7 +106,7 @@ static own_move const texture_program[1] = { { 2, 9 } };
 static own_move const two_textures_program[2] = { { 2, 9 }, { 3, 10 } };
 static own_move const textures_program[4] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, { 12, 12 } };
 
-/* ---- random numbers, the same in every run ---- */
+/* ---- random numbers, the same for the same seed ---- */
 
 static DWORD seed;                   /* a test sets it first: from 0 come zeros alone */
 
@@ -187,7 +187,7 @@ static inline void set_viewport(DWORD x, DWORD y, DWORD width, DWORD height)
 }
 
 /* stage 0 read with one filter (D3DTEXF_) and one address mode
-   (D3DTADDRESS_), its other states at their least */
+   (D3DTADDRESS_) for U and V, leaving W and the border color alone */
 static inline void stage_states(DWORD filter, DWORD address)
 {
 	D3DDevice_SetTextureStageState(0, D3DTSS_ADDRESSU, address);
@@ -202,7 +202,7 @@ static inline void stage_states(DWORD filter, DWORD address)
 	D3DDevice_SetTextureStageState(0, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Set the texture modes and use only the final combiner to show register `reg`.
+/* Clear `program`, set the texture modes and use only the final combiner to show register `reg`.
    Registers 8 to 11 hold texture samples and 4 holds the vertex colour. */
 static inline void show_register(D3DPIXELSHADERDEF *program, DWORD modes, DWORD reg)
 {

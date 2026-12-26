@@ -69,7 +69,7 @@ static inline int PORT_W(even_start)(float c, float scale, float f, float step, 
 	return 1;
 }
 
-/* eight columns of a stage (the UNITth) at PLACE, in texels: which texels
+/* the UNITth group of eight columns of a stage at PLACE, in texels: which texels
    each reads, and the weight between them */
 static inline __attribute__((always_inline)) void PORT_W(even_columns)(struct port_even_stage *stage,
 	struct port_even_across const *across, long unit, wide_vec place)
@@ -170,7 +170,7 @@ static inline int PORT_W(even_in_range)(float c, float step, float scale, float 
 
 /* whether the draw is a pass with a moved read, as the part above has it:
    stage 1 of mode 17 and stage 2 of mode 9, each on the texel of an earlier
-   stage of mode 1 all of whose parts are in its register, and a read of one
+   stage of mode 1 with the parts each needs in its register, and a read of one
    level */
 static int PORT_W(even_moved)(struct port_pixel_plan const *plan, struct port_pixel_state const *state)
 {
@@ -190,7 +190,7 @@ static int PORT_W(even_moved)(struct port_pixel_plan const *plan, struct port_pi
 	return 1;
 }
 
-/* whether some stage steps other than a texel a pixel from a place on the grid */
+/* whether some stage steps other than a texel a pixel or starts off the grid */
 static int PORT_W(even_scaled)(struct port_pixel_plan const *plan, struct port_pixel_state const *state,
 	struct port_even_triangle const *of)
 {
@@ -306,6 +306,7 @@ static int PORT_W(even_add_texels)(struct port_wide_even *e, struct port_plan_te
 /* Prepare a triangle for even_shade. CORNER holds the texture coordinates
    at (FX, FY). ACROSS and DOWN give their changes per pixel. PLACES uses
    OF to supply the rasteriser's inputs when rounding matters.
+   Keep OF available for even_shade too.
    LEAST and MOST bound the starting columns of groups of eight.
    Return 0 if the ordinary path is needed. Bit 0 marks success. Bits 2
    and 3 ask the rasteriser for the coordinates of stages 1 and 2. */

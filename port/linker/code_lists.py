@@ -57,6 +57,7 @@ NAMES_FOUND_FILE = "names-found.txt"         # reach.py --names writes it, agree
 
 def reach_rows(commands, out, jobs):
     """Run port/link/reach.py on (source, command) pairs. Return (rows, diagnostics) or (None, reason).
+    Rows can be incomplete when some files fail.
     Each row holds (kind, access, file, function, variable, size, reached, at, calls).
     The --names file lists disagreements between files for agreement.list_signatures."""
     listed = out / "reach.cmds"
@@ -181,7 +182,7 @@ def reach_known_note(state, known):
 
 
 def list_reach(link):
-    """reach.tsv (--reach): the variables code reads or writes past the end of, each held to the known list."""
+    """reach.tsv (--reach): the variables code reads or writes outside the bounds of, each held to the known list."""
     if link.args.compiler != "clang":
         link.tell("loops", "variables reached past their end: not looked for (it reads clang's text form)")
         return

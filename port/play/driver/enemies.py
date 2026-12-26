@@ -21,8 +21,8 @@ class Enemies:
     """The actors as the driver sees them."""
 
     def actors(self, seconds, tick, reads, pos, fw):
-        """The game's actors, in s["actors"], and whether one of them has hit the unit; every 150 ticks and at a hit the
-        log tells who is near."""
+        """The game's actors, in s["actors"], and whether the unit has been hit. Every 150 ticks and at a loss of more
+        than 0.02 of the shield the log tells who is near."""
         s, own = self.s, reads.get(watches.TEAM)
         s["actors"] = self.read_actors(reads)
         if any(self.sees(a) for a in self.foes(pos, 12.0)):
@@ -35,7 +35,7 @@ class Enemies:
             self.tell_actors(tick, pos, fw, much)
 
     def read_actors(self, reads):
-        """Every actor that is in use and has a unit."""
+        """Every watched actor in use whose unit's place and team are read."""
         got, sights, sound = [], self.sights(reads), lambda v: v is not None and not any(abs(x) > 1e5 for x in v)
         for i in range(watches.ACTORS_WATCHED):
             used, _, squad, place, team, vitality = watches.actor_specs(i)
@@ -67,8 +67,8 @@ class Enemies:
         return got
 
     def hit(self, tick, pos):
-        """Any loss of shield or body since the last sample is a hit, taken for the nearest enemy's that sees the unit;
-        one left alone is an enemy again by it, if it is near. True for one of more than 0.02 of the shield."""
+        """A loss of more than 0.002 of shield or body since the last reading is a hit, taken for the nearest enemy's
+        that sees the unit. One left alone is an enemy again by it, if near. True for a shield loss over 0.02."""
         s, vitality = self.s, self.s.get("vit_now")
         was, now = s.get("actors_vit"), vitality and vitality[2:]
         if now is None:
@@ -184,16 +184,16 @@ class Enemies:
             s.pop("spent")
 
     def hunt_when_healed(self, seconds, tick, pos, fw, reach):
-        """hunt, but with a full shield only. True while it walks."""
+        """hunt, but with a full or nearly full shield only. True while it walks."""
         if self.healed() and self.hunt(seconds, tick, pos, fw, reach):
             return True
         self.forget_spent(tick)
         return False
 
     def hunt(self, seconds, tick, pos, fw, reach):
-        """The walk at the nearest enemy within reach, where a script waits for a group to fall: at the place it stood
-        when it was chosen, until the unit is there, the enemy gone or HUNT_FOR over. True while it walks; the fight
-        takes over when one is near."""
+        """The walk at an enemy within reach, favoring those near, on the same floor and tried less often. Where a
+        script waits for a group to fall, the unit goes to the place the enemy stood when chosen, until there, the
+        enemy gone or HUNT_FOR over. True while it walks. The fight takes over when one is near."""
         s, h, foes = self.s, self.s.get("hunted"), self.to_hunt(pos, reach)
         if h and (not 0 <= tick - h["t0"] <= HUNT_FOR or not any(a[0] == h["who"] for a in foes)):
             self.reset_walk()

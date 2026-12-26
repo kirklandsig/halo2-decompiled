@@ -89,7 +89,7 @@ class Saves:
 
     def save_step(self, view, pad, now, second):
         """Advance through quit, menu and load. Return True while this poll belongs to the save sequence.
-        Recognise the returning level by its trigger volume count."""
+        Recognize the returning level by its trigger volume count. Keep waiting after the last menu attempt."""
         s = self.saving
         if s is None:
             return False

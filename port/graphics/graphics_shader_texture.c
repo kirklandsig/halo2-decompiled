@@ -8,15 +8,15 @@
 /* ---- the texel reads: graphics_texel_reads.c's port_sample_lod and
    port_sample, and graphics_plan.h's port_address, step for step, each
    step kept apart (NoContraction).
-   The texels are fetched whole from the image, which holds the values
-   the software path's texel reader gives (four floats a texel), so the
-   host device filters none of them: both paths weigh the same texels by
+   The exact shader fetches texels whole from images of four floats,
+   bytes or fours and recovers the software path's values. The host
+   device filters none of them: both paths weigh the same texels by
    the same numbers in the same steps, and an alpha the alpha test reads
    falls on the same side of its reference in both. ---- */
 
 /* a texel's place along one axis (low, whole already) and the one after it,
    through the address mode the draw's key settles: wrap on a size that is a
-   power of two below 65536, or clamp (port_shader_level's two quick ways, the
+   power of two below 65536, or clamp (port_shader_level_places' two quick ways, the
    same places). size: the level's as an integer, size_f as a float.
    Wrapped: the place's low 16 bits alone, as the fraction of the place over
    65536, which 128 plus it holds in its own low bits; a place of 2 to the
@@ -133,7 +133,7 @@ static uint32_t port_shader_shadow_compare(struct port_fragment *f, uint32_t tex
 }
 
 /* a texel fetched (the step for an image of bytes and the
-   border colour are the caller's, port_shader_level) */
+   border color are the caller's, port_shader_level_texels) */
 static uint32_t port_shader_fetch(struct port_fragment *f, int cube, uint32_t image, uint32_t layer, uint32_t level,
 	uint32_t x, uint32_t y)
 {
@@ -154,7 +154,8 @@ static uint32_t port_shader_fetch(struct port_fragment *f, int cube, uint32_t im
 /* an image of fours (port_texels_fours): each
    texel holds four words, its own four bytes (red lowest), those of the
    texel after it, those of the one below and those of the one below and
-   after, so that one fetch brings the four texels a filtered read weighs,
+   after, so that one fetch brings the four texels a filtered read weighs
+   where the places are settled,
    where the images of four floats and of bytes take four. Each byte is a
    whole number k, the channel's value k over its divisor, the single-
    precision division the software path's tables hold (port_over_255 and the
@@ -415,7 +416,7 @@ static void port_shader_level_places(struct port_fragment *f, DWORD stage, uint3
 		}
 }
 
-/* a level's size: level 0's halved, never below one texel */
+/* a level's size: level 0's halved once per level, never below one texel */
 static uint32_t port_shader_level_size(struct port_spirv *s, uint32_t size, uint32_t level)
 {
 	size = port_binary_int(s, OP_SHIFT_RIGHT_LOGICAL, size, level);
@@ -451,7 +452,7 @@ static uint32_t port_shader_weigh_four(struct port_spirv *s, uint32_t texel[2][2
    compare) first; then, behind a branch on the draw's flag for an image of
    bytes (bytes), the bytes taken back for all four, each channel divided by its
    divisor; then the border colour where each lands on the border (inside, border:
-   0 for a read with none). A draw that reads no image of bytes does none of the
+   0 for a read with none). An image of four floats needs none of the
    divisions. A cube map's four the same way: its places are always on its face.
    An image of fours: one fetch for the four where the places are settled (quick),
    else each from its own place, its first word */
@@ -592,7 +593,7 @@ static uint32_t port_shader_level(struct port_fragment *f, DWORD stage, int cube
 
 /* port_sample3 on one level of a volume: u and v as
    port_shader_level takes them, w in fractions of the level's depth (level
-   0's halved, one slice at least: the layers past it are not read); the
+   0's halved once per level, one slice at least: the layers past it are not read); the
    eight texels around the place weighed in the software path's order
    (each slice's four, then the two slices), or the nearest one; the
    border colour where any of the three lands on the border. A volume is
@@ -824,7 +825,7 @@ void port_shader_sample_flat(struct port_fragment *f, DWORD stage, uint32_t u, u
    port_sample_shadow): at the first two coordinates over q (in texels for
    a linear map) through the stage's filters and address modes, as a flat
    texture of one level, each texel compared with the third coordinate
-   over q before the filter weighs them */
+   over q before the filter weighs them. The lighter way always weighs four comparisons. */
 void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t const coord[4], uint32_t over,
 	uint32_t out[4])
 {
@@ -837,7 +838,7 @@ void port_shader_sample_shadow(struct port_fragment *f, DWORD stage, uint32_t co
 
 /* a cube map at a direction (graphics_texel_reads.c's port_sample_cube): the
    face and the place on it, that layer read with its edges clamped; zero
-   for a direction with no size */
+   for a direction with no size unless the card filters the read itself */
 void port_shader_sample_cube(struct port_fragment *f, DWORD stage, uint32_t const direction[3], uint32_t out[4])
 {
 	struct port_spirv *s = &f->s;

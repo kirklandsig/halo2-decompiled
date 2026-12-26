@@ -1,4 +1,4 @@
-"""compare_forms.py's parts, with no game: a form's words, the turns' order and means, a program's memory."""
+"""Checks of drawing comparisons, with no game: a form's words, the turns' order and means, a program's memory."""
 import argparse
 import os
 import shutil

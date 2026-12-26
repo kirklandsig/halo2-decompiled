@@ -50,6 +50,7 @@ public class Test {
         }
     }
 
+    // Stop the copy with an InterruptedIOException and leave it for resume().
     private static void copy(File parent) throws IOException {
         Folder folder = new Folder();
         for (String missing : GameFiles.required) {
@@ -187,7 +188,7 @@ public class Test {
         assert GameFiles.packs(later, "").packs().size() == 2;
         later.files.remove("two/inner/patch.lvl");
         later.files.put("bundle/patchXlvl", new byte[] {6});
-        // Make the last rename fail after the replacement has been staged.
+        // Make the rename that puts the first replacement in place fail.
         GameFiles addition = GameFiles.packs(later, "");
         File staged = new File(parent, "incoming/ready/content/one");
         try {

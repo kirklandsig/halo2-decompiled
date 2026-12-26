@@ -222,6 +222,7 @@ static D3DSurface *begin_frame(D3DSurface *depth)
 	return back;
 }
 
+/* Count the colours, swap and release the back buffer. */
 static counts end_frame(D3DSurface *back)
 {
 	counts c;

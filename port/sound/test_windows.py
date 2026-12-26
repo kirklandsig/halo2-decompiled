@@ -1,4 +1,4 @@
-"""Build the Windows sound tests and run them under Wine with its sound drivers disabled."""
+"""Build the Windows sound tests and run them under Wine with its sound drivers disabled by default."""
 import argparse
 import itertools
 import subprocess
@@ -15,7 +15,8 @@ LINUX_FILES = ("alsa", "pulse")
 
 class WindowsBench:
     """What Bench in test_bench.py is for Linux, for Windows. Link the device with the runtime's host layer
-    and startup code. One DLL stands in for the system's sound libraries and music decoder."""
+    and startup code. One DLL stands in for the system's sound libraries and music decoder.
+    Starting the bench clears the Windows build folder."""
     system = "windows"
     outputs = ("windows",)
     drive = "Z:"

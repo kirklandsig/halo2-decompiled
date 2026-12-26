@@ -1,7 +1,7 @@
 /* port/runtime/drives_test.cpp: tests of what the runtime tells the player
    when the folders the game's drives are on fail (drives.c), through the
    game's own file and save calls. The lines go to the standard error, which
-   test.py reads and checks (drives_line_checks); this program checks what
+   test.py reads and output_checks.py checks (drives_line_checks); this program checks what
    the calls return and what they leave on the disk.
 
    test.py makes these folders under HALO2_PORT_ROOT before the run, since a
@@ -14,10 +14,10 @@
    - none: the game's start on folders with nothing wrong, then every reason;
    - small: the start with the larger copies' folder on a disk too small for
      them; small-both: with both folders there;
-   - second: the start while another copy has the folders: the program ends
-     with status 2; second-saves, second-maps: the same where the two copies
-     share the folder of one drive alone;
-   - one-folder: every drive in one folder, which is no second copy;
+   - second: the start while another copy has the folder of z: the program
+     ends with status 2; second-saves, second-maps: the same with the folder
+     of u: and n: respectively;
+   - one-folder: z:, n: and u: in one folder, which is no second copy;
    - keep: the start with HALO2_PORT_KEEP_COPIES set;
    - ending: the start while another copy that has them is still ending: the
      program waits for it and goes on;
@@ -124,7 +124,7 @@ static bool is_empty_of_trials(const char *names)
 	if (find == INVALID_HANDLE_VALUE)
 		return true;
 	do
-		if (found.cFileName[4] == '~' && found.cFileName[5] == 't') /* port~trial-NUMBER.tmp */
+		if (found.cFileName[4] == '~' && found.cFileName[5] == 't') /* port~trial-PID-NUMBER.tmp */
 			empty = false;
 	while (FindNextFileA(find, &found));
 	CloseHandle(find);
@@ -161,7 +161,7 @@ enum { MENU_COPY_HEADER = 0x800, MENU_COPY_SIZE = 0x1800 };
 static const char *const g_others[] = {"z:\\cache000.map", "z:\\cache001.map", "z:\\cache002.map", "z:\\preferences.dat",
 	"n:\\cache000.map", "n:\\cache003.map", "n:\\cache004.map", "n:\\cache005.map", "n:\\savegame0.bin", "n:\\my notes.txt"};
 
-/* copies with a header, each of a map in the player's folder: of the same map,
+/* copies with a header: of the same map as in the player's folder,
    of one that has another date there now, and of one that is not there */
 enum { HEADER_PATH = 0x20, HEADER_USED = 0x14c, HEADER_DATE = 0x178 };
 static const struct { const char *copy, *map; bool other, stays; } g_kept[] = {
@@ -435,7 +435,7 @@ static void ask_for_room(const char *mode)
 	DWORD blocks = 1, count;
 	char path[100];
 	const bool forbidden = test_same(mode, "room-forbidden");
-	/* two saves, 300,000 bytes in all */
+	/* two saves, 300,000 bytes of profile data in all */
 	for (int i = 0; i < 2 && !forbidden; i++)
 	{
 		static char bytes[150000];
@@ -492,7 +492,7 @@ static void only_a_look()
 {
 	char folder[1024];
 	int lock = -1;
-	/* (as port/link/data_folder.c asks for the maps when no copy is named) */
+	/* (a look at the maps when no copy is named) */
 	TEST_CHECK("XMountSecondaryUtilityDrive", "a program that only looks makes no folder for a drive",
 		port_host_path("d:\\maps", folder, sizeof(folder)) == 0 && !is_there("p:\\d"));
 	TEST_CHECK("XMountSecondaryUtilityDrive", "the look before main leaves the folder free", other_copy_takes("z:\\", &lock));

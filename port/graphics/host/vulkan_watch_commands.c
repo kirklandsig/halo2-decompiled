@@ -3,7 +3,7 @@
 
 #include "vulkan_watch.h"
 
-/* what ../vulkan_api.h has no name for, as the port itself never uses it */
+/* values and masks that ../vulkan_api.h has no name for */
 enum
 {
 	LAYOUT_DEPTH_READ_ONLY = 4, LAYOUT_PREINITIALIZED = 8,

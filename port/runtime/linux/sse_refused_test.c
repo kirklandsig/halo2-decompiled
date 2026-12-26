@@ -40,7 +40,7 @@ static int refuse(int error)
 
 static unsigned char *pages; /* two; the second is made read only */
 
-/* 0: the moves are right; 1: they are not. Another status: it was ended */
+/* 0: the moves are right; 1: they are not. The child exits with 77 if the filter fails */
 static int moves(void)
 {
 	unsigned char *at = pages + 100 + 4, out[16];

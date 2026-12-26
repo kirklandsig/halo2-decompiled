@@ -87,7 +87,7 @@ def function_site(index, name, source, what):
 
 
 def list_type_clashes(link):
-    """type-clashes.tsv, one row a type and place."""
+    """type-clashes.tsv, one row a type and place. Without Microsoft names, delete the old list."""
     path = link.out / "type-clashes.tsv"
     if not link.microsoft:
         path.unlink(missing_ok=True)

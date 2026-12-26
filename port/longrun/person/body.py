@@ -17,7 +17,7 @@ PARENT, PLACE, ROOF, SPEED = 0x14, 0x64, 0x7c, 0x88     # carrier, position, up 
 FLAGS, SITS, HELD, WEAPONS, GRENADES = 0x134, 0x1fc, 0x212, 0x218, 0x23e        # in a body's
 LIGHT = 1 << 29                                         # (the flag of a body whose light is on)
 ROUNDS, SPENT = 0x22a, 0x184                            # reserve and loaded rounds, then charge spent at SPENT
-PUT_DOWN_BY, BARREL_WORKS = 0x14c, 0x1a5                # last body to drop the weapon, barrel state (0 when idle)
+PUT_DOWN_BY, BARREL_WORKS = 0x14c, 0x1a5                # body temporarily ignored after a drop, barrel state (0 when idle)
 TURNS_GROUP = 0x13c                                     # in a switch's: the group of things it turns
 GROUPS, GROUP_SIZE = "g_device_groups", 12              # all of those groups: a number, its marks and where it stands
 
@@ -79,13 +79,13 @@ class Reading:
 
     def loaded(self, hand):
         """Return loaded rounds minus charge spent, or None for an empty hand or unreadable weapon.
-        For a charge weapon the value is negative and falls as the weapon fires."""
+        For a charge weapon the value starts at zero and falls as the weapon fires."""
         slot = self.right if hand == "right" else self.left
         return round(self.rounds[slot][1] - self.rounds[slot][2], 3) if slot >= 0 and self.rounds[slot] else None
 
 
 def thing(memory, table, handle):
-    """An object's address by its handle, or None."""
+    """An object's address by its handle, or None. The slot's salt is not checked."""
     return memory.word(table + (handle & 0xffff) * 12 + 8) if table and handle not in (None, -1) else None
 
 

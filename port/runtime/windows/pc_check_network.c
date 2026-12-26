@@ -153,8 +153,8 @@ struct port_adapter
 /* the kinds of network that a tunnel may be listed as */
 enum { NETWORK_DIALLED = 23, NETWORK_VIRTUAL = 53, NETWORK_TUNNEL = 131 };
 
-/* how many networks the PC is on, and whether the one with this address is
-   a tunnel (a provider's or an office's private way through the net) */
+/* how many network cards have an address, and whether the one with this address
+   looks like a tunnel (a provider's or an office's private way through the net) */
 static int networks(const unsigned char *own, int *tunnel)
 {
 	static struct port_adapter list[32];

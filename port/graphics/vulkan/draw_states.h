@@ -92,8 +92,8 @@ static uint32_t port_vk_stencil_operation(DWORD operation)
 }
 
 /* A pipeline of a shape's shader (module) and the key's states; the key's own
-   shader is not looked at. Any thread may call it, as it reads only what the
-   backend's start made: the vertex shader, the layout, the passes. depth_read:
+   shader is not looked at. Any thread may call it once the pixel stage's
+   vertex shader and layout and the device's passes are ready. depth_read:
    the shape has the early depth test */
 static int port_vk_make_key_pipeline(VkShaderModule module, int depth_read, struct port_vulkan_pipeline_key const *key,
 	VkPipeline *out)

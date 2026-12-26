@@ -62,7 +62,7 @@ struct kind
 {
 	const char *name;
 	long minimum, maximum; /* a stick's axis */
-	long trigger;          /* a trigger's highest number */
+	long trigger;          /* a trigger's highest number, or 0 for a key */
 	int right_x, right_y, left_trigger, right_trigger; /* their axes */
 	bool bumpers;          /* BTN_TL and BTN_TR; else BTN_C and BTN_Z */
 	unsigned short vendor;
@@ -155,7 +155,7 @@ static HANDLE g_reader;
 
 /* one event and its report, and then the runtime's state with it (the
    game's own read takes it unless the backend's thread is at it just then);
-   false when it has not come in two seconds */
+   false when it has not come in 2000 tries */
 static bool give(int type, int code, long value, XINPUT_STATE *state)
 {
 	host_input_event events[2];
@@ -208,7 +208,7 @@ struct sweep
 	bool came, ends, rest, even;
 	double worst;    /* the push's distance from the console's, the worst place */
 	long number_off; /* the same of the number the game reads, before its dead zone */
-	double first;    /* the first place that pushes at all, as a part of the way */
+	double first;    /* the nearest place tried that pushes right or up, as a part of the way */
 };
 
 static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign)
@@ -253,7 +253,7 @@ static sweep sweep_axis(int code, int stick, int sign, int offset, int push_sign
 	return result;
 }
 
-/* the first 30 of a trigger's places are its rest (input.c) */
+/* a trigger's places from 0 through 30 are its rest (input.c) */
 static long trigger_place(long place)
 {
 	return place > 30 ? place : 0;
@@ -287,7 +287,7 @@ static void plug_in()
 static void check_sticks(const kind *k)
 {
 	XINPUT_STATE state;
-	/* a pad's first report has all of its axes */
+	/* give each stick axis its middle where the pad's range needs it */
 	const int sticks[4] = { ABS_X, ABS_Y, k->right_x, k->right_y };
 	for (int i = 0; i < 4; i++)
 		if (k->minimum + k->maximum + 1)

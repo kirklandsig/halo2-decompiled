@@ -1,4 +1,4 @@
-/* port/macos/host/compat.h: forced into each of the port's C files built for the Mac. It gives them the few Linux calls
+/* port/macos/host/compat.h: forced into the port's shared C files built for the Mac. It gives them the few Linux calls
    they use, and keeps what they hand the game inside the window: heap blocks and thread stacks. compat.c has the calls. */
 #ifndef PORT_MACOS_COMPAT_H
 #define PORT_MACOS_COMPAT_H
@@ -40,7 +40,7 @@ void *port_mac_dlopen(const char *, int);
 #define pthread_mutex_clocklock port_mac_mutex_clocklock
 #define fallocate port_mac_fallocate
 #define dlopen port_mac_dlopen
-/* glibc's: hand freed memory back to the system */
+/* glibc's call to hand freed memory back to the system does nothing here */
 static inline int malloc_trim(size_t keep) { (void)keep; return 0; }
 
 /* ---- threads and blocks inside the window ---- */

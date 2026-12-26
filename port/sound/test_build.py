@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOUND = ROOT / "port" / "sound"
 OUT = ROOT / "build" / "port" / "sound"
 
-# port/link.py reads this list as a literal. Both builds use SSE2 for double
+# port/linker/commands.py reads this list as a literal. Both builds use SSE2 for double
 # arithmetic. The first include directory holds prepare_header's C version
 # of sound_device.h when the selected header does not compile as C.
 RUNTIME_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-mstackrealign",
@@ -28,7 +28,7 @@ GAME_SUPPORT = ("sound_mixbins", "sound_filter_coefficients", "sound_driver_stat
 RESET_COUNTER = "g_dwDirectSoundDeltaPanicCount"
 
 # The stand-ins of the hosts' sound libraries (outputs_test_*.c). For Windows it is a DLL, whose calls go out under
-# the names output_windows.c finds: the wave calls, and the component library's four calls of the speaker question.
+# the names host_windows.c finds for wave output and output_windows.c finds for the four calls of the speaker question.
 STAND_IN_CC = ["clang", "--target=i686-linux-gnu", "-m32", "-std=c99", "-O1", "-shared", "-fPIC", "-Wall", "-Wextra",
                "-Werror", "-D_FILE_OFFSET_BITS=64", "-D_TIME_BITS=64"]
 WINDOWS_STAND_IN = "port_test_sound_wave.dll"

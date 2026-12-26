@@ -1,4 +1,4 @@
-"""port/online/menu_report.py: what menu_run.py says of a copy after a run: how it
+"""port/online/menu_report.py: the summary of a copy after a run: how it
 ended, what it showed, what its plan did, its games and its online service calls."""
 import os
 import re

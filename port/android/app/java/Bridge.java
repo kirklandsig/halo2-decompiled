@@ -8,7 +8,7 @@ final class Bridge {
     static void load() { System.loadLibrary("bridge"); }
 
     // Pass the game and save folders as null-terminated UTF-8 strings.
-    // JNI strings use modified UTF-8. Return zero if the game starts.
+    // JNI strings use modified UTF-8. Return zero if the start is accepted.
     static int start(String game, String saves) {
         return launch((game + '\0').getBytes(StandardCharsets.UTF_8),
                 (saves + '\0').getBytes(StandardCharsets.UTF_8));
@@ -17,18 +17,18 @@ final class Bridge {
     private static native int launch(byte[] game, byte[] saves);
 
     // Return whether a film is showing. A tap during a film presses A
-    // on the next read of slot zero.
+    // on the next read of slot zero if the film is still showing.
     static native boolean film(boolean tap);
 
     static native int pause();
     static native int resume();
     static native int stop();
 
-    // True as soon as the game starts stopping.
+    // True as soon as the game starts stopping. Still call stop() before another start.
     static native boolean ended();
     // Show the preparation message after two seconds of waiting outside a film.
     static native boolean preparing();
-    // The game's exit status. The control calls above return their own status.
+    // The game's exit status once it has finished. The control calls above return their own status.
     static native int result();
     static native byte[] last();
     static native void window(Object surface);

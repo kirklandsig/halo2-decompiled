@@ -24,9 +24,9 @@
 /* ---- the files ---- */
 
 /* what a file in a save's folder is. A profile's folder has the campaign too,
-   in a file of its own, and the console's menu has a picture of each save,
-   which the game writes before the rest (saved_game_storage.cpp). What is
-   left is the save's own file: the profile, the game type */
+   in a file of its own, and the console's menu has a picture of each variant,
+   which the game writes before the main data (saved_game_storage.cpp). What
+   is left is the save's own file: the profile, the game type, the playlist */
 #define PORT_SAVE_PICTURE_FILE "SaveImage.xbx"
 
 enum port_save_entry { PORT_SAVE_ENTRY_NONE, PORT_SAVE_ENTRY_CAMPAIGN, PORT_SAVE_ENTRY_OWN };

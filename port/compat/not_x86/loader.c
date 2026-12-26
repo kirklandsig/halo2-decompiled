@@ -364,6 +364,7 @@ static const Elf64_Shdr *prepare_image(void)
 }
 
 #ifdef PORT_APP
+/* Failure jumps back to launch in app.c. */
 port_entry port_load(port_init **starts, size_t *count)
 {
 	base = limit = slide = imports = words = pointers = 0;

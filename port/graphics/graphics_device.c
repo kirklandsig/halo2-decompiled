@@ -1,11 +1,9 @@
-/* port/graphics/graphics_device.c: the headless device itself: creating,
+/* port/graphics/graphics_device.c: the graphics device itself: creating,
    resetting and releasing it, its frame buffers (back, front, depth), the
    render target, the viewport, the presentation calls and settings, and
    the vertical blank, which a thread of the device's own gives at the
-   display's rate. Nothing is shown; the device answers as a working one
-   with no screen would.
-
-   Each call says above it what its callers rely on. */
+   requested rate. The presentation layer shows frames when the window
+   is on (graphics_present.c). */
 
 #define _GNU_SOURCE
 #include <errno.h>
@@ -28,20 +26,20 @@ struct port_graphics_state port_graphics;
 
 /* main_frame_timing_reset hands the device main_vblank_callback (a C call), which counts the blanks in
    g_counters_storage.current (render_device_count_vblanks) and compares the data's word +4 with the
-   one it saw last, counting the blanks between presented frames. main_time_wait_for_vblank spins on
-   that count, so the game cannot start a frame unless the callback runs. The device's thread calls it
-   once each blank, with +0 the blank's number and +4 the number of frames presented (D3DDevice_Swap). */
+   one it saw last, counting the blanks between presented frames. main_time_wait_for_vblank sleeps
+   until that count reaches its target. The device's thread calls the callback for each blank it gives
+   the game, with +0 the blank's number and +4 the number of swaps (D3DDevice_Swap). */
 static pthread_t port_vblank_thread;
 static int port_vblank_running;
 static volatile int port_vblank_stopping;
 static port_d3dvblankcallback volatile port_vblank_callback;
 static D3DVBLANKDATA port_vblank_data;
 
-/* the blanks the thread has given, and the one the last frame was shown
-   at, for D3DDevice_Swap's pace */
+/* the blanks the thread has counted, and the one assigned to the last
+   paced swap, for D3DDevice_Swap's pace */
 static pthread_mutex_t port_blank_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
-/* the same lock's: the game has been told of a blank */
+/* the same lock's: the thread has finished with a blank, callback or none */
 static pthread_cond_t port_blank_told = PTHREAD_COND_INITIALIZER;
 /* (the tests start the count just below 2^32: PORT_BLANKS_FROM) */
 #ifndef PORT_BLANKS_FROM
@@ -50,8 +48,8 @@ static pthread_cond_t port_blank_told = PTHREAD_COND_INITIALIZER;
 static unsigned long port_blanks = PORT_BLANKS_FROM;
 static unsigned long port_shown_blank = PORT_BLANKS_FROM;
 
-/* what port_host_fault_stack gave the vertical blank's thread (1 an alternate
-   signal stack, 0 none), -1 before the thread first ran; for the tests
+/* what port_host_fault_stack reports for the vertical blank's thread (1 room
+   for a fault report, 0 none), -1 before the thread first runs, for the tests
    (port_vblank_fault_stack) */
 static volatile int port_vblank_stack = -1;
 
@@ -63,7 +61,7 @@ int port_vblank_fault_stack(void)
 /* the blanks of a stop. The game takes a frame's length from its count of blanks
    (main_time_advance_frame, at most 10 seconds) and hands all of it to what goes by
    seconds: the view turned by the stick, the fades. (Its ticks have a limit of their
-   own, two a frame: game_time_compute_frame_ticks.) On the console a frame is late by
+   own, normally two a frame: game_time_compute_frame_ticks.) On the console a frame is late by
    a blank or two; here the host's driver can hold one draw for seconds (it makes
    shaders, or draws on a slow or busy processor), and the frame after it turned the
    view by all of those seconds at once. So while the game's thread is inside a call of
@@ -164,9 +162,8 @@ static void *port_vblank_main(void *unused)
 {
 	struct timespec next;
 	(void)unused;
-	/* this thread's own alternate signal stack first, so a stack
-	   overflow on it is reported by the runtime rather than ending the
-	   run with no line */
+	/* this thread's room for a fault report first, so the runtime can
+	   report a stack overflow on it */
 	port_vblank_stack = port_host_fault_stack();
 	clock_gettime(CLOCK_MONOTONIC, &next);
 	while (!port_vblank_stopping)
@@ -484,8 +481,8 @@ void WINAPI port_D3DDevice_Reset(D3DPRESENT_PARAMETERS *parameters)
    to show the first frame (through its pointer) and sets g_render_device to null; the
    shutdown (render_device_dispose) does the same after releasing its surfaces. Then the
    game may create a device again (render_device_initialize after
-   render_device_show_blank_frame). So: the device, its push buffer and frame buffers
-   go, D3D__pDevice becomes null; the vertical blank callback and the push buffer size
+   render_device_show_blank_frame). The device's words are cleared for reuse, its push buffer
+   and frame buffers go, D3D__pDevice becomes null. The vertical blank callback and the push buffer size
    stay for the next device. The stages let go of their textures and palettes too, as a
    new device has none set, and one the game had released goes with this. */
 PORT_GFX_CALL(D3DDevice_Release);
@@ -516,13 +513,13 @@ void WINAPI port_D3DDevice_Release(void)
    render_device_configure asks for 1 or 2 blanks a frame (its modes 1 and 2, plus
    0x80000000 when the settings let a late frame show at once), 0 (its
    default mode: one blank), or the immediate value alone (its mode 0, and
-   render_device_create_basic's first device: no wait). A frame is shown that many
-   blanks after the one before it, and D3DDevice_Swap returns once it is
-   shown; a late frame is shown at once with the 0x80000000 bit, at the
-   next blank without it (the call does not wait for that). The game
+   render_device_create_basic's first device: no wait). D3DDevice_Swap waits for that
+   many blanks from the last paced swap. A late frame counts against the
+   current blank with the 0x80000000 bit, the next blank without it
+   (the call does not wait for that). The game
    needs this pace: its loops (loading_progress_frame_draw, loading_screen_idle,
    render_draw_and_present_frame) call main_time_wait_for_vblank, which waits only when
-   the game is more than a frame ahead of the blank count, then present;
+   the game's target is more than one blank ahead of the count, then present;
    without a pace they run as fast as the host allows. */
 static void port_present_wait(void)
 {
@@ -538,9 +535,9 @@ static void port_present_wait(void)
 		blanks = 4;
 	pthread_mutex_lock(&port_blank_lock);
 	target = port_shown_blank + blanks;
-	/* by the difference of the two. The count comes round after 2^32
-	   blanks, 828 days, and a frame late just there would wait for all of
-	   them again */
+	/* by the difference of the two. With a 32-bit long the count comes
+	   round after 2^32 blanks, about 828 days at 60 Hz, and a frame late
+	   just there would wait for all of them again */
 	if ((long)(port_blanks - target) >= 0)
 		port_shown_blank = late_at_once ? port_blanks : port_blanks + 1;
 	else
@@ -581,9 +578,9 @@ static void port_flip(void)
 }
 
 /* D3DDevice_Swap(flags): render_device_show_blank_frame (flags 0, right after the
-   first creation) and back_buffer_swap at the end of each frame; no result. It returns
-   when the frame is shown, at the pace above. The frame then counts as presented (the
-   vertical blank data's +4 changes). With the push recorder on, the words the game
+   first creation) and back_buffer_swap at the end of each frame; no result. After the
+   flip and the wait for the pace above, the swap counts toward the next vertical
+   blank's word +4. With the push recorder on, the words the game
    wrote so far belong to this frame. The frame is the back buffer as the game left it
    (back_buffer_swap calls screen_overlay_draw, which writes into it, right before this
    call): the target layer brings the drawing backend's image up to date with it and
@@ -622,6 +619,7 @@ void WINAPI port_D3DDevice_Swap(DWORD flags)
 	port_frames_next();
 }
 
+/* D3DDevice_PersistDisplay counts the request only. */
 PORT_GFX_CALL(D3DDevice_PersistDisplay);
 void WINAPI port_D3DDevice_PersistDisplay(void)
 {
@@ -702,7 +700,7 @@ void WINAPI port_D3DDevice_GetBackBuffer(int index, DWORD type, PORT_ADDRESS(str
 }
 
 /* D3DDevice_GetBackBuffer2(index): screen_overlay_draw asks for 0, reads its
-   description and locks it, and releases it. */
+   description, finds its pixels, writes the overlay and releases it. */
 PORT_GFX_CALL(D3DDevice_GetBackBuffer2);
 struct D3DSurface *WINAPI port_D3DDevice_GetBackBuffer2(int index)
 {
@@ -726,7 +724,7 @@ void WINAPI port_D3DDevice_GetDepthStencilSurface(PORT_ADDRESS(struct D3DSurface
 }
 
 /* D3DDevice_SetRenderTarget(target, depth) and its fast form (flags 0):
-   render_target_bind_surfaces points rendering at the game's surfaces (the back buffer's copy, its own targets); nothing read back.
+   render_target_bind_surfaces points rendering at the game's surfaces (the frame buffers, its own targets).
    Kept, without a reference: the game keeps its own. */
 PORT_GFX_CALL(D3DDevice_SetRenderTarget);
 void WINAPI port_D3DDevice_SetRenderTarget(struct D3DSurface *target, struct D3DSurface *depth)
@@ -762,12 +760,12 @@ void WINAPI port_D3DDevice_SetViewport(D3DVIEWPORT8 const *viewport)
 }
 
 /* D3DDevice_Clear(count, rectangles, flags, colour, z, stencil): five game files clear the
-   target before drawing (seven calls); every one passes count 0 and no rectangles, and
-   nothing is returned. The colour part (flags 0xf0, or some of its four bits) fills the
+   target before drawing (seven calls). Every one passes count 0 and no rectangles.
+   Rectangles are ignored. Nothing is returned. The color part (flags 0xf0, or some of its four bits) fills the
    render target's viewport rectangle with the colour word (graphics_target.c says where the
    game's code shows each of these): in the target's memory, or on the drawing backend's
    image when it is on. The depth and stencil parts (flags 1 and 2: 0xf3 with depth 1.0 and
-   stencil 0 from depth_range_apply_parameters and visible_entries_queue_marked_parts,
+   stencil 0 from depth_range_apply_parameters,
    render_target_clear's caller's depth and stencil) clear the same rectangle of the depth
    target (format 0x2a: a 24-bit depth above an 8-bit stencil), each part alone keeping the
    other, in its memory or on the backend's depth and stencil image. */

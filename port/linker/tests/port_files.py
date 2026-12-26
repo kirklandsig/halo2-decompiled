@@ -116,8 +116,9 @@ def check_interrupt_notes(link):
 
 
 def check_interrupt_at_end(link, out):
-    """A Ctrl+C that comes as a run ends by itself (LEFTOUT_PROGRAM), with notes of the caller's and without: the run's own end
-    first, and the interrupt left for the caller; or the interrupt first, and then the run's end."""
+    """A Ctrl+C that comes as a run ends by itself (LEFTOUT_PROGRAM), with notes of the caller's and without: the run's
+    own end first, and the interrupt left for the caller, or the interrupt first, and then the run's end.
+    Sends SIGINT to all the main thread's children."""
     folder, faults, seen = fresh(out / "interrupt-at-end"), [], collections.Counter()
     program = folder / "ends_at_interrupt.py"
     program.write_text(LEFTOUT_PROGRAM)
@@ -162,7 +163,8 @@ int port_test_source_form(void) { return 324; }
 
 
 def check_twice_named(link, out):
-    """Two port files whose objects would have one name, and two that define one name, each stop the link with a sentence."""
+    """Two port files whose objects would have one name, and two that define one name strongly, each stop the link
+    with a sentence."""
     folder, faults = fresh(out / "twice-named"), []
     made_files(folder, "port/a/in.c", "port/a/in.cpp")
     said = link.one_object_twice(link.port_link_files(folder))
@@ -179,8 +181,9 @@ def check_twice_named(link, out):
 
 
 def check_source_pairs(link, out):
-    """--source PORTFILE=FILE: a port file that the Linux link takes, and an existing file with the same ending, named from the
-    tree's root when inside it; every other pair is refused with its reason."""
+    """--source PORTFILE=FILE: a port file that the Linux link takes, and an existing file with the same ending, named
+    from the tree's root when inside it; every other pair is refused with its reason.
+    Overwrites and removes link-test-source-form.c in out's parent folder."""
     folder, faults, outside = fresh(out / "source-pairs"), [], out.parent / "link-test-source-form.c"
     made_files(folder, "port/a/in.c", "port/a/in.cpp", "port/a/in_test.c", "port/a/b/deep.c", "port/top.c", "forms/form.c", "forms/form.cpp")
     outside.write_text("\n")
@@ -318,7 +321,7 @@ def check_portopt(link, out):
     q = link.run(made + ["-c", "-o", os.path.relpath(obj, ROOT), "port/graphics/graphics_pixel.c"])
     if q.returncode != 0 or not obj.exists():
         return failed("portopt: port/graphics/graphics_pixel.c does not compile at -O3: %s" % q.stderr[-500:])
-    # --port-flag: a flag at the end of a port C file's own command
+    # --port-flag: a flag added once to a port C file's own command
     target, form = "port/runtime/paths.c", out / "portflag_form.c"
     form.write_text("#ifdef PORT_TEST_FLAG\nint port_test_flag_given = 1;\n#else\nint port_test_flag_not = 1;\n#endif\n")
     flag, said, seen = "-DPORT_TEST_FLAG", {}, {}
@@ -441,7 +444,7 @@ def check_hostfp_windows(link, out):
 
 
 def check_windows_power(link, out):
-    """A power of 2 written in C (HOSTFP_POWER) stays a call of pow in the Windows program at every level of --port-opt:
+    """A power of 2 written in C (HOSTFP_POWER) stays a call of pow in the Windows program at --port-opt levels 0 to 3:
     msvcrt.dll has no exp2."""
     folder, faults, tool = fresh(out / "windows-power"), [], link.find_tool("llvm-nm")
     if not tool:

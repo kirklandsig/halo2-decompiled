@@ -45,7 +45,7 @@ def run_settings(args, root, script, picture):
 
 
 def trace_file(link):
-    """--trace-files: where strace writes, or None."""
+    """--trace-files: where strace writes, or None. Remove the old trace first."""
     if not link.args.trace_files:
         return None
     if not find_tool("strace"):
@@ -75,6 +75,7 @@ def sampler_of(link, sources, picture):
 
 
 def fresh_folder(folder):
+    """Delete the folder and its contents, then make it anew."""
     if folder.exists():
         shutil.rmtree(folder)
     folder.mkdir()

@@ -7,7 +7,7 @@
 
    Only the operand combinations used by the renderer need to match AVX2.
    For example, port_halves_fmadd_ps multiplies and adds separately.
-   Its callers choose products that fit exactly in a float, so only the
+   Its callers in the renderer choose products that fit exactly in a float, so only the
    addition rounds, just as in the fused operation. */
 
 #ifndef PORT_GRAPHICS_HALVES_H
@@ -173,7 +173,7 @@ PORT_HALVES __m256 port_halves_fmadd_ps(__m256 a, __m256 b, __m256 c)
 	return port_halves_both(_mm_add_ps(_mm_mul_ps(port_halves_low(a), port_halves_low(b)), port_halves_low(c)),
 		_mm_add_ps(_mm_mul_ps(port_halves_high(a), port_halves_high(b)), port_halves_high(c)));
 }
-/* The only caller passes 1 for way, rounding down. */
+/* All callers pass 1 for way, rounding down. */
 #define port_halves_round_ps(v, way) \
 	port_halves_both(_mm_floor_ps(port_halves_low(v)), _mm_floor_ps(port_halves_high(v)))
 #define port_halves_shuffle_ps(a, b, order) \

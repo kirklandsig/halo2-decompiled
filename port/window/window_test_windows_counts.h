@@ -16,7 +16,7 @@ static void *answer_elsewhere(void *unused)
 	return NULL;
 }
 
-/* the answer called every 20 ms for so long, as the port does within a long frame */
+/* the answer called every 20 ms for so long to simulate a long frame */
 static void answer_for(double seconds)
 {
 	struct timespec began, now;
@@ -91,7 +91,7 @@ static void answer_when_due(void)
 		"themselves", after_frame == 0 && after_read == 0);
 }
 
-/* a frame of 2.5 seconds, answered all the while; the keys held as it begins are let go in it */
+/* a frame of 2.5 seconds, answered all the while; W and the left button are let go in it */
 static void answer_long_frame(void)
 {
 	struct port_window_status status;
@@ -408,7 +408,7 @@ static int events_begin(void)
 	return 1;
 }
 
-/* the game's rhythm, a frame and then a read, with nothing waiting: the frames leave their taking to the read */
+/* the game's rhythm, a frame and then a read, with nothing waiting: most frames leave their taking to the read */
 static void events_in_rhythm(void)
 {
 	enum { FRAMES = 80 };
@@ -461,8 +461,8 @@ static void events_in_rhythm(void)
 	test_line("NOTE", "events", text);
 }
 
-/* each kind waiting, taken at a read: W, D and the left button down
-   (input), a part of the window marked for repainting (the window's
+/* each kind handled by the next read: W, D and the left button down
+   (input), the whole client area marked for repainting (the window's
    own), a message of the program's own (other) */
 static void events_at_a_read(void)
 {
@@ -496,7 +496,7 @@ static void events_at_a_read(void)
 		"right, the right trigger", test_pad.left_x == 32767 && test_pad.left_y == 32767 && test_pad.analog[7] == 255);
 }
 
-/* let go, taken by a frame this time, then a read gives nothing held */
+/* let go, handled by the next frame this time, then a read gives nothing held */
 static void events_at_a_frame(void)
 {
 	struct port_window_status a, b;

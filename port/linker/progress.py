@@ -150,7 +150,7 @@ def progress_summary(fields, rows):
             if label == THREAD_LABELS[0]:
                 given = next((rows[-1][1][k] for k, f in enumerate(fields) if f[0] == THREAD_LABELS[1]),
                              None) if rows else None
-                # by the last read: a run that ends at once is read only before main has started any
+                # by the last read: a run that ends at once may be read only before main has started any
                 parts.append("the port's code started %d thread%s %s%s" % (
                     lastv, "" if lastv == 1 else "s", "by the last read (%.2f s)" % rows[-1][0] if rows
                     else "(never read)", ", %d of them given the runtime's alternate stack" % given

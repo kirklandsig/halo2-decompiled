@@ -48,7 +48,7 @@
      13 to 14     in 0x21: whether it did it (the highest bit), and the order
 
    A stick's number becomes the game's as the kernel of a Linux PC works it
-   out from the same measure, so the pad is the same on both systems. The
+   out from the same measure, to within one count of the Linux backend's. The
    game's four buttons go by their place, as with every pad of the port: B
    below is the game's A, A on the right its B, Y its X, X above its Y.
    ZL and ZR are keys, so a trigger is all the way down or up.
@@ -313,7 +313,7 @@ static void port_switch_measure(struct port_switch_pad *begun)
 	int stick, axis;
 	for (stick = 0; stick < 2; stick++)
 	{
-		const unsigned char *own = begun->measures[1] + 11 * stick; /* behind a mark of two bytes */
+		const unsigned char *own = begun->measures[1] + 11 * stick; /* at the mark of two bytes */
 		const unsigned char *from = begun->measured[1] && own[0] == 0xb2 && own[1] == 0xa1 ? own + 2 :
 			begun->measured[0] ? begun->measures[0] + 9 * stick : NULL;
 		int most[2] = {1500, 1500}, middle[2] = {2000, 2000}, least[2] = {1500, 1500};
@@ -402,7 +402,7 @@ static int port_switch_read(struct port_report_pad *pad, const unsigned char *re
 	{
 		step = __atomic_load_n(&begun->step, __ATOMIC_ACQUIRE);
 		if (step < PORT_SWITCH_FULL)
-			begun->full = 1; /* another program has asked for these */
+			begun->full = 1; /* already reporting in full before we ask */
 		else if (step == PORT_SWITCH_FULL)
 			__atomic_store_n(&begun->answered, step + 1, __ATOMIC_RELEASE); /* an answer as good as the other */
 		__atomic_store_n(&begun->speaks, 1, __ATOMIC_RELEASE);

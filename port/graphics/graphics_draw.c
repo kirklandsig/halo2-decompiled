@@ -170,7 +170,7 @@ void port_vertex_end(void)
 }
 
 /* a vertex data register: the position is register 0 and -1 is the
-   vertex itself (screen_grid_draw tests for -1); writing the position or
+   vertex itself (screen_grid_draw passes -1 for attribute 0). Writing the position or
    the vertex ends a vertex */
 static void port_vertex_data(int index, float a, float b, float c, float d)
 {

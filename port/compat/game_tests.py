@@ -1,6 +1,6 @@
 """Build and run small Linux tests of game functions with the game's compiler flags.
 
-Each test includes a game source file and can link additional files. The linker tolerates
+A test can include a game source file or link it separately. The linker tolerates
 unresolved references in code the test never reaches. Stubs handle missing console library calls.
 Requires clang and a 32-bit host C library. No game data is needed."""
 
@@ -25,14 +25,14 @@ def load(name, path):
 
 
 class Compiler:
-    """port/probe.py's command for a game file, for the Linux build."""
+    """port/probe.py's command for a game file, for the Linux build. Changes the working directory to ROOT."""
 
     def __init__(self):
         sys.dont_write_bytecode = True
         sys.path.insert(0, str(ROOT / "port"))
         os.chdir(ROOT)
         self.probe, link = load("probe", "port/probe.py"), load("link", "port/link.py")
-        # the two builds there are: port/link.py's own, and the player's (--game-opt 2)
+        # the two builds tested here: port/link.py's default and the player's (--game-opt 2)
         self.levels = {"-O0": ["-O0"], "-O2": ["-O2"] + link.GAME_OPT_FLAGS["clang"]}
 
     def command(self, source, folder, **settings):
@@ -71,7 +71,7 @@ def library_calls(objects, path):
 
 
 def host_command(source):
-    """The command for a file of the port's own, as port/runtime/test.py compiles it."""
+    """The command for a file of the port's own, with the arithmetic and stack flags of port/runtime/test.py."""
     return ["clang", "--target=i686-linux-gnu", "-std=c99", "-O1", "-mstackrealign", "-msse2", "-mfpmath=sse",
             "-Iport/platform", source]
 

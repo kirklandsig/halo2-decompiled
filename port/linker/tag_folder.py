@@ -1,4 +1,4 @@
-"""The folder one link works in, held by one link.py at a time."""
+"""The folder one link works in, held by one link.py at a time where locking works."""
 
 import errno
 import os
@@ -9,7 +9,8 @@ HELD = []                       # The game inherits the lock descriptor so it ca
 
 def hold_tag(out):
     """Try to lock the tag folder out without waiting. Return the open descriptor on success, None if the lock is
-    taken, or -1 if locking is unavailable or fails for another reason. The last copy of the descriptor holds the lock."""
+    taken, or -1 if locking is unavailable or fails for another reason. Opening the lock file can raise OSError.
+    The last copy of the descriptor holds the lock."""
     try:
         import fcntl
     except ImportError:

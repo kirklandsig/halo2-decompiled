@@ -16,7 +16,8 @@ struct sound_packet {
 
 /* The packets that are over and whose function is still to be called. They
    hold all that the call needs, since a function before them may fill, flush
-   or release any stream, also their own. */
+   or release any stream, also their own.
+   Flush and release deliver pending callbacks for all streams. */
 static struct sound_packet *notifications;
 static struct sound_packet **notification_tail = &notifications;
 

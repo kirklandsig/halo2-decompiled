@@ -1,10 +1,9 @@
 """port/winplay/driver_rules/arms.py: the weapons that lie about on the later levels, and how each kind is fired.
 
-With its weapons dry the driver goes to where an enemy it beat has fallen, and what fell there is often as dry. Here it looks
-at every weapon in the game's own list of objects that nobody carries, how far it is and what is left in it; the nearest one
-with rounds takes the place of the remembered falls, and a fight that would be fought with nothing waits while the unit
-fetches one that is near enough. What kind of weapon one is (a blade, one that fires from a charge, one that fires once for
-each pull) is read from the game's own definition of it.
+With its weapons dry or nearly so the driver looks at every weapon in the game's own list of objects that nobody carries,
+how far it is and what is left in it. It goes to one near enough with more in it than the unit has left, and a fight that
+would be fought with nothing waits while the unit fetches one close by. What kind of weapon one is (a blade, one that
+fires from a charge, one that fires once for each pull) is read from the game's own definition of it.
 
 An enemy whose armour takes the blows is not gone up to again: the unit steps back, fires and throws its grenades at it, and
 with nothing in hand it runs on past. Where a level holds the unit still, as on a ship, it fires farther than elsewhere."""
@@ -31,7 +30,7 @@ NEAR, UP, DOWN = 12.0, 1.5, 0.9     # so far off at the most, and so far up or d
 STRAIGHT, KNOWN, FLAT = 1.5, 4.5, 0.5       # so near the driver walks straight to it; farther only where it knows the floor
 LONG = 600                      # ticks on the way to one before it is given up
 KEEP = 1.5                      # the weapon chosen stays the one until another is so much nearer
-QUICK, FETCH = 4.0, 150         # so near a weapon is fetched before the fight goes on, and so many ticks at the most it waits
+QUICK, FETCH = 4.0, 150         # so near a weapon is fetched first, and ticks the fight waits for a trip, twice as many when dry
 LEAST = 12                      # so many rounds, or hundredths of a charge, more than the unit has are worth the way
 STUCK, NEARER = 90, 0.25        # so many ticks on a straight walk that came no nearer by this: it is behind a rim, and given up
 AGAIN = 1800                    # ticks before one that was gone to is gone to again
@@ -146,7 +145,7 @@ def scant(driver, tick, pos):
 # ---- where the unit is, and who is there
 
 def step_of(driver, goal):
-    """The first word of the step the unit is at, None at a volume."""
+    """The first word of the step, "stand" for a "hold" on FIRM ground, None at a volume."""
     step = step_at(driver, goal)
     return "stand" if step and step[0] == "hold" and goal in FIRM else step[0] if step else None
 
@@ -157,7 +156,7 @@ def held_still(driver):
 
 
 def carried(driver, reads):
-    """The driver's list of enemies with the places of their bodies. The game notes a place for each only now and then, and
+    """The driver's list of actors with the places of their bodies. The game notes a place for each only now and then, and
     on a car that climbs that lies far behind."""
     got = []
     for a in driver.s.get("actors") or ():
@@ -223,7 +222,7 @@ class Arms(Rule):
         return lying(self, reads.get(self.parts.watches.POOL), lambda kind: self.weapon_kind(reads, kind))
 
     def looks_again(self, key, tick):
-        """Whether it is time for another look round."""
+        """Whether it is time for another look round. If so, count this tick as the look."""
         if 0 <= tick - self.s.get(key, -EVERY) < EVERY:
             return False
         self.s[key] = tick
@@ -264,8 +263,8 @@ class Arms(Rule):
                 tick, have, len(found), w[2], math.dist(w[1], pos), self.where(w[1])))
 
     def look_for_grenades(self, tick, reads, pos):
-        """With an armoured enemy about and hardly a grenade left: the nearest one that lies there. The unit takes it up as
-        it walks over it."""
+        """With an armored enemy about and hardly a grenade left, the nearest loose equipment is taken for a grenade.
+        The unit walks over it to pick it up."""
         s = self.s
         hard, have = s.get("armoured") or (), s.get("grenades")
         if have is None or sum(have) > 1 or not any(
@@ -295,7 +294,7 @@ class Arms(Rule):
         return super().rounds_now(collections.ChainMap(nothing, reads) if nothing else reads, blade)
 
     def single(self):
-        # (the driver tells it by the rounds that go in two long holds of the trigger, for each weapon it picks up anew)
+        # (the driver too reads it from the weapon's definition, by the trigger and its barrel)
         kind = self.s.get("make")
         return kind["once"] if kind else super().single()
 
@@ -438,7 +437,7 @@ class Arms(Rule):
             marks.add((goal, squad))
 
     def note_blow(self, tick, pos, before):
-        """What a blow just made took from the one it was for."""
+        """Count blows at close quarters since the last clear loss of strength."""
         s, f = self.s, self.s.get("fight") or {}
         around, unhurt = s.get("actors") or (), s["unhurt"]
         a = next((a for a in around if a[0] == f.get("target")), None)

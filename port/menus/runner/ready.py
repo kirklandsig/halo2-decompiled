@@ -8,7 +8,7 @@ from runner.script_copies import slack_moments
 from runner.scripts import expected_row, expected_screen, level_offsets, read_steps
 
 # With --ready the runner makes a script's steps itself, one by one, through the followed copy of the script: each at
-# its time, but a press no earlier than when the screen and the row its comment names are up, and as a tap, which the
+# its time, but a press waits for its screen and row or until its wait runs out, and comes as a tap, which the
 # runtime holds until the game has read it once. On a machine so loaded that the game stands still for some seconds, a
 # press by the clock would come before its screen.
 READY_LEAST, READY_MOST = 5.0, 600.0        # how long a press may be told to wait for its screen, in seconds

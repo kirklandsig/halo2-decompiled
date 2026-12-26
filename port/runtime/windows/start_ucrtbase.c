@@ -75,7 +75,7 @@ port_c_file *__cdecl port_windows_c_library_stdout(void)
    DLL's option words are 0, its standard rules: these formats come out alike
    under any of them. */
 
-/* registered in the table the DLL's exit runs */
+/* registered in the table the DLL's _cexit runs */
 int __cdecl atexit(void (__cdecl *function)(void))
 {
 	return _crt_atexit(function);

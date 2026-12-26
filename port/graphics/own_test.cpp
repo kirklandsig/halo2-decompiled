@@ -386,8 +386,8 @@ int main(int count, char **words)
 			pass_errors += memcmp(&passes[i], &passes[k], sizeof(passes[i])) == 0;
 	TEST_CHECK("own", "no pass is in the table twice", pass_errors == 0);
 
-	/* "turn": how many of the file's shapes are made when the last of the
-	   game's own is */
+	/* "turn": how many of the file's shapes are made when the game's own
+	   are ready or the wait ends */
 	if (count > 2 && !strcmp(words[2], "turn"))
 	{
 		unsigned long list[5];
@@ -414,7 +414,7 @@ int main(int count, char **words)
 		printf("pass %d %08lx %lu\n", i, sums[i], made[i]);
 	port_vulkan_own_counts(own);
 	printf("own %d %lu %lu %lu %lu\n", pass_count, own[0], own[1], own[2], at_draws);
-	/* the pipelines drawn with go too; then a level comes, and all is drawn twice more */
+	/* the pipelines drawn with may go too; then a level comes, and all is drawn twice before the next level */
 	quiet(64);
 	port_vulkan_pipeline_counts(given);
 	levels = port_own_passes(PORT_OWN_LEVELS, rank, count_pass, NULL);

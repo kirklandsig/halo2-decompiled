@@ -5,7 +5,8 @@
 
    A report for a pad's motors or its start-up is looked at here: its number
    and its length by the kind of pad, its marks, its checksum or its count, and
-   that nothing else of the pad is touched. */
+   that nothing else of the pad is touched. A bad report counts against
+   wrong but the write succeeds. */
 
 /* ---- the gamepad library ---- */
 
@@ -37,7 +38,7 @@ fake_gamepad port_fake_gamepads[4];
 /* The tests that check the final motor stop set this hook. The library
    calls it after recording both motor speeds. */
 void (__cdecl *port_fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
-/* The "taps" test can delay three calls. Pass 0 for a read of an empty
+/* The "taps" test can delay the first two of three calls. Pass 0 for a read of an empty
    slot, 1 for a motor write and 2 for a read of a connected pad. */
 void (__cdecl *port_fake_slow_hook)(int call);
 

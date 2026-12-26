@@ -25,7 +25,7 @@ struct row {
 };
 extern const struct row rows[];
 extern const int row_count;
-/* the addresses of the functions that run before main: 4 bytes each, in 64-bit ARM code too */
+/* the addresses of the game constructors that work runs before the trials: 4 bytes each, in 64-bit ARM code too */
 extern const uint32_t __start_game_starts[] __attribute__((weak)), __stop_game_starts[] __attribute__((weak));
 
 #define PROGRAM 0x50000000u /* same_answers.py links the program here */

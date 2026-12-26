@@ -155,7 +155,7 @@ def arms_text(arms):
 # ---- its errands
 
 def errands_text(v):
-    """What the unit was on board of, sat in, used and struck down."""
+    """What the unit was on board of, sat in, used and struck at."""
     lines = ["  On board of an object at run second %.0f, at %s of its frame, %d of its crew there: %d times at the post, %d calls "
              "down the slope (%d grenades or shots), %d times down, %d up again hurt, %d to the roof, %d behind the wall, %d "
              "places passed over; %s." % (

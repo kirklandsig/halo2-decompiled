@@ -5,12 +5,12 @@
    Such an end goes through exit like any other, so that what the port registered for
    the end is done: a save that is being written gets finished, the sound's last samples
    are played, the gamepads' motors stopped. A signal handler may not call exit: it
-   stops the main thread anywhere, maybe while that holds a lock which the end needs. So
+   stops a thread anywhere, maybe while that holds a lock which the end needs. So
    a thread of this file waits on a pipe. The handler writes one byte into it and
-   returns, the main thread goes on, and the waiting thread calls exit.
+   returns, the interrupted thread goes on, and the waiting thread calls exit.
 
    Whoever does not want to wait for that ends the program at once: by a second
-   signal. And no end takes longer than 15 seconds (port_host_end_limit).
+   signal. On x86 the runtime gives exit 15 seconds (port_host_end_limit).
 
    On Windows the file is empty: the start-up there has all this itself
    (port/runtime/windows/start.c). */
@@ -31,7 +31,7 @@
 
 #include "../runtime/host_faults.h"
 
-/* weak: link_test.py's small programs have no runtime */
+/* weak: some of link_test.py's small programs have no runtime */
 #pragma weak port_host_fault_stack
 #pragma weak port_host_end_limit
 
@@ -132,8 +132,7 @@ static void *port_link_time_thread(void *data)
 {
 	char byte;
 	(void)data;
-	/* all that is registered for the end runs here, so a stack overflow is reported
-	   here too */
+	/* the exit handlers may run here, so a stack overflow is reported here too */
 	if (port_host_fault_stack)
 		port_host_fault_stack();
 	for (;;)
@@ -233,7 +232,7 @@ void port_link_time_ready(void)
 	port_link_time_pipe[0] = port_link_time_pipe[1] = -1;
 }
 
-/* Called on the main thread by the handler for faults (port/linker/missing_code.s),
+/* Called on the interrupted thread by the handler for faults (port/linker/missing_code.s),
    which takes the time limit's signal too, once it has reported where the program was.
    1: the thread will end the run, and the handler returns. 0: the handler is to end the
    program at once, since no thread waits or the end was asked for before. It makes only

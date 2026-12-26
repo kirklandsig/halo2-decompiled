@@ -22,9 +22,9 @@ def lobby_problems(steps, game_start=False):
     its second entry focused and A there opens the squad settings again)
     or a game type's variant picked closed them (the same),
     and never after B closed them (focus not read). X on the lobby is
-    refused wherever its focus is: it sets the session's countdown
+    refused wherever its focus is: it can interrupt the session's countdown
     (c_session_lobby_screen::handle_event, session_lobby_interrupt_countdown:
-    network_session_interface_start_countdown; for the host with its start
+    network_session_interface_start_countdown, for the leader with its start
     word false, which stops a running one), which no script
     needs. The squad settings (0x17) list a custom
     game's map, game type, game options and then the switch to a campaign
@@ -133,9 +133,10 @@ def lobby_problems(steps, game_start=False):
 
 @check
 def scripts_never_start_a_lobby_game():
-    """lobby_problems finds nothing in any script, and refuses a down on the lobby, two rights, A with no move, A after
+    """lobby_problems finds nothing in any script, and refuses A after a down on the lobby, A after two rights, A with
+    no move, A after
     B from the squad settings, A after a move on the lobby once a game type's variant was picked, A on the squad
-    settings' fourth entry, and X on the lobby (its focus does not matter: it sets the countdown); a second pad's A on
+    settings' fourth entry, and X on the lobby (whatever the focus, it can interrupt the countdown), a second pad's A on
     the lobby while it is signed in (also once it signed in again after its own B), and the first pad's A after its B
     signed the first player out with the second still in. The runner's guard stops a run whose start goes through all
     the same."""
@@ -233,7 +234,7 @@ def scripts_never_start_a_lobby_game():
 def native_network_stays_on_loopback():
     """A script that turns the native network on keeps it on the loopback address, with a port base of its own: through
     port/play's --online-loopback (which puts the game on 127.0.0.1 and refuses a base whose ports another process
-    holds), on a base that none of port/play's files uses (its two-copy runs take 47300 to 47600)."""
+    holds), on a base that none of port/play's files uses (its pairs take 47300 to 47600, 48720 and 48820)."""
     its_bases = read_file(os.path.join(ROOT, "port", "play", "docs", "running.md"))
     its_bases += read_file(PLAY_RUN)
     taken = set(int(x) for x in re.findall(r"\b(4[5-9]\d\d\d)\b", its_bases))
@@ -268,7 +269,7 @@ def later_lobby_press(mine):
     to it just before), the start entry of the lobby that B on the post-game statistics opened afresh, that lobby's
     second entry (one d-pad right just after that B), or the start entry again (one d-pad left just after a game type's
     variant was picked, which leaves the second entry focused), or the second entry again just after a map was picked.
-    One d-pad right and one left on the lobby end on the start entry wherever its focus was."""
+    One d-pad right and one left on the lobby return to the entry that had the focus."""
     found = [(expected_screen(s["note"]), s["words"][0]) for s in mine]
     if found[-1] == (0xd, "a-button"):
         return None if found[-2:-1] == [(0xd, "dpad-down")] else "A on the games list with no move to a game"
@@ -281,7 +282,7 @@ def later_lobby_press(mine):
     if found[-2:-1] == [(0x1e, "a-button")]:
         return None                 # the sign-in opens the lobby afresh
     if found[-3:-1] == [(0xe, "dpad-right"), (0xe, "dpad-left")]:
-        return None                 # right, then left: the start entry, wherever the focus was
+        return None                 # right, then left: back to the entry that had the focus
     if found[-2:-1] == [(0xce, "a-button")]:
         return None                 # a map that was picked leaves the second entry focused too
     if found[-3:-1] == [(0x7, "dpad-up"), (0x7, "a-button")] and "(not signed in)" in mine[-1]["note"]:
@@ -298,12 +299,12 @@ def starts_here(steps, lines):
 @check
 def game_start_scripts():
     """A script that starts a game says so with --game-start on its settings line, and only such a script takes a
-    lobby's start entry; it has one 'level mark' after that A, and every step after the mark counts from it in seconds
-    ('+SECONDS', so the menus' pace before the level does not move the steps in the game); an A on a lobby after the
-    mark (a second game from the same lobby) comes only as the first pad's next press after its B on the post-game
-    statistics, which opens the lobby afresh; it keeps the game's map copies with --cache (a name of its own for each
-    link tag), and the runner's guard for it is the campaign screens' only. No game-start script steps on the main
-    menu's campaign entry (the general rule) but one with --campaign, whose level needs no lobby. An A on a lobby after
+    lobby's start entry. It has a 'level mark', and every step after the mark counts from it in seconds
+    ('+SECONDS', so the menus' pace before the level does not move the steps in the game). An A on a lobby after the
+    mark may start another game as the first pad's next press after its B on the post-game
+    statistics, which opens the lobby afresh. It keeps the game's map copies with --cache (a name of its own for each
+    link tag), and the runner's guard watches only the campaign screens unless --campaign turns it off. Only a script
+    with --campaign takes the main menu's campaign entry, sometimes with no lobby. An A on a lobby after
     the mark may also change the game type between two games: right after that B, one d-pad right and A open the squad
     settings, whose game types' variant (A on 0xd0) closes them back to the lobby with its second entry focused, and one
     d-pad left then makes the next A the start entry's. A copy that has left its own session may join another after the
@@ -323,22 +324,20 @@ def game_start_scripts():
         starts += 1
         assert own.get(GAME_START) == [""], (name, own)
         assert not lobby_problems(steps, True), name
-        # the host's A on its lobby's start entry, or a guest's A on the games list (it joins; the host starts the game
-        # for both)
+        # the first pad's A on the lobby or the games list (a copy may join another's game or make its own)
         lobby_a = [s["line"] for s in presses(steps) if s["words"][0] == "a-button" and s.get("pad", 1) == 1
                    and expected_screen(s["note"]) in (0xe, 0xd)]
         campaign = CAMPAIGN in own
         assert mark is not None and (campaign or lobby_a and lobby_a[0] < mark), (name, mark, lobby_a)
         before = [line for line in lobby_a if line < mark]
-        # an A on a lobby after the mark is a second game from the same lobby
-        # or the way to its game type, and one on a
-        # games list there joins another copy's game
+        # an A on a lobby after the mark may start another game, open the squad settings or ask for a profile.
+        # An A on a games list there joins another copy's game
         for line in lobby_a:
             if line >= mark:
                 problem = later_lobby_press([s for s in presses(steps) if s.get("pad", 1) == 1 and s["line"] <= line])
                 assert not problem, (name, line, problem)
-        # the script takes a lobby's start entry, or another copy starts its game; the lobby rules see the first kind
-        # only
+        # the lobby rules see a script take the start entry. Another copy may start the game, or a campaign may
+        # start without a lobby
         assert starts_here(steps, lobby_a) == bool(lobby_problems(steps)), name
         later = [s for s in steps if s["line"] > mark]
         assert later and all(s["line"] in offsets for s in later), (name, [s["line"] for s in later

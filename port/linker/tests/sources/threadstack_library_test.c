@@ -24,16 +24,16 @@ static void *port_test_library_main(void *unused)
 	port_test_library_deep(1);
 	return 0;
 }
-/* blocks every signal, so that a thread started next begins so: the graphics drivers
-   start theirs with three of the four fault signals blocked */
+/* blocks all four fault signals, so that a thread started next begins so: the graphics
+   drivers start theirs with three of the four fault signals blocked */
 static void port_test_library_block(sigset_t *before)
 {
 	sigset_t all;
 	sigfillset(&all);
 	pthread_sigmask(SIG_SETMASK, &all, before);
 }
-/* the thread that uses its stack up; with PORT_TEST_LIBRARY_BLOCKED set it starts with
-   every signal blocked */
+/* the thread that uses its stack up; with PORT_TEST_LIBRARY_BLOCKED set it inherits
+   all four fault signals blocked */
 void port_test_library_start(void)
 {
 	pthread_t thread;
@@ -58,7 +58,7 @@ static void *port_test_library_wait(void *unused)
 		pause();
 	return 0;
 }
-/* the thread that waits, started with every signal blocked */
+/* the thread that waits, started with all four fault signals blocked */
 void port_test_library_idle(void)
 {
 	pthread_t thread;

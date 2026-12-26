@@ -1,6 +1,6 @@
 /* port/runtime/gamepad_evdev_twice.c: one gamepad on Linux that is there twice,
    as itself and as a device that a program made, as Steam does. The copy is
-   told by its presses, which come right after the real pad's, and has no port. A
+   told by its presses, which come just before or after the real pad's, and has no port. A
    program's pad whose presses are its own plays like any other. */
 
 #define _GNU_SOURCE
@@ -40,7 +40,7 @@ unsigned port_evdev_down(const struct port_evdev_pad *pad)
 }
 
 /* Finds a port for a pad that has none; with the lock. A program's pad takes that
-   of a real one which has never said anything there */
+   of a real one if no real pad has ever said anything there */
 static void port_evdev_play(struct port_evdev_pad *pad)
 {
 	int i, silent = -1;
@@ -116,7 +116,7 @@ static void port_evdev_share(struct port_evdev_pad *copy, struct port_evdev_pad 
 		"in port %d now\n", copy->who.id.vendor, copy->who.id.product, pad->who.id.vendor, pad->who.id.product, port + 1);
 }
 
-/* with the lock */
+/* may join halves or move pads between ports; with the lock */
 void port_evdev_look(struct port_evdev_pad *pad)
 {
 	const unsigned down = port_evdev_down(pad), fresh = down & ~pad->down;

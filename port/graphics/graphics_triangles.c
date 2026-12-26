@@ -5,8 +5,9 @@
    window and what its corner carries. Here they become the triangles of the
    draw's kind of primitive, a line or a point two of them (port_assemble),
    and what faces away is dropped (port_cull). Between the two the device
-   (graphics_target_draw.c) has what reaches behind the eye, out of the depth
-   range or far past the window cut (graphics_triangles_cut.c); then it gives
+   (graphics_target_draw.c) has what reaches behind the eye or out of the depth
+   range cut, and after the cull what reaches far past the window
+   (graphics_triangles_cut.c); then it gives
    the list to the software drawing (graphics_queue.c) or to the graphics card
    (graphics_vulkan.c).
 
@@ -82,7 +83,7 @@ void port_triangle_counts_set(struct port_triangle_counts const *from)
    line alone. Both paths draw the same triangles, so the drawing backend
    and the software path give a line the same pixels. The width is the line
    width state's float (D3DRS_LINEWIDTH: immediate_primitive_begin sets 1.0 for its
-   lines and immediate_primitive_end puts the size it kept back; the weather's
+   lines and immediate_primitive_end sets it back to 1.0; the weather's
    streaks, weather_particles_render, set their tag's width); a width not above 0 or
    not a number (a state never set) draws one pixel wide, a working device's
    start. A line with its ends at one place makes none. */

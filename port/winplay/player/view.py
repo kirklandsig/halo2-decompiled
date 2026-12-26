@@ -13,7 +13,7 @@ from winplay.player.look_counts import LookByCounts
 from winplay.player.reverts import Reverts
 from winplay.player.view_keeper import ViewKeeper
 
-ANSWER_LINE = 100000            # the answer's steps are noted from this line on, after any script's
+ANSWER_LINE = 100000            # the answer numbers its steps from the next line on; the follow pad uses the script's lines
 ANSWER_ROW_KEYS = ("run second", "phase", "what", "stick", "answered", "way", "up-down change", "moved", "turned",
                    "quiet before")
 RESUME_OTHER = 5.0              # a run from a save begins in a level that is not the way file's once it has been there so long
@@ -24,7 +24,7 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
 
     def __init__(self, start, pace=1.0, camera=(0, 1), device=None, counts=None):
         self.start = start          # the pad's second at which it begins
-        self.pace = pace            # every time is so many times as long; a test's runs are short
+        self.pace = pace            # scales the times of the look tests and the spiral; a test's runs are short
         self.camera = camera        # where the camera's point and direction are in a read
         self.counts = counts        # where the counts of the look tests are in a read, or None: by the camera
         self.device = device        # the device.DeviceAnswer that takes over from the spiral near the control, or None
@@ -37,7 +37,7 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         self.keeper = ViewKeeper(camera)
         if device is not None:
             device.keeper = self.keeper
-        self.frame_time = 0.0       # the newest time between two frames, set by the run's loop
+        self.frame_time = 0.0       # the average time per frame over the newest frames, set by the run's loop
         self.rows, self.notes = [], {}  # the report's rows; each of its lines in the script: what the step was for
         self.line = ANSWER_LINE
         self.begin_tests("waiting", 0.0)
@@ -75,8 +75,8 @@ class ViewAnswer(LookByCounts, LookByCamera, Reverts):
         return None
 
     def _step(self, pad, now, steps, note):
-        """STEPS [(action, words[, time])] played now; a time such as "+3r" is so many of the game's reads after the step
-        before. Returns their lines."""
+        """STEPS [(action, words[, time])] sent now; "+3r" means three reads after the step before, counted in ticks
+        on fast frames. Returns their lines."""
         got = []
         if 0.0 < self.frame_time < STEP_READ_TICKS / 30.0:
             steps = [step_in_ticks(step) for step in steps]

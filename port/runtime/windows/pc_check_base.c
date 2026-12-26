@@ -228,7 +228,7 @@ int saves_folder(char *folder, size_t size)
 	return SAVES_USERS;
 }
 
-/* that folder in words with no folder's name in them, to stand after "in" */
+/* that folder in words with no name of the player's in them, to stand after "in" */
 const char *saves_words(int kind)
 {
 	return kind == SAVES_BESIDE ? "\"drives\" beside the game's program" : kind == SAVES_USERS ?
@@ -236,8 +236,8 @@ const char *saves_words(int kind)
 		kind == SAVES_NAMED ? "the folder that HALO2_PORT_ROOT names" : "its folder for saves and settings";
 }
 
-/* the copy the last start used, as the program wrote it down beside the
-   saves (port/link/first_start.c): 1, or 0 when there is none */
+/* the copy the program wrote down beside the saves
+   (port/link/first_start.c): 1, or 0 when there is none */
 int remembered_copy(char *folder, size_t size)
 {
 	char saves[PATH_ROOM], path[PATH_ROOM + 32];
@@ -340,7 +340,7 @@ static void *open_key(const struct settings_calls *calls, int of_pc, const char 
 	return calls->open((void *)(uintptr_t)(of_pc ? 0x80000002u : 0x80000001u), wide, 0, 0x20119, &opened) == 0 ? opened : NULL;
 }
 
-/* a value as text: words as they are, a number in decimal */
+/* a value as text: words in narrow's letters, a number in decimal */
 static void value_text(char *text, size_t size, unsigned long kind, const void *data, unsigned long bytes)
 {
 	port_wide wide[SETTING_ROOM];
@@ -357,8 +357,8 @@ static void value_text(char *text, size_t size, unsigned long kind, const void *
 	}
 }
 
-/* the values of a key, one after another: 1 with the index's text, 0 past
-   the last; name NULL, or the one value to read (at index 0) */
+/* the values of a key, one after another: 1 even for a value too long to show,
+   0 past the last; name NULL, or the one value to read regardless of index */
 int setting_at(int of_pc, const char *key, const char *name, unsigned long index, char *text, size_t size)
 {
 	static unsigned char data[SETTING_ROOM * 2];

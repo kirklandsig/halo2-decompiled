@@ -136,7 +136,7 @@ static void send(stand_in *pad, unsigned short type, unsigned short code, long v
 }
 
 /* the ports the game is told of within so many milliseconds; it stops early
-   once it has WANT_IN and WANT_OUT */
+   once it has WANT_IN and WANT_OUT, unless both are zero */
 static DWORD g_in, g_out;
 static bool told(DWORD want_in, DWORD want_out, long most)
 {
@@ -350,7 +350,7 @@ static void check_distances(stand_in *pad, stand_in *copy)
 		both(pad, copy, t + i * 200, i * 37 % 140);
 	TEST_CHECK(g_call, "two players who press together, now closer and now further apart, stay two", a_in(0, false) && nothing_told());
 	DWORD in = 0, out = 0;
-	for (int i = 0; i < 200 && !(in == 2 && out == 3); i++) /* (one by one: of several read at once the copy's count as one) */
+	for (int i = 0; i < 200 && !(in == 2 && out == 3); i++) /* (one by one: the copy keeps only one press waiting for a match) */
 	{
 		both(pad, copy, t + 10000 + i * 200, 6 + i % 4);
 		told(0, 0, 8);

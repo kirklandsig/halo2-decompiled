@@ -7,22 +7,23 @@
    What the game does (visibility_slots_draw): it has a *slot* for each flare and one for
    the water, and three tests for a slot, one a frame in turn: a test's index is slot * 3
    + frame % 3. For each slot in view it reads the last result of that index, writes the
-   two push words, draws and ends the test. It keeps what the draw could cover: the area
-   of a flare's square (lens_flare_draw_test_quad), or 640 x 480 for the water's quad over
-   the view (water_draw_visibility_quad). visibility_slots_read_results divides the pixels
+   two push words, draws and ends the test. It keeps what the draw could cover, up to
+   65535 pixels: the area of a flare's square (lens_flare_draw_test_quad), or the water's
+   quad over the view (water_draw_visibility_quad). visibility_slots_read_results divides the pixels
    by that: the part of it that is seen.
 
    When a count comes. With the software path alone a test's draw stays in the queue like
    any other and its count comes once it is drawn; the backend's comes with the result of
-   a query round the draw. A read waits for its own test's count and no longer than that,
-   which costs little two frames later. It is never answered with an older count instead:
+   a query round the draw. By default a read waits for its own test's count,
+   which costs little two frames later. An older count can give the wrong answer:
    a slot given to another flare would show that one through a wall for some frames, and
    with "not there yet" a flare would keep its brightness for good where the card is a few
    frames behind, as the game tests a slot again just as its count comes.
 
    A frame left out (HALO2_PORT_DRAW_FRAMES, graphics_frames.c) draws nothing for its
    tests, so they are answered with the last count known for the slot. While frames are
-   left out, or with HALO2_PORT_VISIBILITY_WAIT=0, no read waits either: a count not there
+   left out unless HALO2_PORT_VISIBILITY_WAIT=1, or with HALO2_PORT_VISIBILITY_WAIT=0,
+   no read waits either: a count not there
    yet is answered so too, and goes to the slot when it comes.
 
    The water's answer weighs more than a flare's: where it is 0 the game does not draw the
@@ -32,8 +33,9 @@
    to be drawn, and the depth test hides what is hidden. The water's test is told by its
    draw, the only one that marks the stencil (port_visibility_drawing).
 
-   HALO2_PORT_VISIBILITY_LOG names a file with a line for each test ended and each result
-   read, written at once, so that a run which stops at a fault keeps them all. */
+   HALO2_PORT_VISIBILITY_LOG names a file with a line for each test ended in a drawn frame
+   and each result read from the test itself, written at once, so that a run which stops
+   at a fault keeps them all. */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,8 +45,8 @@
 #include "graphics_frames.h"
 #include "graphics_visibility.h"
 
-/* the tests whose counts may still be out, found by their serials. An index is tested again three frames later and
-   a slot at most once a frame, so the serials that can still wait for a count lie within 1533 of each other */
+/* the tests whose counts may still be out, found by their serials. An index may be tested again three frames later,
+   while its earlier count is still out. A serial keeps its place until another takes it */
 #define PORT_VISIBILITY_RING 2048
 
 struct port_visibility_test
@@ -351,8 +353,8 @@ HRESULT WINAPI port_D3DDevice_EndVisibilityTest(DWORD index)
 }
 
 /* D3DDevice_GetVisibilityTestResult(index, pixels, timestamp): S_OK with the pixels that passed, 0 for an index never
-   ended. The game goes on only with S_OK, so the count is waited for here rather than answered as not ready. The
-   timestamp is the frames presented when the test ended; no caller uses it */
+   ended. A skipped test or a read that cannot wait for a pending count gets the slot's guess. The timestamp is the
+   frames presented when the test ended, or at the read for those guesses; no caller uses it */
 PORT_GFX_CALL(D3DDevice_GetVisibilityTestResult);
 HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels, ULONGLONG *timestamp)
 {
@@ -383,8 +385,8 @@ HRESULT WINAPI port_D3DDevice_GetVisibilityTestResult(DWORD index, UINT *pixels,
 		port_visibility_settle(test);
 	if (test->pending)
 	{
-		/* the backend went off with queries out: the software path's count is all there is; without one, the slot's
-		   last known count, and not 0, which would put a light out for a moment */
+		/* the backend went off with queries out: take the software path's count where it is nonzero, else the slot's
+		   last known count, at least one pixel for the water */
 		test->pixels = test->software ? test->software : port_visibility_guess(index, test->decides);
 		test->pending = 0;
 	}

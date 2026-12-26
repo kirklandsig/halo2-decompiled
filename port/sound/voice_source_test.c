@@ -362,7 +362,7 @@ static void talk_begins(void)
     sound_voice_enable(14, 0);
 }
 
-/* Separate two mid-word breaks by BLOCKS intervals of 20 ms, then end
+/* Between two mid-word breaks, feed 200 ms and BLOCKS more of 20 ms, then end
    the talk in silence. Each break adds 20 ms to the lead. The quiet end
    removes 20 ms, as does a full six seconds of uninterrupted playback.
    Check that the next talk starts with WAITS milliseconds queued. */

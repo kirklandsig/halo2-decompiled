@@ -1,7 +1,7 @@
 // Compare the actor's aim and gaze with GAME_BUILD on and off.
 // With no target, only the GAME_BUILD form ignores the tracking record.
-// @part a agree: a searching actor with a target
-// @part b differ: a searching actor with none
+// @part a agree: a regrouping actor with a target
+// @part b differ: a regrouping actor with none
 
 #include "../../../src/actor_behavior_cover_regroup.cpp"
 #include "numbers.h"

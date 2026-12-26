@@ -1,7 +1,7 @@
 /* port: who jumps on a copy's screen, in the full house. full_house_test.cpp
    includes this file and nothing else does.
 
-   At each tick a copy looks where it draws every player on foot, and how far
+   At each change of tick a copy looks where it draws every player on foot, and how far
    along the ground that is from the place before. A run is 0.08 a tick at the
    most, so a longer step (JUMP_STEP) is a jump. A vehicle that somebody drives
    can be much faster. Of one it is the change that counts: how far its way in
@@ -9,7 +9,7 @@
    bumps into something or is put right.
 
    How the game puts them right: a client moves another's player at once when
-   it is more than 0.2 off (0.8 in the air), and draws the way there smoothly
+   it is more than 0.2 off (0.8 when dying, 1.5 for a lethal hit), and draws the way there smoothly
    when that is not more than 1 (simulation_object_choose_correction 0xa9f70,
    simulation_object_move_at_once 0xaab40). A vehicle it moves at once too, and
    draws where it is.
@@ -28,7 +28,7 @@ enum
 	JUMP_TICKS = 4			/* two looks that are more ticks apart are not held against each other */
 };
 static const real JUMP_STEP = 0.25f;	/* in one tick, on the ground: three times a run */
-static const real JUMP_VEHICLE = 0.2f;	/* a vehicle's way in one tick from that in the one before: the game puts one right from here on */
+static const real JUMP_VEHICLE = 0.2f;	/* a change in a vehicle's way from one tick to the next that counts as a jump */
 static const long VEHICLE_DRIVER = 0x248;	/* of a vehicle's data: its driver's unit (driver_index, include/unit_record.h) */
 
 /* whose jump it is */
@@ -45,7 +45,8 @@ static struct { unsigned int clock; long player; long whose; real step; real fro
 static long jump_count;
 static long jump_ticks[4];		/* looked at: another's player, an own one, another's vehicle, an own driver's */
 static struct { long vehicle; bool moves; real at[3]; real way[2]; } jump_drives[PLAYERS];
-static real jump_way[2], jump_fastest;	/* how far the vehicles of this copy's drivers went, and the others', and the fastest one's way in a tick */
+static real jump_way[2], jump_fastest;	/* how far this copy's vehicles went and the others', and the fastest
+					   way in a tick that was not a jump */
 static real jump_last[PLAYERS][3];
 static long jump_unit[PLAYERS];
 static long jump_game_time;
@@ -122,7 +123,7 @@ static void jumps_of_a_drive(long player, long passed)
 	memcpy(jump_drives[player].way, way, sizeof(way));
 }
 
-/* one frame in the map: each player, once a tick */
+/* one frame in the map: each player, once when the tick changes */
 static void jumps_frame(void)
 {
 	long now = g_game_time_globals ? g_game_time_globals->game_time : 0, passed = now - jump_game_time;

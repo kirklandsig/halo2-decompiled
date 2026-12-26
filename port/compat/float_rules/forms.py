@@ -90,9 +90,9 @@ def gives_rounded(line):
 
 
 def is_call(line):
-    """Whether a line is a call to the console's compiler too, ahead of which it stores what lies on the float unit: one of a
-    function, or an assembly block of the game's. Not an instruction of the port's own, which has no side effects: the root of
-    compat/xmmintrin.h, and PORT_ROUNDED"""
+    """Whether a line is a call of a function or an assembly block of the game's, before allowing for functions written in
+    place. Not an intrinsic or an instruction of the port's own without side effects, such as the root of
+    compat/xmmintrin.h and PORT_ROUNDED"""
     return bool(ANY_CALL.match(line)) and "@llvm." not in line and ' asm "' not in line
 
 
@@ -104,8 +104,8 @@ def is_vector_root(line):
 
 def written_in_place(lines):
     """The functions of a file whose call the console's compiler replaces by their lines, so that nothing is stored for it:
-    those defined in a class or marked inline that clang's first run left as calls, if they call no other themselves, but for
-    those of float_returns.txt, which the console calls."""
+    those defined in a class or marked inline that clang's first run left as calls, if they call only others written in
+    place, but for those of float_returns.txt, which the console calls."""
     calls, name = {}, None
     for line in lines:
         if name is None:

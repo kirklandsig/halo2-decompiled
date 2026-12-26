@@ -51,7 +51,7 @@ class Games:
             raise GaveUp("the split screen game did not start")
 
     def shared_game(self, pads, seconds, place):
-        """The lobby's start, a game of SECONDS, its end by the first player and the way back to the lobby."""
+        """The lobby's start, SECONDS of walking, the game's end by the first player and the way back to the lobby."""
         if not (yield from self.until(lambda: self.shows(screens.LOBBY), 10)):
             raise GaveUp("not in the lobby")
         yield from self.shared_begins()

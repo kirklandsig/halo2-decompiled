@@ -13,7 +13,7 @@ from winplay.player.common import OBJECT_PARENT, PLAYER_UNIT_HANDLE, USE_WAIT
 
 NOTES_KEPT = 40                 # the flights the report keeps
 FLY_FROM = 9.0                  # a vehicle this near a place of the "board" line is one to take
-FLY_REACH, FLY_MARK = 0.9, -0.34    # its seat is taken from so far off the seat's marker, so far ahead of the vehicle's middle
+FLY_REACH, FLY_MARK = 0.9, -0.34    # how far from the seat's marker to stand, and the marker's signed offset along the vehicle
 FLY_SIDES = (180.0, 140.0, -140.0, 110.0, -110.0)   # from these sides in turn, in degrees round from its front
 FLY_HOLD, FLY_TRIES = 12, 10    # the reads the action button is held; the presses at one vehicle at most
 FLY_WALKS, FLY_THERE = 40, 0.3  # the pushes to a seat, and how near its spot they bring the unit
@@ -26,7 +26,7 @@ FLY_OUT = 2.0                   # it is got out of this near the way's end
 FLY_ASK = 6.0                   # seconds in a seat with nothing asked for until a flight of the way file's is begun
 FLY_AWAY = 20.0                 # this near its end the flight is over; on foot from there the way file's way is walked
 FLY_TOLD = 2.0                  # seconds between two rows about a flight
-FLY_FAR, FLY_MID = 20.0, 8.0    # farther than this from the last place full ahead; then less, and less again
+FLY_FAR, FLY_MID = 20.0, 8.0    # at the last two places, full ahead this far off, then less, and less again
 UNIT_SEAT, VEHICLE_SIZE = 0x1fc, 0x138
 VEHICLE_FACING, VEHICLE_UP, VEHICLE_SPEED = 0x70, 0x7c, 0x88
 VEHICLE_WRECK, VEHICLE_CLOSED = (0x10a, 4), (0x135, 0x10)   # flags: (the byte, its bit)
@@ -102,8 +102,8 @@ class Riding:
 
     def air_asked(self, u=None):
         """The volume of a flight that an "onward" line leads to and that is not flown yet, or None: the scripts may wait for
-        such a volume only once the player sits in a vehicle, so nothing asks for it before. U, the unit on foot: only once
-        the volume before it has passed, and beside the way to the vehicle."""
+        such a volume only once the player sits in a vehicle, so nothing asks for it before. U, the unit on foot: beside
+        the way to the vehicle, after the preceding volume has passed or the onward way has been tried again."""
         for vol, (to, _) in self.rules("onwards").items():
             if to in self.ways["flies"] and to not in self.flown and (u is None or (
                     vol in [v for _, v in self.passed] or to in self.on_again) and
@@ -239,7 +239,7 @@ class Riding:
 
     @staticmethod
     def stop_flight(view, pad, now, more=()):
-        """The sticks let go."""
+        """Drop earlier pending steps on this pad and let go of the sticks."""
         view._step(pad, now, [("drop", []), ("stick", ["left", "0", "0"]), ("stick", ["right", "0", "0"])] + list(more),
                    "the level: out of the vehicle")
 

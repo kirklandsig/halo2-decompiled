@@ -11,7 +11,7 @@
 
    On Linux, call port_host_fault_stack first in each thread that host
    code starts with pthread_create. The runtime does this for the main
-   thread and the threads it starts.
+   thread and most of the threads it starts.
 
    C calling convention on both sides and no platform type, so host code
    and a game object can include it alike. */
@@ -54,7 +54,7 @@ unsigned long PORT_HOST_CALL port_sse_fixup_moves(unsigned long *places);
    stack and records the normal stack bounds to identify overflows.
    On ARM Linux, arm_faults.c supplies the alternate stack.
 
-   On Windows, windows/start.c reserves room for crash reports on the
+   On Windows, windows/start_crash.h supplies the call that reserves room for crash reports on the
    main thread and each thread the host layer starts. This call in
    host_windows_threads.c returns 1 if the program has that startup
    code and 0 otherwise.
@@ -74,7 +74,7 @@ int PORT_HOST_CALL port_host_fault_stack(void);
    without running exit handlers. With a SIGINT handler, the call can
    return. On x86, port_host_end_limit bounds that shutdown.
 
-   On Windows, windows/start.c starts a thread that calls exit with
+   On Windows, windows/start_exit.h starts a thread that calls exit with
    status 0xc000013a. The caller continues while exit handlers run.
    If the thread cannot start, the caller runs exit itself. Further
    calls do nothing during shutdown. Another Ctrl+C ends the process
@@ -92,7 +92,7 @@ void PORT_HOST_CALL port_host_interrupt(void);
    Do not call from a signal handler.
 
    sse_fixup.c supplies this call. On Windows, exit enforces the same
-   limit itself (windows/start.c). */
+   limit itself (windows/start_exit.h). */
 #ifdef __ELF__ /* Linux: a test for the game's msvc-elf target has no __linux__ */
 void PORT_HOST_CALL port_host_end_limit(int status);
 #endif

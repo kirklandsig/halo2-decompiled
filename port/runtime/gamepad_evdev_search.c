@@ -140,7 +140,7 @@ static int port_evdev_any(int shown)
 }
 
 /* says once of each why the game does not have it, after a whole search and
-   while no gamepad plays: a wheel may always be there */
+   while no gamepad is plugged in, even one that waits: a wheel may always be there */
 static void port_evdev_tell_unknown(void)
 {
 	const int playing = port_evdev_any(0);
@@ -159,7 +159,7 @@ static void port_evdev_tell_unknown(void)
 }
 
 /* whether an open event device is a gamepad: it reports BTN_A and a stick or
-   a direction pad, or has a line, and SDL's device lists do not leave it out */
+   a direction pad, has a line or is half a gamepad, and SDL's device lists do not leave it out */
 static int port_evdev_is_gamepad(int fd)
 {
 	struct port_evdev_description description;
@@ -210,7 +210,7 @@ static int port_evdev_told_bit(const char *folder, const char *entry, const char
 	return strtoul(end ? end + 1 : text, NULL, 16) >> bit % bits & 1;
 }
 
-/* (by the rule of port_evdev_is_gamepad) */
+/* (by the BTN_A and stick or direction pad rule of port_evdev_is_gamepad) */
 static int port_evdev_closed_gamepad(const char *folder, const char *entry)
 {
 	return port_evdev_told_bit(folder, entry, "key", BTN_A) && (port_evdev_told_bit(folder, entry, "abs", ABS_X) ||

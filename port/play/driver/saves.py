@@ -12,8 +12,8 @@ QUIT_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+2 tap dpad-down", "+2
 AGAIN_LINES = ("+40 tap a-button", "+25 tap a-button")
 BACK_LINES = ("+1 tap start-button", "+4 tap dpad-down", "+3 tap a-button")
 SAVE_GOALS = "2"            # the goals before which run.py --keep-saves asks for a save (the save_at option)
-# A save is of the game's last checkpoint, so it is made only while that is at most SAVE_AGE ticks old. One put off for
-# that is made at one of the next SAVE_LATE goals, if a checkpoint is written there
+# A save by goal waits if the game's last known checkpoint is more than SAVE_AGE ticks old. One put off for
+# that may still be made at this goal or one of the next SAVE_LATE goals
 SAVE_AGE, SAVE_LATE = 600, 2
 # A unit counts as shut in after so many ticks before one volume within a square of so much
 PEN, PEN_TICKS = 14.0, 4500
@@ -23,9 +23,9 @@ class Saves:
     """The pause screen's quit and its way back."""
 
     def save_asked_for(self, seconds, tick, pos, goal):
-        """A save that somebody asked for by a file named save-now in the run's folder, once the game's checkpoint is
-        new (or "at once", if the file says so), or that the save_by option names a second for, tried three times. Not
-        in the scene that puts the unit into a flying vehicle: the pause does not open there. True when it is begun."""
+        """A file named save-now in the run's folder asks for a save once the checkpoint is new (or "at once", if it
+        says so). The file is removed when the save begins. The file waits through the scene that puts the unit into
+        a flying vehicle. The save_by option names a second for a save, tried up to three times. True when begun."""
         s = self.s
         ask = os.path.join(self.folder, "save-now") if self.folder and goal != "scene7" else None
         if ask and os.path.exists(ask):
@@ -66,8 +66,8 @@ class Saves:
         return False
 
     def save(self, seconds, tick, pos):
-        """The state to the profile: the pause screen's quit, by which the game writes its last saved state
-        (src/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
+        """The pause screen's quit, by which the game writes its last saved state to the profile in a solo campaign
+        only (src/main_quit_and_bsp_switch.cpp). The presses are timed in seconds: a paused game makes no ticks."""
         s = self.s
         s["saved"] = tick
         s["saving"] = {"phase": "quit", "at": seconds, "out": 0, "tries": 1}

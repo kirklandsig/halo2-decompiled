@@ -1,7 +1,7 @@
 /* port/graphics/graphics_push.c: the push buffer: the device pointer the game writes through, the
    buffer's size and segment size, the space requests, fences, callbacks and kicks.
 
-   Before each space request the words the game wrote are run (port_push_run: those that draw, and the
+   Before each space request the words the game wrote are run or queued (port_push_run: those that draw, and the
    visibility tests' pixel count), and the reading goes on from the room handed out. What is not run is
    dropped when the buffer wraps, as if the graphics unit had read it at once. With the push recorder on
    (graphics_record.c, HALO2_PORT_PUSH_RECORD) the three space requests go through it instead, with the
@@ -126,8 +126,8 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 }
 
 /* D3D::MakeRequestedSpace(fallback size, requested size): push_buffer_reserve
-   (requested = count * 4 + 0x208 bytes, count < 0x800, the fallback half
-   a segment or more) and the visibility tests (half a segment and a
+   (count * 4 + 0x208 bytes, count < 0x800, raised to at least a segment
+   for the request and half a segment for the fallback) and the visibility tests (half a segment and a
    segment) write at the pointer it returns and store the pointer past
    what they wrote. So it returns room for the requested bytes. */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
@@ -169,7 +169,7 @@ void WINAPI port_D3DDevice_EndPush(DWORD *push)
 	struct port_device_words *device = port_device_words();
 	if (device && push)
 		device->push = PORT_STORE(push);
-	/* the block is whole: its words are run now */
+	/* the block is whole: its words are run or queued now */
 	port_push_run();
 }
 
@@ -184,23 +184,23 @@ DWORD __stdcall port_SetFence(DWORD flags)
 
 /* D3D::CDevice::LazySetStateVB(0): push_buffer_reserve calls it through the
    device pointer before it writes vertices, so the device sends the
-   states set since the last draw. A device that executes nothing has
-   none to send. */
+   states set since the last draw. This device takes the state calls
+   directly and has none to send here. */
 void __thiscall port_LazySetStateVB(void *device, DWORD value)
 {
 	(void)device;
 	(void)value;
 }
 
-/* D3DDevice_KickPushBuffer(): 13 game files call it after a batch to make
-   the graphics unit start on it; nothing reads a result. */
+/* D3DDevice_KickPushBuffer(): 13 game files call it before D3DDevice_IsBusy
+   to start pending work. This device needs no kick. */
 PORT_GFX_EXPORT(D3DDevice_KickPushBuffer, "_D3DDevice_KickPushBuffer@0");
 void WINAPI port_D3DDevice_KickPushBuffer(void)
 {
 }
 
-/* D3DDevice_IsBusy(): called for its side effect of updating the device's
-   read position (13 files); no caller reads the result, declared void. */
+/* D3DDevice_IsBusy(): 13 game files call it after a kick. It waits for
+   queued software draws and advances the memory epoch. Declared void. */
 PORT_GFX_CALL(D3DDevice_IsBusy);
 void WINAPI port_D3DDevice_IsBusy(void)
 {
@@ -220,7 +220,7 @@ void WINAPI port_D3DDevice_FlushVertexCache(void)
    queues exposure_histogram_read_back (a C call that reads the histogram texture back,
    with the floating-point state saved as in an interrupt's deferred call)
    to run when the graphics unit reaches that point of the push buffer.
-   This device has reached it at once, so the callback runs now, on the
+   This device waits for the queued draws, then runs the callback on the
    caller's thread, with the context it was given. */
 PORT_GFX_CALL(D3DDevice_InsertCallback);
 #ifdef PORT_APP
@@ -426,7 +426,7 @@ static void port_push_method(DWORD method, DWORD value)
 	}
 }
 
-/* COUNT words, run one after another */
+/* TOTAL words, run one after another */
 void port_push_words(DWORD const *word, DWORD total)
 {
 	DWORD const *const end = word + total;
@@ -439,8 +439,8 @@ void port_push_words(DWORD const *word, DWORD total)
 		port_push_words_read++;
 		if (!header)
 			continue;
-		/* a jump or a call (the low two bits, or bit 29): the game writes
-		   none; the rest of the block is passed over */
+		/* a jump or a call, or another unsupported header (the low two bits,
+		   bit 29 or bit 31): the game writes none. The rest of the block is passed over */
 		if ((header & 3) || (header & 0xa0000000u))
 		{
 			port_graphics_note("graphics: a push word the device does not follow (a jump) ended a block: counted");
@@ -482,8 +482,8 @@ void port_push_run(void)
 		port_push_read = end;
 		return;
 	}
-	/* most calls of the device come with no new word: not even a look at the
-	   clock for those */
+	/* most calls of the device come with no new word: no push timing
+	   for those */
 	if (word == end)
 		return;
 	running = 1;

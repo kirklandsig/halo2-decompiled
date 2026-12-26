@@ -10,7 +10,7 @@ from driver.level_changes import KEPT
 from driver.levels import later
 from driver.look import LET_GO
 
-# ticks inside a volume before its wait counts as passed: a script asks once in 30 at the most
+# ticks inside a volume before its wait counts as passed: a script asks once a second by default
 INSIDE = 45
 SHIP, SHIP_GOAL = 86, 6031  # the ninth level's first ship, and the goal behind its ride
 BEGINS_ANEW = ("again", "lost", "dropped")              # conditions after which a wait goes back to its first step
@@ -151,7 +151,7 @@ class LaterPlay:
                 (seconds, tick))
 
     def board_again(self, tick):
-        """The ship has gone without the unit: back to the goal of its control."""
+        """The ship is still near where the unit boarded it: back to the goal of its control."""
         s = self.s
         s["passed"].pop()
         s["goal"] -= 1
@@ -164,8 +164,8 @@ class LaterPlay:
         return isinstance(v, int) and bool(v >> 8 & 0xff)
 
     def to_volume(self, seconds, tick, reads, pos, fw, goal):
-        """The walk to a volume and the stand in it. The last one counts with the first tick, for its script takes the
-        unit away; so do those that the level names "at once"."""
+        """The walk to a volume and the stand in it. A volume just before the level's end counts with the first tick,
+        as do those the level names "at once". An unread volume counts as passed."""
         s, level = self.s, self.later_level()
         last, at_once, volume = goal == level["goals"][-2], goal in level.get("at once", ()), box(reads, goal % 1000)
         if at_once and self.taken_away(seconds, tick, pos, goal, volume):
@@ -205,8 +205,8 @@ class LaterPlay:
     # ---- the steps of a wait
 
     def step_now(self, goal, tick):
-        """The step a wait is at, as (its index, since when). After a set back the waits begin anew: what a step had
-        done is undone; and so does one whose list has got shorter, by files that were loaded again."""
+        """The step a wait is at, as (its index, since when). After a set back the waits begin anew, as does one
+        whose step is past the end of its list after the files are loaded again."""
         s, at = self.s, self.s.setdefault("later_step", {})
         if s.get("step_tick", tick) > tick + 50:
             at.clear()

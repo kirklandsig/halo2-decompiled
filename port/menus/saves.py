@@ -17,8 +17,8 @@ right; the game does not take any other.
                                  A program that lists saves through the port
                                  lets the runtime recover interrupted saves.
   saves.py watch FOLDER PID      poll FOLDER for changes until PID ends.
-                                 Use this for Windows, where the disk library
-                                 cannot run.
+                                 Use the Linux PID of the Windows program
+                                 under Wine, where the disk library cannot run.
   saves.py many FROM TO COUNT    make COUNT numbered copies in TO of the first
                                  whole save in FROM
   saves.py harm FROM TO KIND     copy FROM to TO and damage the save in the
@@ -186,7 +186,7 @@ def read_log(path):
 
 
 def started(folder, program):
-    """The saves in FOLDER once PROGRAM has begun on a copy of them."""
+    """The saves in FOLDER once PROGRAM has finished on a copy of them."""
     with tempfile.TemporaryDirectory() as d:
         drive = os.path.join(d, "u")
         shutil.copytree(drive_of(folder), drive)
@@ -282,8 +282,8 @@ def running(pid):
 
 
 def split_name(text):
-    """A save's name on the drive in two: the kind's words the game puts
-    before it, and the name the player sees."""
+    """A guess at the two parts of a save's name on the drive: the kind's
+    words and the name the player sees, split at the first punctuation or space."""
     at = next((i for i, c in enumerate(text) if not c.isalnum()), 0)
     while at < len(text) and not text[at].isalnum():
         at += 1
@@ -316,7 +316,8 @@ def many(source, target, count):
 
 
 def harm(source, target, kind):
-    """Copy SOURCE to TARGET and damage the save whose folder sorts last by name."""
+    """Copy SOURCE to TARGET and damage the save whose folder sorts last by name.
+    Except for "unnamed", this affects every file beside savename.port."""
     shutil.copytree(source, target)
     last_folder = max(saves_in(target))
     at = os.path.join(drive_of(target), last_folder)

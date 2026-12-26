@@ -210,7 +210,8 @@ static void report(stand_in *pad, int type, int code, long value)
 	event(pad, EV_SYN, 0, 0);
 }
 
-/* what the backend answers for a pad that is plugged in by its stream */
+/* what the backend answers for a pad plugged in by its stream.
+   Only -1 leaves the backend's end for the caller to close. */
 static int plug_in(stand_in *pad, const kind *k)
 {
 	int pair[2];
@@ -271,7 +272,7 @@ static bool has(HANDLE pad, const act *one, long most = 1500)
 	return false;
 }
 
-/* the same for as long as it takes the backend to have read all there is */
+/* the same over several reads while the backend catches up */
 static bool stays(HANDLE pad, const act *one)
 {
 	bool right = true;

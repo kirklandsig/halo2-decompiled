@@ -138,7 +138,7 @@ def sampling_interval():
         d.s["pace"] = [(k * 0.5, int(k * 0.5 * pace)) for k in range(10)]
         d.sample_rate(500)
         assert abs(d.sampler.every - want) < 0.02, (pace, own, d.sampler.every)
-    # In a fight, aim for 4 ticks, capped at 0.4 seconds. Use the configured interval until the pace is known.
+    # In a fight, aim for 4 ticks, capped at 0.4 seconds. Use the configured interval until the first pace sample.
     for pace, want in ((40, 0.12), (30, 4.0 / 30.0), (16, 0.25), (3, 0.4), (None, 0.12)):
         d = drive.Driver(lambda l: None, lambda: "", lambda t: None, [], drive.parse_opts([]))
         d.sampler = type("Sampler", (), {"every": 0.12})()

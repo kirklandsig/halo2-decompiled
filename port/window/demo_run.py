@@ -1,7 +1,7 @@
 """port/window/demo_run.py: start port/link.py, watch for the game's window and report the run's outcome.
 
 The link runs in a separate session so demo.py receives the terminal's Ctrl+C first.
-run_link decides which processes to signal. A window that fails to open also requests a stop."""
+LinkRun.hand_on decides which processes to signal. A window that fails to open also requests a stop."""
 
 import os
 import re
@@ -26,7 +26,7 @@ NO_WINDOW_STATUS = 4
 WINDOWS_RUN_OPTION = "--windows-run"
 WINDOWS_RUN_SECONDS = 30.0
 WINDOWS_DESKTOP_OPTION = "--windows-desktop"
-# lines of the game's log: what draws it; what is wrong with the folder of its data (port/link/data_folder.c), and with
+# lines of the game's log: what draws it; what is wrong with the folder of its data, and with
 # the folders and the disk it writes on (port/runtime/drives.c)
 CARD_LINE_RE = re.compile(r"^graphics: Vulkan backend (on|off)\b.*$", re.M)
 DATA_LINE = "port link: game data: "
@@ -151,10 +151,10 @@ class LinkRun:
         self.link = subprocess.Popen(command, cwd=tree, env=env, start_new_session=True)
         self.handled = 0                # the interrupts so far
         self.ends_by_link = False       # the game ignores an interrupt, so the link gets them
-        self.ends_by_both = False       # the Windows program runs: the link's whole session gets them, which it is in
+        self.ends_by_both = False       # the link's process group gets them; a game on Wine's desktop may be outside it
 
     def look(self):
-        """What the next window says, printed once. False: it could not open, and the run would go on with nothing to see"""
+        """What the next window says, printed once. False: it could not open. Remove the file for the next program."""
         said = window_state(self.state) if self.state is not None and self.waiting else None
         if not said:
             return True
@@ -176,10 +176,10 @@ class LinkRun:
         return opened
 
     def hand_on(self, count):
-        """The interrupt number COUNT. A game that takes one gets the first, and ends as when its window is closed; one that
-        ignores it leaves it to the link, which ends the run as at its time limit, and at the second one at once. The Windows
-        program and the link expect both to get it. With no game yet it goes to the link's whole session, and after those a
-        termination signal does."""
+        """The interrupt number COUNT. A game that takes one gets the first and ends as when its window is closed.
+        A game that ignores it leaves it to the link, which ends the run as at its time limit. With a Windows game or
+        no game yet, signal the link's process group. A second interrupt goes to the link or group as before, otherwise
+        the group gets a termination signal."""
         self.handled = count
         first = count == 1
         game = running_game(self.link.pid, self.out) if first else None
@@ -220,8 +220,8 @@ class LinkRun:
 def run_link(command, tree, env, out, state=None, window=None, images=("linux",)):
     """Run command in tree with environment env and return the link's exit status.
 
-    Read the optional state file in images order. Print each result and
-    replace the contents of window with the latest kind, words and program.
+    Read the optional state file in images order, removing it between programs.
+    Print each result and replace window's contents with the latest kind, words and program.
 
     Ctrl+C, hang-up, termination and a failed window all request a stop,
     which LinkRun.hand_on passes to whoever ends the run well."""
@@ -303,7 +303,7 @@ def report_run(out, began, sound):
             print("\n".join("  " + line for line in level))
         if sound:
             # the output's choice or its failure, and its losses at the end
-            # (a run stopped at its time limit prints no end-of-run line)
+            # (a run stopped at its time limit can report them too)
             print("the sound's lines in the run's log:")
             print("\n".join("  " + line for line in said) or "  none (the sound device was not made, or a host "
                                                               "output named on its own opened without a word)")

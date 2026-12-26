@@ -174,7 +174,7 @@ class WindowsSampler(WatchList):
 
     def poll(self, pid=None, last=False):
         """Looks once at the request that is out. pid: the program's process, whose memory map names what lies outside the
-        program; last: the run is over, and the answer is not waited for any longer."""
+        program. With last, sampling ends and the answer is not waited for any longer."""
         if self.requests is None or self.out is None:
             return
         answer = self.requests.answer(last)

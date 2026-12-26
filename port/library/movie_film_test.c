@@ -82,7 +82,8 @@ int port_gamepad_down(char *text, unsigned size)
 /* The device advances only when called. It plays at speed times the
    stream's rate. Zero stalls playback and a negative speed finishes
    packets immediately. With output active it ignores gaps over two
-   seconds, as in port/sound/mixer.c. Optionally save the played samples. */
+   seconds, as port/sound/mixer.c does with its clock thread running.
+   Optionally save the played samples. */
 enum { most_packets = 512 };
 #define METHOD __attribute__((thiscall))
 struct stream_calls {
@@ -378,7 +379,7 @@ static long resident_kb(void)
 
 static unsigned threads_at_start;
 
-/* Report the process's open files, threads and memory use.
+/* Report the entry counts in /proc/self/fd and /proc/self/task and the process's memory use.
    After close, give joined threads time to disappear from /proc before
    reporting any extra threads. */
 static void holdings(const char *when, int closed)

@@ -1,5 +1,5 @@
 /* port/graphics/vulkan_api.h: the part of the Vulkan interface that the port uses, declared here so that
-   a build needs no Vulkan package; the loader itself is looked for when the program runs. The names, the
+   the backend needs no Vulkan package to build. It looks for the loader when the program runs. The names, the
    order of the members and the values are those of the public specification, version 1.0 where nothing else
    is said; what begins with port_ or PORT_ is named here. The drawing backend (graphics_vulkan.c) uses most
    of it, the tests' stand-ins for a loader and the lists of a PC's cards the rest. Host code only: no game
@@ -248,8 +248,9 @@ typedef uint32_t VkBool32;
    triangles of its own draw: the public extension
    VK_EXT_rasterization_order_attachment_access, on some drivers under its
    older name, VK_ARM_ in the place of VK_EXT_. The backend asks for it where
-   the card has it and does without where not (vulkan/device.h's
-   port_vk_ordered_ask). A pass and each pipeline in it say that they do so. */
+   the card supports the reads wanted and the drawing settings allow them
+   (vulkan/device.h's port_vk_ordered_ask). The pass and the pipelines that
+   use the ordered reads say so. */
 #define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT 0x10
 #define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x20
 #define VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT 0x1
@@ -666,7 +667,7 @@ typedef struct VkMemoryAllocateInfo
 	uint32_t memoryTypeIndex;
 } VkMemoryAllocateInfo;
 
-/* a part of mapped memory that is not coherent */
+/* a range of mapped memory to flush or invalidate */
 typedef struct VkMappedMemoryRange
 {
 	uint32_t sType;

@@ -131,7 +131,7 @@ static void half_made_saves()
 }
 
 #ifdef __ELF__
-/* the saves of a PC whose clock was wrong: the game sorts by the time */
+/* the saves of a PC whose clock was wrong: check the year of each save */
 static void strange_dates()
 {
 	char folder[256], host[1100];

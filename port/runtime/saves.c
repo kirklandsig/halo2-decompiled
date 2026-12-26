@@ -1,8 +1,8 @@
 /* port/runtime/saves.c: the files inside a save. The game writes a file over
    the old one, its signature last. Here it writes beside the old one: the new
    file is flushed, renamed to .port-whole and then to the name it is to have.
-   Where a rename fails, the next start still puts what is left there in its
-   place. On a full disk the room kept for a campaign is given up, or the new
+   Where a rename fails, the next start still tries to put what is left there
+   in its place. On a full disk the room kept for a campaign is given up, or the new
    file is gathered in memory for one write in place at its close.
    save_folders.h names the files about the saves' folders. */
 
@@ -63,7 +63,7 @@ int port_file_of_save(const char *host_path)
 
 static void port_side_name(const char *host_path, char *side, size_t size)
 {
-	static unsigned long number; /* threads that make it at once make the same or the last */
+	static unsigned long number; /* threads that make it at once use the first number that takes */
 	if (!__atomic_load_n(&number, __ATOMIC_RELAXED))
 	{
 		struct timespec now;
@@ -82,7 +82,7 @@ static void port_side_name(const char *host_path, char *side, size_t size)
 
 /* ---- room for one more campaign ---- */
 
-static int port_save_room_given; /* given up by this program and not made again yet */
+static int port_save_room_given; /* no room kept yet, or given up and not made again */
 
 /* the room given up for a file of a save: whether there was any */
 static int port_save_room_give(const char *host_path)
@@ -318,10 +318,10 @@ static int port_same_save(const char *a, const char *b)
 	return got == 2 && memcmp(marks[0], marks[1], sizeof(marks[0])) == 0;
 }
 
-/* whether the side file SIDE holds a later save than the game's file, which is
-   missing, not whole or older. Every side file begins as a copy of the save
-   there is: one that still is the same save may be another program's, which
-   has just begun to write it */
+/* whether the side file SIDE should replace the game's file, which is
+   missing, not whole, older or different in the same clock tick. A side file
+   that begins as a copy and still is the same save may be another program's,
+   which has just begun to write it */
 static int port_side_is_last(const char *side, const char *host_path)
 {
 	struct stat made, there;
@@ -540,8 +540,8 @@ void port_save_gather(struct port_file *file, const char *host_path)
 	close(from);
 }
 
-/* what was gathered, into the file; later writes go there too. 0, or
-   errno's number */
+/* what was gathered, into the file; later writes go there too. The memory
+   goes even on failure. 0, or errno's number */
 int port_save_gathered_out(struct port_file *file)
 {
 	const off_t position = lseek(file->descriptor, 0, SEEK_CUR);
@@ -626,8 +626,8 @@ void port_save_file_end(struct port_file *file, int e)
 }
 
 /* A read can use a complete replacement that is still waiting for a
-   rename. For writes, try a side file first. Remember what an in-place
-   write would replace in case it fails. */
+   rename. For write-only opens, try a side file first. Remember what an
+   in-place write would replace in case it fails. Return -1 for the caller to open the file. */
 int port_save_open(struct port_file *file, const char *host_path, int open_flags, int write_only, char *newest)
 {
 	struct stat status;
@@ -643,7 +643,7 @@ int port_save_open(struct port_file *file, const char *host_path, int open_flags
 	file->is_save_write = write_only;
 	if (write_only && !file->delete_path && (file->save_target = strdup(host_path)) != NULL)
 	{
-		/* Reserve space for the campaign or an existing save. The game
+		/* Let the campaign or a nonempty save use the room kept. The game
 		   can report a full disk for a new save. */
 		file->may_have_room = strcmp(strrchr(host_path, '/') + 1, PORT_SAVE_CAMPAIGN_FILE) == 0 ||
 			(stat(newest, &status) == 0 && status.st_size > 0);

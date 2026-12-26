@@ -167,7 +167,7 @@ static void test_point_sprite(void)
 		"program for points)", drawn_as_expected("point sprite"));
 	D3DDevice_SetTexture(3, NULL);
 	D3DResource_Release(sprite);
-	/* the vertex program and the pixel program the tests after this one draw with */
+	/* the vertex program and the pixel program the next test draws with */
 	D3DDevice_LoadVertexShaderProgram(game_program, 0);
 	D3DDevice_SelectVertexShaderDirect(NULL, 0);
 	plain_program(1, 8);
@@ -179,8 +179,8 @@ static DWORD palette_color(DWORD index)
 	return 0xff000000u | (index << 16) | ((255 - index) << 8) | (index ^ 0x5a);
 }
 
-/* A palette texture (0x0b, swizzled 4 x 4) through the stage's palette (palette_create_from_colors's 256 colours, size
-   3), and a compressed 4 x 4 block (0x0c): red and blue ends, the thirds between */
+/* A palette texture (0x0b, swizzled 4 x 4) through the stage's palette (palette_create_from_colors's 256 colors, index
+   3, device size 0), and a compressed 4 x 4 block (0x0c): red and blue ends, the thirds between */
 static void test_palette_and_block(void)
 {
 	D3DPalette *palette = D3DDevice_CreatePalette2(D3DPALETTE_256);
@@ -401,7 +401,7 @@ static void test_stage_constants(void)
 		drawn_as_expected("constants as states"));
 }
 
-/* The frame whose every pixel is known: test.py holds the frame file against it */
+/* The frame whose every pixel is known: frame_tests.py holds the frame file against it */
 static void draw_flat_frame(void)
 {
 	clear(0x80102030);

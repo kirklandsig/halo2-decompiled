@@ -10,7 +10,7 @@ import types
 
 from .case import ROOT, failed, passed, rel, source, verdict
 
-# Link right::same separately from left::same in calls_test.cpp. The two must still return different values.
+# Link port_test_right::same separately from port_test_left::same in calls_test.cpp. The two must return different values.
 SECOND = """
 struct port_test_right { long same(); };
 long port_test_right::same() { return 3; }
@@ -37,7 +37,7 @@ STACK_LINE_RE = re.compile(r"port link: stack 0x([0-9a-f]{8})")
 
 class Calls:
     """Build sources/calls_test.cpp in three modes. In "stop" the first missing call ends the program.
-    In "through" a stand-in with a known argument size reports its first call and returns.
+    In "through" a stand-in that knows how many bytes to pop reports its first call and returns.
     "globals" also supplies storage for missing globals."""
 
     def __init__(self, case):
@@ -110,7 +110,7 @@ class Calls:
         return [self.link.short_place(place).split("+")[0] for place in self.link.frame_chain(names, text)]
 
     def function_at(self, mode, at):
-        """The name, as a person reads it, of the program's function at an address."""
+        """The name, as a person reads it, of the last code symbol at or below an address."""
         symbols = [(a, self.unlink.get(n, n)) for a, n in self.link.text_symbols(self.program(mode))]
         name = self.link.symbol_at(symbols, at)[0]
         return self.link.demangle_all([name]).get(name, name) if name else ""
@@ -157,7 +157,7 @@ def check_calls(calls, case):
 
 
 def check_first_missing(calls):
-    """The first call of a missing function ends the program and names the function and its caller."""
+    """The first call of a missing function ends the program and reports the function's name and the return address."""
     status, text = calls.run("stop")
     m = re.search(r"port link: missing test: (.*) \[(.*)\]\nport link: called from 0x([0-9a-f]{8})", text)
     # The stand-in reports the return address. One byte earlier is still inside the call instruction.
@@ -203,8 +203,8 @@ def check_traps(calls):
 
 
 def check_abort(calls, out):
-    """A program that stops itself after the port runtime refused a release: what was refused, by whom it was asked, and the
-    place outside the program by the run's memory map."""
+    """A program that stops itself after imitating the port runtime's refusal of a release: what was refused, by whom it
+    was asked, and the place outside the program by the run's memory map."""
     link = calls.link
     # port_test_refuse writes the runtime's rejection message itself and calls abort.
     run = link.Run(calls.program("stop"), out, 10, ["refuse"]).go()
@@ -259,7 +259,7 @@ def check_overflow(calls):
 
 
 def check_alignment(calls):
-    """Every global lies in the program at the alignment its object asks for."""
+    """Every global found in the program keeps the alignment its object asks for."""
     link, plain = calls.link, lambda name: calls.link.demangle_all([name]).get(name, name)
     rows, checked, _ = link.alignment_check(calls.program("stop"), list(zip(calls.objects, ("calls.cpp", "second.cpp"))),
                                             calls.unlink)
@@ -361,9 +361,9 @@ def check_run_order(link, out):
 
 
 def check_stack_limit(link, out):
-    """--stack-limit with no game run: the run's soft stack limit is the one asked for, set in the started process alone (a
-    shell run by run_image says it; link.py's own is unchanged, and a run without the option gets link.py's), and the option
-    is refused before anything is built without --run or under the least."""
+    """--stack-limit with no game run: the run's soft stack limit is the one asked for, set in the started process alone
+    (a shell run by Run.go says it; the test's own is unchanged, and a run without the option gets the test's), and the
+    option is refused before anything is built without --run or under the least."""
     import resource
     sdir = out / "stacklimit"
     sdir.mkdir(parents=True, exist_ok=True)

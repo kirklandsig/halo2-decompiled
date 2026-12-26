@@ -1,4 +1,4 @@
-/* port/window/window_library.h: what the files of the window on Linux share.
+/* port/window/window_library.h: what the files of the window on Linux and macOS share.
    window_library.c has the window, its events and its mouse; the others one
    subject each: window_library_draw.c (a frame drawn in it),
    window_library_place.c (its size and place, full screen, a display that goes
@@ -175,7 +175,7 @@ int port_library_on_wayland(void);
 /* the way to draw is chosen, once the window is there; and let go again */
 void port_library_choose_drawing(void);
 void port_library_stop_drawing(void);
-/* whether a graphics card draws, not the processor */
+/* whether a graphics card draws, as far as the driver tells */
 int port_library_card_draws(void);
 /* a frame: where it went, in *PICTURE */
 int port_library_show(const unsigned char *pixels, unsigned width, unsigned height, unsigned pitch,

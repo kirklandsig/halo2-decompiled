@@ -44,18 +44,18 @@ PARTS = (Vitals, Movers, Steering, Doors, Arms, Pickups, Sight, Aim, Fight, Deck
          Switches, Riding, Blades, Searching, Plans, Saves, Progress, Choosing)
 
 VIEW_NEAR = 1.0                 # the camera this near the player's unit (flat): the player's own view
-LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had so many seconds ago, for a picture may be old
+LOOK_VIEW_BACK, LOOK_VIEW_NEAR = 3.0, 0.6   # or this near a place the unit had within so many seconds, for a picture may be old
 WAIT_GONE = 3                   # new reads of the scripts in a row without the volume's test: the wait has passed
 BACK_SETTLE = 30.0              # so long after a set back a unit found out of the box was moved by it, not carried
 FRAME_WAIT = 10.0               # seconds waited for a settled read of the player's start before the first push
 # A level's clock falls to this or less as the level begins, which the scripts can show later than its volumes, and again as its
 # opening scene ends. Such a fall is no set back until a walk has moved the unit so much a read: no stick moves it in a scene
 PLAY_FROM, WALKED = 150, 0.05
-# After a set back the unit stands until its shield is full, and longer after each one in a row to the same checkpoint: one
-# that walks on at once is soon lost again
+# After a set back the unit stands longer after each one in a row to the same checkpoint, with extra time for its shield.
+# A hit ends the stand.
 BACK_REST, BACK_REST_MOST = 6.0, 45.0
 SETTLE = 0.3                    # seconds after a push's end before it is judged; two pictures at least
-QUICK_SETTLE = 0.1              # after one of a fight; one picture at least
+QUICK_SETTLE = 0.1              # after a quick push, as in a fight or a dash, before the look's shorter wait applies
 LOOK_WALK_SETTLE = 0.12         # after a walk or a turn judged by the look's own record, which needs no picture
 
 # what one look at the scripts gave. TESTS: the waits, [(script, volume)], None before the first read; FRESH: whether it is a
@@ -85,7 +85,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         self.target = None              # the wait gone for now: (script, volume)
         self.scripts_at = None          # the run second of the newest read of the scripts
         self.fresh_before, self.fresh_at = None, None   # the run seconds of the last two new ones
-        self.time_high = None           # the highest game time they gave
+        self.time_high = None           # the highest game time since the last fall judged a reset
         self.level_count, self.count_new = None, None   # the level's trigger volumes; another count as just read
         self.levels, self.backs = [], []    # each change of level and each set back, for the report
         self.play_began = False         # whether a walk has moved the unit in this level
@@ -135,7 +135,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
     # ---- one look at the level
 
     def poll(self, view, pad, now, second, samples):
-        """One look: everything is read and noted, then at most one thing is done, the first there is to do."""
+        """One look at the level, reading and noting what each part needs until one takes over."""
         self.last_second = second
         if self.done_at is None:
             self.done_at = second
@@ -266,8 +266,8 @@ class LevelAnswer(*PARTS, VolumeAnswer):
         return False
 
     def stand_step(self, view, pad, now, second, r, scripts):
-        """The stand after a passed wait, as long as its script goes on: (whether the unit stands still for it, that script's
-        own waits once the stand has ended)."""
+        """The stand after a passed wait: (whether the stand goes on, that script's own waits once it ends or all the
+        current waits if it has none)."""
         if self.stand_for is None or scripts.tests is None:
             return False, None
         if self.kept is None:
@@ -303,7 +303,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.kept = None
 
     def wait_over(self, second, r, fresh):
-        """Whether the wait gone for has passed, or its structure change is done or given up."""
+        """Whether the wait gone for has passed, or its structure change is done or given up. Clears the target then."""
         if self.change is not None:
             return self.change_over(second, r, fresh)
         if self.gone < WAIT_GONE:
@@ -580,7 +580,7 @@ class LevelAnswer(*PARTS, VolumeAnswer):
             self.back_at = second
 
     def forget_moment(self, gt):
-        """All that is kept only until the next set back; what was done before the game time GT stays done."""
+        """Forget the waits passed or left alone. Keep the volumes passed and structures left by game time GT."""
         self.drop_wait()
         for part in PARTS:
             if "anew" in vars(part):

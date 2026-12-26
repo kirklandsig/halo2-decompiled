@@ -10,7 +10,7 @@ import time
 from winplay.geometry import flat, volume_centre, volume_inside
 from winplay.planning.surfaces import Surfaces, bounds
 
-UNIT_UP = 0.35          # the unit's centre over its floor, when the floor under it is not found
+UNIT_UP = 0.35          # the unit's center over its floor when the height found is outside the limits
 UNIT_LEAST, UNIT_MOST = 0.1, 0.9        # a height over the floor outside these is a unit in the air
 LEG = 2.0               # maximum horizontal distance when combining straight walking steps
 INSIDE = 0.3            # a place this far inside the box's sides is taken before one at its edge

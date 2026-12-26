@@ -24,7 +24,7 @@
      differs by one (the test's frame of 300 random triangles and 21
      blended polygons: one pixel in 307,200), which the check counts apart
      from real differences.
-   - A triangle whose corners have different w (a 3D draw: the game's
+   - A triangle whose corners have different positive w (a 3D draw: the game's
      programs leave w in the position output) has its colours and texture
      coordinates weighed through 1/w: each corner's share of the pixel on
      the screen times its 1/w, over the sum of the three, so a texture
@@ -38,8 +38,8 @@
    Without the pixel stage each pixel gets the colour; with it (a pixel
    program, a blend, the alpha test, the depth or the stencil test set:
    graphics_pixel.c) the stencil and depth tests come first (after the
-   pixel's alpha when a failing test would change the stencil and the
-   alpha test is on), the colour goes through the textures and the
+   pixel program and alpha test when a failing test would change the stencil
+   and the alpha test or pixel kill is on), the color goes through the textures and the
    program, then the alpha test and the blend with the pixel already
    there; a pixel that passes writes its depth and its stencil operation.
    Then the colour word's bytes the game's write mask covers alone
@@ -100,7 +100,7 @@ static int port_pixel_parts_used(struct port_pixel_state const *pixel, int used[
 /* the same parts as groups of four (0 the second colour, 1 to 4 a stage's
    coordinates: port_pixel_parts_used names whole groups), into GROUPS, and
    the fog factor's (its USED list's last part when fog is on); the groups'
-   count (port_vec: at the top) */
+   count (port_vec: graphics_stages.h) */
 static int port_pixel_groups_used(int const used[PORT_PIXEL_PARTS], int used_count, int groups[5], int *fog)
 {
 	int n = 0, k;
@@ -179,15 +179,15 @@ static unsigned port_raster_compare_bits(DWORD function)
    values, its depth and test, its shares, its inputs, and then a span of
    four goes to the pixel stage. For a draw whose pixel stage takes a
    span's pixels side by side (graphics_wide.c: port_pixel_plan_wide), the rows written in
-   graphics_raster_lanes.h do the same steps on eight columns at once where the
-   processor has AVX2, else on four, a column a lane:
+   graphics_raster_lanes.h do the same steps on eight columns at once
+   (together or in two fours), or on four, a column a lane:
 
    - the depths of a group's columns, their clip and their test against
      the words there; a group whose columns are all kept is a span at
      once, the others' columns wait behind each other, over the triangle's
      rows in the band, until they fill one. A triangle draws each pixel
-     once, so the order of its pixels changes no byte (a draw that reads
-     its own target or depth buffer goes a column at a time:
+     once, so the order of its pixels changes no byte (a draw whose own
+     reads depend on that order goes a column at a time:
      port_raster_plan_own). A triangle's last pixels, too few for a span,
      wait for the next triangle's (struct port_raster_carry);
    - the span's shares of the three corners and its inputs, a part a
@@ -430,10 +430,10 @@ static void port_wide_last_report(void)
 /* two of the notes' counts are of triangles, not pixels: those that read a
    texture past level 0, and those with a level of detail at each pixel.
    They need planes no pixel of such a triangle uses, and the ones that
-   draw nothing are counted too. So they are made only where somebody may
-   read them: with a frame file, whose notes hold them, or with
-   HALO2_PORT_RASTER_COUNTS=1 (0: never), and under the check of the reads
-   side by side, which compares them. Nothing drawn depends on them. */
+   draw nothing are counted too. The wide walk makes them with a frame
+   file, whose notes hold them, or with HALO2_PORT_RASTER_COUNTS=1
+   (0: skip them even with a frame file). The check of the reads side by
+   side always asks for them. Nothing drawn depends on them. */
 static int port_raster_counts_value = -1;
 
 static __attribute__((noinline)) int port_raster_counts_read(void)
@@ -449,9 +449,9 @@ int port_raster_counts(void)
 	return port_raster_counts_value >= 0 ? port_raster_counts_value : port_raster_counts_read();
 }
 
-/* the counts of a triangle without a pixel its edges keep, as the band
-   walk makes them (past level 0, a level of detail at each pixel), with
-   none of its other work */
+/* the counts of a triangle, even one without a pixel its edges keep
+   (past level 0, a level of detail at each pixel), with none of the
+   band walk's other work */
 static __attribute__((noinline)) void port_raster_count_triangle(struct port_triangle const *triangle,
 	struct port_pixel_state *pixel, unsigned spreads)
 {
@@ -479,7 +479,7 @@ static __attribute__((noinline)) void port_raster_count_triangle(struct port_tri
 		pixel->counts->lod_per_pixel++;
 }
 
-/* the numbers of a triangle's pixels are made at its first pixel in the
+/* the wide walk makes a triangle's pixel numbers at its first pixel in the
    band past the depth and stencil tests: many of the triangles a band goes
    through have none there, hidden or between the pixels' centres.
 
@@ -539,7 +539,7 @@ static int port_raster_still_of(struct port_raster_wide const *w)
 	for (k = 0; k < w->group_count; k++)
 		if (w->groups[k] && !(w->skip >> w->groups[k] & 1))
 			return 0;
-	/* (a change that is not a number is none) */
+	/* (a change that is not a number counts as a change) */
 	for (c = 0; c < 4; c++)
 	{
 		moves |= (w->reads & PORT_WIDE_READS_V0) && !(w->color_dx[c] == 0.0f && w->color_dy[c] == 0.0f);
@@ -549,6 +549,7 @@ static int port_raster_still_of(struct port_raster_wide const *w)
 	return !moves;
 }
 
+/* Writes the triangle's numbers into NUMBERS despite the const. */
 static __attribute__((noinline)) void port_raster_set_up(struct port_raster_wide const *numbers)
 {
 	struct port_raster_wide *w = (struct port_raster_wide *)numbers;
@@ -1015,7 +1016,7 @@ unsigned long port_raster_band(struct port_target const *target, struct port_tri
 		then[PORT_WIDE_COUNT_WEIGHED] = now[PORT_WIDE_COUNT_WEIGHED];
 	if (memcmp(then, now, sizeof(then)) != 0)
 		differs |= 8;
-	/* the plain walk's bytes and counts stay */
+	/* the plain walk's bytes and counts stay, except for the count replaced above */
 	PORT_WIDE_ROWS(memcpy(color, plain, color_bytes); if (depth) memcpy(depth, plain + color_bytes, depth_bytes);)
 	port_wide_counts(pixel->counts, NULL, then);
 #undef PORT_WIDE_ROWS

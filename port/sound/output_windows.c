@@ -178,7 +178,7 @@ static unsigned wave_holding(void)
     struct port_wave_position position = {PORT_WAVE_SAMPLES, 0, 0};
     if (wave->out_position && !wave->out_position(device, &position, sizeof(position)) &&
         position.kind == PORT_WAVE_SAMPLES && position.samples) {
-        /* Both counts wrap together. Ignore a position ahead of the
+        /* Both counts wrap at 32 bits. Ignore a position ahead of the
            writes or further back than a device can stall. */
         uint32_t left = set->written - position.samples;
         if (left > frames && left <= wave_patience_ms * (sound_output_rate / 1000))

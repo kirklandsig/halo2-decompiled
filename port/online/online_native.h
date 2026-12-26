@@ -6,8 +6,8 @@
    - online_sockets.cpp: the socket calls, and the header of a datagram;
    - online_probes.cpp: the quality-of-service probes, and the word that a
      copy is here.
-   online_accounts.cpp and voice_engine.cpp need the host's part alone, and
-   the engine port_allowed.
+   online_accounts.cpp also needs online_offline.cpp's port_online_note_call,
+   and voice_engine.cpp needs online_bytes.h and port_allowed.
 
    They are built as game files, so each definition has the declaration and
    decorated name the game's objects use (port/platform/xtl_net.h, xonline.h,
@@ -61,8 +61,8 @@ struct port_association
 {
 	DWORD secure;                          /* 0 when the entry is free */
 	XNADDR address;
-	XNKID kid;                             /* the key it was last used under */
-	BYTE keys;                             /* every one it was used under: a bit for each place in port_keys */
+	XNKID kid;                             /* the key in use, another if the last was released */
+	BYTE keys;                             /* those still registered that it was used under: a bit for each place in port_keys */
 	bool asked;                            /* the game asked for it, not only a datagram */
 	bool heard;                            /* source and heard_time are set */
 	unsigned char source[4];               /* the host address its last datagram came from */
@@ -85,7 +85,7 @@ const port_parting *port_find_parting(DWORD address);
 port_association *port_associate(const XNADDR *address, const port_key *key);
 bool port_source_fits(const XNADDR *sender, const unsigned char *source);
 
-/* a datagram of another copy came from this host address: true when the copy is a new one */
+/* a datagram of another copy came from this host address: true when the copy is new at this address */
 bool port_heard(const XNADDR *sender, const port_net_address *from);
 
 /* the host addresses a datagram goes to: for one machine, and for everybody */
@@ -106,7 +106,7 @@ int port_send_ways(int s, port_net_frame *frame, const char *buffer, int length,
 /* how long a socket is read at a time: so many milliseconds, and so many datagrams at least */
 const unsigned port_read_time = 8;
 const unsigned port_read_least = 64;
-void port_read_anew(void);                 /* a new frame: every socket is read again */
+void port_read_anew(void);                 /* a new frame: every socket may be read again */
 
 /* what others can make this machine send or play is limited: most at once,
    and one more for every time milliseconds */
@@ -130,7 +130,7 @@ void port_ports_anew(void);
 void port_probes_start(DWORD data_limit);
 void port_probes_end(void);
 
-/* once a frame: what waits is read, and what is due is sent */
+/* every frame, and at listen and lookup too: what waits is read, and what is due is sent */
 void port_probes_run(void);
 void port_hello(void);
 

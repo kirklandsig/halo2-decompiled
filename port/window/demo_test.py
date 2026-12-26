@@ -1,6 +1,6 @@
-"""port/window/demo_test.py: the checks of demo.py, with stand-ins for the link and the game, so that nothing is built and no
-game runs: its options and refusals, the way into the first level, which card draws, the sound's settings. What it does
-around a run is in demo_run_test.py, what it reads out of a run's log in demo_log_test.py. test.py runs them all."""
+"""port/window/demo_test.py: the checks of demo.py, with stand-ins for the link and the game, so that the game is neither
+built nor run: its options and refusals, the way into the first level, which card draws, the sound's settings.
+test.py calls demo_checks."""
 
 import contextlib
 import io
@@ -27,9 +27,9 @@ TEST_VULKAN = "window_test_vulkan.c"
 
 
 def demo_environment():
-    """what demo.py is started with here: none of the port's settings but a sound output and a script, which it must take out
-    of a run, and a made-up 32-bit form of the window library (an ELF header alone), so that the checks read the same on a
-    host without the library"""
+    """what demo.py is started with here: none of the port's settings but a sound output and a script, which it must
+    take out of a silent check, and a made-up 32-bit form of the window library (an ELF header alone), so that the
+    checks read the same on a host without the library"""
     env = {name: value for name, value in os.environ.items() if name not in CLEARED and not name.startswith("HALO2_PORT")}
     env.update(HALO2_PORT_SOUND_OUTPUT="pulse", HALO2_PORT_GAMEPAD_SCRIPT="presses.txt", LC_ALL="C")
     made_up_library = OUT / "demo-library" / "made-up-32" / WINDOW_LIBRARY_NAME
@@ -39,7 +39,7 @@ def demo_environment():
 
 
 def demo_checks(log):
-    """demo.py without a build or a run: what its dry run says it would set, and everything it reads"""
+    """demo.py without building or running the game: what its dry run says it would set, and what it reads"""
     checks = []
     env = demo_environment()
     data = OUT / "demo-data"
@@ -154,7 +154,7 @@ def demo_builds(log, dry, env, p):
 
 
 def demo_options(log, dry, env, lines):
-    """the options for the window: each sets its one setting, and nothing is set without it"""
+    """the options for the window: each sets its one setting, and only the title rate is set without its option"""
     checks = []
     p = run(dry + ["--driver", "dummy", "--fullscreen"], log, env=env)
     checks.append(("PASS" if p.returncode == 0 and "  HALO2_PORT_WINDOW_FULLSCREEN=1" in p.stdout.splitlines() else
@@ -202,7 +202,8 @@ def demo_options(log, dry, env, lines):
 
 def demo_in_tree(log, env, data, lines, fake):
     """the tree: demo.py builds in the tree itself, and only where the
-    graphics device calls the window; elsewhere a run is refused. A made-up tree is left at FAKE for the checks after"""
+    graphics device calls the window; elsewhere a run is refused. The FAKE argument is ignored.
+    OUT/demo-fake-tree is replaced and left for the checks after"""
     checks = []
     in_tree = demo.device_hands_frames(ROOT)
     said = next((line for line in lines if line.startswith("port window demo: ")), "")
@@ -283,7 +284,7 @@ def demo_card_lists(log, env, data):
                    "game is (%s)" % (why or os.path.relpath(str(program), str(ROOT)))))
     if not program or pl.returncode:
         return checks
-    # (env has no setting of the port's, so that demo.py's own show: the program asked is given the tests' root)
+    # (env has no card setting, so that demo.py's own choice shows: the program asked is given the tests' root)
     here = dict(env, LD_LIBRARY_PATH=str(base), **{demo_drives.ROOT_SETTING: os.environ[demo_drives.ROOT_SETTING]})
     checks += demo_card_list(here) + demo_card_choice() + demo_card_runs(log, here, data, base)
     checks += demo_card_drivers(base) + demo_card_advice() + demo_card_line(base)
@@ -558,8 +559,8 @@ def demo_level(log, env, data):
 def tree_sound():
     """what the tree's own sound says of its queue: the text of its host output, the least and the most
     milliseconds that takes (none: not found), whether the sound device renders on a clock of its own
-    (port/sound/mixer.c reads its setting), and the queue demo.py then sets: 1000 ms at the most with that
-    clock, 2000 without it"""
+    (port/sound/mixer.c reads its setting), and the most demo.py allows for its own default queue:
+    1000 ms with that clock, 2000 without it"""
     source = (ROOT / "port" / "sound" / "host_output.c").read_text()
     least = re.search(r"least_queue_ms\s*=\s*(\d+)", source)
     most = re.search(r"most_queue_ms\s*=\s*(\d+)", source)
@@ -583,15 +584,15 @@ def dry_taken(p):
 
 
 def demo_queue(*given):
-    """the queue demo.py sets, or its refusal's text"""
+    """the queue demo.py sets, None when it sets none, or its refusal's text"""
     made = demo_sound.sound_settings(*given)
     return made.get("HALO2_PORT_SOUND_QUEUE_MS") if isinstance(made, dict) else made
 
 
 def demo_sound_runs(log, env):
-    """demo.py's sound: on, but with --no-sound or in a check that shows
-    nothing (--driver dummy, which every run here has: a run with sound asks
-    for it, or names a display that is not there); the host output
+    """demo.py's sound: off with --no-sound or in a check that shows
+    nothing unless asked for (--driver dummy, or a display that is not
+    there for the checks of a player's run); the host output
     (HALO2_PORT_SOUND_OUTPUT) and its queue, within the limits the tree's
     sound takes (tree_sound). Dry runs only: nothing plays"""
     data = OUT / "demo-sound-data"
@@ -696,8 +697,8 @@ def demo_sound_queue(log, dry, quiet):
 
 def demo_sound_trees(log, data, quiet):
     """the queue with another tree's sound: that one's limits are taken (a queue
-    with a lead takes up to 10000), the default stays at 2000 without the
-    device's clock and 1000 with it; a tree whose limits cannot be read
+    with a lead takes up to 10000), the default is at most 2000 without the
+    device's clock and at most 1000 with it; a tree whose limits cannot be read
     gives demo.py's own"""
     checks = []
     fake = OUT / "demo-sound-tree"

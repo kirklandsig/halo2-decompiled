@@ -1,9 +1,9 @@
 """port/winplay/player/pushes.py: what every answer that walks the player has in common: the newest read of the camera, one
 push of a stick at a time, and the wait until that push is over.
 
-A push is a few of the game's reads long ("+3r": three reads after the line before), so it lasts the same number of frames at
-any pace. The runtime writes a line as it makes a step; a while after the last one of a push the camera shows what came of
-it."""
+A push is a few of the game's reads long ("+3r": three reads after the line before). At faster frame rates each read
+counts as two game ticks. The runtime writes a line as it makes a step. A while after the last one of a push the camera
+shows what came of it."""
 
 import math
 

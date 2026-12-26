@@ -1,9 +1,10 @@
 /* port/graphics/graphics_meets.c: which memory a queued draw reads and
    writes, and which earlier draws it therefore has to wait for.
 
-   Two draws meet if one reads memory the other writes, or if they write
-   overlapping memory with different layouts. A different start, pitch or
-   swizzle can put the same bytes in different bands.
+   Two draws meet if one reads memory the other writes outside the same
+   band's own rows, or if they write overlapping memory with different
+   layouts. A different start, pitch or swizzle can put the same bytes
+   in different bands.
 
    Writes to the same rows in the same layout need no wait. Each band
    draws its rows in order. Two draws that only test the same depth
@@ -90,7 +91,7 @@ static unsigned long long port_pipe_source_bands(long first, long last, long hei
 	unsigned bands = port_pipe_band_count;
 	if (address == 1 || address == 2)
 	{
-		/* wrap: in one piece or two; mirror, or more than the height: any */
+		/* wrap in one piece or two, mirror outside the texture or a full height or more in any band */
 		if (first >= 0 && last < height)
 			return port_raster_rows_bands(first, last, bands);
 		if (address == 2 || last - first + 1 >= height)
@@ -266,7 +267,7 @@ static void port_pipe_reads_of(struct port_pipe_draw *d, unsigned stage)
 	r->to = (BYTE const *)(s->palette + 256);
 }
 
-/* the memory a draw reads and writes, worked out when it is set up */
+/* the memory a draw reads and writes for scheduling, counting a frame copy's source as a write */
 void port_pipe_ranges_of(struct port_pipe_draw *d)
 {
 	struct port_raster_queued const *q = d->q;
@@ -368,8 +369,8 @@ int port_pipe_meets(struct port_pipe_draw const *n, struct port_pipe_draw const 
 			int sourced;
 			if (!port_pipe_meet(w, r) || port_pipe_banded(r, w))
 				continue;
-			/* (its number read once: M's place may be set up for a later
-			   draw just now, and the caller then drops the answer) */
+			/* (keep one reading of its number for indexing: M's place may be
+			   set up for a later draw just now, and the caller then drops the answer) */
 			sourced = __atomic_load_n(&r->sourced, __ATOMIC_RELAXED);
 			if (!needs || !sourced || !port_pipe_sourced(r, w))
 				return 2;

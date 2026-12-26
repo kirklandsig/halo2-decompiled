@@ -166,7 +166,7 @@ int port_copy_open_held(const char *host_path, int open_flags)
 	int descriptor;
 	if (stat(host_path, &status) != 0)
 	{
-		errno = EACCES; /* none is there, and the folder takes none */
+		errno = EACCES; /* keep the error of the failed open */
 		return -1;
 	}
 	if (!until)
@@ -396,7 +396,7 @@ void port_behind_add(HANDLE handle, struct port_file *file, DWORD size)
 	}
 	else if (file->behind >= PORT_BEHIND_MANY && port_flusher_file != file)
 	{
-		/* no thread, or it has another file */
+		/* no background flush available for this file */
 		file->behind = 0;
 		here = 1;
 	}

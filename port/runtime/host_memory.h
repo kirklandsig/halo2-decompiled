@@ -18,7 +18,7 @@ extern "C" {
 
    The game's code has these addresses in it, so nothing can move them:
 
-   place                     Linux                     Windows
+   place                     Linux (4 KB units)        Windows
    the game's memory         0x80061000 - 0x83145000   0x80060000 - 0x83140000
    the graphics memory       0x83145000 - 0x84000000   0x83140000 - 0x84000000
    its second view           0xf3145000 - 0xf4000000   0xf3140000 - 0xf4000000

@@ -4,11 +4,11 @@
 
    With the window on (port/window), the presented frame's image is copied into a buffer of host
    memory by the present's own commands, and the frame goes to the window once the card has finished
-   it. At a present the window gets the frame before, if it has not had it yet (its submission
-   waited for if need be), and otherwise this present's own frame if that one was waited for (with
-   the check, or after a copy back the present asked for). So the window is a frame behind while
-   presents go without a wait, at once while they wait, and every presented frame reaches it in
-   order. Each copy keeps the number of the submission that carries it (port_vk_submitted), so it is
+   it. At a present the window gets the newest earlier frame it has not had yet (its submission
+   waited for if need be), and otherwise this present's own frame if that one is known finished.
+   So the window is usually a frame behind while presents go without a wait, at once while they
+   wait. Frames reach it in order, and any older copies left are dropped.
+   Each copy keeps the number of the submission that carries it (port_vk_submitted), so it is
    known finished once port_vk_finished reaches it. */
 #define PORT_VULKAN_WINDOW_COPIES 3
 struct port_vk_window_copy
@@ -53,7 +53,7 @@ static int port_vk_wait_number(uint64_t number)
 	return 1;
 }
 
-/* whether a copy not handed on yet is finished: taking it
+/* whether there are copies not handed on yet and all are finished: taking one
    (port_vulkan_window_frame) then waits for nothing */
 int port_vulkan_window_ready(void)
 {
@@ -103,8 +103,8 @@ static int port_vk_window_record(struct port_vulkan_image *image, struct port_ta
 	{
 		if (copy->buffer)
 		{
-			/* the old buffer may still be read by commands given: they
-			   are waited for first, as for every resource let go */
+			/* the commands given are waited for before the old buffer
+			   is let go */
 			if (!port_vk_flush(PORT_DRAIN_BUFFER))
 				return 0;
 			vkDestroyBuffer(port_vk_device, copy->buffer, NULL);
@@ -150,9 +150,9 @@ int port_vulkan_present(struct port_target const *target, int window, unsigned l
 		settled = port_vk_bring_memory(image);
 		if (settled && window)
 			*copied = port_vk_window_record(image, target, frame);
-		/* without the check nothing reads the image here, so the frame's
-		   commands go to the host device without a wait (a frame file
-		   reads it through port_vulkan_sync, which waits) */
+		/* without the check the frame's commands go to the host device
+		   without a wait (the frame file can take the window's copy
+		   or read through port_vulkan_sync, which waits) */
 		settled = settled && (image->shadow ? port_vk_flush(PORT_DRAIN_PRESENT) : port_vk_give(1));
 		if (settled && image->shadow)
 		{
@@ -222,9 +222,9 @@ int port_vulkan_window_frame(unsigned long now, unsigned long after, unsigned ch
 				best = before;
 		}
 		else if (own && own->number <= port_vk_finished)
-			best = own;   /* waited for at its own present */
-		/* else this present's frame is still on the host device: never
-		   waited for here; it goes at the next present */
+			best = own;   /* known finished at its own present */
+		/* this present's frame is never waited for here: a copy not
+		   known finished stays for a later present */
 		if (best)
 		{
 			port_vk_to_read(best->memory);

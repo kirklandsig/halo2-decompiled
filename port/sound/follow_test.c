@@ -1,11 +1,11 @@
 /* The queue's following of the device's own clock (host_output.c), for
-   test.py, counted in samples on a clock of the test's own: "follow_test
+   test.py, counted in frames on a clock of the test's own: "follow_test
    PPM SECONDS [on|off [A:MS:B|asleep:A|stands:A:MS]]" builds the queue
    in, gives it a clock that only this program moves on, and a device that plays
    PPM parts in a million fast (or slow, below 0) of that clock through a buffer of
    the usual reserve, and brings it 480 frames every 10 ms of the clock for
-   SECONDS. The clock moves on only when the queue's thread is asleep until
-   a later time or waits for frames, so nothing here depends on how busy the
+   SECONDS. Apart from the simulated PC sleep, the clock moves on only when
+   the queue's thread sleeps or waits for frames, so nothing here depends on how busy the
    machine is: the same run gives the same counts every time. With "off" the
    queue does not follow. "on A:MS:B" has the player change devices: from
    second A to second B the sound goes to a device that plays all of it MS
@@ -13,13 +13,13 @@
    for an hour in the first write from second A on: the clock counts it, and
    nothing plays meanwhile. "on stands:A:MS" has the device stand still for
    so long from then on, as a busy PC's sound server does, while the frames
-   go on coming. It prints FOLLOW: the frames brought, taken by
-   the device, left out, repeated and dropped, and the times the device ran
-   dry; and BEHIND: how far the queue's answer to "how far behind the mixer
-   does the host play" was from what the queue and the device really held,
-   at most, in frames, but for the first SETTLE_S seconds and as many after
-   each change of devices and each standstill, the least and the most that was
-   held in that time, and what was held at the end. */
+   go on coming. It prints BEHIND: how far the queue's answer to "how far
+   behind the mixer does the host play" was from what the queue and the device
+   really held, at most, in frames, but for standstills, the first SETTLE_S
+   seconds and as many after each change of devices and each standstill,
+   the least and the most held in that time, and the last amount measured.
+   Then FOLLOW: the frames brought, taken by the device, left out, repeated
+   and dropped, and the times the device ran dry. */
 #define _POSIX_C_SOURCE 200809L
 #include <math.h>
 #include <pthread.h>
@@ -75,8 +75,8 @@ unsigned sound_output_channels(void)
     return 2;
 }
 
-/* The device: when all it holds will have played, on its own clock. All on
-   the queue's thread. */
+/* The device: when all it holds will have played, on its own clock. Updated
+   on the queue's thread. */
 static double frame_us, play_end;
 static unsigned long taken, dry;
 static unsigned carried; /* the frames of a write that waits for room */

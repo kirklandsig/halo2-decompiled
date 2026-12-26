@@ -44,7 +44,7 @@ int main(int argc, char **argv)
 	F(vkGetPhysicalDeviceQueueFamilyProperties);
 	F(vkGetPhysicalDeviceMemoryProperties);
 
-	/* the instance, asked for as the backend does */
+	/* a Vulkan 1.1 instance with the properties2 extension */
 	uint32_t version = 0, count = 8, i;
 	vkEnumerateInstanceVersion(&version);
 	const char *want[] = { "VK_KHR_portability_enumeration", "VK_KHR_get_physical_device_properties2" };

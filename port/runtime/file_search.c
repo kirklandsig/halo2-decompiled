@@ -95,7 +95,7 @@ static int port_find_next(struct port_find *find, WIN32_FIND_DATA *data)
 		else if (errno == ENOENT)
 		{
 			/* deleted since the folder was read, or a link whose file is
-			   gone: every other call says there is no such file */
+			   gone: the game's attribute calls find no such file */
 			continue;
 		}
 		else

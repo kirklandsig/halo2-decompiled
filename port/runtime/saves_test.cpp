@@ -31,24 +31,25 @@
      (saved_game_file_copy_update) and ends at the host call
      HALO2_PORT_TEST_STEP; with the host "filled" the disk is full from that
      call on instead, and the program goes on; with "power" the PC's power
-     goes with the program; with "end" it only looks, once
-     what ended programs left is a day old (saves_test.py makes it so);
+     goes with the program; with "end" it makes the first save or only looks
+     at what is there (saves_test.py ages the folders two days for the last look);
    - kill: looks at the save there is, then makes one after another and ends
      at a moment that HALO2_PORT_TEST_STEP (a seed) chooses;
    - pair: makes saves for a while beside another program that does the same;
    - record: makes, changes, renames and deletes a save and writes down what
      the disk is told on the way (the file HALO2_PORT_TEST_RECORD), for
-     power_cut.py; with the host "refused" no file takes the name of the one
-     there, with "held" the new one gets no second name either;
+     power_cut.py; during the rewrites before the rename, with the host
+     "refused" no file takes the name of the one there, with "held" the new
+     one gets no second name either;
    - after: starts on a disk that power_cut.py made of such a record, says
      what it finds, and makes the next save;
    - broken: what an end, a disk or a player's own copying can leave in the
      folder of the saves, and that a new profile can still be made there;
-   - scanner: a new file that another program holds against every use, for some
-     seconds or until this program has ended.
+   - scanner: a new file that another program holds against reads and renames,
+     for some seconds or past close, with a restart simulated here.
 
-   The number of the last save begun and of the last one the game was told is
-   done are kept in a file of their own (z:\told.bin). */
+   The numbers of the last save begun and the last one reported done are kept
+   in z:\told.bin, or in the record in record mode. */
 
 #include "test.h"
 #include "test_root.h"

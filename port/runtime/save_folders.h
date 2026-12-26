@@ -10,7 +10,7 @@
      save_contents.c    what a save's folder holds
      save_renames.c     a save that takes another's place, and one that goes
      saves.c            the files inside a save, written and mended
-     save_signatures.c  the signature each of them ends in */
+     save_signatures.c  the signature the main file and campaign end in */
 #ifndef PORT_RUNTIME_SAVE_FOLDERS_H
 #define PORT_RUNTIME_SAVE_FOLDERS_H
 
@@ -52,7 +52,7 @@ int port_save_is_bare(const char *folder);
 int port_save_state(const char *folder);
 /* how far a folder's last change is from now, in milliseconds */
 int64_t port_save_change_apart(const struct stat *status);
-/* the folders of the saves this program made last and has not deleted */
+/* the folder names this program remembers making and has not forgotten */
 void port_save_made_note(const char *folder_name);
 void port_save_made_forget(const char *folder_name);
 

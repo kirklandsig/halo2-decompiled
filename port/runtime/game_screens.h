@@ -8,9 +8,9 @@
 #ifndef PORT_RUNTIME_GAME_SCREENS_H
 #define PORT_RUNTIME_GAME_SCREENS_H
 
-/* The window manager (include/window_channels.h, c_window_manager): each of
-   its windows shows one screen, and a button goes to the first window that
-   has one, in this order (src/window_manager.cpp,
+/* The window manager (include/window_channels.h, c_window_manager): the
+   script looks for the first window with a screen or one coming, in this
+   order for the first controller (src/window_manager.cpp,
    window_manager_dispatch_controller_event): the windows that all players
    share, then the first player's own. */
 #define PORT_GAME_WINDOWS_SIZE 0x648
@@ -29,7 +29,7 @@
 #define PORT_GAME_WIDGET_PARENT 0x10
 #define PORT_GAME_WIDGET_CHILD 0x14
 #define PORT_GAME_WIDGET_NEXT 0x18
-/* a short: of its bits the first two are set while the screen opens or
+/* a short: the first bit is set while the screen opens, the second while it
    closes, and it takes no button then (window_channel_can_accept_input) */
 #define PORT_GAME_WIDGET_MOVES 0x42
 #define PORT_GAME_WIDGET_MOVING 3

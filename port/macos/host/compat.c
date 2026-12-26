@@ -103,7 +103,7 @@ int port_mac_fallocate(int file, int mode, long long at, long long size)
 
 /* The threads that somebody will wait for, with their stacks. Only when the wait is over has a thread surely left its
    stack, so only then is one given back: each film has a thread for its sound (port/library/movie.c), and the main menu
-   plays its film again and again. Every other thread is started once and runs to the end. */
+   plays its film again and again. Detached threads keep their stacks. */
 #define JOINABLE_MOST 32
 static struct { pthread_t thread; void *stack; } joinable[JOINABLE_MOST]; /* stack NULL: a free place */
 static pthread_mutex_t joinable_lock = PTHREAD_MUTEX_INITIALIZER;

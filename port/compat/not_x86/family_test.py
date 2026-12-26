@@ -5,7 +5,7 @@
     python3 port/compat/not_x86/family_test.py --loader
     python3 port/compat/not_x86/family_test.py --app
 
-Each C++ fixture is a game object. Use the objects of link_arm.py --arm64
+Each C++ fixture is a game object. Use the objects of the AArch64 link
 for the port. No graphics driver, window system or sound output is needed.
 """
 
@@ -117,7 +117,7 @@ class FamilyTests:
         return found
 
     def runtime(self):
-        """what every test but the window's stands on"""
+        """what the online, QoS, library, graphics and sound tests stand on"""
         return self.own("low_memory", "port__link__thread_start", "port__compat__msvc_runtime", "port__runtime__*")
 
     # ---- each family's programs ----
@@ -168,7 +168,7 @@ class FamilyTests:
         return graphics
 
     def check_draw_marks(self):
-        """the draw queue and those who wait for it use different locks, so the first draw's mark has to be atomic"""
+        """the device sets its mark without the draw queue's lock, so the mark has to be atomic"""
         text = self.run(["clang", *self.cc, "-O2", "-S", "-emit-llvm", "-fms-extensions", "-Iport/platform", "-I" + HERE,
                          "-include", HERE + "/x86_names.h", "port/graphics/graphics_threads.c", "-o", "-"])
         for step in ("load", "store"):
@@ -234,7 +234,7 @@ class FamilyTests:
     # ---- the whole game, started ----
 
     def app_memory(self):
-        """the image's own callback, stream and pointer checks, in a small program with no other object of the port's"""
+        """the image's own callback, stream and pointer checks, in a small program with app_threads and low_memory"""
         program = self.out / "app-memory"
         self.run(["clang"] + self.cc + self.flags + [IMAGE_PAGES, "-O2", "-Wall", "-Wextra", "-no-pie", HERE + "/app_memory_test.c",
                  *self.own("app_image", "app_threads", "low_memory"), "-pthread", "-lgcc_s", "-lm", "-o", program])
@@ -268,7 +268,7 @@ class FamilyTests:
                         HALO2_PORT_INPUT_DIR=str(root / "input"), HALO2_PORT_FRAME_FILE=str(frame))
         command = self.start.copy()
         if self.args.loader or self.args.app:
-            # Keep both runs on the same small set of drawing threads.
+            # Keep all runs on the same small set of drawing threads.
             settings.update(HALO2_PORT_RASTER_THREADS="4", PORT_ONLINE_ADDRESS="off", PORT_ONLINE_PORT_BASE="30000")
         if test == "moved":
             settings["HALO2_PORT_TEST_OCCUPY"] = "1"

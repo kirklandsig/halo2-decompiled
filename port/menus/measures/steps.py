@@ -48,7 +48,7 @@ def game_places(probe, name):
 
 
 def game_round(probe, number):
-    """{game round N}: waits until round N goes on."""
+    """{game round N}: waits until round N or a later round goes on."""
     def goes_on():
         got = read_game(probe.mem, probe.at)
         return got is not None and got["going"] == 1 and got["round"] + 1 >= int(number)
@@ -85,7 +85,7 @@ def game_over(probe):
 
 
 def game_near(probe, seconds):
-    """{game near N}: waits until the round's clock has no more than N seconds left."""
+    """{game near N}: waits until the round's clock shows at most N seconds, counting up or down."""
     if seconds == "over":
         yield from game_over(probe)
         return

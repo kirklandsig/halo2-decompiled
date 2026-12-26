@@ -441,7 +441,7 @@ static int run_switch_open(const char *, void *library)
 }
 
 /* both kinds' motors running, and the program ends: through exit, or by a
-   crash. The stand-in tells of each report it is sent */
+   crash. At a crash the stand-in tells of each report it is sent */
 static bool g_switch_crash;
 static volatile long g_switch_over;
 

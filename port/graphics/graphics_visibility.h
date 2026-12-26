@@ -35,9 +35,9 @@ void port_visibility_drawing(void);
 /* the backend made a query for the test with this serial, and later read its result */
 void port_visibility_query_made(unsigned long serial);
 void port_visibility_query_read(unsigned long serial, unsigned long pixels);
-/* for the game's thread while the second one has the device (graphics_calls.c): the answer
-   D3DDevice_GetVisibilityTestResult would give, where the test's every count is in; else 0. The test
-   must have ended before the calls now queued */
+/* for the game's thread while the second one has the device (graphics_calls.c): 1 with the answer
+   D3DDevice_GetVisibilityTestResult would give where every count is in and neither check nor log
+   needs the read; else 0. The test must have ended before the calls now queued */
 int port_visibility_counted(DWORD index, UINT *pixels, ULONGLONG *timestamp);
 
 #endif

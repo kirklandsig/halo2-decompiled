@@ -232,7 +232,7 @@ static void check_list(int lacking)
 		lacking ? held == 2 - let_go && !places[lacking].held : held == places_count);
 }
 
-/* the program started again until it had its places: AGAIN times */
+/* the program tried AGAIN more starts to get its places */
 static void check_starts(int again, const char *there, int count, char **words)
 {
 	const char *wanted = getenv("PORT_TEST_AGAIN");

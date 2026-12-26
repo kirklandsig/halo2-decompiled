@@ -15,7 +15,8 @@ def start_again(script, more, mounts=False):
 
 
 def sh(command, inside=None):
-    """Runs a command in this network, or in the one that INSIDE holds."""
+    """Runs a command in this network, or in the one that INSIDE holds.
+    Exits the test if the command fails."""
     p = subprocess.run((enter(inside) if inside else []) + ["sh", "-ec", command], capture_output=True, text=True)
     if p.returncode:
         sys.exit("private network: %s: %s" % (command, p.stderr.strip()))

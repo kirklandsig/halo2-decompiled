@@ -18,8 +18,8 @@
    report is waited for there: the system is given it and says later what became
    of it, and a pad that is still busy with one gets no other. (A pad without a
    cable that goes out of reach keeps a report for seconds, and the other
-   players' motors would run on for as long.) Only the last reports, at the
-   program's end, are waited for, a tenth of a second at most.
+   players' motors would run on for as long.) At the program's end each
+   report gets a tenth of a second, and on closing a pad a second.
 
    A pad takes a port at its first report that can be read, not when it is
    found: a program may have put it into a mode in which it reports in a
@@ -39,9 +39,9 @@
      gamepad came while it was away: one that was there all along is no copy
      of it, which would have gone with it.
    - A pad that has a port keeps it when such a gamepad comes: that may be a
-     friend's. A copy has as many presses as the pad, each as long after it
-     as the last, and its sticks go where the pad's go. So twelve presses in
-     a row that it shares at one distance, four of them with a stick pushed
+     friend's. A copy gains as many presses as the pad, each about as long
+     after it as the last, and its sticks go where the pad's go. So twelve
+     presses in a row at much the same distance, four with a stick pushed
      the same way, say that it is the same one, and then it takes this one's
      place at the player's port. (Two players who press a button over and
      over, to end a film, share many presses, and at one distance where both
@@ -60,7 +60,7 @@
 #define PORT_REPORT_UNREAD 500       /* reports in another form before a word about it */
 #define PORT_REPORT_FINE 0x00110000l /* the library's word for "done" */
 #define PORT_REPORT_BEFORE_MS 40     /* a copy seen before its press, by a busy PC */
-#define PORT_REPORT_AFTER_MS 150     /* and as long after it as a copy may be */
+#define PORT_REPORT_AFTER_MS 150     /* how long to wait after a press before deciding */
 #define PORT_REPORT_SPREAD_MS 60     /* how far a copy's distances may differ */
 #define PORT_REPORT_SHARED_MOST 12   /* so many shared presses in a row, */
 #define PORT_REPORT_PUSHED_MOST 4    /* and so many of them with a stick pushed: the same pad */
@@ -69,7 +69,7 @@
 #define PORT_REPORT_PENDING 997      /* the system's error for a write that goes on, */
 #define PORT_REPORT_GOES_ON 0x103ul  /* and what its record has until the end; then 0, or why not */
 #define PORT_REPORT_LAST_MS 100      /* how long the last reports are waited for */
-#define PORT_REPORT_LONGEST_MS 2000  /* a report that takes longer is taken back */
+#define PORT_REPORT_LONGEST_MS 2000  /* after this long, ask to take the report back */
 #define PORT_REPORT_SILENT_MS 2000   /* so long without a report from one that has many a second: it is gone */
 
 /* ---- the system's calls, found by name ---- */
@@ -246,7 +246,7 @@ static int port_report_compare(struct port_report_pad *pad, const struct port_re
 			__atomic_store_n(&pad->apart, 1, __ATOMIC_RELAXED);
 		return 0;
 	}
-	/* a copy has as many presses as this one, give or take the one on its way */
+	/* a copy gains as many presses as this one, give or take the one on its way */
 	port_windows_gamepad_like(NULL, pad->like, &when, &theirs);
 	if (pad->distance < pad->least)
 		pad->least = pad->distance;
@@ -557,8 +557,8 @@ static int port_report_busy(struct port_report_pad *pad, int *taken)
 	return 0;
 }
 
-/* the same, but waits for the end (by the clock: a sleep of a millisecond can
-   take sixteen) */
+/* the same, but waits up to MILLISECONDS, returning 1 if still busy
+   (by the clock: a sleep of a millisecond can take sixteen) */
 static int port_report_busy_for(struct port_report_pad *pad, int milliseconds)
 {
 	const struct timespec step = {0, 1000000L};
@@ -726,7 +726,7 @@ static void port_report_close(struct port_report_pad *pad)
 	pad->ended = 1;
 	if (pad->out)
 	{
-		/* (a report it still had is over before its room is used again) */
+		/* (give a report it still had a second to finish before its room is used again) */
 		if (pad->waits && port_report_calls.cancel)
 			port_report_calls.cancel(pad->out, (void *)pad->progress);
 		port_report_busy_for(pad, 10 * PORT_REPORT_LAST_MS);
@@ -800,8 +800,8 @@ static void *port_report_thread(void *argument)
 	return NULL;
 }
 
-/* opens a pad and starts its thread: 1, 0 when another program keeps the
-   pad for itself, or -1 for any other reason */
+/* opens a pad and starts its thread: 1, 0 when the pad cannot be opened,
+   or -1 for a failure after opening */
 static int port_report_open(struct port_report_pad *pad)
 {
 	unsigned short path[PORT_HOST_PAD_NAME];
@@ -898,7 +898,7 @@ static struct port_report_pad *port_report_new(const struct port_host_pad *found
 	return pad;
 }
 
-/* says once of each pad that another program keeps it */
+/* says once of up to PORT_REPORT_PADS different paths that another program keeps the pad */
 static void port_report_tell_kept(const struct port_host_pad *found, const struct port_report_kind *kind)
 {
 	static char told[PORT_REPORT_PADS][PORT_HOST_PAD_NAME];

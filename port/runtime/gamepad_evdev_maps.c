@@ -66,9 +66,8 @@ static unsigned short port_evdev_line_check(const char *line)
 	return check ? (unsigned short)strtoul(check + sizeof(field) - 1, NULL, 16) : 0;
 }
 
-/* keeps one line if it is for this host: a GUID of 32 hex digits, then
-   the name and the elements, with no platform other than Linux and every
-   condition holding */
+/* keeps one line if it is for this host: a GUID of 32 hex digits and a
+   comma, with no platform other than Linux and every condition holding */
 static void port_evdev_maps_add_line(struct port_evdev_maps *maps, const char *line, const char *end)
 {
 	unsigned char guid[16];
@@ -282,8 +281,8 @@ int port_evdev_ignored_device(const struct port_evdev_description *description)
 }
 
 /* the line for a device, or NULL: the bus, vendor and product (or name) must
-   agree, and the name's check where the line has a field for it. The version
-   agreeing counts 4, such a field 2, and in the GUID a check of 0 or the
+   agree, and the name's check where the line gives one other than 0. The version
+   agreeing or a match by name counts 4, a nonzero check field 2, and in the GUID a check of 0 or the
    name's 1; the best, and of equals the last read */
 static const char *port_evdev_find_map(const struct port_evdev_maps *maps, const struct port_evdev_description *description)
 {
@@ -399,7 +398,7 @@ static const char *port_evdev_likely_map(const struct port_evdev_description *de
 }
 
 /* the line a device is read by, or NULL for the kernel's layout. The
-   player's own go first (GIVEN: it is one). One for a pad whose buttons are
+   player's and a launcher's go first (GIVEN: it is one). One for a pad whose buttons are
    only counted comes from its maker's habit, from the window library's list,
    or from the order that is most likely */
 const char *port_evdev_choose_map(const struct port_evdev_description *description, int *given)

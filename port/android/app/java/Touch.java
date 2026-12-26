@@ -1,4 +1,4 @@
-// Lay out the touch controls and track each finger until it lifts.
+// Lay out the touch controls and track one finger per control until it lifts.
 // The first sixteen places follow Pad.key, including the four directions.
 package io.github.kirklandsig.halo2port;
 
@@ -159,6 +159,7 @@ final class Touch {
         return false;
     }
 
+    // The next snapshot overwrites the returned array.
     int[] snapshot(long now) {
         for (int i = 0; i < MOVE; i++) {
             Place p = places[i];

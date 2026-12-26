@@ -3,7 +3,7 @@ themselves.
 
 Some tests run several times, each with settings of its own: the tables of runs are here, for Linux and for Windows, with
 the statuses the programs have to end with. ERROR_CHECKS has for a test the function that reads what a run wrote on its
-standard error, FILE_CHECKS the one that looks at the files it left. Each gives (PASS or FAIL, the call, what)."""
+standard error, FILE_CHECKS the one that looks at the files it left. Each gives a list of (PASS or FAIL, the call, what)."""
 
 import concurrent.futures
 import os
@@ -91,7 +91,7 @@ def fixup_report_checks(output, errors, mode):
                "each place is reported once (%d lines, %d places)" % (len(lines), len(places)))]
     # the count lines, at 1000 moves and each power of ten after: one place
     # is "place", more "places", a full list "places or more";
-    # the test makes 1000 moves at one place and then 10000 at two
+    # the test makes 1000 moves at one place and then 9000 at a second
     counts = [line for line in errors.replace("\r", "").splitlines()
               if line.startswith("port runtime: sse fix-up: ") and " moves made unaligned so far" in line]
     count_matched = [FIXUP_COUNT_RE.match(line) for line in counts]
@@ -331,12 +331,12 @@ def pack_line_checks(output, errors, mode):
 # ---------------------------------------------------------------------------
 # drives_test.cpp and files_test.cpp
 
-# what to do, which is in every line drives.c writes
+# what to do, in the lines of DRIVES_LINES that drives.c writes
 DRIVES_NEXT = r"\. (Make room|Give your account|End programs|Plug it in|Close the other)|until it is back: plug it in"
 # the lines, by drives_test.cpp's mode and in its order: the
 # folder under the test's root, and how the line begins and goes on after the
 # folder's name (None: a line the test writes between them). The two sizes
-# are the host's.
+# are the room the copies of the maps may take.
 DRIVES_LINES = {
     None: [
         ("full", "the disk of ", " is full: the game could not write its copy of a map, its settings or a level's checkpoint there."),
@@ -422,8 +422,8 @@ def make_drives_folders(root, stem):
     # one, one that another program may be making just now, two that a folder
     # kept the same on two PCs has not whole yet, two with empty files, one of
     # them with a byte in another, a folder with a name the runtime gives
-    # none, and a file with a save folder's name; then two whose files have
-    # nothing in them, a new name whose campaign is a copy of the whole
+    # none, and a file with a save folder's name; then three with profiles
+    # of zeros: one without a campaign, one with a copy of the whole
     # save's, and one with a campaign that is its own
     (root / "u").mkdir()
     long_ago, today = time.time() - 2 * 86400, time.time() - 3600
@@ -471,7 +471,7 @@ def room_line_checks(output, lines, mode):
 
 def drives_line_checks(output, errors, mode):
     """drives.c says each reason once, in the order the test meets them, with
-    the folder's name, and nothing else"""
+    the folder's name, apart from warnings about the host's own disk"""
     root = re.search(r"^ROOT (.*)$", output.replace("\r", ""), re.M)
     root = root.group(1).replace("\\", "/") if root else ""
     lines = [line[len(DRIVES_PREFIX):].replace("\\", "/") for line in errors.replace("\r", "").splitlines()
@@ -520,7 +520,7 @@ def user_folder_line_checks(output, errors, mode):
 
 # the first line of the Windows start-up's report of a crash
 CRASH_AT = re.compile(r"^port windows: crash: exception 0x[0-9a-f]{8} at (0x[0-9a-f]{8}) ")
-# the crash report's line after a stack overflow (windows/start.c, written
+# the crash report's line after a stack overflow (windows/start_crash.h, written
 # by the filter's own thread): the exception, its address and twelve
 # callers (a function that calls itself fills the stack with them)
 OVERFLOW_LINE_RE = re.compile(r"^port windows: crash: exception 0xc00000fd at 0x[0-9a-f]{8} \(image base "
@@ -528,10 +528,10 @@ OVERFLOW_LINE_RE = re.compile(r"^port windows: crash: exception 0xc00000fd at 0x
 
 
 def overflow_report_checks(output, errors, mode):
-    """In the gamepad test's stack overflow ways: the crash report is one
-    line on the standard error, the exception's with its callers, and
-    nothing of the filter's fallback (the filter's own thread wrote it and
-    ended the program)."""
+    """In the gamepad test's stack overflow ways: one line beginning with
+    "port windows: crash: " on the standard error, the exception's with its
+    callers, and nothing of the filter's fallback (the filter's own thread
+    wrote it and ended the program)."""
     if mode not in ("overflow", "overflow-thread"):
         return []
     lines = [line for line in errors.replace("\r", "").splitlines() if line.startswith("port windows: crash: ")]
@@ -540,7 +540,7 @@ def overflow_report_checks(output, errors, mode):
 
 
 # the crash report's own line for a crash inside code written at run time
-# (windows/start.c; memory_test.cpp's crash way: byte 0x1230 of its block)
+# (windows/start_crash.h; memory_test.cpp's crash way: byte 0x1230 of its block)
 WRITTEN_CODE_LINE_RE = re.compile(r"^port windows: the crash is in written code: (0x[0-9a-f]{8}) is byte 0x00001230 of "
                                   r"the block \"port test code\"$")
 # the runtime's line where the game's fixed memory cannot be had for want
@@ -1005,8 +1005,8 @@ def counter_reading_checks(root, output, mode):
 
 
 # ---------------------------------------------------------------------------
-# settings_file_test.cpp: settings_test.py has the files and what each has to give. It is loaded by the runs alone, since
-# other folders' tools load these modules without it on their path.
+# settings_file_test.cpp: the runs ask settings_test for the files and what each has to give. Import it here when needed,
+# since other folders' tools load these modules without it on their path.
 
 SETTINGS_TEST = "settings_file_test.cpp"
 

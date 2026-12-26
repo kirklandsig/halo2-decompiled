@@ -1,7 +1,7 @@
 /* port/graphics/vulkan/texture_memory.h: how many textures are kept, when one may go, and the blocks of memory they lie in.
 
-   With the table or the memory full the texture unread for longest goes, never one that the draw at hand reads, and only
-   once the card is done with it. Its age is counted in draws (used_at: the last draw that read it). */
+   For room in the table the texture unread for longest goes. A failed allocation can cost many textures.
+   Neither takes one the draw at hand reads. Each waits for the card. Age is counted in draws (used_at: last read). */
 
 /* ---- when a texture may go ---- */
 
@@ -105,7 +105,7 @@ static struct port_vk_block
 } port_vk_blocks[PORT_VK_BLOCKS];
 static int port_vk_block_megabytes = -1;         /* not read yet */
 static uint64_t port_vk_block_refused;           /* failed request's second plus 1, to skip retries in that same second */
-static unsigned long port_vk_block_counts[3];    /* blocks asked for, given back, images put into them */
+static unsigned long port_vk_block_counts[3];    /* blocks obtained, given back, reservations for images */
 static uint64_t port_vk_second;
 
 static int port_vk_block_size(void)
@@ -283,7 +283,7 @@ static void port_vk_textures_forget(struct port_vulkan_image const *image)
    that leaves frames out (HALO2_PORT_DRAW_FRAMES) most have none: with those too, every texture of the view would look
    unread at the start of each drawn frame */
 static uint64_t port_vk_draws_shown[2];
-/* and at the end of each of the last seconds that had a present, the newest first */
+/* and at the first present of each of the last seconds that had one, the newest first */
 #define PORT_VK_TEXTURE_SECONDS 10
 static uint64_t port_vk_draws_second[PORT_VK_TEXTURE_SECONDS + 1];
 
@@ -306,8 +306,8 @@ static int port_vk_textures_release(int all)
 }
 
 /* Whether so many bytes of images are too many. oldest: the texture that would
-   go. Past the lower bound, which is the setting's or the processor's, only one
-   that no draw has read for ten seconds is too many */
+   go. Above the hard limit, age does not matter. Above the lower limit alone,
+   only a texture unread for ten seconds with presents can go */
 static int port_vk_texture_over(size_t bytes, struct port_vulkan_texture const *oldest)
 {
 	size_t const unread = port_vk_texture_megabytes ? port_vk_texture_megabytes << 20 :

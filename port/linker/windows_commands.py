@@ -5,7 +5,7 @@ from .commands import probe_settings, with_host_fp
 
 class NotMade(Exception):
     """Explain why the Windows build stopped. The summary starts with "windows link: " followed by how.
-    port/winplay/image.py uses this prefix to recognise a failed build."""
+    port/winplay/image.py looks for "windows link: failed" to recognize a failed build."""
 
     def __init__(self, why, *lines, how="not made"):
         super().__init__(why)

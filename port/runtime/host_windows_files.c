@@ -105,7 +105,7 @@ int __cdecl _findclose(intptr_t handle);
    - Letters. The runtime's paths are bytes, and the plain calls read them
      in the process's code page. A folder with a letter that page lacks (a
      user's name in another alphabet) cannot be named at all. The start-up's
-     manifest makes the code page UTF-8 (windows/start.c), so the bytes can
+     manifest asks for UTF-8 (windows/start_image.h), so the bytes can
      name every file; the calls here turn them into the system's own 16-bit
      names by that page.
    - Length. The system's plain form of a path ends at 260 characters (248
@@ -126,8 +126,8 @@ int __cdecl _findclose(intptr_t handle);
      moves the open file aside, puts the new one in its place and deletes
      the old one ("port_rename_aside").
    - Names on their way out. A file that was deleted and is still open
-     somewhere (or whose delete is just being made on another thread) keeps
-     its name, and every call on that name fails with access denied. The
+     somewhere (or whose delete is just being made on another thread) may
+     keep its name, with calls on that name failing with access denied. The
      file is gone for its deleter, so an open, a status or a delete says
      that nothing has the name; a call that wants the name for a new file
      tries again.
@@ -441,10 +441,10 @@ int port_host_wide_name(const char *path, unsigned short *wide, int size)
 #define PORT_CHANGE_NAME_EX 22
 #define PORT_DELETE_WORDS 0x13ul
 
-/* held shared by each call that looks a file's name up, and alone by the
-   two that take more than one step on a name: a rename that has to move the
-   old file aside first (no thread of the program finds the name empty
-   between its steps), and a delete (the system lets two threads mark one
+/* held shared by an open, a status and the first try at a rename, and
+   alone by a rename that has to move the old file aside first (none of
+   those calls finds the name empty between its steps), and a delete
+   (the system lets two threads mark one
    file deleted and tells both that they did it; by POSIX's rule the second
    finds nothing) */
 static void *port_names_lock; /* SRWLOCK */
@@ -527,7 +527,7 @@ int port_host_open(const char *path, int flags, int mode)
    replaced while the stream is open, and is tried again when it is held.
    The modes are C's: r, w or a, then in any order + (reading and writing),
    b (bytes as they are; without it a line ends with CR LF in the file), x
-   (a new file only), and e and t, which change nothing here */
+   (a new file only with w or a), and e and t, which change nothing here */
 FILE *port_host_fopen(const char *path, const char *mode)
 {
 	unsigned short wide[PORT_HOST_WIDE_SIZE];
@@ -901,8 +901,8 @@ static int port_link_status(const unsigned short *wide, struct port_file_data *d
 }
 
 /* a name's status, asked of the file itself (above, "Status"), or of the
-   link's own entry. A separator at a folder's end is taken off first: the
-   system refuses one after a file's name, which Linux's stat does as well */
+   link's own entry. Trailing separators are taken off first, even after a
+   file's name, where Linux's stat refuses them */
 static int port_name_status(const char *path, struct stat *status, int of_the_link)
 {
 	char trimmed[1024];
@@ -963,7 +963,7 @@ int port_host_fstat(int handle, struct stat *status)
 }
 
 /* a rename by the system's words (FILE_RENAME_INFO): how, a folder's
-   handle (none: the name is whole), the new name's length in bytes and the
+   handle (none), the new name's length in bytes and the
    name. Its three flags: a file there is replaced, by POSIX's rule (open or
    not; who has it open keeps it), a read-only one too */
 struct port_new_name
@@ -980,14 +980,14 @@ struct port_new_name
    older Windows, a memory stick's file system, Wine): the file there is
    moved aside in its own folder, which an open file allows, the new one
    takes its place, and the old one is deleted. When the second step fails
-   the old file is put back. The names' lock is held alone meanwhile, so no
-   thread of the program sees the name with no file; another program may,
+   the call tries to put the old file back. The names' lock is held alone
+   meanwhile, so an open or a status sees no gap. Another program may,
    and a program that is stopped between the two steps leaves the old file
    under its other name ("port~", 8 hex digits, ".old"). The digits are the
-   thread's id and a count, so each rename has a name of its own: the last
-   one's old file keeps its name for as long as someone has it open. The
-   count comes round after 256 renames, so a name whose file is still open
-   by then is passed over for the next. 0, or the system's error */
+   low 24 bits of the thread's id and a count. A file at that name may be
+   replaced. The count comes round after 256 tries, so a name whose file
+   is still open and cannot be replaced is passed over for the next.
+   0, or the system's error */
 static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned short *from, const unsigned short *to)
 {
 	static const char digits[] = "0123456789abcdef", before[] = "port~", after[] = ".old";
@@ -1041,9 +1041,9 @@ static __attribute__((noinline)) unsigned long port_rename_aside(const unsigned 
 }
 
 /* one try at a rename: by POSIX's rule through the file's own handle; else
-   by the system's plain call, which every file system has; else, when a
-   file at the new name is open, by way of a name aside. To another drive
-   it fails, as on Linux (EXDEV). 0, or the system's error */
+   by the system's plain call, which every file system has. Access denied
+   with a file at the new name asks the caller to move it aside. To another
+   drive it fails, as on Linux (EXDEV). 0, a system error or a PORT_NAME_ code */
 static unsigned long port_rename_once(const unsigned short *from, const struct port_new_name *to)
 {
 	struct port_file_data data, source;
@@ -1145,7 +1145,7 @@ int port_host_statvfs(const char *path, struct statvfs *status)
 
 struct port_host_directory
 {
-	intptr_t search; /* -1: an empty drive, which has only the two names every folder has */
+	intptr_t search; /* -1: an empty folder for which we supply "." and ".." */
 	int first; /* the first name is in data still; for an empty drive, the names left */
 	struct port_finddata64 data;
 	struct dirent entry;
@@ -1214,8 +1214,8 @@ DIR *port_host_opendir(const char *path)
 }
 
 /* a name with a letter the code page lacks (only without the UTF-8 page)
-   comes back with "?" for it, which no file has: such a file is listed and
-   cannot be opened */
+   may come back with a similar letter or "?": the name listed may not
+   open the same file */
 struct dirent *port_host_readdir(DIR *directory)
 {
 	if (directory->search == -1)

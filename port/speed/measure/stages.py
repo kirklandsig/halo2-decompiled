@@ -43,8 +43,8 @@ LIBRARY_STAGES = [
     (re.compile(r"sampler\.so"), "the sampler itself"),
 ]
 
-# code that is in no file. The port names the mappings it writes its own machine code into; what has no name is the
-# host's graphics device's
+# code that is in no file. The port names its machine code mappings where the host allows it.
+# Count unrecognized mappings as the host graphics device's compiled shaders.
 JIT = "host device's compiled shaders (anonymous code)"
 SYSTEM = "system calls (the host's kernel entry)"
 PIXEL_CODE = "software pixel stage's machine code (graphics_combiners.c's programs)"

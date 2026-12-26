@@ -6,7 +6,7 @@ LOOK_SPEED, LOOK_INVERT, VIBRATION = 0x2a, 0x2b, 0xb7
 SIGN_IN, LOBBY, SQUAD, MAPS, TYPES, VARIANTS, STATISTICS = 0x1e, 0xe, 0x17, 0xce, 0xcf, 0xd0, 0x10
 CAMPAIGN_MENU, LEVELS, DIFFICULTY, CAMPAIGN_WAIT = 0xda, 0xb, 0xc, 0xd1
 PAUSE, SHARED_PAUSE, CHOICE, OK = 0x12, 0xc3, 7, 8
-PAUSE_LAST = {PAUSE: 4, SHARED_PAUSE: 3}    # the row that leaves: the last one of each list
+PAUSE_LAST = {PAUSE: 4, SHARED_PAUSE: 3}    # the rows used to leave, assuming no change of teams in split screen
 DIALOGS = (CHOICE, OK, 0xf0)
 PAD_DIALOG_BASE = 0x1b                      # Add the gamepad number (1 to 4) to get its reconnect dialog ID.
 

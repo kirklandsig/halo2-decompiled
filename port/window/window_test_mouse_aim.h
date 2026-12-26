@@ -17,8 +17,8 @@ unsigned long aim_test_locks();
 /* Return the actions recorded for scripts and clear them for the next check. */
 unsigned long aim_test_seen();
 
-/* Scripts record the view direction and the hand's vertical motion before
-   inversion. The four view bits also select directions a script can block. */
+/* Scripts record the view direction after inversion and the hand's original
+   vertical motion. The four view bits also select directions a script can block. */
 enum
 {
 	SEEN_UP = 1 << 10, SEEN_DOWN = 1 << 11, SEEN_LEFT = 1 << 12, SEEN_RIGHT = 1 << 13,
@@ -153,7 +153,7 @@ static void aim_given_once()
 		aim_turned(0, 0));
 }
 
-/* when the game lets nobody turn */
+/* when the game blocks some or all turns */
 static void aim_not_allowed()
 {
 	aim_test_pause(true);

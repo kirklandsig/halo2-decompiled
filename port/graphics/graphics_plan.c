@@ -25,7 +25,7 @@
 
    The plain way decodes each combiner stage's words, converts the constants
    from theirs, works out the stages' level-of-detail numbers and copies a sampler
-   for each texture level it reads, pixel after pixel. A plan does all of that once
+   for levels that need one, pixel after pixel. A plan does that work once
    a draw (port_pixel_plan_begin):
 
    - the colour program decoded, its constants as floats (graphics_plan_colour.c);
@@ -47,8 +47,8 @@
    (graphics_bands.c; a draw drawn at once only when no queued draw is
    left), and port_pixel_plan_band sets a band's part for the draw before
    any pixel of it: the constants, the palettes' flags and, under the
-   check, the interpreter's state. What a draw leaves there no later draw
-   reads. The checks' counts in a band's part only grow, and the totals are
+   check, the interpreter's state. The next draw reads the masks of slots
+   to clear. The checks' counts in a band's part only grow, and the totals are
    their sums, so no count is lost that a band adds for a later draw. */
 struct port_plan_band port_plan_bands[PORT_PLAN_BANDS];
 
@@ -64,7 +64,7 @@ unsigned long port_code_draws_all, port_code_refused_all;
    band draws one draw at a time) */
 struct port_plan_wait port_plan_waits[PORT_PLAN_BANDS];
 
-/* (the last counts of the plan's check and of the machine code's) */
+/* (whether the plan's and machine code's last report is registered) */
 int port_plan_last_told;
 
 int port_pixel_plan_mode(void)
@@ -84,7 +84,7 @@ int port_pixel_plan_mode(void)
 }
 
 /* HALO2_PORT_PIXEL_SPAN: unset or 1, a draw's pixels go through the plan's
-   combiners a span (PORT_SPAN pixels of a row) at a time; 0, one pixel at
+   combiners a span (four or eight pixels) at a time; 0, one pixel at
    a time */
 int port_pixel_span_mode(void)
 {
@@ -194,7 +194,7 @@ static int port_final_sum_open(struct port_pixel_state const *state)
 	return 0;
 }
 
-/* 1 when a stage's texture has signed parts (port_sampler_signs) */
+/* 1 when a stage's texture has signed parts outside a pair (port_sampler_signs) */
 static int port_pixel_signs(struct port_pixel_state const *state)
 {
 	unsigned signs = 0, stage;
@@ -207,7 +207,7 @@ static int port_pixel_signs(struct port_pixel_state const *state)
    by side: the span's texels are read, a lane with such a texel is marked,
    and the rest of the span goes on as any other. The mark is the pixel's
    alpha: a number that is none, of a kind (its top fraction bit 0) no sum,
-   product or bound ever makes, so graphics_raster.c, which finishes the
+   product or bound ever makes, so graphics_raster_lanes.h, which finishes the
    span, tells such a lane by its bits alone (PORT_PIXEL_LEFT_OUT). A draw goes so where each of these stages reads a flat
    texture at its own coordinates; another, and every triangle that goes a
    pixel at a time, goes through port_pixel_shade.
@@ -492,7 +492,7 @@ void port_pixel_plan_end(struct port_pixel_plan *plan)
 
 /* the check's last counts when the program ends normally (a run stopped
    by a signal it cannot take ends without them: the lines above every 500 draws
-   and at each difference stand) */
+   and when a draw ends with new differences stand) */
 void port_plan_last_report(void)
 {
 	/* the plans' draws over every plan (the pool's too) */

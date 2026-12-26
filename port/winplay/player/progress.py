@@ -31,8 +31,8 @@ class Progress:
         self.dropped = None                     # the fall off a way: {"second", "height", "volume", "passed"}
 
     def playing(self):
-        """Whether the level is played yet: a wait was gone for or has passed, or the run goes on from a save. Before that,
-        in its opening scene, units stand close by whose teams are not yet set."""
+        """Whether the level is played yet: a wait was gone for or has passed, the unit stands for a script, or the run
+        goes on from a save. Before that, in its opening scene, units stand close by whose teams are not yet set."""
         return bool(self.hops or self.passed) or self.resumed or self.stand_for is not None
 
     def busy(self, second, threads):

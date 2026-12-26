@@ -5,7 +5,8 @@
 
 With no arguments, run all five steps. Output goes to build/port/macos-sound.
 The tests need no game image or game data. They run one at a time with stand-in audio devices.
-silent_program checks each test executable before it runs."""
+silent_program checks each test executable before it runs.
+Failures are printed and need not give a nonzero exit status."""
 from concurrent.futures import ThreadPoolExecutor
 import functools
 import os
@@ -63,7 +64,7 @@ def run(command, **kwargs):
 
 
 def silent_program(path, stand_in=None):
-    """PATH, but only if it cannot reach the machine's sound: it names no audio framework and links none.
+    """PATH, but only if it names neither audio framework and links no audio library.
     A program with the CoreAudio output in it must name the stand-in."""
     data = Path(path).read_bytes()
     linked = run(["otool", "-L", path])
@@ -89,7 +90,8 @@ class Finished:
 
 
 class MacBench(Bench):
-    """The sound test's bench on a Mac: one program at a time, each checked (silent_program) before it can run"""
+    """The sound test's bench on a Mac: one program at a time, each checked (silent_program) before it can run.
+    program ignores FILES and WRAP. start waits for completion."""
     out = OUT / "hostwidth"
     jobs = 1
 

@@ -32,7 +32,7 @@
    9  with the drawing backend, what a frame left out draws goes
       to the host device at its own present
    10 a swizzled target asked for in frame after frame is made
-      by the first 32 of them, and again after two that did not ask
+      by the first 32 of them, and again after three that did not ask
    11 the test that says whether the game draws its water: where
       its count is not known it never answers 0, so the water is in the
       first frame drawn after the player turned to it; the flares' tests
@@ -292,7 +292,7 @@ static int heavy_frames(void)
 	return test_end();
 }
 
-/* test.py's runs with the setting in the environment: 23 plain frames */
+/* watch_tests.py's runs with the setting at 5: 23 plain frames */
 static int plain_frames(void)
 {
 	char const *number = getenv("HALO2_PORT_FRAME_NUMBER");
@@ -534,8 +534,8 @@ static void swizzled_in_a_row(void)
 	D3DVIEWPORT8 small_view = { 0, 0, 64, 64, 0.0f, 1.0f };
 	bool right = true;
 	port_frames_choose("99", -1);
-	/* (the texture may lie where the last part's did, asked for two
-	   frames ago) */
+	/* (the texture may lie where the last part's did, asked for in
+	   the preceding frame) */
 	for (DWORD i = 0; i < 3; i++)
 	{
 		begin_frame();
@@ -758,8 +758,8 @@ static void water_without_a_wait(void)
 
 /* 11: the water's test. One frame in five is drawn; the water and a flare come into view, 120 pixels of each,
    between two drawn frames, and go again. The game reads in each frame the tests of two frames before
-   (visibility_slots_read_results) and leaves the water out when that read gave 0 (water_test_visibility); a flare
-   is as bright as its read */
+   (visibility_slots_read_results) and leaves the water out when that read gave 0 (water_test_visibility). A flare
+   fades toward the brightness its read gives it */
 static void water_test(void)
 {
 	enum { STEP = 5 };
@@ -859,7 +859,7 @@ static void finished_count_read_at_once(void)
 		double const start = now_ms();
 		own = own && answer(index_of(0)) == 610 + 10 * (UINT)i;
 		double const answered = now_ms();
-		shown(-1);   /* every draw finished */
+		shown(-1);   /* the front buffer's draws finished */
 		rest += now_ms() - answered;
 		read += answered - start;
 		present();

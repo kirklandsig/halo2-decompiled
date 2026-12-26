@@ -21,7 +21,7 @@
    - late: through exit, and nothing was written before: an exit-time
      function writes a file while another thread begins its first.
 
-   What the player finds is on the disk after the end: port/runtime/test.py
+   What the player finds is on the disk after the end: port/runtime/output_checks.py
    reads the files (finish_file_checks) and the end's own lines below. */
 
 #include "test.h"
@@ -34,7 +34,7 @@ extern "C" char *__cdecl getenv(const char *name);
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
 extern "C" void __cdecl exit(int status);
 
-/* the save: PIECES pieces of the save's number, then its mark; test.py has
+/* the save: PIECES pieces of the save's number, then its mark; output_checks.py has
    the same numbers */
 enum { PIECES = 16, WORDS = 64 };
 static const char save_mark[] = "WHOLE SAVE";

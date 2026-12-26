@@ -85,7 +85,7 @@ struct port_read
 static void port_read_on_stack(void *argument)
 {
 	struct port_read *r = argument;
-	/* The output word, too, must be on the borrowed stack. */
+	/* The output word, too, needs a 32-bit address. */
 	PORT_ADDRESS(void *) data = 0;
 	PORT_APP_WORD(r->music->context);
 	PORT_APP_WORD(&data);
@@ -124,7 +124,7 @@ static unsigned take(struct sound_music *m, DWORD offset, uint8_t *out, unsigned
     return done;
 }
 
-/* The names of the container, its two header objects and an audio stream. */
+/* The names of the container, the two header objects we use and an audio stream. */
 static const uint8_t container_name[16] = {0x30, 0x26, 0xb2, 0x75, 0x8e, 0x66, 0xcf, 0x11,
                                            0xa6, 0xd9, 0x00, 0xaa, 0x00, 0x62, 0xce, 0x6c};
 static const uint8_t file_name[16] = {0xa1, 0xdc, 0xab, 0x8c, 0x47, 0xa9, 0xcf, 0x11,
@@ -375,7 +375,7 @@ struct sound_music *sound_music_start(port_wma_read_callback read, void *context
     return m;
 }
 
-/* Keep the stream moving with one silent byte per input byte. Pad the last read. */
+/* Keep the stream moving with one silent byte per input byte. Pad the first short read and stop. */
 static unsigned read_plain(struct sound_music *m, BYTE *out, unsigned bytes)
 {
     PORT_ADDRESS(void *) source = 0;

@@ -45,8 +45,8 @@ def identity(header):
 
 
 def patch(map_id, file_name, name, order, flags=0, colour=0xff3060c0, kind=NEW_MAP, good_sum=True):
-    """A patch.lvl's bytes: the map MAP_ID in the file FILE_NAME.map, called NAME in every language, at the place ORDER
-    of the menu's list, with a picture of one COLOUR."""
+    """A patch.lvl's bytes: the map MAP_ID in the file FILE_NAME.map, called NAME in every language, with sort order
+    ORDER in the menu's list and a picture of one COLOUR."""
     data = bytearray(PATCH_BYTES)
     struct.pack_into("<I", data, 0, PATCH_TYPE)
     struct.pack_into("<I", data, KIND_AT, kind)

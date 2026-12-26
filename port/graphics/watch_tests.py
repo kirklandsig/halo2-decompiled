@@ -43,13 +43,13 @@ WATCH_ROOMS = (("less", 1.0), ("less", 3.0), ("part", 0.75), ("part", 0.4), ("pa
 WATCH_CARDS = (("software,integrated,discrete", "watch discrete"), ("software,integrated", "watch integrated"),
                ("software,other", "watch other"), ("integrated,discrete,discrete", "watch discrete"),
                ("software", "watch software"))
-WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in MB less than its textures and targets take
+WATCH_FULL = (1.0, 8.0, 12.2, 12.7, 20.2, 20.7)     # the full part's room, in MB less than it takes at most
 # the stop part's waits that take long: a lock's, a present's two submissions back, a new pipeline's
 WATCH_STOPS = (("lock", "vkWaitForFences:1200"), ("fence", "vkWaitForFences:1200"), ("make", "vkCreateGraphicsPipelines:1200"))
 WATCH_LOST = (2, 5, 9)           # the submission the device is lost at
 # devices lost and opened again (the again part): its words (how many are lost, opened again, whether the
 # backend is on at the end, a rest a frame while there is none) and the watch's settings; the lines the log must have.
-# (The device here is the software one, and the log says so)
+# (The device here is the software one unless HALO2_PORT_VULKAN_DEVICE names another)
 WATCH_AGAIN = (
     ("none", "0 0 1", {}, ()),
     ("early", "1 1 1", {"WATCH_LOST": "3"}, ("the processor's own graphics driver was lost", "the processor's own graphics driver is open again")),
@@ -58,12 +58,12 @@ WATCH_AGAIN = (
     ("twice", "2 2 1", {"WATCH_LOST": "7,12", "WATCH_LAZY": "1"}, ("driver is open again",)),
     ("gone", "1 1 1 200", {"WATCH_LOST": "9", "WATCH_GONE": "2"}, ("cannot be opened yet", "at try 3")),
     ("five", "5 4 0", {"WATCH_LOST": "6,6,6,6,6"}, ("that was the 5th time",)),
-    # first said by a call that makes something, not by a submission
+    # first said by a call that makes something or begins or ends a command buffer
     ("image", "1 1 1", {"WATCH_FAIL": "vkCreateImage:1:1:-4"}, ("driver is open again",)),
     ("made", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4"}, ("driver is open again",)),
     ("begun", "1 1 1", {"WATCH_FAIL": "vkBeginCommandBuffer:6:1:-4"}, ("driver is open again",)),
     ("ended", "1 1 1", {"WATCH_FAIL": "vkEndCommandBuffer:5:1:-4"}, ("driver is open again",)),
-    # (by the thread that makes the game's own passes ahead, while the first draw waits for all of them: this one keeps
+    # (by the thread that makes the game's own passes ahead, while the first clear with depth waits for them: this one keeps
     # a file of shapes, as those passes are made only with one)
     ("waited", "1 1 1", {"WATCH_FAIL": "vkCreateGraphicsPipelines:3:1:-4", "HALO2_PORT_SHAPES_WAIT": "1"},
      ("driver is open again",)),
@@ -116,13 +116,13 @@ WATCH_LEVELS = (
                           "HALO2_PORT_LEVEL_SHAPES": "0", "HALO2_PORT_VULKAN_PIPELINES": "1,0"}),
     ("ends", ["ends"], {"WATCH_SLOW": "vkCreateGraphicsPipelines:150", "WATCH_LOST": "12", "HALO2_PORT_VULKAN_AGAIN": "0",
                         "HALO2_PORT_LEVEL_SHAPES": "0.1"}),
-    # (the backend's own two and a level's open ones are made; of the draws' own, asked for after them, none is)
+    # (a level's open ones are made; of the draws' own, asked for after them, all but the first two are refused)
     ("stood", ["stood"], {"WATCH_FAIL": "vkCreateGraphicsPipelines:%d:1000:-2" % (3 + LEVELS_SHAPES)}))
 # the program ends while it draws, so many milliseconds after its first level came: the backend's end waits for the
 # drawing thread, so that no pipeline is being made and no command is out when the driver's own end comes
 WATCH_AWAY = (150, 400, 700, 1100)
 WATCH_AWAY_SLOW = {"WATCH_SLOW": "vkCreateGraphicsPipelines:60", "HALO2_PORT_LEVEL_SHAPES": "0.1"}
-# levels_test.cpp built with places for a level's shapes and 30 more, which its draws ask for one after another
+# levels_test.cpp built with places for a level's shapes and 31 more, which its draws ask for one after another
 WATCH_PLACES = ["-DPORT_VK_LEVEL_ROOM=66", "-DPORT_VK_ASKED_ROOM=24", "-DPORT_VK_LEVEL_BESIDE=3", "-DPORT_VK_LEVEL_STAYED=1",
                 "-DPORT_VK_LEVELS_SEEN=4"]
 # the same program for a level that comes again after WATCH_BACK of its materials were drawn: the most of its shapes made
@@ -221,7 +221,8 @@ FRAMES_AT_ONCE = 3      # runs side by side
 
 def run_room_test(objs, log, report):
     """room_test.cpp in each of ROOM_RUNS through the stand-in for the host's loader; returns 0 when every
-    part passes, the stand-in found nothing wrong, and with too little room the picture is the same"""
+    part passes, the stand-in found nothing wrong, and with too little room the picture is the same;
+    also returns 0 without Vulkan"""
     folder = build_watch("room", log, report)
     if folder is None:
         return 1
@@ -253,8 +254,8 @@ def run_room_test(objs, log, report):
         found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
         most = next((float(m.group(1)) for m in (re.search(r"\((\d+) MB\)", line) for line in found) if m), 0.0)
         return dict(result, faults=[line for line in found if line.startswith("REPORT ")], most=most)
-    # (those that wait a second for the card come last: the driver behind it compiles as it draws, and the others have
-    # drawn the same by then, so that its code is there)
+    # (those with a short wait for the card come before ROOM_SMALL: the driver behind it compiles as it draws, and
+    # the earlier runs have drawn the same by then, so that its code is there)
     got = {}
     for short in (False, True):
         with concurrent.futures.ThreadPoolExecutor(WATCH_AT_ONCE) as pool:
@@ -422,7 +423,7 @@ def watch_jobs(listed, waited, lost):
     # and made again when a level comes
     jobs += [("own", [OWN_TEST, 1], {"WATCH_LAZY": "1", "HALO2_PORT_VULKAN_PIPELINES": "%d,0" % OWN_PASSES,
                                      "HALO2_PORT_OWN_SHAPES": "2", "HALO2_PORT_SHAPES": str(listed)})]
-    # the driver says that the card is lost while the first draw waits for the whole list: the wait ends
+    # the driver says that the card is lost while the first clear with depth waits for the whole list: the wait ends
     jobs += [("listed-lost", [LEVELS_TEST, "part", 1],
               {"WATCH_FAIL": "vkCreateGraphicsPipelines:5:1:-4", "HALO2_PORT_SHAPES_WAIT": "1", "HALO2_PORT_OWN_SHAPES": "1",
                "HALO2_PORT_SHAPES": str(lost)})]
@@ -439,7 +440,7 @@ def watch_jobs_with_less(got):
 
 
 def check_watch_room(got, check):
-    """memory and the choice of a card: nothing made twice, the room asked for, what too little of it does"""
+    """memory and the choice of a card: how many allocations, the room asked for, what too little of it does"""
     check(got["hours"]["made"] <= WATCH_IMAGES, "hours: %d allocations, over %d: textures made again" % (
         got["hours"]["made"], WATCH_IMAGES))
     for name, rooms in (("room", 1024), ("room-256", 256)):
@@ -520,8 +521,8 @@ def check_watch_lost(got, check):
 
 
 def check_watch_work(got, check):
-    """the random work has the headless run's pictures, whatever memory there was; returns how many of its runs were refused
-    some"""
+    """the random work has the headless run's pictures, whatever memory there was; returns how many runs with less
+    memory were refused some"""
     def hashes(result):
         return [line for line in result["lines"] if line.startswith("hash ")]
     refused = 0
@@ -541,7 +542,7 @@ def check_watch_work(got, check):
 
 def run_watch_test(objs, log, report):
     """watch_test.cpp, a run for each trouble, and other programs, through the stand-in for the host's Vulkan loader;
-    returns 0 when the backend comes through every one of them"""
+    returns 0 when the backend comes through every one of them, or without Vulkan"""
     folder = build_watch("watch", log, report)
     if folder is None:
         return 1
@@ -590,7 +591,7 @@ def run_watch_test(objs, log, report):
 
 def run_frames_test(objs, log, report):
     """frames_test.cpp in its ten runs (FRAMES_TEST above); returns 0 when its checks pass and each file left is
-    the frame it should be"""
+    the frame it should be, skipping runs without the Vulkan backend or window they need"""
     status = 0
     clean = test_settings.fresh()
     clean["HALO2_PORT_RASTER_THREADS"] = "4"
@@ -690,7 +691,7 @@ def run_frames_test(objs, log, report):
 
 def run_behind_test(objs, log, report):
     """behind_test.cpp twice (BEHIND_TEST above); returns 0 when its checks pass and the file each run leaves is
-    the frame it names, byte for byte"""
+    the frame it names, byte for byte, skipping the window run without a window"""
     status = 0
     for mode in ("file", "window"):
         frame_file = OUT / ("behind_test-%s.bmp" % mode)

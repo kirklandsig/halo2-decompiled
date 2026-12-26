@@ -1,21 +1,21 @@
 /* port/graphics/behind_test.cpp: the frames handed on while the drawing threads
    are behind. On the headless device the frame for the frame file, and the one
    for the window, is copied in the software path's queue, and the next present
-   hands the copy on once it is whole. The other tests draw small scenes and
-   lock what they drew, so their queue is empty at every present and a hand-over
+   hands the copy on once it is whole. Tests that draw small scenes and
+   lock what they drew can leave the queue empty at present, so a hand-over
    that did not wait would go unseen. This test gives the queue a tenth of a
-   second's work or more a frame (one drawing thread, test.py's setting) and
-   presents again at once.
+   second's work or more a frame (one drawing thread, watch_tests.py's setting)
+   and presents at once after the draws.
 
    Pass 1 draws each scene, presents it, and reads the presented frame back
    through a lock of the front buffer, which waits for every draw: the scenes'
-   checksums. Pass 2 draws the same scenes with no lock and no other call that
-   waits, so each present comes while the draws before it are still queued; its
-   frames' lines carry pass 1's checksums. It ends at the first present that
-   waited for the copy queued at the one before (a frame is copied for the file
-   only while the file's writer is idle, which may take a few frames), and fails
-   when none did: with a queue that kept up, or a hand-over that did not wait,
-   there is none. test.py then compares the frame file left (any frame of pass
+   checksums. Pass 2 draws the same scenes with a short sleep between frames
+   and no lock before present, so the draws can still be queued; its
+   frames' lines carry pass 1's checksums. From the second present on it ends
+   at the first that waits for the copy queued at the one before (a frame is
+   copied for the file only while the writer is idle, which may take a few
+   frames), and fails when none did: with a queue that kept up, or a hand-over
+   that did not wait, there is none. watch_tests.py then compares the frame file left (any frame of pass
    2) or the window's frame (pass 2's first) with that frame's line.
 
    Pass 3 is the waits for one resource's memory (graphics_resources.c's
@@ -166,8 +166,8 @@ static void read_pass(DWORD sums[SCENES])
 	TEST_CHECK("behind", "the scenes differ from each other, so a frame of another's pixels is told apart", apart);
 }
 
-/* pass 2: the same scenes in turn, nothing read, each present at once
-   after the draws, until one waited */
+/* pass 2: the same scenes in turn, the last read back, each present at once
+   after the draws, until one after the first waited */
 static void present_pass(DWORD const sums[SCENES])
 {
 	double longest = 0;

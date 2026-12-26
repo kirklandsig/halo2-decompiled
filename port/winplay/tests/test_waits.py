@@ -81,10 +81,10 @@ def level_stand():
 @check
 def level_answer():
     """--answer-level: once the volume answer has seen another level, the level's waits are read from its script threads (a
-    test of function 34 on a constant volume, inside the innermost frame's expression of a thread with a sleep until among
-    its frames; a thread sleeping in a block whose later statements test volumes is no wait). The answer waits out the
-    opening scene (the camera far from the player's unit), takes the nearest of the waited volumes (a far one waits all the
-    while), reads its box once, walks straight into it, stands there until no thread tests it, and answers the next."""
+    test of function 33 or 34 on a constant volume, inside the innermost frame's expression of a thread with a sleep until
+    among its frames. A thread sleeping in a block whose later statements test volumes is no wait). The answer waits out
+    the opening scene (the camera far from the player's unit), takes the nearest of the waited volumes (a far one waits
+    all the while), walks straight into its box, stands there until its script stops testing it, and answers the next."""
     w, a = level_world_run(boxes={9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
                                   12: ((-2.0, 4.0, 0.8), 30.0, (1.2, 0.8, 2.0), 0xffff),
                                   14: ((40.0, 40.0, 0.8), 0.0, (2.0, 2.0, 2.0), 0xffff)}, also=(42, 14))
@@ -203,8 +203,8 @@ class StructureWorld(LevelWorld):
         return got
 
 
-# volumes where the level goes from one structure to another (0 is where it begins), and the table's rows for them. The third,
-# from 0 to 5, leads away and is the nearest
+# volumes where the level goes from one structure to another (0 is where it begins), and the table's rows for them.
+# The first, from 0 to 5, leads away and is the nearest
 STRUCTURE_BOXES = {9: ((3.0, 2.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff),
                    20: ((9.0, 6.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
                    21: ((7.0, 8.0, 0.8), 0.0, (1.5, 1.5, 2.0), 0xffff),
@@ -263,7 +263,7 @@ def level_structure():
 def level_structure_choices():
     """Which row of the structure table is gone for. One whose volume changes nothing is left alone after STRUCTURE_INSIDE
     seconds and the next one tried, though it leads away. A script that waits on the index from the level's start does not
-    keep the answer from the volume waits. Without a table nothing is stood or gone for."""
+    keep the answer from the volume waits. Without a table no structure change is stood or gone for."""
     w, lv = structure_world_run(dead=(20,))
     s = lv.summary()
     assert [c[0] for c in w.changed] == [0] and w.now == 5 and [40, 20] in s["left alone"] and \
@@ -330,7 +330,7 @@ class WaveWorld(StructureWorld):
 
 class OutWorld(StandWorld):
     """StandWorld whose script 40 may wait until the player and a group are both OUT of a volume (a step ("out", volume) in
-    WAITS: the script 341): each test of the box under a not (function 25), an "and" (function 5) over the two. The group
+    WAITS): each test of the box under a not (function 25), an "and" (function 5) over the two. The group
     comes out of the box only while the player is out of it and within REACH of the door at DOOR, SECONDS in all (a door that
     opens for a unit beside it; REACH None: it comes out by itself). INSIDE counts the reads the player was in the box during
     that wait."""
@@ -374,7 +374,7 @@ def still_answer():
 
 @check
 def volumes_to_be_out_of():
-    """The volumes a wait asks the player to be OUT of: those whose every test is under a not."""
+    """The volumes a wait asks the player to be OUT of: those whose every test is negated."""
     def test(volume, function=33):
         return ("call", function, None, [("value", 5, volume), ("call", 500, None, [])])
 
@@ -570,7 +570,7 @@ FURTHER = ((3.0, 5.0, 0.8), 0.0, (1.0, 1.0, 2.0), 0xffff)       # a box of a vol
 
 
 def way_text(text, name="ways.txt"):
-    """The way file TEXT as it is read."""
+    """The way file TEXT as it is read. The temporary file is gone on return."""
     with scratch_folder() as d:
         path = os.path.join(d, name)
         with open(path, "w") as f:
@@ -651,7 +651,7 @@ def level_way_of_each():
 @check
 def level_goals_structure():
     """A structure among the goals is gone for between the volumes, by the level's own table, or by the volume that the goal
-    names where two bring that structure; it is not gone for again once a later goal is done."""
+    names where two bring that structure. Only the goal naming a volume stays done after a later goal."""
     run = lambda goals, table: goal_run(goals, {3: FURTHER}, 300.0, waits=(9, 12), kind=StructureWorld, table=table)
     w, _, went = run("9 s1 12", ((7, 0, 5), (3, 0, 1)))
     assert went == [9, 3, 12] and w.now == 1, (went, w.now)
@@ -837,7 +837,7 @@ def back_run(back_at, limit=400.0, late=0.0):
 
 @check
 def level_set_back():
-    """--answer-level when the level is set back: the game time read with the script threads falls 50 ticks or more (a revert
+    """--answer-level when the level is set back: the game time read with the script threads falls over 50 ticks (a revert
     to a checkpoint), the script waits again for a volume already passed, and the answer forgets its passed waits and answers
     them again; the report says so. A game time that only runs on sets nothing back. A unit found in a box by a read from
     before the set back, and then at the start, was moved by it and not carried, and the walk goes on."""

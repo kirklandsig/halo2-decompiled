@@ -170,8 +170,9 @@ static int port_pixel_reads_fog(D3DPIXELSHADERDEF const *definition)
    filtered ones nearest to it). The game's draws with it on that write no
    colour (the light passes' casters into the shadow map) have no alpha test of
    their own, so theirs is the test: one combiner whose alpha is the texel's,
-   kept above 0, which every form of the stage runs. The others go through
-   port_pixel_shade, which answers 0 for the pixel */
+   kept above 0, which every form of the stage runs. For the others,
+   port_pixel_shade answers 0 for the pixel, and the spans and shaders
+   leave it out too */
 static void port_pixel_begin_kill(struct port_pixel_state *state)
 {
 	DWORD stage;
@@ -535,7 +536,7 @@ DWORD port_pixel_fog_word(void)
    to 3 are of mode 6. What the mode does shows in what the game gives
    it: water_set_ripple_matrices (render_queue.cpp) sets four numbers on each of
    the stages 1, 2 and 3, D3DTSS_BUMPENVMAT00 to 11, which are a rotation
-   about the world's up axis by the view's heading, times a strength of
+   about the world's up axis by the view's heading plus the ripple angle, times a strength of
    the stage's own from the water's definition (stage 2's with its sign
    turned: the picture above the water and the one below it move apart).
    So the pair is a push in the world's plane, the four numbers turn it
@@ -544,7 +545,7 @@ DWORD port_pixel_fog_word(void)
 
        u = s + m00 * a + m10 * b,   v = t + m01 * a + m11 * b
 
-   for the pair (a, b). That is the way round that turns the view's own
+   for the pair (a, b). With no ripple angle this turns the view's own
    forward direction to (0, 1), straight away from the viewer (heading h
    has it at (sin h, cos h), and 00 is cos h, 01 sin h, 10 -sin h, 11 cos
    h); the other way round (m01 and m10 changed over) would turn it by
@@ -806,17 +807,18 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 
 /* a triangle's level of detail on each stage. The texture coordinate
    change across one pixel (the larger of the two directions' lengths, in
-   texels of level 0) decides: at most one texel a pixel is magnified (0:
-   the magnifying filter, level 0); more is minified, and its base 2
-   logarithm plus the stage's level bias is how many levels down the texels
-   are a pixel large. A stage that reads its levels (more than one level
+   texels of level 0) decides: its base 2 logarithm plus the stage's level
+   bias is how many levels down the texels are a pixel large. At most 0
+   is magnified (the magnifying filter, level 0), more is minified,
+   unless the stage holds its largest level past 0. A stage that reads its levels (more than one level
    and a mip filter; a cube map's and a dot-product read's too, whose
    change comes from port_lookup_lod) takes that number,
    not below the stage's largest level (which, past level 0, is read
    under the minifying filter always) nor past the last one: as it is
    for the linear mip filter (two levels weighed), to the nearest level
-   for the point one; level 0 under the minifying filter is 0.25, which
-   both of them read as level 0 alone. 1 when a stage reads past level 0. */
+   for the point one. Without mip reads or with the point filter, 0.25
+   stands for level 0 alone under the minifying filter. port_pixel_lods
+   answers 1 when a triangle's level exceeds 0.25 on any stage. */
 void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 {
 	int mip_reads = s->on && s->mip_reads;
@@ -851,12 +853,13 @@ float port_stage_lod(float rho, float half_log, float const numbers[8])
 	return nearest >= 1.0f ? nearest : 0.25f;
 }
 
-/* HALO2_PORT_RASTER_SETUP (graphics_planes.c, "a triangle's planes four at
-   a time"): unset or 1, a triangle's levels take the base 2 logarithm only
+/* HALO2_PORT_RASTER_SETUP (graphics_planes.c, "the two forms"):
+   unset or 1, a triangle's levels take the base 2 logarithm only
    where the stage's rule reads it (port_stage_lod reads half_log where the
    level bias is not 0, for the minifying test, and where a stage that
    reads its levels is minified; for any other stage, a stage that is off
-   among them, the level is 0 or 0.25 whatever it is); 0, at every stage;
+   among them, the level is 0 or 0.25 whatever it is); 0, at every stage
+   whose level is worked out for the triangle;
    check, both, compared (the counts on the error output, "graphics:
    triangle levels check: ...") */
 static int port_lods_mode_value = -1;
@@ -961,7 +964,7 @@ int port_pixel_lods(struct port_pixel_state const *state, float const dtdx[4][4]
 	return port_pixel_lods_other(mode, state, dtdx, dtdy, lods);
 }
 
-/* the plain form: the logarithm at every stage */
+/* the plain form: the logarithm at every stage except the per-pixel lookups */
 static int port_pixel_lods_one(struct port_pixel_state const *state, float const dtdx[4][4], float const dtdy[4][4],
 	float lods[PORT_TEXTURE_STAGES])
 {

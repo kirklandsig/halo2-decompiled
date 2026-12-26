@@ -1,4 +1,4 @@
-/* port/macos/test/guest_test.cpp: a small program built exactly as a game file is (port/probe.py, arm64-32) with the
+/* port/macos/test/guest_test.cpp: a small program built like a game file (port/probe.py, arm64-32) with the
    window's pass, and run by port/macos/test/loader.c. Each bit of the result is one check that passed. No game data. */
 
 struct host {
