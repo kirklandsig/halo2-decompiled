@@ -136,25 +136,36 @@ static unsigned long port_place_words = PORT_PLACE_WORDS;
 static volatile unsigned long port_fallback_thread_id;
 static volatile int port_places_done;
 
+/* CONTEXT for x86: a thread's registers, by the names that the reports read. The parts
+   asked for are CONTEXT_i386 | CONTEXT_CONTROL */
+struct port_registers
+{
+	unsigned long parts;
+	unsigned char others[0xb0];
+	unsigned long ebp, eip, cs, flags, esp, ss;
+	unsigned char extended[512];
+};
+typedef char port_registers_size[sizeof(struct port_registers) == 0x2cc &&
+	__builtin_offsetof(struct port_registers, esp) == 0xc4 ? 1 : -1];
+#define PORT_REGISTERS_CONTROL 0x00010001ul
+
 /* where the main thread is: held still for the moment its registers and
    its callers are read (memory reads only: it may hold any lock), then
    let go before the line is written */
 static void port_main_thread_place(void)
 {
-	/* CONTEXT for x86: ContextFlags at 0, Ebp at 0xb4, Eip at 0xb8, Esp
-	   at 0xc4; 0x2cc bytes in all. CONTEXT_i386 | CONTEXT_CONTROL */
-	static unsigned char context[0x2cc] __attribute__((aligned(16)));
+	static struct port_registers registers __attribute__((aligned(16)));
 	char text[600], *at = text;
 	if (!port_main_thread)
 		return;
 	if (SuspendThread(port_main_thread) == 0xfffffffful)
 		return;
-	*(unsigned long *)context = 0x00010001ul;
+	registers.parts = PORT_REGISTERS_CONTROL;
 	at = port_text(at, "port windows: the main thread at ");
-	if (GetThreadContext(port_main_thread, context))
+	if (GetThreadContext(port_main_thread, &registers))
 	{
-		unsigned long eip = *(unsigned long *)(context + 0xb8);
-		unsigned long *stack = *(unsigned long **)(context + 0xc4);
+		unsigned long eip = registers.eip;
+		unsigned long *stack = (unsigned long *)registers.esp;
 		at = port_hex(at, eip);
 		at = port_text(at, " (image base ");
 		at = port_hex(at, (unsigned long)__ImageBase);
@@ -230,9 +241,9 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
 	}
 	else
 	{
-		/* x86 CONTEXT and THREAD_BASIC_INFORMATION. The latter gives the
-		   information block with the stack base and limit at offsets 4 and 8. */
-		static unsigned char context[0x2cc] __attribute__((aligned(16)));
+		/* THREAD_BASIC_INFORMATION gives the information block, with the stack
+		   base and limit at offsets 4 and 8. */
+		static struct port_registers registers __attribute__((aligned(16)));
 		unsigned long basic[7];
 		void *thread = OpenThread(0x0000004aul, 0, id);
 		if (!thread)
@@ -249,12 +260,12 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
 		}
 		if (SuspendThread(thread) != 0xfffffffful)
 		{
-			*(unsigned long *)context = 0x00010001ul;
-			if (GetThreadContext(thread, context))
+			registers.parts = PORT_REGISTERS_CONTROL;
+			if (GetThreadContext(thread, &registers))
 			{
 				read = 1;
-				place.eip = *(unsigned long *)(context + 0xb8);
-				place.esp = *(unsigned long *)(context + 0xc4);
+				place.eip = registers.eip;
+				place.esp = registers.esp;
 				got = port_copy_stack_words(&place, words);
 			}
 			ResumeThread(thread);
