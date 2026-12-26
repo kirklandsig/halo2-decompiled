@@ -124,7 +124,8 @@ FULL_PROGRAM = r"""
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-static volatile int maps;
+static int maps;
+static char cut[4096]; /* the map that was closed last */
 volatile double sink;
 int fclose(FILE *file)
 {
@@ -134,12 +135,14 @@ int fclose(FILE *file)
 	snprintf(link, sizeof link, "/proc/self/fd/%d", fileno(file));
 	length = readlink(link, path, sizeof path - 1);
 	path[length > 0 ? length : 0] = 0;
-	if (strstr(path, ".maps.tmp") && maps++) {
-		if (ftruncate(fileno(file), 0) == 0)
-			real(file);
-		return EOF;
-	}
-	return real(file);
+	if (!strstr(path, ".maps.tmp"))
+		return real(file);
+	strcpy(cut, path);
+	if (__sync_fetch_and_add(&maps, 1) == 0)
+		return real(file);
+	if (ftruncate(fileno(file), 0) == 0)
+		real(file);
+	return EOF;
 }
 int main(void)
 {
@@ -151,8 +154,11 @@ int main(void)
 		for (i = 0; i < 100000; i++)
 			x += i * 0.5;
 		clock_gettime(CLOCK_MONOTONIC, &now);
-	} while (maps < 2 && now.tv_sec - begun.tv_sec < 60);
+	} while (__sync_fetch_and_add(&maps, 0) < 2 && now.tv_sec - begun.tv_sec < 60);
 	sink = x;
+	/* the sampler's thread takes the cut map away after the call above */
+	for (i = 0; i < 5000 && access(cut, F_OK) == 0; i++)
+		usleep(1000);
 	return maps < 2;
 }
 """
