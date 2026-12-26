@@ -1,16 +1,13 @@
-/* port/runtime/host_review_test.cpp: tests of the host layer's edges, from
-   a review of files.c, handles.c, clock_threads.c, times.c, paths.c and
-   errors.c: a handle closed while another thread is in a call
-   on it, a stale handle, two threads closing one handle, reads and writes
-   at and past the end, waits with no time and with a little, a thread
-   ending while others wait on it, the odd forms of a path, and memory in
-   sizes about a page. It goes through the game's declarations, as the
-   other tests do; test.py runs it with HALO2_PORT_ROOT set to an empty
-   folder.
+/* port/runtime/host_review_test.cpp: tests of the runtime's edges (files.c,
+   handles.c, clock_threads.c, times.c, paths.c, errors.c, memory.c): a handle
+   closed while another thread is in a call on it, a stale one, reads and
+   writes at and past a file's end, waits with no time and with a little, a
+   thread that ends while others wait for it, the odd forms of a path, and
+   memory in sizes about a page. It goes through the game's declarations.
 
-   The calls held in flight are held by a named pipe of the host's in the
-   game's folder (Linux only: a read of an empty pipe and a write to a full
-   one wait), so each case is the same in every run. */
+   On Linux a named pipe in the game's folder keeps a call under way: a read of
+   an empty pipe and a write to a full one wait, so each case is the same in
+   every run. */
 
 #include "test.h"
 #include "test_root.h"
@@ -27,8 +24,13 @@ extern "C" int __cdecl ioctl(int descriptor, unsigned long request, ...);
 extern "C" int __cdecl fcntl(int descriptor, int command, ...);
 extern "C" int __cdecl stat64(const char *path, void *status);
 enum { HOST_READ_WRITE = 2, HOST_NONBLOCK = 04000, HOST_BYTES_WAITING = 0x541b /* FIONREAD */,
-	HOST_PIPE_SIZE = 1032 /* F_GETPIPE_SZ: 64 KB, or less where many pipes are open */ };
+	HOST_PIPE_SIZE = 1032 /* F_GETPIPE_SZ: 64 KB, or less where many pipes are open */,
+	PAST_THE_PIPE = 0x18000 /* more than any of them */ };
 #endif
+
+/* two words of the calls that the game does not use, and no header has */
+enum { FROM_THE_POSITION = 1 /* SetFilePointer's method */ };
+#define NO_SUCH_NAME 0xFFFFFFFF /* GetFileAttributesA's answer for one */
 
 static char g_root[512];
 
@@ -138,7 +140,7 @@ static void a_read_in_flight(int descriptor)
 	for (long i = 0; i < 8; i++)
 		same = same && g_back[i] == "abcdefgh"[i];
 	TEST_CHECK("ReadFile", "a read under way when its file is closed ends with its own file's bytes", same);
-	TEST_CHECK("ReadFile", "and leaves the position of a file opened meanwhile alone", SetFilePointer(other, 0, NULL, 1) == 0);
+	TEST_CHECK("ReadFile", "and leaves the position of a file opened meanwhile alone", SetFilePointer(other, 0, NULL, FROM_THE_POSITION) == 0);
 	CloseHandle(other);
 	WaitForSingleObject(thread, 20000);
 	CloseHandle(thread);
@@ -153,7 +155,7 @@ static void a_write_in_flight(int descriptor)
 
 	call.file = create("z:\\flight\\pipe", GENERIC_READ | GENERIC_WRITE, OPEN_EXISTING);
 	call.writing = true;
-	call.size = 0x18000;
+	call.size = PAST_THE_PIPE;
 	call.count = 0;
 	call.result = FALSE;
 	call.done = 0;
@@ -163,9 +165,9 @@ static void a_write_in_flight(int descriptor)
 	other = create("z:\\flight\\other.bin", GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS);
 	long got = 0;
 	DWORD begin = GetTickCount();
-	while (got < 0x18000 && GetTickCount() - begin < 20000)
+	while (got < PAST_THE_PIPE && GetTickCount() - begin < 20000)
 	{
-		int n = read(descriptor, g_back + got, 0x18000 - got);
+		int n = read(descriptor, g_back + got, PAST_THE_PIPE - got);
 		if (n > 0)
 			got += n;
 		else if (call.done)
@@ -174,7 +176,7 @@ static void a_write_in_flight(int descriptor)
 			Sleep(1);
 	}
 	came(&call.done, 20000);
-	bool same = call.done && call.result && call.count == 0x18000 && got == 0x18000;
+	bool same = call.done && call.result && call.count == PAST_THE_PIPE && got == PAST_THE_PIPE;
 	for (long i = 0; i < got; i++)
 		same = same && g_back[i] == g_bytes[i];
 	TEST_CHECK("WriteFile", "a write under way when its file is closed goes to its own file whole", same);
@@ -567,7 +569,7 @@ static void past_a_files_end(HANDLE file)
 	bool end = ReadFile(file, g_back, 32, &count, NULL) && count == 5 && bytes_are(g_back + 5, 27, 'k');
 	TEST_CHECK("ReadFile", "across the end: the bytes there are, the buffer's rest as it was", end);
 	end = SetFilePointer(file, 0x5000, NULL, FILE_BEGIN) == 0x5000 && ReadFile(file, g_back, 32, &count, NULL) && count == 0 &&
-		GetFileSize(file, NULL) == 0x3000 && SetFilePointer(file, 0, NULL, 1) == 0x5000;
+		GetFileSize(file, NULL) == 0x3000 && SetFilePointer(file, 0, NULL, FROM_THE_POSITION) == 0x5000;
 	TEST_CHECK("SetFilePointer", "past the end: a read there gives 0, the size and the position stay", end);
 	end = WriteFile(file, g_bytes, 3, &count, NULL) && count == 3 && GetFileSize(file, NULL) == 0x5003 &&
 		SetFilePointer(file, 0x3000, NULL, FILE_BEGIN) == 0x3000 && ReadFile(file, g_back, 0x2000, &count, NULL) &&
@@ -579,15 +581,19 @@ static void past_a_files_end(HANDLE file)
 	TEST_CHECK("SetEndOfFile", "grows a file with zeros (the game sizes its cache files so)", end);
 #ifdef __ELF__
 	/* the room on the disk, which Windows gives with the length */
-	TEST_CHECK("SetEndOfFile", "a file for a level's checkpoints has its room on the disk before it is written", room_of_length(0x40b000) >= 0x40b000);
-	TEST_CHECK("SetEndOfFile", "a copy of a map takes its room as it is written", room_of_length(0x5000000) >= 0 && room_of_length(0x5000000) < 0x100000);
+	enum { CHECKPOINT = 0x40b000, SMALL_MAP_COPY = 0x5000000 };
+	TEST_CHECK("SetEndOfFile", "a file for a level's checkpoints has its room on the disk before it is written",
+		room_of_length(CHECKPOINT) >= CHECKPOINT);
+	const long copy = room_of_length(SMALL_MAP_COPY);
+	TEST_CHECK("SetEndOfFile", "a copy of a map takes its room as it is written", copy >= 0 && copy < 0x100000);
 #endif
 	SetLastError(0);
 	end = SetFilePointer(file, 0, NULL, 9) == INVALID_SET_FILE_POINTER && GetLastError() != 0;
 	TEST_CHECK("SetFilePointer", "a method it does not know fails, with an error", end);
 	SetFilePointer(file, 100, NULL, FILE_BEGIN);
 	LONG high = -1;
-	end = SetFilePointer(file, -200, &high, 1) == INVALID_SET_FILE_POINTER && GetLastError() != 0 && SetFilePointer(file, 0, NULL, 1) == 100;
+	end = SetFilePointer(file, -200, &high, FROM_THE_POSITION) == INVALID_SET_FILE_POINTER && GetLastError() != 0 &&
+		SetFilePointer(file, 0, NULL, FROM_THE_POSITION) == 100;
 	TEST_CHECK("SetFilePointer", "a move before the start fails and moves nothing", end);
 }
 
@@ -683,7 +689,7 @@ static void names_with_no_descriptor()
 	DWORD exact = GetFileAttributesA("z:\\kept.bin");
 	set = setrlimit(HOST_RLIMIT_NOFILE, limits) == 0 && set;
 	TEST_CHECK("GetFileAttributesA", "a name in another case, the host unable to list its folder: an error, not \"not found\"",
-		set && attributes == 0xFFFFFFFF && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
+		set && attributes == NO_SUCH_NAME && error != 0 && error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("GetFileAttributesA", "the exact name needs no list", set && exact == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "and the other case is found again once the host can",
 		GetFileAttributesA("z:\\NAMES\\inner\\FILE.BIN") == FILE_ATTRIBUTE_NORMAL);
@@ -699,12 +705,12 @@ static void names()
 	CreateDirectoryA("d:\\", NULL);
 	SetLastError(0);
 	TEST_CHECK("GetFileAttributesA", "an empty name is no file and no folder",
-		GetFileAttributesA("") == 0xFFFFFFFF && GetLastError() == ERROR_PATH_NOT_FOUND);
+		GetFileAttributesA("") == NO_SUCH_NAME && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("GetFileAttributesExA", "an empty name fails", !GetFileAttributesExA("", GetFileExInfoStandard, &data));
 	SetLastError(0);
 	TEST_CHECK("CreateFileA", "an empty name is a path not found",
 		create("", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
-	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing", !RemoveDirectoryA("") && GetFileAttributesA("d:\\") != 0xFFFFFFFF);
+	TEST_CHECK("RemoveDirectoryA", "an empty name removes nothing", !RemoveDirectoryA("") && GetFileAttributesA("d:\\") != NO_SUCH_NAME);
 
 	/* case, at every level, and the exact name first */
 	CreateDirectoryA("z:\\Names", NULL);
@@ -715,7 +721,7 @@ static void names()
 
 	/* separators: at the end, twice, and of the other kind */
 	TEST_CHECK("GetFileAttributesA", "separators at a folder's end, and two together",
-		(GetFileAttributesA("z:\\Names\\") & FILE_ATTRIBUTE_DIRECTORY) && GetFileAttributesA("z:\\Names\\") != 0xFFFFFFFF &&
+		(GetFileAttributesA("z:\\Names\\") & FILE_ATTRIBUTE_DIRECTORY) && GetFileAttributesA("z:\\Names\\") != NO_SUCH_NAME &&
 		GetFileAttributesA("z:\\\\Names\\\\Inner\\\\File.Bin") == FILE_ATTRIBUTE_NORMAL);
 	TEST_CHECK("GetFileAttributesA", "the host's separator in a console path",
 		GetFileAttributesA("z:/Names\\Inner/File.Bin") == FILE_ATTRIBUTE_NORMAL);
@@ -730,7 +736,7 @@ static void names()
 	names_with_no_descriptor();
 #endif
 	make("z:\\..\\d\\out.bin");
-	TEST_CHECK("CreateFileA", "\"..\" reaches no other drive's folder", GetFileAttributesA("d:\\out.bin") == 0xFFFFFFFF);
+	TEST_CHECK("CreateFileA", "\"..\" reaches no other drive's folder", GetFileAttributesA("d:\\out.bin") == NO_SUCH_NAME);
 
 	/* a search's pattern: brackets are letters like any other */
 	make("z:\\Names\\[a]b.bin");
@@ -757,7 +763,7 @@ static void names()
 		path[1900] = 0;
 		SetLastError(0);
 		TEST_CHECK("GetFileAttributesA", "a path too long to map fails as a bad name",
-			GetFileAttributesA(path) == 0xFFFFFFFF && GetLastError() == ERROR_INVALID_NAME);
+			GetFileAttributesA(path) == NO_SUCH_NAME && GetLastError() == ERROR_INVALID_NAME);
 	}
 
 	/* a name below a file */
@@ -765,7 +771,7 @@ static void names()
 	TEST_CHECK("CreateFileA", "a name below a file is a path not found",
 		create("z:\\kept.bin\\x.bin", GENERIC_READ, OPEN_EXISTING) == INVALID_HANDLE_VALUE && GetLastError() == ERROR_PATH_NOT_FOUND);
 	TEST_CHECK("DeleteFileA", "leaves a folder alone", !DeleteFileA("z:\\Names") && GetLastError() == ERROR_ACCESS_DENIED);
-	TEST_CHECK("RemoveDirectoryA", "leaves a file alone", !RemoveDirectoryA("z:\\kept.bin") && GetFileAttributesA("z:\\kept.bin") != 0xFFFFFFFF);
+	TEST_CHECK("RemoveDirectoryA", "leaves a file alone", !RemoveDirectoryA("z:\\kept.bin") && GetFileAttributesA("z:\\kept.bin") != NO_SUCH_NAME);
 }
 
 /* ---- the clock, from several threads ---- */
@@ -809,6 +815,7 @@ static void clocks()
 	bool right = FileTimeToSystemTime(&time, &parts) && parts.wYear == 2004 && parts.wMonth == 11 && parts.wDay == 9 &&
 		parts.wHour == 0 && parts.wMinute == 0 && parts.wSecond == 0;
 	TEST_CHECK("FileTimeToSystemTime", "the parts of a known time", right);
+	/* (a day is 201 of the high word) */
 	TEST_CHECK("FileTimeToLocalFileTime", "within a day of the time itself", FileTimeToLocalFileTime(&time, &local) &&
 		local.dwHighDateTime - time.dwHighDateTime + 202 < 404);
 }

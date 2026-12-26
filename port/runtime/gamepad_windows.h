@@ -1,11 +1,13 @@
-/* port/runtime/gamepad_windows.h: what the two files of the Windows gamepad
-   backend share: gamepad_windows.c, which gives gamepads their ports and
-   reads the ones the system's gamepad library presents, and
-   gamepad_windows_maps.c, which reads the others through the system's older
-   joystick calls and a map. */
+/* port/runtime/gamepad_windows.h: what the files of the Windows gamepad
+   backend share. gamepad_windows.c gives the gamepads their ports and reads the
+   ones that the system's gamepad library presents. gamepad_windows_maps.c
+   reads others through the system's older joystick calls and a map, and says
+   which pads gamepad_reports.c leaves to it. */
 
 #ifndef PORT_GAMEPAD_WINDOWS_H
 #define PORT_GAMEPAD_WINDOWS_H
+
+/* ---- the system's gamepad library ---- */
 
 /* a gamepad's state as the library documents it (16 bytes) */
 struct port_winpad_state
@@ -42,10 +44,10 @@ struct port_winpad_state
 struct port_joypad_bind
 {
 	char from;            /* 'a' an axis, 'b' a button, 'h' a hat's direction */
-	unsigned char number; /* the axis or the button; for a hat its direction */
+	unsigned char number; /* the axis or the button; for a hat its direction: 1 up, 2 right, 4 down, 8 left */
 	signed char half;     /* 1 or -1: that half of the axis alone */
 	unsigned char turned; /* the axis the other way round */
-	unsigned char target; /* its place in the list of elements */
+	unsigned char target; /* its place in port_joy_elements (gamepad_windows_maps.c) */
 };
 
 #define PORT_JOYPAD_BINDS 32
@@ -62,16 +64,17 @@ struct port_joypad
 	struct port_joypad_bind bind[PORT_JOYPAD_BINDS];
 };
 
-/* whether the player has a map for a model; not for one that another program
-   keeps for itself (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that
-   shows the pad a second time sets) */
+/* whether there is a map for a model: a line of the player's or a launcher's,
+   or one of the port's own. None for a pad that another program keeps for
+   itself (SDL_GAMECONTROLLER_IGNORE_DEVICES, which a launcher that shows the
+   pad a second time sets) */
 int port_joypad_mapped(unsigned long model);
 /* whether a pad of a model that the port could read by its own reports
    (gamepad_reports.c) is not to be read so: a line in HALO2_PORT_GAMEPAD_MAP
    or its file says how it is read, or another program keeps it for itself */
 int port_joypad_chosen(unsigned long model);
-/* whether the map of a model is one for pads of its form: the port does not
-   know the model */
+/* whether the map of a model is a guess: the port does not know the model, and
+   takes the usual order of pads with its buttons and sticks */
 int port_joypad_guessed(unsigned long model);
 /* the joystick calls' pad ID, when there is one of the COUNT MODELS with a
    map: 1, *PAD filled and its state in *STATE. LIBRARY: where the calls are
@@ -83,6 +86,6 @@ int port_joypad_read(const struct port_joypad *pad, struct port_winpad_state *st
 /* the list of pads is another one than before: the system is told to look
    anew, since the joystick calls keep the pads they found first */
 void port_joypads_changed(void *library);
-#define PORT_JOYPAD_IDS 16
+#define PORT_JOYPAD_IDS 16 /* the calls number their pads from 0 to 15 */
 
 #endif

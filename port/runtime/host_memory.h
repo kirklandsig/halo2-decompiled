@@ -1,28 +1,7 @@
-/* port/runtime/host_memory.h: memory for the port's host code, as plain
-   C calls: one block seen at two fixed addresses (described here), the
-   runtime's word that part of the game's memory has a new user, and
-   memory that instructions written at run time can run in (each at its
-   declaration below).
-
-   One block at two addresses. The console
-   shows its memory at more than one address: the game reads a resource's
-   memory at its physical address | 0x80000000 and locked bits at
-   | 0xf0000000 (port/graphics/graphics_memory.c lists the callers), so the
-   port's graphics memory must be one block that both addresses show:
-   what is written through one view reads back through the other.
-
-   On Linux the block is an in-memory file mapped twice. On Windows it is
-   a block of the page file's memory with two views, and Windows places a
-   view only at a multiple of 64 KB: the block then starts at the 64 KB
-   boundary at or below the first address, so the views begin that much
-   lower (0x5000 bytes for the graphics memory's 0x83145000 and
-   0xf3145000), and the two addresses must sit at the same place in their
-   64 KB units. The runtime's own reservation of the game's physical
-   memory (0x80061000 to 0x83145000, memory.c) ends inside that unit; the
-   block then takes the reservation's last part over, and the game's last
-   0x5000 bytes of physical memory are the block's first ones. That needs
-   the block mapped before the game asks for its physical memory, as a
-   start-up function does.
+/* port/runtime/host_memory.h: memory for the port's host code, as plain C
+   calls: the places at fixed addresses, one block seen at two of them, word
+   of a part of the game's memory that has a new user, and memory for
+   instructions written while the program runs.
 
    C calling convention on both sides and no platform type, so host code
    and a game object can include it alike. */
@@ -35,23 +14,27 @@
 extern "C" {
 #endif
 
-/* The fixed places: every range the port needs at an address of its own.
-   The game's code has the addresses in it, so nothing can move them:
+/* ---- the fixed places ----
+
+   The game's code has these addresses in it, so nothing can move them:
 
    place                     Linux                     Windows
    the game's memory         0x80061000 - 0x83145000   0x80060000 - 0x83140000
    the graphics memory       0x83145000 - 0x84000000   0x83140000 - 0x84000000
    its second view           0xf3145000 - 0xf4000000   0xf3140000 - 0xf4000000
 
-   (on Windows the game's last 0x5000 bytes are in the second row). Nothing
-   else of the port asks for an address. The runtime holds all three from
-   the program's start, as reservations with nothing behind them, until the
-   calls below and the game's own ask for them. Where something of the host
-   sits in one already the program starts itself again until none does
-   (memory.c, places_windows.c). A program that lacks one all the same goes
-   on without it, until port_host_map_twin is asked for it, which says what
-   sits there; the game's call for its memory then ends the program with
-   status 2. */
+   A place begins and ends where the system can begin a mapping: at a page on
+   Linux, at a multiple of 64 KB on Windows. So there the game's last 0x5000
+   bytes lie in the second place. (The app for phones maps in units of 16 KB:
+   there its last 0x1000 do.) Nothing else of the port asks for an address.
+
+   The runtime holds all three from the program's start, with nothing behind
+   them, until the calls below and the game's own ask for them. Where
+   something of the host sits in one already, the program starts itself again
+   until none does (places_linux.c, places_windows.c). If no start helps it
+   goes on without the place: port_host_map_twin says what sits there, and
+   the game's call for its memory ends the program with status 2. (An app
+   cannot start itself again, and ends at once.) */
 struct port_host_place
 {
 	void *start;
@@ -69,130 +52,128 @@ int PORT_HOST_CALL port_host_places_again(const char **holder);
    its folder ("the library NAME sits there") */
 void PORT_HOST_CALL port_host_place_holder(const void *start, size_t length, char *words, size_t size);
 
+/* ---- one block at two addresses ----
+
+   The console shows its memory at more than one address. The game reads a
+   graphics resource at its physical address | 0x80000000 and locked bits at
+   | 0xf0000000 (port/graphics/graphics_memory.c lists the callers). So the
+   port's graphics memory is one block that both addresses show: what is
+   written at one is read back at the other.
+
+   On Linux the block is a file in memory, mapped twice; on Windows it is a
+   part of the page file's memory with two views. A view begins at a multiple
+   of 64 KB there. So the two addresses must lie at the same distance behind
+   such a multiple, and the block has that distance in front: for the graphics
+   memory the game's last 0x5000 bytes. It must then be mapped before the game
+   asks for its own memory, as a start-up function does. Any thread may make
+   the two calls. */
+
 /* what port_host_map_twin returns when an address it needs is in use */
 #define PORT_HOST_TWIN_TAKEN 1
 
 /* Maps one block of length bytes, zero-filled, readable and writable, at
-   first and at second; second may be NULL for one view only. Both
-   addresses are multiples of the page (4 KB), and the views must not
-   overlap. Returns 0 when both views are in place;
-   PORT_HOST_TWIN_TAKEN when something already sits in either view's
-   range (on Windows also between the 64 KB boundary and the address),
-   with nothing mapped (the program has started again by then where that
-   helps, above; for a second view a line on the standard error says what
-   sits there); -1 with
-   errno set otherwise (EINVAL for the arguments, among them two addresses
-   at different places in their 64 KB units on Windows). Thread-safe. */
+   first and at second (NULL: one view only). Both addresses are multiples of
+   4 KB, and the views must not overlap.
+   - 0: the views are in place;
+   - PORT_HOST_TWIN_TAKEN: something sits in the range of one, or on Windows
+     between it and the multiple of 64 KB below. Nothing is mapped. When it
+     sits in the second view's, the player is told what it is;
+   - -1 with errno set: EINVAL for the arguments, else the host's reason. */
 int PORT_HOST_CALL port_host_map_twin(void *first, void *second, size_t length);
 
-/* Takes the views away (the same arguments as the map); the runtime holds
-   their places again. On Windows, when
-   the block holds the end of the game's physical memory (above), the
-   reservation of that part comes back; while the game's memory is
-   allocated there the call refuses: -1 with errno EBUSY, nothing changed.
-   0, or -1 with errno set. */
+/* Takes the views away (the same arguments as the map), and the runtime holds
+   their places again. 0, or -1 with errno set: EBUSY, with nothing changed,
+   while the game has memory in the part of the block that is its own. */
 int PORT_HOST_CALL port_host_unmap_twin(void *first, void *second, size_t length);
 
-/* The game's word that part of its physical memory has a new user. The
-   game calls XPhysicalProtect right after it hands memory on:
-   - the texture cache's lend of a block (texture_cache_borrow_memory,
-     texture_cache_bitmaps.cpp: PAGE_READWRITE) and its taking back
-     (texture_cache_take_back_block: PAGE_READWRITE | PAGE_WRITECOMBINE), and a render
-     surface made in a block the cache lent (render_target_create_temporary,
-     render_targets.cpp, and the surface above it there: PAGE_READWRITE |
-     PAGE_WRITECOMBINE);
-   - a block of a map's physical memory (physical_memory_malloc_low,
-     map_tags_and_load_progress.cpp and physical_memory_stages.h: the protection its caller
-     names);
-   - the game state's memory (game_state_lifecycle.cpp, game_state_module_callbacks.cpp:
-     PAGE_READWRITE, its last 0x40000 bytes PAGE_READWRITE |
-     PAGE_WRITECOMBINE);
-   - the movie player's memory (movie_player.cpp): its whole block
-     PAGE_READONLY when a movie starts, each part it takes PAGE_READWRITE,
-     the frame texture's pixels PAGE_READWRITE | PAGE_WRITECOMBINE.
-   Host code that keeps a copy of the game's memory of its own, such as
-   the graphics backend's images of render targets, gives the runtime a
-   call with port_host_physical_protect_call, to drop its copies over the
-   range: the memory's new user writes it next, and a copy written back
-   later would overwrite that. Once the pages' protection has changed, the
-   runtime's XPhysicalProtect (memory.c) makes the call with the pages
-   (the game's addresses, physical address | 0x80000000, the range rounded
-   out to whole pages) and the game's PAGE_ word as it passed it; not when
-   the protection could not be changed. The call is made on the game's
-   thread that called XPhysicalProtect, with no runtime lock held. One
-   call at a time: each port_host_physical_protect_call replaces the one
-   before, and NULL (the start) is none. Thread-safe; the same on
-   Windows. */
+/* ---- a part of the game's memory has a new user ----
+
+   The game calls XPhysicalProtect right after it hands memory on:
+   - the texture cache lends a block (texture_cache_borrow_memory,
+     texture_cache_bitmaps.cpp: PAGE_READWRITE) and takes it back
+     (texture_cache_take_back_block: PAGE_READWRITE | PAGE_WRITECOMBINE);
+   - a render surface is made, in such a block or at the top of the memory
+     (render_target_create_temporary and render_target_create_permanent,
+     render_targets.cpp: PAGE_READWRITE | PAGE_WRITECOMBINE);
+   - a map gets a block of physical memory (physical_memory_malloc_low,
+     map_tags_and_load_progress.cpp and physical_memory_stages.h: the
+     protection its caller names);
+   - the game state gets its memory (game_state_lifecycle.cpp,
+     game_state_module_callbacks.cpp: PAGE_READWRITE, for its last 0x40000
+     bytes PAGE_READWRITE | PAGE_WRITECOMBINE);
+   - a film begins (movie_player.cpp): its whole block PAGE_READONLY, each
+     part it takes PAGE_READWRITE, the frame texture's pixels PAGE_READWRITE |
+     PAGE_WRITECOMBINE.
+
+   Host code that keeps copies of the game's memory, such as the graphics
+   backend's images of render targets, has to drop those in the range then: the
+   new user writes there next, and a copy written back later would undo that. */
+
+/* The call for that: the range in whole pages, by the game's addresses
+   (physical address | 0x80000000), and the game's PAGE_ word as it is. It is
+   made on the game's thread, with no lock of the runtime's held, once the
+   pages' protection has changed, and not when it could not be changed. */
 typedef void (PORT_HOST_CALL *port_host_physical_protected)(void *address, size_t length, unsigned long protection);
+/* sets that call in the place of the one before (NULL, as at the start: none).
+   Any thread may set it */
 void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected call);
 
-/* Memory for instructions the port's host code writes while the program
-   runs. The graphics folder writes a draw's colour steps and a vertex
-   program's steps as the host's own instructions; it asked Linux for the
-   memory itself, so only the Linux image ran them.
-   This call gives the same memory on both hosts.
+/* ---- memory for instructions written at run time ----
 
-   port_host_code_memory gives length bytes, rounded up to whole host
-   pages, zero-filled, that the program may read, write and run, all three
-   at once for as long as the block lives: a thread may write new
-   instructions into one part while other threads run those written
-   before, in another part of the same page. The host chooses the address
-   (a page boundary; on Windows a 64 KB boundary); it is never inside the
-   range the runtime holds for the game's physical memory. On Linux the
-   block is a private mapping, and name, a short label (under 80
-   characters, with no backslash, backquote, dollar sign or square
-   bracket), is what the process's map shows for it, "[anon:NAME]", where
-   the kernel keeps names for such mappings (a profile then tells this
-   code from the rest); NULL or "" for none. On Windows it is an
-   allocation of the process's own pages, which have no names there; the
-   runtime keeps the name on both hosts (port_host_code_memory_name). At
-   most 32 blocks at a time.
+   The graphics folder writes the steps of a draw's colours and of a vertex
+   program as the processor's own instructions. There are 32 blocks at most, of
+   both kinds together. The host picks a block's address, never one in the
+   game's memory. Any thread may make these calls.
 
-   NULL with errno set when there is none: EINVAL for a length of 0,
-   ENOMEM when the host has no memory or the 32 blocks are out, and on
-   Linux the host's own error when its rules forbid memory that is
-   writable and runnable at once (EACCES or EPERM, by the rule). A caller
-   then goes on without written code.
+   No thread may run bytes that are being written. On x86 nothing else has to
+   be done between writing instructions and running them. C code of the Linux
+   program calls a function with the stack on a 16-byte boundary, that of the
+   Windows program on a 4-byte one, so written code that keeps 16-byte values
+   there aligns it itself. */
 
-   On x86 nothing has to be said between writing instructions
-   and running them, as long as no thread is running the bytes being
-   written. What differs between the hosts is the caller's own code, not
-   the memory: C code of the Linux image calls a function with the stack
-   on a 16-byte boundary, that of the Windows image with it on a 4-byte
-   one, so written code that keeps 16-byte values on the stack aligns it
-   itself.
+/* A block of length bytes, rounded up to whole pages and zero-filled, that may
+   be read, written and run at once: a thread may write into one part of a page
+   while others run what stands in another.
 
-   port_host_code_pages gives such a block, of the same 32, whose pages
-   are never writable and runnable at once: all of it may be written and
-   none of it run, until port_host_code_pages_run says of a part that it
-   is written (run not 0: it may be run and read, not written), and back
-   (run 0). On ARM64 making code runnable also clears the instruction
-   cache for the written bytes. The call covers every page touched, so no
-   thread may run code in a page that is made writable. For code written
-   once and run often this is the call to use: a virus scanner takes
-   memory that can be written and run at once for a sign of a program that
-   unpacks itself, and some systems refuse it. A change costs 10 to 30
-   millionths of a second while other threads run, so code written anew
-   for each draw uses the first call. port_host_code_pages_run: 0, or -1
-   with errno (EINVAL for a part outside a block of this kind).
+   name is a short label for port_host_code_memory_name (NULL or "": none).
+   Where the Linux kernel keeps names for such memory the process's map shows
+   it too, as "[anon:NAME]", which tells a profile this code from the rest: so
+   it has under 80 characters, and no backslash, backquote, dollar sign or
+   square bracket.
 
-   port_host_code_memory_free takes a whole block away, by the address
-   the first call gave; no thread may be running code in it. 0, or -1
-   with errno EINVAL for an address that is not a block's start (or one
-   freed already). Every call here is thread-safe.
-
-   port_host_code_memory_name says which block an address is in: the
-   block's name ("" when it was given none, its first 79 characters when
-   longer), with the address's offset in the block in *offset (NULL: not
-   wanted), or NULL for an address in no block. It takes no lock and
-   allocates nothing, so the report of a crash inside written code, whose
-   address is in no image's map, can call it on the thread that crashed
-   (the Windows start-up's does; windows/start.c). The text stays the
-   runtime's, and holds until the block is freed. */
+   NULL with errno set where there is none, and the caller goes on without
+   written code: EINVAL for a length of 0; ENOMEM where the host has no memory
+   or the 32 blocks are out; on Linux EACCES or EPERM where a rule of the
+   system's forbids memory that is writable and runnable at once. */
 void *PORT_HOST_CALL port_host_code_memory(size_t length, const char *name);
+
+/* A block that is never writable and runnable at once. It can be written and
+   not run until the next call says that a part is ready. This is the one for
+   code that is written once and run often: a virus scanner takes memory that
+   can be both for the sign of a program that unpacks itself, and some systems
+   refuse it. */
 void *PORT_HOST_CALL port_host_code_pages(size_t length, const char *name);
+
+/* Makes a part of such a block runnable and no longer writable (run not 0), or
+   writable again (run 0). Every page that the part touches changes, so no
+   thread may be running code in a page that is made writable. A change costs
+   10 to 30 millionths of a second while other threads run: code that is
+   written anew for each draw uses port_host_code_memory. On ARM64 the
+   instruction cache is cleared for a part that becomes runnable. 0, or -1 with
+   errno set: EINVAL for a part outside a block of this kind. */
 int PORT_HOST_CALL port_host_code_pages_run(void *at, size_t length, int run);
+
+/* Takes a whole block of either kind away, by the address it was given at. No
+   thread may be running code in it. 0, or -1 with errno EINVAL for an address
+   that is not a block's start, or one freed already. */
 int PORT_HOST_CALL port_host_code_memory_free(void *address);
+
+/* The name of the block that an address is in: "" for one without, its first
+   79 characters when it is longer, and NULL for an address in no block. The
+   address's place in the block goes into *offset (NULL: not wanted). The text
+   is the runtime's, and good until the block is freed. The call takes no lock
+   and allocates nothing, so the report of a crash in written code can make it
+   on the thread that crashed (windows/start.c). */
 const char *PORT_HOST_CALL port_host_code_memory_name(const void *address, size_t *offset);
 
 #ifdef __cplusplus

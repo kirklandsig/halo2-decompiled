@@ -56,8 +56,9 @@ static inline int port_setting_on(const char *name)
 	return value && value[0] == '1' && !value[1];
 }
 
-/* a setting that is a whole number (0x in front: a hexadecimal one), or
-   USUAL where it is not set or no such number */
+/* a setting that is a whole number, written as in C (0x in front: a
+   hexadecimal one, 0: an octal one), or USUAL where it is not set or no such
+   number */
 static inline unsigned long port_setting_number(const char *name, unsigned long usual)
 {
 	const char *value = port_setting(name);

@@ -113,6 +113,7 @@ extern int port_strict_shared;
 extern uint64_t port_strict_time;
 extern int port_strict_hold, port_strict_old, port_strict_early, port_strict_link, port_strict_refused;
 extern int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
+extern int port_strict_mapped, port_strict_unlisted;
 extern int port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked, port_strict_room;
 extern volatile int port_strict_selecting;
 /* the message window the player has open now, those opened so far, the most
@@ -1451,6 +1452,31 @@ static void test_held_files(const char *root)
 	unlink(path);
 }
 
+/* another program has the file mapped: Windows cuts none then */
+static void test_mapped_files(const char *root)
+{
+	static char path[1100];
+	int fd, good;
+	snprintf(path, sizeof(path), "%s/held.bin", root);
+	make_file(path, "abc");
+	port_strict_mapped = 2;
+	fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666);
+	TEST_CHECK("open", "empties a file that another program has mapped for a moment", fd >= 0 && port_strict_mapped == 0 &&
+		lseek(fd, 0, SEEK_END) == 0);
+	good = fd >= 0 && write(fd, "abcd", 4) == 4;
+	port_strict_mapped = 1000;
+	errno = 0;
+	good = good && ftruncate(fd, 2) != 0 && errno == EACCES && port_strict_mapped == 995;
+	TEST_CHECK("ftruncate", "gives up on one that stays mapped, as on a file another program holds (EACCES, five calls)", good);
+	if (fd >= 0)
+		close(fd);
+	errno = 0;
+	good = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0666) < 0 && errno == EACCES;
+	port_strict_mapped = 0;
+	TEST_CHECK("open", "and so does an open that is to empty it, which leaves its bytes", good && holds(path, "abcd"));
+	unlink(path);
+}
+
 /* a disk that fills up in the middle of a write, after a call that failed for another reason */
 static void test_full_disk(const char *root)
 {
@@ -1669,9 +1695,26 @@ static void test_empty_folder(const char *root)
 	TEST_CHECK("opendir", "lists an empty drive as an empty folder, and fails for a folder that is not there", good);
 }
 
+/* a folder whose names the system does not give */
+static void test_unlisted_folder(const char *root)
+{
+	int good;
+	port_strict_unlisted = 5; /* access denied */
+	errno = 0;
+	good = opendir(root) == NULL && errno == EACCES;
+	port_strict_unlisted = 0;
+	TEST_CHECK("opendir", "says that a folder may not be read (EACCES)", good);
+	port_strict_unlisted = 53; /* no such network path */
+	errno = 0;
+	good = opendir(root) == NULL && errno != 0 && errno != ENOENT;
+	port_strict_unlisted = 0;
+	TEST_CHECK("opendir", "does not call a folder missing whose server is silent", good);
+}
+
 static void test_strict_system(const char *root)
 {
 	test_held_files(root);
+	test_mapped_files(root);
 	test_full_disk(root);
 	test_links(root);
 	test_disk_kinds(root);
@@ -1680,6 +1723,7 @@ static void test_strict_system(const char *root)
 	test_marks_put_back(root);
 	test_pending_names(root);
 	test_empty_folder(root);
+	test_unlisted_folder(root);
 	TEST_CHECK("rename", "went by POSIX's rule where the system has it", port_strict_renames > 200);
 	printf("NOTE %d renames by POSIX's rule\n", port_strict_renames);
 	TEST_CHECK("port_host_wide_name", "no call gave the system a path in a form Windows refuses", port_strict_refused == 0);

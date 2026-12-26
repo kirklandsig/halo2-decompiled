@@ -9,6 +9,29 @@
 
 typedef void (__cdecl *fake_motor_hook)(unsigned long number, unsigned short left, unsigned short right);
 
+/* the stand-in's number 2 plugged in, and its motors set going through the
+   game's call. The hook that hears each motor speed the library is sent from
+   here on, or NULL when a check has failed */
+static fake_motor_hook *motors_going(void *library)
+{
+	DWORD seen_in, seen_out;
+	static XINPUT_FEEDBACK feedback;
+	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
+	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
+	g_fake[2].plugged_in = 1;
+	/* the runtime registers its motor stop at exit here */
+	XInitDevices(3, g_device_types);
+	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
+	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
+	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
+	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
+	if (pad)
+		rumble(pad, 3000, 6000, &feedback);
+	TEST_CHECK("XInputSetState", "the gamepad's motors run", pad && motors_reach(2, 3000, 6000));
+	return test_failures ? NULL : hook;
+}
+
+/* what the way out that is tried has to do, as its check says it */
 static const char *g_way_out;
 /* the overflow ways: the threads that are not to stop the motors, the
    main one and the one that overflowed (their ids, from the thread
@@ -98,8 +121,7 @@ static DWORD __stdcall overflow_thread(void *unused)
 	return (DWORD)overflow_stack(0);
 }
 
-/* one way of these, with the stand-in's number 2 plugged in and its motors
-   set going through the game's call.
+/* one way of these, with the stand-in's motors going.
    - "crash": the start-up's crash report ends the program with status 3;
    - "timed": the start-up's time limit (HALO2_PORT_WINDOWS_SECONDS) does, with
      status 5, through exit, so the library hears the speeds a second time,
@@ -111,9 +133,6 @@ static DWORD __stdcall overflow_thread(void *unused)
      start-up keeps at the bottom of each thread's stack. Status 3 */
 static int run_way_out(const char *mode, void *library)
 {
-	DWORD seen_in, seen_out;
-	static XINPUT_FEEDBACK feedback;
-	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
 	bool crash = test_same(mode, "crash");
 	g_overflow = test_same(mode, "overflow") || test_same(mode, "overflow-thread");
 	g_main_thread = thread_id();
@@ -121,17 +140,8 @@ static int run_way_out(const char *mode, void *library)
 		: !g_overflow ? "the time limit stops the motors before the program ends"
 		: test_same(mode, "overflow") ? "the main thread's stack overflow stops the motors before the program ends"
 		: "a game thread's stack overflow stops the motors before the program ends";
-	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
-	g_fake[2].plugged_in = 1;
-	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
-	if (pad)
-		rumble(pad, 3000, 6000, &feedback);
-	TEST_CHECK("XInputSetState", "the gamepad's motors run", pad && motors_reach(2, 3000, 6000));
-	if (test_failures || !hook)
+	fake_motor_hook *hook = motors_going(library);
+	if (!hook)
 		return test_done();
 	*hook = way_out_heard;
 	_flushall();
@@ -158,7 +168,7 @@ static int run_way_out(const char *mode, void *library)
 
 /* ---- the console's events: the start-up's handler stops the motors ---- */
 
-/* "interrupt-twice" (Ctrl+C typed twice) or "close" (the console closed) */
+/* which of the two: Ctrl+C typed twice, or the console closed */
 static bool g_twice;
 /* set by the test's exit-time function, the first to run */
 static volatile long g_exit_begun;
@@ -221,10 +231,10 @@ static void __cdecl event_close(void *unused)
 	routine((void *)2);
 }
 
-/* one of the console's events, with the stand-in's number 2 plugged in, its
-   motors set going through the game's call, and an exit-time function of the
-   test's own that runs before the runtime's stop. The status is the one the
-   system gives a program that a console event ended (0xc000013a).
+/* one of the console's events, with the stand-in's motors going and an
+   exit-time function of the test's own that runs before the runtime's stop. The
+   status is the one the system gives a program that a console event ended
+   (0xc000013a).
    - "interrupt-twice": test.py types Ctrl+C twice. The exit of the first press
      stops in the test's function, and the second press ends the process by the
      system's default: the library hears the zero speeds from that press;
@@ -232,22 +242,9 @@ static void __cdecl event_close(void *unused)
      thread of the test's: it hears them before exit begins */
 static int run_console_event(const char *mode, void *library)
 {
-	DWORD seen_in, seen_out;
-	static XINPUT_FEEDBACK feedback;
-	fake_motor_hook *hook = (fake_motor_hook *)GetProcAddress(library, "port_fake_motor_hook");
 	g_twice = test_same(mode, "interrupt-twice");
-	TEST_CHECK("XInitDevices", "the stand-in library has its motor call's hook", hook != NULL);
-	g_fake[2].plugged_in = 1;
-	/* the runtime registers its motor stop at exit here */
-	XInitDevices(3, g_device_types);
-	wait_for_changes(1, 0, 5000, &seen_in, &seen_out);
-	TEST_CHECK("XGetDeviceChanges", "the stand-in's gamepad is in the first port", seen_in == 1 && seen_out == 0);
-	HANDLE pad = XInputOpen(XDEVICE_TYPE_GAMEPAD, 0, XDEVICE_NO_SLOT, NULL);
-	TEST_CHECK("XInputOpen", "opens the gamepad's port", pad != NULL);
-	if (pad)
-		rumble(pad, 3000, 6000, &feedback);
-	TEST_CHECK("XInputSetState", "the gamepad's motors run", pad && motors_reach(2, 3000, 6000));
-	if (test_failures || !hook)
+	fake_motor_hook *hook = motors_going(library);
+	if (!hook)
 		return test_done();
 	TEST_CHECK("atexit", "takes the test's exit-time function", atexit(event_exit_function) == 0);
 	*hook = event_heard;

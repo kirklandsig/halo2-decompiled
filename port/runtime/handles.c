@@ -1,21 +1,15 @@
-/* port/runtime/handles.c: the runtime's handles and CloseHandle.
+/* port/runtime/handles.c: the runtime's handles and CloseHandle. One table
+   holds the objects of every kind, since the game closes files and searches
+   alike, and each entry has the routine that closes its object. A handle is a
+   place in that table, never NULL and never INVALID_HANDLE_VALUE (-1), the two
+   values the game takes for a failure.
 
-   A handle is the runtime's own: an index into a table, as a small
-   pointer-sized value that is never NULL and never INVALID_HANDLE_VALUE
-   (-1), the two values the game tests for failure (file_ref_open for a
-   file, file_search_next for a search, async.cpp keeps mutexes and
-   semaphores without testing them). The game closes files and searches
-   alike with CloseHandle (file_search_end closes a search handle with it),
-   so one table holds every kind, and each entry carries its own close
-   routine. render_device.cpp also closes four handles at shutdown that no
-   game code sets (NULL): CloseHandle fails on them, as on any bad handle.
-
-   A call on an object holds it (port_handle_hold) until it is done with it
-   (port_handle_drop). A handle closed meanwhile by another thread is no
-   handle from then on, but its object stays, and its place in the table
-   stays taken, until the last call on it ends: the call never finds its
-   file, semaphore or thread freed under it, nor its host file's number
-   given to a file opened since. */
+   A call holds its object (port_handle_hold) until it is done with it
+   (port_handle_drop). Another thread may close the handle meanwhile: it is no
+   handle from then on, but the object and its place in the table stay until
+   the last call on it has ended. So no call finds its file, semaphore or
+   thread freed under it, nor its host file's number given to a file that was
+   opened since. */
 
 #ifdef _WIN32
 #include "host_windows.h" /* the same calls on Windows */
@@ -27,9 +21,8 @@
 #include "runtime.h"
 
 #define PORT_HANDLE_COUNT 4096
-/* handle value = base + index * 4, the low two bits clear as a console
-   handle's are (the port's own choice; the game only stores and compares
-   handles) */
+/* a handle's value is this and four times its place: the low two bits are
+   clear, as in a console's handle. (The game only stores and compares them) */
 #define PORT_HANDLE_BASE 0x1000u
 
 struct port_handle_entry
@@ -47,6 +40,7 @@ static struct port_handle_entry port_handles[PORT_HANDLE_COUNT];
 static long port_handle_next;
 static pthread_mutex_t port_handle_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* a handle's place in the table, or -1 for a value that is none */
 static long port_handle_index(HANDLE handle)
 {
 	uintptr_t value = (uintptr_t)handle;
@@ -154,6 +148,8 @@ void port_handle_drop(HANDLE handle)
 		taken.close(taken.object);
 }
 
+/* closes a handle of one kind, or with PORT_HANDLE_FREE of any. An object
+   that a call still holds is closed by the last port_handle_drop */
 static BOOL port_handle_free(HANDLE handle, enum port_handle_kind kind)
 {
 	struct port_handle_entry taken = {PORT_HANDLE_FREE, NULL, NULL, 0};
@@ -166,7 +162,7 @@ static BOOL port_handle_free(HANDLE handle, enum port_handle_kind kind)
 			(kind == PORT_HANDLE_FREE || port_handles[i].kind == kind))
 		{
 			if (port_handles[i].calls)
-				port_handles[i].kind = PORT_HANDLE_CLOSED; /* the last call on it closes it */
+				port_handles[i].kind = PORT_HANDLE_CLOSED;
 			else
 				port_handle_empty(&port_handles[i], &taken);
 			found = TRUE;
@@ -193,8 +189,7 @@ BOOL port_handle_close_kind(HANDLE handle, enum port_handle_kind kind)
 	return port_handle_free(handle, kind);
 }
 
-/* nonzero when the handle was closed (files.cpp's file_ref_close and the
-   copy in online_daily_message.cpp test it) */
+/* TRUE when the handle was closed: the game asks (file_ref_close, files.cpp) */
 PORT_EXPORT(CloseHandle, "_CloseHandle@4");
 BOOL WINAPI port_CloseHandle(HANDLE object)
 {
@@ -202,14 +197,17 @@ BOOL WINAPI port_CloseHandle(HANDLE object)
 }
 
 #ifdef PORT_APP
-/* Only after joining all the users. Drop the searches and files still
-   open when the host stopped the game at a frame boundary. */
+/* The searches and files that are still open when the app stops the game.
+   Every thread that used them has ended by then, and nothing uses the table
+   after this. A save that was being written is given up, and the one before
+   it stays. */
 void port_app_files_close(void)
 {
 	for (int i = 0; i < PORT_HANDLE_COUNT; i++)
 	{
 		struct port_handle_entry *entry = &port_handles[i];
-		/* A last holder may have left without dropping a closed handle. */
+		/* (by its routine: a thread that ended in a call may have left a
+		   closed file with the kind PORT_HANDLE_CLOSED) */
 		if (entry->close == port_file_close)
 			port_file_abort(entry->object);
 		else if (entry->kind == PORT_HANDLE_FIND || entry->kind == PORT_HANDLE_SAVE_FIND ||

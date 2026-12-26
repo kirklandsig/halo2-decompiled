@@ -28,8 +28,12 @@
    - port_strict_pending simulates a deleted file that is still open.
      Each call that checks for this condition decrements a positive count
      and fails with error 5 and status 0xc0000056.
+   - port_strict_mapped counts cuts of a file that fail because another
+     program has the file mapped (error 1224).
    - port_strict_empty set: a search finds nothing at all, as at the top of
      an empty drive, where there is no "." either.
+   - port_strict_unlisted, where it is not 0, is the system's error for every
+     search. The C library calls it EINVAL, as Windows's own does.
    - port_strict_link set: every name is a link's, whose own entry has
      another time and no size, as Windows gives it. Under Wine a link of the
      Linux host looks like the file it names.
@@ -118,6 +122,7 @@ const char *port_strict_disk;
 int port_strict_shared;
 uint64_t port_strict_time;
 int port_strict_pending, port_strict_empty, port_strict_renames, port_strict_full, port_strict_let;
+int port_strict_mapped, port_strict_unlisted;
 int port_strict_stopped, port_strict_window, port_strict_lines, port_strict_language, port_strict_lacked;
 int port_strict_room = -1;
 volatile int port_strict_selecting;
@@ -345,6 +350,11 @@ int __stdcall port_strict_SetFileInformationByHandle(void *file, int kind, const
 		return strict_refuse(87);
 	if (kind == 22)
 		return strict_rename(file, data, size);
+	if (kind == 6 /* the file's length */ && port_strict_mapped > 0)
+	{
+		port_strict_mapped--;
+		return strict_refuse(1224);
+	}
 	return SetFileInformationByHandle(file, kind, data, size);
 }
 
@@ -513,6 +523,12 @@ void *__stdcall port_strict_GetProcAddress(void *library, const char *name)
 
 intptr_t __cdecl port_strict_wfindfirst64(const unsigned short *pattern, void *data)
 {
+	if (port_strict_unlisted)
+	{
+		*_errno() = 22;
+		strict_refuse((unsigned long)port_strict_unlisted);
+		return -1;
+	}
 	if (!port_strict_empty && strict_name(pattern, 260))
 		return _wfindfirst64(pattern, data);
 	*_errno() = 2;
