@@ -590,12 +590,12 @@ void biped_ragdoll_reset(s_biped_ragdoll_state *state)
 	state->slow_ticks = 0;
 	state->fast_ticks = 0;
 	state->settled_ticks = 0;
-	state->is_on_static_ground = 0;
+	state->is_on_static_ground = false;
 	state->sphere_shape_index = 0;
 	state->platform_object_index = NONE;
 	state->platform_node_index = NONE;
 	state->previous_platform_velocity = *g_real_math_zero_vector3d;
-	state->has_surface_velocity = 0;
+	state->has_surface_velocity = false;
 	state->hit_time = NONE;
 	state->hit_node_index = NONE;
 	state->hit_direction = *g_real_math_zero_vector3d;
@@ -638,8 +638,8 @@ real biped_ragdoll_node_offset_weight(void *ragdoll)
 bool biped_ragdoll_can_start(void *ragdoll)
 {
 	s_biped_ragdoll_state *state = (s_biped_ragdoll_state *)ragdoll;
-	return state->static_ground && !state->surface_moves &&
-		((state->is_grounded && state->is_slow) ||
+	return state->is_on_static_ground && !state->has_surface_velocity &&
+		((state->grounded_ticks && state->slow_ticks) ||
 		state->settled_ticks > real_to_long(g_game_time_globals->ticks_per_second * k_ragdoll_settle_seconds));
 }
 
@@ -745,7 +745,7 @@ void biped_ragdoll_update_support(s_biped_ragdoll_state *state, dword *output, b
 		(((s_biped_physics_input const *)input)->havok_component_index & 0xffff) * (long)sizeof(s_havok_component));
 	bool has_surface_velocity = component->rigid_bodies.data->surface_velocity_mode != 0;
 	long support_contact_index = NONE;
-	state->is_on_static_ground = 0;
+	state->is_on_static_ground = false;
 	// Drop a vanished platform before trying to follow its node.
 	if (state->platform_object_index != NONE && !object_try_get(state->platform_object_index, (dword)NONE))
 		biped_ragdoll_detach_platform(state, ((s_havok_component *)(g_havok_components->data +

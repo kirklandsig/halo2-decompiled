@@ -300,18 +300,13 @@ CHECK_OFFSET(s_ammunition_warning_state, repeat_ticks, 0x5);
 struct s_interface_pulse
 {
 	char flash_ticks;       /* left of the current flash */
-	union
-	{
-		char fade_ticks;
-		bool is_fading;
-	};
+	char fade_ticks;        /* left of the fade that follows */
 	char flashes_left;
 	byte unknown03;
 };
 CHECK_SIZE(s_interface_pulse, 0x4);
 CHECK_OFFSET(s_interface_pulse, flash_ticks, 0x0);
 CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
-CHECK_OFFSET(s_interface_pulse, is_fading, 0x1);
 CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
 /* The HUD's state for one local player. A lost part of the shield stays in sight as shown_shield and fades out;

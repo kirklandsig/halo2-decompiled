@@ -19,30 +19,13 @@ struct s_unknown_output;
 struct s_biped_ragdoll_state
 {
 	point3f ground_normal;
-	/* The start test reads these counters as booleans. The updates count individual ticks. */
-	union
-	{
-		byte grounded_ticks;
-		bool is_grounded;
-	};
+	byte grounded_ticks;
 	byte contact_ticks; /* Contact can continue across a change of support. */
-	union
-	{
-		byte slow_ticks;
-		bool is_slow;
-	};
+	byte slow_ticks;
 	byte fast_ticks;
 	byte settled_ticks; /* Excess speed pauses this count. Losing support resets it. */
-	union
-	{
-		byte is_on_static_ground;
-		bool static_ground;
-	};
-	union
-	{
-		byte has_surface_velocity;
-		bool surface_moves;
-	};
+	bool is_on_static_ground;
+	bool has_surface_velocity;
 	byte sphere_shape_index; /* Starts at zero and increases as space permits. */
 	long platform_object_index; /* Both indices are NONE when detached. */
 	long platform_node_index;
