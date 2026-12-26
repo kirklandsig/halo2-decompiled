@@ -141,7 +141,7 @@ class FamilyTests:
         if test == "online_native":
             made.objects.append(self.build("port/online/online_native_test_host.c", defines))
             self.run(["clang"] + self.cc + self.flags + defines + ["-shared", "-fPIC", "-O2", "-w",
-                      "port/online/online_native_test_server.c", "-o", self.out / "libpulse-simple.so.0"])
+                      "port/online/online_native_test_server.c", "-o", self.out / "libpulse.so.0"])
             made.settings.append("LD_LIBRARY_PATH=" + str(self.out))
         return made
 

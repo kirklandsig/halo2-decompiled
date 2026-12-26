@@ -32,7 +32,7 @@ In the order a sound goes through them:
 | The clock, and the mix to 16 bits | `mixer.c` |
 | Which output, and the wave file | `output.c`, `output.h`, `wave_file.c`, `wave_file.h` |
 | The queue to the sound card, and the card's own clock | `host_output.c`, `host_output.h`, `clock_follow.c`, `clock_follow.h`, `urgent.h` |
-| The systems' sound: Linux; Windows; a phone; the Mac's is in `port/macos/sound` | `pulse.c`, `alsa.c`, `output_linux.h`; `output_windows.c`, `com_windows.h`; `android/aaudio.c` |
+| The systems' sound: Linux; Windows; a phone; the Mac's is in `port/macos/sound` | `pulse.c`, `pulse_server.h`, `alsa.c`, `output_linux.h`; `output_windows.c`, `com_windows.h`; `android/aaudio.c` |
 | The music | `music.c`, `music.h`, `music_linux.c`, `music_windows.c` |
 | The other players' voices | `voice_source.c`, `voice_source.h` |
 | The sounds kept going while the graphics driver holds the game up | `waits.c`, `waits.h`, `waits_game.cpp` |

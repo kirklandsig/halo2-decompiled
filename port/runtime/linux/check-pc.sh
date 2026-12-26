@@ -513,16 +513,16 @@ want_decoder()
 look_at_sound()
 {
 	part "The sound"
-	if opens libpulse-simple.so.0
+	if opens libpulse.so.0
 	then
 		passed "The sound library is here in its 32-bit form."
 	elif opens libasound.so.2
 	then
 		passed "The sound card's library (ALSA) is here in its 32-bit form; the desktop's own is not, so the game may find the card taken by another program."
-		want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
+		want libpulse.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
 	else
 		failed "No sound library is here in its 32-bit form: the game runs without a sound."
-		want libpulse-simple.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
+		want libpulse.so.0 libpulse0:i386 pulseaudio-libs.i686 lib32-libpulse libpulse0-32bit
 	fi
 
 	find_decoder

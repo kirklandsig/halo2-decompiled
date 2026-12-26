@@ -916,9 +916,9 @@ LACKING = {
     "the graphics loader": (("libvulkan.so*",), "The graphics drivers' loader (Vulkan) is not here in its 32-bit form",
                             ("libvulkan1:i386", "vulkan-loader.i686", "lib32-vulkan-icd-loader", "libvulkan1-32bit")),
     "every graphics driver": (("libvulkan_*", "libGLX_nvidia*"), "No graphics card's driver is here in its 32-bit form", ()),
-    "the desktop's sound library": (("libpulse-simple*",), "The sound card's library (ALSA) is here in its 32-bit form; the desktop's",
+    "the desktop's sound library": (("libpulse.so*",), "The sound card's library (ALSA) is here in its 32-bit form; the desktop's",
                                     PULSE_PACKAGES),
-    "both sound libraries": (("libpulse-simple*", "libasound.so*"), "No sound library is here in its 32-bit form", PULSE_PACKAGES),
+    "both sound libraries": (("libpulse.so*", "libasound.so*"), "No sound library is here in its 32-bit form", PULSE_PACKAGES),
     "the music's decoder": (("libavcodec*",), "The game's music will be silent: its decoder, libavcodec, is not here in its 32-bit form",
                             ("libavcodec6", "libavcodec-free.i686", "lib32-ffmpeg", "libavcodec62-32bit")),
 }

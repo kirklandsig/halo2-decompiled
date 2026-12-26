@@ -2,7 +2,7 @@
 and the lines check-pc.sh must say on each of them."""
 
 FOLDER_32, FOLDER_64 = "/usr/lib/i386-linux-gnu", "/usr/lib/x86_64-linux-gnu"
-LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse-simple.so.0",
+LIBRARIES = ("libm.so.6", "libSDL2-2.0.so.0", "libvulkan.so.1", "libpulse.so.0",
              "libasound.so.2", "libavcodec.so.60", "libvulkan_radeon.so", "libvulkan_intel.so", "libvulkan_lvp.so", "libGLX_nvidia.so.0")
 SYSTEMS = {
     "ubuntu": 'PRETTY_NAME="Ubuntu 24.04 LTS"\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\nID=ubuntu\nID_LIKE=debian\nUBUNTU_CODENAME=noble\n',
@@ -184,11 +184,11 @@ CASES = [
     ("NVIDIA's driver without its card", {"cards": ("0x8086",), "drivers": ("libGLX_nvidia.so.0",)}, [
         ("DID NOT PASS", "No graphics card's driver is here")], DEBIAN + "mesa-vulkan-drivers:i386"),
     ("the card's device closed", {"node": 0}, [("DID NOT PASS", "Your account may not use the graphics card")], None),
-    ("the sound card's library alone", {"system": "suse", "lacks": ("libpulse-simple.so.0",)}, [
+    ("the sound card's library alone", {"system": "suse", "lacks": ("libpulse.so.0",)}, [
         ("passed", "The sound card's library (ALSA) is here")], "    sudo zypper install libpulse0-32bit"),
-    ("no sound library", {"system": "other", "lacks": ("libpulse-simple.so.0", "libasound.so.2")}, [
+    ("no sound library", {"system": "other", "lacks": ("libpulse.so.0", "libasound.so.2")}, [
         ("DID NOT PASS", "No sound library is here")],
-     "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libpulse-simple.so.0"),
+     "What is missing: the 32-bit (i386 or i686) packages of your system for\n    libpulse.so.0"),
     ("half a music decoder", {"without": {"libavcodec.so.60": "libvpx.so.9"}}, [
         ("DID NOT PASS", "The game's music will be silent: its decoder, the 32-bit libavcodec, is here, but not what it needs in "
          "turn: libvpx.so.9.")], DEBIAN + "libavcodec60:i386"),

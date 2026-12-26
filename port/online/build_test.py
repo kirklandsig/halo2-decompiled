@@ -78,7 +78,7 @@ HOST_SOURCES = ("online_host.c", "online_host_lag.c", "online_host_trace.c",
 PORT_HOST_SOURCES = HOST_SOURCES[:-1]
 # the sound headset's test runs with this library in front of the host's
 SERVER_SOURCE = "online_native_test_server.c"
-SERVER_LIBRARY = "libpulse-simple.so.0"
+SERVER_LIBRARY = "libpulse.so.0"
 NATIVE_FLAG = "-DPORT_ONLINE_NATIVE"
 
 # The two voice_sound.c threads call port_host_fault_stack. POSIX builds get it from sse_fixup.c,
