@@ -18,6 +18,10 @@
 #include "collision_queries.h"
 #include "collision_result.h"
 
+/* Object type 15 is outside the object kind table. Target scoring excludes it and the
+   gunner test compares it with a unit type that can only be 0 or 1. */
+enum { k_untargetable_object_type = 15 };
+
 /* Behaviors set the short type in s_firing_position_request. s_firing_position_search_context
    scores positions using its low byte. The search can reject flagged positions, allow perches
    and give a bonus to positions with preferred flags. */
@@ -55,7 +59,7 @@ CHECK_OFFSET(s_firing_position_search, area_type_mask, 0x69e);
    The high half of reference selects the point set and the low half selects the point within it. */
 inline s_scenario_script_point *scenario_script_point_get(long reference)
 {
-	s_scenario_scripting_view *scenario = (s_scenario_scripting_view *)g_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
 	return &scenario->scripting_data->point_sets[(reference >> k_high_word_shift) & k_point_reference_mask]
 		.points[reference & k_point_reference_mask];
@@ -82,7 +86,7 @@ s_reference firing_position_search_with_fallback(
 	s_firing_position_search *search, long actor_index, s_firing_position_candidate_view *entry,
 	long *displaced_actor_index_out, byte *buffer, bool *has_valid_search_path_out);
 
-/* Recalculate the target score of each prop the actor tracks. */
+/* Recalculates the target score of each tracked prop, a shared record of an object or swarm. */
 void actor_refresh_target_scores(long actor_index);
 
 /* Return the slot for node_index in the search buffer, or NONE if the search has no such node. */

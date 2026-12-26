@@ -769,6 +769,6 @@ inline void actor_reset_state(long actor_index)
 /* Plan a path to the prop, ignoring the prop or its vehicle as an obstacle. Pass the goal radius
    in world units. Rebuilding the goal clears can_pass_through. Return whether planning succeeded
    and mark a tracked prop unreachable on failure. */
-bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through);
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through);
 
 #endif

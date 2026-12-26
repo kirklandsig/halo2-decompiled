@@ -163,6 +163,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			{
 				signed char node = unit->parent_node;
 				s_slot_object_view *parent = object_get(parent_index);
+				// The node lookup stays expanded to match the original compiler's inlining.
 				transform4x3f const *matrix = (transform4x3f const *)((byte *)parent +
 					parent->node_matrices_offset) + node;
 				vector3f const *local_forward = &unit->forward;
@@ -403,7 +404,7 @@ void actor_estimate_braking_travel(long actor_index, real *stopping_distance, re
 // Ground actors also reset on a sector or path node change.
 // A reset clears the requested pass-through flag.
 // @retail 0x1f4810
-bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real distance, bool can_pass_through)
+bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real goal_radius, bool can_pass_through)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	/* The volatile writes to reset match the original's code. */
@@ -412,7 +413,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 	actor_claim_firing_position(actor_index, g_firing_position_none);
 	actor->can_pass_through = can_pass_through;
 	if (actor->goal_type == _goal_prop && actor->goal_prop_ref_index == prop_ref_index &&
-		actor->prop_radius == distance)
+		actor->prop_radius == goal_radius)
 	{
 		real separation = 0.0f;
 		// The observation lookup needs the full prop reference behind the node view.
@@ -431,7 +432,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 			else
 				reset = true;
 		}
-		if (separation > distance)
+		if (separation > goal_radius)
 			*(bool volatile *)&reset = true;
 	}
 	else
@@ -444,7 +445,7 @@ bool __stdcall actor_set_prop_goal(long actor_index, long prop_ref_index, real d
 		actor_movement_goal_reset((s_actor_movement_goal *)&actor->goal_type);
 		actor->goal_type = _goal_prop;
 		actor->goal_prop_ref_index = prop_ref_index;
-		actor->prop_radius = distance;
+		actor->prop_radius = goal_radius;
 		actor->target_object_index = state->vehicle_index != NONE ? state->vehicle_index : node->object_index;
 		if (actor->is_flying)
 			actor->flight_steering_mode = _flight_steering_reset;

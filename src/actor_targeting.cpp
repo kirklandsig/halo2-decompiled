@@ -120,6 +120,7 @@ bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_i
 	return result;
 }
 
+// Returns the entry for this grenade type, or NULL if the map defines no grenades.
 PRIVATE inline s_unit_action_grenade *projectile_choice_get(short grenade_type)
 {
 	s_unit_action_grenade *result;
@@ -130,6 +131,7 @@ PRIVATE inline s_unit_action_grenade *projectile_choice_get(short grenade_type)
 	return result;
 }
 
+// Returns the grenade projectile tag index or NONE.
 PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *choice)
 {
 	long definition_index = NONE;
@@ -175,8 +177,9 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 }
 
 // Return true if the point is strictly inside grenade range and any supplied prop is a valid enemy.
-// With NONE, only the range test applies. A prop must be a live enemy the actor perceives,
-// has just lost or still needs to check. Only a valid prop writes the vehicle index.
+// A prop represents a known object or swarm. With NONE, only the range test applies.
+// A supplied prop must be a live enemy the actor perceives, has just lost or still needs
+// to check. Only a valid prop writes the vehicle index.
 // @retail 0x1ff6c0
 bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3f const *point, long *target_vehicle_index)
 {
@@ -214,16 +217,16 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 		{
 			if (prop_ref_index != NONE)
 			{
-				// The node is the actor's reference to a shared prop. The state lookup takes the full record.
-				s_prop_node_view *node = prop_node_get(prop_ref_index);
-				s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
+				// The node lookup stays in place for inlining. Both tests take the full prop reference.
+				s_prop_datum *node = (s_prop_datum *)prop_node_get(prop_ref_index);
+				s_actor_object_observation *state = prop_state_get_from_ref(node);
 				s_ai_prop *prop = (s_ai_prop *)(g_props->data +
 					(node->prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 
 				// An unchecked position keeps a remembered enemy in play.
 				if (prop->is_hostile && !state->has_depleted_body &&
 					((node->state >= _prop_perceived && node->state <= _prop_just_lost) ||
-						prop_has_unchecked_position((s_prop_datum *)node)))
+						prop_has_unchecked_position(node)))
 				{
 					*target_vehicle_index = state->vehicle_index;
 					result = true;
@@ -254,6 +257,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 
 	// Test the swarm actor's position once for the whole swarm.
 	s_actor_point_request request;
+	// The radius search initialization stays out of line to match the original's code.
 #pragma inline_depth(0)
 	actor_radius_iterator_initialize(&request, actor->team, point, _actor_radius_all, radius);
 #pragma inline_depth()
@@ -485,13 +489,14 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 	long prop_ref_index = actor->grenade_target_prop_ref_index;
 	if (prop_ref_index != NONE)
 	{
-		s_prop_node_view *node = prop_node_get(prop_ref_index);
+		// The node lookup stays in place for inlining. The observation uses the full reference.
+		s_prop_datum *node = (s_prop_datum *)prop_node_get(prop_ref_index);
 		short perception_state = node->state;
 		if (perception_state >= _prop_perceived)
 			object_index = node->object_index;
 		if (perception_state > _prop_unnoticed && actor->tracks_target)
 		{
-			s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
+			s_actor_object_observation *state = prop_state_get_from_ref(node);
 			prop_update_path_location(prop_ref_index);
 			s_path_node_position point = state->path_position;
 			point.point.z += k_grenade_tracking_height;
@@ -514,7 +519,7 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 			bool left = cross_product2d((vector2f const *)&actor->forward, &horizontal) > 0.0f;
 			real sine = (left ? 1 : -1) * k_sideways_rotation_scale;
 			vector3d_rotate_about_axis(&turned, g_real_math_up3d, sine, k_quarter_turn_cosine);
-			if (normalize2d((point2f *)&turned) > 0.0f)
+			if (normalize2d(&turned.xy) > 0.0f)
 			{
 				turned.i *= magnitude;
 				turned.j *= magnitude;

@@ -94,7 +94,7 @@ void actor_update_movement(long actor_index)
 		{
 		case _actor_steer_by_arc:
 			actor_vehicle_steer_by_arc(actor_index, actor->vehicle_index, &actor->path_direction, &actor->reference_facing,
-				&actor->movement_axis, (real *)&actor->movement, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
+				&actor->movement_axis, &actor->movement.i, &actor->is_steering_blocked, &actor->has_reached_waypoint, pass);
 			break;
 		case _actor_steer_forward_flight:
 			actor_update_forward_flight(actor_index, actor->vehicle_index, &actor->path_direction, &actor->reference_facing,
