@@ -1199,12 +1199,14 @@ LACKS = {
     "the window library's own needs": (4, r"^port runtime: the game's window could not be opened.*libX11\.so\.6"),
     "the graphics loader": (None, r"^graphics: Vulkan backend off"),
     "every graphics driver": (None, r"^graphics: Vulkan backend off"),
-    "the desktop's sound library": (None, r"^sound: auto output: alsa"),
+    # (silence where the card's library plays through the desktop's sound server, and its 32-bit part for that is not here)
+    "the desktop's sound library": (None, r"^sound: auto output: (alsa|silence)"),
     "both sound libraries": (None, r"^sound: auto output: silence"),
     "the music's decoder": (None, r"music is silent"),
 }
-# where the window library is itself linked with the sound card's (Debian, Ubuntu), the PC without both has no window either
-NO_SOUND_NO_WINDOW = (4, r"^port runtime: the game's window could not be opened.*libasound\.so\.2")
+# where the window library is itself linked with a sound library (Debian, Ubuntu), a PC without that one has no window either
+NO_SOUND_NO_WINDOW = (4, r"^port runtime: the game's window could not be opened.*lib(asound|pulse)\.so")
+SOUND_LINKED = {"the desktop's sound library": "libpulse.so.0", "both sound libraries": "libasound.so.2"}
 OTHERS = {"another system, " + desktop: desktop for desktop in PLATFORMS}
 GAME_SECONDS = 45
 FAULT = r"^.*(?:the game crashed|\(signal \d+\)|Segmentation fault|core dumped).*$"
@@ -1221,7 +1223,7 @@ def one_game(check, what, folder, data, xbe, seconds):
         ended, good = p.stdout.strip(), "status 0, it ended" in p.stdout and pc.text("asked").count("--file-selection") == 1
         text = pc.text(".local/share/halo2-port/log.txt")
     else:
-        if what == "both sound libraries" and "libasound.so.2" in maker.linux_needs(Path(LIBRARY_FOLDER, "libSDL2-2.0.so.0").read_bytes())[0]:
+        if SOUND_LINKED.get(what) in maker.linux_needs(Path(LIBRARY_FOLDER, "libSDL2-2.0.so.0").read_bytes())[0]:
             status, line = NO_SOUND_NO_WINDOW
         pc = PC(what, LACKING[what][0], folder, None, data, xbe)
         with open(pc.base / "said.txt", "wb") as said:

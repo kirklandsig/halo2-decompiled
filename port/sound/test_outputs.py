@@ -126,6 +126,9 @@ def linux_outputs(bench, check):
     retry = bench.start("follow_test", ["retry"]).finish().value("RETRY")
     check("on a coarse clock a lost device is tried again after one second",
           [] if retry == ["1", "1000000"] else [f"opened, microseconds waited: {retry}"])
+    answer = bench.start("follow_test", ["answer"]).finish().value("ANSWER")
+    check("a host that starts just as the game's wait for it ends: the output is taken as it is, with every frame",
+          [] if answer == ["1", "0", "4800"] else [f"answered, a queue for later, frames taken: {answer}"])
     runs = Runs(bench, check)
     for kind in bench.outputs:
         long_runs(runs, kind)
@@ -185,9 +188,16 @@ def mixer_through(bench, check, kind):
 
 
 def installed_library(runs):
-    """This PC's own kernel sound library, on a device that does not exist. The output waits for one, with a look a second
-    that loads the library again, and what it read has to go with it"""
+    """This PC's own kernel sound library. First its default device is the way to a sound server, and the library's part for
+    that is not installed: no wait brings it. Then a device that does not exist: the output waits for one, with a look a
+    second that loads the library again, and what it read has to go with it"""
     settings = {"HALO2_PORT_SOUND_ALSA_LIBRARY": "", "HALO2_PORT_SOUND_ALSA_DEVICE": "port_test_no_such_device"}
+    devices = runs.bench.folder / "no_such_bridge.conf"
+    devices.write_text("pcm.!default { type port_test_no_such_bridge }\n")
+    run = runs.run("auto", "burst", "480", HALO2_PORT_SOUND_PULSE_LIBRARY=NO_LIBRARY, HALO2_PORT_SOUND_ALSA_LIBRARY="",
+                   ALSA_CONFIG_PATH=str(devices))
+    runs.check("auto: the installed library lacks its way to the sound server: silence, and where to look",
+               [] if run.stderr == ["sound: auto output: silence" + NO_WAY] else ["said " + " | ".join(run.stderr)])
     run = runs.run("alsa", "burst", "480", **settings)
     runs.check("alsa: the installed library, no such device: the output waits for one",
                [] if run.stderr in ([MISSING["alsa"]], [lost_line("alsa")]) else ["said " + " | ".join(run.stderr)])

@@ -84,9 +84,10 @@ void sound_tell_folded(const char *output);
    channels down to two. 1 when it is open; 0 when the host
    has none now but may have one later (no device, no server that answers,
    a device another program has to itself); -1 when it never will (no
-   library, or one without the calls). With nothing open its play fails and
-   its finish does nothing, so a queue started all the same looks for the
-   host as it does for one that was lost. */
+   library, or one that lacks the calls or a part its device needs). With
+   nothing open its play fails and its finish does nothing, so a queue
+   started all the same looks for the host as it does for one that was
+   lost. */
 extern const struct sound_host sound_pulse_host, sound_alsa_host, sound_windows_host;
 int sound_pulse_open(void);
 int sound_alsa_open(void);

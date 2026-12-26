@@ -97,6 +97,11 @@ class OutputRun:
         return any(not re.fullmatch(rf"sound: {kind} output: \d+ underruns, {dropped} frames dropped", line)
                    for line in self.stderr)
 
+    def said(self):
+        """The lines it said, but for a busy machine's underruns that lost no frame"""
+        return [line for line in self.stderr
+                if not re.fullmatch(r"sound: \w+ output: \d+ underruns, 0 frames dropped", line)]
+
     def write_problems(self, a_thousand=False):
         """The mixer's writes, by the line WRITES: how many, the longest, those over LONGEST_WRITE_US"""
         if len(self.value("WRITES") or ()) != 3:

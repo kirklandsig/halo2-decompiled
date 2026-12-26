@@ -50,8 +50,9 @@ queue's thread, so none can hold the game up for long:
 - With no sound card, with one that another program has to itself, or after a write
   that fails (a headset pulled out, a server started again), the queue looks for one
   every second. The mixer goes on, so the sound comes back where the game is by then.
-- If no suitable library is installed, the game starts in silence. With `auto`
-  the log says `sound: auto output: silence`.
+- If no suitable library is installed, or ALSA lacks the 32-bit part that its
+  default device needs, the game starts in silence. With `auto` the log says
+  `sound: auto output: silence`.
 - The end waits for the queued sound and three seconds more. A thread that is
   still in the library then is left behind.
 
@@ -116,7 +117,9 @@ wave files default to two. Set `HALO2_PORT_SOUND_CHANNELS=2` or
 a change. It asks for the speaker count only once.
 
 ALSA can report six channels even when only two speakers are plugged in.
-Use `HALO2_PORT_SOUND_CHANNELS=2` in that case.
+Use `HALO2_PORT_SOUND_CHANNELS=2` in that case. Where ALSA's default device
+hands the sound to a sound server, it cannot say how many speakers there are,
+and the port plays two channels. Use `HALO2_PORT_SOUND_CHANNELS=6` for six.
 
 If a device refuses six channels, ALSA, Windows and Android try two. If that
 works, the log says `the device takes no six channels, playing them as two`.

@@ -51,7 +51,7 @@ def speakers_part(bench, check):
              "in the extended format, with the mask of the six")):
         if kind in going:
             run = going[kind].finish()
-            problems = answer_problems(run.stdout, 6) + speaker_problems(run.data, order) + run.stderr
+            problems = answer_problems(run.stdout, 6) + speaker_problems(run.data, order) + run.said()
             for line in opened:
                 if not any(call.startswith(line) for call in run.calls):
                     problems.append("opened with " + " | ".join(run.calls[:4]))
@@ -133,6 +133,9 @@ HOST_SPEAKER_CASES = (
     ("alsa: can carry six, offers no map",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "2-8"},
      2, None, alsa_asked(2, 8, 0, True), [], "shape 2 3 2 48000 1 100000"),
+    ("alsa: the way to a sound server, which takes any number of channels",
+     {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "1-64/2/3,4/3,4,5,6,7,8"},
+     2, None, alsa_asked(1, 64, 3, False), [], "shape 2 3 2 48000 1 100000"),
     ("alsa: a studio's interface of ten channels and no fewer",
      {"HALO2_PORT_SOUND_OUTPUT": "alsa", "SOUND_STAND_IN_SPEAKERS": "10-10"},
      2, None, alsa_asked(10, 10, 0, True), [], "shape 2 3 2 48000 1 100000"),
@@ -181,6 +184,6 @@ def host_speakers_part(bench, check):
             problems.append("asked " + (" | ".join(run.asked) if run.asked is not None else "nothing"))
         if not any(opened in call for call in run.calls):
             problems.append("opened with " + " | ".join(run.calls[:4]))
-        if run.stderr != said:
+        if run.said() != said:
             problems.append("said " + " | ".join(run.stderr))
         check(f"{label}: {'six channels' if channels == 6 else 'the pair'}", problems)
