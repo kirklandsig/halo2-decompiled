@@ -1,5 +1,7 @@
-/* Copies the transform shape's user value, child pointer and placement into a description.
-   The copy leaves the child's reference count unchanged. */
+/* A transform shape supplies its description and computes bounds through its child.
+   The description copies the user value, child pointer and placement without changing
+   the child's reference count. The bounds query combines the child's placement with
+   the caller's transform before asking the child for its bounds. */
 
 #ifndef HAVOK_TRANSFORM_TYPE_GET_DESCRIPTION_H
 #define HAVOK_TRANSFORM_TYPE_GET_DESCRIPTION_H
@@ -16,7 +18,7 @@ struct s_havok_transform_shape_values
 {
 	long user_value;
 	long child;
-	char field_8[8];
+	char alignment_padding[8];
 	__m128 rotation_x;
 	__m128 rotation_y;
 	__m128 rotation_z;
@@ -28,7 +30,7 @@ struct s_havok_transform_shape_values
 class c_havok_transform_shape_view
 {
 public:
-	char field_0[0xc];
+	char shape_base[0xc]; // Reference header and user value.
 	c_havok_bounded_child *child;
 	__m128 rotation_x;
 	__m128 rotation_y;
@@ -36,6 +38,7 @@ public:
 	__m128 translation;
 
 	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
+	/* tolerance carries the bits of a float. bounds holds the address of the two output corners. */
 	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance, long bounds);
 };
 

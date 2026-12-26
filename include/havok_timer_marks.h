@@ -8,19 +8,26 @@
 #ifndef HAVOK_TIMER_MARKS_H
 #define HAVOK_TIMER_MARKS_H
 
+#define k_havok_timer_end_tag 'E'
+#define k_havok_list_part_tag 'S'
+#define k_havok_timer_start_tag 'T'
+#define k_havok_list_end_tag 'l'
+#define k_havok_list_start_tag 'L'
+
 /* The recorder expects a 12-byte mark for labels starting with E, S, T, L or l.
    For L it reads two consecutive strings from the label address. */
 struct s_havok_timer_mark
 {
 	char const *label;
 	unsigned long time;
-	long field_8; // Left untouched when appending a timer mark.
+	long untouched_word; // The recorder copies this word along with the label and time.
 };
 
 extern char *g_havok_timing_buffer_cursor;
 extern char *g_havok_timing_buffer_limit;
 
-/* The caller has already checked for room. The label must remain readable until the recorder
+/* Appends the label address and the low 32 bits of the time stamp counter.
+   The caller must check for room first. The label must remain readable until the recorder
    saves the marks because the buffer holds only its address. */
 __forceinline void havok_timer_append_unchecked(char const *label)
 {
@@ -36,7 +43,8 @@ __forceinline void havok_timer_append_unchecked(char const *label)
 	g_havok_timing_buffer_cursor = (char *)(mark + 1);
 }
 
-/* The limit leaves 16 bytes at the end, so a cursor below it has room for a whole mark. */
+/* Appends a timer mark if there is room. The limit leaves 16 bytes at the end, so a cursor
+   below it has room for a whole mark. */
 __forceinline void havok_timer_try_append(char const *label)
 {
 	if (g_havok_timing_buffer_cursor < g_havok_timing_buffer_limit)

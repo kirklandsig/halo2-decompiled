@@ -4,12 +4,13 @@
 #include "havok_text_stream_flush_chained.h"
 #include "havok_text_stream.h"
 
+// Only flush is called through this view of the destination writer.
 class c_havok_flushed_stream
 {
 public:
-	virtual void slot0() = 0;
-	virtual void slot1() = 0;
-	virtual void slot2() = 0;
+	virtual void destroy() = 0;
+	virtual void status() = 0;
+	virtual void write() = 0;
 	virtual void flush() = 0;
 };
 

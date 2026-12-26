@@ -3,10 +3,21 @@
 // An opening header and a closing label pointer delimit the block.
 #include "havok_timing_label_store.h"
 #include "havok_timing_buffer.h"
+#include "havok_timer_marks.h"
 #include "havok_string_operations.h"
 #include "havok_memory_copy.h"
 
-enum { k_havok_timing_minimum_free_bytes = 0x400 };
+// The solver records a value after the M label, such as the number of constraint rows.
+// Both forms of P carry just the label pointer.
+#define k_havok_value_mark_tag 'M'
+#define k_havok_uppercase_pointer_tag 'P'
+#define k_havok_lowercase_pointer_tag 'p'
+
+enum
+{
+	k_havok_timing_minimum_free_bytes = 0x400,
+	k_havok_value_mark_bytes = 8
+};
 
 struct s_havok_timing_stream_header
 {
@@ -17,11 +28,13 @@ struct s_havok_timing_stream_header
 	long second_recorder_word;
 };
 
-// Reserve four bytes after the marks for the closing label pointer.
+// Extends the byte array for the whole block and returns the start of its header.
+// The marks occupy length bytes after the header. The closing label pointer takes
+// another four bytes after the marks.
 __forceinline char *havok_timing_stream_append_space(s_havok_bytes &bytes, long length)
 {
 	long offset = bytes.size;
-	long needed = offset + length + (long)sizeof(s_havok_timing_stream_header) + 4;
+	long needed = offset + length + (long)sizeof(s_havok_timing_stream_header) + (long)sizeof(char const *);
 	bytes.ensure_capacity(needed);
 	char *start = bytes.data + offset;
 	bytes.size = needed;
@@ -32,6 +45,7 @@ static char const *g_havok_timing_stream_open_label = "Ii";
 extern char const g_havok_timing_end_label[] = "Fd";
 char const *g_havok_timing_stream_close_label = g_havok_timing_end_label;
 
+// Saves the current marks as one block after copying any new labels.
 // The first character of each label determines the mark size. An unknown tag, less than 1 KiB free,
 // or too little space for the complete block stops the save. Labels already copied remain in the store.
 // @retail 0x2d8ab0
@@ -45,38 +59,39 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 		{
 			return;
 		}
+		// Every mark begins with the original label address.
 		char const *label = *(char const **)mark;
 		switch (*label)
 		{
-		case 'E':
-		case 'S':
-		case 'T':
-		case 'l':
+		case k_havok_timer_end_tag:
+		case k_havok_list_part_tag:
+		case k_havok_timer_start_tag:
+		case k_havok_list_end_tag:
 			havok_timing_keep_label(label, 0);
-			mark += 12;
+			mark += (long)sizeof(s_havok_timer_mark);
 			break;
-		case 'L':
+		case k_havok_list_start_tag:
 		{
 			// The recorder reads a second string past the terminator even for a single literal, as in the original.
 			int total = havok_string_get_length(label);
 			total += havok_string_get_length(*(char const **)mark + total + 1) + 2;
 			havok_timing_keep_label(*(char const **)mark, total);
-			mark += 12;
+			mark += (long)sizeof(s_havok_timer_mark);
 			break;
 		}
-		case 'M':
+		case k_havok_value_mark_tag:
 			havok_timing_keep_label(label, 0);
-			mark += 8;
+			mark += k_havok_value_mark_bytes;
 			break;
-		case 'P':
+		case k_havok_uppercase_pointer_tag:
 			// The P and p cases stay separate to match the original's code. Each mark consists of the label pointer
 			// alone.
 			havok_timing_keep_label(label, 0);
-			mark += 4;
+			mark += (long)sizeof(char const *);
 			break;
-		case 'p':
+		case k_havok_lowercase_pointer_tag:
 			havok_timing_keep_label(label, 0);
-			mark += 4;
+			mark += (long)sizeof(char const *);
 			break;
 		default:
 			return;
@@ -95,7 +110,7 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 		return;
 	}
 	long length = g_havok_timing_buffer_cursor - g_havok_timing_buffer_start;
-	if (room < length + (long)sizeof(s_havok_timing_stream_header) + 4)
+	if (room < length + (long)sizeof(s_havok_timing_stream_header) + (long)sizeof(char const *))
 	{
 		return;
 	}
@@ -103,8 +118,8 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 	header->label = g_havok_timing_stream_open_label;
 	header->first_label = first_label;
 	header->second_label = second_label;
-	header->first_recorder_word = field_18;
-	header->second_recorder_word = field_1c;
+	header->first_recorder_word = first_recorder_word;
+	header->second_recorder_word = second_recorder_word;
 	havok_memory_copy_bytes(header + 1, g_havok_timing_buffer_start, length);
 	*(char const **)((char *)(header + 1) + length) = g_havok_timing_stream_close_label;
 }

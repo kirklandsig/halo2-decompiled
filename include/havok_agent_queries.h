@@ -140,9 +140,9 @@ class c_havok_transform_agent_view : public c_havok_transform_child_view
 {
 public:
 	void havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description,
-		long other, long input, long hits);
+		long other_body, long input, long hits);
 	void havok_transform_agent_linear_cast(s_havok_transform_query_side const *description,
-		long other, long input, long cast_collector, long start);
+		long other_body, long input, long cast_collector, long start_collector);
 	void havok_transform_agent_collect_contacts_swapped(long other, s_havok_transform_query_side const *description,
 		long input, s_havok_transform_contact_array **hits);
 };

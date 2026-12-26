@@ -5,18 +5,20 @@
 #define HAVOK_TRANSFORM_AGENT_H
 
 #include "pair_agent_base.h"
+#include "havok_dispatcher_views.h"
 #include "havok_shape_extents.h"
 #include "layout_checks.h"
 
-/* The dispatcher asks each shape for its type to select a pair handler. */
+/* The dispatcher asks each shape for its type to select a pair handler.
+   The methods before type only mark positions in the virtual table. */
 class c_havok_transform_type_view
 {
 public:
-	virtual void slot_0() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
+	virtual void destroy() {}
+	virtual void copy_name() {}
+	virtual void set_name() {}
+	virtual void get_type_descriptor() {}
+	virtual void add_referenced_object() {}
 	virtual long type() { return 0; }
 };
 
@@ -24,7 +26,7 @@ public:
    holds the same address as a word and copies the two positions separately. */
 struct s_havok_transform_wrapper_view
 {
-	char field_0[0xc];
+	char shape_base[0xc]; // Reference header and user value.
 	c_havok_transform_type_view *child;
 	s_extent_transform transform;
 };
@@ -73,10 +75,8 @@ typedef long (__cdecl *s_havok_transform_child_factory)(s_havok_transform_agent_
    These are the creation handlers in s_havok_collision_dispatcher::handler_tables[0]. */
 struct s_havok_transform_factory_table
 {
-	enum { k_shape_type_count = 32 };
-
-	char field_0[0x18c];
-	s_havok_transform_child_factory handlers[k_shape_type_count][k_shape_type_count];
+	char dispatcher_header[k_dispatch_handler_offset];
+	s_havok_transform_child_factory handlers[k_dispatch_shape_count][k_dispatch_shape_count];
 };
 
 /* Both body orders keep the contact manager of the original pair. */
@@ -171,16 +171,16 @@ class c_havok_releasable_child;
 class c_havok_single_child_owner
 {
 public:
-	virtual void slot0(int flags) = 0;
+	virtual void destroy(int flags) = 0;
 
-	long field_4;
-	long field_8;
-	c_havok_releasable_child *object;
+	long reference_data; // Block size, flags and reference count.
+	long contact_manager;
+	c_havok_releasable_child *child_agent;
 
 	void havok_transform_agent_cleanup();
 };
 
 CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, child_agent) ==
-	offsetof(c_havok_single_child_owner, object));
+	offsetof(c_havok_single_child_owner, child_agent));
 
 #endif

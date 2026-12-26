@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // A query volume uses a transform to position its collision shape. Its list of overlapping
-// bodies starts empty.
+// bodies starts empty. The methods here also manage the volume's name, compute its bounds
+// and replace its shape.
 #include "placed_query_shape.h"
 #include "havok_object_base.h"
 #include "game_subsystem_callbacks.h"
@@ -29,12 +30,14 @@ void c_contact_query_transform_volume::add_referenced_object(unsigned long unuse
 	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);
 }
 
-// The volume must belong to a world. Its collision tolerance expands the minimum and maximum corners.
+// Writes the minimum and maximum corners of the volume's bounds.
+// The volume must belong to a world. The world's collision tolerance expands the bounds on each side.
 void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 {
 	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);
 }
 
+// The callback in slot 9 does nothing for a transform volume.
 void c_contact_query_transform_volume::empty_overlap_callback()
 {
 	callback_empty();
