@@ -24,7 +24,7 @@ __declspec(noinline) void __stdcall sound_playback_stop(long datum, long count);
 void sound_driver_stop_all_channels(void);
 void looping_sounds_delete_all(void);
 void __stdcall player_slots_list_local_players(void *c, void *a, void *b);
-void __stdcall players_rebind_to_controllers(void *a, void *c);
+void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options);
 void __stdcall bink_close_decoder(void *p);
 void bink_release_memory(void);
 struct s_tag_iterator;

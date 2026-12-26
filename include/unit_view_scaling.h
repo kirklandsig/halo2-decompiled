@@ -5,11 +5,13 @@
 
 #include "tag_links.h"
 
-// The globals tag's player information supplies the zoom levels and sounds
-// for a unit without a usable weapon sight.
+// The globals tag supplies the speed used to scale a melee hit, the stun limits
+// and the zoom settings for a unit without a usable weapon sight.
 struct s_unit_player_settings
 {
-	byte unknown00[0x84];
+	byte unknown00[0x2c];
+	real melee_reference_speed;
+	byte unknown30[0x84 - 0x30];
 	real minimum_stun_seconds;
 	real maximum_stun_seconds;
 	byte unknown8c[0xb8 - 0x8c];
@@ -23,6 +25,7 @@ struct s_unit_player_settings
 	byte unknownd4[0xe4 - 0xd4];
 	s_tag_reference toggle_sounds[6];
 };
+CHECK_OFFSET(s_unit_player_settings, melee_reference_speed, 0x2c);
 CHECK_OFFSET(s_unit_player_settings, minimum_stun_seconds, 0x84);
 CHECK_OFFSET(s_unit_player_settings, maximum_stun_seconds, 0x88);
 CHECK_OFFSET(s_unit_player_settings, zoom_level_count, 0xb8);

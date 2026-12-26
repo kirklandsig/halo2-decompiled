@@ -79,9 +79,8 @@ struct s_game_cluster_bsp
 CHECK_OFFSET(s_game_cluster_bsp, cluster_visibility, 0x58);
 CHECK_SIZE(s_game_cluster_bsp, 0xa0);
 
-/* The revert countdown reads these flags from g_local_player_assignments. players_update_dead_flags
-   counts a player as dead only with no unit and bit 3 of the player flags clear. The first flag means
-   all players are dead and the second means at least one is dead. */
+// The revert countdown uses both flags. A player awaiting the initial spawn counts as alive.
+// In campaign play a unit kept for later counts toward neither side of this test.
 struct s_game_players_view
 {
 	byte unknown00[4];
@@ -91,6 +90,7 @@ struct s_game_players_view
 	long local_player_indices[4];
 };
 CHECK_OFFSET(s_game_players_view, every_player_is_dead, 0x4);
+CHECK_OFFSET(s_game_players_view, any_player_dead, 0x5);
 CHECK_OFFSET(s_game_players_view, local_player_indices, 0xc);
 CHECK_SIZE(s_game_players_view, 0x1c);
 

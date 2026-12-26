@@ -29270,3 +29270,4 @@ field	s_vehicle_tag_definition.unknown21a	hint_type
 field	s_player_profile.unknown128	hint_progress
 identifier	k_biped_checkpoint_blocked	k_biped_airborne_flag
 field	s_unit_seat_definition.unknown3c	squad_seat_type
+field	s_unit_actions.melee_flags	suppress_melee_hit_damage

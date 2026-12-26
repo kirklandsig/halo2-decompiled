@@ -31,11 +31,16 @@ enum e_equipment_kind
 /* The part of an equipment tag that says what picking it up gives. */
 struct s_pickup_equipment_tag
 {
-	byte unknown00[0x12c];
+	byte unknown00[0x110];
+	long detonation_damage_index;
+	byte unknown114[0x128 - 0x114];
+	long detonation_effect_index;
 	short kind;
 	short grenade_type;
 	real duration_seconds;
 };
+CHECK_OFFSET(s_pickup_equipment_tag, detonation_damage_index, 0x110);
+CHECK_OFFSET(s_pickup_equipment_tag, detonation_effect_index, 0x128);
 CHECK_OFFSET(s_pickup_equipment_tag, kind, 0x12c);
 CHECK_OFFSET(s_pickup_equipment_tag, grenade_type, 0x12e);
 CHECK_OFFSET(s_pickup_equipment_tag, duration_seconds, 0x130);

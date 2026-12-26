@@ -12,6 +12,8 @@
 
 enum
 {
+	_unit_aim_default = 0,
+	_unit_aim_casual = 1,
 	k_unit_boost_button = 0x800,
 	k_unit_reload_button = 0x10000000,
 	k_unit_seat_search_limit = 0x40,
@@ -51,6 +53,7 @@ enum
 
 enum
 {
+	_weapon_cannot_be_stowed_bit = 3,
 	_give_weapon_best = 0,
 	_give_weapon_best_immediate = 1,
 	_give_weapon_strip_inventory = 2,
@@ -81,6 +84,8 @@ enum
 	_before_animation_event = 2,
 	k_animation_try_default_set = 2,
 	k_unit_animation_frozen = 1,
+	// Indexed hits and requested impulses set the same animation control bit.
+	k_playing_impulse = 1,
 	_unit_physics_active_bit = 6,
 	_unit_channel_base = 0,
 	_unit_channel_movement = 1,
@@ -147,7 +152,7 @@ short __fastcall unit_give_grenades(long unit_index, short grenade_type, short d
 short __fastcall unit_grenades_left_of_type(long unit_index, short grenade_type);
 short __fastcall unit_get_selected_grenade_type(long unit_index);
 
-/* Forgets a removed player that the host had assigned to the unit; object_index is the player's index. */
+// Forget a removed player that the host had assigned to the unit.
 void __stdcall unit_on_player_removed(long unit_index, long player_index);
 
 bool __fastcall unit_is_airborne(long unit_index);
@@ -155,8 +160,16 @@ void __fastcall attached_unit_iterator_begin(long object_index, s_unit_child_ite
 s_damage_object *__fastcall attached_unit_iterator_next(s_unit_child_iterator *iterator);
 void __stdcall unit_on_removal(long unit_index);
 
-/* Finds the best seat at the vehicle. Returns 0 for none, 1 for a friendly actor's occupied seat, 2 for an
-   available normal seat and 3 for an available boarding seat. */
+// The player compares the seat offer with nearby weapons, controls and other vehicles.
+enum
+{
+	_seat_rank_none = 0,
+	_seat_rank_friendly_occupant = 1,
+	_seat_rank_available = 2,
+	_seat_rank_boarding = 3
+};
+
+// Return the rank of the best seat and the object that owns it.
 short __stdcall unit_get_enterable_seat(long unit_index, long vehicle_index, long *object_index, short *seat_index);
 
 /* The slot of the first weapon that cannot be put away (bit 3 of its definition's flags), or NONE. */
@@ -292,7 +305,7 @@ long __stdcall unit_choose_seat_entry_animation(
 
 /* Matches a slot to the host's weapon definition and objective index. */
 void __stdcall unit_replace_slot_weapon(
-	long unit_index, long slot_index, long definition_index, short objective_index, dword const *state);
+	long unit_index, long slot_index, long definition_index, short objective_index, dword const *weapon_selection);
 
 /* Damages the unit from its center and against its aim, as the recoil of its weapon. A network client
    (mode 4) only shows the effect on the player's screen. */
@@ -343,11 +356,11 @@ bool __stdcall vehicle_seat_can_take_unit(
    its grenades, animation and eye nodes. */
 bool __stdcall unit_on_creation(long unit_index, void const *creation, bool *out_of_memory);
 
-/* Modes 0 and 1 select the best primary weapon. */
+// Store the weapon in a free slot and request the hand change selected by mode.
 bool __stdcall unit_give_weapon(long unit_index, long weapon_index, short mode);
 
-/* Modes 0 and 1 add a weapon for the first or second hand. */
-bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *modes);
+// Fill the add and replace options for both hands if the unit can ready this weapon.
+bool __stdcall unit_get_weapon_pickup_options(long unit_index, long weapon_index, bool *options);
 
 /* Turns a direction toward a desired one for one tick (rate, in seconds) within limits: the lowest and
    highest yaw, then pitch, in the frame if there is one. velocity is the axis times the speed and is
@@ -357,7 +370,7 @@ void __fastcall unit_turn_direction_within_limits(
 	real const *limits, real max_speed, real acceleration);
 
 /* Armed strikes cast a 5 by 5 grid of rays. */
-void __stdcall unit_strike_melee(long unit_index, long animation_name, byte flags, real scale);
+void __stdcall unit_strike_melee(long unit_index, long animation_name, byte suppress_target_damage, real scale);
 
 extern s_unit_type_definition_view g_object_type_unit;
 

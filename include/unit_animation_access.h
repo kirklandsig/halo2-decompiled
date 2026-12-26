@@ -78,11 +78,21 @@ struct s_unit_animation_control
 	s_unit_animation_channel_blend channel_blend;
 	byte unknown7c[0x9c - 0x7c];
 	c_animation_channel channels[3];
+	c_animation_in_graph raised_aim_animation;
+	c_animation_in_graph lowered_aim_animation;
+	c_animation_in_graph primary_dual_animation;
+	c_animation_in_graph secondary_dual_animation;
+	c_animation_in_graph primary_grip_animation;
+	c_animation_in_graph secondary_grip_animation;
+	c_animation_in_graph look_animation;
+	c_animation_in_graph overlays[3];
 };
 CHECK_OFFSET(s_unit_animation_control, periodic_layer, 0x30);
 CHECK_OFFSET(s_unit_animation_control, channel_blend, 0x5c);
 CHECK_OFFSET(s_unit_animation_control, channels, 0x9c);
-CHECK_SIZE(s_unit_animation_control, 0xfc);
+CHECK_OFFSET(s_unit_animation_control, raised_aim_animation, 0xfc);
+CHECK_OFFSET(s_unit_animation_control, overlays, 0x118);
+CHECK_SIZE(s_unit_animation_control, 0x124);
 
 #define ANIMATED_UNIT_GET(index) (((s_animated_unit_header *)g_object_headers->data)[(index) & 0xffff].unit)
 #define UNIT_ANIMATION_STATE(unit) ((s_animation_state *)((byte *)(unit) + (unit)->animation_state_offset))
