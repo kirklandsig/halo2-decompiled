@@ -60,7 +60,8 @@ Each is the public specification's, and each is reported once a kind:
   that runs before the frame's on an image the frame's commands used already;
 - **life**: an object destroyed, a set written or a command buffer begun while commands not finished
   use it; an object named after it was destroyed, also where a newer one has its name (that call is
-  not passed on); what is left when the device goes; a thread still in the driver at the program's end;
+  not passed on); what is left when the device goes, or when the next one is opened; a thread still in the
+  driver at the program's end;
 - **an image's content**: read when nothing was written to it, or after a change of layout gave it up;
 - **barriers and copies**: a part of an image, one part alone of a depth and stencil image, a layout
   its uses do not allow, an access its stages never make, copies past an edge;

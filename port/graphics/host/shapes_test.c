@@ -1,16 +1,7 @@
-/* port/graphics/host/shapes_test.c: the list of a run's shapes kept for
-   the next run (graphics_shapes.c), a host C test of test.py's
-   (one folder down, so port/link.py, which links every C file one level
-   under port/, never takes it into the game). Runs one after another on
-   one file: what a run adds comes back in the next one's order (the last
-   run's first, each as that run first used it, then the older ones'); at
-   most the room asked for; a file cut off in the middle of an entry, or
-   with a byte of an entry changed, gives the rest and is mended; a read that
-   fails half-way gives the entries before it; a file of
-   another record size is begun again; a file that is something else is
-   left as it was; and random runs against a plain model of the list. Each
-   check prints "PASS shapes <what>" or "FAIL shapes <what>"; the counts
-   follow on a line of their own. The file is SHAPES_TEST_FILE's. */
+/* port/graphics/host/shapes_test.c: the list of a run's shapes kept for the next run (graphics_shapes.c). Runs one after
+   another on one file: what a run adds comes back in the next one's order, the last run's first; damaged files, and one
+   whose read fails half-way, give what is whole in them and are mended; a file that is something else is left as it was;
+   and random runs agree with a plain model of the list. The file is the one SHAPES_TEST_FILE names. */
 
 #define _GNU_SOURCE
 #include <stdint.h>
@@ -24,9 +15,9 @@
 #define TEST_NAME "shapes"
 #include "host_test.h"
 
-#define TEST_BYTES 48                    /* a record here */
-#define TEST_ENTRY (TEST_BYTES + 8)
-#define TEST_HEAD 28
+#define TEST_BYTES 48                    /* a record here: its number, then bytes made from it (record_of) */
+#define TEST_ENTRY (TEST_BYTES + 8)      /* and in the file, after its hash and its run's number */
+#define TEST_HEAD 28                     /* the file's first line */
 
 static char const *test_file;
 static unsigned long test_runs, test_records;
@@ -54,7 +45,8 @@ static void record_of(int number, unsigned char out[TEST_BYTES])
 	memcpy(out, &number, sizeof(number));
 }
 
-/* a run: the list read (its numbers in got), then these added */
+/* a run: the list read (its numbers in GOT, -1 for a record that came back wrong; at most ROOM of them), then these
+   added. How many were read */
 static int run(int const *add, int count, int *got, int room)
 {
 	int read = port_shapes_open(TEST_BYTES, room), i;
@@ -83,6 +75,7 @@ static int same(int const *got, int count, int const *want, int wanted)
 	return count == wanted && !memcmp(got, want, (size_t)count * sizeof(int));
 }
 
+/* the file's size; -1: there is none */
 static long size_of(void)
 {
 	FILE *f = fopen(test_file, "rb");
@@ -196,7 +189,7 @@ static void two_games(void)
 	test_check("a file that games at once have begun two and three times is read whole and mended", good && same(got, count, both, 3) && size_of() == TEST_HEAD + 3 * TEST_ENTRY);
 }
 
-/* a list of other records, and files that are something else */
+/* a list of other records (the file is the one two_games left), and files that are something else */
 static void other_files(void)
 {
 	int count, n;
@@ -224,7 +217,7 @@ static void other_files(void)
 	remove(test_file);
 }
 
-/* a list whose first line never got whole */
+/* a list whose first line never got whole: cut off in it, or nothing but zeros */
 static void no_first_line(void)
 {
 	int count, i, good;
@@ -283,6 +276,7 @@ static void random_runs(void)
 		count = run(add, added, got, room);
 		if (!same(got, count, want, wanted))
 			good = 0;
+		/* (it is written again once it has twice the entries it needs and 64 more; a run adds 64 at the most) */
 		if (size_of() > TEST_HEAD + (long)(2 * 64 + 64 + 64) * TEST_ENTRY)
 			good = 0;
 	}

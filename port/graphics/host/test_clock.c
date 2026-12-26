@@ -1,12 +1,12 @@
-/* port/graphics/host/test_clock.c: a steady clock that a test program can move on, which the backend
-   asks where it is built with PORT_VK_CLOCK=port_test_clock; and the program's end on a thread of its
-   own, as a closed window's is. */
+/* port/graphics/host/test_clock.c: two things a test program cannot do by itself (room_test.cpp): a steady clock that it
+   can move on, which the backend asks where it is built with PORT_VK_CLOCK=port_test_clock, and the program's end on a
+   thread of its own, as a closed window's is. */
 #define _POSIX_C_SOURCE 200809L
 #include <pthread.h>
 #include <stddef.h>
 #include <time.h>
 
-static long later;
+static long later;                       /* the seconds the clock is ahead */
 
 int port_test_clock(clockid_t which, struct timespec *out)
 {
@@ -23,31 +23,35 @@ void test_later(long seconds)
 /* watch_bridge.c */
 long test_ask(char const *what);
 
-/* the program's end on a thread of its own, as a closed window's is, once a
-   thread is inside the driver; the milliseconds it took, and how many were
-   still inside when it came back */
 static pthread_t beside;
+/* how many milliseconds the end took, and how many threads were still inside the driver when it came back (-1: none was
+   there before it) */
 static long end_answers[2];
+
+/* the end, once a thread is inside the driver; it is waited for 20 seconds at the most */
+enum { LOOKS_MOST = 10000 };
 static void *end_beside(void *end)
 {
 	struct timespec const rest = { 0, 2000000 };
 	struct timespec from, to;
 	int i;
-	for (i = 0; test_ask("inside") <= 0 && i < 10000; i++)
+	for (i = 0; test_ask("inside") <= 0 && i < LOOKS_MOST; i++)
 		nanosleep(&rest, NULL);
 	clock_gettime(CLOCK_MONOTONIC, &from);
 	((void (*)(void))end)();
 	clock_gettime(CLOCK_MONOTONIC, &to);
 	end_answers[0] = (to.tv_sec - from.tv_sec) * 1000 + (to.tv_nsec - from.tv_nsec) / 1000000;
-	end_answers[1] = i < 10000 ? test_ask("inside") : -1;
+	end_answers[1] = i < LOOKS_MOST ? test_ask("inside") : -1;
 	return NULL;
 }
 
+/* END called on a thread of its own; 0 when there is none to be had */
 int test_end_beside(void (*end)(void))
 {
 	return pthread_create(&beside, NULL, end_beside, (void *)end) == 0;
 }
 
+/* the answers, once that thread is done */
 void test_end_answers(long answers[2])
 {
 	pthread_join(beside, NULL);

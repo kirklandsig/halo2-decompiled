@@ -187,6 +187,13 @@ RULES = (
      ("ahead_used", {}, "commands that run before the frame's work on an image the frame's have used"),
      ("ahead_order", {}, "the command buffers of a submission in another order than they were made for"),
      ("ahead_order", {}, -3),
+     # (four threads at once, 200,000 calls: each counted once)
+     ("refused_at_once", {"WATCH_FAIL": "vkGetFenceStatus:1:199000:-2"}, 199000),
+     ("reported_at_once", {"WATCH_CARD": "red"}, "REPORT 200000 x an image of a format this card has not (129)"),
+     ("ended_inside", {}, "the backend's end was over with a thread in vkCreateInstance"),
+     ("room_after_hang", dict(WATCH_LEAST="1", WATCH_KINDS="1", WATCH_SEEN="1", WATCH_HANG="1"), None),
+     ("room_after_hang", dict(WATCH_LEAST="1", WATCH_KINDS="1", WATCH_SEEN="1", WATCH_HANG="1"), 0),
+     ("second_device", {}, "a device opened while the one before is still there"), ("second_device", {}, 0),
      ("left_open", {}, "the program ends with its device open"),
      ("end_late", {"WATCH_FAIL": "vkCreateGraphicsPipelines:1:1:-2"},
       "vkDestroyDevice in an exit-time function, after the library's own data is gone"),
@@ -582,7 +589,7 @@ def run_rules_test(_objs, log, report):
     obj = OUT / (src.stem + ".o")
     p = run(RUNTIME_CC + ["-c", str(src.relative_to(ROOT)), "-o", str(obj)], log)
     if p.returncode == 0 and not p.stderr.strip():
-        p = run(LINK + [str(obj), "-ldl", "-o", str(exe)], log)
+        p = run(LINK + [str(obj), "-ldl", "-lpthread", "-o", str(exe)], log)
     if p.returncode != 0 or p.stderr.strip():
         report.append("%s: did not build cleanly: %s" % (RULES_TEST, p.stderr.strip()[-1500:]))
         return 1

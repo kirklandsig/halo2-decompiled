@@ -1,6 +1,6 @@
-/* port/graphics/host/vulkan_watch.h: what the files of the stand-in for the Vulkan loader share
-   (vulkan_watch*.c, one library): the settings, the objects it follows, and what each file has for the
-   others. */
+/* port/graphics/host/vulkan_watch.h: what the files of the stand-in for the Vulkan loader share (vulkan_watch*.c, one
+   library): its settings, the objects it follows, and what each file has for the others. README.md explains the
+   settings (WATCH_...) that the comments here name. */
 #ifndef PORT_VULKAN_WATCH_H
 #define PORT_VULKAN_WATCH_H
 
@@ -16,21 +16,16 @@
 
 #include "../vulkan_api.h"
 
-/* nothing but the calls themselves is seen outside the library */
+/* nothing but the calls themselves (EXPORT) is seen outside the library */
+#define EXPORT __attribute__((visibility("default")))
 #pragma GCC visibility push(hidden)
-struct memory_kind { VkFlags flags; uint32_t heap; };
-struct bound_state { struct object *pipeline, *set; int state; };
-struct made_card
-{
-	char const *word, *name;
-	uint32_t vendor, device, type;
-	char const *families;
-};
+
 /* the host's own loader's calls */
 #define X(name, result, arguments) extern result (*real_##name) arguments;
 PORT_VULKAN_CALLS(X)
 #undef X
-/* a buffer's barrier, as vkCmdPipelineBarrier takes it */
+
+/* a buffer's barrier, as vkCmdPipelineBarrier takes it (sf and df: the queue families it goes from and to) */
 typedef struct
 {
 	uint32_t sType;
@@ -40,33 +35,63 @@ typedef struct
 	VkBuffer buffer;
 	VkDeviceSize offset, size;
 } buffer_barrier;
-/* the calls for memory that is not coherent, and those that ask a card before it is given something */
+/* a part of mapped memory, as the two calls for memory that is not coherent take it */
 typedef struct { uint32_t sType; const void *pNext; VkDeviceMemory memory; VkDeviceSize offset, size; } mapped_range;
-/* WATCH_CARD: the made-up card played, and WATCH_STALE */
+
+/* ---- the card played ---- */
+
+/* WATCH_CARD: the made-up cards, the phones' last */
 enum { NO_CARD, GREEN, RED, BLUE, POWER, ADRENO, MALI };
 #define PHONE (card_played >= POWER)
-#define FAIL_IF_ASKED(name) do { int result_; if (call_fails(#name, &result_)) return result_; } while (0)
-#define FAIL_IF_LOST() do { if (device_is_lost) { calls_failed++; return VK_ERROR_DEVICE_LOST; } } while (0)
+struct made_card
+{
+	char const *word, *name;             /* in WATCH_CARD, and as the card calls itself */
+	uint32_t vendor, device, type;
+	char const *families;                /* its queue families, as WATCH_FAMILIES has them */
+};
+struct memory_kind { VkFlags flags; uint32_t heap; };
+/* a feature of the specification's list, by its place there, was asked for
+   when the device was opened: what uses one that was not is undefined on a
+   card, whatever the host's own driver makes of it */
+enum { F_CUBE_ARRAY = 2, F_GEOMETRY = 4, F_TESSELLATION = 5, F_SAMPLE_SHADING = 6, F_DUAL_BLEND = 7, F_LOGIC = 8,
+	F_CLAMP = 11, F_BIAS_CLAMP = 12, F_NOT_SOLID = 13, F_BOUNDS = 14, F_WIDE = 15, F_ALPHA_ONE = 17, F_VIEWPORTS = 18,
+	F_ANISOTROPY = 19, F_ETC2_TEXTURES = 20, F_ASTC_TEXTURES = 21, F_PRECISE = 23, F_VERTEX_STORES = 25,
+	F_FRAGMENT_STORES = 26, F_GATHER = 28, F_MORE_FORMATS = 29, F_CLIP = 37, F_CULL = 38, F_FLOAT64 = 39, F_INT64 = 40,
+	F_INT16 = 41 };
+
 /* ---- objects ---- */
+
 enum { IMAGE = 1, VIEW, BUFFER, MEMORY, FRAMEBUFFER, PASS, PIPELINE, SET, POOL, MODULE, FENCE, COMMANDS, QUERIES,
-	SAMPLER, CODE,
-	LAYOUT };
+	SAMPLER, CODE, LAYOUT };
 /* "a" or "an" before a kind's name */
 #define A_KIND(kind) ((kind) == IMAGE ? "an" : "a")
+/* one read or write of an image or a buffer, and what the barriers after it did for it */
 struct access
 {
-	uint32_t stage, access, chain, seen_stage, seen_access;
-	int write, avail, pass;
+	uint32_t stage, access;
+	uint32_t chain;                      /* the stages that wait for it, by one barrier or several in a row */
+	uint32_t seen_stage, seen_access;    /* a write: where its bytes can be seen by now */
+	int write;
+	int avail;                           /* a write: a barrier made its bytes available */
+	int pass;                            /* the pass it lies in, by number; 0: none */
 	unsigned long submission;   /* the one it was recorded for */
 	uint64_t start, end;
 	char what[40];
 };
-struct slot { uint32_t type; uint64_t view, buffer, offset,
-	range; uint32_t layout; uint64_t sampler; unsigned long serial, sampler_serial; };
+/* a binding of a set, as it was last written; the numbers are its view's or buffer's own, and its sampler's */
+struct slot
+{
+	uint32_t type;
+	uint64_t view, buffer, offset, range;
+	uint32_t layout;
+	uint64_t sampler;
+	unsigned long serial, sampler_serial;
+};
 struct object
 {
 	struct object *next;
-	struct object *next_followed, *last_followed;   /* the images and buffers, whose reads and writes are followed */
+	/* the images and buffers, whose reads and writes are followed: the one after it in their list, and the one before */
+	struct object *next_followed, *last_followed;
 	int kind;
 	uint64_t handle;
 	unsigned long used;   /* the last submission that uses it */
@@ -111,29 +136,34 @@ struct object
 	uint32_t held[12], held_most[12];
 	/* fences, command buffers */
 	unsigned long submission;
-	unsigned long framed;   /* an image: the last submission whose frame commands use it (aside) */
+	unsigned long framed;   /* an image: the last submission whose frame commands use it (into_buffer_ahead) */
 	int pending;
 	double mb;
 	unsigned char *query;   /* a query pool: 1 taken back, 2 begun, 3 ended */
 };
-/* a feature of the specification's list, by its place there, was asked for
-   when the device was opened: what uses one that was not is undefined on a
-   card, whatever the host's own driver makes of it */
-enum { F_CUBE_ARRAY = 2, F_GEOMETRY = 4, F_TESSELLATION = 5, F_SAMPLE_SHADING = 6, F_DUAL_BLEND = 7, F_LOGIC = 8,
-	F_CLAMP = 11, F_BIAS_CLAMP = 12, F_NOT_SOLID = 13, F_BOUNDS = 14, F_WIDE = 15, F_ALPHA_ONE = 17, F_VIEWPORTS = 18,
-	F_ANISOTROPY = 19, F_PRECISE = 23, F_VERTEX_STORES = 25, F_FRAGMENT_STORES = 26, F_GATHER = 28, F_MORE_FORMATS = 29,
-	F_CLIP = 37, F_CULL = 38, F_FLOAT64 = 39, F_INT64 = 40, F_INT16 = 41 };
-/* ---- the order of reads and writes ---- */
+
+/* ---- the commands being recorded ---- */
+
+/* what the command buffer has set (S_..., a bit each), and the pipeline and the set bound */
+enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_BLEND = 4, S_COMPARE = 8, S_WRITE = 16, S_REFERENCE = 32, S_PIPELINE = 64,
+	S_SET = 128 };
+struct bound_state { struct object *pipeline, *set; int state; };
 #define STAGES_ALL 0x1ffffu
 #define STAGES_GRAPHICS 0x87feu
+
+/* ---- at the head and the end of a call ---- */
+
+/* the call gives back what WATCH_FAIL asks for; that the device is lost, once it is */
+#define FAIL_IF_ASKED(name) do { int result_; if (call_fails(#name, &result_)) return result_; } while (0)
+#define FAIL_IF_LOST() do { if (device_is_lost) { calls_failed++; return VK_ERROR_DEVICE_LOST; } } while (0)
+/* a call on the queue or on a command buffer, by one thread at a time; ENTER_BUFFER: a command of the buffer c */
 #define ENTER(name) enter_commands(#name)
 #define ENTER_BUFFER(name) enter_buffer(#name, c)
 #define LEAVE leave_commands()
-enum { S_VIEWPORT = 1, S_SCISSOR = 2, S_BLEND = 4, S_COMPARE = 8, S_WRITE = 16, S_REFERENCE = 32, S_PIPELINE = 64,
-	S_SET = 128 };
-#define EXPORT __attribute__((visibility("default")))
 
 /* ---- vulkan_watch.c ---- */
+
+/* the host's loader's calls that not every loader has, or that the backend asks for by name */
 extern VkResult (*real_version)(uint32_t *);
 extern VkResult (*real_layers)(uint32_t *, VkLayerProperties *);
 extern void (*real_props2)(VkPhysicalDevice, port_vk_physical_device_properties2 *);
@@ -142,96 +172,104 @@ extern VkResult (*real_image_most)(VkPhysicalDevice, uint32_t, uint32_t, uint32_
 	VkImageFormatProperties *);
 extern VkResult (*real_flush)(VkDevice, uint32_t, const mapped_range *),
 	(*real_invalidate)(VkDevice, uint32_t, const mapped_range *);
+extern int no_loader;                    /* the host has none */
+/* watch_lock: held while the objects are read or changed. commands_lock: by the thread that records or submits (ENTER),
+   and taken first where both are */
 extern pthread_mutex_t watch_lock;
 extern pthread_mutex_t commands_lock;
-extern int no_loader;
-extern int option_lazy, option_one_lock, option_kinds, option_fill, option_float_depth, option_no_order, option_hollow;
-extern int option_least;   /* WATCH_LEAST */
-extern int option_no_draw;   /* WATCH_NODRAW */
-extern unsigned long driver_pipelines;   /* its pipelines, and the milliseconds they took */
-extern double driver_time, driver_longest;
-extern int family_computes[16], family_open;   /* WATCH_FAMILIES */
-extern int card_played, option_not_coherent;
-extern char const *families_played;   /* WATCH_FAMILIES, or the card's own */
+
+/* the settings */
+extern int option_lazy, option_one_lock, option_fill;     /* WATCH_LAZY, WATCH_LOCK, WATCH_FILL */
+extern int option_kinds, option_not_coherent, option_hollow;      /* WATCH_KINDS, WATCH_STALE, WATCH_HOLLOW */
+extern int option_float_depth, option_no_order;    /* WATCH_FLOAT, WATCH_NOORDER */
+extern int option_least, option_no_draw;           /* WATCH_LEAST, WATCH_NODRAW */
+extern double option_memory_mb, option_seen_mb;    /* WATCH_MB, WATCH_SEEN */
+extern uint32_t option_layers, option_lanes;       /* WATCH_LAYERS, WATCH_LANES */
+extern int card_played;                  /* WATCH_CARD */
+extern char const *families_played;      /* WATCH_FAMILIES, or the card's own */
+extern int family_computes[16], family_open;        /* which of them run compute shaders, and the open device's */
+
 /* the kinds of memory played (WATCH_KINDS, WATCH_CARD, WATCH_STALE): each
    one's properties and heap, and which of them an image and a buffer may lie
    in. All of them are the host's own first kind underneath */
 extern struct memory_kind memory_kinds[8];
 extern uint32_t memory_kind_count, heap_count, image_kinds, buffer_kinds;
 extern double heap_mb[4], heap_live[4];   /* a heap's room where it has its own (0: the host's), and what is live there */
-/* the features and the extension the open device was asked for, and the
-   last device's (the backend also opens one only to see whether it opens) */
+
+/* what the instance and the devices were opened with: the version; the features and the ordered read of the target, of
+   the open device and of the last one made (the backend also opens one only to see whether it opens); their cards */
+extern uint32_t asked_version;
 extern VkBool32 features_on[PORT_VK_FEATURE_WORDS], last_features_on[PORT_VK_FEATURE_WORDS];
-extern int order_on, last_order_on;   /* the ordered read of the target */
-extern uint32_t asked_version;   /* of the instance */
+extern int order_on, last_order_on;
+extern VkPhysicalDevice open_card, last_card;
+
+/* the counts, most of them for the report */
 extern unsigned long serials_given, samplers_live;
-extern double option_memory_mb, option_seen_mb;
-extern uint32_t option_layers, option_lanes;
 extern unsigned long calls_failed, allocations_most, allocations_live, allocations_made, submissions_made;
 extern double megabytes_live, megabytes_most;
-extern long seen_buffers;   /* buffers put into the fourth kind of memory */
+extern long seen_buffers;   /* buffers put into the card's memory that the processor writes too */
+extern unsigned long driver_pipelines;   /* the pipelines the driver made, and the milliseconds they took */
+extern double driver_time, driver_longest;
 /* WATCH_CODE: the pipelines compiled and those whose code was there; the bytes
    the first device was given, and how often they were asked for */
 extern unsigned long codes_compiled, codes_found, code_bytes_given, code_bytes_asked;
-extern VkPhysicalDevice open_card, last_card;   /* the open device's, and the last one's */
+
 extern pthread_t drawing_thread;   /* the thread of the last submission */
-extern int has_drawn;
-/* WATCH_LOST: the device open now is lost; the openings still to refuse */
-extern int device_is_lost, openings_to_refuse;
-extern double first_loss_at;   /* when the first was, in milliseconds */
-/* WATCH_HANG: the device open now ends nothing any more; its pipelines so far */
-extern int device_hangs;
-extern double device_hangs_from;
+extern int has_drawn;              /* there was one */
 /* the devices opened so far; the submissions of the one open now */
 extern int devices_opened;
 extern long device_submits;
-/* the program's end, after its own exit handlers */
-extern int threads_in_driver;   /* the threads that make a pipeline now */
+/* WATCH_LOST: the device open now is lost; the openings still to refuse */
+extern int device_is_lost, openings_to_refuse;
+extern double first_loss_at;   /* when the first was, in milliseconds */
+/* WATCH_HANG: the device open now ends nothing any more, and since when */
+extern int device_hangs;
+extern double device_hangs_from;
+/* the threads that make a pipeline now, and the pipelines asked for so far */
+extern int threads_in_driver;
 extern long pipelines_asked;
-/* the backend's end is over (watch_test.cpp's part of the program's end says
-   so): from then on nothing is asked of the driver, and no thread is in it */
+/* the backend's end is over (watch_ended): from then on no instance is asked
+   for, and no thread is still inside the making of one */
 extern int backend_ended, instances_making;
+
 void write_log(void);
 void report(char const *format, ...);
 double milliseconds(void);
 void device_lose(void);
 int call_fails(char const *name, int *result);
-/* WATCH_SLOW's call, a rest before it */
 void call_slow(char const *name);
 int device_silent(void);
 void wait_that_hangs(char const *name, uint64_t t);
 long submission_asked(char const *setting);
+/* the driver's own data, which the program's end destroys: made; a call after it is gone reported */
 void driver_data_make(void);
 void check_driver_data(char const *call);
 
 /* ---- vulkan_watch_card.c ---- */
-/* WATCH_CARD: the made-up cards. What each says is what public lists of the
-   makers' Windows drivers show for their usual cards (limits, features,
-   formats, kinds of memory, queue families); nothing here was read off a
-   card. Their vendor numbers are the makers' own, so that whatever tells
-   cards apart by them does so here */
+
 extern struct made_card const made_cards[MALI + 1];
 extern port_vk_limits_start own_limits;   /* the device's, as it last said them */
 int card_named(char const *v);
-/* the kinds played. 1: the card's own; 2: the processor sees it; 4: what it
-   writes is there for the card at once (coherent); 8: read quickly (cached) */
 void kinds_set(void);
 VkFlags kind_flags(uint32_t k);
 VkFlags format_uses(uint32_t format, int linear);
 EXPORT void vkGetPhysicalDeviceProperties(VkPhysicalDevice d, port_vk_physical_device_properties *p);
 
 /* ---- vulkan_watch_objects.c ---- */
+
 extern char const *const kind_names[];
 extern struct object *object_table[65536], *objects_followed;
+/* the submissions, by number: the one being recorded, and the last that is finished */
 extern unsigned long submission_recorded, submission_finished;
 extern int held_back_count;   /* WATCH_LAZY's submissions held back */
 extern VkDevice open_device;   /* the one that a queue was asked of */
 extern int pass_number, in_pass;
 /* A submission may be two command buffers: the first runs before the frame's,
    and is recorded beside them, some of it while their pass is open. The one
-   begun while another is being recorded is that one: ASIDE while a command goes
-   into it. Commands are followed in the order they are recorded, so what goes
-   ahead may touch no image that the frame's commands used before */
+   begun while another is being recorded is that one, and into_buffer_ahead
+   is set while a command goes into it. Commands are followed in the order they
+   are recorded, so what goes ahead may touch no image that the frame's
+   commands used before */
 extern VkCommandBuffer frame_commands;
 extern int into_buffer_ahead, pass_of_frame;
 extern struct object *pass_now, *framebuffer_now;
@@ -252,6 +290,7 @@ void check_in_memory(struct object *o);
 void check_feature(int feature, char const *what);
 void check_accesses(uint32_t stages, uint32_t access, char const *what);
 char const *image_name(struct object *o);
+/* a read or write: that it is ordered with those before it */
 void access_check(struct object *o, uint32_t stage, uint32_t access, int write, uint64_t start, uint64_t end,
 	char const *what);
 /* a barrier's effect on what an object was used for; memory: its accesses made
@@ -265,6 +304,7 @@ void image_change_layout(struct object *o, uint32_t src, uint32_t sa, uint32_t d
 void submissions_end(unsigned long submission);
 
 /* ---- vulkan_watch_submit.c ---- */
+
 void check_outside_pass(char const *what);
 void enter_commands(char const *name);
 /* a command of the buffer that goes ahead is outside the frame's pass */
@@ -273,10 +313,12 @@ void leave_commands(void);
 VkResult submissions_let_go(void);
 
 /* ---- vulkan_watch_memory.c ---- */
+
 void own_image_size(VkDevice d, VkImage i, VkMemoryRequirements *m);
 VkResult own_bytes(VkDevice d, VkDeviceMemory m, VkDeviceSize at, VkDeviceSize n, VkFlags f, void **p);
 
 /* ---- vulkan_watch_commands.c ---- */
+
 extern struct bound_state bound;
 extern struct object *compute_pipeline, *compute_set;
 /* an object goes: the command buffer's state does not name it any more (a
@@ -285,6 +327,7 @@ void state_forget(struct object *o);
 struct object *image_of_view(uint64_t view);
 
 /* ---- vulkan_watch_draw.c ---- */
+
 VkResult own_counts(VkDevice d, VkQueryPool q, uint32_t f, uint32_t n, size_t size, void *p, VkDeviceSize stride,
 	VkFlags flags);
 
