@@ -158,6 +158,8 @@ def check_what_is_in(check, made):
         check("%s: the page on a closed window, and where the settings are listed" % system,
               "a level of a campaign that you play alone, the game first saves it" in words and
               "is port/docs/settings.md in the source" in words)
+        check("%s: the page on map packs" % system, "Make a folder named content beside the maps folder of your copy" in words and
+              "d has the files copied from your disc's image" in words)
 
 
 def check_windows_folder(check, folder, packed, files):

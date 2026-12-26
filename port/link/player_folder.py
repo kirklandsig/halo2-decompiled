@@ -271,6 +271,14 @@ its saves in it and does not disturb the first. It asks for your copy of the
 game once more: choose default.xbe in the folder the first one uses. (Whoever
 knows the settings can give HALO2_PORT_ROOT another folder instead.)
 
+Map packs
+
+The game's downloaded map packs work here too, from your own console. Make a folder
+named content beside the maps folder of your copy; if you gave the game an image,
+make it in the folder d of your saves instead. Put each pack into it as a folder of
+its own, with all its files as they are. Then start the game: the maps are in the
+list of a custom game. In a system link game everybody needs the same pack.
+
 Playing with others at home
 
 System Link in the main menu finds other PCs on the same network that play this
