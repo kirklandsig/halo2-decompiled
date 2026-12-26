@@ -4,6 +4,7 @@
 
 #include "havok_constraint_builders.h"
 
+// Rotates the tensor in place.
 // The temporary holds the tensor times the transposed rotation until the final multiplication.
 // @retail 0x2da9a0
 void s_havok_rotation_matrix::havok_tensor_turn_by_rotation(hkRotation const *rotation)

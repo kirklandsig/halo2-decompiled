@@ -16,19 +16,22 @@ public:
 	virtual void get_bounds(void *transform, float tolerance, s_havok_swept_bounds *out) {}
 };
 
+// This view reads the duration of one simulation step from c_havok_world.
 struct s_havok_world_time_step
 {
 	char pad_0[0x150];
 	float time_step; // delta_time of c_havok_world, in seconds.
 };
 
+// This view reads m_linear_velocity from c_havok_body_motion_state in world units per second.
 struct s_havok_body_linear_motion
 {
 	char pad_0[0x40];
 	__m128 velocity;
 };
 
-// The body that owns the shape. world is null while the body belongs to none.
+// This view reads m_world and m_motion from the hkRigidBody that owns the shape.
+// world is null while the body belongs to no world.
 struct s_havok_swept_shape_owner
 {
 	char reference_header[8]; // Virtual table, block size and reference count.

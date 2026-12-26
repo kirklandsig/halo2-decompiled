@@ -9,9 +9,10 @@
 
 // Starts the death effect that the particle's tag names, if any, clears the particle's next link and lowers the
 // emitter's count. The caller unlinks and releases the particle.
-// All particle tags of one kind (sprite or model) are read through one shared interface object. In a system that is
-// attached to a particle of another system, the second find_definition points the interface of the parent's kind at the
-// parent's tag. If both are of one kind, the test below reads the child's death effect, but the parent's effect starts.
+// All particle tags of one kind (sprite or model) share one interface object. In a system attached to a particle
+// of another system, the second find_definition points the interface of the parent's kind at the parent's tag.
+// If both are of one kind, the test below checks the child's death effect. The parent's tag then supplies
+// the group and index passed to particle_trigger_effect. Those values may produce no effect.
 // @retail 0x248340
 void particle_on_death(s_particle_system_datum *system, s_particle_datum *particle, s_particle_emitter_datum *emitter)
 {

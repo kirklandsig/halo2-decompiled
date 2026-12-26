@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The damage that the collisions of an object do: to the object itself, to the objects it hits and to
-   breakable surfaces of the level. */
+/* Applies collision damage to the object itself, the fixed or keyframed objects it hits and breakable
+   surfaces of the level. Start with havok_component_apply_collision_damage. It also decides when the
+   object takes the damage owner of a faster object that hits it. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -79,8 +80,9 @@ PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
 	return MAX(1.0f, body->m_motion->getMass());
 }
 
-/* havok_component_update_contact divided the impulse by the body's mass. Undo that division
-   and divide by the whole component's mass. Both calculations count each body as at least 1. */
+/* Returns the contact impulse per unit mass of the whole component.
+   First undoes the division by the individual body's mass in havok_component_update_contact.
+   Both calculations count each body's mass as at least 1. */
 PRIVATE inline real contact_effective_impulse(s_havok_component const *component,
 	s_havok_component_contact const *contact, real total_mass)
 {

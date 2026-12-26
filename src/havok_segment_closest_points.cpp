@@ -5,8 +5,10 @@
 #include <xmmintrin.h>
 #include "havok_segment_closest_points.h"
 
-// The return bits mark clamped endpoints. Values 1 and 2 mark the first segment's end and start,
-// and 4 and 8 mark the second segment's end and start. Zero means neither fraction was clamped.
+// Find the closest points on the two segments. Write the first point, the offset from the second
+// to the first and the squared distance between them. The return bits mark clamped endpoints.
+// Values 1 and 2 mark the first segment's end and start, and 4 and 8 mark the second segment's
+// end and start. Zero means neither fraction was clamped.
 // @retail 0x308590
 int __cdecl havok_segments_find_closest_points(
 	__m128 const *first_start, __m128 const *first_direction,

@@ -1,8 +1,9 @@
 // @flags /O2 /Op /arch:SSE /Gr
-/* Sets the states of the graphics device that several passes share: blend modes, the states for drawing a
-   shadow map and for comparing with it, and the sampler states and bitmap of a texture stage. It also begins the
-   drawing of the depth sorted records and keeps the factors by which the size of a thing on the screen decides
-   how much detail its material gets.
+/* Sets the graphics device states that several drawing passes share. Start at render_state_set_blend_mode
+   for blending and shadow_map_states_begin for drawing a shadow map. shadow_compare_states_begin sets up
+   the comparison with that map.
+   This file also selects bitmaps and sampler settings, starts drawing records sorted by depth and sets the
+   factors that turn an object's size on the screen into a choice of material detail.
    Render states are written twice, to g_render_state_cache for the renderer and to the device. */
 
 #include "render_globals_definition.h"
@@ -271,10 +272,10 @@ void texture_stage_set_sampler_flags(short stage, byte flags)
 	sampler_state_write(stage, D3DTSS_ALPHAKILL, 0);
 }
 
-/* Selects a flat (two-dimensional) bitmap for a texture stage and sets the stage's sampler states. Returns true,
-   with those states left alone, if the request yields no texture yet, otherwise false. The index wraps at the bitmap
-   count. A tag of NONE selects round_spot. An empty group or a ready bitmap of a different type selects bitmap 1 of
-   the default flat bitmap tag. */
+/* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no
+   texture yet. In that case the sampler settings stay unchanged. Otherwise it sets them and returns false.
+   The index wraps at the bitmap count. A tag of NONE selects round_spot. For an explicit tag, an empty
+   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag. */
 // @retail 0x47fd0
 bool texture_stage_set_bitmap(long tag, short stage, short index, byte flags)
 {

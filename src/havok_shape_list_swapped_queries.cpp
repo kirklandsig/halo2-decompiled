@@ -19,7 +19,8 @@ class c_havok_shape_list_pair_swapper : public c_havok_shape_list_stop_collector
 public:
 	virtual ~c_havok_shape_list_pair_swapper() {}
 #if GAME_BUILD
-	// The PC build needs this virtual slot so child queries can report each pair in reverse order.
+	// Forwards each overlapping pair to the caller's collector in reverse order.
+	// The PC build needs this virtual slot for child queries.
 	virtual void add_pair(void const *first, void const *second)
 	{
 		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
@@ -48,7 +49,8 @@ class c_havok_shape_list_hit_flipper : public c_havok_shape_list_nearest_base
 public:
 	virtual ~c_havok_shape_list_hit_flipper() {}
 #if GAME_BUILD
-	// The PC build needs this virtual slot so child queries can report hits from the other body.
+	// Moves the hit to the other body, reverses its normal and forwards it to the caller's collector.
+	// The PC build needs this virtual slot for child queries.
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);

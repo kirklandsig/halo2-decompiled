@@ -22,7 +22,7 @@ transform4x3f *object_node_transform(long object_index, short node_index)
 	return (transform4x3f *)((byte *)object + object->node_matrices_offset) + node_index;
 }
 
-// A hidden object or one marked for deletion hides its descendants too.
+// Returns true if the object or any of its ancestors is hidden or marked for deletion.
 // @retail 0xb9ce0
 bool object_or_parent_hidden(long object_index)
 {
@@ -57,8 +57,9 @@ s_location *object_get_root_location(long object_index, s_location *location)
 	return location;
 }
 
-// Reads the root object's velocities from its selected rigid body, returning zero if the body is
-// valid and the root is stationary. Without a valid body, the stored velocities apply even at rest.
+// Writes the root object's linear and angular velocities to the requested outputs.
+// With a valid main rigid body, it reads that body's velocities or writes zero vectors if the root
+// is stationary. Without a valid body, it uses the root's stored velocities even at rest.
 // Either output may be null.
 // @retail 0xba1d0
 void object_root_read_velocities(long object_index, vector3f *linear_velocity, vector3f *angular_velocity)

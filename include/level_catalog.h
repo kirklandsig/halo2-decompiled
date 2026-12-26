@@ -48,13 +48,15 @@ long __fastcall level_first_multiplayer_map();
 /* Returns the first matching entry, or NULL. A map ID of NONE requests the first free slot. */
 s_multiplayer_level_entry *__fastcall level_find_multiplayer_map(long map_id);
 
-/* Both list lookups return NULL when the campaign menu table is absent. */
+/* Return the campaign or multiplayer menu list. Both lookups give NULL if the shared
+   menu definitions are absent. */
 s_record_pool *__fastcall level_get_campaign_list();
 
 s_record_pool *__fastcall level_get_multiplayer_list();
 
-/* A campaign ID of NONE selects multiplayer. If both IDs are NONE, a free multiplayer slot can supply
-   the path. Returns NULL when no entry matches. */
+/* Returns the scenario path for a map or NULL when no entry matches.
+   A campaign ID of NONE selects multiplayer. If both IDs are NONE, a free multiplayer
+   slot can supply the path. */
 const char *__fastcall level_get_scenario_path(long campaign_id, long map_id);
 
 /* Formats and returns path's string. It holds up to 259 characters plus the terminating zero. */

@@ -21,8 +21,9 @@
 #define k_default_turn_change k_radians_per_turn
 #define k_minimum_heading_length 0.0001f
 
-// Discard the vertical component. Return zero for a heading too short to normalize. Keep the two reciprocals separate
-// for the original compiler.
+// Normalize the horizontal heading and return its original horizontal length.
+// Discard the vertical component. Return zero for a heading too short to normalize.
+// Keep the two reciprocals separate for the original compiler.
 PRIVATE __forceinline real actor_flight_normalize_heading(vector3f *heading)
 {
 	heading->k = 0.0f;

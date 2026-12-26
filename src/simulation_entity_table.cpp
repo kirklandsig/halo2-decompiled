@@ -3,10 +3,11 @@
 // in a distributed game. The host makes an entity in entity_table_new_entity, fills it in capture_from_game and
 // marks its changes for sending in entry_table_flush_updates. The replication channels, one for each other
 // machine, ask the table to rate, write, read and apply creations and updates.
-// Two other subjects are here. The simulation world starts at simulation_world_initialize, at the end, and
-// simulation_world_reset_replication empties its replicated state. The two packet methods of
-// c_link_connection_own_client handle the bit by which both ends of a connection check that they expect
-// the same of a packet.
+// The simulation world starts at simulation_world_initialize, at the end, and
+// simulation_world_reset_replication empties its replicated state.
+// The two packet methods of c_link_connection_own_client check whether both ends expect all clients
+// of the connection to take part in the packet. c_lifecycle_watcher::channel_may_retry_connection
+// gives the simulation's answer when the network observer asks to retry a connection.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -58,8 +59,8 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 		simulation_world_update_queue_clear(world);
 }
 
-// Once a frame the host asks each entity definition which dirty fields to send. A dirty field is one that may
-// have changed since the last call.
+// Queues the fields that each entity definition requests and clears the marks for fields awaiting comparison.
+// Once a frame the host checks dirty fields, those that may have changed since the last call.
 // A definition can request a repeat, as an empty weapon does for its ammunition.
 // @retail 0x8a090
 void entry_table_flush_updates(c_simulation_entity_database *table)
@@ -124,8 +125,9 @@ void c_simulation_entity_database::advance_identifiers()
 	}
 }
 
-// Returns the fields that a channel must send after it has created an entity on its machine. They are those in
-// which the entity differs from the state that the creation data implies.
+// Returns the mask of fields that a new channel must send with or after the entity's creation.
+// The definition compares the game with the state implied by the creation data and can also request
+// unchanged fields. Returns zero if the comparison fails.
 // @retail 0x8add0
 dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 {
@@ -256,7 +258,8 @@ static __forceinline void *entity_creation_data_block_allocate(long block_size, 
 }
 #pragma optimize("", on)
 
-// Allocates cleared creation data for an entity of the given definition, if that kind has any.
+// Returns true if it allocates and clears the creation data or the entity type needs none.
+// Reports the size in bytes. A size of zero gives a null pointer.
 // @retail 0x8af70
 bool c_simulation_entity_database::allocate_creation_data(long handler_index, long *size, void **creation_data)
 {
@@ -280,7 +283,8 @@ bool c_simulation_entity_database::allocate_creation_data(long handler_index, lo
 	return result;
 }
 
-// The same for a state block.
+// Allocates a state block from the network heap. If allocation fails, compacts the heap and tries
+// once more. Returns null if the second attempt fails.
 #pragma optimize("g", off)
 static __forceinline void *entity_state_block_allocate(long block_size, s_allocator_globals *globals)
 {
@@ -296,7 +300,8 @@ static __forceinline void *entity_state_block_allocate(long block_size, s_alloca
 }
 #pragma optimize("", on)
 
-// Allocates a cleared state block for an entity of the given definition.
+// Returns true if it allocates and clears the state block for this entity type.
+// Reports the size in bytes and sets the state pointer to null on failure.
 // @retail 0x8b010
 bool c_simulation_entity_database::allocate_state(long handler_index, long *size, void **state)
 {
@@ -346,8 +351,9 @@ long c_link_connection_own_client::read_packet(dword *sequence, s_bitstream *str
 	return result;
 }
 
-// Writes the creation of an entity: its type in 5 bits, its creation data and those of the given parts of
-// its state that may go with a creation. Fails if not all of these parts were written.
+// Writes an entity's creation and returns true if the write succeeds for every requested field allowed at creation.
+// The packet carries the type in 5 bits, followed by the creation data and any such state fields.
+// A partial initial update fails.
 // @retail 0x8a5c0
 bool c_simulation_entity_database::write_creation(dword identifier, dword flags, long observers, s_bitstream *stream,
 	long reserved_bits, dword *written_mask)
@@ -483,6 +489,7 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 	}
 	else
 	{
+		// Read the same entry as g_network_configuration.creation_weights[entry->handler_index].
 		// The cast between the two views of the settings matches the original's code.
 		s_creation_weight const *weight = (s_creation_weight const *)&g_network_configuration.simulation_entity_settings[entry->handler_index];
 		real priority;
@@ -516,7 +523,8 @@ void c_simulation_entity_database::creation_relevance(dword identifier, dword fl
 	}
 }
 
-// Has the entity's definition describe the priority of its creation as text in the buffer.
+// Asks the entity's definition to write its creation relevance to the text buffer.
+// A type with a positive fixed weight can report -1 here even though its creation has a positive priority.
 // @retail 0x8a580
 void c_simulation_entity_database::describe_creation(dword identifier, long observers, long buffer_size, long buffer)
 {
@@ -524,7 +532,8 @@ void c_simulation_entity_database::describe_creation(dword identifier, long obse
 	handlers->handlers[entry->handler_index]->describe_creation(entry, observers, buffer_size, buffer);
 }
 
-// Writes as many of the given parts of an entity's state as fit. False if none was written.
+// Writes the requested state fields that fit and returns true if the definition succeeds and writes
+// at least one field.
 // @retail 0x8aa50
 bool c_simulation_entity_database::write_update(dword identifier, dword flags, long observers, s_bitstream *stream,
 	long reserved_bits, dword *written_mask)
@@ -772,8 +781,9 @@ done:
 	return result;
 }
 
-/* Creates a chain of up to four entities, which are created and deleted together. The entries are filled only after
-   the whole chain has identifiers. On failure returns false and frees the data and state blocks, but
+/* Returns true if it allocates every block and slot and fills the entries for the whole chain.
+   Up to four entities are created and deleted together. The entries are filled only after the whole
+   chain has identifiers. On failure returns false and frees the data and state blocks, but
    replication_table_create_chain leaves any slots it already reserved in use. */
 // @retail 0x8a210
 bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *table, long count, long const *handler_indices)

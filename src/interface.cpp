@@ -28,7 +28,8 @@ void interface_start_parts(void)
 	mission_objectives_init();
 }
 
-// Each new map starts with all five objectives hidden and the default text colors restored.
+// Resets the HUD, text style and first-person users for a new map.
+// It hides all five objectives and restores the default text colors.
 // @retail 0x13e5d6
 void interface_initialize_for_new_map(void)
 {

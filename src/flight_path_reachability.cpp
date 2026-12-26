@@ -19,8 +19,8 @@
 
 #define k_flight_segment_end_tolerance_squared 0.1f
 
-// Tests the straight line between two points for obstacles other than the two given objects. A hit less than
-// about 0.32 units before the target does not count (its squared distance is compared with 0.1).
+// Returns true if the straight flight path is clear after ignoring the two given objects.
+// A hit less than about 0.32 units before the target does not count. The squared distance is compared with 0.1.
 // @retail 0x29dd50
 bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, long ignored_object_index, long second_ignored_object_index)
 {
@@ -147,19 +147,20 @@ bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, lon
 	return is_reachable;
 }
 
-// Both halves of a reference as one number, to compare two of them at once.
+// Returns both halves of a reference as one number so a single comparison tests both halves.
 PRIVATE __forceinline long firing_position_reference_value(s_reference reference)
 {
 	return *(long *)&reference;
 }
 
-// Tests the direct path from origin (a point3f) to the firing position.
-// output_index identifies the path node used to convert the position to world coordinates.
-// NONE means the point is already in world coordinates. If conversion fails, the test uses
-// the stored point as it stands.
-// If the direct path is blocked, a valid zone reference and a cache allow a second test.
+// Returns true if the actor can fly straight to the firing position or reach a cached point
+// in a flight group linked to its area.
+// origin points to a point3f. output_index identifies the path node used to convert the position
+// to world coordinates. NONE means the point is already in world coordinates. If conversion fails,
+// the test uses the stored point as it stands.
+// A blocked direct path requires a valid zone reference and a cache for the second test.
 // The scorer passes the flight point list by the address of its first four bytes.
-// Reaching any cached point in a linked group suffices. The rest of the route is not tested.
+// Any reachable cached point in a linked group suffices. The rest of the route is not tested.
 // @retail 0x29e050
 bool firing_position_has_flight_access(byte *origin, long ignored_object_index, s_firing_position_source_record *position_record,
 	s_reference reference, long *reachability)

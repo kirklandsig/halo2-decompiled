@@ -5,8 +5,9 @@
 
 #include "base_definitions.h"
 
-/* For each transparent layer the queue passes zero for context and group. The handle identifies
-   the surface to draw. The draw callback receives the record filled by the test. */
+/* The test fills a surface's sort record and returns true to draw that layer.
+   The draw callback receives the filled record. The handle identifies the surface.
+   For each transparent layer the queue passes zero for context and group. */
 typedef bool (__stdcall *surface_render_test)(
 	long tag, long context, long group, long stage, long entry, long handle, void *record);
 typedef void (__stdcall *surface_render_draw)(
@@ -17,7 +18,8 @@ typedef void (__stdcall *surface_render_draw)(
    followed by the surface handle. */
 void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit);
 
-/* Selects a variant and fills the sort record. Returns false if the stage has no usable variant. */
+/* Returns true if it selects a usable variant for the stage and fills the sort record for drawing.
+   Returns false if the stage has no usable variant. */
 bool __stdcall render_queue_fill_surface_record(
 	long tag, long context, long detail_pass, long stage, long stage_entry_index, long handle, void *record);
 

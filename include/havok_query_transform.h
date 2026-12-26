@@ -41,7 +41,8 @@ struct s_havok_turned_direction
 {
 	__m128 value;
 	void rotate(const c_query_transform *matrix, const __m128 *direction);
-	/* The inverse uses the transpose, so the axes must be orthonormal. */
+	/* Stores the direction in the matrix's local frame. The inverse uses the transpose,
+	   so the axes must be orthonormal. */
 	void inverse_rotate(const c_query_transform *matrix, const __m128 *direction);
 };
 

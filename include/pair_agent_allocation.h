@@ -7,7 +7,8 @@
 
 struct s_havok_block_header;
 
-/* If construction fails, operator delete returns the block using the size saved at allocation. */
+/* Returns the pair agent's block to the physics allocator using the size saved at allocation.
+   The agent's operator delete calls this function if construction fails. */
 void __cdecl havok_pair_agent_free_block(s_havok_block_header *block);
 
 #endif

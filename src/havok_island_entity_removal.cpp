@@ -66,6 +66,7 @@ public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
+// Remove the entity from the island, deduct its motion storage and mark the island for a split check.
 // The last entity takes the vacant slot and its index, so removal can change the order of entities.
 // @retail 0x316000
 void c_havok_entity_island::havok_island_remove_entity(c_havok_indexed_island_entity_view *entity)

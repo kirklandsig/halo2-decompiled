@@ -161,10 +161,10 @@ static inline long sound_effect_new(s_sound_companion_event_group *definition)
 	return effect_index;
 }
 
-// Finds the first companion group of the selected playback and stores its address in *definition. Returns true
-// only if the group has entries. An empty group is still stored, and without a group *definition stays as it was.
-// For NONE both lookups use the sound tag's settings. The block pointer only gates the test below, which still
-// reads playback.
+// Returns true if the first companion group of the selected playback has entries.
+// Stores the group's address in *definition even if the group is empty. Without a group, *definition stays
+// as it was. For NONE both lookups use the sound tag's settings. The block pointer only gates the test below,
+// which still reads playback.
 // @retail 0x21dd30
 bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_companion_event_group **definition)
 {
@@ -305,7 +305,8 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 	return sound_index;
 }
 
-// The second copy of the release, for the pool walks.
+// Releases the effect's controller reference, if any, and returns the effect to the pool.
+// The pool walks use this second copy of the release.
 PRIVATE __forceinline void sound_effect_release(long effect_index)
 {
 	s_record_pool *effects = sound_effect_get_pool();
@@ -438,7 +439,8 @@ void sound_effects_update(void)
 	}
 }
 
-// Makes the pool of the effects in the static memory pool. Returns false if there is no room.
+// Allocates the effect pool in static memory and returns true when it is ready for use.
+// Returns false if there is no room.
 // @retail 0x21d490
 bool sound_effects_initialize(void)
 {
@@ -522,8 +524,8 @@ static inline s_sound_effect_marker const *sound_effect_marker(void const *marke
 	return (s_sound_effect_marker const *)marker;
 }
 
-// Keeps a companion sound at the location of its effect until the effect stops. Returns false once the effect is
-// missing or marked for deletion.
+// Returns true while the companion's effect exists and is not marked for deletion.
+// Updates the companion's location only while the effect is also running.
 // @retail 0x21d970
 bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -535,9 +537,10 @@ bool __stdcall sound_effect_only_update(long object_index, long tag_index, s_sou
 	return result;
 }
 
-// Gives a sound with an effect its location, which comes from the effect. Returns false once the effect has
-// stopped. This and the next five functions are the callbacks of g_sound_effect_source_callback_table, with which
-// the effect takes the place of the sound's source. They pass most other requests on to the original source.
+// Updates the sound's location from its effect and returns true while the effect is running.
+// Once the effect stops, returns false and leaves the location alone. This and the next five functions are
+// the callbacks of g_sound_effect_source_callback_table, with which the effect takes the place of the sound's
+// source. They pass most other requests on to the original source.
 // @retail 0x21d9f0
 bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {
@@ -579,7 +582,8 @@ void __stdcall sound_effect_source_on_voice_update(long object_index, long marke
 	}
 }
 
-// Lets the original source change the voice's mix. Returns false, for no change, if it has no such callback.
+// Asks the original source to adjust the voice's mix and returns true if playback should keep the changes.
+// Returns false if the original source has no such callback.
 // @retail 0x21da70
 bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
 	s_sound_source_view const *source, s_sound_spatialization_view *spatialization)

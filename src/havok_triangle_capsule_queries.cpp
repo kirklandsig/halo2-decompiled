@@ -19,7 +19,8 @@ void c_havok_triangle_capsule_agent::get_penetrations(
 	havok_capsule_triangle_agent_penetrations(capsule_body, triangle_body, input, &swapped);
 }
 
-// The direct overlap test measures the triangle on each call.
+// Reports the triangle and capsule as an overlapping pair if either of the first two contacts
+// has negative separation. This direct test measures the triangle on each call.
 // @retail 0x2f77f0
 void __cdecl havok_triangle_capsule_penetrations(void const *triangle_body, void const *capsule_body, void const *input, void *collector)
 {
@@ -27,8 +28,8 @@ void __cdecl havok_triangle_capsule_penetrations(void const *triangle_body, void
 	havok_capsule_triangle_penetrations(capsule_body, triangle_body, input, &swapped);
 }
 
-// If the closer contact is within tolerance, the collector moves the point to the capsule
-// and turns the normal towards the triangle.
+// Reports the closer of the first two contacts if its separation is below the query tolerance.
+// The collector moves the point to the capsule and turns the normal toward the triangle.
 // @retail 0x2f7850
 void c_havok_triangle_capsule_agent::get_closest_points(
 	void const *triangle_body, void const *capsule_body, void const *input, void *collector)

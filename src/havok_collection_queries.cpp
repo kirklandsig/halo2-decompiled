@@ -183,7 +183,8 @@ void c_havok_collection_agent::havok_collection_agent_closest_points(s_havok_col
 	havok_timer_try_append("Et");
 }
 
-// For each accepted child of the collection, the two shape types select the closest point query.
+// Finds closest points between each accepted child and the other body and sends them to the collector.
+// The two shape types select the query for each child.
 // @retail 0x2ebe40
 void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body, s_havok_collection_query_input const *input, void *collector)
 {
@@ -206,8 +207,8 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// As in the original, the entry pointer never advances. The first stored agent casts its child once
-// per stored entry. The optional start_collector receives closest points at the start of the path.
+// Casts the first stored child once per stored entry. As in the original, the entry pointer
+// never advances. The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {
@@ -228,7 +229,8 @@ void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collec
 	havok_timer_try_append("Et");
 }
 
-// Without a stored agent, the dispatcher casts each accepted child of the collection against the other body.
+// Casts each accepted child of the collection against the other body.
+// The dispatcher selects the cast by the two shape types without using a stored agent.
 // @retail 0x2ec020
 void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side const *collection_body, s_havok_collection_query_side const *other_body, s_havok_collection_query_input const *input, void *collector, void *start_collector)
 {
@@ -324,8 +326,9 @@ public:
 	c_havok_pair_swap_collector(s_havok_early_out_collector *target) : target(target) {}
 	virtual ~c_havok_pair_swap_collector() {}
 #if GAME_BUILD
-	/* In the original's table this slot is c_havok_flip_body_pair_collector::add. With the empty function
-	   below, the PC version would lose the pairs found. */
+	/* Forwards the pair with the bodies back in the caller's order.
+	   In the original's table this slot is c_havok_flip_body_pair_collector::add.
+	   With the empty function below, the PC version would lose the pairs found. */
 	virtual void add_pair(long first, long second)
 	{
 		((c_havok_flip_body_pair_collector *)(void *)this)->c_havok_flip_body_pair_collector::add(
@@ -355,8 +358,9 @@ public:
 	c_havok_hit_flip_collector(void *target) : target(target) {}
 	virtual ~c_havok_hit_flip_collector() {}
 #if GAME_BUILD
-	/* In the original's table this slot is c_havok_flip_point_collector::add. With the empty function below,
-	   the PC version would lose the hits found. */
+	/* Moves the point to the other body, reverses the normal and forwards the hit in the caller's order.
+	   In the original's table this slot is c_havok_flip_point_collector::add.
+	   With the empty function below, the PC version would lose the hits found. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_point_collector *)(void *)this)->c_havok_flip_point_collector::add((s_havok_collision_point const *)hit);

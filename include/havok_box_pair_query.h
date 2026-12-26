@@ -1,6 +1,7 @@
 /* c_havok_box_box_query finds one contact or updates the pair's saved contacts.
    The transform, overlap, projection, validation and normal routines use different
-   views of the same query. The overlap test can also run on its own. */
+   views of the same query. To test overlap alone, first call havok_box_compute_relative_transform
+   to put the second box's axes and the offset between centers in the query. */
 
 #ifndef HAVOK_BOX_PAIR_QUERY_H
 #define HAVOK_BOX_PAIR_QUERY_H

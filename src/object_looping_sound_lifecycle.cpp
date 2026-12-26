@@ -122,8 +122,8 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 // Volatile so sound_classes_fade_on_finish reloads and converts the gain for each ambient class.
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 
-// At the end of a multiplayer match, nature and machinery fade to 0.2 gain.
-// Other named classes fade to silence over the same second.
+// Fades named sound classes over one second when a multiplayer match ends.
+// Ambient nature and machinery fade to 0.2 gain. The other named classes fade to silence.
 // @retail 0x188cd0
 void sound_classes_fade_on_finish(void)
 {
@@ -145,7 +145,7 @@ void sound_classes_fade_on_finish(void)
 // The barrier in sound_classes_fade_in_map is there to match the original's code.
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// On a new multiplayer map, named classes fade in from silence over two seconds.
+// Fades named sound classes in from silence over two seconds when a multiplayer map starts.
 // @retail 0x188d60
 void sound_classes_fade_in_map(void)
 {

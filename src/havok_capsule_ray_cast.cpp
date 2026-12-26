@@ -1,6 +1,9 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): casting a segment against a capsule, and the two searches it uses:
-// the closest points of two infinite lines, and the point of a segment closest to a given point.
+// Havok casts a segment against a capsule. Start with havok_capsule_cast_segment.
+// Its two searches find the closest points of two infinite lines and the point on a segment
+// closest to a given point.
+// The shuffle masks 0, 0x55 and 0xaa repeat the first, second and third components respectively
+// in all four lanes.
 
 #include "havok_shape_type_names.h"
 #include "havok_tag_shape_queries.h"
@@ -65,7 +68,8 @@ public:
 	void havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out);
 };
 
-// Gives start when the point projects before it, end when the point projects past it, else the projection.
+// Writes the point on the segment closest to the given point.
+// A projection before start gives start. A projection past end gives end. Otherwise out gets the projection.
 // @retail 0x2ddfc0
 void c_havok_segment_point_query::havok_segment_closest_point(__m128 const &point, __m128 const &start, __m128 const &end, __m128 &out)
 {

@@ -2,6 +2,7 @@
 
 // Plans an actor's ground or flight path to its movement goal and records arrival or failure.
 // Start at actor_plan_path, at the end.
+// For movement relative to the actor's facing, see actor_get_local_movement_direction.
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -246,7 +247,8 @@ real actor_get_remaining_path_length(long actor_index)
 }
 #pragma function(_ReadWriteBarrier)
 
-// This inline copy sets the origin without a call under /Ob1.
+// Set the starting point and sector for a path search.
+// This inline copy avoids a call under /Ob1.
 static inline void path_source_set_point(s_path_source *source, s_path_node_position const *point, long start_sector_index)
 {
 	source->has_point = true;
@@ -298,7 +300,8 @@ void actor_initialize_path_source(long actor_index, s_path_source *source)
 	}
 }
 
-// Express the direction relative to forward. A planar frame discards the vertical component.
+// Express the movement vector relative to forward and normalize the result.
+// A planar frame discards the vertical component.
 // @retail 0x1f8510
 void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f const *vector, vector3f const *forward, vector3f *direction_out)
 {
@@ -327,7 +330,9 @@ void __stdcall actor_get_local_movement_direction(bool full_frame, vector3f cons
 	}
 }
 
-// Resolves the destination before searching. Direct goals and flying perches select a flight route.
+// Resolve the goal and return true if the planner can proceed to the route checks.
+// Direct goals and flying perches select a flight route.
+// A character without perch movement keeps its previous destination for a perch goal.
 static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *actor, short *route_mode, bool *direct)
 {
 	switch (actor->goal_type)
@@ -409,8 +414,9 @@ static __forceinline bool goal_from_target_kind(long actor_index, s_actor_view *
 	return true;
 }
 
-// Plans a path to the actor's movement goal, reusing a supplied search for sector or flight routes.
-// Passengers give up their goals and return false. Other actors can return true without needing to move.
+// Plan a path to the actor's goal and return true for a usable route or when no move is needed.
+// Reuse a supplied search for sector or flight routes.
+// Passengers give up their goals and return false.
 // @retail 0x1f8a70
 bool __stdcall actor_plan_path(long actor_index, long existing_search)
 {

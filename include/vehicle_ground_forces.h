@@ -17,7 +17,10 @@ enum
 	k_vehicle_main_body = 0
 };
 
-// The two bytes share a word for flag updates. Direct steering marks reverse input above 0.3 in magnitude.
+// These flags describe the vehicle's driving and motion state. The two bytes share a word for flag updates.
+// At the region switch speed, the vehicle marks model regions as fast. With the handbrake engaged,
+// it excludes the regions of wheels that use the handbrake. has_masked_fast_regions records that case.
+// Direct steering marks reverse input above 0.3 in magnitude.
 struct s_vehicle_driving_flags
 {
 	word has_fast_regions : 1;
@@ -210,10 +213,12 @@ CHECK_OFFSET(s_vehicle_physics_state, points, 0x90);
 CHECK_OFFSET(s_vehicle_physics_state, contacts, 0xb10);
 CHECK_SIZE(s_vehicle_physics_state, 0x1890);
 
-/* Writes net force to linear and net torque to angular, pushes loose bodies and updates slip effects.
-   Returns true if the parking brake can hold. More than half of the intact contacts must grip, none may
-   report a surface velocity, not even one of zero, and the vehicle's up axis must have a vertical component
-   above slope_none. */
+/* Writes net force to linear and net torque to angular and returns true if the parking brake can hold.
+   It also pushes loose bodies and updates slip effects.
+   More than half of the intact contacts must grip. A contact grips if it is compressed, has a usable
+   rolling direction along the ground and stays within the selected sliding speed threshold.
+   No intact contact may report a surface velocity, even one of zero. The vertical component of the
+   vehicle's up axis must exceed slope_none. */
 bool __stdcall vehicle_compute_ground_forces(
 	s_vehicle_physics_state *state, vector3f *linear, vector3f *angular);
 

@@ -56,12 +56,13 @@ void __fastcall dynamic_firing_points_set_owner(long actor_index, long owner_ind
    does not allow cover, the root has no ground sector or the pool is full. */
 long __fastcall dynamic_firing_points_create_cover(long object_index);
 
-/* Finds a firing point near a cover marker that can be reached from the owner's ground point.
-   Requires a cover set. The right pose (1) steps 0.25 world units along the marker's horizontal
-   left axis. The left pose (2) steps the same distance against it. The center pose (3) has no
-   side offset. All three add 0.15 times the horizontal part of the marker's up axis.
-   Returns true with the path point in output and its sector in output_sector.
-   On success output_world_point, if supplied, gets the world position. */
+/* Returns true if it finds a firing point near the marker that is reachable from the owner's
+   ground point. Requires a cover set. The right pose (1) steps 0.25 world units along the
+   marker's horizontal left axis. The left pose (2) steps the same distance against it.
+   The center pose (3) has no side offset. All three add 0.15 times the horizontal part
+   of the marker's up axis.
+   On success, output gets the path point and output_sector gets its sector.
+   If supplied, output_world_point gets the world position on success. */
 bool __fastcall dynamic_firing_points_project_marker(
 	long record_index, s_object_marker const *marker, short pose, point3f *output_world_point,
 	s_path_node_position *output, long *output_sector);
@@ -82,9 +83,10 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
    An object_index of NONE fails. */
 bool __fastcall dynamic_firing_points_can_attach(long actor_index, long object_index, bool ignore_speed);
 
-/* Fills a free slot with a standing position. Poses 1 through 3 mark cover. A null direction gives
-   zero yaw and pitch. Returns true for an occupied slot without replacing it, false for an index outside
-   [0, 31] or a new point with no leaf or cluster. */
+/* Returns true if it adds a standing position or the slot is already occupied.
+   Leaves an occupied slot unchanged. Poses 1 through 3 mark cover. A null direction gives
+   zero yaw and pitch. Returns false for an index outside [0, 31] or a new point with no
+   leaf or cluster. */
 bool __fastcall dynamic_firing_points_add_marker(
 	long record_index, s_path_node_position const *point, short entry_index, short pose, long sector_index,
 	vector3f const *direction);

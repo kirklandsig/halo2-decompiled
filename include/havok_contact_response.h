@@ -1,9 +1,9 @@
 #ifndef HAVOK_CONTACT_RESPONSE_H
 #define HAVOK_CONTACT_RESPONSE_H
 
-/* The material_kind of a body gives its response type, and the types of the two bodies together select what
-   manages their contacts. Ignoring them takes precedence over only reporting them, and that over a constraint
-   that keeps the bodies apart. */
+/* The two bodies select a contact manager for the pair. A listener can also reject an individual contact.
+   Each body's material_kind gives its response type. Ignoring contacts takes precedence over reporting
+   them without a constraint. Reporting alone takes precedence over keeping the bodies apart. */
 enum
 {
 	_contact_response_constraint = 1,

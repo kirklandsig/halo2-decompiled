@@ -7,7 +7,8 @@
 
 struct transform4x3f;
 
-/* Uses the first free slot, dropping the request if all are busy. Spawning starts immediately.
+/* Starts spawning a swarm for an effect immediately in the first free slot.
+   Drops the request if all slots are busy.
    The matrix is relative to the source node or in world space for source_object_index NONE.
    Speed limits are in world units per second. */
 void __stdcall swarm_request_effect_spawn(

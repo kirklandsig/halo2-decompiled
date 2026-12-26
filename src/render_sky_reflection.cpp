@@ -30,8 +30,9 @@ enum
 	k_sky_reflection_height = 256,
 };
 
-// Clear the reflection texture to the supplied color before drawing the mirrored sky.
-// Returns true even when no sky is drawn.
+// Draws the sky reflected across the water at height and always returns true, even if no sky draws.
+// Clears the reflection texture to the supplied color first. Restores the main view, target and shader
+// constants afterward.
 // @retail 0x3bd00
 bool __stdcall render_sky_reflection(real height, dword color)
 {

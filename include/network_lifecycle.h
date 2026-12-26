@@ -36,8 +36,9 @@ public:
    It can exchange messages with a machine before a connection exists. */
 struct s_network_message_gateway
 {
-	/* Dispatch each decoded message with its sender's address if a handler is present.
-	   Return false for a debug marker or decoding failure. Earlier messages still take effect. */
+	/* Read the packet and return true if no debug marker or decoding failure is detected.
+	   Pass each decoded message and its sender's address to the handler if present.
+	   Earlier messages still take effect if a later message fails. */
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
 
 	byte is_initialized[4]; /* Startup sets the first byte when it attaches the link. */

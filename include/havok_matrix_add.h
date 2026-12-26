@@ -1,3 +1,5 @@
+/* Add 3x3 matrices when combining inertia tensors. The addition includes the fourth float of each column. */
+
 #ifndef HAVOK_MATRIX_ADD_H
 #define HAVOK_MATRIX_ADD_H
 

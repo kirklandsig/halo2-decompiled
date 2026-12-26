@@ -254,16 +254,17 @@ void contrails_pools_make_invalid(void);
 /* Removes every point, and every contrail that no object holds any more. The others go on without points. */
 void __fastcall contrails_delete_all(void);
 
-/* Finds the leaf and cluster of every point again after another part of the level has been loaded. Points
-   outside of any cluster are left as they are. */
+/* Finds each point's leaf and cluster again after another part of the level loads.
+   Points with no previous cluster keep their saved location. */
 void contrails_update_locations(void);
 
 /* Returns a new contrail index and emits the first points if active. Returns NONE for a missing tag or
    bitmap or a full pool. attachment_index selects the entry that names the markers to follow. */
 long __fastcall contrail_create_for_attachment(long object_index, short attachment_index, long tag_index);
 
-/* Over dt seconds, an emitting contrail requests at least one point per marker, skipping markers that
-   coincide with their newest point. Detaching stops emission and leaves the existing points to age. */
+/* Updates a contrail at its attachment for dt seconds and records that time for the frame update.
+   An emitting contrail requests at least one point per marker. It skips markers that coincide
+   with their newest point. Detaching stops emission and leaves the existing points to age. */
 void __fastcall contrail_update(long contrail_index, bool detach, real dt);
 
 /* Advances all contrails by one frame of dt seconds: adds points, ages and moves them, and scrolls and animates

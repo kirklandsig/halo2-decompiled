@@ -13,7 +13,8 @@ enum
 	_month_december = 12
 };
 
-// The result is zero on ordinary days. Only the first four holidays change the object function value.
+// Return today's holiday number from the local calendar, or zero on ordinary days.
+// Only the first four holidays change the object function value.
 // @retail 0x139090
 long holiday_get_today()
 {

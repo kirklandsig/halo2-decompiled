@@ -21,8 +21,8 @@ public:
 	/* Returns the page size in bytes. */
 	virtual long get_page_size() = 0;
 
-	/* Rounds size bytes up to whole pages. The alignment in bytes is alignment_mask + 1,
-	   a power of two from 4 KiB through 64 KiB.
+	/* Allocates a run of pages and returns its starting address. Rounds size bytes up to whole pages.
+	   The alignment in bytes is alignment_mask + 1, a power of two from 4 KiB through 64 KiB.
 	   Returns NULL for other alignments or when no run fits. */
 	virtual void *allocate_pages(long alignment_mask, long size, long unused) = 0;
 	virtual ~c_page_allocator();
@@ -36,7 +36,8 @@ public:
 	virtual long get_page_size();
 	virtual void *allocate_pages(long alignment_mask, long size, long unused);
 
-	/* size includes the header page. The heap updates counter on each allocation and release. */
+	/* Initializes an empty heap and sets the caller's count of allocated pages to zero.
+	   size includes the header page. The heap updates counter on each allocation and release. */
 	__forceinline c_page_heap(long size, long *counter)
 	{
 		base = (byte *)this + k_page_heap_page_size;

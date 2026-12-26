@@ -15,10 +15,11 @@ struct s_impact_data;
 long __fastcall havok_component_impact_find(
 	s_havok_component *component, s_impact_data const *contact, bool check_position);
 
-/* Returns false if the body cannot record impacts. NONE skips that test. Otherwise returns whether
-   both the list and pool have room after any deletion. A full list loses the last entry in list order
-   whose priority exceeds maximum_camera_distance_squared. If only the pool is full, the same test
-   applies to its last sorted slot. Priority can include a factor of 1.5 for sounds or effects. */
+/* Tries to make room for an impact and returns true if both the component list and global pool
+   have room after any deletion. Returns false if the body cannot record impacts. NONE skips that test.
+   A full list loses the last entry in list order whose priority exceeds maximum_camera_distance_squared.
+   If only the pool is full, the same test applies to its last sorted slot.
+   Priority can include a factor of 1.5 for sounds or effects. */
 bool __fastcall havok_component_impact_make_room(
 	long rigid_body_index, s_havok_component *component, real maximum_camera_distance_squared);
 

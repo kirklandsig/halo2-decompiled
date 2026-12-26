@@ -1,4 +1,6 @@
-/* Round scores and player and team statistics travel from the host to each machine. */
+/* Changes to the match's table of scores and statistics (s_statborg), which has a row for each player and team.
+   The host replicates it: build and apply below pack the changed rows and unpack them on the other machines.
+   In the functions here, column is a column of the table and counter a statistic of the game results. */
 
 #ifndef MULTIPLAYER_SCORE_TRACKING_H
 #define MULTIPLAYER_SCORE_TRACKING_H
@@ -8,37 +10,39 @@
 struct s_statborg;
 struct s_statborg_columns;
 
-/* Add delta as a signed short and limit the statistic to -30000 through 30000. A counter of NONE
-   skips the game results. With by_team set in a team variant, also add delta to the player's team
+/* Adds delta, as a signed short, to a player's statistic and limits it to -30000 through 30000. A counter of
+   NONE skips the game results. With by_team set in a team variant, also adds delta to the player's team
    if the player has one. */
 void __fastcall game_engine_add_player_statistic(
 	long player_index, long counter, s_statborg *statistics, long column, long delta, bool by_team);
 
-/* Team statistics use the same limits as player statistics. The optional results counter receives the
-   team's new total after the limit is applied. */
+/* Adds delta to a team's statistic, within the same limits as for a player. Unless counter is NONE, the game
+   results get the new total too, while they are enabled and not locked, and apply their own limits to it. */
 void __fastcall game_engine_add_team_statistic(
 	long team, s_statborg *statistics, long column, long counter, short volatile delta);
 
-/* Clearing one field marks the entire row for replication. */
+/* Sets one of a player's statistics to zero and marks the entire row for replication. */
 void __fastcall game_engine_clear_player_statistic(long player_index, long column, s_statborg_columns *table);
 
-/* A full reset also clears the streaks and last kill time outside the replicated part of the row. */
+/* Clears a player's entire row, also the streaks and last kill time outside the replicated part. */
 void __fastcall game_engine_reset_player_statistics(long player_index, s_statborg_columns *table);
 
-/* Swapping two players marks both rows for replication. Distributed clients leave the swap to the host. */
+/* Exchanges the rows of two players and marks both for replication. Distributed clients, whose state comes from
+   the host, leave the swap to it. */
 void __fastcall game_engine_swap_player_statistics(long first_slot, s_statborg_columns *table, long second_slot);
 
-/* Round scores carry into the totals and player streaks start over. During the finish countdown the last
+/* Adds the round scores to the totals and starts the player streaks over. During the finish countdown the last
    round's scores stay in the table. */
 void __fastcall game_engine_accumulate_round_scores(s_statborg *table);
 
-/* mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
-   Compare the first nine columns of each selected row with the previous s_score_update_packet in packet_data.
-   Update the packet and leave only the changed rows in the mask. */
+/* Brings the s_score_update_packet in packet_data up to date with the first nine columns of the selected rows.
+   mask_address points to a dword. Bits 0 through 15 select players and bits 16 through 23 select teams.
+   Only the rows that differed from the packet stay in the mask. statistics_state is the score table. */
 void __stdcall game_engine_build_statistics_update(void *statistics_state, long mask_address, void *packet_data);
 
-/* Apply the selected rows and return true. When a local player's betrayal or betrayal assist count rises,
-   the game reports each incident separately, even if several arrive in one update. */
+/* Copies the selected rows from the packet into the score table, statistics_state, and returns true. When a
+   local player's betrayal or betrayal assist count rises, the game reports each incident separately, even if
+   several arrive in one update. */
 bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long mask, void *packet_data);
 
 #endif

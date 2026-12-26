@@ -1,5 +1,7 @@
-/* An object index selects a header in g_object_headers. The header points to the object's current
-   address. Its common data comes first, followed by the data for its type and any extra blocks. */
+/* Describes how an object index leads to the object's data. Start at OBJECT_DATUM_AT near the end.
+   The index selects an s_object_header_datum in g_object_headers. The header points to the object's
+   current address. The s_object_common_datum comes first, followed by the data for its type and any
+   extra blocks. */
 
 #ifndef OBJECT_DATUM_H
 #define OBJECT_DATUM_H

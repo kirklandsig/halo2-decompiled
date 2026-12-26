@@ -702,6 +702,7 @@ byte g_curve_transition_sample_table[k_transition_curve_count][k_curve_sample_co
 	},
 };
 
+// Returns the value of a repeating curve at the given input.
 // Keep the periodic lookup out of line for the original compiler.
 __declspec(noinline) real curve_evaluate_periodic(short curve, real input);
 

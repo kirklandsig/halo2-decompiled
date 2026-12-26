@@ -1,5 +1,6 @@
-/* An entity is a thing that all machines of a network game know, such as a unit. Each channel tracks which entities
-   one other machine knows about and which changes still need delivery.
+/* Tracks which entities one other machine knows about and which changes still need delivery.
+   An entity is a thing the machines share, such as a unit. Start at c_replication_entity_channel
+   for one machine's state and at c_replication_entity_owner for the calls to the simulation database.
    The channels share a handle table and keep separate records for packets awaiting acknowledgement. */
 
 #ifndef REPLICATION_ENTITY_CHANNEL_H
@@ -131,7 +132,8 @@ struct s_replication_sent_packet
 class c_replication_entity_owner
 {
 public:
-	/* Writes the type, creation data and allowed initial fields. Fails on a partial initial update. */
+	/* Writes the type and creation data and returns true if it also writes all requested initial fields
+	   allowed by the entity type. A partial initial update fails. */
 	virtual bool write_creation(long handle, dword mask, long observers, s_bitstream *stream,
 		long reserved_bits, long *written_fields) = 0;
 
@@ -149,7 +151,8 @@ public:
 	/* The database's description slot is unused by the channel. */
 	virtual void describe_creation() = 0;
 
-	/* Writes the fields in mask. Returns true if the writer succeeded and written_fields names at least one field. */
+	/* Writes fields selected by mask and returns true if the writer succeeds and writes at least one field.
+	   written_fields identifies the fields actually written. */
 	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream,
 		long reserved_bits, long *written_fields) = 0;
 

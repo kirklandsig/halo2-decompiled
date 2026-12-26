@@ -21,9 +21,12 @@ public:
 	REFERENCED_NEW_WITH_RELEASE(k_havok_entity_allocation_tag, s_havok_entity_allocation_header,
 		havok_entity_free_block)
 
-	/* Takes the material kind and contact delay in ticks from description. Starts outside any island. */
+	/* Initializes the entity with the material kind and contact report delay from description.
+	   The delay counts calls to process contacts to skip between reports.
+	   The entity starts outside any simulation island, a group of bodies simulated together. */
 	c_havok_physics_entity(s_havok_body_description const *description);
-	/* Notifies listeners before releasing the deactivator. */
+	/* Notifies listeners that the entity is being destroyed before releasing the deactivator.
+	   The deactivator decides when the entity can sleep. */
 	virtual ~c_havok_physics_entity();
 	HAVOK_ENTITY_REGISTRY
 };

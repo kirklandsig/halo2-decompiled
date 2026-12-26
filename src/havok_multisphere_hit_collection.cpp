@@ -3,6 +3,9 @@
 #include "havok_matrix_compare.h"
 #include "havok_shape_hit_report.h"
 
+// A multisphere ray test reports the nearest entry before the collector's cutoff.
+// The collector receives the sphere index and a world-space normal.
+
 // The hit record stores the collector's cutoff fraction as a word.
 struct s_havok_multisphere_collected_hit
 {

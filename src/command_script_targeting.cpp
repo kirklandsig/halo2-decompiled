@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The script commands that change what an actor looks and aims at, follows and fires at, how it moves,
-   waits and stands in formation, its animation mode and the speed of its vehicle. The script evaluators
-   in hs_game_evaluators.cpp call these commands to set orders and settings for command_scripts.cpp. */
+/* These script commands control what an actor looks at, aims at, follows and fires at. They also control
+   movement, waits, formation, animation mode and vehicle speed. The script evaluators in
+   hs_game_evaluators.cpp call them to set orders and settings for command_scripts.cpp.
+   Start at command_script_start_object_follow for following, command_script_target_player for targeting
+   or command_script_move_by_heading for movement. */
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -250,8 +252,8 @@ void command_script_move_by_heading(real heading_degrees, real distance, real fa
 	}
 }
 
-// Enabling fire with an object sets it as the script's aim target and clears the look target.
-// Disabling fire or passing NONE leaves both targets unchanged.
+// Enables or disables firing. Enabling fire with an object sets it as the script's aim target
+// and clears the look target. Disabling fire or passing NONE leaves both targets unchanged.
 // @retail 0x2771d0
 void command_script_fire_at_object(bool enable, long object_index)
 {
@@ -283,8 +285,8 @@ void command_script_wait_seconds(real seconds)
 	}
 }
 
-// Enabling fire with a point sets it as the script's aim target and clears the look target.
-// Disabling fire or passing NONE leaves both targets unchanged.
+// Enables or disables firing. Enabling fire with a point sets it as the script's aim target
+// and clears the look target. Disabling fire or passing NONE leaves both targets unchanged.
 // @retail 0x277210
 void command_script_fire_at_point(bool enable, long point_index)
 {

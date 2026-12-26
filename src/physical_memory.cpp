@@ -203,8 +203,8 @@ static inline long pages_for_size(s_page_cache_allocator const *physical, long s
 	return count;
 }
 
-// Whether candidate is a better span to free than best: its most recently used block was last used earlier.
-// Free space counts as time zero. Of two equally old spans the smaller one is better.
+// Returns true if candidate is older than best or equally old and smaller.
+// The most recent use of any block determines the span's age. Free space counts as time zero.
 static __forceinline bool earlier_candidate(s_block_candidate const *candidate, s_block_candidate const *best)
 {
 	bool earlier = false;

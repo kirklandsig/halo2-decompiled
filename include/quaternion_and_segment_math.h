@@ -73,7 +73,9 @@ long __fastcall segments_are_within_radius(
 real __fastcall ray_get_sphere_entry(
 	point3f const *origin, vector3f const *direction, point3f const *center, real radius);
 
-/* Tests a point less than 0.01 from the triangle plane by dropping the dominant normal axis.
+/* Returns true if the point is less than 0.01 from the triangle plane and its projection
+   falls in the triangle within the edge tolerance. The projection drops the coordinate
+   with the largest absolute component of the normal.
    Only a hit writes the projected point's weights for vertices B and C. */
 bool __fastcall point_is_on_triangle(
 	point3f const *point, point3f const *vertex_a, point3f const *vertex_b, point3f const *vertex_c,

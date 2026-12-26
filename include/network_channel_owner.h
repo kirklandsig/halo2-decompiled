@@ -10,12 +10,15 @@
 class c_network_channel_owner
 {
 public:
-	/* In a live session peers trust the host and the host trusts its members. */
+	/* Return true if the live session accepts this channel. A peer accepts only the host's
+	   channel. The host accepts any member's channel. Both tests use this rule. */
 	virtual bool channel_is_host_or_local(long channel_index) { return false; }
 	virtual bool channel_is_trusted(long channel_index) { return false; }
 
-	/* The observer sets force when reconnecting a previously connected channel. This lets the host
-	   retry a machine with no players. A peer that has begun leaving still refuses the retry. */
+	/* Return true if the observer may retry the connection to this member.
+	   A channel without a member cannot retry. The observer sets force when reconnecting
+	   a previously connected channel. This lets the host retry a machine with no players.
+	   A peer that has begun leaving still refuses the retry. */
 	virtual bool channel_may_retry_connection(long channel_index, bool force) { return false; }
 
 	/* A peer announces itself when its connection to the host opens. On disconnect the host forgets
@@ -23,7 +26,8 @@ public:
 	virtual void channel_connection_changed(long channel_index, long local_sequence, bool connected) {}
 	virtual void channel_closed(long channel_index) {}
 
-	/* A channel can have a member slot before the roster arrives. Return NONE for no slot. */
+	/* Return the member slot for this channel, or NONE if it has no slot.
+	   A channel can have a member slot before the roster arrives. */
 	virtual long find_member_by_channel(long channel_index) { return NONE; }
 };
 

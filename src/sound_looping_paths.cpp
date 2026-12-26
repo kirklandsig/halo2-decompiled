@@ -46,7 +46,8 @@ enum
 extern real g_weather_fade_current;
 
 /* One of the nearest loops. It has two independent levels. decibels comes from the full path length, including
-   travel between clusters. The playback scale depends only on distance to the portal. */
+   travel between clusters. The playback scale blends the portal gain toward the inside or outside gain
+   as the distance to the portal grows from zero to the sound's range. Weather can change all three gains. */
 struct s_loop_path_choice
 {
 	real distance;
@@ -202,7 +203,9 @@ PRIVATE inline real loop_path_fade_time(long source)
 	return fade_time;
 }
 
-// Where position lies on the way from start to end, limited to 0 to 1. A nearly empty interval becomes a step.
+// Returns the fraction of the way from start to end at position, limited to 0 through 1.
+// A nearly empty interval becomes a step at start. If increasing is true, the result is 0 below start
+// and 1 at or above it. Otherwise the two results are reversed.
 // This is real_inverse_lerp_clamped (clamped_inverse_lerp.h), written out to match the original's code.
 PRIVATE inline real loop_path_fraction(real start, real end, real position, bool increasing)
 {
@@ -224,7 +227,8 @@ PRIVATE inline s_loop_path_datum *loop_path_get(s_record_pool *pool, long index)
 	return &((s_loop_path_datum *)pool->data)[index & k_record_pool_index_mask];
 }
 
-// Starts an ambient loop under explicit control with the supplied playback scale.
+// Starts an ambient loop under explicit control with the supplied playback scale and returns its index.
+// Returns NONE if the tag is NONE or the loop cannot be allocated.
 __forceinline long loop_path_start(s_record_pool *pool, long tag, real scale)
 {
 	long index = NONE;
@@ -317,7 +321,8 @@ void __stdcall sound_ambience_update_loops(s_structure_bsp_tag *bsp, long listen
 			}
 		}
 
-		// Both choices use the inside gains if the first path belongs to the listener's cluster.
+		// If the first path belongs to the listener's cluster, both choices blend from their portal gains
+		// toward their inside gains. Otherwise both blend toward their outside gains.
 		// A later path with the first choice's tag can supply its portal distance and replacement gains.
 		bool inside = cluster == clusters[0];
 		if (count > 1 && choices.count && inside)
@@ -586,6 +591,8 @@ void __stdcall sound_listener_update_environments(real elapsed)
 						}
 
 						// Set the fade time and the arc each environment covers around the camera.
+						// Inside the environment, the arc faces away from the portal. Outside, it faces the portal.
+						// An empty slot covers the full circle with zero gain.
 						long i = 0;
 						do
 						{

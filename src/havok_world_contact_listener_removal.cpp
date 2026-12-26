@@ -4,6 +4,7 @@
 
 #include "havok_world_contact_events.h"
 
+// Removes a contact listener by clearing its slot in the world's list.
 // The listener must be registered. A missing listener gives index -1, so the write
 // clears the slot immediately before the array.
 // @retail 0x30c420

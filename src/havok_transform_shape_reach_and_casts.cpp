@@ -77,7 +77,8 @@ public:
 	virtual void collect_ray_hits(s_havok_child_ray const *ray, s_havok_child_collidable const *description, void *collector) {}
 };
 
-// With no placement supplied, the child starts with the identity transform.
+// Retains the child and sets its placement to the identity transform.
+// This constructor takes no placement from the caller.
 // @retail 0x2de890
 c_child_transform::c_child_transform(c_havok_reference_counted *child_shape)
 	: child(child_shape)
@@ -117,7 +118,8 @@ float c_child_transform::havok_transform_shape_get_reach(__m128 const &direction
 	return result;
 }
 
-// Cast in child coordinates. On a hit, rotate the normal back to the caller's frame.
+// Casts the ray in child coordinates and returns a nonzero value on a hit.
+// On a hit, it rotates the normal back to the caller's frame.
 // @retail 0x2de9e0
 c_havok_child_ray_result c_child_transform::havok_transform_shape_cast_ray(s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const
 {
@@ -150,6 +152,7 @@ void c_child_transform::havok_transform_shape_collect_hits(s_havok_child_ray con
 	s_havok_shape_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
+	// The first argument is &description->placement->transform.
 	// The explicit offset is written this way to match the original's code.
 	placement.transform.compose(
 		(s_extent_transform const *)((unsigned long)description->placement + offsetof(s_havok_shape_placement, transform)),

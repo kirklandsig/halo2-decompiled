@@ -10,7 +10,8 @@
 class c_network_game_session;
 struct s_network_session_reservation;
 
-/* The first active reservation with this user ID wins. A miss leaves the optional output untouched. */
+/* Return true if this user ID has an active reservation. The optional output receives the first
+   matching reservation. A miss leaves the output untouched. */
 bool __fastcall network_session_find_reservation(
 	c_network_game_session *session, const XUID *identity, s_network_session_reservation **reservation_out);
 

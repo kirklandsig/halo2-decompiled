@@ -121,7 +121,7 @@ public:
 	virtual long get_type();
 	/* Finds the spawn and goal markers and clears the item timers. Always returns true. */
 	virtual bool initialize_for_map();
-	/* A base needs a spawn marker or a goal. */
+	/* Returns true if the base has a spawn marker or a first goal marker. */
 	virtual bool can_use_base(long base_index);
 	/* Welcomes a player who has a team and announces the sole defender if there is one. */
 	virtual void on_player_ready(long player_index);
@@ -137,8 +137,9 @@ public:
 	   A fully charged bomb can be planted on the next tick. In multi-flag games the home-flag rule
 	   blocks scoring if the carrier's own flag is missing or away from home. */
 	virtual void update_player(long player_index);
-	/* Returns false outside play. During play, NONE for either index skips the restrictions
-	   against picking up friendly flags, opposing bombs and planted bombs. */
+	/* Returns true if play is active and the player may pick up the objective.
+	   During play, NONE for either index skips the restrictions against picking up friendly flags,
+	   opposing bombs and planted bombs. Outside play the result is always false. */
 	virtual bool can_pick_up_objective(long player_index, long object_index);
 	/* Touching a friendly flag or opposing bomb away from home can return it or give a warning.
 	   Neutral items ignore touches. */
@@ -158,15 +159,19 @@ public:
 	   bomb stays armed until it returns home. */
 	virtual void on_objective_dropped(long object_index, long unit_index);
 
-	/* In the last five seconds returns the larger of the clock and overtime. When updates_overtime is set,
-	   the variant and allows_overtime must both permit extra time or the overtime clock clears. */
+	/* Returns the ticks left in the round, including overtime. The clock stays unchanged until
+	   the last five seconds, when the larger of the clock and overtime wins. In that window,
+	   when updates_overtime is set, the variant and allows_overtime must both permit extra time
+	   or the overtime clock clears. */
 	virtual long get_round_ticks_remaining(long ticks, bool updates_overtime, bool allows_overtime);
-	/* The defender normally gets the first base. The map can request the first playing team instead. */
+	/* Returns the first team to consider when assigning bases, normally the defender.
+	   The map can request the first playing team instead. */
 	virtual long get_first_team();
 	/* Only credited kills of carriers earn a medal and a special announcement. */
 	virtual void on_player_kill(long killer, long victim, bool kill_uncredited, long award);
 	virtual long get_kill_event(long killer, long victim, bool kill_uncredited);
-	/* Tests the spawn point's home or away conditions against the team or sole defender's item. */
+	/* Returns true if the spawn point's applicable home or away conditions allow the spawn.
+	   Checks the team's item or the sole defender's item. A missing item passes the test. */
 	virtual bool meets_objective_conditions(long player_index, long query_address);
 	/* Accepts only selector zero. */
 	virtual bool accepts_selector(long selector);
@@ -184,8 +189,9 @@ public:
 	virtual void initialize_mode_state(long state_size, s_engine_settings *update_address);
 	/* Replaces the requested mask with the fields that changed. */
 	virtual void build_mode_update(dword *flags, long state_size, long update_address);
-	/* Converts planter slots back into player indices, using NONE for empty slots. Applies the
-	   selected objective fields even if the shared update fails, in which case it returns false. */
+	/* Applies the selected match and objective fields and returns true unless the shared update fails.
+	   The objective fields still take effect on failure. Planter slots become player indices,
+	   with NONE for empty slots. */
 	virtual bool apply_mode_update(dword flags, long state_size, long update_address);
 };
 

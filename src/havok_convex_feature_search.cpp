@@ -8,6 +8,7 @@
 #include <float.h>
 #include <string.h>
 #include "havok_shape_penetration_test.h"
+#include "havok_shuffle_orders.h"
 
 #define k_float_magnitude_mask 0x7fffffff
 #define k_vector_xyz_mask 7
@@ -28,11 +29,6 @@ enum
 	k_tetrahedron_apex_face_count = 3,
 	k_tetrahedron_apex_index = 3,
 	k_no_separating_face = -1,
-	k_shuffle_splat_x = 0x00,
-	k_shuffle_splat_y = 0x55,
-	k_shuffle_splat_z = 0xaa,
-	k_shuffle_yzx = 0xc9,
-	k_shuffle_zxy = 0xd2,
 	k_shuffle_xy_pair = 0x44,
 	k_shuffle_zw_pair = 0xee,
 	k_shuffle_even_lanes = 0x88,
@@ -111,9 +107,11 @@ inline __m128 havok_tetrahedron_cross3(__m128 const &first, __m128 const &second
 	return _mm_sub_ps(_mm_mul_ps(first_yzx, second_zxy), subtrahend);
 }
 
-// Rank the three faces at the apex by signed squared distance. A zero normal gets the largest
-// finite score. Return the corner opposite the selected face, or -1 below the cutoff.
-// If the largest score is at most 10 percent above the runner-up, use edge projections to decide.
+// Returns the corner opposite the selected separating face, or -1 if no face qualifies.
+// The three faces at the apex are ranked by signed squared distance. Orientation is 1 for a tetrahedron
+// on the first shape and -1 for one on the second. A zero normal gets the largest finite score.
+// A winning score below the cutoff rules out all faces. If the largest score is at most 10 percent
+// above the runner-up, edge projections decide which face to keep.
 // @retail 0x303540
 static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation)
 {
@@ -203,7 +201,8 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 // Comparisons with the second shape's third vertex use a separate magnitude mask.
 static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask};
 
-// Compare x, y and z without a tolerance. The vertex ID in the fourth lane can differ.
+// Returns true when the two vertices have the same x, y and z coordinates without a tolerance.
+// The vertex ID in the fourth lane can differ.
 inline bool search_same_position(__m128 const &first, __m128 const &second, __m128 const &mask)
 {
 	__m128 difference = _mm_sub_ps(first, second);
@@ -396,8 +395,9 @@ inline void search_vertices(c_havok_pair_support_shape const *shape, __m128 *out
 	((c_havok_convex_vertex_provider const *)shape)->gather(ids, count, out);
 }
 
-// The signed squared advance must exceed the threshold at the first corner and match or exceed it
-// at every other corner.
+// Returns true when the new point lies far enough beyond the current corners along the search direction.
+// Advance is the projection of the difference from each corner onto that direction.
+// Its signed square must exceed the threshold at the first corner and match or exceed it at every other corner.
 __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &second_corner, __m128 const &third_corner, __m128 const &point, int count, __m128 const &direction, float threshold)
 {
 	__m128 const along = direction;
@@ -435,8 +435,8 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
-	// The cache begins with four consecutive 16-bit IDs, indexed as one array, first shape first.
-	// Separate pointers to the counts and IDs match the original's code.
+	// The four consecutive 16-bit IDs start at state->first_id. The search indexes them as one array,
+	// with the first shape's IDs first. Separate pointers to the counts and IDs match the original's code.
 	// The second shape's vertices stay in both frames so their IDs survive the transform.
 	s_havok_convex_search_features &s = *this;
 	s_havok_convex_search_state *counts = state;
@@ -552,7 +552,8 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	closest->normal_and_distance.m128_f32[3] = distance;
 	counts->first_count = (signed char)s.first_vertex_count;
 	counts->second_count = (signed char)s.second_vertex_count;
-	// The low 16 bits of each original vertex's fourth lane hold its ID.
+	// The low 16 bits of each original vertex's fourth lane hold its ID. This is vertex.id
+	// in s_havok_tagged_support_vertex in havok_convex_search_initialization.cpp.
 	int id_index = 0;
 	do
 	{

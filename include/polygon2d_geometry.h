@@ -14,14 +14,14 @@ struct plane2f;  /* A line in the plane, given by its normal and distance (vecto
    or zero if fewer than three form a hull. */
 long __fastcall polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull);
 
-/* Whether the point is inside the convex polygon or outside it by no more than the radius. The distance is
-   measured to the line through each edge, so near a corner a point a little farther away still passes. */
+/* Returns true if the point is inside the convex polygon or no more than the radius outside
+   each edge line. Near a corner, a point farther than the radius from the polygon can still pass. */
 bool __fastcall polygon2d_is_point_within_margin(
 	point2f const *point, real radius, short count, point2f const *points);
 
-/* Whether the point lies inside the convex polygon. A positive epsilon also admits points a little outside
-   an edge, by up to epsilon divided by the length of that edge, because the test compares a cross product
-   with -epsilon. */
+/* Returns true if the point passes every edge test for the convex polygon.
+   Each edge's cross product with the offset to the point must be at least -epsilon.
+   A positive epsilon admits points outside an edge by up to epsilon divided by its length. */
 bool __fastcall polygon2d_is_point_inside(
 	point2f const *points, short count, point2f const *point, real epsilon);
 

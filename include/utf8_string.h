@@ -5,9 +5,9 @@
 
 #include "base_definitions.h"
 
-/* Reads up to the first zero and encodes surrogate halves separately. destination_size counts bytes
-   including the final zero. If the buffer fills, the zero replaces the last byte, even within a character.
-   A zero size writes nothing. */
+/* Converts a zero-terminated UTF-16 string to UTF-8. It encodes each half of a surrogate pair separately.
+   destination_size counts bytes including the final zero. If the buffer fills, the zero replaces the last
+   byte, even within a character. A zero size writes nothing. */
 void __fastcall utf16_string_to_utf8_string(const word *source, char *destination, long destination_size);
 
 #endif

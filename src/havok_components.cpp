@@ -3,6 +3,8 @@
 // library): how they are made and freed, how the game reads, moves and pushes their bodies, and how it keeps
 // their joints, contacts and overlaps with phantoms (volumes that can push other bodies).
 // Start at havok_component_new, then havok_component_build_for_object.
+// havok_component_update_node_matrices copies body poses to the model's nodes.
+// havok_component_find_clear_position searches for a place where a body fits.
 #include "layout_checks.h"
 #include "havok_matrix_compare.h"
 #include "havok_floating_point.h"
@@ -220,8 +222,9 @@ void havok_component_object_matrix_get(s_havok_component *component, transform4x
 	havok_component_body_to_object(component, &matrix, result);
 }
 
-// For a single root body, adds the biped's lunge height offset if available. Otherwise, when the main
-// body has a model node, applies that node's transform to get the object's matrix.
+// Converts a body matrix to the object's world matrix. For a single root body, adds the biped's
+// lunge height offset if available. Otherwise, if the main body has a model node, applies that
+// node's transform. With neither adjustment, copies the input matrix unchanged.
 // @retail 0x1d43d0
 void havok_component_body_to_object(s_havok_component *component, transform4x3f const *matrix, transform4x3f *result)
 {
@@ -318,8 +321,9 @@ void havok_component_contact_initialize(s_component_contact_view *entry, short c
 	entry->rigid_body_index_b = (char)havok_entity_property_get(entity_b, HAVOK_PROPERTY_RIGID_BODY_INDEX);
 }
 
-// Gives a value of the component's phantoms by its key: whether they are switched on, or the speed ratio
-// or the activity, both from 0 to 1. Returns false for any other key. positive tells if the value is above 0.
+// Returns true if the key selects a phantom setting and writes its value. The setting is the on/off
+// state, speed ratio or activity. All three range from 0 to 1. positive tells whether the value
+// exceeds zero. An unknown key returns false and leaves both outputs unchanged.
 // @retail 0x1d3550
 bool s_component_property_view::havok_component_query_phantom_activity(long key, bool *positive, real *value) const
 {
@@ -376,7 +380,8 @@ long havok_component_memory_usage_get(s_havok_component const *component, long *
 	return contact_total + bodies_size + constraint_total + phantom_total;
 }
 
-// A property can hold zero, so testing its value cannot distinguish an absent key.
+// Returns true if the entity has a property with this key. A property can hold zero, so testing
+// its value cannot distinguish an absent key.
 // The setters pass the existing word by value through s_havok_property_word to match the original's code.
 inline bool havok_entity_property_exists(hkEntity const *entity, dword key)
 {
@@ -735,7 +740,8 @@ static inline void make_vector3f(vector3f *vector, real i, real j, real k)
 	vector->k = k;
 }
 
-// Points and vectors share the same three coordinates. The conversions omit Havok's fourth lane.
+// Copies the first three Havok coordinates into a game vector. Points and vectors share these
+// coordinates. The conversions omit Havok's fourth lane.
 static inline void vector3d_from_havok(vector3f *vector, hkVector4 const *havok)
 {
 	make_vector3f(vector, (*havok)(0), (*havok)(1), (*havok)(2));
@@ -754,7 +760,8 @@ static inline void havok_rigid_body_activate(hkRigidBody *rigid_body)
 	}
 }
 
-// The matrix of a body in the world, with the component's own transform applied and a scale of 1.
+// Writes the body's world matrix with a scale of 1. Applies the component's own transform when
+// transformed is set.
 // @retail 0x1d08e0
 void s_havok_component::rigid_body_matrix_get(long rigid_body_index, transform4x3f *matrix)
 {
@@ -790,7 +797,8 @@ void havok_component_rigid_body_position_get(long rigid_body_index, s_havok_comp
 	}
 }
 
-/* The inline forms of the two velocity functions below. The velocity of a fixed body is the zero vector. */
+/* Read a body's linear or angular velocity, giving the zero vector for a fixed body.
+   These are the inline forms of the two velocity functions below. */
 static inline void rigid_body_linear_velocity_get(s_havok_component *component, long rigid_body_index, vector3f *velocity)
 {
 	hkRigidBody *rigid_body = havok_component_rigid_body_get(rigid_body_index, component);
@@ -865,7 +873,7 @@ void havok_component_rigid_body_angular_velocity_get(s_havok_component *componen
 	}
 }
 
-// The velocity of a body at a point of the world, zero for a fixed body.
+// Writes the body's velocity at the supplied world point, or zero for a fixed body.
 // @retail 0x1d0a20
 void havok_component_rigid_body_point_velocity_get(vector3f *velocity, long rigid_body_index, s_havok_component *component, point3f const *point)
 {
@@ -898,7 +906,7 @@ void s_havok_component::rigid_body_inertia_get(long rigid_body_index, matrix3x3 
 	vector3d_from_havok(&inertia->up, &havok_inertia.m_col2);
 }
 
-// The mass of a body, at least 1. A body whose inverse mass is 0 gets 1 too.
+// Returns the body's mass with a minimum of 1. A body with zero inverse mass also gives 1.
 // @retail 0x1d0bb0
 real s_havok_component::rigid_body_mass_get(long rigid_body_index)
 {
@@ -1665,8 +1673,8 @@ PRIVATE inline long havok_component_tag_memory_size()
 	return 0;
 }
 
-/* Drops a body reference and frees the body at zero unless its address lies in the map's tag memory
-   stage, inclusive of the end address. In that range it gets a reference back.
+/* Drops a body reference and frees the body when the count reaches zero. A body in the map's
+   tag memory gets a reference back instead. The protected range includes its end address.
    The repeated size lookup matches the original's code. */
 PRIVATE inline void component_body_release(c_havok_reference_counted *body)
 {
@@ -1840,7 +1848,7 @@ void s_havok_component::havok_component_rebuild_node_subtree(long node_index, dw
 	}
 }
 
-// The estimated radius of the collision shape of a rigid body.
+// Returns the estimated distance that the body's collision shape reaches from its origin.
 // @retail 0x1d1230
 real s_havok_component::havok_component_body_radius_get(long rigid_body_index)
 {
@@ -2046,9 +2054,10 @@ PRIVATE inline __m128 component_bounds_splat(real value)
 	return _mm_shuffle_ps(single, single, k_havok_splat_x);
 }
 
-// Encloses the combined body boxes in a sphere with 0.001 extra radius. Each box uses the largest
-// nonnegative padding among its model bodies. Requires bodies in the world, a physics model and
-// an object definition that permits physics bounds.
+// Returns true if it writes the center and radius of a sphere enclosing the combined body boxes.
+// Each box uses the largest nonnegative padding among its model bodies. The sphere has 0.001 extra
+// radius. Requires bodies in the world, a physics model and an object definition that permits
+// physics bounds. Otherwise returns false and leaves both outputs unchanged.
 // @retail 0x1d44f0
 bool __stdcall havok_component_bounding_sphere_get(s_havok_component *component, point3f *center, real *radius)
 {
@@ -3064,9 +3073,10 @@ const dword g_havok_component_placement_direction_table[k_placement_direction_co
 	0x3f13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0xbf13cd3a, 0x3f13cd3a, 0xbf13cd3a
 };
 
-/* Tests body placements around target, including downward directions only with allow_downward.
-   The shape must be clear and the offset point outside solids. Success returns the corresponding
-   object position in clear_position and a valid cluster in location. */
+/* Returns true if it finds a clear placement near target and writes the corresponding object
+   position in clear_position and a valid cluster in location. Tests downward directions only
+   with allow_downward. The shape must be clear and the offset point outside solids.
+   Failed tests can also write the outputs. */
 // @retail 0x1d48f0
 bool s_havok_component::havok_component_find_clear_position(point3f *clear_position, long rigid_body_index, long collision_layer, point3f const *target,
 	vector3f const *offset, s_location *location, real minimum_radius, real radius, bool allow_downward,

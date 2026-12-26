@@ -1,4 +1,5 @@
-/* Testing points and segments against spheres, cylinders and prisms. */
+/* Testing points and segments against spheres, cylinders and prisms. The builders in
+   collision_shape_construction.h collect such shapes from the level and the objects near a query. */
 
 #ifndef COLLISION_SHAPE_TESTS_H
 #define COLLISION_SHAPE_TESTS_H
@@ -15,9 +16,10 @@ enum
 	k_maximum_collision_shapes = 256
 };
 
-/* The source of a shape, copied into the test result. Level geometry, including instances, uses
-   NONE for object_index and bsp_key. A biped's capsule has an object but no BSP or surface.
-   breakable_index selects a bit in the intact mask. The biped capsule uses 0xff. */
+/* The source of a shape, copied into the test result. bsp_key tells which of the object's collision trees
+   (BSPs) it comes from. Level geometry, including instances, uses NONE for object_index and bsp_key. A biped's
+   capsule has an object but no BSP or surface. breakable_index selects the surface's bit in the mask of
+   breakable surfaces that are still intact. The biped capsule uses 0xff. */
 struct s_shape_header
 {
 	long object_index;
@@ -65,7 +67,8 @@ struct s_prism_shape
 	point2f points[k_prism_vertex_limit];
 };
 
-/* The builders use named counts and the tests index the same counts by shape type. */
+/* The shapes near a query, listed by kind. The builders use the named counts and the tests index the same
+   counts by shape type. */
 struct s_collision_shape_collection
 {
 	union
@@ -84,8 +87,9 @@ struct s_collision_shape_collection
 	s_prism_shape prisms[k_maximum_collision_shapes];
 };
 
-/* The segment test copies the nearest qualifying shape's header and gives the hit position and plane.
-   A cylinder gives its side plane even at an end. A prism gives its outer plane even at a side. */
+/* Where a segment hits. The test copies the nearest qualifying shape's header and gives the hit position and plane.
+   A cylinder uses a radial normal even at an end. Near the axis the normal defaults to positive X.
+   A prism gives its outer plane even at a side. */
 struct s_ray_shape_result
 {
 	s_shape_header header;
@@ -102,14 +106,14 @@ CHECK_SIZE(s_collision_shape_collection, 0xb808);
 
 struct s_shape_result;
 
-/* Writes the deepest shape's header, penetration depth and plane. Equal depths favor the first
-   shape tested, in sphere, cylinder, then prism order. Returns false and leaves the result
-   untouched if the point is outside all shapes. */
+/* Finds the shape that the point lies deepest in, and writes its header, the penetration depth and the plane.
+   Equal depths favor the first shape tested, in sphere, cylinder, then prism order. Returns false and
+   leaves the result untouched if the point is outside all shapes. */
 bool __fastcall collision_find_deepest_penetration(
 	s_collision_shape_collection const *shapes, point3f const *point, s_shape_result *result);
 
-/* Tests from start to start + direction. Returns the nearest hit whose normal has a dot product
-   below -0.0001 with that displacement, including hits at time zero.
+/* Finds the nearest shape on the way from start to start + direction, and returns whether there is one. Only a
+   hit whose normal has a dot product below -0.0001 with that displacement counts, including one at time zero.
    A miss writes time 1 and the endpoint, leaving the header and plane untouched. */
 bool __fastcall collision_trace_shapes(
 	s_collision_shape_collection const *shapes, point3f const *start, vector3f const *direction,

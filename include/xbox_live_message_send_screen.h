@@ -97,7 +97,8 @@ public:
 	/* Updates the title, text and voice meter. After a send attempt, the screen starts closing
 	   as soon as its send task stops running, or immediately if no task started. */
 	virtual void update_tree();
-	/* Handles events normally until a send attempt. After that it consumes all input. */
+	/* Returns true when the screen handles the event. Until a send attempt the usual screen handler
+	   decides. After that the screen consumes every event and returns true. */
 	virtual bool handle_event(s_widget_event *event);
 	/* Returns the loader for this message type and addressing mode, or null for an unknown type. */
 	virtual screen_load_proc get_load_proc();

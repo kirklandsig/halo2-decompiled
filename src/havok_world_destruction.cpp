@@ -10,7 +10,9 @@
 #include "havok_world_contact_events.h"
 #include "havok_world_object_dispatch.h"
 
+// Releases one reference and destroys the object when its count reaches zero.
 // Objects in the map's tag data keep one reference when their last owner releases them.
+// The flag 1 passed to destroy also frees the object's storage.
 inline void havok_world_release_reference(c_havok_referenced_object *counted)
 {
 	counted->reference_count--;
@@ -29,8 +31,9 @@ inline void havok_world_release_reference(c_havok_referenced_object *counted)
 
 #include "havok_pair_dispatch.h"
 
-// Pending island merges refer to bodies by pointer, so they must finish before any body leaves.
-// Unlocking the world lets each removal run immediately.
+// Removes the world's query volumes and bodies, notifies destruction listeners and releases
+// the collision system and its settings. Pending island merges refer to bodies by pointer,
+// so they must finish before any body leaves. Unlocking the world lets each removal run immediately.
 // @retail 0x310a70
 c_havok_world::~c_havok_world()
 {

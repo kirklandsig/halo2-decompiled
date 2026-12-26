@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the
-   ammunition of its weapons, the sound of its animation, how much it boosts, and how recently its other hand
-   fired. */
+/* Visits a unit's riders and reads or changes individual parts of its state.
+   Start with unit_rider_iterator_begin at the end of the file, then follow unit_rider_iterator_next.
+   The other functions cover aim, assignments received in unit updates, weapon ammunition,
+   animation sounds, boost strength and how recently the other hand fired. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -9,6 +10,7 @@
 #include "globals.h"
 #include "unit_accessors.h"
 #include "unit_object_type.h"
+#include "unit_animation_access.h"
 
 /* The fields of a unit's or a weapon's definition that this file reads. */
 struct s_unit_or_weapon_tag_view
@@ -45,7 +47,7 @@ struct s_unit_or_weapon_view
 	byte type;
 	byte unknownab[0x15c - 0xab];
 	vector3f desired_aim_direction;
-	vector3f vector168;
+	vector3f aim_direction;
 	byte unknown174[0x180 - 0x174];
 	union
 	{
@@ -54,7 +56,7 @@ struct s_unit_or_weapon_view
 		{
 			real heat;
 			real battery_used_fraction;
-			real unknown188;
+			real charged_output_fraction;
 		};
 	};
 	byte unknown18c[0x1fa - 0x18c];
@@ -84,12 +86,6 @@ struct s_unit_or_weapon_view
 CHECK_OFFSET(s_unit_or_weapon_view, weapon_object_indices, 0x218);
 CHECK_OFFSET(s_unit_or_weapon_view, reserve_round_count, 0x22a);
 
-struct s_unit_sound_trigger_view
-{
-	byte unknown00[8];
-	long sound_tag_index;
-};
-
 struct s_unit_or_weapon_header_view
 {
 	short identifier;
@@ -102,8 +98,9 @@ struct s_unit_or_weapon_header_view
 #define OBJECT_FROM_INDEX(index) (((s_unit_or_weapon_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define TAG_FROM_OBJECT(object) ((s_unit_or_weapon_tag_view *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
-/* Moves to the next biped or vehicle attached to the root unit, and after those to the ones
-   attached to each unit that the root's model variant created. Returns false at the end. */
+/* Advances to the next rider and returns true when the iterator holds its index, parent and seat.
+   Visits bipeds and vehicles attached to the root unit first, then those attached to each unit
+   that the root's model variant created. Returns false at the end. */
 // @retail 0xd0690
 bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 {
@@ -235,20 +232,21 @@ void unit_update_weapon_ammunition(long object_index, long loaded_rounds, long r
 	}
 }
 
-// Clears the sound of the unit's animation state if it is the one given. Called when that sound stops.
+// Clears the sound of the unit's animation if it is the one given. Called when that sound stops.
 // @retail 0xd0dc0
 void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 {
 	s_unit_or_weapon_view *object = OBJECT_FROM_INDEX(object_index);
-	// The periodic layer starts at 0x30 in the animation control. Its sound tag is at 0x38.
-	s_unit_sound_trigger_view *entry = (s_unit_sound_trigger_view *)((byte *)object + object->animation_control_offset + 0x30);
+	s_unit_animation_periodic_layer *layer = (s_unit_animation_periodic_layer *)((byte *)object +
+		object->animation_control_offset + (long)offsetof(s_unit_animation_control, periodic_layer));
 
-	if (entry->sound_tag_index == sound_tag_index)
-		entry->sound_tag_index = NONE;
+	if (layer->sound_tag_index == sound_tag_index)
+		layer->sound_tag_index = NONE;
 }
 
-// Boost strength rises from 0 to 1 over the rise time. During recovery it falls with the time remaining
-// above boost_cooldown_time, reaching zero when only the cooldown remains.
+// Returns the unit's current boost fraction. It rises from 0 to 1 over the rise time.
+// During recovery it falls with the time remaining above boost_cooldown_time.
+// It reaches zero when only the cooldown remains.
 // @retail 0xd1210
 real unit_get_boost_fraction(long object_index)
 {

@@ -43,8 +43,8 @@ static s_havok_tetrahedron_edge_layout const g_havok_tetrahedron_edges[k_havok_t
 	{3 * (long)sizeof(s_havok_hull_fan_vertex), 1 * (long)sizeof(s_havok_penetration_hull_face), 1 * (long)sizeof(s_havok_hull_half_edge)},
 };
 
-// Links the new triangles into a fan around the apex, with one triangle on each horizon edge.
-// A missing edge or a walk that fails to close at the starting edge causes failure.
+// Links one triangle per horizon edge into a fan around the apex and returns zero on success.
+// A missing edge or a walk that fails to close at the starting edge returns 2.
 // Failure leaves completed links in place and clears the horizon.
 // @retail 0x30ac50
 int c_havok_penetration_hull::havok_hull_link_horizon_fan(s_havok_hull_fan_faces const *new_faces, void const *unused, s_havok_hull_half_edge *horizon, s_havok_hull_fan_vertex const *const *apex)

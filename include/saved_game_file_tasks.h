@@ -32,7 +32,7 @@ CHECK_SIZE(s_saved_game_file_task, 0x10c);
 
 struct s_saved_game_file;
 
-/* Queues a read of size bytes and verification of the following signature. Returns whether the job was queued. */
+/* Returns true if it queues a read of size bytes and a check of the signature that follows. */
 bool __fastcall saved_game_file_read_begin(
 	void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task, const char *path);
 
@@ -47,20 +47,20 @@ s_saved_game_file *__fastcall saved_game_file_new_from_id(
 	s_saved_game_file *file, long file_index, const wchar_t *display_name,
 	const s_saved_game_file_location *location, void *buffer, bool *lock_free);
 
-/* Queues a write of size bytes using the file in task->path. For a rename the worker first copies the auxiliary
-   file if it opens, then tries to delete the old save and to update the location. It ignores both results
-   and writes the main file. Returns whether the job was queued. */
+/* Returns true if it queues a write of size bytes using the file in task->path.
+   For a rename the worker first copies the auxiliary file if it opens. It then tries to delete the old save
+   and update the location. It ignores both results and writes the main file. */
 bool __fastcall saved_game_file_copy_begin(
 	void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task);
 
-/* Queues a read of the header and body, with both sizes in bytes. A null body still verifies both parts and keeps
-   only the header. Returns whether the job was queued. */
+/* Returns true if it queues a read of the header and body. Both sizes count bytes.
+   With a null body the worker still verifies both parts and keeps only the header. */
 bool __fastcall signed_file_read_begin(
 	const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable,
 	s_saved_game_file_task *task);
 
-/* Queues a write of the header, body and signature. Sizes are bytes. A null header only reserves space, ignoring
-   the supplied body. Returns whether the job was queued. */
+/* Returns true if it queues a write of the header, body and signature or a request to reserve space.
+   Sizes count bytes. A null header requests space only. The worker then ignores the supplied body. */
 bool __fastcall signed_file_write_begin(
 	const char *path, void *header, dword header_size, void *body, dword body_size, bool non_roamable,
 	s_saved_game_file_task *task);

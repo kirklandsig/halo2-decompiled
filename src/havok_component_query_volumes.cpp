@@ -104,8 +104,8 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 	}
 }
 
-/* Tests vertical offsets from step_count * step_height back toward zero, excluding zero.
-   Moves the body to the first clear position and returns true. On success settled_steps counts
+/* Moves the body to the first clear height and returns true if it finds one. Tests vertical offsets
+   from step_count * step_height back toward zero, excluding zero. On success settled_steps counts
    the tests made, with the sign of step_count. On failure the body stays in place. */
 // @retail 0x1d5120
 bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index, long collision_layer, long shape_address,

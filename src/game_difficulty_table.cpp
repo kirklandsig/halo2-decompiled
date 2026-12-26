@@ -34,7 +34,8 @@ enum
 	k_first_friendly_modifier = 4
 };
 
-// AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere.
+// Returns the requested row's factor for AI and damage calculations.
+// Uses the selected difficulty during a campaign and Normal elsewhere.
 // @retail 0x1e9700
 real game_get_campaign_modifier(short row)
 {
@@ -55,8 +56,10 @@ const unsigned short g_game_friendly_modifier_table[k_difficulty_modifier_count]
 	-1, -1, -1, -1, -1
 };
 
-// Friendly teams in the campaign use their alternate row at the selected difficulty.
-// Without an alternate they use the original row at Normal difficulty.
+// Returns the difficulty factor for the requested row and team.
+// Campaign enemies use the original row at the selected difficulty. Teams at peace with the player
+// use their alternate row at that difficulty. Without an alternate they use the original row at Normal.
+// Outside the campaign all teams use the original row at Normal.
 // @retail 0x1e9720
 real game_get_allegiance_modifier(short row, short team)
 {

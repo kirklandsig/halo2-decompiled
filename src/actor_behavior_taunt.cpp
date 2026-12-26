@@ -80,8 +80,8 @@ s_slot_trigger_handler g_actor_behavior_choose_weapon =
 	actor_behavior_choose_weapon_trigger
 };
 
-// When not firing a burst, choose a weapon slot for the target and the nearby group.
-// Returns NONE even when it selects a weapon.
+// Chooses a weapon slot for the target and the enemies and allies nearby.
+// Leaves the choice alone during a burst. Returns NONE even when it selects a weapon.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
@@ -160,8 +160,9 @@ done:
 	return g_actor_behavior_choose_weapon_done;
 }
 
-// A grounded unit free to act gets priority 3 if it has taunt settings and the damage since
-// its last taunt exceeds the threshold (default 0.35).
+// Gives taunting priority 3 if the unit is grounded, free to act and has taunt settings,
+// and the damage since its last taunt exceeds the threshold. Otherwise returns zero.
+// The default damage threshold is 0.35.
 // @retail 0x257160
 short __stdcall actor_behavior_taunt_priority(long actor_index)
 {
@@ -191,7 +192,9 @@ short __stdcall actor_behavior_taunt_priority(long actor_index)
 	return result;
 }
 
-// Resets the damage and sets how long the actor taunts, five seconds unless its character says otherwise.
+// Starts the taunt and always returns true. With taunt settings, it clears the accumulated damage
+// and sets the timer to the specified duration or five seconds if the duration is not positive.
+// Without settings it leaves both values alone.
 // @retail 0x2571e0
 bool __stdcall actor_behavior_taunt_start(long actor_index, s_slot *slot)
 {

@@ -89,7 +89,9 @@ enum
 
 #define k_palette_cpu_address_bit 0x80000000
 
-// Only the first two usage indices have callers.
+// Maps each texture use to the flags passed to the graphics device. Only the first two indices have
+// callers. The numbers in usage_flag_1, usage_flag_3 and usage_flag_9 are bit positions.
+// The purpose of those three bits is unknown.
 dword g_texture_usage_flags_table[k_texture_usage_count] =
 {
 	k_device_texture_plain, k_device_texture_render_target, k_device_texture_usage_flag_1,
@@ -256,6 +258,7 @@ bool texture_build_volume(
 	return created;
 }
 
+// Creates an empty device palette and returns true on success.
 // Keep palette allocation out of line in the original build.
 __declspec(noinline) bool device_palette_new(long size_index, D3DPalette **out);
 

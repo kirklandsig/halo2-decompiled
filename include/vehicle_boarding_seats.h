@@ -4,10 +4,10 @@
 #ifndef VEHICLE_BOARDING_SEATS_H
 #define VEHICLE_BOARDING_SEATS_H
 
-/* Among available boarding seats with entry animations, returns the first with the highest positive
-   approach score, or NONE. A general boarding seat gets half its score, including bonuses.
-   Distance is horizontal to the nearer of the seat marker and entry point, or the full distance
-   to the entry point when vertical is set. */
+/* Returns the first boarding seat with the highest positive approach score, or NONE.
+   Only available seats with entry animations qualify. A general boarding seat gets half its score,
+   including bonuses. Distance is horizontal to the nearer of the seat marker and entry point,
+   or the full distance to the entry point when vertical is set. */
 short __fastcall vehicle_choose_boarding_seat(
 	long actor_index, long object_index, short target_seat_index, bool vertical);
 

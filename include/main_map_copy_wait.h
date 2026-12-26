@@ -3,9 +3,9 @@
 #ifndef MAIN_MAP_COPY_WAIT_H
 #define MAIN_MAP_COPY_WAIT_H
 
-/* The network and loading screen keep running while the map named by the game options' map_path
-   copies to the disk cache. Return true when cached or false once three failures are on record
-   for this map. Release the temporary heap on either outcome. */
+/* Waits for the map named by the game options' map_path and returns true when it is cached
+   on disk. Returns false once three failures are on record for this map. The network and
+   loading screen keep running during the wait. The temporary heap is released on either outcome. */
 bool __stdcall main_wait_for_map_copy(char const *map_name);
 
 #endif

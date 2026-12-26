@@ -29,7 +29,8 @@ public:
 
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
-	/* Only the current tab fills its rows. Clear the row if its record cannot be found. */
+	/* Fill the row from its record only on the current tab.
+	   Clear the row if its record cannot be found. */
 	virtual void bind_item_row(c_ui_widget *item, long unused) = 0;
 	/* Write the number of pending messages to count. */
 	virtual void *get_items(long *count) = 0;
@@ -103,7 +104,8 @@ public:
 	/* the original shares the code of c_y_menu_friends_list here */
 	virtual long get_item_count() { return NUMBEROF(items); }
 
-	/* For a nonzero account ID, open a pending game invitation or, failing that, the player's actions. */
+	/* Open a pending game invitation or, if none exists, the player's actions.
+	   A zero account ID opens neither screen. */
 	void handle_item(s_controller_reference **controller, long *datum_index);
 
 	long controller_index;
@@ -135,7 +137,9 @@ class c_y_menu_friends_screen : public c_y_menu_tab_screen
 public:
 	c_y_menu_friends_screen(long channel, long window_slot, word user_flags);
 
-	/* X opens options and gives the submenu the recipient buffer. */
+	/* Handle X, B, Y and Back and return true for those buttons.
+	   X opens friends options and lends the submenu the recipient buffer.
+	   B, Y and Back close the menu. Pass other events to the base screen. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	/* the original shares the code of c_postgame_team_standings_tab here, for all three tabs */
@@ -151,7 +155,9 @@ class c_y_menu_clan_screen : public c_y_menu_tab_screen
 public:
 	c_y_menu_clan_screen(long channel, long window_slot, word user_flags);
 
-	/* X opens clan options while the user's clan record is cached and otherwise plays the error sound. */
+	/* Handle X, B, Y and Back and return true for those buttons.
+	   X opens clan options if the user's clan record is cached and otherwise plays the error sound.
+	   B, Y and Back close the menu. Pass other events to the base screen. */
 	virtual bool handle_event(s_widget_event *event);
 	/* the original shares the code of the friends tab here */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
@@ -207,8 +213,8 @@ public:
 	/* Prepare each tab before building the menu. */
 	virtual void before_load();
 
-	/* Use the first controller in user_flags, defaulting to 0. Open on the friends tab and
-	   clear the user's new message indicator. */
+	/* Set up the menu and open the friends tab. Use the first controller in user_flags,
+	   defaulting to 0. Clear the user's new message indicator. */
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 

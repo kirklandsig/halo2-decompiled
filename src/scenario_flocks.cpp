@@ -161,7 +161,8 @@ s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator)
 	return result;
 }
 
-/* Deletes a flock and its members. Each member's link to the flock is cleared before its object is deleted. */
+/* Releases the flock and requests deletion of its members. Each member loses its link to the flock
+   before the deletion request. */
 // @retail 0x2937a0
 void flock_destroy_with_members(long flock_index)
 {
@@ -527,11 +528,13 @@ void ai_update_wander_direction(s_ai_wander_state *state, bool planar, real magn
 }
 
 // The spawn loop uses byte offsets for the mask and the definition's sources to match the original's code.
+// Each source starts with sources[spawn_index].position. The loop finds the cluster above that point
+// and tests its bit in g_current_game->active_clusters.
 #define FLOCK_FIELD(type, base, record, field) (*(type *)((byte *)(base) + (long)offsetof(record, field)))
 
-// Updates each member's can_steer flag and the mask of spawn points in active clusters, the parts of the
-// level in a player's sight or with characters in them. Returns whether the flock is active: an active
-// member keeps it active, and so does a spawn point in an active cluster if the flock can spawn.
+// Returns true if a member is active or the flock can spawn at a point in an active cluster.
+// Sets each member's can_steer flag and, if the flock can spawn, updates its mask of active spawn points.
+// Active clusters are parts of the level in a player's sight or with characters in them.
 // @retail 0x2938c0
 bool flock_update_activity(long flock_index)
 {

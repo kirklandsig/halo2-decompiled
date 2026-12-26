@@ -1,4 +1,6 @@
-/* Animated lighting uses the same spherical harmonic coefficients throughout the structure.
+/* Animated lighting shares one description of the light coming from different directions
+   throughout the structure. Nine numbers per color, called spherical harmonic coefficients,
+   describe how the light varies with direction.
    With a positive sample cycle length, light_samples_update copies one sample or blends two adjacent samples.
    The channels follow the sample layout so light_samples_evaluate_at_point can copy them out. */
 

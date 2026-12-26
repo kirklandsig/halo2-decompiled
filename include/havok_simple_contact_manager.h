@@ -78,7 +78,7 @@ static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity c
 	return value;
 }
 
-/* Return the manager block using the size saved at allocation. */
+/* Free the manager block through the allocator using the size saved at allocation. */
 void __cdecl havok_contact_manager_free(c_havok_reference_base *object);
 
 /* One manager per pair. Send each event to the world before either entity. */
@@ -123,7 +123,8 @@ public:
 	/* Report removal immediately, regardless of the countdown. */
 	virtual void remove(unsigned short id);
 
-	/* When the countdown expires, report the pair and restart with the current delays. */
+	/* Report the pair when the countdown expires and restart with the current delays.
+	   The caller must supply the two root bodies. */
 	virtual void processed(s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second,
 		void const *unused_input, void const *collision_output);
 

@@ -1,13 +1,14 @@
 // @flags /O2 /Gr
-/* The host looks up a player's reserved place when checking room in a session
-   and when the player joins or leaves. */
+/* Finds the place that the host of a network session has reserved for a player. The host looks it up when checking
+   room in the session and when the player joins or leaves. */
 
 #include "base_definitions.h"
 #include <string.h>
 #include "network_session_records.h"
 #include "network_session_reservation_find.h"
 
-// The first active reservation with this user ID wins. A miss leaves the optional output untouched.
+// Finds the active reservation for this user ID (XUID) and returns true if there is one. The first match wins.
+// reservation_out receives it and may be NULL. A miss leaves the output untouched.
 // @retail 0x62f40
 bool network_session_find_reservation(
 	c_network_game_session *session, const XUID *identity, s_network_session_reservation **reservation_out)

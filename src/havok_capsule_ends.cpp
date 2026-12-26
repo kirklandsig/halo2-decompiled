@@ -25,6 +25,7 @@ void c_havok_capsule_description_view::havok_capsule_set_description(s_havok_cap
 }
 
 // Gives the end of the segment furthest along the direction, the second end when both are equally far.
+// The shuffle masks 0xaa and 0x55 bring the z and y products into the first lane to add them to x.
 // The convex search saves the low 16 bits of the fourth component as the vertex ID.
 // For a capsule this is the byte offset from endpoint_a that gather uses to recover the endpoint.
 // @retail 0x2ddd30

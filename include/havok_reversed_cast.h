@@ -31,7 +31,8 @@ typedef c_havok_flip_cast_collector c_havok_reversed_cast_collector;
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[k_havok_vector_lane_count];
 
-/* Reversing the cast leaves the minimum approach and extra tolerance unchanged. */
+/* Copies the cast query and reverses its direction of travel.
+   The header, minimum approach and extra tolerance stay unchanged. */
 inline void havok_pair_reverse_cast_query(s_havok_swapped_cast_query *swapped, s_havok_swapped_cast_query const *query)
 {
 	swapped->header = query->header;

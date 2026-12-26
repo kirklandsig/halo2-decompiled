@@ -82,7 +82,7 @@ struct s_havok_sweep_target_body
 
 struct s_havok_sweep_dispatch;
 
-// The filter can reject a key before the traversal fetches the leaf shape.
+// Returns true if the sweep may test this leaf. The filter checks the key before the walk fetches the shape.
 class c_havok_sweep_leaf_filter
 {
 public:

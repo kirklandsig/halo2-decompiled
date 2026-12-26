@@ -34,7 +34,8 @@ CHECK_OFFSET(s_ai_style, block_indices, 0x28);
 /* Returns the order's style tag or NULL for a missing or out-of-range style. */
 void *scenario_order_get_style(s_scenario_order *order);
 
-/* Prefer the command script's override to the squad order. Return NULL if neither supplies a style. */
+/* Return the actor's style from its command script or squad order.
+   A script override takes precedence if its tag resolves. Return NULL if neither supplies a style. */
 void *actor_get_style(long actor_index);
 
 /* Returns the style's zero-based default choice for character settings.

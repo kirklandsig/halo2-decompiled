@@ -24,17 +24,18 @@ void __fastcall character_physics_select_flight_direction(
 /* Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity. */
 void __fastcall character_physics_start_flight_recovery(s_character_flight_recovery *timer);
 
-/* Turns the object's forward axis toward facing, correcting for vertical input. settings_pointer
-   points to s_biped_movement_flying. Near rest with negligible input, a forward dot product above
-   threshold keeps the current heading. Updates the bank angle in turn (radians, positive to the
-   right) and always returns true. */
+/* Turns the object's forward axis toward facing, updates the bank angle and always returns true.
+   Vertical input adjusts the requested facing. settings_pointer points to s_biped_movement_flying.
+   Near rest with negligible input, a forward dot product above threshold keeps the current heading.
+   The last parameter holds the bank angle in radians, positive to the right. */
 bool __fastcall character_physics_steer_flight(
 	long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn);
 
-/* state points to an s_biped_movement_input. Normally its bank angle determines up from forward.
-   During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright from
-   the axes in state and a zero rotation ends recovery. */
+/* Sets the flyer's forward and up directions. state points to an s_biped_movement_input. In normal flight forward
+   keeps the direction it has on entry and the bank angle in state determines up.
+   During recovery, ticks points to an s_character_flight_recovery. The flyer then turns upright from
+   the axes in state, and a zero rotation ends recovery. */
 void __fastcall character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 
 #endif

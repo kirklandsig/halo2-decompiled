@@ -222,10 +222,10 @@ done:
 		(long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)) + (long)offsetof(s_object_common_datum, object_flags)))
 
-/* A write updates the engine if the global has external storage. For types from _hs_type_object
-   through _hs_type_scenery and for object lists, the runtime sets k_hs_object_referenced_flag
-   on each referenced object. This tells hs_on_object_deleted to check the globals for references
-   to the object. */
+/* Copies the slot's value to the engine if it has external storage and marks objects referenced
+   by either kind of global. For types from _hs_type_object through _hs_type_scenery and for
+   object lists, it sets k_hs_object_referenced_flag on each referenced object. This tells
+   hs_on_object_deleted to check the globals for references to the object. */
 // @retail 0x20a490
 void hs_global_commit_value(short global_index)
 {

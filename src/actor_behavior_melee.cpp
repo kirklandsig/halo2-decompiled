@@ -140,7 +140,9 @@ short __stdcall actor_behavior_lone_aggression_trigger(long actor_index, s_slot 
 	return g_actor_behavior_result_none;
 }
 
-// An attached hazard enables aggressive pursuit and marks the pursuit flinch already handled half the time.
+// Enables aggressive pursuit when a hazard is attached to the actor.
+// If the pursuit flinch is still pending, there is a one in two chance of marking it
+// as handled so the actor skips it.
 // @retail 0x1a9c50
 short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slot *slot)
 {
@@ -161,7 +163,9 @@ short __stdcall actor_behavior_threat_aggression_trigger(long actor_index, s_slo
 	return g_actor_behavior_result_none;
 }
 
-// A leap can hand off to a normal attack. Otherwise stop on a strike or a disabled behavior.
+// Returns the next attack if it is allowed, so a leap can give way to ordinary melee.
+// Otherwise ends the attack if a strike has started or the behavior is disabled.
+// In all other cases the attack continues.
 // @retail 0x1a9cf0
 short __stdcall actor_behavior_melee_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -352,6 +356,7 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 		actor->has_pending_jump = true;
 		actor->uses_preparation_animation = true;
 		actor->has_jump_direction = true;
+		// Copy the direction's x and y components, then the horizontal and vertical speeds.
 		// Preserve the four dword copies. A struct assignment lets the compiler combine them.
 		((dword *)&actor->jump_parameters)[0] = ((dword *)&state->attack.jump_parameters)[0];
 		((dword *)&actor->jump_parameters)[1] = ((dword *)&state->attack.jump_parameters)[1];
@@ -363,7 +368,7 @@ void __stdcall actor_behavior_leap_melee_control(long actor_index, s_slot *slot)
 	}
 }
 
-// Initializes the attack with the timing of the leap animation.
+// Returns true if the actor can start a melee attack with the timing of the leap animation.
 // @retail 0x1ab380
 bool __stdcall actor_behavior_leap_melee_start(long actor_index, s_slot *slot)
 {
@@ -427,8 +432,10 @@ s_slot_action_handler g_actor_behavior_leap_melee =
 static c_slot_mask_initializer actor_leap_melee_initialize_mask(g_actor_behavior_leap_melee.head.mask,
 	g_actor_behavior_leap_melee_mask);
 
-// Pursues the target and starts a strike when the target's predicted position is in reach and in front of the
-// actor, or when the target is close behind it. Returns false once the strike is over or the attack given up.
+// Pursues the target and returns true while the attack can continue.
+// Requests a strike when the target's predicted position is in reach and in front of the actor,
+// or when the actor can strike a close target behind it.
+// Returns false once the strike is over or the actor gives up the attack.
 // @retail 0x1aa0d0
 bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 {
@@ -607,9 +614,12 @@ bool __stdcall actor_behavior_melee_move(long actor_index, s_slot *slot)
 	return false;
 }
 
-// Closes on the target and uses its predicted distance to decide whether to leap at its current position.
-// Before takeoff, a nonflying target below the minimum distance prompts a switch to ordinary melee.
-// Returns false if a previous call ended the attack or the approach failed. Needs a tracked target to prepare an attack.
+// Updates the leap attack and returns true if the attack is still active on entry.
+// A previous recovery, abort or failed approach gives false. An abort on this call takes effect
+// on the next call. Preparing an attack requires a tracked target.
+// The actor closes on the target and uses its predicted distance to decide whether to leap
+// at its current position. Before takeoff, a nonflying target below the minimum distance
+// prompts a switch to ordinary melee.
 // @retail 0x1aab50
 bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 {
@@ -838,8 +848,10 @@ bool __stdcall actor_behavior_leap_melee_move(long actor_index, s_slot *slot)
 	return result;
 }
 
-// For an eligible target, aggressive pursuit takes precedence and gives high priority. Otherwise an actor
-// that cannot fire or has a rear strike animation for a close target behind it gets urgent priority.
+// Rates an ordinary melee attack against the current target.
+// For an eligible target, aggressive pursuit takes precedence and gives high priority.
+// Otherwise an actor that cannot fire gets urgent priority. So does a grounded actor
+// with a rear strike animation and a close target behind it.
 // After cooldown, a target in range outside a vehicle can also earn high priority by chance.
 // @retail 0x1a9ec0
 short __stdcall actor_behavior_melee_priority(long actor_index)
@@ -899,7 +911,8 @@ short __stdcall actor_behavior_melee_priority(long actor_index)
 	return (short)result;
 }
 
-// Resets the melee attack, sets the strike timing and reach and requests a callout if there is a target.
+// Initializes the attack and returns true if combat restrictions allow it and melee settings are present.
+// Resets the attack, sets the strike timing and reach and requests a callout if there is a target.
 // A leap uses the configured reach, while a running strike can gain reach from the animation's travel.
 // @retail 0x1aa750
 bool __stdcall actor_melee_initialize_attack(long actor_index, s_slot *slot, bool is_leap)

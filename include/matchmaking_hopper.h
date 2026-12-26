@@ -119,7 +119,8 @@ CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 extern s_pending_request g_matchmaking_hopper_request;
 extern s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
-/* Return NULL if the list is unavailable, index is outside 0 to 15 or the slot fails validation. */
+/* Return the hopper in the requested slot. Return NULL if the list is unavailable, index is outside
+   0 to 15 or the slot fails validation. */
 s_matchmaking_hopper *matchmaking_hopper_get(long index);
 
 /* Check the common fields and the limits for this type. A missing map does not invalidate the rules. */
@@ -144,9 +145,10 @@ static inline bool matchmaking_hopper_valid(long index)
 	return result;
 }
 
-/* Rating updates, statistics and identifier searches use this inline form of matchmaking_hopper_get.
-   Return NULL for an unavailable or invalid slot. The player level calculation in
-   matchmaking_session_rate_players uses it for the same lookup as session_summary_get_adjusted_level. */
+/* Return the hopper in the requested slot, or NULL for an unavailable or invalid slot.
+   Rating updates, statistics and identifier searches use this inline form of matchmaking_hopper_get.
+   The player level calculation in matchmaking_session_rate_players uses it for the same lookup as
+   session_summary_get_adjusted_level. */
 static inline s_matchmaking_hopper *matchmaking_hopper_at(long index)
 {
 	s_matchmaking_hopper *result = NULL;

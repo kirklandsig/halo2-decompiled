@@ -70,8 +70,9 @@ s_storage_request *__stdcall saved_game_request_allocate(c_saved_game_request_gr
    frees the request. */
 void __fastcall saved_game_show_progress(long controller, s_storage_request *request, long title);
 
-/* Releases finished requests and sets the message, changing it after one second. Returns 1 for an empty batch
-   within 500 ms of starting or after at least 3 seconds, otherwise 0. Leaves fraction and error untouched. */
+/* Releases finished requests and returns 1 if the batch is empty and the screen may close.
+   It may close within the first 500 ms or once 3 seconds have passed. Otherwise the function returns 0.
+   It sets the message, changes it after one second and leaves fraction and error untouched. */
 long __stdcall saved_game_batch_on_poll(
 	c_saved_game_request_group *group, long *description, real *fraction, long *error);
 

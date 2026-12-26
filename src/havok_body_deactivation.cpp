@@ -80,7 +80,8 @@ char havok_body_has_sleep_override(c_havok_object_deactivator *deactivator)
 	return result;
 }
 
-// Checks pose changes against the tighter motion limits unless an override keeps the body awake.
+// Returns true if the tighter motion limits allow sleep and no game override keeps the body awake.
+// An override skips the motion test.
 // @retail 0x1d1870
 s_havok_sleep_test_result c_havok_object_deactivator::havok_body_can_sleep_strict(void *body)
 {
@@ -89,7 +90,8 @@ s_havok_sleep_test_result c_havok_object_deactivator::havok_body_can_sleep_stric
 		c_havok_motion_deactivator::havok_body_can_sleep_strict(body);
 }
 
-// Checks pose changes against the looser motion limits unless an override keeps the body awake.
+// Returns true if the looser motion limits allow sleep and no game override keeps the body awake.
+// An override skips the motion test.
 // @retail 0x1d18c0
 s_havok_sleep_test_result c_havok_object_deactivator::havok_body_can_sleep_relaxed(void *body)
 {

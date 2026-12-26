@@ -17,12 +17,8 @@
 
 enum
 {
-	_objective_slot_neutral = 8,
 	_statistic_ctf_flag_returns = 0x11,
-	_statistic_ctf_bomb_returns = 0x16,
-	_event_type_capture_the_flag = 3,
-	_event_type_assault = 10,
-	_objective_event_returned_by_player = 3
+	_statistic_ctf_bomb_returns = 0x16
 };
 
 /* the team that an event names: none for the neutral slot 8 */
@@ -31,10 +27,11 @@ static __forceinline long event_team(short team)
 	return team == _objective_slot_neutral ? NONE : team;
 }
 
-/* A player can return a friendly flag or an opposing bomb that is away from home. Neutral items
-   are ignored. With touch return off, the game can warn the player instead. Distributed clients
-   and games in the finish countdown skip the return. Both returns count toward statistics, and
-   only flag returns earn a medal. Returning a planted bomb detonates it and can score for the planter. */
+/* Returns a friendly flag or an opposing bomb when a player touches it away from home.
+   Ignores neutral items. With touch return off, the game can warn the player instead.
+   Distributed clients and games in the finish countdown skip the return.
+   Both returns count toward statistics. Only flag returns earn a medal.
+   Returning a planted bomb detonates it and can score for the planter. */
 // @retail 0x241620 standard
 void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {
@@ -64,7 +61,7 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 				s_event event;
 				game_engine_event_set_cause_player(player_index,
 					game_engine_event_initialize(
-						options->engine_index == _match_engine_assault ? _event_type_assault : _event_type_capture_the_flag,
+						options->engine_index == _match_engine_assault ? _game_event_group_assault : _game_event_group_ctf,
 						_objective_event_returned_by_player, &event));
 				event.effect_team = (short)event_team((short)team);
 				game_engine_event_send(&event);

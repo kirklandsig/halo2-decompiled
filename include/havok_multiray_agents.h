@@ -137,7 +137,9 @@ public:
 			convex_body, multiray_body, input, collector, start_collector);
 	}
 
-	/* Reverse the normals of just the contacts appended by this call. */
+	/* Process contacts for the convex body followed by the multiray body.
+	   Pass the rays first to the multiray agent. Reverse the normals of just the contacts
+	   appended by this call. */
 	virtual void process_contacts(
 		void const *convex_body, void const *multiray_body, void const *input,
 		s_havok_collision_output *collector)

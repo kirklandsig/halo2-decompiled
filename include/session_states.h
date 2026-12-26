@@ -1,5 +1,8 @@
 /* The session manager moves the party from the lobby into a game or a match and back.
-   Its ten states share an owner and a client that handles requests to join the match. */
+   Start with e_session_manager_state for the ten states and c_session_state for what they share.
+   session_owner_update in session_state_machine.cpp runs the states.
+   The joining state moves this machine or its party to another session.
+   The owner's c_session_client handles requests from other parties to join a match. */
 
 #ifndef SESSION_STATES_H
 #define SESSION_STATES_H
@@ -148,7 +151,8 @@ public:
 	/* Queue a valid request with its reply address. Ignore repeats and refuse conflicting reservations. */
 	virtual void session_client_receive_join_request(long address, s_session_join_request *request);
 
-	/* During admission, release the departing party's reservations unless it is our own party. */
+	/* Release a departing party's reservations while the host admits parties in the lobby.
+	   Keep our own party's reservations. */
 	virtual void session_client_member_left(const s_session_id *id);
 
 	/* Refuse all waiting requests. */
@@ -157,13 +161,16 @@ public:
 	/* True if the XUID at user_address appears on the live match's roster. */
 	virtual bool session_client_player_may_join(long user_address);
 
-	/* Require a live match with a hopper and an ordered range of player levels. */
+	/* Return true if the match is live, its hopper exists and the requested minimum level
+	   does not exceed the maximum. A hopper is an online playlist with rules for matching players. */
 	bool session_client_request_is_valid(s_session_join_request *request);
 
-	/* Compare the sending machine's identity with those in the queue. */
+	/* Return true if the queue already holds a request from the same machine.
+	   Compare the sending machine's identity with those in the queue. */
 	bool session_client_has_request_from(s_session_join_request *remote);
 
-	/* Copy the request and the address it came from. Fail if the queue or network heap is full. */
+	/* Return true if the client queues a copy of the request and its sender's address.
+	   Fail if the queue is full or the network heap cannot supply the memory. */
 	bool session_client_add_request(long address, s_session_join_request *remote);
 
 	c_network_game_session *session;
@@ -183,7 +190,8 @@ public:
 	virtual void leave(long next_state) {}
 	virtual const char *describe_session_state() { return 0; }
 
-	/* Leave both sessions on disconnect. Return true when starting to leave an unused match. */
+	/* Leave ended sessions and return true only when starting to leave an unused match.
+	   A disconnect in either session ends both. */
 	bool leave_ended_sessions();
 
 	/* Launch the party's game and save its ID on success. On failure the host returns to the lobby and peers
@@ -250,7 +258,8 @@ public:
 	/* Take at most one second off per update. Both countdown steps always return false. */
 	bool tick_start_countdown();
 
-	/* At zero, start matchmaking or a game. Hold at one second while machines load the map. */
+	/* Try to start matchmaking or a game when the countdown expires. Always return false.
+	   For the party's own game, hold at one second while machines load the map. */
 	bool start_when_countdown_ends();
 
 	class c_session_state_matchmaking *matchmaking;
@@ -415,7 +424,8 @@ public:
 	/* Check the build, network, available places and whether the target is itself changing sessions. */
 	void session_state_joining_check_description(const struct s_session_description *description, long user_count);
 
-	/* A browser result supplies the destination directly and skips the lookup. */
+	/* Start joining the session described by a browser result. The result supplies the
+	   destination directly, so the join skips the lookup. */
 	void session_state_joining_begin_with_description(const struct s_session_description *description,
 		long user_count, const void *users);
 
@@ -445,13 +455,15 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 /* Answers every waiting request with this e_join_refusal, or judges each one if it is zero. */
 void __stdcall session_client_answer_all_requests(c_session_client *client, long reason);
 
-/* Start from the session map, rules and roster. A match requires a playlist. Return true if the game starts. */
+/* Try to launch the game with the session's map, rules and roster and return true if it starts.
+   A match requires a playlist. */
 bool network_session_start_game(c_network_game_session *session, bool require_playlist);
 
 /* Return true when this host can start. With bandwidth estimates enabled, try a handoff once. */
 bool network_session_host_settle_hosting(c_network_game_session *session, byte *has_attempted_handoff);
 
-/* Only the host succeeds. It keeps an existing roster or builds one from players with assigned controllers. */
+/* Prepare the game roster and return true if this machine is in the hosting state.
+   Keep an existing roster or build one from players with assigned controllers. */
 bool network_session_build_game_roster(c_network_game_session *session);
 
 /* Queue an e_session_manager_state and copy data_size bytes from state_data for the next step.
@@ -475,8 +487,9 @@ void session_state_joining_update_with_party(c_session_state_joining *self);
 /* Request places for just this machine and wait for the target to go live. */
 void session_state_joining_update_alone(c_session_state_joining *self);
 
-/* This inline form of network_session_is_established tests the same range as SESSION_STATE_IS_LIVE.
-   A session that has begun leaving can still be live. */
+/* Return true if the session is live, which means it has a roster and settings.
+   A session that has begun leaving can still be live. This inline form of
+   network_session_is_established tests the same range as SESSION_STATE_IS_LIVE. */
 static inline bool session_state_is_live(c_network_game_session *session)
 {
 	bool result = false;
@@ -503,7 +516,8 @@ static inline byte *session_get_roster_summary(c_network_game_session *session)
 	return result;
 }
 
-/* In start-game mode the host sets a new ID and seed and clears the roster and end request. */
+/* Prepare the next game with a new ID and seed and clear the roster and end request.
+   Only the host does this, and only in start-game mode. */
 void network_session_host_prepare_game(c_network_game_session *session);
 
 /* Advance a running campaign or start the multiplayer finish countdown. */
@@ -525,33 +539,44 @@ void __fastcall matchmaking_setup_search(c_session_state_matchmaking *state);
 /* Returns an e_matchmaking_step for the menus. */
 long __fastcall matchmaking_get_step(c_session_state_matchmaking *state);
 
-/* Follows a live match that has started or is already over. Either counts as successful matchmaking and
-   returns true. */
+/* Return true when a live match leads to a request for start-match or post-match.
+   A match that is starting or in play leads to start-match. A finished match leads to post-match.
+   Both count as successful matchmaking. */
 bool __fastcall matchmaking_enter_started_match(c_session_state_matchmaking *state);
 
-/* Once the match session is live, the party host starts timing the transfer of the other players. If the
-   join fails, the host marks that match and resumes searching. Either change of mode returns true. */
+/* Follow the party host's attempt to join the match and return true when the host switches
+   to transferring the party or resumes searching.
+   Once the match session is live, the host starts timing the transfer of the other players.
+   If the join fails, the host marks that match and resumes searching. */
 bool __fastcall matchmaking_update_joining(c_session_state_matchmaking *state);
 
-/* Returns counts only for a live match from gathering through joined wait. Outputs are optional
-   with a hopper. Without one, asking for maximum also writes minimum, both set to session capacity. */
+/* Return true when player counts are available for a live match that is not leaving.
+   Matchmaking must be running, from gathering through the wait after joining.
+   False leaves all outputs untouched. With a hopper, all outputs are optional.
+   Without one, asking for maximum requires space for minimum too. Both get the session capacity.
+   Asking for minimum alone leaves it untouched. */
 bool __fastcall matchmaking_get_player_counts(
 	c_session_state_matchmaking *state, long *players, long *maximum, long *minimum);
 
-/* A party member registering or already registered for the round delays a stop request.
+/* Decide whether a stop request or a failed round registration ends matchmaking.
+   A party member registering or already registered for the round delays a stop request.
    A failed registration ends matchmaking even if other members are still registering. */
 void __fastcall matchmaking_check_stop_request(c_session_state_matchmaking *state);
 
-/* Peers leave immediately. The host sets the departure mode and waits for the others to leave or for the
-   configured timeout, which defaults to ten seconds. */
+/* Leave the match session if there is one. Peers leave immediately.
+   The host sets the departure mode and waits for the others to leave or for the configured timeout,
+   which defaults to ten seconds. */
 void __fastcall matchmaking_leave_match_session(c_session_state_matchmaking *state);
 
-/* The party host chooses a map and variant from the hopper and creates a separate match session. It
-   publishes the destination before gathering players. True asks the manager for another step. */
+/* Try to create a match for the party and return true to request another step
+   when hosting succeeds or fails.
+   The party host chooses a map and variant from the hopper and creates a separate match session.
+   It publishes the destination before gathering players. */
 bool __fastcall matchmaking_update_hosting(c_session_state_matchmaking *state);
 
-/* The party host has five seconds to collect player ratings. Returns true when the host
-   starts searching or hosting, alternating when possible. */
+/* Choose whether to search for a match or host one and return true when the host starts either attempt.
+   The party host has five seconds to collect player ratings. It alternates between searching
+   and hosting when possible. */
 bool __fastcall matchmaking_update_role_choice(c_session_state_matchmaking *state);
 
 /* The host matches players by identity because the team list and the session can use different slots. Each

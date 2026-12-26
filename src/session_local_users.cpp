@@ -704,7 +704,8 @@ long network_session_interface_get_map_load_status(long *percent)
 	return g_network_session_interface_globals.map_load_status;
 }
 
-// The loop steps from one member's map status to the next, keeping the pointer inside the record.
+// The loop reads map_load_status and map_load_percent together from each member's properties.
+// It advances by sizeof(s_session_member) to reach the same fields in the next member.
 struct s_member_map_progress
 {
 	long status;
@@ -780,7 +781,8 @@ static inline long session_get_maximum_player_count(c_network_game_session *sess
 	return result;
 }
 
-/* The same as session_get_campaign_difficulty, which the original expands here again. */
+/* Returns the selected campaign difficulty, or NONE unless the session is live.
+   The original expands the same lookup as session_get_campaign_difficulty here again. */
 static __forceinline short session_get_selected_difficulty(c_network_game_session *session)
 {
 	short result = NONE;
@@ -906,7 +908,8 @@ static inline c_network_game_session *session_interface_get_open_party(void)
 	return result;
 }
 
-// Keep the direct range test here for the original compiler. session_state_is_live uses nested tests.
+// Returns true if the session is live. Keep the direct range test here for the original compiler.
+// session_state_is_live uses nested tests.
 static inline bool session_is_established(c_network_game_session *session)
 {
 	if (SESSION_STATE_IS_LIVE(session->state))
@@ -934,7 +937,8 @@ bool network_session_interface_set_map_selection(long campaign_id, long map_id,
 	return result;
 }
 
-// Sets the party's e_party_purpose as the lobby leader.
+// Requests a change to the party's purpose as the lobby leader. True means the local host applies
+// the change or this machine asks the remote host to apply it.
 // @retail 0x63fb0
 bool network_session_interface_set_lobby_mode(long lobby_mode)
 {
@@ -991,7 +995,8 @@ bool network_session_interface_set_hopper(long hopper_index)
 	return result;
 }
 
-// Sets the party's e_network_session_privacy as its leader.
+// Requests a change to the party's privacy as its leader. True means the local host applies
+// the change or this machine asks the remote host to apply it.
 // @retail 0x64230
 bool network_session_interface_set_privacy(long privacy)
 {
@@ -1002,7 +1007,8 @@ bool network_session_interface_set_privacy(long privacy)
 	return result;
 }
 
-// Publishes as the party's leader whether it edits the settings.
+// Reports whether the party leader is editing the settings. Only the leader can do this.
+// True means the local host records the flag or this machine asks the remote host to record it.
 // @retail 0x642a0
 bool network_session_interface_set_leader_editing_flags(const byte *leader_edits)
 {
@@ -1047,7 +1053,8 @@ bool network_session_interface_start_countdown(long user_index, bool start, long
 	return result;
 }
 
-// Request timers share one network time during the network update. Keep the local copy for the original compiler.
+// Returns the time in milliseconds for roster requests. All requests share the fixed network time
+// during a network update. Otherwise this reads GetTickCount. Keep the local copy for the original compiler.
 static inline long session_interface_time_get(void)
 {
 	long time;
@@ -1058,7 +1065,8 @@ static inline long session_interface_time_get(void)
 	return time;
 }
 
-// The byte cast keeps the original compiler's address calculation.
+// refused_players already holds s_session_refused_player records. The byte cast keeps the
+// original compiler's address calculation.
 #define REFUSED_PLAYERS(session) ((const s_session_refused_player *)(const byte *)(session)->refused_players)
 
 // Requests a place on the session's roster for a local user. A peer can receive a refusal after sending the request.
@@ -1210,8 +1218,8 @@ void network_session_get_member_latency(c_network_game_session *session, s_sessi
 	}
 }
 
-/* The session supplies the registration key. If it matches, look up the status by the
-   game ID saved with the results. A different key gives _online_round_status_none. */
+/* Returns the online round status for the session's registration key. If the key matches,
+   the lookup uses the game ID saved with the results. A different key gives _online_round_status_none. */
 static inline long session_round_get_status(s_session_id key)
 {
 	long result = _online_round_status_none;

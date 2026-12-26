@@ -107,7 +107,8 @@ PRIVATE __forceinline byte *clump_datum_walk_next(s_clump_datum_walk *iterator, 
 	return clump;
 }
 
-/* the same step, with the index scan called */
+/* Returns the next clump, or NULL at the end or while the AI is inactive.
+   This version calls the index scan. */
 PRIVATE __forceinline byte *clump_datum_walk_next_calling(s_clump_datum_walk *iterator, bool active)
 {
 	byte *clump = NULL;
@@ -121,7 +122,8 @@ PRIVATE __forceinline byte *clump_datum_walk_next_calling(s_clump_datum_walk *it
 	return clump;
 }
 
-/* the same step, with the whole iterator step called */
+/* Returns the next clump, or NULL at the end or while the AI is inactive.
+   This version calls the whole iterator step. */
 PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, bool active)
 {
 	byte *clump = NULL;
@@ -135,8 +137,10 @@ PRIVATE __forceinline byte *clump_datum_walk_step(s_clump_datum_walk *iterator, 
 	return clump;
 }
 
-// Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
-// ticks, the first active clump whose wait count matches the previous maximum updates its props and state.
+// Updates clump membership, shared props and alertness on a schedule.
+// Active clumps drop invalid props each tick. Once a second all clumps regroup.
+// On other tenth-second ticks, the first active clump whose wait count matches the previous
+// maximum updates its props and state.
 // @retail 0x268510
 void clump_update_all()
 {
@@ -431,7 +435,7 @@ void clump_evaluate_alertness(long clump_index)
 	}
 }
 
-// An idle clump forgets its casualties and stays idle.
+// Clears the clump's casualty count and returns NONE to keep it idle.
 // @retail 0x26b630
 short __stdcall clump_idle_update(long clump_index, real *at_level, real *at_or_above)
 {
@@ -467,7 +471,7 @@ short __stdcall clump_alert_update(long clump_index, real *at_level, real *at_or
 	return result;
 }
 
-// One member at the checked-position threat level or higher puts the clump on alert.
+// Returns true if at least one member is at the checked-position threat level or higher.
 // @retail 0x26b6e0
 bool __stdcall clump_can_enter_alert(long clump_index, real *at_level, real *at_or_above)
 {
@@ -487,7 +491,7 @@ PRIVATE __forceinline s_prop_datum *clump_next_node(s_iterator *iterator)
 	return node;
 }
 
-// Another actor counts as an observer while it perceives the prop or has just lost it.
+// Returns true if an actor other than actor_index perceives the prop or has just lost it.
 // @retail 0x26b8a0
 bool clump_prop_has_other_observer(long prop_index, long actor_index)
 {
@@ -547,10 +551,11 @@ long clump_side_has_other_observer(long prop_index, long actor_index, long clump
 	return result;
 }
 
-// Announcing a search requires a clump and a prop with neither a depleted body nor an announced search result.
-// For teams hostile to the player team, no other actor on their side may have contact with the object.
-// Otherwise the AI must have recorded no player gunfire in the last second and no member may have
-// contact with its target.
+// Returns true if the actor may announce a search for the prop.
+// The actor needs a clump. The object's body must not be depleted, and the search result
+// must not have been announced. For teams hostile to the players, no other actor on their
+// side may have contact with the object. Otherwise the AI must have recorded no player
+// gunfire in the last second and no member may have contact with its target.
 // @retail 0x26ba60
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index)
 {
@@ -1131,7 +1136,7 @@ short __stdcall clump_combat_update(long clump_index, real *at_level, real *at_o
 	return result;
 }
 
-// One recent sighting is enough to put the whole clump in combat.
+// Returns true if at least one member is at the recently-seen threat level or higher.
 // @retail 0x26b750
 bool __stdcall clump_can_enter_combat(long clump_index, real *at_level, real *at_or_above)
 {
@@ -1149,8 +1154,9 @@ void clump_record_grenade_throw(long clump_index)
 	}
 }
 
-// An actor without a clump may always report finding its target again. Otherwise no other actor on
-// its side may have contact with the target.
+// Returns true if the actor may report finding its target again.
+// An actor without a clump always may. Otherwise no other actor on its side may have
+// contact with the target.
 // @retail 0x26ba40
 bool clump_can_announce_reacquisition(long clump_index, long actor_index, long prop_index)
 {
@@ -1399,7 +1405,7 @@ void clump_link_actor_reference(long actor_index, long node_index)
 	node->distance = (real)sqrt(delta.j * delta.j + (delta.i * delta.i + delta.k * delta.k));
 }
 
-// Only a creature with an AI controller has an actor in its extra data.
+// Returns the actor index from a swarm creature's AI data, or NONE for any other object.
 PRIVATE __forceinline long clump_object_actor_index(long object_index)
 {
 	s_creature_datum *object = (s_creature_datum *)OBJECT_DATUM_AT(object_index);
@@ -2326,7 +2332,9 @@ void clump_update_prop_list(long clump_index)
 	}
 }
 
-// Higher priorities come first. On a tie an existing prop comes before a new one.
+// Returns -1 if the first candidate has higher priority or wins a tie as an existing prop
+// against a new one. Returns 1 in every other case, even when both candidates have the
+// same priority and both are old or both are new.
 // @retail 0x269da0
 int __cdecl clump_prop_compare_priority(void const *first, void const *second)
 {

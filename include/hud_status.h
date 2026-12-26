@@ -89,8 +89,9 @@ enum e_hud_vitality_flags
 	k_hud_vitality_shield_recharging_flag = 1 << 9
 };
 
-/* s_hud_player_status::target_flags. The two marks come from the target on the model that the unit aims at.
-   The target check leaves k_hud_target_unset_flag clear. */
+/* s_hud_player_status::target_flags. At full primary aim strength, the HUD copies two bits
+   from the selected model target's lock_on_flags. They are k_model_target_first_hud_mark_flag
+   and k_model_target_second_hud_mark_flag. The target check leaves k_hud_target_unset_flag clear. */
 enum e_hud_target_flags
 {
 	k_hud_target_not_hostile_flag = 1 << 0,

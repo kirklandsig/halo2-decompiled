@@ -12,8 +12,8 @@ enum
 	k_biped_airborne_flag = 1 << _biped_airborne_bit
 };
 
-/* An awake, unattached walker or fallen body counts as airborne when its airborne flag is set
-   and its timer has reached k_airborne_delay_seconds. biped_mark_airborne skips the delay. */
+/* Returns true for an awake, unattached walker or fallen body whose airborne flag is set
+   and whose timer has reached k_airborne_delay_seconds. biped_mark_airborne skips the delay. */
 bool __fastcall biped_is_airborne(long object_index);
 
 #endif

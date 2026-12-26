@@ -143,9 +143,10 @@ c_ui_screen *__stdcall custom_game_maps_screen_load_after_variant(s_screen_param
 c_ui_screen *__stdcall difficulty_screen_load_campaign(s_screen_parameters *parameters);
 c_ui_screen *__stdcall difficulty_screen_load_squad(s_screen_parameters *parameters);
 
-/* The flags tell widget_group_apply_item which parts of an entry to show. For text it tries
-   a string ID, then inline text, then a pointer. The accessors return null for a missing
-   text pointer and -1 for a missing string ID or team index. */
+/* Return the entry's text pointer, string ID or team index if its flag is set.
+   A missing pointer gives null. A missing string ID or team index gives -1.
+   widget_group_apply_item uses the flags to choose what to show. For text it tries
+   a string ID, then inline text, then a pointer. */
 
 // @retail 0x2b014f
 long widget_item_record_text_pointer(s_widget_item *item)
@@ -813,8 +814,9 @@ c_campaign_options_list::c_campaign_options_list(word user_flags) :
 	read.done = false;
 }
 
-// Resume starts a background read of the saved header. The other choices open level selection or the sign-in for
-// several players. A player with a built-in profile must name a new one before level selection.
+// Starts the chosen campaign action. Resume reads the saved header in the background.
+// The other choices open level selection or sign-in for several players.
+// A player with a built-in profile must name a new one before level selection.
 // @retail 0x2b166d
 void c_campaign_options_list::handle_item(s_controller_reference **controller, long *item)
 {
@@ -2306,8 +2308,9 @@ void c_feedback_list::bind_item_row(c_ui_widget *widget, long index)
 	}
 }
 
-/* Sends the complaint that the player has confirmed. It looks up the target again and closes the list even if the ID
-   is gone. */
+/* Tries to send the confirmed complaint and always returns true to close the confirmation dialog.
+   If the feedback list still exists, it looks up the target again and closes the list even if
+   the target's ID is gone. */
 // @retail 0x2b8989
 bool __stdcall dialog_callback_send_feedback(long controller)
 {
@@ -2396,7 +2399,7 @@ c_ui_screen *__stdcall live_feedback_dialog_load_player(s_screen_parameters *par
 	return live_feedback_dialog_load(parameters, _feedback_mode_player);
 }
 
-// The message screen asks for feedback about the sender of a message.
+// Opens the feedback dialog with the two complaints about a message from the selected sender.
 // @retail 0x2b8aed
 c_ui_screen *__stdcall live_feedback_dialog_load_message(s_screen_parameters *parameters)
 {
@@ -2420,7 +2423,8 @@ screen_load_proc c_live_feedback_dialog_screen::get_load_proc()
 	return result;
 }
 
-/* The callback receives the controller's index and the number of the choice, from 0. */
+/* Handles the choice and returns true to start the dialog's closing animation.
+   The arguments are the controller's index and the choice number, starting at 0. */
 typedef bool (__stdcall *multiple_choice_callback)(long controller_index, long item);
 
 enum { k_multiple_choice_row_count = 4 };
@@ -2592,8 +2596,9 @@ public:
 	c_ui_widget *bitmaps[k_passcode_length];
 };
 
-/* Takes the buttons of the passcode that signs a player in. Each accepted button fills one indicator. The fourth press
-   requests sign-in on a match or shows an error. Either result closes the passcode screen. */
+/* Handles passcode entry and returns true if the base screen handler consumes the event.
+   Each accepted button fills one indicator. The fourth accepted button requests sign-in
+   on a match or shows an error. Either result closes the passcode screen. */
 // @retail 0x2ba531
 bool c_passcode_screen::handle_event(s_widget_event *event)
 {
@@ -2807,8 +2812,9 @@ c_actions_screen::c_actions_screen(long channel, long window_slot, word user_fla
 // @retail 0x2bab6f deleting c_actions_screen
 // @retail 0x2bab8d destructor c_actions_screen
 
-// B and Back discard the current edit before the screen handles navigation.
-// For profiles, profile_edit_cancel clears the same state that profile_edit_end clears after saving.
+// Cancels the current edit on B or Back and returns true if the base screen handler consumes the event.
+// Cancellation comes before navigation. For profiles, profile_edit_cancel clears the same state
+// that profile_edit_end clears after saving.
 // @retail 0x2bac18
 bool c_actions_screen::handle_event(s_widget_event *event)
 {
@@ -3052,8 +3058,8 @@ enum
 	_text_settings_variants = 0x10000197
 };
 
-/* The first row opens the profile selector. The second starts the variant editor by asking which game type to
-   edit. */
+/* Opens the selected editor. The first row asks which profile to edit.
+   The second asks which game type to edit before choosing a variant. */
 // @retail 0x2b1da9
 void c_profile_variant_menu::handle_item(s_controller_reference **controller, long *item)
 {
@@ -3396,8 +3402,9 @@ void c_playlist_saved_game_file_list::bind_item_row(c_ui_widget *widget, long in
 
 long g_playlist_unreadable_file_index;
 
-// Deletes the unreadable playlist after confirmation. It uses the stored file index and clears it even if deletion
-// fails. The unreadable hopper dialog never sets this index.
+// Tries to delete the unreadable playlist and always returns true to close the confirmation dialog.
+// It uses the stored file index and clears it even if deletion fails.
+// The unreadable hopper dialog never sets this index.
 // @retail 0x2b2310
 bool __stdcall dialog_callback_delete_unreadable_playlist(long controller_index)
 {
@@ -3840,7 +3847,8 @@ void c_actions_list::bind_item_row(c_ui_widget *widget, long unused)
 	}
 }
 
-/* A built-in profile or variant is only in memory. The menu refuses all three actions on it. */
+/* Returns true if the index identifies a built-in profile or variant.
+   These exist only in memory. The menu refuses all three actions on them. */
 static inline bool saved_game_file_is_builtin(long file_index)
 {
 	return SAVED_GAME_INDEX_IS_BUILTIN(file_index);
@@ -4698,7 +4706,9 @@ void c_clan_options_list::bind_item_row(c_ui_widget *item, long unused)
 bool player_slot_get_clan(long index, s_local_clan_info *identity);
 struct _XUID;
 
-/* Takes the player out of the clan after confirmation. The game deletes the clan when its last member leaves. */
+/* Requests that the player leave the clan and always returns true to close the confirmation dialog.
+   For the last member, it requests deletion of the clan. If a task starts, the game opens
+   the task screen. */
 // @retail 0x2b278e
 bool __stdcall dialog_callback_leave_clan(long controller_index)
 {
@@ -5080,8 +5090,8 @@ enum
 	_text_team_7 = 0x40001c5
 };
 
-// In a game with teams, lists those that the rules leave open. One of the rules adds a row to play without a
-// team, which has the number -1.
+// Builds the list of team choices. If teams are enabled, it lists the teams the rules leave open.
+// A separate rule adds a row numbered -1 for playing without a team.
 // @retail 0x2b4ce1
 c_mp_change_teams_list::c_mp_change_teams_list(word user_flags) :
 	c_ui_item_list(user_flags),
@@ -5287,7 +5297,8 @@ struct s_player_selected_screen_view
 	long mode;
 };
 
-// Removes the selected member from the clan after confirmation. A rank of -1 requests the removal.
+// Requests removal of the selected clan member and returns true to close the confirmation dialog.
+// A rank of -1 requests removal.
 // @retail 0x2b5f9b
 bool __stdcall dialog_callback_remove_clan_member(long controller_index)
 {
@@ -5403,8 +5414,8 @@ void __stdcall y_menu_player_unmute(s_controller_reference **controller, bool *c
 	*close = true;
 }
 
-// Asks to remove the player's machine from the session, once the user has confirmed it. A failed request plays the
-// error sound. Nothing happens if the player has already left.
+// Requests removal of the player's machine from the session and always returns true to close the confirmation dialog.
+// A failed request plays the error sound. Nothing happens if the player has already left.
 // @retail 0x2b609b
 bool __stdcall dialog_callback_boot_selected_player(long controller_index)
 {
@@ -5689,10 +5700,10 @@ void model_widget_set_tint_color(c_ui_model_view *widget, long color_index, poin
 
 #include "online_tasks.h"
 
-// Checks on the connection probe of the sign-in and returns whether it is still to be waited for.
-// Sign-in tries to start the connection probe on success and retries if the lookup fails.
-// The caller waits while this returns true and completion is false. A finished probe sets completion
-// and releases its handle.
+// Polls sign-in and the connection probe. A true result means the caller waits unless completion is true.
+// Successful sign-in starts a probe lookup. A failed lookup leaves the next call free to retry.
+// A finished probe sets completion, releases its handle and still returns true.
+// A failed sign-in returns false.
 // @retail 0x2bb04e
 bool online_logon_update_qos_probe(long task_index, bool *completion)
 {

@@ -6,7 +6,7 @@
 
 extern "C" void __stdcall OutputDebugStringA(char const *text);
 
-// Returns a stream's block to the allocator if construction fails.
+// Frees the stream's memory block if construction fails.
 // @retail 0x2d7860
 void __cdecl havok_stream_free_block(void *object)
 {

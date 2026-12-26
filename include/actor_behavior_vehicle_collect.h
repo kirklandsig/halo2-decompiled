@@ -5,10 +5,11 @@
 
 struct s_slot;
 
-/* Returns NONE if the ally or pickup priority is gone, or if the approach has started without vehicle
-   settings. Once approaching and less than twice the vehicle's clearance radius from the ally, requests
-   a halt, puts the driver's vehicle in next with seat_index set to NONE and returns _behavior_vehicle_enter.
-   Otherwise returns g_actor_behavior_result_continue. */
+/* Decides whether to continue a pickup, end it or hand it over to vehicle entry.
+   Once the driver is approaching and less than twice the vehicle's clearance radius from the ally,
+   requests a halt, puts the driver's vehicle in next with seat_index set to NONE and returns
+   _behavior_vehicle_enter. Returns NONE if the ally or pickup priority is gone, or if the approach
+   has started without vehicle settings. Otherwise returns g_actor_behavior_result_continue. */
 short __stdcall actor_behavior_vehicle_collect_evaluate(long actor_index, s_slot *slot, s_slot *next);
 
 #endif

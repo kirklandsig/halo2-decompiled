@@ -6,8 +6,9 @@
 #include "havok_shape_list_agent.h"
 #include "havok_empty_agent_singleton.h"
 
-// Each accepted child gets an agent selected by the two shape types. Rejected children share
-// the empty agent so that slot indices still match child indices.
+// Sets up one collision agent slot for each child in the list.
+// Each accepted child gets an agent selected by the two shape types.
+// Rejected children share the empty agent so that slot indices still match child indices.
 // @retail 0x2edd00
 c_havok_shape_list_agent::c_havok_shape_list_agent(
 	s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other,
@@ -44,8 +45,10 @@ c_havok_shape_list_agent::c_havok_shape_list_agent(
 
 #include "havok_buffered_writer.h"
 
-// The virtual methods share signatures with the list-second agent. The list-first
-// implementations take the list body explicitly and pass the other addresses as words.
+// Forward collision queries with the list as the first body.
+// The virtual methods share signatures with the agent that takes the list second.
+// The list-first implementations take the list body explicitly and receive the
+// other body's address and the query input address as words.
 void c_havok_shape_list_agent::get_penetrations(void const *description, s_havok_shape_list_side const *other, void const *input, void *collector)
 {
 	havok_shape_list_agent_penetrations((s_havok_shape_list_side const *)description, (long)other, (long)input,
@@ -72,13 +75,16 @@ void c_havok_shape_list_agent::cleanup()
 	((c_havok_shape_list_cleanup_view *)this)->havok_shape_list_agent_cleanup();
 }
 
-// This agent takes the list first. It shares the stream writer's function that always returns false.
+// Writes false to result because this agent takes the list first.
+// The stream writer uses the same function to report that it cannot seek.
 void c_havok_shape_list_agent::is_swapped(bool *result)
 {
 	((c_havok_stream_writer *)this)->c_havok_stream_writer::seek_supported(result);
 }
 
-// The virtual signature uses the swapped agent's argument types. Here description is the list and other its partner.
+// Updates the child agents to reflect the current collision filter.
+// The virtual signature uses the swapped agent's argument types.
+// Here description is the list body and other is its partner.
 void c_havok_shape_list_agent::update_filter(s_havok_shape_list_other_shape **description,
 	s_havok_shape_list_side const *other, s_havok_shape_list_query_input const *context)
 {

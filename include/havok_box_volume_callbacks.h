@@ -12,8 +12,9 @@ class c_havok_box_volume_writer;
 void __cdecl havok_box_volume_export(
 	c_havok_bounds_volume_snapshot const *object, c_contact_query_bounds_info *description);
 
-/* Always applies the filter and properties. A change greater than 0.0001 on any axis of either corner
-   replaces both bounds and updates overlaps if the volume is in a world. */
+/* Updates the box volume from its description. The filter and properties always take effect.
+   A change greater than 0.0001 on any axis of either corner replaces both bounds and updates
+   overlaps if the volume is in a world. */
 void __cdecl havok_box_volume_import(c_havok_box_volume_writer *object, void const *description);
 
 #endif

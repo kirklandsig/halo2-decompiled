@@ -30,7 +30,8 @@ c_animation_channel::c_animation_channel()
 	reset();
 }
 
-// Empties the channel: no graph, no animation, frame 0, rate 1.
+// Empties the channel and restores frame 0 and rate 1.
+// The two short stores clear animation_id.graph_index and animation_id.index, in that order.
 // @retail 0x1c6340
 void c_animation_channel::reset()
 {
@@ -72,7 +73,9 @@ c_animation_channel *c_animation_channel::copy_from(c_animation_channel const *o
 	return this;
 }
 
-// Does the same as reset, with the fields set in another order.
+// Empties the channel and restores frame 0 and rate 1, as reset does.
+// The fields are set in a different order. The two short stores clear
+// animation_id.graph_index and animation_id.index, in that order.
 // @retail 0x1c63f0
 void c_animation_channel::clear()
 {
@@ -94,8 +97,10 @@ void c_animation_channel::clear()
 	source_kind = NONE;
 }
 
-// Starts an animation at frame 0 and rate 1. Without a graph or an animation it returns false and leaves the
-// channel as it was.
+// Returns true when it sets the channel to the requested animation at frame 0 and rate 1.
+// Without a graph or an animation it returns false and leaves the channel as it was.
+// The two short stores clear animation_id.graph_index and animation_id.index before the copy.
+// The two byte stores clear delay_ticks and status_flags before the start delay is set.
 // @retail 0x1c6470
 bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_graph animation_id, long set_id,
 	char item_index, char animation_index, char source_kind)
@@ -198,8 +203,9 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 	}
 }
 
-// Reads the position key at the whole frame and the change to the next key. Both outputs are zero
-// without position keys. Returns false if the channel lacks a graph or animation.
+// Returns true if the channel has a graph and animation and writes the whole frame's position
+// and the change to the next key. Both outputs are zero without position keys.
+// A missing graph or animation returns false and leaves both outputs alone.
 // The local struct preserves the original compiler's code.
 // @retail 0x1c6c80
 bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *delta_out, vector3f *position_out)
@@ -417,7 +423,8 @@ real c_animation_channel::get_event_time() const
 	return result;
 }
 
-// Returns false if the channel's animation does not allow a blend into it (disables_blend_in).
+// Returns true if the channel is empty or its animation allows a blend into it.
+// The disables_blend_in flag prevents that blend.
 // @retail 0x1c7300
 bool c_animation_channel::allows_blend_in() const
 {
@@ -430,7 +437,8 @@ bool c_animation_channel::allows_blend_in() const
 	return result;
 }
 
-// Returns false if the channel's animation does not allow a transition offset (disables_transition_offset).
+// Returns true if the channel is empty or its animation allows the root to move toward
+// the next animation's starting position. The disables_transition_offset flag prevents this.
 // @retail 0x1c7340
 bool c_animation_channel::allows_transition_offset() const
 {
@@ -750,8 +758,9 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	}
 }
 
-// Returns the current whole frame's position key and the velocity per second.
-// Returns true with both zero without keys, false without an animation.
+// Returns true if the channel has a graph and animation and writes the current whole frame's
+// position and velocity per second at the playback rate. Both outputs are zero without keys.
+// A missing graph or animation returns false and leaves both outputs alone.
 // @retail 0x1c6c00
 bool c_animation_channel::velocity_get(vector3f *position_out, vector3f *velocity) const
 {

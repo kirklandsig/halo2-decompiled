@@ -1,5 +1,7 @@
-/* Bullets, rockets and grenades in the object pool. A shot carries its target, flight and fuse timers,
-   while its tag sets the speeds, damage and responses to different surfaces. */
+/* Describes bullets, rockets and grenades in the object pool and the tags they share.
+   Start with s_projectile for a live shot, its target, motion and timers. Its named object
+   and projectile views cover the same bytes as the fields above them.
+   See s_projectile_definition for speeds, damage and responses to different surfaces. */
 
 #ifndef PROJECTILE_DATUM_H
 #define PROJECTILE_DATUM_H

@@ -10,6 +10,7 @@ struct s_havok_child_wrapper_info : s_havok_shape_description_header
 	c_havok_referenced_object *child;
 };
 
+// Initializes the wrapper from the description and takes a reference to its child.
 // Both views of the child put the reference count in the same place.
 inline c_havok_child_shape_wrapper::c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &description)
 	: c_shape_query_base(description), wrapped_shape((c_havok_reference_counted *)description.child)

@@ -61,14 +61,17 @@ inline s_scenario_script_point *scenario_script_point_get(long reference)
 		.points[reference & k_point_reference_mask];
 }
 
-/* Use the controlled object's clearance and the actor's link penalty. Flyers start at their
-   world position and ground actors start in their current sector. */
+/* Set the starting point, clearance radius and link penalty for the actor's path search.
+   Drivers use the vehicle's clearance radius when set. Flyers start at their world
+   position and ground actors start in their current sector. */
 void actor_initialize_path_source(long actor_index, s_path_source *source);
 
-/* Measure the route through node_index to target in world units. The last two arguments are optional
-   addresses of a real for the closest repeller distance and a vector3f for the initial direction.
-   Without a repeller its distance is zero. If the node is missing, return false, set distances
-   to FLT_MAX and clear the direction. */
+/* Return true if the search contains node_index and measure the route through it to target
+   in world units. The last two arguments are optional addresses of a real and a vector3f.
+   The real receives the closest sampled distance to the point the route tries to avoid.
+   Earlier segments count only inside its radius. The final segment always counts.
+   Without such a point the distance is zero. The vector receives the initial direction.
+   If the node is missing, return false, set distances to FLT_MAX and clear the direction. */
 bool path_estimate_distance(byte *buffer, long node_index, s_actor_point_target const *target,
 	real *distance, long repeller_distance_out, long direction_out);
 

@@ -27,16 +27,19 @@ struct c_triangle_shape : c_convex_shape
 	virtual void *get_type_descriptor();
 	virtual long shape_kind() const { return _havok_shape_type_triangle; }
 
-	/* Enlarge the transformed bounds by the collision radius plus tolerance. */
+	/* Write the axis-aligned box around the transformed triangle.
+	   Extend it on each side by the collision radius plus tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_convex_shape_bounds *out) const;
 
-	/* Test either face, ignoring the collision radius. Replace the hit only at a smaller fraction.
-	   A ray leaving the plane can hit at fraction zero. A ray ending on the plane misses. */
+	/* Return true and replace the hit if the ray hits either face at a smaller fraction.
+	   Ignore the collision radius. A ray leaving the plane can hit at fraction zero.
+	   A ray ending on the plane misses. */
 	virtual s_havok_convex_ray_result cast_ray(s_havok_convex_ray_input const *input,
 		s_havok_convex_ray_output *output) const;
 
-	/* Three local vertices, 16 bytes apart. get_vertices returns out with the radius in each w. */
+	/* Describe three local vertices, 16 bytes apart, in storage supplied by the caller. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
+	/* Copy the three corners into out, put the collision radius in each w and return out. */
 	virtual __m128 *get_vertices(__m128 *out) const;
 
 	/* Write the farthest corner along direction. The low 16 bits of the fourth lane give its byte

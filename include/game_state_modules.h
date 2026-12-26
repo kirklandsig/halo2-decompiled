@@ -37,8 +37,9 @@ enum
    clear active sound links, stop movie playback and suspend player change reports. */
 void __fastcall game_state_modules_call_before_load(dword flags);
 
-/* Pass the same flags after loading. The callbacks rebuild the allocator and physics, restore sound and
-   camera state, rebuild the simulation's player list and resume player change reports. */
+/* Runs the callbacks that reconnect the game to the loaded state. Pass the same flags as before
+   the load. The callbacks rebuild the allocator and physics, restore sound and camera state,
+   rebuild the simulation's player list and resume player change reports. */
 void __fastcall game_state_modules_call_after_load(dword flags);
 
 #endif

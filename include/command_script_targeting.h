@@ -45,10 +45,13 @@ void command_script_fire_at_object(bool enable, long object_index);
    the look target. Disabling or passing NONE leaves both targets unchanged. */
 void command_script_fire_at_point(bool enable, long point_index);
 
-/* Selects animation mode 0 through 6. Any other index clears the override. */
+/* Selects animation mode 0 through 6 from g_command_script_animation_mode_table
+   in command_script_targeting.cpp. Any other index clears the override. */
 void command_script_set_animation_mode(short mode_index);
 
 /* Sets formation 0 through 5 between two script points and requests crouching.
+   Mode 0 is a line and mode 5 is a wedge. Modes 1 through 4 allow fire in any direction
+   but have no placement rule in actor_behavior_formation.cpp.
    ai_index selects the actors to invite into formation. Other formation modes do nothing. */
 void command_script_set_formation(short formation_mode, long ai_index, long start_point_index, long end_point_index);
 

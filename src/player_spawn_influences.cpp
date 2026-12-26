@@ -19,8 +19,8 @@
 #include "player_queries.h"
 #include "game_havok_world.h"
 
-// The types not named here belong to the game types: the ball's in team_ball_scoring.cpp and the hill's in
-// hill_and_territories.cpp.
+// The game types define more influences. team_ball_scoring.cpp defines the ball influences.
+// hill_and_territories.cpp defines the hill and friendly territory influences.
 enum e_spawn_influence_type
 {
 	_spawn_enemy = 0,

@@ -2,7 +2,9 @@
 // Havok transposes a 3x3 matrix and clears the fourth float of each destination column.
 #include "havok_matrix_transpose.h"
 
-// The source and destination must be distinct because each pair of writes still reads the source.
+// Store the transpose of other and clear the fourth float of each destination column.
+// The matrices must be distinct. For each pair of off-diagonal entries, the first write
+// would overwrite the source of the second write if the matrices were the same.
 // @retail 0x2da7a0
 void c_havok_transposed_matrix::set_transpose(const c_havok_transposed_matrix &other)
 {

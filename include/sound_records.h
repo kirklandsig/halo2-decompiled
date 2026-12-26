@@ -1,6 +1,7 @@
-/* A sound can start companion sounds. Loops with the same owner share a controller
-   that starts their tracks together. The owner is an object index or a looping sound
-   or effect index marked with the corresponding e_sound_owner_mark. */
+/* A sound can start companion sounds. Loops with the same owner share a controller.
+   A loop that requests synchronization uses the controller to start its tracks together.
+   The owner is an object index or a looping sound or effect index marked with the
+   corresponding e_sound_owner_mark. */
 
 #ifndef SOUND_RECORDS_H
 #define SOUND_RECORDS_H

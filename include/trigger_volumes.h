@@ -28,14 +28,15 @@ CHECK_OFFSET(s_scenario_trigger_volume, extents, 0x30);
 CHECK_OFFSET(s_scenario_trigger_volume, kill_volume_index, 0x40);
 CHECK_SIZE(s_scenario_trigger_volume, 0x44);
 
-/* Writes the volume-to-world transform. Leaves it untouched and returns false if the named object
-   or its attachment node is missing. */
+/* Writes the volume-to-world transform and returns true on success.
+   Leaves the transform untouched and returns false if the named object or its attachment node is missing. */
 bool __fastcall trigger_volume_get_matrix(long trigger_volume_index, transform4x3f *matrix);
 
 /* Test a world point strictly inside the box. A point on a face, a missing transform or zero scale fails. */
 bool __fastcall trigger_volume_contains_point(long trigger_volume_index, point3f const *point);
 
-/* Test the center of the object's bounds. An object_index of NONE is always outside.
+/* Return true if the center of the object's bounds is strictly inside the trigger volume.
+   An object_index of NONE is always outside.
    trigger_volume_index must name a volume in the loaded scenario. */
 bool __fastcall trigger_volume_contains_object(long object_index, long trigger_volume_index);
 

@@ -181,8 +181,9 @@ short sound_permutation_history_get_mask(long definition_index, dword *mask)
 	return result;
 }
 
-// Sets the used bits for up to the first 32 permutations. Returns false without exactly one pitch range.
-// With no history, NONE is used as the first bit, as in the original.
+// Sets the used bits for up to the first 32 permutations and returns true if the sound has exactly
+// one pitch range. Otherwise returns false. With no history, NONE is used as the first bit,
+// as in the original.
 // @retail 0x20b050
 bool sound_permutation_history_set_mask(long definition_index, dword mask)
 {
@@ -253,6 +254,7 @@ void sound_update_cooldowns(void)
 		{
 			s_tag_header_globals *globals = g_globals_tag;
 			s_sound_definition *definition = (s_sound_definition *)g_tag_instances[index & k_tag_index_mask].bytes;
+			// Look up sound_classes->entries[definition->sound_class_index], as in sound_permutation_selection.cpp.
 			// Keep the class lookup here so the original compiler reads the two globals fields in order.
 			// The tag index is read as a long and the entry is found by its bytes to match the original's code.
 			s_sound_globals_head *sound_globals = globals->sound_globals_count ? globals->sound_globals_head : NULL;

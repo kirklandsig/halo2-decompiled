@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): sets up the query of a pair of boxes, which finds one contact
-// of the pair or keeps its saved contacts up to date (src/havok_box_pair_collision.cpp).
+// Havok sets up a query for two boxes. The query can test for overlap, find one contact
+// or update the pair's saved contacts. See src/havok_box_pair_collision.cpp.
 #include "havok_box_pair_query.h"
 
 #define k_havok_box_minimum_cross_length 0.01f

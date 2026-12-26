@@ -17,7 +17,7 @@ struct s_particle_impact
 	point3f position;
 	vector3f direction;  /* unit direction of travel before the bounce */
 	vector3f normal;  /* of the surface, or up */
-	short material_index;  /* of the surface, or NONE */
+	short material_index;  /* surface material or NONE on impact, zero for the birth event */
 };
 CHECK_SIZE(s_particle_impact, 0x28);
 

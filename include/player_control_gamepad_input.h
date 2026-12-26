@@ -1,7 +1,8 @@
-/* The records behind a local player's controls. s_player_input_sample holds one frame of movement, view
-   change and action requests. s_player_control_action_state keeps each user's choices, targets and
-   button history from frame to frame. s_player_look_settings holds the game's rules for turning,
-   aim assist, sprinting and using objects. */
+/* Defines how the game reads a local player's controls and remembers them between frames.
+   Start at player_control_read_gamepad. It fills s_player_input_sample with one frame of
+   movement, view changes and action requests. s_player_control_action_state keeps each
+   user's choices, targets and button history from frame to frame. s_player_look_settings
+   holds the game's rules for turning, aim assist, sprinting and using objects. */
 
 #ifndef PLAYER_CONTROL_GAMEPAD_INPUT_H
 #define PLAYER_CONTROL_GAMEPAD_INPUT_H
@@ -70,7 +71,8 @@ enum
 	_input_non_multiplayer_b_button_bit = 29
 };
 
-/* Turning speeds up while a stick axis stays past ramp_threshold. Each axis has its own ramp. */
+/* Turning speeds up while a stick axis stays at or beyond ramp_threshold.
+   Each axis has its own ramp. */
 struct s_player_turn_ramp
 {
 	real seconds; /* until the full multiplier applies */

@@ -57,7 +57,7 @@ struct s_havok_keyed_agent_array
 		capacity_and_flags = k_havok_child_agent_inline_storage;
 	}
 
-	/* The caller fills in the key and agent in the new slot. */
+	/* Appends a slot and returns a reference to it. The caller fills in the key and agent. */
 	s_havok_keyed_child_agent &added_slot()
 	{
 		if (size == (capacity_and_flags & k_havok_array_capacity_mask))
@@ -118,7 +118,8 @@ public:
 	c_havok_collection_agent(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other,
 		s_havok_list_agent_context const *context, long shared_contact_manager);
 
-	/* Stop as soon as the collector signals early_out. */
+	/* Tests the stored children for penetration against the other body.
+	   Stops as soon as the collector signals early_out. */
 	virtual void havok_collection_agent_penetrations(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input, s_havok_early_out_collector *collector);
 
@@ -126,8 +127,8 @@ public:
 	virtual void havok_collection_agent_closest_points(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, void const *input, void *collector);
 
-	/* Casts the first child once per stored entry. The optional start_collector gets closest points
-	   at the start of the path. */
+	/* Casts the first stored child once per stored entry. The optional start_collector gets
+	   closest points at the start of the path. */
 	virtual void havok_collection_agent_linear_cast(s_havok_collection_query_side const *body,
 		s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query,
 		void *collector, void *start_collector);

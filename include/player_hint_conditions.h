@@ -4,12 +4,14 @@
 #ifndef PLAYER_HINT_CONDITIONS_H
 #define PLAYER_HINT_CONDITIONS_H
 
-/* Checks the definition, game mode and conditions for this hint. Preparing a new look,
-   movement or zoom hint can reset the starting point for its goal. */
+/* Returns true if the hint can start for this player. Checks the definition, game mode
+   and conditions for the hint. Preparing a new look, movement or zoom hint can reset
+   the starting point for its goal. */
 bool __fastcall player_hint_can_start(long local_index, long type);
 
-/* Tests input and recent events, even before the text appears. A successful kill test clears its
-   timer. Meeting a scripted goal clears only its own pending request. */
+/* Returns true if the player has met the hint's goal. Tests input and recent events even
+   before the text appears. A successful kill test clears its timer. Meeting a scripted
+   goal clears only its own pending request. */
 bool __fastcall player_hint_has_met_goal(long local_index, long type);
 
 #endif

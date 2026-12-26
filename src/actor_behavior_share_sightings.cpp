@@ -2,6 +2,8 @@
 // Actors searching for one object exchange investigation points and search directions.
 // The exchange is a joint behavior shared by members of a clump, a group of nearby teammates.
 // The latest detection supplies the point. An earlier detection can supply the last nonzero direction.
+// Start at actor_behavior_share_sightings_join to see how actors contribute reports.
+// actor_behavior_share_sightings_evaluate ends the exchange and copies the results to each actor.
 
 #include "actor_behavior.h"
 #include "props.h"

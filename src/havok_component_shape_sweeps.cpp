@@ -157,8 +157,9 @@ struct s_havok_sweep_body_view
 	c_havok_body_motion_state *movement_state;
 };
 
-// Marks the component as swept and wraps the body's shape unless it is a bounding volume.
-// Swept collision must be on. Keyframed and fixed bodies are skipped.
+// Enables swept collision for the body and returns the same body. Does nothing if swept collision
+// is off or the body is keyframed or fixed. Otherwise marks the component as swept and wraps the
+// shape. A bounding volume keeps its original shape but still gets the component flag.
 // The sweep builder that callers pass is the component itself.
 // @retail 0x1d7300
 s_havok_sweep_body_view *havok_component_enable_body_sweep(s_havok_sweep_body_view *body, s_havok_sweep_builder *component, real width_fraction)

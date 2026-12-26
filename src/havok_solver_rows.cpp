@@ -27,7 +27,7 @@ static inline __m128 rotated_axis(__m128 const &axis, s_havok_jacobian_body_inpu
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// The same, but leaves the direction alone if the body can use it as it is.
+// Return the direction in the body's coordinates. Skip the rotation if the body can use the direction as it is.
 static inline __m128 body_axis(__m128 const &axis, s_havok_jacobian_body_input const *body)
 {
 	__m128 result = axis;
@@ -52,8 +52,9 @@ static inline float sum_three(__m128 const &value)
 	return result;
 }
 
-// A row's diagonal is the change of the velocity along the row for an impulse of one. Its reciprocal is the
-// row's mass. The part of the diagonal that comes from turning is the sum of the three components returned here.
+// Return the three terms whose sum gives the contribution of turning to the row's diagonal.
+// The diagonal is the change in velocity along the row for an impulse of one.
+// Its reciprocal is the row's mass.
 static inline __m128 angular_diagonal_terms(__m128 const &a, __m128 const &b,
 	s_havok_jacobian_body_input const *body_a, s_havok_jacobian_body_input const *body_b)
 {
@@ -334,7 +335,8 @@ static inline __m128 transform_point(s_havok_joint_body_transform const *transfo
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
-// Does the same for two pivots that are given in their own body's coordinates.
+// Add three rows along the world axes to hold the two pivots together.
+// Each pivot starts in its own body's coordinates and is transformed to world coordinates.
 // @retail 0x31f160
 void __cdecl havok_solver_constrain_local_pivots(s_havok_joint_body_transform const *transform_a,
 	s_havok_joint_body_transform const *transform_b, __m128 const *pivot_a, __m128 const *pivot_b,
@@ -412,6 +414,7 @@ CHECK_SIZE(s_havok_contact_friction_state, 64);
 CHECK_OFFSET(s_havok_contact_property, flags, 24);
 CHECK_OFFSET(s_havok_contact_friction_state, tangent_a, 32);
 
+// Store the axis in the body's coordinates. Skip the rotation if the body can use the axis as it is.
 // The aligned stores and inline helpers below match the original's code.
 static inline void havok_contact_store_local_axis(__m128 &result, __m128 const &axis, s_havok_jacobian_body_input const *body)
 {
@@ -433,8 +436,9 @@ static __forceinline __m128 normalized_axis(__m128 const &axis)
 	return _mm_mul_ps(_mm_shuffle_ps(factor, factor, 0), axis);
 }
 
-// The coupling of two rows is the change of the velocity along one for an impulse of one along the other. It is the sum
-// of the three components returned here. Pairs of contact normals and pairs of friction axes both have one.
+// Return the three terms whose sum gives the coupling of two rows.
+// Coupling measures how much an impulse of one along either row changes the velocity along the other.
+// Pairs of contact normals and pairs of friction axes both use it.
 static __forceinline __m128 linear_coupling_terms(s_havok_linear_jacobian_row const *a,
 	s_havok_linear_jacobian_row const *b, s_havok_jacobian_body_input const *body_a,
 	s_havok_jacobian_body_input const *body_b)
@@ -469,12 +473,13 @@ static __forceinline void havok_contact_compute_tangent_coupling(float &result, 
 	_mm_store_ss(&result, xyz);
 }
 
-// The wider argument preserves the original's store sequence.
+// Store the friction radius as a float. The wider argument preserves the original's store sequence.
 static __forceinline void havok_contact_store_friction_radius(float &result, double value)
 {
 	result = value;
 }
 
+// Return the smaller of the two values.
 // These helpers take values by copy to match the original's code.
 static __forceinline float contact_minimum(float a, float b)
 {

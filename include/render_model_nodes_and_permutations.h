@@ -44,11 +44,11 @@ void __fastcall render_model_choose_permutations(
 	long model_index, long variant_index, char *permutation_indices,
 	s_region_permutation_choice *region_choices, dword fixed_region_mask);
 
-/* Changes the looks of the selected regions to suit the requested damage state and flags. Returns true if any
-   region found a look in the variant, also if only without the flags. A region without one keeps its look.
-   A filter of NONE selects all regions. A damage state of NONE keeps the current damage and only force allows
-   a decrease. Unless bit_index is NONE, each region's bit in bit_mask supplies that state flag. A change of
-   damage can replace the region's effect. */
+/* Changes the selected regions' looks and returns true if any region finds a match in the variant.
+   The search tries the requested damage state and flags first, then the same damage state without flags.
+   A region without a match keeps its look. A filter of NONE selects all regions. A damage state of NONE
+   keeps the current damage and only force allows a decrease. Unless bit_index is NONE, each region's bit
+   in bit_mask supplies that state flag. A change of damage can replace the region's effect. */
 bool __fastcall object_change_region_permutations(
 	long object_index, long model_index, long variant_index, long region_filter, long damage_state,
 	bool force, long bit_index, short bit_mask, char *permutation_indices,

@@ -259,8 +259,9 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x232671 destructor c_profile_variant_menu
 // @retail 0x14750b destructor c_ui_list_entry
 
-// Handles a button press. B or Back from a signed-in controller returns to the four-player sign-in screen.
-// If that screen is no longer in the window history, the menu opens it in Xbox Live mode.
+// Handles Xbox Live menu input and returns true if the event is handled. B or Back from a signed-in
+// controller returns to the four-player sign-in screen. If that screen is no longer in the window
+// history, the menu opens it in Xbox Live mode. The base screen handles other events.
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 {
@@ -375,7 +376,8 @@ c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot,
 /* Choosing the last playlist asks the lobby leader to start the countdown on entry if the party qualifies. */
 bool g_session_lobby_countdown_requested;
 
-// Exits the game and starts the content downloader, if the disc has it, once the player confirms the dialog.
+// Requests the content downloader after confirmation and returns true to let the dialog close.
+// If the disc has the downloader, the game exits and starts it.
 // @retail 0x230e98
 bool __stdcall xbox_live_menu_download_confirmed(long controller_index)
 {
@@ -538,7 +540,8 @@ c_pause_game_list_item::c_pause_game_list_item()
 {
 }
 
-// Handles a button press on a row of the pause menu. Start closes the menu regardless of which row has focus.
+// Handles input on a pause menu row and returns true if the event is handled. Start closes the menu
+// regardless of which row has focus. The base list entry handles other events.
 // @retail 0x231e5c
 bool c_pause_game_list_item::handle_event(s_widget_event *event)
 {
@@ -615,7 +618,8 @@ c_mp_controller_settings_screen::c_mp_controller_settings_screen(long channel, l
 {
 }
 
-/* B or Back ends any active profile edit before the screen handles the button. */
+/* Passes the event to the base screen and returns true if it handles the event.
+   B or Back ends any active profile edit first. */
 // @retail 0x2b51b7
 bool c_mp_controller_settings_screen::handle_event(s_widget_event *event)
 {
@@ -663,7 +667,8 @@ c_mp_player_settings_screen::c_mp_player_settings_screen(long channel, long wind
 {
 }
 
-/* B or Back ends any active profile edit before the screen handles the button, just as in the controller settings. */
+/* Passes the event to the base screen and returns true if it handles the event.
+   As in controller settings, B or Back ends any active profile edit first. */
 bool c_mp_player_settings_screen::handle_event(s_widget_event *event)
 {
 	if (event->type == _widget_event_button)
@@ -830,8 +835,10 @@ c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window
 	assigns_profile_on_exit = false;
 }
 
-/* B or Back ends editing. On the new profile path, the controller that closes the editor switches
-   to the profile if already signed in, or starts signing in with it otherwise. */
+/* Handles editor input and returns true if the event is handled. B or Back ends editing and
+   returns to the previous screen. For a new profile, the controller that closes the editor
+   switches to the profile if already signed in, or starts signing in with it otherwise.
+   The base screen handles other events. */
 // @retail 0x2b7abe
 bool c_profile_edit_menu_screen::handle_event(s_widget_event *event)
 {
@@ -1010,7 +1017,8 @@ void c_pause_game_screen::update_tree()
 	pause_game_screen_update_objectives(this);
 }
 
-/* B or Back starts the closing animation on both pause screens. */
+/* Handles pause screen input and returns true if the event is handled. B or Back starts
+   the closing animation on both pause screens. The base screen handles other events. */
 // @retail 0x232102
 bool c_pause_game_screen::handle_event(s_widget_event *event)
 {

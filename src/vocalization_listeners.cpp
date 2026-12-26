@@ -22,9 +22,9 @@ enum
 	_dialogue_report_target = 2
 };
 
-// While AI is active, sends the line's message to listeners and asks its target to look at the speaker.
-// Only a line with a queue record can prompt a reply. A stopped or dropped line can still deliver its supplied
-// message with line_type and record_index set to NONE.
+// Sends the line's message to listeners, asks its target to look at the speaker and tries to arrange a reply.
+// Does nothing while AI is inactive. Only a line with a queue record can prompt a reply.
+// A stopped or dropped line can still deliver its supplied message with line_type and record_index set to NONE.
 // @retail 0x20d570
 void __stdcall vocalization_notify_listeners(short line_type, long record_index, long speaker_index, void *context_data)
 {

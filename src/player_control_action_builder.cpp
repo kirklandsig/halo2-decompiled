@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Each frame, the local player's gamepad input updates the view, weapon, grenade and zoom choices.
-   The action carries these choices and the stick, trigger and button inputs to the simulation. */
+/* Builds one local player's action for the simulation each frame.
+   Start at player_control_build_action. It reads the gamepad and updates the view, weapon,
+   grenade and zoom choices. The action carries these choices and the stick, trigger and
+   button inputs to the simulation. */
 
 #include "object_kinds.h"
 #include "camera_modes.h"
@@ -52,7 +54,8 @@ CHECK_OFFSET(s_current_game, network_session_type_plus_one, 0xd);
 CHECK_OFFSET(s_player_control_globals_view, entries, 0x14);
 CHECK_SIZE(s_player_control_view, sizeof(s_player_control_action_state));
 
-/* The inner call stays out of line to match the original's code. */
+/* Initializes the action with no equipment selections or targets.
+   The inner call stays out of line to match the original's code. */
 #pragma inline_depth(0)
 static __forceinline void player_control_action_set_defaults(s_player_action *action)
 {

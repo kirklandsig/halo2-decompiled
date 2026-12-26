@@ -3,7 +3,8 @@
 #ifndef WEAPON_MAGAZINE_BUSY_H
 #define WEAPON_MAGAZINE_BUSY_H
 
-/* For NONE return true if any magazine is busy. Other indices select one magazine or return false if absent. */
+/* Returns true if the selected magazine is busy reloading or chambering a round.
+   NONE tests all magazines and returns true if any is busy. An absent magazine returns false. */
 bool __fastcall weapon_magazine_is_busy(long object_index, long magazine_index);
 
 #endif

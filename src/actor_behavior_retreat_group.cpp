@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Retreat from a threat.
+/* The retreat group holds on to the threat that an actor withdraws from. While it runs, it chooses among
+   its children: throw a grenade, retreat, rally or wait. Its handler, g_actor_behavior_retreat_group, stands
+   at the end and names the callbacks above it. */
 
 #include "base_definitions.h"
 #include "slot_handler.h"
@@ -9,7 +11,8 @@
 #include "actor_behavior_deploy_weapon.h"
 #include "actor_behavior.h"
 
-// Restores the actor's threat from the slot when it was cleared, and ends the retreat when both are gone.
+// Decides whether the retreat goes on. If the actor has lost its reference to the threat, the copy in the
+// behavior's slot restores it. The retreat ends when both are gone.
 // @retail 0x1b56b0
 short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -28,8 +31,8 @@ short __stdcall actor_behavior_retreat_group_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Uses the threat from the request, or the current target if there is no request. With a threat,
-// the actor requests the specified callout or the usual retreat line.
+// Starts the retreat from the threat in the request, or from the current target if there is no request.
+// With a threat, the actor asks to speak the requested line or the usual one for a retreat. Always returns true.
 // @retail 0x1b5700
 bool __stdcall actor_behavior_retreat_group_start(long actor_index, s_slot *slot)
 {

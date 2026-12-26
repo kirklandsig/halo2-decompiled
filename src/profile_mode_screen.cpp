@@ -7,7 +7,7 @@
 #include "profile_mode_screen.h"
 #include "screen_ids.h"
 
-// The list binds these visible rows to the cached profiles returned by get_items.
+// Returns the four visible row widgets. The list fills them from the cached profiles returned by get_items.
 // @retail 0x18f3ba
 void *c_profile_mode_list::get_item_data()
 {

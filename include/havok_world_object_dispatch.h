@@ -51,8 +51,9 @@ public:
 	void *add(void *volume);
 	void *add(dword address) { return add((void *)address); }
 
-	/* Requires a volume in this world. Reports lost overlaps and notifies listeners before
-	   dropping the world's reference. The last volume takes the vacated slot. */
+	/* Removes a query volume from the world. The volume must belong to this world.
+	   Reports lost overlaps and notifies listeners before dropping the world's reference.
+	   The last volume takes the vacated slot. */
 	void remove(void *volume);
 };
 

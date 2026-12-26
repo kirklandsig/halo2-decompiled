@@ -1,9 +1,11 @@
 // @flags /O2 /GL-
-// Reversed welder agents unwrap the first body to update the tree's child agents after a filter change.
+// Havok updates the collision filter for the children of a tree wrapped inside the first body.
+// A welder finds contacts for a wrapped tree. Its reversed form takes the wrapped body first.
 #include "havok_bounded_pair_agent.h"
 #include "havok_tree_agent_filter.h"
 
-// The tree agent expects the tree second and looks up the collection inside it.
+// Ask the tree agent to check its children against the new collision filter.
+// The agent expects the tree second and looks up the collection inside it.
 // The temporary body for the tree keeps the outer body's placement and key.
 // @retail 0x2f9e40
 void c_havok_bounded_pair_agent::havok_reversed_welder_update_filter(s_havok_tree_body_view const *wrapper_body, s_havok_tree_type_view **other, s_havok_tree_filter_context const *context)

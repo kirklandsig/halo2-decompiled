@@ -134,9 +134,10 @@ static inline bool bitmap_format_uses_block_compression(long format)
 	return format >= _bitmap_format_dxt1 && format <= _bitmap_format_dxt5;
 }
 
-/* Counts levels below full size up to maximum_levels. The largest dimension sets the count. For compressed
-   formats, width and height count 4 by 4 pixel blocks while depth still counts slices. Linear bitmaps and
-   bitmaps with a dimension that is not a power of two have no smaller levels. */
+/* Counts levels below full size up to maximum_levels. Pass width and height in pixels and depth in slices.
+   For compressed formats, the function divides width and height by four to count blocks. Depth still
+   counts slices. The largest resulting dimension sets the count. Linear bitmaps and bitmaps with a
+   dimension that is not a power of two have no smaller levels. */
 // @retail 0x359e0
 short bitmap_get_mipmap_count(short width, short height, short depth, short format, bool linear, short maximum_levels)
 {

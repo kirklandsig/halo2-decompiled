@@ -131,8 +131,9 @@ struct s_havok_distance_collector
 	s_havok_stored_contact inline_contacts[k_inline_contact_count];
 };
 
-// Finds the point on the component's nonfixed bodies that lies closest to query_point, and the normal there.
-// The search centers a sphere of radius 0.05 on query_point and takes the contact with the smallest distance.
+// Returns true when it finds a contact on a nonfixed body and writes its point and normal.
+// The search centers a sphere of radius 0.05 on query_point and takes the smallest signed separation.
+// Among overlapping contacts, the deepest overlap wins.
 // Returns false without changing either output if the component is outside the world or no contact qualifies.
 // @retail 0x183910
 bool havok_component_find_closest_point(long component_index, point3f const *query_point, point3f *closest_point, vector3f *closest_normal)

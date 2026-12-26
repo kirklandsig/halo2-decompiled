@@ -226,8 +226,9 @@ bool actor_path_finish_on_arrival(long actor_index)
 	return result;
 }
 
-// Move along normal until the actor passes the distance limit measured from the plane through point, gets stuck or
-// runs out of ticks. NONE sets no time limit. The plane's d is written this way to match the original's code.
+// Start a move along normal and always return true. The move ends when the actor passes
+// the distance limit measured from the plane through point, gets stuck or runs out of ticks.
+// NONE sets no time limit. The plane's d is written this way to match the original's code.
 // @retail 0x1f34b0
 bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks)
 {
@@ -272,7 +273,8 @@ bool actor_get_movement_override(long actor_index, vector3f *normal)
 	return result;
 }
 
-// Extends the movement pause to at least the requested number of ticks.
+// Extend the movement pause to at least the requested number of ticks and always return true.
+// A longer pause keeps its remaining time.
 // @retail 0x1f3610
 bool actor_extend_movement_pause(long actor_index, short ticks)
 {

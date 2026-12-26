@@ -1,5 +1,6 @@
-/* The asynchronous queue runs higher priorities first. Use async_category_has_tasks to check for work
-   in a category. The worker sets done only when the callback returns 1, even if a file operation failed. */
+/* Queues background work and file operations for a worker that runs higher priorities first.
+   Use async_category_has_tasks to check for work in a category. The worker sets done only
+   when the callback returns 1, even if a file operation failed. */
 
 #ifndef ASYNC_H
 #define ASYNC_H
@@ -83,7 +84,8 @@ s_job_node *__fastcall async_task_node_allocate(void);
 /* Sets up the task lists, mutexes and semaphore and starts the worker thread. */
 void __fastcall async_queue_start(void);
 
-/* The count includes a running task because it stays on the list until its callback finishes. */
+/* Return the number of tasks on the work list. A running task counts because it stays on the list
+   until its callback finishes. */
 long __fastcall async_count_pending_tasks(void);
 
 /* Changes the priority of a queued task and moves it to its new place. False if the task is gone. */
@@ -124,23 +126,28 @@ void async_wait_until_done(bool volatile *done, bool keeps_sound_running);
 /* Runs the worker loop on the queue thread. */
 unsigned long __stdcall async_thread_proc(void *unused);
 
-/* Queued file operations return a task number. Sizes and offsets are in bytes.
-   The worker uses the caller's pointers, so paths, buffers and outputs must remain valid until done.
-   The open options are in async_file_tasks.h. Failure leaves INVALID_HANDLE_VALUE. */
+/* Queue an open request and store the resulting handle in file. Failure leaves INVALID_HANDLE_VALUE.
+   The open options are in async_file_tasks.h.
+
+   Queued file operations return a task number. Sizes and offsets are in bytes.
+   The worker uses the caller's pointers, so paths, buffers and outputs must remain valid until done. */
 long async_open_queue_task(char const *path, dword access_flags, long disposition,
 	dword file_flags, long category, long priority, s_file_handle *file, bool volatile *done);
 
-/* A failed seek or short read ends the task. The optional bytes_read receives the running total
-   after each read and stays untouched if the first seek fails. */
+/* Queue a read of size bytes from the file at offset into buffer. A failed seek or short read
+   ends the task. The optional bytes_read receives the running total after each read and stays
+   untouched if the first seek fails. */
 long async_read_queue_task(s_file_handle file, void *buffer, dword size, dword offset,
 	long category, long priority, dword *bytes_read, bool volatile *done);
 
-/* A short write ends the task and counts toward the optional total in bytes_written.
-   A failed seek ends the task with that total still zero, even after earlier writes. */
+/* Queue a write of size bytes from buffer to the file at offset. The last write reports the
+   optional total in bytes_written. A short write counts toward that total and ends the task.
+   A failed seek ends the task with the total still zero, even after earlier writes. */
 long async_write_queue_task(s_file_handle file, void const *buffer, dword size, dword offset,
 	s_file_write_flags flags, long category, long priority, dword *bytes_written, bool volatile *done);
 
-/* The buffer must hold the entire range. A short read ends the copy without writing that part.
+/* Queue a copy of size bytes between the two file offsets through buffer.
+   The buffer must hold the entire range. A short read ends the copy without writing that part.
    A short write ends it after adding the bytes written to the optional running total in bytes_copied. */
 long async_copy_position(s_file_handle source, s_file_handle destination, void *buffer, dword size,
 	dword source_offset, dword destination_offset, long category, long priority,
@@ -150,7 +157,9 @@ long async_copy_position(s_file_handle source, s_file_handle destination, void *
 long async_resize_queue_task(s_file_handle file, dword size, long category, long priority,
 	bool *success, bool volatile *done);
 
-/* Reports the full size. Reading just the prefix that fits counts as success. Both outputs are optional. */
+/* Queue a task to open the named file and read as much as fits in buffer.
+   Report the full file size. Reading just the prefix that fits counts as success.
+   Both size and success are optional. */
 long async_load_whole_queue_task(char const *path, void *buffer, dword buffer_size, long category,
 	long priority, dword volatile *size, bool *success, bool volatile *done);
 

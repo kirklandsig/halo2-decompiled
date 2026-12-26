@@ -430,10 +430,10 @@ bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f cons
 	return false;
 }
 
-// Finds the nearest blocking edge or obstacle across the width of the route. A missing start sector
-// always blocks. Unless skip_edge_checks is set, also require an upward-facing start and test the
-// center and both sides for edges. A side hit counts only if the center or the way from the hit to
-// the end is blocked. Returns true if blocked.
+// Returns true if the route is blocked and records the nearest blocking edge or obstacle across its width.
+// A missing start sector always blocks. Unless skip_edge_checks is set, the start must face upward and
+// the trace tests the center and both sides for edges. A side hit counts only if the center or the way
+// from the hit to the end is blocked.
 // @retail 0x26ccb0
 bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles,
 	short ignored_obstacle, point2f const *origin, long sector, long target_sector, point2f const *direction,
@@ -532,8 +532,8 @@ bool __stdcall avoidance_trace_clearance(s_pathfinding_data const *pathfinding, 
 	return is_blocked;
 }
 
-// Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector that
-// the way ends in. An invalid start sector counts as reachable.
+// Returns true if the horizontal path to the target is clear and writes the ending sector to output_sector.
+// An invalid start sector counts as reachable. A blocked path leaves output_sector unchanged.
 // @retail 0x26d290
 bool path_find_reachable_sector(point3f const *origin, point3f const *target, long sector_index, long *output_sector)
 {

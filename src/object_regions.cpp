@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* Chooses the permutations and damage states shown by an object's model regions. Start at object_choose_permutations
-   for creation and object_region_change_damage_state for damage. Also reads and sets the tint colors. */
+/* Chooses the permutations and damage states shown by an object's model regions. A region is a part of the model and
+   a permutation one look of that part. Start at object_choose_permutations for creation and
+   object_region_change_damage_state for damage. Also sets the object's model variant, which offers the permutations,
+   ends pose blends, and reads and sets the tint colors. */
 #include "base_definitions.h"
 #include "object_datum.h"
 #include "real_math_types.h"
@@ -23,8 +25,8 @@
 enum
 {
 	k_previous_permutation_capacity = k_model_region_limit,
-	k_no_permutation_choice = 0xff,
-	k_scenery_unregistered = 2,
+	k_no_permutation_choice = 0xff, /* NONE in the char that stores the choice */
+	k_scenery_unregistered = 2, /* k_scenery_unregistered_flag in scenery.h */
 };
 
 // scenery_unregister sets this flag after removing the placement from the surface lookup.
@@ -77,7 +79,7 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	s_object_common_datum *object = header->object;
 	s_object_definition *definition =
-		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	if (definition->model_tag_index != NONE)
 	{
 		long region_index = model_find_region(definition->model_tag_index, (string_handle)region_name);
@@ -110,8 +112,11 @@ void __stdcall object_set_permutation_by_name(long object_index, long region_nam
 	}
 }
 
-// Requests a damage state for one region or, for NONE, all regions. A change needs a matching variant
-// choice and a lower state also needs force. Effect locations are checked even if no choice matches.
+// Requests a damage state for one region or, for NONE, all regions. A lower state requires force.
+// The object's model variant has to offer a permutation for the state, in the entry chosen last or, if none was, in
+// any entry for the region. The region's state flags have to match too, but if nothing does, a second search
+// drops them. Without a match the region stays as it is. If the object has a model, the function
+// checks effect locations even when no region changes.
 // @retail 0xba6f0
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force)
 {
@@ -119,7 +124,7 @@ void __stdcall object_region_change_damage_state(long object_index, long region_
 	s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (object_index & k_object_pool_index_mask);
 	s_object_common_datum *object = header->object;
 	s_object_definition *definition =
-		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	if (definition->model_tag_index != NONE)
 	{
 		long count = object->region_permutations_size / k_region_permutation_bytes;
@@ -144,16 +149,16 @@ void object_set_variant(long object_index, string_handle name)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition =
-		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	string_handle resolved = name;
 	if (!resolved)
 		resolved = (string_handle)definition->default_model_variant;
 	object->variant_index = (char)model_find_variant(definition->model_tag_index, resolved);
 }
 
-// Returns the region count and optionally the addresses of the current permutations, the permutations
-// saved at creation and the variant choices, one per region. The count is required.
-// The parameter order matches the original's code.
+// Writes the region count and any requested array addresses. The count output is required.
+// The three arrays hold the current permutations, the permutations saved at creation and the
+// variant choices, with one entry per region. The parameter order matches the original's code.
 // @retail 0xba690
 void object_get_region_arrays(long object_index, long *region_count, byte **current_permutations,
 	long *saved_permutations, long *choices)
@@ -170,8 +175,10 @@ void object_get_region_arrays(long object_index, long *region_count, byte **curr
 		*choices = (long)(regions + k_region_permutation_array_count * *region_count);
 }
 
-// Picks and saves each region's permutation and updates effects and physics. With a model, regions marked
-// in fixed_region_mask get NONE. Without a model, every region gets permutation zero.
+// Picks and saves each region's first permutation and updates effects and physics. The model draws by weight from
+// what the variant offers. If that is nothing, all permutations allowed for random selection have equal chances,
+// and the first one stands in if there are none. Regions marked in fixed_region_mask get NONE.
+// Without a model, every region gets permutation zero.
 // @retail 0xba590
 void __stdcall object_choose_permutations(long object_index, dword fixed_region_mask)
 {
@@ -182,7 +189,7 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 	char previous[k_previous_permutation_capacity];
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition =
-		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	object_get_region_arrays(object_index, &count, &permutations, &saved_permutations, &choices);
 	memcpy(previous, permutations, count);
 	if (definition->model_tag_index != NONE)
@@ -206,8 +213,9 @@ void __stdcall object_choose_permutations(long object_index, dword fixed_region_
 
 __declspec(noinline) bool object_get_tint_color(long object_index, long tint_index, point3f *color);
 
-// Reads one of an object's current tint colors; returns false when it has no such color. The object holds its
-// base colors followed by as many current ones, at change_colors_offset.
+// Copies the current tint color and returns true if the tint index is valid.
+// An invalid index gives false. At change_colors_offset the object holds its base colors
+// followed by the same number of current colors.
 // @retail 0xbad50
 bool object_get_tint_color(long object_index, long tint_index, point3f *color)
 {
@@ -224,7 +232,8 @@ bool object_get_tint_color(long object_index, long tint_index, point3f *color)
 	return result;
 }
 
-// Sets one of an object's tint colors, both the base and the current one.
+// Sets the base and current tint colors and returns true if the tint index is valid.
+// A successful change also refreshes the cached colors. An invalid index gives false.
 // @retail 0xbacc0
 bool object_change_color_store(long object_index, long tint_index, point3f const *color)
 {
@@ -252,7 +261,7 @@ void __stdcall object_set_region_state_flag(long object_index, long region_index
 	char previous[k_previous_permutation_capacity];
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition =
-		(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+		(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 	long model_index = *(long volatile *)&definition->model_tag_index;
 	if (model_index != NONE)
 	{

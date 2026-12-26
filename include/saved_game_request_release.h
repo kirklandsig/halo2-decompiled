@@ -1,4 +1,4 @@
-/* Save requests use the interface memory pool. */
+/* Releases save requests to the interface memory pool and reduces the count of outstanding requests. */
 
 #ifndef SAVED_GAME_REQUEST_RELEASE_H
 #define SAVED_GAME_REQUEST_RELEASE_H

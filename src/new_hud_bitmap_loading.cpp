@@ -9,8 +9,9 @@
 #include "new_hud_bitmap_loading.h"
 #include "new_hud_bitmap_and_sound.h"
 
-// Requests the texture a HUD bitmap widget needs for the current layout size and player style.
-// Returns false only while that texture is unavailable. A missing image needs no texture.
+// Returns true if the HUD bitmap widget needs no texture or its requested texture is available.
+// Requests the image for the current layout size and player style.
+// A missing image needs no texture. Only an unavailable requested texture returns false.
 // @retail 0x22af8d
 bool new_hud_bitmap_is_ready(long player_or_bitmap_index,
 	byte const *unused_status, s_new_hud_bitmap_widget const *widget)

@@ -52,8 +52,10 @@ enum
 	k_profile_row_limit = 16
 };
 
-// Opens the keyboard to name a new profile. In edit mode the profile then goes to the controller and its settings open.
-// Otherwise the player signs in with it if nobody is signed in yet, and only its settings open if somebody is.
+// Returns true if the keyboard opens to name a new profile. A storage error opens a dialog and returns false.
+// In edit mode, the controller gets the new profile and its settings open.
+// In sign-in mode, the player signs in with it if nobody is signed in yet.
+// If somebody is signed in, only the new profile's settings open.
 // @retail 0x24a2e7
 bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller)
 {

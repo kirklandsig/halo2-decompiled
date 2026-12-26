@@ -1,4 +1,7 @@
-/* AI groups form a tree. Each squad links its actors and vehicles. Unassigned actors use a separate list.
+/* Defines the records and walks for AI squad groups, squads and their actors.
+   Start with s_squad_datum for a squad's members, orders and statistics.
+   s_squad_group_datum links groups into a tree. Each squad links its actors and vehicles.
+   Unassigned actors use a separate list. The iterators below s_actor_datum walk these lists and the tree.
    Times are game ticks and NONE ends each list or marks an absent order, target or parent. */
 
 #ifndef SQUADS_H
@@ -27,7 +30,8 @@ enum
 	k_squad_always_active_bit = 9
 };
 
-/* The high word of a squad index holds the salt of the record. It is zero in an index that is only the slot. */
+/* The high word of a squad index holds the salt, a value that distinguishes successive occupants
+   of the same pool slot. It is zero in an index that contains only the slot number. */
 #define k_squad_identifier_mask 0xffff0000
 
 /* A group in g_squad_groups. It holds the group's order and the totals from its own squads and all child groups.

@@ -39,6 +39,7 @@ struct s_havok_hull_bounds_vector
 	void scale(float factor)
 	{
 		__m128 const single = _mm_set_ss(factor);
+		/* Shuffle control 0 copies the low component to all four lanes. */
 		value = _mm_mul_ps(_mm_shuffle_ps(single, single, 0), value);
 	}
 };

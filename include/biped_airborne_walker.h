@@ -3,7 +3,8 @@
 #ifndef BIPED_AIRBORNE_WALKER_H
 #define BIPED_AIRBORNE_WALKER_H
 
-/* Uses biped_is_airborne, including its delay, but accepts only walking physics. */
+/* Returns true when the biped uses walking physics and passes the airborne test.
+   The test includes the delay in biped_is_airborne. */
 bool __fastcall biped_walker_is_airborne(long object_index);
 
 #endif

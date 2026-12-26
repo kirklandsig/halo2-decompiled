@@ -6,7 +6,8 @@
 #include "swarm_spawn_request.h"
 #include "swarm_spawn_slot_setup.h"
 
-// A nonpositive event duration permits reuse.
+// Returns the first free spawn slot's index, or NONE if all slots are busy.
+// A slot is free when its event duration is zero or negative.
 __forceinline short swarm_find_free_spawn_slot()
 {
 	short slot_index;

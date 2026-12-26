@@ -269,9 +269,10 @@ __forceinline real fog_pin_unit(real value)
 	return value;
 }
 
-// Depth blends the sheet settings and mixes plane fog with the third layer. Height above the plane
-// controls how much of the first two layers returns. A whole-cluster fog gives full depth.
-// Otherwise a cluster that fails the fog test gives zero depth below the plane.
+// Computes the viewer's depth in the plane fog, blends the sheet settings and mixes the plane
+// fog with the third layer. Height above the plane controls how much of the first two layers
+// returns. A whole-cluster fog gives full depth. Otherwise a cluster that fails the fog test
+// gives zero depth below the plane.
 // @retail 0x1305d0
 void fog_state_blend_by_plane_depth(point3f const *point, long cluster_index, s_fog_state *fog, bool fills_cluster)
 {

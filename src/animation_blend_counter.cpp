@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The counter that times the blend from one animation pose to the next: it runs for a number of game ticks,
-   and its position gives the weight with which the nodes of two poses are mixed. */
+/* This counter times the blend between two animation poses in game ticks.
+   Start at animation_blend_counter_set for the timing. animation_blend_get_weight turns
+   the counter's position into a weight. animation_blend_node_orientations applies it
+   to the rotations, translations and scales of the selected nodes. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -88,8 +90,8 @@ void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real 
 	}
 }
 
-// Advances the blend counter one tick toward its end. Returns true through the final tick,
-// then false until another blend starts.
+// Advances the blend counter one tick and returns true even on the final tick.
+// A disabled or finished counter returns false until another blend starts.
 // @retail 0x1d9320
 bool animation_blend_counter_advance(s_blend_counter *counter)
 {

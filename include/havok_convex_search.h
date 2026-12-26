@@ -80,9 +80,10 @@ struct s_havok_convex_search_features
 class __declspec(align(16)) c_havok_convex_feature_search : public s_havok_convex_search_features
 {
 public:
-	/* Transform the second shape into the first shape's space and update the cached vertices in state.
-	   Returns 0 on success, 1 if the penetration hull filled, 2 if penetration failed or 3 if a
-	   needed penetration test was skipped. The pair accepts a closest point only on status 0. */
+	/* Finds the closest features and writes their separating normal and signed distance to closest.
+	   Transforms the second shape into the first shape's space and updates the cached vertices in state.
+	   Returns 0 on success, 1 if the penetration hull fills, 2 if penetration fails or 3 if the search
+	   skips a needed penetration test. The pair accepts a closest point only on status 0. */
 	int havok_convex_find_closest_features(
 		c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape,
 		c_query_transform const *transform, s_havok_convex_search_state *state,

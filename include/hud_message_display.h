@@ -1,5 +1,5 @@
-/* Each local player has a prompt, four message slots and a timed event line. All players share
-   the tutorial, timed map message and countdown. */
+/* The messages on a player's HUD. Each local player has a prompt, four message slots and a timed event line. All
+   players share the tutorial, timed map message and countdown. */
 
 #ifndef HUD_MESSAGE_DISPLAY_H
 #define HUD_MESSAGE_DISPLAY_H
@@ -104,31 +104,33 @@ extern s_hud_flags *g_hud_visibility_flags;
 /* Selects a tutorial message by index when tutorials are enabled and the map has a message tag. */
 void __fastcall hud_set_tutorial_message(short message_index);
 
-/* Only a map message of type 1 with a clear flag can start. The countdown includes both the
-   display time and the fade. */
+/* Starts the timed message that all local players share. message_index names an entry in the message tag of the map,
+   which must be of the timed type (1) and have a clear flag. The countdown includes both the display time and the
+   fade. */
 void __fastcall hud_start_timed_message(short message_index);
 
 /* Enable and unpause the shared countdown. Clamp the corner to the range 0 through 4. */
 void __fastcall hud_timer_start(short minutes, short seconds);
 
-/* Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to keep the original start
-   time. Each call adjusts a positive count even if the pause flag is unchanged. */
+/* Pauses or resumes the countdown. Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to keep
+   the original start time. Each call adjusts a positive count even if the pause flag is unchanged. */
 void __fastcall hud_timer_set_paused(bool is_paused);
 
-/* Enabling a prompt clears its old text. Hiding it leaves the key and its age intact.
-   Visibility changes made here stay recorded until a message is added to the queue. */
+/* Shows or hides a local player's action prompt. Enabling it clears its old text. Hiding it leaves the key and its age
+   intact. Visibility changes made here stay recorded until a message is added to the queue. */
 void __fastcall hud_prompt_set_visible(long local_player_index, bool is_visible);
 
-/* Changing the key restarts the flash. Play the sound only when the old key was NONE for over
-   a quarter second and the sound tag is present. */
+/* Sets the text of a local player's action prompt and shows it. Changing the key restarts the flash. The sound plays
+   only when the old key was NONE for over a quarter second and the sound tag is present. */
 void __fastcall hud_prompt_set_text(long local_player_index, word const *text, long prompt_key, long sound_tag_index);
 
 /* Look up the localized text and set the prompt even if the text is empty. */
 void __fastcall hud_prompt_set_from_string(
 	long local_player_index, long string_handle, long prompt_key, long sound_tag_index);
 
-/* Take the first free slot or matching unexpired count, otherwise replace the oldest entry.
-   Refresh its time and use the plural text for totals above one. Ignore NONE players. */
+/* Adds to the count in a pickup message or queues a new one. Takes the first free slot or matching unexpired count,
+   otherwise the slot of the oldest entry. Refreshes its time and uses the plural text for totals above one. Ignores
+   NONE players. */
 void __fastcall hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count);
 
 /* Ends accumulation for active messages with the given singular or plural text without hiding them. */
@@ -147,8 +149,8 @@ void __fastcall hud_set_timed_event_text(long local_player_index, word const *te
 /* Deactivate queued messages for all local players. Prompts, events and the shared timer survive. */
 void __fastcall hud_messages_clear_all(void);
 
-/* Outside cutscenes, age the prompt and retire faded messages if the HUD can draw.
-   Each eligible local slot uses one tick of the shared timed message, even without a player. */
+/* Advances a local player's messages by a tick: ages the prompt and retires faded messages, unless a cutscene plays or
+   the HUD cannot draw. Each eligible local slot uses one tick of the shared timed message, even without a player. */
 void __fastcall hud_messages_update(long local_player_index);
 
 /* Draw the prompt, sort the queue in place and draw newest messages first, then the event and

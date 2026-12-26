@@ -615,8 +615,10 @@ void player_hint_update(long player_index)
 	}
 }
 
-// Saves each local player's hint progress only to the profile it came from. A deferred save updates
-// the slot immediately and leaves a pending write for the next flush, even if no more progress is made.
+// Saves each local player's hint progress only to the profile it came from.
+// With flush clear, a change updates the slot immediately. During play the write waits
+// for the next flush, even if the player makes no more progress. In the main menu or
+// outside a game, the slot requests a save at once.
 // The local settings are aligned this way to match the original's code.
 // @retail 0x1e75d0 standard
 void __stdcall player_hint_state_save_profiles(dword flush)

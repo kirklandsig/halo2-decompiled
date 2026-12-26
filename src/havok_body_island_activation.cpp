@@ -11,7 +11,8 @@ enum
 	k_havok_fixed_island_index = -1
 };
 
-// For a body in a world, cancels pending sleep requests and wakes the island unless it is the fixed island.
+// Cancels the body's pending sleep requests and wakes its island if it is asleep and not fixed.
+// A body outside a world does nothing. A fixed body still cancels its pending sleep requests.
 // A duplicate request can survive if cancellation moves it into a slot already checked.
 // @retail 0x30bc60
 void hkRigidBody::activate(void)

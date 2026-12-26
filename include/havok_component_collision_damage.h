@@ -1,4 +1,5 @@
-/* Damage from collisions with other objects, the world and breakable surfaces. */
+/* Applies collision damage to objects and breakable surfaces. A faster moving object with the
+   strongest qualifying movable-object impulse can also pass its damage owner to the struck object. */
 
 #ifndef HAVOK_COMPONENT_COLLISION_DAMAGE_H
 #define HAVOK_COMPONENT_COLLISION_DAMAGE_H

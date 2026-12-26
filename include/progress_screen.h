@@ -25,7 +25,8 @@ public:
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* Both callbacks receive the same context. */
+	/* Stores the title and installs the poll and optional cleanup callbacks.
+	   Both callbacks receive the same context. */
 	void configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
 
 	void *context;

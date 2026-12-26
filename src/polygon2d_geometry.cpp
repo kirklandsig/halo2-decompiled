@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Polygons in the plane: convex hulls, clipping against a line or a convex polygon, and tests whether a
-   point is inside. The visibility of portals, the decals and the breakable surfaces use them. A polygon is
-   an array of points; where the side of an edge matters, its points run counterclockwise. */
+/* Builds convex hulls, clips polygons and tests points against polygons in the plane.
+   Start at polygon2d_build_convex_hull for hulls and polygon2d_clip_to_line for clipping.
+   polygon2d_is_point_within_margin uses a distance from each edge line.
+   polygon2d_is_point_inside uses a tolerance on the cross product.
+   Portal visibility, decals and breakable surfaces use these operations. A polygon is an array
+   of points. Where the side of an edge matters, the points run counterclockwise. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -409,8 +412,8 @@ PRIVATE __forceinline void polygon2d_subtract_points(point2f const *to, point2f 
 	result->j = to->y - from->y;
 }
 
-// Whether the point is inside the convex polygon or outside it by no more than the radius. The distance is
-// measured to the line through each edge, so near a corner a point a little farther away still passes.
+// Returns true if the point is inside the convex polygon or no more than the radius outside
+// each edge line. Near a corner, a point farther than the radius from the polygon can still pass.
 // @retail 0x23a160
 bool polygon2d_is_point_within_margin(point2f const *point, real radius, short count, point2f const *points)
 {
@@ -443,9 +446,9 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 	return result;
 }
 
-/* Whether the point lies inside the convex polygon. A positive epsilon also admits points a little outside an
-   edge, by up to epsilon divided by the length of that edge, because the test compares a cross product with
-   -epsilon. */
+/* Returns true if the point passes every edge test for the convex polygon.
+   Each edge's cross product with the offset to the point must be at least -epsilon.
+   A positive epsilon admits points outside an edge by up to epsilon divided by its length. */
 // @retail 0x23a220
 bool polygon2d_is_point_inside(point2f const *points, short count, point2f const *point, real epsilon)
 {
@@ -467,7 +470,9 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 	return result;
 }
 
-/* Clips a nonempty polygon to the side the normal points to. In place, the input limit is 512 points.
+/* Clips a nonempty polygon to the side the normal points to and returns the number of points left.
+   Overflow restores the input points and returns NONE. The output must hold the original points.
+   In place, the input limit is 512 points.
    Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped
    even if the duplicate check drops them. The mask has room for only 32 vertex bits.
    Each new point is dropped if it matches the first or previous output point within epsilon. */

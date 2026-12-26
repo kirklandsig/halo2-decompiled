@@ -29,7 +29,8 @@
 
 void global_preferences_get_lobby_difficulty(long *difficulty);
 
-/* These settings open separate screens defined in settings_and_options_screens.cpp. */
+/* Open the map selection screen for the controller that chose the setting.
+   This submenu is defined in settings_and_options_screens.cpp. */
 void squad_settings_open_maps(s_controller_reference **controller);
 
 /* What each row of the list changes. Setting IDs skip 5. The nine entries in the text table are packed consecutively. */
@@ -127,13 +128,15 @@ class c_squad_setting_list : public c_ui_item_list
 public:
 	c_squad_setting_list(word user_flags);
 
-	/* The continue event opens the matchmaking playlists and passes on to the parent. */
+	/* Handle list input and return true if the usual list handler handles the event.
+	   A continue event opens the matchmaking playlists before passing to the parent. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count();
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	/* Runs when a row is chosen. item points to the datum index of its record. */
+	/* Open the chosen setting or switch lobby modes.
+	   item points to the datum index of the chosen row's record. */
 	void handle_item(s_controller_reference **controller, long *item);
 
 	c_ui_list_entry items[k_visible_squad_setting_count];
@@ -148,7 +151,8 @@ public:
 
 	/* Shows the name, description, value and picture of the setting in focus. */
 	virtual void update_tree();
-	/* A press of X opens the privacy setting unless the lobby is offline. */
+	/* Return true if this screen or its base screen handles the event.
+	   X opens the privacy setting unless the lobby is offline. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -170,7 +174,9 @@ c_ui_screen *__stdcall squad_settings_screen_load(s_screen_parameters *parameter
 	return screen;
 }
 
-// Its request names the channel and window to open in and the controllers that may use it, one bit each in user_flags.
+// Constructs the squad settings screen and its list of choices.
+// The request names the channel and window to open in and the controllers that may use it,
+// one bit each in user_flags.
 // @retail 0x2bbb07
 c_squad_settings_screen::c_squad_settings_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_party_options, channel, window_slot, user_flags),
@@ -414,7 +420,8 @@ done:
 	c_ui_widget::update_tree();
 }
 
-// Opens the privacy setting when X is pressed, unless the lobby is offline. Returns whether the event was used.
+// Handles screen input and returns true if this screen or its base screen uses the event.
+// X opens the privacy setting unless the lobby is offline. Other input goes to the base screen.
 // @retail 0x2bbed0
 bool c_squad_settings_screen::handle_event(s_widget_event *event)
 {
@@ -609,7 +616,8 @@ void __stdcall squad_settings_change_playlist(c_squad_setting_list *list, s_cont
 	list->get_screen()->start_animation(_widget_animation_close);
 }
 
-// Opens the matchmaking playlists for a continue event. Every event then gets the usual handling of a list:
+// Passes every event to the usual list handler and returns true if that handler uses it.
+// A continue event opens the matchmaking playlists first.
 // c_widget::handle_event calls c_ui_item_list::handle_event.
 // @retail 0x2bb7dd
 bool c_squad_setting_list::handle_event(s_widget_event *event)

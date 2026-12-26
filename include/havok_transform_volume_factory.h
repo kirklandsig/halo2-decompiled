@@ -6,7 +6,8 @@
 class c_contact_query_transform_volume;
 struct c_contact_query_transform_info;
 
-/* Supply a shape in info. The new volume retains it and starts outside the physics world. */
+/* Returns a new query volume that retains the supplied shape and starts outside the physics world.
+   The caller must supply a shape in info. */
 c_contact_query_transform_volume *__cdecl havok_transform_volume_create(
 	c_contact_query_transform_info const *info);
 

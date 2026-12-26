@@ -14,8 +14,9 @@ enum { k_particle_location_link_count = 3 }; /* the two ends of the emitter list
 struct s_particle_emitter_datum;
 struct s_effect_particle_system_definition;
 
-/* A place where a particle system emits. Its sphere (bounds_center, bounds_radius) holds the location itself and the
-   particles of its emitters. */
+/* A place where a particle system emits. Its sphere (bounds_center, bounds_radius) encloses the location and the
+   stored positions of its particles. Positions relative to the emitter enter the bounds without conversion to
+   world space. */
 struct s_particle_location_datum
 {
 	short salt;

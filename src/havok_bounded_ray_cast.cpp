@@ -5,6 +5,10 @@
 #include "havok_bounded_ray.h"
 #include "havok_query_transform.h"
 
+// The world's collision filter has several interfaces. The one that decides about a ray and a child shape starts at
+// this offset in bytes.
+#define k_havok_filter_ray_interface_offset 0x10
+
 class c_query_callback;
 
 struct s_havok_bounded_ray_body;
@@ -20,6 +24,10 @@ struct s_havok_shape_local_ray
 	void const *filter;
 };
 
+// A collision shape reports ray hits through its tenth virtual method, called cast_ray here.
+// The nine slots keep its place in the table. In order they stand for the destructor, copy_name,
+// set_name, get_type_descriptor, add_referenced_object, shape_kind, get_bounds, reach and the
+// single-hit cast_ray. See c_shape_query_base in shape_query_base.h.
 class c_havok_bounded_ray_target
 {
 public:
@@ -50,26 +58,28 @@ struct s_havok_ray_filter_owner
 	char *filter;
 };
 
-// Takes a point into the transform's frame: subtracts the position, then applies the transposed axes.
+// Takes a point into the transform's frame: subtracts the position, then applies the transposed axes. The first
+// shuffles turn the three axes from columns into rows.
 static __forceinline __m128 havok_ray_endpoint_to_local(c_query_transform const &transform, __m128 const &point)
 {
 	__m128 c0 = transform.axes[0];
 	__m128 c1 = transform.axes[1];
 	__m128 c2 = transform.axes[2];
 	__m128 offset = _mm_sub_ps(point, transform.position);
-	__m128 t0 = _mm_shuffle_ps(c0, c1, 0x44);
-	__m128 t2 = _mm_shuffle_ps(c0, c1, 0xee);
-	__m128 t1 = _mm_shuffle_ps(c2, c2, 0x44);
-	__m128 t3 = _mm_shuffle_ps(c2, c2, 0xee);
-	__m128 row_0 = _mm_shuffle_ps(t0, t1, 0x88);
-	__m128 row_1 = _mm_shuffle_ps(t0, t1, 0xdd);
-	__m128 row_2 = _mm_shuffle_ps(t2, t3, 0x88);
+	__m128 t0 = _mm_shuffle_ps(c0, c1, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 t2 = _mm_shuffle_ps(c0, c1, _MM_SHUFFLE(3, 2, 3, 2));
+	__m128 t1 = _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(1, 0, 1, 0));
+	__m128 t3 = _mm_shuffle_ps(c2, c2, _MM_SHUFFLE(3, 2, 3, 2));
+	__m128 row_0 = _mm_shuffle_ps(t0, t1, _MM_SHUFFLE(2, 0, 2, 0));
+	__m128 row_1 = _mm_shuffle_ps(t0, t1, _MM_SHUFFLE(3, 1, 3, 1));
+	__m128 row_2 = _mm_shuffle_ps(t2, t3, _MM_SHUFFLE(2, 0, 2, 0));
 	return _mm_add_ps(_mm_add_ps(
-		_mm_mul_ps(row_0, _mm_shuffle_ps(offset, offset, 0x00)),
-		_mm_mul_ps(row_1, _mm_shuffle_ps(offset, offset, 0x55))),
-		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, 0xaa)));
+		_mm_mul_ps(row_0, _mm_shuffle_ps(offset, offset, _MM_SHUFFLE(0, 0, 0, 0))),
+		_mm_mul_ps(row_1, _mm_shuffle_ps(offset, offset, _MM_SHUFFLE(1, 1, 1, 1)))),
+		_mm_mul_ps(row_2, _mm_shuffle_ps(offset, offset, _MM_SHUFFLE(2, 2, 2, 2))));
 }
 
+// Casts the ray against the shape of every body in the volume's list. The callback receives the hits.
 // Each shape gets the ray in its own body's frame. A body without a shape is skipped.
 // @retail 0x30b130
 void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query_callback *callback)
@@ -78,8 +88,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 	local.collision_filter = ray->collision_filter;
 	if (ray->filter_children && filter_owner->filter != 0)
 	{
-		// The world's collision filter has its ray-versus-child interface at offset 0x10.
-		local.filter = filter_owner->filter + 0x10;
+		local.filter = filter_owner->filter + k_havok_filter_ray_interface_offset;
 	}
 	else
 	{

@@ -6,7 +6,8 @@
 #include "base_definitions.h"
 #include "window_channels.h"
 
-// Checks whether the focused widget takes the user's input. A widget for all users has every bit set.
+// Returns true if the focused widget accepts input from this controller.
+// Both NONE and the window manager's 0xff mask accept all four controllers.
 // @retail 0x235276
 bool c_window_channel::window_channel_has_user(long controller_index)
 {
@@ -17,7 +18,8 @@ bool c_window_channel::window_channel_has_user(long controller_index)
 	return result;
 }
 
-// Checks whether the focused widget requires this controller. A widget for all users requires no particular one.
+// Returns true if the focused widget requires this controller.
+// NONE requires no controller. The window manager's 0xff mask requires all four.
 // @retail 0x235294
 bool c_window_channel::window_channel_is_controller_required(long controller)
 {

@@ -164,7 +164,8 @@ public:
 	// face where no edge qualifies for crossing.
 	s_havok_penetration_hull_face *havok_hull_walk_to_projection(s_havok_penetration_hull_face *start);
 
-	// On success returns zero and writes the edge count and a starting edge of the loop.
+	// Finds the horizon around the faces to replace when adding the new point.
+	// On success it returns zero and writes the edge count and a starting edge of the loop.
 	// The point must lie beyond the starting face's plane margin. The recursive search
 	// in havok_hull_collect_horizon_edges can discard faces even on failure.
 	int havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found,

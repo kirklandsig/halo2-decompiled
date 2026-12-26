@@ -135,11 +135,14 @@ public:
 		callback_ignore_three_arguments(first_body, second_body, input);
 	}
 
-	/* Returns false for a positive cached gap, a failed search or a separation at or above tolerance. */
+	/* Fills in out and returns true if the search finds a surface gap below tolerance.
+	   Returns false if motion leaves a positive cached gap, the search fails or the gap
+	   is at or above tolerance. */
 	virtual s_havok_convex_contact_result find_contact(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body, void const *input, s_havok_convex_contact_candidate *out);
 
-	/* Swept pairs call these base implementations after updating the two sweep offsets. */
+	/* Updates the saved contacts and reports the survivors. Swept pairs call this base
+	   implementation after updating both sweep offsets. */
 	void havok_convex_update_contacts(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body, void const *input, void *out)
 	{
@@ -155,7 +158,7 @@ public:
 private:
 	enum { k_destroy_free_memory_flag = 1 };
 
-	/* The low bit requests that destruction also free the agent's storage. */
+	/* Destroys the agent. If the low bit is set, it also frees the agent's storage. */
 	void destroy(unsigned int flags)
 	{
 		if (flags & (long)k_destroy_free_memory_flag)
@@ -181,7 +184,8 @@ public:
 		moving_sides = 0;
 	}
 
-	/* Updates the sweep offsets before testing the gap. Restores the caller's separation setting. */
+	/* Fills in out and returns true if the search finds a surface gap below tolerance.
+	   Updates the sweep offsets before testing the gap. Restores the caller's separation setting. */
 	virtual s_havok_convex_contact_result find_contact(s_havok_convex_query_body const *first_body,
 		s_havok_convex_query_body const *second_body, void const *input_,
 		s_havok_convex_contact_candidate *out);

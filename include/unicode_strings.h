@@ -1,7 +1,8 @@
 /* Appends, capitalizes and formats the game's strings, which use 16-bit characters, and converts them from and to
    ASCII and UTF-8. Text layout uses the escape codes and the line break test here.
-   Buffer capacities count destination elements, including space for a terminator unless the formatting call
-   allows an exact fit. */
+   Buffer capacities count destination elements. String operations reserve space for a terminator
+   except when the formatting call allows an exact fit. utf8_encode_character uses the whole buffer
+   for encoded bytes and writes no terminator. */
 
 #ifndef UNICODE_STRINGS_H
 #define UNICODE_STRINGS_H

@@ -6,9 +6,9 @@
 
 #include "base_definitions.h"
 
-/* Unpacks a block of size bytes into destination, which must have room for the byte count in the block's
-   four-byte prefix. On success returns true and sets decompressed_size to the actual byte count. On failure
-   decompressed_size holds the count from the prefix, or zero for a block shorter than that. It stays
+/* Unpacks a block of size bytes into destination and returns true on success. The caller must provide room
+   for the byte count in the block's four-byte prefix. On success, decompressed_size holds the actual byte
+   count. On failure it holds the count from the prefix, or zero for a block shorter than that. It stays
    unchanged if the texture cache cannot lend the workspace.
    The original tells the decoder that size bytes follow the prefix, four too many. With GAME_BUILD the
    decoder gets the number of bytes that do. */

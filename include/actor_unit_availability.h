@@ -3,7 +3,8 @@
 #ifndef ACTOR_UNIT_AVAILABILITY_H
 #define ACTOR_UNIT_AVAILABILITY_H
 
-/* An actor without a unit has no animation blocking new actions. */
+/* Return true if the unit's current animation blocks a new action.
+   Return false if the actor has no unit. */
 bool __fastcall actor_has_uninterruptible_animation(long actor_index);
 
 #endif

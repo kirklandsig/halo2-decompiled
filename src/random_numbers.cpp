@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The two seeds of the random numbers, and random directions: any direction, or one within a cone around another.
-   A single random number is drawn in random_fraction.cpp and random_real_between.cpp. */
+/* Initializes the game's two random seeds and draws directions from a table or within a cone.
+   Start after the direction table at random_initialize for the seeds, random_unit_vector
+   for a direction from the table and random_vector_in_cone for a spread around a direction.
+   random_fraction.cpp and random_real_between.cpp draw individual random numbers. */
 
 #include "base_definitions.h"
 #include "globals.h"

@@ -6,7 +6,8 @@
 
 long *g_havok_scenery_map;
 
-// Lifecycle entry 59 resets all 2000 slots to NONE when a new map starts.
+// Reset all 2000 scenery slots to NONE when a new map starts.
+// Entry 59 in the game subsystem callback table calls this function.
 // @retail 0x1c2670
 void havok_scenery_map_clear(void)
 {

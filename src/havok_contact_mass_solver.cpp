@@ -12,6 +12,8 @@ enum
 	k_saved_inverse_mass_term_count = 8
 };
 
+// Builds the contact constraint with the inverse mass and inverse inertia of each body multiplied by its scale.
+// One solver callback before the contact applies the scales and one after it restores the original values.
 // @retail 0x315740
 void c_havok_mass_scaled_contact::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {

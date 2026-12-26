@@ -5,7 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Both orders leave the penetration query empty. Only the convex-first order needs to reverse the cast. */
+/* Register collision handlers for a convex shape and a multiray shape in both body orders.
+   Both orders leave the penetration query empty. Only the convex-first order needs to reverse the cast. */
 void __cdecl havok_multiray_convex_agent_register(s_havok_collision_dispatcher *dispatcher);
 
 #endif

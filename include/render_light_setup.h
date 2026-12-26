@@ -62,10 +62,11 @@ bool __fastcall render_project_point_to_screen(
 	s_camera const *camera, short_rectangle2d const *bounds, vector3f const *point, point2f *out,
 	s_view const *view);
 
-/* Projects motion from point, defaulting to the origin and the current camera and scale.
-   In perspective, tries the opposite motion if the endpoint is within 0.0001 of the eye plane.
-   Only scale_and_negate applies scale and reverses the result. Failure or zero screen motion gives
-   (0, 0) and false. */
+/* Projects motion onto the screen and returns true if the projection succeeds and produces
+   nonzero screen motion. Otherwise it writes (0, 0) and returns false.
+   A missing point means the origin. A missing camera or scale comes from the current view.
+   In perspective, it tries the opposite motion if the endpoint is within 0.0001 of the eye plane.
+   Only scale_and_negate applies scale and reverses the result. */
 bool __fastcall render_project_displacement(
 	vector3f const *displacement, point3f const *point, s_camera const *camera, point2f const *scale,
 	bool perspective, bool scale_and_negate, point2f *out);

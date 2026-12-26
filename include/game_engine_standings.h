@@ -20,8 +20,9 @@ struct s_score_display;
 /* Returns the rank of a team among all eight: twice the number of teams ahead, plus 1 for a tie. */
 long __fastcall game_engine_get_team_rank(long team, long mode);
 
-/* Pass the full player identifier, including its high bits. Returns twice the number of players ahead,
-   plus 1 for a tie. Players on excluded_team do not count. NONE excludes players without a team. */
+/* Returns the player's rank as twice the number of players ahead, plus 1 for a tie.
+   Pass the full player identifier, including its high bits. Players on excluded_team do not count.
+   NONE excludes players without a team. */
 long __fastcall game_engine_get_player_rank(long player, long excluded_team, long mode);
 
 /* Ranks all players, including those who left, and all teams that have had players.

@@ -7,7 +7,7 @@
 #include "party_and_match_sessions.h"
 #include "network_session_records.h"
 
-/* Closes the party and match before trying to host a new party.
+/* Closes the party and match and returns true if this machine hosts a new party.
    Online takes precedence. Otherwise offline selects between a local game and System Link. */
 // @retail 0x199df9
 bool session_lobby_host_new_game(bool offline, bool is_online)
@@ -21,7 +21,8 @@ bool session_lobby_host_new_game(bool offline, bool is_online)
 		return network_session_manager_host_system_link();
 }
 
-/* A true close flag ends both sessions immediately. Otherwise each follows its normal exit process. */
+/* Leaves the party and the match. If close is true, both sessions end immediately.
+   Otherwise each follows its normal exit process. */
 // @retail 0x199e2e
 void session_lobby_leave_both(bool close)
 {

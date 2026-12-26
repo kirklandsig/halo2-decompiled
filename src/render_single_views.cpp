@@ -204,7 +204,8 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	real clip[4];
 	render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
-	// Give the menu scene its own view number and camera, with higher detail and no player or sky.
+	// Count the menu scene as a world view and give it its own camera and higher detail.
+	// Its view index stays NONE. It has no player or sky.
 	g_render_view_storage.uses_detail_override = true;
 	++g_render_world_view_count;
 	g_render_view_storage.view_context.view_index = frame.index;

@@ -37,8 +37,9 @@ enum e_level_key_kind
 struct c_havok_object_base;
 struct s_surface_key_array;
 
-/* Whole instances always count. A breakable surface must still be intact. Scenery needs a mapped
-   object with the selected permutation and no pending deletion. The owner is unused. */
+/* Returns true if the child named by the key is active. Whole instances always count.
+   A breakable surface must still be intact. Scenery needs a mapped object with the selected
+   permutation and no pending deletion. The owner is unused. */
 bool __fastcall havok_surface_key_is_active(void const *owner, dword key);
 
 /* Removes inactive keys in place, preserving the order of the rest. The owner is the level tree shape. */

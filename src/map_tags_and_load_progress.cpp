@@ -55,7 +55,7 @@ s_cache_file_globals cache_file_globals;
    same entries typed pointers for the readers of the tags. */
 #define CACHE_TAG_INSTANCES ((s_cache_tag_instance *)g_tag_instances)
 
-// Checks the map header's signatures, size, type, name and format version.
+// Returns true if the map header passes all checks on its signatures, size, type, name and format version.
 // The loader checks the build version separately before reading tags.
 // @retail 0x122870
 bool cache_header_verify(s_cache_header const *header)
@@ -244,9 +244,10 @@ static bool structure_bsp_has_room(s_structure_bsp_tag const *structure)
 }
 #endif
 
-// Loads a structure BSP, one part of the level's geometry, and its optional lightmap. Returns true on success.
-// Both share one read, rounded up to whole sectors. The block must carry the 'sbsp' signature, and the PC version
-// also refuses a part that is too large for the game's tables. Only then do the tag entries point into the new block.
+// Loads a structure BSP and its optional lightmap and returns true on success.
+// A structure BSP holds one part of the level's geometry. Both share one read, rounded up to whole sectors.
+// The block must carry the 'sbsp' signature. The PC version also refuses a part that is too large for
+// the game's tables. Only then do the tag entries point into the new block.
 // @retail 0x122b40
 bool cache_files_load_structure_bsp(s_structure_bsp_reference *bsp)
 {
@@ -381,8 +382,8 @@ s_cache_tag_group *cache_tag_group_get(long group_tag)
 	return result;
 }
 
-// Reads size bytes of a map file into buffer and waits until the read ends. A short read counts as failure.
-// The read queue uses only the offset half of the location.
+// Reads from a map file into buffer and returns true only if the read delivers exactly size bytes.
+// Waits until the read ends. The read queue uses only the offset half of the location.
 // @retail 0x122d60
 bool cache_file_read_and_wait(unsigned __int64 location, long size, void *buffer)
 {

@@ -2084,7 +2084,8 @@ long hs_cast_primitive_value(long thread_index, short value_type, short type, lo
 long g_hs_running_thread_index;
 bool g_hs_scheduler_active;
 
-/* Each visit to an evaluator reserves the same slots in the same order. Resetting the frame
+/* Reserves one 32-bit slot in the current frame and returns its address.
+   Each visit to an evaluator reserves the same slots in the same order. Resetting the frame
    size leaves the values in place, so a parent can read a child's result when it resumes. */
 static inline long *hs_frame_allocate_value(long thread_index)
 {
@@ -2582,9 +2583,10 @@ void hs_evaluate_thread_invoke_script(long thread_index, short script_index, boo
 	}
 }
 
-/* Runs a thread until it sleeps, finishes or the scheduler stops. The old sleep state is cleared first.
-   Outside a running game it ignores future ticks but honors negative sleep states.
-   It releases finished runtime expression threads.
+/* Runs a thread until it sleeps, finishes or the scheduler stops. Only a script or command
+   thread can start with an empty stack. Other threads must already have a call to evaluate.
+   The old sleep state is cleared first. Outside a running game the interpreter ignores future
+   ticks but honors negative sleep states. It releases finished runtime expression threads.
 
    Each pass of the loop visits the evaluator of the top frame. A nested call pushes a frame, which the
    next pass visits first, with initialize set. Returning a value pops the frame and brings the caller

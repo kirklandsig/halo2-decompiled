@@ -294,7 +294,7 @@ c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 	return screen;
 }
 
-// The screen starts without a task and without callbacks. Its caller sets them.
+// Initializes the wait screen without a task or callbacks. The caller sets them.
 // @retail 0x1a2e23
 c_online_task_screen::c_online_task_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_online_task, channel, window_slot, user_flags)
@@ -327,7 +327,8 @@ c_online_task_screen::~c_online_task_screen()
 	online_task_screen_dispose_task(this);
 }
 
-// A press of B or Back cancels the wait, if the screen has a callback for it.
+// Returns true when B or Back cancels the wait. Cancellation requires a callback.
+// Calls it before finishing the screen.
 // @retail 0x1a2edb
 bool c_online_task_screen::handle_event(s_widget_event *event)
 {
@@ -423,14 +424,16 @@ bool friends_list_is_ready()
 	return result;
 }
 
-// Tells whether the clan members list has been filled. It counts as ready whenever there is no cached clan record.
+// Returns true if the clan list is ready or there is no cached clan record.
+// The first results can make the list ready with only invitation senders on it.
 // @retail 0x1a325a
 bool clan_members_list_is_ready()
 {
 	return g_online_player_data.local_clan.valid ? g_online_player_data.local_clan.is_clan_list_ready : true;
 }
 
-// Copies the cached clan record if valid. Otherwise it clears the output and returns false.
+// Returns true and copies the cached clan record if it is valid.
+// Otherwise it clears the output and returns false.
 // @retail 0x1a3269
 bool local_clan_get(s_local_clan_info *clan)
 {
@@ -637,7 +640,8 @@ void clan_members_list_add_empty_entry()
 	reference->player_index = player_index;
 }
 
-// Finds the clan of a user in player_clan_map.
+// Returns true if it finds the user in player_clan_map and copies the clan ID to clan_id.
+// Otherwise it leaves clan_id unchanged.
 // @retail 0x1a460f
 bool player_clan_map_find(XUID const *xuid, s_friend_clan_id *clan_id)
 {
@@ -667,8 +671,9 @@ bool player_clan_map_find(XUID const *xuid, s_friend_clan_id *clan_id)
 	return result;
 }
 
-// Finds the name of a clan in clan_display_names. xuid is the id of the clan; name has room for
-// k_clan_display_name_length characters.
+// Returns true if it finds the clan in clan_display_names and copies its name to name.
+// xuid identifies the clan. name must have room for k_clan_display_name_length characters.
+// A failed lookup leaves name unchanged.
 // @retail 0x1a4692
 bool clan_display_name_find(XUID const *xuid, word *name)
 {
@@ -1453,7 +1458,7 @@ void clan_members_update()
 					}
 				}
 			}
-			// Sort the players while keeping the empty row last.
+			// Sort the references to the players and leave the empty row last.
 			g_online_player_data.local_clan.is_clan_list_ready = true;
 			clan_members_list_add_empty_entry();
 			clan_members_sort();

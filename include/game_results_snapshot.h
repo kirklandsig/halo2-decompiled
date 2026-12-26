@@ -63,9 +63,10 @@ struct s_game_results_machine
 CHECK_SIZE(s_game_results_machine, 11);
 CHECK_OFFSET(s_game_results_machine, is_host, 8);
 
-/* Each simulation view keeps the last snapshot sent or received. Each square array is walked as 16 slots.
-   Times are in seconds. Players have groups of counters, teams have entries and counters, and each pair
-   of players has two counts. Their layout matches s_game_results_counters. */
+/* Each simulation view keeps the last snapshot sent or received. The player, team and machine
+   arrays each hold 16 slots in four rows. The update functions visit them as one row of 16.
+   Times are in seconds. Players have groups of counters and teams have entries and counters.
+   Each ordered pair of players has two counts. The counter layout matches s_game_results_counters. */
 struct s_game_results_snapshot
 {
 	/* In each player row, medals follow the ordinary statistics. A flag word precedes

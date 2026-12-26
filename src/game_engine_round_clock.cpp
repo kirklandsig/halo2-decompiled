@@ -51,9 +51,9 @@ void game_engine_format_time(long seconds, word *text)
 
 bool g_game_engine_clock_change_announced;
 
-// Returns the ticks left in the round after the game mode adjusts the clock for extra time.
-// With announcements enabled, the first adjustment is announced outside distributed client mode.
-// An unadjusted reading then enables the next announcement.
+// Returns the ticks left in the round after the game mode accounts for overtime.
+// Setting announce_changes lets the mode update overtime and announces the first adjustment
+// outside distributed client mode. An unadjusted reading with the setting on enables the next announcement.
 // @retail 0x162470
 long game_engine_round_ticks_remaining(bool announce_changes)
 {

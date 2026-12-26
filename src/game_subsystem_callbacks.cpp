@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The table of the parts of the game: what each one does when the program, a map or a part of a level starts
-   and ends. */
+/* Lists the functions each subsystem calls at the start and end of the program, a map or a part of a level.
+   The table also lists which subsystems need notice before a level section changes or when the visible
+   or active areas change. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -81,9 +82,10 @@
 #include "checkpoint_sequence.h"
 #include "game_engine_shared_rules.h"
 
-// The start and stop functions of every part of the game, called in this order to start and from the last to
-// the first to stop. A row has the start and end of the program, of a map and of a structure bsp, then the
-// functions for a coming change of the bsp, for new visible clusters and for new active clusters.
+// Subsystems start in table order and stop in reverse order. Each row pairs the start and end functions
+// for the program, a map and a section of the level called a structure BSP.
+// The last three functions run before a BSP change, when visible clusters change and when active
+// clusters change. Clusters are areas within the section.
 s_subsystem_callbacks const g_game_subsystem_callback_table[k_game_subsystem_count] =
 {
 	{ transport_layer_create, transport_dispose, NULL, NULL, NULL, NULL, NULL, NULL, NULL },

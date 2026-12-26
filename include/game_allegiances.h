@@ -63,8 +63,8 @@ void __fastcall game_allegiances_update(void);
    decides it in multiplayer. A team that is NONE is everyone's enemy. */
 bool __fastcall game_is_team_hostile(short team_a, short team_b);
 
-/* Includes broken campaign alliances. In multiplayer returns true for teams that do not oppose
-   each other. NONE is never an ally. */
+/* Returns true for campaign allies even while their alliance is broken.
+   In multiplayer it returns true for teams that do not oppose each other. NONE is never an ally. */
 bool __fastcall game_has_team_alliance(short team_a, short team_b);
 
 /* Tells whether two campaign teams are allies whose alliance is broken at the moment. */
@@ -80,11 +80,11 @@ void __fastcall game_allegiance_set(
 /* Ends a campaign alliance, so that the teams are enemies again. Returns false if they had none. */
 bool __fastcall game_allegiance_disband_team_alliance(short team_a, short team_b);
 
-/* Adjusts the incident count for a permitted act by team_a against team_b.
-   Both teams share the count and last incident time. An act is ignored unless more than
-   0.2 seconds, rounded to ticks, have passed since the last counted act.
-   Types 0, 1 and 2 add one, add three and subtract one. Returns true only if this act counts
-   and the result reaches or exceeds an enabled threshold, even if the alliance was already broken. */
+/* Adjusts the incident count and returns true only if this act counts and meets an enabled threshold.
+   The act must be permitted for team_a against team_b. Both teams share the count and last incident time.
+   An act is ignored unless more than 0.2 seconds, rounded to ticks, have passed since the last counted act.
+   Types 0, 1 and 2 add one, add three and subtract one. A count at or above the threshold qualifies
+   even if the alliance was already broken. */
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type);
 
 /* Postpones decay only for an alliance with incidents, enabled decay and permission for team_a

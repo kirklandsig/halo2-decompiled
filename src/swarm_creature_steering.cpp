@@ -102,7 +102,7 @@ CHECK_OFFSET(s_swarm_steering_distances, maximum_hold_distance,
 // The unit vector straight back, for creatures that back off.
 vector3f *g_real_math_backward3d = (vector3f *)&g_matrix4x3_negative_identity.forward;
 
-// The vector from one point to another.
+// Writes the vector from the second point to the first into displacement.
 __forceinline void swarm_get_displacement(point3f const *to, point3f const *from, vector3f *displacement)
 {
 	displacement->i = to->x - from->x;

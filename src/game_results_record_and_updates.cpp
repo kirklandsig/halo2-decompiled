@@ -264,7 +264,8 @@ void game_results_counters_encode(s_bitstream *stream, s_game_results_counter *c
 	}
 }
 
-// Reads changed counters. Returns false for a value above its maximum. Check for stream overflow separately.
+// Reads changed counters and returns true if none exceeds its maximum.
+// Check for stream overflow separately.
 // @retail 0x00197590
 bool game_results_counters_decode(s_bitstream *stream, s_game_results_counter *counters, long count, s_counter_bits *ranges)
 {
@@ -390,7 +391,7 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 				g_game_results_statistic_table);
 	}
 
-	// Send the initial host before the current host.
+	// For each machine, send the initial host flag before the current host flag.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_address_update *machine_update = &update->addresses[0][i];
@@ -418,8 +419,8 @@ static inline short stream_read_short(s_bitstream *stream)
 	return (short)value;
 }
 
-/* Reads what game_results_update_encode wrote. False when a counter is above its highest value or the
-   stream ran out. */
+/* Decodes a results update and returns true if no counter exceeds its maximum and the stream
+   has enough data. The fields follow the order in game_results_update_encode. */
 // @retail 0x197d80
 byte game_results_update_decode(s_bitstream *stream, void *results)
 {
@@ -528,7 +529,7 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 				g_game_results_statistic_table);
 	}
 
-	// The initial host precedes the current host on the wire.
+	// For each machine, read the initial host flag before the current host flag.
 	for (i = 0; i < (long)k_results_slot_count; i++)
 	{
 		s_address_update *machine_update = &update->addresses[0][i];
@@ -983,6 +984,7 @@ CHECK_LAYOUT(offsetof(s_game_results_player, configuration.hopper_skill_level) =
 CHECK_LAYOUT(offsetof(s_game_results_player, configuration.rating_points) ==
 	offsetof(s_game_results_player, configuration) + offsetof(s_player_settings_block, rating_points));
 
+// Read g_game_results.players[index] with the team and rating fields of s_game_results_player.
 // This lookup must start at the whole results object even when the console names the player records separately.
 #define RESULT_PLAYER_AT(index) \
 	((s_game_results_player *)((s_game_results_player_view *)((byte *)g_game_results.player_records.entries + \
@@ -1067,8 +1069,10 @@ void game_results_set_start_time(void);
 long network_observer_find_channel_by_machine(
 	s_network_observer *observer, long owner, s_machine_address const *address);
 
-/* This and the next function do the same as game_engine_team_is_active and statborg_get_team_score. They are
-   inline to match the original's code. */
+/* Returns true if this is a team game and the team is marked as participating.
+   The next function reads the team's current round score, or NONE if unavailable.
+   These helpers do the same as game_engine_team_is_active and statborg_get_team_score.
+   They are inline to match the original's code. */
 static __forceinline bool game_results_team_is_in_game(long team)
 {
 	bool result = false;
@@ -1382,8 +1386,8 @@ static inline bool record_identifier_equal(void const *first, void const *second
 	return memcmp(first, second, sizeof(t_player_key)) == 0;
 }
 
-/* When players change, matches them by identifier and moves their records and statistics to the new
-   indices. Events use the new indices or -1 for unmatched players. New players start with empty statistics.
+/* Moves player records and statistics to the current roster slots by matching player identifiers.
+   Events use the new indices or -1 for unmatched players. New players start with empty statistics.
    Vacant slots retain their old player records but lose their statistics. */
 // @retail 0x196470
 void game_results_rearrange_players(void)
@@ -1521,8 +1525,8 @@ inline long results_player_unit(s_player_datum const *player)
 	return result;
 }
 
-// Gets the world position of the player's current unit, or the previous unit if the current one is gone.
-// Returns false if the player has neither unit.
+// Returns true if it writes the world position of the player's current or previous unit.
+// Uses the previous unit only if the current one is gone. Returns false if neither exists.
 // The pointer to the parameter matches the original's code.
 // @retail 0x1994d0
 bool player_get_body_position(long player_index, point3f *position)
@@ -1559,13 +1563,14 @@ void game_results_mark_active_teams(void)
 	}
 }
 
-// The watcher compares just the hardware address within a session member identity.
+// Returns the hardware address from a session member's identity.
+// The simulation watcher compares only this part of the identity.
 static inline s_machine_address results_host_machine(s_session_member const *member)
 {
 	return member->identity.machine;
 }
 
-// Ignore the session host until the simulation watcher knows its address.
+// Returns true if the simulation watcher knows this address and it matches the current session host.
 static inline bool results_machine_is_host(byte const *address)
 {
 	bool result = false;
@@ -1581,7 +1586,7 @@ static inline bool results_machine_is_host(byte const *address)
 	return result;
 }
 
-// A remote machine must be known to the watcher and have an established channel.
+// Returns true if the simulation watcher knows the remote machine and its simulation channel is established.
 static inline bool results_machine_is_connected(byte const *address)
 {
 	bool result = false;

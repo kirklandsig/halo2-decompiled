@@ -1,4 +1,5 @@
-/* Pass the whole sphere set description. Release its sphere storage only if the capacity's high bit is clear. */
+/* Release the sphere storage only if the capacity's high bit is clear.
+   Pass the whole sphere set description to the release callback. */
 
 #ifndef HAVOK_MULTISPHERE_DESCRIPTION_CLEANUP_H
 #define HAVOK_MULTISPHERE_DESCRIPTION_CLEANUP_H

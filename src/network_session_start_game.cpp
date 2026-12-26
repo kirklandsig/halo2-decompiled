@@ -25,7 +25,7 @@ union s_game_options_storage
 	__int64 alignment;
 };
 
-// Checks the session's map, rules and roster and tries to start the game with those settings.
+// Check the session's map, rules and roster and return true if the map loads and the game starts.
 // Matchmaking requires a playlist index. A selected difficulty means a campaign game,
 // limited to one machine and, on the console, two players.
 // @retail 0x6ec80

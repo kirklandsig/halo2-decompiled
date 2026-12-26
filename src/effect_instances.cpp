@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* An effect starts on an object, at given markers or at an impact and plays the events of its tag in sequence.
    Each event has a delay and a duration and can create parts and feed particle systems at markers.
-   Start at effect_new_from_parameters for creation and effects_advance_tick near the end for updates. */
+   Start at effect_new_from_parameters for creation and effects_advance_tick for event updates.
+   effects_advance_frame moves emitters and advances particles. effects_submit_visible_parts queues
+   parts for drawing. effects_any_near_player checks whether an effect can delay a checkpoint. */
 
 #include "tag_groups.h"
 #include "collision_flags.h"
@@ -436,7 +438,8 @@ void effects_delete_all(void)
 	particle_pools_reset();
 }
 
-/* This copy of object_try_get stays out of line to match the original's code. */
+/* Returns the live object if its type is in type_mask, or null if the index is stale, missing or
+   of the wrong type. This copy of object_try_get stays out of line to match the original's code. */
 PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, dword type_mask)
 {
 	s_object_header_datum *header = 0;
@@ -783,8 +786,8 @@ void effect_detach_from_object(long effect_index)
 	}
 }
 
-// Ends an effect, stopping emission and keeping the effect until its particle systems are gone.
-// Returns true if the effect is missing or freed immediately.
+// Ends an effect and returns true if it is missing or freed immediately.
+// Otherwise stops emission and keeps the effect until its particle systems are gone.
 // @retail 0x177610
 bool effect_finish(long effect_index)
 {
@@ -828,7 +831,8 @@ dword *effect_choose_random_stream(long tag_index)
 	return &g_random_seeds->seed;
 }
 
-// Free the first cosmetic effect to make room for a deterministic one.
+// Frees the first nondeterministic effect and returns true if it frees one.
+// This makes room for a deterministic effect.
 // @retail 0x178060
 bool effects_delete_one_cosmetic(void)
 {
@@ -958,8 +962,9 @@ void effect_start_event(long effect_index, short event_index)
 	}
 }
 
-// Updates the effect's location from the first marker outside the first person weapon view in the first nonempty list.
-// Returns false if it yields no cluster, even if later markers would.
+// Updates the effect's location and returns true if the selected marker yields a cluster.
+// Uses the first marker outside the first person weapon view in the first nonempty list.
+// Returns false if that search fails, even if later markers would yield a cluster.
 // @retail 0x1789f0
 bool effect_update_location(s_effect_datum *effect)
 {
@@ -1132,7 +1137,8 @@ done:
 	return location;
 }
 
-/* effect_location_next expanded at the call, to match the original's code */
+/* Returns the next marker that matches the view mode, or null, and advances location_index past it.
+   This expands effect_location_next at the call to match the original's code. */
 static __forceinline s_effect_location_datum *effect_location_next_inline(
 	s_effect_datum *effect, long *location_index, short location_mode)
 {
@@ -1229,7 +1235,8 @@ bool effect_is_on_user_unit(long effect_index, long user_index)
 	return result;
 }
 
-// A particle system can require or exclude the alternate set for dead bipeds.
+// Returns a nonzero value if the particle system allows the effect's choice of parts.
+// A system can require or exclude the alternate set for dead bipeds.
 PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const *effect, short biped_mode)
 {
 	if (TEST_FIELD_BIT(effect->uses_dead_biped_parts))
@@ -2020,9 +2027,9 @@ PRIVATE inline s_particle_system_datum *effect_event_slot_particle_system(
 	return particle_system;
 }
 
-// The same test as effect_particle_system_is_allowed: whether the biped mode and, with a single local user, the
-// camera view let the particle system emit. To match the original's code, the event loop has it inline and reads the
-// fields by name, where creation calls the function above and reads them as shorts.
+// Returns true if the biped mode and, with one local user, the camera view allow the system to emit.
+// This is the same test as effect_particle_system_is_allowed. To match the original's code, the event
+// loop reads the fields by name inline. Creation calls the function above and reads them as shorts.
 PRIVATE __forceinline bool effect_particle_system_is_allowed_inline(
 	s_effect_particle_system_definition const *definition, s_effect_datum *effect, long const *in_first_person)
 {
@@ -2117,10 +2124,9 @@ long effect_choose_next_event(s_effect_datum *effect)
 // Nothing is inlined into the next function, to match the original's code.
 #pragma inline_depth(0)
 
-// Plays the events of an effect for dt seconds, in a limited number of steps. An event's delay and active duration
-// each take a step, even when zero. Clears the sustain flag after stepping so the caller must renew it for the next
-// update.
-// Returns true if the effect was deleted.
+// Advances an effect's events by dt seconds and returns true if this deletes the effect.
+// The number of steps is limited. An event's delay and active duration each take a step, even when zero.
+// Clears the sustain flag after stepping, so the caller must renew it for the next update.
 // @retail 0x1792b0
 bool effect_advance_events(long effect_index, real dt)
 {
@@ -2213,8 +2219,9 @@ event_done:
 
 #pragma inline_depth()
 
-// Updates an attached effect from its object and its root, stopping or restarting it as needed.
-// Returns true on deletion except when inactivity ends a sustained effect through effect_pause_or_finish.
+// Updates an attached effect from its object and its root and returns true when it detects deletion.
+// Stops or restarts the effect as needed. If inactivity ends a sustained effect through
+// effect_pause_or_finish, the deletion goes unreported.
 // The velocity pointer matches the original's code.
 // @retail 0x1794e0
 bool __stdcall effect_update_from_object(long effect_index)
@@ -2323,9 +2330,11 @@ static inline bool effect_is_attached_in_sky(s_effect_datum *effect)
 	return cluster_is_in_current_sky(effect->location.cluster_index) && effect->object_index != NONE;
 }
 
-// Marks an effect as hidden while no player can see its cluster. For a deterministic effect any player counts, for
-// others only those on this machine. Cutscenes and sky attachments bypass this test if the effect has a cluster.
-// Becoming hidden ends effects that are neither sustained nor driven by object functions. Returns true on deletion.
+// Updates an effect's visibility and returns true if this deletes the effect.
+// The effect is hidden while no eligible player can see its cluster. Any player counts for a deterministic
+// effect. Only local players count for other effects. Cutscenes and sky attachments bypass this test
+// if the effect has a cluster. Becoming hidden ends effects that are neither sustained nor driven by
+// object functions.
 // @retail 0x179730
 bool effect_hide_or_end_unseen(long effect_index)
 {
@@ -3190,7 +3199,8 @@ void effects_set_first_person_weapon(long user_index, long object_index, bool at
 	}
 }
 
-// Renew the effect for one update. The optional matrix replaces every marker transform at unit scale.
+// Renews the effect for one update and returns true if the effect still exists.
+// The optional matrix replaces every marker transform at unit scale.
 // @retail 0x17b030
 bool effect_sustain_with_motion(
 	long effect_index, vector3f const *velocity, real scale_a, real scale_b, transform4x3f const *matrix,
@@ -3259,7 +3269,7 @@ void object_update_effect_locations(long object_index)
 	}
 }
 
-// Returns the first sound location's world position and direction, along with the effect's scale_a.
+// Returns true if it finds the first sound location and writes its world position, direction and the effect's scale_a.
 // Returns false if the location is missing.
 // @retail 0x17b2d0
 bool effect_get_looping_sound_position(long effect_index, point3f *point, vector3f *forward, real *scale)
@@ -3370,7 +3380,7 @@ void __stdcall effects_on_object_deleted(long object_index)
 	}
 }
 
-// Restart only if the live effect still has the requested tag.
+// Restarts the effect and returns true if it still exists and has the requested tag.
 // @retail 0x17b160
 bool effect_restart_if_same_tag(long effect_index, long tag_index)
 {
@@ -3471,8 +3481,8 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long ind
 	return datum_index;
 }
 
-// While the title or top menu has the focus, queues the visible parts of the running effects and the particle systems
-// of every effect, hidden ones too.
+// Queues visible parts of running effects and the particle systems of every effect, including hidden effects.
+// Does this only while the title screen or top menu has the focus.
 // @retail 0x176cb0
 void effects_submit_for_menu(void)
 {

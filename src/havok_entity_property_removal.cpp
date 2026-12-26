@@ -10,7 +10,8 @@ CHECK_OFFSET(s_havok_entity_property, stored_setting, 4);
 CHECK_OFFSET(hkEntity, m_properties, 0x30);
 CHECK_OFFSET(hkEntity, m_property_count, 0x34);
 
-// The first matching key supplies the return value. A missing key returns zero.
+// Removes the first property with the given key and returns its stored value.
+// Returns zero if the key is absent.
 // @retail 0x3123a0
 s_havok_property_word hkEntity::entity_property_erase(dword key)
 {

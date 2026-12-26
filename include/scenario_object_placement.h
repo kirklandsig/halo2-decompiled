@@ -88,9 +88,9 @@ void __fastcall object_placement_restore_hidden(long object_index);
    client. */
 void __stdcall object_placement_on_bsp_change(short bsp_index);
 
-/* Fills placement with the data for creating the object of a scenario placement. Returns false if it cannot be
-   built from its palette tag. If the palette entry exists but its tag is NONE, the identifier, scenario index
-   and physics-at-rest flag are still written.
+/* Fills placement with object creation data and returns true if the placement can be built from its palette tag.
+   Returns false if creation is disabled or the type definition, palette entry or tag is missing.
+   If only the tag is missing, the function still writes the identifier, scenario index and physics-at-rest flag.
    Multiplayer scenery can override the creation flag by game type. The scenario can put any object
    at rest. start_at_rest also requests this for units, machines, crates and creatures. */
 bool __fastcall object_placement_build_from_scenario(

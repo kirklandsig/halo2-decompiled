@@ -1,6 +1,7 @@
-/* An attached object moves with a node on its parent. Objects also carry lights, sounds and effects.
-   Placement, motion and changes of structure determine which clusters (regions of the map joined by portals)
-   contain them. */
+/* Covers object attachment, scenario creation, physics, visibility and deletion.
+   An attached object moves with a node on its parent. Objects also carry lights, sounds and effects.
+   Placement, motion and changes of structure determine which clusters contain them.
+   Clusters are regions of the map joined by portals. This file also declares the client's melee hit report. */
 
 #ifndef OBJECT_ATTACHMENT_H
 #define OBJECT_ATTACHMENT_H
@@ -110,8 +111,9 @@ void __fastcall object_detach_from_parent(long object_index);
    and allows for zoom, the object's radius, direction of aim and model range. */
 bool __fastcall object_is_seen_by_player(long object_index);
 
-/* Refreshes the object's bounds. Returns true and renews cluster links if the chosen sphere moves
-   more than 0.1 world units or changes radius. Unlinked objects return true without joining clusters. */
+/* Refreshes the object's bounds and returns true if it updates the sphere used for cluster membership.
+   For a linked object, a move of more than 0.1 world units or a change of radius renews the links.
+   Unlinked objects always return true without joining clusters. */
 bool __stdcall object_update_bounding_sphere(long object_index);
 
 /* Stops an object that was moved at once and builds its physics again at the new place. */
@@ -120,10 +122,10 @@ void __fastcall object_reset_for_teleport(long object_index);
 /* Takes an object and its lights out of the clusters of the map. */
 void __stdcall object_remove_from_clusters(long object_index);
 
-/* Tries to move the object out of a wall between it and point. The trace from point ignores the object and
-   ignore_unit_index. A clear path to an object already in a cluster returns true without moving it. Otherwise
-   returns false if the end of the trace is outside all clusters. If it is inside one, returns true, even if
-   the move there fails and requests deletion. */
+/* Tries to move the object out of a wall and returns true if the trace finds a usable cluster.
+   The trace from point ignores the object and ignore_unit_index. A clear path to an object already
+   in a cluster succeeds without moving it. Otherwise the function returns false if the trace ends
+   outside all clusters. An endpoint inside a cluster gives true even if the move fails and requests deletion. */
 bool __stdcall object_move_out_of_wall(long object_index, point3f const *point, long ignore_unit_index);
 
 /* Sends a local client's melee hit to the host. Requires a replicated target object or a BSP surface. */

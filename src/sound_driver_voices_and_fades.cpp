@@ -466,8 +466,9 @@ void (__stdcall *const g_sound_fade_callbacks[])(char const *, long, real) =
 	sound_classes_fade_by_name
 };
 
-// Creates the 3D buffer of a standard voice, into which its stream plays. It goes to the speakers and the
-// reverb. The device's own rolloff and Doppler effect are switched off.
+// Creates a standard voice's 3D buffer and returns true if the device creates it successfully.
+// The stream plays into this buffer, which feeds the speakers and the reverb.
+// The device's own rolloff and Doppler effect are switched off.
 // @retail 0x220a70
 bool sound_driver_voice_create_buffer(long voice_index)
 {

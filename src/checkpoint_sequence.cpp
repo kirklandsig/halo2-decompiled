@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Checkpoints: the sequence that waits for a safe moment and then asks for the game to be saved. Scripts
-   start and cancel it through g_checkpoint_sequence_globals. */
+   start and cancel it through g_checkpoint_sequence_globals. checkpoint_sequence_update, at the end, runs it each
+   tick and asks checkpoint_can_save whether the moment is safe. */
 
 #include "base_definitions.h"
 #include "game_state_memory.h"
@@ -37,6 +38,7 @@ long *g_checkpoint_cooldown_start_time;
 bool __stdcall projectile_find_first(long *projectile_index);
 long ai_find_actor_threatening_player(bool is_respawn_check); /* ai.cpp; gives an actor, or -1 */
 
+// Converts seconds to game ticks, rounded to the nearest whole tick.
 PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 {
 	real ticks = g_game_time_globals->ticks_per_second * seconds;
@@ -50,6 +52,7 @@ PRIVATE inline long game_seconds_to_ticks_round(real seconds)
 	return result;
 }
 
+// Tells whether more than ten seconds have passed since the last checkpoint, or there has been none.
 PRIVATE inline bool checkpoint_cooldown_is_over(void)
 {
 	if (*g_checkpoint_cooldown_start_time == NONE ||
@@ -96,7 +99,8 @@ bool checkpoint_cooldown_is_active(void)
 	return !checkpoint_cooldown_is_over();
 }
 
-// Before a save, restore body vitality and clear body stun only for players below full health.
+// Restore body vitality and clear body stun only for players below full health.
+// The checkpoint sequence does this before requesting a save outside a playing cutscene.
 // @retail 0x2262d0
 void checkpoint_restore_player_vitality(void)
 {
@@ -155,6 +159,7 @@ bool checkpoint_can_save(void)
 			result = false;
 		else if (players_find_shield_depleted_unit(&g_checkpoint_sequence_globals.blocking_object_index))
 			result = false;
+		// g_local_player_assignments points at the start of the state of all players, which has this flag too.
 		else if (((s_game_players_view *)g_local_player_assignments)->any_player_dead)
 			result = false;
 		else if (g_current_game->is_reverting)

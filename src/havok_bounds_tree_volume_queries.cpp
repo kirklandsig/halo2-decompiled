@@ -54,7 +54,8 @@ __forceinline s_havok_tree_walk_state *havok_tree_walk_state_make_copy(s_havok_t
 #define HAVOK_VOLUME_TREE_READ_THREE_BYTES(p) (((((p)[0] << 8) + (p)[1]) << 8) + (p)[2])
 #define HAVOK_VOLUME_TREE_READ_FOUR_BYTES(p) (((((((p)[0] << 8) + (p)[1]) << 8) + (p)[2]) << 8) + (p)[3])
 
-// The same as HAVOK_VOLUME_TREE_READ_THREE_BYTES. Written this way to match the original's code.
+// Reads three bytes as an unsigned number in big-endian order, just like HAVOK_VOLUME_TREE_READ_THREE_BYTES.
+// Written this way to match the original's code.
 __forceinline long havok_tree_read_three_bytes(unsigned char const *p)
 {
 	long const high = p[0];
@@ -75,7 +76,8 @@ static __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_m
 // Commands 0x60 to 0x6b select one of four value slots. The three groups of four commands
 // read one, two or four bytes respectively. The console's walk state has storage for slot zero only.
 
-// the sum of a vector's first three terms, in the first
+// Puts the sum of x, y and z in the first lane. Here and in the plane test, the shuffle masks
+// 0x00, 0x55 and 0xaa repeat x, y and z respectively in all four lanes.
 inline __m128 havok_vector_add_components(__m128 const &v)
 {
 	return _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v));
@@ -102,9 +104,12 @@ struct s_havok_plane_set_test
 	s_havok_four_planes groups[k_havok_maximum_plane_groups];
 	s_havok_four_planes magnitudes[k_havok_maximum_plane_groups];
 
-	// Negative plane values lie inside. For each plane, distance - reach and distance + reach
-	// are twice the minimum and maximum values over the box. A clear sign bit in any minimum
-	// rejects the box. All maximum sign bits must be set to accept the whole branch.
+	// Classifies the box as outside the planes, wholly inside or still needing a closer test.
+	// For a box wholly inside, records the first and last leaf of the branch.
+	// Negative plane values lie inside. The sum of the corners gives twice the box center.
+	// For each plane, distance - reach and distance + reach are twice the minimum and maximum
+	// values over the box. A clear sign bit in any minimum rejects the box. All maximum sign
+	// bits must be set to accept the whole branch.
 	__forceinline int test_box(__m128 const *box, s_havok_tree_walk_state const *position, unsigned char const *commands)
 	{
 		int inside = k_havok_all_four_planes_mask;

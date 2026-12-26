@@ -389,8 +389,8 @@ s_balance_optimizer::s_balance_optimizer()
 
 extern "C" void _ReadWriteBarrier(void);
 #pragma intrinsic(_ReadWriteBarrier)
-// Deals the parties of the pool to the teams, the largest first, each to the team that is smallest at that
-// time. Returns false if a team ends up with more than maximum_team_size players.
+// Assigns the parties and returns true if every team fits within maximum_team_size.
+// Takes the largest remaining party each time and gives it to the team that is currently smallest.
 // @retail 0x91a30
 bool balance_teams_greedy(s_balance_problem *problem, long team_count, s_balance_team const *pool, long maximum_team_size)
 {
@@ -466,7 +466,8 @@ void s_balance_optimizer::try_swap(long team_a, long team_b)
 	}
 }
 
-// Makes the best single swap between any two teams. Returns false if no swap is an improvement.
+// Returns true if it improves the assignment by making the best single swap between any two teams.
+// Leaves the assignment alone and returns false if no swap helps.
 // @retail 0x91dd0
 bool s_balance_optimizer::improve()
 {
@@ -496,6 +497,8 @@ bool s_balance_optimizer::optimize(s_balance_solution const *solution)
 	return result;
 }
 
+// Inserts a player after all players of equal or greater weight. The next helper adds a whole party
+// to a team and inserts its players into the team's ranked roster.
 // balance_teams inlines these copies of s_balance_party::add_player and s_balance_team::add_party
 // to match the original's code.
 static __forceinline void balance_party_insert_player(s_balance_party *party, s_balance_player const *player)
@@ -523,7 +526,8 @@ static __forceinline void balance_team_add_party(s_balance_team *team, s_balance
 		team->flagged_count++;
 }
 
-// Assigns players to teams, largest parties first, with optional swaps to improve the balance.
+// Returns true and writes team_indices if the initial assignment fits within maximum_team_size.
+// Assigns the largest parties first and optionally swaps parties to improve the balance.
 // With use_parties, players in the same party stay together. Otherwise each player forms a party.
 // Returns false without writing team_indices if the initial assignment exceeds maximum_team_size.
 // @retail 0x91fc0
@@ -583,8 +587,9 @@ bool balance_teams(long team_count, long maximum_team_size, bool flag_parties, l
 	return result;
 }
 
-/* Tests the initial assignment with zero weights and no swaps. Only on success does imbalance
-   receive the difference in player counts between the largest and smallest teams. */
+/* Returns true if the initial assignment keeps every team within maximum_team_size.
+   Uses zero weights and makes no swaps. Only on success does imbalance receive the difference
+   in player counts between the largest and smallest teams. */
 // @retail 0x91e30
 bool balance_teams_by_count(long team_count, long maximum_team_size, bool flag_parties, long flag_minimum,
 	long flag_maximum, bool use_parties, long player_count, long const *party_indices, long *imbalance)

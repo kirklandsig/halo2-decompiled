@@ -45,7 +45,8 @@ long online_offering_check_new_content(void)
 	return task_index;
 }
 
-// Terminate both names even when the directory entry fills the entire buffer.
+// Copies the directory and the display name of a content package from a search result into item.
+// Both names end in zero even when they fill the entire buffer.
 // @retail 0x8d550
 void content_item_from_find_data(const XCONTENT_FIND_DATA *find_data, s_content_item *item)
 {
@@ -56,7 +57,8 @@ void content_item_from_find_data(const XCONTENT_FIND_DATA *find_data, s_content_
 	display_name[MAX_CONTENT_DISPLAY_NAME - 1] = 0;
 }
 
-// Finds the first content package and returns a handle through find_handle. An empty search returns false.
+// Returns true when it fills item with the first content package and gives the open search handle
+// through find_handle. An empty search or an error clears both outputs and returns false.
 // Only unexpected errors raise the main menu warning in either search function.
 // @retail 0x8d5a0
 bool content_find_first(s_content_item *item, HANDLE *find_handle)
@@ -77,7 +79,8 @@ bool content_find_first(s_content_item *item, HANDLE *find_handle)
 	return true;
 }
 
-// Closes the handle and returns false on error or at the end of the list.
+// Copies the next content package into item and returns true, leaving the search open. Closes the handle and
+// returns false on error or at the end of the list.
 // @retail 0x8d620
 bool content_find_next(HANDLE find_handle, s_content_item *item)
 {

@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// All shape collections share a type descriptor that links them to the base shape type.
+// The base collection descriptor links collections to the base shape type.
+// A shape list has its own descriptor with this one as its parent.
 
 #include "collision_instance_markers.h"
 #include "havok_type_descriptor.h"

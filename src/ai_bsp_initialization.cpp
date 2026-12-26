@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Reassign actors, bind pathfinding nodes to placed objects and create flocks for the new structure BSP.
+// Sets up the AI for a newly loaded section of the level (structure BSP).
+// Reassign actors, bind pathfinding nodes to placed objects and create flocks for that section.
 
 #include "base_definitions.h"
 #include "actor_datum.h"

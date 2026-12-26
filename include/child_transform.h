@@ -96,7 +96,8 @@ public:
 	/* Distance along a unit direction in the parent frame, including the child's offset. */
 	float havok_transform_shape_get_reach(__m128 const &direction) const;
 
-	/* On a hit, rotates the normal back into the parent frame. */
+	/* Tests the ray against the child in the child's frame. A nonzero result means the ray hits.
+	   On a hit, rotates the normal back into the parent frame. */
 	c_havok_child_ray_result havok_transform_shape_cast_ray(
 		s_havok_child_ray const *ray, s_havok_child_ray_hit *hit) const;
 

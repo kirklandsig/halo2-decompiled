@@ -181,7 +181,7 @@ struct c_havok_tree_shape : c_shape_reference
 	/* Retains both the collection and the tree code. Starts with a zero user value. */
 	c_havok_tree_shape(c_havok_reference_counted *collection, long tree_code);
 
-	/* Also restores the user value from the description. */
+	/* Retains the collection and tree code from the description and restores its user value. */
 	c_havok_tree_shape(s_havok_tree_shape_description const &info);
 	virtual ~c_havok_tree_shape();
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
@@ -211,8 +211,9 @@ struct c_havok_tree_shape : c_shape_reference
 		void const *tree;
 	};
 
-	/* Set the fraction in output to the current hit limit. Returns true if a child supplies a closer hit
-	   and writes that hit and its key to output. */
+	/* Casts the ray against the children and returns a true hit flag if a child supplies a closer hit.
+	   The caller sets the fraction in output to the current hit limit before the cast.
+	   The cast writes the closest hit and its key to output. */
 	s_havok_tree_cast_answer havok_tree_shape_cast_ray(void const *ray, void *output);
 
 	/* The callback receives each hit as the walk visits leaves and may shorten the search. */

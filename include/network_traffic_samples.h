@@ -73,7 +73,8 @@ void network_statistics_initialize(s_network_statistics *statistics, long interv
    discard the completed samples but keep the current sample and the counts since reset. */
 void network_statistics_update(s_network_statistics *statistics);
 
-/* A packet that arrives on a period boundary counts toward the new period. */
+/* Add one packet and its size in bytes to the current period and the counts since reset.
+   A packet counted on a period boundary belongs to the new period. */
 static inline void network_statistics_add(s_network_statistics *statistics, long size)
 {
 	network_statistics_update(statistics);

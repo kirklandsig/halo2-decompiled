@@ -73,7 +73,7 @@ public:
 	void *owner;
 	long priority;
 	enum allocation_category { block_category = 0x27 };
-	/* size_and_flags keeps the size of the object for operator delete. */
+	/* Allocates storage for the constraint and saves its size in size_and_flags for operator delete. */
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
 		c_havok_constraint *object = (c_havok_constraint *)g_havok_block_allocator->allocate_block(size,
@@ -103,7 +103,7 @@ public:
 	virtual s_havok_bool_result valid() const = 0;
 	/* Returns the Havok kind. The physics model uses a separate numbering for constraint_type. */
 	virtual long kind() const = 0;
-	/* When either body leaves the world, asks the owning island to remove this constraint.
+	/* Asks the owning island to remove this constraint when either body leaves the world.
 	   Does nothing without an owner. Contacts override this handler to ignore the event. */
 	virtual void on_entity_removed(hkEntity *entity);
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;
@@ -216,7 +216,8 @@ public:
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_ragdoll; }
 
-	/* Nonzero friction reserves three extra results. Only positive friction uses them. */
+	/* Reports the solver space needed for the ragdoll joint.
+	   Nonzero friction reserves three extra results. Only positive friction uses them. */
 	virtual void info(s_havok_constraint_info *output) const;
 };
 
@@ -246,8 +247,10 @@ public:
 	virtual s_havok_solver_result *runtime();
 	virtual long result_count() const { return k_result_count; }
 
-	/* Checks that reference_b is perpendicular to axle_b but skips its length check.
-	   Rejects angle_max more than one turn above angle_min. Reversed limits can pass. */
+	/* Returns true if the axes pass the length and perpendicularity checks and angle_max
+	   is at most one turn above angle_min. Reversed limits can pass.
+	   Both axles, perp_a and reference_a must have unit length. perp_a must be perpendicular
+	   to reference_a. reference_b must be perpendicular to axle_b but its length is unchecked. */
 	virtual s_havok_bool_result valid() const;
 	virtual long kind() const { return _havok_constraint_kind_limited_hinge; }
 	/* Resets the previous angle and keeps the new settings even if validation fails. */

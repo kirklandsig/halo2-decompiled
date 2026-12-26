@@ -278,7 +278,8 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	{
 		record = shader->variant;
 		shader->program_changed = true;
-		// A nonzero count of parts, in the upper byte of the range, means that the program is put together.
+		// Build the program from parts if the count is nonzero.
+		// The upper seven bits of the high byte hold the count. Its low bit belongs to the first index.
 		if (!(((byte const *)&record->combiner_range)[1] & 0xfe))
 			memcpy(&shader->program, record->pixel_program, sizeof(shader->program));
 		else
@@ -681,7 +682,7 @@ void shader_pass_animate_textures(s_render_reset_state *shader, long group, long
 	}
 }
 
-// Builds the texture coordinate transform and writes the selected parts into a vertex value.
+// Writes the requested parts of the texture coordinate transform into a vertex value and always returns true.
 // Rotation is in turns about the center of the texture.
 // @retail 0x1b790
 bool shader_texture_transform_get_components(s_render_reset_state const *shader, long index, real *out, long component)
@@ -782,8 +783,9 @@ bool shader_texture_transform_get_components(s_render_reset_state const *shader,
 	return true;
 }
 
-/* A scalar curve maps a fraction from 0 to 1 into its own range. Color curves use the fraction
-   directly to select a color. */
+/* Returns the fraction mapped into the scalar curve's range or unchanged for a color curve.
+   For a scalar curve, first limit the fraction to the range from 0 to 1.
+   A color curve uses the fraction directly to select a color. */
 PRIVATE __forceinline real shader_curve_remap(s_function_data const *curve, real value)
 {
 	s_function_header const *header = curve->header;
@@ -797,7 +799,7 @@ PRIVATE __forceinline real shader_curve_remap(s_function_data const *curve, real
 	return value;
 }
 
-// Evaluates an animation curve and writes its present value to out.
+// Writes the current value of an animation curve to out and always returns true.
 // A color target fills RGB. A scalar target fills one component after the selected wave is applied.
 // The color lookup defaults to white for missing data. Scalar targets and time inputs need a curve header.
 // @retail 0x1b580
@@ -1143,10 +1145,12 @@ PRIVATE inline void value_pair_clear(real *values, long first)
 	values[first + 1] = 0.0f;
 }
 
-// Writes a shader input to the chosen components (e_shader_value_component). There are three kinds.
-// A single component takes a scalar after the selected wave (e_shader_value_wave), and _shader_value_color takes the
-// three components of a vector. The others take the parts of a texture transform that scales by the size of the
-// texture, without a rotation or an offset. texture is a stage counted from 1, and 0 gives a size of 1 by 1.
+// Writes a shader input to the chosen components (e_shader_value_component) and always returns true.
+// A single component takes a scalar after the selected wave (e_shader_value_wave).
+// _shader_value_color takes the three components of a vector.
+// The other choices use the texture width and height as scale factors, with no rotation or offset.
+// The three scale factors include a W scale of one, but a request for the whole W row gives four zeros.
+// texture is a stage counted from 1, and 0 gives a size of 1 by 1.
 // @retail 0x1b2c0
 bool shader_input_get_components(s_render_reset_state const *shader, real *out, long index, long component, long texture, long wave)
 {

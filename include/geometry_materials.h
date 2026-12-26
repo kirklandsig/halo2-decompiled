@@ -1,5 +1,7 @@
 /* Model and level geometry is split into parts by material. Each material selects a shader,
-   its textures and the curves that animate them. */
+   its textures and the curves that animate them. Start with s_geometry_part_range near the
+   end. Its material_index selects an s_material_shader_reference. Follow shader_tag_index
+   to s_material_shader and its data pointer to s_material_shader_data. */
 
 #ifndef GEOMETRY_MATERIALS_H
 #define GEOMETRY_MATERIALS_H

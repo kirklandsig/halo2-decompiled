@@ -4,7 +4,8 @@
 #include <wchar.h>
 #include "name_buffer.h"
 
-// A name can use up to 255 wide characters. The last slot always holds a terminator.
+// Copy the name into the buffer, truncating it to 255 wide characters if necessary.
+// The last slot always holds a terminator.
 // @retail 0x8cc20
 void name_buffer_set(s_name_buffer *buffer, const wchar_t *name)
 {

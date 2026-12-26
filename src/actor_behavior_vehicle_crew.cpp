@@ -202,8 +202,9 @@ long actor_find_nearest_ally_afoot(long actor_index, long ignore_index)
 	return result;
 }
 
-// Consider a pickup only if the clump has another member and an unreserved weapon seat is free.
-// An occupied weapon seat rules it out. Boarding seats never count.
+// Gives a gunner pickup high priority if the clump has another member, no weapon seat is occupied
+// and at least one weapon seat is free and unreserved. Otherwise returns zero.
+// Boarding seats never count. The start callback checks for an ally on foot.
 // @retail 0x1bc6d0
 short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 {
@@ -251,7 +252,9 @@ short __stdcall actor_behavior_vehicle_collect_priority(long actor_index)
 	return result;
 }
 
-// On the first start, choose the nearest clump member on foot or fail. Later starts keep the chosen ally.
+// Starts a pickup and returns true unless the first start fails to find an ally on foot.
+// The first start chooses the nearest such clump member. Later starts keep the chosen ally.
+// Every start clears the flag that says the approach has begun.
 // @retail 0x1bc810
 bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *slot)
 {
@@ -271,8 +274,10 @@ bool __stdcall actor_behavior_vehicle_collect_start(long actor_index, s_slot *sl
 	return result;
 }
 
-// Drives to the chosen ally. If setting the goal fails and the actor may switch targets, it
-// picks the nearest other ally on foot. A missing sector fails the move without a retry.
+// Guides the driver toward the chosen ally and returns true while the pickup can continue.
+// If setting the goal fails and the actor may switch targets, choosing the nearest other ally
+// on foot counts as success. The driver tries the new goal on a later path update.
+// A missing ally or a missing sector fails the move without a retry.
 // @retail 0x1bc980
 bool __stdcall actor_behavior_vehicle_collect_move(long actor_index, s_slot *slot)
 {
@@ -330,7 +335,7 @@ short __stdcall actor_behavior_vehicle_combat_priority(long actor_index)
 	return result;
 }
 
-// On arrival, remember the claimed firing position.
+// Records the driver's claimed firing position when the route reports arrival.
 // @retail 0x1bcc10
 void __stdcall actor_behavior_vehicle_combat_tick(long actor_index, s_slot *slot)
 {
@@ -465,8 +470,10 @@ s_slot_action_handler g_actor_behavior_vehicle_combat =
 static c_slot_mask_initializer actor_vehicle_combat_initialize_mask(
 	g_actor_behavior_vehicle_combat.head.mask, g_actor_behavior_vehicle_combat_mask);
 
-// Passengers wait for the driver to leave and the exit delay to expire.
+// Requests a passenger exit when the driver is gone and the exit delay has expired.
 // Gunners in vehicles without driver controls skip the driver and player checks.
+// Such a gunner can leave immediately if the gun cannot face a current or just-lost target.
+// The trigger always returns NONE, even when it requests an exit.
 // @retail 0x1bbf40
 short __stdcall actor_behavior_vehicle_exit_trigger(long actor_index, s_slot *slot)
 {

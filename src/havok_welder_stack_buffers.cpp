@@ -7,7 +7,8 @@
 #include "havok_reversed_collectors.h"
 #include "havok_wrapped_shape_queries.h"
 
-// The allocator supplies overflow storage through slot 9 when the stack runs out of space.
+// Allocates the requested bytes from the allocator's stack.
+// If the stack has too little space, the allocator supplies overflow storage through slot 9.
 inline void *havok_welder_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;

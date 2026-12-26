@@ -1,5 +1,7 @@
 // @flags /O2 /Gr
-/* File references name files and directories by path and track the position of an open file.
+/* Creates file and directory references and uses them to work with files on disk.
+   Start with file_ref_create to name a path and file_ref_open to open an existing file.
+   Seeks, reads and writes maintain the position in the reference.
    Most failures clear the system error after reading it. Silent opens, seeks and reads skip that step. */
 
 #include "files.h"
@@ -271,8 +273,8 @@ bool file_ref_truncate(s_file_location *file, dword position)
 	return result;
 }
 
-// Reads from the current file position. A short read returns false but leaves the bytes in the buffer
-// and advances past them.
+// Reads from the current file position and returns true only if it reads all the requested bytes.
+// A short read returns false but leaves the bytes in the buffer and advances past them.
 // @retail 0x136ca0
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 {
@@ -298,7 +300,8 @@ bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent)
 	return success;
 }
 
-/* Writes at the current file position. A short write advances the position by the bytes written and returns false. */
+/* Writes at the current file position and returns true only if it writes all the requested bytes.
+   A short write advances the position by the bytes written and returns false. */
 // @retail 0x136d00
 bool file_ref_write(s_file_location *file, dword size, const void *buffer)
 {
@@ -318,7 +321,8 @@ bool file_ref_write(s_file_location *file, dword size, const void *buffer)
 	return success;
 }
 
-/* Reads from a byte offset. A failed seek skips the read. Written this way to match the original's code: the two
+/* Reads from a byte offset and returns true if the seek and the full read succeed.
+   A failed seek skips the read. Written this way to match the original's code: the two
    calls are not inlined. */
 #pragma inline_depth(0)
 // @retail 0x136d50
@@ -328,7 +332,8 @@ bool file_ref_read_at(s_file_location *file, dword position, dword size, bool si
 }
 #pragma inline_depth(255)
 
-/* Writes at a byte offset. Seeks only if the cached position differs. A failed seek skips the write and leaves
+/* Writes at a byte offset and returns true if it reaches that offset and writes all the requested bytes.
+   Seeks only if the cached position differs. A failed seek skips the write and leaves
    the failure value in the cached position. */
 // @retail 0x136d90
 bool file_ref_write_at(s_file_location *file, dword position, dword size, const void *buffer)

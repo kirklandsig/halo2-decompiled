@@ -129,7 +129,8 @@ public:
 	   A sleeping body requests activation before each velocity change. */
 	void havok_body_apply_motion_settings(s_havok_body_motion_description const *description);
 
-	/* Keep a matching kind. Fixed and keyframed bodies need a saved motion to resume dynamics.
+	/* Change the body's motion to the requested kind. A matching kind stays unchanged.
+	   Fixed and keyframed bodies need a saved motion to resume dynamics.
 	   The world removes and reinserts the body when its fixed status changes. */
 	void havok_body_set_motion_type(int kind);
 };

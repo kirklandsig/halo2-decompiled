@@ -12,7 +12,8 @@
 struct s_model_tag_view;
 struct s_collision_model_regions_view;
 
-/* The object supplies a permutation for each region and a transform for each node. */
+/* The object supplies a transform for each node and chooses a version of each model region.
+   This version is called a permutation. It selects the collision BSPs to visit for that region. */
 struct s_collision_model_lookup
 {
 	long object_index;
@@ -21,7 +22,8 @@ struct s_collision_model_lookup
 	void *region_permutations;
 	void *matrices_by_node;
 
-	/* Leaves the lookup untouched and returns false if the object lacks a model or collision model. */
+	/* Returns true if it finds both models and fills in the object's region choices and node transforms.
+	   If either model is missing, it returns false and leaves the lookup untouched. */
 	bool initialize(long object_handle);
 };
 
@@ -44,14 +46,16 @@ struct s_collision_model_walk
 	};
 	void *current_bsp;
 
-	/* Selects the next BSP. At the end clears current_bsp, sets bsp_key to NONE and returns false. */
+	/* Returns true if it selects another BSP and sets current_bsp and bsp_key to identify it.
+	   At the end it clears current_bsp, sets bsp_key to NONE and returns false. */
 	bool advance();
 };
 
 struct s_collision_walk_start;
 struct s_model_collision_mappings;
 
-/* The region, permutation and BSP bytes select the BSP. The node byte is ignored. */
+/* Returns a pointer to the collision BSP selected by the region, permutation and BSP bytes of the key.
+   Ignores the node byte. */
 void *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key);
 
 /* Prepares the iterator to visit the BSPs selected by the object's region permutations.
@@ -59,8 +63,8 @@ void *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_lookup
    The initializer maps model permutations to collision regions and skips unmapped regions.
    NULL permutations select the first permutation in every region. Without model data,
    the initializer copies the supplied choices directly.
-   The s_mix_output view in havok_bsp_surface_keys.cpp stores the address and key as longs
-   and lets the initializer copy the region permutations as a single record. */
+   The s_collision_walk_start view in havok_bsp_surface_keys.cpp stores the address and key as longs.
+   Its s_collision_permutation_choices field lets the initializer copy all region choices at once. */
 void __fastcall collision_model_bsp_iterator_initialize(
 	dword collision_model, s_collision_walk_start *iterator, s_model_collision_mappings *model_tag_data,
 	signed char *region_permutations);

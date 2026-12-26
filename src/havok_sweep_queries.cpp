@@ -73,7 +73,8 @@ void __cdecl havok_sweep_sort_start_slots(s_havok_sweep_sort_entry *entries, int
 	}
 }
 
-// The query bounds have no owner, so each result pairs a null first owner with a matching owner.
+// Appends a pair for each ordinary box that overlaps the query bounds. Grid cells are skipped.
+// The query bounds have no owner, so each pair has a null first owner and the matching owner second.
 // @retail 0x2e10b0
 void c_havok_axis_sweep::havok_sweep_query_bounds(s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs)
 {
@@ -359,7 +360,8 @@ void c_havok_axis_sweep::havok_sweep_collect_endpoints(s_havok_bounds const *bou
 	lists->axes[2].append(sentinel);
 }
 
-// Nothing calls the next two helpers. havok_sweep_reorder_boxes has the same step written out.
+// The next two helpers write a box's new index to its owner or grid cell.
+// Nothing calls them. havok_sweep_reorder_boxes has the same step written out.
 inline void havok_sweep_set_box_index(s_havok_sweep_box const &element, s_havok_sweep_grid_cell *cells, long index)
 {
 	long owner = element.owner;

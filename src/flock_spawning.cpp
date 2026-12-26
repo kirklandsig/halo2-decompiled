@@ -48,9 +48,10 @@ __forceinline void vector3f_rotate_in_place(real angle, vector3f const *axis, ve
 	vector->k = projected_term_k - cross_term_k;
 }
 
-// Returns the new member's object index or NONE. Active spawn points are chosen by weight, with
-// equal chances if their total weight is nonpositive. The member gets a random destination if any
-// are available and a wander duration of NONE so it picks a direction on its first steering update.
+// Creates a new member at one of the flock's active spawn points and returns its object index, or NONE.
+// The points are chosen by weight, with equal chances if their total weight is nonpositive. The member gets a
+// random destination if any are available and a wander duration of NONE so it picks a direction on its first
+// steering update.
 // @retail 0x293130
 long __stdcall flock_spawn_member(long flock_datum_index)
 {
@@ -120,7 +121,7 @@ long __stdcall flock_spawn_member(long flock_datum_index)
 			}
 		}
 
-		// Reserve space in the new creature for its flock membership.
+		// The creature is created at the chosen point, with room in its controller data for its flock membership.
 		if (chosen_point_index != NONE)
 		{
 			s_flock_spawn_point *spawn_point = &flock_definition->sources[chosen_point_index];

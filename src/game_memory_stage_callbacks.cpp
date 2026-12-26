@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
-/* These subsystems share a heap for each memory stage. When the stage changes, game_memory_switch_stage
-   calls the dispose functions and frees the old heap if there was one. It creates a new heap and calls
-   the initialize functions with the stage from game_memory_select_stage. */
+/* Lists the functions that release and set up the subsystems' shared heap.
+   The kind of game determines the memory stage. Maps with the same stage share the allocations.
+   When the stage changes, game_memory_switch_stage calls the dispose functions and frees the old heap
+   if there was one. It creates a new heap and calls the initialize functions with the stage from
+   game_memory_select_stage. */
 
 #include "base_definitions.h"
 #include "game_memory_stage_callbacks.h"

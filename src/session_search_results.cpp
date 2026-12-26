@@ -10,7 +10,8 @@
 
 s_network_search_globals g_session_search_globals;
 
-/* The online search records the discovery time and host details before it probes the host. */
+/* Clears a result slot and marks it used before the online search probes the host.
+   Records the discovery time, session ID, key and host address. */
 // @retail 0xb3500
 void session_search_result_initialize(s_online_match_session_info const *match, s_session_search_result *entry)
 {

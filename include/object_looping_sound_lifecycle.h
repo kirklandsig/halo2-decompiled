@@ -21,8 +21,8 @@ void object_looping_sounds_dispose_from_old_map(void);
 /* Refreshes listener environments and clears door scales if sound settings are allocated. */
 void object_looping_sounds_initialize_for_new_structure_bsp(void);
 
-/* At the end of a multiplayer match, ambient nature and machinery fade to 0.2 gain.
-   Other named classes fade to silence over the same second. */
+/* Fades named sound classes over one second when a multiplayer match ends.
+   Ambient nature and machinery fade to 0.2 gain. The other named classes fade to silence. */
 void __fastcall sound_classes_fade_on_finish(void);
 
 /* Clamps the cone angle to 0 through pi radians and packs it as an unsigned 16-bit value in a short. */

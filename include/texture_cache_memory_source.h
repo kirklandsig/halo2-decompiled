@@ -29,7 +29,7 @@ public:
 	   check the 0.1 second deadline measured from the first attempt. Return zero on failure. */
 	virtual long allocate(long size);
 
-	/* Return a borrowed address before the cache empties. */
+	/* Give the block at address back to the texture cache before the cache empties. */
 	virtual void deallocate(long address);
 
 	s_texture_cache_callbacks callbacks;

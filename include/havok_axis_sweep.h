@@ -95,7 +95,8 @@ struct s_havok_sweep_axis
 				k_havok_array_block_tag);
 	}
 
-	/* Returns the lower and upper slots. At a tie, insert a lower end last and an upper end first. */
+	/* Insert both endpoints into the sorted axis and write their slots to first_slot and second_slot.
+	   At a tie, insert a lower end last and an upper end first. */
 	void havok_sweep_axis_insert_interval(long unused, long id, unsigned short low, unsigned short high,
 		unsigned short *first_slot, unsigned short *second_slot);
 };
@@ -193,7 +194,8 @@ public:
 	enum { _havok_memory_tag_sweep = 0x1c };
 	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_sweep, void, havok_axis_sweep_free)
 
-	/* The two addresses point to world corners. The grid divides x into 2^bits intervals. */
+		/* Build a three-axis sweep with 2^bits intervals along x. The two addresses point to world corners.
+		   More than eight bits overrun the endpoint storage. */
 	c_havok_axis_sweep(long bounds_minimum, long bounds_maximum, int bits);
 	virtual ~c_havok_axis_sweep();
 
@@ -221,7 +223,8 @@ public:
 	virtual void havok_sweep_add_box(
 		long *owner, s_havok_bounds const *bounds, s_havok_sweep_pair_array *pairs);
 
-	/* Pair each owner with the bounds at the same index. An empty batch adds nothing. */
+	/* Add one box per owner and append new overlaps to pairs. Each owner takes the bounds at the
+	   same index. An empty batch adds nothing. */
 	virtual void insert_boxes(
 		s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds, s_havok_sweep_pair_array *pairs);
 
@@ -257,7 +260,8 @@ public:
 	/* Shift endpoints in the opposite direction and return the actual change of origin in applied. */
 	virtual void shift_origin(__m128 const *offset, __m128 *applied, void *clamped);
 
-	/* Rays share an origin. Each collector sets its own stopping fraction. The stride is in bytes. */
+	/* Report the boxes each ray meets to its collector, including boxes that contain the shared origin.
+	   Each collector sets its own stopping fraction. The stride is in bytes. */
 	virtual void havok_sweep_cast_rays(
 		s_havok_sweep_ray_bundle const *rays, c_havok_sweep_cast_collector *collectors, long collector_stride);
 
@@ -314,8 +318,9 @@ inline void havok_sweep_clear_bit(long *bits, long id)
 	bits[id >> k_havok_sweep_word_shift] &= ~(1 << (id & k_havok_sweep_word_mask));
 }
 
-/* The two addresses point to world corners. The requested number of x intervals rounds down
-   to a power of two. Zero gives one interval and no grid boundaries. */
+/* Create and return a three-axis sweep between the two world corners at the supplied addresses.
+   The requested number of x intervals rounds down to a power of two. Zero gives one interval
+   and no grid boundaries. More than 256 intervals after rounding overrun the endpoint storage. */
 c_havok_world_broadphase *__cdecl havok_axis_sweep_create(long bounds_minimum, long bounds_maximum, int count);
 
 #endif

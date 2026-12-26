@@ -48,9 +48,11 @@ public:
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
 
-// Adds a contact to the manifold and output list and writes its id into the key. It removes the new
-// contact if its normal differs from the preceding normal by 90 degrees or more or if it gets no id.
-// Removing it also clears the manifold's completion flag.
+// Tries to add a contact to the manifold and output list and writes its id into the key on success.
+// It skips a face contact if its point is too close to a face contact in the output.
+// It also skips duplicate features and stops if the manifold is full.
+// It removes the new contact if its normal differs from the preceding normal by 90 degrees
+// or more or if it gets no id. Removal also clears the manifold's completion flag.
 // @retail 0x305f60
 void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key)
 {

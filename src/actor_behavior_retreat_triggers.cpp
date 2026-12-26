@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* What makes an actor retreat: too much heat in its weapon, a surprise, pressure, a broken shield, a target too
-   close, the loss of its leader or of others, or too many enemies. Each trigger can pass the threat and a line
-   of dialogue to the retreat group. During a retreat one trigger tries to plan a grenade throw and another asks
-   for a rally when the way is blocked. */
+/* These triggers request retreat because of weapon heat, surprise, pressure, low shields, a close target,
+   the loss of a leader or teammate, or a stronger target that pays the actor close attention.
+   Start at actor_behavior_retreat_surprise_trigger to see how a trigger passes a threat and a choice
+   of dialogue to the retreat group. Other triggers leave those choices to the group.
+   During a retreat one trigger tries to plan a grenade throw and another asks for a rally when retreat
+   is blocked. The strength check and grenade trigger follow the handler tables. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -68,6 +70,8 @@ short __stdcall actor_behavior_retreat_surprise_trigger(long actor_index, s_slot
 	return result;
 }
 
+// Requests retreat from the current target if the smoothed threat reaches the character's threshold
+// and the retreat group can run. Otherwise returns NONE.
 // The pressure and strength checks read permissions one byte at a time.
 // Keep these tests inline because slot_type_enabled reads a whole word.
 PRIVATE __forceinline word actor_retreat_check_pressure(s_slot *slot, long actor_index)
@@ -156,7 +160,8 @@ short __stdcall actor_behavior_retreat_proximity_trigger(long actor_index, s_slo
 	return result;
 }
 
-// The random draw for retreat after a leader dies is forced inline to match the original's code.
+// Draws a number from 0 to 1 inclusive for the retreat check after a leader dies.
+// Force this draw inline to match the original's code.
 // The casualty check uses the ordinary inline slot_random.
 PRIVATE __forceinline real actor_retreat_random_fraction(void)
 {
@@ -166,8 +171,10 @@ PRIVATE __forceinline real actor_retreat_random_fraction(void)
 	return (real)(*seed >> k_random_result_shift) * k_slot_random_scale;
 }
 
-// After a nearby leader dies, actor_on_ally_death queues this check. If no leader of that type remains
-// in the clump, the actor rolls for retreat. Without retreat settings it skips the roll and requests retreat.
+// Decides whether to request retreat after the actor loses its last nearby leader of the required type.
+// actor_on_ally_death queues this check when a nearby leader dies. If no leader of that type remains
+// in the clump, the group of nearby teammates, the actor draws a random number to decide.
+// Without retreat settings it skips the draw and requests retreat.
 // @retail 0x1b52a0
 short __stdcall actor_behavior_retreat_leader_trigger(long actor_index, s_slot *slot)
 {
@@ -209,9 +216,9 @@ done:
 	return result;
 }
 
-// For a nearby death of the same actor type, actor_on_ally_death queues a retreat roll. A second check
-// within two seconds uses the repeated loss chance. Without settings the chance is 1, so only a draw of
-// exactly 1 fails.
+// Draws a random number to decide whether to request retreat after a teammate of the same type dies.
+// actor_on_ally_death queues this check for a nearby death. A second check within two seconds uses
+// the repeated loss chance. Without settings the chance is 1, so only a draw of exactly 1 fails.
 // @retail 0x1b53a0
 short __stdcall actor_behavior_retreat_casualty_trigger(long actor_index, s_slot *slot)
 {
@@ -368,8 +375,8 @@ short __stdcall actor_behavior_retreat_outmatched_trigger(long actor_index, s_sl
 	return result;
 }
 
-// A retreating actor may plan a grenade throw without switching behaviors.
-// The throw chance requires retreat settings.
+// Tries to plan a grenade throw during retreat and returns NONE so the actor keeps its behavior.
+// The character must have retreat settings when the trigger reads the throw chance.
 // Aim halfway to the recorded threat or at minimum range, whichever is farther.
 // @retail 0x1b54d0
 short __stdcall actor_behavior_retreat_grenade_trigger(long actor_index, s_slot *slot)

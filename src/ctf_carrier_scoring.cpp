@@ -32,14 +32,8 @@
 
 enum
 {
-	_weapon_special_kind_flag_or_bomb = 1,
-	_event_type_assault = 10,
-	_assault_event_arming_started = 14,
-	_assault_event_bomb_armed = 15,
 	k_ctf_bomb_charge_changed = 0x100,
-	k_ctf_slot_flags_changed = 0x200,
-	_objective_slot_neutral = 8,
-	_result_objective_flag = 1
+	k_ctf_slot_flags_changed = 0x200
 };
 
 static inline bool ctf_flag_is_home(s_slot_table *table, long team)
@@ -66,7 +60,7 @@ void c_game_engine_markers::update_player(long player_index)
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	long weapon_index = unit_inventory_weapon_index(unit_index, unit->weapon_slots[0]);
 	if (unit->parent_seat_index != NONE || weapon_index == NONE || (short)weapon_index == NONE ||
-		weapon_get_special_kind(weapon_index) != _weapon_special_kind_flag_or_bomb || g_current_game->finish_countdown_started)
+		weapon_get_special_kind(weapon_index) != _weapon_objective_flag_or_bomb || g_current_game->finish_countdown_started)
 		return;
 	s_weapon_firing_view *weapon = (s_weapon_firing_view *)((s_object_header_datum *)objects->data)[weapon_index & 0xffff].object;
 	long slot = weapon->objective_index;
@@ -89,7 +83,7 @@ void c_game_engine_markers::update_player(long player_index)
 		{
 			if (g_ctf_objective_table->charge_ticks[slot] == NONE)
 			{
-				game_engine_event_initialize_inline(&event, _event_type_assault, _assault_event_arming_started);
+				game_engine_event_initialize_inline(&event, _game_event_group_assault, _assault_event_arming_started);
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 			}
@@ -100,7 +94,7 @@ void c_game_engine_markers::update_player(long player_index)
 			{
 				byte_flags_set(&g_ctf_objective_table->flags[slot], k_ctf_slot_fully_charged_bit, true);
 				byte_flags_set(&g_ctf_objective_table->flags[slot], k_ctf_slot_away_from_home_bit, true);
-				game_engine_event_initialize_inline(&event, _event_type_assault, _assault_event_bomb_armed);
+				game_engine_event_initialize_inline(&event, _game_event_group_assault, _assault_event_bomb_armed);
 				game_engine_event_set_cause_player(player_index, &event);
 				game_engine_event_send(&event);
 				game_engine_globals_mark_changed(k_ctf_slot_flags_changed);

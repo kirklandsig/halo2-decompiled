@@ -114,6 +114,8 @@ void c_havok_default_error_handler::uncount_location(char const *file, long line
 	}
 }
 
+// These methods increment or decrement the shared silence count for a source location.
+// A decrement removes the entry only if the count is already zero.
 // In the original virtual table, slots 6 through 8 share the implementation of count_location,
 // and slots 9 through 11 share uncount_location.
 void c_havok_default_error_handler::count_location_7(char const *file, long line)

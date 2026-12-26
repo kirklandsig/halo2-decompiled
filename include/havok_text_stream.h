@@ -41,7 +41,8 @@ public:
 
 	/* Takes a reference to an existing writer. */
 	c_havok_text_stream(c_havok_referenced_object *object);
-	/* With zero set, clears all size bytes and reserves the last for a terminating zero. */
+	/* Creates a text stream that writes into the caller's buffer.
+	   If zero is set, clears all size bytes and reserves the last for a terminating zero. */
 	c_havok_text_stream(char *buffer, long size, s_havok_boolean_flag zero);
 
 	/* Sends one byte and returns this stream. All text writes ignore short writes from the destination. */
@@ -50,7 +51,8 @@ public:
 	c_havok_text_stream *havok_text_stream_write_string(char const *text);
 	c_havok_text_stream *havok_text_stream_write_integer(int value);
 	c_havok_text_stream *havok_text_stream_write_unsigned(unsigned int value);
-	/* The formatted text and its terminator must fit in 1024 bytes. */
+	/* Formats the arguments and writes the resulting text to the destination.
+	   The formatted text and its terminator must fit in 1024 bytes. */
 	void havok_text_stream_write_formatted(char const *format, ...);
 	~c_havok_text_stream();
 };

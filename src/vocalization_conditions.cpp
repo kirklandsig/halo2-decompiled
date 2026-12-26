@@ -327,7 +327,8 @@ bool __stdcall vocalization_is_object_match(short condition, long object_index, 
 			}
 			break;
 
-		// Compare the entire reporting byte. Projectile damage uses only its low six bits for the attack category.
+		// Test for the two grenade damage reports, 21 and 22. Compare the entire reporting byte.
+		// Projectile damage uses only its low six bits for the attack category.
 		case _dialogue_projectile_reports_21_or_22:
 			if (object->object_type == _object_kind_projectile)
 			{

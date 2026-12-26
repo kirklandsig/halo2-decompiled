@@ -113,7 +113,8 @@ void visible_geometry_set_vertex_bounds(s_visible_geometry_entry const *source, 
 }
 
 __declspec(noinline)
-// Object shadows stay enabled outside cutscenes. During a cutscene the script setting decides.
+// Returns true when object shadows are enabled. They are always enabled outside cutscenes.
+// During a cutscene the script setting decides.
 // @retail 0x335c0
 byte object_shadows_are_enabled(void)
 {
@@ -146,7 +147,8 @@ PRIVATE __forceinline long first_set_bit(dword mask)
 	return result;
 }
 
-// Gives the number of the next set bit in an array of words, or false at the end.
+// Writes the next set bit's index and returns true if it finds one.
+// At the end it returns false and leaves bit_index unchanged.
 // @retail 0x44690
 bool word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_index)
 {
@@ -451,7 +453,8 @@ long shader_external_index_get(long switch_index, dword stage_mask)
 	}
 }
 
-// Finds the leaf and cluster containing the point. A miss preserves the previous pair if both are valid.
+// Returns true if it finds the leaf containing the point and writes its leaf and cluster indices.
+// On a miss it keeps the previous pair if both indices are valid. Otherwise it sets both to NONE.
 // @retail 0x2b720
 bool camera_find_cluster(point3f *point, long *cluster, long *leaf)
 {
@@ -750,7 +753,8 @@ void __stdcall visible_geometry_collect(bool includes_children)
 
 void visible_clusters_mark_seen(void);
 
-// Includes the viewer's unit in the first-person camera query and records the clusters seen.
+// Builds visibility for the current camera and records the clusters it sees.
+// In first person the query includes the viewer's unit.
 // Placed objects have a separate visibility test when enabled.
 // @retail 0x2b990
 void render_view_build_visibility(long local_player_index)
@@ -769,8 +773,9 @@ void render_view_build_visibility(long local_player_index)
 		placement_octree_find_visible(tree, &g_render_view_storage.camera.position);
 }
 
-// Returns the render model tag and node matrices. First-person models use at most 64 nodes.
-// For other models the tag's node count replaces the count calculated from the object's storage.
+// Writes the render model tag, source object, flags, node matrices and node count.
+// First-person models use at most 64 nodes. For other models the tag's node count
+// replaces the count calculated from the object's storage.
 // @retail 0x3d4f0
 void object_get_render_model(bool uses_first_person_models, short cache_index, long *flags,
 	long *source_object, long *tag, transform4x3f **transforms, dword *count, long object_index)
@@ -852,9 +857,10 @@ bool visible_geometry_part_is_visible(dword const *mask, short index, long part_
 	return result;
 }
 
-// Chooses a loaded section for each model region at the given detail level. If the wanted section is missing,
-// tries the previous permutation and fails if that too is unavailable. With no previous permutation, omits
-// the region instead. Even on failure, available choices update current.
+// Chooses sections at the given detail level and returns true if no region needs an unavailable fallback.
+// A permutation selects the geometry for a region. If the requested section is missing, the function
+// tries the previous permutation. It fails if that section is also missing. With no previous permutation,
+// it omits the region instead. Even on failure, available choices update current.
 // @retail 0x4c2b0
 bool render_model_choose_loaded_sections(long tag, byte const *wanted, signed char *current, long level,
 	bool request, signed char *sections, bool *fallback)
@@ -982,9 +988,9 @@ byte g_visible_geometry_force_unbounded, g_visible_geometry_force_empty_bounds;
 
 __declspec(noinline) void object_render_state_set_detail_level(long object_index, signed char value);
 
-// Picks the sections of an object's model at the wanted detail level or, while those are being loaded, at the
-// level shown last. The models of first person show the first permutation of every region. Returns false if
-// neither level can be drawn.
+// Returns true if it can select sections for the object and leaves the selected detail level in level.
+// It tries the requested level first, then the last level shown while the requested sections load.
+// First-person models use the first permutation of every region. Returns false if neither level can be drawn.
 // @retail 0x4c190
 bool object_choose_loaded_detail_level(long *region_count, long object_index, bool uses_first_person_models, long tag,
 	short *level, signed char previous_level, signed char *sections, bool *fallback)

@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The steering of one member of a flock: the forces that act on it, added up in order of importance, and the
-   speed and heading that come of them. */
+/* Computes the speed and heading of one flock member. Start at flock_member_update_steering
+   to see how it adds the forces in order of importance. It can also move a member back inside
+   the flock volume or mark it for deletion when it reaches its destination. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -43,7 +44,8 @@ PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member *member, 
 		previous->xyz = *g_real_math_origin3d;
 }
 
-// Normalizes direction and trims this force in place to fit the remaining share of 3.
+// Adds a force to the heading and adds its strength to the running total.
+// It normalizes direction and trims the strength in place to keep the total at or below 3.
 // Boundary and threat forces can already exceed that limit, so callers check the total first.
 PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f *direction,
 	real *total_strength, real *strength)
@@ -55,7 +57,8 @@ PRIVATE __forceinline void flock_add_steering_force(vector3f *heading, vector3f 
 	*total_strength += *strength;
 }
 
-// The second declaration of this helper of slot_handler.h makes its call below inline, as in the original's code.
+// Writes the object's forward direction in world coordinates.
+// This second declaration of the helper in slot_handler.h makes its call below inline, as in the original's code.
 __forceinline void object_get_forward(long object_index, vector3f *forward);
 
 // Sets a flock member's requested heading and speed. After wander, boundary steering and threat avoidance, the

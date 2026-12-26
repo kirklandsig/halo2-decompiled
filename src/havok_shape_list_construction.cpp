@@ -4,8 +4,8 @@
 // Null children leave slots the destructor still tries to release.
 #include "physics_shape_list.h"
 
+// Builds a list from the supplied child shapes without collision filters.
 // Both constructors fill the child array through the storage view of the list.
-// The array constructor passes the child addresses on without filters.
 // @retail 0x2fc320
 c_physics_shape_list::c_physics_shape_list(c_havok_reference_counted **shapes, long count) :
 	c_shape_query_base(1, 0)

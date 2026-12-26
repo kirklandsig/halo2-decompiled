@@ -28,8 +28,9 @@ static __declspec(align(16)) const float g_havok_box_vertex_sign_table[k_havok_b
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
 };
 
-// The first vertex is the all-positive corner. This copy preserves the fourth component of half_extents.
-// get_support and gather put a tag there, and get_vertices puts the rounding radius there.
+// Copies the shape's first vector to out, preserving its fourth component. For a box this is the
+// all-positive corner. get_support and gather put a tag in the fourth component, and get_vertices
+// puts the rounding radius there.
 // @retail 0x2fe410
 void c_shape_first_vector::get_first_vertex(__m128 *out) const
 {

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* Applies the damage, breakable surface, melee and pickup events that a machine receives in a network game.
+   Start with c_damage_aftermath_event_definition::apply to see how a client rebuilds the host's damage
+   report. c_unit_melee_damage_event_definition::apply handles a hit that a client reports.
    The other event methods are in simulation_unit_events.cpp. The dispatcher ignores the return value
    of apply, so even a successful hit or pickup can return false. */
 
@@ -51,8 +53,9 @@ static __forceinline long long_clamp_to_range(long value, long minimum, long max
 	return result;
 }
 
-// Applies the destruction of a stage of an object's damage region or plays its delay effect as the host reports.
-// Ignores stages already destroyed here and delay notifications with no effect to play.
+// Returns true if it passes the host's request to destroy a stage of an object's damage region or play
+// its delay effect to the damage system. Ignores stages already destroyed here and delay notifications
+// with no effect to play.
 // @retail 0x9c910
 bool c_damage_section_response_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -100,8 +103,9 @@ bool c_damage_section_response_event_definition::apply(long entity_count, long c
 	return result;
 }
 
-// The view of s_damage_event that the client fills for a broken surface. It has names for the fields that the message
-// carries, keeping the message's vector form of origin. The rest, named after its fields there, stays zero.
+// The client fills this view of s_damage_event for a broken surface. It names the fields the message carries
+// and keeps the message's vector form of origin. The client sets material_index to NONE and leaves the other
+// fields absent from the message at zero.
 struct s_surface_break_parameters
 {
 	long definition_index;
@@ -119,8 +123,8 @@ CHECK_SIZE(s_surface_break_parameters, 0x88);
 CHECK_OFFSET(s_surface_break_parameters, origin, 0x30);
 CHECK_OFFSET(s_surface_break_parameters, material_index, 0x7c);
 
-/* Plays the effects of a breakable surface that broke on the host. The surface itself is not changed here:
-   which surfaces are left comes with the entity of their group. */
+/* Plays the effects of a surface that broke on the host and always returns false.
+   The group's entity reports which surfaces remain. This handler leaves the surface itself unchanged. */
 // @retail 0x9cca0
 bool c_breakable_surface_damage_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -150,8 +154,9 @@ bool c_breakable_surface_damage_event_definition::apply(long entity_count, long 
 
 extern short g_surface_material_none;
 
-// Applies a client's melee hit if a living biped struck an object or a valid breakable surface
-// and the damage definition is valid. Discards a stale surface reference even if the object is valid.
+// Applies a client's melee hit when the checks pass and always returns false.
+// A living biped must strike an object or a valid breakable surface, and the damage definition must be valid.
+// Discards a stale surface reference even if the object is valid.
 // @retail 0x9f880
 bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -168,7 +173,7 @@ bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *
 		surface_index = NONE;
 	}
 
-	// Byte addressing keeps this load ahead of the material lookup.
+	// Read event->kind_and_modifier by byte address to keep this load ahead of the material lookup.
 	byte kind_and_modifier = ((byte const *)event)[offsetof(s_unit_melee_damage_event_data, kind_and_modifier)];
 	if ((kind_and_modifier & k_damage_reporting_mask) >= k_melee_damage_kind_limit)
 		kind_and_modifier &= (long)(k_damage_lethal_region | k_damage_from_behind_or_attachment);
@@ -208,9 +213,10 @@ bool c_unit_melee_damage_event_definition::apply(long entity_count, long const *
 	return false;
 }
 
-/* Rebuilds the host's damage report using the local player record for the attacker's salt and team.
-   A hit on a lethal region of a biped passes the hit node and direction to biped_on_death.
-   Returns true if the target exists, even if the damage tag is invalid. */
+/* Returns true if the target exists and applies the host's damage report if the damage tag is valid.
+   An invalid tag still gives true for an existing target. The local player record supplies the attacker's
+   team and salt, the part of the player index that distinguishes successive players in the same slot.
+   A hit on a lethal region of a biped passes the hit node and direction to biped_on_death. */
 // @retail 0x9c610
 bool c_damage_aftermath_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {
@@ -273,8 +279,8 @@ bool c_damage_aftermath_event_definition::apply(long entity_count, long const *e
 	return result;
 }
 
-// Shows the message for a pickup or a blocked teleporter, and plays the pickup's sound or flash. Only the local
-// user who controls the unit gets it.
+// Shows the pickup or blocked teleporter message to the local user who controls the unit and always returns false.
+// Only that user gets the pickup's sound or flash.
 // @retail 0x9ffa0
 bool c_unit_pickup_event_definition::apply(long entity_count, long const *entities, long data_size, void const *event_data)
 {

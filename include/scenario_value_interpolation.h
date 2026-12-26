@@ -80,7 +80,7 @@ void interpolators_toggle_last_used(void);
    to index_out if supplied. */
 s_interpolator_state *interpolator_get(long name, long *index_out);
 
-/* A match selects the ramp for the next toggle. The return value is always false. */
+/* Select the named ramp for the next toggle if it exists and always return false. */
 bool interpolator_select_for_toggle(long name);
 
 /* Start a linear or cosine transition from the current value and clear accumulated input.
@@ -96,11 +96,14 @@ long interpolator_resume(long name);
 real __stdcall interpolator_evaluate(long index, real input);
 real interpolator_evaluate_current(long index);
 
-/* Named queries return zero for a missing ramp. Set evaluate to apply the tag function to a raw sample. */
+/* Return the ramp's current value or the input it has accumulated.
+   For the current value, set evaluate to apply the tag function to the raw sample.
+   Named queries return zero for a missing ramp. */
 real interpolator_current_value(long name, bool evaluate);
 real interpolator_accumulated_input(long name);
 
-/* Linear progress can exceed one. Eased progress stays between zero and one. No duration gives zero. */
+/* Return the fraction of the transition that has elapsed. Linear progress can exceed one.
+   Eased progress stays between zero and one. No duration gives zero. */
 real interpolator_progress(long name);
 
 /* Transition endpoints in game seconds. */

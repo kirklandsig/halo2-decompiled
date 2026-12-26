@@ -1,5 +1,8 @@
-/* Choosing a variation of a sound. A class can keep its history in g_sound_permutation_history.
-   Otherwise the pitch range and the map's used bits record the choices. */
+/* Chooses a variation of a sound and records which variations have been tried.
+   A class can keep its history in g_sound_permutation_history. Otherwise the pitch range and
+   the map's used bits record the choices.
+   Two other lookups find the next chunk of sample data and the sound's default platform playback
+   settings, the filters, oscillators and effects that the sound device applies. */
 
 #ifndef SOUND_PERMUTATION_SELECTION_H
 #define SOUND_PERMUTATION_SELECTION_H

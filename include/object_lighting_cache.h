@@ -8,7 +8,8 @@
 
 struct s_lighting_record;
 
-/* Uses the scripted unit or the fallback unit, in that order, without collecting models.
+/* Selects the first-person unit and collects the models for the view.
+   A scripted unit takes precedence over the fallback unit. Neither supplies models here.
    Otherwise a local first-person view supplies the unit and up to four models for the arms, weapons and body. */
 void __fastcall first_person_render_models_update();
 

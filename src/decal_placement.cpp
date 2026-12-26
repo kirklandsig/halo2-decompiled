@@ -115,7 +115,8 @@ struct s_decal_mesh_face
 };
 CHECK_SIZE(s_decal_mesh_face, 8);
 
-/* the corner at (bounds[x], bounds[y]) on the plane of the matrix's forward and left axes */
+/* Writes the corner at (bounds[x], bounds[y]) in the plane of the matrix's forward and left axes.
+   Returns point. */
 PRIVATE inline real *decal_quad_get_corner(transform4x3f const *matrix, real const *bounds, long x, long y, real *point)
 {
 	point[0] = matrix->forward.i * bounds[x] + matrix->left.i * bounds[y] + matrix->position.x;
@@ -470,8 +471,9 @@ PRIVATE __forceinline void decal_mesh_face_get_plane(s_decal_mesh_view const *me
 		*plane = *source;
 }
 
-// Folding turns the rectangle about the selected edge by the angle between the decal and face normals.
-// Bitwise identical normals give zero even if rounding would make their dot product less than one.
+// Returns the angle in radians between two unit normals. Folding turns the rectangle about the
+// selected edge by the angle between the decal and face normals. Bitwise identical normals give
+// zero even if rounding would make their dot product less than one.
 PRIVATE __forceinline real decal_angle_between_normals(vector3f const *a, vector3f const *b)
 {
 	if (*(dword const *)&a->i == *(dword const *)&b->i &&
@@ -503,7 +505,8 @@ PRIVATE __forceinline void decal_vector_rotate(transform4x3f const *m,
 	out->k = k;
 }
 
-// The normalized edge direction and the signed fold angle determine the three rotated axes.
+// Builds a rotation matrix from the normalized edge direction and the sine and cosine of the
+// signed fold angle. Its three axes give the rotated directions.
 PRIVATE __forceinline void decal_rotation_from_axis(matrix3x3 *m, vector3f const *axis, real sine, real cosine)
 {
 	vector3f squares;
@@ -690,8 +693,8 @@ bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	bool is_permanent, short sequence_index, long ignore_nearby_limit,
 	s_decal_preparation *preparation, s_decal_chain_state *state);
 
-// Projects the chain onto an instance or, with a null transform, the level. Returns true if clipping
-// produces any polygons, even if creation fails. sequence_index selects
+// Projects the chain and returns true if clipping produces any polygons, even if creation fails.
+// A transform selects an instance. A null transform selects the level. sequence_index selects
 // the sprite sequence (NONE for a random choice). A nonzero ignore_nearby_limit skips the nearby decal limit.
 // @retail 0x17ee20
 bool decal_place_chain(s_decal_mesh_view const *mesh,
@@ -743,9 +746,10 @@ PRIVATE __forceinline real decal_get_game_seconds()
 		? (real)g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
 }
 
-/* The nearby decal test uses world positions. Direction snapping works in the surface's own frame. The next three are
-   copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and matrix4x3_unapply_vector, which the
-   original has inline in decal_prepare_projection. */
+/* Converts a point to world space for the nearby decal test. The next two helpers convert vectors
+   to world space and back so direction snapping can use the surface's own frame.
+   These three are copies of transform4x3f_apply_point, matrix4x3_turn_and_scale_vector and
+   matrix4x3_unapply_vector, which the original has inline in decal_prepare_projection. */
 PRIVATE __forceinline void decal_point_to_world(transform4x3f const *matrix,
 	point3f const *point, point3f *out)
 {
@@ -825,10 +829,11 @@ PRIVATE __forceinline void decal_remember_placement(s_decal_recent_placement *en
 	}
 }
 
-// Selects the orientation, size and sprite of a decal. Returns false if there are too many like it nearby or, unless it
-// is permanent, if its texture is not loaded. A zero radius multiplier counts as 1. sequence_index selects a sequence or
-// NONE for a random one. A nonzero ignore_nearby_limit skips both checking and recording nearby placements.
-// A missing texture can still cost a place in the list.
+// Chooses the decal's orientation, size and sprite and returns true when its rectangle is ready
+// for clipping. Returns false if there are too many like it nearby or if a temporary decal cannot
+// get its texture. A zero radius multiplier counts as 1. sequence_index selects a sequence or
+// NONE for a random one. A nonzero ignore_nearby_limit skips both checking and recording nearby
+// placements. A missing texture can still cost a place in the list.
 // @retail 0x17ef10
 bool decal_prepare_projection(transform4x3f const *transform, long tag_index,
 	s_decal_placement const *placement, vector3f const *direction, real radius_scale,

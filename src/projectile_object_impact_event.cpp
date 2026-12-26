@@ -39,9 +39,10 @@ CHECK_OFFSET(s_projectile_object_hit, use_attached_effect, 0x34);
 CHECK_OFFSET(s_projectile_object_hit, node_index, 0x38);
 CHECK_SIZE(s_projectile_object_hit, 0x3c);
 
-// Plays the projectile's impact effects on the struck object's node. When the event requests it,
-// an attached effect defined by the tag replaces the material effects and sounds.
-// A missing object, invalid tag or scale outside [0, 1] skips playback.
+// Plays the projectile's impact effects on the struck object's node and returns true even
+// if it skips playback. When the event requests it, an attached effect defined by the tag
+// replaces the material effects and sounds. A missing object, invalid tag or scale outside
+// [0, 1] skips playback.
 // @retail 0xa1df0
 bool c_projectile_object_impact_effect_event::apply(
 	long entity_count, long const *entities, long data_size, void const *payload)

@@ -1,6 +1,8 @@
 // @flags /O2 /GL-
 // The sweep moves boxes by sliding their endpoints through three sorted lists.
-// Crossings change which pairs overlap and which grid cells contain each box.
+// Start with havok_sweep_move_boxes at the end. havok_sweep_move_axis_interval moves
+// the ends outward and then inward on one axis. Crossings change which pairs overlap
+// and which grid cells contain each box.
 #include "havok_sweep_quantization.h"
 
 // Returns zero if the boxes overlap on both x and z, or the sign bit if either axis has a gap.
@@ -15,7 +17,7 @@ __forceinline unsigned long havok_sweep_has_xz_gap(s_havok_sweep_box const &box,
 	return ((a | b) | (c | d)) & 0x8000;
 }
 
-// The same for x and y.
+// Returns zero if the boxes overlap on both x and y, or the sign bit if either axis has a gap.
 __forceinline unsigned long havok_sweep_has_xy_gap(s_havok_sweep_box const &box, s_havok_sweep_box const &other)
 {
 	short const a = box.slots[_havok_sweep_slot_upper_y] - other.slots[_havok_sweep_slot_lower_y];

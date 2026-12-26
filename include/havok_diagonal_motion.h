@@ -64,7 +64,7 @@ public:
 	virtual void inertia(__m128 *columns) const;
 	virtual void inertia_in_world_space(__m128 *out) const;
 
-	/* Read the diagonal of three four-float rows and preserve inverse mass.
+	/* Read the diagonal of a matrix stored as three columns of four floats and preserve inverse mass.
 	   set_inertia takes the reciprocals. set_inverse_inertia copies the entries directly. */
 	virtual void set_inertia(float const *rows);
 	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix);

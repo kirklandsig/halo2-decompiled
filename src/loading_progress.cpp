@@ -15,11 +15,11 @@ typedef void (__stdcall *text_callback)(const char *text, long context);
 struct s_text_callback_state
 {
 	text_callback begin;
-	text_callback field_4;
+	text_callback unused_callback;
 	text_callback end;
 	long context;
 	text_callback override_begin;
-	text_callback field_14;
+	text_callback unused_override_callback;
 	text_callback override_end;
 	long override_context;
 	bool disabled;
@@ -31,7 +31,8 @@ struct s_text_callback_state
 
 s_text_callback_state g_loading_progress_state;
 
-// The override callback takes precedence. Disabling callbacks still ends the pending stage.
+// Ends the pending loading stage and calls its end callback if enabled and set.
+// The override callback takes precedence. The stage ends even when callbacks are disabled.
 // @retail 0x1e9650
 void loading_progress_end()
 {
@@ -48,8 +49,9 @@ void loading_progress_end()
 	}
 }
 
-// The previous stage ends before its text changes. The new stage starts with up to 255
-// characters of status text and uses the override callback when one is set.
+// Starts a loading stage and passes its status text to the begin callback if enabled and set.
+// The previous stage ends before its text changes. The new stage keeps up to 255 characters
+// of text. The override callback takes precedence.
 // @retail 0x1e95d0
 void __stdcall loading_progress_begin(const char *text)
 {

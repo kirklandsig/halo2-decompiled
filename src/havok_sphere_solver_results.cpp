@@ -38,9 +38,10 @@ __forceinline void c_havok_sphere_motion::havok_sphere_motion_replay_velocities(
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
 }
 
-// Moves the body by what the solver worked out for it.
-// The scaled velocities move the body for this step. The next pair then replaces them
-// with the fourth components cleared. The return value points to the next body's result.
+// Advances the body with the solver's mean velocities and then adopts its final velocities.
+// The scale converts the accumulated velocities into means for this step.
+// The final velocities have their fourth components cleared.
+// The return value points to the next body's result.
 // @retail 0x31a0d0
 void const *c_havok_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {
@@ -64,9 +65,10 @@ void c_havok_sphere_motion::interpolate(float fraction, float step_length)
 	havok_motion_as_vector(world_centre_and_fraction)(3) = fraction;
 }
 
-// Moves the body by what the solver worked out for it.
-// This motion keeps the scaled velocities and clears their fourth components before moving.
-// It uses the quaternion to place the body and returns the next body's result.
+// Advances the body with the solver's mean velocities and keeps them for the next step.
+// The scale converts the accumulated velocities into means. This motion clears their
+// fourth components before moving. It uses the quaternion to place the body and returns
+// the next body's result.
 // @retail 0x31a500
 void const *c_havok_scaled_sphere_motion::read_state(s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result)
 {

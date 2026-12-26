@@ -24,19 +24,20 @@ void __fastcall font_cache_update(void);
    is unfinished without wait. Does not request pixels. */
 long __fastcall font_cache_get_character(long font_slot, long character, s_font_cache_flags flags);
 
-/* datum_index is a character cache index. Requests pixels only for a ready header and marks
-   their block in use. wait waits for the pixel read. Returns false for NONE or unavailable
-   pixels. A completed read counts as ready even if it was short. */
+/* Requests the character's pixels and returns true if their read is complete, even if it was short.
+   datum_index is a character cache index. Requests pixels only for a ready header and marks
+   their block in use. With wait set, waits for the pixel read. Returns false for NONE or
+   unavailable pixels. */
 bool __fastcall font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags);
 
 /* Gets a character's header once both the header and the pixels are loaded, or else NULL. */
 s_font_character_header *__fastcall font_cache_get_character_header(
 	long font_slot, long character, s_font_cache_flags flags);
 
-/* Waits for the character's compressed pixels and decodes them to 16-bit pixels at destination.
-   Returns false if the pixels are unavailable. The console does not check how many pixels it writes. The
-   PC version also returns false if the header's width and height or the decoded data give more than
-   k_font_character_pixel_limit. */
+/* Waits for the character's compressed pixels and returns true after decoding them to 16-bit
+   pixels at destination. Returns false if the pixels are unavailable. The console does not
+   check how many pixels it writes. The PC version also returns false if the header's width
+   and height or the decoded data give more than k_font_character_pixel_limit. */
 bool __fastcall font_cache_character_copy_pixels(long datum_index, void *destination);
 #if GAME_BUILD
 /* The room that the caller has, in pixels. */
@@ -57,9 +58,9 @@ void __fastcall font_cache_pixels_initialize(void);
 /* Frees the allocator and the records. The buffer itself stays allocated. */
 void __fastcall font_cache_pixels_dispose(void);
 
-/* Starts to load a character that text will need. Returns true if its header and pixels are ready.
-   Otherwise lists it for a retry by font_cache_update, unless it is already listed or the prediction
-   pool is full. */
+/* Requests a character ahead of time and returns true if its header and pixels are ready.
+   Otherwise lists it for a retry by font_cache_update, unless it is already listed or the
+   prediction pool is full. */
 bool __fastcall font_cache_predict_character(
 	s_font_prediction_argument font_slot, s_font_prediction_argument character);
 

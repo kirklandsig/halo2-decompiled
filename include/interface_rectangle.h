@@ -58,7 +58,8 @@ CHECK_SIZE(s_quad_color, 0x8);
 CHECK_OFFSET(s_quad_color, color, 0x0);
 CHECK_OFFSET(s_quad_color, shadow, 0x4);
 
-/* Optional shader colors that override the blend mode in the drawing request. */
+/* Optional shader colors that override the blend mode in the drawing request.
+   Here alternate_input selects an RGB input in the third step of the four-color shader. */
 struct s_quad_blend_constants
 {
 	dword colors[k_quad_blend_color_count];
@@ -75,7 +76,9 @@ CHECK_OFFSET(s_quad_blend_constants, alpha_scale, 0x18);
 
 /* interface_quad_draw takes this request and four vertices. interface_quad_set_material takes just the request.
    The first word is zero or, for interface_quad_draw, the address of the blend constants.
-   Bitmap binding stops at the first null pointer. All stages share the same filter. */
+   Bitmap binding stops at the first null pointer. All stages share the same filter.
+   Here alternate_input selects an RGB input when the shader adds a third bitmap
+   to the difference of the first two. */
 struct s_interface_quad_request
 {
 	union

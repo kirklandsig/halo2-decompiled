@@ -13,7 +13,7 @@
 
 #define OBJECT_ATTACHMENT_GET(index) (((s_object_attachment_header *)g_object_headers->data)[(index) & k_record_pool_index_mask].object)
 
-/* object_find_child_at_marker takes children nearer to the marker than this, in world units. */
+/* object_find_child_at_marker measures this distance in the parent node's coordinates. */
 #define k_child_marker_distance 1.0f
 
 // Moves the children on the source marker's node to another marker of the same object. Reattaching changes the
@@ -48,8 +48,8 @@ void object_children_reattach(
 	}
 }
 
-/* Script function 63 sets or clears the flag that keeps an object's rigid bodies from moving. A change rebuilds
-   the object's physics component, whose bodies then take or lose their fixed motion. */
+/* Fixes the object's rigid bodies in place or lets them move again. Script function 63 calls this.
+   A change rebuilds the object's physics component so its bodies take the new setting. */
 // @retail 0x10ad40
 void object_set_fixed_motion(long object_index, bool fixed_motion)
 {
@@ -67,8 +67,9 @@ void object_set_fixed_motion(long object_index, bool fixed_motion)
 	}
 }
 
-/* Script function 75 returns the first child on the marker's node less than one unit from the marker
-   in node coordinates, or NONE. A missing marker still tests the origin of node zero. */
+/* Returns the index of the first child on the marker's node less than one unit from the marker
+   in node coordinates, or NONE. A missing marker still tests the origin of node zero.
+   Script function 75 calls this. */
 // @retail 0x10ae60
 long object_find_child_at_marker(long object_index, long marker_name)
 {

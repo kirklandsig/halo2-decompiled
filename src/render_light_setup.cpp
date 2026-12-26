@@ -216,7 +216,8 @@ bool render_project_point_to_screen(s_camera const *camera, short_rectangle2d co
 	return result;
 }
 
-/* Like transform_vector, with the world origin in camera space added. */
+/* Converts a world point to camera space. It scales and turns the coordinates as transform_vector
+   does, then adds the position of the world origin in camera space. */
 __inline void transform_point(s_camera const *camera, point3f const *point, point3f *out)
 {
 	real x = point->x, y = point->y, z = point->z;
@@ -231,10 +232,11 @@ __inline void transform_point(s_camera const *camera, point3f const *point, poin
 	out->z = camera->world_x_axis.k * x + camera->world_y_axis.k * y + camera->world_z_axis.k * z + camera->world_origin.z;
 }
 
-/* Projects the displacement from point, using the origin for a missing point and the current view
-   for a missing camera or scale. In perspective, try the opposite displacement if the moved point
-   comes within 0.0001 of the eye plane. Only scale_and_negate applies scale and reverses the result.
-   Returns false if the projection fails or the point does not move on the screen. */
+/* Projects a displacement onto the screen and returns true if the projection succeeds and
+   produces nonzero screen motion. Otherwise it writes (0, 0) and returns false.
+   A missing point means the origin. A missing camera or scale comes from the current view.
+   In perspective, it tries the opposite displacement if the moved point comes within 0.0001
+   of the eye plane. Only scale_and_negate applies scale and reverses the result. */
 // @retail 0x30830
 bool render_project_displacement(vector3f const *displacement, point3f const *point, s_camera const *camera,
 	point2f const *scale, bool perspective, bool scale_and_negate, point2f *out)
@@ -442,9 +444,12 @@ void object_shadow_marker_set(long object_index, long marker_name, bool add, rea
 
 real vector3f_normalize_get_length(vector3f *vector);
 
-/* Turns vector, in the plane of both, until it is perpendicular to axis, scales it to length 1 and returns
-   its length before that scaling, which is that of axis. A length below 0.0001 gives 0 and is not scaled.
-   Parallel inputs leave a zero vector and give 0. */
+/* Makes vector perpendicular to axis in the plane of the two inputs and returns its length
+   before the final scaling to unit length. It first normalizes the cross product of vector
+   and axis, then crosses axis with that result. The second product has the length of axis
+   when the first product reaches unit length. Either product stays unscaled if its length
+   is below 0.0001. A second product that short gives 0. Parallel inputs leave a zero vector
+   and give 0. */
 // @retail 0x31b40
 real vector3f_make_perpendicular_to_axis(vector3f const *axis, vector3f *vector)
 {

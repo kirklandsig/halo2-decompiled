@@ -1,5 +1,5 @@
 /* The main loop and the caches use the HUD string list to tell local players
-   about loading, saving and changes of structure BSP. */
+   about loading, saving and switches between sections of a map (structure BSPs). */
 
 #ifndef MAIN_MESSAGES_H
 #define MAIN_MESSAGES_H

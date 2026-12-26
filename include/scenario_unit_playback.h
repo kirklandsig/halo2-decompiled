@@ -7,7 +7,7 @@
 /* Reserves the pool of playback slots in the game state. It has a single slot. */
 void recorded_animation_allocate_pool(void);
 
-/* A map begins with an empty pool. Its end marks the pool invalid. */
+/* Activate and empty the playback pool at map start. Mark it invalid at map end. */
 void recorded_animation_map_begin(void);
 void recorded_animation_map_end(void);
 

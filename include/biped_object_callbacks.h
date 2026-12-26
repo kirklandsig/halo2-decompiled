@@ -23,9 +23,9 @@ void __stdcall biped_on_remove(long biped_index);
 /* Forgets the melee target if it was the removed object. */
 void __stdcall biped_on_object_removed(long biped_index, long removed_object_index);
 
-/* Reports flight, stun or the fraction of maximum flight speed. Clamps magnitude to [0, 1] and sets active
-   for a positive value. An unknown name, an absent stun or a speed query without a positive maximum
-   returns false and leaves both outputs untouched. */
+/* Returns true if it supplies a value for flight, stun or the fraction of maximum flight speed.
+   Clamps magnitude to [0, 1] and sets active only for a positive value. An unknown name, an absent
+   stun or a speed query without a positive maximum returns false and leaves both outputs untouched. */
 bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active);
 
 /* Levels forward and restores world up unless attached, aligned to surfaces or in ragdoll mode.

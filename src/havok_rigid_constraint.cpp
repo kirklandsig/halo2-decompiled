@@ -19,7 +19,7 @@ inline void havok_release_entity(void *entity)
 	}
 }
 
-// Virtual slot 3 returns the shared constraint type descriptor.
+// Return the shared constraint type descriptor. This method occupies virtual slot 3.
 // @retail 0x319290
 void *c_havok_constraint::get_type_descriptor() { return &g_havok_constraint_type; }
 
@@ -55,8 +55,8 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 	body_b = entity;
 }
 
-// When either body leaves the world, ask the owning island to remove the constraint.
-// Dropping the island's reference can destroy the constraint.
+// Ask the island that owns the constraint to remove it when either body leaves the world.
+// An island groups bodies for simulation. Dropping its reference can destroy the constraint.
 // @retail 0x31b990
 void c_havok_constraint::on_entity_removed(hkEntity *entity)
 {

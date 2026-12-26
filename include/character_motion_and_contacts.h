@@ -1,4 +1,6 @@
-/* How bipeds and creatures change physics modes, test their footing and turn controls into motion. */
+/* How bipeds and creatures change physics modes, test their footing and turn controls into motion.
+   physics is always the character's physics state: an s_character_motion_header (character_physics_records.h)
+   followed by the state of the current mode. The mode is one of e_biped_physics_mode in unit_record.h. */
 
 #ifndef CHARACTER_MOTION_AND_CONTACTS_H
 #define CHARACTER_MOTION_AND_CONTACTS_H
@@ -8,7 +10,7 @@
 struct s_biped_physics_result;
 struct s_biped_physics_input;
 struct s_biped_movement_input;
-struct s_contact_dispatch_output;
+struct s_biped_physics_move;
 struct s_character_physics_component;
 struct s_character_physics_motion_input;
 struct c_animation_in_graph;
@@ -17,68 +19,76 @@ struct s_character_physics_contact_input;
 struct s_character_motion_header;
 union vector3f;
 
-/* Resets the selected mode even if it was already active. Rebuilds the body on a change into
-   or out of ragdoll or either animation mode. See e_biped_physics_mode in unit_record.h. */
+/* Switches the character to a physics mode and resets that mode's state, even if the mode was already active.
+   Rebuilds the body on a change into or out of ragdoll or either animation mode. */
 void __fastcall character_physics_set_mode(void *state, long mode);
 
-/* Finds support for walkers and ragdolls. A matching contact settles the current carrier.
+/* Finds support for walkers and ragdolls. The carrier is the object that the character stands on. A matching
+   contact settles it.
    Losing the carrier clears the settled index. Animation tracking saves the body
    position. All modes except walking and ragdoll report no ground or contact. */
 void __fastcall character_physics_update_contacts(
 	void *physics, s_biped_physics_result *result, s_biped_physics_input const *input);
 
-/* Copies the support's last transform, the ground normal and the fraction of stun recovery remaining.
+/* Fills in the input for walking: the support's last transform, the ground normal, the fraction of stun
+   recovery remaining and the speeds.
    With player speeds outside scripted animation, crouch runs from 0 standing to 1 crouching.
-   The air uses standing speeds. In this branch limited allows only positive forward input. */
+   The air uses standing speeds. In this branch limited allows only positive forward input. bipeds.cpp sets
+   it while the biped is in _animation_mode_after_script. */
 void __fastcall character_physics_set_walking_input(
 	s_biped_movement_input *movement_input, void *physics, bool scripted_animation, bool limited,
 	bool has_external_force, real stun_fraction, real crouch);
 
-/* Selects a movement animation by mode. Snapping to the facing goal forces idle in every mode. */
+/* Chooses the direction of the movement animation by mode. Snapping to the facing goal forces idle in every
+   mode. state is the character's physics state and movement_input an s_biped_movement_input. */
 void __fastcall character_physics_select_animation_direction(
-	const byte *state, s_contact_dispatch_output *output, const byte *movement_input);
+	const byte *state, s_biped_physics_move *output, const byte *movement_input);
 
-/* Uses the last support normal while contact ticks remain and world up otherwise. Sets the shape limits. */
+/* Fills in the input for a fallen body: the last support normal while contact ticks remain and world up
+   otherwise, and whether its shape can expand or must stay small. */
 void __fastcall character_physics_set_ragdoll_input(
 	s_character_physics_component *physics_state, s_character_physics_motion_input *movement_input,
 	byte can_expand_shape, byte keeps_small_shape);
 
-/* Tracks the position and velocity requested by the animation. */
+/* Fills in the input for animation tracking: the current animation and the position and velocity it asks for. */
 void __fastcall character_physics_set_tracking_input(
 	s_character_physics_motion_input *movement_input, s_character_physics_component *unused,
 	c_animation_in_graph animation_id, point3f *physics_origin, point3f *target_position, point3f *target_velocity);
 
-/* Copies both target vectors even when has_lunge_target is false. For a melee target,
+/* Fills in the input for a lunge. Copies both target vectors even when has_lunge_target is false. For a melee target,
    lunge_distance is the horizontal gap between the closest points of the two bodies, in world units. */
 void __fastcall character_physics_set_lunge_target(
 	s_character_physics_motion_input *movement_input, byte has_lunge_target, point3f *target_position,
 	point3f *target_velocity, real lunge_distance);
 
-/* Copies support history, movement settings and controls. Clears valid for the caller to set.
-   settings_address points to the movement settings. facing_point and control_point carry vectors. */
+/* Fills in the request for character_physics_update_contacts: support history, movement settings and controls.
+   Clears valid for the caller to set.
+   settings_address points to the movement settings. The facing and control vectors use point3f storage. */
 void __fastcall character_physics_initialize_contact_input(
 	s_character_physics_contact_input *contact_input, s_character_motion_header *physics_state,
 	long settings_address, long component_index, long platform_index, bool at_rest, bool is_airborne,
 	bool preserve_ground, bool recently_jumped, bool jumped,
 	point3f *body_position, point3f *facing_point, point3f *control_point);
 
-/* Scales flight speed and acceleration by crouch fraction, boost and speed scale. Bank is in radians.
-   Animation can replace motion along the clip's direction. */
+/* Fills in the input for flight. Scales speed and acceleration by crouch fraction, boost and speed scale. Bank is
+   in radians. The animation's own movement can replace motion along its direction. */
 void __fastcall character_physics_set_flight_input(
 	s_biped_movement_input *movement_input, real bank_angle, long object_index, real crouch);
 
-/* Copies controls and physics state. Applies motion from the base clip unless the death animation
-   has finished. A turn can snap to the facing goal as it crosses or starts moving away from it. */
+/* Fills in the part of the movement input that all modes share: controls and physics state. Applies the motion of
+   the base animation unless the unit holds a death pose. A turn can snap to the facing goal as it crosses the
+   goal, or when it starts moving away while already nearly aligned. */
 void __fastcall character_physics_initialize_movement_input(
-	s_biped_movement_input *state, void *physics, void *animation_state, real speed_scale,
+	s_biped_movement_input *input, void *physics, void *animation_state, real speed_scale,
 	long component_index, long object_index, void const *definition, long collision_layer, bool is_physics_active,
-	bool turning, bool snap_to_facing_goal, bool death_animation_finished, bool at_rest, bool is_airborne,
+	bool turning, bool snap_to_facing_goal, bool holds_death_pose, bool at_rest, bool is_airborne,
 	bool is_slipping, bool is_stunned, real gravity, real boost,
 	vector3f const *control, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *facing_goal, vector3f const *facing, vector3f const *body_velocity, long requested_shape);
 
-/* Turns the forward and up vectors of a character for its mode, and writes them in spite of the const. The
-   modes 4 to 6 leave them alone. The order of the parameters matches the calls in the original. */
+/* Turns the character's forward and up vectors according to its physics mode, and writes both in spite of the
+   const. The two animation modes and the lunge leave them alone. The order of the parameters matches the calls
+   in the original. */
 void __fastcall character_physics_update_orientation(
 	void *physics, vector3f const *forward, vector3f const *up, s_biped_movement_input *movement_input);
 

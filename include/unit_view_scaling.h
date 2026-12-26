@@ -51,8 +51,9 @@ CHECK_OFFSET(s_unit_player_settings, zoom_in_sound, 0xc8);
 CHECK_OFFSET(s_unit_player_settings, zoom_out_sound, 0xd0);
 CHECK_OFFSET(s_unit_player_settings, toggle_sounds, 0xe4);
 
-/* Pass a zero-based level or NONE for normal magnification (1). A usable weapon sight takes
-   precedence. Its levels progress geometrically, with a single level at the minimum.
+/* Returns the magnification for the unit's zoom level. Pass a zero-based level or NONE for
+   normal magnification (1). A usable weapon sight takes precedence. Its levels progress
+   geometrically, with a single level at the minimum.
    An out-of-range weapon level gives 1. If the weapon blocks unit zoom, the fallback is 1.
    Otherwise the unit's levels are evenly spaced, with a single level at the maximum.
    The caller must keep the unit level in range. */

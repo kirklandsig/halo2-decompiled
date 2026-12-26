@@ -1,5 +1,5 @@
-/* The light fixture placement callback applies the scenario's color, intensity and cone angles to the new
-   fixture. */
+/* Declares the light fixture object type. Its placement callback applies the scenario's color,
+   intensity and cone angles to the new fixture. */
 
 #ifndef SCENARIO_LIGHT_FIXTURES_H
 #define SCENARIO_LIGHT_FIXTURES_H

@@ -40,16 +40,16 @@ long __fastcall game_results_get_statistic(long player_index, long team_index, l
 /* Finds the machine in the results that is marked as the host of the game, or -1. */
 long __fastcall game_results_find_host_machine(byte *results);
 
-/* While recording before the finish, refreshes teams, players and machine connections each tick.
-   A score change also refreshes standings. */
+/* Refreshes teams, players and machine connections each tick while recording is enabled and
+   the results are still open. A score change also refreshes standings. */
 void __fastcall game_results_update(void);
 
 /* Marks results final and builds the postgame rows. Reports registered online rounds.
    Only the host uploads a complete multiplayer game. */
 void __fastcall game_results_finish(void);
 
-/* Does nothing without a multiplayer engine. Otherwise stops recording on leaving the map
-   and marks unfinished results incomplete before closing them. */
+/* Stops recording when the game leaves the map. Marks unfinished results incomplete before
+   closing them. Does nothing without a multiplayer engine. */
 void __fastcall game_results_finish_incomplete(void);
 
 /* Takes over a record received from the host as the results of this machine, and closes them once the
@@ -59,12 +59,14 @@ void __fastcall game_results_load_snapshot(s_game_results_snapshot *record);
 /* Stores the end time. If there is no host, the local machine becomes host if it is in the results. */
 void __fastcall game_results_set_end_time(void);
 
-/* While recording before the finish, moves players and statistics by identifier. New players start
+/* Moves player records and statistics to the current roster slots by matching identifiers.
+   Runs only while recording is enabled and the results are still open. New players start
    with empty statistics. Vacant slots keep their player records but lose their statistics.
    Recorded events follow the new slots and use NONE for departed players. */
 void __fastcall game_results_rearrange_players(void);
 
-/* Writes the world position of the current unit or the previous one. Returns false if neither exists.
+/* Returns true if it writes the world position of the player's current or previous unit.
+   Uses the previous unit only if the current one is gone. Returns false if neither exists.
    This lookup also accepts a full player index. */
 bool __fastcall player_get_body_position(long player_index, point3f *position);
 

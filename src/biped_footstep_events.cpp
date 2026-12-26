@@ -33,7 +33,8 @@ enum
 #define k_blend_limit 0.9999f
 #define k_blend_scale 1.0002f
 
-// Apply the same endpoint adjustment as s_animation_state::blend_fraction_get.
+// Returns the slow movement weight that the caller subtracts from full footstep strength.
+// Uses the same adjustment near zero and one as s_animation_state::blend_fraction_get.
 PRIVATE __forceinline real footstep_blend_fraction(real blend)
 {
 	real fraction = PIN(blend + k_blend_bias, 0.0f, k_blend_limit) * k_blend_scale;

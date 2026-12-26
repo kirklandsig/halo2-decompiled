@@ -76,7 +76,8 @@ PRIVATE __forceinline void flock_delete_member_chain(long object_index)
 	}
 }
 
-// On map unload, requests deletion of all flock members if the AI is active. Always invalidates the flock pool.
+// Invalidates the flock pool when the map unloads. If the AI is active, it first requests deletion
+// of all flock members. The pool becomes invalid even when the AI is inactive.
 // @retail 0x292e00
 void flock_invalidate_map_storage()
 {

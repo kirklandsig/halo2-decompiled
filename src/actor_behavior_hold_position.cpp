@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Hold position keeps or replaces a firing position. Standby can choose it as a post,
-// and a failed ranged attack can request it just for the move to a new position.
+// Hold position keeps or replaces a firing position. Start at actor_behavior_hold_position_move.
+// The standby choices are in g_actor_behavior_standby_child_table. Standby can choose a post,
+// and a failed ranged attack can request one just for the move to a new position.
 
 #include "actor_behavior.h"
 #include "actor_movement.h"
@@ -52,8 +53,9 @@ short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Above baseline alertness, request fire at a perceived or just-lost target.
-// A recent threat or a failed search can keep the actor aiming at that same target
+// Chooses whether to request fire or lower the weapon while holding position.
+// Above baseline alertness, the actor requests fire at a perceived or just-lost target.
+// A recent threat or a failed search can keep it aiming at the same target
 // with its weapon lowered.
 // @retail 0x1b21f0
 void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *slot)
@@ -159,9 +161,9 @@ s_slot_group_handler g_actor_behavior_standby =
 };
 static c_slot_mask_initializer actor_standby_initialize_mask(g_actor_behavior_standby.head.mask, g_actor_behavior_standby_mask);
 
+// Updates the actor's post and always returns true, even if the move fails.
 // Reconsider the post when it is no longer allowed or the actor has strayed.
 // If the search finds no reusable path, try the saved position before accepting its result.
-// Returns true even if the move fails.
 // @retail 0x1b1f70
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {

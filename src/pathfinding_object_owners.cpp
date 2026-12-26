@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The scenery and machines that a map places can own surfaces in the pathfinding data of a part of the level.
-   path_bind_objects_to_bsp ties each to its owner there, or decides that it counts as an obstacle. */
+/* Connects placed scenery and machines to the pathfinding surfaces they own in the loaded part of the level.
+   path_bind_objects_to_bsp assigns owners and applies each object's obstacle policy.
+   path_collect_placed_objects lists scenery and machines in scenario order and reserves slots for BSP instances. */
 
 #include "pathfinding_object_owners.h"
 #include "object_datum.h"
@@ -146,6 +147,7 @@ struct s_path_object_placement
 	s_path_owner_reference *scenery_owners;
 };
 
+// Refreshes a collidable object's record in the clusters it occupies.
 // Keep this inline declaration for the original compiler's choice of calls. The definition is in
 // object_transforms.cpp.
 inline void object_refresh_cluster_record(long object_index);

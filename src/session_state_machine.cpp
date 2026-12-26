@@ -6,8 +6,10 @@
 #include "session_state_machine.h"
 #include "session_client_requests.h"
 
-// State changes take priority over another update. The old state sees its successor on exit,
-// and the new state receives its predecessor and the data saved by session_owner_request_state.
+// Checks queued join requests once, then runs the current state until it requests no more work
+// and no state change is pending. State changes take priority over another update.
+// The old state sees its successor on exit. The new state receives its predecessor and the data
+// saved by session_owner_request_state.
 // @retail 0x6dec0
 void session_owner_update(s_session_owner_view *owner)
 {

@@ -336,19 +336,19 @@ void __fastcall sound_playback_set_chunk(
 void __fastcall sound_voice_queue_chunk(
 	short voice_index, s_sound_permutation const *permutation, short chunk_index);
 
-/* Counts an attempt to start a sound against its rate limit. Writes the selected stage, or NONE for an unrestricted
-   sound. Returns 1 if an active stage blocks this start, otherwise 0. Even a blocked start updates the counters. An
-   allowed start with a rate limit activates its stage before playback tries to allocate a sound. */
+/* Counts a start attempt and returns 1 if an active rate limit stage blocks it, otherwise 0.
+   Writes the selected stage, or NONE for an unrestricted sound. Even a blocked start updates the counters.
+   An allowed start with a rate limit activates its stage before playback tries to allocate a sound. */
 long __fastcall sound_definition_rate_limited(long definition_index, long *stage_index);
 
-/* Asks a playing sound's source where the sound is now. Returns true for a NULL source or a successful update.
-   A non-NULL source must supply update.
-   Failure sets source_lost in flags. Return false to stop unless the class lets a one-shot continue. */
+/* Updates the sound's location from its source and returns true if playback may continue.
+   A NULL source or a successful update returns true. A non-NULL source must supply update.
+   A failed update sets source_lost in flags and returns false unless the class lets a one-shot continue. */
 bool __fastcall sound_playback_update_source(
 	long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags);
 
-/* Requests the current chunk of any playing sound, a track or a one-shot. Holds a lock while loading or loaded.
-   Returns 1 once the chunk is in memory, otherwise 0. */
+/* Requests the current chunk and returns 1 once it is in memory, otherwise 0.
+   Accepts a track or a one-shot. Holds a lock while the chunk is loading or loaded. */
 long __stdcall sound_playback_request_chunk(s_looping_track_sound *track);
 
 /* Return the current fade in decibels as real bits, clamped to -64 through 0. No fade gives zero.
@@ -404,9 +404,9 @@ bool __fastcall sound_can_be_heard(
 long __fastcall sound_playback_new(
 	long tag_index, long listener_index, s_sound_play_state *state, long rate_limit_stage);
 
-/* Starts a sound if a player can hear it and its rate limit allows it. Reads the request as an s_sound_play_state.
-   Returns the new sound index or NONE. The optional reason receives an e_sound_start_failure.
-   An unavailable system leaves it untouched. */
+/* Starts a sound if a player can hear it and its rate limit allows it. Returns the new sound index or NONE.
+   Treats the request as an s_sound_play_state and can change its effect routing even if allocation fails.
+   The optional reason receives an e_sound_start_failure. An unavailable system leaves it untouched. */
 long __fastcall sound_playback_start(long definition_index, s_looping_detail_request *request, long *reason);
 
 /* Enable playback with the map's sound globals. Reset the clock, master gain, ambiences,

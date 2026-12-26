@@ -65,8 +65,9 @@ struct s_object_type_definition
 	bool (__stdcall *update)(long object_index);
 	/* the second update of a tick, after the physics and after the node matrices are rebuilt */
 	void (__stdcall *late_update)(long object_index);
-	/* Only machines are asked. clusters points to a bit vector and visible to a bool initially false.
-	   A machine with portals returns true and sets the bool if either side of a portal is visible. */
+	/* Tests cluster visibility and returns true if the machine has portals to test.
+	   Only machines are asked. clusters points to a bit vector. visible points to a bool that the
+	   caller initializes to false. The machine sets it to true if either side of a portal is visible. */
 	bool (__stdcall *test_cluster_visibility)(long object_index, long clusters, long visible);
 	/* true when the type has the named function value; *enabled tells whether it is on */
 	bool (__stdcall *query_function_value)(long object_index, long name, real *value, bool *enabled);

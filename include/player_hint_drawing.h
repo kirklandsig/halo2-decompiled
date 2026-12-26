@@ -4,8 +4,9 @@
 #ifndef PLAYER_HINT_DRAWING_H
 #define PLAYER_HINT_DRAWING_H
 
-/* Disabled hints suppress all three messages. A betrayal prompt takes priority over a scripted
-   message, which in turn takes priority over the active hint. */
+/* Selects and draws one message at the center of the player's view.
+   A betrayal prompt takes priority over a scripted message, which in turn takes
+   priority over the active hint. Disabling hints suppresses all three. */
 void __fastcall player_hint_draw(long local_player_index);
 
 #endif

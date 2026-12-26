@@ -16,8 +16,9 @@ struct s_local_user_identifier
 #pragma pack(pop)
 CHECK_SIZE(s_local_user_identifier, 0xc);
 
+// Builds a local user identifier from the machine's Ethernet address and the slot index.
 // From high bits to low, the ID holds address bytes 5 through 0 and the 16-bit slot index.
-// The session recognizes a local ID by its signature.
+// Sets the signature that tells the session this is a local ID.
 // @retail 0x14b410
 inline void local_user_identifier_build(s_local_user_identifier *identifier, long slot_index)
 {

@@ -1,5 +1,7 @@
-/* The scenario places flocks of creatures in each BSP. Members steer together, turn away from
-   the edges of their volume and scatter around disturbances. */
+/* The scenario places flocks of creatures in each section of the level (BSP). Members steer together,
+   turn away from the edges of their volume and scatter around disturbances.
+   Start with s_scenario_flock for the definition, s_flock for the live group and s_flock_member for
+   one creature's steering and links. Flocks and swarms share ai_update_wander_direction. */
 
 #ifndef SCENARIO_FLOCKS_H
 #define SCENARIO_FLOCKS_H
@@ -195,9 +197,9 @@ inline s_flock_member *flock_object_get_member(s_flock_object *object)
 	return member;
 }
 
-/* A copy of flock_member_iterator_next for the callers where the original has it inline. It records the
-   current index and returns NULL at the end.
-   An object without a membership record ends the walk after that object. */
+/* Returns the next member, records its object index and saves the next link. Returns NULL at the end.
+   An object without a membership record ends the walk after that object.
+   This copies flock_member_iterator_next for callers where the original has it inline. */
 PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock_member_iterator *iterator)
 {
 	long current_index = iterator->next_object_index;
@@ -213,7 +215,7 @@ PRIVATE __forceinline s_flock_object *flock_member_iterator_next_inlined(s_flock
 	return member_object;
 }
 
-/* The dot product of two vectors. Both flock_compute_boundary_steering and flock_member_update_steering
+/* Returns the dot product of two vectors. Both flock_compute_boundary_steering and flock_member_update_steering
    sum the components in k, j, i order to match the original code. */
 PRIVATE __forceinline real vector3d_dot_product_zyx(vector3f const *left, vector3f const *right)
 {
@@ -253,8 +255,10 @@ void __fastcall flock_compute_boundary_steering(
 /* Finds a flock definition in the scenario by name and returns its index, or NONE. */
 short __fastcall flock_definition_find(long name);
 
-/* Makes flocks avoid the place of an event such as an explosion. If it lies in the flock volume or within its
-   proximity radius plus one world unit, it replaces any previous disturbance for three seconds. Ignores inactive flocks and does nothing while AI is inactive. */
+/* Makes nearby active flocks avoid an event such as an explosion for three seconds.
+   The event replaces any previous disturbance if it lies inside the flock volume or within the proximity
+   radius plus one world unit. A nonpositive radius defaults to three world units.
+   Ignores inactive flocks and does nothing while AI is inactive. */
 void __fastcall flock_on_nearby_event(point3f const *point);
 
 /* Advances a random wander by one tick and writes its blended direction. Each new component ranges from -magnitude to

@@ -7,7 +7,7 @@
 #include <stdarg.h>
 #include "loading_text.h"
 
-// Unlisted languages use the English label.
+// Returns the loading screen label in the current game language. Unlisted languages use the English label.
 // @retail 0x223320
 wchar_t const *loading_text_get(void)
 {

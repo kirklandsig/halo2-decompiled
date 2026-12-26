@@ -46,7 +46,8 @@ inline void flags_writer_initialize(s_flags_writer *writer, s_bitstream *stream,
 	writer->space = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= writer->reserve;
 }
 
-/* Saves the stream position. Returns true and writes a one if bit index (0 to 31) was requested.
+/* Starts a field and returns true if its bit index (0 to 31) was requested.
+   Saves the stream position and writes a one for a requested field.
    Pair every call with flags_writer_end, even when this returns false. */
 bool flags_writer_begin(s_flags_writer *writer, long index, char const *name);
 

@@ -16,9 +16,9 @@
 #include "cache_file_slots.h"
 #include "globals.h"
 
-/* If the value differs from the saved preference, deletes the cached maps, records the new value and marks the
-   preferences for saving. Each preference is checked separately, so changing both causes two passes over the
-   six files. */
+/* Updates a saved cache preference and deletes all cached maps if the value changes.
+   A change also marks the preferences for saving. Each preference is checked separately,
+   so changing both causes two passes over the six files. */
 static inline void preference_update(long *field, long value)
 {
 	if (*field != value)
@@ -29,9 +29,9 @@ static inline void preference_update(long *field, long value)
 	}
 }
 
-/* Startup clears the slot table and the state of the copy before opening the files.
-   The cache version is the game build number. A failed tag read sets the saved version
-   to zero so the next startup clears the cache. */
+/* Resets the map cache and opens its six files. Clears the slot table and the copy state
+   before opening the files. The cache version is the game build number. A failed tag read
+   sets the saved version to zero so the next startup clears the cache. */
 // @retail 0x2136c0
 void cache_files_reset_and_open(void)
 {

@@ -109,11 +109,12 @@ public:
 	   to the recipient's s_replication_observer_set. */
 	virtual long list_candidates(long observers, long max_count, void *entries) { return 0; }
 
-	/* Events and controls end with one zero bit. The entity channel reserves a message type. */
+	/* Returns the number of bits needed to end this channel's part of the packet.
+	   Events and controls end with one zero bit. The entity channel reserves a message type. */
 	virtual long get_terminator_bits();
 
-	/* The first argument carries an event node or a slot index. Roll back a write that would
-	   leave fewer than reserved_bits for the rest of the packet. */
+	/* Writes one candidate into the packet. The first argument carries an event node or a slot index.
+	   Roll back a write that would leave fewer than reserved_bits for the rest of the packet. */
 	virtual void write_item(s_replication_event_node *node, long entity_operation, long observers,
 		long key, s_bitstream *stream, long reserved_bits) {}
 	virtual void write_terminator(long key, s_replication_stream_cursor *stream);
@@ -124,7 +125,8 @@ public:
 		s_replication_receive_block *blocks, long *count_out) { return 0; }
 	virtual void apply_block(s_replication_receive_block *block) {}
 
-	/* Early acknowledgement, before the packet's turn to retire. The pointer value is its sequence number. */
+	/* Tells the channel that the packet arrived before its turn to retire.
+	   The pointer value is the packet's sequence number. */
 	virtual void packet_delivered(void *key) {}
 
 	/* Reports delivery or loss. The channel can retry lost changes. */
@@ -164,7 +166,8 @@ public:
 	/* Rates pending controls by age and relevance. Motion alone has a fixed priority. */
 	virtual long list_candidates(long observers, long max_count, void *entries);
 
-	/* The candidate passes its slot number in control_slot. A successful write clears both pending bits. */
+	/* Writes the pending control, motion or both for one slot. The candidate passes its slot number
+	   in control_slot. A successful write clears both pending bits. */
 	virtual void write_item(s_replication_event_node *control_slot, long entity_operation, long observers, long key,
 		s_bitstream *stream, long reserved_bits);
 
@@ -360,7 +363,8 @@ public:
 	/* Drops expired events and offers those with positive priority that are not already in flight. */
 	virtual long list_candidates(long observers, long max_count, void *entries);
 
-	/* A short packet leaves the event pending. Allocation failure stops further writes. */
+	/* Writes one queued event into the packet and records it for acknowledgment.
+	   If the event does not fit, it stays pending. Allocation failure stops further writes. */
 	virtual void write_item(s_replication_event_node *node, long entity_operation, long observers, long key,
 		s_bitstream *stream, long reserved_bits);
 
@@ -415,7 +419,8 @@ public:
 	c_replication_packet_client() { is_initialized = false; }
 	~c_replication_packet_client();
 
-	/* Requests reliable delivery when any channel has work. Otherwise leaves is_reliable alone. */
+	/* Returns true and requests reliable delivery if any channel has work.
+	   Otherwise returns false and leaves is_reliable alone. */
 	virtual bool has_data(bool *is_reliable);
 
 	/* Returns the combined terminator sizes regardless of available space. */
@@ -560,14 +565,15 @@ public:
 #define OBSERVERS_ENTITY_CHANNEL(observers) \
 	(&VIEW_STORAGE(((s_replication_observer_set *)(observers))->owner->remote_view)->entity_channel)
 
-/* Callers skip NONE. Returns the entity only if its full handle, including the salt, matches. */
+/* Returns the entity if its full handle, including the salt, matches, or null otherwise.
+   Callers skip NONE. */
 inline s_simulation_entity *simulation_event_entity_try_get(c_simulation_entity_database *datums, long handle)
 {
 	return datums->entries[handle & k_entity_index_mask].identifier == handle ?
 		&datums->entries[handle & k_entity_index_mask] : 0;
 }
 
-/* Network time in milliseconds stays fixed while a frame sends its packets. */
+/* Returns the network time in milliseconds. It stays fixed while a frame sends its packets. */
 inline long time_now()
 {
 	if (g_network_time_is_fixed)
@@ -597,8 +603,9 @@ long simulation_world_get_controlled_unit(void *world, long index);
 void __stdcall simulation_object_get_update_interval(long object_index,
 	struct s_relevance_observers const *observers, real *relevance, long *interval_milliseconds);
 
-/* The entity writers take a channel slot index. A successful write records the change for
-   acknowledgement. Failure rewinds the whole message, preserving reserved_bits. */
+/* Writes an entity creation and returns true if the message fits and the change is recorded
+   for acknowledgment. All the entity writers below take a channel slot index.
+   On failure they return false and rewind the whole message, preserving reserved_bits. */
 bool replication_entity_write_creation(
 	c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 
@@ -606,7 +613,8 @@ bool replication_entity_write_creation(
 bool replication_entity_write_deletion(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long reserved_bits);
 
-/* The head slot supplies the chain. All creations and their initial updates must fit together. */
+/* Writes one creation message for a chain of linked entities and returns true if the whole message fits.
+   The head slot identifies the first entity. All creations and their initial updates must fit together. */
 bool replication_entity_write_chain_creation(
 	c_replication_entity_channel *self, s_bitstream *stream, long index, long observers, long reserved_bits);
 
@@ -618,8 +626,9 @@ bool replication_entity_write_chain_deletion(
 bool replication_entity_write_update(
 	c_replication_entity_channel *self, long index, s_bitstream *stream, long observers, long reserved_bits);
 
-/* Takes any fresh control from the authority. Writes the actor's unit index and cached input
-   if younger than control_expiry_time seconds. Otherwise returns false without changing the outputs. */
+/* Returns true if it writes the actor's unit index and cached input younger than control_expiry_time seconds.
+   It first takes any fresh control from the authority. Otherwise, if the cache is empty or expired,
+   it returns false without changing the outputs. */
 bool __stdcall simulation_world_actor_get_control(
 	s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output);
 

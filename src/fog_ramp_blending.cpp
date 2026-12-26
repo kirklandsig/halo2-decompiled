@@ -15,7 +15,7 @@
 #include "game_notes.h"
 #endif
 
-/* Returns NULL if the fog index is out of range. */
+/* Returns the scenario's fog entry at index, or NULL if the index is out of range. */
 static inline s_fog_entry *entry_at_index(s_loaded_scenario *scenario, long index)
 {
 	s_fog_entry *entry = NULL;

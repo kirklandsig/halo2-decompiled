@@ -52,8 +52,8 @@ struct s_havok_sweep_pair_change
 class c_havok_sweep_batches : public c_havok_axis_sweep
 {
 public:
-	/* Sorts count entries in place. Each holds the lower x slot in value and the box index in id.
-	   Appends each overlapping pair once, even if both boxes belong to the batch.
+	/* Appends each overlapping pair involving the batch once, even if both boxes belong to the batch.
+	   Sorts count entries in place. Each holds the lower x slot in value and the box index in id.
 	   Overlaps with grid cells change their membership lists without producing pairs. */
 	void havok_sweep_report_batch_pairs(s_havok_sweep_endpoint *endpoints, long count,
 		s_havok_sweep_pair_array *pairs, s_havok_sweep_pair_change change);
@@ -63,8 +63,8 @@ public:
 	void havok_sweep_add_box_batch(s_havok_sweep_owner_array const *owners, s_havok_aabbs const *bounds,
 		s_havok_sweep_pair_array *pairs);
 
-	/* Requires at least one owner. Appends lost overlaps, sets each removed owner's index to zero
-	   and renumbers the boxes moved from the end to fill the gaps. */
+	/* Removes a batch of boxes and appends the lost overlaps. The caller supplies at least one owner.
+	   Sets each removed owner's index to zero and renumbers the boxes moved from the end to fill the gaps. */
 	void havok_sweep_remove_box_batch(s_havok_sweep_owner_array const *owners, s_havok_sweep_pair_array *pairs);
 };
 

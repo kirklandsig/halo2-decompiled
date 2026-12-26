@@ -30,46 +30,48 @@ enum
 // current centers of mass, then the world transform.
 #define k_havok_motion_placement_offset 0x60
 
-// These slots read and change the motion while the body switches between motion kinds.
+// The methods of a motion, in the order of its table. This file calls those with a comment, to read and change the
+// motion while the body switches between motion kinds. The others only keep their places in the table, without their
+// parameters. c_motion_dispatch in havok_motion_base.h declares them in full.
 class c_havok_body_motion
 {
 public:
 	virtual ~c_havok_body_motion() {}
-	virtual void slot_1() {}
-	virtual void slot_2() {}
-	virtual void slot_3() {}
-	virtual void slot_4() {}
-	virtual void slot_5() {}
+	virtual void integrate() {}
+	virtual void apply_accumulated() {}
+	virtual void write_state() {}
+	virtual void read_state() {}
+	virtual void output_size() {}
 	// Returns the motion kind.
 	virtual int kind() { return 0; }
 	// Sets the mass.
 	virtual void set_mass(float value) {}
-	virtual void slot_8() {}
+	virtual void havok_motion_set_inverse_mass() {}
 	// Copies the inertia matrix to the caller.
 	virtual void inertia(void *matrix) {}
-	virtual void slot_10() {}
+	virtual void inertia_in_world_space() {}
 	// Sets the inertia matrix.
 	virtual void set_inertia(void const *matrix) {}
-	virtual void slot_12() {}
-	virtual void slot_13() {}
-	virtual void slot_14() {}
+	virtual void set_inverse_inertia() {}
+	virtual void inverse_inertia_local() {}
+	virtual void inverse_inertia_world() {}
 	// Sets the centre of mass.
 	virtual void set_local_centre(void const *vector) {}
-	virtual void slot_16() {}
-	virtual void slot_17() {}
-	virtual void slot_18() {}
-	virtual void slot_19() {}
-	// These slots set linear and angular velocity, respectively.
+	virtual void store_position() {}
+	virtual void set_rotation() {}
+	virtual void set_position_rotation() {}
+	virtual void store_transform() {}
+	// These two set the linear and the angular velocity.
 	virtual void store_linear_velocity(void const *value) {}
 	virtual void store_angular_velocity(void const *value) {}
-	virtual void slot_22() {}
-	virtual void slot_23() {}
-	virtual void slot_24() {}
-	virtual void slot_25() {}
-	virtual void slot_26() {}
-	virtual void slot_27() {}
-	virtual void slot_28() {}
-	virtual void slot_29() {}
+	virtual void velocity_at() {}
+	virtual void push_linear_change() {}
+	virtual void apply_impulse_at() {}
+	virtual void push_angular_change() {}
+	virtual void push_at() {}
+	virtual void add_force() {}
+	virtual void add_torque() {}
+	virtual void interpolate() {}
 	// Copies the pose, sweep and transform into another motion, leaving its mass and damping intact.
 	// Fixed motion writes zero velocities. Other motions copy their velocities.
 	virtual void snapshot_into(c_havok_body_motion *other) {}
@@ -160,6 +162,7 @@ static c_havok_body_motion *__cdecl havok_body_create_motion(int kind, void cons
 	return motion;
 }
 
+// Wakes a body that sleeps, if it belongs to a simulation island, a group of bodies that sleep and wake together.
 inline void c_havok_rigid_body::havok_body_activate_if_inactive()
 {
 	if (!((hkRigidBody const *)this)->body_is_simulating().m_bool && simulation_island != 0)
@@ -208,7 +211,7 @@ struct s_havok_saved_inertia
 	__m128 columns[3];
 };
 
-// Dynamic motion excludes both keyframed and fixed motion.
+// Returns true for every motion kind except keyframed and fixed.
 static inline bool havok_motion_is_dynamic(int kind)
 {
 	return !(kind == _havok_motion_kind_fixed || kind == _havok_motion_kind_keyframed);

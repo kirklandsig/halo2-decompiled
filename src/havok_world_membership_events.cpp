@@ -4,27 +4,31 @@
 #include "havok_event_listeners.h"
 #include "havok_world_membership_events.h"
 
-// The action already belongs to the world, though its island merges may still be pending.
+// Notifies the world's listeners that an action has joined the world.
+// The action's island merges may still be pending.
 // @retail 0x318010
 void __cdecl havok_world_notify_action_inserted(s_havok_event_listener_groups *world, void *action)
 {
 	HAVOK_NOTIFY_EVENT_LISTENERS(world->action_listeners, slot2, action)
 }
 
-// The world holds a reference to the entity by the time insertion listeners run.
+// Notifies the world's listeners that an entity has joined the world.
+// The world already holds a reference to the entity.
 // @retail 0x318080
 void __cdecl havok_world_notify_entity_inserted(s_havok_event_listener_groups *world, void *entity)
 {
 	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, slot3, entity)
 }
 
-// World listeners run before the entity's own listeners, constraints and actions.
+// Notifies the world's listeners that an entity is leaving the world.
+// They run before the entity's own listeners, constraints and actions.
 // @retail 0x3180f0
 void __cdecl havok_world_notify_entity_removed(s_havok_event_listener_groups *world, void *entity)
 {
 	HAVOK_NOTIFY_EVENT_LISTENERS(world->entity_listeners, slot2, entity)
 }
 
+// Notifies the world's listeners that a query volume has joined the world.
 // The world dispatches changes to overlap pairs before either volume event.
 // @retail 0x318160
 void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *world, void *volume)
@@ -32,6 +36,7 @@ void __cdecl havok_world_notify_volume_inserted(s_havok_event_listener_groups *w
 	HAVOK_NOTIFY_EVENT_LISTENERS(world->volume_listeners, slot2, volume)
 }
 
+// Notifies the world's listeners that a query volume is leaving the world.
 // The volume still points to its world during the removal callbacks.
 // @retail 0x3181d0
 void __cdecl havok_world_notify_volume_removed(s_havok_event_listener_groups *world, void *volume)

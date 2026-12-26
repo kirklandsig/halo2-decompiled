@@ -60,11 +60,13 @@ color3f team_get_color(short team);
 void player_get_appearance_colors(
 	short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
 
-/* Writes a name that differs from each of the count names. Tries a nonempty requested name first, then
-   random names. Compares each candidate as truncated, case-sensitive.
+/* Returns true if it writes a name that differs from each of the count names.
+   Tries a nonempty requested name first, then random names. Compares each truncated candidate
+   with the supplied names, including case.
    Length must be positive and counts wide characters including the terminator. The function clears name
    before it reads requested, so the two need separate buffers.
-   Returns false after 100 collisions or if a random name is needed and the list is unavailable. */
+   Returns false after 100 collisions or if a random name is needed and the list is unavailable.
+   On failure, name holds the last candidate or an empty string if none was tried. */
 bool __stdcall player_name_choose_unique(
 	wchar_t *name, long length, const wchar_t *requested, long count, const wchar_t **names);
 

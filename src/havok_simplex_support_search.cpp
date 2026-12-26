@@ -50,10 +50,9 @@ void c_havok_simplex_support_search::havok_simplex_choose_farther_support(__m128
 	}
 }
 
-// Adds the first simplex vertex from a pair of support points and tests whether they are close enough for a contact.
+// Adds the first simplex vertex and returns true if the two support points are within k_penetration_tolerance.
+// On success it fills in the penetration result. Otherwise it returns false and leaves the vertex for the next step.
 // The search runs from the second shape toward the first, using positive Y for a small offset.
-// If the points are within k_penetration_tolerance, it fills in the penetration result and returns true.
-// Otherwise it returns false and leaves the vertex for the next step.
 // @retail 0x3094d0
 c_havok_simplex_test_result c_havok_simplex_support_search::havok_simplex_add_first_vertex(s_havok_penetration_result *out)
 {
@@ -108,7 +107,7 @@ void c_havok_simplex_support_search::havok_simplex_add_second_vertex()
 	}
 }
 
-// Refine the reciprocal square root once before scaling the direction to unit length.
+// Scale the direction to unit length. Refine the reciprocal square root once to get the scale.
 __forceinline void havok_simplex_normalize_direction(__m128 &v)
 {
 	__m128 const squares = _mm_mul_ps(v, v);

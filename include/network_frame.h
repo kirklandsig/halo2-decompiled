@@ -1,4 +1,5 @@
-/* The game updates network services and sends pending messages each frame, including during loading. */
+/* The game updates network services and sends pending messages each frame, including during loading.
+   Transport callbacks open and close the packet link as connectivity changes. */
 
 #ifndef NETWORK_FRAME_H
 #define NETWORK_FRAME_H
@@ -21,8 +22,9 @@ void __stdcall network_link_on_transport_startup(long unused);
    open. */
 void __stdcall network_link_on_transport_shutdown(long unused);
 
-/* While the network is running, run the three sessions and the observer and send their traffic, all at the
-   same timestamp. The distributed host flushes changed entities before the connections send. */
+/* Run the three sessions and the observer and send their traffic at the same timestamp.
+   Do nothing if the network is stopped. The distributed host flushes changed entities before
+   the connections send. */
 void __fastcall network_send_frame_updates(void);
 
 /* Update the transport and, while the network is running, searches, voice and online tasks. Those share a

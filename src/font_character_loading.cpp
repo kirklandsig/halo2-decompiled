@@ -1,7 +1,9 @@
 // @flags /O2 /Gr
 /* Caches characters for text layout and drawing. Start at font_cache_get_character_header for lookup by font
    table slot and character code. Background reads fetch the header offset, the header and the pixels in turn.
-   The pixels stay compressed in a buffer where old ones make room for new ones. */
+   The pixels stay compressed in a buffer where old ones make room for new ones.
+   Text layout calls font_cache_predict_character to request characters ahead of time.
+   Each frame font_cache_update retries predictions that are still waiting for data. */
 
 #include "font_loading_storage.h"
 #include "glyph_cache.h"
@@ -104,14 +106,16 @@ static __forceinline void async_wait(bool volatile *done)
 	}
 }
 
-/* This inline form of record_pool_activate matches the original's code. */
+/* Marks the pool valid and releases all its records.
+   This inline form of record_pool_activate matches the original's code. */
 static inline void data_make_valid_inlined(s_record_pool *pool)
 {
 	pool->valid = true;
 	record_pool_release_all(pool);
 }
 
-/* Copies the data stored under key to destination. Returns false if the table does not have the key. */
+/* Returns true if it copies the data stored under key to destination.
+   Returns false if the key is missing or destination is NULL. */
 static inline bool hash_table_find_data(hash_table *table, void *key, void *destination)
 {
 	hash_node *node = hash_table_lookup_node(table, key);
@@ -232,8 +236,8 @@ long font_cache_get_character(long font_slot, long character, s_font_cache_flags
 	return datum_index;
 }
 
-// Starts to load a character's pixels if they are not in the buffer, and marks them as used. Returns whether
-// the read is complete, even if it was short.
+// Requests the character's pixels and returns true if the read is complete, even if it was short.
+// Starts a read if the pixels are absent and marks their block as used.
 // @retail 0x140870
 bool font_cache_character_load_pixels(long datum_index, s_font_cache_flags flags)
 {
@@ -276,9 +280,10 @@ s_font_character_header *font_cache_get_character_header(long font_slot, long ch
 	return result;
 }
 
-// Waits for a character's compressed pixels and decodes them to 16-bit pixels at the destination.
-// Returns false if they are unavailable. The console does not check how many pixels it writes. The PC version
-// returns false if the header's width and height or the decoded data give more than the caller has room for.
+// Waits for the character's compressed pixels and returns true after decoding them to 16-bit pixels
+// at the destination. Returns false if the pixels are unavailable. The console does not check how
+// many pixels it writes. The PC version returns false if the header's width and height or the
+// decoded data give more than the caller has room for.
 // @retail 0x140960
 bool font_cache_character_copy_pixels(long datum_index, void *destination)
 {
@@ -581,7 +586,7 @@ PRIVATE bool font_cache_character_update(long datum_index, bool wait)
 	return result;
 }
 
-// The lookup table's hash of an s_font_character_key.
+// Returns the lookup table's hash of the font file index and character code in an s_font_character_key.
 // @retail 0x141090
 PRIVATE dword __stdcall font_cache_hash(const void *key)
 {
@@ -607,7 +612,8 @@ PRIVATE bool __stdcall font_cache_compare(const void *key_a, const void *key_b)
 PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index);
 PRIVATE bool __stdcall font_cache_pixels_locked(long pixels_index);
 
-// Inline the fixed-size allocation of the page manager and its block pool together.
+// Creates the page allocator for compressed character pixels.
+// The fixed-size allocation of the page manager and its block pool is inlined here.
 static __forceinline s_page_cache_allocator *font_pixels_memory_create(c_data_allocator *allocator)
 {
 	s_page_cache_allocator *physical = (s_page_cache_allocator *)allocator->allocate(k_font_pixels_allocator_size);
@@ -661,8 +667,8 @@ void font_cache_pixels_dispose(void)
 	}
 }
 
-// The allocator calls this before it frees a block. It waits for a read that is still running, and the
-// character then has no pixels.
+// Unlinks the compressed pixels from their character and releases the pixel record.
+// The allocator calls this before it frees the block. Any read still in progress must finish first.
 // @retail 0x1411e0
 PRIVATE void __stdcall font_cache_pixels_delete(long pixels_index)
 {
@@ -717,8 +723,9 @@ PRIVATE void *font_cache_pixels_get(long pixels_index, bool wait)
 	return result;
 }
 
-// Makes room for a character's pixels and starts to read them. Returns false if its header is not ready or
-// there is no room.
+// Returns true if the character already has a pixel block or gets a new one.
+// Starts a read for a new block and waits for it only if wait is set.
+// Returns false if the header is not ready or there is no room.
 // @retail 0x141350
 PRIVATE bool font_cache_character_allocate_pixels(long datum_index, bool wait)
 {
@@ -789,8 +796,9 @@ PRIVATE long font_cache_read(long file_index, void *buffer, long size, dword off
 	return async_read_queue_task(file, buffer, size, offset, _async_category_fonts, read_priority, bytes_read, done);
 }
 
-// Starts to load a character that text will need. Returns true if its header and pixels are ready. Otherwise
-// lists it for a retry by font_cache_update, unless it is already listed or the prediction pool is full.
+// Requests a character ahead of time and returns true if its header and pixels are ready.
+// Otherwise lists it for a retry by font_cache_update, unless it is already listed or the
+// prediction pool is full.
 // @retail 0x1414d0
 bool font_cache_predict_character(s_font_prediction_argument font_slot, s_font_prediction_argument character)
 {

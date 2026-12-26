@@ -14,7 +14,8 @@ struct s_havok_hinge_description;
 /* Start with zero pivots and axes, no friction and about 30 degrees of twist in either direction. */
 void __cdecl havok_ragdoll_description_initialize(void *storage);
 
-/* A new limited hinge allows a full turn, from minus pi to pi radians, with no friction. */
+/* Construct a limited hinge description in the supplied storage.
+   It allows a full turn, from minus pi to pi radians, with no friction. */
 void __cdecl havok_limited_hinge_description_initialize(void *storage);
 
 /* Clear both pivots, body B's axle and the two directions perpendicular to body A's axle. */

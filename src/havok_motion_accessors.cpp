@@ -10,7 +10,8 @@
 #include <float.h>
 #include <string.h>
 
-// No function in this file uses this helper. They all take havok_motion_broadcast_scalar.
+// Copy the scalar in the first lane to all four lanes.
+// No function in this file uses this helper. They use havok_motion_broadcast_scalar instead.
 inline __m128 havok_broadcast(float value)
 {
 	__m128 single = _mm_set_ss(value);
@@ -47,8 +48,9 @@ void c_motion_dispatch::set_mass(float mass)
 	havok_motion_set_inverse_mass(inverse);
 }
 
-// Writes the keyframed body's prescribed velocities, center, zero inverse mass and inertia,
-// and identity axes to the solver record. Keyframed and fixed bodies share the same solver kind.
+// Write the keyframed body's solver record and return the address of the next record.
+// Supply the prescribed velocities, center, zero inverse mass and inertia, and identity axes.
+// Keyframed and fixed bodies share the same solver kind.
 // @retail 0x319430
 void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out)
 {
@@ -69,8 +71,9 @@ void *c_havok_keyframed_motion::write_state(s_havok_motion_step const *step, __m
 	return (char *)out + (long)sizeof(s_havok_motion_output);
 }
 
-// Moving the local centre preserves the inverse mass and the current sweep fraction.
-// It also adds one million to the angular sweep distance stored with the previous centre.
+// Set the local center of mass and recompute its world position.
+// Preserve the inverse mass and the current sweep fraction.
+// Add one million to the angular sweep distance stored with the previous center.
 // @retail 0x319750
 void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 {
@@ -85,8 +88,9 @@ void c_motion_dispatch::set_local_centre(__m128 const *local_centre)
 	sweep_fraction = saved_sweep_fraction;
 }
 
-// Moving the body directly resets both ends of the sweep to the new centre and clears the fraction.
-// The angular sweep distance starts at the transformed centre's fourth component plus one million.
+// Set the position of the body origin and recompute the world center of mass.
+// Reset both ends of the sweep to the new center and clear the fraction.
+// The angular sweep distance starts at the transformed center's fourth component plus one million.
 // @retail 0x3197a0
 void c_motion_dispatch::store_position(__m128 const *new_position)
 {
@@ -99,7 +103,9 @@ void c_motion_dispatch::store_position(__m128 const *new_position)
 	sweep_fraction = 0.0f;
 }
 
-// Turning the body directly keeps its origin, recomputes the world centre and clears the sweep fraction.
+// Set the body's orientation while keeping its origin in place.
+// Recompute the world center of mass, clear the sweep fraction and add one million
+// to the angular sweep distance.
 // @retail 0x3197f0
 void c_motion_dispatch::set_rotation(__m128 const *orientation)
 {
@@ -114,7 +120,9 @@ void c_motion_dispatch::set_rotation(__m128 const *orientation)
 	sweep_fraction = 0.0f;
 }
 
-// Sets both parts of the pose at once, with the same effect on the sweep.
+// Set the body's position and orientation together and recompute its world center of mass.
+// Keep the previous center coordinates, clear the sweep fraction and add one million
+// to the angular sweep distance.
 // @retail 0x319840
 void c_motion_dispatch::set_position_rotation(__m128 const *position, __m128 const *orientation)
 {

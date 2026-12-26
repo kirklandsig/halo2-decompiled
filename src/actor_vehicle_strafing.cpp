@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors driving vehicles that can strafe steer and control throttle separately. On the first pass,
-   they save the previous yaw and forward throttle. steering_yaw holds the limited yaw. forward_throttle
-   holds the last nonnegative forward demand before clamping and stays unchanged while strafing. */
+/* Actors driving vehicles that can strafe steer and control throttle separately.
+   Start at actor_update_strafing_vehicle to see how the driver chooses between forward travel
+   and strafing. On the first pass, the driver saves the previous yaw and forward throttle.
+   steering_yaw holds the limited yaw. forward_throttle holds the last nonnegative forward
+   demand before clamping and stays unchanged while strafing. */
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -116,7 +118,8 @@ turn:
 	actor_vehicle_turn_toward(actor_index, object_index, 0.0f, current_facing, (point2f *)&desired_direction, facing_out);
 }
 
-/* the planar vector split into its part along a forward direction (i) and its part to the left of it (j) */
+/* Express the horizontal movement in the vehicle's frame.
+   Write the forward component in i, the left component in j and zero in k. */
 __forceinline void planar_vector_in_forward_frame(vector3f const *vector, vector3f const *forward, vector3f *result)
 {
 	real vector_i = vector->i;

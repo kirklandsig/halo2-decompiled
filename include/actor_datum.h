@@ -614,7 +614,9 @@ struct s_actor_view
 	bool has_attempted_path_search;
 	byte path_failure_data[0x50c - 0x507]; /* s_slot_owner_entry counts failed attempts at 0x508. */
 
-	/* The current route and the links to exclude on a new search. */
+	/* The current route and the links to exclude on a new search.
+	   saved_link_data holds up to three s_path_link_target records. saved_link_count gives the
+	   number in use. */
 	bool has_valid_path;
 	byte unknown50d[0x510 - 0x50d];
 	s_path_node_position path_destination;
@@ -636,7 +638,9 @@ struct s_actor_view
 	long blocking_object_index;
 	short obstacle_action;
 	byte is_goal_obstructed[0x5b4 - 0x5b2]; /* The first byte records an obstruction at the goal. */
-	short path_exclusion_mask; /* One bit for each saved link to avoid. */
+	short path_exclusion_mask; /* Bit i excludes saved link i. The bit after the last saved link
+	                              lets the search try a route through destructible obstacles.
+	                              This field starts the s_path_location record in path.h. */
 	short saved_link_count;
 	byte saved_link_data[0x5d0 - 0x5b8];
 

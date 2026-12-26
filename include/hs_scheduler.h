@@ -177,12 +177,13 @@ extern s_record_pool *g_hs_global_values;
 extern s_record_pool *g_hs_expression_nodes;
 extern bool g_hs_scheduler_active;	/* This flag enables the per-tick thread update. */
 
-/* The AI can resume a command wait immediately. Timed sleeps still have to expire.
-   The return value is an e_hs_command_result. */
+/* Runs an AI command thread if due and returns its status as an e_hs_command_result.
+   The AI can resume a command wait immediately. Timed sleeps still have to expire. */
 short __fastcall hs_thread_run_if_due(long thread_index);
 
-/* While active, the scheduler checks each wake time against the same game tick and skips command scripts.
-   The AI runs those on demand. After the pass it frees object lists with a reference count of zero. */
+/* Runs the threads due on this tick if the scheduler is active. The scheduler checks every
+   wake time against the same tick and skips command scripts, which the AI runs on demand.
+   After the pass the scheduler frees object lists with a reference count of zero. */
 void __fastcall hs_scheduler_update(void);
 
 /* Return the first matching thread index, including sleeping and finished threads, or NONE if absent. */
@@ -195,8 +196,9 @@ void hs_scheduler_map_end(void);
    The search ignores case and skips threads without a script. */
 long __stdcall hs_thread_for_script_name(char const *name);
 
-/* At map end the runtime clears temporary nodes before detaching the scenario's storage. It then stops the
-   scheduler and invalidates both object list pools. */
+/* Shuts down the script runtime for the current map. It clears temporary nodes before
+   detaching the scenario's storage. It then stops the scheduler and invalidates both
+   object list pools. */
 void hs_map_end(void);
 
 /* Attaches the loaded scenario's nodes, clears both object list pools and starts the scheduler.

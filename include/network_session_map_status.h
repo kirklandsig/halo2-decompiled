@@ -4,7 +4,8 @@
 #ifndef NETWORK_SESSION_MAP_STATUS_H
 #define NETWORK_SESSION_MAP_STATUS_H
 
-/* The status covers the selected map alone. Progress runs from 0 to 100 and includes its dependencies.
+/* Update this machine's map load status and refresh the local players' levels and ratings.
+   The status covers the selected map alone. Progress runs from 0 to 100 and includes its dependencies.
    A missing map stays at none on the tick that requests it. Three failed copies give failed status.
    A running game on this map counts as complete. Without a live session, clear the status, progress
    and display playlist. */

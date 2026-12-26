@@ -67,8 +67,9 @@ struct s_ai_weapon_definition
 	byte is_melee_weapon : 1;
 };
 
-/* The weapon the actor fights with: for a gunner the current weapon of weapon_holder_index; for others, or
-   when that has none, the current weapon of the actor's own unit. NONE if there is no such weapon. */
+/* Return the object index of the actor's active weapon or NONE if there is none.
+   For a gunner, try the current weapon of weapon_holder_index first.
+   If that supplies no weapon, or the actor is not a gunner, try the actor's own unit. */
 // @retail 0x1e1f20
 long actor_find_active_weapon(long actor_index)
 {
@@ -546,10 +547,12 @@ void actor_on_object_deleted(long actor_index, long object_index)
 	command_script_forget_object(actor_index, *object_reference);
 }
 
-/* Stops behaviors, leaves joints, squad and clump, releases props and firing positions and notifies other
-   actors. Detaches the unit or swarm before freeing the actor. For a casualty, squad_remove_actor keeps
-   the squad count and the assault records a casualty for eligible characters. */
-/* The __stdcall declaration matches the original's code. */
+/* Free the actor after detaching its unit or swarm and notifying the other actors.
+   Stop its behaviors, withdraw from shared behaviors, leave the squad and clump,
+   and release its prop references and firing positions.
+   For a casualty, squad_remove_actor keeps the squad count and the assault records
+   a casualty for eligible characters.
+   The __stdcall declaration matches the original's code. */
 // @retail 0x1e1a00 standard
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty)
 {
@@ -706,9 +709,9 @@ long __stdcall actor_initialize_unit_controller(long character_index, long squad
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// A bare slot gets its salt from the squad.
-				if (!(squad_index & k_squad_identifier_mask))
-					resolved_squad = (squad->salt << k_record_pool_salt_shift) |
+			// If the index contains only the slot number, fill its high bits with the squad's identifier.
+			if (!(squad_index & k_squad_identifier_mask))
+				resolved_squad = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)resolved_squad, false);
 			}
@@ -778,9 +781,9 @@ long __stdcall actor_create_with_swarm_support(long character_index, long squad_
 				actor_add_to_unassigned_list(actor_index);
 			else
 			{
-				// A bare slot gets its salt from the squad.
-				if (!(squad_index & k_squad_identifier_mask))
-					squad_index = (squad->salt << k_record_pool_salt_shift) |
+			// If the index contains only the slot number, fill its high bits with the squad's identifier.
+			if (!(squad_index & k_squad_identifier_mask))
+				squad_index = (squad->salt << k_record_pool_salt_shift) |
 						(squad_index & k_record_pool_index_mask);
 				squad_add_actor(actor_index, (short)squad_index, false);
 			}

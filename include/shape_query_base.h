@@ -46,8 +46,9 @@ public:
 	/* By default, return the greatest dot product of a local box corner with direction. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* The ray endpoints are in the shape's frame. For a single test the caller sets the hit fraction
-	   to the cutoff along the segment. A hit updates the record and returns a nonzero result byte.
+	/* Test the ray against the shape and return a nonzero byte if it hits.
+	   A hit updates the hit record. The caller supplies both endpoints in the shape's frame
+	   and sets the hit fraction to the cutoff along the segment.
 	   The collector form can report multiple hits. */
 	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray,
 		s_havok_collection_ray_hit *hit) const = 0;

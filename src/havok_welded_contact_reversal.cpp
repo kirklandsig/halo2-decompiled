@@ -5,8 +5,9 @@
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
 
-// The collector can already hold other contacts. Only the new normals need reversing
-// to point from the caller's second body toward the first.
+// Updates contacts with the bodies swapped and reverses the normals of the new contacts.
+// The collector can already hold other contacts, so their normals stay unchanged.
+// The new normals point from the caller's second body toward the first.
 // @retail 0x2faa60
 void c_havok_convex_contact_welder::havok_reversed_convex_welder_update(
 	void const *wrapper_body, void const *convex_body, void const *input, s_havok_collision_output *collector)

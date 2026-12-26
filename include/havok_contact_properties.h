@@ -13,9 +13,10 @@ struct matrix3x3;
 class c_material_shape;
 class hkEntity;
 
-/* Returns false without writing outputs for NONE or a missing main body. Otherwise writes the body
-   transform, velocity at the world point and change from previous_velocity, then saves the new velocity.
-   The relative rotation computed from transform is overwritten with the identity. */
+/* Returns true when it samples the motion of a world point on the component's main body.
+   Writes the body transform, velocity at the point and change from previous_velocity, then saves
+   the new velocity. The relative rotation computed from transform is overwritten with the identity.
+   Returns false without writing outputs for NONE or a missing main body. */
 bool __fastcall havok_component_sample_point_motion(
 	long component_index, vector3f *previous_velocity, point3f const *point, transform4x3f const *transform,
 	transform4x3f *matrix, vector3f *velocity, vector3f *delta_velocity, matrix3x3 *rotation);

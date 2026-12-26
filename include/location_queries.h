@@ -9,8 +9,9 @@
 union point3f;
 struct s_location;
 
-/* Raises the point in place by up to 150 steps of 0.05 world units to find a leaf. Returns 1 only if the
-   original point was inside, otherwise 0. The object index is unused. */
+/* Raises the point in place if necessary and returns 1 only if it was already inside the structure.
+   Otherwise it returns 0, even if raising the point succeeds. It tries up to 150 steps of 0.05 world
+   units to find a leaf, a piece of the space inside the structure. The object index is unused. */
 long __fastcall point_raise_into_structure(long object_index, point3f *point);
 
 /* Returns true if the cluster's background sound loop marks poor visibility. The cluster index must be valid.

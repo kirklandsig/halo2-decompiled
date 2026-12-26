@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok gathers convex vertices by byte offset and forwards shape queries to the concrete shape.
+// Havok gathers convex vertices by byte offset. The convex shape base also supplies shared
+// implementations for measuring reach, reporting ray hits and reading the first vertex.
 
 #include "havok_shape_hit_report.h"
 #include "havok_shape_vertex_layout.h"

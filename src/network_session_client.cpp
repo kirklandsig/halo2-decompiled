@@ -31,13 +31,14 @@
 #include "online_session_search.h"
 #include "game_loop.h"
 
-// Defined in network_session_membership.cpp. The noinline declaration matches the original's code.
+// Cancels the reservations for a party session ID and returns the number released.
+// The definition is in network_session_membership.cpp. The noinline declaration matches the original's code.
 __declspec(noinline) long network_session_cancel_reservations(c_network_game_session *session, const s_session_id *id);
 
-/* Drops the machines of one party from the match: they leave the session, lose their reservations and
-   are taken off the roster summary. Disbanding a member can shift indices, so the client looks up each
-   machine again by identity. Disbanding or changing hosts spares the members.
-   Removing the party clears the remaining parties' clan IDs. */
+/* Removes a party's remote machines from the match, cancels its reservations and removes it from
+   the roster summary. The local machine stays. Disbanding a member can shift indices, so the client
+   looks up each machine again by identity. A session that is disbanding or changing hosts keeps its members.
+   Removing the party from the summary clears the remaining parties' clan IDs. */
 // @retail 0x6d380
 void __stdcall session_client_remove_party(c_session_client *client, const s_session_id *id)
 {
@@ -85,6 +86,7 @@ void __stdcall session_client_remove_party(c_session_client *client, const s_ses
 
 // Fills in a player's entry in the game roster. It combines the session player's machine, controller,
 // name and appearance with the level and rating from matchmaking, if a playlist (hopper) is selected.
+// The flag at k_game_variant_rule_flags_offset is s_game_variant::teams_enabled.
 // With teams, an assigned team is held within the eight that exist. Without them default_team, the
 // player's index, replaces it. An unassigned team stays unassigned.
 // @retail 0x6e910
@@ -129,7 +131,8 @@ void session_player_table_build_entry(const s_network_session_player *player, co
 	}
 }
 
-// Queues a join request with its return address, an s_network_address_and_port passed as a long.
+// Returns true if the client adds the join request and its return address to the queue.
+// The address argument holds a pointer to an s_network_address_and_port passed as a long.
 // Returns false if the queue is full. If allocation fails, the client compacts the network heap and
 // tries once more before giving up.
 // @retail 0x6dd00
@@ -346,7 +349,8 @@ void c_session_state_joining::session_state_joining_clean_up()
 	session_state_joining_reset(state);
 }
 
-/* Matchmaking draws from the second, time-based seed. With the default limits the range is -5536 through 0. */
+/* Returns a random adjustment in milliseconds for a matchmaking timer.
+   It uses the second, time-based seed. With the default limits the range is -5536 through 0. */
 static inline short session_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
@@ -615,8 +619,8 @@ void __stdcall session_state_joining_send_target(c_session_state_joining *state_
 	}
 }
 
-/* Lets the host limit how many machines a live session can have. The change advances the version of
-   the settings sent to peers. */
+/* Returns true if this machine hosts a live session and sets its machine limit.
+   The change advances the version of the settings sent to peers. */
 static inline bool session_set_machine_limit(c_network_game_session *session, long machine_count)
 {
 	bool result = false;
@@ -659,8 +663,8 @@ bool network_session_build_game_roster(c_network_game_session *session)
 			memset(&machines, 0, sizeof(machines));
 			memset(players, 0, sizeof(players));
 
-			// data[0] is the machine mask and data[1] begins the addresses. The access through data
-			// matches the original's code.
+			// In s_game_roster_machines, data[0] is machine_mask and data[1] starts the machines array.
+			// The access through data matches the original's code.
 			long member_count = session->member_count;
 			machines.data[0] = (1 << member_count) - 1;
 			s_machine_address *addresses = (s_machine_address *)&machines.data[1];
@@ -765,7 +769,8 @@ void __stdcall session_client_answer_all_requests(c_session_client *client, long
 }
 
 // Reacts to the loss of the network link. It follows the online sign-out path when a logon task exists.
-// During a system link multiplayer game, it closes the party and match and shows a separate warning.
+// Otherwise, during a system link multiplayer game, it closes the party and match and shows a separate
+// warning. The controller mask of (word)-1 lets every controller answer.
 // @retail 0x6cad0
 void __stdcall network_sessions_on_link_lost(long unused)
 {
@@ -801,7 +806,7 @@ void __stdcall network_sessions_on_link_lost(long unused)
 #include "network_qos.h"
 long online_match_session_find(XNKID const *session_id);
 
-// Reads the session description that a probed host has put in its reply.
+// Reads the host's session description and returns true if it passes validation and fits in the probe reply.
 PRIVATE __forceinline bool qos_result_decode_description(const s_qos_result *qos, s_session_description *out)
 {
 	return session_description_decode_buffer(qos->data_size, qos->data, out);

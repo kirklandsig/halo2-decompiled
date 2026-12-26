@@ -15,7 +15,8 @@ s_event *__fastcall game_engine_event_initialize(long type, long subtype, s_even
 void __fastcall game_engine_event_set_cause_player(long player_index, s_event *event);
 
 /* Expands tokens beginning with '#' followed by lower-case letters and underscores.
-   Local player tokens use the current view. Unknown tokens are copied literally.
+   The first eligible name that starts with the token wins. Local player tokens use the current view.
+   If neither the shared rules nor the game mode recognizes the token, the text keeps it literally.
    Status messages pass NULL for event. In team games the console needs an event for
    #cause_team_opponent_score to exclude the team that caused it. The port checks for NULL.
    An empty substitution skips the next character. At the end of the string the console

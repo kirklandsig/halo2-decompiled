@@ -213,7 +213,8 @@ void c_havok_motion_deactivator::import_description(s_havok_deactivation_setting
 	radius_squared = *(float const *)&description->radius_squared;
 }
 
-// These callbacks transfer settings between live objects and their serialized descriptions.
+// Copies the ball and socket joint's bodies, priority and pivots into its description.
+// This and the following callbacks transfer settings between live objects and their saved descriptions.
 // Joint imports leave both bodies unchanged.
 // @retail 0x314090
 void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_socket_description *description)
@@ -275,7 +276,8 @@ static __forceinline float havok_vector_dot_xyz(__m128 first, __m128 second)
 	return dot;
 }
 
-// The two directions on body B must be perpendicular unit vectors and the travel limits must be ordered.
+// Returns true if the two directions on body B are perpendicular unit vectors within tolerance
+// and the minimum travel does not exceed the maximum.
 // @retail 0x314e00
 s_havok_bool_result c_havok_prismatic::valid() const
 {
@@ -334,7 +336,8 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 	return false;
 }
 
-// The relaxed test measures the change from the pose saved at its own last failure.
+// Returns true if the body's translation and rotation both fall below the relaxed sleep limits.
+// The relaxed test measures changes from its own reference pose and replaces it only on failure.
 // @retail 0x314580
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relaxed(void *body)
 {

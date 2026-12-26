@@ -10,12 +10,14 @@
 #include "unit_player_and_surface_entities.h"
 #include "game_engine_shared_rules.h"
 
-// The power-up timer lookup advances an s_player_datum pointer to match the original's code.
+// Returns the player record that holds the power-up timers.
+// The lookup advances an s_player_datum pointer to match the original's code.
 static inline s_player_datum *effect_player_get(long player_index)
 {
 	return (s_player_datum *)g_player_records->data + (player_index & 0xffff);
 }
 
+// Returns the unit record for the player's power-up check.
 // Passing the index to the helper keeps the unit read ahead of the object pool lookup.
 static inline s_unit_record *effect_unit_get(long object_index)
 {

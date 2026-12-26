@@ -1,8 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The file operations of the asynchronous task queue (async.cpp): open, read, write, copy, resize, size,
-   flush and close. Each has a callback and a function that queues it. Long positioned reads, writes and copies
-   go in steps to leave room for more urgent tasks. async_task_should_run_before orders reads within a priority
-   for the queue. */
+/* Runs file operations through the asynchronous task queue in async.cpp. Start with async_read_queue_task
+   and its worker callback async_read_task_step. Long positioned reads, writes and copies go in steps
+   to leave room for more urgent tasks. There are also whole-file loads and copies, opens, resizes,
+   size requests, flushes and closes. async_task_should_run_before orders reads within a priority. */
 
 #include "base_definitions.h"
 #include "async.h"
@@ -191,9 +191,10 @@ long async_open_queue_task(
 	return async_task_submit(priority, &task, category, async_open_task_run, done);
 }
 
-/* Copies the source file to the start of the destination in alternating read and write steps. The first
-   short read ends the copy after the write, even if it read zero bytes. A short write can still count
-   as success. Any old destination tail remains. */
+/* Performs one step of copying the source file to the start of the destination and returns 1
+   when the task ends, including on error. The worker alternates reads and writes after both seeks.
+   The first short read ends the copy after the write, even if it reads zero bytes.
+   A short write can still count as success. Any old destination tail remains. */
 // @retail 0x1a0c90
 long __stdcall async_copy_file_callback(s_async_task *task)
 {
@@ -399,7 +400,8 @@ long async_write_queue_task(
 	return async_task_submit(priority, &task, category, async_write_task_step, done);
 }
 
-/* Alternates reads and writes. A short read ends the copy without writing that part of the buffer.
+/* Copies a range between two file offsets one read or write at a time and returns 1 when the task ends.
+   Reads and writes alternate. A short read ends the copy without writing that part of the buffer.
    A short write counts the bytes written and ends the copy. */
 // @retail 0x1a1100
 long __stdcall async_copy_position_callback(s_async_task *task)

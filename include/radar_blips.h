@@ -19,7 +19,8 @@ struct s_motion_sensor_blip
 	char x;
 	char y;
 	char type; /* A _sensor_blip_ value of new_hud_frame.h, which chooses the color. */
-	char size_class; /* Normal, small or large, from the object's tag. */
+	char size_class; /* The object's tag sets the size. Speaking blips in multiplayer are large.
+	   A marker without an object has normal size. */
 };
 
 /* The blips seen on one tick */

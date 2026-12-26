@@ -19,7 +19,7 @@ enum
 	k_path_saved_link_size = 8
 };
 
-/* Jump surfaces with this bit skip the feasibility test between different path nodes. */
+/* Jump surfaces with this bit skip the feasibility test between different coordinate frames. */
 enum { k_skip_jump_feasibility_flag = 1 };
 
 /* actor_build_path_settings combines character, style and vehicle limits for one search. */
@@ -187,16 +187,16 @@ void __fastcall path_source_configure_influence(
 /* True for an ordinary edge whose saved link is excluded on this attempt. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
 
-/* Finds the point from which an actor can approach the given point in a straight line, as early on the route to its
-   sector as possible, and tells whether that is the start of the path. Goes back from the sector to its parents as long
-   as the line to each is clear and in the same coordinate frame. A sector that the search has not reached leaves both
-   outputs untouched and returns false. */
+/* Returns true if the search reached the target sector and supplies the earliest straight approach on its route.
+   Walks back through parents while the line to each is clear and in the same coordinate frame.
+   out receives the approach point. is_path_start tells whether that point is the start of the path.
+   A sector the search has not reached gives false and leaves both outputs untouched. */
 bool __fastcall path_find_approach_point(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, bool *is_path_start,
 	s_path_node_position *out);
 
-/* Turns a finished search into the steps that an actor follows. Returns whether the actor can use them. A valid route
-   can be partial. With actor_index NONE, builds the route without an actor. */
+/* Builds steps from a finished search and returns true for a usable route, even a partial one.
+   With actor_index NONE, builds the route without an actor. */
 bool __fastcall path_finalize_actor_route(
 	long actor_index, s_path_search_state *state, s_path_result_view *result);
 
@@ -206,9 +206,9 @@ bool __fastcall path_finalize_actor_route(
 void __fastcall path_set_destination(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
 
-/* Search the s_path_search_state in buffer. With a goal, success requires reaching its sector or
-   radius. Without one, a successful start leaves costs for later queries. Failure advances the
-   exclusion mask from 0 to 32, from 32 back to 0, or otherwise by one. */
+/* Returns true if the search reaches the goal's sector or radius, or if it can start without a goal.
+   buffer holds an s_path_search_state. A successful search without a goal leaves costs for later queries.
+   Failure advances the exclusion mask from 0 to 32, from 32 back to 0, or otherwise by one. */
 bool __fastcall path_search_run(byte *buffer);
 
 #endif

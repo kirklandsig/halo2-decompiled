@@ -30,7 +30,8 @@ c_havok_prismatic::c_havok_prismatic(s_havok_prismatic_description const *descri
 	import_fields(description);
 }
 
-// These joints rely on the common constraint base for cleanup.
+// Leaves cleanup to the common constraint base. Its destructor removes the constraint
+// from each attached body's listeners and releases the body's reference.
 // @retail 0x314b40
 c_havok_rigid_constraint::~c_havok_rigid_constraint() {}
 

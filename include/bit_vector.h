@@ -50,7 +50,8 @@ static inline void word_flags_set(word *flags, long bit, bool value)
    Either input can also be the result. */
 void __fastcall bit_vector_intersect(dword *result, dword *first_bits, dword *second_bits, long bit_count);
 
-/* Bit numbers start at zero. The setters take bits 0 to 31 in a dword or 0 to 15 in a word.
+/* The setters set or clear one bit, and bit_vector_has_bit returns true if the bit is set.
+   Bit numbers start at zero. The setters take bits 0 to 31 in a dword or 0 to 15 in a word.
    The test takes a bit number across an array of dwords. */
 void __fastcall dword_flag_set(dword *flags, long bit, bool value);
 void __fastcall word_flag_set(word *flags, long bit, bool value);

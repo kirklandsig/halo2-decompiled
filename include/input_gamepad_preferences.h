@@ -11,9 +11,10 @@ struct s_gamepad_preferences;
    120 degrees per second horizontally and 60 vertically. Both pitch inversion options start off. */
 void __fastcall input_preferences_set_defaults(s_gamepad_preferences *preferences);
 
-/* Once input is ready, records the first insertion. A change can end a movie once two seconds have
-   passed since either the latest grace timer reset or the first insertion. Movies allowed during
-   map copying and those that ignore gamepad changes keep playing. */
+/* Records the first gamepad insertion and ends eligible movies on a gamepad change.
+   It ignores changes until gamepad preferences are initialized. Either the latest grace
+   timer reset or the first insertion must be at least two seconds ago. Movies allowed
+   during map copying and those that ignore gamepad changes keep playing. */
 void __fastcall input_on_gamepad_change(dword device_changes);
 
 /* True when the controller's player can steer a hover or flight vehicle from the current seat.

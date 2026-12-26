@@ -19,8 +19,9 @@
 // @retail 0x2011f0
 void squad_initialize_orders_and_activity(long squad_index)
 {
-	// The records of the squad in g_squads and in the scenario. Both lookups are by byte offset to match the
-	// original's code.
+	// Look up the live squad and its scenario definition. These are squad_get(squad_index) and
+	// g_scenario->squads[squad_index & k_record_pool_index_mask].
+	// Both lookups use byte offsets to match the original's code.
 	s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_datum));
 	s_squad_placement_definition *definition = (s_squad_placement_definition *)(
 		g_scenario->squad_data + (squad_index & k_record_pool_index_mask) * sizeof(s_squad_placement_definition));

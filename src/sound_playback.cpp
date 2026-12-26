@@ -549,9 +549,9 @@ void sound_source_get_position(s_sound_location_source const *source, long liste
 	}
 }
 
-/* How far a sound is from a listener: 0 for a sound without a position, the square of the distance for one
-   placed in the world, but the plain distance for one placed relative to the listener. A column counts on
-   the ground plane only, and is FLT_MAX away from a listener above or below it. */
+/* Returns the squared distance to a world sound, the plain distance to a sound relative to the listener,
+   or zero for a sound without a position. For a column, only horizontal distance counts.
+   A listener above the top or below the base gives FLT_MAX. */
 // @retail 0x127e20
 real sound_source_get_listener_distance(long listener_index, s_sound_location_source const *source)
 {
@@ -1139,8 +1139,9 @@ long sound_definition_rate_limited(long definition_index, long *stage_index)
 	return result;
 }
 
-/* Asks the source of a playing sound where it is now. When the source is gone, source_lost is set and the
-   sound may go on where it last was only if it plays once and its class does not stop without a source. */
+/* Updates the sound's location from its source and returns true if playback may continue.
+   A NULL source leaves the location unchanged and returns true. A failed update sets source_lost.
+   The sound can then continue at its last location only if it plays once and its class allows it. */
 // @retail 0x127f10
 bool sound_playback_update_source(long sound_index, s_sound_source_callbacks const *source, s_sound_playback_flags *flags)
 {
@@ -1168,8 +1169,9 @@ bool sound_playback_update_source(long sound_index, s_sound_source_callbacks con
 	return result;
 }
 
-// Asks the source, if there is one, where the sound is now. This happens after the sound's start time or during a
-// pause. Returns false if the source is gone and the sound must stop.
+// Refreshes the sound's location and returns true if playback may continue.
+// Calls the source's update function, if present, after the sound's start time or during a pause.
+// Returns false only if the source is gone and the sound must stop.
 static __forceinline bool sound_playback_refresh_source(long sound_index, s_sound_playback *sound, s_sound_playback_flags *flags)
 {
 	bool result = true;
@@ -1179,7 +1181,8 @@ static __forceinline bool sound_playback_refresh_source(long sound_index, s_soun
 	return result;
 }
 
-// Updates where a playing sound is. Returns false when a failed source update makes it stop.
+// Updates the sound's location and returns true if playback may continue.
+// A distance delay or an already lost source skips the update. A failed update can make the sound stop.
 // @retail 0x127fc0
 bool sound_playback_update_location(long sound_index)
 {
@@ -1273,7 +1276,8 @@ long sound_class_apply_ducking(short class_index)
 	return *(long *)&gain;
 }
 
-/* Declared inline to match the original's code. */
+/* Computes a sound's gain from its definition, its class and the supplied gain.
+   Declared inline to match the original's code. */
 inline long sound_definition_get_gain(void const *definition_pointer, long gain, real interpolation);
 
 // Gets a sound's gain in decibels: a value between the bounds of its definition, interpolated as linear gain,
@@ -1448,9 +1452,9 @@ static inline short sound_definition_priority(s_sound_definition const *definiti
 	return sound_class_definition_get(definition->sound_class_index)->priority;
 }
 
-/* Whether a playing sound should give way to another one. The other's class has a higher priority or,
-   at the same priority, the other has a smaller listener distance, squared for world sounds. Between two
-   of the same definition the later rate limit stage comes before the distance. */
+/* Returns true if other_index outranks sound_index for a voice. The caller supplies the listener
+   distance of other_index, squared for a world sound. Higher class priority wins.
+   For the same definition, a later rate limit stage wins next. A shorter distance breaks a tie. */
 // @retail 0x128b90
 bool sound_playback_outranks(long other_index, long sound_index, real distance)
 {
@@ -1534,7 +1538,8 @@ static __forceinline long sound_gain_interpolate_linear(real progress)
 	return sound_gain_to_decibels((upper - lower) * fraction + lower);
 }
 
-/* The same with the square root of the progress, which changes faster at the quieter end. */
+/* Returns the gain in decibels as real bits for a fade from silence at zero to full gain at one.
+   The square root of the progress makes the gain change faster at the quieter end. */
 static __forceinline long sound_gain_interpolate_power(real progress)
 {
 	real fraction = progress;
@@ -2433,9 +2438,9 @@ static inline real sound_vector_normalize(vector3f *vector)
 	return length;
 }
 
-/* The Doppler shift of a sound for a listener, in cents, from the speeds of the listener and the sound along
-   the line between them. Sound travels 111.5 world units per second, and the frequency ratio is kept between
-   1/8 and 4. */
+/* Returns the pitch change caused by motion along the line between the listener and the sound.
+   This Doppler shift is in cents, with 1200 cents per octave. Sound travels 111.5 world units per
+   second. The frequency ratio stays between 1/8 and 4. */
 // @retail 0x12a9d0
 real sound_listener_get_doppler_pitch(long listener_index, s_sound_position const *position)
 {
@@ -2537,6 +2542,7 @@ struct s_driver_voice_index_view
 	byte unknown04[0x6c - 4];
 };
 
+// Finds the first idle channel of the requested type that no voice holds, or returns NONE.
 // The separate declaration forces the original compiler to inline this helper.
 static __forceinline short sound_voice_find_available_channel(long type);
 
@@ -2557,12 +2563,13 @@ static inline short sound_voice_find_available_channel(long type)
 	return result;
 }
 
+// Assigns a channel and returns true if the voice gets the channel and any required buffer.
 // The separate declaration forces the original compiler to inline this helper.
 static __forceinline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_playback *sound);
 
-/* Assigns an idle channel and returns false if the channel or required buffer is unavailable.
-   An explicit buffer request takes precedence and requires an idle buffer. Otherwise a positional sound gets
-   a driver voice whose buffer it may share. */
+/* Returns true if the voice gets an idle channel and any required buffer.
+   An explicit buffer request takes precedence and requires an idle buffer. Otherwise a positional sound
+   gets a driver voice whose buffer it may share. Returns false if either required resource is unavailable. */
 static inline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_playback *sound)
 {
 	short channel = sound_voice_find_available_channel((char)voice->definition_type);
@@ -2597,8 +2604,8 @@ static inline bool sound_voice_assign_channel(s_sound_voice *voice, s_sound_play
 	return true;
 }
 
-/* Makes sure that a voice has a channel and the buffer it needs. Otherwise stops its sound, frees
-   the voice and returns false. */
+/* Returns true if the voice has or obtains a channel and any required buffer.
+   Otherwise stops its sound, frees the voice and returns false. */
 // @retail 0x1295e0
 bool __stdcall sound_voice_ensure_channel(short voice_index)
 {

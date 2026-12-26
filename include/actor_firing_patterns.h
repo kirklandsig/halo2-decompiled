@@ -46,7 +46,8 @@ CHECK_SIZE(s_combat_blend_values, 0x40);
 CHECK_OFFSET(s_combat_blend_values, minimum_separation_time, 0x28);
 CHECK_OFFSET(s_combat_blend_values, maximum_separation_time, 0x2c);
 
-/* Direct and gunner attacks need a prop (a known object or swarm) as the firing target
+/* Returns true if the actor qualifies for a chance roll for this kind of special attack.
+   Direct and gunner attacks need a prop (a known object or swarm) as the firing target
    and a threat at least as high as _threat_perceived.
    The gunner attack also requires a gunner. Delayed fire needs no firing target, a threat at least as high
    as _threat_remembered and at least 2.5 seconds since contact. */
@@ -73,7 +74,8 @@ void __fastcall actor_resolve_aim_direction(long actor_index, vector3f *directio
    weapon or a matching pattern returns false and leaves pattern_out alone. */
 bool __fastcall actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_values *pattern_out);
 
-/* Only a gunner attack needs a final target check. All other attacks pass.
+/* Returns true if the special attack passes its final target check.
+   All attacks except gunner attacks pass automatically.
    For a gunner attack the caller must supply an actor with a valid target_prop_ref_index.
    The target must be in a vehicle or be a nonplayer on foot with at least three enemies of the
    gunner within six units of the target. A nearby swarm counts once per creature. */
@@ -83,9 +85,10 @@ bool __fastcall actor_can_commit_special_fire(long actor_index, short special_ty
    nonhostile actor or player is inside the friendly blast radius. On failure keeps the old destination. */
 bool __fastcall actor_try_set_grenade_target(s_path_node_position const *target, long actor_index);
 
-/* A burst writes direction and spread, keeping the shot within 30 degrees of the weapon. Direct shots aim
-   from origin. Ballistic shots use the launch direction and write the optional speed. Primary-only fire also
-   returns true but leaves those outputs alone. Other states return false. On every call the optional object
+/* Returns true during a burst or primary-only fire and false in all other states.
+   A burst writes direction and spread, keeping the shot within 30 degrees of the weapon.
+   Direct shots aim from origin. Ballistic shots use the launch direction and write the optional speed.
+   Primary-only fire and failure leave direction, spread and speed alone. On every call the optional object
    receives the burst target's object index for a prop in state _prop_perceived or higher, otherwise NONE. */
 bool __fastcall actor_get_shot_aim(
 	long actor_index, point3f const *origin, vector3f *direction, real *out_speed, real *out_spread,

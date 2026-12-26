@@ -1,6 +1,11 @@
-/* Each machine in a party or match can bring up to four players. The leader chooses what to play.
-   The host admits machines and sends everyone the roster and settings. It can hand the game to a peer.
-   If it disappears, the peers can elect a new host. The session closes if they cannot agree in time. */
+/* These functions open, run and close a party or match and handle messages between its machines.
+   Start at network_session_initialize, then network_session_host or network_session_join.
+   network_session_run_state advances the session one tick at a time.
+
+   Each member is a machine with up to four players. A peer is a member other than the host.
+   The leader chooses what to play. The host admits machines and sends everyone the roster and settings.
+   The host can hand the game to a peer. If it disappears, the peers can elect a new host.
+   The session closes if they cannot agree in time. */
 
 #ifndef NETWORK_SESSION_HOST_AND_PEERS_H
 #define NETWORK_SESSION_HOST_AND_PEERS_H
@@ -32,13 +37,13 @@ struct s_session_member_identity;
 struct s_session_parameters;
 struct s_session_summary;
 
-/* Roster searches return the first matching index or NONE if the roster or entry is missing.
-   This search compares the complete machine identity, including the current network address. */
+/* Returns the first member index matching the complete machine identity, including the current network address.
+   All roster searches return the first matching index or NONE if the roster or entry is missing. */
 long __fastcall network_session_find_member(
 	c_network_game_session *session, const s_session_member_identity *identity);
 
-/* This search compares only the six-byte machine address, which can match a returning member whose full
-   identity has changed. */
+/* Returns the first member index matching the six-byte machine address, or NONE.
+   The address alone can match a returning member whose full identity has changed. */
 long __fastcall network_session_find_member_by_machine(
 	c_network_game_session *session, const s_machine_address *address);
 
@@ -61,7 +66,8 @@ void __fastcall network_session_disband_member(c_network_game_session *session, 
    peer with a channel to confirm. */
 void __fastcall network_session_set_mode(c_network_game_session *session, long mode);
 
-/* Accept only a reply still owed for the current mode and change count. The last reply ends the wait. */
+/* Counts a reply and returns true if the peer still owes it for the current mode and change count.
+   The last outstanding reply ends the wait. */
 bool __fastcall network_session_handle_mode_acknowledge(
 	c_network_game_session *session, const s_network_message_mode_acknowledge *message, long connection_index);
 
@@ -74,27 +80,33 @@ s_session_id *__fastcall network_session_get_id(c_network_game_session *session)
 /* Returns true if an initialized member uses this observer channel. NONE returns false. */
 bool __fastcall network_session_channel_has_member(c_network_game_session *session, long channel_index);
 
-/* Any member of a live session can ask to stop matchmaking. The host records the request for the party. */
+/* Requests a stop to matchmaking and returns true if the session is live. Any member can ask.
+   The host records the request for the party. A peer can return true without a channel to the host. */
 bool __fastcall network_session_request_matchmaking_stop(c_network_game_session *session);
 
-/* Report this machine's properties in a live session. The host updates its own roster entry directly. */
+/* Reports this machine's properties and returns true if the session is live.
+   The host updates its own roster entry directly. A peer can return true without a channel to the host. */
 bool __fastcall network_session_set_local_properties(
 	c_network_game_session *session, const s_session_parameters *properties);
 
-/* Local slots and controllers run from 0 through 3. The player requests below require a live session.
-   A peer can receive a refusal after returning true. On the host, success means the slot holds this
-   XUID and the host copied the requested s_player_properties and voice flags. */
+/* Adds a local player and returns true if the host fills the slot or a live peer prepares the request.
+   Local slots and controllers run from 0 through 3. The player requests below require a live session.
+   A peer can return true without a channel or receive a refusal later. On the host, success means the
+   slot holds this XUID and the host copies the requested s_player_properties and voice flags.
+   A failed replacement can leave the slot empty. */
 bool __fastcall network_session_player_add(
 	c_network_game_session *session, long slot, const XUID *identity, long controller_index,
 	const byte *properties, long voice_flags);
 
-/* Update the player's controller, requested s_player_properties and voice flags. The host requires
-   an occupied slot and leaves the settings it assigned untouched. */
+/* Updates a player's request and returns true if the host updates an occupied slot or a live peer
+   prepares the request. The request covers the controller, requested s_player_properties and voice flags.
+   The host leaves the settings it assigned untouched. */
 bool __fastcall network_session_player_set_properties(
 	c_network_game_session *session, const byte *properties, long slot, long volatile controller_index,
 	long voice_flags);
 
-/* A peer requests removal by local slot. Only the host checks that the slot is occupied. */
+/* Requests removal by local slot and returns true if the host removes a player or a live peer
+   prepares the request. Only the host checks that the slot is occupied. */
 bool __fastcall network_session_player_remove(c_network_game_session *session, long slot);
 
 /* Boots a member by index if this machine is the host. Booting this machine disconnects it immediately.
@@ -105,8 +117,8 @@ bool __fastcall network_session_host_boot_member(c_network_game_session *session
    host already leads. */
 bool __fastcall network_session_host_become_leader(c_network_game_session *session);
 
-/* While hosting, looks for a successor: this peer or, for NONE, the best of all peers. The host plans
-   to stay as a peer. True means it was hosting, even if there was nobody else to take over. */
+/* Requests a successor and returns true only in the hosting state, even if no peer can take over.
+   The host considers the named peer or, for NONE, the best of all peers. It plans to stay as a peer. */
 bool __fastcall network_session_host_seek_successor(c_network_game_session *session, long peer_index);
 
 /* The host assigns s_player_properties by roster index without changing the player's request.
@@ -123,8 +135,9 @@ long __fastcall network_session_get_language(c_network_game_session *session);
 /* Return the live session's limit or MAXIMUM_PLAYERS_PER_SESSION without a live session. */
 long __fastcall network_session_get_maximum_players(c_network_game_session *session);
 
-/* Only the leader of a live session can request these settings. A leader hosting the session applies
-   them directly. A peer can return true even if it has no channel to send the request to the host.
+/* Requests a session mode and returns true if this machine leads a live session.
+   Only the leader of a live session can request the settings below. A leader hosting the session
+   applies them directly. A peer can return true even if it has no channel to send the request to the host.
    A mode change starts a new round of acknowledgements. */
 bool __fastcall network_session_parameters_set_mode(c_network_game_session *session, long mode);
 
@@ -134,7 +147,8 @@ bool __fastcall network_session_parameters_set_hopper_index(c_network_game_sessi
 /* The leader can clear the lobby status. The supplied value is ignored. */
 bool __fastcall network_session_parameters_clear_lobby_status_code(c_network_game_session *session, long unused_value);
 
-/* The leader can publish a validated matchmaking roster or pass a null summary to clear it. */
+/* Requests a matchmaking roster change and returns true if the live session's leader supplies
+   a valid summary or passes NULL to clear it. A peer can succeed before the host sees the request. */
 bool __fastcall network_session_parameters_set_summary(
 	c_network_game_session *session, const s_session_summary *summary);
 
@@ -158,8 +172,9 @@ bool __fastcall network_session_id_differs(
 bool __fastcall network_session_parameters_set_join_destination(
 	c_network_game_session *session, const s_session_join_destination *destination);
 
-/* The following settings require a live host, even if another member leads. A NULL ID clears
-   the record of the online round. */
+/* Sets the online round ID and returns true if this machine hosts a live session.
+   A NULL ID clears the record of the round. The following settings also require a live host,
+   even if another member leads. */
 bool __fastcall network_session_host_set_round_id(c_network_game_session *session, const s_session_id *id);
 
 /* Clear the stop request before a new search. Succeeds even if nobody asked to stop. */
@@ -190,8 +205,8 @@ bool __fastcall network_session_players_match(c_network_game_session *session, c
 bool __fastcall network_session_address_is_joining_host(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
-/* The same for the host whose session this machine no longer wants to join. The answer is always false
-   unless it is canceling a join. */
+/* Returns true if this machine is canceling a join and the address matches the saved host address.
+   The comparison ignores the port. */
 bool __fastcall network_session_address_is_leaving_host(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
@@ -201,8 +216,9 @@ bool __fastcall network_session_address_is_leaving_host(
 long __fastcall network_session_add_local_player(
 	c_network_game_session *session, long member_index, long slot, const XUID *identity);
 
-/* Applies a countdown request on the host, which accepts it from any remote member. Only the leader can start
-   or stop the timer. A player can delay a running countdown. */
+/* Handles a countdown request and returns true if a live host recognizes the sender as a remote member.
+   Only the leader can start or stop the timer. A player can delay a running countdown.
+   A request can succeed without changing the timer. */
 bool __fastcall network_session_handle_countdown_timer(
 	const s_network_message_countdown_timer *message, c_network_game_session *session, long connection_index);
 
@@ -219,12 +235,13 @@ bool __fastcall network_session_handle_session_boot(
    true, even for a decline from another machine. */
 bool __fastcall network_session_handle_host_decline(c_network_game_session *session, long connection_index);
 
-/* During the host transition, mark the replying peer ready and clear its need to reconnect.
-   Return false outside the transition or for an unknown or local sender. */
+/* Marks a peer ready and returns true if a known remote peer confirms the new host during the transition.
+   This clears the peer's need to reconnect. Other senders and replies outside the transition return false. */
 bool __fastcall network_session_handle_peer_ready(c_network_game_session *session, long connection_index);
 
-/* The host accepts a known peer's channel. A peer replies with a decline and identifies the host if it has
-   a live session. A false result leaves the refusal to the dispatcher. */
+/* Handles a channel announcement and returns true if this machine accepts the channel or sends a decline.
+   The host accepts a known peer's channel. A peer declines and identifies the host if it has a live session.
+   A false result leaves the refusal to the dispatcher. */
 bool __fastcall network_session_handle_peer_establish(c_network_game_session *session, long connection_index);
 
 /* Records that the host refused a local player. A refusal applies only while the local slot is empty.
@@ -236,8 +253,8 @@ bool __fastcall network_session_handle_player_refuse(
 bool __fastcall network_session_handle_player_remove(
 	c_network_game_session *session, long connection_index, const s_network_message_player_remove *message);
 
-/* During an election, mark a refusing peer as failed. Restart the stability timer if it had
-   agreed on the proposed host. */
+/* Marks a refusing peer as failed and returns true if a known remote member refuses during an election.
+   Restart the wait for a stable choice if that peer previously agreed on the proposed host. */
 bool __fastcall network_session_handle_election_refuse(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
@@ -256,11 +273,13 @@ bool __stdcall network_session_handle_delegate_leader(
 bool __fastcall network_session_handle_host_handoff_acknowledge(
 	c_network_game_session *session, long connection_index, const byte *message_data);
 
-/* The leader may ask the host to remove another machine, including the host itself. */
+/* Handles a boot request and returns true if the live host recognizes the remote leader and its target
+   is another member. The target can be the host itself. A handoff or disband can prevent peer removal
+   even when the request succeeds. */
 bool __stdcall network_session_handle_boot_machine(
 	c_network_game_session *session, long connection_index, const s_network_message_peer_identity *message);
 
-/* While canceling a join, close the session on a reply from the saved host address. Ignore the port. */
+/* Closes the session when the saved host answers a pending join cancellation. Ignore the port. */
 void __fastcall network_session_handle_join_abort_reply(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
@@ -268,16 +287,17 @@ void __fastcall network_session_handle_join_abort_reply(
    hosts, keep the roster and return false. If the chosen successor leaves, restart the search. */
 bool __fastcall network_session_member_leave(c_network_game_session *session, long member_index);
 
-/* The host applies the changes to the settings that a peer asks for. Any peer can set or clear the matchmaking
-   stop request. Other changes from anyone but the leader are ignored. Rejecting a roster summary or destination
-   returns false but leaves other accepted changes in effect. */
+/* Handles a settings request and returns true if the live host recognizes the remote sender and rejects
+   neither a roster summary nor a destination. Any peer can set or clear the matchmaking stop request.
+   The host ignores other changes from anyone but the leader, even when it returns true.
+   Rejecting a roster summary or destination returns false but leaves other accepted changes in effect. */
 bool __fastcall network_session_handle_parameters_request(
 	const s_network_message_parameters_request *message, c_network_game_session *session,
 	long connection_index);
 
-/* Answers the host's proposal of a successor, which must be a known member other than the current host. The
-   machine remembers the choice and echoes it unless it is both departing and nominated. Outside a live session,
-   it begins leaving and returns false. */
+/* Checks the host's proposal and returns true if it identifies a known member other than the host
+   in a live session. The machine remembers the choice and echoes it. A departing machine nominated
+   as successor does neither but still returns true. Outside a live session it calls leave and returns false. */
 bool __stdcall network_session_handle_host_handoff(
 	c_network_game_session *session, const s_network_message_handoff *message);
 
@@ -303,7 +323,8 @@ bool __fastcall network_session_initialize(
 	c_network_game_session *session, long owner_index, s_network_observer *observer,
 	s_network_session_list *session_list, long session_kind, long key_index, void *out_of_band_sender);
 
-/* Closes any local copy of the destination session before trying to join it. True means the join started.
+/* Starts joining another session and returns true once the join starts. The peer still needs the host's
+   first roster and settings. The attempt closes any local copy of the destination session first.
    Joining needs secure addresses. With uses_local_addresses set, the host's address cannot be found and the
    join fails. Each player supplies an XUID, playlist level and rating. Missing levels and ratings are NONE.
    The request takes up to MAXIMUM_PLAYERS_PER_SESSION players and optional s_matchmaking_join_details.
@@ -324,11 +345,13 @@ bool __stdcall network_session_host(
 	long player_count, const XUID *identities, const long *hopper_levels,
 	const s_session_id *party_session_id, long reservation_timeout);
 
-/* Adds a joining machine to the roster, attaches its channel and optionally reserves places by XUID and
-   playlist level for its party. The timeout is in milliseconds or NONE for no expiry. The host refuses a
-   returning machine whose roster entry has no channel. An exact duplicate during the initial wait for properties
-   succeeds with the existing channel. Any other returning machine loses its old roster entry before
-   the host tries to attach a new channel. Only failure writes an e_join_refusal to refusal_reason. */
+/* Admits a machine and returns true if it gets a roster slot and channel or keeps them on an early retry.
+   The host can also reserve places by XUID and playlist level for its party. Admission can succeed even
+   if some reservations fail. The timeout is in milliseconds or NONE for no expiry.
+   The host refuses a returning machine whose roster entry has no channel. An exact duplicate during the
+   initial wait for properties succeeds with the existing channel. Any other returning machine loses its old
+   roster entry before the host tries to attach a new channel. Only failure writes an e_join_refusal
+   to refusal_reason. */
 bool __stdcall network_session_admit_machine(
 	c_network_game_session *session, const s_session_member_identity *identity, long player_count,
 	const XUID *identities, const long *hopper_levels, bool reserves_places, long reservation_timeout,
@@ -346,9 +369,9 @@ bool __fastcall network_session_reply_join_request(
 bool __stdcall network_session_handle_host_reestablish(
 	c_network_game_session *session, const s_network_address_and_port *address);
 
-/* Checks an incoming join request. The query header starts an s_network_message_join_request. A listener can
-   defer an eligible request. Otherwise the host replies immediately. Always returns true, including on
-   refusal. */
+/* Handles an incoming join request and always returns true, including on refusal or deferral.
+   The query header starts an s_network_message_join_request. A listener can defer an eligible request.
+   Otherwise the host replies immediately. */
 bool __stdcall network_session_handle_join_request(
 	c_network_game_session *session, const s_network_message_session_query *message,
 	const s_network_address_and_port *address);
@@ -365,8 +388,9 @@ bool __stdcall network_session_handle_election(
    counts as losing the host and returns false. */
 bool __stdcall network_session_handle_parameters_update(c_network_game_session *session, const void *message);
 
-/* Apply an s_membership_update to the roster and channels. A mismatched base version counts as a
-   lost host. An inconsistent roster closes the session. Both return false. */
+/* Applies an s_membership_update and returns true if the roster and channel changes pass all checks.
+   A mismatched base version counts as a lost host. An inconsistent roster or failure to attach
+   a channel closes the session. All three failures return false. */
 bool __stdcall network_session_handle_membership_update(c_network_game_session *session, const void *message);
 
 /* Runs a session for one tick, unless it is closed or disconnected. Advances the state before checking for lost

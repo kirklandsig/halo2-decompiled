@@ -148,9 +148,9 @@ public:
 	bool sign_in_online;
 };
 
-/* Rebuilds the rows and clears the profile cache. Sign-in includes built-in profiles and skips those in
-   use. The first row offers to create a profile unless the machine is in a party it has not begun to
-   leave. */
+/* Rebuilds the rows and clears the profile cache. Sign-in skips profiles already in use except for
+   built-in profiles. The editor leaves out built-in profiles.
+   The first row offers to create a profile unless the machine is in a party it has not begun to leave. */
 void __fastcall profile_list_rebuild(void *profile_list);
 
 /* Looks up the controller's remembered profile name on the hard disk and among built-in profiles,

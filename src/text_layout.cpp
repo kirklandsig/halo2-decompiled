@@ -1,7 +1,9 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* The style of the text that is drawn next (font, colors, shadow, justification and tab stops) and the layout
-   of text: splitting it into lines, placing each character and measuring the result. The drawing itself is
-   done by a callback, which gets one character at a time. Start at text_layout_lines, near the end. */
+/* Sets the text style, checks whether glyphs are loaded and lays out text for drawing or measurement.
+   The style selects the font, colors, shadow, justification and tab stops.
+   Start at text_layout_lines, near the end, to see how the game splits text into lines and places
+   each character. A callback draws one character at a time.
+   Start at text_string_is_ready to see how the game requests missing glyphs. */
 
 #include "base_definitions.h"
 #include "font_prediction_argument.h"
@@ -265,8 +267,9 @@ static __forceinline dword alpha_rgb_to_pixel32(real alpha, real const *rgb)
 	return pixel;
 }
 
-// Starts a walk over decoded characters. The shadow is never more opaque than the text. Returns false if
-// font_get returns no header. A failed font load can still supply one.
+// Sets up a walk over decoded characters and returns true if font_get supplies a font header.
+// Returns false without a header. A failed font load can still supply one.
+// The shadow is never more opaque than the text.
 // @retail 0x13f470
 bool text_iterator_initialize(s_text_iterator *iterator, long font, short justification, dword const *string,
 	short style, color4f const *color, bool const *shadow, color4f const *shadow_color)
@@ -360,8 +363,9 @@ void text_iterator_next(s_text_iterator *iterator)
 	iterator->token = token;
 }
 
-// Requests missing glyphs and returns false if any character still needs its header or pixels. If font_get
-// returns no header, the loop never runs and the result stays true.
+// Requests missing glyphs and returns true if every character checked has its header and pixels.
+// Returns false if any still need loading. If font_get returns no header, the loop never runs
+// and the result stays true.
 // @retail 0x13eeb0
 bool text_characters_are_ready(dword const *string, long font)
 {
@@ -445,7 +449,8 @@ bool text_string_is_ready(word const *string, long font)
 	return text_characters_are_ready(characters, font);
 }
 
-// Does the same as text_string_is_ready with the font of the text style.
+// Requests missing glyphs in the current text style's font and returns true if all glyphs checked are ready.
+// Like text_string_is_ready, checks up to 2047 decoded characters and returns true without a font header.
 // @retail 0x13ef30
 bool text_string_is_ready_as_styled(word const *string)
 {
@@ -519,9 +524,10 @@ struct s_text_line_measurement
 };
 
 // Measures one line and finds where the next one begins. A control token (a tab, a carriage return, a change of
-// justification or the end) or a wrap ends the line. After the first glyph, a glyph that reaches the right edge adds
-// no width. A wrap goes back to the last usable break. Without a break, the overflowing glyph stays in the span that is
-// drawn, where the edge clips it, and the next line begins just after it.
+// justification or the end) or a wrap ends the line. After the first glyph, a glyph whose advance, bearing and
+// kerning take the pen to or past the right edge adds no width. A wrap goes back to the last usable break.
+// Without a break, the glyph stays in the span to draw and the next line begins just after it.
+// Drawing clips only the part of the glyph image that falls outside the bounds.
 // @retail 0x13ef40
 s_text_line_measurement text_measure_line(s_text_iterator *iterator, point2f const *position, box2f const *bounds,
 	real scale)

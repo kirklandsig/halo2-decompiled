@@ -17,13 +17,13 @@ void __fastcall main_frame_timing_reset(void);
    A frame already at or past its target skips the wait and leaves frame_due clear. */
 void __fastcall main_time_wait_for_vblank(void);
 
-/* Return false without a running game or a display interval. Otherwise sync unless movie playback
-   overrides the setting. */
+/* Returns true if frames should follow the display's vertical blanks.
+   A running game and a display interval are required. Movie playback can then override the setting. */
 bool __fastcall main_time_is_synced_to_vblank(void);
 
-/* Start from the later of the last target and the first blank after the wait. Add the display
-   interval only when synchronized. If the display has passed the new target, use its count.
-   Return the elapsed seconds between targets, clamped to 0 through 10. */
+/* Schedules the end of the next frame and returns the elapsed seconds between targets, clamped to 0 through 10.
+   Start from the later of the last target and the first blank after the wait. Add the display interval
+   only when synchronized. If the display has passed the new target, use its count. */
 real __fastcall main_time_advance_frame(void);
 
 #endif

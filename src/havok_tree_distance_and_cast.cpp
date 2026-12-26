@@ -17,7 +17,8 @@
 #include <xmmintrin.h>
 #include "havok_tree_distance_and_cast.h"
 
-// Each mark records the low 32 bits of the time stamp counter while the buffer has room.
+// Appends a labeled timing mark if the buffer has room. The mark records the low 32 bits
+// of the time stamp counter.
 __forceinline void havok_timer_add_mark(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;

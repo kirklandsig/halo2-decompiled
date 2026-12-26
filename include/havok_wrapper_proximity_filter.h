@@ -1,4 +1,5 @@
-/* Havok unwraps the second body to find the closest points on its tree of shapes. */
+/* Havok unwraps the second body to find the closest points on its tree of shapes.
+   A welder is the collision agent for this wrapped tree. It filters contacts between neighboring shapes. */
 
 #ifndef HAVOK_WRAPPER_PROXIMITY_FILTER_H
 #define HAVOK_WRAPPER_PROXIMITY_FILTER_H

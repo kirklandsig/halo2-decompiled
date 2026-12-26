@@ -41,7 +41,8 @@ c_menu_push_button::c_menu_push_button(short button_index, word user_flags) :
 {
 }
 
-// The destructors of the button have no code of their own.
+// Destroying a button detaches its handlers and deletes its children.
+// The button's destructors have no code of their own.
 // @retail 0x237623 deleting c_menu_push_button
 // @retail 0x19b8b1 destructor c_menu_push_button
 
@@ -357,9 +358,10 @@ void c_menu_push_button::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// Presses the button on A or Start and moves the focus on a direction: up and left to the previous sibling
-// that can take it, down and right to the next, round either end. Blocked directions and other events go to
-// the parent. Returns true if the event was handled.
+// Handles button presses and focus movement and returns true if the button or a parent handles the event.
+// A or Start presses the button. Up and left move to the previous sibling that can take focus.
+// Down and right move to the next. Movement wraps at either end.
+// Blocked directions and other events go to the parent.
 // @retail 0x2540e8
 bool c_menu_push_button::handle_event(s_widget_event *event)
 {

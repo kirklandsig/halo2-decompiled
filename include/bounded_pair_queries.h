@@ -35,7 +35,9 @@ public:
 			collector);
 	}
 
-	/* The optional start collector receives contacts within tolerance at the start of the sweep. */
+	/* Sweeps the moving shape against the candidate children of the tree and sends hits along
+	   the path to collector. The optional start_collector receives contacts within tolerance
+	   at the start of the sweep. */
 	virtual void linear_cast(void const *other_body, void const *tree_body, void const *input,
 		void *collector, void *start_collector)
 	{

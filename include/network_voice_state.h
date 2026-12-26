@@ -1,4 +1,5 @@
-/* Voice chat in a game or lobby. The network observer limits how many machines can hear us directly.
+/* Holds the settings for voice chat in a game or lobby and the memory pools for chat and voice mail.
+   The network observer limits how many machines can hear us directly.
    Each player's voice settings and mute list decide who can hear whom. */
 
 #ifndef NETWORK_VOICE_STATE_H

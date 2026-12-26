@@ -44,8 +44,9 @@ void __stdcall game_state_cache_lock_release(void *address, long user_data);
    If the texture cache cannot lend space, writes directly from game memory and waits for completion. */
 void __fastcall game_state_cache_write(short slot);
 
-/* Waits for any pending write, then reads the selected checkpoint into the live game state.
-   Returns false if the slot holds no complete copy or the read comes back short. */
+/* Reads the selected checkpoint and returns true if the slot is marked valid and the byte count
+   equals the full state size. Waits for any pending write first. The console reads into the live
+   game state. The port reads into the caller's buffer. An invalid slot or a short read gives false. */
 #if GAME_BUILD /* The port reads into memory beside the running game, which stays whole when the read fails. */
 bool __fastcall game_state_cache_read(short slot, void *memory);
 #else

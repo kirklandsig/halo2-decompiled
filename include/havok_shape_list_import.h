@@ -13,7 +13,9 @@ struct s_havok_shape_filter_entry
 	long collision_filter;
 };
 
-/* Filter updates read the user value and copy the second array of s_havok_shape_list_info as filter values. */
+/* Filter updates read the user value and the second array of s_havok_shape_list_info.
+   The 12 bytes of child_shapes hold the first array's pointer, size and capacity flags.
+   The update skips that array and reads the collision filters from the second one. */
 struct s_havok_shape_list_settings
 {
 	long user_value;
@@ -41,7 +43,8 @@ CHECK_SIZE(s_havok_shape_list_settings, 0x18);
 CHECK_OFFSET(c_havok_shape_list_filters, entries, 0xc);
 CHECK_SIZE(c_havok_shape_list_filters, 0x14);
 
-/* The child shapes stay in place. Filters change only if the description supplies one per child. */
+/* Copies the description's user value into the list and leaves the child shapes in place.
+   Filters change only if the description supplies one per child. */
 void __cdecl havok_shape_list_apply_description(
 	c_havok_shape_list_filters *object, s_havok_shape_list_settings const *description);
 

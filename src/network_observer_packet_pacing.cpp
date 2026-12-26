@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 // The network observer times outgoing packets in video refresh intervals. It divides each
 // channel's available bytes between queued voice and the data that connection clients send.
+// Start at s_network_observer::build_packet. The records above it describe the channel's
+// send clock and the limits on its rate, bandwidth and bytes awaiting acknowledgement.
 
 #include "base_definitions.h"
 #include "network_configuration_records.h"
@@ -80,9 +82,10 @@ static __forceinline long network_observer_channel_from_connection(s_network_obs
 	return result;
 }
 
-// link_connection_update asks whether a packet is due after polling clients for ordinary and
-// priority data. On success, this writes the voice data and returns the remaining stream capacity
-// in bytes, along with the reliability and padding decisions.
+// Return true if the connection should send a packet now. link_connection_update calls this
+// after polling clients for ordinary and priority data. On success, write any queued voice
+// that fits and set the voice byte count, remaining stream capacity in bytes, reliability
+// and padding decisions.
 // @retail 0x75fc0
 bool s_network_observer::build_packet(long connection_index,
 	bool ordinary, bool priority, bool reliable, bool *send_reliable, bool *pad,

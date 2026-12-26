@@ -83,6 +83,7 @@ void *game_state_malloc_aligned(
 	return (void *)((dword)(result + mask) & ~mask);
 }
 
+// Creates a loop allocator in the game state.
 // Keep the allocator setup out of line in the original build.
 __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, char const *name);
 
@@ -96,7 +97,9 @@ s_loop_allocator *game_state_loop_allocator_new(long size, char const *name)
 	return loop;
 }
 
-// Does the same as game_state_reserve_block, for the data arrays that are kept in the game state.
+// Reserves space for a data array in the game state and returns its address.
+// Like game_state_reserve_block, it rounds the size up to four bytes and adds that size
+// to the layout checksum.
 // @retail 0x124700
 void *c_game_state_allocator::allocate(long size)
 {
@@ -168,8 +171,9 @@ void game_state_write_next_copy(void)
 	g_main_time_last_frame_vblank_count = g_vertical_blank_counts.current;
 }
 
-// The texture cache calls this when it wants the block back that game_state_save_to_profile borrowed. The
-// block stays as long as any saved game request is unfinished, as the write may still read from it.
+// Returns the block borrowed by game_state_save_to_profile to the texture cache once no saved game
+// requests remain. The texture cache calls this to reclaim the block. If any request is unfinished,
+// the callback leaves the block in place because the write may still read from it.
 // @retail 0x124190
 void __stdcall game_state_cache_block_release(void *address, long user_data)
 {
@@ -240,8 +244,8 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	return result;
 }
 
-// Checks whether the headers agree on the map and the loaded part of the level (the structure BSP)
-// and have compatible session options.
+// Returns true if the first header fits this build, both headers identify the same map and loaded
+// part of the level (the structure BSP), and their session options are compatible.
 // Checks only the first header against the current build.
 // @retail 0x124590
 bool game_state_headers_match(s_arena_header const *header, s_arena_header const *other)
@@ -260,7 +264,8 @@ bool game_state_headers_match(s_arena_header const *header, s_arena_header const
 	return result;
 }
 
-// Reads the first size bytes of a core file. False if the file cannot be opened or read.
+// Reads the first size bytes of a core file and returns true if it reads all of them.
+// Returns false if the file cannot be opened or the read fails or comes back short.
 // @retail 0x124640
 bool game_state_core_read(char const *name, void *buffer, dword size)
 {
@@ -457,8 +462,9 @@ void game_state_restore_from_core_file(char const *name)
 long player_slot_get_single_signed_in_slot(void);
 long player_slot_get_single_profile_index(void);
 
-// In a solo campaign, tries to restore the checkpoint and saves the resulting state to the player's profile
-// even if the restore requests a map restart. The background write uses a copy in borrowed texture memory.
+// Saves the game state to the player's profile after trying to restore the selected checkpoint.
+// Runs only in a solo campaign. Saves even if the restore requests a map restart.
+// The background write uses a copy in borrowed texture memory.
 // Without that memory the call waits for the write and updates task only on success.
 // @retail 0x1241b0
 void game_state_save_to_profile(s_saved_game_file_task_view *task)

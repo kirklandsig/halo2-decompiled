@@ -4,7 +4,8 @@
 #ifndef SCENARIO_STRUCTURE_CHANGE_H
 #define SCENARIO_STRUCTURE_CHANGE_H
 
-/* Pass NONE to leave the current BSP. unload_previous also releases the old BSP from the cache.
+/* Switch to the requested BSP and return true on success. Pass NONE to leave the current BSP.
+   unload_previous also releases the old BSP from the cache.
    Return true without notifying subsystems if the requested BSP is both loaded and active.
    An invalid index leaves the current BSP alone. A failed load leaves no BSP loaded. Both return false. */
 bool __stdcall structure_change(short bsp_index, bool unload_previous);

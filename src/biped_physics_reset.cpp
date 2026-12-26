@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-// Restore the physics mode selected by the biped's definition and death state.
-// unit_revive clears the death flag before asking for the default mode again.
+// Returns a biped to its default physics mode, which follows from its definition and from whether it is dead.
+// biped_on_reanimation does the same for one that comes back to life after a ragdoll, a limp body that the physics
+// moves. unit_revive has cleared its death flag by then.
 
 #include "unit_record.h"
 #include "globals.h"
@@ -12,12 +13,8 @@
 #include "biped_death_physics.h"
 #include "object_transforms.h"
 
-enum
-{
-	_physics_active_bit = 6
-};
-
-// A living biped returns to walking or flight. A dead one becomes a fallen body.
+// Sets the biped's default physics mode. A living biped returns to walking or flight. A dead one becomes
+// a fallen body.
 // @retail 0xe5930
 void biped_restore_default_physics(long object_index)
 {
@@ -47,7 +44,7 @@ void biped_on_reanimation(long biped_object_index)
 
 	biped_exit_ragdoll(biped_object_index, true);
 	biped_restore_default_physics(biped_object_index);
-	if (!TEST_FIELD_BIT((biped->rigid_body_flags >> _physics_active_bit) & 1))
+	if (!TEST_FIELD_BIT(biped->physics_active))
 	{
 		object_physics_add_to_world(biped_object_index);
 	}

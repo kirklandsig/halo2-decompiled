@@ -18,8 +18,8 @@ struct s_simulation_view_establishment
    The view remains attached to the world. */
 void __fastcall simulation_view_close_channel(c_simulation_view *view);
 
-/* Counts a send attempt and queues the next tick number followed by the compressed game state.
-   Returns false if borrowing memory, compressing the save or queuing it fails. */
+/* Returns true if the view queues the next tick number followed by the compressed game state.
+   Counts every attempt. Returns false if borrowing memory, compressing the save or queuing it fails. */
 bool __fastcall simulation_view_start_sending_state(c_simulation_view *view);
 
 /* Sends one s_simulation_block_data directly once the local view reaches _view_synchronized.

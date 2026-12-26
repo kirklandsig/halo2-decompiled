@@ -63,7 +63,7 @@ static const signed char search_corner[k_triangle_edge_mask_count] = { -1, 0, 1,
    The definition precedes this header in havok_convex_feature_search.cpp. */
 int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point, __m128 const *vertices, float orientation);
 
-/* The first lane holds the sum of x, y and z. */
+/* Adds x, y and z and puts the sum in the first lane. */
 inline __m128 search_sum(__m128 vector)
 {
 	return _mm_add_ss(_mm_shuffle_ps(vector, vector, k_shuffle_splat_z),
@@ -142,7 +142,8 @@ __forceinline __m128 search_inverse_direction(c_query_transform const *transform
 	return search_negate(_mm_add_ps(_mm_add_ps(r0, r1), r2));
 }
 
-/* Uses the same sums as search_transform but takes the point by pointer. */
+/* Transforms a point from the second shape's coordinates into the first shape's coordinates.
+   Uses the same sums as search_transform but takes the point by pointer. */
 inline __m128 search_transform_ordered(c_query_transform const *transform, __m128 const *point)
 {
 	__m128 const p = *point;
@@ -319,8 +320,11 @@ __forceinline int search_reduce_features(s_havok_convex_search_features &feature
 			}
 			break;
 		}
-		/* The same decisions again with the point on the second shape. The orientation signs and the cross
-		   product order are reversed so the normal still points from the first shape toward the second. */
+		/* Reduce the first shape against a point on the second shape. Reverse the orientation signs
+		   and the cross product order so the normal still points from the first shape toward the second.
+		   If two edges face the point, test both at their common corner and repeat the search with
+		   the surviving vertices. If only one edge faces the point, drop its opposite corner and
+		   continue into the edge test below. */
 		case _search_tetrahedron_point:
 		{
 			int index = havok_tetrahedron_select_separating_face(features.b, features.a, 1.0f);

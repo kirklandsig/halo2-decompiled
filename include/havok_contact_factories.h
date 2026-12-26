@@ -12,7 +12,8 @@ class c_havok_simple_contact_manager;
 class c_havok_contact_constraint_manager;
 struct s_havok_contact_entity_body;
 
-/* Reports contacts without a constraint. Creation takes the two entities and ignores input. */
+/* Creates a manager that reports contacts without a constraint.
+   Creation takes the two entities and ignores input. */
 class c_havok_simple_contact_factory : public c_havok_reference_base
 {
 public:

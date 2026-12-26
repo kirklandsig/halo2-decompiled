@@ -31,6 +31,7 @@ enum
 	k_variant_max_territories = 8
 };
 
+// Fills and returns the variant with the defaults for the selected game type.
 // The original calls this wrapper out of line but inlines variant_defaults_initialize inside it.
 __declspec(noinline) s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
 
@@ -77,9 +78,10 @@ static __forceinline void king_settings_verify(s_game_variant_king_settings *set
 	pin_value(&settings->mode_parameter, 0, maximum);
 }
 
-/* Checks the name terminator, flags and setting ranges. Capture the Flag and Assault require teams,
-   and Juggernaut forbids them. If any check changes even one byte, the function replaces the whole
-   variant with Slayer defaults and returns false. */
+/* Returns true if the variant passes every check without changing a byte.
+   Checks the name terminator, engine, flags and setting ranges. Capture the Flag and Assault
+   require teams. Juggernaut forbids them. If any check changes even one byte, the function
+   replaces the whole variant with Slayer defaults and returns false. */
 // @retail 0x19d650
 bool game_variant_validate_or_reset(s_game_variant *variant)
 {
@@ -172,7 +174,8 @@ bool game_variant_validate_or_reset(s_game_variant *variant)
 	return valid;
 }
 
-/* Checks a copy so that a failed check leaves the caller's variant intact. */
+/* Returns true if the variant passes validation without any correction.
+   Checks a copy so that a failed check leaves the caller's variant intact. */
 // @retail 0x19d620
 bool game_variant_is_valid(s_game_variant *variant)
 {

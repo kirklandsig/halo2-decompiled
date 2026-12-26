@@ -9,8 +9,9 @@
 #include "texture_cache_bitmaps.h"
 #include "loading.h"
 
-// Keeps the loading screen and network active until the map is cached.
-// Three failed copy attempts make the request return false.
+// Waits for the map to reach the disk cache and returns true when it is cached.
+// The loading screen and network stay active during the wait. The result is false
+// once three failed copies are on record for this map.
 // @retail 0x18f100
 bool __stdcall main_wait_for_map_copy(char const *map_name)
 {

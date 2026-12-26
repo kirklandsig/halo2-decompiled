@@ -13,15 +13,13 @@ enum { k_maximum_friendly_fire_capsules = 32 };
    vitality left.
    If the player team is nonhostile, the collector also adds player bipeds outside
    the thrower's vehicle, even beyond that limit.
-   Each capsule's axis runs up from center by height world units. Zero height makes a sphere. */
+   Each capsule's axis runs straight up from center. An axis of length zero makes a sphere. */
 struct s_ai_capsule_view
 {
 	byte is_sphere;
 	byte unknown01[3];
 	point3f center;
-	real axis_x;
-	real axis_y;
-	real height;
+	vector3f axis; /* From the center of the lower end to that of the upper, in world units. */
 	long prop_ref_index; /* Always NONE for capsules collected from the clump's member list. */
 	long object_index;
 	real radius; /* Collision radius plus 0.15 world units for friendly fire. */

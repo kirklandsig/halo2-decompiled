@@ -97,7 +97,8 @@ public:
 	virtual void get_closest_points(void const *wrapped_body, void const *other_body, void const *input,
 		void *collector);
 
-	/* The optional start collector receives contacts at the beginning of the cast. */
+	/* Sweeps the transformed child against the other body and reports hits to the collector.
+	   The optional start collector receives contacts at the beginning of the cast. */
 	virtual void cast_pair(void const *wrapped_body, void const *other_body, void const *input,
 		void *collector, void *start_collector);
 	virtual void process_contacts(void const *wrapped_body, void const *other_body, void const *input, void *hits);
@@ -109,8 +110,9 @@ public:
 	virtual void is_swapped(bool *result);
 	virtual void update_filter(void const *wrapped_body, void const *other_body, void *input);
 
-	/* The child inherits the wrapper's shape key and positions. Only its transform changes. The child and
-	   opposing shape types select the factory that creates the agent stored in child_agent. */
+	/* Creates and stores the collision agent for the child and the opposing shape.
+	   The child inherits the wrapper's shape key and positions. Only its transform changes.
+	   The two shape types select the factory that creates the agent stored in child_agent. */
 	__forceinline c_havok_transform_agent(s_havok_transform_agent_side const *description,
 		c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long pair_manager) :
 		c_havok_transform_agent_base(pair_manager)

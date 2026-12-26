@@ -63,7 +63,8 @@ void main_perform_change_bsp(void)
 extern dword g_window_manager_time_ms;
 #endif
 
-// If the interface heap is full, closing old screens gives the allocation one more chance.
+// Allocates space on the interface heap and returns null if both attempts fail.
+// If the first attempt fails, the window manager closes old screens before the retry.
 static inline void *loop_allocate_with_retry(long size)
 {
 	void *pointer;

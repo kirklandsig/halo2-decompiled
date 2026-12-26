@@ -1,5 +1,6 @@
-/* Actors searching for a lost target use the target's shared history of recently searched areas to choose
-   where to look next. When the search ends they can return to a firing position. */
+/* Actors searching for a lost target use the target's shared history of recently searched areas
+   to choose where to look next. They can ask a nearby searcher for covering fire.
+   When the search ends they can return to a firing position. */
 
 #ifndef ACTOR_BEHAVIOR_TARGET_SEARCH_H
 #define ACTOR_BEHAVIOR_TARGET_SEARCH_H
@@ -23,8 +24,8 @@ bool __fastcall prop_search_record_area(long prop_index);
 /* Checks the zone and area against the last five recorded areas, excluding the current search. */
 bool __fastcall prop_search_has_visited_area(long prop_index, short zone_index, short area_index);
 
-/* Returns false and leaves the current area alone if the area is in the recent history. Otherwise sets it as
-   the current area and returns true. */
+/* Sets the current search area and returns true if the area is absent from the recent history.
+   Otherwise returns false and leaves the current area alone. */
 bool __fastcall prop_search_set_new_area(long prop_index, short zone_index, short area_index);
 
 extern s_slot_trigger_handler g_actor_behavior_request_support;

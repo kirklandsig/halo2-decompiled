@@ -89,8 +89,8 @@ bool particle_system_advance_tree(s_particle_system_datum *particle_system, real
 // Particle tags supply a shader reference. Other materials store the template index in their shader data.
 #define TAG_MATERIAL_REFERENCE(tag_index) (&TAG_GET(s_material_shader, tag_index)->data->template_index)
 
-// Fills the draw record of a particle system for a shader pass. The render queue calls it for
-// particle_system_queue_tree.
+// Fills the draw record of a particle system for a shader pass and always returns true.
+// The render queue calls it for particle_system_queue_tree.
 // @retail 0x173cb0
 bool __stdcall particle_fill_sort_record(long tag_index, long unused, long pass, long stage, long entry, short system_index,
 	s_sort_record *record)
@@ -230,8 +230,8 @@ void particle_allocate_pools(void)
 		sizeof(s_particle_location_datum), 0, g_game_state_allocator);
 }
 
-// After a change of the loaded structure, finds the cluster from the first location of each system still
-// in the old structure. Children inherit the new location.
+// Updates the map location of each system still in the old structure after the loaded structure changes.
+// The first particle location supplies the position for the cluster lookup. Children inherit the new location.
 // @retail 0x173ee0
 void particle_systems_update_locations(void)
 {
@@ -805,9 +805,9 @@ void s_particle_system_datum::particle_system_set_tint(dword color_a, dword colo
 		this->color = pack_color3f(&color);
 }
 
-// Updates the particles of a system and its child systems, which emit from the particle they are attached to.
-// Returns false when the system can be deleted. A system whose cluster is not visible loses its particles,
-// unless it persists offscreen.
+// Updates a system and its children and returns true if the system must stay alive.
+// A false result lets the caller delete the system. Children emit from the particle they are attached to.
+// A system whose cluster is not visible loses its particles unless it persists offscreen.
 // @retail 0x174a30
 bool particle_system_advance_tree(s_particle_system_datum *particle_system, real dt)
 {

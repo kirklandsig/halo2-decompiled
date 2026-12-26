@@ -15,8 +15,9 @@ enum
 	k_maximum_clusters_per_item = 0x100
 };
 
-// Use the cluster mask if supplied. Otherwise follow portals touched by the sphere from the
-// location's cluster, using only that cluster for a nonpositive radius. A missing start gives no links.
+// Links an item to its clusters in both directions. A supplied mask selects the clusters directly.
+// Without a mask, the search starts at the location's cluster and follows portals touched by the sphere.
+// A nonpositive radius selects only the starting cluster. A missing starting cluster gives no links.
 // Only the first 256 clusters are used. overflow reports truncation, regardless of pool space.
 // @retail 0x1cac60
 void cluster_partition_add(dword const *cluster_mask, s_cluster_partition *partition, long data_index,

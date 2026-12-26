@@ -152,9 +152,10 @@ void main_menu_music_check_campaign(s_main_menu_music *music)
 	}
 }
 
-/* In the menu scenario, the main menu and Press Start enable music. The game browser,
-   lobby and Xbox Live menu disable it. The campaign screen checks its map, and other
-   screens inherit the previous choice. Leaving the menu scenario disables music. */
+/* Sets the music preference from the focused screen. On the menu map, the main menu
+   and Press Start enable music. The game browser, lobby and Xbox Live menu disable it.
+   The campaign screen checks its map. Other screens keep the previous choice.
+   Leaving the menu map disables music. */
 // @retail 0x235bfa
 void main_menu_music_check_screen(s_main_menu_music *music)
 {
@@ -212,8 +213,10 @@ bool main_menu_music_silence_done(s_main_menu_music *music)
 	return false;
 }
 
-/* The fraction of the silence interval runs from 0 to 1 and accounts for 30 percent
-   of the campaign loading bar. Intervals of one millisecond or less contribute zero. */
+/* Returns the fraction of the silence interval that has passed, from 0 to 1.
+   It accounts for 30 percent of the campaign loading bar. The result is zero
+   while music is enabled, while the loop exists or if the interval is one
+   millisecond or less. */
 // @retail 0x235ce6
 real main_menu_music_silence_fraction(s_main_menu_music const *music)
 {

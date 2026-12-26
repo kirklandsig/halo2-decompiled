@@ -11,8 +11,9 @@
 
 #define k_havok_float_sign_mask 0x80000000
 
-// The wrapper view calls the pointer at 0xc child. The parent is set before the placement to match the original's
-// code.
+// This temporary body represents the bounding volume first. set_shape switches it to the inner shape
+// while keeping the parent's key and placement. The wrapper view calls the bounding_volume pointer
+// at 0xc child. The parent is set before the placement to match the original's code.
 struct s_havok_bounding_volume_child_side : s_havok_child_query_body
 {
 	s_havok_bounding_volume_child_side(s_havok_child_query_body const *parent_body, void const *body_placement, s_havok_child_shape_wrapper const *wrapper)
@@ -114,8 +115,8 @@ void c_havok_bounding_volume_agent::process_collision(s_havok_child_query_body c
 	havok_timer_try_append("lt");
 }
 
-// Casts the bounding volume first. The one collector takes both the hits on the way and those at the start,
-// so a volume that already touches the other shape counts as hit.
+// Casts the inner shape only if the bounding volume hits the other shape at the start or along the path.
+// One collector takes both kinds of hit from the bounding volume. Only the inner cast reports to the caller.
 // @retail 0x2e7030
 void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *bounded_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {
@@ -147,7 +148,8 @@ void c_havok_bounding_volume_agent::linear_cast(s_havok_child_query_body const *
 	havok_timer_try_append("lt");
 }
 
-// The same cast for a pair that has no agent.
+// Casts the inner shape only if the bounding volume hits the other shape at the start or along the path.
+// The pair has no agent, so the dispatcher supplies both cast handlers.
 // @retail 0x2e71f0
 void __cdecl havok_bounding_volume_query_linear_cast(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *collector, void *start_collector)
 {
@@ -203,7 +205,8 @@ void c_havok_bounding_volume_agent::get_closest_points(s_havok_child_query_body 
 	}
 }
 
-// The same query for a pair that has no agent.
+// Finds the closest points between the inner shape and the other body only if the bounding volume
+// overlaps that body. The pair has no agent, so the dispatcher supplies both handlers.
 // @retail 0x2e7510
 void __cdecl havok_bounding_volume_query_closest_points(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *collector)
 {
@@ -237,7 +240,8 @@ void c_havok_bounding_volume_agent::get_penetrations(s_havok_child_query_body co
 	havok_timer_try_append("Et");
 }
 
-// The same test for a pair that has no agent.
+// Tests the bounding volume alone for overlap with the other body. The pair has no agent.
+// A hit does not mean that the other body touches the inner shape.
 // @retail 0x2e7710
 void __cdecl havok_bounding_volume_query_penetrations(s_havok_child_query_body const *bounded_body, s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *collector)
 {
@@ -350,7 +354,8 @@ void __cdecl havok_bounding_volume_query_linear_cast_swapped(s_havok_child_query
 	}
 }
 
-// The same cast through the agent.
+// Casts against the second body's bounded shape through the agent. It swaps the bodies and reverses
+// the path. The collectors put hits and any starting contacts back in the caller's body order.
 // @retail 0x2e7bb0
 void c_havok_bounding_volume_agent_swapped::linear_cast(s_havok_child_query_body const *other_body, void const *bounded_body, void const *input, void *collector, void *start_collector)
 {

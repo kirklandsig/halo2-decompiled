@@ -15,7 +15,8 @@ struct s_havok_sphere_triangle_test_body;
 struct s_havok_contact_query_input;
 struct s_havok_sphere_triangle_test_contact;
 
-/* Both factories use only the triangle and contact owner. The triangle must have nonzero area.
+/* Creates an agent for a sphere and a triangle in the order given by the factory's arguments.
+   Both factories use only the triangle and contact owner. The triangle must have nonzero area.
    The new agent starts without a contact. */
 c_havok_sphere_triangle_agent *__cdecl havok_sphere_triangle_agent_create(
 	s_havok_transform_agent_side const *sphere_body, s_havok_sphere_query_triangle const **triangle_body,

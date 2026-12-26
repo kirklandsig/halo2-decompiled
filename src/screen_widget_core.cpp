@@ -1,7 +1,8 @@
 // @flags /O1 /arch:SSE /Gr
-/* A screen gets its panes, text and bitmaps from a definition tag. It switches panes, handles B and Back
-   and saves and restores focus for the window's screen history. The window checks which screens lie behind
-   it and uses the screen's fade for background tint and blur. */
+/* A screen gets its panes, text and bitmaps from a definition tag. Start at screen_get_definition
+   for the tag lookup and c_ui_screen::select_pane for how the screen rebuilds a pane.
+   The screen handles B and Back and saves and restores focus for the window's screen history.
+   The window checks which screens lie behind it and uses the screen's fade for background tint and blur. */
 
 #include "base_definitions.h"
 #include "screen_widgets.h"
@@ -232,8 +233,9 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 	}
 }
 
-// Goes back when the player presses B or Back: a submenu or keyboard closes, and a menu can return to its
-// previous screen. Other events go up to the parent.
+// Handles B and Back and returns true if the screen or a parent handles the event.
+// B and Back close a submenu or keyboard and can return a menu to its previous screen.
+// Other events go up to the parent.
 // @retail 0x2300ea
 bool c_ui_screen::handle_event(s_widget_event *event)
 {
@@ -394,7 +396,8 @@ void c_ui_screen::select_pane(short *pane_offset)
 	screen_build_pane_widgets(this);
 }
 
-// A screen with a single menu list, which the derived screen supplies.
+// Initializes a screen with the single menu list supplied by the derived screen.
+// load attaches the list when it builds the pane.
 // @retail 0x230451 abstract
 c_screen_with_menu::c_screen_with_menu(long screen_id, long channel, long window_slot, word user_flags, void *list) :
 	c_ui_screen(screen_id, channel, window_slot, user_flags),

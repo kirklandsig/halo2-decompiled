@@ -40,6 +40,7 @@ inline __m128 havok_sphere_triangle_splat(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// Finds the closest point on the rounded triangle and classifies the hit.
 // A gap at or above the tolerance returns 0. A face projection returns 1 even slightly beyond
 // an edge, provided all three barycentric weights exceed -0.001. An edge or corner hit returns 2.
 // The contact lies one triangle radius along the normal from the selected point.
@@ -91,6 +92,7 @@ void c_havok_sphere_triangle_agent::get_closest_points(void const *sphere_body, 
 	havok_timer_try_append("Et");
 }
 
+// Reports a point on the rounded triangle when the gap to the sphere is below tolerance.
 // Without an agent to cache the barycentric terms, each query computes them from the local corners.
 // @retail 0x2f13e0
 void __cdecl havok_sphere_triangle_closest_points(void const *sphere_body, void const *triangle_body, void const *query, void *collector)

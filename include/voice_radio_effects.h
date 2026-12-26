@@ -1,5 +1,5 @@
-/* The voice chat observer tracks radio listeners and plays a cutoff sound when a remote talker dies.
-   Radio reaches the same side, or everyone in games without sides. */
+/* The voice chat observer tracks potential radio listeners and plays a cutoff sound when a remote talker dies.
+   Players on the same side qualify, or everyone in the world in games without sides. */
 
 #ifndef VOICE_RADIO_EFFECTS_H
 #define VOICE_RADIO_EFFECTS_H
@@ -12,9 +12,9 @@ class c_voice_observer;
    Only during the first 0.3 seconds of play does a cleared timestamp pass again. */
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer);
 
-/* Runs the radio of each local player and rebuilds the mask of remote players who hear it. White or D-pad up
-   starts a transmission. Menu focus skips the buttons and leaves the mask empty. Nearby chat uses a
-   separate mask. */
+/* Runs each local player's radio and rebuilds the mask of remote players eligible to receive it.
+   White or D-pad up starts a transmission. Menu focus skips the buttons and leaves the mask empty.
+   Nearby chat uses a separate mask. The voice router decides what each listener hears. */
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer);
 
 #endif

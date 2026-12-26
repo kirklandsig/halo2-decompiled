@@ -31,6 +31,7 @@ public:
 	void havok_hull_get_support_vertex(__m128 const *direction, __m128 *support) const;
 	void havok_hull_gather_indexed_vertices(unsigned short const *indices, int count, __m128 *vertices) const;
 
+	// Unpack the vertex at index into the caller's vector.
 	// The fourth component combines the vertex index with the bit pattern of 0.5.
 	void fetch_vertex(int index, __m128 *const &vertex) const
 	{

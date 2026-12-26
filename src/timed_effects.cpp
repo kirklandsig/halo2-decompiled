@@ -126,7 +126,7 @@ PRIVATE inline void timed_effect_interpolate(real initial, real target, real fra
 	*result = (1.0f - fraction) * initial + target * fraction;
 }
 
-// Does the same and keeps the value from 0 to 1.
+// Interpolates from initial to target by fraction and clamps the result to the range 0 to 1.
 PRIVATE inline void timed_effect_interpolate_clamped(real initial, real target, real fraction, real *result)
 {
 	*result = PIN((1.0f - fraction) * initial + fraction * target, 0.0f, 1.0f);

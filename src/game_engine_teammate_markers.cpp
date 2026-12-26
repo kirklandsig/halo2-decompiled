@@ -8,6 +8,7 @@
 #include "map_marker_lists.h"
 #include "player_queries.h"
 
+// Returns true if the game engine considers the two teams enemies.
 // Without a game engine no team counts as hostile.
 PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short second_team)
 {
@@ -18,8 +19,8 @@ PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short seco
 	return is_enemy;
 }
 
-// While the local player has a unit, draws available markers for other players whose teams the
-// engine does not consider enemies.
+// Draws available markers for other players whose teams the engine does not consider enemies.
+// The local player must have a unit.
 // @retail 0x24dc60
 void c_kill_scoring_engine::draw_player_hud(long local_user_index)
 {

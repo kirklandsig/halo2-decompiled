@@ -19,8 +19,10 @@
 #include "localized_string_tables.h"
 #include "saved_game_localized_names.h"
 
-/* Finds a free save name by trying numbered names with the save type prefix if available.
-   The first name that fails to open goes into the buffer without the prefix.
+/* Returns true if it finds a numbered save name that fails to open on the hard disk.
+   Drive U is the hard disk's save drive. The search tries each name with the save type prefix
+   if available and writes the first free name into the buffer without the prefix.
+   Returns false with an empty buffer if the drive is absent or all the names are taken.
    The buffer must hold k_saved_game_full_name_capacity wide characters. */
 // @retail 0x215f40
 bool __stdcall saved_game_find_free_name(long type, byte *buffer)
@@ -81,6 +83,7 @@ bool saved_game_name_is_available(word *display_name, long type)
 	return result;
 }
 
+// Returns the size in bytes of a profile, variant or playlist before its signature.
 // The file task calls the size lookup out of line when truncating a save to match the original's code.
 __declspec(noinline) long saved_game_type_size_bytes(long type);
 
@@ -108,7 +111,8 @@ struct s_localized_text
 	}
 };
 
-// Prepends the localized save type and a separator to the display name when the label is available.
+// Writes the full save name and always returns true.
+// Prepends the localized save type and a separator when the label is available.
 // Checks for the label in the current language but writes the prefix in the requested language.
 // @retail 0x216da0
 bool saved_game_format_display_name(long type, wchar_t *full_name, wchar_t const *display_name, long language)

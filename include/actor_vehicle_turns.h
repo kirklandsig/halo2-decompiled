@@ -45,7 +45,8 @@ union point3f;
 union vector3f;
 struct s_obstacle_list;
 
-/* Trace the center and both edges in steps of at most 45 degrees. Each blocked edge costs 20%
+/* Returns true if the turn counts as clear, even if one edge is blocked.
+   Trace the center and both edges in steps of at most 45 degrees. Each blocked edge costs 20%
    of the score. A blocked center or two blocked edges stop the arc at the blocked step and return
    false. The optional obstacle list can also lower the score and block the turn, ignoring bipeds
    controlled by hostile actors. Without a starting sector the turn counts as clear. */

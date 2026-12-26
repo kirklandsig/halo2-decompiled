@@ -385,12 +385,12 @@ extern s_hs_builtin_signature const g_hs_command_approach_point_signature;
 extern s_hs_builtin_signature const g_hs_command_approach_radius_signature;
 extern s_hs_builtin_signature const g_hs_command_approach_turn_signature;
 extern s_hs_builtin_signature const g_hs_approach_turn_radius_signature;
-/* Both approach_exact commands fly through the point with the default or supplied arrival radius. */
+/* Fly through the destination point with the default or supplied arrival radius. */
 extern s_hs_builtin_signature const g_hs_command_fly_through_signature;
 extern s_hs_builtin_signature const g_hs_command_fly_through_radius_signature;
 extern s_hs_builtin_signature const g_hs_command_move_point_signature;
 extern s_hs_builtin_signature const g_hs_command_move_speed_signature;
-/* Both move_facing commands pass through the first point in the direction of the second. */
+/* Move through the first point in the direction of the second, with an optional speed. */
 extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_signature;
 extern s_hs_builtin_signature const g_hs_command_move_to_and_pass_at_speed_signature;
 extern s_hs_builtin_signature const g_hs_command_move_and_face_signature;
@@ -739,8 +739,9 @@ void hs_thread_return_value(long thread_index, long value);
 script_value *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
-/* Both zero and NONE select all types. With the vehicle bit set, including in NONE, first ask
-   each attached player unit to exit. Skip children and objects tied to players. */
+/* Request deletion of root objects of the selected types, skipping objects tied to players.
+   Both zero and NONE select all types. With the vehicle bit set, including in NONE,
+   first ask each attached player unit to exit. Skip all children. */
 void __stdcall hs_objects_delete_by_type(long type_mask);
 
 /* Return a new list of objective items, empty without a game engine, or NONE if allocation fails. */
@@ -766,9 +767,9 @@ void interpolators_resume_all(void);
    They take the flag's facing. A failed placement reserves the unit for respawn. */
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index);
 
-/* The search checks up to 128 nearby objects of the requested types and returns a new script
-   list of those whose centers lie inside. An unplaced volume or a center outside all clusters
-   gives an empty list. */
+/* Return a new script list of objects of the requested types whose centers lie inside the volume.
+   The search checks up to 128 nearby objects. An unplaced volume or a volume whose center
+   lies outside all clusters gives an empty list. */
 long trigger_volume_list_objects(long trigger_volume_index, long type_mask);
 
 /* Request deletion before recreating the named object. Player objects keep their names and survive. */
@@ -788,19 +789,22 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
    Forced creation releases the name and leaves the old object in the game. */
 long __stdcall object_create_by_scenario_name(short name_index, bool force);
 
-/* A region index of NONE selects every region. Forcing the change allows a return to a lower damage state. */
+/* Change the damage state of a region on the object's model.
+   A region index of NONE selects every region. With force set, a region can go back to a lower damage state. */
 void __stdcall object_region_change_damage_state(long object_index, long region_index, long state, bool force);
 
 /* Request resources for the entire attachment tree, optionally skipping bitmaps. Return true
    for NONE or if every definition reports ready, checking children even after a failure. */
 bool __stdcall object_request_resources(long object_index, bool skip_bitmaps);
 
-/* A zero region name selects all regions. A zero permutation name clears the selection in each
-   affected region. */
+/* Select the visible permutation of a named model region.
+   A zero region name selects all regions. A zero permutation name clears the selection
+   in each affected region. */
 void __stdcall object_set_permutation_by_name(long object_index, long region_name, long permutation_name);
 
-/* If the named animation fails to start, the device tries the default animation and the call
-   returns false. */
+/* Return true if the device starts the named position animation.
+   If the named animation fails to start, the device tries the default animation.
+   The call still returns false if the default starts. */
 bool __stdcall device_change_position_animation(long device_index, long animation_name, real blend_seconds);
 
 /* Remove selected actors and their units or swarms. Spare vehicles tied to players. */
@@ -818,26 +822,31 @@ short __stdcall ai_board_squad_vehicles(long ai_index);
 /* Return the live flock index or NONE if AI is inactive or the name is absent. */
 long flock_find_by_name(long name);
 
-/* End the order even if no other actor takes it. For the first selected actor, mode 0 replaces
-   the queue, 1 pushes the script to the front and 2 adds it at the end. */
+/* Try to transfer the current command script to the first selected actor.
+   End the current order even if no other actor takes it. Mode 0 replaces the recipient's
+   queue, 1 pushes the script to the front and 2 adds it at the end. */
 void command_script_transfer_to_actor(long ai_index, short mode);
 
-/* Clear the current actor's look target when disabled or when no player is found. */
+/* Set the current actor's look target to a player.
+   Clear the target when disabled or when no player is found. */
 void command_script_look_at_player(bool enable);
 
-/* Round the wait to game ticks. Do nothing without a current command script. */
+/* Give the current command script a wait order for the supplied number of seconds.
+   Round the wait to game ticks. Do nothing without a current command script. */
 void command_script_wait_seconds(real seconds);
 
-/* Scale the wait by the time left in the animation. Interpolation blends from the
-   current pose. If the animation fails to start, the script continues at once. */
+/* Start a scripted animation on the current actor's unit and wait for a multiple
+   of the time left in the animation. Interpolation blends from the current pose.
+   If the animation fails to start, the script continues at once. */
 void __stdcall command_script_play_animation(
 	long animation_graph_index, long animation_name, real scale, bool interpolate);
 
-/* If the current actor is driving, set the vehicle's forward speed and keep it as the script's
-   speed override. Negative speeds reverse the vehicle. */
+/* Set the forward speed of the vehicle the current actor drives and keep it as the script's
+   speed override. The actor must be the driver. Negative speeds reverse the vehicle. */
 void __stdcall command_script_set_vehicle_speed(real forward_speed);
 
-/* The angle ranges from 1 to 110 degrees. Each tick of the transition lasts 1/30 of a second.
+/* Change the scripted camera's field of view over the given number of ticks.
+   The angle ranges from 1 to 110 degrees. Each tick lasts 1/30 of a second.
    An out-of-range angle restores the default field of view. */
 void __stdcall camera_scripting_set_field_of_view(real degrees, short ticks);
 
@@ -852,11 +861,12 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
    in seconds. Zero seconds changes the opacity immediately. */
 void __stdcall new_hud_fade_start(real target_opacity, real seconds);
 
-/* The light must have reached full brightness. */
+/* Report whether any player's flashlight has reached full brightness
+   or any player is fully camouflaged, respectively. */
 bool players_any_flashlight_is_at_full_brightness(void);
 bool players_any_is_fully_camouflaged(void);
 
-/* Return false if projectiles, detonations, effects, unit actions or enemies block a checkpoint. */
+/* Return true when no projectiles, detonations, effects, unit actions or enemies block a checkpoint. */
 bool checkpoint_is_combat_clear(void);
 
 /* Request hints for every local player. The toggle button controls the light or camouflage. */
@@ -874,15 +884,17 @@ void __stdcall hud_set_team_waypoint(
 	short navpoint_index, short player_team, short target_type, long target_index, real vertical_offset);
 void __stdcall hud_remove_team_waypoint(short player_team, short target_type, long target_index);
 
-/* With a controller, change the first local player's setting and request a profile save.
-   A signed-out slot ignores the change but still gets a save request. */
+/* Change the first local player's inverted look setting and request a profile save.
+   The player must have a controller. A signed-out slot ignores the change
+   but still gets a save request. */
 void __stdcall player_profile_set_invert_look(bool is_inverted);
 
 /* Move the last interpolator to one if below halfway or to zero otherwise, over two seconds. */
 void interpolators_toggle_last_used(void);
 
-/* The game creates a new weapon for the cutscene. The two marker names identify the attachment
-   points on the object and the new weapon, in that order. */
+/* Create a new weapon for the cutscene and attach it to the supplied object.
+   The two marker names identify the attachment points on the object and the new weapon,
+   in that order. */
 void __stdcall object_attach_player_weapon(long object_index, long object_marker_name, long weapon_marker_name);
 
 /* Return the remaining movie time in ticks of 1/30 second, or zero without a movie. */
@@ -892,10 +904,10 @@ long bink_playback_ticks_remaining(void);
    string data at the node's source offset. This includes global references and calls. */
 void __fastcall hs_bind_string_literals(void);
 
-/* Return zero without evaluating arguments, even when the signature lists them. */
+/* Give the script zero without evaluating arguments, even when the signature lists them. */
 void __stdcall hs_evaluate_no_operation(short function_index, long thread_index, bool initialize);
 
-/* Evaluate the arguments for their side effects, discard their values and return zero. */
+/* Evaluate the arguments for their side effects, discard their values and give the script zero. */
 void __stdcall hs_evaluate_discard_evaluated_inputs(short function_index, long thread_index, bool initialize);
 
 #endif

@@ -5,6 +5,7 @@
 
 #define k_stack_alignment_mask 15
 
+// Reserves size bytes on the allocator's stack and returns the start of the block.
 // The allocator uses allocate_stack_overflow if the block does not fit on its stack.
 inline void *havok_constraint_stack_allocate(long size)
 {

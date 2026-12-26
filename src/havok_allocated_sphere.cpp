@@ -5,7 +5,7 @@
 #include "layout_checks.h"
 #include "havok_allocated_sphere.h"
 
-// The base class keeps all there is to a sphere: the user value and the radius.
+// Copies the user value and radius from the sphere description. The base constructor copies both.
 // @retail 0x2deff0
 c_havok_allocated_sphere::c_havok_allocated_sphere(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {

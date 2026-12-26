@@ -383,7 +383,9 @@ CHECK_SIZE(s_network_configuration, 0x1730);
 extern s_network_configuration g_network_configuration;
 extern s_pending_request g_network_configuration_online_file;
 
-/* If the file has a defaults callback, run it and set the data and defaults flags to its result. */
+/* Initialize the network configuration from the file's defaults callback.
+   If the callback exists, run it and set both the data and defaults flags to its result.
+   Without a callback, leave the flags unchanged. */
 void network_configuration_initialize();
 
 /* Clear the live configuration and fill in the built-in settings. */

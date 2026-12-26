@@ -121,15 +121,15 @@ static inline real length_sq2f(point2f const *v)
 	return v->x * v->x + v->y * v->y;
 }
 
-/* Unlike bit_vector_set in bit_vector.h, this one only sets bits. */
+/* Sets the bit at index. Unlike bit_vector_set in bit_vector.h, this helper cannot clear a bit. */
 static inline void bit_vector_set(dword *bits, long index)
 {
 	bits[index >> k_bit_vector_dword_shift] |= 1 << (index & k_bit_vector_dword_mask);
 }
 
-/* The two directions that just touch a circle whose center lies at the distance along the direction, one on
-   either side, and how far along them the circle is touched. From inside the circle they are at right angles
-   to the direction. */
+/* Writes the right and left tangent directions to a circle and the distance to either point of contact.
+   direction points toward the center and distance is the distance to it. From inside the circle the
+   directions are perpendicular to direction and the tangent length is zero. */
 // @retail 0x2c0c40
 void tangent_directions(point2f const *direction, point2f *right_direction, point2f *left_direction, real distance, real radius, real *tangent_length)
 {
@@ -193,8 +193,9 @@ static inline real path_normalize_planar_direction(point2f *v)
 	return magnitude;
 }
 
-/* The directions from the point that pass the obstacle, grown by the radius and 1/256, on either side. At the
-   obstacle's center they are fixed: along -y and y, with a tangent length of 0. */
+/* Writes the directions to pass on either side of the obstacle and the distance to the points of contact.
+   The obstacle grows by radius plus 1/256. Within 0.0001 of its center, the right direction is -y,
+   the left direction is +y and the tangent length is zero. */
 // @retail 0x2c1d90
 void obstacle_tangent_directions(point2f const *point, s_obstacle_list const *list, short index, real radius,
 	point2f *right_direction, point2f *left_direction, real *tangent_length)
@@ -396,7 +397,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 continue;
             if (actor_index != NONE)
             {
-                // A biped that the actor has not perceived is no obstacle to it.
+                // Skip a biped if the actor has a reference to it but has yet to perceive it.
                 long reference_index = actor_resolve_object_prop(object_index, actor_index, false);
                 if (reference_index != NONE && prop_ref_get(reference_index)->state < _prop_perceived)
                     continue;
@@ -1194,9 +1195,10 @@ next_edge:;
 
 __declspec(noinline) real normalize2d(point2f *v);
 
-/* Chooses which corner to try first when routing around a blocking edge. Prefers right_corner if previous_point
-   and endpoint nearly coincide. Otherwise compares turns for corners on the same side of their line or near it,
-   and path lengths from current_point through each corner to endpoint for corners on opposite sides. */
+/* Returns true to try the right corner first when routing around a blocking edge, false to try the left.
+   Prefers right_corner if previous_point and endpoint nearly coincide. Otherwise compares turns for corners
+   on the same side of their line or near it, and path lengths from current_point through each corner to
+   endpoint for corners on opposite sides. */
 // @retail 0x2c2a70
 bool path_is_right_corner_preferred(point2f const *previous_point, point2f const *endpoint,
 	point2f const *right_corner, point2f const *left_corner, point2f const *current_point)

@@ -171,11 +171,12 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 	return result;
 }
 
+// Requests a secure connection and returns true if the attempt starts.
 // Keep the connection request out of line in the original compiler.
 __declspec(noinline) bool transport_security_connect(const s_network_address_and_port *address);
 
-// Asks the network library for a secure connection to the address. True means that the attempt
-// has started. The observer checks its status separately.
+// Requests a secure connection to the address and returns true if the network library starts the attempt.
+// The observer checks its status separately.
 // @retail 0x7acc0
 bool transport_security_connect(const s_network_address_and_port *address)
 {
@@ -278,8 +279,9 @@ void qos_attempts_release_all(void)
 	}
 }
 
-// The range limits determine how many bits to send. Setting 0x0e has room for 3,
-// though game_variant_validate_or_reset accepts only 0 through 2.
+// The range limits determine how many bits to send. The effects of menu settings 0x0e and 0x0f
+// on play are unknown. The stream has room for 3 in setting 0x0e, though
+// game_variant_validate_or_reset accepts only 0 through 2.
 enum
 {
 	k_variant_name_flag_bits = 1,
@@ -451,8 +453,9 @@ enum
 	k_payload_group_count_bits = 4
 };
 
-// Reads and validates the player's colors, model and emblem. A zero color or model code decodes to NONE.
-// The emblem indices and flags use their stored values. The enclosing decoder checks for stream overflow.
+// Reads the player's colors, model and emblem and returns true if the appearance is valid.
+// A zero color or model code decodes to NONE. The emblem indices and flags use their stored values.
+// The enclosing decoder checks for stream overflow.
 // @retail 0x7efa0
 bool player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance)
 {
@@ -561,8 +564,8 @@ byte player_properties_decode(s_bitstream *stream, void *destination)
 	return false;
 }
 
-// Checks that the fields in a matchmaking session description fall within their allowed ranges.
-// Either build number may be NONE. Each slot count is checked separately.
+// Returns true if the transport flag, protocol, builds, slot counts, party and team size masks
+// and playlist index are in range. Either build number may be NONE. Each slot count is checked separately.
 // session_search_result_allowed checks protocol and build compatibility later.
 // @retail 0x7da60
 bool matchmaking_session_is_valid(const s_session_description_payload *description)
@@ -630,7 +633,8 @@ bool matchmaking_session_decode(s_bitstream *stream, s_session_description_paylo
 	return false;
 }
 
-// Reads a matchmaking session description from a probe reply. An empty or truncated reply fails the search check.
+// Reads the matchmaking description and returns true if it is valid and fits in the probe reply.
+// An empty or truncated reply fails the search check.
 // @retail 0x7e080
 bool matchmaking_session_decode_buffer(const byte *reply, long reply_size, s_session_description_payload *description)
 {
@@ -744,8 +748,8 @@ void network_session_choose_best_host(long current_host, const s_network_session
 	for (long i = 0; i < member_count; i++)
 	{
 		const s_session_member *member = &membership->members[i];
-		// The first word of member_latency, which is declared as bytes, is a mask of the machines the member
-		// can reach. It includes the member itself, so one that reaches everybody has all the bits.
+		// The first four bytes of member_latency form a mask of the machines the member can reach.
+		// It includes the member itself, so one that reaches everybody has all the bits.
 		if ((!g_network_configuration.is_strict_nat_restricted ||
 			member->properties.address_translation_mode != _online_nat_type_strict) &&
 			member->properties.downstream_bandwidth >= g_network_configuration.minimum_host_download &&
@@ -831,8 +835,9 @@ void matchmaking_session_encode(s_bitstream *stream, const s_session_description
 		(destination) = (type)bitstream_read_number(stream, bits); \
 	}
 
-// Reads the game variant and validates a copy of its settings. An inactive type clears the variant.
-// An unrecognized type fails the read. The message buffer starts cleared, so fields absent from the stream,
+// Reads the game variant and returns true for an inactive type or a recognized type whose settings
+// pass validation. An inactive type clears the variant. An unrecognized type fails the read.
+// Validation uses a copy. The message buffer starts cleared, so fields absent from the stream,
 // including reserved_zero, stay zero for active variants. The caller checks for stream overflow.
 // @retail 0x7d520
 bool game_variant_decode(s_bitstream *stream, void *variant_data)
@@ -1042,7 +1047,8 @@ static inline long adjusted_player_level(s_session_summary *summary, long player
 	return result;
 }
 
-// Returns true if the roster fits the playlist and open slots can make up for uneven teams.
+// Returns true if the roster and session capacity pass the playlist's checks.
+// Unless more whole teams are needed, open slots must cover any imbalance above the allowed limit.
 // It reports the levels of the players and parties and the party sizes that can still join.
 // Each party needs a non-guest to avoid division by zero.
 // @retail 0x7e210

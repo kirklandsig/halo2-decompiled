@@ -93,11 +93,6 @@ enum
 
 enum
 {
-	_movement_direction_idle = 1,
-	_movement_direction_right = 2,
-	_movement_direction_left = 3,
-	_movement_direction_forward = 4,
-	_movement_direction_back = 5,
 	k_orientation_size_shift = 5,
 	k_creature_strike_candidate_count = 16
 };
@@ -127,7 +122,8 @@ byte creature_is_playing_request(long object_index)
 	return flags;
 }
 
-// Walking physics treats a push as an external force until creature_update clears the flag.
+// Marks the creature as pushed. Walking physics treats the push as an external force
+// until creature_update clears the flag.
 // @retail 0x119250
 void creature_mark_pushed(long object_index)
 {
@@ -147,7 +143,7 @@ PRIVATE __forceinline void creature_flags_set(s_creature_flags *flags, word mask
 // The control, movement and default request helpers are separate calls to match the original's code.
 __declspec(noinline) void creature_set_controlled(long object_index, bool enabled);
 
-// A dead creature cannot be put under control.
+// Enables or disables control requests for the creature. Always disables them on a dead creature.
 // @retail 0x118fe0
 void creature_set_controlled(long object_index, bool enabled)
 {
@@ -243,7 +239,8 @@ PRIVATE __forceinline void creature_get_world_up(long object_index, vector3f *up
 	}
 }
 
-// Flyers use flight steering toward the requested facing. Ground creatures turn toward it and correct their tilt.
+// Turns the creature toward the requested facing. Flyers use flight steering.
+// Ground creatures also correct their tilt.
 // @retail 0x1197b0
 void creature_update_facing(long object_index)
 {
@@ -363,7 +360,8 @@ PRIVATE __forceinline bool animation_name_is_directional_move(long name)
 		name == _animation_move_left || name == _animation_move_right;
 }
 
-// Changes the animation mode and set, leaving either one alone when passed _string_id_current.
+// Sets the animation mode and set and returns true if the request is accepted.
+// Passing _string_id_current keeps that choice. Passing it for both succeeds without changing either.
 // A change of mode or set requests a blend of at least 0.267 seconds, even when the caller passes zero.
 // The repeated assignments match the original's code.
 // @retail 0x119650
@@ -562,10 +560,10 @@ CHECK_SIZE(s_creature_animation_request, 0xc);
 CHECK_OFFSET(s_creature_animation_request, uses_move_animation, 8);
 CHECK_OFFSET(s_creature_animation_request, forces_restart, 0xb);
 
-// Advances the base animation and fills in request with the choice of the next one. An explicit request comes first.
-// One that still plays can hold back a movement animation. The result says whether the creature stays active: always
-// for a living one, and for a dead one while its animation reports its end. The swarm can then mark the creature
-// for deletion.
+// Advances the base animation and returns true if the creature is alive or its animation reports its end.
+// A true result keeps the creature active. The swarm can mark a dead creature for deletion at that point.
+// Fills in request with the next animation. An explicit request comes first.
+// A request that still plays can hold back a movement animation.
 // @retail 0x119380
 bool creature_animation_update(long object_index, s_creature_animation_request *request)
 {
@@ -628,11 +626,13 @@ bool creature_animation_update(long object_index, s_creature_animation_request *
 	return result;
 }
 
+// Reads or writes the creature's airborne_ticks, controller_type or support_component_index.
 // Byte addressing keeps the original load widths and the order of the contact updates.
 #define CREATURE_FIELD(type, field) (*(type *)((byte *)creature + (long)offsetof(s_creature_datum, field)))
 
-// Initializes the creature's physics, controls, team and animation and allocates any swarm or flock data.
-// A creature needs animation storage. Only the failure to allocate its controller block sets *failed.
+// Creates the creature and returns true if it has animation storage and any required controller block.
+// Initializes physics, controls, team and animation and allocates any swarm or flock data.
+// Only a failure to allocate the controller block sets *failed.
 // @retail 0x118510
 bool __stdcall creature_create(long object_index, s_object_placement_data const *placement, bool *failed)
 {
@@ -643,7 +643,8 @@ bool __stdcall creature_create(long object_index, s_object_placement_data const 
 	creature->ground_ticks = 0;
 	creature->turn = 0.0f;
 
-	// Walkers start airborne until the first ground contacts have settled.
+	// The physics header shares the creature's mode, object_index, carrier_object_index
+	// and settled_carrier_index fields. Walkers start airborne until ground contact settles.
 	s_character_motion_header *physics = (s_character_motion_header *)creature->physics;
 	physics->carrier_object_index = NONE;
 	physics->settled_carrier_index = NONE;
@@ -815,7 +816,8 @@ CHECK_OFFSET(s_creature_path_collision, normal, 0x28);
 CHECK_OFFSET(s_creature_path_collision, object_index, 0x40);
 CHECK_OFFSET(s_creature_path_collision, bsp_material_index, 0x5a);
 
-// Add the last two squares before the first to preserve the rounding of the strike speed.
+// Returns the sum of the squared j and k components. The caller adds the squared i component last
+// to preserve the rounding of the strike speed.
 static __inline real squared_length_jk(vector3f const *vector)
 {
 	real length_squared = vector->j * vector->j;
@@ -823,7 +825,8 @@ static __inline real squared_length_jk(vector3f const *vector)
 	return length_squared;
 }
 
-// The strike subtracts each hit normal component from zero inline to match the original's code. +0.0f stays positive.
+// Negates the vector. The strike subtracts each hit normal component from zero inline
+// to match the original's code. +0.0f stays positive.
 static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 {
 	result->i = 0.0f - vector->i;
@@ -831,9 +834,10 @@ static __inline void vector3f_negate(vector3f const *vector, vector3f *result)
 	result->k = 0.0f - vector->k;
 }
 
-// Strikes the nearest biped hit while tracing along the creature's velocity against nearby enemy units
-// and the objects in their collision lists. Reports a hit even without a damage effect.
-// A shield can kill the attacker. Otherwise the creature attaches to the target or bounces off.
+// Strikes the nearest biped in the creature's path and returns 1 for a hit or 0 for a miss.
+// Traces along the creature's velocity against nearby enemy units and the objects in their collision lists.
+// A hit counts even without a damage effect. A shield can kill the attacker.
+// Otherwise the creature attaches to the target or bounces off.
 // @retail 0x119c10
 long creature_strike_enemy_in_path(long creature_index)
 {

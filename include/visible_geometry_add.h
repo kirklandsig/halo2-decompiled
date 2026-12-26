@@ -8,10 +8,13 @@
 union point3f;
 struct s_shader_input_context;
 
-/* Returns the entry index, or NONE for a missing section, unavailable data or a full list. A tag of NONE
-   selects level geometry. For a cluster, section_index is its level index and cluster_mask_or_position
-   is its place in the query. An instance uses section_index zero and its index in instance_or_lightmap.
-   A model uses that argument for its scenery lightmap. Objects and instances use a cluster mask index or NONE.
+/* Adds geometry to the visible list and returns its entry index, or NONE for a missing section,
+   unavailable data or a full list. Unavailable data can still leave a depth group and a replacement
+   material recorded.
+   A tag of NONE selects level geometry. For a cluster, section_index is its level index and
+   cluster_mask_or_position is its place in the query. An instance uses section_index zero and its
+   index in instance_or_lightmap. A model uses that argument for its scenery lightmap.
+   Objects and instances use a cluster mask index or NONE.
    projected_diameter is in pixels. Opacity runs from 0 to 255, camouflage and overlay strength from 0 to 1.
    group is the depth group index or NONE. A material override in a group uses position and radius for
    its screen bounds. A full override table leaves the entry with its own material. */

@@ -1,6 +1,7 @@
 // @flags /O1 /arch:SSE /Gr
-/* Draws the bitmap widgets of the hud: places the image at its anchor, turns and scales it, and gives
-   the shader the colors the widget asks for (score colors, shield layers or zone icons). */
+/* Draws HUD bitmap widgets. Start at new_hud_draw_bitmap_widget.
+   It places, turns and scales the image, then selects the shader colors from the player's status.
+   The color switch draws shield layers and zone icons itself. Other images can have mirrored copies. */
 
 #include "hud_status.h"
 #include "hud_widgets.h"

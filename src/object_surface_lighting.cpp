@@ -1,7 +1,10 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Samples nearby surfaces or the sky and builds the lights the renderer draws an object with.
-   Start at object_lighting_sample_environment and object_lighting_build_record. Also looks up bitmap
-   textures. */
+   Start at object_lighting_sample_environment and object_lighting_build_record. The light of the level is baked,
+   calculated when the level was made. It stands in the lightmap (bitmaps laid over the surfaces) or in the colors
+   of vertices. The first half of the file reads both and the mesh of a triangle. This file also looks up
+   bitmap textures and samples the lightmap where a decal lands. The decal code ignores that color because
+   lightmap_get_collision_color always returns false. */
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -172,8 +175,8 @@ struct s_lit_object_header
 	s_lit_object *object;
 };
 
-#define OBJECT_FROM_INDEX(index) (((s_lit_object_header *)g_object_headers->data)[(index) & 0xffff].object)
-#define TAG_FROM_OBJECT(object) ((s_lit_object_tag *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
+#define OBJECT_FROM_INDEX(index) (((s_lit_object_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].object)
+#define TAG_FROM_OBJECT(object) ((s_lit_object_tag *)g_tag_instances[(object)->definition_index & k_tag_index_mask].bytes)
 
 /* The corners of a triangle, as indices of vertices */
 struct s_triangle
@@ -210,6 +213,7 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 		geometry_cache_block_acquire(&resource->block, k_geometry_block_read_and_wait))
 	{
 		result = &resource->runtime->streams[1];
+		// A color takes four bytes, or three when packed.
 		long offset;
 		if (result->description.format == _vertex_layout_color)
 			offset = *first_vertex * 4;
@@ -221,8 +225,9 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 	return result;
 }
 
-// Finds the geometry of the structure cluster or instance a triangle is in. Returns false when it is not
-// loaded or when the triangle belongs to an object.
+// Looks up the geometry of a triangle's cluster or instance and returns true if it acquires the geometry block.
+// The cluster lookup can still write a null address to out. Returns false if the block is unavailable
+// or the triangle belongs to an object.
 // @retail 0xd1d70
 bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s_draw_geometry **out)
 {
@@ -393,7 +398,9 @@ static inline void unpack_normal(dword value, vector3f *vector)
 	vector->k = ((real)(long)(value << 22) * (1.0f / 2097152.0f) + 1.0f) * (1.0f / 1023.0f);
 }
 
-// Interpolates the normals of the corners without normalizing the result. Returns false without a fourth stream.
+// Returns true when it interpolates the corner normals into out. It leaves the result unnormalized.
+// It uses the last stream if no packed normal stream matches. Without a fourth stream it returns false
+// and leaves out unchanged.
 // @retail 0xd31c0
 bool surface_interpolate_normal(s_draw_geometry *geometry, real u, real v, long triangle_index, vector3f *out)
 {
@@ -431,7 +438,8 @@ bool surface_interpolate_normal(s_draw_geometry *geometry, real u, real v, long 
 	return result;
 }
 
-// Interpolates the colors of the corners. Returns false without a fourth stream.
+// Returns true when it interpolates the corner colors into out. If no color stream matches, it reads
+// four-byte colors from the last stream. Without a fourth stream it returns false and leaves out unchanged.
 // @retail 0xd33a0
 bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_index, real u, real v, color3f *out)
 {
@@ -498,7 +506,8 @@ bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_ind
 	return result;
 }
 
-// Interpolates the baked colors that lightmap_get_vertex_color_block found, at a point on a triangle.
+// Returns true when it interpolates the baked vertex colors at a point on a triangle.
+// If lightmap_get_vertex_color_block gave a null block, it returns false and leaves out unchanged.
 // @retail 0xd3630
 bool lightmap_interpolate_vertex_color(s_geometry_stream *block, long triangle_index, s_draw_geometry *geometry, real u, real v, color3f *out)
 {
@@ -580,19 +589,20 @@ long __stdcall surface_lighting_trace_rays(long flags, long object_index, bool h
 		{
 			vector3f const *direction = directions;
 			// The locals share one struct to match the original's code.
-			struct { long i; point3f start, hit_point; s_structure_lightmap_triangle triangle; } frame;
+			struct { long i; point3f start, probe_start; s_structure_lightmap_triangle triangle; } frame;
 			for (frame.i = 0; frame.i < count;)
 			{
 				if (result != _light_sample_without_surface)
 					break;
 				point3f &start = frame.start;
-				point3f &hit_point = frame.hit_point;
+				// Receives the start of the last attempt, which is not used here.
+				point3f &probe_start = frame.probe_start;
 				s_structure_lightmap_triangle *triangle = &frame.triangle;
 				// Start a thousandth of the ray before the point, so that a surface at the point counts.
 				start.x = point->x - direction->i * 0.001f;
 				start.y = point->y - direction->j * 0.001f;
 				start.z = point->z - direction->k * 0.001f;
-				if (lightmap_trace_triangle((bool)hits_objects, &start, direction, object_index, true, triangle, &hit_point))
+				if (lightmap_trace_triangle((bool)hits_objects, &start, direction, object_index, true, triangle, &probe_start))
 					result = surface_lighting_sample_triangle(triangle, sample, flags, hits_objects);
 				long next = frame.i + 1;
 				frame.i = next;
@@ -621,16 +631,17 @@ long surface_lighting_sample_collision(void *hit, s_light_sample *sample)
 	((flags) & k_light_sample_several_rays_flag ? (flags) & ~k_light_sample_several_rays_flag : (flags))
 
 /* The hover and flight physics types can use the sky sample. */
-#define k_flying_vehicle_types_mask ((1 << 3) | (1 << 5))
+#define k_flying_vehicle_types_mask ((1 << _vehicle_kind_hover) | (1 << _vehicle_flight))
 
 PRIVATE __forceinline bool light_sample_failed(long result)
 {
 	return result == _light_sample_not_loaded || result == _light_sample_without_surface || result == _light_sample_from_small_bitmap;
 }
 
-// Samples the light at the object's center. Returns 1 on success and, with the sample untouched, without baked
-// lighting for the loaded level. Returns 0 on failure. If several rays fail, that counts as a failure even
-// when the single ray tried next succeeds, unless a sample of the sky succeeds.
+// Samples the light at the center of the object's bounds and returns 1 on success or 0 on failure.
+// Without matching baked lighting it returns 1 and leaves the sample untouched. A surface that skips
+// lightmapping can do the same when hits_objects is false. After the five rays fail, only a successful
+// sky sample restores success, even if the single ray tried next finds light.
 // @retail 0xd1850
 long object_lighting_sample_environment(long object_index, bool hits_objects, s_light_sample *sample)
 {
@@ -664,20 +675,21 @@ long object_lighting_sample_environment(long object_index, bool hits_objects, s_
 					short type = definition->type;
 					if (type == _object_kind_vehicle)
 					{
-						byte *vehicle_definition = g_tag_instances[OBJECT_FROM_INDEX(object_index)->definition_index & 0xffff].bytes;
+						// Only the low byte of the type (e_vehicle_physics_type) is read, to match the original's code.
+						byte *vehicle_definition = g_tag_instances[OBJECT_FROM_INDEX(object_index)->definition_index & k_tag_index_mask].bytes;
 						if (!((1 << vehicle_definition[offsetof(s_vehicle_tag_definition, type)]) & k_flying_vehicle_types_mask))
 							goto no_sky;
 					}
 					else if (type == _object_kind_biped)
 					{
-						if (biped_get_physics_mode(object_index) != 2)  // flying
+						if (biped_get_physics_mode(object_index) != 2)  // _biped_physics_flying in unit_record.h
 							goto no_sky;
 					}
 					else if (type == _object_kind_creature)
 					{
 						s_creature_definition *creature_definition = (s_creature_definition *)g_tag_instances[
-							OBJECT_FROM_INDEX(object_index)->definition_index & 0xffff].bytes;
-						if (!(bool)((creature_definition->physics.flags >> 4) & 1))  // flying
+							OBJECT_FROM_INDEX(object_index)->definition_index & k_tag_index_mask].bytes;
+						if (!(bool)((creature_definition->physics.flags >> 4) & 1))  // k_creature_physics_flying_bit
 							goto no_sky;
 					}
 					else
@@ -768,8 +780,9 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 	return 0.0f;
 }
 
-// Builds the light of an object from the last entry of the tag that holds for its kind, or returns false if none
-// does. surface_color and light_color are the colors of the sample.
+// Returns true when it builds the object's lighting record from a matching tag entry.
+// The last entry that applies to all objects or to this object type wins. Without a match it returns
+// false and leaves the record unchanged. surface_color and light_color are the colors of the sample.
 // @retail 0xd37f0
 bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s_lighting_parameters_tag *block,
 	s_lighting_record *record, color3f const *surface_color, color3f const *light_color)
@@ -883,9 +896,9 @@ void object_lighting_build_record(long object_type, s_light_sample const *sample
 	long tag_index = scenario->lighting_parameters_index;
 	s_lighting_parameters_tag *block;
 	if (tag_index != NONE)
-		block = (s_lighting_parameters_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		block = (s_lighting_parameters_tag *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	else
-		block = (s_lighting_parameters_tag *)g_tag_instances[g_globals_tag->lighting_parameters_index & 0xffff].bytes;
+		block = (s_lighting_parameters_tag *)g_tag_instances[g_globals_tag->lighting_parameters_index & k_tag_index_mask].bytes;
 	bool found = block && object_lighting_apply_parameters(object_type, sample, block, record, &surface_color, &light_color);
 	if (!found)
 	{
@@ -1000,8 +1013,8 @@ struct s_bitmap_element;
 struct s_bitmap_view;
 
 // Samples a bitmap of the lightmap. Returns an e_light_sample_result. If only a smaller texture is available,
-// it is used and the full size requested. Without baked lighting the color stays untouched. If the lightmap
-// cannot be sampled it is black.
+// it is used and the full size requested. Without baked lighting or a bitmap tag the color stays untouched. If
+// there is a tag but its bitmap cannot be sampled, the color is black.
 // @retail 0xd2f90
 long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, real u, real v, color3f *out)
 {
@@ -1063,8 +1076,9 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 	return result;
 }
 
-// Samples the first bitmap of a bitmap tag, for the color of the surface itself. When it is not loaded this gives
-// black, returns false and asks for it.
+// Returns true when it reads the surface color from the first bitmap of the tag.
+// If no sample is available, it writes black and returns false. It requests a texture when the bitmap
+// exists but has neither a texture nor its own pixels.
 // @retail 0xd30d0
 bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *out)
 {
@@ -1074,7 +1088,7 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
 	s_bitmap_data *bitmap = NULL;
 	if (tag != NONE)
 	{
-		s_bitmap_tag *definition = (s_bitmap_tag *)g_tag_instances[tag & 0xffff].bytes;
+		s_bitmap_tag *definition = (s_bitmap_tag *)g_tag_instances[tag & k_tag_index_mask].bytes;
 		if (definition && definition->bitmap_count > 0)
 			bitmap = (s_bitmap_data *)definition->bitmaps;
 	}
@@ -1107,8 +1121,9 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
 	return result;
 }
 
-// Samples the lightmap color at a point on a structure triangle, limited to 0 to 1. Returns false for an
-// object's triangle or without a full-size bitmap.
+// Returns true when a structure triangle gives a lightmap sample with status _light_sample_taken.
+// It limits each color component to 0 through 1. An object's triangle, missing geometry or a sample
+// from a smaller bitmap gives false. On success the value written to weight is indeterminate.
 // @retail 0xd16d0
 bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, color3f *out, real *weight)
 {
@@ -1195,9 +1210,11 @@ PRIVATE __forceinline void surface_sample_unpack(short const *source, s_sample_p
 	point->weight[3] = dequantize16(source[4]);
 }
 
-// Samples the light at a point on a triangle. That of the level is baked, in the colors of its vertices or in the
-// bitmaps of the lightmap. An object has what is baked into its model and what was worked out for it this frame.
-// Returns an e_light_sample_result. Success can leave the sample untouched.
+// Samples the light at a point on a triangle and returns an e_light_sample_result. Success can leave the sample
+// untouched. A triangle of the level has baked light, in the colors of its vertices or in the bitmaps of the
+// lightmap. One of an object can have two lights that add up: colors baked into its mesh, and the light transfer,
+// light calculated for the object this frame, which each corner reads through a block index and four weights.
+// The color of the surface itself comes from the bitmap of its material.
 // @retail 0xd1e10
 long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sample *sample, long flags, bool hits_objects)
 {
@@ -1287,8 +1304,9 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 				(s_render_model_tag_view *)g_tag_instances[triangle->render_model_index & k_tag_index_mask].bytes;
 			s_draw_geometry *geometry = TABLE_ENTRY(s_model_section_record, definition->sections, section_index)->geometry;
 			word const *corners = geometry->indices + triangle->first_index;
-			// Only light transfer changes the return code. Mesh colors alone can fill the sample while the result
-			// stays _light_sample_without_surface. The repeated assignments match the original's code.
+			// Only light transfer changes the return code. Without transfer data it stays
+			// _light_sample_without_surface, and when the data cannot be sampled it is _light_sample_not_loaded.
+			// Mesh colors can fill the sample in both cases. The repeated assignments match the original's code.
 			bool transfer_valid = false;
 			color3f transfer_color;
 			vector3f transfer_direction;
@@ -1420,7 +1438,7 @@ long __stdcall surface_lighting_sample_triangle(void const *surface, s_light_sam
 				sample->surface_color = pack_color3f(&sampled);
 			}
 			else
-				sample->surface_color = 0xffc0c0d0;
+				sample->surface_color = 0xffc0c0d0; // a light bluish gray until the bitmap is loaded
 		}
 	}
 	return result;

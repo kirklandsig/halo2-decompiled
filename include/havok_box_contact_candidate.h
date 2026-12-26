@@ -33,7 +33,9 @@ struct s_havok_box_contact_candidate
 struct s_havok_box_face_candidate;
 struct s_havok_edge_axis_pair;
 
-// Both offsets run from the first centre to the second, one in each box's frame.
+// Finds the corner of one box that reaches farthest toward a given face of the other.
+// The two routines give that corner in both boxes' frames. Both center offsets run
+// from the first center to the second, one in each box's frame.
 class c_havok_box_face_support
 {
 public:

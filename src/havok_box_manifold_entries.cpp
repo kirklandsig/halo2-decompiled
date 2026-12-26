@@ -3,7 +3,7 @@
 // leaves the others packed together so the next search can reuse the last slot.
 #include "havok_box_manifold.h"
 
-// Moves the last entry into the gap and clears the completion flag so the pair can gain contacts.
+// Removes one contact. The last entry moves into the gap, and is_full is cleared so the pair can gain contacts again.
 // The caller adjusts face_contact_count when removing a face contact. The body arguments are unused.
 // @retail 0x308180
 void c_havok_box_contact_manifold::remove(int index, long first_body, long second_body)

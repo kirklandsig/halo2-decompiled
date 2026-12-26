@@ -44,22 +44,25 @@ extern s_nav_points *g_hud_player_waypoints;
 /* Reserve space for all local players. hud_reset_for_map marks the slots free. */
 void __fastcall hud_nav_points_initialize();
 
-/* Use the player datum to find the local slot. Ignore nonlocal players and NONE indices.
-   Match by target type and target index. Update the navpoint index and height in place or
-   use the last free slot. Ignore new targets when full. */
+/* Add or update a scripted waypoint for a local player. Use the player datum to find the local slot.
+   Ignore nonlocal players and NONE indices. Match by target type and target index.
+   Update the navpoint index and height in place or use the last free slot.
+   Ignore new targets when full. */
 void __fastcall hud_nav_set_player_waypoint(
 	long player_index, short navpoint_index, short target_type, long target_index, real vertical_offset);
 
 /* Free the first matching target for a local player. A missing target has no effect. */
 void __fastcall hud_nav_remove_player_waypoint(long player_index, short target_type, long target_index);
 
-/* While the player has a unit, the HUD checks sight lines from its head to each target at the scripted
-   height. A missing object or one with a depleted body frees its slot. */
+/* Record whether each waypoint is in sight from the head of the player's unit.
+   With a unit, test each target at the scripted height and free the slot of a missing object
+   or one with a depleted body. Without a unit, skip both checks. */
 void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index);
 
-/* Drawing requires a local unit and the waypoint tag in the HUD globals. Use the current view's
-   HUD color. The marker renderer can trace again from the camera, ignoring stored occlusion
-   and allowing the target object itself to block the trace. */
+/* Draw the local player's scripted waypoints in the current view's HUD color.
+   Drawing requires a local unit and the waypoint tag in the HUD globals.
+   The marker renderer can trace again from the camera. It ignores stored occlusion
+   and allows the target object itself to block the trace. */
 void __fastcall hud_nav_points_draw(long local_player_index);
 
 #endif

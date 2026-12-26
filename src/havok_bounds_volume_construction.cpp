@@ -13,7 +13,9 @@ c_contact_query_bounds_volume::c_contact_query_bounds_volume(c_contact_query_bou
 	collidable.info.collision_filter = info->collision_filter;
 }
 
-// Returns the full name length, zero if unnamed. A name of size bytes or more leaves no terminator.
+// Copies the volume's registered name into the buffer and returns its full length.
+// An unnamed volume returns zero and leaves the buffer untouched.
+// A name of size bytes or more leaves no terminator.
 unsigned int c_contact_query_bounds_volume::copy_name(char *buffer, unsigned int size)
 {
 	return ((c_havok_object_base *)this)->c_havok_object_base::copy_name(buffer, size);

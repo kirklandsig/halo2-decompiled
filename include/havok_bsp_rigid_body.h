@@ -66,7 +66,7 @@ public:
 		c_havok_wrapped_ray_target *target;
 	};
 
-	/* The fixed body builder fills in the child itself when it uses the default constructor. */
+	/* Leaves the child unset. The fixed body builder must supply it after construction. */
 	c_havok_child_shape_wrapper() {}
 	explicit c_havok_child_shape_wrapper(s_havok_child_wrapper_info const &description);
 	explicit c_havok_child_shape_wrapper(c_havok_reference_counted *child)
@@ -84,10 +84,12 @@ public:
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const;
 
-	/* The child body inherits the wrapper's key and placement and points back to it as its parent. */
+	/* Passes the ray and collector to the child with a new query body. The child body inherits
+	   the wrapper's key and placement and points back to the wrapper's body as its parent. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
 
-	/* size_and_flags keeps the size of the block, which is needed to give it back. */
+	/* Allocates storage for the wrapper. Records the block size in size_and_flags so the
+	   allocator can take the block back. */
 	static void *operator new(unsigned int size)
 	{
 		c_havok_child_shape_wrapper *object = (c_havok_child_shape_wrapper *)
@@ -101,7 +103,8 @@ public:
 CHECK_SIZE(c_havok_child_shape_wrapper, 0x10);
 CHECK_OFFSET(c_havok_child_shape_wrapper, wrapped_shape, 0xc);
 
-/* Builds the level tree and its optional wrapper. The fixed body keeps its shape and has no object component. */
+/* Creates the level's fixed body from the level tree and its optional wrapper. The body
+   keeps its shape and has no object component. */
 void __fastcall havok_bsp_create_fixed_body();
 
 #endif

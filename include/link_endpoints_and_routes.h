@@ -34,8 +34,9 @@ void __fastcall network_link_close(c_packet_link *link);
    message gateway on port 1001 can broadcast. */
 bool __fastcall network_link_open(c_packet_link *link);
 
-/* Opens the endpoints and starts a two-second traffic window in each direction. Returns true even if the endpoints
-   fail to open. Only m_open records that result. */
+/* Initializes the link and always returns true to indicate that initialization is complete.
+   Starts a two-second traffic window in each direction and tries to open the endpoints.
+   Only m_open records whether they opened. */
 bool __fastcall network_link_initialize(c_packet_link *link);
 
 /* Returns the first matching connection index or NONE. The address comparison ignores the port.
@@ -43,15 +44,16 @@ bool __fastcall network_link_initialize(c_packet_link *link);
 long __fastcall network_link_find_connection(
 	c_packet_link *link, long endpoint_index, s_network_address_and_port const *address);
 
-/* Routes the packets of an address to a connection. Returns false if it cannot, and true if the route is there
-   already. Another connection at the same address and loopback end is disposed of and replaced, but only if the
-   local_sequence numbers in the two connections differ. The local_sequence argument is just stored in the new route.
-   A full route table also prevents insertion. */
+/* Installs a route and returns true if it adds the route or finds it already assigned to this connection.
+   Another connection at the same address and loopback end is disposed of and replaced only if the
+   local_sequence numbers in the two connections differ. The local_sequence argument is just stored
+   in the new route. Equal numbers or a lack of space for a new route return false. */
 bool __fastcall network_link_add_route(
 	c_packet_link *link, long connection_index, long local_sequence, s_network_address_and_port const *address);
 
-/* Closes the connections and discards all routes. Closing a connection moves the last route into its slot. The loop
-   skips that replacement, so some connections can stay open. */
+/* Discards all routes and closes the connections the loop visits.
+   Closing a connection moves the last route into its slot.
+   The loop skips that replacement, so some connections can stay open. */
 void __fastcall network_link_close_connections(c_packet_link *link);
 
 /* Updates the connections in route order and closes one whose machine cannot be reached. A connection that closes
@@ -66,8 +68,9 @@ void network_link_send_out_of_band(
 	c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out);
 
 /* Sends game data, voice_size bytes of voice data or both. A null stream omits the game data.
-   A slot that is free or has not connected yet cannot send, though a closed connection still can to another
-   machine. A connection within this machine must be open and have a loopback end flag. Each loopback end sends to
+   Free and initialized slots cannot send. A connection can send during the handshake.
+   A closed connection can still send to another machine. A connection within this machine must be open
+   and have a loopback end flag. Each loopback end sends to
    the other end's receiving port. The optional size_out gets zero if the connection cannot send or either part
    exceeds its buffer. Otherwise it gets the estimated wire size in bytes even if the combined packet exceeds
    k_maximum_packet_bytes and is never sent. */
@@ -79,7 +82,7 @@ void __fastcall network_link_send_connection_packet(
    endpoint zero. A full pass without a packet from a valid address ends the receive loop. */
 void __fastcall network_link_receive(c_packet_link *link);
 
-/* Returns whether the address is this machine itself. */
+/* Returns true if the address is the IPv4 loopback address, 127.0.0.1. */
 static inline bool link_address_is_loopback(s_network_address_and_port const *address)
 {
 	bool result = false;

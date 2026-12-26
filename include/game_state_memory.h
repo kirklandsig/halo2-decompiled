@@ -96,11 +96,13 @@ void *game_state_reserve_block(char const *name, char const *type, long size);
    interval before rounding the address up. The allocator ignores name and type. */
 void *game_state_malloc_aligned(char const *name, char const *type, long size, long alignment_bits);
 
-/* On first use, clears the game state, tries to open both checkpoint files and reserves the header
-   and allocator even if a file could not be opened or resized. */
+/* Sets up game state memory and both checkpoint files. Runs only on first use.
+   Clears the game state and reserves the header and allocator even if a file cannot be opened
+   or resized. */
 void game_state_allocate_storage(void);
 
-/* If initialized, closes both files and clears the globals. The memory itself stays allocated. */
+/* Closes both checkpoint files and clears the game state globals. Does nothing before
+   initialization. The memory itself stays allocated. */
 void game_state_release_storage(void);
 
 /* Selects the other slot and writes a checkpoint there, keeping the old one for quick reverts.
@@ -126,7 +128,8 @@ void __fastcall game_state_load_from_profile(long profile_index);
    requests the main menu even if the game was already running. */
 void __fastcall game_state_restore_from_core_file(char const *name);
 
-/* Only in a solo campaign, tries to revert and saves the resulting state even if a restart was requested.
+/* Saves the game state to the player's profile after trying to restore the selected checkpoint.
+   Runs only in a solo campaign. Saves even if the restore requests a restart.
    The background write reports completion through task. Without room for a copy, the game waits for
    the write and updates task only on success. */
 void __fastcall game_state_save_to_profile(s_saved_game_file_task_view *task);

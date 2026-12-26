@@ -5,8 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Clears the reflection texture to the packed color and draws the sky reflected across z = height in world units.
-   Restores the main view, target and shader constants. Always returns true. */
+/* Draws the sky reflected across z = height in world units and always returns true.
+   Clears the reflection texture to the packed color first. Restores the main view, target and shader constants. */
 bool __stdcall render_sky_reflection(real height, dword color);
 
 #endif

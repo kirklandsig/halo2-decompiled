@@ -2,7 +2,8 @@
 /* How actors notice, track and react to objects and swarms. Start at actor_notice_prop.
    A clump is a group of actors that share one record (a prop) for each known object or swarm.
    Each actor keeps its own reference (prop_ref) and can allocate a tracking record for details
-   such as the last known position. This file also manages the pools for all three records. */
+   such as the last known position. This file also manages the pools for all three records.
+   For an actor giving up a vehicle seat to a player, see actor_yield_vehicle_seat. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -311,6 +312,7 @@ void actor_raise_surprise_level(short level, long actor_index, long prop_ref_ind
 	}
 }
 
+// Handle the actor's surprise, approach and gaze after a hit.
 // Below the alert activity level (4), a hostile or unidentified hit can raise surprise to level 5.
 // The actor uses the tracked direction or reverses a damage vector longer than 0.5.
 // A hostile hit ends close approach.
@@ -853,7 +855,8 @@ PRIVATE __forceinline s_ai_prop *prop_get_by_index(long prop_index)
 	return (s_ai_prop *)(g_props->data + (prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 }
 
-// A tracked prop can be remembered unless its actor is a mounted weapon (class 15) or a passenger
+// Return true if the actor can remember this prop.
+// A tracked prop qualifies unless its actor is a mounted weapon (class 15) or a passenger
 // who is not a gunner. An untracked prop must be a nonhostile player.
 // @retail 0x25da40
 bool prop_ref_can_be_remembered(s_prop_datum *datum)
@@ -1032,8 +1035,8 @@ long prop_tracking_allocate(long actor_index, long prop_ref_index, short priorit
 	return tracking_index;
 }
 
-// Has the actor call out something it heard while its clump has not spotted an enemy yet: line 0xd if it
-// did not know of the prop before, 0xf if it did.
+// Request a line about a sound while the actor's clump has yet to spot an enemy.
+// Use line 0xd if the actor did not know of the prop before and 0xf if it did.
 // @retail 0x25b620
 void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_first_notice)
 {
@@ -1053,7 +1056,8 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_fi
 	}
 }
 
-// On entering memory, a tracked prop saves its last known position and starts a 30-second timer.
+// Mark the prop as remembered. When a tracked prop first enters memory, save its last known
+// position and start a 30-second timer.
 // If previously seen, its search direction points from there to the object's actual position.
 // Repeated calls do not restart the timer.
 // @retail 0x25c860
@@ -1546,8 +1550,10 @@ bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short pr
 	return true;
 }
 
-// Below fast notice (alert state 3), request a visit to the ally's body for the next two seconds.
-// Place the first enemy player or the last enemy below the fixed distance limit at the body.
+// Request a visit to the ally's body for the next two seconds if alertness is below fast notice (state 3).
+// Use the body as the last known position of the first enemy player.
+// Without an enemy player, use the last enemy whose distance is below k_real_max,
+// the initial value for an unmeasured distance.
 // If there is no such enemy or the update fails, raise alertness to fast notice.
 // @retail 0x25b440
 void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_index)
@@ -1794,9 +1800,10 @@ void actor_on_prop_noticed(long actor_index, long prop_ref_index, bool is_new)
 	}
 }
 
-// Hearing gunfire ends close approach. A hostile prop identifies the shooter. Otherwise the listener
-// can learn of a player's hostile unit target from the last three seconds or an actor's target at
-// alert state 6 or higher. source_index is the firing actor or NONE.
+// Update what the listener knows about the shooter or the shooter's target and end close approach.
+// A hostile prop identifies the shooter. Otherwise the listener can learn of a player's hostile
+// unit target from the last three seconds or an actor's target at alert state 6 or higher.
+// source_index is the firing actor or NONE.
 // @retail 0x25bcf0
 void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long source_index)
 {

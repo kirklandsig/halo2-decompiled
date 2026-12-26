@@ -1,4 +1,5 @@
-/* An actor can run a command script on its behavior stack or keep firing while it recovers a lost path. */
+/* Declares the command script behavior, the fire controls for path recovery and a way to find
+   any behavior on the actor's stack. */
 
 #ifndef ACTOR_BEHAVIOR_COMMAND_SCRIPT_H
 #define ACTOR_BEHAVIOR_COMMAND_SCRIPT_H

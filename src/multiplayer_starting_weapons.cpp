@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Scenario rules and game variants determine a player's starting weapons and grenade counts.
+/* Scenario rules and the game variant (the settings of the game type being played) determine a player's starting
+   weapons and grenade counts. Start at unit_give_starting_weapons, at the end.
    Map items and vehicles also use weighted choices from collections. */
 
 #include "base_definitions.h"
@@ -59,13 +60,14 @@ enum
 };
 
 // Applies the variant's starting weapon setting to keep, remove or replace the scenario weapon.
-// Unrecognized settings keep it. Only random draws honor excluded_weapon and omit the last two list slots.
+// Zero, the setting _variant_map_weapon, keeps it, as does any unrecognized setting.
+// Only random draws honor excluded_weapon and omit the last two list slots.
 // A random draw retries missing or excluded weapons forever if no eligible weapon exists.
 // @retail 0x19eda0
 long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting, long excluded_weapon)
 {
 	long result = default_weapon;
-	long globals_index = g_globals_tag->index & 0xffff;
+	long globals_index = g_globals_tag->index & k_tag_index_mask;
 	s_multiplayer_globals_data *runtime = ((s_multiplayer_globals *)g_tag_instances[globals_index].bytes)->data;
 	switch (setting)
 	{
@@ -143,6 +145,7 @@ long __stdcall multiplayer_weapon_from_setting(long default_weapon, char setting
 	return result;
 }
 
+/* An item in a collection. A collection is a tag that lists items with weights, for a random draw of one. */
 struct s_weighted_choice
 {
 	real weight;
@@ -162,6 +165,7 @@ struct s_weighted_choice_block
 };
 CHECK_SIZE(s_weighted_choice_block, 8);
 
+// Returns the sum of the weights in a collection.
 // @retail 0x19f130
 real weighted_choices_total(s_weighted_choice_block *block)
 {
@@ -181,7 +185,7 @@ real weighted_choices_total(s_weighted_choice_block *block)
 // @retail 0x19f1a0
 long weighted_choice_random(long tag_index, long *model_variant)
 {
-	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	long count = block->count;
 	s_weighted_choice *choices = block->choices;
 	long result = NONE;
@@ -215,11 +219,11 @@ long weighted_choice_random(long tag_index, long *model_variant)
 	return result;
 }
 
-/* game_engine_create_map_item calls this version for vehicle collections. Its body stays
-   identical to weighted_choice_random so the two share code as in the original. */
+/* Chooses a vehicle by weight from a collection. game_engine_create_map_item calls this version for vehicles.
+   Its body stays identical to weighted_choice_random so the two share code as in the original. */
 long weighted_vehicle_choice_random(long tag_index, long *model_variant)
 {
-	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_weighted_choice_block *block = (s_weighted_choice_block *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 	long count = block->count;
 	s_weighted_choice *choices = block->choices;
 	long result = NONE;
@@ -253,6 +257,7 @@ long weighted_vehicle_choice_random(long tag_index, long *model_variant)
 	return result;
 }
 
+/* A collection that a rule draws one weapon from. A collection_index of NONE leaves the choice out. */
 struct s_weapon_rule_choice
 {
 	long collection_index;
@@ -261,6 +266,8 @@ struct s_weapon_rule_choice
 
 CHECK_SIZE(s_weapon_rule_choice, 8);
 
+/* A scenario's rule for starting weapons: the game types it applies to, the collections it draws from and what
+   happens to the grenades (k_rule_ in flags) */
 struct s_weapon_rule
 {
 	byte flags;
@@ -275,8 +282,9 @@ CHECK_SIZE(s_weapon_rule, 0x9c);
 CHECK_OFFSET(s_weapon_rule, types, 4);
 CHECK_OFFSET(s_weapon_rule, choices, 0x40);
 
-// The first scenario rule for this game type replaces the unit's weapons with up to two distinct
-// choices. The variant can override either slot. The caller applies grenade limits afterward.
+// Gives a player's unit its starting weapons and adjusts the grenade counts. The first scenario rule for this
+// game type replaces the unit's weapons with up to two distinct choices. The variant can override either slot.
+// Without such a rule nothing changes. The caller applies grenade limits afterward.
 // @retail 0x19ef40
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades, long *second_grenades)
 {

@@ -64,6 +64,7 @@ CHECK_OFFSET(s_flight_path_result, blocking_object_index, 0xa0);
 CHECK_OFFSET(s_flight_path_result, location, 0xa8);
 CHECK_SIZE(s_flight_path_result, 0xc4);
 
+// Return the squared distance between two waypoints.
 // The squares are added in this order to match the original's code.
 PRIVATE __forceinline real path_waypoint_distance_squared(point3f const *from, point3f const *to)
 {
@@ -91,8 +92,9 @@ PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f con
 	return (real)sqrt(offset_z * offset_z + offset_y * offset_y + offset_x * offset_x);
 }
 
-// Finds a detour to a fixed firing position through a group of flight points linked to its area.
-// The search walks both ways from each group's nearest linked point. It favors the shortest sum
+// Return true if the search finds a detour to a fixed firing position, even if only part of it fits.
+// The search uses groups of flight points linked to the firing position's area.
+// It walks both ways from each group's nearest linked point. It favors the shortest sum
 // of straight distances from the start to an entry the cache rates as reachable, then to the exit
 // and on to the firing position.
 // @retail 0x29e0f0

@@ -15,7 +15,8 @@
 #define k_compressed_vector_ij_maximum 0x7ff
 #define k_compressed_vector_k_maximum 0x3ff
 
-/* Uses the current floating point rounding mode. A cast always rounds toward zero. */
+/* Rounds a real value to an integer using the current floating point rounding mode.
+   A cast always rounds toward zero. */
 static __forceinline long float_to_int_current_rounding_mode(real value)
 {
 	long result;
@@ -62,7 +63,8 @@ dword vector3d_compress(vector3f const *vector)
 	return (((quantized_k << k_compressed_vector_ij_bits) | quantized_j) << k_compressed_vector_ij_bits) | quantized_i;
 }
 
-/* This version of dequantize_real uses a single return to match the original's code. */
+/* Converts a stored integer back to a vector component between minimum and maximum.
+   This version of dequantize_real uses a single return to match the original's code. */
 __forceinline real vector3d_dequantize_component(long value, real minimum, real maximum, long maximum_value)
 {
 	real result;

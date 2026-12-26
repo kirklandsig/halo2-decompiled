@@ -151,6 +151,9 @@ struct s_havok_sorted_pair_record
 	long search_step;
 };
 
+// Returns true if the old record comes before the incoming pair.
+// Compare the first object IDs, then the second IDs if the first IDs match.
+
 inline bool havok_overlap_is_before_insertion(s_havok_sorted_pair_record const *record, s_havok_overlap_key_pair const *pair)
 {
 	if (pair->first->id > record->first->id)

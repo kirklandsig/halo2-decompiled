@@ -41,7 +41,9 @@ enum { k_squad_deaf_bit = 1 };
    or ai.cpp resets the source index. */
 dword g_ai_event_audible_clusters[k_game_cluster_mask_words];
 
-// Cache the clusters reached by an unblocked sound path shorter than 40 units.
+// Returns a shared bit mask of clusters that sound can reach from cluster_index.
+// The path must be unblocked and shorter than 40 units. A different source cluster
+// or a reset of the source index causes the next call to rebuild the mask.
 // @retail 0x1fb940
 dword *ai_event_get_audible_clusters(short cluster_index)
 {
@@ -118,7 +120,7 @@ bool ai_event_apply_message(long actor_index, long source_index, s_ai_event_payl
 			break;
 		case _ai_message_joint_invitation:
 			// The invitation header occupies the last 12 bytes of the message.
-			joint_on_invitation_event(actor_index, (s_joint_header const *)&message->target_index);
+			joint_on_invitation_event(actor_index, (s_joint_invitation_message const *)&message->target_index);
 			result = true;
 			break;
 		case _ai_message_ally_death:

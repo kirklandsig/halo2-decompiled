@@ -62,7 +62,9 @@ PRIVATE __forceinline long real_round_to_integer(real value)
 	return rounded;
 }
 
-// Returns the distance to the marker axis. A nonzero result gives a unit direction toward the axis.
+// Returns the distance to the marker axis, treating distances below 0.0001 as zero.
+// A nonzero result gives a unit direction toward the axis. For a shorter offset,
+// direction keeps the offset without normalization.
 PRIVATE __forceinline real havok_phantom_get_axis_distance(point3f const *axis_origin, point3f const *body_position,
 	vector3f const *axis, vector3f *direction)
 {
@@ -103,6 +105,8 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 		{
 			s_havok_component_phantom_overlap *pair = &component->phantom_overlaps->data[overlap_index];
 			// The material and its rule are found by byte offsets to match the original's code.
+			// In s_shape_block_table, materials[pair->material_index].phantom_force_index
+			// selects the entry in phantom_forces.
 			byte *material = *(byte **)(physics_model + (long)offsetof(s_shape_block_table, materials)) +
 				pair->material_index * (long)sizeof(s_physics_model_material);
 			s_havok_phantom_force_definition *rule = &(*(s_havok_phantom_force_definition **)(physics_model +
@@ -151,8 +155,9 @@ void __stdcall havok_component_apply_phantom_forces(s_havok_component *component
 					havok_component_rigid_body_angular_velocity_get(other, target_index, &angular_velocity);
 					havok_component_rigid_body_linear_velocity_get(other, target_index, &linear_velocity);
 
-					// Each response measures incoming speed along its direction as a fraction of its limit.
-					// The point response acts along the line from the centre of mass to the marker.
+					// Each response uses the absolute value of incoming speed along its direction
+					// divided by its speed limit. A limit with magnitude at most 0.001 gives a zero ratio.
+					// The point response acts along the line from the center of mass to the marker.
 					if (rule->point_acceleration != 0.0f && rule->point_speed_limit != 0.0f)
 					{
 						vector3f marker_offset;

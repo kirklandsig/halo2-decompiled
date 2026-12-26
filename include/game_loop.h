@@ -76,7 +76,7 @@ struct s_object_location_view
 };
 CHECK_OFFSET(s_object_location_view, location, 0x28);
 
-/* Outside the campaign, queries return the lowest difficulty. */
+/* Returns the selected campaign difficulty, or Easy outside the campaign. */
 __forceinline short game_options_difficulty(s_current_game const *options)
 {
 	return options->game_type == _game_state_campaign ? options->difficulty : _game_difficulty_easy;
@@ -97,16 +97,17 @@ void __fastcall game_loop_tick(void);
 /* True only for a cooperative campaign. */
 bool __fastcall game_is_cooperative();
 
-/* Both clients and hosts use the network in synchronous and distributed play. */
+/* Returns true for synchronous and distributed play, on both clients and hosts. */
 bool __fastcall game_mode_uses_network();
 bool __fastcall game_is_distributed_client();
 
-/* Only a distributed client leaves event outcomes to the host. */
+/* Returns true if this machine decides event outcomes. Only a distributed client leaves them to the host. */
 bool __fastcall game_decides_own_outcomes();
 
-/* False in a campaign on Legendary or with cooperative respawns disabled by a modifier.
+/* Returns true if the rules allow a dead player to return to a surviving teammate.
+   A campaign on Legendary or with cooperative respawns disabled by a modifier returns false.
    In either case one death in co-op starts the revert countdown. Distributed clients leave it to the host.
-   Returns true outside the campaign. */
+   The result is true outside the campaign. */
 bool __fastcall game_allows_cooperative_respawn();
 
 /* Starts or cancels the five-second countdown to a checkpoint revert. Only a new start counts
@@ -123,7 +124,8 @@ bool __fastcall game_finish_countdown_done();
    NONE or a point outside all clusters clears the focus. */
 void __fastcall game_focus_point_set(short point_index);
 
-/* Allows up to three active ragdolls in games with at most eight players still present.
+/* Returns true if this biped can start a ragdoll. The game allows up to three active ragdolls
+   with at most eight players still present. More players rule out ragdolls altogether.
    Pass 0 for a biped hit in a lethal region whose ragdoll has not been delayed, or 1 otherwise.
    Only the first case can take the last slot. */
 bool __fastcall game_can_start_ragdoll(long lacks_ragdoll_priority);

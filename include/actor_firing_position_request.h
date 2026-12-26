@@ -122,7 +122,9 @@ struct s_firing_position_request
 	s_location_view explicit_location;
 	short explicit_cluster_index;
 
-	/* Influence of the target and nearby hazards on the route. */
+	/* A repeller raises the cost of a route near its center. The target can serve as the repeller
+	   in place of a nearby hazard. Unless allows_traversing_repeller is set, the route also
+	   treats the repeller as an obstacle to steer around. */
 	bool uses_target_repeller;
 	byte unknown047;
 	real repeller_weight;

@@ -90,7 +90,7 @@ public:
 	short m_index;
 };
 
-// The first matching material wins. A missing key returns NONE.
+// Returns the index of the first global material with this key, or NONE if no material matches.
 // @retail 0x1885f0
 c_block_index global_material_find_index(s_tag_header_globals const *globals, long key)
 {
@@ -107,6 +107,7 @@ c_block_index global_material_find_index(s_tag_header_globals const *globals, lo
 	return c_block_index(result);
 }
 
+// Returns the global material at this index, or NULL for NONE or an index outside the table.
 // The key lookup reuses the caller's globals pointer to match the original's code.
 // global_material_get_by_index reads it afresh.
 static inline s_global_material *global_material_at(s_tag_header_globals const *globals, short index)
@@ -123,7 +124,8 @@ static inline s_global_material *global_material_at(s_tag_header_globals const *
 // This declaration keeps the original inlining of the key lookup.
 inline s_global_material *global_material_get_by_key(long key);
 
-// A missing key gives the same null result as an invalid material index.
+// Returns the first global material with this key.
+// A missing key gives the same NULL result as an invalid material index.
 // @retail 0x188640
 s_global_material *global_material_get_by_key(long key)
 {
@@ -135,6 +137,7 @@ s_global_material *global_material_get_by_key(long key)
 	return global_material_at(globals, material_index.m_index);
 }
 
+// Returns the global material at this index, or NULL for NONE or an index outside the table.
 // The 32-bit read of the 16-bit index matches the original's code.
 // @retail 0x188690
 s_global_material *global_material_get_by_index(c_surface_material_index index)
@@ -208,8 +211,9 @@ s_material_effect_entry *material_effects_find_inherited_entry(
 	return result;
 }
 
-// An event falls back only when its entire sound or effect list is empty or absent.
-// The first event with entries supplies the index. If the chain runs out, the result is NONE.
+// Returns the index of the first event with entries for the requested kind of response.
+// The search starts with the requested event and tries a fallback only when the entire sound
+// or effect list it needs is empty or absent. If the chain runs out, the result is NONE.
 // @retail 0x188090
 long material_effects_resolve_event(long tag_index, long event_index, long response_kind)
 {
@@ -289,7 +293,9 @@ static inline s_material_effect_entry *material_effect_entry_find(
 	return result;
 }
 
-// The event is chosen before the material search. A missing material cannot trigger another event.
+// Returns the tag's sound or effect entry for the hit material or its nearest matching parent,
+// or NULL if neither has an entry. The event is chosen before the material search.
+// A missing material cannot trigger another event.
 // @retail 0x188130
 s_material_effect_entry *material_effects_find_tag_entry(
 	long tag_index, long event_index, long response_kind, short hit_material_index)
@@ -297,8 +303,10 @@ s_material_effect_entry *material_effects_find_tag_entry(
 	return material_effect_entry_find(tag_index, event_index, response_kind, hit_material_index);
 }
 
-/* Each source material can have its own response tag. The search visits the source and then
-   its parents, checking each tag for the hit material and its parents. */
+/* Returns the first matching sound or effect entry from the source material or its parents,
+   or NULL if none matches. Each source material can have its own response tag.
+   The search visits the source first, then its parents. Within each tag it tries the hit
+   material first, then the hit material's parents. */
 // @retail 0x1882d0
 s_material_effect_entry *material_effects_find_source_response(
 	long response_kind, c_surface_material_index source_material_index,
@@ -324,7 +332,8 @@ s_material_effect_entry *material_effects_find_source_response(
 	return result;
 }
 
-// The event sets the radius in world units. The distance check passes if any local camera is inside it.
+// Returns the event's camera distance limit in world units.
+// The distance check passes if any local camera is inside that radius.
 // @retail 0x188370
 real material_effects_get_distance_limit(long event_index)
 {

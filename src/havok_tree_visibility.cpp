@@ -142,6 +142,8 @@ public:
 			magnitude->y = _mm_and_ps(group->y, *(__m128 const *)normal_magnitude_mask);
 			magnitude->z = _mm_and_ps(group->z, *(__m128 const *)normal_magnitude_mask);
 			magnitude->d = _mm_setzero_ps();
+			// The shuffle masks 0x00, 0x55 and 0xaa repeat the origin's x, y and z coordinates,
+			// respectively, across all four planes.
 			__m128 const origin = tree->origin;
 			_mm_store_ps(group->d.m128_f32, _mm_add_ps(group->d, _mm_add_ps(_mm_add_ps(
 				_mm_mul_ps(group->x, _mm_shuffle_ps(origin, origin, 0x00)),

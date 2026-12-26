@@ -363,7 +363,8 @@ bool __stdcall machine_new(long machine_index, void const *placement, long failu
 	return true;
 }
 
-/* When the machine goes away, its portals open and their sound obstruction drops to zero. */
+/* Opens the machine's portals and clears the sound obstruction for each portal reference
+   when the machine is removed. */
 // @retail 0x115220
 void __stdcall machine_open_portals(long machine_index)
 {
@@ -388,8 +389,8 @@ void __stdcall machine_open_portals(long machine_index)
 	}
 }
 
-/* Advance the machine and move its rigid bodies with it. A true result keeps the machine
-   awake, even on ticks when an automatic door skips its proximity check. */
+/* Advances the machine, moves its rigid bodies and returns true to keep the machine awake.
+   An automatic door stays awake even on ticks when it skips its proximity check. */
 // @retail 0x1152e0
 bool __stdcall machine_tick(long machine_index)
 {

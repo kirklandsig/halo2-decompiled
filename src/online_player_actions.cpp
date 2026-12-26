@@ -274,7 +274,8 @@ void online_friend_show_join_unavailable(long controller_index)
 		1 << controller_index, 0, 0);
 }
 
-// Continues joining the friend if the player chooses to leave the current squad.
+// Handles the player's choice and returns true to close the dialog.
+// Joining the friend continues only if the player chooses to leave the current squad.
 // @retail 0x239877
 bool __stdcall dialog_callback_leave_squad(long controller_index, long answer)
 {
@@ -302,8 +303,9 @@ void online_friend_prompt_leave_squad(long controller_index)
 		dialog_callback_leave_squad, _text_leave_squad_title, (long)NUMBEROF(string_ids), string_ids);
 }
 
-// Continues joining the friend according to the squad leader's choice, either bringing the squad
-// or opening the screen to choose a successor before joining alone.
+// Handles the squad leader's choice and returns true to close the dialog.
+// The leader can stay, bring the squad or choose a successor before joining alone.
+// The last choice opens the screen for choosing the new leader.
 // @retail 0x2398dc
 bool __stdcall dialog_callback_leader_join_choice(long controller_index, long answer)
 {
@@ -713,7 +715,8 @@ void online_messages_delete_from_selection(long controller_index)
 	}
 }
 
-/* Removes the selected friend, once the user has confirmed it, and deletes the plain messages from that player. */
+/* Requests removal of the confirmed friend and returns true to close the dialog.
+   Also deletes the plain messages from that player. */
 // @retail 0x2397cf
 bool __stdcall dialog_callback_remove_friend(long controller_index)
 {
@@ -801,7 +804,8 @@ void clan_leave_for_invitation(long controller_index)
 	}
 }
 
-// Rechecks clan leadership after confirmation and starts leaving if another leader is not needed.
+// Rechecks clan leadership and returns true to close the confirmation dialog.
+// The only leader of a clan with other members gets a warning. Otherwise the user starts leaving the clan.
 // @retail 0x23990c
 bool __stdcall dialog_callback_switch_confirmed(long controller_index)
 {
@@ -850,7 +854,8 @@ void clan_invite_begin_acceptance(long controller_index)
 	}
 }
 
-/* Gives the selected member the leader's rank in the user's clan, once the user has confirmed it. */
+/* Requests the confirmed promotion of the selected clan member to leader and returns true to close the dialog.
+   The task screen opens only if the request starts. */
 // @retail 0x2399da
 bool __stdcall dialog_callback_promote_clan_leader(long controller_index)
 {

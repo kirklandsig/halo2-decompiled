@@ -1,7 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
 /* The scoreboard of a multiplayer match: it lays out the title, the rows of the teams and the rows of the
    players, and draws them. Start at game_engine_scoreboard_draw, at the end.
-   Also tells whether the display of a player may be drawn, which the open scoreboard and a black view prevent. */
+   Three small functions stand before it. One checks whether the scoreboard lets the game draw the player's HUD
+   (the display over the view). Another checks whether the view is held black while geometry loads. The third
+   looks up multiplayer text. */
 
 #include "saved_game_variant_types.h"
 #include "base_definitions.h"
@@ -33,12 +35,13 @@
 #include "simulation_view_records.h"
 #include "value_limits.h"
 
+/* Returns the record of a player, or null for NONE. */
 __forceinline s_player_datum *score_player_get(long player_index)
 {
 	s_player_datum *result = NULL;
 	if (player_index != NONE)
 	{
-		result = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		result = &((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	}
 	return result;
 }
@@ -71,7 +74,7 @@ bool game_engine_can_draw_hud(long player_index)
 
 PRIVATE __forceinline s_multiplayer_globals *scoreboard_tag_lookup(long tag_index)
 {
-	return (s_multiplayer_globals *)g_tag_instances[tag_index & 0xffff].bytes;
+	return (s_multiplayer_globals *)g_tag_instances[tag_index & k_tag_index_mask].bytes;
 }
 
 PRIVATE __forceinline s_multiplayer_globals_element *score_header_strings_get(s_multiplayer_globals *tag, long index)
@@ -123,13 +126,8 @@ enum
 	k_heading_height = k_column_heading_offset + k_scoreboard_row_height,
 	k_team_section_gap = 0x15,
 	k_scoreboard_font = 6,
-	k_scoreboard_default_justification = 0,
-	k_scoreboard_alternate_justification = 2,
 	k_scoreboard_name_label = 0x7000105,
 	k_scoreboard_rounds_label = 0x70000fd,
-	_score_icon_player = 0,
-	_score_icon_dead = 1,
-	_score_icon_none = 2,
 	k_initial_connection_quality = 1
 };
 
@@ -141,7 +139,7 @@ enum
 #define k_row_fade_rate 2.0f
 #define k_heading_background_gray 0.125f
 
-/* The score column shows points or time, depending on the game. */
+/* A team's row of the scoreboard. The score column shows points or time, depending on the game. */
 struct s_game_engine_score_row
 {
 	s_scoreboard_value_cell place;
@@ -150,7 +148,8 @@ struct s_game_engine_score_row
 	s_scoreboard_value_cell score_value;
 };
 
-/* The first two switches of s_game_engine_scoreboard select the team columns. */
+/* Which of the optional columns the rows of the teams show. These are the first two switches of
+   s_game_engine_scoreboard, which is passed for this record. */
 struct s_score_row_columns
 {
 	bool score_value;
@@ -245,7 +244,7 @@ void game_engine_score_row_build(short const *position, s_score_row_columns cons
 	}
 }
 
-/* a player's row of the scoreboard, with the player's icon and the quality of the connection */
+/* A player's row of the scoreboard, with the player's icon and the quality of the connection. */
 struct s_game_engine_player_row
 {
 	s_scoreboard_value_cell place;
@@ -256,7 +255,8 @@ struct s_game_engine_player_row
 	s_scoreboard_connection_cell connection;
 };
 
-/* The third switch controls rounds won in individual player rows. */
+/* Which of the optional columns the rows of the players show: the first three switches of
+   s_game_engine_scoreboard. The third controls rounds won in individual player rows. */
 struct s_player_row_columns
 {
 	bool score_value;
@@ -386,7 +386,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	{
 		quality = k_initial_connection_quality;
 		if (simulation_connection_get_quality(
-			&g_multiplayer_match_state->connection_statistics[player_index & 0xffff],
+			&g_multiplayer_match_state->connection_statistics[player_index & k_player_slot_mask],
 			&quality))
 		{
 			bounds.left = position[0] + (short)score_width + (short)name_width + (short)rounds_won_width + k_player_name_offset;
@@ -401,7 +401,7 @@ void game_engine_player_row_build(short const *position, real alpha, long player
 	}
 }
 
-/* a player's row; selected marks the player whose view the scoreboard is drawn in */
+/* A player's row and whether it is that of the player in whose view the scoreboard is drawn. */
 struct s_scoreboard_player_entry
 {
 	s_game_engine_player_row row;
@@ -409,7 +409,8 @@ struct s_scoreboard_player_entry
 	byte padding1c5[3];
 };
 
-/* Team and player rows have separate switches for the rounds won column. */
+/* The whole scoreboard, laid out and ready to draw. Team and player rows have separate switches for the rounds won
+   column. */
 struct s_game_engine_scoreboard
 {
 	bool score_value;
@@ -447,14 +448,15 @@ PRIVATE __forceinline void score_panel_set_score_columns(s_game_engine_scoreboar
 #define SCOREBOARD_TEAM_SCORES(scores, team) \
 	((s_statborg_team *)((byte *)(scores) + (team) * sizeof(s_statborg_team) + offsetof(s_statborg, teams)))
 
-/* Centers the scoreboard horizontally and limits scrolling to the rows beyond the view. As alpha
-   rises from 0 to 1, rows fade in from top to bottom. The finish countdown switches the display from
-   this round's scores to totals across rounds. */
+/* Lays out the scoreboard for the view of a player: the title, the headings and a row for each team and player.
+   Centers it horizontally and limits scrolling to the rows beyond the view. As alpha rises from 0 to 1, rows fade in
+   from top to bottom. The finish countdown, which runs once the match is over, switches the display from this
+   round's scores to totals across rounds. */
 // @retail 0x1608e0
 void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_scoreboard *panel, real alpha)
 {
 	s_player_datum *local_player =
-		&((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		&((s_player_datum *)g_player_records->data)[player_index & k_player_slot_mask];
 	s_statborg *scores = NULL;
 	if (game_engine_get())
 		scores = &game_engine_multiplayer_state()->statborg;
@@ -575,6 +577,8 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	panel->unused_header_cell.valid = false;
 
 	// List teams in rank order. Keep empty teams visible in a dimmer color.
+	// A rank is twice the number of teams or players ahead, plus one for a tie. Half of it, without the tie, plus one
+	// is the place to show.
 	for (long team_row = 0; team_row < display.team_count; ++team_row)
 	{
 		long team = display.teams[team_row];
@@ -607,7 +611,7 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 	for (long player_row = 0; player_row < display.player_count; ++player_row)
 	{
 		long row_player = display.players[player_row];
-		s_player_datum *player = (s_player_datum *)(g_player_records->data + (row_player & 0xffff) * sizeof(s_player_datum));
+		s_player_datum *player = (s_player_datum *)(g_player_records->data + (row_player & k_player_slot_mask) * sizeof(s_player_datum));
 		real row_fraction = (real)row_number / (real)total_rows;
 		real row_alpha = PIN((alpha - row_fraction * k_row_fade_delay) * k_row_fade_rate, 0.0f, 1.0f);
 		++row_number;
@@ -639,9 +643,9 @@ void __stdcall game_engine_scoreboard_build(long player_index, s_game_engine_sco
 		row_position.y += k_scoreboard_row_height;
 		s_player_row_columns *columns = (s_player_row_columns *)panel;
 		game_engine_player_row_build(&row_position.x, row_alpha, row_player, player->name, place,
-			scores->players[row_player & 0xffff].rounds_won,
+			scores->players[row_player & k_player_slot_mask].rounds_won,
 			g_current_game->finish_countdown_started ?
-				scores->players[row_player & 0xffff].total_score : scores->players[row_player & 0xffff].round_score,
+				scores->players[row_player & k_player_slot_mask].total_score : scores->players[row_player & k_player_slot_mask].round_score,
 			(bool)((flags >> k_player_has_left_bit) & 1),
 			team != NONE && player->unit_index == NONE && !(flags & k_player_has_left_flag),
 			team == NONE,
@@ -662,9 +666,12 @@ CHECK_OFFSET(s_game_engine_player_row, connection, 0x184);
 CHECK_OFFSET(s_scoreboard_player_entry, selected, 0x1c4);
 
 struct s_engine_border_state;
+/* Draws a pulsing border around a player's scoreboard row. The definition in game_engine_shared_rules.cpp
+   reads the player's entry through a shorter record of its own. */
 void score_panel_draw_row_border(s_engine_border_state const *state);
 
-/* The cells differ only in how many characters they hold. Their valid byte follows the text. */
+/* Tells whether a cell was laid out. Every kind of cell is passed as a value cell, since they differ only in how many
+   characters they hold. The valid byte follows the text. */
 PRIVATE __forceinline bool scoreboard_cell_is_valid(s_scoreboard_value_cell const *cell, long capacity)
 {
 	return *(bool const *)&cell->text[capacity];
@@ -683,7 +690,7 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell con
 		g_text_draw_state.style = NONE;
 		g_text_draw_state.flags = 0;
 		g_text_draw_state.justification = cell->centered ?
-			k_scoreboard_alternate_justification : k_scoreboard_default_justification;
+			_text_justification_center : _text_justification_left;
 		text_set_color(&cell->text_color);
 		text_draw_string(&cell->text_bounds, cell->text, NULL, NULL, 0, 1.0f, 0, NULL);
 	}
@@ -692,9 +699,10 @@ PRIVATE __forceinline void scoreboard_draw_cell_text(s_scoreboard_value_cell con
 #define DRAW_CELL_BACKGROUND(cell) scoreboard_draw_cell_background((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 #define DRAW_CELL_TEXT(cell) scoreboard_draw_cell_text((s_scoreboard_value_cell const *)&(cell), sizeof((cell).text) / sizeof(word))
 
-// Draws icons first, then header and team backgrounds. Each player row gets its backgrounds and
-// connection bars, with a border around the local player's row. Text comes last in font 6 with a
-// black shadow if the shadow color is available.
+// Lays out and draws the scoreboard in a player's view. As alpha rises from 0 to 1, the rows fade in from top
+// to bottom. Icons come first, then header and team backgrounds. Each player row gets its backgrounds and
+// connection bars, with a border around the local player's row. Text comes last in font 6 with a black shadow
+// if the shadow color is available.
 // @retail 0x161420
 void game_engine_scoreboard_draw(long player_index, real alpha)
 {
@@ -750,7 +758,7 @@ void game_engine_scoreboard_draw(long player_index, real alpha)
 	else
 		g_text_draw_state.shadow = false;
 	g_text_draw_state.style = NONE;
-	g_text_draw_state.justification = k_scoreboard_default_justification;
+	g_text_draw_state.justification = _text_justification_left;
 	g_text_draw_state.flags = 0;
 
 	// Paint the labels over the backgrounds and connection bars.

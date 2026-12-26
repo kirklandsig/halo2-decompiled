@@ -63,9 +63,10 @@ public:
 		float edge_dot[4];
 	};
 
-	/* Bit i is set if the point projects inside the edge opposite corner i. A nonzero orient saves
-	   the face normal. If all three bits are set, it also reverses the triangle when necessary
-	   to point the normal from the first shape toward the second. */
+	/* Returns a mask of the triangle edges that enclose the projected point and replaces the saved
+	   edge tests. Bit i represents the edge opposite corner i. A nonzero orient saves the face normal.
+	   If all three bits are set, it also reverses the triangle when necessary to point the normal
+	   from the first shape toward the second. */
 	int havok_convex_test_triangle_edges(__m128 const *point, s_havok_oriented_triangle *triangle, int orient);
 
 	/* Tests whether the segment crosses the interior of the triangle. If not, it drops a segment endpoint or

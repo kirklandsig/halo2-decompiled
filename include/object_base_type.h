@@ -123,9 +123,9 @@ real __stdcall object_get_function_value_or_zero(long object_index, long name);
    definition's flags multiplies the result by the object's scale. */
 real __fastcall object_attachment_get_scale(long object_index, long attachment_index);
 
-/* Computes the current tint colors of an object from its base colors and the functions of its definition.
-   For each tint, the last blend replaces the base color, then all scale factors multiply the result.
-   Returns true if at least one tint was evaluated, even if its color stayed the same. */
+/* Computes the object's current tint colors and returns true if it evaluates at least one tint.
+   A color can stay the same. Each tint starts at its base color. The last blend in the definition
+   replaces that color, then all scale factors multiply the result. */
 bool __stdcall object_update_tint_colors(long object_index);
 
 #endif

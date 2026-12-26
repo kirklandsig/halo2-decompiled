@@ -100,8 +100,9 @@ void actor_follow_squared_distances(long actor_index, long object_index, real *d
 		*maximum_distance_squared = result * k_fall_behind_distance_scale_squared;
 }
 
-// Try to catch up if the actor is too far from a nonhostile leader and a candidate lies within
-// the limit of the leader. A moving actor skips this behavior if its claimed position is within the
+// Give following high priority if the order calls for it, the actor is too far
+// from a nonhostile leader and a candidate firing position is close enough to the leader.
+// A moving actor skips this behavior if its claimed position is within the
 // same distance of the actor itself.
 // @retail 0x1b0780
 short __stdcall actor_behavior_follow_priority(long actor_index)
@@ -154,7 +155,7 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 	return result;
 }
 
-// Resets movement and saved path state when the behavior starts.
+// Reset movement and saved path state when the behavior starts and always return true.
 // @retail 0x1b09b0
 bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slot)
 {

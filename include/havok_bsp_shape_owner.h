@@ -36,7 +36,7 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	   An unnamed shape returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
 
-	/* A null name removes the registered name. */
+	/* Registers a name for the shape. A null name removes the registered name. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor() { return &g_havok_tree_shape_type; }
 	/* The pointer overload has its own virtual slot. The inherited dword slot stays in place. */
@@ -46,8 +46,8 @@ struct c_havok_level_tree_shape : c_havok_tree_shape
 	/* Largest projection of a corner of the local bounds onto direction. */
 	virtual float reach(__m128 const &direction) const;
 
-	/* The caller supplies the initial hit fraction in output. Returns whether a child was hit
-	   and writes the closest hit and its key there. */
+	/* Returns true if the ray hits a child closer than the initial hit fraction.
+	   The caller supplies that fraction in output. The closest hit and its key go there. */
 	virtual s_havok_tree_cast_answer cast_ray(void const *ray, void *output);
 
 	/* The callback receives hits as the search visits leaves and can shorten the ray. */

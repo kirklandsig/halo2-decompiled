@@ -98,7 +98,7 @@ void particle_add_alignment_force(s_particle_datum const *particle, s_particle_d
 		result->n[component] += delta.n[component];
 }
 
-/* a fast, rough square root, made from the bits of the number */
+/* Estimates a distance from its square by shifting the bits of the floating-point number. */
 PRIVATE __forceinline real particle_estimate_distance(real squared)
 {
 	real estimate;
@@ -106,8 +106,8 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 	return estimate;
 }
 
-// Pulls the particle toward its neighbor outside the radius and pushes it away inside, with less force as the gap
-// closes. The force is added to result.
+// Adds a force to result that pulls the particle toward its neighbor at or beyond the spacing radius and pushes
+// it away inside. The radius is at least 0.1. The push weakens as the gap closes.
 // @retail 0x2b9750
 void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
 	real radius, real strength, vector3f *result)
@@ -464,7 +464,8 @@ void s_particle_motion_rule::particle_apply_flocking(
 	}
 }
 
-// Declared noinline, so that particle_apply_motion_rule calls it.
+// Applies gravity and drag to the emitter's particles. It is declared noinline so that particle_apply_motion_rule
+// calls it.
 PRIVATE __declspec(noinline) void particle_apply_gravity_and_drag(s_particle_motion_rule const *definition,
 	s_particle_system_datum *system, long first, real step_seconds);
 
@@ -690,7 +691,8 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 					particle->velocity.j = tangent.j * keep - perpendicular.j * values[_collision_property_bounce];
 					particle->velocity.k = tangent.k * keep - perpendicular.k * values[_collision_property_bounce];
 					particle->rotation_rate *= keep;
-					// The effect, once until a sweep misses. A system that is only seen on first person weapons has none.
+					// Start the effect once per contact. A miss or a collision mode that skips the trace clears
+					// contact. A system that is only seen on first person weapons has no impact effect.
 					if (!(particle->flags & k_particle_touches_surface_flag))
 					{
 						if (system->find_definition()->location_mode != _effect_location_first_person &&

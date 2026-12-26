@@ -45,9 +45,10 @@ struct s_query_batch_result
 void __stdcall havok_component_query_ground_contacts(
 	long component_index, real minimum_normal_z, s_query_batch_result *results, long count);
 
-/* Returns the points with the least signed separation in world units. Moving point_b along the normal
-   by that distance gives point_a. Returns false without writing for NONE or a component outside the
-   world. If no pair reports a point, returns false with distance set to FLT_MAX. */
+/* Returns true if a pair of bodies supplies contact points. Writes the points with the least signed
+   separation and their distance in world units. Moving point_b along the normal by that distance
+   gives point_a. Returns false without writing for NONE or a component outside the world.
+   If no pair reports a point, returns false with distance set to FLT_MAX. */
 bool __stdcall havok_components_find_closest_points(
 	long component_a, long component_b, point3f *point_a, point3f *point_b, real *distance);
 

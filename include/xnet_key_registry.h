@@ -33,9 +33,10 @@ struct s_xnet_registry_entry
 #define SESSION_KEY_ENTRY(index) \
 	(&(*(s_xnet_registry_entry (*)[k_session_key_count])g_transport_and_bandwidth_globals.key_registry)[index])
 
-/* Replaces the key at index with a host key. Local sessions store a zero ID and key and return true.
-   Otherwise online selects Xbox Live when true and System Link when false. Even if key creation fails,
-   registration is attempted. Returns false and leaves the slot invalid if registration fails. */
+/* Replaces the key at index with a host key and returns true if the slot is valid afterward.
+   Local sessions store a zero ID and key and return true. Otherwise online selects Xbox Live when
+   true and System Link when false. Even if key creation fails, the function tries registration.
+   If registration fails, it leaves the slot invalid and returns false. */
 bool __fastcall transport_security_create_key(long uses_local_addresses, long index, bool online);
 
 #endif

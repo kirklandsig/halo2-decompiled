@@ -15,13 +15,15 @@ struct s_pending_request;
 long __fastcall pending_message_request_validate(
 	s_pending_request *request, const s_online_file_header *payload, dword size);
 
-/* Writes the fraction transferred (0 to 1), or zero while queued. Returns false if the task cannot
-   report progress (writes zero) or the request has no message (leaves progress untouched). */
+/* Returns true if the message is queued or its task can report progress. Writes the fraction
+   transferred from 0 to 1, with 0 while queued. Returns false and writes 0 if the task cannot
+   report progress. Returns false and leaves progress untouched if the request has no message. */
 bool __fastcall pending_message_request_get_progress(s_pending_request *request, real *progress);
 
-/* Queues a download for the controller and file owner, saving the e_pending_request_retry_flag bits.
-   Returns false for a busy request. An idle request with storage and nondefault data succeeds
-   immediately. Otherwise the caller must leave room in both the message table and the receiving queue. */
+/* Returns true if the request already has usable data or queues a download for the controller
+   and file owner. A busy request returns false. An idle request saves the e_pending_request_retry_flag
+   bits and skips the download if it has storage and nondefault data. Otherwise the caller must
+   leave room in both the message table and the receiving queue. */
 bool __fastcall pending_message_request_receive(
 	s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags);
 
@@ -31,13 +33,13 @@ bool __fastcall pending_message_request_receive(
    if the owner supplies no defaults. */
 void __fastcall pending_message_request_finish(s_pending_request *request, long result);
 
-/* When the texture cache reclaims the buffer, cancel any pending transfer and return the block
-   held by the request. The callback ignores allocation. */
+/* Cancels any pending transfer and returns the request's block to the texture cache.
+   The cache calls this function to reclaim the buffer. The callback ignores allocation. */
 void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request);
 
-/* Borrows request->capacity bytes from the texture cache. Returns false if the request already has
-   data, the header would not fit or the loan fails. On success, output and size receive the buffer
-   and its capacity in bytes. Either pointer may be NULL. */
+/* Returns true if it borrows request->capacity bytes from the texture cache. Returns false if the
+   request already has data, the header would not fit or the loan fails. On success, output and size
+   receive the buffer and its capacity in bytes. Either pointer may be NULL. */
 bool __fastcall pending_message_request_allocate(s_pending_request *request, void **output, long *size);
 
 #endif

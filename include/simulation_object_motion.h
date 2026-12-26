@@ -9,7 +9,8 @@ union point3f;
 
 /* Applies the selected correction. selection is an e_motion_correction and mode an e_host_motion_source, both from
    simulation_object_correction_choice.h. Position and velocities are optional. For an immediate move, supply up whenever
-   forward is supplied. A null forward keeps both axes. The ignore selection changes nothing.
+   forward is supplied. For an immediate move, a null forward keeps both axes. Steering keeps each missing axis separately.
+   The ignore selection changes nothing.
    Steering needs at least one velocity. It skips a biped that is dead on the ground, plays a death animation or was hit in
    a lethal region (biped_skips_steering). Only when steering does _motion_from_controlling_player leave out small changes
    of velocity. */

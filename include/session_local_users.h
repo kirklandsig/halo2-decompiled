@@ -66,8 +66,9 @@ bool __fastcall network_session_interface_local_is_lobby_leader(void);
 /* Returns the party's e_party_purpose, or _party_purpose_none without a live party. */
 long __fastcall network_session_interface_get_lobby_mode(void);
 
-/* The lobby leader sets the rules and simulation mode, then stops the countdown. A null or inactive
-   variant clears the rules. Returns false if any step fails. */
+/* Requests the game rules, simulation mode and a stop to the countdown as the lobby leader.
+   A null or inactive variant clears the rules. Returns false if any step fails.
+   With a remote host, true means only that all three requests were made. */
 bool __stdcall network_session_interface_set_variant(s_game_variant *variant);
 
 /* Returns the index of the party's playlist, or NONE without a selection. */
@@ -176,11 +177,13 @@ bool __fastcall network_session_interface_delegate_leader(long player_index);
    True does not guarantee removal: the host may be handing off control or disbanding the session. */
 bool __fastcall network_session_interface_boot_player_machine(long player_index);
 
-/* Selects the party's campaign, map and scenario path if this machine leads it. Other members of a live party
-   report success without changing the selection. */
+/* Requests the party's campaign, map and scenario path if this machine leads it.
+   A leader that hosts the party applies the selection. A leader with a remote host returns true
+   after requesting the change. Other members of a live party return true without changing anything. */
 bool __fastcall network_session_interface_set_map_selection(long campaign_id, long map_id, const char *scenario_path);
 
-/* Sets the party's e_party_purpose. Only the lobby leader can. */
+/* Requests a change to the party's purpose (e_party_purpose). Only the lobby leader can.
+   With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_lobby_mode(long lobby_mode);
 
 /* Requests a map change as the lobby leader and, if that request could be made, a stop to the countdown.
@@ -188,17 +191,21 @@ bool __fastcall network_session_interface_set_lobby_mode(long lobby_mode);
 bool __fastcall network_session_interface_set_map_selection_and_stop_countdown(
 	long campaign_id, long map_id, const char *scenario_path);
 
-/* Requests a campaign difficulty as the lobby leader and then a stop to the countdown. NONE clears the difficulty. */
+/* Requests a campaign difficulty as the lobby leader and returns true if both the difficulty
+   and the stop to the countdown were requested. The second request depends on the first succeeding.
+   NONE clears the difficulty. */
 bool __fastcall network_session_interface_set_campaign_difficulty(short difficulty);
 
 /* Requests a playlist for the party as the lobby leader. The interface then refreshes statistics and local players
    even if the request fails. */
 bool __fastcall network_session_interface_set_hopper(long hopper_index);
 
-/* Sets the party's e_network_session_privacy. Only the leader of a live party can. */
+/* Requests a change to the party's privacy (e_network_session_privacy). Only the leader of a live
+   party can. With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_privacy(long privacy);
 
-/* Publishes the byte that tells other players whether the leader edits the settings. Only the party leader can. */
+/* Reports whether the party leader is editing the settings. Only the party leader can supply
+   this byte. With a remote host, true means only that the request was made. */
 bool __fastcall network_session_interface_set_leader_editing_flags(const byte *leader_edits);
 
 /* Asks for an early end of the party's game as its leader. */

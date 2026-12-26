@@ -29,21 +29,25 @@ struct s_device_type_definition;
 
 extern s_device_type_definition g_object_type_device;
 
-/* Ignores NONE. Clamps the group value to [0, 1] and stops each member at that power or position.
-   A snap bypasses the single-change rule and leaves the group's record of earlier changes intact. */
+/* Sets every member's power or position immediately to the group value clamped to [0, 1].
+   Stops motion on the affected channel. Ignores NONE. A snap bypasses the single-change rule
+   and leaves the group's record of earlier changes intact. */
 void __fastcall device_group_snap_value(long group_index, real value);
 
 /* Plays an effect or sound on the device. Ignores NONE and other kinds of tags. */
 void __fastcall device_play_effect(long object_index, long tag_index);
 
-/* Clamps the target to [0, 1]. Returns false for NONE, an unchanged target or a spent single-change group.
-   Power changes play effects and position changes mark the device for synchronization. */
+/* Returns true if the group accepts a new target after clamping it to [0, 1].
+   Returns false for NONE, an unchanged target or a group that has used its one allowed change.
+   Power changes play effects. On the host, position changes mark locally owned devices
+   for synchronization. */
 bool __stdcall device_group_request_value(long group_index, real value);
 
 /* Returns true if the position group accepts the target. Wakes the device even on refusal. Ignores NONE. */
 bool __fastcall device_request_position(long device_index, real value);
 
-/* Ignores NONE. Sets power directly, then asks the power group for the same value. Only the group clamps it. */
+/* Sets power directly, then asks the power group for the same value.
+   Only the group clamps it. Ignores a device_index of NONE. */
 void __fastcall device_switch_power(long device_index, real value);
 
 /* Puts every group and its devices back to the starting value and lets the group change again. */
@@ -52,11 +56,13 @@ void __fastcall device_groups_reset(void);
 /* Walks the object and its descendants, marking each device as moved and waking it with its parents. */
 void __stdcall device_mark_moved(long object_index);
 
-/* Ignores NONE. Sets the one-change rule, forgets earlier changes and wakes the group's devices. */
+/* Sets whether the group can change only once, forgets earlier changes and wakes its devices.
+   Ignores NONE. */
 void __fastcall device_group_set_single_change(long group_index, bool single_change);
 
-/* Operation requires a power group target of 1, even if the device is still powering up. An inoperable device, a
-   missing position group or a position group that has used its one change prevents operation. */
+/* Returns true if the device can be operated. The power group must target 1, even if the device
+   is still powering up. An inoperable device, a missing position group or a position group
+   that has used its one change prevents operation. */
 bool __fastcall device_can_be_operated(long device_index);
 
 /* Returns false only for a one-sided control whose facing marker points along the given direction
@@ -71,7 +77,8 @@ void __fastcall device_touched_by_unit(long device_index, long unit_index);
    Does nothing and returns false without a device and animation state. */
 bool __fastcall device_change_power_animation(long device_index, long name);
 
-/* On a scripted position channel, move to target clamped to [0, 1]. All times are in seconds.
+/* Starts motion toward the target clamped to [0, 1] if a script controls position.
+   All times are in seconds.
    Negative times count as zero. Ramp-up takes priority when the ramps exceed duration.
    Start at rest unless keep_velocity is set. A duration below 0.0001 seconds or a change smaller
    than 0.000001 snaps the motion to the target. */
@@ -87,7 +94,8 @@ void __fastcall device_power_motion_start(
 /* Allocate room for 1024 device groups and leave g_device_groups.initialized false. */
 void __fastcall device_groups_initialize();
 
-/* Do nothing unless g_device_groups.initialized is set. Release the pool and clear the flag. */
+/* Releases the pool and clears g_device_groups.initialized if that flag is set.
+   Otherwise does nothing. */
 void __fastcall device_groups_dispose();
 
 #endif

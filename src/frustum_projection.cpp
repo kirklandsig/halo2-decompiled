@@ -59,10 +59,11 @@ enum
 #define k_frustum_plane_tolerance 0.01f
 #define k_real_epsilon 0.0001f
 
-/* The visibility search expands these initially empty bounds to include each point. */
+/* The empty bounds, which a search for bounds starts from and widens to include each point. */
 extern s_bounds3d g_math_empty_bounds;
 s_bounds3d *g_real_math_empty_bounds3d = &g_math_empty_bounds;
 
+/* Moves a point by a matrix: scales it, turns it and adds the translation. */
 static void transform_point(const transform4x3f *matrix, const point3f *point, point3f *out)
 {
 	real x = point->x;
@@ -79,15 +80,17 @@ static void transform_point(const transform4x3f *matrix, const point3f *point, p
 	out->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-// Projects a sphere at unit depth unless it lies wholly behind the eye. A silhouette angle past either
-// 90-degree limit gives a bound of -10000 or 10000. Both bounds apply if the projected circle covers the
-// eye in that axis's plane. The depth range uses camera z, capped at -1.52588e-5.
+// Returns true and writes the sphere's projected bounds at unit depth unless the sphere lies wholly
+// behind the eye. In that case it returns false and leaves the bounds unchanged.
+// A silhouette angle past either 90-degree limit gives a bound of -10000 or 10000. Both bounds apply
+// if the projected circle covers the eye in that axis's plane. The depth range uses camera z,
+// capped at -1.52588e-5.
 // @retail 0x1650a0
-bool view_project_sphere(const s_planar_camera_view *view, const point3f *point, s_bounds3d *bounds, real radius)
+bool view_project_sphere(const s_planar_camera_view *view, const point3f *center, s_bounds3d *bounds, real radius)
 {
 	bool result = true;
 	point3f camera_point;
-	transform_point(&view->matrix, point, &camera_point);
+	transform_point(&view->matrix, center, &camera_point);
 	if (camera_point.z > radius)
 		result = false;
 	else
@@ -135,9 +138,9 @@ struct s_plane
 	real d;
 };
 
-/* Projection reads s_view_volume with named bounds and s_plane normals. The sphere test
-   uses just the bounds and planes in s_sphere_frustum. The far corners run top left, bottom
-   left, top right, bottom right, followed by the eye. */
+/* The frustum that this file builds and projects: s_view_volume of visible_clusters.h, with named bounds and s_plane
+   normals. The sphere test uses just the bounds and planes in s_sphere_frustum. The far corners run top left,
+   bottom left, top right, bottom right, followed by the eye. */
 struct s_view_frustum
 {
 	long camera_index;
@@ -155,7 +158,7 @@ CHECK_SIZE(s_view_frustum, sizeof(s_view_volume));
 CHECK_OFFSET(s_view_frustum, bounds, offsetof(s_view_volume, bounds));
 CHECK_OFFSET(s_view_frustum, planes, offsetof(s_view_volume, planes));
 
-/* When building a frustum, the planar camera's matrix goes from camera to world space.
+/* The camera that a frustum is built behind. Its matrix goes from camera to world space.
    If has_plane is set, plane is the near plane. The far plane is at depth. */
 struct s_frustum_camera_view
 {
@@ -170,8 +173,10 @@ struct s_frustum_camera_view
 
 bool g_frustum_plane_error_warn_once = true;
 
-/* Rotate the normal, scale the plane distance and add the translation along the rotated normal. The order of
-   additions for the top and bottom planes differs from that for the sides to match the original's code. */
+/* Moves a plane by a matrix, here from camera to world space. Rotates the normal, scales the plane distance and adds
+   the translation along the rotated normal. This version serves the left, near and far planes. The two below do the
+   same for the others. They read the values in another way or add them in another order to match the original's
+   code. */
 PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -189,6 +194,7 @@ PRIVATE inline void plane_transform_by_matrix(transform4x3f const *matrix, s_pla
 	plane->d = distance;
 }
 
+/* This version transforms the right plane. */
 PRIVATE inline void plane_transform_by_reference(transform4x3f const *matrix, s_plane const *source, s_plane *plane)
 {
 	matrix_transform_vector(matrix, &source->normal, &plane->normal);
@@ -216,13 +222,15 @@ PRIVATE inline void plane_transform_vertical(transform4x3f const *matrix, s_plan
 	plane->d = distance;
 }
 
+/* Returns how far a point lies from a plane, on either side of it. */
 PRIVATE inline real plane_get_absolute_distance(s_plane const *plane, point3f const *point)
 {
 	return (real)fabs(plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->d);
 }
 
-// Builds the corners, bounds, planes and edge directions of the frustum behind a rectangle of a camera. The
-// rectangle is given at a depth of 1. Returns false if it is empty.
+// Returns true and builds the frustum if the camera rectangle has positive width and height.
+// An empty rectangle gives false. The rectangle is at a depth of 1.
+// Builds the corners, bounds, planes and edge directions. The plane checks do not change the result.
 // Leaves cluster_index, plane_index and distance to the caller.
 // @retail 0x163db0
 bool frustum_build_from_camera(s_frustum_camera_view const *camera, long camera_index, box2f const *rectangle, s_view_frustum *result)
@@ -368,10 +376,12 @@ PRIVATE inline real ray_get_plane_distance(point3f const *origin, vector3f const
 	return distance;
 }
 
-// Projects the source pyramid's eight edges. For a portal, the four rays from the eye meet the portal
-// plane at four new corners. Project the two four-sided outlines and the four edges joining them.
-// At least two segments must survive clipping and their projected bounds must overlap or touch the clip
-// rectangle. Only the x and y bounds are trimmed to that rectangle.
+// Returns true if at least two frustum edges survive clipping and their projected bounds touch or overlap
+// the clip rectangle. Writes those bounds and trims only x and y to the rectangle.
+// The optional convex hull is the smallest convex outline around the projected points before trimming.
+// Usually the projection uses the eight edges of the source pyramid. A portal is an opening between
+// two rooms of the level. If its plane cuts the pyramid, the four rays from the eye meet that plane
+// at four new corners. The projection then uses the two four-sided outlines and the four edges joining them.
 // @retail 0x1648d0
 bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_view *view,
 	s_projection_clip_bounds const *clip, s_projected_frustum *result, bool make_hull)
@@ -441,6 +451,7 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 		clipped.y1 = bounds.y1 > (*clip_reference)->y1 ? (*clip_reference)->y1 : bounds.y1;
 		if (!(clipped.x0 > clipped.x1 || clipped.y0 > clipped.y1))
 		{
+			// The first four numbers of the bounds, x and y, are laid out like a box2f.
 			*(box2f *)&result->bounds = clipped;
 			if (make_hull)
 				result->hull_count = (short)polygon2d_build_xy_hull(projected_count, projected, result->hull);
@@ -452,9 +463,10 @@ bool frustum_project_onto_view(s_view_frustum const *source, s_planar_camera_vie
 	return success;
 }
 
-/* Clips up to 16 endpoint pairs and bounds their projections. clip_near enables near clipping. clip_far
-   enables far clipping only if the view has a far clip or clips segments at depth. The projected points
-   and count are optional outputs. Returns false if no segment survives. */
+/* Returns true if any segment survives clipping and writes the bounds of the surviving projections.
+   Takes up to 16 endpoint pairs. clip_near enables near clipping. clip_far enables far clipping
+   only if the view has a far clip or clips segments at depth. The projected points and count are
+   optional outputs. If no segment survives, the bounds are empty and the function returns false. */
 // @retail 0x1652e0
 bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, const point3f *points, long point_count,
 	point3f *projected_points, short *projected_count, s_bounds3d *bounds, bool clip_near, bool clip_far)
@@ -596,7 +608,3 @@ bool view_clip_and_project_segments(s_planar_camera_view *view, real margin, con
 		*projected_count = (short)total;
 	return !culled;
 }
-
-/* The colors of the connection widget: black behind the bars, and the bars red for a poor, yellow for a fair
-   and green for a good connection. */
-struct s_default_color_view;

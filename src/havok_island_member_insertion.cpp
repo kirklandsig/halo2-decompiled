@@ -59,7 +59,8 @@ void c_havok_island_membership::havok_island_queue_pair(s_havok_overlap_pair con
 	pairs.append_copy(*pair);
 }
 
-// A body's index gives its position in the island's array. Its motion contributes to solver storage.
+// Adds the body to the island and records its position in the island's array.
+// The body's motion contributes to solver storage.
 // @retail 0x316c90
 void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_body *member)
 {
@@ -69,7 +70,8 @@ void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_b
 	add_motion_state_bytes(member->motion->output_size());
 }
 
-// The island holds a reference to the constraint and accounts for its solver requirements.
+// Adds the constraint to the island. The island holds a reference to it and accounts
+// for its solver requirements.
 // @retail 0x316cf0
 void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island_constraint *member)
 {

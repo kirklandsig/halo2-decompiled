@@ -68,8 +68,11 @@ typedef bool t_slot_choice_argument;
 #endif
 typedef short (__stdcall *t_slot_choose)(long actor_index, short level, t_slot_choice_argument candidate_slot);
 
-/* choose_child takes the stack level, candidate slot and joint after actor_index.
-   gather takes the joint index, behavior and invitation request in those places. */
+/* Stores two kinds of callbacks in the handler records. See the signatures used to call them
+   in ai_joint_behaviors.cpp. The shared declaration here does not show their return values.
+   choose_child takes the stack level, candidate slot and joint after actor_index and returns a
+   behavior choice. gather takes the joint index, behavior and invitation request in those places
+   and returns the number of candidates gathered. */
 typedef void (__stdcall *t_slot_proc4)(long actor_index, s_slot *level_or_joint,
 	long candidate_or_behavior, long joint_or_request);
 typedef short (__stdcall *t_slot_trigger)(long actor_index, s_slot *slot);
@@ -605,8 +608,9 @@ inline s_prop_state_view *prop_node_state(s_prop_node_view *node)
 	return (s_prop_state_view *)prop_state_get_from_ref((s_prop_datum *)node);
 }
 
-/* The lookups by index below ignore the salt and do not check that the record is in use. Only unit_try_and_get
-   checks both. */
+/* Return the object's header with object_header_get or the object itself with object_get.
+   The index lookups below ignore the salt that distinguishes successive records in a slot.
+   They also skip the check that the record is in use. Only unit_try_and_get checks both. */
 inline s_object_header_view *object_header_get(long object_index)
 {
 	return &((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask];
@@ -647,8 +651,10 @@ inline void object_get_forward(long object_index, vector3f *forward)
 			&object->forward, forward);
 }
 
-/* Campaign teams are enemies unless at peace. The multiplayer game engine decides for itself.
-   NONE is hostile to everyone. This copy of game_is_team_hostile matches the original's code. */
+/* Returns true if the two teams are enemies. NONE is hostile to everyone.
+   Campaign teams are enemies unless at peace. The multiplayer game engine decides for itself.
+   In other game types different teams are enemies.
+   This copy of game_is_team_hostile matches the original's code. */
 static inline bool team_is_enemy(short team_a, short team_b)
 {
 	bool result = true;

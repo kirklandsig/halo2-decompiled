@@ -1,4 +1,5 @@
-/* A rigid body keeps its collision shape and a motion that supplies its pose, velocity and mass. */
+/* A rigid body keeps its collision shape and a motion that supplies its pose, velocity and mass.
+   A second view computes the radius of a sphere around the center of mass that encloses the shape. */
 
 #ifndef HAVOK_BODY_MOTION_ENTITY_H
 #define HAVOK_BODY_MOTION_ENTITY_H
@@ -50,7 +51,7 @@ public:
 	long friction;
 	long restitution;
 	c_havok_referenced_object *deactivator;
-	long island_index;
+	long island_index;  /* Position of this body in the island's body list. */
 	short contact_report_delay;
 	char unknown5e[2];
 	/* The entity constructor and destructor in havok_entity_lifetime.cpp manage these lists. */

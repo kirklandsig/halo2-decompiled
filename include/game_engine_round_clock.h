@@ -8,8 +8,9 @@
 /* Writes a time as minutes and seconds, with a space in place of 0 minutes. */
 void __fastcall game_engine_format_time(long seconds, word *text);
 
-/* Returns the ticks left including overtime. With announce_changes set, updates overtime and
-   announces the first adjustment until an unadjusted reading resets the announcement. */
+/* Returns the ticks left in the round, overtime included. With announce_changes set, updates overtime and announces
+   the first adjustment of the clock, except on distributed clients. An unadjusted reading then allows the next
+   announcement. */
 long __fastcall game_engine_round_ticks_remaining(bool announce_changes);
 
 #endif

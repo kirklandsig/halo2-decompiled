@@ -3,9 +3,9 @@
 
 #include "havok_world_description_callbacks.h"
 
-// The snapshot includes gravity, broad phase bounds, solver settings and collision options.
-// It expresses the penetration increment as a fraction of the nonzero penetration limit and
-// leaves the destination's weld alignment limit unchanged.
+// Copies the world's gravity, broad phase bounds, solver settings and collision options into the snapshot.
+// The penetration limit must be nonzero. The snapshot stores the penetration increment as a fraction
+// of that limit. The destination's weld alignment limit stays unchanged.
 // @retail 0x3111a0
 void __cdecl havok_world_export_settings(c_havok_world_settings_reader const *object, s_havok_world_settings_snapshot *out)
 {

@@ -76,9 +76,10 @@ void __stdcall biped_on_object_removed(long biped_index, long removed_object_ind
 		biped->melee_target_index = NONE;
 }
 
-// Reports the magnitude and active state of the biped's flight, stun or flight speed fraction.
-// Flight always has a value. Stun needs time left on its timer, and speed needs a positive flight limit.
-// An unavailable function leaves both outputs untouched.
+// Returns true if it supplies the magnitude and active state for flight, stun or flight speed fraction.
+// Flight always has a value, even when the biped is not flying. Stun needs time left on its timer,
+// and speed needs a positive flight limit. An unavailable function returns false and leaves both
+// outputs untouched.
 // @retail 0xde3b0
 bool __stdcall biped_query_function_value(long biped_index, long function_name, real *magnitude, bool *active)
 {

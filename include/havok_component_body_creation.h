@@ -27,10 +27,11 @@ struct s_havok_model_body_result
 	bool can_record_impacts;
 };
 
-/* Builds one rigid body from the model bodies of a node and of the nodes linked to it, and marks those nodes
-   in the visited_nodes bit vector. NONE selects bodies without a node. motion_kinds is indexed by model body. The first body sets the motion unless a
-   world link fixes the group. Writes the group's highest body level to highest_level, which helps
-   select the collision layer for crates. Returns false without filling result for an empty group. */
+/* Returns true when it builds one rigid body for a node and its eligible linked nodes and fills result.
+   Marks those nodes in the visited_nodes bit vector. NONE selects bodies without a node.
+   motion_kinds is indexed by model body. The first body sets the motion unless a world link fixes
+   the group. Writes the group's highest body level to highest_level, which helps select the collision
+   layer for crates. Returns false without filling result for an empty group. */
 bool __fastcall havok_component_build_model_body(
 	s_havok_component *component, s_physics_model_owner *owner, char const *motion_kinds, bool uses_sweep,
 	long node_index, long *highest_level, dword *visited_nodes, s_physics_body_groups *body_groups,

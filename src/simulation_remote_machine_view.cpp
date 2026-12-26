@@ -419,9 +419,9 @@ static __forceinline void view_send_establishment(c_simulation_view *view)
 	view_send_message(view, _network_message_type_view_establishment, sizeof(message), &message);
 }
 
-// Handles the view state and ID reported by the other machine. The host leads the handshake,
-// and the client follows the host's state once they agree on an ID. Returns false only for a view without
-// a world or connection, so a handshake that fails the view returns true.
+// Processes the other machine's view state and ID and returns true even if the handshake fails the view.
+// Returns false only if the view has no world or connection. The host leads the handshake.
+// The client follows the host's state once they agree on an ID.
 // @retail 0x85b20
 bool c_simulation_view::handle_establishment(long new_state, long new_id)
 {
@@ -506,10 +506,10 @@ void c_simulation_view::set_stalling(bool stalling)
 		fail(_view_failure_stalled);
 }
 
-// Checks the client's action sequence and tick acknowledgment and stores them and the input only while
-// the world is running. Both sequences may repeat but cannot go backwards, and the client cannot
-// acknowledge a future tick. Returns false for a message that breaks these rules. An out-of-sync report
-// fails the view but returns true.
+// Returns true for a client input message with valid sequences or an out-of-sync report.
+// An out-of-sync report fails the view. Otherwise both sequences may repeat but cannot go backwards,
+// and the client cannot acknowledge a future tick. A message that breaks these rules returns false.
+// Stores valid sequences and input only while the world is running.
 // @retail 0x85f50
 bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_sequence, long acknowledged_update,
 	dword user_mask, const s_simulation_player_state *states)
@@ -685,9 +685,10 @@ void c_simulation_view::send_player_update(dword user_mask, const s_simulation_p
 	}
 }
 
-// Updates the view's player mask with slots in both incoming masks whose keys match the world and watcher.
+// Returns true if the view is established and updates its player mask.
+// Keeps slots in both incoming masks whose keys match the world and watcher.
 // Every confirmed player is required from the start of transfer, or from synchronization for a synchronous client.
-// Returns false only for a view that is not established. Missing confirmed players fail the view but return true.
+// Missing confirmed players fail the view but still return true.
 // @retail 0x85d00
 bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, const t_player_key *keys)
 {
@@ -709,9 +710,10 @@ bool c_simulation_view::update_player_mask(dword player_mask, dword valid_mask, 
 	return result;
 }
 
-// Prepares a joining client for the saved game that the host is about to send and starts to catch up at the first
-// tick after it. A synchronous client discards the ticks in its queue. Returns true once the world has a buffer for
-// the save, and false outside a join, during another transfer or without memory, which also fails the view.
+// Starts receiving the host's saved game and returns true once the client has a buffer and a starting tick.
+// The client starts catching up at the first tick after the save. A synchronous client discards its queued ticks.
+// Returns false outside a join or during another transfer. Failure to allocate the buffer also returns false
+// and fails the view.
 // @retail 0x85dc0
 bool c_simulation_view::join_data_begin(long starting_update_number)
 {
@@ -741,9 +743,10 @@ bool c_simulation_view::join_data_begin(long starting_update_number)
 	return result;
 }
 
-// Takes a chunk of the compressed saved game for the joining client. A zero-length chunk marks the end
-// and gives the total compressed size in offset. Returns false outside a transfer, or for a chunk or a save that cannot
-// be used, which fails the view. Failure to unpack the save requests a map unload.
+// Returns true if the joining client appends the chunk or successfully unpacks the completed save.
+// A zero-length chunk marks the end and gives the total compressed size in offset.
+// Returns false outside a transfer. An unusable chunk or save fails the view and returns false.
+// Failure to unpack the save requests a map unload.
 // @retail 0x85ed0
 bool c_simulation_view::join_data_receive(long offset, const void *compressed_bytes, long size)
 {
@@ -763,10 +766,10 @@ bool c_simulation_view::join_data_receive(long offset, const void *compressed_by
 
 void game_results_apply_update(s_game_results_snapshot *record, s_game_results_update *update);
 
-/* Applies the host's update to the snapshot of the game results that the client keeps (the baseline) and loads the
-   result into the game. Returns true for an update that it applied, and for one with an older view ID, which it
-   ignores. Returns false for a newer ID or while this view is not receiving results.
-   Sequence zero always restarts the numbering. Any other unexpected number returns false and marks the results
+/* Returns true if the client applies the host's game results update or ignores it because its view ID is older.
+   Applies an accepted update to the client's saved snapshot (the baseline) and loads the result into the game.
+   Returns false for a newer ID or for the current ID while the view is not receiving results.
+   Sequence zero restarts the numbering. Any other unexpected number returns false and marks the results
    stale, which fails the view on its next baseline check. */
 // @retail 0x85e70
 bool c_simulation_view::baseline_update(long id, long sequence, const s_game_results_update *update)
@@ -935,8 +938,8 @@ static inline void view_buffer_read(c_simulation_view *view, long count, void *d
 	view_buffer_advance(view, count);
 }
 
-// Compresses the saved game into destination and queues it in chunks for the joining client.
-// A final empty chunk tells the client the total compressed size.
+// Compresses the saved game into destination and returns true if all chunks fit in the client's join queue.
+// The final empty chunk tells the client the total compressed size.
 // Returns false if the save cannot be compressed into capacity bytes or the queue is full.
 // @retail 0x86800
 bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, dword source_size, byte *destination)
@@ -1002,9 +1005,9 @@ static __forceinline byte *view_allocate_buffer(long size, long owner, long rele
 		k_join_cache_pumps, k_join_buffer_timeout_seconds);
 }
 
-/* Starts the client's join queue with the next tick number followed by the compressed saved game.
-   Returns true if the queue holds both, and the view then keeps it. On failure it gives the queue back to the
-   texture cache. The buffer for the compression goes back in either case. The ring setup and the first header write
+/* Returns true if the client's join queue holds the next tick number followed by the compressed saved game.
+   The view keeps the queue on success and gives it back to the texture cache on failure.
+   The buffer for compression goes back in either case. The ring setup and the first header write
    are separate expressions to match the original's code. */
 // @retail 0x862e0
 bool simulation_view_start_sending_state(c_simulation_view *view)
@@ -1059,8 +1062,9 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
 	return result;
 }
 
-// Queues a tick behind the saved game so the client can catch up after loading it.
-// Returns false if the tick cannot be encoded or the queue is full, which can leave a header without its tick.
+// Returns true if both the header and the encoded tick enter the queue behind the saved game.
+// The client uses these ticks to catch up after loading the save.
+// Returns false if encoding fails or the queue fills up. A full queue can leave a header without its tick.
 // @retail 0x869a0
 bool simulation_view_queue_update(c_simulation_view *view, void *block)
 {

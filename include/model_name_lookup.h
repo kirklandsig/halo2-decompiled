@@ -7,13 +7,15 @@
 #include "base_definitions.h"
 #include "string_handles.h"
 
-/* With _string_id_none, take the first variant if there is one. */
+/* Returns the index of the named variant. With _string_id_none, take the first variant if there is one. */
 long model_find_variant(long model_index, string_handle name);
 
-/* Regions and permutations require a name. */
+/* Returns the index of the named region. Regions and permutations require a name. */
 long model_find_region(long model_index, string_handle name);
 
-/* Supply a region index from model_find_region. NONE gives NONE. Other indices are used without a range check. */
+/* Returns the index of the named permutation within the region.
+   Supply a region index from model_find_region. NONE gives NONE.
+   Other indices are used without a range check. */
 long model_region_find_permutation(long region_index, long model_index, string_handle name);
 
 #endif

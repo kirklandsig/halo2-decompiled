@@ -38,7 +38,8 @@ public:
 	__m128 translation;
 
 	void havok_transform_shape_get_description(s_havok_transform_shape_values *out) const;
-	/* tolerance carries the bits of a float. bounds holds the address of the two output corners. */
+	/* Computes the child's bounds after applying its placement and the caller's transform.
+	   tolerance carries the bits of a float. bounds holds the address of the two output corners. */
 	void havok_transform_shape_get_bounds(s_extent_transform const *transform, long tolerance, long bounds);
 };
 

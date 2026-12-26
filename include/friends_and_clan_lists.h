@@ -126,8 +126,9 @@ void __fastcall online_task_screen_finish(c_online_task_screen *screen);
 /* Waits while the task runs, then finishes the screen and shows a dialog on failure. */
 void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
 
-/* Once the task ends, refreshes the controller's clan, clears the cache and sends the session
-   record even on failure. */
+/* Ends the wait for a clan change and refreshes the controller's clan.
+   Once the task ends, it refreshes the clan, clears the cache and sends the session record
+   even if the task fails. */
 void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
 
 /* Clears the cached clan record after a rank change, a member removal or a declined or blocked invitation.
@@ -137,11 +138,12 @@ void __stdcall online_task_screen_end_clan_edit(c_online_task_screen *screen);
 /* Returns true when the friends task has results, even if it is still running. */
 bool __fastcall friends_list_is_ready();
 
-/* Tells whether the clan members list has been filled, if only with invitation senders so far.
-   It counts as ready whenever there is no cached clan record. */
+/* Returns true if the clan list is ready or there is no cached clan record.
+   The first results can make the list ready with only invitation senders on it. */
 bool __fastcall clan_members_list_is_ready();
 
-/* Copies the cached clan record if valid. Otherwise it clears the output and returns false. */
+/* Returns true and copies the cached clan record if it is valid.
+   Otherwise it clears the output and returns false. */
 bool __fastcall local_clan_get(s_local_clan_info *clan);
 
 /* Tells whether a user is on the friends list. Both membership tests give false for a zero user ID

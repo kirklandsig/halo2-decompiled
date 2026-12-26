@@ -28,8 +28,9 @@ struct s_visibility_tree_header
 };
 CHECK_OFFSET(s_visibility_tree_header, size, 0x20);
 
-/* A cluster that the query found, and how many of a camera's view volumes reach it. place is a position in clusters.
-   The first short there is the level's cluster index, followed by the number of view volumes for each camera.
+/* Find a cluster in the query and count the view volumes that reach it from one camera.
+   VISIBLE_CLUSTER_AT reads collection->clusters[place]. VISIBLE_CLUSTER_VOLUME_COUNT reads cluster->counts[camera].
+   The first short in the cluster is the level's cluster index. The counts follow it.
    The macros locate the cluster by byte offset and read the counts as shorts to match the original's code. */
 #define VISIBLE_CLUSTER_AT(collection, place) ((s_visible_cluster_volumes *)((byte *)(collection) + \
 	(place) * sizeof(s_visible_cluster_volumes) + offsetof(s_visible_cluster_collection, clusters)))

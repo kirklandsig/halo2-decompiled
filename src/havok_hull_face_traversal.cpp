@@ -34,8 +34,9 @@ struct s_havok_face_walk_stop
 	}
 };
 
-// The cross product of two edges gives the plane normal after normalization.
-// Projecting the first vertex onto that normal gives the signed distance from the origin.
+// Stores the face's unit normal and the signed distance of its plane from the origin.
+// The normal comes from the cross product of two edges, scaled to unit length.
+// Projecting the first vertex onto that normal gives the signed distance.
 // @retail 0x30a9d0
 void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 {
@@ -121,8 +122,9 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 	return face;
 }
 
-// Finds the horizon around the faces to replace when adding the new point to the hull.
-// The point must lie beyond the starting face's plane margin. Each plane test can narrow the interval
+// Finds the horizon around the faces to replace and returns zero on success.
+// On success, count gives the number of horizon edges and found points to a starting edge of the loop.
+// The new point must lie beyond the starting face's plane margin. Each plane test can narrow the interval
 // for later tests. The search can discard faces even on failure.
 // @retail 0x30abe0
 int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)

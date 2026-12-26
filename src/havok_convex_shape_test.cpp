@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// When building a swept shape, the game uses the shape kind to decide whether to sweep a child
-// directly or descend into its tree. The contact filter for the level geometry (BSP) excludes
+// The game treats certain shape kinds as convex, including collision surfaces.
+// When building a swept shape, it uses this test to decide whether to sweep a child directly
+// or descend into its tree. The contact filter for the level geometry (BSP) excludes
 // surfaces before using this check to decide whether to read a material pointer.
 
 #include "base_definitions.h"

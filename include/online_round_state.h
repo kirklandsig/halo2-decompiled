@@ -62,7 +62,7 @@ struct s_online_round_state
 	s_session_id session_id;
 	long task;                   /* registration or report task index, or NONE */
 	long extend_time;            /* network time in ms at registration or the last completed extension attempt */
-	long extend_task;            /* extension task index, or NONE */
+	long extend_task;            /* While registered, the extension task index or NONE. Reporting can leave it set. */
 	long unknown28;              /* nothing reads or sets it */
 	s_session_id results_round_id;
 };

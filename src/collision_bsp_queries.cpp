@@ -206,6 +206,7 @@ struct s_bsp_collision_node
 	byte children[k_bsp3d_child_storage_size];
 };
 
+// Returns the signed 24-bit index of the back child for side 0 or the front child for side 1.
 // The load starts one byte before the child so that the shift drops the extra byte and extends the sign.
 PRIVATE __forceinline long bsp3d_node_get_child(s_bsp_collision_node const *node, long side)
 {
@@ -230,13 +231,15 @@ struct s_bsp_collision_tree
 CHECK_OFFSET(s_bsp_collision_tree, bsp2d, 0x20);
 CHECK_OFFSET(s_bsp_collision_tree, surfaces, 0x2c);
 
-/* The operands and terms of the dot product are in this order to match the original's code. */
+/* Returns the dot product of the two vectors.
+   The operands and terms of the dot product are in this order to match the original's code. */
 PRIVATE __forceinline real vector3f_dot_product(vector3f const *a, vector3f const *b)
 {
 	return a->k * b->k + a->j * b->j + a->i * b->i;
 }
 
-// Traces the segment near side first and stops at the first accepted hit.
+// Traces the segment and returns true if it records a new hit.
+// Visits the near side first and stops at the first accepted hit.
 // A child index of NONE represents solid space. Bit 0 tests entry into solid space from a leaf.
 // Bit 1 tests the reverse crossing. Bit 2 skips crossings between two leaves marked for two-sided
 // surfaces. Bit 3 skips surfaces with flag bit 1. Bit 4 skips breakable surfaces.
@@ -388,6 +391,7 @@ PRIVATE inline void collision_bsp_record_surface(s_bsp_sphere_hits *hits, long s
 		hits->surfaces.indices[hits->surfaces.count++] = surface_index;
 }
 
+// Returns the squared distance between two points.
 // After squaring, lanes 0, 2 and 3 hold the squared X, Y and Z differences.
 // The sum starts with X squared. Shuffles 0x0e and 0x39 bring Y squared and Z squared into the low lane in turn.
 PRIVATE inline real point3f_distance_squared(point3f const *first_point, point3f const *second_point)
@@ -415,7 +419,8 @@ PRIVATE inline real point3f_distance_squared(point3f const *first_point, point3f
 	return distance_squared;
 }
 
-/* The projection drops the coordinate along axis and uses side to order the other two. */
+/* Writes the projected point to out and returns out.
+   Drops the coordinate along axis and uses side to order the other two. */
 real *point3f_project_along_axis(real const *point, short axis, byte side, real *out);
 
 // Records the intact surface, edges and vertices the sphere hits. A vertex on the sphere counts, but a grazing
@@ -526,7 +531,9 @@ void __stdcall collision_bsp_walk_projected_sphere(s_bsp_sphere_query *query, lo
 	collision_bsp_collect_surface_hits(query, node_index & k_bsp2d_index_mask);
 }
 
-// Traces up to maximum_fraction clamped to [0, 1] and records the first hit before maximum_fraction and the leaves passed.
+// Returns true if the segment hits an accepted surface before maximum_fraction.
+// Records the first such hit and lists the leaves passed even on a miss.
+// Traversal stops at maximum_fraction clamped to [0, 1].
 // On a miss the returned fraction keeps values above 1 but replaces negative values with 0.
 // Only crossings between two leaves marked for two-sided surfaces check the intact mask.
 // @retail 0x1de630
@@ -660,9 +667,9 @@ void __stdcall collision_bsp_walk_sphere(s_bsp_sphere_query *query, long node_in
 	}
 }
 
-// Collects the surfaces, edges and vertices of a BSP that a sphere touches and the leaves it reaches, at most
-// 256 of each. True if it touches any surface, edge or vertex. A clear bit in the mask marks a broken
-// surface. Pass zero for breakable_count with a null mask.
+// Returns true if the sphere touches a BSP surface, edge or vertex.
+// Lists the surfaces, edges and vertices it touches and the leaves it reaches, at most 256 of each.
+// A clear bit in the mask marks a broken surface. Pass zero for breakable_count with a null mask.
 // @retail 0x1dde10
 bool collision_bsp_sphere_gather_hits(s_bsp3d const *bsp, short breakable_count, dword const *intact_surface_mask,
 	point3f const *sphere_center, real sphere_radius, s_bsp_sphere_hits *sphere_hits)

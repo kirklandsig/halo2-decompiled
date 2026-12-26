@@ -1038,9 +1038,10 @@ PRIVATE inline byte vehicle_flip_mode(s_vehicle const *vehicle)
 	return vehicle->flip_mode;
 }
 
-/* Turns an overturned vehicle back onto its wheels, once unit_action_vehicle_flip has asked for it: spins it
-   as its flip mode says, for two seconds at most or until it is nearly upright. Differential drive keeps
-   only its speed along its forward axis meanwhile. Returns true while the flip runs. */
+/* Returns true when it spins the vehicle for one tick to bring it upright.
+   unit_action_vehicle_flip requests the flip and the flip mode selects the axis and direction.
+   The flip stops after two seconds or when the vehicle is nearly upright, whichever comes first.
+   Differential drive keeps only its speed along its forward axis during the flip. */
 // @retail 0xef870
 bool vehicle_update_flip_recovery(long vehicle_index)
 {
@@ -1215,7 +1216,8 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	word body_flags = vehicle->body_state_flags;
 	vector3f linear_velocity;
 
-	// Apply the phantom forces even on vehicles that skip driving.
+	// Phantom shapes exert forces on bodies that overlap them. Apply those forces even on vehicles
+	// that skip driving.
 	if (field_bit_test(body_flags, _vehicle_has_phantom_bit) && vehicle->havok_component_index != NONE)
 	{
 		s_havok_component *component = havok_component_get(vehicle->havok_component_index);
@@ -1702,7 +1704,7 @@ bool vehicle_is_ai_collision_hazard(long vehicle_index)
 }
 
 /* Turns the fixed motion of a vehicle on or off. While it is on, the update leaves out the physics of the vehicle's
-   type. A change builds the physics bodies again. */
+   type. A change rebuilds the bodies if the vehicle has a physics component. */
 // @retail 0xf0fd0
 void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 {
@@ -3072,9 +3074,10 @@ PRIVATE inline void vehicle_turn_about(vector3f const *axis, real sine, real cos
 	vector->k = cosine * vector->k + sine * cross.k;
 }
 
-/* Builds the driver's unbanked heading in facing. When trick progress is positive, applies the roll
-   or loop to that heading in result and returns true. Otherwise, including the first tick of a trick,
-   copies the current physics orientation to result and returns false. */
+/* Builds the driver's unbanked heading in facing and returns true if it applies a roll or loop to result.
+   Positive trick progress turns that heading through part of the roll or loop.
+   Otherwise, including the first tick of a trick, it copies the current physics orientation to result
+   and returns false. */
 // @retail 0xf44a0
 bool __stdcall vehicle_build_trick_orientation(long vehicle_index, matrix3x3 *facing, s_vehicle_physics_state *state,
 	matrix3x3 *result)
@@ -3187,8 +3190,8 @@ done:
 	vehicle->brake_ticks = (byte)count;
 }
 
-/* Marks one of the vehicle's seats as reserved by an actor, or free again. Returns false for a seat outside 0
-   to 31. */
+/* Sets or clears an actor's seat reservation and returns true if the seat index is 0 through 31.
+   Other indices return false and leave the reservations unchanged. */
 // @retail 0xf5d10
 bool __stdcall vehicle_set_seat_reservation(long vehicle_index, long seat_index, bool reserved)
 {
@@ -3458,10 +3461,11 @@ void __stdcall vehicle_emit_ground_spray(long vehicle_index)
 	}
 }
 
-/* Measures how far each spring of the suspension is pressed in, by rays along the vehicle's down axis from markers on
-   node zero. With update true, each ray runs every fourth tick and compression moves halfway to the latest sample
-   each tick. With update false, for a vehicle at rest, all rays run at once and compression takes the full sample.
-   Returns whether it started the suspension's sound, not whether the compression changed. */
+/* Measures suspension compression and returns true if it requests the suspension sound.
+   A change in compression alone does not give a true result. Rays run along the vehicle's down axis
+   from markers on node zero. With update true, each ray runs every fourth tick and compression moves
+   halfway to the latest sample each tick. With update false, for a vehicle at rest, all rays run at once
+   and compression takes the full sample. */
 // @retail 0xf6670
 bool __stdcall vehicle_update_suspension(long vehicle_index, bool update)
 {
@@ -3638,8 +3642,8 @@ static inline real __stdcall vehicle_get_limit_fraction(real value, real maximum
 #define VEHICLE_LIMIT_FIELD(definition, member) \
 	*(real *)((definition) + offsetof(s_vehicle_tag_definition, member))
 
-/* Returns the size of a speed or steering limit, always positive. limit is one of the _limit_ values at the head of
-   the file. Steering limits are in radians. */
+/* Returns the magnitude of a speed or steering limit, which can be zero.
+   limit is one of the _limit_ values at the head of the file. Steering limits are in radians. */
 // @retail 0xf78e0
 static inline real __stdcall vehicle_get_control_limit(long vehicle_index, long limit)
 {
@@ -3687,9 +3691,9 @@ static inline real __stdcall vehicle_get_control_limit(long vehicle_index, long 
 
 inline bool __stdcall word_flag_is_set(long bit, word const *flags);
 
-// Looks up a vehicle function by name and reports its value and whether it is active.
-// Unknown names fail. Both engine inputs can stay active at zero, but the powered version
-// requires positive driver power.
+// Returns true if it recognizes the name and writes the model input's value and active flag.
+// An unknown name returns false and leaves both outputs unchanged. Values range from 0 to 1.
+// Both engine inputs can stay active at zero, but the powered version requires positive driver power.
 // @retail 0xf6d10
 bool __stdcall vehicle_query_function_value(long vehicle_index, long name, real *value, bool *active)
 {
@@ -3974,8 +3978,9 @@ PRIVATE inline void vehicle_iterator_new(s_object_table_cursor *iterator)
 	iterator->object_index = NONE;
 }
 
-/* Finds the first vehicle that is less than ten units from a player on foot and moves at 1 unit per second or more.
-   Returns whether there is one. Such a vehicle blocks checkpoint_can_save. */
+/* Returns true and writes the first vehicle index it finds within ten units of a player on foot
+   at a speed of at least 1 unit per second. The distance must be less than ten units.
+   Such a vehicle blocks checkpoint_can_save. On failure the index stays unchanged. */
 // @retail 0xf7a60
 bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 {
@@ -4018,8 +4023,9 @@ bool __stdcall vehicle_find_moving_near_player(long *vehicle_index)
 
 CHECK_SIZE(s_object_region_state, 1 << k_damage_region_size_shift);
 
-/* Finds the first wreck with delayed damage pending that is less than ten units from a player's unit. Returns whether
-   there is one. Such a wreck blocks checkpoint_can_save. The search skips that unit's own parent vehicle. */
+/* Returns true and writes the index of the first wreck with delayed damage pending less than ten units
+   from a player's unit. Such a wreck blocks checkpoint_can_save. The search skips that unit's own
+   parent vehicle. On failure the index stays unchanged. */
 // @retail 0xf7ca0
 bool __stdcall vehicle_find_wreck_pending_damage(long *vehicle_index)
 {

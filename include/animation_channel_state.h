@@ -10,7 +10,8 @@ struct s_animation_state;
 /* A channel needs both a graph and an animation within that graph. */
 bool __fastcall animation_channel_has_animation(c_animation_channel const *channel);
 
-/* Only the first channel supplies the base animation. The state also needs its own graph. */
+/* Returns true if the state has a graph and its first channel has both a graph and a clip.
+   Only the first channel supplies the base animation. */
 bool __fastcall animation_state_has_animation(s_animation_state const *state);
 
 #endif

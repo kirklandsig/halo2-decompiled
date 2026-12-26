@@ -3,20 +3,22 @@
 #ifndef TEAM_BALANCING_H
 #define TEAM_BALANCING_H
 
-/* Assign up to 16 players to one to four teams. With use_parties, equal party indices (0 to 15)
+/* Assigns players to teams and returns true if the initial assignment fits within maximum_team_size.
+   Accepts up to 16 players and one to four teams. With use_parties, equal party indices (0 to 15)
    keep players together. Otherwise each player forms a party. With flag_parties, parties in the
    inclusive size range flag_minimum to flag_maximum can swap only with others in that range.
-   Assign the largest parties first to the smallest teams. Matchmaking uses each player's playlist
+   Assigns the largest parties first to the smallest teams. Matchmaking uses each player's playlist
    level as the weight. optimize tries swaps to balance player counts first, then team totals and
-   weights at each rank. Write team indices in player order on success.
-   If the initial assignment exceeds maximum_team_size, return false and leave team_indices alone. */
+   weights at each rank. Writes team indices in player order on success.
+   If the initial assignment exceeds maximum_team_size, returns false and leaves team_indices alone. */
 bool __fastcall balance_teams(
 	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long const *weights, bool optimize,
 	long *team_indices);
 
-/* Tests the initial assignment with zero weights and no swaps. Only on success does imbalance receive the
-   difference in player counts between the largest and smallest teams. */
+/* Returns true if the initial assignment keeps every team within maximum_team_size.
+   Uses zero weights and makes no swaps. Only on success does imbalance receive the difference
+   in player counts between the largest and smallest teams. */
 bool __fastcall balance_teams_by_count(
 	long team_count, long maximum_team_size, bool flag_parties, long flag_minimum, long flag_maximum,
 	bool use_parties, long player_count, long const *party_indices, long *imbalance);

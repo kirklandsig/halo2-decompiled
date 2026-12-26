@@ -34,13 +34,14 @@ static inline c_physics_capsule_shape *temporary_capsule_as_physics_capsule(c_ha
 	return (c_physics_capsule_shape *)(void *)capsule;
 }
 
-/* Slot 3 gets the capsule type through havok_capsule_get_type. */
+/* Returns the capsule type descriptor. Slot 3 obtains it through havok_capsule_get_type. */
 void *c_havok_temporary_capsule::get_type_descriptor()
 {
 	return temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::get_type_descriptor();
 }
 
-/* Slots 6 and 7 give the bounds and the reach along a direction. */
+/* Writes the transformed capsule's bounding box to out in slot 6.
+   Slot 7 gives the capsule's reach along the requested direction. */
 void c_havok_temporary_capsule::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
 {
 	temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::get_bounds(transform, tolerance, out);
@@ -51,7 +52,9 @@ float c_havok_temporary_capsule::reach(__m128 const *direction) const
 	return temporary_capsule_as_physics_capsule(this)->c_radius_part::reach(direction);
 }
 
-/* Slots 8 and 9 use havok_capsule_cast_segment and havok_shape_report_hit. */
+/* Returns true if the segment hits the capsule and writes the hit fraction and outward normal to hit.
+   Slot 8 uses havok_capsule_cast_segment. Slot 9 reports a hit to the collector through
+   havok_shape_report_hit. */
 s_havok_sphere_cast_answer c_havok_temporary_capsule::cast_ray(s_havok_segment const *segment, s_havok_sphere_ray_hit *hit) const
 {
 	return temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::cast_ray(segment, hit);
@@ -62,7 +65,9 @@ void c_havok_temporary_capsule::collect_hit(void const *query, s_havok_hit_body_
 	temporary_capsule_as_physics_capsule(this)->c_radius_part::collect_hit(query, body, collector);
 }
 
-/* Slots 10 through 14 provide the vertex layout, storage, support point, batch lookup and second endpoint. */
+/* Returns the capsule's vertex layout in slot 10.
+   Slot 11 gives access to the vertex storage. Slot 12 finds the farthest point along a direction.
+   Slot 13 copies vertices by byte offset. Slot 14 uses the second endpoint as the first vertex. */
 s_havok_shape_vertex_layout c_havok_temporary_capsule::get_descriptor() const
 {
 	return temporary_capsule_as_physics_capsule(this)->c_physics_capsule_shape::get_descriptor();

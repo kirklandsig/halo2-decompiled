@@ -64,7 +64,8 @@ struct s_timed_effect_globals
 	byte is_capture_requested; /* set on the first active frame of a saved-screen fade */
 	byte unknowna1[3];
 	real fade_strength; /* fraction of the fade time remaining, from 1 to 0 */
-	real current_fade_exponent; /* raise the fraction to this power to get the saved frame's opacity */
+	real current_fade_exponent; /* The renderer raises a positive fraction to this power for opacity.
+	                                 It uses zero for a negative exponent. A zero fraction gives zero opacity. */
 
 	byte is_enabled;
 	bool is_initialized; /* hs_effect_begin clears the current values on first use or on request */

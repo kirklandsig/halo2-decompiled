@@ -4,7 +4,7 @@
 #define GAME_MAP_SHUTDOWN_H
 
 /* Ends a running game and releases the loaded map or just the texture cache if that is all the menu owns.
-   Simulation and map restarts keep the simulation views. */
+   Simulation and map restarts keep the simulation views that connect the game to other machines. */
 void __fastcall main_unload_current_map(void);
 
 #endif

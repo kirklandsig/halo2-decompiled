@@ -1,6 +1,9 @@
 // @flags /O2 /arch:SSE /Gr
-/* Adds players to a running game, brings players back who left or whose map is reset, and moves the players
-   when the game switches to another part of the level (a structure BSP). */
+/* Adds players to a running game, restores returning players and moves players between parts of a level.
+   Start at player_create for a new player or player_rejoin for a returning player.
+   players_prepare_for_map_reset restores active players in their old slots.
+   players_relocate_after_bsp_load moves the group when the game switches to another part
+   of the level (a structure BSP). */
 
 #include "collision_flags.h"
 #include "base_definitions.h"
@@ -40,8 +43,9 @@ struct s_switch_volume
 CHECK_OFFSET(s_switch_volume, corner, 0x24);
 CHECK_SIZE(s_switch_volume, 0x44);
 
-// This stride applies only to cutscene flags; a trigger volume's corner is at the same offset in a
-// larger record. Keep byte strides when the compiler chooses between a flag and a volume.
+// Reads the position member of scenario->cutscene_flags[index]. A trigger volume's corner
+// is at the same offset in a larger record. Keep byte strides when the compiler chooses
+// between a flag and a volume.
 #define REGROUP_POSITION(flags, index) \
 	((point3f *)((flags) + (index) * (long)sizeof(s_cutscene_flag) + offsetof(s_cutscene_flag, position)))
 
@@ -91,7 +95,8 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 	{
 		byte *player = iterator_reference->data->data +
 			iterator_reference->data->size * absolute_index;
-		// The byte cursor keeps the compiler from widening the identifier load.
+		// Read s_player_datum::identifier from the start of the record.
+// The byte cursor keeps the compiler from widening the identifier load.
 		long index = (*(short *)player << k_record_pool_salt_shift) | absolute_index;
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
@@ -269,6 +274,7 @@ void players_relocate_after_bsp_load()
 				iterator.datum_index = NONE;
 				while (data_datum_iterator_next(&iterator))
 				{
+					// Read bsp_switch_player_index here and clear bsp_switch_trigger_index after regrouping.
 					// Byte addressing preserves both late accesses to the switch request.
 					if (iterator.datum_index != *(long *)((byte *)g_local_player_assignments +
 						offsetof(s_players_globals, bsp_switch_player_index)))

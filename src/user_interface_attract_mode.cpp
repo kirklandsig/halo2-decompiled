@@ -64,8 +64,8 @@ bool attract_movie_due(void)
 	return result;
 }
 
-/* Writes the path of a movie on the disc into path, which has room for k_movie_path_length characters. The file is looked
-   for, but the answer is ignored: the result is always true. */
+/* Writes the disc movie path and always returns true. The caller supplies room for
+   k_movie_path_length characters. The function checks whether the file exists but ignores the answer. */
 // @retail 0x223aa8
 bool attract_mode_movie_path(char *path, char const *name)
 {
@@ -76,7 +76,8 @@ bool attract_mode_movie_path(char *path, char const *name)
 	return true;
 }
 
-/* Writes the path of the movie that an e_disc_movie names. Returns true even if the file is missing. */
+/* Writes the movie path for the given type and returns true even if the file is missing.
+   Types other than attract and intro select the credits. */
 // @retail 0x223a7d
 bool attract_mode_movie_path_by_type(long type, char *path)
 {

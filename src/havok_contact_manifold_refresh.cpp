@@ -121,7 +121,7 @@ void __cdecl havok_contact_manifold_refresh(s_havok_manifold_body const *body_a,
 				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, weight), world_point_b),
 				_mm_mul_ps(weight, world_point_a));
 			world_contact->normal = contact->normal_and_distance;
-			// In the output point this lane carries the new separation instead of the blend weight.
+			// Store the new separation in the fourth lane of the weighted world point.
 			world_contact->point.m128_f32[3] = distance;
 			world_contact->id = contact->id;
 			contact_index++;

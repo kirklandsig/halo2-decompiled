@@ -383,14 +383,15 @@ double __cdecl real_floor(real value)
 
 __declspec(noinline) double __stdcall real_whole_part_below(real value);
 
-// Does the same as real_floor, with another calling convention.
+// Returns the largest whole number no greater than the value. It uses a different calling convention from real_floor.
 // @retail 0x2b480
 double __stdcall real_whole_part_below(real value)
 {
 	return floor(value);
 }
 
-/* It stays a call to match the original's code in path_is_right_corner_preferred. */
+/* Scales a 2D vector to length one and returns its old length. A vector shorter than 0.0001 stays unchanged
+   and gives 0. It stays a call to match the original's code in path_is_right_corner_preferred. */
 __declspec(noinline) inline real normalize2d(point2f *vector);
 
 // Scales a 2D vector to length one and returns its old length. A vector shorter than 0.0001 stays as it is
@@ -714,7 +715,8 @@ CHECK_OFFSET(s_layered_fog_definition, blend, 0x3c);
 CHECK_OFFSET(s_layered_fog_definition, turn, 0x40);
 CHECK_OFFSET(s_layered_fog_definition, offset, 0x44);
 
-// The game's random numbers, written out here: the next one as a 16-bit number, then as a real from 0 to 1.
+// Advances the supplied seed and returns its high 16 bits.
+// weather_random_unit_real uses the game's seed and scales the result to the range 0 through 1.
 static __forceinline dword weather_random_next_word(dword *seed)
 {
 	*seed = *seed * k_random_lcg_multiplier + k_random_lcg_increment;
@@ -751,8 +753,9 @@ long g_layered_fog_view_index;
 s_layered_fog_state g_layered_fog_view_states[k_layered_fog_view_state_count];
 
 // Updates the wind of the layered fog and writes how far it moved the fog since the last call.
-// On every update the direction and the speed move toward their targets. Once the present interval ends, the wind
-// picks a random turn, a random speed and the length of the next interval.
+// If the upper speed limit is positive, the direction and speed move toward their targets.
+// When the interval ends, the wind picks a random turn, speed and duration for the next interval.
+// Otherwise the wind keeps its direction and speed.
 // @retail 0x28580
 void layered_fog_update_wind(long tag, real time, vector3f *wind_displacement)
 {
@@ -1061,10 +1064,11 @@ static inline void transform_point(transform4x3f const *matrix, point3f const *p
 	out->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Moves particles in a box ahead of the camera and wraps them at its edges. Particles inside the camera
-// exclusion radius or a nearby exclusion volume go out of use. New particles start around the camera
-// at age zero and become visible once their age is positive.
-// Returns true even when the particle block is unavailable.
+// Updates the weather particles ahead of the camera and always returns true.
+// If the particle block is unavailable, only elapsed time advances.
+// Particles wrap at the edges of the box. Those inside the camera exclusion radius or a nearby
+// exclusion volume go out of use. New particles start around the camera at age zero and become
+// visible once their age is positive.
 // state and definition are cast at each use: with typed locals the original compiler makes other code.
 // @retail 0x38450
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance)
@@ -1311,9 +1315,10 @@ static __forceinline dword weather_render_float_bits(real value)
 	return *(dword *)&value;
 }
 
-/* Draws the weather particles of the current view as points with a bitmap or, for type 2, as lines. A line runs from
-   a place back along the particle's path to the particle, with an opacity for each end.
-   Returns whether the shader could be set up, or true if the particle block is unavailable and nothing is drawn. */
+/* Draws the current view's weather particles and returns true if shader setup succeeds or the particle block
+   is unavailable. An unavailable block draws nothing. A failed shader setup still leaves the drawing code to run.
+   Particles appear as textured points or, for type 2, as lines. Each line extends back along the particle's
+   path and has an opacity for each end. */
 // @retail 0x391f0
 bool __stdcall weather_particles_render(void *state_address)
 {

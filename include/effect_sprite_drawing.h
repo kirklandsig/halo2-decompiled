@@ -17,8 +17,9 @@ void __fastcall effect_sprite_upload_shader_constants(void);
 /* Sets the vertex inputs that the attributes of sprites and beams go to. */
 void __fastcall effect_sprite_set_attribute_slots(void);
 
-/* Sets up a sprite pass for a particle, particle model or shader tag. The matrix places the sprites.
-   Returns false when the pass has no vertex shader for the variant. */
+/* Sets up a sprite pass for a particle, particle model or shader tag and returns true if it loads
+   the requested vertex shader variant. The matrix places the sprites. A missing or incomplete
+   vertex shader returns false and leaves the sprite pass marked active. */
 bool __fastcall particle_sprite_bind_shader_pass(
 	long tag, transform4x3f const *matrix, long variant, long stage, long pass);
 

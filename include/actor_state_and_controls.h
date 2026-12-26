@@ -28,24 +28,25 @@ void __fastcall actor_set_boost(long actor_index, bool enabled);
    Hazard (2) ends searches for those props but keeps the memories. */
 void __fastcall actor_set_alert_state(long actor_index, short alert_state);
 
-/* Requests a grenade throw and saves the time of it if the unit accepts. */
+/* Request a grenade throw and return true if the unit accepts. Save the time only on acceptance. */
 bool __fastcall actor_request_grenade_throw(long actor_index);
 
 /* Clear the support ally if it was removed. Notify all running behaviors.
    Only the first four receive their slot. */
 void __fastcall actor_on_actor_removed(long actor_index, long removed_actor_index);
 
-/* The unit or at least one swarm member must have a root object inside the structure
-   whose placement is not hidden. */
+/* Return true if the unit or at least one swarm member has a root object inside
+   the structure whose placement is not hidden. */
 bool __fastcall actor_can_activate(long actor_index);
 
-/* Activates or deactivates the actor and updates the count of active actors.
-   Activation wakes the actor's clump, a group of nearby teammates, if it is asleep.
-   Deactivation records the time. An unchanged state does neither. Only activation can fail. */
+/* Set whether the actor is active and return true if it is in the requested state.
+   A change updates the count of active actors. Activation wakes the actor's clump,
+   a group of nearby teammates, if it is asleep. Deactivation records the time.
+   An unchanged state succeeds without either action. Only activation can fail. */
 bool __fastcall actor_change_activation(long actor_index, bool active);
 
-/* Require an actor that can activate, then test the root object's cluster against the bit mask.
-   In a swarm, different creatures can satisfy the activation and cluster tests. */
+/* Return true if the actor can activate and the cluster mask includes the root of
+   its unit or a swarm member. Different creatures can satisfy the two tests. */
 bool __fastcall actor_is_in_active_clusters(long actor_index, const dword *clusters);
 
 /* Release firing positions and apply the order's alertness, camouflage and movement rules.

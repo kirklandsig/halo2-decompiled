@@ -44,7 +44,6 @@ enum
 	_oddball_event_spawned = 1,
 	_oddball_event_returned = 4,
 	_oddball_event_five_points = 5,
-	_result_objective_ball = 3,
 	_statistic_ball_time = 0x17
 };
 
@@ -234,7 +233,8 @@ void __stdcall oddball_update_ball(long ball_index)
 			g_oddball_game_state->ticks_away[ball_index] = 0;
 		}
 
-		// Return an uncarried ball in clusters once the timeout expires or it falls below the kill plane.
+		// Return a loose ball when the timeout expires or it falls below the kill plane.
+		// It must have no parent and still belong to a cluster of the map.
 		/* The object is read a second time to match the original's code. */
 		s_oddball_return_view *current = (s_oddball_return_view *)OBJECT_DATUM_AT(entry->object_index);
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[current->definition_index & k_tag_index_mask].bytes;

@@ -43,7 +43,8 @@ enum
 D3DResource *g_decal_vertex_buffer;
 s_decal_globals *g_decal_globals;
 
-// The frame loop calls the decal vertex cache update separately to match the original's code.
+// Starts a new frame in the decal vertex cache. The frame loop calls this separately to match
+// the original's code.
 __declspec(noinline) void decal_vertex_cache_new_frame(void);
 void decals_clear_kept_marks(bool permanent);
 void decal_unlink_and_release(long decal_index);
@@ -293,9 +294,10 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 	return datum;
 }
 
-// Try to reduce the protected count to k_decal_protected_target. Each protected temporary group
-// gets one roll per pass and loses protection regardless of the roll if its head has no cluster.
-// The count includes every copy. Return false if the last pass still leaves too many.
+// Tries to reduce the protected count and returns true when it is at or below k_decal_protected_target.
+// Each protected temporary group gets one roll per pass and loses protection regardless of the roll
+// if its head has no cluster. The count includes every copy. Returns false if the last pass still
+// leaves too many.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)
 {
@@ -435,8 +437,9 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	return decal_index;
 }
 
-// Fades a decal during the last fade_time seconds of its life and deletes its group when time runs out.
-// Permanent decals and those with zero lifetime never expire. Returns true if the group was deleted.
+// Updates a decal's opacity and returns true if it deletes the expired group.
+// The decal fades during the last fade_time seconds of its life. Permanent decals and those
+// with zero lifetime never expire.
 // @retail 0x17ccd0
 bool decal_update_lifetime(long decal_index)
 {

@@ -6,8 +6,8 @@
 #include "real_quantization.h"
 #include "real_math_types.h"
 
-// For values in range, rounding down keeps the decoded value at or below the input.
-// Ranges no wider than 0.0001 encode as zero.
+// Encodes a number as a byte. For values in range, rounding down keeps the decoded value
+// at or below the input. Ranges no wider than 0.0001 encode as zero.
 // @retail 0x11f470
 byte real_pack_byte_rounded_down(real lo, real hi, real value)
 {
@@ -39,7 +39,9 @@ byte real_pack_byte_rounded_down(real lo, real hi, real value)
 	return 0;
 }
 
-// Each component is clamped to its own range. The current rounding mode selects the integer step.
+// Turns three numbers into three integer codes of the given width in bits. Each number is clamped to its own
+// range, whose bounds give zero and the largest code. The processor's current rounding mode picks the code for
+// a number between two.
 // @retail 0x11f4f0
 void real3_quantize_in_bounds(
 	real const *in,
@@ -76,7 +78,9 @@ void real3_quantize_in_bounds(
 	while (i < 3);
 }
 
-// Each pair of bounds gives the exact values for zero and the largest code of the given bit width.
+// Decodes three integer codes into three real numbers, each with its own pair of bounds.
+// Zero gives the low bound exactly. The largest code of the given bit width and any larger
+// code give the high bound exactly.
 // @retail 0x11f580
 void real3_dequantize_in_bounds(
 	real const *ranges,

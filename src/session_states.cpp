@@ -159,9 +159,10 @@ bool c_session_state_none::update()
 	return false;
 }
 
-// Follows the party's mode to run the lobby countdown or ask the manager to leave pre-game.
-// The party leader advances the countdown and the host acts when it expires.
-// To follow a game that is starting, this machine needs the map ready or already running.
+// Follows the party's mode and returns true only when this machine starts leaving an unused match.
+// In the lobby the party leader advances the countdown and the host acts when it expires.
+// Other modes can make the manager leave pre-game. To follow a game that is starting,
+// this machine needs the map ready or already running.
 // @retail 0x6e1e0
 bool c_session_state_pre_game::update()
 {
@@ -247,8 +248,10 @@ void c_session_state_pre_game::enter(long previous_state, long data_size, long d
 	unknown1c = 0;
 }
 
-// The host builds the roster and, with bandwidth estimates enabled, checks for a better host before play.
-// The other machines wait for the in-game mode before they launch it.
+// Advances the party toward play and returns true when the host switches to in-game mode
+// or this machine starts leaving an unused match.
+// The host builds the roster and, with bandwidth estimates enabled, checks for a better host.
+// The other machines wait for in-game mode before they launch the game.
 // @retail 0x6e500
 bool c_session_state_start_game::update()
 {
@@ -296,7 +299,9 @@ void c_session_state_start_game::enter(long previous_state, long data_size, long
 	has_attempted_handoff = 0;
 }
 
-// Handles the end of the game and changes of map. On a normal finish the host sets the party's mode to post-game.
+// Handles the end of the game and changes of map, returning true when this machine changes
+// the party's mode or starts leaving a session.
+// On a normal finish the host sets the party's mode to post-game.
 // If the simulation halts, the host sets the party's mode to lobby and peers begin leaving the party.
 // A change of campaign or map within the same game ID triggers an attempt to launch the new map.
 // @retail 0x6ea20
@@ -395,8 +400,11 @@ void c_session_state_in_game::leave(long next_state)
 	}
 }
 
-// Watches for the end of the match. A normal finish keeps the match together for post-match. If the simulation
-// halts, this machine leaves the match. The party host returns to the lobby and the other machines leave the party.
+// Handles the end of the match and returns true when this machine leaves the match,
+// sets its mode to post-game or requests the post-match state.
+// A normal finish keeps the match together for post-match. If the simulation halts,
+// this machine leaves the match. The party host returns to the lobby and the other machines leave the party.
+// This machine also leaves if the match is in neither in-game nor post-game mode.
 // @retail 0x729a0
 bool c_session_state_in_match::update()
 {
@@ -612,7 +620,9 @@ void c_session_state_matchmaking::leave(long next_state)
 }
 #pragma inline_depth(255)
 
-// The party host keeps the finished match as the party's join destination, so the party can stay together.
+// Keeps the party together after a match and returns true when this machine starts leaving the match.
+// While the match is in post-game mode and the party is waiting or starting the match,
+// the party host keeps the match as the party's join destination.
 // It updates the destination when the match host or session details change.
 // @retail 0x72b50
 bool c_session_state_post_match::update()
@@ -732,7 +742,8 @@ void c_session_state_joining::leave(long next_state)
 }
 
 #pragma inline_depth(0)
-// The manager returns to the lobby when the party leaves the post-game mode.
+// Requests a return to the lobby when the party leaves post-game mode and returns true
+// for that request or when this machine starts leaving an unused match.
 // @retail 0x6f050
 bool c_session_state_post_game::update()
 {
@@ -748,7 +759,7 @@ bool c_session_state_post_game::update()
 }
 #pragma inline_depth(255)
 
-// A player can join only if the match session's published roster lists that player.
+// Returns true if the XUID at user_address appears on the live match's published roster.
 // @retail 0x6daa0
 bool c_session_client::session_client_player_may_join(long user_address)
 {
@@ -874,10 +885,10 @@ PRIVATE __forceinline void session_owner_request_pre_game(s_session_owner *owner
 }
 #pragma inline_depth(255)
 
-// Leaves the sessions that have ended and asks for the state that fits.
+// Leaves ended sessions and returns true only when starting to leave an unused match.
+// True asks the manager for another update. A state change can be pending even when the result is false.
 // A disconnect in either session ends both, and the lobby shows whether the player was booted.
 // The manager can return to the lobby on losing the match or to the none state on losing the party.
-// A true result asks for another update after the manager starts leaving an unused match.
 // @retail 0x6dfa0 standard
 bool c_session_state::leave_ended_sessions()
 {
@@ -1126,7 +1137,7 @@ bool matchmaking_is_round_registered(c_session_state_matchmaking *state)
 	return result;
 }
 
-// Compares two registration keys of online rounds as whole 64-bit numbers.
+// Returns true if the two online round registration keys differ as whole 64-bit numbers.
 PRIVATE __forceinline bool matchmaking_round_keys_differ(s_session_id old_key, s_session_id new_key)
 {
 	return *(__int64 *)&old_key != *(__int64 *)&new_key;
@@ -1310,8 +1321,8 @@ long matchmaking_get_step(c_session_state_matchmaking *state)
 	return result;
 }
 
-// Asks the manager to enter start-match for a match that is starting or in play, or post-match if it is over.
-// Either request counts as successful matchmaking and returns true.
+// Returns true when it requests start-match for a match that is starting or in play,
+// or post-match for one that is over. Either request counts as successful matchmaking.
 // @retail 0x71f80
 bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
 {
@@ -1345,7 +1356,8 @@ bool matchmaking_enter_started_match(c_session_state_matchmaking *state)
 
 struct s_session_search;
 
-// Watches the party host's join to the match that the search found.
+// Follows the party host's attempt to join the chosen match and returns true when the host
+// switches to transferring the party or resumes searching.
 // Once the match session is live, the party host starts timing the transfer of the other players.
 // If the join fails, the host marks that match in the active search and resumes searching.
 // @retail 0x71210
@@ -1375,8 +1387,9 @@ bool matchmaking_update_joining(c_session_state_matchmaking *state)
 	return result;
 }
 
-// Gives the menus the match's player count and the hopper's limits while players gather. False means there is no
-// such match and the outputs are untouched.
+// Returns true when the menus can read player counts from a live match that is not leaving,
+// from gathering through the wait after joining. Matchmaking must still be running.
+// False leaves all outputs untouched. With a hopper, the caller can request any of the counts.
 // Without a hopper, requesting the maximum sets both limits to the session capacity.
 // The caller must provide space for both. Requesting the minimum alone leaves it untouched.
 // @retail 0x705f0
@@ -1518,9 +1531,10 @@ void matchmaking_leave_match_session(c_session_state_matchmaking *state)
 
 struct s_game_variant_type_view;
 struct s_session_game_variant;
+// Tries to create a match for the party and returns true to request another update
+// when hosting succeeds or fails.
 // The party host chooses a map and variant from the hopper and creates a separate match session.
 // It publishes the join destination to the party before it starts gathering players.
-// True requests another update even if hosting fails.
 // @retail 0x71480
 bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 {
@@ -1671,10 +1685,9 @@ void matchmaking_start(c_session_state_matchmaking *state)
    the machines behind it, and a strict one lets few others reach them. */
 long g_matchmaking_strict_nat_search_count;
 
-/* Chooses whether the party looks for a match or hosts one.
+/* Chooses whether to search for a match or host one and returns true when it starts either attempt.
    The party host has five seconds to collect player ratings. Once they are ready, it alternates
-   between searching and hosting when possible.
-   The function returns true when it starts either attempt. */
+   between searching and hosting when possible. */
 // @retail 0x70d60
 bool matchmaking_update_role_choice(c_session_state_matchmaking *state)
 {
@@ -1781,8 +1794,9 @@ void matchmaking_assign_teams(c_session_state_matchmaking *state, long hopper_in
 	}
 }
 
-// Counts down to the start of the match once the roster and host are ready.
-// The countdown restarts if either stops being ready. The host rounds the displayed seconds up.
+// Counts down to the start of the match and returns true when the host switches the match to in-game mode.
+// The countdown begins once the roster and host are ready and restarts if either stops being ready.
+// The host rounds the displayed seconds up.
 // At zero the host sets the match's mode to in-game if matchmaking is still running.
 // @retail 0x72700
 bool c_session_state_start_match::update()
@@ -1851,9 +1865,9 @@ bool c_session_state_start_match::update()
 	return result;
 }
 
-// When the lobby countdown expires, the host tries to start the party's own game or begin matchmaking.
-// For its own game the party waits at one second until every machine has the map ready.
-// Matchmaking starts only if the party is online and eligible for the hopper.
+// Tries to start the party's own game or begin matchmaking at zero and always returns false.
+// The host makes this decision. For its own game the party waits at one second until every machine
+// has the map ready. Matchmaking starts only if the party is online and eligible for the hopper.
 // @retail 0x6e410
 bool c_session_state_pre_game::start_when_countdown_ends()
 {

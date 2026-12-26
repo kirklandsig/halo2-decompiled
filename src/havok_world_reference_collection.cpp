@@ -13,7 +13,8 @@ struct s_havok_object_pointer_array
 
 	s_havok_object_pointer_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 
-	// The high bit marks borrowed storage. The low 31 bits give the capacity in pointers.
+	// Wraps the caller's array without copying it. The count gives both the size and
+	// the capacity in pointers. The high bit marks borrowed storage in the capacity word.
 	s_havok_object_pointer_array(void **elements, long count)
 	{
 		size = count;
@@ -202,8 +203,10 @@ static void __cdecl havok_world_collect_actions(s_havok_world_reference_source c
 	}
 }
 
-// Appends every object the world references. The caller keeps any entries already in the list. Bodies come
-// first, then query volumes, noncontact constraints, actions and the world's collision filter, if present.
+// Appends the objects collected for the world type descriptor. The caller keeps any entries
+// already in the list. Bodies come first, except for the first fixed body if it has no shape.
+// Query volumes, noncontact constraints, actions and the world's collision filter follow.
+// The filter is included only if present.
 // @retail 0x30d480
 void __cdecl havok_world_collect_references(s_havok_world_reference_source const *owner, s_havok_object_pointer_array *out)
 {

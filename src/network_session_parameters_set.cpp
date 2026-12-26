@@ -7,7 +7,8 @@
 #include "network_session_records.h"
 #include <string.h>
 
-// Sets how many players the session can hold, counting those who share a machine.
+// Sets the player limit and returns true if this machine hosts a live session.
+// The limit counts players who share a machine.
 // @retail 0x5c490
 bool c_network_game_session::set_max_player_count(long player_limit)
 {
@@ -30,7 +31,8 @@ bool c_network_game_session::set_max_player_count(long player_limit)
 	return result;
 }
 
-// Sets the ID that identifies the new game in its results. low and high are the halves of the ID.
+// Sets the new game's results ID and returns true if this machine hosts a live session.
+// low and high are the halves of the ID.
 // @retail 0x5c4e0
 bool c_network_game_session::set_game_id(long low, long high)
 {
@@ -54,7 +56,8 @@ bool c_network_game_session::set_game_id(long low, long high)
 	return result;
 }
 
-// Clears the request that ended the previous game. The host does so before starting the next one.
+// Clears the end request and returns true if this machine hosts a live session.
+// The host clears the previous game's request before starting the next game.
 // @retail 0x5c530
 bool c_network_game_session::clear_end_requested()
 {
@@ -77,7 +80,8 @@ bool c_network_game_session::clear_end_requested()
 	return result;
 }
 
-// Sets the random seed with which the game starts on each machine.
+// Sets the game's starting random seed and returns true if this machine hosts a live session.
+// Every machine starts with this seed.
 // @retail 0x5c570
 bool c_network_game_session::write_initial_random_seed(long seed)
 {
@@ -100,8 +104,9 @@ bool c_network_game_session::write_initial_random_seed(long seed)
 	return result;
 }
 
-// Sets the starting roster of the game, a list of machines and a list of players. A machine list requires
-// a player list as well. A null machine list clears both.
+// Sets or clears the game's starting roster and returns true if this machine hosts a live session.
+// The roster lists machines and players. A machine list requires a player list as well.
+// A null machine list clears both.
 // @retail 0x5c5c0
 bool c_network_game_session::set_game_roster(
 	const s_game_roster_machines *roster_machines, const s_game_roster_players *roster_players)
@@ -136,8 +141,9 @@ bool c_network_game_session::set_game_roster(
 	return result;
 }
 
-// Sets the ID under which the online service lists the session. A null listing ID clears the presence
-// flag but leaves the stored ID in place.
+// Sets or clears the online listing ID and returns true if this machine hosts a live session.
+// The online service lists the session under this ID.
+// A null listing ID clears the presence flag but leaves the stored ID in place.
 // @retail 0x5c660
 bool c_network_game_session::set_listing_id(const s_session_id *new_listing_id)
 {

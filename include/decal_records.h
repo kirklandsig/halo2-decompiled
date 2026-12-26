@@ -1,6 +1,9 @@
-/* A decal leaves a mark on a surface. Copies in neighboring clusters share its vertices and follow
-   its fade one update behind. Each view draws the group once, in the layer chosen by the decal tag.
-   A cluster is a region of the level that the renderer can test for visibility. */
+/* Defines the settings, live records and lists for decals, the marks left on surfaces.
+   Start with s_decal_tag_settings for placement choices, s_decal_datum for one live decal
+   and s_decal_globals for the lists and recent placement attempts.
+   A cluster is a region of the level that the renderer can test for visibility. Copies in
+   neighboring clusters share the original's vertices and follow its fade one update behind.
+   Each view draws the group once, in the layer chosen by the decal tag. */
 
 #ifndef DECAL_RECORDS_H
 #define DECAL_RECORDS_H
@@ -243,7 +246,7 @@ void __stdcall decals_update_clusters(long previous_mask_address, long current_m
 long __fastcall decal_create(
 	long vertex_block_index, long first_index, short cluster_index, short layer, bool permanent);
 
-/* While the pool is valid, starts a cache frame and ages each group. Copies get the head's
+/* Starts a cache frame and ages each group if the pool is valid. Copies get the head's
    opacity from before this update. */
 void __fastcall decals_frame_update(void);
 

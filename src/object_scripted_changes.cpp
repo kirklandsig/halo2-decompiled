@@ -26,6 +26,7 @@ struct s_script_item
 };
 CHECK_OFFSET(s_script_item, item_flags, 0x12c);
 
+// Returns the common object record for a live object index.
 // Forced inline in the recursive scale change to match the original's code.
 PRIVATE __forceinline s_object_common_datum *scripted_object_get(long object_index)
 {

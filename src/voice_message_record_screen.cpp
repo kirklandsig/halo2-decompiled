@@ -108,7 +108,8 @@ public:
 	virtual void dispose();
 	/* Detects the end of recording or playback. */
 	virtual void update_tree();
-	/* Going back discards the message, even after recording finishes. */
+	/* Returns true if this screen or its base handles the event.
+	   B and Back discard the message even after recording finishes. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
@@ -400,7 +401,8 @@ void c_voice_message_record_screen::update_progress()
 	}
 }
 
-// Handles B and Back, which discard the message, even after recording finishes, and close the screen.
+// Returns true if this screen or the base screen handles the event.
+// B and Back discard the message even after recording finishes and close the screen.
 // Other events go to the base screen.
 // @retail 0x2c9501
 bool c_voice_message_record_screen::handle_event(s_widget_event *event)
@@ -425,8 +427,9 @@ bool c_voice_message_record_screen::handle_event(s_widget_event *event)
 	return result;
 }
 
-/* Starts recording if there is no message yet. A finished one has to be reset first. The voice code needs
-   both output pointers to record. Always returns true. */
+/* Requests a recording when there is no message and always returns true.
+   The result does not say whether recording starts. A finished message needs a reset first.
+   The voice code needs both output pointers to record. */
 // @retail 0x2c9532
 bool c_voice_message_record_screen::record(s_controller_reference *controller)
 {
@@ -452,9 +455,10 @@ bool c_voice_message_record_screen::record(s_controller_reference *controller)
 	return true;
 }
 
-/* Ends a recording in progress and moves on to the recorded state. With a headset plugged in, the voice
-   engine is asked to stop. The stop helper clears the busy flag in either case, before the loop that
-   waits for it. Nothing reads the time that the counter measures. */
+/* Ends a recording in progress and moves to the recorded state.
+   When voice is available, the stop helper asks the engine to stop only if the port is in voice mail
+   mode and has a headset. It clears the busy flag either way before the loop that waits for it.
+   Nothing reads the time that the counter measures. */
 // @retail 0x2c95ac
 void c_voice_message_record_screen::stop_recording(long controller_index)
 {
@@ -476,7 +480,7 @@ void c_voice_message_record_screen::stop_recording(long controller_index)
 	}
 }
 
-// Stops the recording and brings the buttons up to date. Always returns true.
+// Stops any recording in progress, updates the buttons and always returns true.
 // @retail 0x2c9609
 bool c_voice_message_record_screen::finish_recording(s_controller_reference *controller)
 {
@@ -485,8 +489,9 @@ bool c_voice_message_record_screen::finish_recording(s_controller_reference *con
 	return true;
 }
 
-// Plays a finished message: the recorded byte count, or the whole buffer if the caller supplied no count.
-// Always returns true. The controller is read through a pointer to match the original's code.
+// Requests playback of a finished message and always returns true.
+// It uses the recorded byte count or the whole buffer if the caller supplies no count.
+// The controller is read through a pointer to match the original's code.
 // @retail 0x2c961d
 bool c_voice_message_record_screen::play(s_controller_reference *controller)
 {
@@ -504,7 +509,8 @@ bool c_voice_message_record_screen::play(s_controller_reference *controller)
 	return true;
 }
 
-// Stops the playback and goes back to the recorded state. Always returns true.
+// Stops any playback in progress and always returns true.
+// When playback stops, the screen returns to the recorded state.
 // @retail 0x2c9677
 bool c_voice_message_record_screen::stop_playing(s_controller_reference *controller)
 {
@@ -518,7 +524,8 @@ bool c_voice_message_record_screen::stop_playing(s_controller_reference *control
 	return true;
 }
 
-/* Stops recording or playback and clears the entire message buffer, byte count and duration. */
+/* Discards the message and always returns true.
+   It stops recording or playback and clears the entire message buffer, byte count and duration. */
 // @retail 0x2c96ab
 bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 {
@@ -549,7 +556,7 @@ bool c_voice_message_record_screen::reset(s_controller_reference *controller)
 	return true;
 }
 
-// Discards the message and closes the screen. Always returns true.
+// Discards the message, starts closing the screen and always returns true.
 // @retail 0x2c9731
 bool c_voice_message_record_screen::leave(s_controller_reference *controller)
 {

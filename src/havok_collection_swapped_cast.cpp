@@ -49,8 +49,9 @@ public:
 	c_havok_cast_flip_collector(__m128 const &direction, void *target) : direction(direction), target(target) {}
 	virtual ~c_havok_cast_flip_collector() {}
 #if GAME_BUILD
-	/* The queries call this slot for every hit, so the PC version needs it. In the original's table it is
-	   c_havok_flip_cast_collector::add. */
+	/* Moves the hit back into the original cast's frame, reverses the normal and forwards the hit
+	   with the bodies swapped back. The queries call this slot for every hit, so the PC version
+	   needs it. In the original's table it is c_havok_flip_cast_collector::add. */
 	virtual void add_hit(void const *hit)
 	{
 		((c_havok_flip_cast_collector *)(void *)this)->c_havok_flip_cast_collector::add((s_havok_collision_point const *)hit);

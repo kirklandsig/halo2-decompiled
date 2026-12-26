@@ -59,7 +59,8 @@ bool player_iterator_next_with_unit(long *iterator_storage)
 	return iterator->player != 0;
 }
 
-// Search the weapon slots in order for a carried objective such as a flag or ball.
+// Returns the object index of the first carried weapon of the requested objective type, or NONE.
+// Searches the weapon slots in order for an objective such as a flag or ball.
 // @retail 0x19f3c0
 long player_find_unit_item_of_type(long player_index, long objective_type)
 {

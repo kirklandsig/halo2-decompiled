@@ -1,7 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Finding the firing positions an actor may go to, from its squad's areas and the dynamic sets, with a
-   fallback to the position it already has. Start at firing_position_search_with_fallback, which calls
-   actor_find_firing_position in actor_firing_position_request.cpp. */
+/* Finds firing positions in the actor's squad areas and dynamic sets, with a fallback to its current claim.
+   Start at firing_position_search_with_fallback, which calls actor_find_firing_position
+   in actor_firing_position_request.cpp. That function calls back here to prepare the request
+   and collect candidates.
+   firing_position_is_suitable tests one position. squad_has_nearby_firing_position checks
+   for a position near a given point. */
 
 #include "object_kinds.h"
 #include "unit_request_dispatch.h"
@@ -80,13 +83,15 @@ enum
 #define k_hazard_clearance_margin 3.0f
 
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry);
+// Tests whether a fallback position survives the scoring rules.
 // This declaration keeps the fallback evaluation out of line in the single-position test.
 __declspec(noinline) bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 struct s_reference_filter_view;
 bool firing_position_is_eligible(s_reference_filter_view const *filter, long actor_index, s_actor_view *actor, s_reference reference);
 
-// Runs the filters and selection rules on this position alone. A scenario position counts as preferred
-// here regardless of the squad's area orders. Random fallback clears the actor's position history.
+// Returns true if the filters and selection rules choose this position when it is the only candidate.
+// A scenario position counts as preferred here regardless of the squad's area orders.
+// Random fallback clears the actor's position history.
 // @retail 0x2613d0
 bool firing_position_is_suitable(long actor_index, s_reference reference, s_firing_position_search *search)
 {
@@ -205,8 +210,9 @@ s_reference firing_position_search_with_fallback(s_firing_position_search *searc
 	return reference;
 }
 
-// Sets up the candidate for a firing position with its world point, path distances and clearance at FLT_MAX,
-// squared target distance at zero and no score. Returns false if the reference names no position.
+// Initializes a candidate and returns true if the reference names a firing position.
+// Stores its world point and starts with clear visibility and no cover side.
+// Path distances and clearance start at FLT_MAX. Squared target distance and both scores start at zero.
 // @retail 0x2624d0
 bool firing_position_candidate_initialize(s_reference reference, s_firing_position_candidate_view *entry)
 {
@@ -401,8 +407,9 @@ short __stdcall firing_position_add_area_candidates(long actor_index, long block
 	return *count;
 }
 
-// Scores a single fallback without comparing it with others. A position outside the pathfinding
-// sectors fails immediately unless the search uses flight paths.
+// Scores one fallback and returns true if it survives the rules, even with a nonpositive score.
+// There is no comparison with other positions. A position outside the pathfinding sectors
+// fails immediately unless the search uses flight paths.
 // @retail 0x260160
 bool firing_position_evaluate_fallback(long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry)
 {
@@ -539,10 +546,9 @@ bool squad_has_nearby_firing_position(long actor_index, s_path_node_position con
 	return result;
 }
 
-// Adds firing positions from the squad's target areas or orders. An order can send the search
-// to another squad, in which case the function returns that squad's result.
-// With a target, the result is true if its area count is nonnegative. An order with its
-// own area list also gives true. Neither case requires a position to qualify.
+// Adds squad positions and returns true for a target with a nonnegative area count or an order
+// with its own area list. Neither case requires a position to qualify.
+// An order can send the search to another squad, in which case the function returns that squad's result.
 // Without a target or orders, it tries the starting zone and returns false even if it adds positions.
 // The parameters are read through pointers to match the original's code.
 // @retail 0x261ec0
@@ -807,7 +813,8 @@ void __stdcall firing_position_search_prepare(long actor_index, s_firing_positio
 		if (length_sq3f(direction) > k_minimum_aim_offset_squared)
 		{
 			context->has_weapon_aim_offset = 1;
-			// The whole vector is copied into the union by byte address to match the original's code.
+			// The destination is context->aim_offset. The whole vector is copied into the union
+// by byte address to match the original's code.
 			*(vector3f *)((byte *)parameters + (long)offsetof(s_firing_position_search_context, aim_offset)) = *direction;
 			goto weapon_done;
 		}

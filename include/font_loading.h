@@ -1,5 +1,6 @@
-/* The font table maps text styles to files. Each file supplies line heights, kerning pairs
-   and the locations of its characters. */
+/* Loads fonts through the font table, manages their copies on the utility drive and decodes
+   character pixels. The table maps text styles to files. Each file supplies line heights,
+   kerning pairs and the locations of its characters. */
 
 #ifndef FONT_LOADING_H
 #define FONT_LOADING_H
@@ -87,7 +88,8 @@ s_font_header *font_get(long file_index);
    translation. The first call checks the disc and remembers the choice. buffer_size is in bytes. */
 char *__fastcall font_table_get_name(char *buffer, long buffer_size);
 
-/* Reuses a matching timestamp and language. Otherwise copies the table and its fonts.
+/* Returns true if the cached table's timestamp and language match or if the font copies
+   finish successfully. A mismatch calls for a fresh copy of the table and its fonts.
    Returns false on a missing timestamp, table read failure or failed font open or copy.
    The table write itself is unchecked. */
 bool __fastcall fonts_copy_to_utility_drive(void);

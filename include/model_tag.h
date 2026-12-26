@@ -117,8 +117,9 @@ CHECK_SIZE(s_damage_info_permutation, 0x50);
 CHECK_OFFSET(s_damage_info_permutation, effect_index, 0x34);
 CHECK_OFFSET(s_damage_info_permutation, constraint_name, 0x3c);
 
-/* A place on the object that takes damage of its own. Vitality is a fraction of the body's maximum. The damage level
-   counts the hits toward the next stage and starts to fall after damage_level_delay seconds. */
+/* A place on the object that takes damage of its own. Vitality is a fraction of the body's maximum.
+   The damage level measures how much of the damage needed for the next stage has accumulated.
+   It starts to fall after damage_level_delay seconds. */
 struct s_damage_info_region
 {
 	long name;

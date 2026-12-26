@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
 /* These decoders read a node's rotation, translation and scale from uncompressed tracks at the current
-   frame. Both sampler sets for the animated uncompressed codec in g_animation_codec_table use these same
-   decoders, so even a request for interpolation returns a single frame. */
+   frame. A track holds the values of one node, one for each frame. Both sampler sets for the animated
+   uncompressed codec in g_animation_codec_table use these same decoders, so even a request for interpolation
+   returns a single frame. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -9,6 +10,7 @@
 #include "animation_channel_decoders.h"
 #include "animation_uncompressed_decoders.h"
 
+// Reads the node's rotation at the current frame into g_animation_decode_output.
 // @retail 0x2c4d60
 void animation_codec_uncompressed_rotation_sample()
 {
@@ -18,6 +20,7 @@ void animation_codec_uncompressed_rotation_sample()
 	g_animation_decode_output->rotation = quaternions[g_sampling_settings.frame_index];
 }
 
+// Reads the node's translation at the current frame into g_animation_decode_output.
 // @retail 0x2c4da0
 void animation_codec_uncompressed_translation_sample()
 {
@@ -28,6 +31,7 @@ void animation_codec_uncompressed_translation_sample()
 	g_animation_decode_output->position = *translation;
 }
 
+// Reads the node's scale at the current frame into g_animation_decode_output.
 // @retail 0x2c4de0
 void animation_codec_uncompressed_scale_sample()
 {

@@ -11,8 +11,9 @@
 struct s_havok_contact_event_world;
 struct s_havok_contact_event_header;
 
-/* The world clears the receiving entity before reporting a contact. An entity puts itself in that
-   field when sending the event to its own listeners. */
+/* Notifies the world's listeners of a new contact.
+   The world clears the receiving entity before reporting the contact. An entity puts itself
+   in that field when sending the event to its own listeners. */
 void __cdecl havok_world_notify_contact_created(
 	s_havok_contact_event_world *world, s_havok_contact_event_header *event);
 
@@ -31,7 +32,9 @@ public:
 	void havok_world_add_destruction_listener(void *destruction_listener);
 };
 
-/* Registration appends a listener. Removal clears its slot until the world finishes the event. */
+/* Registration appends a listener. Removal clears its slot until the world finishes the event.
+   The listener must be registered before removal. Otherwise the search returns -1 and
+   removal clears the slot immediately before the array. */
 class c_havok_world_contact_subscription
 {
 public:

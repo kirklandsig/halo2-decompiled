@@ -14,6 +14,7 @@ void c_transformed_point::transform(const void *matrix, const __m128 *point)
 	value = _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
+// Converts a world point to local coordinates by subtracting the origin and undoing the rotation.
 // Both inverse operations transpose the rotation, so the three axes must be orthonormal.
 // @retail 0x2da660
 void c_query_point::inverse_transform(const c_query_transform *matrix, const __m128 *point)

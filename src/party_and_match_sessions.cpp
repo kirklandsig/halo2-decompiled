@@ -34,7 +34,9 @@ enum
 
 s_session_states g_session_lifecycle_state;
 
-/* Inline form of network_session_manager_matchmaking_step for the player count queries. */
+/* Returns the matchmaking step for the player count queries. Starting a match counts as
+   _matchmaking_step_starting. Outside these two states the result is _matchmaking_step_none.
+   This is the inline form of network_session_manager_matchmaking_step. */
 static __forceinline long network_session_manager_get_step(void)
 {
 	long step = _matchmaking_step_none;
@@ -50,11 +52,11 @@ static __forceinline long network_session_manager_get_step(void)
 	return step;
 }
 
-// Gets the number of players in the match session, its maximum and its minimum. The arguments are the
-// addresses of three longs, or 0 for a count that is not wanted. Returns true only while a live match session gathers
-// or registers its players. The hopper, the matchmaking settings of a playlist, gives the two limits. Without one,
-// a request for the maximum writes the capacity of the session to both limits, so the caller must supply space for
-// both. A request for the minimum alone then leaves it as it was.
+// Returns true when player counts are available for a live match that is gathering or registering players.
+// The arguments are the addresses of three longs for the player count, maximum and minimum.
+// Pass 0 for an unwanted count. The hopper, the matchmaking settings of a playlist, gives the two limits.
+// Without a hopper, asking for the maximum writes the session capacity to both limits, so the caller must
+// supply space for both. Asking for the minimum alone then leaves it unchanged.
 // @retail 0x594a0
 bool __stdcall network_session_manager_player_counts(long players, long maximum, long minimum)
 {
@@ -76,8 +78,9 @@ bool __stdcall network_session_manager_player_counts(long players, long maximum,
 #include "online_round_state.h"
 #include "value_limits.h"
 
-/* The party's session and the match session, if they exist. Other files call
-   network_session_manager_get_party and network_session_manager_get_match instead. */
+/* Return true if the manager is initialized and the requested party or match session is in use.
+   On success, store the session if the caller supplies an address. On failure, leave the output alone.
+   Other files call network_session_manager_get_party and network_session_manager_get_match instead. */
 static inline bool session_manager_find_party(c_network_game_session **session)
 {
 	bool result = false;
@@ -114,14 +117,15 @@ static inline bool session_manager_find_match(c_network_game_session **session)
 	return result;
 }
 
-// Gets the party's session, if there is one.
+// Returns true if the party has a session and stores it if the caller supplies an address.
 // @retail 0x59670
 bool network_session_manager_get_party(c_network_game_session **session)
 {
 	return session_manager_find_party(session);
 }
 
-// Gets the match session, if there is one, even while matchmaking is still joining it.
+// Returns true if a match session is in use and stores it if the caller supplies an address.
+// The session counts even while matchmaking is still joining it.
 // @retail 0x596a0
 bool network_session_manager_get_match(c_network_game_session **session)
 {
@@ -142,7 +146,7 @@ static inline void online_round_end_early_without_statistics(void)
 	}
 }
 
-/* The same two sessions without the test, so the session can be one that is not in use. */
+/* Return the manager's party or match session pointer without checking whether the session is in use. */
 static inline c_network_game_session *session_manager_party(void)
 {
 	return (c_network_game_session *)g_session_lifecycle_state.party_session;
@@ -344,7 +348,7 @@ long network_session_manager_get_lobby_status_code(void)
 	return status_code;
 }
 
-// If this machine leads the party, it clears the lobby status or asks the host to clear it.
+// Clears the lobby status or asks the host to clear it. Only the leader of a live party can do this.
 // @retail 0x59530
 void network_session_manager_clear_lobby_status_code(long unused_value)
 {
@@ -400,8 +404,9 @@ PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_
 		*is_requested = *(volatile bool *)is_requested;
 }
 
-// Asks to return the party to the pre-game lobby. Returns true for anyone already there.
-// Otherwise only the party leader can ask, and the request can succeed before the host applies it.
+// Returns true if the party is already in the pre-game lobby or a request to return there succeeds.
+// Anyone already there gets true. Otherwise only the party leader can ask.
+// The request can succeed before the host applies it.
 // @retail 0x59610
 bool network_session_manager_return_to_lobby(void)
 {
@@ -424,9 +429,10 @@ done:
 	return result;
 }
 
-// Gets the session that the game works with at the moment: the party's through joining, the match session from
-// start-match through post-match. During matchmaking it is still the party's, unless there is a match session and the
-// selected hopper sets no limit to the size of a party, so that one party can fill the game.
+// Returns true if the session the game currently uses exists and stores it if the caller supplies an address.
+// The game uses the party's session through joining and the match session from start-match through post-match.
+// During matchmaking it uses the party's session unless a match session exists and the selected hopper
+// allows one party to fill the game.
 // @retail 0x596d0
 bool network_session_manager_get_session(c_network_game_session **session)
 {
@@ -472,7 +478,8 @@ bool network_session_manager_get_session(c_network_game_session **session)
 	return result;
 }
 
-// Gets the match session or, if there is none, the party's.
+// Returns true if either session is in use. Stores the match session if available, otherwise
+// the party's session, if the caller supplies an address.
 // @retail 0x59780
 bool network_session_manager_get_any_session(c_network_game_session **session)
 {
@@ -482,7 +489,8 @@ bool network_session_manager_get_any_session(c_network_game_session **session)
 	return result;
 }
 
-// Gets the party's session if this machine hosts it over System Link.
+// Returns true if this machine hosts the party's session over System Link.
+// On success, stores the session if the caller supplies an address.
 // @retail 0x59840
 bool network_session_manager_get_hosted_session(c_network_game_session **session)
 {
@@ -563,8 +571,9 @@ void session_property_value_set_waiting_for_members(s_session_property_value *va
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
-// Sets up the manager: the client, which answers requests to join the match, the owner, which is the part of the
-// manager that its states work with, the ten states and the two listings that make the sessions visible to others.
+// Sets up the session manager and always returns true.
+// The client answers requests to join the match. The owner is the part of the manager its ten states use.
+// The two listings make the sessions visible to others.
 // Only the states of a match keep the match session open when they begin.
 // @retail 0x58ee0
 bool network_session_manager_initialize(long out_of_band_sender, long channel_monitor, void *session_list,
@@ -653,8 +662,9 @@ void network_session_manager_join_description(const s_session_description *descr
 	g_session_lifecycle_state.state_joining.session_state_joining_begin_with_description(description, user_count, users);
 }
 
-// Hosts a new party session of the given e_network_session_type if there is none. Networked sessions
-// reuse the supplied ID and key when both are present and create new ones otherwise.
+// Returns true if this machine successfully hosts a new party session of the given e_network_session_type.
+// An existing party session prevents the attempt. Networked sessions reuse the supplied ID and key
+// when both are present and create new ones otherwise.
 // @retail 0x59890 standard
 bool __stdcall network_session_manager_host_session(long network_type, const XNKID *kid, const XNKEY *key)
 {
@@ -674,14 +684,14 @@ bool __stdcall network_session_manager_host_session(long network_type, const XNK
 	return result;
 }
 
-// Hosts a party session for this console alone.
+// Returns true if this console successfully hosts a new party session for itself alone.
 // @retail 0x591e0
 bool network_session_manager_host_offline(void)
 {
 	return network_session_manager_host_session(_network_session_type_offline, NULL, NULL);
 }
 
-// Hosts a party session over System Link, the local network.
+// Returns true if this console successfully hosts a new party session over System Link, the local network.
 // @retail 0x591f0
 bool network_session_manager_host_system_link(void)
 {
@@ -696,9 +706,10 @@ struct s_network_session_state_view
 	long session_state;
 };
 
-// Gets the session that goes with the manager's state: the party's through matchmaking and the match session from
-// start-match through post-match. Returns false if that session is not in use. Unlike
-// network_session_manager_get_session it never prefers the match during matchmaking.
+// Returns true if the session selected by the manager's state is in use.
+// On success, stores it in out if supplied. Otherwise returns false.
+// The party's session applies through matchmaking and the match session from start-match through post-match.
+// Unlike network_session_manager_get_session, this function never prefers the match during matchmaking.
 // @retail 0x597d0
 bool network_session_manager_get_active(s_network_session_state_view **out)
 {

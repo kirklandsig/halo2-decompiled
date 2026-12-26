@@ -1,11 +1,15 @@
 // @flags /O2 /arch:SSE /Gr
-/* What players do with the things around them: the choice of the object to use, take, enter or turn over,
-   picking up weapons, ammunition and power-ups, and the loadout carried from one level to the next.
-   Start at player_find_interaction_target and player_touch_nearby_items, near the end.
-   Four other subjects are here too: turning a player's action into the controls of the unit
-   (player_apply_unit_controls), taking players out of the game (player_leave_game), counting the dead
-   (players_update_dead_flags) and matching players to users and controllers after a saved game is
-   loaded (players_rebind_to_controllers). */
+/* Chooses what players can use, take, enter or turn over. Start at player_find_interaction_target
+   and player_touch_nearby_items near the end. They cover nearby objects, weapons, ammunition
+   and power-ups. players_save_loadouts records what players carry to the next level.
+
+   player_apply_unit_controls turns a player's action into controls for the unit.
+   players_add_visible_clusters collects the parts of the level visible to players.
+
+   For changes to players and their units, see player_leave_game, players_on_object_deleted
+   and players_update_dead_flags. players_reapply_configurations checks settings after a team
+   change. players_rebind_to_controllers matches players to users and controllers after
+   the game loads a save. */
 
 #include "items.h"
 #include "tag_groups.h"
@@ -128,6 +132,7 @@ struct s_weapon_selection_globals
 CHECK_SIZE(s_weapon_selection_view, 0x94);
 CHECK_OFFSET(s_weapon_selection_globals, entries, 0x14);
 
+// Look up a player record or an object by its pool slot.
 // The lookups use s_player_datum pointer arithmetic and the caller's object pool to match the original's code.
 static inline s_player_datum *interaction_player_get(long player_index)
 {
@@ -239,7 +244,8 @@ void player_activate_powerup(long player_index, long object_index)
 	}
 }
 
-// Replaces the best target by the candidate if its priority is higher, or the same and it is nearer.
+// Returns true if the candidate replaces the best target. Higher priority wins.
+// At equal priority the candidate must be nearer to the player's unit.
 // @retail 0x151320
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best)
 {
@@ -273,8 +279,9 @@ bool player_interaction_keep_better_target(long player_index, s_target_candidate
 	return replace_best;
 }
 
-// Tests a target for player_interaction_pick_up_weapon, inline to match the original's code. Other callers use
-// player_interaction_target_has_type below.
+// Returns true if the target object still exists and its type is in the mask.
+// The test is inline for player_interaction_pick_up_weapon to match the original's code.
+// Other callers use player_interaction_target_has_type below.
 static __forceinline bool player_candidate_has_type(s_target_candidate *candidate, dword type_mask)
 {
 	bool result = false;
@@ -946,7 +953,8 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 	}
 }
 
-// Asks the unit to take a weapon. mode is a _give_weapon_ value: the hand, and whether to add or replace.
+// Asks the unit to take a weapon and returns true if the unit accepts the request.
+// mode is a _give_weapon_ value that selects the hand and whether to add or replace.
 static __forceinline bool unit_pickup_request(long unit_index, long weapon_index, short mode)
 {
 	s_unit_request request;
@@ -957,8 +965,9 @@ static __forceinline bool unit_pickup_request(long unit_index, long weapon_index
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Tries to request that the target vehicle turn upright, locally or through the host. Returns false without
-// a valid flip offer and true with one, even if the client sends no request or the vehicle refuses.
+// Returns true if the offer still identifies a vehicle to turn upright.
+// Tries to request the flip locally or through the host. A valid offer still returns
+// true if the client sends no request or the vehicle refuses.
 // @retail 0x151c10
 bool player_interaction_flip_vehicle(long player_index, s_target_candidate *candidate)
 {
@@ -981,7 +990,8 @@ bool player_interaction_flip_vehicle(long player_index, s_target_candidate *cand
 	return result;
 }
 
-// Drops the weapon in one hand of the player's unit, or asks the host to. An empty hand returns false.
+// Returns true if the unit accepts the request to drop the weapon or a client asks the host.
+// Returns false if the player has no unit or the chosen hand is empty.
 // @retail 0x151b80
 bool player_drop_hand_weapon(long player_index, bool primary)
 {
@@ -1032,10 +1042,10 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 	}
 }
 
-// Puts the weapon in one hand of the player's unit back into the inventory, or asks the host to. The pickup
-// options tell whether the inventory may keep it: this hand must be allowed to add the weapon without giving
-// up another. If not, player_perform_action_requests drops the weapon instead. Returns true if the unit puts
-// it away. A client that asks the host also returns true.
+// Returns true if the unit puts the weapon away or a client asks the host to do so.
+// The pickup options must allow this hand to add the weapon to the inventory without
+// giving up another. If they do not, player_perform_action_requests tries to drop
+// the weapon instead.
 // @retail 0x151aa0
 bool player_put_away_hand_weapon(long player_index, bool primary)
 {
@@ -1062,10 +1072,10 @@ bool player_put_away_hand_weapon(long player_index, bool primary)
 	return result;
 }
 
-// Takes the target weapon with one hand of the player's unit, or asks the host to. Nobody may hold the weapon.
-// The pickup options are checked again: the hand adds the weapon if it can, and otherwise swaps its own weapon
-// for it if that is allowed. Returns true if the unit takes it. A client that asks the host also returns true.
-// A failed swap can still drop the old weapon.
+// Returns true if the unit takes the target weapon or a client asks the host to do so.
+// Nobody may hold the weapon. Checks the pickup options again for the chosen hand.
+// The hand adds the weapon if it can. Otherwise it swaps its own weapon for it if
+// allowed. A failed swap can still drop the old weapon.
 // @retail 0x151940
 bool player_interaction_pick_up_weapon(long player_index, bool primary, s_target_candidate *candidate)
 {
@@ -1114,8 +1124,10 @@ done:
 	return result;
 }
 
-// Requests control use, seat entry or a weapon trade. A blocked seat also returns true if a blocker
-// is identified, even though the player does not enter. Distributed clients skip trades.
+// Returns true if the player requests control use or seat entry, identifies a seat
+// blocker or gets the unit to accept a weapon trade.
+// An identified blocker counts even though the player does not enter the seat.
+// Distributed clients skip trades and return false for them.
 // @retail 0x151c90
 bool player_interaction_use_target(long player_index, s_target_candidate *candidate)
 {
@@ -1519,9 +1531,11 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 	(*new_movement_reference)->k = 0.0f;
 }
 
-// Replaces the unit's weapons and grenades with a saved loadout. An invalid loadout returns false without
-// changing the unit. A weapon failure returns false but leaves successful transfers in place until the
-// spawn code replaces the partial loadout with the scenario's starting profile, if available.
+// Returns true if the unit receives the saved loadout and every specified weapon.
+// An invalid loadout returns false without changing the unit. A valid loadout replaces
+// the unit's weapons and grenades. A weapon failure returns false but leaves successful
+// transfers in place until the spawn code replaces the partial loadout with the
+// scenario's starting profile, if available.
 // @retail 0x152bf0
 bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 {
@@ -1830,7 +1844,8 @@ void __stdcall player_touch_nearby_items(long player_index)
 #define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & k_object_pool_index_mask])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
-/* The unused local_header matches the original's code. */
+/* Returns the unit record for a weapon trade check.
+   The unused local_header matches the original's code. */
 PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 {
 	s_unit_record *object = BIPED_INTERACTION_OBJECT_GET(object_index);

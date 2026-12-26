@@ -20,7 +20,8 @@ enum
 /* The script handlers in hs_game_evaluators.cpp reset and complete objectives in this array. */
 extern long *g_mission_objective_states;
 
-/* The interface reserves these slots once and clears them for each new map. */
+/* Reserves one state per campaign objective in game state memory.
+   The interface calls this once and clears the states for each new map. */
 // @retail 0x22c033
 void mission_objectives_init()
 {
@@ -45,7 +46,7 @@ void mission_objectives_reveal_through(long last_index)
 	}
 }
 
-/* An index outside the list counts as a hidden objective. */
+/* Returns the objective's current state. An index outside the list counts as hidden. */
 // @retail 0x22c075
 long mission_objectives_state(long index)
 {
@@ -58,7 +59,8 @@ long mission_objectives_state(long index)
 	return state;
 }
 
-/* The caller must supply an index from 0 through 4. */
+/* Returns the string ID for the objective's text in the scenario's list.
+   The caller must supply an index from 0 through 4. */
 // @retail 0x232371
 long mission_objectives_text_id(long index)
 {

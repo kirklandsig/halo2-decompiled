@@ -972,7 +972,8 @@ void *light_transfer_get_vertex_stream(long object_index, s_light_transfer_defin
 	return NULL;
 }
 
-// Uses the low 28 bits of a render memory handle as a byte offset. A set sign bit gives null.
+// Returns a pointer to the data for a render memory handle, or null if the sign bit is set.
+// The low 28 bits give the byte offset into render memory.
 // @retail 0x1d6b0
 real *table_entry_data(
 	long handle)
@@ -1016,9 +1017,9 @@ void light_transfer_set_shader_constants(
 	D3DDevice_SetVertexShaderConstant(-26, data, vectors);
 }
 
-// Works out the light color at a point in a triangle of a lit object, each part from 0 to 1. direction_out gets
-// the stored light direction multiplied by 0.8. Animated and fallback lighting can leave an old direction.
-// Returns false if the object has no entry this frame.
+// Returns true if the object has a lighting entry this frame and writes the light color at a point in its triangle.
+// Each color component ranges from 0 to 1. direction_out gets the stored light direction multiplied by 0.8.
+// Animated and fallback lighting can leave an old direction. Without an entry the function returns false.
 // @retail 0x241c0
 bool light_transfer_sample_triangle(
 	long object_index,
@@ -1233,8 +1234,8 @@ struct s_histogram_state
 
 #include "render_targets.h"
 
-// Called back when the graphics device has drawn the brightness picture: counts its pixels and measures their
-// range.
+// Counts pixels at each brightness level and measures the brightness range and average.
+// The graphics device calls this function after it draws the brightness picture.
 // @retail 0x24970
 void __cdecl exposure_histogram_read_back(s_histogram_state *state)
 {
@@ -1382,7 +1383,8 @@ bool __stdcall screen_transition_vertex(long mode, real const *bounds, real cons
 extern D3DPIXELSHADERDEF g_render_pixel_shader_definition;
 bool pixel_shader_apply(D3DPIXELSHADERDEF const *program);
 
-// Sets the states for drawing the flat fog color, which combines the third layer and the plane fog.
+// Sets up the flat fog pass and returns true to draw it if the fog amount is positive.
+// The flat color combines the third layer and the plane fog.
 // @retail 0x26520
 bool __stdcall fog_flat_begin(void *context)
 {
@@ -1454,7 +1456,8 @@ bool __stdcall crosshair_capture_begin(void *context)
 	return true;
 }
 
-// Sets the states for a plain copy from one render target to another during the screen transition.
+// Sets up a plain copy between render targets and returns true to draw it if blur or distortion is on.
+// Returns false when both are off.
 // @retail 0x296c0 standard
 bool __stdcall screen_transition_copy_begin(long context)
 {
@@ -1538,7 +1541,8 @@ bool __stdcall fog_sheets_composite_begin(void *context)
 
 
 
-// Tints the screen and optionally displaces the samples using the offset picture.
+// Sets up the screen tint and returns true to draw it if blur or distortion is on.
+// Distortion uses the offset picture to move the samples. Returns false when both effects are off.
 // @retail 0x29080 standard
 bool __stdcall screen_transition_distort_begin(long context)
 {
@@ -1710,7 +1714,9 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 	return true;
 }
 
-// Blends four samples of the copy on the alternate target, each at a different zoom, into the primary target.
+// Sets up the blur pass and returns true to draw it if blur or distortion is on.
+// The pass blends four samples of the copy on the alternate target into the primary target.
+// Each sample uses a different zoom. Returns false when both effects are off.
 // @retail 0x29370 standard
 bool __stdcall screen_transition_blur_begin(long context)
 {
@@ -2080,7 +2086,7 @@ bool __stdcall fog_sheets_blend_begin(void *context)
 byte g_exposure_curve_table[2][3][k_exposure_histogram_bin_count];
 extern long g_render_player_view_count;
 
-/* Returns null if the target has no memory or is pending release. */
+/* Returns the render target's texture header, or null if the target has no memory or is pending release. */
 static __forceinline void *surface_texture_get(long index)
 {
 	s_render_target *entry = &g_render_targets[index];
@@ -2619,8 +2625,9 @@ static inline real basis_determinant(matrix3x3 const *basis)
 	return determinant;
 }
 
-// Caches lighting in node space for up to 24 objects per frame. A full table skips new objects and returns
-// true. Only a failed render memory allocation returns false. Each region uses up to two node positions
+// Caches lighting in each node's coordinates and returns true even if the object needs no new entry.
+// The table holds 24 objects per frame. A full table skips new objects and also returns true.
+// Only a failed render memory allocation returns false. Each region uses up to two node positions
 // to sample the light. The center parameter is unused.
 // @retail 0x23690
 bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, long detail_level, long object_index,
@@ -3107,9 +3114,10 @@ PRIVATE __forceinline void set_filter_blending(bool additive)
 }
 #pragma inline_depth(255)
 
-// Maps scene depth from low to high onto a ramp from 0 to 1. Modes 0 to 3 select sprites, layered fog,
-// fog sheets and weather. For sprites, configuration of NONE selects an extra texture. An empty or unusable range fails.
-// On success, depth_out receives the adjusted start distance clamped to the camera's near plane.
+// Returns true when it sets up the pixel shader to map scene depths from low to high onto a fade from 0 to 1.
+// Modes 0 to 3 select sprites, layered fog, fog sheets and weather. For sprites, configuration of NONE
+// selects an extra texture. An empty or unusable range returns false. On success, depth_out, if supplied,
+// receives the adjusted start distance clamped to the camera's near plane.
 // @retail 0x3a5c0
 bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, real high, long mode,
 	bool center, bool shift, bool clip, bool skip_state, real *depth_out)

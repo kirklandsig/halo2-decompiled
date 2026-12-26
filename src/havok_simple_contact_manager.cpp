@@ -1,10 +1,11 @@
 // @flags /O2 /GL-
-// The manager reports removals immediately and counts down to the next contact update.
-// The world receives each event before the entities. Cleanup deletes the manager.
+// The contact manager for a pair of bodies that only tells listeners about their contacts. It reports removals
+// immediately and counts down to the next contact update. The world receives each event before the two entities, the
+// bodies of the pair. havok_simple_contact_addition.cpp has the report of a new contact.
 #include "havok_simple_contact_manager.h"
 
-// Removal sends the contact ID and the two entities stored by the manager.
-// Creation sends the two contact bodies in place of those entities.
+// Reports to the world and both entities that a contact has ended. The event carries the contact ID, this manager and
+// the two entities stored by it. The event for a new contact has the two contact bodies in place of those entities.
 // @retail 0x318980
 void c_havok_simple_contact_manager::remove(unsigned short id)
 {
@@ -16,8 +17,10 @@ void c_havok_simple_contact_manager::remove(unsigned short id)
 	payload.manager = this;
 	payload.a = first;
 	payload.b = second;
+	// The two unused bytes after the ID are left out.
 	memcpy(event.contact_payload,&payload.id,sizeof(payload.id));
-	memcpy(event.contact_payload+4,&payload.manager,12);
+	memcpy(event.contact_payload+(long)offsetof(s_havok_contact_removed_payload, manager),&payload.manager,
+		sizeof(payload.manager)+sizeof(payload.a)+sizeof(payload.b));
 	havok_world_notify_contact_removed(world,&event);
 	if (first->constraint_or_contact_listeners.size)
 		havok_entity_notify_contact_removed((s_havok_event_listener_groups *)first,&event);
@@ -26,6 +29,7 @@ void c_havok_simple_contact_manager::remove(unsigned short id)
 }
 
 // Reports contact results to the world and both entities when the countdown expires.
+// The caller must supply the two root bodies because this function reads their owning entities directly.
 // Each report skips the shorter of the two entities' current delays before the next report.
 // A stored delay of -1 is read as 65535, so two such entities report every 65536 calls.
 // @retail 0x3189f0
@@ -42,9 +46,11 @@ void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const
 		remaining = delay + 1;
 		s_havok_contact_event_header event;
 		s_havok_contact_processed_payload payload = {this, first, second, collision_output};
-		memcpy(event.contact_payload,&payload.manager,4);
-		memcpy(event.contact_payload+4,&payload.a,8);
-		memcpy(event.contact_payload+12,&payload.collision_output,4);
+		memcpy(event.contact_payload,&payload.manager,sizeof(payload.manager));
+		memcpy(event.contact_payload+(long)offsetof(s_havok_contact_processed_payload, a),&payload.a,
+			sizeof(payload.a)+sizeof(payload.b));
+		memcpy(event.contact_payload+(long)offsetof(s_havok_contact_processed_payload, collision_output),
+			&payload.collision_output,sizeof(payload.collision_output));
 		havok_world_notify_contacts_processed(world,&event);
 		if (entity_a->constraint_or_contact_listeners.size)
 			havok_entity_notify_contacts_updated((s_havok_event_listener_groups *)entity_a,&event);
@@ -53,6 +59,7 @@ void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const
 	}
 }
 
+// Deletes this manager.
 // @retail 0x318a80
 void c_havok_simple_contact_manager::cleanup()
 {

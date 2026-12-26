@@ -414,8 +414,9 @@ bool camera_transition_time_is_valid(real value)
 	return false;
 }
 
-// Checks the axes, position, offset, velocity, distance, field of view and transition time. A null command
-// fails, and a command that sets no view passes unchecked.
+// Returns true for a nonnull command that sets no view or passes all the view checks.
+// A command that sets no view passes unchecked. Otherwise the checks cover the axes, position,
+// offset, velocity, distance, field of view and transition time. A null command fails.
 // @retail 0x1724a0
 bool camera_command_is_valid(s_observer_command const *command)
 {
@@ -513,7 +514,8 @@ struct s_visibility_window_queue
 	short values[k_visibility_window_limit];
 };
 
-// Appends a window index to the ring of windows still to be spread.
+// Queues a window for the search to follow through the open portals of its cluster.
+// The queue wraps around at the end of its array.
 // @retail 0x173b60
 void visibility_window_queue_push(s_visibility_window_queue *buffer, short value)
 {
@@ -738,9 +740,10 @@ void visibility_find_potential_clusters(long cluster_index, s_visible_cluster_co
 	}
 }
 
-// Starting at entry_index, reserves a volume for each unmerged window. A failed frustum build uses
-// a slot but does not count toward the cluster's volumes. Returns false if either table fills up
-// before the list is complete.
+// Adds this camera's view volumes to the cluster and returns true if it finishes the window list.
+// Starts at entry_index and reserves a volume for each unmerged window. If the camera and window
+// fail to define a view volume, the slot stays used but the cluster does not count it.
+// Returns false if the cluster or volume table runs out of room before the list is complete.
 // @retail 0x172ee0
 bool visibility_windows_add_cluster(long *cluster_map, s_visibility_window_lists const *lists,
 	s_visibility_window_pool *pool, s_planar_camera const *cameras,
@@ -818,7 +821,9 @@ PRIVATE __forceinline long visibility_cluster_get_first_window(s_visibility_wind
 	return NONE;
 }
 
-// Adds each reached cluster once, at the head of its window list. Stops when the result runs out of room.
+// Adds each reached cluster and its view volumes to the collection.
+// Processes a cluster only when the scan reaches the first window in its list.
+// Stops when the collection runs out of room.
 // @retail 0x1730a0
 void visibility_windows_add_all_clusters(s_visibility_window_lists const *lists, s_visibility_window_pool *pool,
 	long *cluster_map,
@@ -1241,9 +1246,10 @@ struct s_visibility_window_pool_view
 
 #define VISIBILITY_WINDOW_POINT_STORAGE(pool) (&((s_visibility_window_pool_view *)(pool))->storage)
 
-// Follows each window in the queue through the open portals of its cluster: each portal that shows in the window
-// gives a new window into the cluster behind it. A path goes through a portal only once. If the room for windows,
-// points or the queue runs out, the search goes on with what is left and returns false.
+// Follows queued windows through open portals and returns true if the search finishes without
+// running out of space. Each portal that shows in a window gives a new window into the next cluster.
+// A path crosses a portal only once. If space for windows, projected points, window corners or
+// the queue runs out, the search continues with what remains and returns false.
 // @retail 0x172840
 bool __stdcall visibility_flood_through_portals(long camera_index, s_visibility_window_pool *pool,
 	s_visibility_window_lists *lists,
@@ -1618,8 +1624,9 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 /* the lowest float, and nothing changes it */
 double g_camera_height_adjustment_guard = -3.4028234663852886e+38;
 
-/* The point or vector is scaled by the matrix's scale, when that is not 1, and turned by its axes; the point
-   is moved by its position as well. */
+/* Converts a point or vector from the followed object's coordinates to world coordinates.
+   Both helpers apply the matrix's scale when it differs from 1 and turn the result by its axes.
+   Only the point also moves by the matrix's position. */
 PRIVATE __forceinline void follow_matrix_point(transform4x3f const *matrix, point3f *point)
 {
 	real x = point->x;

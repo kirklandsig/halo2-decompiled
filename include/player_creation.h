@@ -19,8 +19,10 @@ long __fastcall player_create(long slot_index, s_session_player const *record);
    marks every occupied slot as waiting for its first spawn. */
 void __fastcall players_prepare_for_map_reset();
 
-/* A switch trigger can move each vehicle or player on foot by the same offset, then regroup everyone
-   except the triggering player. Even without a trigger, clears player clusters and updates death flags. */
+/* Updates player locations and death flags after a structure BSP loads.
+   A switch trigger can move each vehicle or player on foot by the same offset, then regroup
+   everyone except the triggering player. Even without a trigger, the function clears player
+   clusters and updates death flags. */
 void players_relocate_after_bsp_load();
 
 #endif

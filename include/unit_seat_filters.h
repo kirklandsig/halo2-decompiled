@@ -21,11 +21,12 @@ enum
 	_seat_filter_empty = 2
 };
 
-/* How a squad's starting location seats an actor (vehicle_seat_mode in s_squad_starting_location). Modes 1 to 5
-   ask for one seat type of the unit tag, 3 and 4 being the types for vehicles that another vehicle carries. */
+/* The vehicle_seat_mode of s_squad_starting_location selects a seat type from the unit tag.
+   Modes 1, 2 and 3 select actor seats of types 1, 2 and 5. Mode 3 skips existing vehicles.
+   Modes 4 and 5 select types 3 and 4 for vehicles carried by another vehicle. */
 enum
 {
-	k_actor_seat = 0, /* any type but the two for vehicles */
+	k_actor_seat = 0, /* any nonzero type except the two for carried vehicles */
 	k_mode_for_seat_type_1 = 1,
 	k_mode_for_seat_type_2 = 2,
 	k_mode_for_seat_type_5 = 3,
@@ -37,11 +38,12 @@ enum
 
 struct s_object_seat;
 
-/* Mode 0 skips seat types 0, 3 and 4. Modes 1 through 5 require types 1, 2, 5, 3 and 4
+/* Return the first free matching seat index, or NONE. Search up to 64 seats on the unit
+   and its variant children, the units attached by its model variant.
+   Mode 0 skips seat types 0, 3 and 4. Modes 1 through 5 require types 1, 2, 5, 3 and 4
    respectively. Other modes never match.
-   Return the first free matching seat index, or NONE. Search up to 64 seats,
-   including variant children. Optionally write the seat owner on success and add all occupied
-   seats to occupied_count, even those after the match. */
+   Optionally write the seat owner on success and add all occupied seats to occupied_count,
+   even those after the match. */
 short __fastcall squad_find_available_seat(
 	long object_index, short mode, long *selected_object, short *occupied_count);
 
@@ -51,12 +53,13 @@ short __fastcall squad_find_available_seat(
 long __fastcall squad_choose_vehicle_for_seat(
 	long object_index, short palette_index, short mode, short *seat_index);
 
-/* The low word of filter_range gives the first scenario filter and the high word the count.
-   Test the seat bit in the first filter matching the owner's definition. No match rejects
-   the seat. A filter_range of NONE allows every seat. */
+/* Return true if the scenario filters allow this seat. A filter_range of NONE allows every seat.
+   Otherwise the low word gives the first filter and the high word gives the count.
+   Test the seat bit in the first filter matching the owner's definition. No match rejects the seat. */
 bool __fastcall unit_seat_is_allowed(long filter_range, long object_index, long seat_index);
 
-/* Return the number written, up to maximum_count. Test up to 64 seats including variant children. */
+/* Copy seats that pass the scenario, control and occupancy filters and return the number copied.
+   Test up to 64 seats including variant children. Write at most maximum_count results. */
 long __fastcall unit_collect_filtered_seats(
 	long unit_index, long filter_range, long seat_type, long occupancy, s_object_seat *results,
 	long maximum_count);

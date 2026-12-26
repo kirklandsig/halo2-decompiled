@@ -33,6 +33,8 @@ struct s_havok_contact_modifier_pair
 	unsigned long b;
 };
 
+/* The writers use this type to store a callback address. When the solver calls the function,
+   it passes the address of the next row and the address of the callback's data. */
 typedef void (__cdecl *t_havok_solver_callback)();
 
 /* Writes a joint header at ops and advances past it. The term cursor stays in place.

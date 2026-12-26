@@ -1,6 +1,7 @@
 /* A weapon tag describes how the weapon handles, fires, reloads, heats up and runs out of charge.
-   s_weapon_definition near the end of this file is the whole tag. Its arrays lead to the records before it:
-   a trigger selects a barrel, and the barrel selects the magazine that supplies its rounds. */
+   Start at s_weapon_definition near the end of this file for the shared part of the tag.
+   Its arrays lead to the records above it. A trigger selects a barrel, and the barrel selects
+   the magazine that supplies its rounds. The first-person view extends the tag in first_person_users.cpp. */
 
 #ifndef WEAPON_DEFINITION_H
 #define WEAPON_DEFINITION_H

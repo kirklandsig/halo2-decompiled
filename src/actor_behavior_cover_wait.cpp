@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* An actor can withdraw to a perch when its target gets too close or support an ally
-   fighting the same target. */
+   fighting the same target. Start at actor_behavior_cover_wait_evaluate for the wait
+   and actor_behavior_support_ally_priority for the decision to help. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -143,8 +144,9 @@ short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 	return result;
 }
 
-// Resets movement, clears the chosen perch and sets the initial delay and the time to wait there.
-// Draws the two times separately, just as when changing perches.
+// Start the wait and always return true. Reset movement, clear the chosen perch
+// and set the initial delay and the time to wait there.
+// Draw the two times separately, just as when changing perches.
 // @retail 0x1befd0
 bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 {
@@ -162,7 +164,8 @@ bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Choose a perch if needed and move there, stopping any displaced teammate.
+// Choose a perch if needed and return true if movement succeeds or the path update must wait.
+// Stop any teammate displaced from the perch.
 // Travel and target distance earn no bonus below 5 units.
 // The travel bonus peaks at 10 units. The target distance bonus stays at its maximum from 10 units on.
 // @retail 0x1bf230
@@ -273,7 +276,9 @@ short __stdcall actor_behavior_support_ally_priority(long actor_index)
 	return result;
 }
 
-// Notes the ally and its behavior, clears the support request, has the actor answer it, and stops its movement.
+// Accept the support request and return true if the ally still runs the requested
+// behavior against the same target. Save the ally and its behavior, clear the request,
+// ask for a spoken answer if one is specified and stop the actor's movement.
 // @retail 0x1bf4e0
 bool __stdcall actor_behavior_support_ally_start(long actor_index, s_slot *slot)
 {

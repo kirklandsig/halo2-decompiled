@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Allies about to leave cover can wait for one another and move out together.
+// Lets allies about to leave cover wait for one another and move out together.
+// Start at actor_behavior_cover_regroup_join to see how an actor joins or forms a group.
+// actor_behavior_cover_regroup_evaluate decides how long it waits.
 
 #include "base_definitions.h"
 #include "actor_behavior.h"
@@ -46,7 +48,8 @@ PRIVATE __forceinline real point3f_distance(point3f const *source_point, point3f
 	return (real)sqrt(offset.k * offset.k + offset.j * offset.j + offset.i * offset.i);
 }
 
-// An ally qualifies within 4 units if its cover or peek timer reads less than 4 seconds.
+// Returns true if the ally is less than 4 units away and ready to regroup or has less than
+// 4 seconds left in cover or peeking. Both cases require the ally to be within range.
 // Always report the actual distance when requested. Report k_cover_no_timer outside that range,
 // or when no initialized timer is found. A nearby ally ready to regroup reports zero ticks instead.
 // @retail 0x1be9e0

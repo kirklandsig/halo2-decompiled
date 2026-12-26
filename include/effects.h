@@ -427,7 +427,7 @@ struct s_particle_system_datum
 			word recycles_particles : 1;
 			word flag7 : 1;
 			word has_current_emission : 1;
-			word has_previous_emission : 1; /* Read separately by s_particle_system_flags_view in collision_shape_tests.cpp. */
+			word has_previous_emission : 1; /* Read separately by s_particle_system_flags_view in particle_emitter_placement.cpp. */
 			word is_in_sky : 1;
 			word : 5;
 		};
@@ -455,8 +455,9 @@ struct s_particle_system_datum
 	/* Returns the original system definition, or null for an unsupported source tag. */
 	struct s_effect_particle_system_definition *find_definition();
 
-	/* Both flags multiply the packed colors. Multiplied alone uses color_a, tinted alone uses
-	   half of color_b and neither leaves the system color unchanged. */
+	/* Sets the system color according to the two flags. With both set, multiplies the matching
+	   color components of color_a and color_b. Multiplied alone uses color_a. Tinted alone uses
+	   half of color_b. With neither set, the system keeps its color. */
 	void particle_system_set_tint(dword color_a, dword color_b, bool multiplied, bool tinted);
 };
 
@@ -491,7 +492,7 @@ public:
 	virtual long const *shader_reference() { return 0; }
 	virtual void render(s_particle_system_datum *particle_system, s_particle_location_datum *particle_location,
 		long stage, long pass) {}
-	/* Selects the first response variant of the material hit by the particle. */
+	/* Returns true if the particle uses the first response variant of the material it hits. */
 	virtual bool uses_first_material_variant() { return false; }
 	virtual bool dies_at_rest() { return false; }
 	virtual bool dies_on_surface() { return false; }
@@ -593,10 +594,12 @@ inline c_particle_tag_interface *particle_object_for_tag(long tag_index)
 /* Allocates the system, location, emitter and particle pools in game state memory. */
 void particle_allocate_pools(void);
 
-/* When the structure changes, use each system's first location to find its new leaf and cluster. */
+/* Updates particle systems that still refer to the old structure. Uses the first location to find
+   the new leaf and cluster, or sets both to NONE if there is no location. Children inherit the result. */
 void particle_systems_update_locations(void);
 
-/* Releases the system, its locations and all descendants. Clears its slot on the owning effect. */
+/* Releases the system, its locations and all descendants. The caller must unlink the system first.
+   Clears its slot on the owning effect. */
 void __stdcall particle_system_destroy_tree(long particle_system_index);
 
 /* Remove from or append to the list whose first and last indices the caller supplies. */
@@ -623,7 +626,8 @@ void effect_release(long effect_index);
 long effect_start_at_object_position(long tag_index, s_effect_owner const *owner, long object_index,
 	real scale_a, real scale_b, point3f const *tint_color, vector3f const *direction);
 
-/* The same call with the object first. */
+/* Attaches an effect at the object's world position and returns its index or NONE if no effect remains.
+   This overload takes the object index first. Owner, tint and direction are optional. */
 inline long effect_start_at_object_position(long object_index, s_effect_owner const *owner, real scale_a,
 	long tag_index, real scale_b, point3f const *tint_color, vector3f const *direction)
 {

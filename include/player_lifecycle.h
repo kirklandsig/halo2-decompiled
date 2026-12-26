@@ -86,8 +86,9 @@ void players_reset_on_map_load(void);
 /* Invalidates the player pool and clears the mappings and AI player links. A map restart keeps them. */
 void players_deactivate_on_map_unload(void);
 
-/* Gets a value of a player's appearance for a tag function, by the string id of the function's name.
-   Without a player the value is 0 and the result false. */
+/* Writes the appearance value for a tag function's name and returns true if player_index is not NONE.
+   The name is a string ID. An unknown name gives 0 and still returns true.
+   Without a player the value is 0 and the result is false. */
 bool __fastcall player_get_function_value(long player_index, long name, real *value);
 
 /* Writes the foreground index divided by 64, the background divided by 32 or an emblem flag value.
@@ -109,7 +110,8 @@ long __fastcall players_first_active_local_player(void);
 /* Returns the next local user slot with a player, starting at the first for NONE, or NONE after the last. */
 long __fastcall players_next_active_local_player(long user_index);
 
-/* Adds the pool slot's salt to form a player handle. NONE stays NONE. Assumes the slot is occupied. */
+/* Returns the full player index for an occupied pool slot. NONE stays NONE.
+   The high half is the salt that identifies the current occupant of the slot. */
 long __fastcall player_index_from_absolute_index(long slot_index);
 
 /* Returns the player that controls a unit, or NONE if there is none or the object is not a unit. */
@@ -119,10 +121,12 @@ long __fastcall unit_get_player_index(long unit_index);
    Both checkpoint tests leave unit_index untouched when they return false. */
 bool __stdcall players_find_shield_depleted_unit(long *unit_index);
 
-/* Finds the first player unit that holds back a checkpoint because it is in the air or outside the loaded
-   part of the level (the structure BSP). For a unit whose root object is outside, or that is in the air itself,
-   writes the player's unit index. A rider counts only in an airborne vehicle whose tag lets falls hurt its
-   riders. Then writes the index of the unit's parent object. */
+/* Returns true if a player unit holds back a checkpoint because it is in the air or its root is outside
+   the loaded part of the level (the structure BSP). Reports the first such unit.
+   If the root is outside, writes the player's unit index even for a rider.
+   Inside the BSP, writes the unit's index if it is airborne and has no parent.
+   A rider inside the BSP counts only in an airborne vehicle whose tag lets falls hurt its riders.
+   In that case it writes the index of the unit's parent object. */
 bool __stdcall players_find_ungrounded_unit(long *unit_index);
 
 /* Requests a two-second screen flash for a local player who picks up a shield overcharge. */

@@ -62,7 +62,8 @@ struct s_stream_message_payload
 };
 CHECK_OFFSET(s_stream_message_payload, encoded_message, sizeof(dword));
 
-// The first slot holds last_retired + 1. The count includes gaps left by out-of-order arrivals.
+// Count the sequences in the window, including gaps left by out-of-order arrivals.
+// The first slot holds last_retired + 1.
 static inline long sequence_window_count(s_sequence_window const *window)
 {
 	return window->newest - window->last_retired;
@@ -107,6 +108,7 @@ static inline void sequence_window_extend(s_sequence_window *window, long sequen
 	}
 }
 
+// Retire sequences through the given sequence and move the head past their slots.
 // The packet loops inline the window advance to match the original's code. Retirement calls sequence_window_advance_to.
 static inline void sequence_window_advance(s_sequence_window *window, long sequence)
 {
@@ -122,7 +124,8 @@ static inline void sequence_window_advance(s_sequence_window *window, long seque
 	}
 }
 
-// An active stream error asks the connection to close.
+// Return true if the stream is active and has an error that requires the connection to close.
+// In that case, write the reason if the caller supplies a pointer.
 // @retail 0x81410
 bool c_network_acknowledgement_stream::should_close(long *reason)
 {
@@ -149,7 +152,8 @@ bool c_network_message_stream::should_close(long *reason)
 	return result;
 }
 
-// Connections share one clock reading during a network update. The clock wraps as an unsigned value.
+// Return the network time in milliseconds. Connections share one clock reading during a network update.
+// The clock wraps as an unsigned value.
 static inline dword network_time_now(void)
 {
 	if (g_network_time_is_fixed)
@@ -157,6 +161,7 @@ static inline dword network_time_now(void)
 	return GetTickCount();
 }
 
+// Release a block and decrease the heap's allocation count if the block is not null.
 // The original compiler needs the allocator local and the forced inline call here.
 static __forceinline void network_heap_release_block(s_allocator_globals *heap, void *block)
 {
@@ -166,7 +171,8 @@ static __forceinline void network_heap_release_block(s_allocator_globals *heap, 
 		heap->count--;
 }
 
-/* The unused block query before release matches the original's code. */
+/* Release a block from the network heap.
+   The unused block query before release matches the original's code. */
 static inline void free_block(void *block)
 {
 	long info;
@@ -175,6 +181,7 @@ static inline void free_block(void *block)
 	network_heap_release_block(g_network_heap.allocator, block);
 }
 
+// Empty the window, set both sequence bounds to zero and mark the window valid.
 // Resetting both fragment queues uses this forced inline form with a fixed starting sequence.
 static __forceinline void sequence_window_restart(s_sequence_window *window)
 {
@@ -273,7 +280,7 @@ bool c_network_message_stream::has_data(bool *pending)
 	return result;
 }
 
-// Even an empty fragment list needs two bits for its end marker.
+// Return the two bits needed for the fragment list's end marker, even when the list is empty.
 // @retail 0x94e80
 long c_network_message_stream::reserve_bits(long capacity, long available)
 {
@@ -293,7 +300,8 @@ inline s_stream_fragment *message_stream_get_fragment(c_network_message_stream *
 	return result;
 }
 
-// Stores a received fragment in the window. Returns false if the window or the heap has no room for it.
+// Return true if the stream stores the fragment or already has it or has retired it.
+// Return false if the window or the heap has no room for it.
 // Out-of-order fragments leave gaps in the window. Duplicates have no effect.
 // @retail 0x95bc0
 bool message_stream_add_fragment(c_network_message_stream *stream, long sequence, bool is_final_fragment,
@@ -340,8 +348,9 @@ bool message_stream_add_fragment(c_network_message_stream *stream, long sequence
 	return false;
 }
 
-// A numbered packet carries as many queued fragments as fit before the other clients' reserved bits.
-// A true result means a fragment had to be put back. If even the first one fails, the stream has an error.
+// Write queued fragments to a numbered packet and return true if a fragment has to go back on the queue.
+// Fit as many as possible before the end marker and the other clients' reserved bits.
+// If even the first one fails to fit, the stream has an error.
 // @retail 0x94e90
 bool c_network_message_stream::write_packet(
 	long identifier, s_bitstream *stream, long stream_bits, long reserved_bits)
@@ -623,6 +632,8 @@ void c_network_acknowledgement_stream::advance_acknowledgements()
 
 // Advance past received packets and reserve space for the sequence, distance and gap report. The estimate omits
 // the acknowledged sequence and, when there are no gaps, the bit that says the peer's window is empty.
+// A long report adds three format bits but needs one fewer mask bit than the window count.
+// The newest packet has no mask bit.
 // @retail 0x95df0
 long c_network_acknowledgement_stream::reserve_bits(long capacity, long available)
 {
@@ -890,6 +901,7 @@ long c_network_acknowledgement_stream::read_packet(long *identifier, s_bitstream
 	return result;
 }
 
+// Update the round trip estimates and the wait before retransmission after a delivery or loss.
 // The timeout follows the average round trip time plus a margin for variation, all in milliseconds.
 // Losses increase the extra wait and acknowledgements reduce it.
 // @retail 0x96d80
@@ -929,9 +941,10 @@ void c_network_acknowledgement_stream::update_round_trip(
 	}
 }
 
-// Reports whether the next packet in send order arrived or was lost, as soon as that is known. It counts as lost
-// on timeout or when an acknowledgement is far enough ahead of it. Reporting the outcome removes the packet's
-// bytes from the outstanding total.
+// Return true and report the next packet's outcome in send order as soon as delivery or loss is known.
+// Return false if the packet is absent or still waiting. It counts as lost on timeout or when an
+// acknowledgement is far enough ahead of it. Reporting the outcome removes the packet's bytes
+// from the outstanding total.
 // @retail 0x96b00
 bool c_network_acknowledgement_stream::get_next_send(long *event_type, long *sequence, long *size, long *elapsed_time)
 {
@@ -1158,7 +1171,9 @@ void c_network_message_stream::message_retired(long identifier, bool delivered)
 	}
 }
 
-// A reserved marker in the first 32 bits signals an error. Otherwise decoding starts at bit zero.
+// Reset the bitstream for its current mode. Writing also resets the counts of discarded bits and rollbacks.
+// When reading or skipping, a reserved marker in the first 32 bits signals an error.
+// Otherwise decoding starts at bit zero.
 static inline void stream_begin_payload(s_bitstream *stream)
 {
 	stream->bit_position = 0;
@@ -1409,6 +1424,7 @@ bool __stdcall message_stream_read_message(
 	return result;
 }
 
+// Write the requested number of bits from the value at code.
 // Like stream_write_checked, this formats a diagnostic on overflow but still writes the bits.
 static __forceinline void stream_write_checked_from(s_bitstream *stream, volatile long const *code, long bits)
 {

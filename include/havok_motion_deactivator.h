@@ -59,14 +59,17 @@ public:
 	float relaxed_distance_limit;
 	float relaxed_rotation_distance_limit;
 
-	/* Both constructors set the reference positions to FLT_MAX so each test first saves the body's pose.
-	   The entity constructor measures the shape. The other restores the saved radius and limits. */
+	/* Initialize the sleep limits, squared radius and reference poses.
+	   The entity constructor uses the default limits and measures the shape.
+	   The other restores the saved radius and limits. Both set the reference positions
+	   to FLT_MAX so each test first saves the body's pose. */
 	c_havok_motion_deactivator(hkEntity *entity);
 	c_havok_motion_deactivator(s_havok_deactivation_settings const *description);
 	virtual void *get_type_descriptor();
 
-	/* Test the body origin and rotation against the last pose that failed this test.
-	   Both changes must be strictly below their limits. A failure replaces that reference pose. */
+	/* Return true if the changes in the body origin and rotation are both strictly below their limits.
+	   Each test compares against the last pose that failed that test.
+	   A failure replaces that test's reference pose. */
 	virtual s_havok_sleep_test_result havok_body_can_sleep_strict(void *body);
 	virtual s_havok_sleep_test_result havok_body_can_sleep_relaxed(void *body);
 	virtual long kind() { return k_havok_motion_deactivator_kind; }

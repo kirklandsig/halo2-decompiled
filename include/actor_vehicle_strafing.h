@@ -5,7 +5,10 @@
 
 union vector3f;
 
-/* Strafe to keep a separate aim or goal facing, or when turn clearance scores below 0.9.
+/* Set the vehicle's facing and throttle for travel toward the waypoint.
+   Pass the address of the actor's path_direction as waypoint_offset so recovery from
+   poor traction can change the direction and distance used on this pass.
+   Strafe to keep a separate aim or goal facing, or when turn clearance scores below 0.9.
    Throttle gives forward and left input from -1 to 1 while the movement axis stays forward.
    Pass zero saves yaw and forward throttle. Steering can clear is_blocked_out but never sets it.
    Arrival sets reached_waypoint. Otherwise that flag stays unchanged. */

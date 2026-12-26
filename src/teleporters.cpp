@@ -68,8 +68,9 @@ void teleporter_display_blocked_message(long player_index)
 	hud_message_queue_text(player->local_index, text);
 }
 
-/* Sets up a teleporter with the first entrance and the first exit marker of a key, the number that pairs them.
-   Returns false if one of them is missing. */
+/* Returns true if it finds both an entrance and an exit for the teleporter.
+   Uses the first marker of each type with the given key, the number that pairs them.
+   Resets both timers and returns false if either marker is missing. */
 // @retail 0x19cb20
 bool teleporter_find_markers(s_teleporter *teleporter, long key)
 {

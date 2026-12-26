@@ -57,8 +57,9 @@ void __fastcall squad_storage_initialize(void);
 
 /* Counts the shots of an actor that hit something short of their target, for actor_has_obstructed_fire.
    A shot counts if it comes from a biped's current stationary burst at a prop, an object the actor knows
-   about, and hits at least 0.5 units short. Hits closer to the intended distance or on the target's root
-   reduce the count by two, down to zero. Shots that fall under gravity change nothing. */
+   about, and hits at least 0.5 units short. Hits closer to the intended distance or on any object
+   that shares the target's root reduce the count by two, down to zero.
+   Shots that fall under gravity change nothing. */
 void __fastcall actor_on_projectile_impact(long projectile_index, long hit_object_index);
 
 /* Blend the actor's unit into dialogue animation channel 0 through 12 over half a second and set the
@@ -134,7 +135,7 @@ bool __fastcall squad_roll_character_substitution(short squad_index, real probab
 void __fastcall squad_suspend_members(long squad_index);
 
 /* Tells how to decide whether a substitute takes the character's place. If enabled is set, roll with
-   probability (squad_roll_character_substitution). Otherwise forced is the decision, and probability is not set.
+   probability (squad_roll_character_substitution). Otherwise use forced and ignore probability.
    mode is the squad's substitution_mode. Modes 1 and 2 take the chance for the difficulty from tables of their
    own, 3 disables substitution, 4 forces it if the chance of mode 2 is positive and otherwise gives a
    probability of zero. Any other mode takes the default table. A character without tables gets no
@@ -157,13 +158,17 @@ void __fastcall squad_board_transport_vehicles(long squad_index, long other_squa
    or after more than two seconds. */
 void __fastcall squad_update_statistics(long squad_index);
 
-/* When AI is active, link the actor and adopt the squad team unless keep_team is set. A member that can
-   activate binds the squad to the loaded BSP. A changed binding sends previous members to the unassigned list. */
+/* Add the actor to the squad and give it the squad's team unless keep_team is set.
+   Do nothing while the AI is inactive. A member that can activate binds the squad to the loaded BSP.
+   A changed binding sends previous members to the unassigned list. */
 void __fastcall squad_add_actor(long actor_index, short squad_index, bool keep_team);
 
-/* Wake or suspend all squads and unassigned actors, once a second. A squad stays awake for five seconds after
-   the last reason to be. Unassigned actors wake in clusters, the rooms of the level, that a player can
-   see, or on the way to one. */
+/* Wake or suspend squads and unassigned actors. Each call advances squad timers by one second.
+   The regular update runs once a second. Squad initialization also calls this function.
+   A squad has a five-second grace period after its last reason to stay awake.
+   Unassigned actors wake in visible clusters, the rooms of the level that a player can see.
+   An awake actor following a path into one can stay awake for less than 15 seconds after
+   becoming unassigned or last being in a visible cluster. */
 void __fastcall squad_update_activation(void);
 
 /* Updates the statistics of the squads whose actors have changed. */
@@ -196,11 +201,12 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
    at tick offset 10. */
 void __fastcall squad_update_all(void);
 
-/* While AI is active, attempt actor_count spawns (NONE uses difficulty). A specific location
-   allows at most one attempt. Once a placed vehicle accepts a spawn request, this call skips
-   all remaining direct spawns and squad initialization. The vehicle calls back with from_vehicle
-   set when it lets the actor out, unless it was destroyed before that. collect_garbage requests cleanup
-   before each actor is created. */
+/* Spawn squad members and the vehicles specified by their starting locations.
+   Do nothing while the AI is inactive. Attempt actor_count spawns, or use the difficulty for NONE.
+   A specific location allows at most one attempt. Once a placed vehicle accepts a spawn request,
+   this call skips all remaining direct spawns and squad initialization. The vehicle calls back
+   with from_vehicle set when it lets the actor out, unless it was destroyed before that.
+   collect_garbage requests cleanup before each actor is created. */
 void __fastcall squad_spawn(
 	short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage);
 

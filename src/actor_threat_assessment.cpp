@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
-   it targets, how alert it is, and whether it stands in a friend's line of fire.
+/* An actor rates what it hears and sees, weighs threats, chooses a target, updates alertness
+   and checks for friendly fire. It also reacts to a player staring at it. Friendly vehicle
+   occupants watch for a player approaching on foot.
    A clump is a group of nearby teammates. Its props record objects the group knows about.
    Start at actor_assess_combat_situation, near the end. */
 
@@ -226,8 +227,10 @@ void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 		result->sight_point = result->position;
 }
 
-// Request a callout for a repeated attacker once, even if the request fails, while there are other enemies.
-// A high threat level or a speaker with no player weight suppresses the line.
+// Request one spoken warning about the current attacker while there are other enemies.
+// The attacker must have dealt enough damage. A high threat level suppresses the line.
+// The speaker's dialogue weight for the player must be positive.
+// Even a failed request prevents another request for this prop.
 // @retail 0x266540
 void actor_call_out_attacker(long actor_index)
 {
@@ -948,9 +951,10 @@ void actor_clear_recent_attacker_flags(long actor_index)
 	}
 }
 
-/* The strength of a unit in combat, zero for a dead one: the base value of its character, or of a player
-   from the globals, plus the values of its vehicle seat and its two weapons, plus a bonus from the globals
-   while its actor pursues aggressively. */
+/* Return the unit's combat strength, or zero for NONE, a dead unit or an object that is not a unit.
+   An actor uses its character's base strength. A player without an actor uses the player strength
+   from the AI globals when available. Add the strengths of the vehicle seat and both weapons.
+   An actor in aggressive pursuit also gets the bonus from the AI globals when available. */
 // @retail 0x267370
 real unit_get_combat_strength(long object_index)
 {
@@ -1023,9 +1027,11 @@ void prop_update_strength_advantage(long actor_index, s_prop_datum *node, s_ai_p
 		view->strength_advantage = advantage;
 }
 
-// Within 30 horizontal degrees of the firing direction, rates the offset from the line. A horizontal
-// gap below 0.6 units and height between -0.5 and 0.9 give 2. A gap below 1.1 and height between -0.8
-// and 1.2 give at least 1. All bounds are strict. Other positions score 0.
+// Rate a position as 2 in the line of fire, 1 nearby or 0 outside.
+// The position must be within 30 horizontal degrees of the firing direction.
+// A horizontal gap below 0.6 units and height between -0.5 and 0.9 give 2.
+// A gap below 1.1 and height between -0.8 and 1.2 give at least 1.
+// All bounds are strict. Other positions score 0.
 // @retail 0x267a80
 short ai_rate_firing_line_proximity(point3f const *point, vector3f const *direction, point3f const *position, real *distance, vector3f *offset_to_line)
 {
@@ -1165,7 +1171,7 @@ bool actor_has_high_base_strength(long actor_index)
 	return result;
 }
 
-// Compares the selected weapon with the global strength threshold.
+// Return true if the selected weapon's combat strength meets or exceeds the global weapon threshold.
 // The header table is read after the empty slot check to match the original's code.
 // @retail 0x2675f0
 bool unit_weapon_is_high_threat(long object_index)
@@ -1583,10 +1589,11 @@ short const g_actor_prop_notice_rate_table[k_notice_table_rows][k_detection_leve
 	{0, 3, 4, 4}
 };
 
-// Returns the increase in notice progress per tick. The actor notices the prop at 1.
+// Return the increase in notice progress per tick. The actor notices the prop at 1.
 // Without character perception settings the increment is zero. With them, allies, projectiles,
-// vehicles without actors, props of type 8 and enemies in vehicles take one tick.
-// For enemies on foot, bodies and props of type 5, the table uses detection levels 0 through 3.
+// vehicles without actors and enemies in vehicles take one tick.
+// Enemies on foot and bodies use the timing table for detection levels 0 through 3.
+// Two unused prop types also have rules. Type 8 takes one tick and type 5 uses the body timing.
 // @retail 0x2683f0
 real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level)
 {
@@ -1707,9 +1714,9 @@ static inline bool project_movement(vector3f *velocity, vector3f const *directio
 	return true;
 }
 
-// Counts enemies and nearby allies, records the greatest threat and picks the highest positive target
-// score independently. Updates alertness, reacts to players staring and checks whether a player on foot
-// is approaching the actor's vehicle.
+// Count enemies and nearby allies, record the greatest threat and choose the prop with the highest
+// positive target score. The greatest threat and the chosen target can be different props.
+// Update alertness, react to players staring and check whether a player on foot approaches the actor's vehicle.
 // @retail 0x266640
 void actor_assess_combat_situation(long actor_index)
 {

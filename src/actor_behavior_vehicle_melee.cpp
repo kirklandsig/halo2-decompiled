@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // A flying actor attacks a vehicle or rider from above in place of ordinary melee.
-// It can request another strike each time its animation permits.
+// Start at actor_behavior_vehicle_melee_priority for the decision and actor_behavior_vehicle_melee_move
+// for the approach and strikes. The actor can request another strike each time its animation permits.
+// Ordinary melee shares the cooldown callback. Retreat shares the callback that clears a saved reference.
 
 #include "collision_flags.h"
 #include "unit_request_dispatch.h"
@@ -114,7 +116,9 @@ PRIVATE __forceinline real point2f_distance(point2f const *first, point2f const 
 	return (real)sqrt(dx + dy * dy);
 }
 
-// Once the target is in range and the cooldown has expired, roll for an attack at each priority check.
+// Returns high priority for a successful attack roll and no priority otherwise.
+// The actor needs both attack markers and a vehicle or rider within horizontal range.
+// Each priority check makes a fresh roll once the cooldown has expired.
 // @retail 0x1c0300
 short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 {
@@ -202,8 +206,9 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Strike from above and keep the approach goal over the surface beneath the target.
-// A failed approach can return false after requesting a strike.
+// Requests a strike from above and returns true if the approach goal needs no update or the update succeeds.
+// The goal stays above the surface beneath the target. A failed approach can return false after
+// requesting a strike.
 // @retail 0x1c0670
 bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 {
@@ -277,7 +282,8 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Notes the target and the time, and clears the actor's path and goal.
+// Starts the approach and always returns true. Records the target and time, resets the attack flags
+// and clears the actor's path and goal.
 // @retail 0x1c0430
 bool __stdcall actor_behavior_vehicle_melee_start(long actor_index, s_slot *slot)
 {
@@ -301,7 +307,8 @@ void __stdcall actor_behavior_melee_stop(long actor_index, s_slot *slot)
 	actor_get(actor_index)->times[_melee_end_time] = g_game_time_globals->game_time;
 }
 
-// Returns false if the horizontal heading is too short to compare with the target direction.
+// Normalizes the horizontal heading in place and returns true if it is long enough to normalize.
+// A shorter heading stays unchanged and cannot be used to compare directions.
 PRIVATE __forceinline bool point2f_normalize_succeeds(point2f *vector)
 {
 	return normalize2d(vector) > 0.0f;
@@ -314,9 +321,10 @@ PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *first, po
 	out->y = second->y - first->y;
 }
 
-// Within horizontal range, press the button that powers phantom forces on vehicles. These forces
-// act on bodies overlapping the vehicle's physics shapes. Height matters only for the strike.
-// Farther away, allow a flight boost only while following a path and facing the target.
+// Chooses between powering phantom forces and allowing a flight boost during the attack.
+// Within horizontal range the actor presses the button that powers phantom forces on vehicles.
+// These forces act on bodies overlapping the vehicle's physics shapes. Height matters only for the strike.
+// Farther away the actor can boost only while following a path and facing the target.
 // @retail 0x1c0a30
 void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)
 {

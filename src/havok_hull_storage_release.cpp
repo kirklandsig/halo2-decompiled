@@ -91,7 +91,8 @@ public:
 };
 #undef c_havok_penetration_hull_release_view
 
-// The member destructors release each array independently.
+// Release the hull's owned arrays of face pointers, faces and vertices.
+// Each member destructor checks ownership and releases its own array.
 // @retail 0x309990
 c_havok_penetration_hull_storage::~c_havok_penetration_hull_storage()
 {

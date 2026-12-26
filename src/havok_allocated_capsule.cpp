@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): a capsule on the heap, built from a description: two end points and
-// a radius.
+// Havok (third-party physics library) builds a capsule on the heap from two endpoints and a radius.
+// The PC version uses the collision queries of the capsule stored in tag data.
 #include "havok_allocated_capsule.h"
 
 // Copies the description's user value, radius and two end points. The fourth term of each end point also

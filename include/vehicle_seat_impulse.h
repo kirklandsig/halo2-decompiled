@@ -9,8 +9,10 @@ enum
 	_seat_impulse_enter = 1
 };
 
-/* Applies one tick of the rider's weight at its position, scaled for entry or exit. Requires a vehicle
-   with a parent, a positive impulse scale and a body mapped to the seat node. */
+/* Applies one tick of the rider's weight at the rider's position, scaled for entry or exit.
+   Requires a vehicle with a parent and a positive impulse scale. The push goes to the last rigid
+   body with model bodies, if any. The preliminary search can hang if the seat node has a parent
+   and neither node has a body. */
 void __fastcall biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type);
 
 #endif

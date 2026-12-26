@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // These adapters handle reversed body order for MOPP overlap tests and for
 // collision agents that query a transformed child shape.
+// A MOPP stores a collision tree as a sequence of commands.
 #include "havok_agent_queries.h"
 #include "havok_transform_agent.h"
 #include "havok_pair_order.h"

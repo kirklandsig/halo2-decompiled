@@ -498,7 +498,8 @@ struct s_sound_playback_effects
 
 CHECK_SIZE(s_sound_playback_effects, 0x420);
 
-/* The first element of a tag's block, or NULL for an empty block. Zero stays zero only with a positive count. */
+/* Returns the first element of a tag's block, or NULL for an empty block.
+   Clamping index zero to the range of valid indices leaves it at zero only when the count is positive. */
 static inline void *tag_block_get_first(long count, void *elements)
 {
 	if (CLAMP_TO_RANGE(0, 0, count - 1) == 0)
@@ -651,7 +652,7 @@ void sound_portal_get_attenuation(long listener_cluster_index, real const *clust
 CHECK_SIZE(s_bsp_trace_result, 0x41c);
 CHECK_OFFSET(s_level_cluster, environment_path_index, 0x7a);
 
-/* The point at a fraction of the way along a vector from a point. */
+/* Writes the hit point to result by moving the given fraction of the way along the trace vector. */
 PRIVATE inline void sound_obstruction_hit_point(point3f const *point, vector3f const *vector, real fraction, point3f *result)
 {
 	result->x = vector->i * fraction + point->x;
@@ -711,7 +712,7 @@ void sound_voice_test_source_transmission(s_sound_voice_obstruction_test *test, 
 		}
 		else if (!test->is_non_spatial && camera->cluster_index != test->cluster_index)
 		{
-			// Without traces, estimate obstruction from the detour between clusters.
+			// Without traces, estimate obstruction from the cluster table's distance and the straight-line distance.
 			real cluster_distance = sound_cluster_pair_distance(bsp,
 				camera->cluster_index, test->cluster_index);
 			real direct_distance = distance3d(&camera->position, &test->position);

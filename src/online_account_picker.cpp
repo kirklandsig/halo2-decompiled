@@ -407,7 +407,9 @@ c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slo
 // @retail 0x24b537 destructor c_gamertag_select_screen
 // @retail 0x24b519 deleting c_gamertag_select_screen
 
-/* Closes the screen on the back buttons, and saves and ends any profile editing under way. */
+/* Handles controller events and returns true when this screen or its base screen handles the event.
+   Back or B closes the screen and saves and ends any profile editing under way.
+   The base screen handles other events. */
 // @retail 0x24b54c
 bool c_gamertag_select_screen::handle_event(s_widget_event *event)
 {
@@ -462,6 +464,7 @@ bool __stdcall dialog_callback_dashboard_account_signup(long controller_index)
 	return true;
 }
 
+// Returns a pointer to the account's Xbox user ID (XUID), or NULL for a null account.
 // This overload takes const accounts. The logon code uses a writable XUID.
 inline XUID const *online_user_get_xuid(XONLINE_USER const *user)
 {

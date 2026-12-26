@@ -169,8 +169,9 @@ static inline void point3d_add_scaled_vector(point3f const *point, vector3f cons
 }
 
 // Advances the widget's animation to a time in milliseconds and interpolates the offset and opacity between
-// keyframes. A screen that has opened starts its idle animation, and one that has closed is queued for removal.
-// The same happens at once if there are no keyframes, the cycle time is zero or the start still lies ahead.
+// keyframes. A screen that finishes opening starts its idle animation. A root screen that finishes closing
+// is queued for removal. The same happens at once if there are no keyframes, the cycle time is zero
+// or the start still lies ahead.
 // @retail 0x22e3cd
 void c_ui_widget::update(dword time)
 {
@@ -1121,7 +1122,7 @@ void c_ui_text_base::update_length()
 	}
 }
 
-// The text of a long label keeps its string in the full interface string buffer.
+// Returns a pointer to the characters in the long label's own full-size UI string buffer.
 // @retail 0x22f52e
 word *c_user_interface_text_buffer::widget_get_text_buffer()
 {
@@ -1142,8 +1143,8 @@ void c_user_interface_text_buffer::set_text(word *string)
 	update_length();
 }
 
-/* A label has no delay before its opening animation until its definition sets one. The label classes below differ
-   in the buffer that holds their text. */
+/* Creates a label for the controllers selected by user_flags. Its opening animation has no delay
+   until its definition sets one. The label classes below differ in the buffer that holds their text. */
 // @retail 0x253746 abstract
 c_label_widget_base::c_label_widget_base(word user_flags) :
 	c_ui_widget(_ui_widget_label, user_flags)
@@ -1258,7 +1259,8 @@ c_ui_item_list::c_ui_item_list(word user_flags) :
 // @retail 0x24bb44 deleting c_ui_item_list
 // @retail 0x1474e8 destructor c_ui_item_list
 
-// The base of the widgets that have no text of their own, such as list items and groups.
+// Creates a widget of the given type for the controllers selected by user_flags.
+// List items and groups use this base because they have no text of their own.
 // @retail 0x2bac82
 c_container_widget::c_container_widget(long type, word user_flags) :
 	c_ui_widget(type, user_flags)
@@ -1278,8 +1280,10 @@ c_ui_list_entry::c_ui_list_entry() :
 
 // @retail 0x231e40 deleting c_ui_list_entry
 
-// A press of A or Start on an item of a list runs the item's own handlers, plays the sound of a choice and then lets
-// the list handle the event too.
+// Handles input for a list item and returns true if the item or a parent handles it.
+// A or Start on a row of a list runs the item's handlers, plays the choice sound and passes the event
+// to the list. The item returns true regardless of the list's answer.
+// Other events go to the parent and return its answer.
 // @retail 0x24ac05
 bool c_ui_list_entry::handle_event(s_widget_event *event)
 {
@@ -1294,7 +1298,7 @@ bool c_ui_list_entry::handle_event(s_widget_event *event)
 	return c_ui_widget::handle_event(event);
 }
 
-// An item without a record is not drawn.
+// Returns true if the item has a record and the widget is visible, drawable and past its animation delay.
 // @retail 0x24ac57
 bool c_ui_list_entry::can_render()
 {
@@ -1379,8 +1383,8 @@ PRIVATE void widget_delegates_invoke(s_list_head *list)
 	}
 }
 
-// An item that gets the focus starts the animation that the list's skin has for that, unless it is opening or
-// closing, and runs its focus handlers.
+// Runs the item's handlers when it gains focus. Before calling them, it starts the skin's focus animation
+// on the item and its children unless the item is opening or closing.
 // @retail 0x24ac80
 void c_ui_list_entry::on_focus()
 {
@@ -1594,7 +1598,8 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 			text_set_shadow_color(&shadow);
 		}
 
-		/* where it is on the screen */
+		/* Project the text bounds and any separate clip rectangle into window pixels.
+		   The tab stops below are offsets from the projected left edge of the text. */
 		point3f first, last;
 		first.x = bounds->left;
 		first.y = bounds->top;

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
-// Removing an entity ends its broad phase overlaps before the world and entity listeners run.
-// The entity still belongs to its simulation island during those callbacks.
+// Taking an entity, an object such as a rigid body, out of the physics world. Its broad phase overlaps, the record of
+// what its bounds touch, end before the world and entity listeners run. The entity still belongs to its simulation
+// island, the group of bodies that are simulated together, during those callbacks.
 #include "havok_components.h"
 #include "havok_growable_array.h"
 #include "havok_event_listeners.h"
@@ -10,6 +11,7 @@
 #include "havok_island_membership.h"
 #include "havok_entity_reinsertion.h"
 
+// Any object with a virtual destructor. A flag of 1 also frees the object's memory.
 class c_havok_entity_disposer
 {
 public:
@@ -18,18 +20,20 @@ public:
 
 HAVOK_GROWABLE_ARRAY(s_havok_entity_removal_queue, hkEntity *);
 
+// The fields of hkWorld that a removal reads.
 struct s_havok_world_removal_state
 {
 	char unknown0[0x24];
-	long pending_count;
+	long pending_merge_count; // Pairs of entities whose islands the world may need to join.
 	char unknown28[0xf0 - 0x28];
-	s_havok_entity_removal_queue waiting;
+	s_havok_entity_removal_queue pending_removals;
 	char unknownfc[0x12c - 0xfc];
 	unsigned char locked;
 };
 
-// A locked world retains the entity for later removal and returns false. Otherwise it completes
-// pending island merges before removing the entity and releasing its reference.
+// Removes the entity from the world, releases the world's reference to it and returns true. Pending island merges are
+// completed first. A world that is locked in the middle of its work keeps the entity in a list for later removal and
+// returns false.
 // @retail 0x30f800
 hkBool hkWorld::entity_world_remove(hkEntity *entity)
 {
@@ -38,12 +42,12 @@ hkBool hkWorld::entity_world_remove(hkEntity *entity)
 	hkBool result;
 	if (world->locked == 1)
 	{
-		world->waiting.append(entity);
+		world->pending_removals.append(entity);
 		counted->reference_count++;
 		result.m_bool = false;
 		return result;
 	}
-	if (world->pending_count > 0)
+	if (world->pending_merge_count > 0)
 	{
 		((c_havok_island_merger *)this)->havok_world_flush_island_merges();
 	}

@@ -1,8 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* How often the players of this console have killed teammates and asked to boot a betrayer. They share a betrayal
-   score (decaying_level) and a boot count (decaying_count) in the saved preferences. Both fall with time.
-   A kill of a teammate or an assist raises the score and marks the player's slot (each controller has one in
-   g_player_slots) when it reaches the limit. Too many boot requests take away the right to boot. The network
+/* Tracks teammate kills, assists and requests to boot a betrayer on this console.
+   Local players share a betrayal score (decaying_level) and a boot count (decaying_count)
+   in the saved preferences. Both fall with time. A teammate kill adds one to the whole part
+   of the score. An assist restarts the timer but adds no points at the default weight.
+   Both mark the player's slot if the score reaches the limit. Each controller has a slot
+   in g_player_slots. Too many boot requests take away the right to boot. The network
    configuration sets the limits and decay times. */
 
 #include "base_definitions.h"
@@ -103,8 +105,8 @@ void player_betrayal_limits_update(void)
 	}
 }
 
-// Adds one to the betrayal score when a local player has killed a teammate, and marks the player's slot
-// when the score reaches the threshold.
+// Adds one to the whole part of the betrayal score when a local player kills a teammate.
+// Marks the player's slot if the resulting score reaches the threshold.
 // @retail 0x225880
 void player_betrayal_record_kill(
 	long player_index)

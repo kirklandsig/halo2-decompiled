@@ -92,7 +92,8 @@ public:
 		s_havok_tree_type_view **other, s_havok_tree_body_view const *tree_body,
 		s_havok_tree_filter_context const *context);
 
-	/* These two calls unwrap the tree before updating the filter, one for each body order. */
+	/* Update the child agents after a filter change by unwrapping the tree. A welder is the collision
+	   agent for a wrapped tree. The reversed call takes the wrapper first and the other takes it second. */
 	void havok_reversed_welder_update_filter(
 		s_havok_tree_body_view const *wrapper_body, s_havok_tree_type_view **other,
 		s_havok_tree_filter_context const *context);
@@ -101,8 +102,9 @@ public:
 		s_havok_tree_filter_context const *context);
 
 #if GAME_BUILD
-	/* The port calls these seven entries through the agent's virtual table. They follow the destructor
-	   in the original table. havok_tree_agent.cpp defines them. The tree comes second. */
+	/* These methods handle collision queries, contact updates, cleanup, body order and filter changes
+	   for the pair. The tree comes second. The port calls these seven entries through the agent's
+	   virtual table. They follow the destructor in the original table. havok_tree_agent.cpp defines them. */
 	virtual void get_penetrations(
 		void const *other_body, void const *tree_body, void const *input, void *collector);
 	virtual void get_closest_points(
@@ -116,7 +118,8 @@ public:
 		struct s_havok_collision_output *collector);
 	virtual void cleanup();
 	virtual void is_swapped(bool *result);
-	/* This entry casts both arguments back to the types used by havok_tree_agent_update_filter. */
+	/* Update the child agents after a filter change. The virtual signature follows the reversed agent,
+	   so this entry casts both bodies back to the types used by havok_tree_agent_update_filter. */
 	virtual void update_filter(
 		s_havok_tree_body_view const *other_body, s_havok_tree_type_view **tree_body,
 		s_havok_tree_filter_context const *context);

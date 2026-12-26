@@ -1,6 +1,8 @@
 /* The AI keeps track of players, actors, squads and flocks on the map.
    Nearby teammates form a clump and share records of known objects called props.
-   It checks for friendly fire and threats that prevent a checkpoint or a cooperative respawn. */
+   The AI handles damage reports and checks for friendly fire and threats that prevent
+   a checkpoint or a cooperative respawn.
+   It also borrows temporary memory and lists actors and squads the game can remove to make room. */
 
 #ifndef AI_H
 #define AI_H
@@ -73,8 +75,8 @@ void __fastcall ai_players_unit_deleted(long unit_index);
 /* Passes the direction and strength of a damage impulse to the actor controlling the unit. */
 void __fastcall ai_on_unit_damage_impulse(long unit_index, real shake, vector3f const *direction);
 
-/* Whether the unit is a player's and not hostile to the actor. If it is and notify is set, the actor is
-   told to leave its vehicle seat to the player. */
+/* Returns true if a player controls the unit and the unit's team is not hostile to the actor's team.
+   On success, notify asks the actor to give up its vehicle seat to the player. */
 bool __fastcall ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
 
 /* Credits damage to the gunner if credit_gunner is set and a gunner is present. Otherwise it credits the driver or,
@@ -117,8 +119,9 @@ void __fastcall ai_scratch_buffer_release(byte *address);
    Skip entries with no recorded time. The collector's level and size arguments are unused. */
 void __stdcall ai_importance_list_build(long level, s_ai_importance_list *list, long size);
 
-/* Use the body marker of a biped, vehicle or creature, the center of mass of a loose
-   physics object or the center of any other object. */
+/* Writes the position the AI uses for an object.
+   Use the body marker of a biped, vehicle or creature, the center of mass of an unattached
+   physics object or the center of the bounding sphere for any other object. */
 void __fastcall ai_object_get_position(long object_index, point3f *position);
 
 /* Forwards an effect's request to spawn creatures if the AI is active and character_index defines a swarm. */
@@ -134,8 +137,8 @@ bool __fastcall ai_has_checkpoint_threat(long *unit_index);
    cooperative game. */
 bool __fastcall ai_is_respawn_blocked(void);
 
-/* While AI is active, update the firing actor's count of shots falling short during a stationary burst.
-   hit_object_index is the object the projectile struck, or NONE. */
+/* Updates the firing actor's count of shots falling short during a stationary burst.
+   This only happens while AI is active. hit_object_index is the object the projectile struck, or NONE. */
 void __stdcall ai_on_projectile_impact(long projectile_index, long hit_object_index);
 
 /* Starts the AI for a map with everything empty and the scenario's squads loaded. In multiplayer it stays off. */

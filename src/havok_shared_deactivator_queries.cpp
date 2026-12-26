@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The shared deactivator returns false for both deactivation checks.
-// Each check writes a one-byte result through a hidden return pointer.
+// The shared deactivator supplies its type descriptor and votes against sleep in both tests.
+// Each test writes a one-byte result through a hidden return pointer.
 #include "havok_shared_deactivator.h"
 #include "havok_shared_deactivator_descriptor.h"
 

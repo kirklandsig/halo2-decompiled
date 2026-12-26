@@ -214,7 +214,7 @@ s_replication_event_node *replication_node_new(s_replication_event_queue *owner)
 	return 0;
 }
 
-/* Gives an event a copy of its data. False if there is no memory. */
+/* Returns true if it stores a copy of the data in the event. Returns false if allocation fails. */
 // @retail 0x8b0a0
 bool replication_node_set_data(s_replication_event_node *node, long size, const void *source)
 {

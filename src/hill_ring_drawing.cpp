@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the band that marks the edge of a hill or of a bomb site, and that scrolls and fades with the distance. */
+/* Draw the band around a hill or bomb site. Its texture scrolls with game time.
+   The band fades with distance from the camera. */
 
 #include "tag_groups.h"
 #include "base_definitions.h"
@@ -42,6 +43,7 @@ PRIVATE inline byte *polygon_tag(long index)
 	return g_tag_instances[index & 0xffff].bytes;
 }
 
+// Round the number of texture repeats to an integer.
 // The separate force-inline declaration expands the x87 conversion at both calls to match the original's code.
 PRIVATE __forceinline long polygon_round(real repetitions);
 
@@ -66,8 +68,9 @@ PRIVATE inline real planar_distance(point2f const *first, point2f const *second)
 	return (real)sqrt(x * x + y * y);
 }
 
-// The ring is a vertical band. Horizontal distance from the camera to the center sets
-// the fade range, and distance to each vertex controls the opacity there.
+// Draw a vertical band around the supplied outline for one material pass.
+// Horizontal distance from the camera to the center sets the fade range.
+// Distance to each vertex controls the opacity there.
 // @retail 0x19f680
 void hill_ring_draw(long tag, long group, long stage, long pass, void *sort_record,
 	point2f const *vertices, long count, point3f const *center, real radius,

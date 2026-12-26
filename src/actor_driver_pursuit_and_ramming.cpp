@@ -212,8 +212,9 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 	}
 }
 
-// The charge starts only with a target. A _special_fire_gunner special attack blocks another for
-// three charge starts. Each start with such a weapon counts one off, even without a target.
+// Returns true if the driver has a target to charge. A _special_fire_gunner attack blocks another
+// special attack until three charge attempts with such a weapon. Each attempt counts toward the
+// three even if the driver has no target.
 // @retail 0x1abcf0
 bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slot)
 {

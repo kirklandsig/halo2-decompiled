@@ -58,7 +58,7 @@ public:
 		part()->c_physics_sphere_shape::get_bounds(transform, tolerance, out);
 	}
 
-	/* The origin projects to zero in every direction, so reach is the radius. */
+	/* Returns the radius. The sphere's center is at the origin, which projects to zero in every direction. */
 	virtual float reach(__m128 const *direction) const { return part()->c_radius_part::reach(direction); }
 
 	/* Returns true for entry fractions in [0, 1) and writes the fraction and outward normal in local space.

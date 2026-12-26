@@ -17,8 +17,8 @@ enum e_looping_sound_ending
    replacement has the same tag. */
 void __fastcall looping_sound_set_active_instance(long tag_index, long looping_sound_index);
 
-/* For each ambient or detached loop with a music or cinematic music track, requests a timed fade for
-   the instance marked active for its tag. That can be a different instance. */
+/* Requests a timed fade for the active instance of each tag found on an ambient or detached
+   loop with a music or cinematic music track. The active instance can differ from the loop visited. */
 void __fastcall looping_sound_fade_detached_sources(void);
 
 /* Returns the fade duration in seconds from the sound mix tag, or four seconds if the sound mix

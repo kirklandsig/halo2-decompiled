@@ -12,7 +12,9 @@
 #include "havok_pair_linear_cast.h"
 #include "havok_dot_products.h"
 
-// The start of a shape's virtual table. The cast asks only for the shape's type (e_havok_shape_type).
+// The cast asks only for the shape's type (e_havok_shape_type).
+// Slots 0 through 4 stand for the destructor, copy_name, set_name, get_type_descriptor
+// and add_referenced_object in c_havok_object_base.
 class c_havok_cast_shape
 {
 public:
@@ -225,8 +227,9 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();
-			// Each fraction is measured from the original placement. The new closest point
-			// supplies a fresh separating plane for the remaining part of the sweep.
+			// Each fraction is measured from the original placement. The zero shuffle mask
+			// copies the fraction into all four lanes to scale the displacement.
+			// The new closest point supplies a fresh separating plane for the rest of the sweep.
 			s_havok_placement_vectors const *placement = a->placement;
 			__m128 const single = _mm_set_ss(result.hit.distance());
 			moved.rows[_havok_placement_row_translation] = _mm_add_ps(placement->rows[_havok_placement_row_translation], _mm_mul_ps(_mm_shuffle_ps(single, single, 0), input->direction));
@@ -264,7 +267,8 @@ void __cdecl havok_pair_linear_cast(void const *moving_body, void const *target_
 	collector->add_hit(&result);
 }
 
-// The start of a collision agent's virtual table, as in c_shape_pair_queries. The cast calls only get_closest.
+// The cast calls only get_closest. Slots 0 and 1 stand for the destructor and
+// get_penetrations in the virtual table of c_shape_pair_queries.
 class c_havok_cast_proximity_query
 {
 public:
@@ -342,6 +346,7 @@ void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_bod
 		s_havok_linear_cast_body moved_a(a, &moved);
 		moved_a.set_key(moved_a.parent->key, a->shape);
 		// Each estimate places the moving shape relative to its start.
+		// The zero shuffle mask copies the travel fraction into all four lanes to scale the displacement.
 		for (int i = input->header.config->iterations - 1; i >= 0; i--)
 		{
 			moved_closest.reset();

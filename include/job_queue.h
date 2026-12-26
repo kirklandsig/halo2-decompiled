@@ -151,13 +151,13 @@ union s_async_task
 /* A callback returns 0 to stay in the queue. Any other result ends the task, but only 1 sets done. */
 typedef long (__stdcall *async_work_callback)(s_async_task *task);
 
-/* Each node belongs to the free list or the work queue. Unlinking sets state to NONE.
-   While queued, state holds the task number. The low eight bits select the node and the high bits count
+/* Each node belongs to the free list or the work queue. Unlinking sets task_id to NONE.
+   While queued, task_id holds the task number. The low eight bits select the node and the high bits count
    submissions, so reusing a node gives it a new task number. */
 struct s_job_node
 {
 	long priority; /* Higher priorities run first. */
-	long state;
+	long task_id;
 	s_async_task task;
 	long category; /* e_async_task_purpose, used to wait for a group of tasks. */
 	async_work_callback callback;

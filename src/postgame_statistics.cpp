@@ -939,8 +939,8 @@ c_postgame_statistics_list::c_postgame_statistics_list(
 	delegate_register(&item_handlers, &handler);
 }
 
-// The compiler makes this small function for &c_postgame_statistics_list::handle_item, so that the handler
-// calls the method of the list's own class.
+// Calls the handle_item method of the list's own class. The compiler generates this small function
+// for &c_postgame_statistics_list::handle_item so the handler calls the right method.
 // @retail 0x234c5f vcall 0x5c
 // @retail 0x233319 destructor c_postgame_statistics_list
 // @retail 0x234509 deleting c_postgame_statistics_list
@@ -1754,7 +1754,8 @@ void c_postgame_statistics_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-/* Leaves the party and the match once the player has confirmed it. Returns true to close the dialog. */
+/* Leaves the party and the match and returns true to close the dialog.
+   The dialog calls this function when the player confirms the choice. */
 // @retail 0x233786
 bool __stdcall postgame_on_leave_confirmed(long controller_index)
 {
@@ -1762,8 +1763,9 @@ bool __stdcall postgame_on_leave_confirmed(long controller_index)
 	return true;
 }
 
-/* A press of B or Back closes the screen that the lobby opened, requests a return to the lobby
-   when the local machine leads the party, and else asks whether to leave the party and match. */
+/* Handles B and Back and returns true for either button. Other buttons return false.
+   In a lobby review, either button closes the screen. After a match, the party leader requests
+   a return to the lobby. Other players get a choice of whether to leave the party and match. */
 // @retail 0x233792
 bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 {
@@ -1793,7 +1795,8 @@ bool c_postgame_statistics_screen::handle_back(s_widget_event *event)
 	return result;
 }
 
-/* Lets handle_back act on a button first, then passes every event on as for any screen. */
+/* Passes every event to the ordinary screen handler and returns true if that handler reports it handled.
+   For button events, it calls handle_back first and ignores its result. */
 // @retail 0x2336ef
 bool c_postgame_statistics_screen::handle_event(s_widget_event *event)
 {
@@ -1804,7 +1807,8 @@ bool c_postgame_statistics_screen::handle_event(s_widget_event *event)
 	return c_ui_screen::handle_event(event);
 }
 
-/* When the game opened the screen, a black overlay covers the widgets for k_report_black_time and then fades. */
+/* Draws a black overlay over the widgets and fades it out after k_report_black_time.
+   The overlay appears only when the game opens the screen. */
 // @retail 0x23370e
 void c_postgame_statistics_screen::after_render(void *window)
 {

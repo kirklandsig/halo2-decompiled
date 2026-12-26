@@ -74,8 +74,8 @@ void __stdcall actor_behavior_joint_search_leave(long actor_index, s_slot *slot,
 /* Inlining is off here to match the original's code. */
 // Write out the pool lookups so they need no calls.
 #pragma inline_depth(0)
-// An actor can start searching for a recently seen target or join a search for the same object.
-// Pursuit and close approach take precedence.
+// Gives joint search high priority for a recently seen target or a live invitation to search
+// for the same object. Aggressive pursuit and close approach take precedence.
 // @retail 0x1b4680
 short __stdcall actor_behavior_joint_search_priority(long actor_index)
 {
@@ -125,8 +125,9 @@ short __stdcall actor_behavior_joint_search_priority(long actor_index)
 }
 #pragma inline_depth()
 
-// Join a search for the same object or start one, which can run with just the initiator.
-// A newcomer inherits the original deadline and exchanges sightings with the group.
+// Joins or starts a search for the same object and returns its joint index, or NONE on failure.
+// The initiator can search alone. A newcomer inherits the original deadline and exchanges
+// sightings with the group.
 // Some calls stay out of line to match the original's code.
 // @retail 0x1b47b0
 long __stdcall actor_behavior_joint_search_join(long actor_index, s_slot *slot)
@@ -335,8 +336,8 @@ short __stdcall actor_behavior_joint_search_choose(long actor_index, short level
 }
 #pragma inline_depth()
 
-// Returns the number of other clump members added as candidates for a search invitation.
-// Even a failed addition can displace an existing invitation.
+// Returns the number of other actors in the same group (clump) added as candidates
+// for a search invitation. Even a failed addition can displace an existing invitation.
 // @retail 0x1b4e70
 short __stdcall actor_behavior_joint_search_gather_candidates(long actor_index, long joint_index, long behavior_address, long request_address)
 {
@@ -393,7 +394,7 @@ s_slot_joint_group_handler g_actor_behavior_joint_search =
 	{
 		{
 			_behavior_joint_search, _slot_group, 0, k_initial_decision_stamp, 0,
-			actor_behavior_joint_search_priority, actor_behavior_joint_search_evaluate, joint_initiate_b, joint_leave, NONE, {0},
+			actor_behavior_joint_search_priority, actor_behavior_joint_search_evaluate, joint_group_initiate, joint_leave, NONE, {0},
 			0, actor_behavior_joint_search_release, 0, 0, 0, 0, k_behavior_is_joint
 		},
 		joint_choose_behavior, (long)NUMBEROF(g_actor_behavior_joint_search_child_table), g_actor_behavior_joint_search_child_table

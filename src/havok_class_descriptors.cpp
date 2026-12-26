@@ -119,7 +119,8 @@ static s_havok_type_member const property_members[k_havok_property_member_count]
 c_havok_type_descriptor g_havok_property_type((long)property_class_name, 0, 0,
 	k_havok_property_description_size, 0, 0, (long)property_members, k_havok_property_member_count);
 
-// Such a descriptor has no name, parent or members, only its table of callbacks.
+// Builds a descriptor with only the supplied callback table.
+// It has no name, parent or members.
 registered_descriptor::registered_descriptor(descriptor_callback const *operations)
 	: descriptor(0, 0, operations, 0, 0, 0, 0, 0)
 {
@@ -156,8 +157,9 @@ s_havok_object_class_descriptor g_havok_entity_type =
 		k_havok_entity_description_size, 0, 0, 0, 0)
 };
 
-// Descriptors that serve only as parents of others: the first for the joints between two bodies, the other
-// two for the deactivators.
+// These descriptors serve only as parents of other descriptors.
+// The first is for joints between two bodies. The other two are for deactivators,
+// which test whether a body can go to sleep.
 c_havok_type_descriptor g_havok_joint_base_type(0, (long)&g_havok_constraint_type, 0,
 	sizeof(s_havok_rigid_constraint_description), 0, 0, 0, 0);
 c_havok_type_descriptor g_havok_deactivator_base_type(0, (long)&g_havok_base_type_descriptor, 0,

@@ -42,8 +42,9 @@ struct s_estimate_configuration
 	long reserve; /* subtracted from the smoothed rate */
 	long minimum; /* floor for either a measured or a probe-only estimate */
 	long minimum_measurement_time; /* milliseconds */
-	/* If either rate falls below the estimate, the fraction of unconstrained measurement periods
-	   must be below this limit to save the sample. */
+	/* network_observer_get_bandwidth reports the fraction of measurement periods it counts as
+	   unconstrained. If either the peak or the smoothed rate falls below the estimate, that
+	   fraction must be below this limit to save the sample. */
 	real maximum_over_threshold_fraction;
 	long probe_grace_count; /* faster probes that change nothing yet */
 	long probe_growth_margin; /* how far a probe must beat the estimate to count */
@@ -68,10 +69,11 @@ struct s_transport_and_bandwidth_globals
 	byte hardware_address[sizeof(s_machine_address)];
 	byte field_42[2];
 	byte key_registry[k_session_key_registry_bytes];
-	/* Tells whether the pool of QoS attempts may be used */
+	/* A quality of service (QoS) lookup measures the connection to another console.
+	   This flag says whether the allocated pool is ready for lookups. */
 	bool are_qos_attempts_available;
 	byte field_145[3];
-	/* Holds the pool of the QoS attempts, up to 32 at a time */
+	/* Holds up to 32 simultaneous QoS lookups. */
 	s_record_pool *qos_attempts;
 	long field_14c;
 	/* Tells whether the bandwidth estimate has been set up */

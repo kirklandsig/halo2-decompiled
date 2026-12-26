@@ -23,7 +23,9 @@ struct s_matrix_workspace
 	byte data[k_render_memory_workspace_bytes];
 };
 
-/* The renderer keeps the workspace and the pending cache writeback together. */
+/* The renderer keeps the workspace and the pending cache writeback together.
+   workspace.size tracks allocations. The separate count resets each frame and is never read.
+   Initialization clears active, record_count and records. The renderer never reads them. */
 struct s_render_memory_arena
 {
 	byte initialized;

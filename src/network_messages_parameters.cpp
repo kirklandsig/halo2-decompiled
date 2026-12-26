@@ -789,8 +789,8 @@ void session_destination_encode(s_session_join_destination *destination, s_bitst
 	stream_write_checked(stream, destination->network_mode, k_network_type_bits);
 }
 
-// Reads the target session's connection details and checks the network mode.
-// The enclosing message checks for stream overflow.
+// Read the target session's connection details and return true if the local address flag
+// and network mode are in range. The enclosing message checks for stream overflow.
 // @retail 0xb23d0
 bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination)
 {

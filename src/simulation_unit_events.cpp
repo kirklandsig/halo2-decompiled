@@ -462,7 +462,8 @@ void c_game_engine_player_entity_definition::estimate_update_bits(long entity, l
 	*bits = k_player_update_field_count;
 }
 
-// Compares the speed multiplier alone, at the precision of 16 bits over the range 0 to 2, and clears it.
+// Returns true if the two speed multipliers differ by less than one step of their 16-bit encoding
+// over the range 0 to 2. Ignores all other fields and clears both multipliers regardless of the result.
 // @retail 0x9b8e0
 bool c_game_engine_player_entity_definition::compare_states(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused)
 {
@@ -496,8 +497,9 @@ bool c_game_engine_player_entity_definition::initialize_state(long data_size, sh
 	return true;
 }
 
-// The engine checks the requested fields against the player and replaces the mask with the
-// fields it wrote to the state. Returns false if no player slot holds this entity.
+// Collects the requested player changes and returns true if a player slot holds this entity.
+// The engine compares the requested fields with the player and replaces the mask with the fields
+// it writes to the state. The mask can be empty on success.
 // @retail 0x9aff0
 bool c_game_engine_player_entity_definition::collect_state_changes(s_entity_slot *entity, long flags, long state_size, long state)
 {
@@ -560,7 +562,8 @@ bool c_game_engine_player_entity_definition::create_in_game(s_entity_slot *entit
 	return true;
 }
 
-// Lets the engine apply the update to the player of the entity.
+// Applies the update to the player who owns the entity and returns true if the engine accepts it.
+// Returns false if no player slot holds the entity.
 // @retail 0x9b180
 bool c_game_engine_player_entity_definition::apply_update(s_entity_slot *entity, long flags, long state_size, long state)
 {
@@ -662,7 +665,7 @@ void c_breakable_surface_group_entity_definition::capture_creation_data(s_entity
 	*slot = (short)entity->slot;
 }
 
-// At first no surface is broken.
+// Initializes the group's mask with all surfaces intact and always returns true.
 // @retail 0x9cff0
 bool c_breakable_surface_group_entity_definition::initialize_state(long data_size, long creation, long state_size, long *state)
 {
@@ -681,7 +684,8 @@ void c_breakable_surface_group_entity_definition::on_identifier_changed(s_entity
 		g_breakable_surface_slot_tables.slot_identifiers[slot] = entity->id;
 }
 
-// Keeps the number of the group in the entity and breaks the surfaces that the first state names.
+// Stores the group number in the entity and always returns true.
+// If the creation includes an update, applies its mask of broken surfaces.
 // @retail 0x9d0e0
 bool c_breakable_surface_group_entity_definition::create_in_game(s_entity_slot *entity, long data_size, short *slot, long flags, long state_size, long state)
 {
@@ -745,7 +749,8 @@ const char *c_unit_pickup_event_definition::get_event_name()
 	return "unit-pickup";
 }
 
-// An ammunition pickup also carries the number of rounds in 16 bits.
+// Writes the estimated pickup size to bits. A pickup takes 12 bits, plus 16 bits for the
+// number of rounds if the unit takes ammunition.
 // @retail 0x9fe40
 void c_unit_pickup_event_definition::estimate_bits(void *queued_event, long context, long *bits)
 {
@@ -878,8 +883,9 @@ static __forceinline void long_clamp_into(long &result, long value, long minimum
 		result = value;
 }
 
-// Starts a vehicle's trick and its timer. Trick 1 rolls the vehicle left, 2 rolls it right and 3 makes it loop.
-// Zero ends the trick. Any other number is ignored and returns false.
+// Sets the vehicle's trick, resets its timer and returns true for a vehicle with a trick number from 0 to 3.
+// Zero ends the trick, 1 rolls left, 2 rolls right and 3 makes the vehicle loop.
+// Returns false for any other number or if the entity does not identify a vehicle.
 // @retail 0x9fdb0
 bool c_vehicle_trick_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -909,8 +915,8 @@ static inline void unit_set_grenade_type(long unit_index, short grenade_type)
 	unit->current_grenade_index = (byte)grenade_type;
 }
 
-// Requests that a unit enter a seat of a vehicle, if the unit has no parent, both objects are alive and the seat
-// accepts the unit.
+// Requests that a unit enter a vehicle seat and returns true if the request handler accepts entry.
+// The unit must have no parent, both objects must be alive and the seat must accept the unit.
 // @retail 0x9ec50
 bool c_unit_enter_vehicle_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1016,8 +1022,8 @@ bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const 
 	return result;
 }
 
-// Starts the throw of a grenade by a living biped. The grenade itself comes with the release event.
-// Returns true even if the biped refuses the request.
+// Requests the grenade throw animation and returns true once it sends the request to a living biped.
+// The biped can refuse the request. The grenade itself comes with the release event.
 // The empty branches match the original's code.
 // @retail 0x9f270
 bool c_unit_grenade_initiate_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
@@ -1087,8 +1093,9 @@ bool c_unit_grenade_release_event_definition::apply(long entity_count, long cons
 	return result;
 }
 
-// Starts a melee attack by a living biped. The target can be another biped or a vehicle, and anything else becomes
-// NONE. A separate melee damage event deals the damage. The caller ignores the result, which is always false.
+// Requests a melee attack by a living biped and always returns false. The caller ignores the result.
+// The target can be another biped or a vehicle. Any other target becomes NONE.
+// A separate melee damage event deals the damage.
 // @retail 0x9fac0
 bool c_unit_melee_initiate_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1114,7 +1121,8 @@ bool c_unit_melee_initiate_event_definition::apply(long entity_count, long const
 	return false;
 }
 
-// Asks an overturned vehicle to turn itself over for a unit (_unit_request_vehicle_flip), if both are alive.
+// Requests a vehicle flip for a unit and returns true if the request handler accepts it.
+// Both the vehicle and the unit must be alive. The vehicle receives _unit_request_vehicle_flip.
 // @retail 0x9fbf0
 bool c_vehicle_flip_event_definition::apply(long entity_count, long const *entities, long data_size, void const *payload)
 {
@@ -1386,8 +1394,9 @@ bool c_game_engine_player_entity_definition::read_creation_data(long data_size, 
 	return false;
 }
 
-// Writes the requested parts of an update, as far as they fit, and adds the flags of those written.
-// Can return true even if no requested part fits.
+// Writes the requested fields that fit and returns true if the stream has room for all presence bits
+// and the caller's reserved bits. Adds the flags of the fields written to written_flags.
+// The result can be true even if no requested field fits.
 // @retail 0x9b240
 bool c_game_engine_player_entity_definition::write_update(long is_creation, long requested_flags, dword *written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits)
 {
@@ -1546,7 +1555,8 @@ void c_breakable_surface_group_entity_definition::write_creation_data(long data_
 	bitstream_write_buffer(stream, creation, k_surface_group_index_bits);
 }
 
-// Reads the number of a new group. Returns false for NONE or if the stream ended early.
+// Reads the new group number and returns true if the stream contains the whole number and it is not NONE.
+// GAME_BUILD also requires a group number from 0 through 7.
 // @retail 0x9ceb0
 bool c_breakable_surface_group_entity_definition::read_creation_data(long data_size, short *group_index, s_bitstream *stream)
 {
@@ -1591,8 +1601,9 @@ bool c_breakable_surface_group_entity_definition::read_update(long is_creation, 
 	return true;
 }
 
-// Sets the bits of the surfaces of the group that are broken and clears those of the whole ones. A slot
-// stands for no surface when both its numbers are NONE. The flag stays set even when no bit changed.
+// Updates the group's mask when requested and always returns true. Sets a bit for each broken surface
+// and clears it for each intact one. A slot stands for no surface when both its numbers are NONE.
+// The request flag stays set even when no bit changes.
 // @retail 0x9d000
 bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity_slot *entity, dword *flags, long state_size, dword *mask)
 {
@@ -1633,7 +1644,8 @@ bool c_breakable_surface_group_entity_definition::collect_state_changes(s_entity
 	return true;
 }
 
-// Breaks the surfaces that the state names, without effects, unless breakable surfaces are turned off.
+// Breaks the surfaces selected by the mask without effects and always returns true.
+// If breakable surfaces are turned off, it leaves them intact.
 // @retail 0x9d110
 bool c_breakable_surface_group_entity_definition::apply_update(s_entity_slot *entity, long flags, long state_size, long state)
 {

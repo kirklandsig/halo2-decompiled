@@ -25,8 +25,8 @@ enum
 	k_shape_user_data_maximum_number = 16
 };
 
-// Samples the velocity of a world point that moves with the component's main body and gives the body's transform.
-// Reports the change since the previous velocity sample and saves the current sample.
+// Returns true when it samples the velocity of a world point moving with the component's main body.
+// Writes the body's transform and the change since the previous velocity sample. Saves the current sample.
 // Returns false and leaves the outputs alone without a component or a main body.
 // The returned rotation is always the identity on success, even after computing the relative rotation.
 // @retail 0x182020

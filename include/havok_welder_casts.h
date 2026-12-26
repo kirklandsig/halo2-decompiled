@@ -3,7 +3,8 @@
 #ifndef HAVOK_WELDER_CASTS_H
 #define HAVOK_WELDER_CASTS_H
 
-/* The tree inherits the wrapper's placement and key. Each part along the path that passes the filter
+/* Casts the first body against the wrapped tree and reports hits to the collector.
+   The tree inherits the wrapper's placement and key. Each part along the path that passes the filter
    gets its own key and cast. The optional start collector receives contacts at the starting position. */
 void __cdecl havok_welder_linear_cast(
 	void const *other_body, void const *wrapped_body, void const *input, void *collector, void *start_collector);

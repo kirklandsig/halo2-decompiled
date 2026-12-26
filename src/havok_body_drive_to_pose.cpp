@@ -18,6 +18,9 @@ inline __m128 havok_vector_from_one_number(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
+// This view reads the motion's centers and rotation and calls its two velocity setters.
+// The numbered methods hold the places of operations declared in c_motion_dispatch in havok_motion_base.h.
+// The world center here includes the fourth component that follows m_center_of_mass in havok_components.h.
 class c_havok_motion_velocity_control
 {
 public:

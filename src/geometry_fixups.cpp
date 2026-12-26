@@ -35,7 +35,8 @@ CHECK_OFFSET(s_fixup_group, resource_count, offsetof(s_geometry_block_info, reso
 CHECK_OFFSET(s_fixup_group, resources, offsetof(s_geometry_block_info, resources));
 CHECK_OFFSET(s_fixup_group, owner_tag_section_offset, offsetof(s_geometry_block_info, owner_tag_section_offset));
 
-// A vertex stream can live directly in the section or in an array linked by an earlier entry.
+// Returns the vertex stream this entry targets. The stream can live directly in the
+// section or in an array linked by an earlier entry.
 PRIVATE inline s_fixup_element *fixup_entry_target(s_fixup_entry *entry, byte *section_data)
 {
 	if (entry->target_index == k_fixup_inline_target_index)

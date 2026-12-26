@@ -9,7 +9,7 @@ struct s_new_hud_bitmap_widget;
 struct box2f;
 struct s_interface_sound_block;
 
-/* Returns the bitmap index, bitmap size in pixels and sprite bounds in texture coordinates.
+/* Writes the bitmap index, bitmap size in pixels and sprite bounds in texture coordinates.
    The alternate style takes the second image when available. Without a shader or image, only the
    index is set to NONE. */
 void __fastcall new_hud_get_widget_bitmap(

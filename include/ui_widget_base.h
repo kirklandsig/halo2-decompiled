@@ -1,4 +1,6 @@
-/* Menu lists link row widgets to records and send changes of focus to their handlers.
+/* Defines an alternate view of menu widgets and the helpers that draw them in a window.
+   Start with c_widget and its description of how it shares fields and methods with c_ui_widget
+   and c_ui_item_list. Lists link rows to records and notify handlers when focus changes.
    The skin supplies scroll arrows and animations for each row. */
 
 #ifndef UI_WIDGET_BASE_H
@@ -112,7 +114,8 @@ public:
 	virtual void focus_first_child(c_widget *widget) {}
 	virtual void focus_next_sibling() {}
 	virtual void focus_previous_sibling() {}
-	/* Slot 10 passes input to the list (ui_list_navigation.cpp). */
+	/* Passes input to the list and returns true if the list or a parent handles it.
+	   This is slot 10 in ui_list_navigation.cpp. */
 	virtual bool handle_event(s_widget_event *event)
 	{
 		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::handle_event((s_widget_event *)event);
@@ -133,7 +136,7 @@ public:
 	   The widget must belong to a screen. */
 	bool widget_has_overlying_window();
 
-	/* At either end of the list, continue from the other end. */
+	/* Return the next or previous sibling. At either end, continue from the other end. */
 	__forceinline c_widget *next_wrapped() { return (c_widget *)((c_ui_widget *)(void *)this)->next_wrapped(); }
 	__forceinline c_widget *previous_wrapped()
 	{
@@ -151,7 +154,8 @@ public:
 		return ((c_ui_widget *)(void *)this)->c_ui_widget::handle_event((s_widget_event *)event);
 	}
 
-	/* The event points to a row. Focus on any descendant counts. */
+	/* Return true if the given row or one of its descendants has focus.
+	   The event pointer carries the row widget. */
 	bool list_has_selected_item(s_widget_event *event)
 	{
 		return ((c_ui_item_list *)(void *)this)->c_ui_item_list::focus_is_on_item((c_ui_widget *)event);
@@ -286,7 +290,8 @@ struct s_float_rect
    A missing row or a record index of NONE sends nothing. */
 void list_notify_focus(void *item, c_widget *widget);
 
-/* A scroll arrow needs a filled end row with another record beyond it. */
+/* Return true if the first row has a record with another before it, or the last row has
+   a record with another after it, respectively. These tests control the scroll arrows. */
 bool list_has_items_above(c_widget *widget);
 bool list_has_items_below(c_widget *widget);
 
@@ -301,10 +306,11 @@ inline c_widget *list_find_selected_row(c_widget *widget)
    get the offsets of the top quarters. Positive y points up. Full-screen windows get zero on both axes. */
 void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short *y);
 
-/* A list without a definition uses skin zero. */
+/* Return the list's skin index. A list without a definition uses skin zero. */
 inline long list_get_skin_index(c_widget *widget) { return ((c_ui_item_list *)(void *)widget)->get_skin_index(); }
 
-/* Return NULL for a missing skin or an index outside the skin list. */
+/* Return the list skin at the given index. Return NULL for a missing skin or an index
+   outside the skin list. */
 s_sprite_placement *ui_definition_get_skin(short index);
 
 /* Depth is the animation offset along z. */
@@ -319,7 +325,8 @@ s_float_rect *ui_project_rectangle(s_float_rect *rect, real depth, short_rectang
 void ui_draw_sprite(
 	s_sprite_element *element, s_float_rect *from, s_float_rect *to, dword color, long clamp, long mode);
 
-/* The buffer holds one localized UI string, including its terminator. */
+/* Load a localized string from the UI definition into the buffer.
+   The buffer holds one string including its terminator. */
 inline void s_ui_string_buffer::load(long string_handle) { ui_definition_get_string(string_handle, text); }
 
 #endif

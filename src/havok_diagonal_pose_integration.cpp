@@ -4,8 +4,9 @@
 
 #include "havok_diagonal_motion.h"
 
-// The new rotation matrix converts the local centre of mass offset to world space.
-// Subtracting that offset from the new centre gives the body's origin.
+// Saves both velocities for sweep interpolation and advances the body's pose by *step seconds.
+// The new rotation matrix converts the local center of mass offset to world space.
+// Subtracting that offset from the new center gives the body's origin.
 // @retail 0x31b060
 void c_havok_diagonal_motion_step::havok_diagonal_motion_integrate_pose(float const *step)
 {

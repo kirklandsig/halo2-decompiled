@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// A multiray agent starts with one inactive contact slot for each ray in the shape.
+// Initialize one inactive contact slot for each ray in the shape.
+// The penetration query reports nothing in either body order.
 #include "havok_multiray_agents.h"
 #include "havok_phantom_agent.h"
 

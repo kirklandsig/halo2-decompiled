@@ -194,7 +194,7 @@ word g_online_result_upload_port;
 extern char const g_online_result_upload_path_literal[] = "/upload_server/stats.ashx";
 char const *g_online_result_upload_path = g_online_result_upload_path_literal;
 
-// Connects to one of the known upload servers, picked by the number of failed attempts.
+// Returns true if a connection attempt starts. The number of failed attempts selects the upload server.
 // @retail 0xb40b0
 bool online_result_upload_connect()
 {

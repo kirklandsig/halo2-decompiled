@@ -27,10 +27,11 @@ enum { k_obstacle_list_capacity = 64 };
 #define k_obstacle_collect_climb 0x20
 #define k_obstacle_collect_destructible 0x40
 
-/* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the repeller.
-   A retry can reassign bit 0 to destructible objects (bit 3) in one group. Bit 1 marks overlap with
-   the goal. Bits 4 through 8 allow smashing, jumping over, vaulting, climbing and leaping onto the
-   object, respectively. Bit 9 marks a friendly vehicle driving ahead. */
+/* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the
+   repeller, a point the actor tries to keep away from. A retry can reassign bit 0 to destructible
+   objects (bit 3) in one group. Bit 1 marks overlap with the goal. Bits 4 through 8 allow smashing,
+   jumping over, vaulting, climbing and leaping onto the object, respectively. Bit 9 marks a friendly
+   vehicle driving ahead. */
 struct s_obstacle
 {
 	word flags;
@@ -70,8 +71,9 @@ struct s_obstacle_hit
 short obstacle_list_find_containing(
 	s_obstacle_list const *list, short ignore_index, point2f const *point, real radius);
 
-/* The directions from the point that pass the obstacle, grown by the radius and 1/256, on either side. At
-   the obstacle's center they point along -y and y, with a tangent length of 0. */
+/* Writes the directions to pass on either side of the obstacle and the distance to the points of contact.
+   The obstacle grows by radius plus 1/256. Within 0.0001 of its center, the right direction is -y,
+   the left direction is +y and the tangent length is zero. */
 void __fastcall obstacle_tangent_directions(
 	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *right_direction,
 	point2f *left_direction, real *tangent_length);

@@ -38,7 +38,8 @@ public:
 	void havok_shape_list_agent_linear_cast_swapped(long other, s_havok_shape_list_side const *description,
 		s_havok_shape_list_cast_query const *query, long collector, long start_collector);
 
-	/* Reverses only the normals appended by this call. */
+	/* Appends contacts between the list's children and the other body.
+	   It reverses the normals of the new contacts and leaves earlier contacts untouched. */
 	void havok_shape_list_agent_collect_contacts_swapped(long other_body,
 		s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits);
 

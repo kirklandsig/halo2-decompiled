@@ -9,8 +9,9 @@
 #define k_xnkid_low_bits_mask 0xf
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
-// Stores a session's key in a registry entry after unregistering the old key. Failed registration leaves the
-// entry invalid. Sessions using local addresses fill a valid entry without calling XNetRegisterKey.
+// Replaces a session's key and returns true if the registry entry is valid afterward.
+// Unregisters the old key first. Failed registration leaves the entry invalid.
+// Sessions using local addresses fill a valid entry without calling XNetRegisterKey.
 // The repeated tests and the references match the original's code.
 // @retail 0x7a920
 bool transport_security_register_key(long index, long uses_local_addresses, bool host, const XNKID *kid, const XNKEY *key)
@@ -38,8 +39,9 @@ bool transport_security_register_key(long index, long uses_local_addresses, bool
 	return entry_valid;
 }
 
-// Creates a host key and marks its identifier for online play or system link. Local sessions use zeros.
-// Even if key creation fails, the function tries to register the key and returns the registration result.
+// Creates a host key and returns true if registration leaves a valid entry.
+// Marks the identifier for online play or System Link. Local sessions use zeros.
+// Even if key creation fails, the function tries to register the key.
 // @retail 0x7a8a0
 bool transport_security_create_key(long uses_local_addresses, long index, bool online)
 {
@@ -62,8 +64,8 @@ bool transport_security_create_key(long uses_local_addresses, long index, bool o
 	return false;
 }
 
-// Turns a console's network address into a secure address using the key in one registry entry.
-// The entry must be valid and both the entry and the session must use secure addresses.
+// Returns true if the key in this registry entry converts the console's network address to a nonzero
+// secure IPv4 address. The entry must be valid and both the entry and the session must use secure addresses.
 // A converted IPv4 address of zero is stored with the supplied port but counts as a failure.
 // @retail 0x7adf0
 bool transport_security_get_address(long key_index, long uses_local_addresses, const XNADDR *xnaddr, word port,
@@ -87,8 +89,8 @@ bool transport_security_get_address(long key_index, long uses_local_addresses, c
 	return result;
 }
 
-// Turns a console's network address into a secure address using the specified key.
-// A key index of NONE tries the registry in order until a conversion succeeds.
+// Returns true if a key converts the console's network address to a nonzero secure IPv4 address.
+// Uses the specified key. A key index of NONE tries the registry in order until a conversion succeeds.
 // @retail 0x7ab10
 bool transport_security_find_address(long key_index, long uses_local_addresses, word port, const XNADDR *xnaddr,
 	s_network_address_and_port *address)

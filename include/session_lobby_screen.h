@@ -109,7 +109,7 @@ public:
 	   the party tries to stop the countdown through its first controller in the session. */
 	void update_countdown(bool leads_party);
 
-	/* When team play turns on or off, close the selectors and fit saved teams to the variant's team limit.
+	/* Close the selectors and fit saved teams to the variant's team limit when team play turns on or off.
 	   A change of limit alone leaves the selectors alone. */
 	void reset_teams_on_game_change(byte *variant);
 
@@ -119,10 +119,12 @@ public:
 	/* Start the countdown or open Settings for the leader. Opening Settings requests a stop to the countdown. */
 	void handle_lobby_choice(s_controller_reference **controller, long *item);
 
-	/* Handle team choices, the countdown, leaving the lobby, the last results and signing in.
-	   X opens the team selector or confirms the choice. During a countdown it first tries to stop or delay
-	   the countdown, and a press that does so ends there. Left and Right change an open choice.
-	   B or Back cancels a team choice first. A or Start confirms it or asks to shorten a running countdown.
+	/* Handle lobby input and return true if the lobby or its base screen consumes the event.
+	   The lobby consumes events while a dialog is open or the party is absent.
+	   X confirms an open team choice. Otherwise it tries to stop or delay a running countdown before
+	   opening the selector. A press that makes the request ends there. Left and Right change an open choice.
+	   B or Back cancels a team choice first. Otherwise it lets the leader stop the countdown or handles leaving.
+	   A or Start confirms a choice or asks to shorten a running countdown. White shows the last results.
 	   Before the countdown, A or Start on a free controller opens sign-in if the lobby has a free slot. */
 	virtual bool handle_event(s_widget_event *event);
 

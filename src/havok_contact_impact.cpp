@@ -51,7 +51,7 @@ static __forceinline void havok_vector_length3(hkVector4 const &vector, real *le
 	_mm_store_ss(length, accumulated);
 }
 
-/* The length of the difference of two vectors, over the first three components. */
+/* Writes the distance between two vectors to length. Uses only the first three components. */
 static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVector4 const &second, real *length)
 {
 	__m128 difference = _mm_sub_ps(first.m_quad, second.m_quad);
@@ -62,9 +62,10 @@ static __forceinline void havok_vector_distance3(hkVector4 const &first, hkVecto
 	_mm_store_ss(length, sum);
 }
 
-/* Records an impact on the moving component if the contact passes the speed and biped checks.
-   The speed must exceed limit. Against a fixed body only absolute speed counts, otherwise the lower of
-   absolute and relative speed counts. The recorder receives the excess over target_speed. */
+/* Records an impact on the moving component and returns true if the contact passes the speed
+   and biped checks. Otherwise returns false. The speed must exceed limit. Against a fixed body
+   only absolute speed counts. Otherwise the lower of absolute and relative speed counts.
+   The recorder receives the excess over target_speed. */
 // @retail 0x279410
 bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pair, hkEntity *moving,
 	hkEntity *opposing, real limit, real target_speed, real closing_speed)
@@ -78,8 +79,8 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	}
 	s_havok_component *moving_component = havok_component_get(component_index);
 	s_object_common_datum *entity = (s_object_common_datum *)havok_object_get(moving_component->object_index);
-	// When the opponent has a component, the original looks up the moving component again.
-	// The biped test below therefore checks the same object twice.
+	// The original looks up the moving component again if the opposing index differs from NONE.
+	// A missing property gives zero, which also passes. The biped test checks the same object twice.
 	s_havok_component *moving_component_again = other_component_index != NONE ? havok_component_get(component_index) : NULL;
 	s_object_common_datum *moving_object_again = moving_component_again ?
 		(s_object_common_datum *)havok_object_get(moving_component_again->object_index) : NULL;
@@ -101,7 +102,7 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 
 	s_biped_record *current = NULL;
 	// A lunge resets the countdown to 0.3 seconds in ticks.
-	// While it runs, the biped skips impacts against any body with a component.
+	// While it runs, the biped skips impacts if the opposing component index differs from NONE.
 	if (entity->object_type == _object_kind_biped)
 	{
 		current = (s_biped_record *)havok_object_get(moving_component->object_index);

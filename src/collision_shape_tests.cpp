@@ -144,7 +144,8 @@ struct s_shape_result
 	plane3f plane;
 };
 
-// In the sphere tests, the scale factor comes first only for the j component to match the original's code.
+// Scales a vector for the sphere tests. The scale factor comes first only for the j component
+// to match the original's code.
 PRIVATE inline void shape_scale3d(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = vector->i * scale;
@@ -252,7 +253,7 @@ bool collision_find_deepest_penetration(s_collision_shape_collection const *shap
 	return false;
 }
 
-// The cylinder and slab tests sum the products from Z to X.
+// Computes the dot product for the cylinder and slab tests, summing the products from Z to X.
 PRIVATE inline real shape_dot_reverse(vector3f const *first, vector3f const *second)
 {
 	return first->k * second->k + first->j * second->j + first->i * second->i;
@@ -434,8 +435,8 @@ bool collision_trace_cylinder(
 	return true;
 }
 
-// Report the first fraction of the segment inside the prism, or zero for a start inside.
-// Even a side hit returns the plane of the outer face.
+// Returns true if the segment intersects the prism. Writes the first fraction inside the prism
+// to hit_fraction, or zero for a start inside. Even a side hit gives the plane of the outer face.
 // @retail 0x2466b0
 bool collision_trace_prism(
 	point3f const *start,

@@ -31,9 +31,9 @@ void __fastcall player_control_point_view(long user_index, vector3f const *forwa
    Skips NONE users and, after initialization, unchanged assignments. */
 void __fastcall player_control_set_unit(long user_index, long unit_index);
 
-/* Returns the unit's camera and eye position. In a seat, unit_index becomes the vehicle and the
-   camera comes from the seat. If the seat can steer and has a third-person camera, the position is
-   the vehicle's center of mass.
+/* Fills the caller's camera record with the unit's camera and eye position.
+   In a seat, unit_index becomes the vehicle and the camera comes from the seat.
+   If the seat can steer and has a third-person camera, the position is the vehicle's center of mass.
    Without a unit both indices are NONE, the camera is NULL and the position is untouched. */
 void __fastcall player_control_get_camera(long user_index, s_player_control_camera *camera);
 

@@ -89,8 +89,10 @@ union s_player_control_angle_pair
 	vector2f angles;
 };
 
-/* Holding a stick axis at or beyond the threshold speeds up the turn. The two ramp values give the
-   time in seconds to reach full speed and the final speed multiplier. */
+/* Scales the turn rate for one stick axis and updates its hold timer.
+   Holding the axis at or beyond the threshold speeds up the turn. Moving it below the
+   threshold resets the timer. The two ramp values give the time in seconds to reach
+   full speed and the final speed multiplier. */
 static __forceinline void player_control_ramp_turn_rate(real *turn, real *hold_time, real stick,
 	real const *threshold, s_player_turn_ramp const *ramp, real frame_seconds)
 {

@@ -32,7 +32,7 @@ bool __fastcall player_iterator_next_with_unit(long *iterator_storage);
 long __fastcall player_find_unit_item_of_type(long player_index, long objective_type);
 
 /* Announces when the player or team needs exactly 10, 30 or 60 more points to win.
-   Team games use the team's round score and their own events. Network clients leave
+   Team games use the team's round score and their own events. Distributed clients leave
    the announcement to the host. */
 void __fastcall player_announce_points_to_win(long player_index, long score);
 

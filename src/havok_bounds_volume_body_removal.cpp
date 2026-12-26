@@ -31,8 +31,8 @@ public:
 CHECK_OFFSET(c_havok_bounds_volume_overlap_list, overlapping_bodies, 0x80);
 CHECK_OFFSET(c_havok_bounds_volume_overlap_list, count, 0x84);
 
-// Notifies listeners even if the body is absent. If present, only the first match is removed,
-// and the last entry takes its place.
+// Removes the first matching body from the overlap list and puts the last entry in its place.
+// Listeners receive the body's membership flag before removal, even if the body is absent.
 // @retail 0x30b0a0
 void c_havok_bounds_volume_overlap_list::havok_bounds_volume_remove_body(long body)
 {

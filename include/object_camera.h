@@ -12,8 +12,9 @@ struct transform4x3f;
    turns the camera off. Outside a cutscene the renderer clears the camera after each view. */
 void __fastcall object_camera_set(long object_index, long marker_name, real field_of_view_degrees);
 
-/* Uses the first matching marker or falls back to the first node. No fallback node turns the camera off.
-   Returns whether a view was found. A non-null transform receives the view or the identity on failure. */
+/* Finds the camera's position and axes in the world and returns true if it finds a view.
+   Uses the first matching marker or falls back to the first node. No fallback node turns the camera off.
+   A non-null transform receives the view or the identity on failure. */
 bool __fastcall object_camera_get_transform(transform4x3f *transform);
 
 #endif

@@ -36,7 +36,8 @@ struct c_box_shape : c_convex_shape
 	/* Fills out with the eight corners in tag order and returns it. The radius is in the fourth component. */
 	virtual __m128 *get_vertices(__m128 *out) const;
 
-	/* Writes the farthest corner along direction with its tag in the low bits of the fourth component. */
+	/* Writes the farthest corner along direction with its tag in the low bits of the fourth component.
+	   The caller must supply separate vectors for direction and out. */
 	virtual void get_support(const __m128 *direction, __m128 *out) const;
 
 	/* Writes the count corners that the tags name, with each tag packed as in get_support. */

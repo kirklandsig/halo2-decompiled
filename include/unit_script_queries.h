@@ -11,7 +11,8 @@ union point3f;
    direction. Ignores obstructions and returns false for unit_index NONE. */
 bool __fastcall unit_is_facing_point(long unit_index, point3f const *point, real angle);
 
-/* Requires a valid unit index. Searches all four inventory slots, including stowed weapons. */
+/* Return true if any of the four inventory slots holds a weapon of the given definition.
+   Stowed weapons count. The unit index must be valid. */
 bool __fastcall unit_has_weapon_definition(long unit_index, long definition_index);
 
 #endif

@@ -22,21 +22,23 @@ enum e_voice_icon_frame
 c_ui_screen *__stdcall network_squad_browser_screen_load_system_link(s_screen_parameters *parameters);
 c_ui_screen *__stdcall matchmaking_screen_load(s_screen_parameters *parameters);
 
-/* Accept the dialog for any controller. */
+/* Always return true to close the dialog, whichever controller made the choice. */
 bool __stdcall dialog_callback_accept(long controller);
 
-/* The leader's editing flag stays set until the last screen in the shared submenu window closes. */
+/* Clear the local leader's editing flag when the shared submenu window has no open or pending screen. */
 void __fastcall session_lobby_clear_leader_in_settings(void);
 
-/* Require a map and variant data. Without a campaign ID, check only that the game type is in the
-   range 1 through 9. This also accepts the unused slots 5 and 6. */
+/* Return true if the lobby has a map, variant data and either a campaign ID or a game type
+   in the range 1 through 9. The range includes the unused slots 5 and 6. */
 bool __fastcall session_lobby_has_valid_game(void);
 
-/* Custom games reuse the saved map and variant, falling back to the first map and default rules. This
-   always returns true so the lobby can clear its invalid settings flag. */
+/* Try to restore custom game settings and always return true so the lobby can clear its invalid settings flag.
+   Custom games reuse the saved map and variant, falling back to the first map and default rules.
+   Other modes keep their settings. */
 bool __fastcall session_lobby_repair_custom_game(void);
 
-/* The team selector always has at least one choice, even if the map or game type is missing. */
+/* Return the number of teams the map allows for the selected game type.
+   Return at least one, even if the map or game type is missing. */
 long __fastcall session_lobby_get_maximum_teams(void);
 
 /* Return whether the lobby should pulse the text for this e_lobby_status. */
@@ -45,8 +47,9 @@ bool __fastcall session_state_text_is_pulsing(long status);
 /* Return 1 for a custom game with teams enabled, otherwise 0. */
 long __fastcall session_lobby_is_team_game(s_game_variant *variant);
 
-/* While the lobby is open, only the leader sees Start and Settings. Restore focus for the local lobby
-   leader when no local player is choosing a team and the game is not starting. */
+/* Show Start and Settings to the leader and the waiting message to everyone else.
+   Restore button focus for the local lobby leader when no local player is choosing a team
+   and the game is not starting. */
 void __fastcall session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen);
 
 void __fastcall player_list_item_hide_voice_icon(c_ui_widget *item);

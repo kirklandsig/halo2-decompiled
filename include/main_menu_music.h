@@ -20,7 +20,8 @@ struct s_main_menu_music
 	long wanted;  /* The attract timer can override the screen request here. */
 	/* The focused screen sets this preference. */
 	long enabled;
-	/* Time of the last change of playback on the window manager's clock. Zero allows an immediate change. */
+	/* Time of the last applied request on the window manager's clock, even if playback failed
+	   to start. Zero allows an immediate change. */
 	dword last_change_time_ms;
 	/* Index in g_object_looping_sounds, or NONE. A stop request clears it immediately. */
 	long sound_index;
@@ -50,8 +51,9 @@ void main_menu_music_update_playing(s_main_menu_music *music);
    copy keeps the previous choice. A missing or failed map enables music. */
 void main_menu_music_check_campaign(s_main_menu_music *music);
 
-/* Press Start and the main menu enable music. The browser, lobby and Xbox Live menu disable it. Campaign
-   loading checks the map. Other menu screens keep the previous choice. Leaving the menu map turns music off. */
+/* Sets the music preference from the focused screen. Press Start and the main menu enable music.
+   The browser, lobby and Xbox Live menu disable it. Campaign loading checks the map.
+   Other menu screens keep the previous choice. Leaving the menu map disables music. */
 void main_menu_music_check_screen(s_main_menu_music *music);
 
 /* Updates the menu music each frame from the focused screen's request, which the attract timer can override. */

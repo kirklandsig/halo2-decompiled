@@ -72,9 +72,8 @@ CHECK_SIZE(s_crate_model_info_view, 0x54);
 
 #define CRATE_TAG_GET(type, index) ((type *)g_tag_instances[(index) & 0xffff].bytes)
 
-// Binds the crate's model transforms and determines whether damage traces skip the crate.
-// Creation requires a bound physics model with at least one body. Damage traces skip the crate
-// if its tag requests it or every rigid body has level 1 or 2.
+// Sets up the crate and returns true if it binds the model transforms and finds at least one physics body.
+// Damage traces skip the crate if its tag requests it or every rigid body has level 1 or 2.
 // @retail 0x11bbf0
 bool __stdcall crate_create(long object_index, s_object_placement_data const *placement, long failure_flag_address)
 {
@@ -117,9 +116,10 @@ bool __stdcall crate_create(long object_index, s_object_placement_data const *pl
 	return result;
 }
 
-// Applies the forces of a crate with phantoms (volumes that act on the bodies inside them) or replacement bodies.
-// Records the current game tick while the crate is not at rest. Either condition keeps the crate awake for
-// another tick.
+// Updates the crate and returns true if it needs another tick.
+// Applies forces when the crate has a physics component and has phantoms or replacement bodies.
+// Phantoms are volumes that act on the bodies inside them. Records the current game tick while
+// the crate is moving. Either applying forces or being out of rest keeps the crate awake.
 // @retail 0x11bce0
 bool __stdcall crate_update(long object_index)
 {

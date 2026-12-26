@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /Gr
-// Queues the write of a save by its file index. The write uses the existing directory unless a new display name
-// makes it a rename, which first makes a new directory and copies the save's auxiliary file there.
+// Queues the write of a save by its file index. The write uses the existing directory unless the display name
+// changes. A rename creates a new directory and copies the auxiliary file there if it opens.
 
 #include "base_definitions.h"
 #include "saved_game_file_tasks.h"
@@ -14,10 +14,10 @@ struct s_saved_game_file;
 
 // The inline depth is set here to match the original's code.
 #pragma inline_depth(1)
-// Queues a write of size bytes to a save, after a copy to a new directory if the display name changes.
-// Returns whether the write was queued.
-// A rename waits for the file lock to use the shared copy buffer.
-// The worker tries to delete the old save before writing the main data.
+// Returns true if it queues a write of size bytes to the save.
+// A change of display name makes this a rename. The caller waits for the file lock to use the shared copy buffer.
+// The worker prepares the new directory and copies the auxiliary file if it opens.
+// It tries to delete the old save before writing the main data.
 // @retail 0x2173d0
 bool saved_game_file_write_async(long file_index, wchar_t const *new_name, void *buffer, dword size,
 	s_saved_game_file_task *task)

@@ -151,9 +151,9 @@ PRIVATE __forceinline void network_message_abort_reply_fill(s_network_message_jo
 	reply->reason = reason;
 }
 
-/* When a machine cancels its join, the host tries to remove it and reports the result in a join refusal.
-   The host identifies the machine by address and ignores the nonce, the join's random number that the message
-   repeats. An unknown or local address counts as success. */
+/* Tries to remove a machine that cancels its join and reports the result in a join refusal.
+   Only the host of an established session replies. It identifies the machine by address and ignores
+   the nonce, the join's random number that the message repeats. An unknown or local address counts as success. */
 // @retail 0x94150
 void network_message_handle_join_abort(c_session_message_dispatcher *handler, long address, const s_session_id *message)
 {
@@ -229,7 +229,8 @@ void __stdcall network_message_finish_leaving(c_session_message_dispatcher *hand
 // Most of the handlers from here on only find the session named in the message and check who sent it. The session does
 // the work. A message from the host must arrive on the host's connection. A message to the host is ignored elsewhere.
 
-// In a handoff the host names its successor and the machines answer before it gives up control.
+// Passes the proposed successor to the session only if the message arrives on the host's connection.
+// The machines answer the proposal before the host gives up control.
 // @retail 0x94350
 void c_session_message_dispatcher::handle_host_handoff(const s_network_message_handoff *message, long connection_index)
 {
@@ -446,8 +447,9 @@ void c_session_message_dispatcher::handle_mode_acknowledge(const s_network_messa
 		network_session_handle_mode_acknowledge(session, message, connection_index);
 }
 
-/* A view connects the simulation to one remote machine. This finds it by the index of the link connection.
-   The observer has separate indices for the channels over a connection. */
+/* Finds the simulation view for a remote machine by its link connection index.
+   A view connects the simulation to one remote machine. The observer uses separate indices
+   for the channels over a connection. */
 c_simulation_view *simulation_world_find_view_by_connection(c_simulation_world_state *world, long connection_index);
 
 #define SIMULATION_WORLD ((c_simulation_world_state *)g_simulation_shared_game)
@@ -568,8 +570,9 @@ static __forceinline void link_connection_close_refused(s_link_connection *conne
 	}
 }
 
-// Acts on another machine's refusal of a connection that this machine is opening. An established connection ignores
-// refusals even when the sequence number matches.
+// Closes a connection being opened if the refusal names its current local sequence and gives a reason
+// that ends the handshake. Other refusal reasons leave the connection open. An established connection
+// ignores refusals even when the sequence number matches.
 // @retail 0x94ae0
 void network_message_handle_connect_refuse(long connection_index, const s_network_message_connect_refuse *message)
 {

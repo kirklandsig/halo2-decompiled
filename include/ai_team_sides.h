@@ -1,4 +1,5 @@
-/* Groups teams into two sides for AI clumps and vocalization queues. */
+/* Groups teams into two sides for AI clumps and speech queues.
+   A clump is a group of actors that share a list of targets. */
 
 #ifndef AI_TEAM_SIDES_H
 #define AI_TEAM_SIDES_H

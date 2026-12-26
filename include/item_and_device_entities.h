@@ -64,13 +64,15 @@ public:
 	/* A joining machine must receive the item before synchronization can finish. */
 	virtual bool object_required_for_join(long object_index) { return true; }
 
-	/* Even after creation, try nearby positions if rounding would move the object outside the world. */
+	/* Returns true so the writer tries nearby positions if rounding moves the item outside the world.
+	   This applies even after creation. */
 	virtual bool should_keep_position_inside_world() { return true; }
 
 	/* Writes the common creation fields to the stream. */
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 
-	/* Builds the initial state from creation data. A new item starts in motion. */
+	/* Builds the initial state and returns true if the definition is an object definition.
+	   A new item starts with its rest flag clear. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 
 	/* Creates the object and returns its index or NONE. Consumed updates are cleared from flags. */
@@ -79,7 +81,9 @@ public:
 	/* Applies a received rest change before the common motion update. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
-	/* Writes requested fields that fit, leaving reserved_bits free. Reports the fields sent in written_flags. */
+	/* Writes the requested fields that fit and returns true if there is room for the bits that
+	   mark which fields are present. Leaves reserved_bits free. Check written_flags to see
+	   which fields were sent. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 
@@ -129,7 +133,7 @@ public:
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
 
-	/* Waits to send a targeted projectile until the peer knows the target entity. */
+	/* Returns true if the projectile has no target entity or the peer already knows that entity. */
 	virtual bool can_create_for_view(long entity, long observers);
 	virtual long collect_object_changes(long object_index, long requested_flags, long state_size, long state);
 	virtual long get_entity_type();
@@ -167,7 +171,8 @@ public:
 		return k_object_update_field_count + k_item_extra_field_count + k_weapon_extra_field_count;
 	}
 
-	/* Builds the initial item state with objective slot NONE. */
+	/* Builds the initial weapon state and returns true if the definition is an object definition.
+	   The objective slot starts at NONE. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
@@ -179,7 +184,8 @@ public:
 	/* Updates objective registration. Applies both round counts only if the first magazine can hold them. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
-	/* Sends the two round counts and battery use together. */
+	/* Writes a weapon update and returns true if the bits that mark which fields are present fit.
+	   Check written_flags for the fields sent. The two round counts and battery use travel together. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);
@@ -205,16 +211,19 @@ public:
 		return k_object_update_field_count + k_device_extra_field_count;
 	}
 
-	/* Only at creation does the writer try to correct rounding that moves a device outside the world. */
+	/* Returns false so later updates leave the rounded position alone. The writer still tries
+	   to correct rounding that moves a device outside the world at creation. */
 	virtual bool should_keep_position_inside_world() { return false; }
 
 	/* Discards smoothed motion. */
 	virtual void set_smoothing(long state_size, s_entity_data *state, long *block) {}
 
-	/* Builds the common state with both position values at zero. */
+	/* Builds the initial device state and returns true if the definition is an object definition.
+	   Both position values start at zero. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 
-	/* Applies position fields at creation and clears their flags to avoid applying them twice. */
+	/* Creates the device and returns its object index or NONE. Applies the received position
+	   fields immediately and clears their flags to avoid applying them twice. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
 	/* True if motion, scale, vitality, position and group target are equal at the precision of the network.
@@ -224,7 +233,8 @@ public:
 	/* Applies motion, then any received position and group target. */
 	virtual void apply_fields_to_object(long object_index, long flags, long state_size, long state);
 
-	/* Sends each position as a separate 14-bit fraction. */
+	/* Writes a device update and returns true if the bits that mark which fields are present fit.
+	   Check written_flags for the fields sent. Each position is a separate 14-bit fraction. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream);

@@ -75,7 +75,8 @@ public:
 			triangle_body, input, collector);
 	}
 
-	/* Each slot keeps its ID while separation stays below tolerance and releases it otherwise.
+	/* Updates the pair's contacts and writes the accepted contacts to the output.
+	   Each slot keeps its ID while separation stays below tolerance and releases it otherwise.
 	   A contact that the manager refuses gets no ID and is left out of the output. */
 	virtual void process_contacts(
 		void const *capsule_body, void const *triangle_body, void const *input,
@@ -88,8 +89,8 @@ public:
 	virtual void cleanup();
 
 protected:
-	/* The same queries for c_havok_triangle_capsule_agent, which overrides the virtual functions and calls
-	   these with the two sides exchanged. */
+	/* Call the capsule-first implementations directly, bypassing the virtual overrides.
+	   c_havok_triangle_capsule_agent exchanges the two sides before calling these functions. */
 	void havok_capsule_triangle_agent_penetrations(
 		void const *capsule_body, void const *triangle_body, void const *input, void *collector)
 	{

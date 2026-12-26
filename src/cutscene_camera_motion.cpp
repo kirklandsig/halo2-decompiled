@@ -66,7 +66,8 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 	out->k = k;
 }
 
-// Builds a speed profile for a camera pan from its duration, acceleration and deceleration times and end rates.
+// Builds a speed profile for a camera pan and returns true if the profile is valid.
+// The inputs give the duration, acceleration and deceleration times and the rates at both ends.
 // Start and end rates are multiples of the peak rate. The profile's own rates are shares of the whole way per tick.
 // With a peak rate of 1 the pan would cover some distance d, so a peak rate of 1 / d covers the way exactly once.
 // Returns false and leaves the profile invalid if the rounded duration or d is too small.
@@ -445,9 +446,9 @@ static inline real camera_unit_animation_seconds(c_animation_channel const *unit
 	return result;
 }
 
-// Gets the matrix of the animated camera and how many seconds it is into its animation. Returns false if the
-// graph has no animation of that name. An out-of-bounds position becomes the origin before the optional
-// cutscene flag transform applies.
+// Returns true if it finds the named animation and writes the camera matrix and elapsed seconds.
+// Returns false if the graph has no animation of that name. An out-of-bounds position becomes the
+// origin before the optional cutscene flag transform applies.
 // @retail 0x16cfa0
 bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_out)
 {
@@ -523,8 +524,9 @@ static __forceinline long camera_cluster_from_point(point3f *point)
 	return result;
 }
 
-// Returns the cluster that holds the camera, or NONE. A cluster is a part of the level. The game looks up in the
-// level's tables which other clusters can be seen from it (game_visible_clusters_get).
+// Returns the cluster the game uses to determine visibility for the scripted camera, or NONE.
+// A cluster is a part of the level. The game looks up in the level's tables which other clusters
+// can be seen from it (game_visible_clusters_get).
 // Point mode uses the stored position without applying a live object transform. A pan uses its destination.
 // Animation and first-person modes use the current view.
 // @retail 0x16cee0

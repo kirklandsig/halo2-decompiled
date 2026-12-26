@@ -27,11 +27,13 @@ long __fastcall campaign_ai_player_count();
 /* Returns the first teammate's unit, or NONE without extra players or an available teammate. */
 long __fastcall campaign_find_unit_to_start_beside(long player_index);
 
-/* Tries to place the player beside each teammate. On failure reserves the unit for respawn and returns false. */
+/* Tries each teammate in turn and returns true if the player is placed beside one.
+   On failure reserves the unit for respawn and returns false. */
 bool __fastcall campaign_start_beside_teammate(long player_index);
 
-/* With extra players, prepends the available units and returns true. Script slot 1 comes
-   before slot 0, followed by the remaining units. Otherwise returns false and leaves the list alone. */
+/* Prepends the available units and returns true for a campaign with extra players, even if no units
+   are available. Script slot 1 comes before slot 0, followed by the remaining units.
+   Without extra players, returns false and leaves the list alone. */
 bool __fastcall campaign_list_player_units(long list_index);
 
 /* Returns player three's unit for player one or player four's for player two, or NONE if unpaired. */
@@ -47,7 +49,8 @@ void __fastcall campaign_players_hide_with_unit(long unit_index, bool hidden);
 /* True if a player in the larger campaign is holding this unit for respawn. */
 bool __fastcall campaign_unit_is_kept(long unit_index);
 
-/* With extra players, counts a missing unit as a death only after the first spawn and without a kept unit. */
+/* Returns true if a campaign has extra players and this player has neither a current unit nor a kept
+   unit after the first spawn. */
 bool __fastcall campaign_player_has_fallen(long player_index);
 
 /* Requests deletion of the reserved unit in campaigns configured for extra players. */
@@ -56,7 +59,7 @@ void __fastcall campaign_release_kept_unit(long player_index);
 /* Requests respawn without the usual delay or danger checks. Still waits for a cutscene to end. */
 void __fastcall campaign_retry_placement();
 
-/* If rider_index is either script player's unit, reserves the other units outside the script pair.
+/* Reserves the units outside the script pair when rider_index is either script player's unit.
    The respawn countdown then brings nobody back until a teammate is on foot, not even players who had no unit before.
    An initial spawn can still go ahead. */
 void __fastcall campaign_players_wait_for_rider(long rider_index);

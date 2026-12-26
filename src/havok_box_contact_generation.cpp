@@ -230,7 +230,8 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		table->full = true;
 		return;
 	}
-	// Optionally test neighboring edge pairs, then check whether edge coverage completes the manifold.
+	// Optionally test neighboring edge pairs, then count contacts on each edge.
+	// With at least three contacts, the manifold is complete if no edge is counted exactly once.
 	if (g_havok_box_neighbor_edges_enabled)
 	{
 		int const first_edge_0 = g_havok_first_box_axis_table[first_axis + 1];

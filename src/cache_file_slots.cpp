@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-/* The six cache files on the hard disk that maps are copied to: their paths, sizes and headers, and the choice
-   of the slot for a new copy. */
+/* Manages the paths, sizes and headers of the six files that hold copies of maps on the hard disk.
+   Start at cache_file_choose_slot to see where a new copy goes and cache_file_header_read to see how
+   the game checks a map already in a slot. */
 
 #include "base_definitions.h"
 #include "files.h"
@@ -99,7 +100,8 @@ __forceinline long cache_file_size_limit(long slot_index)
 	return result;
 }
 
-// The same as cache_file_size_limit, but not inlined, to match the original's code.
+// Returns the slot capacity in bytes, or zero for an unknown slot.
+// Calls cache_file_size_limit without inlining this wrapper to match the original's code.
 __declspec(noinline) long cache_file_size_limit_out_of_line(long index);
 
 // @retail 0x214c90
@@ -139,7 +141,7 @@ __forceinline s_cache_header *cache_file_get_header(s_cache_file *file)
 	return (s_cache_header *)file->header;
 }
 
-// Reads the map header of a slot's file and waits for it. Returns false if the header is not valid.
+// Waits for the slot's header read and returns true only if the whole header arrives and passes cache_header_verify.
 // @retail 0x2149c0
 bool cache_file_header_read(long slot_index)
 {
@@ -171,7 +173,7 @@ bool cache_file_header_read(long slot_index)
 	return failure_result;
 }
 
-/* the time when the map was copied into the slot */
+/* Returns a pointer to the copy time in the slot's map header. */
 __forceinline FILETIME const *cache_file_time(s_cache_file const *file)
 {
 	return &((s_copy_header_view const *)file->header)->copy_time;
@@ -184,6 +186,7 @@ __forceinline FILETIME cache_file_current_time(void)
 	return result;
 }
 
+// Returns true if the search should replace current_best with candidate as the slot to overwrite.
 // The slot search calls the replacement test separately to match the original's code.
 __declspec(noinline) bool cache_file_slot_is_worse_than(long current_best, long candidate);
 

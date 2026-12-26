@@ -50,8 +50,9 @@ bool saved_game_has_name_change(long file_index, word const *name)
 	return result;
 }
 
-// Appends a location to a device's list and writes its slot to index. Returns false if the cache is absent or
-// the list is full. unit is the device number. The cache has a list only for the hard disk, number 0.
+// Returns true if it adds the location to the device's list and writes its slot to index.
+// Returns false if the cache is absent or the list is full. unit is the device number.
+// The cache has a list only for the hard disk, number 0.
 // @retail 0x216990
 bool saved_game_storage_add_location(long unit, c_location_record const *record, long *index)
 {
@@ -97,8 +98,9 @@ void saved_game_storage_remove_location(long file_index)
 	}
 }
 
-// Returns the index a file has after another one was removed. If that one came earlier on the same device,
-// the slot goes down by one and the generation is refreshed. Otherwise the index stays as it was.
+// Returns the file's index after another file is removed. Built-in indices stay unchanged.
+// Without a cache the index also stays unchanged. Otherwise, if the removed file came earlier on
+// the same device, the slot goes down by one and the generation is refreshed.
 // @retail 0x217300
 long saved_game_reindex_after_removal(long file_index, long removed_index)
 {
@@ -344,7 +346,7 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 	*capacity = (word)count;
 }
 
-// Reads a game variant by file index. Returns true if the read succeeds and the settings are valid.
+// Reads a game variant by file index and returns true if the read succeeds and the settings are valid.
 // The check runs on a copy because it resets invalid settings, so variant keeps them as read.
 // @retail 0x212bc0
 bool game_variant_load(long file_index, s_game_variant *variant)
@@ -364,9 +366,9 @@ bool game_variant_load(long file_index, s_game_variant *variant)
 	return result;
 }
 
-// Searches disk and built-in variants by name without regard to case and optionally loads the match.
-// A failed load skips other matches of the same type.
-// An empty name succeeds only if the caller supplies a variant to fill with defaults.
+// Returns true if a name matches a disk or built-in variant and any requested load succeeds.
+// The search ignores case. A failed load skips other matches of the same type.
+// An empty name succeeds only if the caller supplies a variant to fill with Slayer defaults.
 // @retail 0x212c20
 bool __stdcall game_variant_find_by_name(word const *name, s_game_variant *variant, long *file_index)
 {
@@ -422,19 +424,6 @@ enum
 	_starting_weapon_sword = 17
 };
 
-/* Values of map_pickup_palette, by the names of the same presets. game_engine_apply_weapon_set puts these
-   weapons in place of those that lie on the map. */
-enum
-{
-	_map_pickups_rocket_launcher = 2,
-	_map_pickups_shotgun = 3,
-	_map_pickups_sword = 4,
-	_map_pickups_brute = 5,
-	_map_pickups_rifles = 11,
-	_map_pickups_sniper_rifles = 12,
-	_map_pickups_pistols = 14
-};
-
 /* The choice that leaves a vehicle out. Its value depends on how many choices a kind of placement offers. */
 enum
 {
@@ -485,8 +474,10 @@ PRIVATE s_matchmaking_ruleset_entry const g_matchmaking_ruleset_table[k_matchmak
 	{ L"Land Grab", _matchmaking_preset_land_grab, _variant_defaults_territories },
 };
 
-// Builds one of the named matchmaking variants by applying preset rules to the game type defaults. All times are in
-// seconds.
+// Builds one of the named matchmaking variants by applying preset rules to the game type defaults.
+// All times are in seconds. Menu setting 0x0f ranges from 0 through 16. Its effect is unknown.
+// The Snipers preset uses the sniper rifle and weapon 13 in the multiplayer weapon list.
+// The code does not identify the weapon at that position.
 // @retail 0x212f40
 void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 {
@@ -508,7 +499,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		break;
 	case _matchmaking_preset_rifle_duel:
 		variant->score_limit = 10;
-		variant->map_pickup_palette = _map_pickups_rifles;
+		variant->map_pickup_palette = _weapon_set_rifles;
 		variant->primary_starting_weapon = _starting_weapon_rifle;
 		variant->secondary_starting_weapon = _starting_weapon_pistol;
 		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
@@ -519,7 +510,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 	case _matchmaking_preset_team_rockets:
 		dword_flag_set(&variant->rule_flags, _variant_teams_bit, preset == _matchmaking_preset_team_rockets);
 		variant->round_time_limit = 360;
-		variant->map_pickup_palette = _map_pickups_rocket_launcher;
+		variant->map_pickup_palette = _weapon_set_rockets;
 		dword_flag_set(&variant->rule_flags, _variant_motion_sensor_bit, false);
 		variant->suicide_penalty_time = 0;
 		variant->primary_starting_weapon = _starting_weapon_rocket_launcher;
@@ -530,14 +521,14 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		variant->fourth_vehicle_choice = _third_to_fifth_vehicle_none;
 		variant->fifth_vehicle_choice = _third_to_fifth_vehicle_none;
 		variant->round_time_limit = 360;
-		variant->map_pickup_palette = _map_pickups_shotgun;
+		variant->map_pickup_palette = _weapon_set_shotguns;
 		variant->primary_starting_weapon = _starting_weapon_shotgun;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		variant->sixth_vehicle_choice = _sixth_or_seventh_vehicle_none;
 		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
 		break;
 	case _matchmaking_preset_sword_duel:
-		variant->map_pickup_palette = _map_pickups_sword;
+		variant->map_pickup_palette = _weapon_set_swords;
 		variant->score_limit = 10;
 		variant->primary_starting_weapon = _starting_weapon_sword;
 		variant->secondary_starting_weapon = _starting_weapon_none;
@@ -551,17 +542,17 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		variant->seventh_vehicle_choice = _sixth_or_seventh_vehicle_none;
 		break;
 	case _matchmaking_preset_pistols:
-		variant->map_pickup_palette = _map_pickups_pistols;
+		variant->map_pickup_palette = _weapon_set_pistol_pair;
 		variant->primary_starting_weapon = _starting_weapon_pistol;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		break;
 	case _matchmaking_preset_brutes:
-		variant->map_pickup_palette = _map_pickups_brute;
+		variant->map_pickup_palette = _weapon_set_brute;
 		variant->primary_starting_weapon = _starting_weapon_brute;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		break;
 	case _matchmaking_preset_snipers:
-		variant->map_pickup_palette = _map_pickups_sniper_rifles;
+		variant->map_pickup_palette = _weapon_set_sniper_and_slot_13;
 		dword_flag_set(&variant->rule_flags, _variant_motion_sensor_bit, false);
 		variant->secondary_starting_weapon = _starting_weapon_pistol;
 		variant->primary_starting_weapon = _starting_weapon_sniper_rifle;
@@ -605,7 +596,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		break;
 	case _matchmaking_preset_shotgun_flag:
 		variant->engine_flags |= (1 << _variant_touch_return_bit) | (1 << _variant_home_flag_bit);
-		variant->map_pickup_palette = _map_pickups_shotgun;
+		variant->map_pickup_palette = _weapon_set_shotguns;
 		variant->primary_starting_weapon = _starting_weapon_shotgun;
 		variant->secondary_starting_weapon = _starting_weapon_none;
 		variant->third_vehicle_choice = _third_to_fifth_vehicle_none;
@@ -674,8 +665,8 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 
 #include <xtl.h>
 
-// Waits for storage to be ready and copies the path of a stored file's directory. path holds
-// k_saved_game_path_capacity bytes. Returns false for a built-in or unknown file.
+// Returns true if it copies the path of a stored file's directory after waiting for storage.
+// path holds k_saved_game_path_capacity bytes. Returns false for a built-in or unknown file.
 // @retail 0x2160b0
 bool saved_game_get_directory(long file_index, char *path)
 {
@@ -830,7 +821,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 
 struct s_saved_game_file_task_view;
 
-// Queues a read of the auxiliary file's header and body in a save's directory. Returns whether it was queued.
+// Returns true if it queues a read of the auxiliary file's header and body in a save's directory.
 // The file ends in a signature computed from the data, and the task fails if the two do not match.
 // The file's name is misspelled on the disk too.
 // @retail 0x2174b0
@@ -849,8 +840,8 @@ bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, lo
 	return result;
 }
 
-// Queues a write of the auxiliary file's header, body and signature in a save's directory. Returns whether it
-// was queued. A NULL header reserves space and ignores the body.
+// Returns true if it queues a write of the auxiliary file's header, body and signature in a save's directory.
+// A NULL header reserves space and ignores the body.
 // @retail 0x217520
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body,
 	long body_size, s_saved_game_file_task_view *task)

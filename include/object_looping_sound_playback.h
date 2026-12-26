@@ -93,8 +93,8 @@ void __fastcall looping_sound_stop_by_tag(long tag_index);
 /* Requests a ten millisecond fade if the tag has an active loop. A timed fade takes precedence. */
 void __fastcall looping_sound_stop_tag_quickly(long tag_index);
 
-/* Uses the full tag duration in milliseconds. Returns thirtieths of a second left or zero if the
-   slot is missing or expired. Requires a valid tag. */
+/* Returns the time left in thirtieths of a second, or zero if the slot is missing or expired.
+   Uses the full tag duration in milliseconds. Requires a valid tag. */
 long __fastcall sound_impulse_tag_time_left(long tag_index);
 
 /* Starts, continues or ends playback according to the object function or an explicit stop request.

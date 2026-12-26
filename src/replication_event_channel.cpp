@@ -491,7 +491,8 @@ s_replication_observer_set *c_replication_relevance_source::collect_observers()
 	return &observers;
 }
 
-// Returns the controlled unit's relevance and update interval in milliseconds, or zeros without a unit.
+// Writes the controlled unit's relevance and its update interval in milliseconds.
+// Without a controlled unit it sets both outputs to zero.
 // @retail 0x979b0
 void c_replication_relevance_source::get_update_interval(long control_index, long observer_set, real *relevance, long *update_interval)
 {

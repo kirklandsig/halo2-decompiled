@@ -43,7 +43,8 @@ struct s_user_interface_shared_globals
 	s_tag_reference_8 *screens;
 	/* This tag holds the s_game_variant_settings defined in game_variant_settings.h. */
 	s_tag_reference_8 game_variant_settings;
-	/* matchmaking_hopper_build_common reads matchmaking hopper names and descriptions from this list. */
+	/* matchmaking_hopper_build_common reads the names and descriptions of matchmaking playlists
+	   (called hoppers) from this list. */
 	s_tag_reference_8 game_variant_strings;
 };
 CHECK_SIZE(s_user_interface_shared_globals, 0x20);

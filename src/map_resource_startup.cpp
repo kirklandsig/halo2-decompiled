@@ -22,9 +22,9 @@ dword g_main_map_load_start_time;
 
 // The pragma and separate wait cases match the original code.
 #pragma inline_depth(0)
-// Loads the map named in the game options from the cache, waiting for a copy if necessary.
-// A copy failure requests an unload and resets an active game or match session.
-// A failure reading the cached map releases its memory stage.
+// Loads the map named in the game options and returns true once its shapes are built and its caches are active.
+// Waits for a copy to the cache if necessary. A copy failure requests an unload and resets an active game
+// or match session. A failure reading the cached map releases its memory stage.
 // @retail 0x18eaa0
 bool main_load_from_options(s_game_options const *options)
 {

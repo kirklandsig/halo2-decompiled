@@ -38,7 +38,9 @@ struct s_sound_impulse_override
 	s_sound_impulse_function *functions;
 };
 
-/* The sound effect tag. Only its first entry is used here. */
+/* The impulse list of a sound effect tag. Only its first impulse is used here.
+   The same tag has a separate list for routing in s_sound_effect_tag_view
+   in sound_transmission_and_effects.cpp. */
 struct s_sound_impulse_definition
 {
 	byte unknown00[0xc];

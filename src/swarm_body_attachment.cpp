@@ -21,10 +21,10 @@ enum
 	_animation_body_takeover = 0x60005b6
 };
 
-// Moves the creature to the marker on the body and tries to attach it to the marker's node. The marker's forward
-// vector becomes up, and the creature faces along the approach projected onto the perpendicular plane. If that
-// fails, only position is set. Requests the takeover animation for a swarm creature.
-// Returns true even if the attachment fails.
+// Moves the creature to the body marker, tries to attach it to the marker's node and always returns true.
+// The attachment can fail. The marker's forward vector becomes up, and the creature faces along the
+// approach projected onto the perpendicular plane. If the projection fails, only position is set.
+// Requests the takeover animation for a swarm creature.
 // @retail 0x28f0e0
 bool swarm_creature_attach_to_body(long creature_index, s_object_marker const *marker,
 	vector3f const *approach_direction, long body_index)
