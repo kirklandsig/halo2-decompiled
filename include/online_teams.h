@@ -1,4 +1,5 @@
-/* The game manages clans through the online service's team requests. */
+/* Xbox Live treats clans as teams. Requests to change a clan or list its members return a task
+   index, or NONE if signed out or the request could not start. */
 
 #ifndef ONLINE_TEAMS_H
 #define ONLINE_TEAMS_H
@@ -14,8 +15,6 @@
 
 enum { k_clan_maximum_members = 100 };
 
-long __fastcall online_team_delete(XUID const *team, long controller_index);
-
 enum e_clan_invite_answer
 {
 	_clan_invite_answer_no,
@@ -23,16 +22,24 @@ enum e_clan_invite_answer
 	_clan_invite_answer_never
 };
 
+/* Disband the clan identified by team. */
+long __fastcall online_team_delete(XUID const *team, long controller_index);
+
 /* Answers the invitation to a clan with an e_clan_invite_answer. */
 long __fastcall online_team_answer_recruit(XUID const *team, long controller_index, long answer);
 
 long __fastcall online_team_member_remove(long controller_index, XUID const *team, XUID const *member);
+
+/* Supply the capacity of teams in count. Receive the number available so far, including partial
+   results, or zero while disconnected or without results. */
 void __fastcall online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 
 /* Use the returned task index for online_team_members_enumerate_get_results and
    online_team_member_get_details. Both read results only once it is finished. */
 long __fastcall online_team_members_enumerate(long controller_index, XUID const *team);
 
+/* Supply the capacity of members in count. Receive zero until the task finishes successfully
+   and the console is connected, then the number of members returned. */
 void __fastcall online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 
 #endif

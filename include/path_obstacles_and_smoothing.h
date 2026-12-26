@@ -1,5 +1,5 @@
-/* The list of circular obstacles on the ground plane that a path is steered around
-   (path_obstacles_and_smoothing.cpp). */
+/* Actors steer around circles on the ground and shorten a route where they can walk straight
+   to a later step. */
 
 #ifndef PATH_OBSTACLES_AND_SMOOTHING_H
 #define PATH_OBSTACLES_AND_SMOOTHING_H
@@ -7,41 +7,46 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-/* Each obstacle takes 0x14 bytes. Bit 0 lets a retry ignore a biped moving ahead or the attractor.
+enum { k_obstacle_list_capacity = 64 };
+
+/* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the attractor.
    A retry can reassign bit 0 to destructible objects (bit 3) in one group. Bit 1 marks overlap with
    the goal. Bits 4 through 8 allow smashing, jumping over, vaulting, climbing and leaping onto the
    object, respectively. Bit 9 marks a friendly vehicle driving ahead. */
 struct s_obstacle
 {
 	word flags;
-	/* the group of overlapping obstacles it is in */
+	/* Group of overlapping circles, NONE until grouped. */
 	short group;
 	long object_index;
 	point2f center;
 	real radius;
 };
 
-/* The obstacles (0x50c bytes). flag0_count and flag3_count count bits 0 and 3 at insertion.
-   Changing the flags during a retry leaves these counts unchanged. */
+/* The avoidance search keeps separate lists of ordinary and blocking obstacles. Counts of
+   ignorable and destructible obstacles reflect the original flags, even after a retry. */
 struct s_obstacle_list
 {
 	short group_count;
 	short count;
-	short flag0_count;
-	short flag3_count;
+	short ignorable_count;
+	short destructible_count;
 	byte unknown08[4];
-	s_obstacle obstacles[64];
+	s_obstacle obstacles[k_obstacle_list_capacity];
 };
-
-short obstacle_list_find_containing(s_obstacle_list const *list, short ignore_index, point2f const *point, real radius);
 
 struct s_path_settings;
 struct s_obstacle_hit;
 struct s_path_search_state;
 struct s_path_step_view;
 
+/* Return the first circle containing point after expansion by radius, including the rim.
+   Skip ignore_index and return NONE if no circle qualifies. */
+short obstacle_list_find_containing(
+	s_obstacle_list const *list, short ignore_index, point2f const *point, real radius);
+
 /* The directions from the point that pass the obstacle, grown by the radius and 1/256, on either side. At
-   the obstacle's center they are fixed: along -y and y, with a tangent length of 0. */
+   the obstacle's center they point along -y and y, with a tangent length of 0. */
 void __fastcall obstacle_tangent_directions(
 	point2f const *point, s_obstacle_list const *list, short index, real radius, point2f *left,
 	point2f *right, real *tangent_length);
@@ -50,13 +55,19 @@ void __fastcall obstacle_tangent_directions(
 bool __fastcall obstacle_list_add(
 	s_obstacle_list *list, word flags, point2f const *center, long object_index, real radius);
 
-/* Collects nearby physics spheres that pass the object, team and path filters. */
+/* Skip unit_index and ignore_index. Add nearby collision spheres to obstacles, except for
+   objects the actor can act on and friendly vehicles driving ahead. Those go to blocking_obstacles
+   or are skipped if it is NULL.
+   Bits 0 to 2 of flags enable the priority limits for ignoring, jumping over and smashing objects.
+   Bits 3 to 5 check for vault, leap and climb markers. Bit 6 marks destructible obstacles. */
 void __stdcall obstacle_list_collect_nearby(
 	long actor_index, byte flags, s_path_settings const *settings, s_obstacle_list *obstacles,
 	s_obstacle_list *blocking_obstacles, point3f const *position, real radius, vector3f const *direction,
 	vector3f const *previous_direction, long unit_index, long ignore_index);
 
-/* Finds the nearest hit strictly before maximum_distance after expanding each circle by radius. */
+/* Expand each circle by radius and find the nearest hit strictly before maximum_distance.
+   Skip ignore_index, centers that are not ahead and, if ignore_flagged, circles with bit 0 set.
+   On a miss return false with index and group NONE and distance set to maximum_distance. */
 bool __fastcall obstacle_list_cast_ray(
 	s_obstacle_list const *list, short ignore_index, point2f const *origin, point2f const *direction,
 	real radius, real maximum_distance, bool ignore_flagged, s_obstacle_hit *hit);
@@ -66,7 +77,8 @@ void __fastcall obstacle_list_group(s_obstacle_list *list, real radius);
 
 /* Skips intermediate walking steps where a straight path is clear and preserves special links. Accepts a
    corner waypoint if both legs trace clear. Stops at four steps or after emitting a step more than 20
-   units from the start. */
+   units from the start. Supply at least one input step. Clears complete unless the last step is
+   copied directly. Without pathfinding data it returns no steps and clears complete. */
 void __stdcall path_smooth_steps(
 	s_path_search_state *query, short count, s_path_step_view const *points, short *result_count,
 	s_path_step_view *result, bool *complete);

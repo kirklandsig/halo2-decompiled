@@ -1,5 +1,5 @@
-/* The online tasks: each stands for one request to the online service that runs in the background, and is
-   known by its task index. Also the state of the logon, on which nearly all other tasks depend. */
+/* Xbox Live runs sign-in, friends, matchmaking and other requests in the background. Each request
+   has a task index. Most tasks can run only while the console is signed in. */
 
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H
@@ -7,12 +7,7 @@
 #include <xtl.h>
 #include "base_definitions.h"
 #include "data_array.h"
-
-/* a machine's network address */
-struct s_online_address
-{
-	byte bytes[6];
-};
+#include "machine_address.h"
 
 /* What a task does (s_online_operation_record::type). Nothing creates a task of the types called unused,
    though the wait screen has a title and a description for each of them. */
@@ -73,14 +68,14 @@ enum { k_online_task_any_controller = 0xff };
 enum e_online_task_flag
 {
 	_online_task_started_flag = 0x1,              /* cleared at the end */
-	_online_task_has_results_flag = 0x2,          /* the logon: it is established */
+	_online_task_has_results_flag = 0x2,          /* For sign-in this means connected. */
 	_online_task_finished_flag = 0x4,
 	_online_task_closes_itself_flag = 0x8,        /* nobody waits for it. At the end it becomes the next flag. */
 	_online_task_close_next_flag = 0x10,          /* the next update closes the task */
 	_online_task_failed_flag = 0x20
 };
 
-/* How the logon to the online service is (online_task_get_logon_status). */
+/* Sign-in progress and errors reported by online_task_get_logon_status. */
 enum e_online_logon_status
 {
 	_online_logon_in_progress,
@@ -102,7 +97,42 @@ enum e_online_logon_status
 /* The error for a session that the service does not list (any more). */
 #define k_online_error_unknown_session 0x80155100
 
-/* A task of the service. Logon tasks keep their e_online_logon_status in result. */
+enum
+{
+	k_online_task_slot_mask = 0xffff,
+	k_online_task_salt_shift = 16
+};
+
+/* Status reported by online_task_poll, in order of its return codes. */
+enum e_online_task_status
+{
+	_online_task_started,
+	_online_task_has_first_results,       /* still running */
+	_online_task_finished,
+	_online_task_failed,
+	_online_task_not_started,
+	_online_task_gone                     /* there is no such task any more */
+};
+
+/* How open the network address translation of this console's connection is. */
+enum e_online_nat_type
+{
+	_online_nat_type_unknown,       /* or not logged on */
+	_online_nat_type_open,
+	_online_nat_type_moderate,
+	_online_nat_type_strict
+};
+
+/* The size of the user state that comes with a notification state. */
+enum { k_online_notification_state_size = 4 };
+
+/* One hardware address in the list of consoles that use test files in online storage. */
+struct s_online_address
+{
+	byte bytes[sizeof(s_machine_address)];
+};
+
+/* One slot in g_online_tasks. The high half of the task index holds the slot salt. */
 struct s_online_operation_record
 {
 	short salt;
@@ -121,17 +151,18 @@ struct s_online_operation_record
 	};
 	long type;                              /* an e_online_task_type, or NONE */
 	long controller_index;                  /* the user it is for, or NONE */
-	void *handle;
-	long result;
+	void *handle; /* Service request, NULL or NONE when absent. */
+	long result; /* Logon and change-users tasks store e_online_logon_status here. */
 };
+
+struct s_channel_message;
 
 extern s_record_pool *g_online_tasks;
 
-enum
-{
-	k_online_task_slot_mask = 0xffff,
-	k_online_task_salt_shift = 16
-};
+/* The current sign-in task, or NONE. */
+extern long g_online_logon_task_index;
+extern bool g_online_is_development_machine;
+extern bool g_online_logon_message_waiting;
 
 /* Returns null for a missing task or a reused slot. online_task_from_index calls this lookup. */
 static inline s_online_operation_record *online_task_try_get(long task_index)
@@ -178,39 +209,51 @@ static inline s_online_operation_record *online_task_try_and_get(long task_index
 	return task;
 }
 
-/* gets a task by its index without testing that it is still the same task */
+/* Look up a known live task without checking its salt or slot number. */
 static inline s_online_operation_record *online_task_get_unchecked(long task_index)
 {
 	return (s_online_operation_record *)g_online_tasks->data + (task_index & k_online_task_slot_mask);
 }
 
-/* How far a task is (online_task_poll). */
-enum e_online_task_status
-{
-	_online_task_started,
-	_online_task_has_first_results,       /* still running */
-	_online_task_finished,
-	_online_task_failed,
-	_online_task_not_started,
-	_online_task_gone                     /* there is no such task any more */
-};
-
+/* Allocate the task pool, check the console address and clear the clan name cache. */
 void online_tasks_initialize(void);
+
+/* Read e_online_task_status without advancing the request. A stale index gives _online_task_gone. */
 long online_task_poll(long task_index);
+
+/* Reserve a slot or return NONE. The caller starts the request and sets its type and flags. */
 inline long online_task_new(void);
+
+/* Read the type of a known live task without checking its index. */
 long online_task_get_type(long task_index);
+
+/* Return the first matching task index or NONE. NONE as controller_index matches any user. */
 long online_task_find(long type, long controller_index);
+
+/* Return 1 for any match and 0 otherwise, even if several tasks match. */
 long online_task_exists(long type, long controller_index);
+
+/* Return NULL if the task is gone or its slot has been reused. */
 s_online_operation_record *online_task_from_index(long task_index);
+
+/* Finish any friends or presence cleanup, close the request and free its slot. Ignore stale indices. */
 void online_task_close(long task_index);
+
+/* Reserve a task or return NONE if signed out or the pool is full. */
 long online_task_new_if_logged_on(void);
+
+/* Close a live request and reserve its index again with the same type and controller and no flags. */
 void online_task_restart(long task_index);
+
+/* Wait screen string IDs for the task type. Both lookups return 0 for a missing task and NONE
+   for a type without a string. */
 long online_task_get_title(long task_index);
 long online_task_get_description(long task_index);
+
+/* Set g_online_is_development_machine from the console hardware address. */
 void online_check_development_address(void);
 
-/* the task of the logon to the online service, or NONE */
-extern long g_online_logon_task_index;
+/* Read e_online_logon_status, falling back to the last status for a missing task. */
 long online_task_get_logon_status(long task_index);
 
 static inline bool online_logon_connected(void)
@@ -228,37 +271,27 @@ static inline bool online_logon_connected(void)
 	return connected;
 }
 
-struct s_channel_message;
-
-/* Closes all tasks, and those last on which the others depend: the logon is the last of all, and the startup
-   of the mute lists waits until nothing reads them any more. */
+/* Close mute list readers before their startup task. Close sign-in last. */
 void __fastcall online_tasks_dispose_all(void);
 
+/* Close all tasks and dispose of the pool. */
 void __fastcall online_tasks_dispose(void);
+
+/* Advance the service request and return its result. A missing handle gives E_FAIL. Without
+   a connection only sign-in can advance, and it needs the transport running. */
 HRESULT __fastcall online_task_continue(s_online_operation_record *task);
 
-/* Gets the e_online_logon_status; false if there is no logon task, and then it is the last status. */
+/* Write e_online_logon_status to status. Without a sign-in task, write the last status and return false. */
 bool __fastcall online_get_logon_status(long *status);
 
 /* Tells whether the logon to the online service is established. */
 bool __fastcall online_is_logged_on();
 
-/* How open the network address translation of this console's connection is. */
-enum e_online_nat_type
-{
-	_online_nat_type_unknown,       /* or not logged on */
-	_online_nat_type_open,
-	_online_nat_type_moderate,
-	_online_nat_type_strict
-};
-
+/* Return e_online_nat_type, or _online_nat_type_unknown while signed out. */
 long __fastcall online_get_nat_type(void);
 
-/* The size of the user state that comes with a notification state. */
-enum { k_online_notification_state_size = 4 };
-
-/* Reports k_online_notification_state_size bytes of user state. A null session pointer sends an all-zero
-   session ID. */
+/* While connected, report k_online_notification_state_size bytes of user state. A NULL session
+   pointer sends an all-zero session ID. */
 void __fastcall online_set_notification_state(
 	const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 
@@ -269,8 +302,5 @@ bool __fastcall online_notification_receive(long controller, s_channel_message *
 /* Only pending or connected logons allow updates. If the logon task stops the walk, the remaining tasks
    are skipped but the team name cache still gets its update. */
 void __fastcall online_tasks_update(void);
-
-extern bool g_online_is_development_machine;
-extern bool g_online_logon_message_waiting;
 
 #endif

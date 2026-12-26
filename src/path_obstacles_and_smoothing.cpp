@@ -242,11 +242,11 @@ bool obstacle_list_add(s_obstacle_list *list, word flags, point2f const *center,
 	obstacle = &list->obstacles[list->count++];
 	if (flags & k_obstacle_ignorable_flag)
 	{
-		list->flag0_count++;
+		list->ignorable_count++;
 	}
 	if (flags & k_obstacle_destructible_flag)
 	{
-		list->flag3_count++;
+		list->destructible_count++;
 	}
 	obstacle->flags = flags;
 	obstacle->group = NONE;

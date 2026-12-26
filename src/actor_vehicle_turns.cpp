@@ -644,8 +644,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				actor_build_path_settings(actor_index, &path_settings);
 				obstacle_list.group_count = 0;
 				obstacle_list.count = 0;
-				obstacle_list.flag0_count = 0;
-				obstacle_list.flag3_count = 0;
+				obstacle_list.ignorable_count = 0;
+				obstacle_list.destructible_count = 0;
 				*(short *)obstacle_list.unknown08 = 0;
 				obstacle_list_collect_nearby(actor_index, k_obstacle_collect_ignore, &path_settings, &obstacle_list, NULL,
 					&position, circle_radius * k_turn_search_radii, waypoint_offset, NULL, object_index, NONE);

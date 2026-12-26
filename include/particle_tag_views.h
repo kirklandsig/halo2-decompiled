@@ -9,10 +9,6 @@
 #include "particle_properties.h"
 #include "real_math_types.h"
 
-struct s_stream_description;
-
-struct s_effect_particle_system_definition;
-
 /* The flags of a particle that particle_on_sprite_draw reads */
 enum
 {
@@ -21,10 +17,25 @@ enum
 	k_particle_stops_at_last_frame_flag = 8,  /* the animation does not go back to the first frame */
 	k_particle_random_sequence_flag = 0x10,
 	k_particle_without_frame_blend_flag = 0x20,
-	k_particle_color_mask = 0x180,  /* multiplied or tinted: the particle has a color of its own */
+	k_particle_color_mask = 0x180,  /* Multiply or tint with the particle's color. */
 	k_particle_quarter_turn_flag = 0x2000,
 	k_particle_fixed_quad_flag = 0x10000,  /* the quad and its texture coordinates are in the tag */
 };
+
+/* How the model faces the viewer or follows its motion, and which axis it turns about. */
+enum e_particle_model_orientation
+{
+	_particle_model_faces_camera = 0,  /* turned about its left axis */
+	_particle_model_along_motion_left = 1,
+	_particle_model_along_motion_up = 2,
+	_particle_model_upright_left = 3,  /* upright, and it follows the camera's heading */
+	_particle_model_upright_up = 4,
+};
+
+enum { k_sprite_rectangle_component_count = 4 };
+
+struct s_stream_description;
+struct s_effect_particle_system_definition;
 
 /* The flags that every particle and particle model tag starts with. The render functions
    (src/particle_render_passes.cpp) take either kind of tag as this. */
@@ -49,20 +60,20 @@ struct s_interface_definition
 	};
 };
 
-/* A rectangle by its bounds, or by the first corner and the size */
+/* Sprite geometry and texture coordinates as bounds or as x, y, width and height. */
 union u_sprite_rectangle
 {
 	box2f bounds;
-	real corner_and_size[4];
+	real corner_and_size[k_sprite_rectangle_component_count];
 };
 
-/* a particle ('prt3') */
+/* The sprite interface reads the bitmap sequence, animated properties and effects from a 'prt3' tag. */
 struct s_particle_tag_view : s_interface_definition
 {
 	word shader_variant;
 	byte unknown06[2];
 	short first_sequence;
-	short sequence_count;
+	short sequence_count; /* Random selection treats values below one as one. */
 	byte unknown0c[0x1c - 0xc];
 	s_particle_property color;
 	s_particle_property alpha;
@@ -70,9 +81,9 @@ struct s_particle_tag_view : s_interface_definition
 	s_particle_property angle;  /* turns */
 	s_particle_property frame;  /* 0 to 1 over the sequence */
 	long impact_effect_group;
-	long impact_effect_index;
+	long impact_effect_index; /* NONE for no impact effect. */
 	long death_effect_group;
-	long death_effect_index;
+	long death_effect_index; /* NONE for no death effect. */
 	long name_count;
 	long const *names;
 	long particle_system_count;
@@ -85,17 +96,7 @@ struct s_particle_tag_view : s_interface_definition
 	box2f texture_bounds;
 };
 
-/* How a particle model stands: which of its axes follows what, and the axis that it is turned about by its angle */
-enum e_particle_model_orientation
-{
-	_particle_model_faces_camera = 0,  /* turned about its left axis */
-	_particle_model_along_motion_left = 1,
-	_particle_model_along_motion_up = 2,
-	_particle_model_upright_left = 3,  /* upright, and it follows the camera's heading */
-	_particle_model_upright_up = 4,
-};
-
-/* one mesh of the model, as a part of the index list */
+/* The model stores one span of triangle indices per mesh. */
 struct s_particle_mesh_span
 {
 	byte unknown00[4];
@@ -103,7 +104,7 @@ struct s_particle_mesh_span
 	word index_count;
 };
 
-/* a particle model ('PRTM') */
+/* A 'PRTM' tag supplies the meshes and their orientation to the model pass. */
 struct s_particle_model_definition : s_interface_definition
 {
 	long orientation;  /* e_particle_model_orientation */
@@ -115,9 +116,9 @@ struct s_particle_model_definition : s_interface_definition
 	s_particle_property scale_z;
 	s_particle_property angle;  /* turns */
 	long impact_effect_group;
-	long impact_effect_index;
+	long impact_effect_index; /* NONE for no impact effect. */
 	long death_effect_group;
-	long death_effect_index;
+	long death_effect_index; /* NONE for no death effect. */
 	long name_count;
 	long const *names;
 	long particle_system_count;
@@ -133,7 +134,7 @@ struct s_particle_model_definition : s_interface_definition
 	dword input_mask;  /* the inputs that the properties need */
 };
 
-/* the tag that holds the geometry of a particle model */
+/* The model pass looks up its material through the referenced render tag. */
 struct s_particle_model_render_tag
 {
 	byte unknown00[0x24];

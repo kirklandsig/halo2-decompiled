@@ -31440,3 +31440,14 @@ field	s_unit_boost.boost_rise_power	boost_rise_time
 field	s_unit_boost.boost_fall_power	boost_fall_time
 field	s_online_message_entry.flag_bits.unknown_bits0	service_flags
 field	s_long7.v	values
+field	s_path_location.unknown04	saved_links
+field	s_path_search_state.unknown55	destination_storage
+field	s_path_search_state.unknown92	closest_storage
+field	s_path_search_state.unknownb0	first_node_prefix
+field	s_path_search_state.unknown120b2	heap_tail_and_hash
+field	s_obstacle_list.flag0_count	ignorable_count
+field	s_obstacle_list.flag3_count	destructible_count
+field	s_friend_list_entry.unknown02	list_index
+field	s_session_states.unknown40	client_pointer
+field	s_session_states.unknown44	out_of_band_sender
+field	s_session_states.data58	transition_data

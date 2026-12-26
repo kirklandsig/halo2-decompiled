@@ -212,12 +212,13 @@ void particle_apply_motion_rule(s_particle_motion_rule const *definition, s_part
 
 // Applies each rule to the particle chain for one simulation step.
 // @retail 0x2ba3a0
-void particle_apply_motion_rules(s_particle_motion_rules const *rules, long first,
+void particle_apply_motion_rules(s_particle_motion_rules const *rules, long first_particle_index,
 	s_particle_system_datum *system, s_particle_location_datum const *location, real step_seconds)
 {
 	for (long i = 0; i < rules->count; ++i)
 	{
-		particle_apply_motion_rule(&rules->entries[i], system, first, location, step_seconds, rules->collision_mode);
+		particle_apply_motion_rule(&rules->entries[i], system, first_particle_index, location,
+			step_seconds, rules->collision_mode);
 	}
 }
 

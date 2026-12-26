@@ -19,6 +19,7 @@ void __cdecl havok_pair_agent_free_block(s_havok_pair_agent_block *block)
 
 // Used as the filter-update callback by pair agents that have no filter to update.
 // @retail 0x2dae30 standard
-void c_havok_pair_cast_agent::callback_ignore_three_arguments(void const *a, void const *b, void const *input)
+void c_havok_pair_cast_agent::callback_ignore_three_arguments(
+	void const *first_body, void const *second_body, void const *input)
 {
 }

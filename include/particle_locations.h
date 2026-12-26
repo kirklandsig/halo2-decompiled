@@ -7,6 +7,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+enum { k_particle_location_link_count = 3 };
+
 struct s_particle_emitter_datum;
 struct s_effect_particle_system_definition;
 
@@ -16,22 +18,27 @@ struct s_particle_location_datum
 {
 	short salt;
 	byte uses_view_transform;  /* it is on a first person model, and its emitters are relative to the camera */
-	byte random;
+	byte random; /* Drawn once at creation, 0 to 254. */
 	union
 	{
 		struct
 		{
-			long first_emitter_index;
+			long first_emitter_index; /* Both ends are NONE for an empty list. */
 			long last_emitter_index;
-			long next_index;
+			long next_index; /* Next location in this system, or NONE. */
 		};
-		long link_indices[3];
+		long link_indices[k_particle_location_link_count];
 	};
 	point3f position;
 	real distance_fade;  /* 1 fully visible, 0 too near or too far */
 	point3f bounds_center;
 	real bounds_radius;
-	union { dword last_visible_frame; long signed_last_visible_frame; };
+	/* The render queue stamps this frame so simulation can discard offscreen particles. */
+	union
+	{
+		dword last_visible_frame;
+		long signed_last_visible_frame;
+	};
 };
 CHECK_SIZE(s_particle_location_datum, 0x34);
 CHECK_OFFSET(s_particle_location_datum, uses_view_transform, 2);
@@ -49,6 +56,7 @@ CHECK_OFFSET(s_particle_location_datum, signed_last_visible_frame, 0x30);
 /* Releases all particles of an emitter without starting their death effects. */
 void __fastcall particle_emitter_clear_particles(s_particle_emitter_datum *emitter);
 
+/* Append the emitter, setting both ends of the list if it was empty. */
 void __fastcall particle_location_link_emitter(
 	s_particle_emitter_datum *emitter, long *first_index, long *last_index);
 

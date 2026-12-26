@@ -127,9 +127,9 @@ void *c_y_menu_friends_list::get_items(long *count)
 /* Selecting a friend opens a matching message if one exists, otherwise the friend's actions.
    The empty row asks for a gamertag for a new friend request. */
 // @retail 0x2b386f
-void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *item)
+void c_y_menu_friends_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
-	s_friend_list_entry *entry = data ? (s_friend_list_entry *)record_pool_lookup(data, *item) : 0;
+	s_friend_list_entry *entry = data ? (s_friend_list_entry *)record_pool_lookup(data, *datum_index) : 0;
 
 	if (entry)
 	{
@@ -235,11 +235,11 @@ void recent_player_get_name_request(s_recent_player const *player, s_player_name
 /* Selecting a recent player opens a pending game invitation or, if none exists, the player's actions.
    The first check includes the slot salt. The second checks just the player ID. */
 // @retail 0x2b3e4d
-void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *item)
+void c_y_menu_recent_players_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
-	if (*item != NONE)
+	if (*datum_index != NONE)
 	{
-		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[*item & k_datum_index_mask];
+		s_recent_player_datum *datum = &((s_recent_player_datum *)data->data)[*datum_index & k_datum_index_mask];
 		byte empty_prefix[offsetof(s_recent_player_datum, player.xuid_flags)] = { 0 };
 
 		if (memcmp(datum, empty_prefix, sizeof(empty_prefix)) != 0)

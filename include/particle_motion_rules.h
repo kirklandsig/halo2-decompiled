@@ -1,4 +1,4 @@
-/* How particles move after they are spawned. */
+/* How motion rules change the particles of one emitter and record a hit on a surface. */
 
 #ifndef PARTICLE_MOTION_RULES_H
 #define PARTICLE_MOTION_RULES_H
@@ -17,17 +17,17 @@ class c_particle_surface_material
 {
 public:
 	c_particle_surface_material(short index) : m_index(index) {}
-	short m_index;
+	short m_index; /* NONE when no surface material is known. */
 };
 
-/* Fills in an impact. The direction is made unit length first; one with no length becomes straight down. */
+/* Store the impact with a unit direction. A zero direction becomes straight down. */
 void __fastcall particle_impact_set(
 	s_particle_impact *impact, point3f const *position, vector3f const *direction, vector3f const *normal,
 	c_particle_surface_material material);
 
-/* Applies each rule to the list of particles that starts at first, for one step. */
+/* Apply each rule in tag order to the chain starting at first_particle_index for one step. */
 void __fastcall particle_apply_motion_rules(
-	s_particle_motion_rules const *rules, long first, s_particle_system_datum *system,
+	s_particle_motion_rules const *rules, long first_particle_index, s_particle_system_datum *system,
 	s_particle_location_datum const *location, real step_seconds);
 
 #endif

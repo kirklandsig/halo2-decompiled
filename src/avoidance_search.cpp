@@ -817,14 +817,14 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				// One list guides the detour. The other holds objects the actor can act on.
 				obstacles->group_count = 0;
 				obstacles->count = 0;
-				obstacles->flag0_count = 0;
-				obstacles->flag3_count = 0;
+				obstacles->ignorable_count = 0;
+				obstacles->destructible_count = 0;
 				// Both lists clear just the first short of this four-byte gap.
 				*(short *)obstacles->unknown08 = 0;
 				blocking.group_count = 0;
 				blocking.count = 0;
-				blocking.flag0_count = 0;
-				blocking.flag3_count = 0;
+				blocking.ignorable_count = 0;
+				blocking.destructible_count = 0;
 				*(short *)blocking.unknown08 = 0;
 				obstacle_list_collect_nearby(actor_index, (byte)collection_flags, &state->settings, obstacles,
 					&blocking, &position, search_radius, &direction,
@@ -880,19 +880,20 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 				bool found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 					radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, false);
 
-				// Normally a retry ignores moving bipeds and the attractor (flag0_count).
-				// Forced avoidance instead ignores destructible objects (flag3_count) in the blocking group.
+				// Normally a retry ignores moving bipeds and the attractor (ignorable_count).
+				// Forced avoidance instead ignores destructible objects (destructible_count) in the blocking group.
 				if (!found)
 				{
 					if (!force_avoidance)
 					{
-						if (obstacles->flag0_count > 0)
+						if (obstacles->ignorable_count > 0)
 						{
 							found = avoidance_search(pathfinding, search, state, state->source.can_cross_broken_surfaces, obstacles,
 								radius, (point2f const *)start, start_node, (point2f const *)goal, goal_node, final_step, true);
 						}
 					}
-					else if ((obstacles->flag3_count > 0 && search->blocking_group != NONE) || obstacles->flag0_count > 0)
+					else if ((obstacles->destructible_count > 0 && search->blocking_group != NONE) ||
+						obstacles->ignorable_count > 0)
 					{
 						for (short j = 0; j < obstacles->count; j++)
 						{

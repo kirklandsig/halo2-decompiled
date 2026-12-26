@@ -30,7 +30,7 @@ enum { k_recent_player_name_length = 256 };
 /* Fills in a recent player's row, only while the tab shows. The session icon needs the player to be in the
    user's session. */
 // @retail 0x2b3a9d
-void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
+void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	if (!(byte)y_menu_recent_players_list_is_current((c_online_y_menu_screen *)parent->parent->parent) || !data)
 		return;

@@ -277,8 +277,8 @@ void actor_update_strafing_vehicle(long actor_index, long object_index, vector3f
 				actor_build_path_settings(actor_index, &path_settings);
 				obstacles->group_count = 0;
 				obstacles->count = 0;
-				obstacles->flag0_count = 0;
-				obstacles->flag3_count = 0;
+				obstacles->ignorable_count = 0;
+				obstacles->destructible_count = 0;
 				// The list initializer clears just the first short after the four counts.
 				*(short *)obstacles->unknown08 = 0;
 				obstacle_list_collect_nearby(actor_index, (bool)k_obstacle_collect_ignore, &path_settings,

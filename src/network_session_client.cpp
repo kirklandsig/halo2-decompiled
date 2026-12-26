@@ -250,14 +250,14 @@ inline bool network_session_members_ready(c_network_game_session *session, dword
 
 // Registers the joining state with the manager. Entering it later sets the result to pending.
 // @retail 0x6f090
-void session_state_joining_initialize(c_session_state_joining *state_, s_session_owner *owner)
+void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner)
 {
-	s_session_state_joining_view *state = (s_session_state_joining_view *)state_;
+	s_session_state_joining_view *state = (s_session_state_joining_view *)joining;
 	state->owner = (s_session_owner_view *)owner;
 	state->index = _session_manager_state_joining;
 	state->exits_on_party_loss = true;
 	state->skip_cleanup = false;
-	state->owner->states[_session_manager_state_joining] = (c_session_state *)state_;
+	state->owner->states[_session_manager_state_joining] = (c_session_state *)joining;
 	state->join_result = _session_join_result_failed;
 	state->lookup_task_index = NONE;
 	state->qos_lookup_index = NONE;

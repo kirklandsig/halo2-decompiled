@@ -1,5 +1,5 @@
-/* The list of what can be done to the player who is selected in the online Y menu. Its functions are in
-   settings_and_options_screens.cpp, the screen that holds it in online_y_menu_selected_player.cpp. */
+/* Actions for a player chosen from friends, clan members, recent players or postgame statistics.
+   Selecting a player can open a pending message instead of the action list. */
 
 #ifndef ONLINE_Y_MENU_SELECTED_PLAYER_H
 #define ONLINE_Y_MENU_SELECTED_PLAYER_H
@@ -43,56 +43,48 @@ enum e_selected_player_action
 	k_player_action_count
 };
 
-/* The list of actions. mode is an e_selected_player_source. */
+enum { k_player_action_row_count = 6 };
+
+/* The selected player screen keeps a list of available actions and reuses its rows on scroll. */
 class c_y_menu_player_selected_list : public c_ui_item_list
 {
 public:
 	c_y_menu_player_selected_list(word user_flags);
 
 	virtual void initialize();
+	/* Build the actions once the friends list is ready and lower window channels are clear. */
 	virtual void update_tree();
 	/* the original shares the code of c_legalese_acceptance_list here */
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_profile_select_list here */
 	virtual long get_item_count() { return NUMBEROF(items); }
+	/* The record holds the action number that selects the text for this row. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	/* Run the chosen action. Only feedback keeps the menu open. */
+	void handle_item(s_controller_reference **controller, long *datum_index);
 
-	c_ui_list_entry items[6];
+	c_ui_list_entry items[k_player_action_row_count];
 	c_list_item_handler handler;
-	long mode;
+	long mode; /* e_selected_player_source, shared with the screen. */
 	bool has_built_actions;
 };
 
-/* Opens the message screen for the selected player. The mode is an e_selected_player_source. */
+/* Open the message screen for the selected player. The mode is an e_selected_player_source.
+   Each opener returns the screen it queued, or NULL if it could not create one. */
 c_ui_screen *xbox_live_message_display_screen_open(long user_flags, long mode);
 
-/* Opens the selected player screen in its default mode. */
+/* Go directly to the action list in the indicated mode, bypassing the message check. */
 c_ui_screen *__stdcall y_menu_load_default_actions(s_screen_parameters *parameters);
-
-/* Opens the player action screen directly in friends list mode. */
 c_ui_screen *__stdcall y_menu_load_friend_actions(s_screen_parameters *parameters);
-
-/* Opens the player action screen directly in clan member mode. */
 c_ui_screen *__stdcall y_menu_load_clan_actions(s_screen_parameters *parameters);
-
-/* Opens the player action screen directly in recent players mode. */
 c_ui_screen *__stdcall y_menu_load_recent_actions(s_screen_parameters *parameters);
-
-/* Opens the player action screen directly in postgame statistics mode. */
 c_ui_screen *__stdcall y_menu_load_postgame_actions(s_screen_parameters *parameters);
 
-/* Checks for a message from the chosen friend before opening the friend action screen. */
+/* Open a message from the selected player if one matches the source list. Otherwise open actions. */
 c_ui_screen *__stdcall y_menu_select_friend(s_screen_parameters *parameters);
-
-/* Checks for a message from the chosen clan member before opening the member action screen. */
 c_ui_screen *__stdcall y_menu_select_clan_member(s_screen_parameters *parameters);
-
-/* Checks for a message from the chosen recent player before opening the player action screen. */
 c_ui_screen *__stdcall y_menu_select_recent_player(s_screen_parameters *parameters);
-
-/* Checks for a message from the player chosen in postgame statistics before opening player actions. */
 c_ui_screen *__stdcall y_menu_select_postgame_player(s_screen_parameters *parameters);
 
 #endif

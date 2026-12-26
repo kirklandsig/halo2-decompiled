@@ -290,14 +290,15 @@ public:
 // only at the starting position. As in havok_pair_linear_cast, the optional second collector
 // receives starting contacts with their separation distances.
 // @retail 0x2fec10
-void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *a_, void const *b_, void const *input_, void *collector_, void *second_collector_)
+void c_havok_pair_cast_agent::havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
+	void const *cast_input, void *hit_collector, void *start_collector)
 {
 	c_havok_cast_proximity_query *query = (c_havok_cast_proximity_query *)this;
-	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)a_;
-	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)b_;
-	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)input_;
-	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)collector_;
-	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)second_collector_;
+	s_havok_linear_cast_body const *a = (s_havok_linear_cast_body const *)first_body;
+	s_havok_linear_cast_body const *b = (s_havok_linear_cast_body const *)second_body;
+	s_havok_linear_cast_input const *input = (s_havok_linear_cast_input const *)cast_input;
+	c_havok_cast_result_collector *collector = (c_havok_cast_result_collector *)hit_collector;
+	c_havok_cast_result_collector *second_collector = (c_havok_cast_result_collector *)start_collector;
 	c_havok_cast_nearest_collector closest;
 	s_havok_cast_distance_query header = input->header;
 	header.tolerance += input->extra_tolerance;

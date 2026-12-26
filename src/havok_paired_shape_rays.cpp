@@ -44,7 +44,8 @@ public:
 };
 
 // @retail 0x2fe1a0
-c_havok_ray_test_result c_pair_shape::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
+c_havok_ray_test_result c_pair_shape::cast_ray(
+	s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
 	return target->slot8(ray, hit);
 }
