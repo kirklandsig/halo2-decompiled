@@ -1,10 +1,10 @@
 // @flags /O2 /GL-
-// An allocated sphere set copies its spheres from a description and uses the same bounds and
-// ray tests as a sphere set in a physics model.
+// An allocated sphere set, a shape of up to eight spheres, copies its spheres from a description and uses the same
+// bounds and ray tests as a sphere set in a physics model.
 
 #include "allocated_primitive_shapes.h"
 
-// The shape has room for eight spheres. The constructor copies the description's count without checking it.
+// Copies the spheres from the description. The shape has room for eight. The description's count is not checked.
 // @retail 0x2fca10
 c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info) : c_havok_shape_base(info)
 {
@@ -15,6 +15,8 @@ c_havok_allocated_sphere_set::c_havok_allocated_sphere_set(s_havok_sphere_set_in
 	}
 }
 
+// Each method from here on calls the one of the same name for a sphere set in a physics model. The two classes keep
+// their count and spheres at the same offsets.
 void *c_havok_allocated_sphere_set::get_type_descriptor()
 {
 	return ((c_sphere_set_shape *)this)->c_sphere_set_shape::get_type_descriptor();

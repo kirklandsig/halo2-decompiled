@@ -1,9 +1,11 @@
 // @flags /O2 /GL- /GX
-// The contact search starts with 48-byte entries on the allocator's stack.
-// The array can grow into a separate block while it still holds the stack allocation.
+// The array in which a contact search collects its contacts, 48 bytes each. It starts on the allocator's stack, a
+// region for short use where blocks are given back in reverse order. It can grow into a separate block while it still
+// holds the stack allocation.
 #include "havok_contact_stack_storage.h"
 
-// Requests that exceed the free stack space go to the allocator's overflow handler in slot 9.
+// Takes size bytes from the allocator's stack. Requests that exceed the free stack space go to the allocator's
+// overflow handler in slot 9.
 inline void *havok_contact_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
@@ -32,7 +34,7 @@ s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 	stack_block = (s_havok_contact_buffer_entry *)block;
 }
 
-// The base destructor releases any replacement block after the stack block goes back.
+// Gives the stack block back. The base destructor then releases the separate block, if the array has grown into one.
 // @retail 0x317100
 s_havok_stack_contact_array::~s_havok_stack_contact_array()
 {

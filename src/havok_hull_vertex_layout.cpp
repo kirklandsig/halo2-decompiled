@@ -1,7 +1,10 @@
 // @flags /O2 /GL-
-// Hull and box queries return a vertex count, a flag for caller-supplied storage and a stride in bytes.
-// The hull passes its point count through the data field, which shares storage with point_count.
-// Each unpacked vertex occupies 16 bytes.
+// How the vertices of a hull or a box can be read: get_descriptor returns their count, a flag for caller-supplied
+// storage and a stride in bytes. The hull passes its point count through the data field, which shares storage with
+// point_count. Each unpacked vertex occupies 16 bytes.
+// The other methods hand the call on to another class. The hull's reach, collect_hit and get_first_vertex go to
+// c_convex_shape and c_havok_hull_first_vertex. The hull and the box built during play,
+// c_shape_arrays and c_havok_allocated_box, take get_descriptor from the ones stored in a physics model.
 
 #include "allocated_primitive_shapes.h"
 
@@ -30,6 +33,7 @@ s_havok_hull_vertex_layout c_shape_array_members::get_descriptor() const
 	return s_havok_hull_vertex_layout(data, (long)sizeof(__m128));
 }
 
+// Each method from here on calls the one of the same name in the class that has the code.
 float c_shape_array_members::reach(__m128 const *direction) const
 {
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);

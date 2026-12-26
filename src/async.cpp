@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// The asynchronous task queue used by file operations and font loading. A single worker runs tasks in
+// The asynchronous task queue used by file operations and font loading. A single worker thread runs tasks in
 // priority order. The free list and work list have separate locks.
+// async_task_submit puts a task into the queue and async_work_loop, on the worker's thread, carries it out.
 
 #include "base_definitions.h"
 #include "async.h"
@@ -92,11 +93,12 @@ long async_task_queue(s_job_node *node)
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
 	async_work_list_insert(node);
-	// Store the index first, then add the counter so a reused slot gets a new ID.
-	node->state = node - async_globals.nodes;
-	node->state = (async_globals.task_id_counter << k_async_node_index_bits) | node->state;
+	// The low 8 bits of a task ID are the node's index. The bits above count the tasks, so a reused node gets
+	// a new ID.
+	node->task_id = node - async_globals.nodes;
+	node->task_id = (async_globals.task_id_counter << k_async_node_index_bits) | node->task_id;
 	async_globals.task_id_counter++;
-	task_id = node->state;
+	task_id = node->task_id;
 	ReleaseMutex(async_globals.work_list_mutex);
 	{
 		LONG previous_count = 0;
@@ -105,7 +107,7 @@ long async_task_queue(s_job_node *node)
 	return task_id;
 }
 
-// Takes a task out of the work list and marks its node as unused, which makes its number invalid.
+// Takes a task out of the work list and marks its node as unused, which makes its ID invalid.
 // @retail 0x120a30
 void async_task_unlink(s_job_node *node)
 {
@@ -113,7 +115,7 @@ void async_task_unlink(s_job_node *node)
 	if (async_globals.work_list == node)
 	{
 		async_globals.work_list = node->next;
-		node->state = NONE;
+		node->task_id = NONE;
 	}
 	else
 	{
@@ -121,7 +123,7 @@ void async_task_unlink(s_job_node *node)
 		while (previous->next != node)
 			previous = previous->next;
 		previous->next = node->next;
-		node->state = NONE;
+		node->task_id = NONE;
 	}
 	ReleaseMutex(async_globals.work_list_mutex);
 }
@@ -134,7 +136,7 @@ void async_queue_start(void)
 	for (long i = 0; i < k_async_node_count; i++)
 	{
 		async_globals.nodes[i].next = &async_globals.nodes[i + 1];
-		async_globals.nodes[i].state = NONE;
+		async_globals.nodes[i].task_id = NONE;
 	}
 	async_globals.nodes[k_async_node_count - 1].next = NULL;
 	async_globals.free_list = async_globals.nodes;
@@ -169,7 +171,7 @@ bool async_category_has_tasks(long category)
 	return found;
 }
 
-// Clears the done flag, waits for a free node, queues a copy of the task with its callback and returns its number.
+// Clears the done flag, waits for a free node, queues a copy of the task with its callback and returns its ID.
 // @retail 0x120ba0
 inline long async_task_submit(long priority, s_async_task *task, long category, async_work_callback callback, bool volatile *done)
 {
@@ -240,6 +242,7 @@ void async_work_loop(void)
 	}
 }
 
+// The start of the worker thread. The loop never returns.
 // @retail 0x120c30
 unsigned long __stdcall async_thread_proc(void *unused)
 {
@@ -255,9 +258,9 @@ bool async_task_set_priority(long task_id, long priority)
 	s_job_node *node;
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
-	// The low bits select the slot. Compare the whole ID in case the slot has been reused.
+	// The low bits select the node. Compare the whole ID in case the node has been reused.
 	node = &async_globals.nodes[task_id & k_async_node_index_mask];
-	if (node->state == task_id)
+	if (node->task_id == task_id)
 	{
 		if (async_globals.work_list == node)
 		{
@@ -278,6 +281,7 @@ bool async_task_set_priority(long task_id, long priority)
 	return found;
 }
 
+// Reads a done flag, which the worker thread can set at any time.
 static __forceinline bool async_done_flag_read(bool volatile *done)
 {
 	return *done;

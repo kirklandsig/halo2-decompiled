@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Tests the way to the start of a cover animation and collects flight points linked to a firing area.
+// Tests the way to the start of a cover animation and collects the flight points linked to a firing area.
+// Flight points are places in the air, kept in groups, by which a flying actor can come to the area.
 
 #include "string_handles.h"
 #include "bit_vector.h"
@@ -21,8 +22,10 @@ enum
 	_cover_pose_center = 3
 };
 
-// Find the start of the cover or peek animation and test the horizontal path to it.
-// Without an actor, test the path to the cover point itself.
+// Finds where the actor must stand to begin the animation into cover, or the one that peeks out of it, and tests the
+// horizontal path from origin to that place. Returns true if the place can be reached. Then the optional outputs give
+// the place, at the height of cover_point, and the sector (area of walkable ground) where the path ends.
+// Without an actor, it tests the path to the cover point itself.
 // @retail 0x29da40
 bool __stdcall firing_position_find_cover_start(long actor_index, s_path_node_position const *origin, long sector_index,
 	short pose_type, bool peek, point3f const *cover_point, vector3f const *cover_direction,

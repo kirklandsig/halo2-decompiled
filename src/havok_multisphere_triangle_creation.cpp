@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// These factories create the collision agent for a multisphere and a triangle, in either body order.
+// These factories create the collision agent for a multisphere and a triangle, in either body order. An agent is the
+// object that finds the contacts of one pair of shapes, and a multisphere is a shape of up to eight spheres.
 // The agent caches measures of the triangle's edges and area. Its distance tests use them to turn a point
 // into weights for the three corners.
 

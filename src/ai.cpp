@@ -122,8 +122,7 @@ inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_
 	real radius;
 	biped_get_collision_capsule(object_index, &capsule->center, &height, &radius);
 	capsule->is_sphere = height == 0.0f ? 1 : 0;
-	// The capsule axis occupies three consecutive reals starting at axis_x.
-	vector3f_assign((vector3f *)&capsule->axis_x, 0.0f, 0.0f, height);
+	vector3f_assign(&capsule->axis, 0.0f, 0.0f, height);
 	capsule->radius = radius + k_friendly_fire_capsule_margin;
 	capsule->prop_ref_index = prop_ref_index;
 	capsule->object_index = object_index;
@@ -1443,7 +1442,7 @@ bool ai_firing_line_is_clear(long actor_index, long excluded_object, point3f con
 			intersects = segment_intersects_sphere(origin, direction, &capsules[i].center, capsules[i].radius);
 		else
 			intersects = (char)segments_are_within_radius(origin, direction,
-				&capsules[i].center, (vector3f *)&capsules[i].axis_x, capsules[i].radius);
+				&capsules[i].center, &capsules[i].axis, capsules[i].radius);
 		if (intersects)
 		{
 			result = false;

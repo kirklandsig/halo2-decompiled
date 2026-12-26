@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// What the attacker and victim learn from a hit.
+// What the AI learns from a hit on a unit. An actor is the AI side of a unit that the game controls. The attacker
+// and the victim can each have one.
 
 #include "ai_unit_damage.h"
 #include "actor_lifecycle.h"
@@ -34,6 +35,7 @@ void ai_on_unit_damaged(long unit_index, long attacker_index, word damage_type, 
 
 	// Credit the gunner when allowed, otherwise the driver or the unit itself.
 	long source_index = ai_resolve_damage_source(attacker_index, damage_type != _damage_category_driver_credit);
+	// havok_object_get finds any object by its index, with or without a physics body.
 	s_unit_record *source_unit = (s_unit_record *)(source_index == NONE ? NULL : (byte *)havok_object_get(source_index));
 	s_unit_record *unit = (s_unit_record *)havok_object_get(unit_index);
 

@@ -3,7 +3,8 @@
 
 #include "havok_components.h"
 
-// All bodies in a simulation island wake and sleep together.
+// The simulation island of a body, a group of bodies that wake and sleep together. This is c_havok_body_group in
+// havok_components.h with active as a char, which goes into the result without a conversion.
 struct s_havok_body_island_activity
 {
 	char unknown0[0x29];

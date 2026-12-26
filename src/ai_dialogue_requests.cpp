@@ -23,8 +23,11 @@ __declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long 
 	s_ai_event_payload const *listener_event,
 	long source_index, long event_detail);
 
-// Requests a line of the given type with the actor's unit as the target. Returns false if the actor has no unit.
-// With event_type NONE, sends the required listener_event without a hearing test to the actor's
+// Requests a spoken line about an event that concerns the actor. To the dialogue rules the actor's unit is the
+// event's target and the object source_index its source. The rule chosen for event_type names the speaker: either
+// of the two or somebody else, such as an ally nearby. Returns true if the line is spoken at once or queued. An actor
+// without a unit gets no line.
+// With event_type NONE nobody speaks. The required listener_event then goes without a hearing test to the actor's
 // clump, the group that shares its targets.
 // In that case true means the message was dispatched, even if nobody received it.
 // @retail 0x1fb7e0
@@ -52,8 +55,8 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	return result;
 }
 
-// Requests a line for the whole squad and lets the dialogue rules choose the speaker.
-// Some events require a squad with a team that is not hostile to the players.
+// Requests a line for the whole squad and lets the dialogue rules choose the speaker. Returns true if the line
+// is spoken at once or queued. Some events require a squad with a team that is not hostile to the players.
 // @retail 0x1fb8a0
 bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 {
@@ -69,6 +72,9 @@ bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 			eligible = false;
 	}
 	if (eligible)
+	{
+		// An AI index with only the low word set stands for a squad.
 		result = vocalization_request(event_type, NONE, NONE, squad_index & k_ai_index_value_mask, NONE, NULL);
+	}
 	return result;
 }

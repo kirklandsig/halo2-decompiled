@@ -1416,7 +1416,7 @@ bool render_box_is_on_screen(s_oriented_box const *box)
 	bounds.z0 = 0.0f - box->half_extents.k;
 	bounds.z1 = box->half_extents.k;
 	// The two ends of each edge, in the world
-	rectangle3d_edge edges[k_box3f_edge_count];
+	box3f_edge edges[k_box3f_edge_count];
 	point3f transformed[k_box3f_edge_count * 2];
 	box3f_get_edges(&bounds, k_box3f_edge_count, edges);
 	for (long edge = 0; edge < k_box3f_edge_count; ++edge)
