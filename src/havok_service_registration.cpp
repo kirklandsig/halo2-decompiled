@@ -131,11 +131,10 @@ struct s_havok_registration_link
 
 typedef c_sized_reference_base *(__cdecl *havok_create_proc)();
 
-// NAME_registration is the record of a service: what makes it, and the global that holds it.
-#define HAVOK_REGISTER_SERVICE(name, create, holder) \
-	s_havok_registration name##_registration = \
-		{ (havok_create_proc)create, 0, (c_sized_reference_base **)&holder }; \
-	static s_havok_registration_link name##_registration_link(&name##_registration)
+// Writes the record of a service, with what makes it and the global that holds it, and links it into the list.
+#define HAVOK_REGISTER_SERVICE(record, create, holder) \
+	s_havok_registration record = { (havok_create_proc)create, 0, (c_sized_reference_base **)&holder }; \
+	static s_havok_registration_link record##_link(&record)
 
 class c_reference_name_registry;
 class c_havok_startup_hook;
@@ -167,16 +166,23 @@ c_havok_array_service *g_havok_array_service;
 c_havok_pointer_array_service *g_havok_pointer_array_service;
 c_havok_text_record_service *g_havok_text_record_service;
 
-HAVOK_REGISTER_SERVICE(g_havok_object_name_registry, havok_object_name_registry_create, g_havok_object_name_registry);
-HAVOK_REGISTER_SERVICE(g_havok_startup_hook, havok_startup_hook_create, g_havok_startup_service);
-HAVOK_REGISTER_SERVICE(g_havok_timing_buffer, havok_timing_buffer_owner_create, g_havok_timing_buffer_owner);
-HAVOK_REGISTER_SERVICE(g_havok_processor_clock, havok_processor_clock_create, g_havok_processor_clock);
-HAVOK_REGISTER_SERVICE(g_havok_array_service, havok_array_service_make, g_havok_array_service);
+HAVOK_REGISTER_SERVICE(g_havok_object_name_registry_registration, havok_object_name_registry_create,
+	g_havok_object_name_registry);
+HAVOK_REGISTER_SERVICE(g_havok_startup_hook_registration, havok_startup_hook_create,
+	g_havok_startup_service);
+HAVOK_REGISTER_SERVICE(g_havok_timing_buffer_registration, havok_timing_buffer_owner_create,
+	g_havok_timing_buffer_owner);
+HAVOK_REGISTER_SERVICE(g_havok_processor_clock_registration, havok_processor_clock_create,
+	g_havok_processor_clock);
+HAVOK_REGISTER_SERVICE(g_havok_array_service_registration, havok_array_service_make,
+	g_havok_array_service);
 
 // the solver's working memory
 s_havok_registration g_466dd8 = { havok_solver_workspace_create, 0, (c_sized_reference_base **)&g_484b38 };
 static s_havok_registration_link g_466dd8_link(&g_466dd8);
 
-HAVOK_REGISTER_SERVICE(g_havok_pointer_array, havok_pointer_array_service_create, g_havok_pointer_array_service);
-HAVOK_REGISTER_SERVICE(g_havok_text_record, havok_text_record_service_create, g_havok_text_record_service);
+HAVOK_REGISTER_SERVICE(g_havok_pointer_array_registration, havok_pointer_array_service_create,
+	g_havok_pointer_array_service);
+HAVOK_REGISTER_SERVICE(g_havok_text_record_registration, havok_text_record_service_create,
+	g_havok_text_record_service);
 #endif
