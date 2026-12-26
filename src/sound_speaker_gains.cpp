@@ -9,8 +9,8 @@
 
 #define k_speaker_axis_component 0.70710677f
 
-// For a positive minimum and a maximum at least 0.0001 higher, gain is 1 up to the minimum and 0 from the
-// maximum on. Between them the linear fade is multiplied by minimum / distance.
+// Returns the gain of a sound at a distance. For a positive minimum and a maximum at least 0.0001 higher, it is 1 up
+// to the minimum and 0 from the maximum on. Between them the linear fade is multiplied by minimum / distance.
 // @retail 0x192d70
 real sound_distance_get_gain(real minimum, real maximum, real distance)
 {
@@ -88,7 +88,8 @@ void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool us
 	return (void)(gains[_sound_speaker_rear_right] = speaker_gains[_sound_speaker_rear_right]);
 }
 
-// The same for all five speakers. The center one comes last.
+// Gets the speaker gains for a sound from a given direction, in front left, front right, rear left, rear right and
+// center order.
 // @retail 0x192d40
 void sound_get_five_speaker_gains(point3f const *direction, real *gains, bool use_squared_distance)
 {

@@ -439,9 +439,9 @@ PRIVATE inline void set_fade_flag(
 	bool ignores_ducking)
 {
 	if (ignores_ducking)
-		fade.fade_flag = true;
+		fade.ignores_ducking = true;
 	else
-		fade.fade_flag = false;
+		fade.ignores_ducking = false;
 }
 
 // Chooses for the sound classes whose names contain the text whether an ambience, such as a playing cutscene,

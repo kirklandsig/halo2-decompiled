@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Local listeners determine whether a sound keeps its world position and whether any camera
-   is within its hearing range. */
+/* Decides from the local players' views whether a sound keeps its world position, and tests whether any of their
+   cameras is within hearing range of a point. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -16,8 +16,9 @@
 #include "local_cameras.h"
 #include "vector_magnitudes.h"
 
-// In first-person and follow views, world sounds from the local unit or any object attached
-// above or below it lose spatial positioning. The optional output identifies the first matching player.
+// Takes the world position from a sound that belongs to a local player. In first-person and follow views, world
+// sounds from the local unit or any object attached above or below it lose spatial positioning, which means that they
+// play without a position. The optional output identifies the first matching player.
 // @retail 0x18d4f0
 void sound_adjust_local_player_spatialization(long object_index, char *spatialization, long *local_player_index)
 {
@@ -36,7 +37,7 @@ void sound_adjust_local_player_spatialization(long object_index, char *spatializ
 			{
 				// Keep the second activity check with the unit lookup for the original compiler.
 				long unit_index = local_player_is_active(i) ?
-					((s_player_datum *)g_player_records->data)[g_local_player_assignments->entries[i] & 0xffff].unit_index : NONE;
+					((s_player_datum *)g_player_records->data)[g_local_player_assignments->entries[i] & k_record_pool_index_mask].unit_index : NONE;
 				if (unit_index != NONE &&
 					(object_is_descendant_of(unit_index, object_index) ||
 					object_is_descendant_of(object_index, unit_index)))
@@ -68,7 +69,8 @@ char sound_get_object_spatialization_mode(long tag_index, char spatialization, l
 	return result;
 }
 
-// This walk starts eight bytes before each s_local_camera to match the original's code.
+// What the range test below reads of a camera. The view starts eight bytes before each s_local_camera to match the
+// original's code.
 struct s_listener_range_view
 {
 	byte unknown00[0xe];
@@ -79,6 +81,7 @@ struct s_listener_range_view
 };
 CHECK_SIZE(s_listener_range_view, sizeof(s_local_camera));
 
+/* the sound system globals with that view of the cameras */
 struct s_listener_ranges
 {
 	byte unknown00[0x80];
@@ -89,6 +92,7 @@ CHECK_LAYOUT(offsetof(s_listener_ranges, cameras) + offsetof(s_listener_range_vi
 CHECK_LAYOUT(offsetof(s_listener_ranges, cameras) + offsetof(s_listener_range_view, position) ==
 	offsetof(s_local_cameras, cameras) + offsetof(s_local_camera, position));
 
+/* The square of the distance between two points. */
 static inline real distance_sq3f(point3f const *source, point3f const *listener)
 {
 	vector3f vector;
@@ -97,7 +101,7 @@ static inline real distance_sq3f(point3f const *source, point3f const *listener)
 	return length_sq3f(&vector);
 }
 
-// An active local camera exactly on the radius is close enough to hear the sound.
+// Tells whether an active local camera is within the radius of a point. A camera exactly on the radius counts.
 // @retail 0x18d670
 bool sound_has_listener_in_range(point3f const *point, real radius)
 {

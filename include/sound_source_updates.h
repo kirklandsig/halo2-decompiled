@@ -10,22 +10,22 @@
 union point3f;
 struct s_sound_source_location;
 
-/* One bit per cluster audible to at least one active listener. */
+/* One bit per cluster audible to at least one active listener, 32 to a dword. */
 extern dword g_sound_audible_clusters[k_game_cluster_mask_words];
 
 /* Return the index of the cluster portal whose center is nearest to point. Write the distance
    to that center in world units. With no portals, return NONE and write the largest float. */
 long __fastcall sound_cluster_find_nearest_portal(long cluster_index, point3f const *point, real *distance);
 
-/* For each active impulse slot, advance the unit's animation by the time since the starting game
-   tick. Clear the slot if the unit is gone or more than ten ticks have passed since the sound ended. */
+/* Sets the animation of the unit in each active impulse slot to the time since the starting game tick. Frees the slot
+   if the unit is gone or that time exceeds the calculated duration of the sound by more than ten ticks. */
 void __fastcall sound_impulse_update_unit_animations(void);
 
 /* Marks the clusters from which sound reaches an active listener. A distance of 256 stands for out of
    reach. */
 void __fastcall sound_audible_clusters_update(void);
 
-/* Fill in the location, gain and scale from the loop's cluster, impact, effect or object marker.
+/* Fills in the location, gain and scale of a loop from its cluster, impact, effect or object marker.
    A stopped impact or effect, or a failed effect lookup, sets has_no_position and clears the scale.
    For sound scenery, explicit control bypasses the placement overrides. */
 void __fastcall object_looping_sound_get_location(long looping_sound_index, s_sound_source_location *location);
