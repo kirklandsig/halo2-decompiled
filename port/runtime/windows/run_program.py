@@ -150,8 +150,10 @@ def run(words, seconds, out, folder=None, settings=None, patience=PATIENCE, size
     desktop = [wine, "explorer", "/desktop=%s,%s,null" % (mark, size)]
 
     def ended(limit):
+        """Whether the run is over within LIMIT seconds. Wine's command can return before the batch file has started the
+        program, so the run is over once the file has written the program's status, or nothing of the run is left."""
         end = time.monotonic() + limit
-        while own(mark, images) or launcher.poll() is None:
+        while own(mark, images) or launcher.poll() is None or processes(mark) and not status_file.exists():
             if time.monotonic() >= end:
                 return False
             time.sleep(0.1)
