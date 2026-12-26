@@ -92,7 +92,7 @@ CHECK_OFFSET(s_clump, state, 0x26);
 CHECK_OFFSET(s_player_datum, settings.representation_index, 0x88);
 
 // @retail 0x20ba00
-short unit_dialogue_get_fallback_entry(short index)
+short unit_dialogue_get_fallback_entry(short fallback_index)
 {
 	short result = NONE;
 	s_tag_header_globals *globals = g_globals_tag;
@@ -102,8 +102,8 @@ short unit_dialogue_get_fallback_entry(short index)
 		if (definition_index != NONE)
 		{
 			s_dialogue_fallback_table *table = (s_dialogue_fallback_table *)g_tag_instances[definition_index & 0xffff].data;
-			if (table && index >= 0 && index < table->count)
-				result = table->entries[index].line_type;
+			if (table && fallback_index >= 0 && fallback_index < table->count)
+				result = table->entries[fallback_index].line_type;
 		}
 	}
 	return result;

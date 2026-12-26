@@ -1,18 +1,18 @@
-/* The radio of the voice chat: a local player talks to the rest of the team over it after pressing a talk
-   button. */
+/* Team radio in voice chat. The observer tracks who can hear each local player and plays a cutoff
+   sound when a teammate dies mid-transmission. */
 
 #ifndef VOICE_RADIO_EFFECTS_H
 #define VOICE_RADIO_EFFECTS_H
 
 class c_voice_observer;
 
-/* When voice chat considers a remote player dead, play the cutoff sound for local players on the same side
-   if the last radio request was less than 0.3 seconds ago. */
+/* Play the cutoff for local teammates when the dead player's radio timestamp is less than 0.3 seconds
+   old. A mute in either direction suppresses the sound. The test also accepts a cleared timestamp
+   during the first 0.3 seconds of play. */
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer);
 
-/* Updates the radio talk of each local player and finds the remote players on the same side who receive
-   it. Nobody receives the talk of a player who is in the user interface, and the talk buttons are not
-   read then. */
+/* Rebuild each local player's radio listener mask. Menu focus skips the talk buttons and leaves
+   the mask empty. Nearby chat uses a separate mask. */
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer);
 
 #endif

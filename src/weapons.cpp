@@ -2639,8 +2639,8 @@ struct s_weapon_status
 	bool is_overheated;
 	bool is_trigger_pressed;
 	byte unknown0a[2];
-	real fraction; // Barrel cycle fraction on the HUD.
-	bool charging;
+	real barrel_cycle_fraction; // Barrel cycle fraction on the HUD.
+	bool is_charged;
 	bool target_available;
 	bool target_charging;
 	bool target_ready;
@@ -2650,7 +2650,7 @@ struct s_weapon_status
 	s_weapon_status_magazine magazines[k_weapon_magazine_slots];
 };
 
-CHECK_OFFSET(s_weapon_status, fraction, 0xc);
+CHECK_OFFSET(s_weapon_status, barrel_cycle_fraction, 0xc);
 CHECK_OFFSET(s_weapon_status, magazines, 0x26);
 
 // Collect ammunition, heat and targeting information for the display.
@@ -2662,7 +2662,7 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 	memset(status, 0, sizeof(*status));
 	status->heat = weapon->heat;
 	status->battery_used_fraction = weapon->battery_used_fraction;
-	status->fraction = (real)weapon->barrel_accumulator * (1.0f / k_weapon_byte_scale);
+	status->barrel_cycle_fraction = (real)weapon->barrel_accumulator * (1.0f / k_weapon_byte_scale);
 	status->is_overheated = (bool)((weapon->status_low >> _weapon_overheated_bit) & 1);
 	status->is_trigger_pressed = (bool)((((byte)weapon->input_commands) >> _weapon_control_primary_bit) & 1);
 
@@ -2741,7 +2741,7 @@ void weapon_get_status(long weapon_index, s_weapon_status *status)
 		s_weapon_trigger_definition *trigger = definition->triggers;
 		if (weapon->triggers[_first_trigger].state == _trigger_charged && trigger->behavior == _trigger_behavior_press_and_hold &&
 			trigger->hold_action == _trigger_action_charge)
-			status->charging = true;
+			status->is_charged = true;
 	}
 }
 
@@ -2975,20 +2975,20 @@ bool __stdcall weapon_tick(long weapon_index);
 
 // Look up a model input by its string handle. Unknown inputs leave the outputs untouched.
 // @retail 0xff5f0
-bool __stdcall weapon_get_function_value(long weapon_index, long name, real *value, bool *active)
+bool __stdcall weapon_get_function_value(long weapon_index, long function_name, real *function_value, bool *active)
 {
 	s_weapon *weapon = WEAPON_GET(weapon_index);
 	s_weapon_definition *definition = WEAPON_DEFINITION(weapon);
 	real result = 0.0f;
 	long index;
-	switch (name)
+	switch (function_name)
 	{
 	case _weapon_function_enabled_output:
 		// Scripts can suppress this output without changing the underlying charge.
 		if (g_object_globals->weapon_output_disabled)
 			result = 0.0f;
 		else
-			return weapon_get_function_value(weapon_index, _unit_function_shot_or_charge, value, active);
+			return weapon_get_function_value(weapon_index, _unit_function_shot_or_charge, function_value, active);
 		break;
 	case _unit_function_shot_or_charge:
 	{
@@ -3060,17 +3060,17 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 			game_engine_is_assault_bomb(weapon_index))
 		{
 			real progress = assault_bomb_get_arming_progress(weapon_index);
-			if (name == _weapon_function_bomb_unarmed)
+			if (function_name == _weapon_function_bomb_unarmed)
 			{
 				if (progress == 0.0f)
 					result = 1.0f;
 			}
-			else if (name == _weapon_function_bomb_arming)
+			else if (function_name == _weapon_function_bomb_arming)
 			{
 				if (progress > 0.0f && progress < 1.0f)
 					result = 1.0f;
 			}
-			else if (name == _weapon_function_bomb_armed)
+			else if (function_name == _weapon_function_bomb_armed)
 			{
 				if (progress == 1.0f)
 					result = 1.0f;
@@ -3087,7 +3087,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 	// Recent fire expires after a tick. The ordinary firing level decays with the barrel.
 	case _weapon_function_recent_fire_0:
 	case _weapon_function_recent_fire_1:
-		index = name == _weapon_function_recent_fire_0 ? _weapon_barrel_0 : _weapon_barrel_1;
+		index = function_name == _weapon_function_recent_fire_0 ? _weapon_barrel_0 : _weapon_barrel_1;
 		if (index < definition->barrel_count)
 		{
 			result = weapon->barrels[index].firing_level;
@@ -3097,13 +3097,13 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		break;
 	case _weapon_function_charge_0:
 	case _weapon_function_charge_1:
-		index = name == _weapon_function_charge_0 ? _first_trigger : _second_trigger;
+		index = function_name == _weapon_function_charge_0 ? _first_trigger : _second_trigger;
 		if (index < definition->trigger_count)
 			result = weapon_trigger_get_charge_fraction(weapon_index, (short)index);
 		break;
 	case _weapon_function_magazine_fraction_0:
 	case _weapon_function_magazine_fraction_1:
-		index = name == _weapon_function_magazine_fraction_0 ? _first_magazine : _second_magazine;
+		index = function_name == _weapon_function_magazine_fraction_0 ? _first_magazine : _second_magazine;
 		if (index < definition->magazine_count)
 		{
 			s_weapon_magazine_definition *magazine_definition = &definition->magazines[index];
@@ -3113,13 +3113,13 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		break;
 	case _weapon_function_firing_level_0:
 	case _weapon_function_firing_level_1:
-		index = name == _weapon_function_firing_level_0 ? _weapon_barrel_0 : _weapon_barrel_1;
+		index = function_name == _weapon_function_firing_level_0 ? _weapon_barrel_0 : _weapon_barrel_1;
 		if (index < definition->barrel_count)
 			result = weapon->barrels[index].firing_level;
 		break;
 	case _weapon_function_shot_pulse_0:
 	case _weapon_function_shot_pulse_1:
-		index = name == _weapon_function_shot_pulse_0 ? _weapon_barrel_0 : _weapon_barrel_1;
+		index = function_name == _weapon_function_shot_pulse_0 ? _weapon_barrel_0 : _weapon_barrel_1;
 		if (index < definition->barrel_count)
 			result = weapon->barrels[index].shot_pulse;
 		break;
@@ -3151,7 +3151,7 @@ bool __stdcall weapon_get_function_value(long weapon_index, long name, real *val
 		result = 0.0f;
 	else if (result > 1.0f)
 		result = 1.0f;
-	*value = result;
+	*function_value = result;
 	*active = result > 0.0f;
 	return true;
 }

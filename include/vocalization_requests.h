@@ -1,12 +1,13 @@
-/* Requests for spoken lines: choosing a line and a speaker for an event, handing the choice to the queue
-   of the speaker's side, and finding a reply to a line that has been spoken. */
+/* A spoken line can prompt a direct answer or trigger another dialogue event for its listener. */
 
 #ifndef VOCALIZATION_REQUESTS_H
 #define VOCALIZATION_REQUESTS_H
 
 struct s_vocalization_selection;
 
-/* Tries parent line types until a reply fits. */
+/* Draw from the first line type with candidates, trying the spoken line before its parents. Return false
+   without changing either optional output if submission fails or no reply is chosen. An immediate reply
+   succeeds with a record index of NONE. */
 bool __stdcall vocalization_schedule_reply(
 	long speaker_index, long listener_index, long record_index, s_vocalization_selection *selection_out,
 	long *reply_record_index_out);

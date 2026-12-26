@@ -1494,7 +1494,7 @@ void weather_fog_layers_initialize(byte *state)
 		for (long n = 0; n < 3; ++n)
 			*clear++ = 0;
 		entry->gain = 1.0f;
-		entry->time = 1.0f;
+		entry->weather_fade = 1.0f;
 		entry->phase = 0.0f;
 		vector3f const *a = &((s_weather_layers const *)state)->velocities[0];
 		vector3f const *b = &((s_weather_layers const *)state)->velocities[1];
@@ -2488,7 +2488,7 @@ bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *par
 	s_weather_layers *layers = (s_weather_layers *)state;
 	s_weather_definition const *definition = (s_weather_definition const *)parameters;
 	long view_index = g_frame_storage.index;
-	layers->views[view_index].motion.time = g_weather_fade_current;
+	layers->views[view_index].motion.weather_fade = g_weather_fade_current;
 	bool cycle = layers->flags.cycle;
 	bool reset_times = layers->flags.reset_times;
 	bool scale_size = layers->flags.scale_size;

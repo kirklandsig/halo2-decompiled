@@ -6705,7 +6705,7 @@ bool __stdcall weather_layer_draw(void *context)
 	}
 	// The strength of each layer, which the pixel shader takes as the green of its color, and the final color
 	s_weather_layer_ramp configuration;
-	real gain = *WEATHER_VIEW_VALUES(real, view, time) * *WEATHER_VIEW_VALUES(real, view, gain);
+	real gain = *WEATHER_VIEW_VALUES(real, view, weather_fade) * *WEATHER_VIEW_VALUES(real, view, gain);
 	real red = WEATHER_VIEW_VALUES(real, view, fades)[0] * gain;
 	real green = WEATHER_VIEW_VALUES(real, view, fades)[1] * gain;
 	real blue = WEATHER_VIEW_VALUES(real, view, fades)[2] * gain;
