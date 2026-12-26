@@ -558,12 +558,13 @@ void WINAPI port_XPhysicalAlloc(SIZE_T size, DWORD address, DWORD alignment, DWO
 	if (result != wanted)
 		port_region_remove(wanted, 0);
 	pthread_mutex_unlock(&port_physical_lock);
-	if (result != wanted)
-		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 	/* the graphics memory was asked for and could not be had, which has
-	   been said: the game writes there soon (host_memory.h) */
+	   been said: the game writes there soon (host_memory.h). On Windows the
+	   game's memory can be lacking with it, as the two share a unit */
 	if (__atomic_load_n(&port_twin_lacking, __ATOMIC_ACQUIRE))
 		port_places_end();
+	if (result != wanted)
+		port_physical_refused((uintptr_t)wanted, length); /* ends the program */
 }
 
 /* the host code's call for memory with a new user (host_memory.h), or
