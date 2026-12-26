@@ -14,13 +14,6 @@ enum
 	k_havok_vector_lane_count = 4
 };
 
-enum e_havok_box_axis
-{
-	_havok_box_axis_x = 0,
-	_havok_box_axis_y = 1,
-	_havok_box_axis_z = 2
-};
-
 enum e_havok_box_feature_result
 {
 	_havok_box_feature_none = 0,
@@ -311,27 +304,6 @@ c_havok_box_overlap_result c_havok_box_box_overlap_view::havok_box_pair_is_overl
 	return c_havok_box_overlap_result(true);
 }
 
-// An index from 0 to 2 pairs a face of the first box with a corner of the second.
-// Indices 3 to 5 reverse those roles. Higher values identify pairs of edges.
-struct s_havok_box_feature_key
-{
-	unsigned short index;
-	unsigned short field_2;
-	unsigned short id;
-};
-
-class c_havok_box_feature_table;
-
-// The part of the query that finds contacts. havok_box_select_contact_feature returns 2 for a new contact, 1
-// when the manifold has it already and 0 when there is none.
-class c_havok_box_contact_generator
-{
-public:
-	int havok_box_select_contact_feature(c_havok_box_feature_table *table, s_havok_box_feature_key *key, s_havok_box_contact_candidate *feature);
-	void havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key);
-	void havok_box_expand_contact_manifold(c_havok_box_feature_table *table, s_havok_box_feature_key key);
-};
-
 class c_havok_box_contact_validator
 {
 public:
@@ -358,35 +330,6 @@ struct s_havok_first_face_contact
 	__m128 point;
 	__m128 normal;
 	unsigned short id;
-};
-
-struct s_havok_first_face_key;
-struct s_havok_first_face_feature;
-
-class c_havok_first_face_contact
-{
-public:
-	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
-};
-
-struct s_havok_second_face_contact;
-struct s_havok_second_face_key;
-struct s_havok_second_face_feature;
-
-class c_havok_second_face_contact
-{
-public:
-	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
-};
-
-struct s_havok_world_edge_contact;
-struct s_havok_edge_contact_key;
-struct s_havok_local_edge_contact;
-
-class c_havok_edge_contact_builder
-{
-public:
-	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
 };
 
 // Starts with an empty manifold and tries up to eight axes in order of decreasing separation.

@@ -9,13 +9,6 @@ enum
 	k_havok_box_complete_face_contacts = 4
 };
 
-enum e_havok_box_axis
-{
-	_havok_box_axis_x = 0,
-	_havok_box_axis_y = 1,
-	_havok_box_axis_z = 2
-};
-
 #define k_havok_box_edge_axis_mask 0xf
 #define k_havok_box_corner_bit_shift 4
 #define k_havok_box_axis_x_flag_mask 1
@@ -53,12 +46,6 @@ public:
 	int count;
 	c_havok_box_completion_flag done;
 	void set_done(c_havok_box_completion_flag state) { done = state; }
-};
-
-class c_havok_box_manifold_completion
-{
-public:
-	void havok_box_check_manifold_completion(c_havok_box_coverage_manifold *manifold, long first_flags, long second_flags);
 };
 
 // Counts one more contact for an edge. The counters have two bits each and stop at 2. Edges 0 to 3 run along

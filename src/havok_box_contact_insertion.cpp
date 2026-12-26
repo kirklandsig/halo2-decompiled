@@ -17,12 +17,6 @@ enum
 #define k_havok_box_xyz_mask 7
 #define k_havok_box_non_corner_bits_mask 0xff0f
 
-struct s_havok_box_contact_transform
-{
-	__m128 rotation[3];
-	__m128 translation;
-};
-
 // Takes a corner from its own box's frame into the world.
 inline __m128 havok_box_corner_to_world(s_havok_box_contact_transform const *transform, __m128 const &point)
 {
@@ -31,16 +25,6 @@ inline __m128 havok_box_corner_to_world(s_havok_box_contact_transform const *tra
 	__m128 x = _mm_mul_ps(transform->rotation[0], _mm_shuffle_ps(point, point, 0x00));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
-
-// For a face contact, index is the face axis and bit 11 of corner_or_edge records a negative face_sign.
-// Bits 4 to 6 mark the axes on which the corner is at the negative end. For an edge pair, index holds
-// the first edge with bit 14 set and corner_or_edge holds the second edge.
-struct s_havok_box_feature_key
-{
-	unsigned short index;
-	unsigned short corner_or_edge;
-	unsigned short id;
-};
 
 // A contact in the world; the fourth component of point is the distance.
 struct s_havok_box_contact_record
@@ -52,31 +36,6 @@ struct s_havok_box_contact_record
 
 HAVOK_GROWABLE_ARRAY_ALIGNED(s_havok_box_contact_array, s_havok_box_contact_record);
 
-struct s_havok_box_contact_entry
-{
-	unsigned short first;
-	unsigned short second;
-	unsigned short id;
-};
-
-// The manifold of the pair: its contacts, how many of them are corners on faces, and how many there are.
-class c_havok_box_feature_table
-{
-public:
-	char unknown0[0x20];
-	s_havok_box_contact_entry entries[k_havok_box_manifold_capacity];
-	long face_contact_count;
-	int count;
-};
-
-struct s_havok_box_feature_entry;
-
-class c_havok_box_feature_set
-{
-public:
-	int havok_box_insert_feature_pair(long first_body, long second_body, const s_havok_box_feature_entry *entry);
-};
-
 // The contact manager. add_contact returns the id of the new contact, or 0xffff when it refuses it.
 class c_havok_box_contact_allocator
 {
@@ -85,79 +44,9 @@ public:
 	virtual unsigned short add_contact(long first, long second, long collision_input, s_havok_box_contact_record *contact) { return 0; }
 };
 
-struct s_havok_first_face_contact;
-struct s_havok_first_face_key;
-struct s_havok_first_face_feature;
-struct s_havok_second_face_contact;
-struct s_havok_second_face_key;
-struct s_havok_second_face_feature;
-struct s_havok_world_edge_contact;
-struct s_havok_edge_contact_key;
-struct s_havok_local_edge_contact;
-
-class c_havok_first_face_contact
-{
-public:
-	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
-};
-
-class c_havok_second_face_contact
-{
-public:
-	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
-};
-
-class c_havok_edge_contact_builder
-{
-public:
-	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
-};
-
-// The half extents already include each box's rounding radius. The query adds the contact tolerance
-// to those extents to get the bounds for testing corners.
-class c_havok_box_contact_generator
-{
-public:
-	long first_body;
-	long second_body;
-	long collision_input;
-	c_havok_box_contact_allocator *owner;
-	s_havok_box_contact_array **contacts;
-	s_havok_box_contact_transform const *first_transform;
-	s_havok_box_contact_transform const *second_transform;
-	char unknown1c[0x20 - 0x1c];
-	__m128 first_extents;
-	__m128 second_extents;
-	__m128 first_bounds;
-	__m128 second_bounds;
-	float contact_tolerance;
-
-	void havok_box_add_manifold_contact(c_havok_box_feature_table *table, s_havok_box_contact_candidate const *feature, s_havok_box_feature_key *key);
-	void havok_box_test_second_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit);
-	void havok_box_test_first_corners(c_havok_box_feature_table *table, s_havok_box_feature_key key, unsigned short mask, float limit);
-};
-
-
 // Clears the sign bits of a vector's components.
 extern __declspec(align(16)) const unsigned long g_havok_vector_absolute_value_mask[4];
 #define havok_vector_absolute_mask g_havok_vector_absolute_value_mask
-
-struct s_havok_second_box_corner;
-struct s_havok_second_corner_key;
-struct s_havok_first_box_corner;
-struct s_havok_first_corner_key;
-
-class c_havok_second_corner_decoder
-{
-public:
-	void havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const;
-};
-
-class c_havok_first_corner_decoder
-{
-public:
-	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
-};
 
 // Adds a contact to the manifold and output list and writes its id into the key. It removes the new
 // contact if its normal differs from the preceding normal by 90 degrees or more or if it gets no id.
@@ -179,7 +68,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		// As in the original, starting at zero can test another pair's points. Expansion starts at size - count.
 		for (int i = 0; i < table->count; i++)
 		{
-			if (table->entries[i].first <= k_havok_box_second_face_axis_last)
+			if (table->keys[i].index <= k_havok_box_second_face_axis_last)
 			{
 				__m128 offset = _mm_sub_ps(point, (*contacts)->data[i].point);
 				__m128 squares = _mm_mul_ps(offset, offset);
@@ -242,7 +131,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 	}
 	// Register the contact with the contact manager and record its id, rolling back if refused.
 	unsigned short id = owner->add_contact(first_body, second_body, collision_input, contact);
-	table->entries[index].id = id;
+	table->keys[index].id = id;
 	if (id == k_havok_box_invalid_contact_id)
 	{
 		(*contacts)->size--;
@@ -250,7 +139,7 @@ void c_havok_box_contact_generator::havok_box_add_manifold_contact(c_havok_box_f
 		return;
 	}
 	key->id = id;
-	contact->id = table->entries[index].id;
+	contact->id = table->keys[index].id;
 	if (key->index <= k_havok_box_second_face_axis_last)
 	{
 		table->face_contact_count++;
@@ -273,9 +162,10 @@ void c_havok_box_contact_generator::havok_box_test_second_corners(c_havok_box_fe
 		}
 		s_havok_box_feature_key corner = key;
 		corner.corner_or_edge = (unsigned short)((key.corner_or_edge ^ flip) | (corner.corner_or_edge & k_havok_box_non_corner_bits_mask));
+		// The corner test checks the saved keys directly to match the original's code.
 		for (int i = table->count - 1; i >= 0; i--)
 		{
-			if (table->entries[i].first == corner.index && table->entries[i].second == corner.corner_or_edge)
+			if (table->keys[i].index == corner.index && table->keys[i].corner_or_edge == corner.corner_or_edge)
 			{
 				goto next;
 			}
@@ -310,9 +200,10 @@ void c_havok_box_contact_generator::havok_box_test_first_corners(c_havok_box_fea
 		}
 		s_havok_box_feature_key corner = key;
 		corner.corner_or_edge = (unsigned short)((key.corner_or_edge ^ flip) | (corner.corner_or_edge & k_havok_box_non_corner_bits_mask));
+		// The corner test checks the saved keys directly to match the original's code.
 		for (int i = table->count - 1; i >= 0; i--)
 		{
-			if (table->entries[i].first == corner.index && table->entries[i].second == corner.corner_or_edge)
+			if (table->keys[i].index == corner.index && table->keys[i].corner_or_edge == corner.corner_or_edge)
 			{
 				goto next;
 			}

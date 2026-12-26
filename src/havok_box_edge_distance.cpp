@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok (third-party physics library): finds where an edge of one box and an edge of another come closest to
 // each other, and whether that makes a contact.
+#include "havok_box_manifold_entry.h"
 #include "havok_box_contact_candidate.h"
 #include "havok_box_corners.h"
 #include <math.h>
@@ -13,16 +14,6 @@ static __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4] = {
 
 // The fraction of each edge excluded at either end. It is a variable and not a constant, as in the original.
 float g_havok_box_edge_epsilon = 1.1920929e-07f;
-
-struct s_havok_box_feature_result
-{
-	bool value;
-
-	s_havok_box_feature_result(bool value_)
-	{
-		value = value_;
-	}
-};
 
 // Copies a float into all four components of a vector.
 inline __m128 havok_box_edge_broadcast_length(float value)
@@ -61,26 +52,6 @@ __forceinline __m128 havok_box_edge_inverse_sqrt(__m128 const &value)
 	__m128 const refined = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), estimate), _mm_sub_ss(_mm_set_ss(3.0f), product));
 	return _mm_shuffle_ps(refined, refined, 0);
 }
-
-// The query holds both boxes' half extents and the second box's transform in the first box's frame.
-// contact_tolerance is the caller's contact distance. The query constructor sets minimum_length to 0.01.
-// It bounds the length of the cross product of half the first edge with the full second edge,
-// so the rejection of nearly parallel edges depends on the lengths of both edges.
-class c_havok_box_contact_generator
-{
-public:
-	char unknown0[0x20];
-	__m128 first_extents;
-	__m128 second_extents;
-	char unknown40[0x60 - 0x40];
-	float contact_tolerance;
-	float minimum_length;
-	char unknown68[0x70 - 0x68];
-	__m128 axes[3];
-	__m128 position;
-
-	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
-};
 
 // The keys start the first edge at its positive end and the second at its negative end. Each closest
 // point must lie more than g_havok_box_edge_epsilon of the edge length from either end. On success

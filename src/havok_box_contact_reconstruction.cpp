@@ -111,28 +111,6 @@ struct s_havok_second_box_corner
 	unsigned short kind;
 };
 
-class c_havok_second_corner_decoder
-{
-public:
-	char unknown0[0x30];
-	__m128 half_extents;
-	char unknown40[0x30];
-	__m128 axes[3];
-	__m128 position;
-
-	void havok_box_decode_second_corner(s_havok_second_box_corner *out, s_havok_second_corner_key const *key) const;
-
-	// Takes a point from the second box's frame to the first's.
-	void place(__m128 *out, __m128 const *point) const
-	{
-		__m128 const local_point = _mm_load_ps((float const *)point);
-		*out = _mm_add_ps(_mm_add_ps(
-			_mm_mul_ps(axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
-			_mm_mul_ps(axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
-			_mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), position));
-	}
-};
-
 // Finds the corner of the second box that a key names, in the frames of both boxes. The face's side is made
 // by moving the key's sign bit into the sign bit of 1.0.
 // @retail 0x305bf0
@@ -177,18 +155,6 @@ struct s_havok_first_face_contact
 	__m128 point;
 	__m128 normal;
 	unsigned short id;
-};
-
-// The part of a box pair's query with the transforms of the two boxes; directions are the first box's axes in
-// the world.
-class c_havok_first_face_contact
-{
-public:
-	char pad_0[0x14];
-	__m128 *directions;
-	s_havok_second_box_transform *transform;
-
-	void havok_box_first_face_contact(s_havok_first_face_contact *out, s_havok_first_face_key const *key, s_havok_first_face_feature const *feature) const;
 };
 
 // Builds a world contact from a corner of the second box and a signed face normal of the first. The normal
@@ -236,18 +202,6 @@ struct s_havok_first_box_corner
 	float face_sign;
 	long separation;
 	unsigned short kind;
-};
-
-class c_havok_first_corner_decoder
-{
-public:
-	char unknown0[0x20];
-	__m128 half_extents;
-	char unknown30[0x40];
-	__m128 axes[3];
-	__m128 position;
-
-	void havok_box_decode_first_corner(s_havok_first_box_corner *out, s_havok_first_corner_key const *key) const;
 };
 
 // Finds the corner of the first box that a key names, in the frames of both boxes. The query holds the
@@ -304,18 +258,6 @@ struct s_havok_second_face_contact
 	unsigned short id;
 };
 
-// The part of a box pair's query with the transforms of the two boxes; directions are the second box's axes
-// in the world.
-class c_havok_second_face_contact
-{
-public:
-	char pad_0[0x14];
-	s_havok_first_box_transform *transform;
-	__m128 *directions;
-
-	void havok_box_second_face_contact(s_havok_second_face_contact *out, s_havok_second_face_key const *key, s_havok_second_face_feature const *feature) const;
-};
-
 // Builds a world contact from a corner of the first box and a signed face normal of the second. The normal
 // again points from the second box toward the first.
 // @retail 0x305e10
@@ -339,37 +281,6 @@ void c_havok_second_face_contact::havok_box_second_face_contact(s_havok_second_f
 #include "havok_growable_array.h"
 
 static __declspec(align(16)) const unsigned long havok_vector_absolute_mask[4] = {0x7fffffff, 0x7fffffff, 0x7fffffff, 0x7fffffff};
-
-struct s_havok_box_feature_result
-{
-	bool value;
-};
-
-struct s_havok_second_box_corner;
-struct s_havok_second_corner_key;
-struct s_havok_first_box_corner;
-struct s_havok_first_corner_key;
-struct s_havok_first_face_contact;
-struct s_havok_first_face_key;
-struct s_havok_first_face_feature;
-struct s_havok_second_face_contact;
-struct s_havok_second_face_key;
-struct s_havok_second_face_feature;
-struct s_havok_world_edge_contact;
-struct s_havok_edge_contact_key;
-struct s_havok_local_edge_contact;
-
-class c_havok_edge_contact_builder
-{
-public:
-	void havok_box_transform_edge_contact(s_havok_world_edge_contact *out, s_havok_edge_contact_key const *key, s_havok_local_edge_contact const *feature) const;
-};
-
-class c_havok_box_contact_generator
-{
-public:
-	s_havok_box_feature_result havok_box_find_edge_contact(s_havok_box_contact_candidate *feature);
-};
 
 struct s_havok_refreshed_box_contact
 {

@@ -2,7 +2,7 @@
 // Havok (third-party physics library): finds the corner of one box that reaches furthest toward a given face
 // of another. Where several corners reach equally far, a small nudge picks the one nearest to the other box's
 // centre.
-#include <xmmintrin.h>
+#include "havok_box_contact_candidate.h"
 
 #define k_havok_box_second_face_axis_base 3
 #define k_havok_box_face_tie_nudge 1e-5f
@@ -15,12 +15,6 @@ inline __m128 havok_box_face_broadcast_side(float value)
 	__m128 const single = _mm_set_ss(value);
 	return _mm_shuffle_ps(single, single, 0);
 }
-
-struct s_havok_relative_box_transform
-{
-	__m128 axes[3];
-	__m128 position;
-};
 
 // Places a point by a transform.
 inline __m128 havok_box_face_transform_point(s_havok_relative_box_transform const *transform, __m128 const *point)
@@ -48,22 +42,6 @@ inline __m128 havok_box_face_splat_first(__m128 const single)
 {
 	return _mm_shuffle_ps(single, single, 0);
 }
-
-// The transform maps points from the second box into the first and both offsets run from the first centre to the second.
-class c_havok_box_face_support
-{
-public:
-	char unknown0[0x20];
-	__m128 first_extents;
-	__m128 second_extents;
-	char unknown40[0x30];
-	s_havok_relative_box_transform transform;
-	__m128 first_frame_center_offset;
-	__m128 second_frame_center_offset;
-
-	void havok_box_first_face_support(s_havok_box_face_candidate *face, int axis) const;
-	void havok_box_second_face_support(s_havok_box_face_candidate *face, int axis) const;
-};
 
 // Selects the corner of the second box facing a given face of the first and locates it in both frames. The
 // signs of the face's axis in the second box's frame pick the corner; the nudge of 0.00001 decides where a
