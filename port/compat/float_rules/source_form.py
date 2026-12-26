@@ -1,5 +1,6 @@
-"""port/compat/float_rules/source_form.py: a function as the game's source has it, where clang has folded or joined
-what the console's compiler kept apart: its returns, its branches, and the numbers that a root or a sine was taken of."""
+"""port/compat/float_rules/source_form.py: part of a compiler pass over LLVM's text form (__init__.py): a function as the
+game's source has it, where clang has folded or joined what the console's compiler kept apart: its returns, its branches,
+and the numbers that a root or a sine was taken of."""
 
 import collections
 import re
@@ -17,7 +18,7 @@ def named(lines):
     head = lines[0]
     arguments = re.findall(r"%n(\d+)\b", head[head.index("("):])
     if len(lines) > 1 and not LABEL.match(lines[1]):
-        # the first stretch has a number and no label
+        # the first basic block has a number and no label
         lines.insert(1, "n%d:" % len(arguments))
     return [re.sub(r"^(\d+):", r"n\1:", line) for line in lines]
 
@@ -38,18 +39,18 @@ def returns(lines):
             continue
         label, edges = LABEL.match(lines[i - 1]).group(1).strip('"'), EDGE.findall(m.group(3))
         out, at, left = list(lines), None, []
-        ends = {}                # by stretch: the line of its branch, if that leads nowhere but here
+        ends = {}                # by basic block: the line of its branch, if that leads nowhere but here
         for k, line in enumerate(lines):
             head = LABEL.match(line)
             at = head.group(1).strip('"') if head and k else at
             to = LEADS.match(line)
             if to and to.group(1).strip('"') == label:
                 ends[at] = k
-        for x, way in edges:
-            if plain(way) in ends:
-                out[ends[plain(way)]] = "  ret float " + x
+        for x, source in edges:
+            if plain(source) in ends:
+                out[ends[plain(source)]] = "  ret float " + x
             else:
-                left.append("[ %s, %s ]" % (x, way))
+                left.append("[ %s, %s ]" % (x, source))
         if len(left) == len(edges):
             return lines
         if left:
@@ -99,8 +100,8 @@ def folded_operand(step, folded):
 
 
 def branches(lines):
-    """The function with a new stretch where the source has a branch that clang has folded: behind a run of choices (select)
-    between floats on the same condition, and behind a comparison of floats used for more than a branch alone (one part
+    """The function with a new basic block where the source has a branch that clang has folded: behind a run of choices
+    (select) between floats on the same condition, and behind a comparison of floats used for more than a branch alone (one part
     of a condition, or a truth that is kept). The console's processor makes no choice and no truth of floats without a branch."""
     uses = {}
     for i, line in enumerate(lines[1:], 1):
@@ -124,8 +125,8 @@ def branches(lines):
             moved[label] = new
     if not moved:
         return lines
-    way = lambda m: '[ %s, %%"%s" ]' % (m.group(1), moved[plain(m.group(2))]) if plain(m.group(2)) in moved else m.group(0)
-    return [EDGES.sub(way, line) if " = phi " in line else line for line in out]
+    edge = lambda m: '[ %s, %%"%s" ]' % (m.group(1), moved[plain(m.group(2))]) if plain(m.group(2)) in moved else m.group(0)
+    return [EDGES.sub(edge, line) if " = phi " in line else line for line in out]
 
 
 def without_notes(line):
@@ -182,10 +183,11 @@ def in_floats(lines):
 
 
 def equal_results(lines, repeated, asked):
-    """The function with one call for each result of a root, a sine and their like: a second call with the same number, on a
-    way that has the first behind it, takes the first one's result, and what is worked out from both in the same way is one
-    value too. clang leaves both calls standing, since each may report an error of its own. repeated gets the results' names,
-    asked those of the numbers that several calls asked for: they are variables, not a part of one root's expression."""
+    """The function with one call for each result of a root, a sine and their like: a second call with the same number, which
+    the first dominates (every path to it has the first behind it), takes the first one's result, and what is worked out
+    from both in the same way is one value too. clang leaves both calls standing, since each may report an error of its own.
+    repeated gets the results' names, asked those of the numbers that several calls asked for: they are variables, not a
+    part of one root's expression."""
     calls = {}
     for i, line in enumerate(lines):
         if MATHS.match(line):
@@ -193,7 +195,7 @@ def equal_results(lines, repeated, asked):
     if not calls:
         return lines
     f = Function(lines)
-    over = dominators(f.blocks, f.ways())
+    over = dominators(f.block_count, f.predecessors())
     seen, instead, gone, squares = {}, {}, set(), set()
     for i in sorted(f.steps):
         kind, m = f.steps[i]
@@ -208,7 +210,7 @@ def equal_results(lines, repeated, asked):
         # (behind a branch a square, and a sum of squares, is worked out again)
         far = i not in squares
         first = next((k for k in seen.get(what, ())
-                      if f.stretch[k] == f.stretch[i] or far and f.stretch[k] in over[f.stretch[i]]), None)
+                      if f.block[k] == f.block[i] or far and f.block[k] in over[f.block[i]]), None)
         if first is None:
             seen.setdefault(what, []).append(i)
         else:

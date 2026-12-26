@@ -4,12 +4,12 @@
     python3 port/compat/float_unit.py [--whole|--sse] clang++ ... -O2 -c -o FILE.o FILE.cpp   # port/probe.py's command
     python3 port/compat/float_unit.py --list FILE.ll [--whole]                                # what it makes of one file
 
-It stands before clang in the game's usual PC build. The files of float_rules/ say what the console rounds and do
-the work, between clang's optimiser and its code writer. This front finds out whether the command is one for it, and asks
+It stands before clang in the game's usual PC build. float_rules/ is a compiler pass over LLVM's text form: it says
+what the console rounds and does the work, between clang's optimiser and its code writer. This front finds out whether the command is one for it, and asks
 kept_objects.py for the object of an earlier compile first, where somebody keeps them.
 
 The command runs as it is without optimisation (-O0), for another purpose than an object, with clang's run-time checks
-(each run would put those of memory in, and the branches of the others cut the code into other stretches), and with
+(each run would put those of memory in, and the branches of the others cut the code into other basic blocks), and with
 -DPORT_PLAIN_FLOATS among its words (port/link.py's --flag gives a whole game that)."""
 
 import glob

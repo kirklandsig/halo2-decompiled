@@ -27,7 +27,7 @@ It does four things:
 | `runtime/control_word.h`, `runtime/reciprocal_blocks.h` | the float unit's control word and the reciprocal instructions in assembly blocks |
 | `runtime/checks.h`, `runtime/operators.h` | reports from compiler checks and ownership of C++ allocations |
 | `xmmintrin.h`, `mmintrin.h` | the vector type and the calls the game makes on it |
-| `float_unit.py`, `float_rules/` | the compiler step that applies the [float rounding rules](docs/float_rounding.md) |
+| `float_unit.py`, `float_rules/` | a compiler pass over LLVM's text form that applies the [float rounding rules](docs/float_rounding.md) |
 | `kept_objects.py` | reuses compiled game objects across builds when you set `HALO2_PORT_KEPT_OBJECTS` to a cache folder |
 | `float_order.py` | the part of that step that adds three products in the console's order |
 | `float_returns.txt` | the game's functions that hand a float back rounded, for that step |

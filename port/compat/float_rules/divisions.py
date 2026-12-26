@@ -1,4 +1,5 @@
-"""port/compat/float_rules/divisions.py: divisions the console's way, as products with an inverse."""
+"""port/compat/float_rules/divisions.py: part of a compiler pass over LLVM's text form (__init__.py): divisions the
+console's way, as products with an inverse."""
 
 import re
 
@@ -58,14 +59,14 @@ def written_out(function, divisor, first):
     f, (line, m) = function, first
     by, own = f.defined.get(divisor), f.defined.get(m.group(4))
     return f.steps.get(by, ("",))[0] == "binary" and f.steps.get(own, ("",))[0] == "binary" and own < by < line and \
-        f.stretch[own] == f.stretch[by] == f.stretch[line] and len(f.reads(own)) == 1
+        f.block[own] == f.block[by] == f.block[line] and len(f.reads(own)) == 1
 
 
 class Quotients:
     """Divisions by one number: one of 1, the inverse, and a product for each"""
 
     def __init__(self, function):
-        self.f, self.over = function, dominators(function.blocks, function.ways())
+        self.f, self.over = function, dominators(function.block_count, function.predecessors())
         self.new = {}            # by line: what stands in its place
         self.gone = set()        # the lines whose work a product has taken over
         self.places = re.findall(r"float [^,()]*?(%s)(?=[,)])" % NAME, function.lines[0])
@@ -77,19 +78,19 @@ class Quotients:
         return out
 
     def share(self, divisor, kind, those):
-        """The divisions of one divisor. An inverse serves every one that it stands before on each way there."""
-        over, stretch = self.over, self.f.stretch
-        heads = []               # (line, stretch, name) of the divisions of 1 that others can use
+        """The divisions of one divisor. An inverse serves every one that it dominates: it stands before it on each path there."""
+        over, block = self.over, self.f.block
+        heads = []               # (line, block, name) of the divisions of 1 that others can use
         for i, m in those:
             alone = number(m.group(4), kind) == 1.0
-            head = next((h for h in heads if h[0] < i and h[1] in over[stretch[i]]), None)
+            head = next((h for h in heads if h[0] < i and h[1] in over[block[i]]), None)
             if head is None:
-                if not any(k > i and stretch[i] in over[stretch[k]] for k, _ in those):
+                if not any(k > i and block[i] in over[block[k]] for k, _ in those):
                     continue
                 if alone and m.group(3) == kind:
-                    heads.append((i, stretch[i], m.group(1)))
+                    heads.append((i, block[i], m.group(1)))
                     continue
-                head = i, stretch[i], '%%"%s.inverse"' % plain(m.group(1))
+                head = i, block[i], '%%"%s.inverse"' % plain(m.group(1))
                 heads.append(head)
                 self.new[i] = ["  %s = fdiv %s%s %s, %s" % (head[2], m.group(2), kind, written(1.0, kind), divisor)]
             inverse, own = head[2], self.new.setdefault(i, [])
@@ -123,7 +124,7 @@ class Quotients:
         f, i = self.f, self.f.defined.get(name)
         kind, m = f.steps.get(i, ("", None))
         if kind != "binary" or m.group(2) != "fmul" or "contract" not in m.group(3) or f.uses[name] != [user] or \
-                f.stretch[i] != f.stretch[user] or i in self.new:
+                f.block[i] != f.block[user] or i in self.new:
             return [name], []
         left, right = self.factors(m.group(4), i), self.factors(m.group(5), i)
         return left[0] + right[0], left[1] + right[1] + [i]

@@ -143,7 +143,7 @@ T sine_and_cosine_in_arms_again(float *o, float a, float b, float c) { float t =
 T root_stored_behind_sum(float *o, float a, float b, float c) { float t = (float)sqrt(a); o[0] = b * c + t; o[1] = t; if (b > c) o[2] = t * c + b; }
 T root_behind_products(float *o, float a, float b, float c) { float t = (float)sqrt(a); o[0] = b * c + t; o[1] = b - t; if (b > c) o[2] = t * c + b; }
 
-/* a value that is wanted two branches on, and a sum worked out in both stretches */
+/* a value that is wanted two branches on, and a sum worked out in both basic blocks */
 T two_values_for_one_arm(float *o, float a, float b, float c, float e) { float m = a * b, n = c * c; float d = m - n; o[0] = d; if (d > e) o[1] = (m + n) * 0.3f; }
 T value_two_branches_on(float *o, float a, float b, float c, float e) { float m = a * b; o[0] = m - c; if (a > c) { o[1] = e; if (b > c) o[2] = m * b + e; } }
 T two_values_two_branches_on(float *o, float a, float b, float c, float e) { float m = a * b, n = c * c; o[0] = m - n; if (a > c) { o[1] = e; if (b > c) o[2] = (m + n) * b + e; } }

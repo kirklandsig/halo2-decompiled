@@ -1,5 +1,5 @@
-"""port/compat/float_rules/unrounded.py: the new text of a function, and of a whole file,
-with what lies on the float unit in double."""
+"""port/compat/float_rules/unrounded.py: part of a compiler pass over LLVM's text form (__init__.py): the new text of a
+function, and of a whole file, with what lies on the float unit in double."""
 
 import re
 
@@ -55,7 +55,7 @@ class Unrounded:
         return (i, at) in self.direct
 
     def leaves(self, name, b):
-        """whether the unrounded value of name can be read at the end of stretch b"""
+        """whether the unrounded value of name can be read at the end of basic block b"""
         i = self.f.defined.get(name)
         return i in self.on and i not in self.memory and name in self.after[b] and name not in self.back
 
@@ -67,7 +67,7 @@ class Unrounded:
     def text(self):
         out = [self.line(i) for i in range(len(self.f.lines))]
         behind = self.exact_forms()
-        text, late = [], []      # late: what a stretch's phis need, behind the last of them
+        text, late = [], []      # late: what a block's phis need, behind the last of them
         for i, new in enumerate(out):
             if " = phi " in self.f.lines[i]:
                 text.append(new[0])
@@ -82,7 +82,7 @@ class Unrounded:
         behind, lines = {}, self.f.lines
         for name in sorted(self.exact):
             i = self.f.defined.get(name)
-            if i is None:        # an argument: at the head of the first stretch
+            if i is None:        # an argument: at the head of the first block
                 i = 1 if len(lines) > 1 and LABEL.match(lines[1]) else 0
             behind.setdefault(i, []).append('  %%"%s.exact" = fpext float %s to double' % (plain(name), name))
         return behind
@@ -134,16 +134,16 @@ class Unrounded:
         if kind == "choice":
             return "select %si1 %s, double %s, double %s%s" % (
                 m.group(2), m.group(3), self.wide(m.group(4), i), self.wide(m.group(5), i), m.group(6))
-        ways = []                # a phi
+        edges = []               # a phi
         for x, label in EDGE.findall(m.group(3)):
             if x.startswith("%"):
                 x = self.unrounded(x) if self.leaves(x, self.f.labels.get(plain(label), 0)) else self.widened(x)
-            ways.append("[ %s, %s ]" % (x, label))
-        return "phi %sdouble %s%s" % (m.group(2), ", ".join(ways), m.group(4))
+            edges.append("[ %s, %s ]" % (x, label))
+        return "phi %sdouble %s%s" % (m.group(2), ", ".join(edges), m.group(4))
 
 
 def convert(text, whole=False):
-    """The intermediate form of one file. Returns the new text and how many results it now keeps unrounded."""
+    """Rewrites one file in LLVM's text form. Returns the new text and how many results it now keeps unrounded."""
     lines, out, i, count, needed = text.split("\n"), [], 0, 0, set()
     in_place = written_in_place(lines)
     while i < len(lines):

@@ -1,4 +1,5 @@
-"""port/compat/float_rules/compiling.py: a file of the game compiled by these rules, in two or three runs of clang."""
+"""port/compat/float_rules/compiling.py: part of a compiler pass over LLVM's text form (__init__.py): a file of the game
+compiled with that pass, in two or three runs of clang."""
 
 import os
 import re
@@ -68,7 +69,7 @@ def rewritten(path, change):
 
 
 def code_writer(command):
-    """The command without what only the reading of C++ needs, for a run that starts from the intermediate form."""
+    """The command without what only the reading of C++ needs, for a run that starts from LLVM's text form."""
     words, skip = [command[0]], False
     for word, after in zip(command[1:], command[2:] + [""]):
         if skip:
@@ -83,7 +84,7 @@ def code_writer(command):
 
 
 def compile_rounded(command, whole, rule=None):
-    """Compiles as command says, by way of the intermediate form. Returns clang's exit status. RULE: a file for clang's list
+    """Compiles as command says, by way of LLVM's text form. Returns clang's exit status. RULE: a file for clang's list
     of what it read.
 
     The first run stops short of three things, which the last does when the roundings are settled. The optimiser's own
@@ -117,7 +118,7 @@ def compile_rounded(command, whole, rule=None):
 
 
 def list_one(words):
-    """--list: prints what the program makes of a file of the intermediate form."""
+    """--list: prints what the pass makes of a file in LLVM's text form."""
     path = [w for w in words if w != "--whole"][0]
     with open(path, errors="surrogateescape") as file:
         text, count = convert(file.read(), "--whole" in words)

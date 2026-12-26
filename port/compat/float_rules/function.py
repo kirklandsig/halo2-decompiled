@@ -1,5 +1,5 @@
-"""port/compat/float_rules/function.py: one function of the intermediate form,
-and the questions that every rule asks of it."""
+"""port/compat/float_rules/function.py: part of a compiler pass over LLVM's text form (__init__.py): one function, its
+basic blocks, and the questions of control flow and liveness that every rule asks of it."""
 
 import re
 
@@ -10,14 +10,14 @@ from float_rules.forms import (
 
 
 class Function:
-    """One function of the intermediate form: its lines, the stretch each lies in, and what defines and uses each value."""
+    """One function in LLVM's text form: its lines, the basic block each lies in, and what defines and uses each value."""
 
     def __init__(self, lines, in_place=IN_PLACE, divisors=(), whole=True):
         self.lines = lines
         self.divisors = divisors     # variables of the source of which one inverse serves several divisions
         self.asked = ()              # and those of which a root or a sine was taken twice
-        self.stretch = []        # by line: the number of its basic block
-        self.labels = {}
+        self.block = []          # by line: the number of its basic block. part() and sink() move single lines to another
+        self.labels = {}         # by label: the number of the block that it begins
         self.stores = []         # by line: does it make the console store what lies on the float unit (a call)
         self.stores_far = []     # and what has to last over a branch as well
         number = 0
@@ -27,15 +27,17 @@ class Function:
             if m and i:
                 number += i > 1      # the first label belongs to the head
                 self.labels[m.group(1).strip('"')] = number
-            self.stretch.append(number)
+            self.block.append(number)
             called = is_call(line)
             if called:
                 callee = CALLEE.search(line)
                 called = not (callee and callee.group(1).strip('"') in in_place)
             self.stores.append(called)
             self.stores_far.append(called or is_vector_root(line))
-        self.blocks, self.place, self.whole = number + 1, list(self.stretch), whole
-        self.forks = {self.stretch[i] for i, line in enumerate(lines) if line.startswith(("  br i1 ", "  switch "))}
+        # written_block: by line, the block in which it stands in the text. The blocks that part() adds count from block_count on
+        self.block_count, self.written_block, self.whole = number + 1, list(self.block), whole
+        # the blocks that end in a conditional branch or a switch
+        self.forks = {self.block[i] for i, line in enumerate(lines) if line.startswith(("  br i1 ", "  switch "))}
         self.defined, self.uses, self.known = {}, {}, {}
         self.arguments = set(TOKEN.findall(head[head.index("("):])) if "(" in head else set()
         self.steps = {}          # line -> (kind, match)
@@ -70,30 +72,30 @@ class Function:
         m = RESULT.match(self.lines[i])
         return self.uses.get(m.group(1), []) if m else []
 
-    def here(self, i, use):
-        """Does line use read the value of line i in the stretch where it is made"""
+    def used_in_block(self, i, use):
+        """Does line use read the value of line i in the basic block where it is made"""
         kind = self.steps.get(use, ("",))[0]
         if use in self.merged:
             # (the store stands in the arm that the value comes from; an arm with nothing else in it clang has folded away)
             name = RESULT.match(self.lines[i]).group(1)
-            ways = [self.labels.get(plain(way), 0) for x, way in EDGE.findall(self.lines[use]) if x == name]
-            return all(way == self.stretch[i] and way not in self.forks for way in ways)
-        return self.stretch[use] == self.stretch[i] and kind != "phi" and (kind != "choice" or self.whole)
+            sources = [self.labels.get(plain(label), 0) for x, label in EDGE.findall(self.lines[use]) if x == name]
+            return all(b == self.block[i] and b not in self.forks for b in sources)
+        return self.block[use] == self.block[i] and kind != "phi" and (kind != "choice" or self.whole)
 
     def part(self):
         """Behind the branches that clang has folded: a step that serves nothing but a choice (select) stood in an arm of its
-        own in the source. It gets a stretch of its own here, and with it what serves only it."""
-        number = self.blocks
+        own in the source. It gets a basic block of its own here, and with it what serves only it."""
+        number = self.block_count
         for i in sorted(self.steps, reverse=True):
             kind, m = self.steps[i]
             if kind == "choice" or not self.of_the_source(i):
                 continue
             uses = self.uses.get(m.group(1), ())
             if uses and all(self.steps.get(u, ("",))[0] == "choice" for u in uses):
-                self.stretch[i] = number
+                self.block[i] = number
                 number += 1
-            elif uses and len({self.stretch[u] for u in uses}) == 1 and self.stretch[uses[0]] >= self.blocks:
-                self.stretch[i] = self.stretch[uses[0]]
+            elif uses and len({self.block[u] for u in uses}) == 1 and self.block[uses[0]] >= self.block_count:
+                self.block[i] = self.block[uses[0]]
 
     def from_memory(self, i):
         """Does the value of line i start from a number that lies in memory (not in a parameter)"""
@@ -111,115 +113,115 @@ class Function:
         return False
 
     def from_call(self, i):
-        """Is the value of line i made of what a call has returned in the same stretch, through steps used only once"""
+        """Is the value of line i made of what a call has returned in the same basic block, through steps used only once"""
         return any(self.steps[d][0] == "call" or len(self.uses[x]) == 1 and self.from_call(d)
-                   for x in self.operands(i) for d in [self.defined.get(x)] if d in self.steps and self.stretch[d] == self.stretch[i])
+                   for x in self.operands(i) for d in [self.defined.get(x)] if d in self.steps and self.block[d] == self.block[i])
 
     def sink(self):
-        """A root, a sine or a step that one other stretch alone uses, once, the console works out there, a step only if a way
-        leads past that stretch. clang leaves the call where it is."""
+        """Sinks a root, a sine or a step that one other basic block alone uses, once, into that block, as the console does: a
+        step only if a path leads past that block. clang leaves the call where it is."""
         for i in sorted(self.defined.values(), reverse=True):
             reads = self.reads(i)
-            if len(reads) != 1 or self.stretch[reads[0]] == self.stretch[i] or not (
+            if len(reads) != 1 or self.block[reads[0]] == self.block[i] or not (
                     MATHS.match(self.lines[i]) or self.steps.get(i, ("call",))[0] not in
                     ("call", "phi", "choice", "compare", "to", "return")):
                 continue
-            to = self.stretch[reads[0]]
+            to = self.block[reads[0]]
             if self.from_memory(i) and any(self.stores[k] or self.lines[k].startswith("  store ") for k in range(i, reads[0])):
                 continue
-            if self.steps.get(reads[0], ("",))[0] == "phi" or " = phi " in self.lines[reads[0]] or to >= self.blocks:
+            if self.steps.get(reads[0], ("",))[0] == "phi" or " = phi " in self.lines[reads[0]] or to >= self.block_count:
                 continue
-            if to not in self.loops(self.stretch[i], False) and (MATHS.match(self.lines[i]) or
-                                                                 self.leads_past(self.stretch[i], to)):
-                self.stretch[i] = to
+            if to not in self.loops(self.block[i], False) and (MATHS.match(self.lines[i]) or
+                                                                 self.leads_past(self.block[i], to)):
+                self.block[i] = to
 
     def leads_past(self, start, to):
-        """Is there a way from stretch start to the function's end, or round to start again, without stretch to"""
+        """Is there a path from block start to the function's end, or round to start again, without block to"""
         if (start, to, "past") not in self.known:
-            after = {}
-            for b, ways in enumerate(self.ways()):
-                for way in ways:
-                    after.setdefault(way, set()).add(b)
+            successors = {}
+            for b, before in enumerate(self.predecessors()):
+                for source in before:
+                    successors.setdefault(source, set()).add(b)
             seen, todo, past = {start, to}, [start], False
             while todo and not past:
                 b = todo.pop()
-                past = b not in after or start in after[b] and b != start
-                todo += after.get(b, set()) - seen
-                seen |= after.get(b, set())
+                past = b not in successors or start in successors[b] and b != start
+                todo += successors.get(b, set()) - seen
+                seen |= successors.get(b, set())
             self.known[start, to, "past"] = past
         return self.known[start, to, "past"]
 
     def loops(self, outside, long=True):
-        """The stretches that run again and again without stretch outside. long: not those that the console's compiler writes
-        out, a loop with a few turns, as many each time."""
+        """The basic blocks on a loop that does not pass through block outside. long: not those of a loop that the console's
+        compiler unrolls, one with a few turns, as many each time."""
         if (outside, long) not in self.known:
-            ways, found = self.ways(), set()
-            for b in range(self.blocks):
+            predecessors, found = self.predecessors(), set()
+            for b in range(self.block_count):
                 seen, todo = set(), [b]
                 while todo:
-                    for way in ways[todo.pop()] - seen - {outside}:
-                        seen.add(way)
-                        todo.append(way)
-                if b in seen and not (long and any(self.stretch[i] in seen and TURNS.match(line)
+                    for source in predecessors[todo.pop()] - seen - {outside}:
+                        seen.add(source)
+                        todo.append(source)
+                if b in seen and not (long and any(self.block[i] in seen and TURNS.match(line)
                                                    for i, line in enumerate(self.lines))):
                     found.add(b)
             self.known[outside, long] = found
         return self.known[outside, long]
 
-    def ways(self):
-        """By stretch: the stretches that lead to it."""
-        ways = [set() for _ in range(self.blocks)]
+    def predecessors(self):
+        """By basic block: the blocks that branch to it."""
+        predecessors = [set() for _ in range(self.block_count)]
         for i, line in enumerate(self.lines):
             if re.match(r"  (?:br|switch|indirectbr|invoke) ", line) or line.startswith("    i") or "to label" in line:
                 for target in re.findall(r"label %(\"[^\"]*\"|[-\w$.]+)", line):
                     t = self.labels.get(target.strip('"'))
                     if t is not None:
-                        ways[t].add(self.stretch[i])
-        return ways
+                        predecessors[t].add(self.block[i])
+        return predecessors
 
-    def alive(self, i):
-        """Where the value of line i is wanted beyond its own stretch: the stretches that begin with it, those at whose end it is
-        wanted, and the ways (from, to) on which a phi takes it over."""
-        name, ways, live, todo = RESULT.match(self.lines[i]).group(1), self.ways(), set(), []
+    def live_range(self, i):
+        """Where the value of line i is live beyond the basic block that makes it: the blocks it is live into, those it is live
+        out of, and the edges (from, to) on which a phi takes it over."""
+        name, predecessors, live_in, todo = RESULT.match(self.lines[i]).group(1), self.predecessors(), set(), []
         for u in self.reads(i):
             if self.steps.get(u, ("",))[0] == "phi":
-                todo += [self.labels.get(plain(way), 0) for x, way in EDGE.findall(self.lines[u]) if x == name]
-            elif self.stretch[u] < self.blocks and self.stretch[u] != self.stretch[i]:
-                live.add(self.stretch[u])
-                todo += ways[self.stretch[u]]
-        ends = set()             # the stretches at whose end it is wanted
+                todo += [self.labels.get(plain(label), 0) for x, label in EDGE.findall(self.lines[u]) if x == name]
+            elif self.block[u] < self.block_count and self.block[u] != self.block[i]:
+                live_in.add(self.block[u])
+                todo += predecessors[self.block[u]]
+        live_out = set()
         while todo:
             b = todo.pop()
-            if b not in ends:
-                ends.add(b)
-                if b != self.stretch[i]:
-                    live.add(b)
-                    todo += ways[b]
-        given = {(b, self.stretch[u]) for u in self.reads(i) if self.steps.get(u, ("",))[0] == "phi"
-                 for b in [self.labels.get(plain(way), 0) for x, way in EDGE.findall(self.lines[u]) if x == name]}
-        return live, ends, given
+            if b not in live_out:
+                live_out.add(b)
+                if b != self.block[i]:
+                    live_in.add(b)
+                    todo += predecessors[b]
+        given = {(b, self.block[u]) for u in self.reads(i) if self.steps.get(u, ("",))[0] == "phi"
+                 for b in [self.labels.get(plain(label), 0) for x, label in EDGE.findall(self.lines[u]) if x == name]}
+        return live_in, live_out, given
 
     def dropped(self, i):
-        """The ways on which the value of line i, on its way over branches to its uses, comes to a stretch that does not want
-        it: there the float unit would have to throw it away. Not one that hands over another value of the same variable."""
-        live, ends, given = self.alive(i)
-        ways = self.ways()
+        """The edges (from, to) on which the value of line i dies: it is live out of the first block and not into the second, so
+        the float unit would have to throw it away there. Not an edge that hands over another value of the same variable."""
+        live_in, live_out, given = self.live_range(i)
+        predecessors = self.predecessors()
         name = RESULT.match(self.lines[i]).group(1)
-        anew = {self.labels.get(plain(way), 0) for u in self.reads(i) if self.steps.get(u, ("",))[0] == "phi"
-                for x, way in EDGES.findall(self.lines[u]) if x != name}
-        return [(b, to) for to in range(self.blocks) if to not in live and to not in anew
-                for b in ways[to] if b in ends and (b, to) not in given]
+        set_again = {self.labels.get(plain(label), 0) for u in self.reads(i) if self.steps.get(u, ("",))[0] == "phi"
+                     for x, label in EDGES.findall(self.lines[u]) if x != name}
+        return [(b, to) for to in range(self.block_count) if to not in live_in and to not in set_again
+                for b in predecessors[to] if b in live_out and (b, to) not in given]
 
     def outlives(self, i, k):
-        """Is the value of line i still wanted somewhere when that of line k, which was there before it, has to go: at its last
-        use, or thrown away"""
-        (live, ends, given), (under, wanted, _), home = self.alive(i), self.alive(k), self.stretch[i]
-        if any(to in live or (b, to) in given for b, to in self.dropped(k)):
+        """Is the value of line i still live somewhere when that of line k, which lies below it on the unit's stack, has to go: at
+        its last use, or thrown away"""
+        (live_in, live_out, given), (under_in, under_out, _), home = self.live_range(i), self.live_range(k), self.block[i]
+        if any(to in live_in or (b, to) in given for b, to in self.dropped(k)):
             return True
-        for b in ({home} | under) & ({home} | live) - wanted:
-            uses = [u for u in self.reads(k) if self.stretch[u] == b and (u > i or b != home) and
+        for b in ({home} | under_in) & ({home} | live_in) - under_out:
+            uses = [u for u in self.reads(k) if self.block[u] == b and (u > i or b != home) and
                     self.steps.get(u, ("",))[0] != "phi"]
-            if uses and (b in ends or any(u > max(uses) and self.stretch[u] == b and self.steps.get(u, ("",))[0] != "phi"
+            if uses and (b in live_out or any(u > max(uses) and self.block[u] == b and self.steps.get(u, ("",))[0] != "phi"
                                           for u in self.reads(i))):
                 return True
         return False
@@ -259,17 +261,17 @@ class Function:
         return []
 
 
-def dominators(count, ways):
-    """By stretch: the stretches that every way to it goes through."""
+def dominators(count, predecessors):
+    """By basic block: its dominators, the blocks that every path to it goes through, itself among them."""
     every = set(range(count))
-    over = [every if ways[b] else {b} for b in range(count)]
+    over = [every if predecessors[b] else {b} for b in range(count)]
     over[0] = {0}
     changed = True
     while changed:
         changed = False
         for b in range(1, count):
-            if ways[b]:
-                now = set.intersection(*(over[w] for w in ways[b])) | {b}
+            if predecessors[b]:
+                now = set.intersection(*(over[p] for p in predecessors[b])) | {b}
                 if now != over[b]:
                     over[b], changed = now, True
     return over

@@ -1,5 +1,5 @@
-"""port/compat/float_rules/forms.py: the lines of clang's intermediate form that the rules ask about,
-and the names and numbers in them."""
+"""port/compat/float_rules/forms.py: part of a compiler pass over LLVM's text form (__init__.py): patterns for the
+instructions that the rules ask about, and the names and numbers in them."""
 
 import os
 import re
@@ -66,7 +66,7 @@ def plain(name):
 
 
 def number(text, kind):
-    """The value of a constant of the intermediate form, or None."""
+    """The value of a constant in LLVM's text form, or None."""
     try:
         if text.startswith("0x"):
             return struct.unpack(">d", bytes.fromhex(text[2:].rjust(16, "0")))[0]
@@ -76,7 +76,7 @@ def number(text, kind):
 
 
 def written(value, kind):
-    """A number as a constant of the intermediate form: a float's too has the digits of a double."""
+    """A number as a constant in LLVM's text form: a float's too has the digits of a double."""
     if kind == "float":
         value = struct.unpack("f", struct.pack("f", value))[0]
     return "0x" + struct.pack(">d", value).hex().upper()
