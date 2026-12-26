@@ -316,6 +316,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		{
 		case _lobby_status_counting_down:
 		{
+			// Delays on the leader's machine count as the leader's own.
 			long player_index = network_session_interface_find_delaying_player();
 
 			if (player_index != NONE)
@@ -339,6 +340,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 				_text_lobby_waiting_for_leader;
 			break;
 		case _lobby_status_wrong_players_or_teams:
+			// Campaign counts local players while multiplayer counts teams.
 			if (session_lobby_is_campaign())
 			{
 				string_handle = _text_lobby_campaign_needs_two_players;
@@ -369,6 +371,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 					string_handle = _text_lobby_limit_of_8_teams;
 					break;
 				default:
+					// Unlisted limits use the warning for two teams.
 					string_handle = _text_lobby_limit_of_2_teams;
 					break;
 				}

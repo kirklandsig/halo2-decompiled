@@ -2135,7 +2135,7 @@ struct s_peer_list_globals
 	long membership_value;
 	long presence_state;
 	short presence_minutes;
-	short unknown16;
+	short presence_session_minutes;  /* The lobby always writes zero and never reads it. */
 	dword presence_start_time;  /* Window manager time in milliseconds. */
 	/* Choosing to leave suppresses the lost session dialog until the lobby state is cleared. */
 	bool leave_was_chosen;

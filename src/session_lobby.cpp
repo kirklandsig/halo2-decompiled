@@ -176,6 +176,7 @@ long session_lobby_get_mode(void)
 	{
 	case _network_session_type_offline:
 	case _network_session_type_system_link:
+		// Local and System Link lobbies recognize the same game types.
 		if (campaign_id != NONE)
 		{
 			result = network_type != _network_session_type_offline ?
@@ -194,6 +195,7 @@ long session_lobby_get_mode(void)
 		}
 		break;
 	case _network_session_type_online:
+		// The lobby recognizes matchmaking even without a map or variant.
 		switch (network_session_interface_get_lobby_mode())
 		{
 		case _party_purpose_own_game:
@@ -620,7 +622,7 @@ void session_update_controller_presence(void)
 	{
 		player_slot_set_presence(controller, activity, multiplayer_mode, privacy_setting, (short)minutes, 0);
 	}
-	g_session_lobby_state.unknown16 = 0;
+	g_session_lobby_state.presence_session_minutes = 0;
 	g_session_lobby_state.presence_state = activity;
 	g_session_lobby_state.presence_minutes = (short)minutes;
 }
@@ -1385,6 +1387,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				break;
 			case _lobby_mode_system_link_campaign:
 			case _lobby_mode_system_link_custom_game:
+				// System Link prefers Find Party to the sign-in screen.
 				if (*screen_id_reference == _screen_lobby)
 				{
 					if (window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window,
@@ -1407,6 +1410,7 @@ void session_lobby_on_state_change(long focused_menu, long session_menu, long sc
 				break;
 			case _lobby_mode_matchmaking:
 			{
+				// Matchmaking leaves an open playlist screen in place.
 				long focused_screen_id = *screen_id_reference;
 
 				if (focused_screen_id == _screen_lobby)

@@ -166,6 +166,7 @@ bool c_session_state_pre_game::update()
 		switch (party->session_mode)
 		{
 		case _network_session_mode_none:
+			// A joining machine waits for the party's mode.
 			if (party->state != _network_session_state_joining)
 			{
 				session_owner_request_state(session_owner, _session_manager_state_none, 0, 0);
@@ -177,6 +178,7 @@ bool c_session_state_pre_game::update()
 		case _network_session_mode_start_game:
 		case _network_session_mode_start_game_alternate:
 		case _network_session_mode_in_game:
+			// Even late arrivals wait for their own map to load.
 			if (network_session_is_established(party))
 			{
 				long member_index = party->local_member_index;
@@ -188,6 +190,7 @@ bool c_session_state_pre_game::update()
 			}
 			break;
 		case _network_session_mode_lobby:
+			// The leader and host can be different machines.
 			if (network_session_local_is_leader(party))
 			{
 				result = tick_start_countdown();
@@ -299,6 +302,7 @@ bool c_session_state_in_game::update()
 	{
 		if (party->session_mode == _network_session_mode_in_game)
 		{
+			// A halted simulation skips the finish countdown.
 			if (simulation_is_halted())
 			{
 				if (party->is_session_host())
@@ -313,6 +317,7 @@ bool c_session_state_in_game::update()
 				}
 				goto return_update_result;
 			}
+			// The host waits for the countdown before entering post-game.
 			if (party->is_session_host())
 			{
 				if (game_finish_countdown_done())
@@ -325,6 +330,7 @@ bool c_session_state_in_game::update()
 					game_finish();
 				}
 			}
+			// Only the current game follows the party to another map.
 			if (game_loop_running())
 			{
 				s_current_game *game = g_current_game;
@@ -882,6 +888,7 @@ bool c_session_state::leave_ended_sessions()
 		network_session_leave(match, false);
 		network_session_leave(party, false);
 	}
+	// A party that loses its match returns to the lobby.
 	if (skip_cleanup)
 	{
 		if (match->state == _network_session_state_none)
@@ -895,6 +902,7 @@ bool c_session_state::leave_ended_sessions()
 	}
 	else
 	{
+		// This cleanup excludes the joining state.
 		if (match->state != _network_session_state_none && !network_session_has_begun_leaving(match) &&
 			index != _session_manager_state_joining)
 		{
@@ -902,6 +910,7 @@ bool c_session_state::leave_ended_sessions()
 			result = true;
 		}
 	}
+	// Losing the party takes precedence over returning to the lobby.
 	if (exits_on_party_loss)
 	{
 		if (party->state == _network_session_state_none || network_session_has_begun_leaving(party))
@@ -1764,6 +1773,7 @@ bool c_session_state_start_match::update()
 		else if (match->session_mode == _network_session_mode_start_game ||
 			match->session_mode == _network_session_mode_start_game_alternate)
 		{
+			// Only the match host can start the countdown.
 			bool ready = network_session_build_game_roster(match) && network_session_host_settle_hosting(match,
 				&has_attempted_handoff);
 			if (ready)
@@ -1772,6 +1782,7 @@ bool c_session_state_start_match::update()
 					countdown_start_time = network_clock_now();
 				long remaining_raw = k_match_countdown_time - network_clock_elapsed(countdown_start_time);
 				long remaining = remaining_raw < 0 ? 0 : remaining_raw;
+				// The host takes the lead before announcing the remaining seconds.
 				network_session_host_become_leader(match);
 				network_session_start_countdown(match, true,
 					(remaining + k_milliseconds_per_second - 1) / k_milliseconds_per_second, _countdown_delay_none, NULL);
@@ -1779,6 +1790,7 @@ bool c_session_state_start_match::update()
 			}
 			else
 				countdown_start_time = 0;
+			// If matchmaking stops before play, this machine leaves both sessions.
 			if (status == _matchmaking_status_running)
 			{
 				if (ready)
@@ -1805,6 +1817,7 @@ bool c_session_state_start_match::update()
 			status = _matchmaking_status_inactive;
 		}
 	}
+	// The party host reports match progress to the lobby.
 	if (party->is_session_host())
 		network_session_host_set_lobby_status_code(party, status);
 	return result;

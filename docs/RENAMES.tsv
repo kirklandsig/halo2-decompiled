@@ -35718,3 +35718,4 @@ identifier	g_4b72b4	g_render_unused_origin
 field	s_saved_frame_view.flag06	unused_view_flag
 field	s_frame_storage.flag06	unused_view_flag
 field	s_saved_view_effects.unknown28	unused_effect_flag
+field	s_peer_list_globals.unknown16	presence_session_minutes
