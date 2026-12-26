@@ -17,8 +17,8 @@ choose() {
     else
         # (one dialog cannot offer both a file and a folder)
         /usr/bin/osascript -e 'on run argv' -e 'activate' \
-            -e 'set kind to button returned of (display dialog (item 1 of argv) with title "Halo 2 Port" buttons {"Cancel", "A folder", "A disc image (ISO)"} default button 3 cancel button 1)' \
-            -e 'if kind is "A folder" then return POSIX path of (choose folder with prompt "The folder with the maps folder and default.xbe")' \
+            -e 'set chosenButton to button returned of (display dialog (item 1 of argv) with title "Halo 2 Port" buttons {"Cancel", "A folder", "A disc image (ISO)"} default button 3 cancel button 1)' \
+            -e 'if chosenButton is "A folder" then return POSIX path of (choose folder with prompt "The folder with the maps folder and default.xbe")' \
             -e 'return POSIX path of (choose file with prompt "Your Xbox disc image of the game")' -e 'end run' "$1"
     fi
 }
