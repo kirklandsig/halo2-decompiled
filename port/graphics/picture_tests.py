@@ -44,7 +44,7 @@ DEPTH_FRAMES = 10       # presented in the run with the check
 # reported and no failure
 WATER_TEST = "water_test.cpp"
 WATER_MODES = ("headless", "vulkan", "vulkan-check")
-WATER_CHECKS = 7
+WATER_CHECKS = 8
 WATER_FRAMES = 18       # the rule's, the six random ones, four with a texture that was drawn into, three with shared memory,
                         # four with pictures drawn a level at a time
 WATER_PICTURES = 10     # (each four have one picture, the three one sum and the shared memory's)

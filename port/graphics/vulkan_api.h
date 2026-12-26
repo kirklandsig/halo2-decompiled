@@ -1,32 +1,28 @@
-/* port/graphics/vulkan_api.h: the part of the Vulkan interface the port's
-   drawing backend uses (graphics_vulkan.c), declared here because the
-   backend loads the host's Vulkan loader when the program runs and needs no
-   development package to build. Only what the backend calls is declared:
-   the handles, the structures it fills or reads, the constants it passes
-   and the type of each call it looks up by name. Everything is written
-   from the public Vulkan specification (version 1.0: the names, the member
-   order and the values are the specification's). Host code only; no game
+/* port/graphics/vulkan_api.h: the part of the Vulkan interface that the port uses, declared here so that
+   a build needs no Vulkan package; the loader itself is looked for when the program runs. The names, the
+   order of the members and the values are those of the public specification, version 1.0 where nothing else
+   is said; what begins with port_ or PORT_ is named here. The drawing backend (graphics_vulkan.c) uses most
+   of it, the tests' stand-ins for a loader and the lists of a PC's cards the rest. Host code only: no game
    file includes it.
 
-   On a 32-bit host a handle the loader dispatches on (an instance, a
-   device, a queue, a command buffer) is a pointer, and every other handle
-   is a 64-bit number; a device size is 64 bits. Calls use the C calling
-   convention, except on 32-bit Windows, where the specification's
-   platform rules make every call standard-call (PORT_VKAPI). */
+   First the constants, a kind at a time, then the structures, then the calls. */
 #ifndef PORT_GRAPHICS_VULKAN_API_H
 #define PORT_GRAPHICS_VULKAN_API_H
 
+#include <stddef.h>
 #include <stdint.h>
 
-/* the calls' convention: standard-call on Windows, the C one elsewhere */
+/* the calls' convention: standard-call on 32-bit Windows, the C one elsewhere */
 #if defined(_WIN32)
 #define PORT_VKAPI __stdcall
 #else
 #define PORT_VKAPI
 #endif
 
-/* ---- handles ---- */
+/* ---- handles and numbers ---- */
 
+/* what the loader itself looks into is a pointer; every other handle is a
+   64-bit number, on a 32-bit host too */
 typedef struct VkInstance_T *VkInstance;
 typedef struct VkPhysicalDevice_T *VkPhysicalDevice;
 typedef struct VkDevice_T *VkDevice;
@@ -46,10 +42,14 @@ typedef uint64_t VkPipelineLayout;
 typedef uint64_t VkPipeline;
 typedef uint64_t VkPipelineCache;
 typedef uint64_t VkDescriptorSetLayout;
+typedef uint64_t VkDescriptorPool;
+typedef uint64_t VkDescriptorSet;
+typedef uint64_t VkSampler;
+typedef uint64_t VkQueryPool;
 
 typedef uint64_t VkDeviceSize;
 typedef uint32_t VkFlags;
-typedef int32_t VkResult;      /* 0 is success; an error is negative */
+typedef int32_t VkResult;      /* 0 is success, an error is below 0; above 0 is an answer that is no error */
 typedef uint32_t VkBool32;
 
 #define VK_SUCCESS 0
@@ -58,22 +58,26 @@ typedef uint32_t VkBool32;
 #define VK_ERROR_OUT_OF_HOST_MEMORY (-1)
 #define VK_ERROR_OUT_OF_DEVICE_MEMORY (-2)
 #define VK_ERROR_DEVICE_LOST (-4)
+#ifdef __ANDROID__   /* for port/android/host/drawing.h */
+#define VK_ERROR_FORMAT_NOT_SUPPORTED (-11)
+#endif
 #define VK_NULL_HANDLE 0
-#define VK_QUEUE_FAMILY_IGNORED (~0u)
-/* version 1.0.0: major << 22 | minor << 12 | patch */
+#define VK_WHOLE_SIZE (~0ull)
+/* a version: major << 22 | minor << 12 | patch */
 #define VK_API_VERSION_1_0 ((uint32_t)1 << 22)
-#define VK_API_VERSION_1_1 ((uint32_t)1 << 22 | (uint32_t)1 << 12)   /* the subgroup reads */
+#define VK_API_VERSION_1_1 ((uint32_t)1 << 22 | (uint32_t)1 << 12)
 
-/* ---- constants (the specification's values) ---- */
+/* ---- constants: what kind of structure one is ---- */
 
-/* structure types */
 #define VK_STRUCTURE_TYPE_APPLICATION_INFO 0
 #define VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO 1
 #define VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO 2
 #define VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO 3
 #define VK_STRUCTURE_TYPE_SUBMIT_INFO 4
 #define VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO 5
+#define VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE 6
 #define VK_STRUCTURE_TYPE_FENCE_CREATE_INFO 8
+#define VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO 11
 #define VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO 12
 #define VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO 14
 #define VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO 15
@@ -85,11 +89,17 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO 22
 #define VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO 23
 #define VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO 24
+#define VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO 25
 #define VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO 26
 #define VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO 27
 #define VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO 28
+#define VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO 29
 #define VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO 30
+#define VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO 31
 #define VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO 32
+#define VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO 33
+#define VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO 34
+#define VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET 35
 #define VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO 37
 #define VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO 38
 #define VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO 39
@@ -97,6 +107,14 @@ typedef uint32_t VkBool32;
 #define VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO 42
 #define VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO 43
 #define VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER 45
+#define VK_STRUCTURE_TYPE_MEMORY_BARRIER 46
+/* Vulkan 1.1's, and an extension's */
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 1000059000
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 1000059001
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES 1000094000
+#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT 1000342000
+
+/* ---- constants: cards, their queues and memory ---- */
 
 /* physical device types */
 #define VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU 1
@@ -105,6 +123,8 @@ typedef uint32_t VkBool32;
 
 /* queue capabilities */
 #define VK_QUEUE_GRAPHICS_BIT 0x1
+#define VK_QUEUE_COMPUTE_BIT 0x2
+#define VK_QUEUE_FAMILY_IGNORED (~0u)
 
 /* memory properties */
 #define VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT 0x1
@@ -112,100 +132,222 @@ typedef uint32_t VkBool32;
 #define VK_MEMORY_PROPERTY_HOST_COHERENT_BIT 0x4
 #define VK_MEMORY_PROPERTY_HOST_CACHED_BIT 0x8
 #define VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT 0x10
-#define VK_MEMORY_PROPERTY_PROTECTED_BIT 0x20
-#ifdef __ANDROID__   /* for port/android/host/drawing.h */
-#define VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT 0x40
-#define VK_ERROR_FORMAT_NOT_SUPPORTED (-11)
-#endif
+#define VK_MEMORY_PROPERTY_PROTECTED_BIT 0x20   /* Vulkan 1.1's */
 
-/* command pools and buffers */
-#define VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT 0x2
-#define VK_COMMAND_BUFFER_LEVEL_PRIMARY 0
-#define VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT 0x1
+/* what a subgroup's lanes may do together: the basic operations, and the ballot ones (a value handed on from
+   the first lane is one of them) */
+#define VK_SUBGROUP_FEATURE_BASIC_BIT 0x1
+#define VK_SUBGROUP_FEATURE_BALLOT_BIT 0x8
 
-/* images */
-#define VK_IMAGE_TYPE_2D 1
-#define VK_IMAGE_VIEW_TYPE_2D 1
-#define VK_FORMAT_B8G8R8A8_UNORM 44
+/* the places of the optional features in port_vk_physical_device_features */
+#define PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS 0
+#define PORT_VK_FEATURE_DEPTH_CLAMP 11
+#define PORT_VK_FEATURE_SAMPLER_ANISOTROPY 19
+#define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
+#define PORT_VK_FEATURE_SHADER_FLOAT64 39
+#define PORT_VK_FEATURE_SHADER_INT64 40
+#define PORT_VK_FEATURE_WORDS 55                /* how many there are */
+
+/* ---- constants: formats, images and buffers ---- */
+
+#define VK_FORMAT_R8G8B8A8_UNORM 37      /* a texture's image of bytes, red first */
+#define VK_FORMAT_B8G8R8A8_UNORM 44      /* a target's pixels, as the game's memory has them */
+#define VK_FORMAT_R32_SFLOAT 100         /* a shadow map's raw depths */
+#define VK_FORMAT_R32G32B32A32_SINT 108
+#define VK_FORMAT_R32G32B32A32_SFLOAT 109
 /* depth and stencil: 24-bit fixed-point depth and 8-bit stencil, or a
    32-bit floating-point depth and 8-bit stencil */
 #define VK_FORMAT_D24_UNORM_S8_UINT 129
 #define VK_FORMAT_D32_SFLOAT_S8_UINT 130
+
+/* what a format can do (VkFormatProperties) */
+#define VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT 0x1
+#ifdef __ANDROID__   /* for port/android/host/drawing.h */
+#define VK_FORMAT_FEATURE_VERTEX_BUFFER_BIT 0x40
+#endif
+#define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT 0x80
+#define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT 0x100
+#define VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT 0x200
+#define VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT 0x1000
+
+/* images and their views */
+#define VK_IMAGE_TYPE_2D 1
+#define VK_IMAGE_TYPE_3D 2
+#define VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT 0x10
 #define VK_SAMPLE_COUNT_1_BIT 0x1
 #define VK_IMAGE_TILING_OPTIMAL 0
-#define VK_SHARING_MODE_EXCLUSIVE 0
 #define VK_IMAGE_USAGE_TRANSFER_SRC_BIT 0x1
 #define VK_IMAGE_USAGE_TRANSFER_DST_BIT 0x2
 #define VK_IMAGE_USAGE_SAMPLED_BIT 0x4
 #define VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT 0x10
 #define VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT 0x20
 #define VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT 0x80
+#define VK_IMAGE_LAYOUT_UNDEFINED 0
+#define VK_IMAGE_LAYOUT_GENERAL 1
+#define VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL 2
+#define VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL 3
+#define VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL 5
+#define VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL 6
+#define VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL 7
+#define VK_IMAGE_VIEW_TYPE_2D 1
+#define VK_IMAGE_VIEW_TYPE_3D 2
+#define VK_IMAGE_VIEW_TYPE_CUBE 3
+#define VK_IMAGE_VIEW_TYPE_2D_ARRAY 5
 #define VK_IMAGE_ASPECT_COLOR_BIT 0x1
 #define VK_IMAGE_ASPECT_DEPTH_BIT 0x2
 #define VK_IMAGE_ASPECT_STENCIL_BIT 0x4
-#define VK_IMAGE_LAYOUT_UNDEFINED 0
-#define VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL 2
-#define VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL 3
-#define VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL 6
-#define VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL 7
+#define VK_COMPONENT_SWIZZLE_ONE 2
+#define VK_COMPONENT_SWIZZLE_R 3
 
 /* buffers */
 #define VK_BUFFER_USAGE_TRANSFER_SRC_BIT 0x1
 #define VK_BUFFER_USAGE_TRANSFER_DST_BIT 0x2
-#define VK_BUFFER_USAGE_VERTEX_BUFFER_BIT 0x80
+#define VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT 0x10
 #define VK_BUFFER_USAGE_STORAGE_BUFFER_BIT 0x20
+#define VK_BUFFER_USAGE_VERTEX_BUFFER_BIT 0x80
 
-/* render passes */
-#define VK_ATTACHMENT_LOAD_OP_LOAD 0
-#define VK_ATTACHMENT_LOAD_OP_CLEAR 1
-#define VK_ATTACHMENT_LOAD_OP_DONT_CARE 2
-#define VK_ATTACHMENT_STORE_OP_STORE 0
-#define VK_ATTACHMENT_STORE_OP_DONT_CARE 1
-#define VK_PIPELINE_BIND_POINT_GRAPHICS 0
-#define VK_SUBPASS_CONTENTS_INLINE 0
+/* images and buffers alike: used by one queue family at a time */
+#define VK_SHARING_MODE_EXCLUSIVE 0
 
-/* pipelines */
-#define VK_SHADER_STAGE_VERTEX_BIT 0x1
-#define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
-#define VK_FORMAT_R32G32B32A32_SINT 108
-#define VK_FORMAT_R32G32B32A32_SFLOAT 109
-#define VK_FORMAT_R32_SFLOAT 100        /* a shadow map's raw depths */
-#define VK_FORMAT_R8G8B8A8_UNORM 37     /* a texture's image of bytes, red first */
-#define VK_VERTEX_INPUT_RATE_VERTEX 0
-#define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
-#define VK_POLYGON_MODE_FILL 0
-#define VK_CULL_MODE_NONE 0
-#define VK_FRONT_FACE_COUNTER_CLOCKWISE 0
-#define VK_LOGIC_OP_COPY 3
-#define VK_COLOR_COMPONENT_RGBA 0xf     /* red 1, green 2, blue 4, alpha 8 */
-#define VK_DYNAMIC_STATE_VIEWPORT 0
-#define VK_DYNAMIC_STATE_SCISSOR 1
+/* ---- constants: commands and their order ---- */
 
-/* what a barrier waits for and lets through */
+#define VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT 0x2
+#define VK_COMMAND_BUFFER_LEVEL_PRIMARY 0
+#define VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT 0x1
+
+/* the stages a barrier or a pass's order names, and the accesses in them */
+#define VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT 0x1
+#define VK_PIPELINE_STAGE_VERTEX_INPUT_BIT 0x4
+#define VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT 0x80
+#define VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT 0x100
+#define VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT 0x200
+#define VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT 0x400
+#define VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT 0x800
+#define VK_PIPELINE_STAGE_TRANSFER_BIT 0x1000
+#define VK_PIPELINE_STAGE_HOST_BIT 0x4000
 #define VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT 0x4
-#define VK_ACCESS_HOST_WRITE_BIT 0x4000
-#define VK_ACCESS_HOST_READ_BIT 0x2000
+#define VK_ACCESS_UNIFORM_READ_BIT 0x8
 #define VK_ACCESS_INPUT_ATTACHMENT_READ_BIT 0x10
+#define VK_ACCESS_SHADER_READ_BIT 0x20
+#define VK_ACCESS_SHADER_WRITE_BIT 0x40
 #define VK_ACCESS_COLOR_ATTACHMENT_READ_BIT 0x80
 #define VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT 0x100
 #define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT 0x200
 #define VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT 0x400
 #define VK_ACCESS_TRANSFER_READ_BIT 0x800
 #define VK_ACCESS_TRANSFER_WRITE_BIT 0x1000
-#define VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT 0x1
-#define VK_PIPELINE_STAGE_VERTEX_INPUT_BIT 0x4
-#define VK_PIPELINE_STAGE_HOST_BIT 0x4000
-#define VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT 0x100
-#define VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT 0x200
-#define VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT 0x400
-#define VK_PIPELINE_STAGE_TRANSFER_BIT 0x1000
+#define VK_ACCESS_HOST_READ_BIT 0x2000
+#define VK_ACCESS_HOST_WRITE_BIT 0x4000
 
-/* what a format can do (with optimal tiling) */
-#define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT 0x80
-#define VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT 0x100
-#define VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT 0x200
+/* ---- constants: render passes ---- */
 
-/* ---- small shapes ---- */
+#define VK_ATTACHMENT_LOAD_OP_LOAD 0
+#define VK_ATTACHMENT_LOAD_OP_CLEAR 1
+#define VK_ATTACHMENT_LOAD_OP_DONT_CARE 2
+#define VK_ATTACHMENT_STORE_OP_STORE 0
+#define VK_ATTACHMENT_STORE_OP_DONT_CARE 1
+#define VK_SUBPASS_EXTERNAL (~0u)          /* in VkSubpassDependency: the commands outside the pass */
+#define VK_SUBPASS_CONTENTS_INLINE 0
+
+/* The fragment shader reads the pass's own colour, or its depth, as an input
+   attachment and finds what the draws before it left there, and the earlier
+   triangles of its own draw: the public extension
+   VK_EXT_rasterization_order_attachment_access, on some drivers under its
+   older name, VK_ARM_ in the place of VK_EXT_. The backend asks for it where
+   the card has it and does without where not (vulkan/device.h's
+   port_vk_ordered_ask). A pass and each pipeline in it say that they do so. */
+#define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT 0x10
+#define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x20
+#define VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT 0x1
+#define VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x1
+
+/* ---- constants: pipelines and queries ---- */
+
+#define VK_PIPELINE_BIND_POINT_GRAPHICS 0
+#define VK_PIPELINE_BIND_POINT_COMPUTE 1
+#define VK_SHADER_STAGE_VERTEX_BIT 0x1
+#define VK_SHADER_STAGE_FRAGMENT_BIT 0x10
+#define VK_SHADER_STAGE_COMPUTE_BIT 0x20
+#define VK_VERTEX_INPUT_RATE_VERTEX 0
+#define VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST 3
+#define VK_POLYGON_MODE_FILL 0
+#define VK_CULL_MODE_NONE 0
+#define VK_FRONT_FACE_COUNTER_CLOCKWISE 0
+#define VK_LOGIC_OP_COPY 3
+
+/* the state set while commands are recorded, not in the pipeline */
+#define VK_DYNAMIC_STATE_VIEWPORT 0
+#define VK_DYNAMIC_STATE_SCISSOR 1
+#define VK_DYNAMIC_STATE_BLEND_CONSTANTS 4
+#define VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK 6
+#define VK_DYNAMIC_STATE_STENCIL_WRITE_MASK 7
+#define VK_DYNAMIC_STATE_STENCIL_REFERENCE 8
+
+/* the depth and stencil tests: the comparisons are 0 to 7 in the order of the
+   game's own (never, less, equal, less or equal, greater, not equal, greater
+   or equal, always) */
+#define VK_COMPARE_OP_ALWAYS 7
+#define VK_STENCIL_OP_KEEP 0
+#define VK_STENCIL_OP_ZERO 1
+#define VK_STENCIL_OP_REPLACE 2
+#define VK_STENCIL_OP_INCREMENT_AND_CLAMP 3
+#define VK_STENCIL_OP_DECREMENT_AND_CLAMP 4
+#define VK_STENCIL_OP_INVERT 5
+#define VK_STENCIL_OP_INCREMENT_AND_WRAP 6
+#define VK_STENCIL_OP_DECREMENT_AND_WRAP 7
+#define VK_STENCIL_FACE_FRONT_AND_BACK 3
+
+/* the blend */
+#define VK_BLEND_FACTOR_ZERO 0
+#define VK_BLEND_FACTOR_ONE 1
+#define VK_BLEND_FACTOR_SRC_COLOR 2
+#define VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR 3
+#define VK_BLEND_FACTOR_DST_COLOR 4
+#define VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR 5
+#define VK_BLEND_FACTOR_SRC_ALPHA 6
+#define VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA 7
+#define VK_BLEND_FACTOR_DST_ALPHA 8
+#define VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA 9
+#define VK_BLEND_FACTOR_CONSTANT_COLOR 10
+#define VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR 11
+#define VK_BLEND_FACTOR_CONSTANT_ALPHA 12
+#define VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA 13
+#define VK_BLEND_FACTOR_SRC_ALPHA_SATURATE 14
+#define VK_BLEND_OP_ADD 0
+#define VK_BLEND_OP_SUBTRACT 1
+#define VK_BLEND_OP_REVERSE_SUBTRACT 2
+#define VK_BLEND_OP_MIN 3
+#define VK_BLEND_OP_MAX 4
+
+/* what a shader is handed: descriptors, and samplers */
+#define VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER 1
+#define VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER 6
+#define VK_DESCRIPTOR_TYPE_STORAGE_BUFFER 7
+#define VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT 10
+#define VK_FILTER_NEAREST 0
+#define VK_FILTER_LINEAR 1
+#define VK_SAMPLER_MIPMAP_MODE_NEAREST 0
+#define VK_SAMPLER_MIPMAP_MODE_LINEAR 1
+#define VK_SAMPLER_ADDRESS_MODE_REPEAT 0
+#define VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT 1
+#define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE 2
+#define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER 3
+#define VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK 0
+#define VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK 2
+#define VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE 4
+
+/* the visibility tests' pixel count (vulkan/queries.h). An occlusion query
+   counts the samples of the draws between its begin and its end that pass the
+   depth and stencil tests; those a shader discards do not count. The number is
+   exact with the precise bit alone, which a card need not have
+   (PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE). A query is reset outside a render
+   pass before it begins, and begins and ends inside one. */
+#define VK_QUERY_TYPE_OCCLUSION 0
+#define VK_QUERY_CONTROL_PRECISE_BIT 0x1
+#define VK_QUERY_RESULT_64_BIT 0x1
+#define VK_QUERY_RESULT_WAIT_BIT 0x2
+
+/* ---- structures: small shapes ---- */
 
 typedef struct VkOffset2D { int32_t x, y; } VkOffset2D;
 typedef struct VkExtent2D { uint32_t width, height; } VkExtent2D;
@@ -213,7 +355,7 @@ typedef struct VkRect2D { VkOffset2D offset; VkExtent2D extent; } VkRect2D;
 typedef struct VkOffset3D { int32_t x, y, z; } VkOffset3D;
 typedef struct VkExtent3D { uint32_t width, height, depth; } VkExtent3D;
 
-/* ---- the instance and the devices ---- */
+/* ---- structures: the instance and the devices ---- */
 
 typedef struct VkApplicationInfo
 {
@@ -238,12 +380,26 @@ typedef struct VkInstanceCreateInfo
 	const char *const *ppEnabledExtensionNames;
 } VkInstanceCreateInfo;
 
-/* the start of the device's limits, in the specification's member order,
-   as far as the ones the backend reads: how many vertex inputs a pipeline
-   may have (a pixel stage corner is 23 vectors), and how many parts a
-   vertex shader may pass on and a fragment shader take (22 vectors of
-   four). The two 64-bit members put the later ones where each host's
-   rule for a 64-bit member puts them. */
+/* an extension the host names */
+typedef struct VkExtensionProperties
+{
+	char extensionName[256];
+	uint32_t specVersion;
+} VkExtensionProperties;
+
+/* a library that the loader puts between a program and the driver */
+typedef struct VkLayerProperties
+{
+	char layerName[256];
+	uint32_t specVersion;
+	uint32_t implementationVersion;
+	char description[256];
+} VkLayerProperties;
+
+/* the start of a device's limits (VkPhysicalDeviceLimits), as far as anything
+   here reads them. The backend asks how many parts a vertex shader may pass on
+   and a fragment shader take; the tests' stand-in for a loader, which plays
+   other cards, reads and writes the most of them */
 typedef struct port_vk_limits_start
 {
 	uint32_t maxImageDimension1D;
@@ -335,11 +491,10 @@ typedef struct port_vk_limits_start
 #endif
 } port_vk_limits_start;
 
-/* the start of the physical device's properties: the backend reads the
-   type, the name and one limit. The rest of the limits and the sparse
-   properties follow in the specification's structure; they are left as
-   room here (the whole structure is under 1 KB on every host) and never
-   read. */
+/* VkPhysicalDeviceProperties: a device's versions, numbers, name and limits.
+   The driver writes the whole of the specification's structure, which goes on
+   where the limits above end, so there is room for more than it has on any
+   host (under 1 KB) */
 typedef struct port_vk_physical_device_properties
 {
 	uint32_t apiVersion;
@@ -356,14 +511,16 @@ typedef struct port_vk_physical_device_properties
 	} rest;
 } port_vk_physical_device_properties;
 
-/* Vulkan 1.1's second call for the properties, with the
-   subgroups' properties chained to it: the size of a subgroup, the stages
-   and the operations the device's subgroups have (the first lane's
-   broadcast is a ballot operation) */
-#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2 1000059001
-#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES 1000094000
-#define VK_SUBGROUP_FEATURE_BASIC_BIT 0x1
-#define VK_SUBGROUP_FEATURE_BALLOT_BIT 0x8
+/* the same from Vulkan 1.1's second call, which fills what is chained to it
+   too: here the device's subgroups (the lanes of a shader that run together),
+   how many lanes one has, and the stages and the operations it is good for */
+typedef struct port_vk_physical_device_properties2
+{
+	uint32_t sType;
+	void *pNext;
+	port_vk_physical_device_properties properties;
+} port_vk_physical_device_properties2;
+
 typedef struct VkPhysicalDeviceSubgroupProperties
 {
 	uint32_t sType;
@@ -371,14 +528,33 @@ typedef struct VkPhysicalDeviceSubgroupProperties
 	uint32_t subgroupSize;
 	VkFlags supportedStages;
 	VkFlags supportedOperations;
-	VkBool32 quadOperationsInFragmentShader;
+	VkBool32 quadOperationsInAllStages;
 } VkPhysicalDeviceSubgroupProperties;
-typedef struct port_vk_physical_device_properties2
+
+/* VkPhysicalDeviceFeatures: the device's optional features, a yes or no each
+   (PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS and the others are places in it) */
+typedef struct port_vk_physical_device_features
+{
+	VkBool32 words[PORT_VK_FEATURE_WORDS];
+} port_vk_physical_device_features;
+
+/* the same from Vulkan 1.1's second call, and what is chained to it here: the
+   ordered reads of a pass's own colour and depth (above) */
+typedef struct port_vk_physical_device_features2
 {
 	uint32_t sType;
 	void *pNext;
-	port_vk_physical_device_properties properties;
-} port_vk_physical_device_properties2;
+	port_vk_physical_device_features features;
+} port_vk_physical_device_features2;
+
+typedef struct VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT
+{
+	uint32_t sType;
+	void *pNext;
+	VkBool32 rasterizationOrderColorAttachmentAccess;
+	VkBool32 rasterizationOrderDepthAttachmentAccess;
+	VkBool32 rasterizationOrderStencilAttachmentAccess;
+} VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT;
 
 typedef struct VkQueueFamilyProperties
 {
@@ -404,18 +580,6 @@ typedef struct VkImageFormatProperties
 	VkFlags sampleCounts;
 	VkDeviceSize maxResourceSize;
 } VkImageFormatProperties;
-
-/* a part of mapped memory that is not coherent */
-#define VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE 6
-#define VK_WHOLE_SIZE (~0ull)
-typedef struct VkMappedMemoryRange
-{
-	uint32_t sType;
-	const void *pNext;
-	VkDeviceMemory memory;
-	VkDeviceSize offset;
-	VkDeviceSize size;
-} VkMappedMemoryRange;
 
 typedef struct VkMemoryType { VkFlags propertyFlags; uint32_t heapIndex; } VkMemoryType;
 typedef struct VkMemoryHeap { VkDeviceSize size; VkFlags flags; } VkMemoryHeap;
@@ -448,13 +612,12 @@ typedef struct VkDeviceCreateInfo
 	const char *const *ppEnabledLayerNames;
 	uint32_t enabledExtensionCount;
 	const char *const *ppEnabledExtensionNames;
-	const void *pEnabledFeatures;      /* port_vk_physical_device_features (below), or none */
+	const void *pEnabledFeatures;      /* a port_vk_physical_device_features, or none */
 } VkDeviceCreateInfo;
 
-/* ---- commands ---- */
+/* ---- structures: commands ---- */
 
-/* a fence, which a submission signals when the host device
-   has finished it (the present's commands are given without a wait) */
+/* a fence, which the device signals when it has finished a submission */
 typedef struct VkFenceCreateInfo
 {
 	uint32_t sType;
@@ -500,7 +663,7 @@ typedef struct VkSubmitInfo
 	const uint64_t *pSignalSemaphores;
 } VkSubmitInfo;
 
-/* ---- memory, images and buffers ---- */
+/* ---- structures: memory, images and buffers ---- */
 
 typedef struct VkMemoryRequirements
 {
@@ -516,6 +679,16 @@ typedef struct VkMemoryAllocateInfo
 	VkDeviceSize allocationSize;
 	uint32_t memoryTypeIndex;
 } VkMemoryAllocateInfo;
+
+/* a part of mapped memory that is not coherent */
+typedef struct VkMappedMemoryRange
+{
+	uint32_t sType;
+	const void *pNext;
+	VkDeviceMemory memory;
+	VkDeviceSize offset;
+	VkDeviceSize size;
+} VkMappedMemoryRange;
 
 typedef struct VkImageCreateInfo
 {
@@ -537,8 +710,6 @@ typedef struct VkImageCreateInfo
 } VkImageCreateInfo;
 
 typedef struct VkComponentMapping { uint32_t r, g, b, a; } VkComponentMapping;   /* 0: each as it is */
-#define VK_COMPONENT_SWIZZLE_ONE 2
-#define VK_COMPONENT_SWIZZLE_R 3
 
 typedef struct VkImageSubresourceRange
 {
@@ -591,8 +762,6 @@ typedef struct VkBufferImageCopy
 	VkExtent3D imageExtent;
 } VkBufferImageCopy;
 
-/* bytes of one buffer copied into another (a parked depth
-   image's words into the carry buffer) */
 typedef struct VkBufferCopy
 {
 	VkDeviceSize srcOffset;
@@ -600,8 +769,6 @@ typedef struct VkBufferCopy
 	VkDeviceSize size;
 } VkBufferCopy;
 
-/* an image's pixels copied into another image (a render target
-   read as a texture by a draw into it) */
 typedef struct VkImageCopy
 {
 	VkImageSubresourceLayers srcSubresource;
@@ -610,6 +777,16 @@ typedef struct VkImageCopy
 	VkOffset3D dstOffset;
 	VkExtent3D extent;
 } VkImageCopy;
+
+/* what has to be done before what: for all memory, and for one image, whose
+   layout it may change */
+typedef struct VkMemoryBarrier
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags srcAccessMask;
+	VkFlags dstAccessMask;
+} VkMemoryBarrier;
 
 typedef struct VkImageMemoryBarrier
 {
@@ -625,7 +802,7 @@ typedef struct VkImageMemoryBarrier
 	VkImageSubresourceRange subresourceRange;
 } VkImageMemoryBarrier;
 
-/* ---- render passes and clears ---- */
+/* ---- structures: render passes and clears ---- */
 
 typedef struct VkAttachmentDescription
 {
@@ -657,8 +834,6 @@ typedef struct VkSubpassDescription
 } VkSubpassDescription;
 
 /* the order between a pass's commands and those before or after it */
-#define VK_SUBPASS_EXTERNAL (~0u)
-
 typedef struct VkSubpassDependency
 {
 	uint32_t srcSubpass;
@@ -736,12 +911,103 @@ typedef struct VkRenderPassBeginInfo
 	const VkClearValue *pClearValues;
 } VkRenderPassBeginInfo;
 
-/* ---- the calls: X(name, result, arguments). The backend keeps one pointer
-   per call and fills it from the loader by the call's name. The allocator
-   argument (always null here) is declared as a plain pointer. ---- */
+/* ---- structures: descriptors and samplers ---- */
 
-/* ---- pipelines (the drawing backend's one pipeline: window positions
-   and colours in, colours out) ---- */
+/* what a shader finds at each binding */
+typedef struct VkDescriptorSetLayoutBinding
+{
+	uint32_t binding;
+	uint32_t descriptorType;
+	uint32_t descriptorCount;
+	VkFlags stageFlags;
+	const void *pImmutableSamplers;
+} VkDescriptorSetLayoutBinding;
+
+typedef struct VkDescriptorSetLayoutCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t bindingCount;
+	const VkDescriptorSetLayoutBinding *pBindings;
+} VkDescriptorSetLayoutCreateInfo;
+
+typedef struct VkDescriptorPoolSize
+{
+	uint32_t type;
+	uint32_t descriptorCount;
+} VkDescriptorPoolSize;
+
+typedef struct VkDescriptorPoolCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t maxSets;
+	uint32_t poolSizeCount;
+	const VkDescriptorPoolSize *pPoolSizes;
+} VkDescriptorPoolCreateInfo;
+
+typedef struct VkDescriptorSetAllocateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkDescriptorPool descriptorPool;
+	uint32_t descriptorSetCount;
+	const VkDescriptorSetLayout *pSetLayouts;
+} VkDescriptorSetAllocateInfo;
+
+typedef struct VkDescriptorImageInfo
+{
+	VkSampler sampler;
+	VkImageView imageView;
+	uint32_t imageLayout;
+} VkDescriptorImageInfo;
+
+typedef struct VkDescriptorBufferInfo
+{
+	VkBuffer buffer;
+	VkDeviceSize offset;
+	VkDeviceSize range;
+} VkDescriptorBufferInfo;
+
+typedef struct VkWriteDescriptorSet
+{
+	uint32_t sType;
+	const void *pNext;
+	VkDescriptorSet dstSet;
+	uint32_t dstBinding;
+	uint32_t dstArrayElement;
+	uint32_t descriptorCount;
+	uint32_t descriptorType;
+	const VkDescriptorImageInfo *pImageInfo;
+	const VkDescriptorBufferInfo *pBufferInfo;
+	const void *pTexelBufferView;
+} VkWriteDescriptorSet;
+
+typedef struct VkSamplerCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t magFilter;
+	uint32_t minFilter;
+	uint32_t mipmapMode;
+	uint32_t addressModeU;
+	uint32_t addressModeV;
+	uint32_t addressModeW;
+	float mipLodBias;
+	VkBool32 anisotropyEnable;
+	float maxAnisotropy;
+	VkBool32 compareEnable;
+	uint32_t compareOp;
+	float minLod;
+	float maxLod;
+	uint32_t borderColor;
+	VkBool32 unnormalizedCoordinates;
+} VkSamplerCreateInfo;
+
+/* ---- structures: pipelines and queries ---- */
 
 typedef struct VkPipelineCacheCreateInfo
 {
@@ -760,6 +1026,24 @@ typedef struct VkShaderModuleCreateInfo
 	size_t codeSize;                /* bytes */
 	const uint32_t *pCode;
 } VkShaderModuleCreateInfo;
+
+typedef struct VkPushConstantRange
+{
+	VkFlags stageFlags;
+	uint32_t offset;
+	uint32_t size;
+} VkPushConstantRange;
+
+typedef struct VkPipelineLayoutCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	uint32_t setLayoutCount;
+	const VkDescriptorSetLayout *pSetLayouts;
+	uint32_t pushConstantRangeCount;
+	const VkPushConstantRange *pPushConstantRanges;
+} VkPipelineLayoutCreateInfo;
 
 typedef struct VkPipelineShaderStageCreateInfo
 {
@@ -850,6 +1134,33 @@ typedef struct VkPipelineMultisampleStateCreateInfo
 	VkBool32 alphaToOneEnable;
 } VkPipelineMultisampleStateCreateInfo;
 
+typedef struct VkStencilOpState
+{
+	uint32_t failOp;
+	uint32_t passOp;
+	uint32_t depthFailOp;
+	uint32_t compareOp;
+	uint32_t compareMask;
+	uint32_t writeMask;
+	uint32_t reference;
+} VkStencilOpState;
+
+typedef struct VkPipelineDepthStencilStateCreateInfo
+{
+	uint32_t sType;
+	const void *pNext;
+	VkFlags flags;
+	VkBool32 depthTestEnable;
+	VkBool32 depthWriteEnable;
+	uint32_t depthCompareOp;
+	VkBool32 depthBoundsTestEnable;
+	VkBool32 stencilTestEnable;
+	VkStencilOpState front;
+	VkStencilOpState back;
+	float minDepthBounds;
+	float maxDepthBounds;
+} VkPipelineDepthStencilStateCreateInfo;
+
 typedef struct VkPipelineColorBlendAttachmentState
 {
 	VkBool32 blendEnable;
@@ -896,7 +1207,7 @@ typedef struct VkGraphicsPipelineCreateInfo
 	const VkPipelineViewportStateCreateInfo *pViewportState;
 	const VkPipelineRasterizationStateCreateInfo *pRasterizationState;
 	const VkPipelineMultisampleStateCreateInfo *pMultisampleState;
-	const void *pDepthStencilState;
+	const VkPipelineDepthStencilStateCreateInfo *pDepthStencilState;
 	const VkPipelineColorBlendStateCreateInfo *pColorBlendState;
 	const VkPipelineDynamicStateCreateInfo *pDynamicState;
 	VkPipelineLayout layout;
@@ -906,283 +1217,16 @@ typedef struct VkGraphicsPipelineCreateInfo
 	int32_t basePipelineIndex;
 } VkGraphicsPipelineCreateInfo;
 
-/* a descriptor set's layout: its bindings (the pixel stage's textures and
-   uniform buffer) */
-#define VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER 1
-#define VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER 6
-#define VK_DESCRIPTOR_TYPE_STORAGE_BUFFER 7
-typedef struct VkDescriptorSetLayoutBinding
-{
-	uint32_t binding;
-	uint32_t descriptorType;
-	uint32_t descriptorCount;
-	VkFlags stageFlags;
-	const void *pImmutableSamplers;
-} VkDescriptorSetLayoutBinding;
-
-typedef struct VkDescriptorSetLayoutCreateInfo
+typedef struct VkComputePipelineCreateInfo
 {
 	uint32_t sType;
 	const void *pNext;
 	VkFlags flags;
-	uint32_t bindingCount;
-	const VkDescriptorSetLayoutBinding *pBindings;
-} VkDescriptorSetLayoutCreateInfo;
-
-typedef struct VkPipelineLayoutCreateInfo
-{
-	uint32_t sType;
-	const void *pNext;
-	VkFlags flags;
-	uint32_t setLayoutCount;
-	const void *pSetLayouts;
-	uint32_t pushConstantRangeCount;
-	const void *pPushConstantRanges;
-} VkPipelineLayoutCreateInfo;
-
-/* ---- the pixel stage's draws: textures and their samplers, the
-   descriptor sets that hand them and the uniform buffer to a draw, the
-   blend, depth and stencil state ---- */
-
-typedef uint64_t VkSampler;
-typedef uint64_t VkDescriptorPool;
-typedef uint64_t VkDescriptorSet;
-
-#define VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO 25
-#define VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO 31
-#define VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO 33
-#define VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO 34
-#define VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET 35
-
-#define VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT 0x10
-#define VK_IMAGE_VIEW_TYPE_3D 2
-#define VK_IMAGE_VIEW_TYPE_CUBE 3
-#define VK_IMAGE_TYPE_3D 2
-#define VK_IMAGE_VIEW_TYPE_2D_ARRAY 5
-#define VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL 5
-#define VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT 0x10
-#define VK_ACCESS_UNIFORM_READ_BIT 0x8
-#define VK_ACCESS_SHADER_READ_BIT 0x20
-#define VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT 0x80
-#define VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT 0x1
-#define VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT 0x1000
-
-/* samplers */
-#define VK_FILTER_NEAREST 0
-#define VK_FILTER_LINEAR 1
-#define VK_SAMPLER_MIPMAP_MODE_NEAREST 0
-#define VK_SAMPLER_MIPMAP_MODE_LINEAR 1
-#define VK_SAMPLER_ADDRESS_MODE_REPEAT 0
-#define VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT 1
-#define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE 2
-#define VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER 3
-#define VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK 0
-#define VK_BORDER_COLOR_FLOAT_OPAQUE_BLACK 2
-#define VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE 4
-
-/* the colour attachment read by the fragment shader as an input
-   attachment in the order the pixels are drawn (one pixel's later draws
-   see its earlier ones, within a draw too): the public extension
-   VK_EXT_rasterization_order_attachment_access, which needs the instance
-   extension VK_KHR_get_physical_device_properties2. The backend asks for
-   both where the host names them and goes without where it does not. */
-#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT 1000342000
-#define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT 0x10
-#define VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT 0x1
-/* the same extension's depth read in order (the early depth
-   test of the shaders that work out their own depth) */
-#define VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x20
-#define VK_PIPELINE_DEPTH_STENCIL_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_DEPTH_ACCESS_BIT_EXT 0x1
-#define VK_IMAGE_LAYOUT_GENERAL 1
-#define VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT 10
-
-typedef struct VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT
-{
-	uint32_t sType;
-	void *pNext;
-	VkBool32 rasterizationOrderColorAttachmentAccess;
-	VkBool32 rasterizationOrderDepthAttachmentAccess;
-	VkBool32 rasterizationOrderStencilAttachmentAccess;
-} VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT;
-
-/* an extension the host names */
-typedef struct VkExtensionProperties
-{
-	char extensionName[256];
-	uint32_t specVersion;
-} VkExtensionProperties;
-
-/* a library that the loader puts between a program and the driver */
-typedef struct VkLayerProperties
-{
-	char layerName[256];
-	uint32_t specVersion;
-	uint32_t implementationVersion;
-	char description[256];
-} VkLayerProperties;
-
-typedef struct VkSamplerCreateInfo
-{
-	uint32_t sType;
-	const void *pNext;
-	VkFlags flags;
-	uint32_t magFilter;
-	uint32_t minFilter;
-	uint32_t mipmapMode;
-	uint32_t addressModeU;
-	uint32_t addressModeV;
-	uint32_t addressModeW;
-	float mipLodBias;
-	VkBool32 anisotropyEnable;
-	float maxAnisotropy;
-	VkBool32 compareEnable;
-	uint32_t compareOp;
-	float minLod;
-	float maxLod;
-	uint32_t borderColor;
-	VkBool32 unnormalizedCoordinates;
-} VkSamplerCreateInfo;
-
-/* descriptor pools and sets */
-typedef struct VkDescriptorPoolSize
-{
-	uint32_t type;
-	uint32_t descriptorCount;
-} VkDescriptorPoolSize;
-
-typedef struct VkDescriptorPoolCreateInfo
-{
-	uint32_t sType;
-	const void *pNext;
-	VkFlags flags;
-	uint32_t maxSets;
-	uint32_t poolSizeCount;
-	const VkDescriptorPoolSize *pPoolSizes;
-} VkDescriptorPoolCreateInfo;
-
-typedef struct VkDescriptorSetAllocateInfo
-{
-	uint32_t sType;
-	const void *pNext;
-	VkDescriptorPool descriptorPool;
-	uint32_t descriptorSetCount;
-	const VkDescriptorSetLayout *pSetLayouts;
-} VkDescriptorSetAllocateInfo;
-
-typedef struct VkDescriptorImageInfo
-{
-	VkSampler sampler;
-	VkImageView imageView;
-	uint32_t imageLayout;
-} VkDescriptorImageInfo;
-
-typedef struct VkDescriptorBufferInfo
-{
-	VkBuffer buffer;
-	VkDeviceSize offset;
-	VkDeviceSize range;
-} VkDescriptorBufferInfo;
-
-typedef struct VkWriteDescriptorSet
-{
-	uint32_t sType;
-	const void *pNext;
-	VkDescriptorSet dstSet;
-	uint32_t dstBinding;
-	uint32_t dstArrayElement;
-	uint32_t descriptorCount;
-	uint32_t descriptorType;
-	const VkDescriptorImageInfo *pImageInfo;
-	const VkDescriptorBufferInfo *pBufferInfo;
-	const void *pTexelBufferView;
-} VkWriteDescriptorSet;
-
-/* the depth and stencil tests; the compare operations in the order the
-   game's compare functions have (never, less, equal, less or equal,
-   greater, not equal, greater or equal, always) */
-#define VK_COMPARE_OP_NEVER 0
-#define VK_COMPARE_OP_ALWAYS 7
-#define VK_STENCIL_OP_KEEP 0
-#define VK_STENCIL_OP_ZERO 1
-#define VK_STENCIL_OP_REPLACE 2
-#define VK_STENCIL_OP_INCREMENT_AND_CLAMP 3
-#define VK_STENCIL_OP_DECREMENT_AND_CLAMP 4
-#define VK_STENCIL_OP_INVERT 5
-#define VK_STENCIL_OP_INCREMENT_AND_WRAP 6
-#define VK_STENCIL_OP_DECREMENT_AND_WRAP 7
-#define VK_STENCIL_FACE_FRONT_AND_BACK 3
-
-typedef struct VkStencilOpState
-{
-	uint32_t failOp;
-	uint32_t passOp;
-	uint32_t depthFailOp;
-	uint32_t compareOp;
-	uint32_t compareMask;
-	uint32_t writeMask;
-	uint32_t reference;
-} VkStencilOpState;
-
-typedef struct VkPipelineDepthStencilStateCreateInfo
-{
-	uint32_t sType;
-	const void *pNext;
-	VkFlags flags;
-	VkBool32 depthTestEnable;
-	VkBool32 depthWriteEnable;
-	uint32_t depthCompareOp;
-	VkBool32 depthBoundsTestEnable;
-	VkBool32 stencilTestEnable;
-	VkStencilOpState front;
-	VkStencilOpState back;
-	float minDepthBounds;
-	float maxDepthBounds;
-} VkPipelineDepthStencilStateCreateInfo;
-
-/* the blend */
-#define VK_BLEND_FACTOR_ZERO 0
-#define VK_BLEND_FACTOR_ONE 1
-#define VK_BLEND_FACTOR_SRC_COLOR 2
-#define VK_BLEND_FACTOR_ONE_MINUS_SRC_COLOR 3
-#define VK_BLEND_FACTOR_DST_COLOR 4
-#define VK_BLEND_FACTOR_ONE_MINUS_DST_COLOR 5
-#define VK_BLEND_FACTOR_SRC_ALPHA 6
-#define VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA 7
-#define VK_BLEND_FACTOR_DST_ALPHA 8
-#define VK_BLEND_FACTOR_ONE_MINUS_DST_ALPHA 9
-#define VK_BLEND_FACTOR_CONSTANT_COLOR 10
-#define VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_COLOR 11
-#define VK_BLEND_FACTOR_CONSTANT_ALPHA 12
-#define VK_BLEND_FACTOR_ONE_MINUS_CONSTANT_ALPHA 13
-#define VK_BLEND_FACTOR_SRC_ALPHA_SATURATE 14
-#define VK_BLEND_OP_ADD 0
-#define VK_BLEND_OP_SUBTRACT 1
-#define VK_BLEND_OP_REVERSE_SUBTRACT 2
-#define VK_BLEND_OP_MIN 3
-#define VK_BLEND_OP_MAX 4
-
-/* the state set while commands are recorded */
-#define VK_DYNAMIC_STATE_BLEND_CONSTANTS 4
-#define VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK 6
-#define VK_DYNAMIC_STATE_STENCIL_WRITE_MASK 7
-#define VK_DYNAMIC_STATE_STENCIL_REFERENCE 8
-
-/* ---- the visibility tests' pixel count: occlusion queries ----
-
-   A query counts the samples of the draws between its begin and its end
-   that pass the depth and stencil tests (the fragments a shader discards,
-   the alpha test's, do not); with the precise bit, the exact number (the
-   device's occlusionQueryPrecise feature, asked for at the device's
-   creation where the host has it), else any number above 0 for a draw
-   with one. Each query is reset before it begins, outside a render pass,
-   and begun and ended inside one. */
-typedef uint64_t VkQueryPool;
-
-#define VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO 11
-#define VK_QUERY_TYPE_OCCLUSION 0
-#define VK_QUERY_CONTROL_PRECISE_BIT 0x1
-#define VK_QUERY_RESULT_64_BIT 0x1
-#define VK_QUERY_RESULT_WAIT_BIT 0x2
+	VkPipelineShaderStageCreateInfo stage;
+	VkPipelineLayout layout;
+	VkPipeline basePipelineHandle;
+	int32_t basePipelineIndex;
+} VkComputePipelineCreateInfo;
 
 typedef struct VkQueryPoolCreateInfo
 {
@@ -1194,72 +1238,17 @@ typedef struct VkQueryPoolCreateInfo
 	VkFlags pipelineStatistics;
 } VkQueryPoolCreateInfo;
 
-/* the device's optional features: 55 yes-or-no words in the
-   specification's order (version 1.0); the occlusion queries' precise
-   count is the 24th */
-#define PORT_VK_FEATURE_WORDS 55
-#define PORT_VK_FEATURE_DEPTH_CLAMP 11
-#define PORT_VK_FEATURE_SAMPLER_ANISOTROPY 19
-#define PORT_VK_FEATURE_SHADER_INT64 40         /* 64-bit integers in shaders */
-#define PORT_VK_FEATURE_OCCLUSION_QUERY_PRECISE 23
-#define PORT_VK_FEATURE_SHADER_FLOAT64 39       /* 64-bit floats in shaders */
-typedef struct port_vk_physical_device_features
-{
-	VkBool32 words[PORT_VK_FEATURE_WORDS];
-} port_vk_physical_device_features;
-#define VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2 1000059000
-typedef struct port_vk_physical_device_features2
-{
-	uint32_t sType;
-	void *pNext;
-	port_vk_physical_device_features features;
-} port_vk_physical_device_features2;
-#define PORT_VK_FEATURE_ROBUST_BUFFER_ACCESS 0
+/* ---- the calls: X(name, result, arguments) ----
 
-/* a compute pipeline, its dispatch, its push constants and a
-   memory barrier (the depth buffer made colour bytes on the host device,
-   vulkan/target_copies.h's port_vk_depth_colour), from the public
-   specification */
-#define VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO 29
-#define VK_STRUCTURE_TYPE_MEMORY_BARRIER 46
-#define VK_QUEUE_COMPUTE_BIT 0x2
-#define VK_SHADER_STAGE_COMPUTE_BIT 0x20
-#define VK_PIPELINE_BIND_POINT_COMPUTE 1
-#define VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT 0x800
-#define VK_ACCESS_SHADER_WRITE_BIT 0x40
-typedef struct VkComputePipelineCreateInfo
-{
-	uint32_t sType;
-	const void *pNext;
-	VkFlags flags;
-	VkPipelineShaderStageCreateInfo stage;
-	VkPipelineLayout layout;
-	VkPipeline basePipelineHandle;
-	int32_t basePipelineIndex;
-} VkComputePipelineCreateInfo;
-typedef struct VkPushConstantRange
-{
-	VkFlags stageFlags;
-	uint32_t offset;
-	uint32_t size;
-} VkPushConstantRange;
-typedef struct VkMemoryBarrier
-{
-	uint32_t sType;
-	const void *pNext;
-	VkFlags srcAccessMask;
-	VkFlags dstAccessMask;
-} VkMemoryBarrier;
+   The backend keeps one pointer for each and fills it from the loader by the
+   call's name; the tests' stand-ins define functions of these names. The
+   allocator (the const void * of each vkCreate and vkDestroy) is always null
+   here. Four calls that a loader may lack are not in the lists, as they are
+   looked up where they are used: vkEnumerateInstanceVersion,
+   vkEnumerateInstanceLayerProperties, vkGetPhysicalDeviceFeatures2 and
+   vkGetPhysicalDeviceProperties2. */
 
-/* what a card is asked before it is given something (device.h, memory.h).
-   Every loader has these, but not every stand-in for one: without them the
-   card is taken to make every image, and to have no memory to keep in step */
-#define PORT_VULKAN_CALLS_ASKED(ASKED) \
-	ASKED(vkGetPhysicalDeviceImageFormatProperties, VkResult, (VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, \
-		VkFlags, VkImageFormatProperties *)) \
-	ASKED(vkFlushMappedMemoryRanges, VkResult, (VkDevice, uint32_t, const VkMappedMemoryRange *)) \
-	ASKED(vkInvalidateMappedMemoryRanges, VkResult, (VkDevice, uint32_t, const VkMappedMemoryRange *))
-
+/* those the backend does not start without */
 #define PORT_VULKAN_CALLS(X) \
 	X(vkCreateInstance, VkResult, (const VkInstanceCreateInfo *, const void *, VkInstance *)) \
 	X(vkDestroyInstance, void, (VkInstance, const void *)) \
@@ -1359,5 +1348,15 @@ typedef struct VkMemoryBarrier
 		VkFlags)) \
 	X(vkCmdCopyQueryPoolResults, void, (VkCommandBuffer, VkQueryPool, uint32_t, uint32_t, VkBuffer, VkDeviceSize, \
 		VkDeviceSize, VkFlags))
+
+/* what a card is asked before it is given something (vulkan/device.h,
+   vulkan/memory.h). Every loader has these, but not every stand-in for
+   one: without them the card is taken to make every image, and to have no
+   memory to keep in step */
+#define PORT_VULKAN_CALLS_ASKED(ASKED) \
+	ASKED(vkGetPhysicalDeviceImageFormatProperties, VkResult, (VkPhysicalDevice, uint32_t, uint32_t, uint32_t, VkFlags, \
+		VkFlags, VkImageFormatProperties *)) \
+	ASKED(vkFlushMappedMemoryRanges, VkResult, (VkDevice, uint32_t, const VkMappedMemoryRange *)) \
+	ASKED(vkInvalidateMappedMemoryRanges, VkResult, (VkDevice, uint32_t, const VkMappedMemoryRange *))
 
 #endif
