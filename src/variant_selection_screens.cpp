@@ -28,6 +28,7 @@
 #include "unicode_characters.h"
 #include "settings_menu_rows.h"
 #include "game_variant_validation.h"
+#include "screen_ids.h"
 #include <string.h>
 
 /* Pairs the current list item with its position in the record pool. */
@@ -462,13 +463,13 @@ screen_load_proc c_custom_game_profile_screen::get_load_proc()
 }
 
 /* The functions that create the screen, three for each game type: to edit variants, to choose one for the lobby, and to
-   choose one and go on to the maps. The choice for the lobby has the screen 0xd0 and the other two have 0xf. */
+   choose one and go on to the maps. The choice for the lobby has a screen definition of its own. */
 
 // Creates the screen for editing or creating Slayer variants.
 // @retail 0x2ca4cd
 c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_slayer;
@@ -482,7 +483,7 @@ c_ui_screen *__stdcall variant_slayer_screen_load_edit(s_screen_parameters *para
 // @retail 0x2ca525
 c_ui_screen *__stdcall variant_slayer_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_slayer;
@@ -496,7 +497,7 @@ c_ui_screen *__stdcall variant_slayer_screen_load_squad(s_screen_parameters *par
 // @retail 0x2ca580
 c_ui_screen *__stdcall variant_slayer_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_slayer;
@@ -510,7 +511,7 @@ c_ui_screen *__stdcall variant_slayer_screen_load_maps(s_screen_parameters *para
 // @retail 0x2ca5d8
 c_ui_screen *__stdcall variant_hill_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_king_of_the_hill;
@@ -524,7 +525,7 @@ c_ui_screen *__stdcall variant_hill_screen_load_edit(s_screen_parameters *parame
 // @retail 0x2ca630
 c_ui_screen *__stdcall variant_hill_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_king_of_the_hill;
@@ -538,7 +539,7 @@ c_ui_screen *__stdcall variant_hill_screen_load_squad(s_screen_parameters *param
 // @retail 0x2ca68b
 c_ui_screen *__stdcall variant_hill_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_king_of_the_hill;
@@ -552,7 +553,7 @@ c_ui_screen *__stdcall variant_hill_screen_load_maps(s_screen_parameters *parame
 // @retail 0x2ca6e3
 c_ui_screen *__stdcall variant_oddball_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_oddball;
@@ -566,7 +567,7 @@ c_ui_screen *__stdcall variant_oddball_screen_load_edit(s_screen_parameters *par
 // @retail 0x2ca73b
 c_ui_screen *__stdcall variant_oddball_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_oddball;
@@ -580,7 +581,7 @@ c_ui_screen *__stdcall variant_oddball_screen_load_squad(s_screen_parameters *pa
 // @retail 0x2ca796
 c_ui_screen *__stdcall variant_oddball_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_oddball;
@@ -594,7 +595,7 @@ c_ui_screen *__stdcall variant_oddball_screen_load_maps(s_screen_parameters *par
 // @retail 0x2ca7ee
 c_ui_screen *__stdcall variant_juggernaut_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_juggernaut;
@@ -608,7 +609,7 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_edit(s_screen_parameters *
 // @retail 0x2ca846
 c_ui_screen *__stdcall variant_juggernaut_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_juggernaut;
@@ -622,7 +623,7 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_squad(s_screen_parameters 
 // @retail 0x2ca8a1
 c_ui_screen *__stdcall variant_juggernaut_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_juggernaut;
@@ -636,7 +637,7 @@ c_ui_screen *__stdcall variant_juggernaut_screen_load_maps(s_screen_parameters *
 // @retail 0x2ca8f9
 c_ui_screen *__stdcall variant_ctf_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_capture_the_flag;
@@ -650,7 +651,7 @@ c_ui_screen *__stdcall variant_ctf_screen_load_edit(s_screen_parameters *paramet
 // @retail 0x2ca951
 c_ui_screen *__stdcall variant_ctf_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_capture_the_flag;
@@ -664,7 +665,7 @@ c_ui_screen *__stdcall variant_ctf_screen_load_squad(s_screen_parameters *parame
 // @retail 0x2ca9ac
 c_ui_screen *__stdcall variant_ctf_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_capture_the_flag;
@@ -678,7 +679,7 @@ c_ui_screen *__stdcall variant_ctf_screen_load_maps(s_screen_parameters *paramet
 // @retail 0x2caa04
 c_ui_screen *__stdcall variant_assault_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_assault;
@@ -692,7 +693,7 @@ c_ui_screen *__stdcall variant_assault_screen_load_edit(s_screen_parameters *par
 // @retail 0x2caa5c
 c_ui_screen *__stdcall variant_assault_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_assault;
@@ -706,7 +707,7 @@ c_ui_screen *__stdcall variant_assault_screen_load_squad(s_screen_parameters *pa
 // @retail 0x2caab7
 c_ui_screen *__stdcall variant_assault_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_assault;
@@ -720,7 +721,7 @@ c_ui_screen *__stdcall variant_assault_screen_load_maps(s_screen_parameters *par
 // @retail 0x2cab0f
 c_ui_screen *__stdcall variant_territories_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_territories;
@@ -734,7 +735,7 @@ c_ui_screen *__stdcall variant_territories_screen_load_edit(s_screen_parameters 
 // @retail 0x2cab67
 c_ui_screen *__stdcall variant_territories_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xd0, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants_for_squad, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_territories;
@@ -748,7 +749,7 @@ c_ui_screen *__stdcall variant_territories_screen_load_squad(s_screen_parameters
 // @retail 0x2cabc2
 c_ui_screen *__stdcall variant_territories_screen_load_maps(s_screen_parameters *parameters)
 {
-	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(0xf, parameters->channel, parameters->window_slot, parameters->user_flags);
+	c_custom_game_profile_screen *screen = new c_custom_game_profile_screen(_screen_variants, parameters->channel, parameters->window_slot, parameters->user_flags);
 
 	screen->is_heap_allocated = true;
 	screen->game_type = _saved_game_type_territories;

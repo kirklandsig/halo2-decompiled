@@ -140,7 +140,6 @@ enum
 	k_weapon_channel_stopped = 1 | (1 << _weapon_animation_ended_bit)
 };
 
-#define k_object_iterator_signature 0x86868686
 enum
 {
 	k_weapon_header_awake = 2,

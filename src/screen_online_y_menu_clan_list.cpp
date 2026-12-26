@@ -21,6 +21,7 @@
 #include "window_channels.h"
 #include "record_pool.h"
 #include "online_tasks.h"
+#include "online_player_status_texts.h"
 #include "settings_and_options_screens.h"
 #include "ui_widgets.h"
 #include "online_y_menu_player_row.h"
@@ -29,27 +30,6 @@
 bool player_slot_live_tasks_pending(long index);
 
 bool player_slot_get_clan(long index, s_local_clan_info *identity);
-
-#pragma pack(push, 4)
-struct s_friend_view
-{
-	byte unknown00[4];
-	unsigned __int64 xuid;
-};
-#pragma pack(pop)
-
-/* Each row refers to a player by index in a separate pool. */
-struct s_player_reference_view
-{
-	byte unknown00[4];
-	long player_index;
-};
-
-struct s_player_status_view
-{
-	byte unknown00[0x1c];
-	long clan_rank;
-};
 
 // @retail 0x2b3f15
 c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
@@ -98,7 +78,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 	if (*item != NONE && online_is_logged_on())
 	{
 		s_screen_parameters parameters;
-		s_friend_view *player;
+		s_friend *player;
 		s_record_pool *players;
 
 		parameters.field_c = 0;
@@ -106,17 +86,17 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 		players = data;
 		if (players && g_online_player_data.clan_member_reference_data)
 		{
-			s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_online_player_data.clan_member_reference_data, *item);
+			s_friend_player_reference *reference = (s_friend_player_reference *)record_pool_lookup(g_online_player_data.clan_member_reference_data, *item);
 
 			if (reference)
 			{
-				player = (s_friend_view *)record_pool_lookup(players, reference->player_index);
+				player = (s_friend *)record_pool_lookup(players, reference->player_index);
 			}
 		}
-		screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, 0);
+		screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_3, k_window_channel_shared_window, 0);
 		if (player)
 		{
-			if (player->xuid == 0)
+			if (player->xuid.qwUserID == 0)
 			{
 				long controller_index = (*controller)->controller_index;
 				s_local_clan_info identity;
@@ -125,7 +105,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 				{
 					s_player_clan_roster_entry block;
 
-					if (player_slot_get_clan_roster_entry(controller_index, &block) && ((s_player_status_view *)&block)->clan_rank >= 1)
+					if (player_slot_get_clan_roster_entry(controller_index, &block) && ((s_clan_membership *)&block)->rank >= _clan_rank_may_invite)
 					{
 						window_manager_set_target_player(0, _target_player_clan_forget);
 						name[0] = 0;
@@ -146,7 +126,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 				s_target_player_selection request;
 
 				request.type = _target_player_friend;
-				friend_get_online_friend((s_friend const *)player, &request.friend_record);
+				friend_get_online_friend(player, &request.friend_record);
 				window_manager_set_target_player(&request, _target_player_clan_look_up);
 				parameters.load = y_menu_select_clan_member;
 				parameters.load(&parameters);
@@ -262,7 +242,7 @@ void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 		s_friend *entry = 0;
 		if (data && g_online_player_data.clan_member_reference_data)
 		{
-			s_player_reference_view *reference = (s_player_reference_view *)record_pool_lookup(g_online_player_data.clan_member_reference_data, index);
+			s_friend_player_reference *reference = (s_friend_player_reference *)record_pool_lookup(g_online_player_data.clan_member_reference_data, index);
 			if (reference)
 			{
 				entry = (s_friend *)record_pool_lookup(data, reference->player_index);
@@ -271,7 +251,7 @@ void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 		if (entry)
 		{
 			bool empty = true;
-			if (((s_friend_view *)entry)->xuid != 0)
+			if (entry->xuid.qwUserID != 0)
 			{
 				empty = false;
 			}

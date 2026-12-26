@@ -30,8 +30,6 @@ enum
 	k_maximum_swarms = 32
 };
 
-#define k_object_iterator_signature 0x86868686
-
 /* Starts a walk over the swarms. While the ai is not active the iterator is left unset. */
 // @retail 0x290c50
 void swarm_iterator_new(s_swarm_iterator *iterator)

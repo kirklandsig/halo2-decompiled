@@ -27,6 +27,7 @@
 #include "online_messages.h"
 #include "voice_message_record_screen.h"
 #include "record_pool.h"
+#include "screen_ids.h"
 
 /* the voice message being recorded: its size in bytes, its data and its length in milliseconds, which the
    voice recording screen fills in */
@@ -152,7 +153,7 @@ screen_load_proc c_xbox_live_message_send_screen::get_load_proc()
 
 // @retail 0x2b8143
 c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xd7, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_message_send, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	opener = _message_send_from_player;

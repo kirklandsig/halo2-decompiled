@@ -29,12 +29,6 @@
 #include "campaign_startup.h"
 #include "window_manager.h"
 
-enum
-{
-	_main_menu_reason_default = 0,
-	_main_map_texture_cache_only = 5
-};
-
 struct s_session_options;
 struct s_game_options;
 struct s_game_options_map_path;
@@ -107,7 +101,7 @@ void main_recover_from_map_failure(void)
 	if (!g_main_map_failure_recovery_active)
 	{
 		g_main_map_failure_recovery_active = true;
-		main_menu_build_game_options((s_game_options *)&menu_options, _main_menu_reason_default);
+		main_menu_build_game_options((s_game_options *)&menu_options, _menu_open_reason_none);
 		main_change_map((s_session_options *)&menu_options);
 		g_main_map_failure_recovery_active = false;
 	}

@@ -14,6 +14,7 @@
 #include "network_voice.h"
 #include "local_players.h"
 #include "record_pool.h"
+#include "screen_ids.h"
 
 /* The interface clock counts milliseconds. */
 #define user_interface_time() ((dword)g_window_manager.time_milliseconds)
@@ -205,7 +206,7 @@ c_ui_screen *__stdcall voice_message_record_screen_load(s_screen_parameters *par
 // Binds the five button handlers. The sender supplies the recording buffer after loading the screen.
 // @retail 0x2c9054
 c_voice_message_record_screen::c_voice_message_record_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0x24, channel, window_slot, user_flags),
+	c_ui_screen(_screen_leave_voice_message, channel, window_slot, user_flags),
 	state(_voice_record_state_none),
 	start_time(0),
 	stop_time(0),

@@ -43,7 +43,7 @@ void __fastcall window_manager_reset_windows_except_channels_1_and_5(void);
 void __fastcall window_manager_window_2_start_animation(void);
 
 /* Tells whether the game is at the main menu: the focused screen of channel 5 is the main menu (6) or the
-   press start screen (9). */
+   press start screen. */
 bool __fastcall window_manager_main_menu_focused(void);
 
 /* Tells whether the main menu has been out of focus for at least 200 milliseconds. */

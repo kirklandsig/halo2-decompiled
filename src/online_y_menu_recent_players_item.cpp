@@ -185,7 +185,7 @@ void c_y_menu_recent_players_list::bind_item_row(c_ui_widget *item, long index)
 		{
 			dword values[4];
 			player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source const *)xuid);
-			widget_item_set_value_range(datum->player.range_value, &layout);
+			widget_item_set_value_range(datum->player.highest_level, &layout);
 			word *name_text = datum->player.name;
 			memcpy(layout.appearance, values, sizeof(values));
 			layout.flags |= k_widget_item_has_appearance_flag;

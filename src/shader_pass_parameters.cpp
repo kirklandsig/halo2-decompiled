@@ -347,9 +347,10 @@ struct short_rectangle2d
 	short top, left, bottom, right;
 };
 
-struct short_rect_pair
+struct s_screen_rectangles
 {
-	short_rectangle2d a, b;
+	short_rectangle2d display;
+	short_rectangle2d safe_area;
 };
 
 // The flag records whether the graphics device is ready. The rectangles cover the full screen
@@ -357,7 +358,7 @@ struct short_rect_pair
 struct s_display_setup
 {
 	byte flag;
-	short_rect_pair screen_rectangles;
+	s_screen_rectangles screen_rectangles;
 };
 s_display_setup g_render_display_setup;
 
@@ -419,8 +420,8 @@ struct s_view_grid_point
 void split_screen_get_view_bounds(s_view_grid_point const *position, s_view_grid_point const *grid,
 	s_view_grid_point const *span, short_rectangle2d *outer, short_rectangle2d *inner)
 {
-	short_rectangle2d full = g_render_display_setup.screen_rectangles.a;
-	short_rectangle2d bounds = g_render_display_setup.screen_rectangles.b;
+	short_rectangle2d full = g_render_display_setup.screen_rectangles.display;
+	short_rectangle2d bounds = g_render_display_setup.screen_rectangles.safe_area;
 	s_view_grid_point step;
 	step.x = (bounds.right - bounds.left) / grid->x;
 	step.y = (bounds.bottom - bounds.top) / grid->y;
@@ -455,14 +456,14 @@ __declspec(noinline) void render_set_screen_bounds(real scale, long horizontal_m
 // @retail 0x16a30
 void render_set_screen_bounds(real scale, long horizontal_margin, long vertical_margin)
 {
-	g_render_display_setup.screen_rectangles.a.left = 0;
-	g_render_display_setup.screen_rectangles.a.top = 0;
-	g_render_display_setup.screen_rectangles.a.right = (short)(scale * g_render_screen_base_width);
-	g_render_display_setup.screen_rectangles.a.bottom = (short)(scale * g_render_screen_base_height);
-	g_render_display_setup.screen_rectangles.b.right = g_render_display_setup.screen_rectangles.a.right - horizontal_margin;
-	g_render_display_setup.screen_rectangles.b.left = horizontal_margin;
-	g_render_display_setup.screen_rectangles.b.top = vertical_margin;
-	g_render_display_setup.screen_rectangles.b.bottom = g_render_display_setup.screen_rectangles.a.bottom - vertical_margin;
+	g_render_display_setup.screen_rectangles.display.left = 0;
+	g_render_display_setup.screen_rectangles.display.top = 0;
+	g_render_display_setup.screen_rectangles.display.right = (short)(scale * g_render_screen_base_width);
+	g_render_display_setup.screen_rectangles.display.bottom = (short)(scale * g_render_screen_base_height);
+	g_render_display_setup.screen_rectangles.safe_area.right = g_render_display_setup.screen_rectangles.display.right - horizontal_margin;
+	g_render_display_setup.screen_rectangles.safe_area.left = horizontal_margin;
+	g_render_display_setup.screen_rectangles.safe_area.top = vertical_margin;
+	g_render_display_setup.screen_rectangles.safe_area.bottom = g_render_display_setup.screen_rectangles.display.bottom - vertical_margin;
 }
 
 byte g_video_widescreen_enabled;

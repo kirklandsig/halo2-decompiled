@@ -101,7 +101,6 @@ enum
 	k_add_attached_lights = 1
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_cleanup_range_scale 1.2f
 #define k_default_cleanup_range_squared 1600.0f
 #define k_cluster_move_threshold 0.1f

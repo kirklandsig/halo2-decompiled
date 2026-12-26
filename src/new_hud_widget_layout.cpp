@@ -65,22 +65,34 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 			{
 				value = value < 0 ? 0 : value > 99 ? 99 : value;
 				if (value < 10)
+				{
 					unicode_string_format(text, (word const *)L"0%d", value);
+				}
 				else
+				{
 					unicode_string_format(text, (word const *)L"%d", value);
+				}
 			}
 			else if (widget->flags & k_hud_text_three_digits_flag)
 			{
 				value = value < 0 ? 0 : value > 999 ? 999 : value;
 				if (value < 10)
+				{
 					unicode_string_format(text, (word const *)L"00%d", value);
+				}
 				else if (value < 100)
+				{
 					unicode_string_format(text, (word const *)L"0%d", value);
+				}
 				else
+				{
 					unicode_string_format(text, (word const *)L"%d", value);
+				}
 			}
 			else
+			{
 				unicode_string_format(text, (word const *)L"%d", value);
+			}
 		}
 		else if (widget->flags & k_hud_text_shows_talker_flag)
 		{
@@ -89,12 +101,18 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 			{
 				byte *player = record_pool_lookup(g_player_records, player_index);
 				if (player)
+				{
 					unicode_string_format(text, (word const *)L"%s", player + offsetof(s_player_datum, settings));
+				}
 				else
+				{
 					unicode_string_format(text, (word const *)L"");
+				}
 			}
 			else
+			{
 				unicode_string_format(text, (word const *)L"");
+			}
 		}
 		else
 		{
@@ -104,9 +122,15 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 		*font = NONE;
 		switch (layout_size)
 		{
-		case _hud_layout_full_screen: *font = new_hud_font_from_selector(widget->fonts[_hud_layout_full_screen]); break;
-		case _hud_layout_half_screen: *font = new_hud_font_from_selector(widget->fonts[_hud_layout_half_screen]); break;
-		case _hud_layout_quarter_screen: *font = new_hud_font_from_selector(widget->fonts[_hud_layout_quarter_screen]); break;
+		case _hud_layout_full_screen:
+			*font = new_hud_font_from_selector(widget->fonts[_hud_layout_full_screen]);
+			break;
+		case _hud_layout_half_screen:
+			*font = new_hud_font_from_selector(widget->fonts[_hud_layout_half_screen]);
+			break;
+		case _hud_layout_quarter_screen:
+			*font = new_hud_font_from_selector(widget->fonts[_hud_layout_quarter_screen]);
+			break;
 		}
 	}
 }

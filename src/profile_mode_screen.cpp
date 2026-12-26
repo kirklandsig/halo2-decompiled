@@ -7,6 +7,7 @@
 #include <new>
 #include "profile_mode_screen.h"
 #include "record_pool.h"
+#include "screen_ids.h"
 
 // @retail 0x18f3ba
 void *c_profile_mode_list::get_item_data()
@@ -49,7 +50,7 @@ c_profile_mode_list::c_profile_mode_list(word user_flags) : c_profile_selection_
 
 // @retail 0x18f4bb
 c_profile_mode_screen::c_profile_mode_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xa, channel, window_slot, user_flags, &menu),
+	c_screen_with_menu(_screen_profile_mode, channel, window_slot, user_flags, &menu),
 	menu(user_flags),
 	sign_in_online(false)
 {

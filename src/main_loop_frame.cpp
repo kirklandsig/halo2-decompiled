@@ -51,9 +51,6 @@ long async_count_pending_tasks(void);
 enum
 {
 	_main_exit_request_disc_demo = 0,
-	_main_map_caches_active = 2,
-	_main_map_texture_cache_only = 5,
-	_main_menu_reason_default = 0,
 	_memory_unit_hard_disk = 0
 };
 
@@ -69,7 +66,7 @@ void main_loop_run_frame(void)
 	}
 	// An active map and the unloaded state can both persist between frames.
 	if (g_main_map_state != _main_map_caches_active && g_main_map_state != _main_map_texture_cache_only && !g_main_map_change_pending)
-		main_menu_request(_main_menu_reason_default);
+		main_menu_request(_menu_open_reason_none);
 	main_perform_pending_map_change();
 	if (main_globals.player_revert_pending)
 		main_start_player_revert();

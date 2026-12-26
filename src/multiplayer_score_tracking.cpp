@@ -1043,7 +1043,7 @@ void player_hint_draw(long local_player_index)
 		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
 		{
 			// The prompt uses this HUD slot for the betrayer's name until text substitution finishes.
-			((s_new_hud_globals *)g_new_hud_state)->spectated_player = betrayer_player_index;
+			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = betrayer_player_index;
 			temporary[0] = 0;
 			if (player_can_boot_betrayer(player_index))
 				hud_get_message_text(g_hud_tag_settings->boot_betrayer_prompt, temporary);
@@ -1052,7 +1052,7 @@ void player_hint_draw(long local_player_index)
 			wcsncpy((wchar_t *)text, (wchar_t const *)temporary, k_engine_text_capacity - 1);
 			text[k_engine_text_capacity - 1] = 0;
 			parse_text_substitutions(text, k_engine_text_capacity);
-			((s_new_hud_globals *)g_new_hud_state)->spectated_player = NONE;
+			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = NONE;
 			show_betrayal_prompt = true;
 		}
 	}

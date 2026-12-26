@@ -51,14 +51,6 @@ struct s_player_stun_settings
 };
 CHECK_OFFSET(s_player_stun_settings, turn_slowdown, 0x7c);
 
-// cutscene_state.cpp keeps this flag next to shows_letterbox.
-struct s_player_cutscene_view
-{
-	byte unknown00[5];
-	byte is_playing;
-};
-CHECK_OFFSET(s_player_cutscene_view, is_playing, 5);
-
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
@@ -425,7 +417,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 		// A jump held during a cutscene stays blocked until release.
 		control_state->is_jump_blocked = (button_frames[_gamepad_action_jump] &&
-			((g_cutscene_globals && ((s_player_cutscene_view *)g_cutscene_globals)->is_playing) ||
+			((g_cutscene_globals && ((s_cutscene_overlay_view *)g_cutscene_globals)->is_playing) ||
 			control_state->is_jump_blocked)) ? 1 : 0;
 		SET_FLAG(input_sample->action_buttons, _input_jump_bit,
 			button_frames[_gamepad_action_jump] && !control_state->is_jump_blocked);

@@ -6,12 +6,13 @@
 #include "real_math_types.h"
 #include "globals.h"
 #include "fog_plane_lookup.h"
+#include "structure_location.h"
 #include "color_conversion.h"
 
 #include "fog_state.h"
 
 /* A cluster's plane fog: fog_plane_index is a fog plane of the structure bsp. Without one, fog_reference is a
-   planar fog of the scenario that fills the whole cluster, unless its bit 7 is set. */
+   planar fog of the scenario that fills the whole cluster, unless it has k_fog_reference_plane_flag. */
 struct s_fog_plane_cluster_view
 {
 	byte field_0[0x70];
@@ -92,9 +93,9 @@ bool fog_state_find_plane(s_fog_state *state, long cluster_index, point3f const 
 		}
 		else
 		{
-			if (cluster->fog_reference == NONE || ((byte)cluster->fog_reference & 0x80))
+			if (cluster->fog_reference == NONE || ((byte)cluster->fog_reference & k_fog_reference_plane_flag))
 				goto done;
-			byte *local_entry = scenario_get_planar_fog_entry(cluster->fog_reference & 0x7f);
+			byte *local_entry = scenario_get_planar_fog_entry(cluster->fog_reference & k_fog_reference_index_mask);
 			if (!local_entry)
 				goto done;
 			definition_index = *(long *)(local_entry + 8);

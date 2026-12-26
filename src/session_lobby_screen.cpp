@@ -20,6 +20,7 @@
 #include "settings_menu_rows.h"
 #include "player_slots.h"
 #include "game_variant_validation.h"
+#include "screen_ids.h"
 
 // @retail 0x24fa12
 c_session_lobby_local_team::c_session_lobby_local_team()
@@ -95,7 +96,7 @@ c_ui_screen *__stdcall session_lobby_screen_load(s_screen_parameters *parameters
 
 // @retail 0x24fa88
 c_session_lobby_screen::c_session_lobby_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xe, channel, window_slot, user_flags),
+	c_ui_screen(_screen_lobby, channel, window_slot, user_flags),
 	button0(0, user_flags),
 	button1(1, user_flags),
 	leader_buttons_enabled(true),

@@ -14,6 +14,7 @@
 #include "main_menu.h"
 
 #include "window_manager.h"
+#include "level_catalog.h"
 #include "record_pool.h"
 #include "xbox_image_launch.h"
 #include "player_slot_state.h"
@@ -28,6 +29,7 @@
 #include "settings_menu_rows.h"
 #include "player_profile_storage.h"
 #include "saved_preferences.h"
+#include "screen_ids.h"
 
 /* The rows of the legal notice. */
 enum
@@ -99,7 +101,7 @@ c_ui_screen *__stdcall legalese_open(s_screen_parameters *parameters)
 
 // @retail 0x147459
 c_legalese_screen::c_legalese_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xcb, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_legalese, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -122,7 +124,7 @@ c_ui_screen *__stdcall main_menu_open(s_screen_parameters *parameters)
 
 // @retail 0x14756a
 c_main_menu_screen::c_main_menu_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(6, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_top_menu, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	pending_live_controller_index(NONE)
 {
@@ -477,10 +479,10 @@ void c_main_menu_screen::update_tree()
 			pending_live_controller_index = NONE;
 		}
 	}
-	if (g_window_manager.music_and_content_status[4])
+	if (g_window_manager.music_and_content_status[k_content_failed_status])
 	{
 		dialog_ok_show(_window_channel_3, _dialog_content_search_failed, k_window_channel_shared_window, player_slots_signed_in_mask(), 0, 0);
-		g_window_manager.music_and_content_status[4] = false;
+		g_window_manager.music_and_content_status[k_content_failed_status] = false;
 	}
 }
 

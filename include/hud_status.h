@@ -329,7 +329,7 @@ struct s_new_hud_globals
 	s_new_hud_user users[k_hud_user_count];
 	long text_count;
 	long player_index;
-	long spectated_player;
+	long betrayer_player_index; /* while the text of the betrayal prompt is made, else NONE */
 	union { s_hud_player_status *current_status; dword status_address; };
 	s_player_appearance appearance;
 	short quantity;
@@ -345,7 +345,7 @@ CHECK_SIZE(s_new_hud_globals, 0x1e4);
 CHECK_OFFSET(s_new_hud_globals, users, 0x0);
 CHECK_OFFSET(s_new_hud_globals, text_count, 0x1b0);
 CHECK_OFFSET(s_new_hud_globals, player_index, 0x1b4);
-CHECK_OFFSET(s_new_hud_globals, spectated_player, 0x1b8);
+CHECK_OFFSET(s_new_hud_globals, betrayer_player_index, 0x1b8);
 CHECK_OFFSET(s_new_hud_globals, current_status, 0x1bc);
 CHECK_OFFSET(s_new_hud_globals, status_address, 0x1bc);
 CHECK_OFFSET(s_new_hud_globals, appearance, 0x1c0);

@@ -184,7 +184,6 @@ enum
 };
 
 #define k_all_vehicle_regions 0xffffffff
-#define k_object_iterator_signature 0x86868686
 #define k_pending_damage_ticks_mask 0xfff8u
 
 enum

@@ -10,6 +10,7 @@
 #include "screen_widgets.h"
 #include "ui_widget_base.h"
 #include "online_message_entries.h"
+#include "ui_drawing_and_resources.h"
 #include "layout_checks.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -451,19 +452,62 @@ struct s_widget_set
 	s_bitmap_block *bitmaps;
 };
 
+/* A dialog. A zero text handle or default choice takes the setting of its group. */
+struct s_dialog_entry
+{
+	long dialog_id;
+	byte flags;
+	byte unknown05;
+	char default_choice;
+	byte unknown07;
+	long title;
+	long message;
+	long first_choice;
+	long second_choice;
+};
+CHECK_SIZE(s_dialog_entry, 0x18);
+
+/* Dialogs that share a string list and default texts. */
+struct s_dialog_group
+{
+	byte unknown00[4];
+	byte flags;
+	byte unknown05;
+	char default_choice;
+	byte unknown07[5];
+	long string_list_index;
+	long title;
+	long message;
+	long first_choice;
+	long second_choice;
+	long dialog_count;
+	s_dialog_entry *dialogs;
+};
+CHECK_SIZE(s_dialog_group, 0x28);
+
 /* the user interface globals tag: what the screens of one shell mode share */
 struct s_ui_globals_definition
 {
 	byte unknown00[0x48];
-	short value48;
-	short value4a;
+	/* a text that is typed out: the delay for each character in milliseconds, and the character that shows as the
+	   cursor */
+	short typing_delay;
+	word cursor_character;
 	real typewriter_text_scale;
 	color4f progress_bar_color;
 	/* copied to the window manager's depth_range */
 	color3f depth_range;
 	/* laid over what is behind a screen, as strong as the screen has faded in */
 	color4f tint;
-	byte unknown7c[0x120 - 0x7c];
+	byte unknown7c[0x88 - 0x7c];
+	long dialog_group_count;
+	s_dialog_group *dialog_groups;
+	/* by e_ui_sound */
+	s_tag_reference_8 sounds[k_ui_sound_count];
+	byte unknownf8[0x110 - 0xf8];
+	s_tag_reference_8 cursor_bitmap;
+	/* the string list with the texts of the interface that belong to no one screen */
+	s_tag_reference_8 string_list;
 	long animation_count;
 	s_widget_animation_definition *animations;
 	long widget_set_count;
@@ -498,7 +542,14 @@ struct s_ui_globals_definition
 	/* how long the music stays silent before the menu moves on, in milliseconds */
 	long main_menu_music_silence_time;
 };
+CHECK_OFFSET(s_ui_globals_definition, typing_delay, 0x48);
+CHECK_OFFSET(s_ui_globals_definition, cursor_character, 0x4a);
 CHECK_OFFSET(s_ui_globals_definition, progress_bar_color, 0x50);
+CHECK_OFFSET(s_ui_globals_definition, dialog_group_count, 0x88);
+CHECK_OFFSET(s_ui_globals_definition, sounds, 0x90);
+CHECK_OFFSET(s_ui_globals_definition, cursor_bitmap, 0x110);
+CHECK_OFFSET(s_ui_globals_definition, string_list, 0x118);
+CHECK_OFFSET(s_ui_globals_definition, animation_count, 0x120);
 CHECK_OFFSET(s_ui_globals_definition, game_type_string_list_index, 0x14c);
 
 /* the screen rectangle that the screens are drawn in; only its address is passed down */

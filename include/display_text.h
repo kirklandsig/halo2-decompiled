@@ -1,19 +1,20 @@
-/* The subtitle on the screen, as display_text_get_alpha reads it. cutscene_draw_subtitle passes it the part
-   of g_cutscene_globals that starts at offset 0x18. */
+/* The subtitle of a cutscene, a part of its state (s_cutscene_overlay_view). */
 #ifndef DISPLAY_TEXT_H
 #define DISPLAY_TEXT_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* The first four bytes are the string handle of the subtitle. age is the time it has left, in seconds: it
-   counts down to 0, and the subtitle fades out in the last 1.5 seconds. */
+/* A subtitle fades out in its last seconds. */
+#define k_subtitle_fade_seconds 1.5f
+
 struct s_display_text
 {
-	byte unknown00[4];
-	real age;
+	long string_handle; /* 0 when there is none */
+	real seconds_left;
 };
-CHECK_OFFSET(s_display_text, age, 0x4);
+CHECK_SIZE(s_display_text, 8);
+CHECK_OFFSET(s_display_text, seconds_left, 0x4);
 
 /* Opacity stays at 1 until the final 1.5 seconds. During the fade it equals the fraction of that interval
    remaining raised to the power of 1.9. */

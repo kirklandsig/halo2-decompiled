@@ -25,6 +25,9 @@
 #include "camera_scripting_view.h"
 #include "view_projection_and_weather.h"
 #include "camera_modes.h"
+#include "object_datum.h"
+#include "model_tag.h"
+#include "render_model_tag.h"
 #include "camera_command.h"
 #include "resource_requests.h"
 #include "x87_round.h"
@@ -38,6 +41,9 @@
 #include "cutscene_state.h"
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
+
+/* Camera animations have 30 frames a second, and scripts give the time of a move in ticks of the same length. */
+#define k_camera_frames_per_second 30.0f
 
 /* The speed of a camera pan over its time: it changes evenly from the start rate to the peak, holds that,
    and changes evenly to the end rate. A rate is the part of the way covered in one tick. acceleration and
@@ -296,7 +302,7 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 				camera->animation.graph_tag_index = animation_graph_index;
 				camera->animation.animation_name = animation_name;
 				camera->animation.start_time = g_game_time_globals->game_time;
-				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / 30.0f));
+				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / k_camera_frames_per_second));
 				if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
 				{
 					camera->object_index = unit_index;
@@ -344,7 +350,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 
 		camera->mode = _camera_scripting_mode_point;
 		camera->active = true;
-		seconds = (real)ticks * (1.0f / 30.0f);
+		seconds = (real)ticks * (1.0f / k_camera_frames_per_second);
 		long point_type = point->type;
 		s_camera_point_state *state = &camera->point;
 		camera->point.type = (short)point_type;
@@ -426,7 +432,7 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 		rotation.left = matrix.left;
 		quaternion_from_matrix3x3(&rotation, &pan->rotation);
 		pan->start_time = g_game_time_globals->game_time;
-		camera_velocity_profile_new(&pan->profile, (real)ticks * (1.0f / 30.0f), 0.0f, 0.0f, 1.0f, 1.0f);
+		camera_velocity_profile_new(&pan->profile, (real)ticks * (1.0f / k_camera_frames_per_second), 0.0f, 0.0f, 1.0f, 1.0f);
 	}
 	else
 	{
@@ -448,8 +454,8 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	/* Written this way to match the original's code. */
 	*(volatile short *)&camera->mode = _camera_scripting_mode_pan;
 	*(volatile bool *)&camera->active = true;
-	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * (1.0f / 30.0f),
-		(real)acceleration_ticks * (1.0f / 30.0f), (real)deceleration_ticks * (1.0f / 30.0f), start_rate, end_rate))
+	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * (1.0f / k_camera_frames_per_second),
+		(real)acceleration_ticks * (1.0f / k_camera_frames_per_second), (real)deceleration_ticks * (1.0f / k_camera_frames_per_second), start_rate, end_rate))
 	{
 		s_cutscene_camera_point *point = &camera_scenario->camera_points[target_point_index];
 		transform4x3f matrix;
@@ -468,20 +474,6 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 		camera_scripting_pan_to_point(target_point_index, ticks);
 	}
 }
-
-/* The camera uses the object's definition and first node matrix to place an animation frame. */
-struct s_camera_object
-{
-	long definition_index;
-	byte unknown004[0x116 - 0x4];
-	short node_matrices_offset;
-};
-
-struct s_camera_object_header
-{
-	byte unknown00[8];
-	s_camera_object *object;
-};
 
 static inline void *camera_tag_get(long tag_index)
 {
@@ -508,17 +500,17 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 			/* Read through a pointer to match the original's code. */
 			long const *object_index_reference = &object_index;
 
-			state.animation_matrix_get(animation_id, (real)frame * (1.0f / 30.0f), 0, &matrix);
+			state.animation_matrix_get(animation_id, (real)frame * (1.0f / k_camera_frames_per_second), 0, &matrix);
 			if (*object_index_reference != NONE)
 			{
-				s_camera_object *object = ((s_camera_object_header *)g_object_headers->data)[*object_index_reference & 0xffff].object;
+				s_object_common_datum *object = OBJECT_DATUM_AT(*object_index_reference);
 				s_object_definition *object_definition = (s_object_definition *)camera_tag_get(object->definition_index);
-				byte *model = (byte *)camera_tag_get(object_definition->model_tag_index);
-				byte *render_model = (byte *)camera_tag_get(*(long *)(model + 0x4));
-				byte *nodes = *(byte **)(render_model + 0x4c);
+				s_model_tag_view *model = (s_model_tag_view *)camera_tag_get(object_definition->model_tag_index);
+				s_render_model_tag_view *render_model = (s_render_model_tag_view *)camera_tag_get(model->render_model_index);
+				s_render_model_node *nodes = render_model->nodes;
 
 				matrix4x3_concatenate((transform4x3f *)((byte *)object + object->node_matrices_offset),
-					(transform4x3f *)(nodes + 0x28), &transform);
+					&nodes->inverse, &transform);
 				matrix4x3_concatenate(&transform, &matrix, &matrix);
 			}
 			if (cutscene_flag_index != NONE)
@@ -540,7 +532,8 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 	}
 }
 
-/* The unit stores its animation state at animation_offset bytes from the start of the unit. */
+/* The animation that a unit plays: the head of its animation state, which starts animation_state_offset bytes into the
+   unit. */
 struct s_camera_unit_animation
 {
 	long graph_tag_index;
@@ -550,18 +543,6 @@ struct s_camera_unit_animation
 	real frame;
 };
 
-struct s_camera_unit
-{
-	byte unknown000[0x12a];
-	short animation_offset;
-};
-
-struct s_camera_unit_header
-{
-	byte unknown00[8];
-	s_camera_unit *unit;
-};
-
 // Returns how many seconds a unit is into its animation, or 0 if it plays none.
 static inline real camera_unit_animation_seconds(s_camera_unit_animation const *unit_animation)
 {
@@ -569,7 +550,7 @@ static inline real camera_unit_animation_seconds(s_camera_unit_animation const *
 
 	if (unit_animation->graph_tag_index != NONE && unit_animation->animation_index != NONE)
 	{
-		result = unit_animation->frame * (1.0f / 30.0f);
+		result = unit_animation->frame * (1.0f / k_camera_frames_per_second);
 	}
 	return result;
 }
@@ -596,8 +577,8 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 		unit_index = camera_scripting_state->object_index;
 		if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
 		{
-			s_camera_unit *unit = ((s_camera_unit_header *)g_object_headers->data)[unit_index & 0xffff].unit;
-			s_camera_unit_animation *unit_animation = (s_camera_unit_animation *)((byte *)unit + unit->animation_offset);
+			s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
+			s_camera_unit_animation *unit_animation = (s_camera_unit_animation *)((byte *)unit + unit->animation_state_offset);
 
 			seconds = camera_unit_animation_seconds(unit_animation);
 		}

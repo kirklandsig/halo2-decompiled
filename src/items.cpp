@@ -112,7 +112,6 @@ enum
 	k_maximum_slow_impact_count = 0xfe
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_item_support_type_mask ~0UL
 #define k_item_epsilon 0.0001f
 #define k_minimum_spin_speed 0.001f

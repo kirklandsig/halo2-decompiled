@@ -27,8 +27,6 @@
 
 enum
 {
-	_session_manager_in_game = 3,
-	_session_manager_in_match = 8,
 	_cache_copy_state_cleanup = 0x11,
 	_cache_copy_result_cancelled = 2,
 	k_local_player_count = 4,
@@ -68,14 +66,14 @@ bool main_has_pending_request(void)
 	return result;
 }
 
-/* The cutscene script sets revert_requested to allow a player revert.
-   Setting revert_checked also requires the loop to check the next map. */
+/* The cutscene script sets allows_player_revert to allow a player revert.
+   Setting requires_revert_check also requires the loop to check the next map. */
 struct s_hs_cutscene_state
 {
 	byte unknown00[6];
-	bool revert_requested;
+	bool allows_player_revert;
 	byte unknown07[0x22 - 7];
-	bool revert_checked;
+	bool requires_revert_check;
 };
 
 __declspec(noinline) void main_perform_level_restart(void);
@@ -98,10 +96,10 @@ void main_perform_level_restart(void)
 bool main_start_player_revert(void)
 {
 	s_hs_cutscene_state *state = (s_hs_cutscene_state *)g_cutscene_globals;
-	bool revert = state->revert_requested;
+	bool revert = state->allows_player_revert;
 	if (revert)
 	{
-		if (state->revert_checked)
+		if (state->requires_revert_check)
 			revert = !campaign_next_map_is_pending();
 		if (revert)
 		{
@@ -132,7 +130,7 @@ void main_request_map_unload(void)
 	g_main_map_unload_requested = true;
 	g_main_map_change_pending = true;
 	g_main_map_change_request_time = GetTickCount();
-	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_in_game || g_session_lifecycle_state.state == _session_manager_in_match))
+	if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
 	{
 		network_session_manager_reset();
 	}

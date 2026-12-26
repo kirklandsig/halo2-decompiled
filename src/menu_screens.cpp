@@ -44,6 +44,7 @@
 #include "dialog_screens.h"
 #include "settings_and_options_screens.h"
 #include "player_slot_sign_in.h"
+#include "screen_ids.h"
 
 /* The rows of the Xbox Live menu. */
 enum e_xbox_live_menu_row
@@ -198,7 +199,7 @@ c_ui_screen *__stdcall campaign_options_dialog_load(s_screen_parameters *paramet
 
 // @retail 0x230656
 c_campaign_options_dialog::c_campaign_options_dialog(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xda, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_campaign_options, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -222,7 +223,7 @@ c_ui_screen *__stdcall settings_screen_load(s_screen_parameters *parameters)
 // Opening Settings from the main menu saves the edited variant if writable and clears the selection.
 // @retail 0x2306cf
 c_settings_screen::c_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x13, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_options_menu, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	game_variant_commit_changes();
@@ -241,7 +242,7 @@ screen_load_proc c_settings_screen::get_load_proc()
 // @retail 0x232671 destructor c_profile_variant_menu
 // @retail 0x14750b destructor c_ui_list_entry
 
-// B or Back from a signed-in controller returns to the four-player sign-in screen (0x1e).
+// B or Back from a signed-in controller returns to the four-player sign-in screen.
 // If that screen is no longer in the window history, the menu opens it in Xbox Live mode.
 // @retail 0x2311b1
 bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
@@ -252,7 +253,7 @@ bool c_xbox_live_menu_screen::handle_event(s_widget_event *event)
 		{
 		case _gamepad_button_b:
 		case _gamepad_button_back:
-			if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 0x1e))
+			if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_signin))
 			{
 				s_screen_parameters parameters;
 
@@ -337,7 +338,7 @@ c_ui_screen *__stdcall xbox_live_menu_screen_load(s_screen_parameters *parameter
 
 // @retail 0x2310f9
 c_xbox_live_menu_screen::c_xbox_live_menu_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xba, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_xbox_live_menu, channel, window_slot, user_flags, &list),
 	has_checked_daily_message(false),
 	list(user_flags)
 {
@@ -459,7 +460,7 @@ c_ui_screen *__stdcall clan_options_screen_load(s_screen_parameters *parameters)
 
 // @retail 0x231304
 c_clan_options_screen::c_clan_options_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xd9, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_clan_options, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -489,7 +490,7 @@ c_ui_screen *__stdcall friends_options_screen_load(s_screen_parameters *paramete
 
 // @retail 0x2313ea
 c_friends_options_screen::c_friends_options_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xd8, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_friends_options, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -549,7 +550,7 @@ c_ui_screen *__stdcall campaign_pause_screen_create(s_screen_parameters *paramet
 // and asks the sound system to pause eligible voice streams and impulse sounds.
 // @retail 0x23203e
 c_pause_game_screen::c_pause_game_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x12, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_campaign_paused, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	if (!(byte)game_time_is_paused())
@@ -578,7 +579,7 @@ c_ui_screen *__stdcall mp_controller_settings_screen_load(s_screen_parameters *p
 
 // @retail 0x231df3
 c_mp_controller_settings_screen::c_mp_controller_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc8, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_mp_controller_settings, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -625,7 +626,7 @@ c_ui_screen *__stdcall mp_player_settings_screen_load(s_screen_parameters *param
 
 // @retail 0x23256c
 c_mp_player_settings_screen::c_mp_player_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc4, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_mp_player_settings, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -668,7 +669,7 @@ c_ui_screen *__stdcall squad_privacy_screen_load(s_screen_parameters *parameters
 
 // @retail 0x232639
 c_squad_privacy_screen::c_squad_privacy_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x19, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_squad_privacy, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -691,7 +692,7 @@ c_ui_screen *__stdcall handicap_settings_screen_load(s_screen_parameters *parame
 
 // @retail 0x232401
 c_handicap_settings_screen::c_handicap_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x2d, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_handicap, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -718,7 +719,7 @@ c_ui_screen *__stdcall mp_change_teams_screen_load(s_screen_parameters *paramete
 
 // @retail 0x2324a8
 c_mp_change_teams_screen::c_mp_change_teams_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc6, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_mp_change_teams, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -742,7 +743,7 @@ c_ui_screen *__stdcall variant_editing_screen_load(s_screen_parameters *paramete
 
 // @retail 0x23768d
 c_variant_editing_screen::c_variant_editing_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xb2, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_variant_editing, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -781,7 +782,7 @@ c_ui_screen *__stdcall profile_edit_screen_load_existing(s_screen_parameters *pa
 
 // @retail 0x237758
 c_profile_edit_menu_screen::c_profile_edit_menu_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x26, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_profile_edit_menu, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 	is_new_profile = false;

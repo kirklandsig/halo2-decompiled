@@ -44,6 +44,7 @@
 #include "game_variant_validation.h"
 #include "player_slot_sign_in.h"
 #include "saved_game_storage.h"
+#include "screen_ids.h"
 
 c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *parameters);
 long online_team_create(long controller_index, XONLINE_TEAM_PROPERTIES const *properties);
@@ -452,7 +453,7 @@ c_ui_screen *__stdcall virtual_keyboard_screen_load(s_screen_parameters *paramet
 /* The focus starts on Done, the last key of the grid. */
 // @retail 0x23788f
 c_virtual_keyboard_screen::c_virtual_keyboard_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xa7, channel, window_slot, user_flags),
+	c_ui_screen(_screen_virtual_keyboard, channel, window_slot, user_flags),
 	type(NONE),
 	save_type(NONE),
 	string(0),

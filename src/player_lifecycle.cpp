@@ -2549,16 +2549,6 @@ struct s_teleporter_damage_settings
 };
 CHECK_OFFSET(s_teleporter_damage_settings, damage_index, 0x28);
 
-struct s_cutscene_revert_view
-{
-	byte unknown00[6];
-	byte allows_player_revert;
-	byte unknown07[0x22 - 7];
-	byte requires_revert_check;
-};
-CHECK_OFFSET(s_cutscene_revert_view, allows_player_revert, 6);
-CHECK_OFFSET(s_cutscene_revert_view, requires_revert_check, 0x22);
-
 struct s_player_input_restrictions
 {
 	byte unknown00[6];
@@ -2908,7 +2898,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		if (unit != NONE && (((s_unit_record *)object)->state_flags & k_unit_active_flag))
 		{
 			// A confirmed revert cancels pending saves and BSP changes.
-			s_cutscene_revert_view *cutscene = (s_cutscene_revert_view *)g_cutscene_globals;
+			s_cutscene_overlay_view *cutscene = (s_cutscene_overlay_view *)g_cutscene_globals;
 			if (action->flags & k_interaction_confirm)
 			{
 				byte revert = cutscene->allows_player_revert;

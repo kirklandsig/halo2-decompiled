@@ -15,6 +15,7 @@
 #include "start_prompt_screen.h"
 #include "screen_parameters.h"
 #include "ui_drawing_and_resources.h"
+#include "bitmap_sequences.h"
 #include "window_manager.h"
 #include "screen_widget_core.h"
 #include "render_device.h"
@@ -30,33 +31,19 @@
 #include "signin_screen.h"
 #include "movie_player.h"
 #include "record_pool.h"
-
-/* An image of a bitmap tag. */
-struct s_bitmap_view
-{
-	byte unknown00[0x74];
-};
-
-/* A bitmap tag. */
-struct s_bitmap_group_view
-{
-	byte unknown00[0x44];
-	long bitmap_count;
-	s_bitmap_view *bitmaps;
-};
-CHECK_OFFSET(s_bitmap_group_view, bitmaps, 0x48);
+#include "screen_ids.h"
 
 /* Requests the textures of all images of a bitmap tag, as ui_preload_bitmap_group does. */
 static __forceinline void bitmap_tag_load(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_group_view *group = (s_bitmap_group_view *)g_tag_instances[tag_index & 0xffff].bytes;
-		long count = group->bitmap_count;
+		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)
 		{
-			bitmap_request_texture(&group->bitmaps[i], 0.0f);
+			bitmap_request_texture((s_bitmap_view *)&bitmap->bitmaps[i], 0.0f);
 		}
 	}
 }
@@ -66,15 +53,6 @@ bool online_get_accepted_game_invite(XONLINE_ACCEPTED_GAMEINVITE *invite);
 #if !GAME_BUILD // in the PC version this is a field of the window manager (globals.h)
 extern dword g_window_manager_time_ms;
 #endif
-
-/* The part of a player slot that tells whether the player is signed in. */
-struct s_player_slot_signed_in_view
-{
-	dword flags0 : 4;
-	dword signed_in : 1;
-	byte unknown004[0xc70 - 4];
-};
-CHECK_SIZE(s_player_slot_signed_in_view, 0xc70);
 
 /* The system's clock counts in units of 100 nanoseconds. */
 enum { k_file_time_per_second = 10000000 };
@@ -139,7 +117,7 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 /* The handler ties a press of the button to handle_start. */
 // @retail 0x22f15d
 c_press_start_screen::c_press_start_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(9, channel, window_slot, user_flags),
+	c_ui_screen(_screen_title, channel, window_slot, user_flags),
 	button(0, user_flags),
 	handler(this, &c_press_start_screen::handle_start)
 {
@@ -199,7 +177,7 @@ void c_press_start_screen::update_tree()
 
 		do
 		{
-			if (TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[user_index])->signed_in))
+			if (TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[user_index])->signed_in))
 			{
 				s_screen_parameters parameters;
 
@@ -270,10 +248,10 @@ void c_press_start_screen::handle_start(s_controller_reference **controller, lon
 			return;
 		}
 	}
-	if (!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[0])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[1])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[2])->signed_in) &&
-		!TEST_FIELD_BIT(((s_player_slot_signed_in_view *)&g_player_slots[3])->signed_in))
+	if (!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[0])->signed_in) &&
+		!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[1])->signed_in) &&
+		!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[2])->signed_in) &&
+		!TEST_FIELD_BIT(((s_player_slot_view *)&g_player_slots[3])->signed_in))
 	{
 		if (saved_game_storage_has_free_blocks(minimal_storage_size_in_blocks()))
 		{

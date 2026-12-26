@@ -128,6 +128,7 @@ void input_update_device_changes(void)
 			}
 		}
 
+		/* bit n is the gamepad in port n */
 		if (removals & 1)
 			device_changes = k_gamepad_0_removed_flag;
 		if (removals & 2)

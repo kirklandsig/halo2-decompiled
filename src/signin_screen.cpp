@@ -29,6 +29,7 @@
 #include "network_session_screens.h"
 #include "player_profile_storage.h"
 #include "player_slots.h"
+#include "screen_ids.h"
 
 /* What the players enter when they go on from here. */
 enum e_signin_mode
@@ -246,7 +247,7 @@ void c_4way_signin_screen::update_tree()
 
 // @retail 0x2524cc
 c_4way_signin_screen::c_4way_signin_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0x1e, channel, window_slot, user_flags),
+	c_ui_screen(_screen_signin, channel, window_slot, user_flags),
 	mode(_signin_mode_split_screen)
 {
 }
@@ -450,8 +451,8 @@ bool signin_screen_continue_pressed(c_4way_signin_screen *screen, s_widget_event
 		if (player_slot_count_active() == 1)
 		{
 			// Look for the Xbox Live menu (0xba) first, then the main menu (6), in the window history.
-			if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 0xba) &&
-				!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, 6))
+			if (!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_xbox_live_menu) &&
+				!window_manager_return_to_screen(_window_channel_menu, k_window_channel_shared_window, _screen_top_menu))
 			{
 				window_manager_open_initial_screen(_menu_open_reason_back_to_main_menu);
 			}

@@ -119,9 +119,22 @@ struct s_session_state_matchmaking_view
 
 struct s_network_session_state_view;
 
-/* The session manager with its states and its client. state is the index of the current state: 0 none, 1
-   pre-game, 2 start-game, 3 in-game, 4 post-game, 5 joining, 6 matchmaking, 7 start-match, 8 in-match, 9
-   post-match. */
+/* The state that the session manager is in (s_session_states::state), an index into states */
+enum e_session_manager_state
+{
+	_session_manager_state_none = 0,
+	_session_manager_state_pre_game = 1,
+	_session_manager_state_start_game = 2,
+	_session_manager_state_in_game = 3,
+	_session_manager_state_post_game = 4,
+	_session_manager_state_joining = 5,
+	_session_manager_state_matchmaking = 6,
+	_session_manager_state_start_match = 7,
+	_session_manager_state_in_match = 8,
+	_session_manager_state_post_match = 9
+};
+
+/* The session manager with its states and its client */
 struct s_session_states
 {
 	byte initialized;

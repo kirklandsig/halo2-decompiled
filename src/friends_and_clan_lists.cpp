@@ -41,6 +41,7 @@
 #include "array_sort.h"
 #include "online_player_status_texts.h"
 #include "settings_menu_rows.h"
+#include "screen_ids.h"
 
 #define NUMBEROF(array) (sizeof(array) / sizeof((array)[0]))
 
@@ -113,13 +114,6 @@ struct s_clan_display_name
 	word name[k_clan_display_name_length];
 };
 CHECK_SIZE(s_clan_display_name, 0x28);
-
-/* Each reference holds the datum index of a clan list entry so the menu can sort the references. */
-struct s_friend_player_reference
-{
-	byte unknown0[4];
-	long player_index;
-};
 
 s_online_player_data_globals g_online_player_data =
 {
@@ -282,7 +276,7 @@ c_ui_screen *__stdcall online_task_screen_load(s_screen_parameters *parameters)
 
 // @retail 0x1a2e23
 c_online_task_screen::c_online_task_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xb6, channel, window_slot, user_flags)
+	c_ui_screen(_screen_online_task, channel, window_slot, user_flags)
 {
 	task_index = NONE;
 	finished = NULL;
@@ -828,6 +822,8 @@ void friends_lists_request_presence()
 
 	submit = false;
 	online_presence_task_clear(g_online_player_data.presence_task_index);
+
+	/* the friends; the first of them is remembered if nobody is yet */
 	if (g_online_player_data.friends_list)
 	{
 		s_list_item_iterator iterator;
@@ -872,6 +868,8 @@ void friends_lists_request_presence()
 			}
 		}
 	}
+
+	/* the clan, in the same way */
 	if (g_online_player_data.clan_members_list)
 	{
 		s_list_item_iterator iterator;

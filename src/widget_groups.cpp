@@ -29,14 +29,6 @@ extern dword g_window_manager_time_ms;
 
 #define PIN(value, minimum, maximum) ((value) < (minimum) ? (minimum) : ((value) > (maximum) ? (maximum) : (value)))
 
-/* the part of a bitmap tag read here */
-struct s_bitmap_group_view
-{
-	byte unknown00[0x44];
-	long bitmap_count;
-	s_bitmap_element *bitmaps;
-};
-
 /* What a widget of a group shows of the item: the string id of a bitmap's role or of a text. */
 enum e_widget_role
 {
@@ -67,14 +59,14 @@ c_ui_image::c_ui_image(s_bitmap_block *definition) :
 	bitmap = 0;
 	scroll_offset_y = 0.0f;
 	s_bitmap_element *shown = 0;
-	s_bitmap_group_view *volatile group = 0;
+	s_bitmap_tag *volatile group = 0;
 	s_widget_bounds bounds;
 
 	animation_index = this->definition->animation_index - 1;
 	ui_preload_bitmap_group(this->definition->tag_index);
 	if (this->definition->tag_index != NONE)
 	{
-		s_bitmap_group_view *loaded_group = (s_bitmap_group_view *)g_tag_instances[this->definition->tag_index & 0xffff].bytes;
+		s_bitmap_tag *loaded_group = (s_bitmap_tag *)g_tag_instances[this->definition->tag_index & 0xffff].bytes;
 		bool have_group = loaded_group != NULL;
 		group = loaded_group;
 		if (have_group)
@@ -111,7 +103,7 @@ set_bottom:
 bounds_done:
 	sequence = 0;
 	this->bounds = bounds;
-	struct { s_bitmap_group_view *value; } checked_group = { group };
+	struct { s_bitmap_tag *value; } checked_group = { group };
 	if (checked_group.value && this->definition->sequence >= 0 && this->definition->sequence < checked_group.value->bitmap_count)
 	{
 		sequence = this->definition->sequence;

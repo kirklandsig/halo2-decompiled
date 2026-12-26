@@ -39,13 +39,13 @@ struct s_view_camera_fields;
 struct s_render_camera_viewport;
 
 
-struct short_rect_pair { short_rectangle2d a, b; };
+struct s_screen_rectangles { short_rectangle2d display, safe_area; };
 
 extern dword g_render_frame_number, g_render_default_near_clip, g_render_default_far_clip;
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair screen_rectangles;
+    s_screen_rectangles screen_rectangles;
 };
 long g_render_active_frame_mode;
 long g_render_view_stack_top = NONE;

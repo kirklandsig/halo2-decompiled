@@ -96,7 +96,6 @@ enum
 	k_interaction_check_distance_mask = k_object_weapon_flag | k_object_machine_flag | k_object_control_flag
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_item_touch_distance 0.3f
 #define k_objective_extra_reach 0.1f
 #define k_flip_extra_reach 0.2f

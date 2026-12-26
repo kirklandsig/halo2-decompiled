@@ -170,10 +170,7 @@ enum
 	k_flyby_listener_count = 4,
 	k_projectile_wander_curve = 10,
 	k_pitch_phase_ticks = 3,
-	k_yaw_phase_ticks = 7,
-	k_no_fog_plane = 0xff,
-	k_fog_plane_index_mask = 0x7f,
-	k_test_fog_plane_height = 0x80
+	k_yaw_phase_ticks = 7
 };
 
 #define k_projectile_epsilon 0.0001f
@@ -1510,15 +1507,15 @@ bool __stdcall projectile_initialize(long projectile_index, byte const *placemen
 		byte *cluster = *(byte **)(bsp + offsetof(s_projectile_bsp, clusters)) +
 			cluster_index * (long)sizeof(s_projectile_fog_cluster);
 
-		if (PROJECTILE_FOG_REFERENCE(cluster) != k_no_fog_plane)
+		if (PROJECTILE_FOG_REFERENCE(cluster) != k_cluster_without_fog)
 		{
 			byte *plane = *(byte **)(bsp + offsetof(s_projectile_bsp, fog_planes)) +
-				(PROJECTILE_FOG_REFERENCE(cluster) & k_fog_plane_index_mask) *
+				(PROJECTILE_FOG_REFERENCE(cluster) & k_fog_reference_index_mask) *
 				(long)sizeof(s_projectile_fog_plane);
 			point3f *center = &projectile->bounds_center;
 
 			if (*(short *)(plane + offsetof(s_projectile_fog_plane, material_type)) != NONE &&
-				(!(PROJECTILE_FOG_REFERENCE(cluster) & k_test_fog_plane_height) ||
+				(!(PROJECTILE_FOG_REFERENCE(cluster) & k_fog_reference_plane_flag) ||
 				0.0f > plane_distance_to_point((plane3f const *)(plane + offsetof(s_projectile_fog_plane, plane)), center)))
 			{
 				under_water = true;

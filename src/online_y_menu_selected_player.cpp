@@ -31,6 +31,7 @@
 #include "session_lobby.h"
 #include "level_catalog.h"
 #include "localized_definition_text.h"
+#include "screen_ids.h"
 
 void qos_release(long handle);
 
@@ -154,7 +155,7 @@ CHECK_OFFSET(c_y_menu_player_selected_screen, friend_game_details, 0x9c4);
    unless the online menu is open and has them. */
 // @retail 0x2b6106
 c_y_menu_player_selected_screen::c_y_menu_player_selected_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x1f, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_online_menu_selected_player, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	task_index(NONE),
 	qos_handle(NONE),
@@ -915,7 +916,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 					if (entry)
 					{
 						format.load((c_widget *)this, _player_text_level);
-						unicode_string_format(message.text, format.text, localized_name_get((s_localized_name *)entry));
+						unicode_string_format(message.text, format.text, level_get_campaign_name(entry));
 						show_friend_detail(text, row, message.text);
 					}
 				}
@@ -925,7 +926,7 @@ void c_y_menu_player_selected_screen::update_friend_details(XONLINE_FRIEND const
 					if (entry)
 					{
 						format.load((c_widget *)this, _player_text_level);
-						unicode_string_format(message.text, format.text, localized_short_name_get((s_localized_short_name *)entry));
+						unicode_string_format(message.text, format.text, level_get_multiplayer_name(entry));
 						show_friend_detail(text, row, message.text);
 					}
 				}

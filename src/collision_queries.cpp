@@ -125,8 +125,6 @@ enum
 #define k_object_hidden_flag 1
 #define k_collision_surface_non_collidable_flag 0x10
 #define k_bsp_plane_flipped_flag 0x8000
-#define k_fog_reference_plane_flag 0x80
-#define k_fog_reference_index_mask 0x7f
 #define k_pathfinding_instance_stride 2
 #define k_instance_section_collision_bsp_offset 0x70
 #define k_structure_breakable_surface_mask_bytes 0x20

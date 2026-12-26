@@ -22,9 +22,10 @@
 
 #include "camera_storage.h"
 
-struct short_rect_pair
+struct s_screen_rectangles
 {
-	short_rectangle2d a, b;
+	short_rectangle2d display;
+	short_rectangle2d safe_area;
 };
 
 struct s_render_frame_view
@@ -55,7 +56,7 @@ struct s_local_player_camera_slot
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair screen_rectangles;
+    s_screen_rectangles screen_rectangles;
 };
 extern long g_texture_cache_wait_frame_count, g_geometry_cache_wait_frame_count;
 CHECK_SIZE(s_render_frame_view, 0x118);

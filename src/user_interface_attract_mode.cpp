@@ -17,6 +17,7 @@
 #include "main_menu_music.h"
 #include "record_pool.h"
 #include "game_loop.h"
+#include "screen_ids.h"
 
 /* The movies on the disc. Any other number means the credits. */
 enum e_disc_movie
@@ -46,7 +47,7 @@ bool attract_movie_due(void)
 		!bink_playback_has_open_movie())
 	{
 		dword idle_time = g_window_manager_time_ms - (g_attract_mode_idle_start_time > g_window_manager.last_input_time ? g_attract_mode_idle_start_time : g_window_manager.last_input_time);
-		bool idle_screen = window_manager_focused_screen_id() == 9 || window_manager_focused_screen_id() == 6;
+		bool idle_screen = window_manager_focused_screen_id() == _screen_title || window_manager_focused_screen_id() == _screen_top_menu;
 		dword delay = main_menu_music_silence_time();
 
 		g_attract_mode_music_allowed = !(idle_time >= g_attract_mode_delay - delay && idle_screen);

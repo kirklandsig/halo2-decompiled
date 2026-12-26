@@ -1,16 +1,15 @@
-/* Campaign levels and multiplayer maps store their text in eight languages. */
+/* The names and descriptions of levels in the current language. */
 
 #ifndef LOCALIZED_DEFINITION_TEXT_H
 #define LOCALIZED_DEFINITION_TEXT_H
 
 #include <stddef.h>
 
-struct s_localized_name;
-struct s_localized_description;
-struct s_localized_short_name;
+struct s_campaign_level_entry;
+struct s_multiplayer_level_entry;
 
-wchar_t *__fastcall localized_name_get(s_localized_name *definition);
-wchar_t *__fastcall localized_description_get(s_localized_description *definition);
-wchar_t *__fastcall localized_short_name_get(s_localized_short_name *definition);
+wchar_t *__fastcall level_get_campaign_name(s_campaign_level_entry *level);
+wchar_t *__fastcall level_get_campaign_description(s_campaign_level_entry *level);
+wchar_t *__fastcall level_get_multiplayer_name(s_multiplayer_level_entry *level);
 
 #endif

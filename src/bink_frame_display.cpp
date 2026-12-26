@@ -37,16 +37,17 @@ long bink_playback_ticks_remaining(void)
 /* The coordinates are top, left, bottom and right, in that order. */
 #include "camera_storage.h"
 
-struct short_rect_pair
+struct s_screen_rectangles
 {
-	short_rectangle2d a, b;
+	short_rectangle2d display;
+	short_rectangle2d safe_area;
 };
 
-/* The flag records device readiness. The first rectangle covers the full screen. */
+/* The flag records device readiness. The display rectangle covers the full screen. */
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair screen_rectangles;
+    s_screen_rectangles screen_rectangles;
 };
 
 struct s_bink_vertex
@@ -63,7 +64,7 @@ struct s_bink_vertex
 // @retail 0x156960
 void bink_render_movie_quad(void)
 {
-	short_rectangle2d screen = g_render_display_setup.screen_rectangles.a;
+	short_rectangle2d screen = g_render_display_setup.screen_rectangles.display;
 	s_bink_vertex vertices[4];
 
 	if (!(g_movie_player_state.flags & 0x10))

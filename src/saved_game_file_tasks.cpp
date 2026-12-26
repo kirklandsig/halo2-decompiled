@@ -65,13 +65,13 @@ struct s_saved_game_file_read_parameters
 #define FILE_COPY_CHUNK_SIZE 0x20000
 #define MIN(a, b) ((a) > (b) ? (b) : (a))
 
-/* Bits 4 through 7 select the hard disk or a memory unit. */
+/* The root of the drive that the save is on, or an empty string when there is no such drive now */
 inline void saved_game_file_get_root(const s_saved_game_file *file, char *root)
 {
 	char drive_letter;
 	if (memory_unit_get_drive_letter(SAVED_GAME_INDEX_UNIT(file->file_index), &drive_letter))
 	{
-		string_format_bounded(root, 8, "%c:\\", drive_letter);
+		string_format_bounded(root, k_drive_root_capacity, "%c:\\", drive_letter);
 	}
 	else
 	{
@@ -280,7 +280,7 @@ s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long fil
 
 __forceinline bool saved_game_file_create_directory(const s_saved_game_file *file, const wchar_t *name, char *path)
 {
-	char root[8];
+	char root[k_drive_root_capacity];
 
 	saved_game_file_get_root(file, root);
 	return XCreateSaveGame(root, name, CREATE_NEW, 0, path, k_saved_game_path_capacity) == ERROR_SUCCESS;
@@ -294,7 +294,7 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 	long type = SAVED_GAME_INDEX_TYPE(file->file_index);
 	long language = get_current_language();
 	char path[k_saved_game_path_capacity] = { 0 };
-	wchar_t name[0x80];
+	wchar_t name[k_saved_game_full_name_capacity];
 	char file_path[k_saved_game_path_capacity];
 	s_saved_game_file_id id;
 	s_file_location s_file_location;
@@ -422,7 +422,7 @@ done:
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {
 	long type = SAVED_GAME_INDEX_TYPE(file->file_index);
-	char root[8];
+	char root[k_drive_root_capacity];
 	s_saved_game_name name;
 
 	saved_game_file_get_root(file, root);

@@ -57,7 +57,6 @@ enum
 	_creature_without_actor = 1
 };
 
-#define k_object_iterator_signature 0x86868686
 #define k_clump_update_slice_seconds 0.1f
 #define k_clump_cleanup_delay_seconds 10.0f
 #define k_clump_keep_distance_squared 225.0f

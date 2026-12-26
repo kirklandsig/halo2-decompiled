@@ -1471,10 +1471,10 @@ void camera_observer_apply_effects(long user_index)
 			if (cluster->cluster_reference != NONE)
 			{
 				s_camera_fog_plane_reference *entry =
-					&((s_camera_fog_plane_reference *)geometry->references)[cluster->cluster_reference & 0x7f];
+					&((s_camera_fog_plane_reference *)geometry->references)[cluster->cluster_reference & k_fog_reference_index_mask];
 				if (entry->index != NONE)
 				{
-					narrow = !(cluster->cluster_reference & 0x80) ||
+					narrow = !(cluster->cluster_reference & k_fog_reference_plane_flag) ||
 						plane_distance_to_point(&entry->plane, &point) < 0.0f;
 				}
 			}

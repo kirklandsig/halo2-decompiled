@@ -253,34 +253,90 @@ void new_hud_widget_get_inputs(long user_index, byte const *selectors, real *val
 		real value = 0.0f;
 		switch (selectors[i])
 		{
-		case _hud_input_zero: value = 0.0f; break;
-		case _hud_input_one: value = 1.0f; break;
-		case _hud_input_game_seconds: value = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick; break;
-		case _hud_input_opacity: value = new_hud_get_opacity(user_index); break;
-		case _hud_input_shield: value = status->shield_vitality; break;
-		case _hud_input_body: value = status->body_vitality; break;
-		case _hud_input_aims_at_target: value = status->primary_aim_strength >= k_full_aim_strength ? 1.0f : 0.0f; break;
-		case _hud_input_out_of_grenades: value = status->selected_grenade_count == 0 ? 1.0f : 0.0f; break;
-		case _hud_input_first_grenade_count: value = status->grenade_count_0; break;
-		case _hud_input_second_grenade_count: value = status->grenade_count_1; break;
-		case _hud_input_seconds_while_shield_low: value = status->shield_vitality < k_low_shield_blink_fraction ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f; break;
-		case _hud_input_camouflage_left: value = 1.0f - status->camouflage_spent_fraction; break;
-		case _hud_input_unused_32: value = 0.0f; break;
-		case _hud_input_unused_33: value = 0.0f; break;
-		case _hud_input_loaded_rounds: value = weapon ? weapon->loaded_round_count : 0.0f; break;
-		case _hud_input_heat: value = weapon ? weapon->heat : 0.0f; break;
-		case _hud_input_battery_percent: value = weapon ? 100.0f - weapon->battery_used_fraction * 100.0f : 0.0f; break;
-		case _hud_input_reserve_rounds: value = weapon ? weapon->reserve_round_count : 0.0f; break;
-		case _hud_input_barrel_cycle: value = weapon ? weapon->barrel_cycle_fraction : 0.0f; break;
-		case _hud_input_is_overheated: value = weapon && weapon->is_overheated ? 1.0f : 0.0f; break;
-		case _hud_input_loaded_fraction: value = weapon && weapon->magazine_capacity ? (real)weapon->loaded_round_count / weapon->magazine_capacity : 0.0f; break;
-		case _hud_input_seconds_while_overheated: value = (weapon ? weapon->is_overheated : false) ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f; break;
-		case _hud_input_battery_fraction: value = weapon ? 1.0f - weapon->battery_used_fraction : 0.0f; break;
-		case _hud_input_target_fraction: value = weapon ? weapon->target_fraction : 0.0f; break;
-		case _hud_input_score_fraction: value = status->score_fraction; break;
-		case _hud_input_rival_score_fraction: value = status->rival_score_fraction; break;
-		case _hud_input_shown_lead: value = ((s_new_hud_globals *)g_new_hud_state)->users[user_index].shown_lead; break;
-		case _hud_input_charge_fraction: value = status->charge_fraction; break;
+		case _hud_input_zero:
+			value = 0.0f;
+			break;
+		case _hud_input_one:
+			value = 1.0f;
+			break;
+		case _hud_input_game_seconds:
+			value = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
+			break;
+		case _hud_input_opacity:
+			value = new_hud_get_opacity(user_index);
+			break;
+		case _hud_input_shield:
+			value = status->shield_vitality;
+			break;
+		case _hud_input_body:
+			value = status->body_vitality;
+			break;
+		case _hud_input_aims_at_target:
+			value = status->primary_aim_strength >= k_full_aim_strength ? 1.0f : 0.0f;
+			break;
+		case _hud_input_out_of_grenades:
+			value = status->selected_grenade_count == 0 ? 1.0f : 0.0f;
+			break;
+		case _hud_input_first_grenade_count:
+			value = status->grenade_count_0;
+			break;
+		case _hud_input_second_grenade_count:
+			value = status->grenade_count_1;
+			break;
+		case _hud_input_seconds_while_shield_low:
+			value = status->shield_vitality < k_low_shield_blink_fraction ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
+			break;
+		case _hud_input_camouflage_left:
+			value = 1.0f - status->camouflage_spent_fraction;
+			break;
+		case _hud_input_unused_32:
+			value = 0.0f;
+			break;
+		case _hud_input_unused_33:
+			value = 0.0f;
+			break;
+		case _hud_input_loaded_rounds:
+			value = weapon ? weapon->loaded_round_count : 0.0f;
+			break;
+		case _hud_input_heat:
+			value = weapon ? weapon->heat : 0.0f;
+			break;
+		case _hud_input_battery_percent:
+			value = weapon ? 100.0f - weapon->battery_used_fraction * 100.0f : 0.0f;
+			break;
+		case _hud_input_reserve_rounds:
+			value = weapon ? weapon->reserve_round_count : 0.0f;
+			break;
+		case _hud_input_barrel_cycle:
+			value = weapon ? weapon->barrel_cycle_fraction : 0.0f;
+			break;
+		case _hud_input_is_overheated:
+			value = weapon && weapon->is_overheated ? 1.0f : 0.0f;
+			break;
+		case _hud_input_loaded_fraction:
+			value = weapon && weapon->magazine_capacity ? (real)weapon->loaded_round_count / weapon->magazine_capacity : 0.0f;
+			break;
+		case _hud_input_seconds_while_overheated:
+			value = (weapon ? weapon->is_overheated : false) ? g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick : 0.0f;
+			break;
+		case _hud_input_battery_fraction:
+			value = weapon ? 1.0f - weapon->battery_used_fraction : 0.0f;
+			break;
+		case _hud_input_target_fraction:
+			value = weapon ? weapon->target_fraction : 0.0f;
+			break;
+		case _hud_input_score_fraction:
+			value = status->score_fraction;
+			break;
+		case _hud_input_rival_score_fraction:
+			value = status->rival_score_fraction;
+			break;
+		case _hud_input_shown_lead:
+			value = ((s_new_hud_globals *)g_new_hud_state)->users[user_index].shown_lead;
+			break;
+		case _hud_input_charge_fraction:
+			value = status->charge_fraction;
+			break;
 		}
 		values[i] = value;
 	}
@@ -296,11 +352,21 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	s_hud_weapon_record const *weapon;
 	switch (weapon_role)
 	{
-	case _hud_weapon_primary: weapon = &status->primary_weapon; break;
-	case _hud_weapon_secondary: weapon = &status->secondary_weapon; break;
-	case _hud_weapon_stowed: weapon = &status->stowed_weapon; break;
-	case _hud_weapon_vehicle: weapon = &status->vehicle_weapon; break;
-	default: weapon = NULL; break;
+	case _hud_weapon_primary:
+		weapon = &status->primary_weapon;
+		break;
+	case _hud_weapon_secondary:
+		weapon = &status->secondary_weapon;
+		break;
+	case _hud_weapon_stowed:
+		weapon = &status->stowed_weapon;
+		break;
+	case _hud_weapon_vehicle:
+		weapon = &status->vehicle_weapon;
+		break;
+	default:
+		weapon = NULL;
+		break;
 	}
 
 #define SET_CONDITION(bits, mask, condition) if (condition) { bits |= mask; } else { bits &= ~mask; }
@@ -341,9 +407,13 @@ void new_hud_build_condition_masks(byte const *status_data, long user_index, lon
 	if (weapon)
 	{
 		if (weapon->magazine_capacity && !weapon->loaded_round_count && weapon->reserve_capacity && !weapon->reserve_round_count)
+		{
 			weapon_conditions |= k_hud_weapon_depleted_flag;
+		}
 		if (weapon->battery_used_fraction >= 1.0f)
+		{
 			weapon_conditions |= k_hud_weapon_depleted_flag;
+		}
 	}
 	SET_CONDITION(weapon_conditions, k_hud_weapon_can_lock_on_flag, weapon ? weapon->can_lock_on : false);
 	SET_CONDITION(weapon_conditions, k_hud_weapon_locking_on_flag, weapon ? weapon->is_locking_on : false);
@@ -883,7 +953,10 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 			{
 				real input_values[k_hud_widget_input_count];
 				new_hud_widget_get_inputs(user_index, widget + offsetof(s_hud_widget, input_selectors), input_values, status_data, weapon);
-				if (!new_hud_overlay_is_ready(widget, user_index)) success = false;
+				if (!new_hud_overlay_is_ready(widget, user_index))
+				{
+					success = false;
+				}
 			}
 			widget_offset += sizeof(s_new_hud_overlay_widget);
 		}
@@ -901,7 +974,10 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 			{
 				real input_values[k_hud_widget_input_count];
 				new_hud_widget_get_inputs(user_index, widget->input_selectors, input_values, status_data, weapon);
-				if (!new_hud_bitmap_is_ready(user_index, status_data, widget)) success = false;
+				if (!new_hud_bitmap_is_ready(user_index, status_data, widget))
+				{
+					success = false;
+				}
 			}
 			widget_offset += sizeof(s_new_hud_bitmap_widget);
 		}
@@ -921,7 +997,9 @@ bool new_hud_layout_is_loaded(long layout_index, long user_index, byte const *st
 				new_hud_widget_get_inputs(user_index, widget->input_selectors, input_values, status_data, weapon);
 				if (!new_hud_text_is_ready(widget, user_index, status,
 					(color4f const *)input_values))
+				{
 					success = false;
+				}
 			}
 			widget_offset += sizeof(s_text_widget);
 		}
@@ -1008,35 +1086,59 @@ bool new_hud_status_is_loaded(long user_index, byte *status_data)
 	((s_new_hud_globals *)g_new_hud_state)->current_status = status;
 	if (status->stowed_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->vehicle_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->vehicle_weapon_layout_index, user_index, status_data, _hud_weapon_vehicle)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->vehicle_weapon_layout_index, user_index, status_data, _hud_weapon_vehicle))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->primary_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->primary_weapon_layout_index, user_index, status_data, _hud_weapon_primary)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->primary_weapon_layout_index, user_index, status_data, _hud_weapon_primary))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->secondary_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->secondary_weapon_layout_index, user_index, status_data, _hud_weapon_secondary)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->secondary_weapon_layout_index, user_index, status_data, _hud_weapon_secondary))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->stowed_weapon_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->stowed_weapon_layout_index, user_index, status_data, _hud_weapon_stowed))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->score_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->score_layout_index, user_index, status_data, _hud_weapon_none)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->score_layout_index, user_index, status_data, _hud_weapon_none))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->unit_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->unit_layout_index, user_index, status_data, _hud_weapon_none)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->unit_layout_index, user_index, status_data, _hud_weapon_none))
+		{
+			is_loaded = false;
+		}
 	}
 	if (status->seat_layout_index != NONE)
 	{
-		if (!new_hud_layout_is_loaded(status->seat_layout_index, user_index, status_data, _hud_weapon_none)) is_loaded = false;
+		if (!new_hud_layout_is_loaded(status->seat_layout_index, user_index, status_data, _hud_weapon_none))
+		{
+			is_loaded = false;
+		}
 	}
 	return is_loaded;
 }

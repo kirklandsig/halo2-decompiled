@@ -296,7 +296,9 @@ struct s_hud_globals_definition
 	byte unknown124[0x290 - 0x124];
 	real motion_sensor_range;
 	real motion_sensor_minimum_speed;
-	byte unknown298[0x3fc - 0x298];
+	byte unknown298[0x29c - 0x298];
+	short default_title_bounds[4]; /* a short_rectangle2d, for the titles of a cutscene that have no bounds */
+	byte unknown2a4[0x3fc - 0x2a4];
 	long string_list;
 	long warning_icon_count;
 	s_hud_warning_icon_definition *warning_icons;
@@ -319,6 +321,7 @@ struct s_hud_globals_definition
 CHECK_SIZE(s_hud_globals_definition, 0x488);
 CHECK_OFFSET(s_hud_globals_definition, message_color, 0xa4);
 CHECK_OFFSET(s_hud_globals_definition, unknown120, 0x120);
+CHECK_OFFSET(s_hud_globals_definition, default_title_bounds, 0x29c);
 CHECK_OFFSET(s_hud_globals_definition, string_list, 0x3fc);
 CHECK_OFFSET(s_hud_globals_definition, warning_icon_count, 0x400);
 CHECK_OFFSET(s_hud_globals_definition, warning_icons, 0x404);

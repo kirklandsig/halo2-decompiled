@@ -16,6 +16,7 @@
 #include "simulation_world_and_updates.h"
 #include "session_lobby.h"
 #include "record_pool.h"
+#include "screen_ids.h"
 
 class c_session_joining_screen : public c_ui_screen
 {
@@ -51,7 +52,7 @@ c_ui_screen *__stdcall session_joining_screen_load(s_screen_parameters *paramete
 
 // @retail 0x252237
 c_session_joining_screen::c_session_joining_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xe7, channel, window_slot, user_flags)
+	c_ui_screen(_screen_joining, channel, window_slot, user_flags)
 {
 	if (g_current_game->game_type == _game_state_multiplayer)
 	{

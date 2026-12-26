@@ -25,8 +25,6 @@
 #include "object_kinds.h"
 #include <xmmintrin.h>
 
-#define k_object_iterator_signature 0x86868686
-
 enum
 {
 	k_previous_permutation_capacity = 16,

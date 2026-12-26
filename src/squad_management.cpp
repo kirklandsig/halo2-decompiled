@@ -121,7 +121,6 @@ enum
 	k_foot_and_vehicle_areas = 2
 };
 
-#define k_object_walk_signature 0x86868686
 #define k_short_impact_margin 0.5f
 #define k_dialogue_blend_seconds 0.5f
 #define k_area_distance_limit 3.402823466e+38F
@@ -153,7 +152,7 @@ long squad_find_placed_vehicle(short placement_index)
 		s_object *object;
 		s_object_table_cursor iterator;
 	} state;
-	state.iterator.signature = k_object_walk_signature;
+	state.iterator.signature = k_object_iterator_signature;
 	state.iterator.type_mask = k_object_vehicle_flag;
 	state.iterator.flags = 0;
 	state.iterator.index = 0;

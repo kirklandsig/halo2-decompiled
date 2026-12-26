@@ -10,44 +10,43 @@ struct s_matchmaking_hopper;
 struct s_matchmaking_hopper_map_block;
 enum { k_matchmaking_hopper_map_block_size = 0x15cb8 };
 
-/* Types 1 and 2 set limits for the whole game. Types 3 through 5 set limits per team. */
-long __fastcall matchmaking_hopper_get_minimum_players(s_matchmaking_hopper* p);
+/* Hoppers for players set limits for the whole game, hoppers for teams set them per team. */
+long __fastcall matchmaking_hopper_get_minimum_players(s_matchmaking_hopper *hopper);
 
-long __fastcall matchmaking_hopper_get_player_capacity(s_matchmaking_hopper* p);
+long __fastcall matchmaking_hopper_get_player_capacity(s_matchmaking_hopper *hopper);
 
 /* Both team size limits are one for games without teams. */
-long __fastcall matchmaking_hopper_minimum_team_size(s_matchmaking_hopper* p);
+long __fastcall matchmaking_hopper_minimum_team_size(s_matchmaking_hopper *hopper);
 
-long __fastcall matchmaking_hopper_maximum_team_size(s_matchmaking_hopper* p);
+long __fastcall matchmaking_hopper_maximum_team_size(s_matchmaking_hopper *hopper);
 
-/* A party forms a team of its own in type 5 and optionally in type 4. Both limits are zero when the hopper
-   has no such teams. */
-long __fastcall matchmaking_hopper_maximum_party_team(s_matchmaking_hopper* p);
+/* The size of a party that forms a team of its own. Both limits are zero when the hopper has no such teams. */
+long __fastcall matchmaking_hopper_maximum_party_team(s_matchmaking_hopper *hopper);
 
-long __fastcall matchmaking_hopper_minimum_party_team(s_matchmaking_hopper* p);
+long __fastcall matchmaking_hopper_minimum_party_team(s_matchmaking_hopper *hopper);
 
-/* Type 3 uses a flag to allow a difference of one player. Types 4 and 5 store the allowed difference. */
-long __fastcall matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper* p);
+/* The greatest difference in size between the teams. */
+long __fastcall matchmaking_hopper_get_maximum_imbalance(s_matchmaking_hopper *hopper);
 
 /* Games without teams report NONE for the team count. */
-long __fastcall matchmaking_hopper_get_team_count(s_matchmaking_hopper* p);
+long __fastcall matchmaking_hopper_get_team_count(s_matchmaking_hopper *hopper);
 
-bool __fastcall matchmaking_hopper_is_party_limited(s_matchmaking_hopper* p);
+bool __fastcall matchmaking_hopper_is_party_limited(s_matchmaking_hopper *hopper);
 
 /* In these hoppers one party can fill the entire game. */
-bool __fastcall matchmaking_hopper_allows_any_party(s_matchmaking_hopper* p);
+bool __fastcall matchmaking_hopper_allows_any_party(s_matchmaking_hopper *hopper);
 
-bool __fastcall matchmaking_hopper_has_teams(s_matchmaking_hopper* p);
-bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper* p);
+bool __fastcall matchmaking_hopper_has_teams(s_matchmaking_hopper *hopper);
+bool __fastcall matchmaking_hopper_has_party_teams(s_matchmaking_hopper *hopper);
 
-/* The count parameter is a rating from 0 to 127. The search works down from that rating while the upper
-   limit of the next lower rating still includes it. */
-long __fastcall matchmaking_hopper_lowest_matched_rating(long count, s_matchmaking_hopper *p);
+/* The lowest rating that can meet a player with this one, from 0 to 127. */
+long __fastcall matchmaking_hopper_lowest_matched_rating(long rating, s_matchmaking_hopper *hopper);
 
-long __fastcall matchmaking_hopper_get_start_delay(s_matchmaking_hopper *p, long place);
+/* How long the host waits for more players, in milliseconds. */
+long __fastcall matchmaking_hopper_get_start_delay(s_matchmaking_hopper *hopper, long player_count);
 
-/* Type 2 admits solo players only. Type 4 sets a separate party cap and type 5 caps a party at one team. */
-long __fastcall matchmaking_hopper_maximum_party_size(s_matchmaking_hopper *p);
+/* The largest party that may join: a full game, one player, a set limit or a team. */
+long __fastcall matchmaking_hopper_maximum_party_size(s_matchmaking_hopper *hopper);
 
 bool __fastcall matchmaking_hopper_index_is_valid(long index);
 bool __fastcall matchmaking_is_available(void);

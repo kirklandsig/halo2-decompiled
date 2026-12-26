@@ -30,6 +30,7 @@
 #include "unicode_strings.h"
 #include "timed_effects.h"
 #include "frustum_projection.h"
+#include "screen_ids.h"
 
 enum
 {
@@ -106,18 +107,19 @@ struct s_screen_bounds
 	short bounds[4];
 };
 
-/* The display's rectangles: a is the whole screen, b the one that a new user interface screen fills. */
+/* The display's rectangles: the whole screen, and the safe area that a new user interface screen fills. */
 #include "camera_storage.h"
 
-struct short_rect_pair
+struct s_screen_rectangles
 {
-	short_rectangle2d a, b;
+	short_rectangle2d display;
+	short_rectangle2d safe_area;
 };
 
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair screen_rectangles;
+    s_screen_rectangles screen_rectangles;
 };
 
 // A new widget is visible and white, has no bounds, parent or children, and stands still.
@@ -823,8 +825,8 @@ void c_ui_widget::build_animation(s_ui_transition_state *animation, short index,
 
 	if (globals)
 	{
-		/* The main menu background (screen 5) and all its children use the default window's transitions. */
-		bool transition = get_screen()->screen_id == 5;
+		/* The menu background and all its children use the default window's transitions. */
+		bool transition = get_screen()->screen_id == _screen_menu_background;
 
 		animation->type = type;
 		animation->target = 0;
@@ -1213,7 +1215,7 @@ c_ui_screen::c_ui_screen(long screen_id, long channel, long window_slot, word us
 	type = _ui_widget_screen;
 	unique_id = ++next_widget_id;
 	value6d = true;
-	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.b;
+	*(s_screen_bounds *)&bounds = *(s_screen_bounds *)&g_render_display_setup.screen_rectangles.safe_area;
 }
 
 // @retail 0x2c883c deleting c_ui_screen
@@ -1487,15 +1489,6 @@ void c_label_widget_base::widget_text_project_selection_bounds(short_rectangle2d
 	widget_text_get_selection_bounds(widget_get_text_buffer(), &bounds, depth, screen, output);
 }
 
-/* the part of the user interface globals tag for a text that is typed out: the delay for each character in
-   milliseconds, and the character that shows as the cursor */
-struct s_text_cursor_settings
-{
-	byte unknown00[0x48];
-	short delay;
-	word character;
-};
-
 /* draws a white outline around the bounds of every text; nothing in the game sets it */
 byte g_widget_text_outline_enabled;
 
@@ -1510,8 +1503,8 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 	{
 		word buffer[k_drawn_text_capacity];
 		{
-			s_text_cursor_settings *settings = (s_text_cursor_settings *)ui_definition_get();
-			word cursor_character = settings ? settings->character : k_default_cursor_character;
+			s_ui_globals_definition *globals = ui_definition_get();
+			word cursor_character = globals ? globals->cursor_character : k_default_cursor_character;
 			unicode_string_copy(buffer, string, k_drawn_text_capacity);
 			short const cursor_position = text->cursor;
 			if (cursor_position >= 0)
@@ -1533,7 +1526,7 @@ void widget_text_draw(c_ui_text_base *text, short_rectangle2d const *bounds,
 				}
 				else
 				{
-					long delay = settings ? settings->delay : k_default_typing_delay;
+					long delay = globals ? globals->typing_delay : k_default_typing_delay;
 					if (time - text->cursor_update_time >= (dword)delay)
 					{
 						text->cursor_update_time = time;

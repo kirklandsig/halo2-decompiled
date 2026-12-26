@@ -5,13 +5,33 @@
 #define CAMERA_OBSERVER_MOTION_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
+#include "object_queries.h"
 
-union point3f;
 struct s_observer_command;
 struct s_visible_cluster_collection;
-struct s_view_setup;
-union vector3f;
 struct box2f;
+
+/* A view as the camera observer gives it out. screen_shift_x and screen_shift_y move the view on the screen, as parts of
+   half its height, and field_of_view_ratio is the field of view over the default one. */
+struct s_view_setup
+{
+	point3f position;
+	s_location location;
+	vector3f velocity;
+	vector3f forward;
+	vector3f up;
+	real field_of_view;
+	real aspect;
+	real screen_shift_x;
+	real screen_shift_y;
+	real deviation; /* how far the shift moves the point one unit ahead of the camera */
+	real vertical_field_of_view;
+	real field_of_view_ratio;
+};
+CHECK_SIZE(s_view_setup, 0x54);
+CHECK_OFFSET(s_view_setup, forward, 0x20);
 
 /* Computes the acceleration of each camera channel. A channel that would accelerate too hard ends its
    blend at once, together with the channels that have the same time left. */

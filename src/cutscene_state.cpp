@@ -12,28 +12,16 @@
 #include "language.h"
 #include "game_loop.h"
 #include "player_slots.h"
+#include "settings_menu_rows.h"
 #include <string.h>
 #include "cutscene_state.h"
 #include "localized_string_tables.h"
 #include "shader_pass_parameters.h"
 
-enum
-{
-	k_cutscene_title_slot_count = 4,
-	k_cutscene_subtitle_text_length = 256,
-	/* The eight languages of e_language plus entry 8. */
-	k_map_language_count = 9
-};
+/* the languages that a map can name: those of e_language and the entry after them */
+enum { k_map_language_count = k_language_other + 1 };
 
-/* Values of s_player_profile::subtitles: default shows subtitles when the map and game languages differ. */
-enum
-{
-	_subtitles_default = 0,
-	_subtitles_on = 1,
-	_subtitles_off = 2
-};
-
-#define k_subtitle_fade_out_seconds 1.5f
+/* the part of the screen's height that a full letterbox bar covers */
 #define k_letterbox_maximum_bar_fraction 0.125f
 
 /* Clearing these four words sets both fields of every title slot in s_cutscene_overlay_view to NONE. */
@@ -99,38 +87,11 @@ void cutscene_state_stop(void)
 	g_cutscene_globals->requires_revert_check = false;
 }
 
-/* A title on the screen: its index in the scenario, or NONE for a free slot, and the ticks it has been shown.
-   The ticks are negative while the title waits to appear. */
-struct s_title_state
-{
-	short index;
-	short ticks;
-};
-
-/* The cutscene state with its titles and subtitle. */
-struct s_cutscene_overlay_view
-{
-	real fade;
-	bool fading_in;
-	byte unknown05[3];
-	s_title_state titles[k_cutscene_title_slot_count];
-	long subtitle_string_id;
-	real timer;
-};
-
-/* Scenario title times are in seconds. */
-struct s_title_definition
-{
-	byte unknown00[0x1c];
-	real fade_out_start_time;
-	real fade_out_time;
-};
-
 struct s_scenario_titles_view
 {
 	byte unknown000[0x1f0];
 	long title_count;
-	s_title_definition *titles;
+	s_cutscene_title_definition *titles;
 };
 
 // Puts a title of the scenario in a free slot, to appear after the given seconds. With four titles already
@@ -155,15 +116,15 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 }
 
 // Counts down the time of the subtitle and clears the subtitle when it is over.
-static inline void timer_update()
+static inline void cutscene_subtitle_update()
 {
 	s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
-	if (state->subtitle_string_id)
+	if (state->subtitle.string_handle)
 	{
-		state->timer -= g_game_time_globals->seconds_per_tick;
-		if (0.0f >= state->timer)
+		state->subtitle.seconds_left -= g_game_time_globals->seconds_per_tick;
+		if (0.0f >= state->subtitle.seconds_left)
 		{
-			memset(&state->subtitle_string_id, 0, sizeof(state->subtitle_string_id) + sizeof(state->timer));
+			memset(&state->subtitle, 0, sizeof(state->subtitle));
 		}
 	}
 }
@@ -174,19 +135,19 @@ static inline void timer_update()
 void cutscene_update(void)
 {
 	s_game_time_globals *game_time = g_game_time_globals;
-	timer_update();
+	cutscene_subtitle_update();
 
 	s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
 	if (state)
 	{
 		s_scenario_titles_view *scenario = (s_scenario_titles_view *)g_scenario;
-		if (state->fading_in || state->fade > 0.0f)
+		if (state->shows_letterbox || state->letterbox_fade > 0.0f)
 		{
 			real fade;
-			if (state->fading_in)
+			if (state->shows_letterbox)
 			{
-				fade = game_time->seconds_per_tick + state->fade;
-				state->fade = fade;
+				fade = game_time->seconds_per_tick + state->letterbox_fade;
+				state->letterbox_fade = fade;
 				if (fade > 1.0f)
 				{
 					fade = 1.0f;
@@ -194,14 +155,14 @@ void cutscene_update(void)
 			}
 			else
 			{
-				fade = state->fade - game_time->seconds_per_tick;
-				state->fade = fade;
+				fade = state->letterbox_fade - game_time->seconds_per_tick;
+				state->letterbox_fade = fade;
 				if (!(fade > 0.0f))
 				{
 					fade = 0.0f;
 				}
 			}
-			state->fade = fade;
+			state->letterbox_fade = fade;
 		}
 
 		s_title_state *title = state->titles;
@@ -212,7 +173,7 @@ void cutscene_update(void)
 			long pinned = index < 0 ? 0 : (index > scenario->title_count - 1 ? scenario->title_count - 1 : index);
 			if (pinned == index)
 			{
-				s_title_definition *definition = &scenario->titles[index];
+				s_cutscene_title_definition *definition = &scenario->titles[index];
 				title->ticks++;
 				real duration = definition->fade_out_time + definition->fade_out_start_time;
 				if (title->ticks * game_time->seconds_per_tick >= duration)
@@ -245,20 +206,20 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 {
 	if (g_scenario)
 	{
-		word string[k_cutscene_subtitle_text_length];
+		word string[k_localized_text_capacity];
 		string[0] = 0;
 		localized_text_copy(g_scenario->subtitle_strings_index, string_handle, string);
 		if (string[0])
 		{
 			s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
-			state->subtitle_string_id = string_handle;
-			state->timer = seconds + k_subtitle_fade_out_seconds;
+			state->subtitle.string_handle = string_handle;
+			state->subtitle.seconds_left = seconds + k_subtitle_fade_seconds;
 		}
 	}
 }
 
-// Returns the part of the screen's height that each letterbox bar covers, at most one eighth. On a widescreen
-// display the bars appear only while the main menu is running.
+// Returns the part of the screen's height that each letterbox bar covers now. On a widescreen display the bars
+// appear only while the main menu is running.
 static __forceinline real cutscene_letterbox_get_fraction(void)
 {
 	real result = 0.0f;
@@ -292,12 +253,11 @@ void cutscene_letterbox_get_rectangles(short_rectangle2d *screen, short_rectangl
 	bottom_bar->bottom = (short)real_to_long((real)g_render_view_storage.camera.bottom);
 }
 
-/* A player profile (s_player_profile_settings in screen_widgets.h) with its subtitle setting: 0 shows
-   subtitles only where the language of the map is not the game's, 1 always, 2 never. */
+/* A player profile (s_player_profile_settings in screen_widgets.h) with its subtitle setting */
 struct s_subtitle_profile_view
 {
 	byte unknown000[0x151];
-	byte subtitles;
+	byte subtitles; /* an e_subtitle_setting */
 	byte unknown152[0x1e0 - 0x152];
 };
 
@@ -358,11 +318,11 @@ bool cutscene_subtitles_are_wanted(void)
 			{
 				memset(&profile, 0, sizeof(profile));
 			}
-			if (profile.subtitles == _subtitles_on)
+			if (profile.subtitles == _subtitle_setting_on)
 			{
 				result = true;
 			}
-			else if (profile.subtitles == _subtitles_default && g_game_language != map_language)
+			else if (profile.subtitles == _subtitle_setting_default && g_game_language != map_language)
 			{
 				result = true;
 			}

@@ -32,6 +32,7 @@
 #include "menu_screens.h"
 #include "mp_pause_game.h"
 #include "game_loop.h"
+#include "screen_ids.h"
 
 #define WINDOW_IN_USE(window) window_channel_has_screen(window)
 
@@ -352,7 +353,7 @@ void window_manager_window_2_start_animation(void)
 }
 
 /* Tells whether the game is at the main menu: the focused screen of channel 5 is the main menu (6) or the
-   press start screen (9). */
+   press start screen. */
 // @retail 0x14a224
 bool window_manager_main_menu_focused(void)
 {
@@ -362,7 +363,7 @@ bool window_manager_main_menu_focused(void)
 	{
 		long screen = window_manager_focused_screen_id();
 
-		if (screen == 6 || screen == 9)
+		if (screen == _screen_top_menu || screen == _screen_title)
 		{
 			result = true;
 		}
@@ -499,14 +500,6 @@ void window_manager_update_online(void)
 	}
 }
 
-/* The player index at the start of the slot is NONE until the user has a player. */
-struct s_player_slot_player_view
-{
-	dword flags;
-	long player_index;
-};
-CHECK_SIZE(s_player_slot_player_view, 0x8);
-
 /* For a user with a player, Start opens the shared pause screen, but not over another screen or during a cutscene. Y
    closes the menus and opens the online menu, if that can open. */
 // @retail 0x149366
@@ -519,7 +512,7 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 		case _gamepad_button_start:
 		{
 			long user = event->controller_index;
-			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
+			if (((s_player_slot_view *)g_player_slots)[user].session_user_index != NONE)
 			{
 				if (window_manager_has_any_screen())
 				{
@@ -559,7 +552,7 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 		case _gamepad_button_start:
 		{
 			long user = event->controller_index;
-			if (((s_player_slot_player_view *)&g_player_slots[user])->player_index != NONE)
+			if (((s_player_slot_view *)g_player_slots)[user].session_user_index != NONE)
 			{
 				if (window_manager_has_any_screen())
 				{

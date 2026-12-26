@@ -2982,14 +2982,14 @@ bool small_render_targets_create()
     return result;
 }
 
-struct short_rect_pair
+struct s_screen_rectangles
 {
-    struct { short v0, v1, v2, v3; } a, b;
+    struct { short v0, v1, v2, v3; } display, safe_area;
 };
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair screen_rectangles;
+    s_screen_rectangles screen_rectangles;
 };
 
 s_runtime_device_configuration g_runtime_device_configuration;
@@ -3009,8 +3009,8 @@ bool render_device_configure(s_render_device_settings const *settings)
     parameters.Flags = D3DPRESENTFLAG_LOCKABLE_BACKBUFFER;
     parameters.EnableAutoDepthStencil = true;
     parameters.BackBufferFormat = D3DFMT_A8R8G8B8;
-    parameters.BackBufferWidth = g_render_display_setup.screen_rectangles.a.v3 - g_render_display_setup.screen_rectangles.a.v1;
-    parameters.BackBufferHeight = g_render_display_setup.screen_rectangles.a.v2 - g_render_display_setup.screen_rectangles.a.v0;
+    parameters.BackBufferWidth = g_render_display_setup.screen_rectangles.display.v3 - g_render_display_setup.screen_rectangles.display.v1;
+    parameters.BackBufferHeight = g_render_display_setup.screen_rectangles.display.v2 - g_render_display_setup.screen_rectangles.display.v0;
     switch (g_runtime_device_configuration.interval)
     {
     case 0:
@@ -3648,7 +3648,7 @@ void back_buffer_swap(long bitmap_address, long read_depth_buffer)
     s_bitmap_element *bitmap = (s_bitmap_element *)bitmap_address;
     if (bitmap && bitmap->base_address)
     {
-        short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.screen_rectangles.a;
+        short_rectangle2d bounds = *(short_rectangle2d const *)&g_render_display_setup.screen_rectangles.display;
         bounds.right = bounds.right > bounds.left + bitmap->width ?
             bounds.left + bitmap->width : bounds.right;
         bounds.bottom = bounds.bottom > bounds.top + bitmap->height ?

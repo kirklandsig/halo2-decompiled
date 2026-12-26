@@ -1,49 +1,27 @@
 // @flags /O2 /Gr
-/* Campaign levels and multiplayer maps store their text in eight languages.
-   These lookups return pointers into the definition for the current language. */
+/* The names and descriptions of levels in the current language. A definition has room for nine languages, of which the
+   last is never the current one. */
 
 #include "base_definitions.h"
 #include <xtl.h>
 #include "language.h"
 #include "localized_definition_text.h"
-
-enum
-{
-	k_language_count = 8
-};
-
-struct s_localized_name
-{
-	byte unknown00[0x10];
-	wchar_t names[k_language_count][0x20];
-};
-
-struct s_localized_description
-{
-	byte unknown000[0x250];
-	wchar_t descriptions[k_language_count][0x80];
-};
-
-struct s_localized_short_name
-{
-	byte unknown00[0xc];
-	wchar_t names[k_language_count][0x20];
-};
+#include "level_definitions.h"
 
 // @retail 0x2afd10
-wchar_t *localized_name_get(s_localized_name *definition)
+wchar_t *level_get_campaign_name(s_campaign_level_entry *level)
 {
-	return definition->names[get_current_language()];
+	return level->names[get_current_language()];
 }
 
 // @retail 0x2afd40
-wchar_t *localized_description_get(s_localized_description *definition)
+wchar_t *level_get_campaign_description(s_campaign_level_entry *level)
 {
-	return definition->descriptions[get_current_language()];
+	return level->descriptions[get_current_language()];
 }
 
 // @retail 0x2afd70
-wchar_t *localized_short_name_get(s_localized_short_name *definition)
+wchar_t *level_get_multiplayer_name(s_multiplayer_level_entry *level)
 {
-	return definition->names[get_current_language()];
+	return level->names[get_current_language()];
 }

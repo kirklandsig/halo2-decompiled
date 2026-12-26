@@ -32,25 +32,6 @@ struct s_player_control_camera
 	point3f position;
 };
 
-/* The state of either camera: the free camera's position or the orbit camera's distance, then the view angles
-   in radians. */
-struct s_camera_director_state
-{
-	union
-	{
-		point3f position;
-		struct
-		{
-			real unknown00;
-			real distance;
-			real unknown08;
-		};
-	};
-	real yaw;
-	real pitch;
-	real roll;
-};
-
 PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state const *state, vector3f *direction)
 {
 #if GAME_BUILD
@@ -92,7 +73,7 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 		values->yaw += controls->yaw;
 		real pitch = values->pitch + controls->pitch;
 		values->pitch = pitch < -k_orbit_maximum_pitch ? -k_orbit_maximum_pitch : pitch > k_orbit_maximum_pitch ? k_orbit_maximum_pitch : pitch;
-		((byte *)g_camera_modes.entries)[controls->local_player_index * sizeof(s_camera_mode_state) + k_camera_mode_blocks_input_offset] = 1;
+		g_camera_modes.entries[controls->local_player_index].blocks_input = true;
 	}
 	real distance = values->distance - controls->zoom * k_orbit_zoom_scale;
 	values->distance = distance > k_orbit_minimum_distance ? distance : k_orbit_minimum_distance;
@@ -110,9 +91,10 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	camera_command_make_valid(command);
 }
 
-/* The position in the director's camera state (NULL before there is one), the object that the free camera
-   moves along with (NONE for none) and the camera's position in the space of that object. */
 point3f *g_camera_director_primary_state;
+
+/* The object that the free camera moves along with (NONE for none) and the camera's position in the space of that
+   object */
 long g_camera_free_reference_object = NONE;
 point3f g_camera_free_object_offset;
 

@@ -9,7 +9,8 @@
 #include <math.h>
 #include "render_view_records.h"
 #include "window_channels.h"
-#include "player_slot_sign_in.h"
+#include "player_slots.h"
+#include "machine_address.h"
 #include "dialog_screens.h"
 #include <string.h>
 
@@ -21,6 +22,7 @@
 #include "sound_play_requests.h"
 #include "record_pool.h"
 #include "bitmap_tag_lookups.h"
+#include "bitmap_sequences.h"
 #include "player_slot_state.h"
 #include "window_manager.h"
 #include "loading.h"
@@ -35,20 +37,6 @@
 #include "ui_widget_base.h"
 
 #pragma intrinsic(memset)
-
-/* Each UI sound slot references a sound tag. */
-struct s_interface_sound_reference
-{
-	long index;
-	byte unknown04[4];
-};
-
-/* The part of the user interface globals tag with the sounds, one for each e_ui_sound. */
-struct s_interface_sound_globals
-{
-	byte unknown00[0x94];
-	s_interface_sound_reference sounds[k_ui_sound_count];
-};
 
 /* s_sound_tag_view::flags: the sound has a pitch range for each language, named after it. */
 enum { k_sound_has_language_ranges_flag = 0x80 };
@@ -67,60 +55,39 @@ enum
 	_string_id_portuguese = 0xa000778
 };
 
-/* The sets in a sound tag are pitch ranges in the sound globals. */
+/* The part of a sound tag (s_sound_definition) with its pitch ranges, which are a run in the sound globals. */
 struct s_sound_tag_view
 {
 	byte flags;
 	byte unknown01[7];
-	short first_set;
-	char set_count;
+	short pitch_range_base;
+	char pitch_range_count;
 };
 
-/* Each pitch range indexes the shared table of names. */
-struct s_sound_set_view
+/* A pitch range, with the index of its name. */
+struct s_sound_pitch_range_view
 {
-	short name;
+	short name_index;
 	byte unknown02[0xa];
 };
 
-/* All sound tags share these names and pitch ranges. */
+/* The tables of the sound globals that all sounds share. */
 struct s_sound_globals_view
 {
 	byte unknown00[0x14];
 	long *names;
 	byte unknown18[0xc];
-	s_sound_set_view *sets;
+	s_sound_pitch_range_view *pitch_ranges;
 };
 
-/* sound_play_nonspatial_with_label reads object_index as a playback label. The first two bytes of set
-   hold the pitch range and permutation, but that function passes a null variant to sound_play_request. */
-struct s_sound_play
+/* A sound to play. label is the name of its platform playback settings, or NONE. variant holds the pitch range and
+   the permutation, which sound_play_nonspatial_with_label ignores. */
+struct s_sound_label_play
 {
-	long object_index;
+	long label;
 	long tag_index;
 	real scale;
-	byte *set;
-};
-
-/* The UI globals reference the string list used by ui_definition_get_string. */
-struct s_user_interface_globals_strings
-{
-	byte unknown00[0x11c];
-	long string_list_index;
-};
-
-/* Each image in a bitmap tag occupies 0x74 bytes. */
-struct s_bitmap_view
-{
-	byte unknown00[0x74];
-};
-
-/* The group lists the images to preload together. */
-struct s_bitmap_group_view
-{
-	byte unknown00[0x44];
-	long bitmap_count;
-	s_bitmap_view *bitmaps;
+	char const *variant;
 };
 
 struct D3DTexture;
@@ -133,10 +100,10 @@ void ui_definition_get_string(long string_handle, word *buffer)
 	buffer[0] = 0;
 	if (string_handle != NONE)
 	{
-		s_user_interface_globals_strings *globals = (s_user_interface_globals_strings *)ui_definition_get();
-		if (globals && globals->string_list_index != NONE)
+		s_ui_globals_definition *globals = ui_definition_get();
+		if (globals && globals->string_list.tag_index != NONE)
 		{
-			localized_text_copy(globals->string_list_index, string_handle, buffer);
+			localized_text_copy(globals->string_list.tag_index, string_handle, buffer);
 		}
 	}
 }
@@ -150,12 +117,12 @@ void ui_preload_bitmap_group(long tag_index)
 {
 	if (tag_index != NONE)
 	{
-		s_bitmap_group_view *group = (s_bitmap_group_view *)g_tag_instances[tag_index & 0xffff].bytes;
-		long count = group->bitmap_count;
+		s_bitmap_tag *bitmap = (s_bitmap_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		long count = bitmap->bitmap_count;
 
 		for (long i = 0; i < count; i++)
 		{
-			bitmap_request_texture(&group->bitmaps[i], 0.0f);
+			bitmap_request_texture((s_bitmap_view *)&bitmap->bitmaps[i], 0.0f);
 		}
 	}
 }
@@ -166,12 +133,12 @@ void ui_preload_bitmap_group(long tag_index)
 // @retail 0x236299
 void ui_play_sound(long sound)
 {
-	s_sound_play play;
-	byte set[8];
-	s_interface_sound_globals *globals = (s_interface_sound_globals *)ui_definition_get();
+	s_sound_label_play play;
+	byte variant[8];
+	s_ui_globals_definition *globals = ui_definition_get();
 	if (globals)
 	{
-		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].index : NONE;
+		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].tag_index : NONE;
 		if (tag_index != NONE)
 		{
 			s_sound_tag_view *tag = (s_sound_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
@@ -211,17 +178,17 @@ void ui_play_sound(long sound)
 					__assume(0);
 				}
 
-				for (long i = 0; i < tag->set_count; i++)
+				for (long i = 0; i < tag->pitch_range_count; i++)
 				{
-					if (((s_sound_globals_view *)g_sound_globals_definition)->names[((s_sound_globals_view *)g_sound_globals_definition)->sets[tag->first_set + i].name] == name)
+					if (((s_sound_globals_view *)g_sound_globals_definition)->names[((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[tag->pitch_range_base + i].name_index] == name)
 					{
-						set[0] = (byte)i;
-						set[1] = (byte)sound_pitch_range_next_permutation(i, (s_sound_definition const *)tag);
-						play.object_index = NONE;
+						variant[0] = (byte)i;
+						variant[1] = (byte)sound_pitch_range_next_permutation(i, (s_sound_definition const *)tag);
+						play.label = NONE;
 						play.tag_index = tag_index;
 						play.scale = 1.f;
-						play.set = set;
-						sound_play_nonspatial_with_label((s_sound_label_play const *)&play);
+						play.variant = (char const *)variant;
+						sound_play_nonspatial_with_label(&play);
 						break;
 					}
 				}
@@ -234,23 +201,16 @@ void ui_play_sound(long sound)
 	}
 }
 
-/* The UI globals supply the cursor bitmap tag. */
-struct s_user_interface_globals_cursor
-{
-	byte unknown00[0x114];
-	long cursor_bitmap_index;
-};
-
 /* Gets an image of the cursor bitmap tag, or null if the user interface globals name no such tag. */
 // @retail 0x236235
 s_bitmap_element *ui_get_cursor_bitmap(short frame_index, short sequence_index)
 {
 	s_bitmap_element *result = 0;
-	s_user_interface_globals_cursor *globals = (s_user_interface_globals_cursor *)ui_definition_get();
+	s_ui_globals_definition *globals = ui_definition_get();
 
-	if (globals && globals->cursor_bitmap_index != NONE)
+	if (globals && globals->cursor_bitmap.tag_index != NONE)
 	{
-		result = bitmap_tag_get_sequence_bitmap(globals->cursor_bitmap_index, sequence_index, frame_index);
+		result = bitmap_tag_get_sequence_bitmap(globals->cursor_bitmap.tag_index, sequence_index, frame_index);
 	}
 	return result;
 }
@@ -385,12 +345,6 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	}
 }
 
-/* The session identifies a machine by its six-byte hardware address. */
-struct s_machine_address
-{
-	byte bytes[6];
-};
-
 /* Each signed-in local player occupies 0xe4 bytes in the session player array. */
 struct s_local_player_entry
 {
@@ -421,14 +375,14 @@ void __stdcall player_slots_list_local_players(void *player_entries, void *machi
 	long index = 0;
 	do
 	{
-		if (TEST_FIELD_BIT(((s_player_slot_sign_in_view *)g_player_slots)[index].signed_in))
+		if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].signed_in))
 		{
 			entry_count++;
 			s_local_player_entry *entry = cursor++;
 
 			entry->valid = true;
 			entry->address = *address;
-			entry->session_user_index = (short)((s_player_slot_view_04 *)g_player_slots)[index].session_user_index;
+			entry->session_user_index = (short)((s_player_slot_view *)g_player_slots)[index].session_user_index;
 			entry->index = index;
 			player_slot_get_session_record(index, (dword *)entry->xuid, (s_profile_record *)entry->record);
 		}
@@ -501,49 +455,10 @@ void campaign_start_selected_map(void)
 	}
 }
 
-/* A zero text handle or default choice inherits the group setting. */
-struct s_dialog_entry
-{
-	long dialog_id;
-	byte flags;
-	byte unknown05;
-	char default_choice;
-	byte unknown07;
-	long title;
-	long message;
-	long first_choice;
-	long second_choice;
-};
-
-/* Dialogs in a group share a string list and default texts. */
-struct s_dialog_group
-{
-	byte unknown00[4];
-	byte flags;
-	byte unknown05;
-	char default_choice;
-	byte unknown07[5];
-	long string_list_index;
-	long title;
-	long message;
-	long first_choice;
-	long second_choice;
-	long dialog_count;
-	s_dialog_entry *dialogs;
-};
-
-/* The UI globals group dialogs by their shared defaults. */
-struct s_dialog_globals_view
-{
-	byte unknown00[0x88];
-	long group_count;
-	s_dialog_group *groups;
-};
-
 /* s_dialog_group::flags and s_dialog_entry::flags */
 enum { k_dialog_uses_other_screen_flag = 1 };
 
-/* shows in place of a dialog that the globals do not have */
+/* The dialog that shows in place of one that the globals do not have. */
 enum { k_fallback_dialog_id = 1 };
 
 /* Uses the first matching dialog and inherits missing text and initial focus from its group. A failed lookup retries
@@ -552,7 +467,7 @@ enum { k_fallback_dialog_id = 1 };
 void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 {
 	bool found = false;
-	s_dialog_globals_view *globals = (s_dialog_globals_view *)ui_definition_get();
+	s_ui_globals_definition *globals = ui_definition_get();
 
 	memset(definition, 0, sizeof(*definition));
 	definition->dialog_id = dialog_id;
@@ -564,9 +479,9 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	/* the first dialog with the ID, whose own texts go before those of its group */
 	if (globals)
 	{
-		for (long i = 0; !found && i < globals->group_count; i++)
+		for (long i = 0; !found && i < globals->dialog_group_count; i++)
 		{
-			s_dialog_group *group = &globals->groups[i];
+			s_dialog_group *group = &globals->dialog_groups[i];
 
 			for (long j = 0; !found && j < group->dialog_count; j++)
 			{
@@ -636,7 +551,14 @@ void ui_definition_get_dialog(s_dialog_definition *definition, long dialog_id)
 	}
 }
 
-struct s_screen_point { short x, y; };
+struct s_screen_point
+{
+	short x;
+	short y;
+};
+
+/* The four corners of a rectangle, and the first again. */
+enum { k_rectangle_outline_point_count = 5 };
 
 // Projects the corners of a rectangle at one depth and draws its outline.
 // @retail 0x235d69
@@ -660,7 +582,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	ui_project_point(&b, screen);
 	ui_project_point(&c, screen);
 	ui_project_point(&d, screen);
-	s_screen_point points[5];
+	s_screen_point points[k_rectangle_outline_point_count];
 	points[0].x = (short)a.x;
 	points[0].y = (short)a.y;
 	points[1].x = (short)c.x;
@@ -672,7 +594,7 @@ void ui_draw_rectangle_outline(short_rectangle2d const *rectangle, real depth,
 	points[4].x = (short)a.x;
 	points[4].y = (short)a.y;
 	immediate_draw_begin_screen();
-	immediate_draw_line_strip(color, points, 5);
+	immediate_draw_line_strip(color, points, k_rectangle_outline_point_count);
 	immediate_draw_finish();
 }
 

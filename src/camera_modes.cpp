@@ -25,6 +25,8 @@
 #include "camera_scripting_view.h"
 #include "game_loop.h"
 
+CHECK_LAYOUT(sizeof(((s_camera_mode_state *)0)->command) == sizeof(s_observer_command));
+
 byte g_camera_director_scripting_enabled;
 
 void camera_update_player_mode(long local_index, bool reset);
@@ -99,8 +101,8 @@ void camera_install_update_callback(long index, void *proc, bool use_defaults)
 	s_camera_mode_state *entry = &g_camera_modes.entries[index];
 
 	entry->proc = proc;
-	entry->value10c = 1.0f;
-	entry->flag108 = 0;
+	entry->unused10c = 1.0f;
+	entry->unused108 = 0;
 	if (use_defaults && g_scenario)
 	{
 		s_camera_defaults *defaults = ((s_camera_globals_view *)g_globals_tag)->defaults;
@@ -125,24 +127,6 @@ void camera_install_update_callback(long index, void *proc, bool use_defaults)
 	}
 }
 
-/* the fields of a unit or vehicle that the camera code reads */
-struct s_camera_object
-{
-	long definition_index;
-	byte unknown04[0x14 - 4];
-	long parent_index;
-	byte unknown18[0xaa - 0x18];
-	byte type;
-	byte unknownab[0x1fc - 0xab];
-	short seat_index;
-};
-
-struct s_camera_object_header
-{
-	byte unknown00[8];
-	s_camera_object *object;
-};
-
 /* a seat of a unit's or vehicle's tag */
 struct s_camera_seat
 {
@@ -160,31 +144,24 @@ struct s_camera_unit_definition
 	s_camera_seat *seats;
 };
 
-struct s_camera_player
-{
-	byte unknown00[0x2c];
-	long unit_index;
-	byte unknown30[0x21c - 0x30];
-};
-
 // Returns the view that suits a unit, first person or following. phase gets the e_camera_seat_phase; a unit that gets
 // in or out has the following view.
 // @retail 0x155810
 short camera_choose_unit_view(long unit_index, short *phase)
 {
 	short result = _camera_view_first_person;
-	s_camera_object *unit = (s_camera_object *)object_try_get(unit_index, k_object_unit_mask);
+	s_unit_record *unit = (s_unit_record *)object_try_get(unit_index, k_object_unit_mask);
 
 	*phase = _camera_seat_phase_none;
 	if (unit && unit->parent_index != NONE)
 	{
-		s_camera_object *parent = ((s_camera_object_header *)g_object_headers->data)[unit->parent_index & 0xffff].object;
+		s_object_common_datum *parent = OBJECT_DATUM_AT(unit->parent_index);
 		long label = unit_animation_get_name(unit_index);
 
 		if ((1 << parent->type) & k_object_unit_mask)
 		{
 			s_camera_unit_definition *definition = (s_camera_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;
-			s_camera_seat *seat = &definition->seats[unit->seat_index];
+			s_camera_seat *seat = &definition->seats[unit->parent_seat_index];
 			bool uses_transition_camera = seat->uses_transition_camera;
 
 			if (TEST_FIELD_BIT(seat->uses_third_person_camera))
@@ -251,7 +228,7 @@ void camera_update_seat_view(long local_index, bool force)
 
 	if (local_player_exists(local_index))
 	{
-		unit_index = ((s_camera_player *)g_player_records->data)[g_local_player_assignments->entries[local_index] & 0xffff].unit_index;
+		unit_index = ((s_player_datum *)g_player_records->data)[g_local_player_assignments->entries[local_index] & 0xffff].unit_index;
 	}
 	else
 	{
@@ -304,8 +281,8 @@ void __stdcall camera_scripting_set_enabled(byte value)
 		if (*value_reference)
 		{
 			entry->proc = camera_scripting_on_director_update;
-			entry->value10c = 1.0f;
-			entry->flag108 = 0;
+			entry->unused10c = 1.0f;
+			entry->unused108 = 0;
 		}
 		else
 		{
@@ -316,8 +293,6 @@ void __stdcall camera_scripting_set_enabled(byte value)
 	}
 }
 
-struct s_view_state;
-
 // Gives a local player the camera of the camera director. Sets it up if it was not in use, or with force.
 // @retail 0x155d80
 void camera_activate_free_view(long local_index, bool force)
@@ -325,7 +300,7 @@ void camera_activate_free_view(long local_index, bool force)
 	s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
 	if (force || entry->proc != camera_director_on_update)
 	{
-		camera_director_initialize((s_view_state *)&entry->mode_state_data, local_index);
+		camera_director_initialize((s_camera_director_state *)&entry->mode_state_data, local_index);
 		camera_install_update_callback(local_index, camera_director_on_update, false);
 	}
 }
@@ -350,11 +325,11 @@ void camera_update_player_mode(long local_index, bool reset)
 		{
 			player_index = g_local_player_assignments->entries[local_index];
 		}
-		s_camera_player *player = &((s_camera_player *)g_player_records->data)[player_index & 0xffff];
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
 		bool observer = player->unit_index == NONE;
 		if (g_current_game->game_type != _game_state_multiplayer)
 		{
-			observer = observer && !(((s_player_datum *)player)->flags & k_player_initial_spawn_flag);
+			observer = observer && !(player->flags & k_player_initial_spawn_flag);
 		}
 		if (!*g_camera_scripting_enabled && g_game_time_globals->scale > 0.0f)
 		{
@@ -363,7 +338,7 @@ void camera_update_player_mode(long local_index, bool reset)
 			{
 				if (entry->proc != camera_spectator_on_update)
 				{
-					camera_spectator_initialize((s_observer_state *)&entry->mode_state_data, local_index, NONE);
+					camera_spectator_initialize((s_camera_spectator_state *)&entry->mode_state_data, local_index, NONE);
 					camera_install_update_callback(local_index, camera_spectator_on_update, true);
 				}
 			}
@@ -390,19 +365,19 @@ void camera_start_fall_observer(long unit_index)
 		{
 			player_index = unit->controlling_player;
 		}
-		s_camera_player *player = &((s_camera_player *)g_player_records->data)[player_index & 0xffff];
-		long local_index = ((s_player_datum *)player)->user_index;
+		s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+		long local_index = player->user_index;
 		if (local_index != NONE)
 		{
 			s_camera_mode_state *entry = &g_camera_modes.entries[local_index];
-			s_observer_state *state = (s_observer_state *)&entry->mode_state_data;
-			camera_spectator_initialize(state, local_index, NONE);
-			state->delay = k_fall_observer_seconds;
+			s_camera_spectator_state *spectator = (s_camera_spectator_state *)&entry->mode_state_data;
+			camera_spectator_initialize(spectator, local_index, NONE);
+			spectator->target_seconds = k_fall_observer_seconds;
 			/* The steps of camera_install_update_callback, written out to match the original's code. The two
 			   comparisons are never true. */
 			g_camera_modes.entries[local_index].proc = camera_spectator_on_update;
-			g_camera_modes.entries[local_index].value10c = 1.0f;
-			g_camera_modes.entries[local_index].flag108 = 0;
+			g_camera_modes.entries[local_index].unused10c = 1.0f;
+			g_camera_modes.entries[local_index].unused108 = 0;
 			if (g_scenario)
 			{
 				s_camera_defaults *defaults = ((s_camera_globals_view *)g_globals_tag)->defaults;
@@ -427,8 +402,6 @@ void camera_start_fall_observer(long unit_index)
 		}
 	}
 }
-
-enum { k_camera_axis_count = 4 };
 
 /* How an input axis of the camera is set up: the indices of up to three inputs (-1 for none), their scale,
    the value to start with and its limits. */
@@ -472,14 +445,6 @@ struct c_camera_axis_defaults_initializer
 };
 static c_camera_axis_defaults_initializer initialize_camera_axis_defaults;
 
-/* The state of an input axis. Each entry of the camera modes has one for every axis. */
-struct s_camera_axis_state
-{
-	dword value;
-	real current;
-	real target;
-};
-
 // Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each
 // camera starts in first person: the players control the cameras here, and the other cases never run.
 // @retail 0x155380
@@ -493,7 +458,7 @@ void camera_modes_reset(void)
 		s_camera_mode_state *entry = &g_camera_modes.entries[index];
 		if (!entry->initialized[0])
 		{
-			long *field = (long *)((byte *)entry + 0x50);
+			long *field = (long *)((byte *)entry + offsetof(s_camera_mode_state, unknown50));
 			((byte *)field)[4] = 0;
 			*field = 0;
 			entry->transition_time_remaining = 0.0f;
@@ -509,7 +474,7 @@ void camera_modes_reset(void)
 					break;
 				}
 			case _camera_control_director:
-				camera_director_initialize((s_view_state *)&entry->mode_state_data, index);
+				camera_director_initialize((s_camera_director_state *)&entry->mode_state_data, index);
 				camera_install_update_callback(index, camera_director_on_update, false);
 				break;
 			case _camera_control_first_person:
@@ -525,15 +490,15 @@ void camera_modes_reset(void)
 			}
 			/* The initial values lie eight words apart in the table; walked this way to match the original's
 			   code. */
-			dword const *value = ((dword const (*)[8])&g_camera_axis_defaults_table[0].initial_value)[0];
-			real *target = (real *)((byte *)entry + k_camera_mode_axes_offset + offsetof(s_camera_axis_state, target));
+			dword const *value = ((dword const (*)[sizeof(s_camera_axis_defaults) / sizeof(dword)])&g_camera_axis_defaults_table[0].initial_value)[0];
+			real *target = (real *)((byte *)entry + offsetof(s_camera_mode_state, axes) + offsetof(s_camera_axis_state, target));
 			long remaining = k_camera_axis_count;
 			do
 			{
-				*(dword *)(target - 2) = *value; /* s_camera_axis_state::value */
+				*(dword *)(target - 2) = *value; /* s_camera_axis_state::initial_value */
 				*target = 0.0f;
 				target[-1] = 0.0f; /* s_camera_axis_state::current */
-				value += 8;
+				value += sizeof(s_camera_axis_defaults) / sizeof(dword);
 				target += sizeof(s_camera_axis_state) / sizeof(real);
 			}
 			while (--remaining);
@@ -559,7 +524,7 @@ __declspec(noinline) void camera_activate_free_view(long local_index, bool force
 // @retail 0x1554b0
 void camera_modes_update(real elapsed)
 {
-	*(real *)g_camera_modes.data = elapsed;
+	g_camera_modes.elapsed_seconds = elapsed;
 	for (long index = 0; index < k_local_player_limit; index++)
 	{
 		s_camera_mode_state *entry = &g_camera_modes.entries[index];
@@ -572,11 +537,11 @@ void camera_modes_update(real elapsed)
 		{
 			/* which camera it is now */
 			s_camera_update_input input;
-			((byte *)entry)[k_camera_mode_blocks_look_offset] = 0;
-			((byte *)entry)[k_camera_mode_blocks_input_offset] = 0;
+			((byte *)entry)[offsetof(s_camera_mode_state, blocks_look)] = false;
+			((byte *)entry)[offsetof(s_camera_mode_state, blocks_input)] = false;
 			memset(&input, 0, sizeof(input));
 			input.local_player_index = index;
-			input.elapsed_seconds = *(real *)g_camera_modes.data;
+			input.elapsed_seconds = g_camera_modes.elapsed_seconds;
 			switch (g_camera_modes.mode)
 			{
 			case _camera_control_player:
@@ -594,8 +559,8 @@ void camera_modes_update(real elapsed)
 					entry->mode_state_data = 0.0f;
 					entry->second_state_word = 0.0f;
 					entry->proc = camera_apply_player_look;
-					entry->value10c = 1.0f;
-					entry->flag108 = 0;
+					entry->unused10c = 1.0f;
+					entry->unused108 = 0;
 				}
 				break;
 			}
@@ -650,13 +615,13 @@ command_ready:
 					}
 					entry->transition_time_remaining = remaining;
 				}
-				*(s_observer_command *)((byte *)entry + k_camera_mode_command_offset) = command;
+				*(s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)) = command;
 			}
 			else
 			{
-				((s_observer_command *)((byte *)entry + k_camera_mode_command_offset))->flags &= ~k_camera_command_sets_view_flag;
+				((s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)))->flags &= ~k_camera_command_sets_view_flag;
 			}
-			camera_observer_submit_command(index, (s_observer_command *)((byte *)entry + k_camera_mode_command_offset));
+			camera_observer_submit_command(index, (s_observer_command *)((byte *)entry + offsetof(s_camera_mode_state, command)));
 		}
 	}
 }

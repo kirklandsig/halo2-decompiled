@@ -268,7 +268,9 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 				{
 					s_saved_game_file_location location;
 					if (!saved_game_location_iterator_get(&iterator, &location))
+					{
 						break;
+					}
 					long current = iterator.index++;
 					if (location.type == type)
 					{
@@ -278,17 +280,31 @@ void __stdcall saved_game_list_by_type(long controller, long type, word *capacit
 							(unit & k_saved_game_index_unit_mask)) << k_saved_game_index_unit_shift) |
 							SAVED_GAME_INDEX_TYPE(type);
 					}
-				} while (count < *capacity);
+				}
+				while (count < *capacity);
 			}
+			// Each controller has two memory units, counted from 1.
 			switch (controller)
 			{
-			case 0: unit = pass + 1; break;
-			case 1: unit = pass + 3; break;
-			case 2: unit = pass + 5; break;
-			case 3: unit = pass + 7; break;
+			case 0:
+				unit = pass + 1;
+				break;
+			case 1:
+				unit = pass + 3;
+				break;
+			case 2:
+				unit = pass + 5;
+				break;
+			case 3:
+				unit = pass + 7;
+				break;
 			case NONE:
-			case k_saved_game_no_controller: unit++; break;
-			default: __assume(0); break;
+			case k_saved_game_no_controller:
+				unit++;
+				break;
+			default:
+				__assume(0);
+				break;
 			}
 		}
 		if (include_builtin)
@@ -383,6 +399,7 @@ enum
 	_variant_teams_bit = 0,
 	_variant_motion_sensor_bit = 1,
 
+	_variant_hill_needs_sole_control_bit = 0, /* only a single team or a lone player on the hill scores */
 	_variant_touch_return_bit = 2,
 	_variant_home_flag_bit = 3
 };
@@ -575,8 +592,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 		dword_flag_set(&variant->rule_flags, _variant_teams_bit, true);
 		variant->team_respawn_mode = _variant_respawn_with_teammate;
 		variant->respawn_time = 10;
-		// Bit 0 lets nobody score while players of several teams are on the hill.
-		variant->engine_flags |= 1;
+		variant->engine_flags |= 1 << _variant_hill_needs_sole_control_bit;
 		variant->score_limit = 60;
 		break;
 	case _matchmaking_preset_classic_flag:
@@ -695,7 +711,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 		{
 			if (!SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 			{
-				char root[8] = "";
+				char root[k_drive_root_capacity] = "";
 				char drive;
 				if (memory_unit_get_drive_letter(unit, &drive))
 				{
@@ -703,7 +719,7 @@ void __stdcall saved_game_file_remove_from_storage(long file_index)
 					long type = SAVED_GAME_INDEX_TYPE(file_index);
 					long const &kept = type;
 					save_record.name.fill(kept, location.display_name, location.language);
-					XDeleteSaveGame(saved_game_storage_get_root(unit, root, 8), save_record.name.text);
+					XDeleteSaveGame(saved_game_storage_get_root(unit, root, k_drive_root_capacity), save_record.name.text);
 				}
 			}
 			saved_game_storage_remove_location(file_index);
@@ -730,10 +746,10 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 			name.text[0] = 0;
 			if (name.fill(type, display_name, index))
 			{
-				char directory[256] = "";
-				char root[8];
-				saved_game_storage_get_root(0, root, 8);
-				if (!XCreateSaveGame(root, name.text, 1, 0, directory, sizeof(directory)))
+				char directory[k_saved_game_path_capacity] = "";
+				char root[k_drive_root_capacity];
+				saved_game_storage_get_root(0, root, k_drive_root_capacity);
+				if (!XCreateSaveGame(root, name.text, CREATE_NEW, 0, directory, sizeof(directory)))
 				{
 					struct
 					{
@@ -742,7 +758,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 					} new_entry;
 					s_saved_game_file_location &location = new_entry.location;
 					memset(&location, 0, sizeof(location));
-					char path[256];
+					char path[k_saved_game_path_capacity];
 					path[0] = 0;
 					wcsncpy(location.display_name, display_name, k_saved_game_name_length);
 					location.display_name[k_saved_game_name_length] = 0;
@@ -756,7 +772,7 @@ long saved_game_file_allocate_disk_slot(long type, wchar_t const *display_name)
 						dword signature;
 						word flags;
 						short location;
-						char path[256];
+						char path[k_saved_game_path_capacity];
 						__int64 state;
 					} file;
 					if (file_ref_create((s_file_location *)&file, false, path) &&
@@ -800,7 +816,7 @@ struct s_saved_game_read;
 bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, long header_size, void *body, long body_size, s_saved_game_read *task)
 {
 	bool result = false;
-	char path[256];
+	char path[k_saved_game_path_capacity];
 	path[0] = 0;
 	if (saved_game_get_directory(file_index, path))
 	{
@@ -815,7 +831,7 @@ bool __stdcall saved_game_auxiliary_read_begin(long file_index, void *header, lo
 bool __stdcall saved_game_auxiliary_write_begin(long file_index, void const *header, long header_size, void const *body, long body_size, s_saved_game_read *task)
 {
 	bool result = false;
-	char path[256];
+	char path[k_saved_game_path_capacity];
 	path[0] = 0;
 	if (saved_game_get_directory(file_index, path))
 	{

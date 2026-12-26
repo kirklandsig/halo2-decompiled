@@ -472,8 +472,6 @@ struct s_new_hud_visibility_view
 s_new_hud_visibility_view *g_new_hud_state;
 
 /* Tutorials and messages have separate visibility flags in g_hud_visibility_flags. */
-struct s_view_globals;
-
 struct s_hud_script_flags
 {
 	byte unknown00;

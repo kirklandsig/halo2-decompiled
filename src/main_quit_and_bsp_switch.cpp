@@ -22,14 +22,12 @@
 #include "loop_allocator.h"
 #include "window_manager.h"
 #include "game_loop.h"
+#include "local_players.h"
 
 enum
 {
-	k_local_player_count = 4,
 	k_hud_message_buffer_length = 256,
-	k_saved_game_batch_size = 8,
-	_main_menu_reason_default = 0,
-	_main_menu_reason_host_lobby = 3
+	k_saved_game_batch_size = 8
 };
 
 // The first local campaign player gets the same message when a BSP switch finishes or is
@@ -42,7 +40,7 @@ void main_perform_change_bsp(void)
 	{
 		hud_messages_clear_all();
 		long first_player = NONE;
-		for (long slot_index = 0; slot_index < k_local_player_count; slot_index++)
+		for (long slot_index = 0; slot_index < k_local_player_limit; slot_index++)
 		{
 			if (g_local_player_assignments->entries[slot_index] != NONE)
 			{
@@ -118,6 +116,8 @@ void main_perform_quit(void)
 	#pragma inline_depth(0)
 	player_slots_start_saving_profiles((long)saves);
 	#pragma inline_depth()
+
+	// The game stands still behind the progress screen.
 	if (!g_game_time_globals->active || !g_game_time_globals->is_paused)
 		g_game_time_globals->is_paused = true;
 	s_screen_parameters parameters;
@@ -131,25 +131,25 @@ void main_perform_quit(void)
 	memset(parameters.id, 0xff, sizeof(parameters.id));
 	parameters.load = progress_screen_load;
 	#pragma inline_depth(0)
-	byte *screen = (byte *)progress_screen_load(&parameters);
+	c_progress_screen *screen = (c_progress_screen *)progress_screen_load(&parameters);
 	#pragma inline_depth()
 	// The screen polls the group each frame and frees it when the saves finish or the screen closes.
-	*(s_quit_save_slots **)(screen + 0x610) = saves;
-	*(long *)(screen + 0x624) = 0;
-	*(long *)(screen + 0x61c) = (long)saved_game_batch_on_poll;
-	*(long *)(screen + 0x620) = (long)saved_game_batch_on_cleanup;
+	screen->context = saves;
+	screen->string_handle = 0;
+	screen->poll = (progress_screen_poll)saved_game_batch_on_poll;
+	screen->cleanup = (progress_screen_cleanup)saved_game_batch_on_cleanup;
 	g_session_lobby_state.leave_was_chosen = true;
 	// A cooperative campaign returns to a hosted lobby instead of the main menu.
 	if (game_is_cooperative())
 	{
 		#pragma inline_depth(0)
-		main_menu_request(_main_menu_reason_host_lobby);
+		main_menu_request(_menu_open_reason_campaign_lobby);
 		#pragma inline_depth()
 	}
 	else
 	{
 		#pragma inline_depth(0)
-		main_menu_request(_main_menu_reason_default);
+		main_menu_request(_menu_open_reason_none);
 		#pragma inline_depth()
 	}
 	main_globals.quit_game = false;

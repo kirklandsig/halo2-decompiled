@@ -32,22 +32,37 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 	long selected_bitmap;
 	switch (layout_size)
 	{
-	case _hud_layout_full_screen: effect_index = widget->full_screen_effect_index; break;
-	case _hud_layout_half_screen: effect_index = widget->half_screen_effect_index; break;
-	case _hud_layout_quarter_screen: effect_index = widget->quarter_screen_effect_index; break;
-	default: return;
+	case _hud_layout_full_screen:
+		effect_index = widget->full_screen_effect_index;
+		break;
+	case _hud_layout_half_screen:
+		effect_index = widget->half_screen_effect_index;
+		break;
+	case _hud_layout_quarter_screen:
+		effect_index = widget->quarter_screen_effect_index;
+		break;
+	default:
+		return;
 	}
 	if (effect_index == NONE)
+	{
 		return;
+	}
 
 	/* The image: the first of its sequence, or the second for the second hud style. */
 	selected_bitmap = NONE;
 	long sequence_index = 0;
 	switch (layout_size)
 	{
-	case _hud_layout_full_screen: sequence_index = widget->sequences[_hud_layout_full_screen]; break;
-	case _hud_layout_half_screen: sequence_index = widget->sequences[_hud_layout_half_screen]; break;
-	case _hud_layout_quarter_screen: sequence_index = widget->sequences[_hud_layout_quarter_screen]; break;
+	case _hud_layout_full_screen:
+		sequence_index = widget->sequences[_hud_layout_full_screen];
+		break;
+	case _hud_layout_half_screen:
+		sequence_index = widget->sequences[_hud_layout_half_screen];
+		break;
+	case _hud_layout_quarter_screen:
+		sequence_index = widget->sequences[_hud_layout_quarter_screen];
+		break;
 	}
 	if (widget->bitmap_tag_index != NONE)
 	{
@@ -59,19 +74,25 @@ void new_hud_draw_overlay_widget(s_new_hud_overlay_widget const *widget, long lo
 			{
 				long index = 0;
 				if (sequence->sprite_count > 1 && new_hud_is_alternate_style(local_player_index))
+				{
 					index = 1;
+				}
 				selected_bitmap = sequence->sprites[index].bitmap_index;
 			}
 			else if (sequence->bitmap_count > 0)
 			{
 				long index = 0;
 				if (sequence->bitmap_count > 1 && new_hud_is_alternate_style(local_player_index))
+				{
 					index = 1;
+				}
 				selected_bitmap = sequence->first_bitmap + index;
 			}
 		}
 		else if (sequence_index == 0 && tag->sequence_count == 0 && tag->bitmap_count > 0)
+		{
 			selected_bitmap = 0;
+		}
 	}
 
 	/* The middle point of the grid. */

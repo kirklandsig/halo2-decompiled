@@ -320,7 +320,7 @@ void __stdcall screen_initialize_title(c_ui_screen *screen)
 {
 	s_ui_globals_definition *globals = ui_definition_get();
 	s_screen_definition *definition = screen_get_definition(screen);
-	word name[0x100];
+	word name[k_localized_text_capacity];
 	short pane_value;
 	color4f color;
 	long font;
@@ -388,7 +388,7 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	s_ui_globals_definition *globals = ui_definition_get();
 	s_screen_definition *definition = screen_get_definition(screen);
 	short pane_value = screen->get_first_pane_value();
-	word name[0x100];
+	word name[k_localized_text_capacity];
 	color4f color;
 	s_widget_bounds bounds;
 
@@ -397,8 +397,8 @@ void __stdcall screen_initialize_subtitle(c_ui_screen *screen)
 	color.red = 0.7f;
 	color.green = 0.7f;
 	color.blue = 0.7f;
-	wcsncpy((wchar_t *)name, L"", 0xff);
-	name[0xff] = 0;
+	wcsncpy((wchar_t *)name, L"", k_localized_text_capacity - 1);
+	name[k_localized_text_capacity - 1] = 0;
 	bounds.left = -100;
 	bounds.right = 100;
 	bounds.top = -100;

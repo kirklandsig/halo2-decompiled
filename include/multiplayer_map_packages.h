@@ -3,7 +3,26 @@
 #ifndef MULTIPLAYER_MAP_PACKAGES_H
 #define MULTIPLAYER_MAP_PACKAGES_H
 
-struct s_content_item;
+#include "base_definitions.h"
+
+/* the room in the two level lists */
+enum
+{
+	k_campaign_level_limit = 20,
+	k_multiplayer_level_limit = 50
+};
+
+/* A directory of downloaded content */
+struct s_content_item
+{
+	char directory[0x104];
+	word display_name[0x80];
+};
+
+struct s_level_path
+{
+	char string[0x104];
+};
 
 /* Entry 13 of g_game_subsystem_callback_table manages both pools across map loads. */
 void level_handle_tables_initialize(void);

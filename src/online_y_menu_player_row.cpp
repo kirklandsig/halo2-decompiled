@@ -538,7 +538,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 	layout.flags = 0;
 	player_configuration_cache_get_player((s_cached_player_identity *)&datum->xuid, &player);
 	player_configuration_get_appearance((s_player_status_values *)values, (s_player_status_source *)&player);
-	widget_item_set_value_range(empty ? NONE : player.range_value, &layout);
+	widget_item_set_value_range(empty ? NONE : player.highest_level, &layout);
 	memcpy(layout.appearance, values, sizeof(values));
 	layout.flags |= k_widget_item_has_appearance_flag;
 	layout.display_text = 0;

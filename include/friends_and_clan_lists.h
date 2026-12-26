@@ -53,6 +53,14 @@ struct s_online_player_data_globals
 
 extern s_online_player_data_globals g_online_player_data;
 
+/* An element of clan_member_reference_data: the datum index of an entry of the clan list, so that the menu can sort
+   the references. */
+struct s_friend_player_reference
+{
+	byte unknown0[4];
+	long player_index;
+};
+
 /* the XUID of a player's clan, all zero if the clan is not known */
 struct s_friend_clan_id
 {

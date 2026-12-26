@@ -13,6 +13,7 @@
 #include "loading.h"
 #include "map_tags_and_load_progress.h"
 #include "record_pool.h"
+#include "screen_ids.h"
 
 /* The idle timer clears this flag one silence interval before the attract movie is due. */
 extern bool g_attract_mode_music_allowed;
@@ -159,15 +160,15 @@ void main_menu_music_check_screen(s_main_menu_music *music)
 	{
 		switch (window_manager_focused_screen_id())
 		{
-		case 6: /* the main menu */
-		case 9: /* Press Start */
+		case _screen_top_menu:
+		case _screen_title:
 			music->enabled = 1;
 			return;
-		case 13: /* the game browser */
-		case 14: /* the lobby */
-		case 0xba: /* the Xbox Live menu */
+		case _screen_find_party:
+		case _screen_lobby:
+		case _screen_xbox_live_menu:
 			break;
-		case 0xd1: /* the loading screen of the campaign */
+		case _screen_campaign_loading:
 			main_menu_music_check_campaign(music);
 			return;
 		default:

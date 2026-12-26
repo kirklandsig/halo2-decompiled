@@ -7,42 +7,42 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-struct s_view_state;
+struct s_camera_director_state;
 struct s_observer_command;
 
-/* The state of the spectator camera. timer is the time left of the move to a new target and delay the time
-   until the next target, in seconds. fall_ticks counts the camera's updates while the target falls. When it
-   has fallen for long enough, locked_position takes the place of the camera, which stays there. */
-struct s_observer_state
+/* The state of the spectator camera. fall_ticks counts the camera's updates while the target falls. When it has
+   fallen for long enough, fall_position takes the place of the camera, which stays there. */
+struct s_camera_spectator_state
 {
-	point3f position;
-	byte locked_position[0x18 - 0xc];
+	point3f position; /* where it looks when there is nothing to watch */
+	point3f fall_position;
 	real yaw;
 	real pitch;
 	real distance;
 	real field_of_view;
-	real timer;
-	long player_index;
+	real blend_seconds;  /* left of the move to a new target */
+	long player_index;   /* who watches */
 	long target_player_index;
-	long target_unit_index;
-	real delay;
+	long target_unit_index; /* or a piece of scenery */
+	real target_seconds; /* left until the next target */
 	byte fall_ticks;
 	char local_index;
 };
 struct transform4x3f;
-union point3f;
 
 /* Starts the director at the place where it was last or, the first time, at the first start location of
    the scenario. */
-void __fastcall camera_director_initialize(s_view_state *state, long local_user_index);
+void __fastcall camera_director_initialize(s_camera_director_state *state, long local_user_index);
 
-/* With scripting enabled and input byte 4 clear, the director copies camera 0 after the script runs. */
+/* Runs the director's camera. While a script has the camera and the player gives no input, the director copies the
+   first user's view after the script has run. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 
-/* Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units. */
-void __fastcall camera_spectator_initialize(s_observer_state *observer, long local_index, long suppress_auto_advance);
+/* Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units. A value other
+   than NONE keeps the spectator on its target. */
+void __fastcall camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index, long suppress_auto_advance);
 
-/* Starts a move half a unit from the target. */
+/* Shows a target from a distance and moves on to the next one after a while. */
 void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_command *output);
 
 /* Tells whether a button is held down on any of the four gamepads. */

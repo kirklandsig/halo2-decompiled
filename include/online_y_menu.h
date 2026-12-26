@@ -10,6 +10,7 @@
 #include "online_message_entries.h"
 #include "online_messages.h"
 #include "menu_screens.h"
+#include "recent_player_records.h"
 #include "layout_checks.h"
 
 /* The friends list shows g_online_player_data.friends_list, the clan list its clan_members_list. */
@@ -84,28 +85,6 @@ public:
 	byte entries[100][0xc];
 	c_list_item_handler handler;
 };
-
-/* A recent player, copied from the player configuration cache: its XUID (the id, then its flags) and
-   gamertag. */
-struct s_recent_player
-{
-	dword xuid[2];
-	union
-	{
-		/* the player configuration cache reads these as bytes */
-		byte cached_profile[0x58 - 0x08];
-		struct
-		{
-			dword xuid_flags;
-			word name[16];
-			byte unknown2c[0x56 - 0x2c];
-			/* The row passes the cached level to widget_item_set_value_range. */
-			signed char range_value;
-			byte unknown57;
-		};
-	};
-};
-CHECK_SIZE(s_recent_player, 0x58);
 
 /* The recent players list (vtable 0x45b4a0). */
 class c_y_menu_recent_players_list : public c_ui_item_list

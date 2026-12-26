@@ -25,6 +25,7 @@
 #include "ui_heap_release_block.h"
 #include "record_pool.h"
 #include "render_filters_and_visibility.h"
+#include "screen_ids.h"
 
 #if !GAME_BUILD // in the PC version, fields of the window manager (globals.h)
 char g_window_manager_shell_mode;
@@ -145,7 +146,7 @@ void c_window_channel::update()
 
 // Adds the fades of screens that pass screen_has_underlying_window and caps the tint and blur at
 // full strength. The campaign and multiplayer have no blur. If no screen passes the test there,
-// the current screen still tints the view unless it is screen 0xd4.
+// the current screen still tints the view unless it is screen 0xd4, an id that no screen has.
 // @retail 0x234f8c
 void c_window_channel::render(long window)
 {
@@ -429,14 +430,16 @@ void c_menu_background_channel::dispose()
 	state = NONE;
 }
 
-// The screen with the focus sets the background's state: hidden behind the start screen (9), faded out behind the
-// main menu (6), and faded in behind the level select (11), the settings (19), the sign-in (30) and Xbox Live (186).
-// Behind all others it shows at once.
+// The screen with the focus sets the background's state: hidden behind the start screen, faded out behind the
+// main menu, and faded in behind the level select, the settings, the sign-in and Xbox Live. Behind all others
+// it shows at once.
 // @retail 0x234ccd
 void c_menu_background_channel::update()
 {
 	if (g_window_manager_shell_mode == _shell_mode_main_menu && !current)
+	{
 		window_channel_load_menu_background(this);
+	}
 
 	c_ui_screen *screen = current;
 	if (screen)
@@ -446,13 +449,21 @@ void c_menu_background_channel::update()
 		switch (id)
 		{
 		case NONE:
-		case 9: new_state = _menu_background_hidden; break;
-		case 6: new_state = _menu_background_fades_out; break;
-		case 11:
-		case 19:
-		case 30:
-		case 186: new_state = _menu_background_fades_in; break;
-		default: new_state = _menu_background_shown; break;
+		case _screen_title:
+			new_state = _menu_background_hidden;
+			break;
+		case _screen_top_menu:
+			new_state = _menu_background_fades_out;
+			break;
+		case _screen_level_select:
+		case _screen_options_menu:
+		case _screen_signin:
+		case _screen_xbox_live_menu:
+			new_state = _menu_background_fades_in;
+			break;
+		default:
+			new_state = _menu_background_shown;
+			break;
 		}
 
 		if (state != new_state)

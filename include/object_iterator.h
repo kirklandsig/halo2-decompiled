@@ -7,6 +7,8 @@
 
 struct s_object;
 
+#define k_object_iterator_signature 0x86868686
+
 /* The state of a walk. It returns objects whose type has its bit in type_mask (1 << type; a mask of 0 stands
    for all types) and whose header has all the given flags. index is the next header to look at, object_index
    the object returned last. */

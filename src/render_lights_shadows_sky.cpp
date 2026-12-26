@@ -3015,11 +3015,11 @@ void placement_submit_visible(void)
 }
 
 struct short_rect { short top, left, bottom, right; };
-struct short_rect_pair { short_rect a, b; };
+struct s_screen_rectangles { short_rect display, safe_area; };
 struct s_display_setup
 {
     byte flag;
-    short_rect_pair screen_rectangles;
+    s_screen_rectangles screen_rectangles;
 };
 
 PRIVATE __forceinline real light_clamp_value(real value, real lower, real upper)
@@ -3221,7 +3221,7 @@ void light_begin_rendering(long light_index, s_light_frame_view *light_frame, s_
     light_build_projection_constants((s_light_shape_view *)light_shape, (s_light_projection_constants *)g_reset_storage.projection_constants, (s_light_frame_view *)light_frame, light_definition,
         &g_reset_storage.colors.first, &g_reset_storage.colors.second, g_reset_storage.intensity, &g_reset_storage.color_halvings, (vector4f *)g_reset_storage.unshifted_projection_rows, (vector4f *)(g_reset_storage.unshifted_projection_rows + 4));
     s_bounds3d bounds;
-    short_rect const *screen = &g_render_display_setup.screen_rectangles.a;
+    short_rect const *screen = &g_render_display_setup.screen_rectangles.display;
     if (light)
     {
         if (view_project_sphere((s_view const *)&context->view,

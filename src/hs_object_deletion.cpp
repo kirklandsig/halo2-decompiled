@@ -18,7 +18,7 @@ struct s_hs_object_deletion_iterator { s_slot_object_view *current_candidate; s_
 
 PRIVATE __forceinline void object_iterator_start_by_type(s_object_table_cursor *cursor, dword mask)
 {
-    cursor->signature = 0x86868686;
+    cursor->signature = k_object_iterator_signature;
     if (!mask) mask = NONE;
     cursor->type_mask = mask;
     cursor->flags = 0;

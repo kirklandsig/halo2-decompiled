@@ -32,6 +32,7 @@
 #include "network_qos.h"
 #include "profile_select_screen.h"
 #include "player_slot_sign_in.h"
+#include "player_slots.h"
 
 #include "window_manager.h"
 #include "ui_drawing_and_resources.h"
@@ -57,6 +58,7 @@
 #include "online_logon.h"
 #include "cached_language.h"
 #include "level_catalog.h"
+#include "level_definitions.h"
 #include "matchmaking_hopper_list.h"
 #include "saved_game_catalog.h"
 #include "saved_game_storage.h"
@@ -99,6 +101,7 @@
 #include "render_visibility_lists.h"
 #include "visible_geometry_parts.h"
 #include "render_single_views.h"
+#include "screen_ids.h"
 
 c_ui_screen *__stdcall level_select_screen_load_campaign(s_screen_parameters *parameters);
 c_ui_screen *__stdcall level_select_screen_load_squad(s_screen_parameters *parameters);
@@ -661,7 +664,7 @@ long c_ui_image::get_intro_delay()
 void player_slot_get_profile(long index, s_player_profile *profile, long *profile_index);
 
 __forceinline c_level_select_screen::c_level_select_screen(long channel, long window_slot, word user_flags) :
- c_screen_with_menu(0xb, channel, window_slot, user_flags, &list),
+ c_screen_with_menu(_screen_level_select, channel, window_slot, user_flags, &list),
  list(user_flags, false)
 {
 }
@@ -696,7 +699,7 @@ c_ui_screen *__stdcall level_select_screen_load_squad(s_screen_parameters *param
 // after picking a level and can proceed without reserving a save file.
 // @retail 0x2b13b3
 c_level_select_screen::c_level_select_screen(long channel, long window_slot, word user_flags, bool alternate) :
-	c_screen_with_menu(0xb, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_level_select, channel, window_slot, user_flags, &list),
 	list(user_flags, alternate)
 {
 }
@@ -713,7 +716,7 @@ screen_load_proc c_level_select_screen::get_load_proc()
 
 // @retail 0x2b14a3
 c_campaign_loading_screen::c_campaign_loading_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xd1, channel, window_slot, user_flags),
+	c_ui_screen(_screen_campaign_loading, channel, window_slot, user_flags),
 	loading_mode(0),
 	has_requested_return(false)
 {
@@ -943,7 +946,7 @@ c_variant_game_engine_type_screen::c_variant_game_engine_type_screen(long channe
 // @retail 0x2b1b01
 c_ui_screen *__stdcall variant_game_engine_type_screen_load_edit(s_screen_parameters *parameters)
 {
-	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, 0x3c, true, false, false);
+	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _screen_variant_engines, true, false, false);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -953,7 +956,7 @@ c_ui_screen *__stdcall variant_game_engine_type_screen_load_edit(s_screen_parame
 // @retail 0x2b1b43
 c_ui_screen *__stdcall variant_game_engine_type_screen_load_create(s_screen_parameters *parameters)
 {
-	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, 0x3c, false, true, false);
+	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _screen_variant_engines, false, true, false);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -963,7 +966,7 @@ c_ui_screen *__stdcall variant_game_engine_type_screen_load_create(s_screen_para
 // @retail 0x2b1b85
 c_ui_screen *__stdcall variant_game_engine_type_screen_load_squad(s_screen_parameters *parameters)
 {
-	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, 0xcf, false, false, false);
+	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _screen_variant_engines_for_squad, false, false, false);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -974,7 +977,7 @@ c_ui_screen *__stdcall variant_game_engine_type_screen_load_squad(s_screen_param
 // @retail 0x2b1bc9
 c_ui_screen *__stdcall variant_game_engine_type_screen_load_with_maps(s_screen_parameters *parameters)
 {
-	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, 0x3c, false, false, true);
+	c_variant_game_engine_type_screen *screen = new c_variant_game_engine_type_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _screen_variant_engines, false, false, true);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -1025,7 +1028,7 @@ c_ui_screen *__stdcall xbox_live_appear_offline_screen_load(s_screen_parameters 
 
 // @retail 0x2b283f
 c_xbox_live_appear_offline_screen::c_xbox_live_appear_offline_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x3a, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_showing_offline_choice, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1074,7 +1077,7 @@ c_ui_screen *__stdcall voice_mask_screen_load_in_game(s_screen_parameters *param
 
 // @retail 0x2b28ca
 c_voice_mask_screen::c_voice_mask_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x36, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_choose_voice, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1118,7 +1121,7 @@ c_ui_screen *__stdcall voice_through_tv_screen_load_in_game(s_screen_parameters 
 
 // @retail 0x2b2955
 c_voice_through_tv_screen::c_voice_through_tv_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x37, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_voice_on_tv, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1170,13 +1173,13 @@ c_ui_screen *__stdcall thumbstick_settings_screen_load_in_game(s_screen_paramete
 // In the window of one controller the screen has a definition of its own.
 // @retail 0x2b42ff
 c_thumbstick_settings_screen::c_thumbstick_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x29, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_thumbstick_settings, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	gamepad_type(NONE)
 {
 	if (window_slot != k_window_channel_shared_window)
 	{
-		set_screen_id(0xeb);
+		set_screen_id(_screen_thumbstick_settings_of_one_user);
 	}
 }
 
@@ -1281,7 +1284,7 @@ c_ui_screen *__stdcall look_sensitivity_settings_screen_load_in_game(s_screen_pa
 
 // @retail 0x2b441a
 c_look_sensitivity_settings_screen::c_look_sensitivity_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x2a, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_look_speed, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1337,7 +1340,7 @@ c_ui_screen *__stdcall invert_look_settings_screen_load_in_game(s_screen_paramet
 
 // @retail 0x2b4508
 c_invert_look_settings_screen::c_invert_look_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x2b, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_invert_look, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1434,13 +1437,13 @@ c_ui_screen *__stdcall button_settings_screen_load_in_game(s_screen_parameters *
 // In the window of one controller the screen has a definition of its own.
 // @retail 0x2b45f0
 c_button_settings_screen::c_button_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x28, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_button_layout_choice, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	gamepad_type(NONE)
 {
 	if (window_slot != k_window_channel_shared_window)
 	{
-		set_screen_id(0xea);
+		set_screen_id(_screen_button_layout_choice_of_one_user);
 	}
 }
 
@@ -1509,7 +1512,7 @@ c_ui_screen *__stdcall auto_level_settings_screen_load_in_game(s_screen_paramete
 
 // @retail 0x2b4729
 c_auto_level_settings_screen::c_auto_level_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x2c, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_auto_level, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1568,7 +1571,7 @@ c_ui_screen *__stdcall vibration_settings_screen_load_in_game(s_screen_parameter
 
 // @retail 0x2b482a
 c_vibration_settings_screen::c_vibration_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xb7, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_vibration, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1605,7 +1608,7 @@ c_ui_screen *__stdcall clan_member_privileges_screen_load(s_screen_parameters *p
 
 // @retail 0x2b5444
 c_clan_member_privileges_screen::c_clan_member_privileges_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xec, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_clan_rights, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1668,7 +1671,7 @@ screen_load_proc c_default_channel_screen::get_load_proc()
 
 // @retail 0x2b7269
 c_default_channel_screen::c_default_channel_screen(long channel, long window_slot) :
-	c_ui_screen(5, channel, window_slot, 0)
+	c_ui_screen(_screen_menu_background, channel, window_slot, 0)
 {
 }
 
@@ -1692,7 +1695,7 @@ public:
 
 // @retail 0x2b7372
 c_online_menu_prompt_screen::c_online_menu_prompt_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0x1b, channel, window_slot, user_flags)
+	c_ui_screen(_screen_online_menu_prompt, channel, window_slot, user_flags)
 {
 }
 
@@ -1745,7 +1748,7 @@ c_ui_screen *__stdcall notification_screen_load(s_screen_parameters *parameters)
 
 // @retail 0x2b73dd
 c_notification_screen::c_notification_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xc0, channel, window_slot, user_flags)
+	c_ui_screen(_screen_notification, channel, window_slot, user_flags)
 {
 	text[0] = 0;
 }
@@ -1830,7 +1833,7 @@ c_ui_screen *__stdcall controller_settings_screen_load(s_screen_parameters *para
 
 // @retail 0x2b7752
 c_controller_settings_screen::c_controller_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x27, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_controller_settings, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1865,7 +1868,7 @@ c_ui_screen *__stdcall multiplayer_settings_screen_load(s_screen_parameters *par
 
 // @retail 0x2b77e6
 c_multiplayer_settings_screen::c_multiplayer_settings_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x2f, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_multiplayer_settings, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1901,7 +1904,7 @@ c_ui_screen *__stdcall subtitle_setting_screen_load(s_screen_parameters *paramet
 
 // @retail 0x2b78c5
 c_subtitle_setting_screen::c_subtitle_setting_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xf2, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_subtitle_setting, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -1979,7 +1982,7 @@ c_ui_screen *__stdcall squad_leader_screen_load(s_screen_parameters *parameters)
 
 // @retail 0x2b8572
 c_squad_leader_screen::c_squad_leader_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xb1, channel, window_slot, user_flags),
+	c_ui_screen(_screen_squad_leader, channel, window_slot, user_flags),
 	list(user_flags)
 {
 }
@@ -2278,7 +2281,7 @@ void c_feedback_list::handle_item(s_controller_reference **controller, long *ite
 
 // @retail 0x2b868e
 c_live_feedback_dialog_screen::c_live_feedback_dialog_screen(long channel, long window_slot, word user_flags, long mode) :
-	c_screen_with_menu(0x22, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_live_feedback, channel, window_slot, user_flags, &list),
 	list(user_flags, mode)
 {
 	this->mode = mode;
@@ -2382,7 +2385,7 @@ c_ui_screen *__stdcall multiple_choice_screen_load(s_screen_parameters *paramete
 
 // @retail 0x2b8b71
 c_multiple_choice_screen::c_multiple_choice_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xe6, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_multiple_choice, channel, window_slot, user_flags, &list),
 	list(user_flags),
 	title_string_id(0)
 {
@@ -2602,7 +2605,7 @@ void c_passcode_screen::load(void *parameters)
 
 // @retail 0x2ba497
 c_passcode_screen::c_passcode_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0x15, channel, window_slot, user_flags)
+	c_ui_screen(_screen_passcode, channel, window_slot, user_flags)
 {
 	entered_count = 0;
 }
@@ -2700,7 +2703,7 @@ void c_actions_screen::on_loaded()
 
 // @retail 0x2bab33
 c_actions_screen::c_actions_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc2, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_actions, channel, window_slot, user_flags, &list),
 	mode(_actions_screen_profile),
 	list(user_flags)
 {
@@ -2792,7 +2795,7 @@ c_ui_screen *__stdcall difficulty_screen_load_squad(s_screen_parameters *paramet
 
 // @retail 0x2bb477
 c_difficulty_screen::c_difficulty_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_difficulty, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }
@@ -2819,7 +2822,7 @@ public:
 // @retail 0x2bb2db
 c_ui_screen *__stdcall custom_game_maps_screen_load(s_screen_parameters *parameters)
 {
-	c_custom_game_maps_screen *screen = new c_custom_game_maps_screen(parameters->channel, parameters->window_slot, parameters->user_flags, 0xce, false);
+	c_custom_game_maps_screen *screen = new c_custom_game_maps_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _screen_maps_for_squad, false);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -2831,7 +2834,7 @@ c_ui_screen *__stdcall custom_game_maps_screen_load(s_screen_parameters *paramet
 // @retail 0x2bb31d
 c_ui_screen *__stdcall custom_game_maps_screen_load_coop(s_screen_parameters *parameters)
 {
-	c_custom_game_maps_screen *screen = new c_custom_game_maps_screen(parameters->channel, parameters->window_slot, parameters->user_flags, 0x11, true);
+	c_custom_game_maps_screen *screen = new c_custom_game_maps_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _screen_maps, true);
 
 	screen->is_heap_allocated = true;
 	screen->screen_queue_in_window(parameters);
@@ -2864,16 +2867,6 @@ struct s_map_list_item
 	long map_id;
 };
 
-struct s_map_description_view
-{
-	long map_id;
-	byte unknown04[4];
-	long bitmap_tag_index;
-	byte unknown0c[0x24c - 0xc];
-	/* one for each language (cached_language.h) */
-	wchar_t descriptions[8][0x80];
-};
-
 /* The preview pairs the focused map's first image with its description in the current language. */
 // @retail 0x2c9b7c
 void c_custom_game_maps_screen::update_tree()
@@ -2885,13 +2878,13 @@ void c_custom_game_maps_screen::update_tree()
 
 	if (datum)
 	{
-		s_map_description_view *map = (s_map_description_view *)level_find_multiplayer_map(datum->map_id);
+		s_multiplayer_level_entry *map = level_find_multiplayer_map(datum->map_id);
 
 		if (map)
 		{
 			if (bitmap)
 			{
-				bitmap_widget_set_bitmap((s_picture_widget_view *)bitmap, bitmap_tag_get_bitmap(map->bitmap_tag_index, 0));
+				bitmap_widget_set_bitmap((s_picture_widget_view *)bitmap, bitmap_tag_get_bitmap(map->picture.tag_index, 0));
 			}
 			if (text)
 			{
@@ -3115,14 +3108,6 @@ struct s_playlist_item_view
 
 void playlist_list_focus_playlist(c_playlist_saved_game_file_list *list);
 
-/* Matchmaking compares the access level at offset 0x204 in the player slot with each playlist's minimum. */
-struct s_player_slot_playlist_access_view
-{
-	byte unknown000[0x204];
-	long access_level;
-	byte unknown208[0xc70 - 0x208];
-};
-
 /* The editor puts the create command before the saved playlists. Matchmaking requires readable
    variant data for every entry. Playlists marked for everyone skip the player level check. */
 // @retail 0x2b1ff4
@@ -3146,7 +3131,7 @@ void c_playlist_saved_game_file_list::fill()
 		for (i = 0; i < k_listed_playlist_count; i++)
 		{
 			if (matchmaking_hopper_index_is_valid(i) &&
-				(matchmaking_hopper_is_always_listed(i) || ((s_player_slot_playlist_access_view *)g_player_slots)[get_controller_index()].access_level >= matchmaking_hopper_get_required_level(i)))
+				(matchmaking_hopper_is_always_listed(i) || ((s_player_slot_view *)g_player_slots)[get_controller_index()].bungienet_user_level >= matchmaking_hopper_get_required_level(i)))
 			{
 				byte block[k_matchmaking_hopper_map_block_size];
 
@@ -3408,7 +3393,7 @@ void c_playlist_listing_screen::update_tree()
 // @retail 0x230c8d
 c_ui_screen *__stdcall playlist_listing_screen_load_matchmaking(s_screen_parameters *parameters)
 {
-	long screen_id = parameters->channel == _window_channel_3 ? 0xed : 0xdb;
+	long screen_id = parameters->channel == _window_channel_3 ? _screen_playlists_in_channel_3 : _screen_playlists;
 	c_playlist_listing_screen *screen = new c_playlist_listing_screen(parameters->channel, parameters->window_slot, parameters->user_flags, _playlist_listing_matchmaking);
 
 	screen->is_heap_allocated = true;
@@ -3430,7 +3415,7 @@ c_ui_screen *__stdcall playlist_listing_screen_load_edit(s_screen_parameters *pa
 	screen->list.includes_hoppers = false;
 	screen->list.includes_saved_files = true;
 	screen->list.includes_create_item = true;
-	screen->set_screen_id(0xb3);
+	screen->set_screen_id(_screen_playlist_editing);
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -3444,7 +3429,7 @@ c_ui_screen *__stdcall playlist_listing_screen_load_saved(s_screen_parameters *p
 	screen->list.includes_hoppers = false;
 	screen->list.includes_saved_files = true;
 	screen->list.includes_create_item = false;
-	screen->set_screen_id(0xdc);
+	screen->set_screen_id(_screen_saved_playlists);
 	screen->screen_queue_in_window(parameters);
 	return screen;
 }
@@ -4006,13 +3991,6 @@ void c_handicap_settings_edit_list::bind_item_row(c_ui_widget *item, long unused
 	}
 }
 
-struct s_player_slot_handicap_view
-{
-	byte unknown000[0x200];
-	long handicap;
-	byte unknown204[0xc70 - 0x204];
-};
-
 /* The menu sends the player's record with the new handicap to the session before it closes. */
 // @retail 0x2b4c45
 void c_handicap_settings_edit_list::handle_item(s_controller_reference **controller, long *item)
@@ -4020,16 +3998,16 @@ void c_handicap_settings_edit_list::handle_item(s_controller_reference **control
 	switch ((short)*item)
 	{
 	case _player_handicap_none:
-		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_none;
+		((s_player_slot_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_none;
 		break;
 	case _player_handicap_1:
-		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_1;
+		((s_player_slot_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_1;
 		break;
 	case _player_handicap_2:
-		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_2;
+		((s_player_slot_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_2;
 		break;
 	case _player_handicap_3:
-		((s_player_slot_handicap_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_3;
+		((s_player_slot_view *)g_player_slots)[(*controller)->controller_index].handicap = _player_handicap_3;
 		break;
 	}
 	player_slot_send_session_record((*controller)->controller_index);
@@ -4494,14 +4472,6 @@ enum
 	_text_clan_message_all = 0x1a0002a3,
 	_text_clan_invite_all_to_game = 0x190002a4,
 	_text_clan_leave = 0xa0002a5
-};
-
-/* The rank (e_clan_rank) in the membership record that player_slot_get_clan_roster_entry copies. */
-struct s_clan_membership
-{
-	byte unknown00[0x1c];
-	long rank;
-	byte unknown20[0x94 - 0x20];
 };
 
 // The lowest rank can only leave the clan. The others may invite a player by name, write to the whole clan and, in
@@ -5012,13 +4982,6 @@ void c_mp_change_teams_list::bind_item_row(c_ui_widget *item, long unused)
 	list_item_set_table_text(this, item, table, 0, k_variant_team_limit + 1);
 }
 
-struct s_player_slot_team_view
-{
-	byte unknown000[0x1fc];
-	long team;
-	byte unknown200[0xc70 - 0x200];
-};
-
 /* The menu compares the choice with the player's team in the session.
    It sends a new player record only if the team changes. */
 // @retail 0x2b4e5a
@@ -5036,7 +4999,7 @@ void c_mp_change_teams_list::handle_item(s_controller_reference **controller, lo
 
 			if (team != datum->item)
 			{
-				((s_player_slot_team_view *)g_player_slots)[(*controller)->controller_index].team = datum->item;
+				((s_player_slot_view *)g_player_slots)[(*controller)->controller_index].team = datum->item;
 				player_slot_send_session_record((*controller)->controller_index);
 			}
 		}
@@ -5740,7 +5703,7 @@ screen_load_proc c_profile_select_screen::get_load_proc()
 // Edit mode lets the player preview the focused profile and open its settings.
 // @retail 0x2b1a1c
 c_profile_select_screen::c_profile_select_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc1, channel, window_slot, user_flags, &profile_choices),
+	c_screen_with_menu(_screen_profile_select, channel, window_slot, user_flags, &profile_choices),
 	profile_choices(user_flags)
 {
 	is_new_entry_focused = false;

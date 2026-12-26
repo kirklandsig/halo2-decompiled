@@ -15,7 +15,8 @@
 enum
 {
 	k_saved_game_name_length = 16,
-	k_saved_game_path_capacity = 256
+	k_saved_game_path_capacity = 256,
+	k_drive_root_capacity = 8 /* a drive's letter, colon and backslash */
 };
 
 /* Each entry stores the directory and up to k_saved_game_name_length characters of the display name.
@@ -230,10 +231,13 @@ wchar_t const *saved_game_type_get_assault_name(long language);
 wchar_t const *saved_game_type_get_territories_name(long language);
 wchar_t const *saved_game_type_get_playlist_name(long language);
 
+/* the room for a save's name after its localized type and the separator */
+enum { k_saved_game_full_name_capacity = 128 };
+
 /* Slot allocation, file removal and checks for available names use the same formatted name. */
 struct s_saved_game_name
 {
-	word text[128];
+	word text[k_saved_game_full_name_capacity];
 
 	bool fill(long type, word const *display_name, long language)
 	{

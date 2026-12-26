@@ -20,6 +20,7 @@
 #include "menu_screens.h"
 #include "settings_menu_rows.h"
 #include "player_slots.h"
+#include "screen_ids.h"
 
 /* The rows of the menu, in the order in which the list has them. */
 enum e_mp_pause_game_item
@@ -67,7 +68,7 @@ c_ui_screen *__stdcall mp_pause_game_open(s_screen_parameters *parameters)
 
 // @retail 0x147605
 c_mp_pause_game_screen::c_mp_pause_game_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0xc3, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_match_paused, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }

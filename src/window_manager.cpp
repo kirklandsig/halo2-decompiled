@@ -58,6 +58,7 @@
 #include "game_variant_presets.h"
 #include "player_slots.h"
 #include "player_slot_sign_in.h"
+#include "screen_ids.h"
 
 c_window_manager g_window_manager;
 
@@ -72,7 +73,7 @@ long g_window_manager_last_missing_screen = NONE;
 void __stdcall player_slot_store_profile(long player, s_player_profile_settings *settings, long profile_index);
 
 // Sets the loaded screen as the next one in its window or frees it if no window fits the request. The opening
-// sound is left out for the press start screen (9) and for a return to an earlier screen.
+// sound is left out for the press start screen and for a return to an earlier screen.
 // @retail 0x147f6d
 void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 {
@@ -106,7 +107,7 @@ void c_ui_screen::screen_queue_in_window(s_screen_parameters *parameters)
 
 	if (window)
 	{
-		if (!(parameters->type & k_screen_is_return_flag) && screen_id != 9)
+		if (!(parameters->type & k_screen_is_return_flag) && screen_id != _screen_title)
 		{
 			ui_play_sound(_ui_sound_open_screen);
 		}
@@ -880,7 +881,7 @@ void window_manager_sign_out()
 		{
 			c_ui_screen *screen = screens[j];
 
-			if (screen && screen->screen_id == 0xb6)
+			if (screen && screen->screen_id == _screen_online_task)
 			{
 				((s_online_task_screen_view *)screen)->task_index = NONE;
 			}
@@ -1756,13 +1757,6 @@ void window_manager_render(long index, long fallback_index, c_render_window *win
 	}
 }
 
-/* the part of the user interface globals tag with the names of the types of saved files */
-struct s_ui_saved_game_strings_view
-{
-	byte unknown00[0x11c];
-	long saved_game_type_strings;
-};
-
 // Sets the shell mode from the scenario's type and prepares the windows for a new map. In the main menu it
 // also resets the built-in saved files and adds the game variant presets. It then tries any pending join.
 // @retail 0x14784e
@@ -1785,10 +1779,10 @@ void window_manager_initialize_for_map()
 	}
 	if (g_window_manager_shell_mode == _shell_mode_main_menu)
 	{
-		s_ui_saved_game_strings_view *globals = (s_ui_saved_game_strings_view *)ui_definition_get();
+		s_ui_globals_definition *globals = ui_definition_get();
 		if (globals)
 		{
-			saved_game_initialize_for_menu(globals->saved_game_type_strings);
+			saved_game_initialize_for_menu(globals->string_list.tag_index);
 		}
 		s_user_interface_shared_globals *shared = (s_user_interface_shared_globals *)ui_mode_definition_get();
 		if (shared && shared->game_variant_settings.tag_index != NONE)

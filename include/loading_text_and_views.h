@@ -11,8 +11,10 @@ struct s_render_camera_source;
 /* Unlisted languages use the English label. */
 wchar_t const *__fastcall loading_text_get(void);
 
-/* The label and formatted percentage share a limit of 62 characters. A zero at index 62 ends the string
-   even when the formatted text fills every available slot. */
+/* the most characters of the line with the label and the percentage */
+enum { k_loading_line_length = 62 };
+
+/* Appends to that line. What does not fit is cut off. */
 wchar_t *__cdecl ustrnzcatf(wchar_t *buffer, wchar_t const *format, ...);
 
 /* A player's grid cells determine the screen bounds and the scale of the field of view. Layout 0 is a

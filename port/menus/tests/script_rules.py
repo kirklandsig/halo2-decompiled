@@ -13,6 +13,7 @@ from runner.run_report import STILL_GOING, pad_presses, reads_of_presses, report
 from runner.screens import GUARD_SCREENS
 from runner.scripts import (
     CAMPAIGN, check_script, expected_row, expected_screen, level_offsets, read_steps, script_settings)
+from runner.source_numbers import source_in_numbers
 from tests.common import PLAY, check, presses, read_file, run_py, scratch_root, scripts, steps_of, written
 
 
@@ -82,8 +83,11 @@ def rows_named_fit_the_lists():
     made = {}
     for path in glob.glob(os.path.join(ROOT, "src", "*.cpp")):
         with open(path, encoding="latin-1") as f:
-            for name, room in re.findall(r'user_interface_data_new\("([^"]+)", (\w+),', f.read()):
-                made.setdefault(name, set()).add(room)
+            makes_lists = 'user_interface_data_new("' in f.read()
+        # (the room may have a name; only the files that make lists are read with their numbers written out)
+        for name, room in re.findall(r'user_interface_data_new\("([^"]+)", (\w+),',
+                                     source_in_numbers(path) if makes_lists else ""):
+            made.setdefault(name, set()).add(room)
     for screen, (name, rows, why) in LISTS.items():
         assert name in made and len(made[name]) == 1, (hex(screen), name, made.get(name))
         room = int(made[name].copy().pop(), 0)

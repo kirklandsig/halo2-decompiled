@@ -490,8 +490,6 @@ void profile_select_update_model(dword const *appearance, c_ui_model_view *widge
 }
 
 struct s_player_profile;
-struct s_campaign_level_entry;
-struct s_localized_name;
 void player_profile_get_highest_key(s_player_profile *profile, long *best_key, long *best_index);
 
 // Shows the profile's name, model, colors, thumbstick layout and button layout.
@@ -598,7 +596,7 @@ void c_profile_select_screen::update_tree()
 				s_campaign_level_entry *level = level_find_campaign_definition(map_id);
 				if (level)
 				{
-					word *level_name = (word *)localized_name_get((s_localized_name *)level);
+					word *level_name = (word *)level_get_campaign_name(level);
 					text->widget_get_text_buffer()->set_text(level_name);
 					goto level_text_done;
 				}

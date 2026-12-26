@@ -8,14 +8,18 @@
 #include "ui_widget_base.h"
 #include "layout_checks.h"
 
-/* the most players and teams of a match */
-enum { k_postgame_row_limit = 16 };
+enum
+{
+	k_postgame_row_limit = 16, /* the most players and teams of a match */
+	k_postgame_name_length = 0x20,
+	k_postgame_text_length = 0x10
+};
 
 struct s_postgame_player
 {
 	s_postgame_player();
-	word name[0x20];
-	word score_text[0x10];
+	word name[k_postgame_name_length];
+	word score_text[k_postgame_text_length];
 	long kills;
 	long times_killed;
 	long assisted_kills;
@@ -43,7 +47,7 @@ struct s_postgame_player
 	long kills_against_player[k_postgame_row_limit];
 	/* The row uses the player's emblem and colors. */
 	dword appearance[4];
-	word standing_text[0x10];
+	word standing_text[k_postgame_text_length];
 	/* The low two bits of c in the online identity give the guest number. */
 	s_id_triplet id;
 	/* The game type selects the two extra columns on the player scores screen. */
@@ -54,14 +58,14 @@ struct s_postgame_player
 struct s_postgame_team
 {
 	s_postgame_team();
-	word name[0x20];
-	word score[0x10];
+	word name[k_postgame_name_length];
+	word score[k_postgame_text_length];
 	/* First place is 0. */
 	short standing;
 	/* The team index determines the row color. */
 	short color_index;
 	/* The screen shows the localized text for the team's place. */
-	word place[0x10];
+	word place[k_postgame_text_length];
 };
 
 CHECK_SIZE(s_postgame_player, 0x114);

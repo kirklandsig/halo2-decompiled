@@ -25,6 +25,7 @@
 #include "input_gamepads.h"
 #include "dialog_callbacks.h"
 #include "settings_menu_rows.h"
+#include "screen_ids.h"
 
 bool online_user_requires_passcode(const XONLINE_USER *user);
 bool __stdcall dialog_callback_dashboard_account_signup(long controller_index);
@@ -373,7 +374,7 @@ c_ui_screen *__stdcall online_open_account_picker(s_screen_parameters *parameter
 
 // @retail 0x24b4e7
 c_gamertag_select_screen::c_gamertag_select_screen(long channel, long window_slot, word user_flags) :
-	c_screen_with_menu(0x14, channel, window_slot, user_flags, &list),
+	c_screen_with_menu(_screen_choose_account, channel, window_slot, user_flags, &list),
 	list(user_flags)
 {
 }

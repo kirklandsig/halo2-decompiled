@@ -22,27 +22,15 @@
 #include "network_session_leave_query.h"
 #include "session_local_users.h"
 
-enum e_session_manager_state
+/* The stages as the session manager counts them (matchmaking_get_stage). The menus have numbers of their own,
+   e_matchmaking_stage in session_lobby.h. */
+enum e_manager_matchmaking_stage
 {
-	_session_manager_state_none = 0,
-	_session_manager_state_pre_game = 1,
-	_session_manager_state_start_game = 2,
-	_session_manager_state_in_game = 3,
-	_session_manager_state_post_game = 4,
-	_session_manager_state_joining = 5,
-	_session_manager_state_matchmaking = 6,
-	_session_manager_state_start_match = 7,
-	_session_manager_state_in_match = 8,
-	_session_manager_state_post_match = 9
-};
-
-enum e_matchmaking_stage
-{
-	_matchmaking_stage_none = 0,
-	_matchmaking_stage_searching = 1,
-	_matchmaking_stage_gathering = 2,
-	_matchmaking_stage_joining = 3,
-	_matchmaking_stage_starting_match = 5
+	_manager_matchmaking_stage_none = 0,
+	_manager_matchmaking_stage_searching = 1,
+	_manager_matchmaking_stage_gathering = 2,
+	_manager_matchmaking_stage_joining = 3,
+	_manager_matchmaking_stage_starting_match = 5
 };
 
 enum e_matchmaking_status
@@ -103,14 +91,14 @@ s_session_states g_session_lifecycle_state;
    network_session_manager_matchmaking_stage gives the same stage to the menus. */
 static __forceinline long network_session_manager_get_state(void)
 {
-	long stage = _matchmaking_stage_none;
+	long stage = _manager_matchmaking_stage_none;
 	switch (g_session_lifecycle_state.state)
 	{
 	case _session_manager_state_matchmaking:
 		stage = matchmaking_get_stage(&g_session_lifecycle_state.state_matchmaking);
 		break;
 	case _session_manager_state_start_match:
-		stage = _matchmaking_stage_starting_match;
+		stage = _manager_matchmaking_stage_starting_match;
 		break;
 	}
 	return stage;
@@ -129,7 +117,7 @@ bool __stdcall network_session_manager_player_counts(long players_out, long maxi
 	if (mode == _matchmaking_status_in_progress)
 	{
 		long stage = network_session_manager_get_state();
-		if (stage == _matchmaking_stage_gathering || stage == 4)
+		if (stage == _manager_matchmaking_stage_gathering || stage == 4)
 			result = matchmaking_get_player_counts(&g_session_lifecycle_state.state_matchmaking, (long *)players_out, (long *)maximum_out, (long *)minimum_out);
 	}
 	return result;

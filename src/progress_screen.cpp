@@ -8,31 +8,7 @@
 #include "progress_screen.h"
 #include "window_manager.h"
 #include "record_pool.h"
-
-/* Reports on the task: returns 1 when it is done, and may set the text to show and the fraction done. */
-typedef long (__stdcall *progress_screen_poll)(void *context, long *description, real *fraction, long *error);
-typedef void (__stdcall *progress_screen_cleanup)(void *context);
-
-class c_progress_screen : public c_ui_screen
-{
-public:
-	c_progress_screen(long channel, long window_slot, word user_flags);
-	virtual ~c_progress_screen();
-	virtual void update_tree();
-	virtual bool handle_event(s_widget_event *event);
-	virtual void load(void *parameters);
-	virtual screen_load_proc get_load_proc();
-
-	void configure(long string_handle, progress_screen_poll poll, progress_screen_cleanup cleanup, void *context);
-
-	void *context;
-	real fraction;
-	bool finished;
-	progress_screen_poll poll;
-	progress_screen_cleanup cleanup;
-	long string_handle;
-	long description;
-};
+#include "screen_ids.h"
 
 // @retail 0x2acaae
 screen_load_proc c_progress_screen::get_load_proc()
@@ -57,7 +33,7 @@ void __stdcall progress_screen_show(long window_slot, long user_flags, long stri
 // The initial fraction of -1 hides the bar until the task reports a nonnegative fraction.
 // @retail 0x2acaf3
 c_progress_screen::c_progress_screen(long channel, long window_slot, word user_flags) :
-	c_ui_screen(0xee, channel, window_slot, user_flags),
+	c_ui_screen(_screen_progress, channel, window_slot, user_flags),
 	fraction(-1.0f),
 	finished(false),
 	poll(NULL),
