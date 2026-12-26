@@ -360,7 +360,7 @@ struct s_engine_player
 	byte unknown1ae[6];
 	long death_round_ticks;
 	byte unknown1b8[0x1d8 - 0x1b8];
-	s_player_shot marks[s_player_datum::k_shot_log_capacity];
+	s_player_shot shot_log[s_player_datum::k_shot_log_capacity];
 	byte unknown218[0x21c - 0x218];
 };
 
@@ -1783,7 +1783,7 @@ short player_shot_log_add(long player_index, byte damage_type)
 
 		for (i = 0; i < s_player_datum::k_shot_log_capacity; i++)
 		{
-			s_player_shot *mark = &player->marks[i];
+			s_player_shot *mark = &player->shot_log[i];
 			long age = g_game_time_globals->game_time - mark->time;
 
 			if (mark->identifier == NONE || age > maximum_age)
@@ -1799,9 +1799,9 @@ short player_shot_log_add(long player_index, byte damage_type)
 		}
 		long time = g_game_time_globals->game_time;
 		result = g_game_engine_next_shot_id++;
-		player->marks[slot].identifier = result;
-		player->marks[slot].damage_type = damage_type;
-		player->marks[slot].time = time;
+		player->shot_log[slot].identifier = result;
+		player->shot_log[slot].damage_type = damage_type;
+		player->shot_log[slot].time = time;
 		game_results_add_category_statistic(player_index & 0xffff, k_shot_fired_stat, game_results_category_from_damage_type(damage_type), 1);
 	}
 	return result;
@@ -1831,7 +1831,7 @@ void player_shot_log_credit_hit(long player_index, short identifier, long other_
 		{
 			for (long i = 0; i < s_player_datum::k_shot_log_capacity; i++)
 			{
-				s_player_shot *mark = &player->marks[i];
+				s_player_shot *mark = &player->shot_log[i];
 
 				if (mark->identifier == identifier)
 				{

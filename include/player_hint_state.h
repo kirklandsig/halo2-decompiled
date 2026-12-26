@@ -9,10 +9,12 @@
 #include "local_players.h"
 #include "layout_checks.h"
 
-/* Indices into the HUD hint table. Lower indices normally take precedence. */
+/* Indices into the HUD hint table. Lower indices normally take precedence. The number in a vehicle hint is
+   the hint_type of the vehicle's tag (e_vehicle_hint_type in vehicle_tag_definition.h): type 1 asks for the
+   offhand trigger, type 3 for firing and boosting, type 4 for boosting, the B button and tricks. */
 enum e_player_hint
 {
-	_hint_toggle = 0,
+	_hint_toggle = 0, /* the light or camouflage button */
 	_hint_crouch = 1,
 	_hint_look_both_ways = 2,
 	_hint_unused_3 = 3,
@@ -43,7 +45,7 @@ enum e_player_hint
 	_hint_vehicle_3_boost = 28,
 	_hint_vehicle_4_trick = 29,
 	_hint_team_chat = 30,
-	_hint_priority_toggle = 31,
+	_hint_priority_toggle = 31, /* the same button, ahead of all other hints on the tick it first qualifies */
 	k_player_hint_count
 };
 
@@ -132,7 +134,8 @@ struct s_player_hint_state
 	dword hint_progress[k_hint_progress_word_count];
 	long profile_index;  /* File to receive this progress, or NONE. */
 	byte pending_hint_flags;  /* Toggle and crouch requests from scripts. */
-	/* Recent actions count down from one second. Weapon switches share a two-second window. */
+	/* Recent actions count down from one second. Each counted weapon switch starts a two-second timer again,
+	   and the count returns to zero when the timer runs out. */
 	byte device_use_ticks;
 	byte weapon_switch_reset_ticks;
 	byte weapon_switch_count;
@@ -232,7 +235,8 @@ void player_hint_state_initialize(void);
 /* Enables hints for the new map and clears each player's current hint and link to a profile. */
 void player_hint_state_initialize_for_new_map(void);
 
-/* Saves the changed hint progress of the players to their profile files. */
+/* Saves each local player's changed hint progress to the profile file that it came from. Nothing is saved if
+   another profile, or none, is signed in on the controller by then. */
 void player_hint_state_dispose_from_old_map(void);
 
 #endif

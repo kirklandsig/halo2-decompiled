@@ -42,8 +42,8 @@ CHECK_SIZE(s_switch_volume, 0x44);
 
 // This stride applies only to cutscene flags; a trigger volume's corner is at the same offset in a
 // larger record. Keep byte strides when the compiler chooses between a flag and a volume.
-#define REGROUP_POSITION(markers, index) \
-	((point3f *)((markers) + (index) * (long)sizeof(s_cutscene_flag) + offsetof(s_cutscene_flag, position)))
+#define REGROUP_POSITION(flags, index) \
+	((point3f *)((flags) + (index) * (long)sizeof(s_cutscene_flag) + offsetof(s_cutscene_flag, position)))
 
 // Restores a returning player in the old slot and notifies the game engine. Even a record marked
 // as having left counts as an active player here. The simulation adds the
@@ -118,7 +118,9 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 	}
 }
 
-// Makes the players anew in their slots before the map is reset, keeping identity, machine and configuration.
+// Lets the active players join again in their own slots before the map resets. Each keeps the same identity,
+// machine and submitted settings. Unless the simulation is restarting, every occupied slot is marked for a
+// first spawn, even that of a player who has left.
 // @retail 0x14bac0
 void players_prepare_for_map_reset()
 {
@@ -131,9 +133,10 @@ void players_prepare_for_map_reset()
 	players_pending_creation_process(iterator_reference);
 }
 
-// After a trigger volume switches the structure BSP, the scenario can shift all players and their
-// vehicles together, then regroup the other players. Even without a switch request, the game clears
-// every player's cluster and updates the dead flags. Failed placement on foot requests an immediate respawn.
+// Moves the players after a trigger volume has switched the level to another structure BSP. The scenario can
+// shift all players and their vehicles together, then regroup the others at a flag or beside the player who
+// touched the trigger. Failed placement on foot requests an immediate respawn. Even without a switch, the game clears
+// every player's cluster and updates the dead flags.
 // @retail 0x14b6a0
 void players_relocate_after_bsp_load()
 {
@@ -148,12 +151,12 @@ void players_relocate_after_bsp_load()
 		s_player_datum *player = PLAYER_DATUM_AT(player_index);
 		if (record->destination_flag_index != NONE)
 		{
-			byte *markers = (byte *)scenario->cutscene_flags;
+			byte *flags = (byte *)scenario->cutscene_flags;
 			/* The offset runs from the origin cutscene flag or trigger volume to the destination flag. */
-			point3f const *destination = REGROUP_POSITION(markers, record->destination_flag_index);
+			point3f const *destination = REGROUP_POSITION(flags, record->destination_flag_index);
 			point3f const *origin;
 			if (record->origin_flag_index != NONE)
-				origin = REGROUP_POSITION(markers, record->origin_flag_index);
+				origin = REGROUP_POSITION(flags, record->origin_flag_index);
 			else
 				origin = (point3f *)(scenario->trigger_volumes +
 					record->trigger_volume_index * (long)sizeof(s_switch_volume) + offsetof(s_switch_volume, corner));
@@ -178,11 +181,11 @@ void players_relocate_after_bsp_load()
 					do
 					{
 						root = unit;
-						s_object_common_datum *object = headers[unit & 0xffff].object;
+						s_object_common_datum *object = headers[unit & k_object_pool_index_mask].object;
 						unit = object->parent_index;
 					}
 					while (unit != NONE);
-					long slot = root & 0xffff;
+					long slot = root & k_object_pool_index_mask;
 
 					if (g_object_search_marks.marks[slot] != g_object_search_marks.stamp)
 					{
@@ -206,11 +209,11 @@ void players_relocate_after_bsp_load()
 			bool have_alternate = false;
 			point3f destination, alternate;
 			// Each supplied flag must be clear. The game retries the same point unchanged.
-			short target_marker = record->regroup_flag_index;
-			if (target_marker != NONE)
+			short regroup_flag = record->regroup_flag_index;
+			if (regroup_flag != NONE)
 			{
-				s_cutscene_flag *marker = &scenario->cutscene_flags[target_marker];
-				point3f point = marker->position;
+				s_cutscene_flag *flag = &scenario->cutscene_flags[regroup_flag];
+				point3f point = flag->position;
 #if GAME_BUILD /* The console's code tests a flag inside solid ground for ever. Here it counts as no flag. */
 				have_destination = !collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&point, NONE, NONE);
@@ -223,11 +226,11 @@ void players_relocate_after_bsp_load()
 #endif
 				destination = point;
 			}
-			short alternate_marker = record->alternate_flag_index;
-			if (alternate_marker != NONE)
+			short alternate_flag = record->alternate_flag_index;
+			if (alternate_flag != NONE)
 			{
-				s_cutscene_flag *marker = &scenario->cutscene_flags[alternate_marker];
-				point3f point = marker->position;
+				s_cutscene_flag *flag = &scenario->cutscene_flags[alternate_flag];
+				point3f point = flag->position;
 #if GAME_BUILD
 				have_alternate = !collision_point_is_inside_solid(k_collision_level_geometry_mask,
 					(s_vehicle_ray const *)&point, NONE, NONE);

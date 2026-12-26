@@ -91,12 +91,12 @@ struct s_player_action_buttons
 	dword secondary_fire_held : 1;
 	dword main_replicated_primary : 1;
 	dword main_replicated_secondary : 1;
-	dword main_switch : 1;
+	dword main_switch_requested : 1;
 	dword offhand_primary_fire_held : 1;
 	dword offhand_secondary_fire_held : 1;
 	dword offhand_replicated_primary : 1;
 	dword offhand_replicated_secondary : 1;
-	dword offhand_switch : 1;
+	dword offhand_switch_requested : 1;
 	dword grenade_requested : 1;
 	dword unit_weapon_lowered : 1;
 	dword reload_requested : 1;

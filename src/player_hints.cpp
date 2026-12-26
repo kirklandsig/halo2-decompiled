@@ -69,6 +69,7 @@ void player_hint_on_grenade_pickup(long player_index)
 		g_player_hint_globals->players[index].grenade_pickup_ticks = (byte)g_game_time_globals->ticks_per_second;
 }
 
+// Adds one kind of scripted hint request to those pending for a local player.
 PRIVATE inline void player_hint_set_request_flag(long local_index, byte request_flag)
 {
 	long player_index = local_index == NONE ? NONE : g_local_player_assignments->entries[local_index];
@@ -327,8 +328,8 @@ bool __stdcall player_hint_advance_progress(long index, s_player_hint_state *sta
 	return completed;
 }
 
-// Notes for one second that a local player killed an enemy unit, and by the kind of damage whether it was
-// with a grenade, a melee attack or a weapon.
+// Notes that a local player killed an enemy unit with a grenade, in melee or with a weapon, by the kind of
+// damage. Other kinds note nothing. The note lasts for one second or until the goal test of its hint uses it up.
 // @retail 0x1e8fa0
 void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 {
@@ -356,7 +357,7 @@ void player_hint_on_enemy_kill(long player_index, long object_index, byte kind)
 bool player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_nonzero)
 {
 	s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-	s_unit_record *object = (s_unit_record *)headers[unit_index & 0xffff].object;
+	s_unit_record *object = (s_unit_record *)headers[unit_index & k_object_pool_index_mask].object;
 	bool result = false;
 	// Taking these addresses keeps both arguments on the stack.
 	const long *type_reference = &hint_type;
@@ -364,11 +365,11 @@ bool player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_no
 	if (object->parent_index != NONE && object->parent_seat_index != NONE)
 	{
 		short seat_index = object->parent_seat_index;
-		s_object_header_datum *parent = &headers[object->parent_index & 0xffff];
+		s_object_header_datum *parent = &headers[object->parent_index & k_object_pool_index_mask];
 		if ((1 << parent->type) & k_object_vehicle_flag)
 		{
 			s_vehicle_tag_definition *definition =
-				(s_vehicle_tag_definition *)g_tag_instances[parent->object->definition_index & 0xffff].bytes;
+				(s_vehicle_tag_definition *)g_tag_instances[parent->object->definition_index & k_tag_index_mask].bytes;
 			if (TEST_FIELD_BIT(((s_unit_seat_definition *)definition->unit.seats.address)[seat_index].flags.can_steer))
 			{
 				if (definition->hint_type == *type_reference ||

@@ -663,7 +663,7 @@ long player_slot_get_campaign_level(long index)
 	return result;
 }
 
-void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty);
+void player_profile_get_furthest_level(s_player_profile *profile, long *best_map_id, long *best_difficulty);
 
 /* Returns the furthest known campaign level and its difficulty. Without a profile index or a recognized
    level the results are NONE and the normal difficulty. */
@@ -676,7 +676,7 @@ void player_slot_get_furthest_level(long index, long *best_map_id, long *best_di
 	player_slot_get_profile(index, &profile, &profile_index);
 	if (profile_index != NONE)
 	{
-		player_profile_get_highest_key(&profile, best_map_id, best_difficulty);
+		player_profile_get_furthest_level(&profile, best_map_id, best_difficulty);
 	}
 	else
 	{

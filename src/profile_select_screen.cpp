@@ -506,7 +506,7 @@ void profile_select_update_model(dword const *appearance, c_ui_model_view *widge
 }
 
 struct s_player_profile;
-void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id, long *best_difficulty);
+void player_profile_get_furthest_level(s_player_profile *profile, long *best_map_id, long *best_difficulty);
 
 // Shows the profile's name, model, colors, thumbstick layout and button layout.
 // Shows the difficulty of the furthest completed map and the next map's name, or the last map at the end.
@@ -603,7 +603,7 @@ void c_profile_select_screen::update_tree()
 		if (!is_new_entry)
 		{
 			long map_id, unused_result;
-			player_profile_get_highest_key((s_player_profile *)&entry->settings, &map_id, &unused_result);
+			player_profile_get_furthest_level((s_player_profile *)&entry->settings, &map_id, &unused_result);
 			if (map_id != level_last_campaign_map(k_main_campaign_id))
 			{
 				map_id = level_next_campaign_map(k_main_campaign_id, map_id);
@@ -632,7 +632,7 @@ level_text_done:
 		if (!is_new_entry)
 		{
 			long unused_result, difficulty;
-			player_profile_get_highest_key((s_player_profile *)&entry->settings, &unused_result, &difficulty);
+			player_profile_get_furthest_level((s_player_profile *)&entry->settings, &unused_result, &difficulty);
 			switch (difficulty)
 			{
 			case _game_difficulty_easy:

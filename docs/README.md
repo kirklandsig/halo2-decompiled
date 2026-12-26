@@ -64,7 +64,7 @@ Click on the file and search it for the name of the function.
 | Skulls (campaign modifiers) | | `campaign_modifier_is_active` in [hud_messages.h](../include/hud_messages.h) |
 | Spoken lines of characters | | `ai_dialogue_request_actor_line` in [ai_dialogue_requests.cpp](../src/ai_dialogue_requests.cpp) |
 | Split screen | | `split_screen_choose_grid` in [view_projection_and_weather.cpp](../src/view_projection_and_weather.cpp) |
-| Sword | | `player_apply_unit_action` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
+| Sword | | `player_perform_action_requests` in [player_lifecycle.cpp](../src/player_lifecycle.cpp); `weapon_drain_battery_on_hit` in [weapons.cpp](../src/weapons.cpp) |
 | Teleporter | | `teleporter_update` in [teleporters.cpp](../src/teleporters.cpp) |
 | Tick: the order of everything | [The object tick](notes/object_tick.md) | `game_loop_tick` in [game_loop.cpp](../src/game_loop.cpp) |
 | Voice chat: who hears whom | | `voice_player_settings_choose_route`, `voice_player_settings_update_proximity` in [network_voice.cpp](../src/network_voice.cpp) |

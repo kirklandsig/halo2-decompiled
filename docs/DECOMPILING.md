@@ -268,7 +268,7 @@ graphics headers changes the code for the player count parser.
   as the call instruction.
 - A call can leave a scratch register live when LTCG sees that the
   callee preserves it. The sprint rate in
-  [`player_apply_unit_action`](../src/player_lifecycle.cpp) stays in
+  [`player_perform_action_requests`](../src/player_lifecycle.cpp) stays in
   `xmm2` across several calls in the retail listing.
 - A store through a pointer can make a global lookup necessary again.
   In [player actions](../src/player_lifecycle.cpp), the secondary pickup

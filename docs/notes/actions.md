@@ -2,14 +2,14 @@
 
 `players_update_spawns_and_actions` processes valid input for an active unit when control
 is enabled. It calls `player_action_update_latches` to detect presses and releases, records
-the action for hints and calls `player_apply_unit_action` to handle interactions.
+the action for hints and calls `player_perform_action_requests` to handle interactions.
 
 A flip request for a valid vehicle target clears `k_use_pressed` (mask `0x04`) regardless
 of whether the vehicle turns over. When `k_use_held` (mask `0x02`) is set, the player
 first tries to use the target. Even a blocked seat counts as handled if the code identifies
 the blocker. If the target handler returns false, the player tries to take a weapon in the
 primary hand. Either handler returning true clears `k_use_held`. When any of the three
-returns true, `player_apply_unit_action` sets `0x10` in the player's `flags_word`.
+returns true, `player_perform_action_requests` sets `0x10` in the player's `flags_word`.
 
 A secondary pickup tests `k_switch_held` (mask `0x20`) but clears `k_use_held` on success.
 It sets `0x20` in `flags_word` and cancels the local player's pending weapon switch.
@@ -48,7 +48,7 @@ player keeps the stored pair until the elapsed time exceeds five seconds. If nei
 weapon is tracking, the player clears the pair and timer immediately.
 
 `players_update_spawns_and_actions` then passes the modified input to
-`player_apply_action_to_unit`. It converts yaw and pitch to a facing vector, accounts
+`player_apply_unit_controls`. It converts yaw and pitch to a facing vector, accounts
 for the seat, projects horizontal movement and applies the resulting control record.
 
 ## Actions already in progress

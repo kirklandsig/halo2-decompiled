@@ -27,7 +27,7 @@ static void port_test(void)
 	{
 		memset(&input, 0, sizeof(input));
 		memcpy(&input.facing_yaw, port_aims[i], 8);
-		player_apply_action_to_unit(0, 0, &input);
+		player_apply_unit_controls(0, 0, &input);
 		wrong += memcmp(&port_facing, &port_aims[i][2], 12) != 0;
 	}
 	printf("%d of 6 directions otherwise than the console's\n", wrong);

@@ -10,10 +10,12 @@ struct s_player_hint_definition;
 struct s_player_request_history_entry;
 struct s_player_action;
 
-/* Notes for one second that a player used a device, which fulfils the hint for it. */
+/* Notes for one second that a player tried to use a device, which fulfills the hint for it even if the
+   device refuses. */
 void __fastcall player_hint_on_device_use(long player_index);
 
-/* Notes for one second that a player picked up a grenade, so that the grenade hint can be shown. */
+/* Notes for one second that a player touched a grenade that fits in the inventory, so that the grenade hint
+   can be shown. A distributed client notes it before the host has handed over the grenade. */
 void __fastcall player_hint_on_grenade_pickup(long player_index);
 
 /* Returns the text identifier for a hint or zero if the HUD has no such entry. */
@@ -43,8 +45,8 @@ void __fastcall player_hint_record_action(long player_index, s_player_action *so
    With any_nonzero, any nonzero group also qualifies. */
 bool __fastcall player_drives_vehicle_for_hint(long unit_index, long hint_type, bool any_nonzero);
 
-/* Skips players without a controller. For each remaining player, load hint progress from the profile or
-   clear it if no profile is available. Only incomplete hints can start again. */
+/* Restores each local player's hint progress from the profile signed in on the player's controller, or clears
+   it if there is none. Skips players without a controller. Only incomplete hints can start again. */
 void __fastcall player_hint_state_load_profiles();
 
 /* Advances timers and chooses one hint. A new priority toggle wins this tick. Otherwise lower

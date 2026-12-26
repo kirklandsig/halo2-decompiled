@@ -16,12 +16,14 @@ enum
 	k_player_initial_spawn_flag = 1 << k_player_initial_spawn_bit
 };
 
+/* The low word of a player handle is the slot in g_player_records. */
 #define k_player_slot_mask 0xffff
 
 /* NONE as it reads in the team bytes of s_player_datum and s_session_player. */
 enum { k_no_team_byte = 0xff };
 
-/* The player keeps both the settings sent by the session and the copy checked by the game. */
+/* The player keeps both the settings sent by the session and the copy checked by the game.
+   A hopper is a matchmaking playlist. The hopper levels and the rating give the player's standing in it. */
 struct s_player_settings_block
 {
 	enum
@@ -150,13 +152,13 @@ struct s_player_datum
 	byte outside_world_ticks;
 	union
 	{
-		char melee_ticks;
+		char melee_ticks; /* counts down after a lunge */
 		signed char signed_melee_ticks;
 		byte melee_ticks_byte;
 	};
 	union
 	{
-		char secondary_melee_ticks;
+		char secondary_melee_ticks; /* counts down after a melee strike and holds back the melee button */
 		signed char signed_secondary_melee_ticks;
 		byte secondary_melee_ticks_byte;
 	};
@@ -235,7 +237,7 @@ struct s_player_datum
 	byte unknown1bc[0x1c4 - 0x1bc];
 	short uncredited_kills; /* kills for which the victim was friendly or had no player */
 	byte unknown1c6[0x1d8 - 0x1c6];
-	s_player_shot marks[k_shot_log_capacity];
+	s_player_shot shot_log[k_shot_log_capacity];
 	short spawn_count;
 	byte unknown21a[2];
 };
@@ -301,7 +303,7 @@ CHECK_OFFSET(s_player_datum, death_round_ticks, 0x1b4);
 CHECK_OFFSET(s_player_datum, slayer_target_player_index, 0x1b8);
 CHECK_OFFSET(s_player_datum, ticks_in_hill, 0x1b8);
 CHECK_OFFSET(s_player_datum, uncredited_kills, 0x1c4);
-CHECK_OFFSET(s_player_datum, marks, 0x1d8);
+CHECK_OFFSET(s_player_datum, shot_log, 0x1d8);
 CHECK_OFFSET(s_player_datum, spawn_count, 0x218);
 
 /* The caller supplies a valid player index. This lookup skips the identifier check. */

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* The conditions of the 32 control hints: when each may be shown to a local player, and when the player has
-   done what it asks for. */
+/* The conditions of the 32 control hints. player_hint_can_start tests whether a hint may be shown to a local
+   player, player_hint_has_met_goal whether the player has done what it asks for. Both have one case for each
+   hint in e_player_hint, so look for the same case in both to follow one hint. player_hint_update in
+   player_hints.cpp calls them each tick. */
 
 #include "player_hint_conditions.h"
 #include "player_hint_state.h"
@@ -60,7 +62,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 
 // Both lookups stay macros to preserve the original address calculations.
 #define player_hint_get_unit(object_index, headers) \
-	(*(byte **)((headers) + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
+	(*(byte **)((headers) + ((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)))
 
 // Read the signed inventory slot of the chosen hand, then resolve it to a weapon object index.
@@ -156,7 +158,7 @@ bool player_hint_can_start(long local_index, long type)
 						{
 							s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[
 								((s_object_common_datum *)player_hint_get_unit(parent_index,
-									g_object_headers->data))->definition_index & 0xffff].bytes;
+									g_object_headers->data))->definition_index & k_tag_index_mask].bytes;
 							s_unit_seat_definition const *seat_data =
 								&((s_unit_seat_definition const *)definition->unit.seats.address)[seat];
 							if (!((bool)seat_data->flags.can_steer) && !((bool)seat_data->flags.controls_weapon) &&
@@ -283,8 +285,9 @@ bool player_hint_can_start(long local_index, long type)
 					result = true;
 				break;
 
-			// Both start below a quarter shield. At or above a quarter, the current _hint_low_shield needs
-			// _hint_shield_recharging complete, and the current _hint_shield_recharging needs the shield still recharging.
+			// Both start below a quarter shield, the recharge hint only while the shield recharges. From a quarter
+			// up, only the hint that is current stays eligible: the low shield hint if the recharge hint is
+			// complete, the recharge hint for as long as the shield still recharges.
 			case _hint_low_shield:
 				if (unit->shield_vitality < k_hint_low_shield ||
 					(HINT_FIELD(long, current_hint_index) == _hint_low_shield &&
@@ -311,7 +314,7 @@ bool player_hint_can_start(long local_index, long type)
 					s_object_common_datum *target = (s_object_common_datum *)object_try_get(
 						state->interaction.object_index, k_object_vehicle_flag);
 					if (target && ((s_vehicle_tag_definition const *)g_tag_instances[
-						target->definition_index & 0xffff].bytes)->hint_type != _vehicle_hint_none)
+						target->definition_index & k_tag_index_mask].bytes)->hint_type != _vehicle_hint_none)
 						result = true;
 				}
 				break;
@@ -493,7 +496,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 				}
 				break;
 
-			// The same button satisfies either toggle hint.
+			// Both toggle hints ask for the light or camouflage button.
 			case _hint_toggle:
 				if (HINT_FIELD(byte, action.low_buttons) & (1 << (long)_input_light_bit))
 				{
@@ -582,7 +585,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 
 			// Read the recorded action except for tricks, which the vehicle must actually perform.
 			case _hint_fire_second_weapon:
-				if (HINT_FIELD(dword, action.buttons) & (1 << (long)_input_offhand_trigger_21_bit))
+				if (HINT_FIELD(dword, action.buttons) & (1 << (long)_input_offhand_primary_fire_bit))
 					result = true;
 				break;
 			case _hint_vehicle_3_fire:

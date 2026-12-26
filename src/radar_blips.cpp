@@ -43,7 +43,7 @@ enum
 	k_sensor_hostile_seat_label = 0xa000082,
 
 	// weapon_control_flags holds bits 16 through 23 of the unit's input buttons.
-	k_sensor_fire_mask = (1 << (_input_primary_fire_held_bit - 16)) | (1 << (_input_offhand_trigger_21_bit - 16))
+	k_sensor_fire_mask = (1 << (_input_primary_fire_held_bit - 16)) | (1 << (_input_offhand_primary_fire_bit - 16))
 };
 
 #define k_sensor_image_size 64.0f
