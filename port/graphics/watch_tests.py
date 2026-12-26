@@ -14,7 +14,7 @@ import test_settings
 from graphics_tools import (
     GRAPHICS, LINK, LINK_LIBS, OUT, ROOM_256, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WATCH_FILE,
     WINDOW_CLEARED, WINDOW_DRIVER, build_test, build_watch, checksum, frame_file_known, picture_rows, run,
-    run_built, run_test)
+    run_built, run_test, run_test_program)
 from shape_tests import LEVELS_DRAWN, LEVELS_OWN, LEVELS_SHAPES, LEVELS_TEST, OWN_PASSES, OWN_TEST
 
 # the frames handed on while the drawing threads are behind (behind_test.cpp), on the headless device with one drawing
@@ -343,30 +343,25 @@ def run_watched(folder, programs, job):
         env["LD_LIBRARY_PATH"] = str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
         if "WATCH_CARDS" not in watch:
             env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-    try:
-        if words[0] in programs:
-            command = [programs[words[0]]] + words[1:]
-        else:
-            command = [programs["late" if words[0] in ("hours", "days") else "soon" if name.startswith("soon-") else "watch"]] + words
-        if words[0] == "slept":
-            # stopped once it says it is ready, for some seconds
-            with subprocess.Popen([str(w) for w in command], cwd=ROOT, stdout=subprocess.PIPE, text=True, env=env) as p:
-                first = []
-                for line in p.stdout:
-                    first.append(line)
-                    if line.startswith("ready"):
-                        time.sleep(0.3)
-                        p.send_signal(signal.SIGSTOP)
-                        time.sleep(WATCH_STOPPED)
-                        p.send_signal(signal.SIGCONT)
-            p = subprocess.CompletedProcess(command, p.returncode, "".join(first), "")
-        else:
-            p = subprocess.run([str(w) for w in command], cwd=ROOT, capture_output=True, text=True, errors="replace",
-                               timeout=300, env=env)
-        output, status = p.stdout + "".join("stderr: " + line + "\n" for line in p.stderr.splitlines()), p.returncode
-    except subprocess.TimeoutExpired as e:
-        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-        status = "timeout"
+    if words[0] in programs:
+        command = [programs[words[0]]] + words[1:]
+    else:
+        command = [programs["late" if words[0] in ("hours", "days") else "soon" if name.startswith("soon-") else "watch"]] + words
+    if words[0] == "slept":
+        # stopped once it says it is ready, for some seconds
+        output = ""
+        with subprocess.Popen([str(w) for w in command], cwd=ROOT, stdout=subprocess.PIPE, text=True, env=env) as p:
+            for line in p.stdout:
+                output += line
+                if line.startswith("ready"):
+                    time.sleep(0.3)
+                    p.send_signal(signal.SIGSTOP)
+                    time.sleep(WATCH_STOPPED)
+                    p.send_signal(signal.SIGCONT)
+        status = p.returncode
+    else:
+        output, errors, status = run_test_program(command, env)
+        output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
     (folder / ("%s.out" % name)).write_text(output)
     lines = kept.read_text(errors="replace").splitlines() if kept.exists() else []
     total = next((line for line in lines if line.startswith("TOTAL ")), "")

@@ -2,7 +2,9 @@
 
 [How to run the tests](../README.md#the-tests). Use the table below to find
 the program behind a line in `build/port/graphics/summary.txt`. `FAIL` marks
-a failed check. `NOT RUN` says which part could not run and why.
+a failed check. `NOT RUN` says which part could not run and why. A program is
+stopped only once it has used far more processor time than it needs, or none
+for two minutes, so a busy computer makes the run longer and fails nothing.
 
 `test.py` builds the device and the [host tests](../host/README.md) as C.
 It builds the C++ tests with the game's calling conventions. Most picture tests

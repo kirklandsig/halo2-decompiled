@@ -7,12 +7,11 @@ import os
 import pathlib
 import re
 import shutil
-import subprocess
 
 import test_settings
 from graphics_tools import (
     GRAPHICS, LINK, OUT, ROOT, RUNTIME_CC, SOFTWARE_VULKAN_DEVICE, WINDOW, build_test, build_watch, run,
-    run_built, symbols)
+    run_built, run_test_program, symbols)
 
 # The checking layer needs 64-bit programs. Build the tests in LAYER_RUNS with 32-bit console words
 # and keep their memory below 4 GB so that the game's addresses still fit.
@@ -619,11 +618,8 @@ def run_rules_test(_objs, log, report):
         kept.unlink(missing_ok=True)
         env.update(dict(card), WATCH_LOG=str(kept),
                    LD_LIBRARY_PATH=str(folder) + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else ""))
-        try:
-            p = run([str(exe), rule], log, timeout=300, env=env)
-            output, state = p.stdout, p.returncode
-        except subprocess.TimeoutExpired:
-            output, state = "", "timeout"
+        output, errors, state = run_test_program([exe, rule], env)
+        log.append("$ %s %s\n%s%s" % (exe, rule, output, errors))
         found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
         return {"output": output, "status": state, "faults": [line for line in found if line.startswith("REPORT ")]}
     with concurrent.futures.ThreadPoolExecutor(4) as pool:

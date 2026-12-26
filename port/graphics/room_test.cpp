@@ -66,6 +66,7 @@
 
 extern "C" void __cdecl test_later(long seconds);
 extern "C" long __cdecl test_ask(char const *what);
+extern "C" long __cdecl test_kept_waiting(void);
 extern "C" void __cdecl test_fail(char const *name, long count, int result);
 extern "C" int __cdecl port_test_clock(int which, long long out[2]);
 extern "C" void __cdecl test_slow(char const *call_and_milliseconds);
@@ -329,18 +330,25 @@ static void hang_part(int times, int again)
 	enum { FRAMES = 60 };
 	DWORD want = 0;
 	unsigned long losses[3], before = 0;
-	double longest = 0;
+	double longest = 0, longest_held = 0;    /* by the clock, and without what a busy PC took of it */
+	long most = 0, least = 1000;             /* the waits of a tenth of a second for a device that hangs */
 	int wrong = 0, after = 0, last = -1, right = 0;
 	level_there(0);
 	for (int n = 0; n < FRAMES; n++)
 	{
+		long const asked = test_ask("unanswered"), kept = test_kept_waiting();
 		double const from = seconds();
 		DWORD const hash = frame(0, 0);
 		double const took = seconds() - from;
 		port_vulkan_loss_counts(losses);
 		if (losses[0] != before)
 		{
+			long const waits = test_ask("unanswered") - asked;
+			double const held = took - (test_kept_waiting() - kept) / 1000.0;
 			longest = took > longest ? took : longest;
+			longest_held = held > longest_held ? held : longest_held;
+			most = waits > most ? waits : most;
+			least = waits < least ? waits : least;
 			last = n;                            /* (the frame it hangs in may be whole or not: the first may be it) */
 		}
 		else if (!right++)
@@ -351,10 +359,11 @@ static void hang_part(int times, int again)
 		after += last >= 0 && last < n && port_vulkan_on() != 0;
 		usleep(last >= 0 ? 30000 : 0);
 	}
-	printf("note of %d frames it hung in %lu, for at most %.1f s; %d others wrong; the backend drew %d after the last; opened again "
-		"%lu times\n", FRAMES, losses[0], longest, wrong, after, losses[1]);
+	printf("note of %d frames it hung in %lu, for %ld to %ld waits and at most %.1f s, %.1f of them not for want of a processor; "
+		"%d others wrong; the backend drew %d after the last; opened again %lu times\n", FRAMES, losses[0], least, most, longest,
+		longest_held, wrong, after, losses[1]);
 	TEST_CHECK("hang", "a device that never answers holds the game for the seconds asked for, no less and little more", longest >= 0.9 &&
-		longest < 3.5);
+		least >= 5 && most <= 11 && longest_held < 3.5);
 	TEST_CHECK("hang", "every other picture is right", wrong == 0);
 	TEST_CHECK("hang", "the backend draws again after the first, and not after the last", again ? port_vulkan_on() && after > 10 :
 		!port_vulkan_on());

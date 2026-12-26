@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
@@ -53,6 +54,11 @@ LINK = ["clang", "--target=i686-linux-gnu", "-no-pie"]
 # C++ driver, has that library already)
 LINK_LIBS = ["-lpthread", "-ldl", "-lm"]
 
+# A test program is stopped once it has used PROCESSOR_SECONDS of processor time, which no sound run comes near, or has
+# used next to none for STILL_SECONDS. A busy PC makes a program slower, not hungrier, so neither stops a sound run there.
+PROCESSOR_SECONDS = 900
+STILL_SECONDS = 120
+
 COMPAT = "port/compat"    # the compiler layer's folder (test.py's --compat)
 _GAME_CXX = []            # the command for a game object, once it was asked for (game_cxx)
 
@@ -61,6 +67,45 @@ def run(cmd, log, **kw):
     p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, errors="replace", **kw)
     log.append("$ " + " ".join(str(c) for c in cmd) + "\n" + p.stdout + p.stderr)
     return p
+
+
+def processor_seconds(process):
+    """The processor time that all threads of a running process have used, or None where the system has no /proc."""
+    try:
+        stat = pathlib.Path("/proc/%d/stat" % process).read_text()
+    except OSError:
+        return None
+    # The name in brackets may contain spaces. User and system time are the 12th and 13th fields after it.
+    fields = stat.rpartition(")")[2].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
+
+
+def run_test_program(command, env, most=PROCESSOR_SECONDS, still=STILL_SECONDS):
+    """Run a test program. Return its output, its error output and its exit status, or "timeout" for a program that was
+    stopped at one of the limits above. Without /proc the clock limits it instead."""
+    with subprocess.Popen([str(word) for word in command], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          text=True, errors="replace", env=env) as program:
+        started = moved_at = time.monotonic()
+        moved = 0
+        try:
+            while True:
+                try:
+                    output, errors = program.communicate(timeout=1)
+                    return output, errors, program.returncode
+                except subprocess.TimeoutExpired:
+                    now, used = time.monotonic(), processor_seconds(program.pid)
+                if used is None:
+                    stop = now - started > most
+                else:
+                    if used - moved > 0.5:
+                        moved, moved_at = used, now
+                    stop = used > most or now - moved_at > still
+                if stop:
+                    program.kill()
+                    output, errors = program.communicate()
+                    return output, errors, "timeout"
+        finally:
+            program.kill()    # (nothing, once it has ended)
 
 
 def game_cxx():
@@ -263,14 +308,10 @@ def run_built(exe, log, env=None, tag=None, shapes="0", words=()):
         env["WATCH_LOG"] = str(kept)
         env["LD_LIBRARY_PATH"] = str(WATCHED["folder"]) + (
             ":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
-    try:
-        p = run([str(exe)] + [str(word) for word in words], log, timeout=300, env=env)
-        output, status = p.stdout, p.returncode
-        if p.stderr.strip():
-            output += "".join("stderr: " + line + "\n" for line in p.stderr.splitlines())
-    except subprocess.TimeoutExpired as e:
-        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-        status = "timeout"
+    output, errors, status = run_test_program([exe, *words], env)
+    log.append("$ " + " ".join(str(word) for word in [exe, *words]) + "\n" + output + errors)
+    if errors.strip():
+        output += "".join("stderr: " + line + "\n" for line in errors.splitlines())
     if kept is not None:
         found = kept.read_text(errors="replace").splitlines() if kept.exists() else []
         faults = sorted(set(line for line in found if line.startswith("REPORT ")))
@@ -304,12 +345,8 @@ def run_host_test(test, objs, log, tag=""):
     env["HALO2_PORT_SHAPES"] = "0"
     env["SHAPES_TEST_FILE"] = str(OUT / ("shapes-host%s.bin" % tag))
     env["CODE_TEST_FOLDER"] = str(OUT / ("code-host%s" % tag))
-    try:
-        p = run([str(exe)], log, timeout=300, env=env)
-        output, status = p.stdout, p.returncode
-    except subprocess.TimeoutExpired as e:
-        output = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
-        status = "timeout"
+    output, errors, status = run_test_program([exe], env)
+    log.append("$ %s\n%s%s" % (exe, output, errors))
     (OUT / (src.stem + tag + ".out")).write_text(output)
     calls = {}
     for line in output.splitlines():

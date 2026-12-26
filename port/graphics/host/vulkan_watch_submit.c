@@ -284,6 +284,7 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 			return 0;
 		wait_that_hangs("vkWaitForFences", t);
 		device_given_up = 1;
+		waits_unanswered++;
 		return VK_TIMEOUT;
 	}
 	pthread_mutex_lock(&watch_lock);
@@ -298,7 +299,11 @@ EXPORT VkResult vkWaitForFences(VkDevice d, uint32_t n, const VkFence *f, VkBool
 	pthread_mutex_lock(&watch_lock);
 	submissions_let_go();
 	pthread_mutex_unlock(&watch_lock);
-	r = real_vkWaitForFences(d, n, f, all, t);
+	/* A run with a hang gives the device a second. A driver that draws on the processor can take longer for a frame on a
+	   busy PC, and is waited for here: only the hang may use the second up. */
+	do
+		r = real_vkWaitForFences(d, n, f, all, t);
+	while (r == VK_TIMEOUT && getenv("WATCH_HANG"));
 	pthread_mutex_lock(&watch_lock);
 	for (i = 0; !r && i < n; i++)
 	{

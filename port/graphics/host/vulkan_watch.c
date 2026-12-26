@@ -136,7 +136,8 @@ void device_lose(void)
 int call_fails(char const *name, int *result)
 {
 	int i, hit = 0;
-	/* (a call that makes something; the cards and the drivers themselves may be asked for again) */
+	/* (once a wait went unanswered, the thread that draws makes nothing more on that device; it may only ask for another
+	   instance or device) */
 	if (device_given_up && pthread_equal(pthread_self(), drawing_thread) &&
 		(!strncmp(name, "vkCreate", 8) || !strncmp(name, "vkAllocate", 10)) && strcmp(name, "vkCreateInstance") &&
 		strcmp(name, "vkCreateDevice"))
@@ -176,6 +177,7 @@ void call_slow(char const *name)
 }
 
 int device_hangs, device_given_up;
+long waits_unanswered;
 double device_hangs_from;
 
 /* whether the device that hangs still says nothing: for good, or until WATCH_HANG_MS are over */
@@ -397,7 +399,7 @@ EXPORT void watch_ended(void)
    "live", the pieces of the device's memory there are now, and "mb", their megabytes;
    "asked", the pipelines asked for so far, and "inside", the threads that make one or ask for memory now;
    "seen", the buffers in the card's memory that the processor writes too (WATCH_SEEN);
-   "silent", whether the device still hangs;
+   "silent", whether the device still hangs, and "unanswered", the waits that ended without an answer from one so far;
    "rest", which waits until the host's own driver has done what it was given before the hang (its compiler would crash
    as the program ends) */
 EXPORT long watch_ask(char const *what)
@@ -406,6 +408,8 @@ EXPORT long watch_ask(char const *what)
 		return __atomic_load_n(&threads_in_driver, __ATOMIC_SEQ_CST) + __atomic_load_n(&threads_allocating, __ATOMIC_SEQ_CST);
 	if (!strcmp(what, "silent"))
 		return device_silent();
+	if (!strcmp(what, "unanswered"))
+		return waits_unanswered;
 	if (!strcmp(what, "rest"))
 		return open_device ? real_vkDeviceWaitIdle(open_device) : 0;
 	if (!strcmp(what, "live"))

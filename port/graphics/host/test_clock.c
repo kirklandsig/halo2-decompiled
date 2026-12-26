@@ -1,9 +1,11 @@
-/* port/graphics/host/test_clock.c: two things a test program cannot do by itself (room_test.cpp): a steady clock that it
-   can move on, which the backend asks where it is built with PORT_VK_CLOCK=port_test_clock, and the program's end on a
-   thread of its own, as a closed window's is. */
+/* port/graphics/host/test_clock.c: what a test program cannot do by itself (room_test.cpp): a steady clock that it can
+   move on, which the backend asks where it is built with PORT_VK_CLOCK=port_test_clock; how long a busy PC let the program
+   wait for a processor; and the program's end on a thread of its own, as a closed window's is. */
 #define _POSIX_C_SOURCE 200809L
+#include <dirent.h>
 #include <pthread.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <time.h>
 
 static long later;                       /* the seconds the clock is ahead */
@@ -18,6 +20,30 @@ int port_test_clock(clockid_t which, struct timespec *out)
 void test_later(long seconds)
 {
 	__atomic_add_fetch(&later, seconds, __ATOMIC_SEQ_CST);
+}
+
+/* How many milliseconds the program's threads were ready to run and had no processor, added up over all that are there
+   now. */
+long test_kept_waiting(void)
+{
+	unsigned long long all = 0;
+	DIR *const threads = opendir("/proc/self/task");
+	struct dirent *thread;
+	while (threads && (thread = readdir(threads)))
+	{
+		char name[300];
+		unsigned long long worked, waited;
+		FILE *times;
+		snprintf(name, sizeof(name), "/proc/self/task/%s/schedstat", thread->d_name);
+		times = fopen(name, "r");
+		if (times && fscanf(times, "%llu %llu", &worked, &waited) == 2)
+			all += waited;
+		if (times)
+			fclose(times);
+	}
+	if (threads)
+		closedir(threads);
+	return (long)(all / 1000000);
 }
 
 /* watch_bridge.c */

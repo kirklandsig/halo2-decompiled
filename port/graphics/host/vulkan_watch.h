@@ -227,7 +227,8 @@ extern double first_loss_at;   /* when the first was, in milliseconds */
 extern int device_hangs;
 extern double device_hangs_from;
 extern int device_given_up;
-/* the threads that make a pipeline now, those that ask for memory, and the pipelines asked for so far */
+extern long waits_unanswered;            /* such waits in the whole run */
+/* the threads that make a pipeline now, those that ask for memory, and the graphics pipelines asked for so far */
 extern int threads_in_driver, threads_allocating;
 extern long pipelines_asked;
 /* the backend's end is over (watch_ended): from then on no instance is asked
