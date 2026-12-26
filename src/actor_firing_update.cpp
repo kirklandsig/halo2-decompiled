@@ -29,7 +29,7 @@
 #include "layout_checks.h"
 
 #include "actor_firing_update.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_unit_management.h"
 #include "random_fraction.h"
 #include "game_time_conversion.h"
@@ -41,7 +41,7 @@
 #include "ai_clumps.h"
 #include "unit_animation_control.h"
 #include "bipeds.h"
-#include "multiplayer_score_tracking.h"
+#include "game_difficulty_table.h"
 #include "actor_target_point.h"
 #include "actor_targeting.h"
 #include "actor_props.h"

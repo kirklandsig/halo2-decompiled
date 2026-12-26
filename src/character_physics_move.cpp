@@ -12,7 +12,7 @@
 #include "character_physics_move.h"
 #include "impacts.h"
 #include "character_physics_walking.h"
-#include "pathfinding_surfaces.h"
+#include "character_physics_flight.h"
 #include "biped_lunge_and_ragdoll.h"
 #include "character_animation_tracking.h"
 #include "character_motion_and_contacts.h"

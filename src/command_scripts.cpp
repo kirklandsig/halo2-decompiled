@@ -20,7 +20,7 @@
 #include "player_queries.h"
 
 #include "x87_round.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "record_pool.h"
 #include "ai.h"
 #include "hs_scheduler.h"

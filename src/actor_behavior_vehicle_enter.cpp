@@ -24,7 +24,7 @@
 #include "actor_shared_records.h"
 #include "actor_path_settings.h"
 #include <string.h>
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include <float.h>
 
 #include "actor_behavior_vehicle_enter.h"

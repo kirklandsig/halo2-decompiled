@@ -1,0 +1,70 @@
+// @flags /O2 /arch:SSE /Gr
+/* Tells the callbacks that are set which stage of a long loading begins and which one ends. */
+
+#include "base_definitions.h"
+#include "globals.h"
+#include <string.h>
+#include "slot_handler.h"
+#include "loading_progress.h"
+#include "render_queue.h"
+
+enum { k_loading_text_capacity = 0x100 };
+
+typedef void (__stdcall *text_callback)(const char *text, long context);
+
+struct s_text_callback_state
+{
+	text_callback begin;
+	text_callback field_4;
+	text_callback end;
+	long context;
+	text_callback override_begin;
+	text_callback field_14;
+	text_callback override_end;
+	long override_context;
+	bool disabled;
+	bool pending;
+	char text[k_loading_text_capacity];
+	long index;
+	long value;
+};
+
+s_text_callback_state g_loading_progress_state;
+
+// The override callback takes precedence. Disabling callbacks still ends the pending stage.
+// @retail 0x1e9650
+void loading_progress_end()
+{
+	if (g_loading_progress_state.pending)
+	{
+		if (!g_loading_progress_state.disabled)
+		{
+			if (g_loading_progress_state.override_end)
+				g_loading_progress_state.override_end(g_loading_progress_state.text, g_loading_progress_state.override_context);
+			else if (g_loading_progress_state.end)
+				g_loading_progress_state.end(g_loading_progress_state.text, g_loading_progress_state.context);
+		}
+		g_loading_progress_state.pending = false;
+	}
+}
+
+// The previous stage ends before its text changes. The new stage starts with up to 255
+// characters of status text and uses the override callback when one is set.
+// @retail 0x1e95d0
+void __stdcall loading_progress_begin(const char *text)
+{
+	const char *const *text_reference = &text;
+	loading_progress_end();
+	g_loading_progress_state.pending = true;
+	strncpy(g_loading_progress_state.text, *text_reference, sizeof(g_loading_progress_state.text));
+	g_loading_progress_state.text[(long)sizeof(g_loading_progress_state.text) - 1] = 0;
+	g_loading_progress_state.index = NONE;
+	g_loading_progress_state.value = 0;
+	if (!g_loading_progress_state.disabled)
+	{
+		if (g_loading_progress_state.override_begin)
+			g_loading_progress_state.override_begin(g_loading_progress_state.text, g_loading_progress_state.override_context);
+		else if (g_loading_progress_state.begin)
+			g_loading_progress_state.begin(g_loading_progress_state.text, g_loading_progress_state.context);
+	}
+}

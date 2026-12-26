@@ -27,7 +27,7 @@
 #include "unit_record.h"
 #include "units.h"
 #include "object_tag_definitions.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "view_projection_and_weather.h"
 #include "character_tag_accessors.h"
 #include "random_numbers.h"

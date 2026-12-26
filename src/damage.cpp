@@ -53,7 +53,7 @@
 #include "physics_model_body_groups.h"
 #include "havok_node_states.h"
 #include "physics_constraint_iterator.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "object_script_values.h"
 #include "bitstream_vectors.h"
 #include "string_handles.h"

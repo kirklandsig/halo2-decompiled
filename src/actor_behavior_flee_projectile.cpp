@@ -11,7 +11,7 @@
 #include "path_sector_traces.h"
 #include "axis_rotation.h"
 #include "actor_behavior_flee_projectile.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "vector_magnitudes.h"
 #include "pathfinding_surfaces.h"
 #include "unit_object_type.h"

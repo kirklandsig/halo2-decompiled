@@ -28,6 +28,7 @@
 #include "network_message_types.h"
 #include "network_session_messages.h"
 #include "simulation_world_and_updates.h"
+#include "network_session_state_queries.h"
 
 // The dispatcher calls the connection address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);

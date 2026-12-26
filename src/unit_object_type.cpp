@@ -32,7 +32,7 @@
 #include "impacts.h"
 #include "object_markers.h"
 #include "animation_playback_sampling.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "sound_sources.h"
 #include "object_iterator.h"
 #include "havok_components.h"

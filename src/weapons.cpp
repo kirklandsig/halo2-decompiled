@@ -61,7 +61,7 @@
 #include "simulation_object_state.h"
 #include "object_placement_data.h"
 #include "location_queries.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "hud_messages.h"
 #include "object_attachment.h"
 #include "object_default_placement.h"

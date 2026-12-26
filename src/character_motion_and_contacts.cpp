@@ -20,7 +20,7 @@
 #include "character_animation_tracking.h"
 #include "simulation_entity_create.h"
 #include "game_havok_world.h"
-#include "pathfinding_surfaces.h"
+#include "character_physics_flight.h"
 #include "vector_magnitudes.h"
 
 enum

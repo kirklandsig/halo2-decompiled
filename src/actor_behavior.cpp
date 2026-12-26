@@ -17,7 +17,7 @@
 #include "actor_shared_records.h"
 #include "actor_behavior.h"
 
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior_immediate_finish.h"
 #include "actor_behavior_command_script.h"
 #include "actor_behavior_hold_position.h"

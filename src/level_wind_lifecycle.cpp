@@ -3,7 +3,6 @@
 #include "level_wind.h"
 #include <string.h>
 #include "level_wind_lifecycle.h"
-#include "vocalization_selection.h"
 
 // The level's wind state and the callbacks the game uses when it enters and leaves a map.
 s_level_wind_state g_level_wind;

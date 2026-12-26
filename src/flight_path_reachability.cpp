@@ -15,7 +15,7 @@
 #include "collision_queries.h"
 #include "collision_result.h"
 #include "firing_position_scoring.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 #define k_flight_segment_end_tolerance_squared 0.1f
 

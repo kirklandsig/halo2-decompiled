@@ -54,7 +54,7 @@
 #include "object_deletion.h"
 #include "swarm_placement.h"
 #include "squad_management.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "euler_vector_conversion.h"
 #include "object_attachment.h"
 #include "simulation_entity_create.h"

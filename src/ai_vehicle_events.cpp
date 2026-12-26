@@ -10,7 +10,7 @@
 #include "globals.h"
 #include "slot_handler.h"
 #include "ai_dialogue_requests.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "ai_vehicle_events.h"
 #include "ai.h"
 #include "x87_round.h"

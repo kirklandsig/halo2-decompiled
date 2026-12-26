@@ -13,7 +13,7 @@
 #include "actor_behavior_take_cover.h"
 #include "actor_movement_goals.h"
 #include "actor_threat_assessment.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_unit_management.h"
 #include "ai.h"
 

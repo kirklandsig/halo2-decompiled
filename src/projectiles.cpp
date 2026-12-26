@@ -61,7 +61,6 @@
 #include "object_widgets.h"
 #include "damage.h"
 #include "object_queries.h"
-#include "multiplayer_score_tracking.h"
 #include "vector_angle_and_perpendicular.h"
 #include "ai.h"
 #include "game_havok_world.h"

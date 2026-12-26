@@ -67,7 +67,7 @@
 #include "hs_node_disposal.h"
 #include "sound_permutation_history.h"
 #include "machine_portal_storage.h"
-#include "vocalization_selection.h"
+#include "machine_portals.h"
 #include "machine_portal_cleanup.h"
 #include "physics_medium_masses.h"
 #include "saved_game_storage.h"

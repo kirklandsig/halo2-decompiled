@@ -1,7 +1,7 @@
 // The objects of a level that characters can walk on, such as a lift. There is room for the first 2,000 of all those
 // that stand in the level.
 
-#include "../../../src/vocalization_selection.cpp"
+#include "../../../src/path_node_bindings.cpp"
 #include "../network_limits/limits.h"
 
 enum { ROOM = 2000, LIFT = 1, FAR_MORE = 30000 };

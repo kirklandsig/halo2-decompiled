@@ -11,7 +11,7 @@
 #include "slot_handler.h"
 #include "path_point_positions.h"
 #include "vector_magnitudes.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "breakable_surface_groups.h"
 #include "globals.h"
 #include "data_array.h"

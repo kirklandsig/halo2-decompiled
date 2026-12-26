@@ -28,7 +28,7 @@
 #include <string.h>
 #include "object_iterator.h"
 #include "ai_actor_traversal.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 
 #include "actor_lifecycle.h"
 #include "object_attachment.h"

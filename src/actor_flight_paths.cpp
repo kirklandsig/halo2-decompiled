@@ -14,7 +14,7 @@
 #include <math.h>
 #include <string.h>
 #include "actor_flight_paths.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "flight_path_reachability.h"
 #include "object_queries.h"
 #include "character_tag_accessors.h"

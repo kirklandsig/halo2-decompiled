@@ -31,12 +31,6 @@ struct s_contact_surface_table
 CHECK_OFFSET(s_contact_surface_table, mapping_count, 0x40);
 CHECK_OFFSET(s_contact_surface_table, mapping, 0x44);
 
-struct s_motion_adjustment_result;
-struct s_biped_movement_input;
-struct s_flight_control_input;
-struct s_flight_direction_result;
-struct s_character_flight_recovery;
-
 /* Each 8-byte node represents a sector. Bit 0 marks walkable sectors and bit 1 calls for a broken
    surface check. Bits 4 to 9 select the up direction (+z, -z, +y, -y, +x, -x). A path cannot go directly
    between two sectors with bit 12 set. Without a surface record, first_surface is NONE. */
@@ -167,31 +161,5 @@ s_pathfinding_data *__fastcall pathfinding_get_current_block(void);
    object_index and structure_index NONE, searches the structure surface's 2D tree using point. */
 long __fastcall pathfinding_find_contact_sector(
 	long structure_index, long surface_index, long object_index, long bsp_key, point3f const *point);
-
-/* Scales the requested flight velocity and converts it to world space. The velocity changes by at most the
-   acceleration times the tick duration. Each call also counts down one tick of flight recovery. */
-void __stdcall character_physics_compute_flight_velocity(
-	long *ticks, s_motion_adjustment_result *out, s_biped_movement_input const *state);
-
-/* Chooses the direction of the flight animation from the stronger horizontal control. The result is 1 for idle,
-   2 for right, 3 for left, 4 for forward and 5 for back. */
-void __fastcall character_physics_select_flight_direction(
-	s_flight_control_input const *input, s_flight_direction_result *result);
-
-/* Gives a flying character 1.5 seconds to right itself after a fall, starting without angular velocity. */
-void __fastcall character_physics_start_flight_recovery(s_character_flight_recovery *timer);
-
-/* Turns the object's forward axis toward facing, correcting for vertical input. settings_pointer
-   points to s_biped_movement_flying. Near rest with negligible input, a forward dot product above
-   threshold keeps the current heading. Updates the bank angle in turn (radians, positive to the
-   right) and always returns true. */
-bool __fastcall character_physics_steer_flight(
-	long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
-	real threshold, real *turn);
-
-/* state points to an s_biped_movement_input. Normally its bank angle determines up from forward.
-   During recovery, ticks points to an s_character_flight_recovery. The flyer turns upright from
-   the axes in state and a zero rotation ends recovery. */
-void __fastcall character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const *state, long *ticks);
 
 #endif

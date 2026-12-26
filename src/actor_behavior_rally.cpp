@@ -16,9 +16,9 @@
 #include "hud_messages.h"
 #include <string.h>
 #include "actor_behavior_rally.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
-#include "multiplayer_score_tracking.h"
+#include "game_difficulty_table.h"
 #include "actor_behavior_squad_area.h"
 #include "random_fraction.h"
 #include "ai.h"

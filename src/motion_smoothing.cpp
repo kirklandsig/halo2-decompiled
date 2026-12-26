@@ -1,12 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* Speed and acceleration limits smooth weapon sway, device movement and changes in aim.
-   The packing routines convert values in known ranges to and from small integers. */
+/* Speed and acceleration limits smooth weapon sway, device movement and changes in aim. */
 
 #include "base_definitions.h"
-#include "x87_round.h"
 #include "globals.h"
 #include "vector_products.h"
-#include "box_points.h"
 #include <math.h>
 #include "motion_smoothing.h"
 #include "vector_magnitudes.h"
@@ -216,126 +213,5 @@ void vector3f_turn_with_acceleration(
 		forward->j = forward->j * cosine + rotation_axis.j * dot - cross_j * sine;
 		forward->k = forward->k * cosine + rotation_axis.k * dot - cross_k * sine;
 		vector3f_normalize_get_length(forward);
-	}
-}
-
-// For values in range, rounding down keeps the decoded value at or below the input.
-// Ranges no wider than 0.0001 encode as zero.
-// @retail 0x11f470
-byte real_pack_byte_rounded_down(real lo, real hi, real value)
-{
-	real range = hi - lo;
-	byte result = 0;
-
-	if (range > 0.0001f)
-	{
-		result = (byte)((value - lo) / range * 255.f);
-		while (result > 0)
-		{
-			real decoded;
-			if (result == 255)
-			{
-				decoded = hi;
-			}
-			else
-			{
-				decoded = range * ((real)result * (1.f / 255.f)) + lo;
-			}
-			if (!(decoded > value))
-			{
-				break;
-			}
-			result--;
-		}
-		return result;
-	}
-	return 0;
-}
-
-// Each component is clamped to its own range. The current rounding mode selects the integer step.
-// @retail 0x11f4f0
-void real3_quantize_in_bounds(
-	real const *in,
-	real_bounds const *ranges,
-	long bits,
-	long *out)
-{
-	long i = 0;
-
-	do
-	{
-		real value;
-		real lo;
-		real hi;
-
-		if (ranges[i].lo > in[i])
-		{
-			value = ranges[i].lo;
-		}
-		else if (in[i] > ranges[i].hi)
-		{
-			value = ranges[i].hi;
-		}
-		else
-		{
-			value = in[i];
-		}
-		lo = ranges[i].lo;
-		hi = ranges[i].hi;
-		value = (value - lo) / ((hi - lo) / (real)((1 << bits) - 1));
-		out[i] = real_to_long(value);
-		i++;
-	}
-	while (i < 3);
-}
-
-// Each pair of bounds gives the exact values for zero and the largest code of the given bit width.
-// @retail 0x11f580
-void real3_dequantize_in_bounds(
-	real const *ranges,
-	long bits,
-	real *out,
-	long const *in)
-{
-	long i = 0;
-	long maximum_code = (1 << bits) - 1;
-
-	do
-	{
-		long code = in[i];
-		real hi = ranges[i * 2 + 1];
-		real lo = ranges[i * 2];
-		real value;
-
-		if (code == 0)
-		{
-			value = lo;
-		}
-		else if (code >= maximum_code)
-		{
-			value = hi;
-		}
-		else
-		{
-			value = ((real)(maximum_code - code) * lo + (real)code * hi) / (real)maximum_code;
-		}
-		out[i] = value;
-		i++;
-	}
-	while (i < 3);
-}
-
-// The result includes the original box as well as the supplied points.
-// @retail 0x11f5f0
-void box2f_include_points(
-	box2f *bounds,
-	point2f const *points,
-	long count)
-{
-	long i;
-
-	for (i = 0; i < count; i++)
-	{
-		box2f_include_point(bounds, points + i);
 	}
 }

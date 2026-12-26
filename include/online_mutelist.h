@@ -7,8 +7,6 @@
 #include <xonline.h>
 #include "network_player_limits.h"
 
-class c_network_game_session;
-
 /* the task that starts the mute list service, and for each controller the task that reads its list, the muted
    users and their number (NONE until the list is read) */
 struct s_online_mutelist_globals
@@ -45,9 +43,5 @@ void __fastcall online_mutelist_remove(long controller_index, const XUID *xuid);
 /* Compares the whole XUID, including its flags, against the cached list. Returns false without
    a Live user or while the list is unavailable. */
 bool __fastcall online_mutelist_contains(long controller_index, const XUID *xuid);
-
-/* True while this machine is a member or host, including while leaving, disbanding or handing over
-   the session. False during a host election. */
-bool __fastcall network_session_is_established(c_network_game_session *session);
 
 #endif

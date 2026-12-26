@@ -106,6 +106,7 @@ object_dispatch.cpp
 object_dispatch_sse.cpp
 object_carrier_list.cpp
 online_feedback.cpp
+online_content.cpp
 online_friends.cpp
 online_match_attributes.cpp
 online_matchmaking.cpp
@@ -237,6 +238,7 @@ voice_memory.cpp
 session_local_users.cpp
 voice_radio_effects.cpp
 online_mutelist.cpp
+network_session_state_queries.cpp
 network_session_leave_query.cpp
 session_states.cpp
 party_and_match_sessions.cpp
@@ -378,6 +380,7 @@ object_shadow_flag.cpp
 machine_object_type.cpp
 object_function_lookup.cpp
 object_regions.cpp
+object_search.cpp
 object_base_type.cpp
 object_memory_and_update.cpp
 object_children_list.cpp
@@ -394,6 +397,7 @@ unit_script_queries.cpp
 unit_carried_item_removal.cpp
 unit_dual_wielding.cpp
 object_surface_lighting.cpp
+unit_accessors.cpp
 unit_active_camouflage.cpp
 object_widgets.cpp
 scenario_placement_setup.cpp
@@ -463,6 +467,8 @@ static_memory_pool.cpp
 vector_angle_and_perpendicular.cpp
 vector_basis_and_quaternion.cpp
 motion_smoothing.cpp
+box2f_include_points.cpp
+real_quantization.cpp
 box3f_points_and_edges.cpp
 polygon_clip_and_projection.cpp
 vector_dominant_axis.cpp
@@ -836,6 +842,8 @@ character_motion_and_contacts.cpp
 player_hints.cpp
 player_hint_conditions.cpp
 multiplayer_score_tracking.cpp
+player_hint_drawing.cpp
+loading_progress.cpp
 physics_model_shapes.cpp
 physics_model_blocks.cpp
 havok_convex_hull_disposal.cpp
@@ -856,6 +864,7 @@ actor_biped_steering.cpp
 actor_path_planning.cpp
 actor_path_settings.cpp
 pathfinding_surfaces.cpp
+character_physics_flight.cpp
 scenario_unit_playback.cpp
 ai_dialogue_requests.cpp
 ai_event_dispatch.cpp
@@ -897,6 +906,9 @@ ai_team_sides.cpp
 vocalization_record_creation.cpp
 vocalization_queue.cpp
 vocalization_selection.cpp
+level_wind.cpp
+path_node_bindings.cpp
+machine_portals.cpp
 path_machine_removal.cpp
 path_ground_point.cpp
 machine_portal_storage.cpp

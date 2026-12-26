@@ -14,7 +14,7 @@
 #include "unit_record.h"
 #include "physics_part_tables.h"
 #include "projectile_datum.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "player_spawn_influences.h"
 #include "player_queries.h"
 #include "game_havok_world.h"

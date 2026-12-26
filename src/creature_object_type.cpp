@@ -28,7 +28,7 @@
 #include "object_memory_and_update.h"
 #include "vector_magnitudes.h"
 #include "creature_object_type.h"
-#include "pathfinding_surfaces.h"
+#include "character_physics_flight.h"
 #include "motion_smoothing.h"
 #include "vector_basis_and_quaternion.h"
 #include "vector_angle_and_perpendicular.h"

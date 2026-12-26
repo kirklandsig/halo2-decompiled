@@ -20,7 +20,7 @@
 #include "layout_checks.h"
 
 #include "actor_behavior_vehicle_flip.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "simulation_entity_create.h"
 #include "vehicle_overturn_test.h"
 #include "vector_magnitudes.h"

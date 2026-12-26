@@ -27,7 +27,7 @@
 #include "game_state_memory.h"
 #include "data_array.h"
 #include "ai_actor_traversal.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include <string.h>
 #include <math.h>
 
@@ -38,7 +38,7 @@
 #include "actor_lifecycle.h"
 #include "game_allegiances.h"
 #include "actor_props.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "firing_position_scoring.h"
 #include "swarm.h"
 #include "squad_management.h"

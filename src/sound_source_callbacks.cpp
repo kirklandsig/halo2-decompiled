@@ -11,7 +11,7 @@
 #include "sound_permutation_timing.h"
 #include <string.h>
 #include "sound_source_callbacks.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "object_queries.h"
 
 // Clears a sound that stopped from the animation state of the unit that made it.

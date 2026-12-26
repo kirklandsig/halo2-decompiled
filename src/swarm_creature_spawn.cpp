@@ -10,7 +10,7 @@
 #include "normalize3d.h"
 #include "swarm_creature_spawn.h"
 #include "swarm_placement.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "object_transforms.h"
 #include "object_creation.h"
 #include "object_deletion.h"

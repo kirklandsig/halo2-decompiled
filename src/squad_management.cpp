@@ -28,7 +28,7 @@
 
 #include "squad_management.h"
 #include "object_transforms.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "character_tag_accessors.h"
 #include "record_pool.h"
 #include "actor_props.h"

@@ -17,7 +17,7 @@
 #include "actor_burst_aim.h"
 #include "actor_firing_patterns.h"
 #include "x87_round.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 enum { k_reverse_burst_side_flag = 0x8000 };
 

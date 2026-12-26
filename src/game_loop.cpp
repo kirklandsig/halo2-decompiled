@@ -27,7 +27,7 @@
 #include "decal_records.h"
 #include "object_widgets.h"
 #include "sound_frame_sources.h"
-#include "vocalization_selection.h"
+#include "level_wind.h"
 #include "scenario_value_interpolation.h"
 #include "render_device.h"
 #include "render_lights_shadows_sky.h"

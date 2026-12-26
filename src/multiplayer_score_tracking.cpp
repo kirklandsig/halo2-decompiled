@@ -1,18 +1,13 @@
 // @flags /O2 /arch:SSE /Gr
 /* Multiplayer scoring uses the victim's damage history to credit kills, assists and betrayals.
    Start at game_engine_score_unit_death. Player and team scores carry across rounds and replicate by row.
-   This file also handles difficulty modifiers, loading progress and on-screen hints.
    Taking the address of an argument keeps its stack slot for later reads. */
 
 #include "game_loop.h"
 #include "game_time.h"
 #include "player_lifecycle.h"
 #include "sound_playback.h"
-#include "hs_game_evaluators.h"
-#include "ai_team_sides.h"
 #include "object_kinds.h"
-#include "hud_status.h"
-#include "bitmap_sequences.h"
 #include "view_context_storage.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -23,9 +18,6 @@
 #include "data_array.h"
 #include <string.h>
 #include <float.h>
-#include <limits.h>
-#include <wchar.h>
-#include "interface_draw_inputs.h"
 #include "x87_round.h"
 #include "slot_handler.h"
 #include "game_results_snapshot.h"
@@ -33,8 +25,6 @@
 #include "game_engine_shared_rules.h"
 
 #include "multiplayer_score_tracking.h"
-#include "render_device.h"
-#include "game_difficulty_table.h"
 #include "simulation_entity_create.h"
 #include "game_results_record_and_updates.h"
 #include "game_results_recording.h"
@@ -43,32 +33,6 @@
 #include "game_engine_state_queries.h"
 #include "player_betrayal_prompt.h"
 #include "render_queue.h"
-#include "interface_bitmap_quad.h"
-#include "player_hint_state.h"
-#include "shader_external_vector.h"
-#include "new_hud_state_and_layouts.h"
-#include "localized_string_tables.h"
-#include "user_interface_text_parser.h"
-#include "new_hud_player_style.h"
-#include "text_layout.h"
-#include "player_hints.h"
-
-enum
-{
-	k_difficulty_modifier_count = 35,
-	k_first_friendly_modifier = 4
-};
-
-// AI and damage calculations use the selected difficulty during a campaign and Normal elsewhere.
-// @retail 0x1e9700
-real game_get_campaign_modifier(short row)
-{
-	long difficulty = _game_difficulty_normal;
-
-	if (g_current_game->game_type == _game_state_campaign)
-		difficulty = g_current_game->difficulty;
-	return game_lookup_difficulty_modifier(difficulty, row);
-}
 
 // The results table, damage categories and head-to-head counts have separate indices.
 enum
@@ -702,67 +666,6 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 	return true;
 }
 
-enum { k_loading_text_capacity = 0x100 };
-
-typedef void (__stdcall *text_callback)(const char *text, long context);
-
-struct s_text_callback_state
-{
-	text_callback begin;
-	text_callback field_4;
-	text_callback end;
-	long context;
-	text_callback override_begin;
-	text_callback field_14;
-	text_callback override_end;
-	long override_context;
-	bool disabled;
-	bool pending;
-	char text[k_loading_text_capacity];
-	long index;
-	long value;
-};
-
-s_text_callback_state g_loading_progress_state;
-
-// The override callback takes precedence. Disabling callbacks still ends the pending stage.
-// @retail 0x1e9650
-void loading_progress_end()
-{
-	if (g_loading_progress_state.pending)
-	{
-		if (!g_loading_progress_state.disabled)
-		{
-			if (g_loading_progress_state.override_end)
-				g_loading_progress_state.override_end(g_loading_progress_state.text, g_loading_progress_state.override_context);
-			else if (g_loading_progress_state.end)
-				g_loading_progress_state.end(g_loading_progress_state.text, g_loading_progress_state.context);
-		}
-		g_loading_progress_state.pending = false;
-	}
-}
-
-// The previous stage ends before its text changes. The new stage starts with up to 255
-// characters of status text and uses the override callback when one is set.
-// @retail 0x1e95d0
-void __stdcall loading_progress_begin(const char *text)
-{
-	const char *const *text_reference = &text;
-	loading_progress_end();
-	g_loading_progress_state.pending = true;
-	strncpy(g_loading_progress_state.text, *text_reference, sizeof(g_loading_progress_state.text));
-	g_loading_progress_state.text[(long)sizeof(g_loading_progress_state.text) - 1] = 0;
-	g_loading_progress_state.index = NONE;
-	g_loading_progress_state.value = 0;
-	if (!g_loading_progress_state.disabled)
-	{
-		if (g_loading_progress_state.override_begin)
-			g_loading_progress_state.override_begin(g_loading_progress_state.text, g_loading_progress_state.override_context);
-		else if (g_loading_progress_state.begin)
-			g_loading_progress_state.begin(g_loading_progress_state.text, g_loading_progress_state.context);
-	}
-}
-
 // Swapping two players marks both rows for replication. A distributed client in mode 4
 // leaves the swap to the host.
 // @retail 0x1e9e80
@@ -780,42 +683,6 @@ void game_engine_swap_player_statistics(long first_slot, s_statborg_columns *tab
 		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->statborg_entity_index != NONE)
 			simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << *second_reference);
 	}
-}
-
-/* Each entry gives the alternate row for a friendly team. A value of -1 means there is none. */
-const unsigned short g_game_friendly_modifier_table[k_difficulty_modifier_count] =
-{
-	k_first_friendly_modifier, k_first_friendly_modifier + 1, k_first_friendly_modifier + 2, k_first_friendly_modifier + 3,
-	-1, -1, -1, -1, -1, -1,
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-	-1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-	-1, -1, -1, -1, -1
-};
-
-// Friendly teams in the campaign use their alternate row at the selected difficulty.
-// Without an alternate they use the original row at Normal difficulty.
-// @retail 0x1e9720
-real game_get_allegiance_modifier(short row, short team)
-{
-	short difficulty;
-	if (g_current_game->game_type == _game_state_campaign)
-		difficulty = g_current_game->difficulty;
-	else
-		difficulty = _game_difficulty_normal;
-	if (g_current_game->game_type == _game_state_multiplayer)
-	{
-		difficulty = _game_difficulty_normal;
-	}
-	else if (g_current_game->game_type == _game_state_campaign && !team_is_enemy(k_ai_player_team, team))
-	{
-		// Both row indices stay 16 bits wide to match the original code.
-		short alternate = g_game_friendly_modifier_table[(short)row];
-		if ((short)alternate == NONE)
-			difficulty = _game_difficulty_normal;
-		else
-			row = alternate;
-	}
-	return game_lookup_difficulty_modifier(difficulty, (short)row);
 }
 
 // Counts a betrayal assist and records the assisting player as a betrayer.
@@ -842,162 +709,6 @@ void game_engine_record_betrayal_assist(long victim_index, long player_index, s_
 	}
 }
 
-void player_hint_build_quad(short_rectangle2d const *bounds, point2f *points, long first_corner);
-
-enum
-{
-	k_first_alternate_style_model = 1,
-	k_second_alternate_style_model = 3,
-	k_hint_panel_inset = 8,
-	k_hint_edge_width = 10,
-	k_hint_quad_points = 4,
-	k_hint_full_screen_font = 6,
-	k_hint_split_screen_font = 5,
-	k_hint_center_alignment = 2,
-	k_hint_horizontal_padding = 5,
-	k_hint_vertical_padding = 1,
-	_hint_active = 2,
-	_hint_grace_period = 3
-};
-
-// Draws the hint panel in the local player's HUD style and tells the caller whether to draw the text.
-// An unset shader or bitmap allows text alone. If a configured texture is unavailable, the caller skips the text too.
-// @retail 0x1e9140
-bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
-{
-	s_hud_globals_definition *definition = g_hud_tag_settings;
-	long shader_index = definition->hint_shader_index;
-	// The byte base lets the compiler select offsets before loading the four tag indices to match the original's code.
-	byte *bitmaps = (byte *)definition;
-	bool result = true;
-	long diagonal, corner, edge, center;
-	bool alternate = false;
-
-	// Choose the texture set for this view.
-	if (g_render_view_storage.view_context.local_user != NONE)
-	{
-		long player_index = g_local_player_assignments->entries[g_render_view_storage.view_context.local_user];
-		if (player_index != NONE)
-		{
-			s_player_datum *player = (s_player_datum *)(g_player_records->data + (player_index & 0xffff) * (long)sizeof(s_player_datum));
-			alternate = player->settings.representation_byte == k_first_alternate_style_model ||
-				player->settings.representation_byte == k_second_alternate_style_model;
-		}
-	}
-	if (alternate)
-	{
-		corner = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.corner.tag_index));
-		diagonal = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.diagonal.tag_index));
-		edge = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.edge.tag_index));
-		center = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, alternate_hint_panel.center.tag_index));
-	}
-	else
-	{
-		corner = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.corner.tag_index));
-		diagonal = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.diagonal.tag_index));
-		edge = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.edge.tag_index));
-		center = *(long *)(bitmaps + (long)offsetof(s_hud_globals_definition, hint_panel.center.tag_index));
-	}
-
-	// Request all four textures before drawing any part of the panel.
-	if (shader_index != NONE && corner != NONE && diagonal != NONE && edge != NONE && center != NONE)
-	{
-		s_bitmap_data *corner_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[corner & 0xffff].bytes)->bitmaps;
-		s_bitmap_data *diagonal_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[diagonal & 0xffff].bytes)->bitmaps;
-		s_bitmap_data *edge_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[edge & 0xffff].bytes)->bitmaps;
-		s_bitmap_data *center_bitmap = (s_bitmap_data *)((s_bitmap_tag *)g_tag_instances[center & 0xffff].bytes)->bitmaps;
-		if (!bitmap_predict_texture(corner_bitmap))
-			result = false;
-		if (!bitmap_predict_texture(diagonal_bitmap))
-			result = false;
-		if (!bitmap_predict_texture(edge_bitmap))
-			result = false;
-		if (!bitmap_predict_texture(center_bitmap))
-			result = false;
-		if (result)
-		{
-			// Inset the text bounds and translate them into screen coordinates.
-			short_rectangle2d inner;
-			inner.left = bounds->left + k_hint_panel_inset;
-			inner.top = bounds->top + k_hint_panel_inset;
-			inner.right = bounds->right - k_hint_panel_inset;
-			inner.bottom = bounds->bottom - k_hint_panel_inset;
-			inner.left += g_render_view_storage.camera.left;
-			inner.right += g_render_view_storage.camera.left;
-			inner.bottom += g_render_view_storage.camera.top;
-			inner.top += g_render_view_storage.camera.top;
-
-			// Fill the center with the whole texture.
-			short_rectangle2d piece = inner;
-			real coordinates[4];
-			coordinates[0] = 0.0f;
-			coordinates[1] = 1.0f;
-			coordinates[2] = 0.0f;
-			coordinates[3] = 1.0f;
-			point2f points[k_hint_quad_points];
-			player_hint_build_quad(&piece, points, 0);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, center, 0, shader_index);
-
-			// Rotate the edge texture for each side.
-			short top = inner.top - k_hint_edge_width;
-			piece.top = top;
-			piece.left = inner.left;
-			piece.right = inner.right;
-			piece.bottom = inner.top;
-			player_hint_build_quad(&piece, points, 0);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
-			piece.top = inner.bottom;
-			short bottom = inner.bottom + k_hint_edge_width;
-			piece.bottom = bottom;
-			piece.left = inner.left;
-			piece.right = inner.right;
-			player_hint_build_quad(&piece, points, 2);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
-			short left = inner.left - k_hint_edge_width;
-			piece.left = left;
-			piece.bottom = inner.bottom;
-			piece.top = inner.top;
-			piece.right = inner.left;
-			player_hint_build_quad(&piece, points, 1);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
-			short right = inner.right + k_hint_edge_width;
-			piece.right = right;
-			piece.bottom = inner.bottom;
-			piece.left = inner.right;
-			piece.top = inner.top;
-			player_hint_build_quad(&piece, points, 3);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, edge, 0, shader_index);
-
-			// Opposite corners share a texture, rotated half a turn.
-			piece.left = left;
-			piece.top = top;
-			piece.right = inner.left;
-			piece.bottom = inner.top;
-			player_hint_build_quad(&piece, points, 0);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, corner, 0, shader_index);
-			piece.top = inner.bottom;
-			piece.right = right;
-			piece.bottom = bottom;
-			piece.left = inner.right;
-			player_hint_build_quad(&piece, points, 2);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, corner, 0, shader_index);
-			piece.left = inner.right;
-			piece.top = top;
-			piece.right = right;
-			piece.bottom = inner.top;
-			player_hint_build_quad(&piece, points, 0);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, diagonal, 0, shader_index);
-			piece.left = left;
-			piece.top = inner.bottom;
-			piece.bottom = bottom;
-			piece.right = inner.left;
-			player_hint_build_quad(&piece, points, 2);
-			interface_render_textured_widget((s_widget_quad const *)points, (s_float_rect const *)coordinates, diagonal, 0, shader_index);
-		}
-	}
-	return result;
-}
-
 // Adds delta to a team statistic and marks the team's row for replication. Player and team statistics share limits.
 // The optional results counter applies its own limits to the new total when results are enabled and unlocked.
 // @retail 0x1e9df0
@@ -1014,157 +725,4 @@ void game_engine_add_team_statistic(long team, s_statborg *statistics, long colu
 		simulation_entity_mark_changed(g_multiplayer_match_state->statborg_entity_index, 1 << (team + k_variant_player_limit));
 	if (counter != NONE)
 		game_results_set_statistic(NONE, team, counter, *entry);
-}
-
-extern long g_render_player_view_count;
-
-/* Text outside the four local player views stays fully opaque. */
-PRIVATE inline real player_hint_get_view_alpha(long index)
-{
-	real result;
-	if (index >= 0 && index < k_hud_user_count)
-		result = g_interface_draw_inputs.user_values[index];
-	else
-		result = 1.0f;
-	return result;
-}
-
-// The center of the player's view holds one message. A betrayal prompt takes priority over
-// a scripted message, which in turn takes priority over the active hint.
-// @retail 0x1e6fe0
-void player_hint_draw(long local_player_index)
-{
-	s_player_hint_globals *globals = g_player_hint_globals;
-	if (!globals->hints_enabled)
-		return;
-	word text[k_engine_text_capacity];
-	word temporary[k_engine_text_capacity];
-	text[0] = 0;
-	bool show_betrayal_prompt = false;
-
-	// Try the betrayal prompt first so the name substitution uses the right player.
-	if (local_player_index != NONE)
-	{
-		long player_index = g_local_player_assignments->entries[local_player_index];
-		long betrayer_player_index;
-		if (player_index != NONE && game_engine_has_betrayal_prompt(player_index, &betrayer_player_index))
-		{
-			// The prompt uses this HUD slot for the betrayer's name until text substitution finishes.
-			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = betrayer_player_index;
-			temporary[0] = 0;
-			if (player_can_boot_betrayer(player_index))
-				hud_get_message_text(g_hud_tag_settings->boot_betrayer_prompt, temporary);
-			else
-				hud_get_message_text(g_hud_tag_settings->betrayal_message, temporary);
-			wcsncpy((wchar_t *)text, (wchar_t const *)temporary, k_engine_text_capacity - 1);
-			text[k_engine_text_capacity - 1] = 0;
-			parse_text_substitutions(text, k_engine_text_capacity);
-			((s_new_hud_globals *)g_new_hud_state)->betrayer_player_index = NONE;
-			show_betrayal_prompt = true;
-		}
-	}
-
-	// A scripted message bypasses the hint's display limit while its timer keeps running.
-	if (!show_betrayal_prompt)
-	{
-		long string_handle;
-		if (globals->is_hint_overridden && globals->scripted_hint_string_id != 0 && globals->scripted_hint_string_id != NONE)
-			string_handle = globals->scripted_hint_string_id;
-		else
-		{
-			s_player_hint_state *players = globals->players;
-			long index = players[local_player_index].current_hint_index;
-			s_player_hint_state *state = &players[local_player_index];
-			if (index == NONE)
-				return;
-			s_player_hint_transition *transition = &players[local_player_index].transitions[index];
-			if (transition->state != _hint_active && transition->state != _hint_grace_period)
-				return;
-			s_player_hint_definition *entry = player_hint_get_definition(index);
-			if (!entry)
-				return;
-			// The display limit is in seconds. Zero leaves the hint visible for its entire active period.
-			word delay = entry->display_limit_seconds;
-			if (delay && g_game_time_globals->ticks_per_second * delay <= state->elapsed_ticks)
-				return;
-			string_handle = player_hint_get_string_id(state->current_hint_index);
-		}
-		temporary[0] = 0;
-		if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)
-			localized_text_copy(g_hud_tag_settings->string_list, string_handle, temporary);
-		wcsncpy((wchar_t *)text, (wchar_t const *)temporary, k_engine_text_capacity - 1);
-		text[k_engine_text_capacity - 1] = 0;
-		parse_text_substitutions(text, k_engine_text_capacity);
-	}
-	if (!text[0])
-		return;
-
-	// Choose the font for the view size and the color for the HUD style.
-	color4f default_color = *(color4f const *)g_color_argb_black;
-	long font = g_render_player_view_count <= 1 ? k_hint_full_screen_font : k_hint_split_screen_font;
-	color4f color;
-	bool alternate = new_hud_is_alternate_style(g_render_view_storage.view_context.local_user);
-	if (alternate)
-	{
-		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-		color.red = 0.9647059f;
-		color.green = 0.8627451f;
-	}
-	else
-	{
-		color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-		color.red = 0.7137255f;
-		color.green = 0.85882354f;
-	}
-	color.blue = 1.0f;
-	default_color.alpha = player_hint_get_view_alpha(g_render_view_storage.view_context.local_user);
-	text_set_style(font, NONE, k_hint_center_alignment, 0, &color, &default_color);
-	text_set_color(&color);
-
-	// Measure without clipping, then center the padded text within this view.
-	short_rectangle2d limits;
-	limits.left = SHRT_MIN;
-	limits.top = SHRT_MIN;
-	limits.right = SHRT_MAX;
-	limits.bottom = SHRT_MAX;
-	short_rectangle2d bounds, measured;
-	text_measure_string(text, &limits, &bounds, &measured, 1.0f);
-	long center_x = (g_render_view_storage.camera.safe_area.left + g_render_view_storage.camera.safe_area.right) / 2 -
-		g_render_view_storage.camera.left;
-	long center_y = (g_render_view_storage.camera.safe_area.top + g_render_view_storage.camera.safe_area.bottom) / 2 -
-		g_render_view_storage.camera.top;
-	long half_width = (short)(bounds.right - bounds.left) / 2 + k_hint_horizontal_padding;
-	long half_height = (short)(bounds.bottom - bounds.top) / 2 + k_hint_vertical_padding;
-	limits.left = (short)(center_x - half_width);
-	limits.top = (short)(center_y - half_height);
-	limits.right = (short)(center_x + half_width);
-	limits.bottom = (short)(center_y + half_height);
-
-	// Wait for the panel textures before showing the message.
-	if (player_hint_draw_background((short_rectangle2d const *)&limits))
-		text_draw_string(&limits, (word const *)text, NULL, NULL, 0, 1.0f, 0, NULL);
-}
-
-/* Builds a rectangle for a piece of the hint panel. first_corner selects where the top left corner
-   falls in the clockwise sequence of points, rotating the texture in quarter turns.
-   The point pointers match the original's code. */
-// @retail 0x1e90b0
-void player_hint_build_quad(const short_rectangle2d *bounds, point2f *points, long first_corner)
-{
-	real left = (real)bounds->left;
-	real right = (real)bounds->right;
-	real top = (real)bounds->top;
-	real bottom = (real)bounds->bottom;
-	point2f *point = &points[first_corner % k_hint_quad_points];
-	point->x = left;
-	point->y = top;
-	point = &points[(first_corner + 1) % k_hint_quad_points];
-	point->x = right;
-	point->y = top;
-	point = &points[(first_corner + 2) % k_hint_quad_points];
-	point->x = right;
-	point->y = bottom;
-	point = &points[(first_corner + 3) % k_hint_quad_points];
-	point->x = left;
-	point->y = bottom;
 }

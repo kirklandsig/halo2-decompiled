@@ -11,7 +11,7 @@
 #include "squad_management.h"
 #include "ai_path_locations.h"
 #include "actor_behavior_combat.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_props.h"
 
 enum

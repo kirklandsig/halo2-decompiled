@@ -22,7 +22,7 @@
 #include "actor_targeting.h"
 #include "character_tag_accessors.h"
 #include "actor_props.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "weapons.h"
 #include "record_pool.h"
 #include "projectiles.h"

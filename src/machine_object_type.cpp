@@ -22,7 +22,7 @@
 #include "machine_object_type.h"
 #include "object_transforms.h"
 #include "pathfinding_surfaces.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "havok_phantom_forces.h"
 #include "simulation_entity_create.h"
 #include "devices.h"

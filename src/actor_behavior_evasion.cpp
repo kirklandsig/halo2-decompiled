@@ -16,7 +16,7 @@
 #include "vector_magnitudes.h"
 
 #include "actor_behavior_evasion.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior_dive_trigger.h"
 #include "actor_driver_evasion_control.h"
 #include "quaternion_and_segment_math.h"

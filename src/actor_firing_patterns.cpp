@@ -23,11 +23,10 @@
 #include "vector_products.h"
 
 #include "actor_firing_patterns.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_props.h"
 #include "actor_unit_management.h"
 #include "game_difficulty_table.h"
-#include "multiplayer_score_tracking.h"
 #include "creature_object_type.h"
 #include "unit_object_type.h"
 #include "character_tag_accessors.h"

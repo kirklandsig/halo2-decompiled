@@ -17,7 +17,7 @@
 #include "actor_location_and_unit_state.h"
 #include "actor_unit_management.h"
 #include "squad_management.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "squad_initialization.h"
 #include "unit_object_type.h"
 #include "object_attachment.h"

@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 #include "ai_dialogue_requests.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "actor_firing_position_request.h"
 #include "firing_position_scoring.h"
 #include "firing_position_ownership.h"
@@ -19,7 +19,7 @@
 #include "props.h"
 #include "layout_checks.h"
 #include "object_script_values.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior_take_cover.h"
 #include "actor_behavior_command_script.h"
 #include "character_tag_accessors.h"

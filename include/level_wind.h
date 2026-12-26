@@ -8,6 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
+union vector3f;
+
 enum
 {
 	k_wind_cell_limit = 32,
@@ -57,5 +59,23 @@ CHECK_OFFSET(s_level_wind_state, cell_field, 4);
 CHECK_SIZE(s_level_wind_state, 0xd0c);
 
 extern s_level_wind_state g_level_wind;
+
+/* Mix the source direction with noise at position. Bit 0 of flags keeps the direction at full strength
+   under the noise. Bit 1 applies the tag's damping. An inactive source gives zero. */
+void __fastcall level_wind_sample_cell(short cell_index, real const *position, byte flags, vector3f *out);
+
+/* location points to an s_location. Use its cluster's weather index and the flags of level_wind_sample_cell.
+   A cluster of NONE or an invalid or inactive source gives zero wind. Always returns false. */
+bool __fastcall level_wind_sample_location(
+	byte const *location, real const *position, byte flags, vector3f *out);
+
+/* Advance the noise and vary each source's strength, yaw and pitch by a small random step within
+   the limits of its tag. */
+void __fastcall level_wind_update(void);
+
+/* Each of three noise bands has eight rows of eight samples. Sample 0 is a random direction. Samples 1 to
+   7 follow a cubic curve through the first samples of the previous, current and next two rows, wrapping
+   within the band. */
+void __fastcall level_wind_initialize_noise(void);
 
 #endif

@@ -15,7 +15,7 @@
 #include "actor_path_movement.h"
 #include <string.h>
 #include "actor_behavior_postcombat.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior.h"
 #include "actor_behavior_deploy_weapon.h"
 #include "random_fraction.h"

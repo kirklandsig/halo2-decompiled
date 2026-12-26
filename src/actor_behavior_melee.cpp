@@ -22,7 +22,7 @@
 #include "character_tag_accessors.h"
 #include "actors.h"
 #include "ai.h"
-#include "multiplayer_score_tracking.h"
+#include "game_difficulty_table.h"
 #include "actor_behavior_vehicle_melee.h"
 #include "vector_magnitudes.h"
 #include "actor_path_movement.h"

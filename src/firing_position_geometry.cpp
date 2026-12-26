@@ -12,7 +12,7 @@
 #include <math.h>
 #include "firing_position_geometry.h"
 #include "vector_magnitudes.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 
 // The end of the edge where the cover corner lies. The normal of the edge points away from the actor in cover, who has
 // the first vertex on the right and the second on the left. e_cover_side in firing_position_scoring.cpp has the same

@@ -25,7 +25,7 @@
 #include "transport.h"
 #include "online_logon.h"
 #include "online_logon_finish.h"
-#include "online_feedback.h"
+#include "online_content.h"
 #include "online_friends.h"
 
 enum { k_maximum_online_tasks = 24 };

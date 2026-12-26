@@ -22,7 +22,7 @@
 #include "network_session_leave_query.h"
 #include "render_device.h"
 #include "network_session_leader_query.h"
-#include "online_mutelist.h"
+#include "network_session_state_queries.h"
 #include "online_session_and_ratings.h"
 #include "session_local_users.h"
 #include "session_interface_globals.h"

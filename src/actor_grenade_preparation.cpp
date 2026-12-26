@@ -11,7 +11,7 @@
 #include "character_tag_accessors.h"
 #include "actor_targeting.h"
 #include "ai_projectile_clearance.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "animation_state.h"
 #include "animation_node_decoders.h"
 #include "record_pool_slot.h"

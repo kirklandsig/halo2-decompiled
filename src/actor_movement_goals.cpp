@@ -26,7 +26,7 @@
 #include "firing_position_ownership.h"
 #include <string.h>
 #include "props.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_path_planning.h"
 #include "firing_position_approaches.h"
 #include "path_transitions.h"

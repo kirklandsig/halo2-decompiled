@@ -13,7 +13,7 @@
 #include "props.h"
 
 #include "actor_behavior_retreat.h"
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "actor_behavior_retreat_start.h"
 #include "actor_behavior_vehicle_melee.h"
 #include "actor_retreat_movement.h"

@@ -37,6 +37,7 @@
 #include "network_session_client.h"
 #include "online_round_state.h"
 #include "layout_checks.h"
+#include "network_session_state_queries.h"
 
 /* Times of the session manager, in milliseconds. */
 enum

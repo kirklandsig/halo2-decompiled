@@ -48,7 +48,7 @@
 #include "render_lights_shadows_sky.h"
 #include "render_device.h"
 #include "camera_observer_motion.h"
-#include "motion_smoothing.h"
+#include "box2f_include_points.h"
 #include "matrix4x3.h"
 #include "frustum_projection.h"
 #include "cluster_reference_lists.h"

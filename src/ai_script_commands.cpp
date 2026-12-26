@@ -27,7 +27,7 @@
 #include "unit_script_functions.h"
 #include <stdlib.h>
 #include <string.h>
-#include "vocalization_selection.h"
+#include "path_node_bindings.h"
 #include "record_pool.h"
 #include "object_list_creation.h"
 #include "actor_unit_management.h"

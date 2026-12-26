@@ -41,7 +41,7 @@
 #include "matrix4x3.h"
 #include "vector_basis_and_quaternion.h"
 #include "simulation_world_and_updates.h"
-#include "object_surface_lighting.h"
+#include "unit_accessors.h"
 #include "real_math_types.h"
 #include "vector_products.h"
 #include "game_engine_interface.h"
