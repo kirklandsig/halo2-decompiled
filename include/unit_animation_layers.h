@@ -6,21 +6,21 @@
 #include "base_definitions.h"
 
 struct s_sound_animation_curve_set;
-struct s_sound_animation_output;
+struct s_unit_animation_periodic_layer;
 
 /* From zero, a sound adds 0.000033 per tick for four ticks, then 0.15 per tick up to a weight of 1. */
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
 /* Samples the curves at time in seconds and blends toward them by blend. Keeps up to twelve weights with
-   the largest absolute values. Setting skip_special omits curves 18 through 20. */
+   the largest absolute values. Setting filter_scripted_curves omits curves 18 through 20. */
 void __fastcall unit_animation_sound_curves_blend(
-	s_sound_animation_curve_set *set, s_sound_animation_output *output, real time, real blend, bool skip_special);
+	s_sound_animation_curve_set *set, s_unit_animation_periodic_layer *layer, real time, real blend, bool filter_scripted_curves);
 
 /* Eases a fraction with 3t^2 - 2t^3 and keeps the result within 0 to 1. */
-real __fastcall smoothstep(real t);
+real __fastcall smoothstep(real fraction);
 
 /* Blends toward one of 13 channels over time in seconds. */
-void __fastcall unit_animation_channel_blend_set(long object_index, short channel, real value, real time);
+void __fastcall unit_animation_channel_blend_set(long object_index, short channel, real target_weight, real seconds);
 
 /* Moves the 13 channel weights a tick closer to the wanted channel. Returns false when no blend is
    running. */

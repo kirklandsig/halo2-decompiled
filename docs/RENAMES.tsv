@@ -20189,6 +20189,7 @@ field	s_object_type_definition.unknown0a	scenario_datums_offset
 field	s_object_type_definition.unknown0c	scenario_palette_offset
 field	s_model_variant_child.unknown04	child_marker_name
 field	s_model_tag_view.unknown28	visibility_range
+field	s_model_tag_view.unknowna0	playback_label
 field	s_model_block.value04	animation_index
 field	s_model_block.value06	intro_delay
 field	s_model_block.value08	layer
@@ -29563,6 +29564,8 @@ field	s_liquid_draw_request.second	up
 field	s_liquid_draw_request.type	is_weapon_view
 field	s_loaded_scenario.sources	structure_references
 field	s_object_common_datum.lighting_cluster_index	baked_lighting_index
+field	s_object_common_datum.unknown1c	next_garbage_index
+field	s_widget_type.key	group_tag
 field	s_object_link_entry.value	cluster_index
 field	s_object.children	weapon_indices
 field	s_object.uses_multiple_lighting_rays	takes_several_light_samples
@@ -29922,3 +29925,6 @@ identifier	s_joint_1b	s_joint_search
 identifier	s_joint_search_exit_view	s_joint_search
 identifier	s_slot_12	s_stalk_slot
 identifier	s_invite_data	s_stalk_invitation_request
+identifier	s_sound_animation_output	s_unit_animation_periodic_layer
+field	s_unit_animation_periodic_layer.unknown0c	sound_time_seconds
+field	s_unit_animation_periodic_layer.unknown14	frames

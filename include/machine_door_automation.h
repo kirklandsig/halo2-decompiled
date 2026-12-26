@@ -8,6 +8,6 @@
 
 void machine_door_set_automatic_opening(long device_index, bool flag);
 void machine_door_set_automatic_closing(long device_index, bool flag);
-void unit_eyes_set_follow_player(long unit_index, bool flag);
+void unit_eyes_set_follow_player(long unit_index, bool follow_player);
 
 #endif

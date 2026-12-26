@@ -36,7 +36,7 @@ enum e_object_attachment
 // Each slot pairs a live attachment with its kind so it can be released with the object.
 struct s_object_attachment_slot
 {
-	byte kind;
+	union { byte kind; char signed_kind; };  /* release tests for NONE */
 	byte unknown01[3];
 	long index;
 };

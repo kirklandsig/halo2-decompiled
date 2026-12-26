@@ -1,8 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Questions about a unit's animation: how far the base animation is, which animations the unit's graph has
-   for a mode, a weapon and a set, and how long they take. Also the resets of the two layers of the animation
-   control (unit_animation_access.h), which unit_animation_layers.cpp runs. The mode, the weapon class, the
-   weapon type and the set are string ids (s_animation_names in animation_state.h). */
+// The animation state plays the base pose. The unit's control adds overlays, lip sync
+// and a blend of named channels. unit_animation_layers.cpp advances those layers.
 
 #include "string_handles.h"
 #include "base_definitions.h"
@@ -14,6 +12,22 @@
 #include "unit_animation_layers.h"
 #include "animation_channel_status.h"
 #include "animation_graph_lookups.h"
+#include "object_tag_definitions.h"
+#include "model_tag.h"
+#include "unit_object_type.h"
+#include "bitstream_vectors.h"
+
+enum
+{
+	_animation_periodic_lipsync = 0x8000145,
+	_animation_triggered_lipsync = 0xc00024d,
+	_animation_channel_blend = 0x800004d,
+	_animation_mode_retreat = 0x4000089,
+	_unit_mode_ignores_facing = 0x6000084,
+	_unit_mode_death_delay = 0x7000039,
+	_animation_mode_impulse_reaction = 0x70000c9,
+	k_stance_preload_requests = 4
+};
 
 PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 {
@@ -26,28 +40,27 @@ PRIVATE __forceinline bool channel_valid(c_animation_channel const *channel)
 bool unit_animation_periodic_layer_active(long unit_index)
 {
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index));
-	bool fading = control->periodic_layer.layer_weight >= 0.0001f;
-	bool due = control->countdown > 0 && control->countdown < 7;
+	bool has_weight = control->periodic_layer.layer_weight >= k_real_epsilon;
+	bool due = control->countdown > 0 && control->countdown < k_periodic_frame_countdown_limit;
 
-	return control->periodic_layer.periodic_animation.index != NONE && (fading || due);
+	return control->periodic_layer.periodic_animation.index != NONE && (has_weight || due);
 }
 
-/* the time a channel has played in seconds, at 30 frames per second; 0 when it plays nothing */
+// Seeking or reversing changes this time along with the frame position.
 static inline void channel_elapsed_seconds_get(c_animation_channel const *channel, real *elapsed)
 {
 	real time = 0.0f;
 
 	if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
-		time = channel->frame_position * (1.0f / 30.0f);
+		time = channel->frame_position * (1.0f / k_animation_frames_per_second);
 	*elapsed = time;
 }
 
-/* Returns the time of the base animation in seconds, or 0 without one. duration, which may be null, gets its
-   length. */
+// The optional duration covers the whole clip, including frames already played.
 // @retail 0x10f690
 real unit_animation_get_elapsed_time(long unit_index, real *duration)
 {
-	c_animation_channel *channel = &UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index))->channels[0];
+	c_animation_channel *channel = &UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index))->channels[_animation_channel_base];
 
 	if (duration)
 	{
@@ -55,7 +68,7 @@ real unit_animation_get_elapsed_time(long unit_index, real *duration)
 		if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 		{
 			s_graph_tag *graph = ANIMATION_GRAPH_OF(channel->graph_tag_index);
-			length = (real)animation_graph_resolve_and_request(graph, channel->animation_id)->frame_count * (1.0f / 30.0f);
+			length = (real)animation_graph_resolve_and_request(graph, channel->animation_id)->frame_count * (1.0f / k_animation_frames_per_second);
 		}
 		*duration = length;
 	}
@@ -69,7 +82,7 @@ real unit_animation_get_elapsed_time(long unit_index, real *duration)
 // @retail 0x10f7f0
 real unit_animation_get_event_time(long unit_index)
 {
-	return UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index))->channels[0].get_event_time();
+	return UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index))->channels[_animation_channel_base].get_event_time();
 }
 
 /* Tells whether a flinch is playing on the control's third channel. That channel also plays an overlay of the
@@ -80,8 +93,11 @@ bool unit_is_playing_hit_reaction(long unit_index)
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index));
 	bool result = false;
 
-	if (control->channels[2].graph_tag_index != NONE && control->channels[2].animation_id.index != NONE &&
-		(control->channels[2].flags & 1) && !(control->channels[2].status_flags & 9) && TEST_FIELD_BIT(control->is_playing_hit_reaction))
+	if (control->channels[_unit_overlay_flinch_or_default].graph_tag_index != NONE &&
+		control->channels[_unit_overlay_flinch_or_default].animation_id.index != NONE &&
+		(control->channels[_unit_overlay_flinch_or_default].flags & k_channel_plays_flag) &&
+		!(control->channels[_unit_overlay_flinch_or_default].status_flags & k_channel_stands_still_mask) &&
+		TEST_FIELD_BIT(control->is_playing_hit_reaction))
 		result = true;
 	return result;
 }
@@ -93,7 +109,7 @@ __declspec(noinline) long unit_animation_get_overlay_name(long unit_index);
 // @retail 0x10f8f0
 long unit_animation_get_overlay_name(long unit_index)
 {
-	c_animation_channel *channel = &UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index))->channels[0];
+	c_animation_channel *channel = &UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(unit_index))->channels[_unit_overlay_action];
 	long name = NONE;
 
 	if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
@@ -107,51 +123,51 @@ long unit_animation_get_overlay_name(long unit_index)
 bool unit_animation_seek(long unit_index, real time, bool from_end)
 {
 	s_animation_state *state = UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index));
-	c_animation_channel *channel = &state->channels[0];
+	c_animation_channel *channel = &state->channels[_animation_channel_base];
 	bool result = false;
 
 	if (state->graph_tag_index != NONE && channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 	{
 		real seconds = from_end ? animation_channel_get_duration(channel) - time : time;
 
+		// Keep the second validity check after the duration lookup.
 		if (channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
-			channel->set_frame_position(seconds * 30.0f);
+			channel->set_frame_position(seconds * k_animation_frames_per_second);
 		result = true;
 	}
 	return result;
 }
 
-/* Tells where the base animation is relative to its primary event (with first) or its secondary one: 2 before
-   the event, 1 from its frame on, 0 if there is no animation or no such event. */
+// Compare the event with the nearest whole frame of the base animation.
 // @retail 0x10f720
-long unit_animation_get_event_phase(long unit_index, bool first)
+long unit_animation_get_event_phase(long unit_index, bool primary)
 {
 	s_animation_state *state = UNIT_ANIMATION_STATE(ANIMATED_UNIT_GET(unit_index));
-	c_animation_channel *channel = &state->channels[0];
-	long result = 0;
+	c_animation_channel *channel = &state->channels[_animation_channel_base];
+	long result = _animation_event_absent;
 
 	if (state->graph_tag_index != NONE && channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 	{
 		s_graph_tag *graph = ANIMATION_GRAPH_OF(channel->graph_tag_index);
 		s_animation *animation = animation_graph_resolve_and_request(graph, channel->animation_id);
-		long event_frame = first ? animation_primary_event_frame(animation) : animation_secondary_event_frame(animation);
+		long event_frame = primary ? animation_primary_event_frame(animation) : animation_secondary_event_frame(animation);
 
 		if (event_frame == NONE)
-			return 0;
+			return _animation_event_absent;
 
 		real time;
 		channel_elapsed_seconds_get(channel, &time);
 
-		long current_frame = real_to_long(time * 30.0f);
-		result = (event_frame > current_frame) + 1;
+		long current_frame = real_to_long(time * k_animation_frames_per_second);
+		result = (event_frame > current_frame) + (long)_animation_event_reached;
 	}
 	return result;
 }
 
 static __forceinline void named_animation_copy(c_animation_in_graph *out, s_graph_tag *graph, long name)
 {
-	c_animation_in_graph value = graph->animation_by_name(name);
-	memcpy(out, &value, sizeof(value));
+	c_animation_in_graph animation = graph->animation_by_name(name);
+	memcpy(out, &animation, sizeof(animation));
 }
 
 /* Clears the layer that sounds drive and looks its two animations up in the unit's graph. */
@@ -163,8 +179,10 @@ void unit_animation_periodic_layer_reset(long unit_index)
 	s_unit_animation_control *control = UNIT_ANIMATION_CONTROL(unit);
 
 	memset(&control->periodic_layer, 0, sizeof(control->periodic_layer));
-	named_animation_copy(&control->periodic_layer.periodic_animation, ANIMATION_GRAPH_OF(state->graph_tag_index), 0x8000145);
-	named_animation_copy(&control->periodic_layer.triggered_animation, ANIMATION_GRAPH_OF(state->graph_tag_index), 0xc00024d);
+	named_animation_copy(&control->periodic_layer.periodic_animation,
+		ANIMATION_GRAPH_OF(state->graph_tag_index), _animation_periodic_lipsync);
+	named_animation_copy(&control->periodic_layer.triggered_animation,
+		ANIMATION_GRAPH_OF(state->graph_tag_index), _animation_triggered_lipsync);
 	control->periodic_layer.layer_weight = 0.0f;
 	control->periodic_layer.sound_tag_index = NONE;
 }
@@ -179,13 +197,12 @@ void unit_animation_channel_blend_reset(long unit_index)
 
 	memset(&control->channel_blend, 0, sizeof(control->channel_blend));
 	control->channel_blend.channel = NONE;
-	c_animation_in_graph animation = ANIMATION_GRAPH_OF(state->graph_tag_index)->animation_by_name(0x800004d);
+	c_animation_in_graph animation = ANIMATION_GRAPH_OF(state->graph_tag_index)->animation_by_name(_animation_channel_blend);
 	control->channel_blend.animation = animation;
 }
 
-/* Unknown stances keep the mode (0x7000101). For crouching bipeds, alternate maps 0x6000085 and
-   0x6000086 to 0x6000087. The first change after reset is immediate. The next four calls requesting
-   a different mode preload it and keep the current one. Mode 0x50000cb and no_request bypass the delay. */
+// The first change after reset is immediate. The next four requests for a different
+// mode preload it while the current mode plays. Vertical movement skips this delay.
 // @retail 0x10eef0
 long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_request)
 {
@@ -199,39 +216,39 @@ long unit_animation_mode_from_stance(long unit_index, bool alternate, bool no_re
 	case _animation_mode_vertical:
 		mode = stance_name;
 		break;
-	case 0x4000089:
-		mode = 0x4000089;
+	case _animation_mode_retreat:
+		mode = _animation_mode_retreat;
 		break;
-	case 0x6000084:
-		mode = 0x6000084;
+	case _unit_mode_ignores_facing:
+		mode = _unit_mode_ignores_facing;
 		break;
 	case _animation_mode_after_script:
 		mode = alternate ? _animation_mode_crouched : _animation_mode_after_script;
 		break;
 	case _animation_mode_default:
-		mode = _animation_mode_default + (alternate ? 1 : 0);
+		mode = (long)_animation_mode_default + (alternate ? 1 : 0);
 		break;
 	case _animation_flinch:
 		mode = _animation_flinch;
 		break;
-	case 0x7000039:
-		mode = 0x7000039;
+	case _unit_mode_death_delay:
+		mode = _unit_mode_death_delay;
 		break;
-	case 0x70000c9:
-		mode = 0x70000c9;
+	case _animation_mode_impulse_reaction:
+		mode = _animation_mode_impulse_reaction;
 		break;
 	}
 
 	if (mode != _string_id_current && mode != _animation_mode_vertical && !no_request)
 	{
 		long current;
-		long next;
+		long current_set;
 
-		if (unit_animation_get_current_names(unit_index, &current, &next) && current != mode)
+		if (unit_animation_get_current_names(unit_index, &current, &current_set) && current != mode)
 		{
 			if (--control->stance_request_delay < 0)
 			{
-				control->stance_request_delay = 4;
+				control->stance_request_delay = k_stance_preload_requests;
 			}
 			else
 			{
@@ -262,8 +279,7 @@ bool unit_animation_has_action(long unit_index, long mode, long set)
 /* Written this way to match the original's code. */
 __declspec(noinline) byte unit_animation_has_overlay(long unit_index, long mode, long set);
 
-/* Tells whether the unit's graph has an overlay for a mode and set with the unit's weapon. 0x7000101 stands
-   for the playing mode and 0x7000001 for the default one, 0x6000086. */
+// If the unit has no current stance, look for the overlay in the default mode.
 // @retail 0x10f3b0
 byte unit_animation_has_overlay(long unit_index, long mode, long set)
 {
@@ -280,13 +296,13 @@ byte unit_animation_has_overlay(long unit_index, long mode, long set)
 	{
 		mode = _animation_mode_default;
 	}
-	c_animation_in_graph animation_id = ANIMATION_GRAPH_OF(state->graph_tag_index)->overlay_get(mode, state->current_weapon_class, state->current_weapon_type,
+	c_animation_in_graph animation_id = ANIMATION_GRAPH_OF(state->graph_tag_index)->overlay_get(
+		mode, state->current_weapon_class, state->current_weapon_type,
 		set, NULL, NULL, NULL);
 	return animation_id.index != NONE;
 }
 
-/* Tells whether the unit can hold a weapon in a mode: its graph has the rest animation (0x400000c) for
-   both. */
+// The unit can hold a weapon if the graph supplies an idle animation for it.
 // @retail 0x10fcd0
 byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_class, long weapon_type)
 {
@@ -296,22 +312,10 @@ byte unit_animation_supports_weapon(long unit_index, long mode, long weapon_clas
 	s_animation_names found;
 	s_animation_names names;
 
-	state->animation_lookup(&names, &found, mode, weapon_class, weapon_type, _animation_idle, 2, &animation_id);
+	state->animation_lookup(&names, &found, mode, weapon_class, weapon_type, _animation_idle,
+		k_animation_set_tries_default_set_flag, &animation_id);
 	return animation_id.index != NONE;
 }
-
-/* the definition of a unit and that of its model, which lead to the render model */
-struct s_animated_unit_definition
-{
-	byte unknown00[0x38];
-	long model_tag_index;
-};
-
-struct s_animated_unit_model_definition
-{
-	byte unknown00[4];
-	long render_model_tag_index;
-};
 
 #define TAG_GET(index) (g_tag_instances[(index) & 0xffff].bytes)
 
@@ -331,10 +335,10 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 		&animation_id);
 	if (animation_id.index != NONE)
 	{
-		s_animated_unit_definition *definition = (s_animated_unit_definition *)TAG_GET(unit->definition_index);
-		s_animated_unit_model_definition *model = (s_animated_unit_model_definition *)TAG_GET(definition->model_tag_index);
+		s_object_definition *definition = (s_object_definition *)TAG_GET(unit->definition_index);
+		s_model_tag_view *model = (s_model_tag_view *)TAG_GET(definition->model_tag_index);
 
-		state->animation_matrix_get(animation_id, 0.0f, (long)TAG_GET(model->render_model_tag_index), matrix);
+		state->animation_matrix_get(animation_id, 0.0f, (long)TAG_GET(model->render_model_index), matrix);
 		result = true;
 	}
 	return result;
@@ -343,24 +347,23 @@ bool unit_animation_get_start_matrix(long unit_index, long mode, long set, long 
 /* The same as animation_channel_is_stopped, written out to match the original's code. */
 PRIVATE inline long channel_stopped(c_animation_channel const *channel)
 {
-	long playing = (channel->flags & 1) && !(channel->status_flags & 9);
+	long playing = (channel->flags & k_channel_plays_flag) && !(channel->status_flags & k_channel_stands_still_mask);
 
 	return !(byte)playing;
 }
 
-/* Tells whether an animation state is done: it is frozen (bit 0 of its flags), or the transition that plays
-   before the base animation has stopped, or the base animation if there is no transition. */
+// A frozen state is finished. Otherwise a transition takes precedence over the base animation.
 // @retail 0x10ee20
 bool unit_animation_state_finished(s_animation_state *state)
 {
-	bool result = (state->flags & 1) != 0;
+	bool result = (state->flags & k_animation_state_is_frozen_flag) != 0;
 
 	if (!result)
 	{
-		if (channel_valid(&state->channels[2]))
-			result = channel_stopped(&state->channels[2]);
-		else if (channel_valid(&state->channels[0]))
-			result = animation_channel_is_stopped(&state->channels[0]);
+		if (channel_valid(&state->channels[_animation_channel_transition]))
+			result = channel_stopped(&state->channels[_animation_channel_transition]);
+		else if (channel_valid(&state->channels[_animation_channel_base]))
+			result = animation_channel_is_stopped(&state->channels[_animation_channel_base]);
 	}
 	return result;
 }
@@ -380,22 +383,27 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 		s_animation_names names;
 		s_animation_names found;
 		s_animation *animation;
-		state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set, 1, &found_id);
+		state->animation_lookup(&names, &found, mode, _string_id_current, _string_id_current, set,
+			k_animation_set_is_unused_flag, &found_id);
 		c_animation_in_graph animation_id = found_id;
 		if (animation_id.index != NONE)
 			animation = animation_graph_resolve_and_request(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id);
 		else
 		{
+			// Try the overlay on a copy so the action playing on the unit stays intact.
+			// Raw storage avoids constructing a fresh channel before the copy.
 			byte channel_storage[sizeof(c_animation_channel)];
 			c_animation_channel &channel = *(c_animation_channel *)channel_storage;
-			channel.copy_from(&UNIT_ANIMATION_CONTROL(unit)->channels[0]);
+			channel.copy_from(&UNIT_ANIMATION_CONTROL(unit)->channels[_unit_overlay_action]);
 			animation = NULL;
-			if (state->overlay_play_for_class(&channel, 0x3f, _string_id_current, _string_id_current, set) && channel_valid(&channel))
+			if (state->overlay_play_for_class(&channel, k_channel_usual_flags, _string_id_current, _string_id_current, set) && channel_valid(&channel))
 			{
 				animation_id = channel.animation_id;
 				animation = channel.animation_channel_get_clip();
 			}
 		}
+
+		// Travel is measured in the clip. Convert its frame counts to simulation ticks.
 		if (animation)
 		{
 			long event_frame = animation_primary_event_frame(animation);
@@ -403,11 +411,13 @@ bool unit_animation_get_timing(long unit_index, long mode, long set, short *even
 			animation_measure_travel_distances(ANIMATION_GRAPH_OF(state->graph_tag_index), animation_id, event_distance, total_distance);
 			if (event_frame != NONE)
 			{
-				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / 30.0f)) * g_game_time_globals->ticks_per_second);
+				*event_ticks = (short)real_to_long((real)(event_frame * (1.0f / k_animation_frames_per_second)) *
+					g_game_time_globals->ticks_per_second);
 			}
 			else
 				*event_ticks = NONE;
-			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / 30.0f)) * g_game_time_globals->ticks_per_second);
+			*duration_ticks = (short)real_to_long((real)(frames * (1.0f / k_animation_frames_per_second)) *
+				g_game_time_globals->ticks_per_second);
 			result = true;
 		}
 	}

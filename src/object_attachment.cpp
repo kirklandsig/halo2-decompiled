@@ -86,12 +86,9 @@ enum
 {
 	_definition_use_parent_markers_bit = 4,
 	_definition_use_light_sphere_bit = 12,
-	k_object_has_attached_light = 0x10,
-	k_object_has_looping_sound = 0x20,
 	_object_placement_hidden_bit = 7,
 	_object_outside_structure_bit = 18,
 	k_object_outside_structure_flag = 1 << _object_outside_structure_bit,
-	_object_all_clusters_bit = 21,
 	k_object_variant_child_flag = 1 << _object_variant_child_bit,
 	_object_physics_active_bit = 6,
 	k_motion_pending_collision_damage = 8,

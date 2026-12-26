@@ -1,4 +1,4 @@
-/* The functions by which scripts set an object's flags: its shadow, fading, lighting and place in the map. */
+/* Object memory, garbage collection and the two halves of an object tick. */
 
 #ifndef OBJECT_MEMORY_AND_UPDATE_H
 #define OBJECT_MEMORY_AND_UPDATE_H
@@ -12,9 +12,9 @@ enum
 };
 
 void object_set_shadow_disabled(long object_index, bool disabled);
-void object_set_never_fades(long object_index, bool flag);
-void object_set_uses_scripted_lighting(long object_index, bool flag);
-void object_set_in_all_clusters(long object_index, bool flag);
+void object_set_never_fades(long object_index, bool never_fades);
+void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting);
+void object_set_in_all_clusters(long object_index, bool in_all_clusters);
 
 struct s_location;
 struct s_damage_owner;
@@ -24,9 +24,9 @@ struct s_damage_owner;
 bool __fastcall object_find_location(long object_index, s_location *location);
 
 /* Sets a flag by which collision tests that ask for it leave the object out. */
-void __fastcall object_set_collision_exclusion(long object_index, bool flag);
+void __fastcall object_set_collision_exclusion(long object_index, bool excluded);
 
-/* Forced and ordinary script requests select levels 0 and 1. */
+/* A script may request collection even when there is room for new objects. */
 void __fastcall objects_collect_garbage();
 
 /* Lets an object's type change its finished node matrices, when it has an animated model. */
@@ -89,14 +89,12 @@ bool __stdcall object_is_tied_to_player(long object_index);
 
 /* Takes the lights attached to an object and its children out of the map, or puts them in, or both. */
 void __stdcall object_relink_attached_lights(
-	long object_index, long remove, long add, long siblings, bool own_flags);
+	long object_index, long remove, long add, long siblings, bool parents_visible);
 
-/* Copies motion from physics when available and updates bounds, lights and children. Most objects rebuild
-   nodes from their pose. Machines update nodes here only with active physics and bit 15 set in the
-   component flags. */
+/* Copies motion from physics and updates the nodes, bounds, lights and children. */
 void __stdcall object_update_after_physics(long object_index);
 
-/* Ticks awake objects and their children. An object attached this tick (flag 0x20) skips the work and
+/* Ticks awake objects and their children. An object attached this tick skips the work and
    returns true. A false result normally puts the object to sleep, but a pending post-physics update
    keeps it awake. */
 bool __stdcall object_tick_before_physics(long object_index);

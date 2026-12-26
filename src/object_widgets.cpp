@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The widgets of objects: antennas, cloths and liquids that hang on an object and move by themselves. This
-   file keeps the list of widgets of each object and hands the work on to the code of the widget's type. */
+/* An object links its antennas, cloth and liquids in a single list. Each widget holds a handle
+   into its own type's pool. The type decides how to advance and draw it. */
 
 #include "tag_groups.h"
 #include "shader_pass_records.h"
@@ -10,6 +10,14 @@
 #include "data_array.h"
 #include "effects.h"
 #include "object_widgets.h"
+#include "object_datum.h"
+#include "object_tag_definitions.h"
+#include "geometry_materials.h"
+#include "render_modes_storage.h"
+#include "render_source_storage.h"
+#include "render_light_setup.h"
+#include "render_visibility_lists.h"
+#include "visibility_storage.h"
 #include "render_queue.h"
 #include "record_pool.h"
 #include "flexible_chain.h"
@@ -20,49 +28,36 @@
 void render_queue_add_surface(short group, long tag, long kind, real screen_size, t_record_fill fill,
 	dword value, t_transparent_draw_callback callback, void *context, point3f const *position);
 
-/* One widget of an object. handle is its index in the pool of its type; next is the object's next widget. */
+enum { k_object_widget_capacity = 0x40 };
+#define k_widget_screen_size 640.0f
+
 struct s_widget
 {
 	word identifier;
 	short type;
 	long handle;
-	long next;
+	long next_widget_index;
 };
+CHECK_SIZE(s_widget, 0xc);
+CHECK_OFFSET(s_widget, handle, 4);
+CHECK_OFFSET(s_widget, next_widget_index, 8);
 
-/* a widget that an object's definition asks for: the tag group of its type, and its own tag */
+// The widget table and its lookup both take a signed group tag.
 struct s_widget_reference
 {
-	long key;
-	long arg;
-};
-
-struct s_widget_object_tag_data
-{
-	byte unknown00[0x9c];
-	long count;
-	s_widget_reference *references;
-};
-
-struct s_widget_object_header
-{
-	short identifier;
-	byte flags;
-	byte type;
-	byte unknown04[4];
-	byte *object;
-};
-
-struct s_widget_object
-{
+	long group_tag;
 	long tag_index;
-	byte unknown04[0xdc - 4];
-	long widget_head;
 };
+CHECK_SIZE(s_widget_reference, sizeof(s_tag_reference));
+CHECK_OFFSET(s_object_definition, widgets, 0x9c);
 
-/* for the functions that a cloth does not need */
-static void __stdcall widget_null_callback(long, long) {}
+#define WIDGET_GET(index) TABLE_ENTRY(s_widget, g_object_widgets->data, ((index) & 0xffff))
 
-/* antenna, cloth and liquid */
+// Cloth needs neither a catch-up step nor a direct draw call.
+static void __stdcall widget_null_callback(long, long)
+{
+}
+
 s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 {
 	{
@@ -115,14 +110,14 @@ s_widget_type g_object_widget_type_table[k_object_widget_type_count] =
 	}
 };
 
-/* Finds the widget type with a tag group, or NONE. */
-PRIVATE short widget_type_find(long key)
+// A definition can ask for a tag group that has no widget type.
+PRIVATE short widget_type_find(long group_tag)
 {
 	short i;
 
 	for (i = 0; i < k_object_widget_type_count; i++)
 	{
-		if (g_object_widget_type_table[i].key == key)
+		if (g_object_widget_type_table[i].group_tag == group_tag)
 			return i;
 	}
 
@@ -135,7 +130,7 @@ void object_widgets_initialize(void)
 {
 	short i;
 
-	g_object_widgets = data_new_inlined("widget", 0x40, sizeof(s_widget), 0, g_game_state_allocator);
+	g_object_widgets = data_new_inlined("widget", k_object_widget_capacity, sizeof(s_widget), 0, g_game_state_allocator);
 
 	for (i = 0; i < k_object_widget_type_count; i++)
 	{
@@ -194,36 +189,36 @@ void __stdcall object_widgets_update_frame(long elapsed_seconds_bits)
 // @retail 0xd4900
 void object_widgets_new(long object_index)
 {
-	s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
-	s_widget_object *object = (s_widget_object *)header->object;
-	s_widget_object_tag_data *widget_definition = (s_widget_object_tag_data *)g_tag_instances[object->tag_index & 0xffff].bytes;
+	s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+	s_object_common_datum *object = header->object;
+	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
 	short i;
 
 	object->widget_head = NONE;
 
-	for (i = 0; i < widget_definition->count; i++)
+	for (i = 0; i < definition->widgets.count; i++)
 	{
-		s_widget_reference *reference = &widget_definition->references[i];
-		short type = widget_type_find(reference->key);
+		s_widget_reference *reference = &((s_widget_reference *)definition->widgets.address)[i];
+		short type = widget_type_find(reference->group_tag);
 
-		if (type != NONE && reference->arg != NONE)
+		if (type != NONE && reference->tag_index != NONE)
 		{
 			s_widget_type *widget_type = &g_object_widget_type_table[type];
 			long widget_index = record_pool_allocate(g_object_widgets);
 
 			if (widget_index != NONE)
 			{
-				s_widget *widget = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
+				s_widget *widget = WIDGET_GET(widget_index);
 
 				widget->type = type;
 
 				if (widget_type->create)
 				{
-					widget->handle = widget_type->create(reference->arg, object_index);
+					widget->handle = widget_type->create(reference->tag_index, object_index);
 
 					if (widget->handle != NONE)
 					{
-						widget->next = object->widget_head;
+						widget->next_widget_index = object->widget_head;
 						object->widget_head = widget_index;
 					}
 					else
@@ -233,7 +228,7 @@ void object_widgets_new(long object_index)
 				}
 				else
 				{
-					widget->next = object->widget_head;
+					widget->next_widget_index = object->widget_head;
 					object->widget_head = widget_index;
 					widget->handle = NONE;
 				}
@@ -246,20 +241,20 @@ void object_widgets_new(long object_index)
 // @retail 0xd4a60
 void object_widgets_delete(long object_index)
 {
-	s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
-	s_widget_object *object = (s_widget_object *)header->object;
+	s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+	s_object_common_datum *object = header->object;
 	long widget_index = object->widget_head;
 
 	while (widget_index != NONE)
 	{
-		s_widget *widget = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
-		long next = widget->next;
+		s_widget *widget = WIDGET_GET(widget_index);
+		long next_index = widget->next_widget_index;
 
 		if (widget->handle != NONE)
 			g_object_widget_type_table[widget->type].dispose(widget->handle);
 
 		record_pool_release(g_object_widgets, widget_index);
-		widget_index = next;
+		widget_index = next_index;
 	}
 
 	object->widget_head = NONE;
@@ -269,53 +264,52 @@ void object_widgets_delete(long object_index)
 // @retail 0xd4ae0
 void object_widget_delete(long object_index, long handle)
 {
-    if (handle != NONE)
-    {
-        s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
-        s_widget_object *object = (s_widget_object *)header->object;
-        long widget_index = object->widget_head;
+	if (handle != NONE)
+	{
+		s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+		s_object_common_datum *object = header->object;
+		long widget_index = object->widget_head;
 
-        if (widget_index != NONE)
-        {
-            s_widget *widget = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
+		if (widget_index != NONE)
+		{
+			s_widget *widget = WIDGET_GET(widget_index);
 
-            if (widget->handle == handle)
-            {
-                s_widget_type *widget_type = &g_object_widget_type_table[widget->type];
-                object->widget_head = widget->next;
+			if (widget->handle == handle)
+			{
+				s_widget_type *widget_type = &g_object_widget_type_table[widget->type];
+				object->widget_head = widget->next_widget_index;
 
-                if (widget->handle != NONE)
-                    widget_type->dispose(widget->handle);
+				if (widget->handle != NONE)
+					widget_type->dispose(widget->handle);
 
-                record_pool_release(g_object_widgets, widget_index);
-            }
-            else
-            {
-                while (widget_index != NONE)
-                {
-                    s_widget *previous = (s_widget *)(g_object_widgets->data + (widget_index & 0xffff) * 12);
-                    long next_index = previous->next;
-                    if (next_index == NONE)
-                        break;
-                    widget = (s_widget *)(g_object_widgets->data + (next_index & 0xffff) * 12);
-                    if (widget->handle == handle)
-                    {
-                        previous->next = widget->next;
-                        if (widget->handle != NONE)
-                            g_object_widget_type_table[widget->type].dispose(widget->handle);
-                        record_pool_release(g_object_widgets, next_index);
-                        break;
-                    }
-                    widget_index = next_index;
-                }
-            }
-        }
-    }
+				record_pool_release(g_object_widgets, widget_index);
+			}
+			else
+			{
+				while (widget_index != NONE)
+				{
+					s_widget *previous = WIDGET_GET(widget_index);
+					long next_index = previous->next_widget_index;
+					if (next_index == NONE)
+						break;
+					widget = WIDGET_GET(next_index);
+					if (widget->handle == handle)
+					{
+						previous->next_widget_index = widget->next_widget_index;
+						if (widget->handle != NONE)
+							g_object_widget_type_table[widget->type].dispose(widget->handle);
+						record_pool_release(g_object_widgets, next_index);
+						break;
+					}
+					widget_index = next_index;
+				}
+			}
+		}
+	}
 }
 
-// Fills the sort record of a surface for one pass and stage of its material: the shader variant and the
-// shader data. Variant 0xff skips the stage. Stage 3 forces variant 2. Stage 10 uses variant 0 only when
-// view bit 4 is set and bit 5 is clear. Both particle groups supply materials through their tag interface.
+// Use the object lightmap variant for surfaces and choose the shadow pass by the size
+// of the shadow map. Other stages keep the material's choice, including NONE.
 // @retail 0xd4bc0
 bool __stdcall render_queue_fill_surface_record(long tag, long context, long pass, long stage,
 	long entry, long handle, void *record)
@@ -323,63 +317,64 @@ bool __stdcall render_queue_fill_surface_record(long tag, long context, long pas
 	s_sort_record *out = (s_sort_record *)record;
 	out->group = 0;
 	out->geometry_key = NONE;
-	out->subkey = 0xffff;
+	out->subkey = k_no_sort_subkey;
 	out->material_variant = material_stage_choose_variant(tag, stage, pass, true, false);
-	if (stage == 3)
-		out->material_variant = 2;
-	else if (stage == 10)
-		out->material_variant = (bool)((g_render_view_storage.flags >> 4) & 1) && !(bool)((g_render_view_storage.flags >> 5) & 1) ? 0 : 1;
-	bool result = out->material_variant != 0xff;
+	if (stage == _render_mode_lightmap)
+		out->material_variant = _lightmap_kind_object;
+	else if (stage == _render_mode_shadow_casters)
+		out->material_variant = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+			!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ?
+			_shadow_caster_model_alone : _shadow_caster_model;
+	bool result = out->material_variant != (byte)NONE;
 	if (result)
 	{
+		// Particles supply the template reference through their tag interface.
 		long const *reference;
 		dword kind = *(dword *)g_tag_instances[(short)tag].group_and_index;
 		if (kind == _tag_code_particle_model || kind == _tag_code_particle)
 			reference = particle_get_tag_interface(tag)->shader_reference();
 		else
-			reference = *(long **)(g_tag_instances[tag & 0xffff].bytes + 0x24);
-		s_shader_pass_tables *tables = *(s_shader_pass_tables **)(g_tag_instances[*reference & 0xffff].bytes + 0x5c);
-		s_shader_stage_group const *row = (s_shader_stage_group const *)((byte *)tables->groups + pass * 10);
-		long group = row->stage_range & 0x1ff;
-		long first = tables->stage_ranges[group + stage] & 0x1ff;
-		s_shader_pass_entry const *selected = (s_shader_pass_entry const *)((byte *)tables->passes + (first + entry) * 10);
-		long material = selected->pass_tag;
-		byte *data = *(byte **)(*(byte **)(g_tag_instances[material & 0xffff].bytes + 0x20) + 4);
-		out->shader_block = (dword)data;
+			reference = (long const *)((s_material_shader *)g_tag_instances[tag & 0xffff].bytes)->data;
+		s_shader_pass_tables *tables = ((s_material_shader_template *)g_tag_instances[*reference & 0xffff].bytes)->tables;
+		s_shader_stage_group const *row = TABLE_ENTRY(s_shader_stage_group const, tables->groups, pass);
+		long group = SHADER_RANGE_FIRST(row->stage_range);
+		long first = SHADER_RANGE_FIRST(tables->stage_ranges[group + stage]);
+		s_shader_pass_entry const *selected = TABLE_ENTRY(s_shader_pass_entry const, tables->passes, first + entry);
+		long pass_tag = selected->pass_tag;
+		s_shader_pass_program_view *variants =
+			((s_shader_pass_tag *)g_tag_instances[pass_tag & 0xffff].bytes)->definition->variants;
+		out->shader_block = (dword)variants;
 		out->vertex_shader_variant = 0;
 		out->object = 0;
 	}
 	return result;
 }
 
-
-
-// Draws the widgets of an object in a render group, through the render queue or directly, as their type does.
-// Group 1 requires flag 0x1000 and group 2 requires 0x2000. Cloth surfaces enter the render queue with a
-// fixed distance of 640 for level of detail.
+// Cloth enters the render queue at a fixed screen size. Antennas draw directly.
+// In a light's queues, use the visibility flags of the object that carries the widget.
 // @retail 0xd4cf0
 void __stdcall object_widgets_submit_for_draw(long object_index, short group, dword flags)
 {
-    dword const *flags_reference = &flags;
-    s_widget_object_header *header = (s_widget_object_header *)(g_object_headers->data + (object_index & 0xffff) * 12);
-    s_widget_object *object = (s_widget_object *)header->object;
-    long index = object->widget_head;
-    while (index != NONE)
-    {
-        s_widget *widget = (s_widget *)(g_object_widgets->data + (index & 0xffff) * 12);
-        s_widget_type *type = &g_object_widget_type_table[widget->type];
-        if ((group != 2 || (*flags_reference & 0x2000)) &&
-            (group != 1 || (*flags_reference & 0x1000)))
-        {
-            if (type->draw_pass_function)
-            {
-                render_queue_add_surface(group, type->get_material(widget->handle), NONE, 640.0f,
-                    (t_record_fill)render_queue_fill_surface_record, type->draw_pass_function, type->callback,
-                    (void *)widget->handle, (point3f const *)((byte *)object + 0x30));
-            }
-            if (type->draw)
-                type->draw(group, widget->handle);
-        }
-        index = widget->next;
-    }
+	dword const *flags_reference = &flags;
+	s_object_header_datum *header = TABLE_ENTRY(s_object_header_datum, g_object_headers->data, (object_index & 0xffff));
+	s_object_common_datum *object = header->object;
+	long index = object->widget_head;
+	while (index != NONE)
+	{
+		s_widget *widget = WIDGET_GET(index);
+		s_widget_type *type = &g_object_widget_type_table[widget->type];
+		if ((group != _render_queue_shadow_casters || (*flags_reference & k_visible_item_casts_shadow_flag)) &&
+			(group != _render_queue_lit || (*flags_reference & k_visible_item_is_lit_flag)))
+		{
+			if (type->draw_pass_function)
+			{
+				render_queue_add_surface(group, type->get_material(widget->handle), NONE, k_widget_screen_size,
+					(t_record_fill)render_queue_fill_surface_record, type->draw_pass_function, type->callback,
+					(void *)widget->handle, &object->bounds_center);
+			}
+			if (type->draw)
+				type->draw(group, widget->handle);
+		}
+		index = widget->next_widget_index;
+	}
 }

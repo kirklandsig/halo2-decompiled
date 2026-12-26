@@ -39,7 +39,6 @@
 
 enum
 {
-	k_object_capacity = 0x800,
 	k_object_memory_bytes = 0x100000,
 	k_partition_cluster_count = 0x200,
 	_weapon_noise_loud = 2

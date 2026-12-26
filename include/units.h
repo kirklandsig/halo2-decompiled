@@ -36,7 +36,9 @@ struct s_seat_definition_flags
 	dword can_steer : 1;
 	dword controls_weapon : 1;
 	dword uses_vehicle_center : 1;
-	dword unknown5 : 6;
+	dword unknown5 : 2;
+	dword uses_camera_marker : 1;
+	dword unknown8 : 3;
 	dword is_boarding_seat : 1;
 	dword bit12 : 1;
 	dword unknown13 : 19;

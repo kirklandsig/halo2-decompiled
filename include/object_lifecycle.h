@@ -6,6 +6,8 @@
 
 #include "base_definitions.h"
 
+enum { k_object_capacity = 0x800 };
+
 struct s_object_type_definition;
 extern s_object_type_definition *g_object_type_list;
 
