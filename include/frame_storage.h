@@ -72,8 +72,8 @@ struct s_frame_storage
 		{
 			short index; /* Player view 0 to 3, or NONE for the shared overlay and menu scenes. */
 			short mode; /* e_view_mode */
-			word unknown04;
-			byte flag06;
+			word unknown04; /* Copied from the saved view and never read. */
+			byte unused_view_flag;
 			byte scaled; /* Enables viewport scaling. */
 			byte target_clear_settings[0x10]; /* clears_target through clear_color in s_saved_frame_view. */
 			union
@@ -165,7 +165,7 @@ struct s_frame_storage
 			byte unknown288[8];
 			/* The view can have no exposure state, in which case this pointer is NULL. */
 			s_exposure_state *exposure;
-			byte unknown294[4];
+			byte unknown294[4]; /* The first byte holds unused_effect_flag. */
 		};
 	};
 };

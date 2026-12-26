@@ -401,6 +401,7 @@ void light_samples_update(void)
     s_level_lightmap const *source = g_level_baked_lighting->lighting;
     long count = source->samples.count;
     if (count <= 0) return;
+    // Turn each sample's lighting around its own axis.
     for (long i = 0; i < count; ++i)
     {
         s_structure_light_sample *sample = &source->samples.entries[i];
@@ -417,6 +418,7 @@ void light_samples_update(void)
             memcpy(sample->blue, result, sizeof(result));
         }
     }
+    // With a positive cycle length, all positions share the same lighting.
     if (*(real const *)((byte *)g_level_baked_lighting + 0x34) > 0.0f)
     {
         real previous = g_light_samples_update_time;
@@ -436,6 +438,7 @@ void light_samples_update(void)
         }
         else
         {
+            // Blend the two samples on either side of the current phase.
             real step = 1.0f / (count - 1);
             long index = (long)(g_light_samples_phase / step);
             real fraction = (g_light_samples_phase - index * step) / step;
@@ -470,10 +473,10 @@ void draw_all_views(long mode, long count, long players, long layout, s_render_f
 	g_render_split_screen_layout = layout;
 	g_render_memory_arena.workspace.size = 0;
 	g_render_memory_arena.count = 0;
-	g_render_memory_arena.field_27018 = 0;
+	g_render_memory_arena.unused_frame_value = 0;
 	memset(g_cluster_mask_storage.bits, 0, sizeof(g_cluster_mask_storage.bits));
 	g_render_active_frame_mode = mode;
-	*(real *)&g_render_memory_arena.field_27020[0x1c] = 98304.0f;
+	*(real *)&g_render_memory_arena.frame_state_bytes[0x1c] = 98304.0f;
 	memset(&parameters, 0, sizeof(parameters));
 	parameters.mode = mode;
 	parameters.time = g_render_time;
@@ -512,7 +515,7 @@ void render_memory_initialize(void)
 	memset(g_render_memory_arena.workspace.data, 0, sizeof(g_render_memory_arena.workspace.data));
 	g_render_memory_arena.active = false;
 	g_render_memory_arena.field_27014 = 0;
-	g_render_memory_arena.field_27018 = 0;
+	g_render_memory_arena.unused_frame_value = 0;
 	g_render_memory_arena.field_2701c = 0;
 	g_render_memory_arena.record_count = 0;
 	memset(g_render_memory_arena.records, 0, sizeof(g_render_memory_arena.records));
@@ -989,12 +992,14 @@ bool light_transfer_sample_triangle(
 		direction_out->j *= 0.8f;
 		direction_out->k *= 0.8f;
 
+		// If the node lacks lighting, use the region's first node.
 		real const *data = table_entry_data(g_light_transfer_objects[entry_index].data_handle)
 			+ g_light_transfer_objects[entry_index].data_offset[region_index];
 		if (node_index > g_light_transfer_objects[entry_index].data_count[region_index] - 1)
 			node_index = 0;
 		data += node_index * k_light_transfer_node_block_reals;
 
+		// Each corner's four weights adjust its base light color.
 		s_sample_point const *points[3] = { point0, point1, point2 };
 		real corner[3][3];
 		long i = 0;
@@ -1024,6 +1029,7 @@ bool light_transfer_sample_triangle(
 		}
 		while (i < 3);
 
+		// Blend the corner colors at the point inside the triangle.
 		for (long k = 0; k < 3; k++)
 		{
 			real interpolated = (corner[1][k] - corner[0][k]) * fraction0 + (corner[2][k] - corner[0][k]) * fraction1 + corner[0][k];
@@ -1223,6 +1229,7 @@ bool __stdcall fog_sheets_depth_vertex(long mode, real const *bounds, real const
 		attribute[3] = 1.0f;
 		return true;
 	case _screen_quad_second_texture:
+		// Separate sheets use this texture stage for the depth mapping.
 		if (g_filter_kernel_storage.cuts_sheets_separately)
 		{
 			real end = g_frame_storage.sheet_distances.hi;
@@ -1625,6 +1632,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 		texture_stage_state_write_direct(2, D3DTSS_COLORSIGN, 0);
 		texture_stage_state_write_direct(2, D3DTSS_ALPHAKILL, 0);
 #pragma inline_depth(255)
+		// Reassemble the corrected red, green and blue channels.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 0x41e1;
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
@@ -1639,6 +1647,7 @@ bool __stdcall exposure_curve_apply_begin(void *context)
 	}
 	else
 	{
+		// Copy the corrected picture back to the player's view.
 		surface_select_with_viewport((word)g_render_main_target_index, 0, true);
 		texture_stage_bind_render_target(0, _render_target_offscreen);
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
@@ -1773,6 +1782,7 @@ void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
 	real default_bounds[4];
 	if (!bounds)
 	{
+		// A scaled screen copy uses the whole 640 by 480 picture.
 		long target = NONE;
 		if (g_render_targets[_render_target_second_screen_copy].data && !g_render_targets[_render_target_second_screen_copy].is_pending_release)
 			target = _render_target_second_screen_copy;
@@ -1810,6 +1820,7 @@ void screen_quad_draw(t_screen_quad_begin begin, real const *bounds,
 		long remaining = 4;
 		do
 		{
+			// Send the position last because it completes the vertex.
 			for (long attribute = k_screen_quad_max_attribute; attribute >= 0; --attribute)
 			{
 				real out[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
@@ -2034,11 +2045,13 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 		index = 0;
 	else if (index > 1)
 		index = 1;
+	// A brighter average raises gamma except during a reset.
 	real low = state->range.smoothed_low;
 	real high = state->range.smoothed_high;
 	real gamma = 1.0f;
 	if (mode)
 		gamma += ((state->range.smoothed_average - low) / (high - low)) * 0.8f;
+	// Map the darkest and brightest values to black and white.
 	byte curve[k_exposure_histogram_bin_count];
 	for (long i = 0; i < k_exposure_histogram_bin_count; ++i)
 	{
@@ -2058,6 +2071,7 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 		}
 		byte mapped = (byte)(long)(result * 255.0f + 0.5f);
 		curve[i] = mapped;
+		// In split screen the shared table leaves every shade unchanged.
 		if (mode == _exposure_mode_table && g_render_player_view_count == 1)
 		{
 			g_exposure_curve_table[index][2][i] = mapped;
@@ -2075,6 +2089,7 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 	{
 		D3DLOCKED_RECT rectangle;
 		D3DTexture_LockRect(texture, 0, &rectangle, NULL, 0);
+		// Texture rows supply red and blue while columns supply green.
 		for (long y = 0; y < k_exposure_curve_size; ++y)
 		{
 			byte component = curve[y * 4];
@@ -2083,6 +2098,7 @@ void exposure_curve_build(s_exposure_curve_state const *state, short mode)
 				((dword *)rectangle.pBits)[interleave_word_bits((word)y, (word)x)] = D3DCOLOR_XRGB(component, curve[x * 4], component);
 			}
 		}
+		// Apply the curve only inside this player's window.
 		real bounds[4];
 		bounds[0] = (real)(short)g_frame_storage.left;
 		bounds[1] = (real)(short)g_frame_storage.right;
@@ -2144,6 +2160,7 @@ void __stdcall screen_quad_draw_textures(long target, long blend, dword color_wr
 		render_target_get_size(target, &width, &height);
 	else
 		render_target_get_size(g_render_main_target_index, &width, &height);
+	// The rectangle covers the whole target or just this view.
 	real bounds[4];
 	if (full_surface)
 	{
@@ -2162,8 +2179,10 @@ void __stdcall screen_quad_draw_textures(long target, long blend, dword color_wr
 	real inverse_x = 1.0f / width;
 	real inverse_y = 1.0f / height;
 	s_screen_quad_parameters parameters;
+	// Negative depth selects pixels nearer than the given distance.
 	parameters.depth = depth >= 0.0f ? depth : 0.0f - depth;
 	parameters.distortion = distortion;
+	// Map target pixels into each texture or its window.
 	for (long i = 0; i < count; ++i)
 	{
 		long texture_width, texture_height;
@@ -2471,6 +2490,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 		g_render_pixel_shader_definition.PSConstant0[1] = pack_alpha_and_color3f(strength, color);
 		g_render_pixel_shader_definition.PSRGBInputs[1] = 0x8011811;
 		g_render_pixel_shader_definition.PSRGBOutputs[1] = 0xcd;
+		// The inverse blend fades the rings as the transition ends.
 		unclamped_alpha = 1.0f - g_filter_buffer_storage.state.final_fade;
 		if (unclamped_alpha < 0.0f)
 			alpha = 0.0f;
@@ -2486,6 +2506,7 @@ void __stdcall screen_transition_draw_bitmap(long tag, long bitmap_index, real c
 	}
 	else
 	{
+		// The simpler shader scales the bitmap's alpha without tinting it.
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11001;
 #pragma inline_depth(0)
 		g_render_pixel_shader_definition.PSConstant0[0] = pack_alpha(strength > 1.0f ? 1.0f : strength);
@@ -2648,6 +2669,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 								layout->order, &g_light_transfer_objects[g_light_transfer_entry_count].scale, position);
 						}
 					}
+					// Undo the node's rotation before applying the model's coefficients.
 					determinant = basis_determinant(&matrix.rotation);
 					matrix3x3_adjugate_over_determinant(&matrix.rotation, determinant, &rotation);
 					spherical_harmonics_rotate(rotated_red, (real const *)&rotation, red, k_spherical_harmonics_order);
@@ -2655,6 +2677,7 @@ bool __stdcall light_transfer_light_object(s_coefficient_layout const *layout, l
 					spherical_harmonics_rotate(rotated_blue, (real const *)&rotation, blue, k_spherical_harmonics_order);
 					light_transfer_apply_coefficients((s_block_layout const *)layout, coefficients, rotated_red, rotated_green, rotated_blue, output);
 					output += stride;
+					// A second node uses its own position and orientation.
 					if (available_samples > 1)
 					{
 						transform_from_matrix_rows(source + k_node_matrix_real_count, &matrix);
@@ -2917,6 +2940,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 				if (!(raw_height < 1.0f))
 					height = raw_height;
 			}
+			// Extra strips reuse earlier bitmaps in one-pixel tiles.
 			long count = g_tag_instances[definition_index].group->bitmap_count;
 			s_bitmap_element *selected;
 			if (count > 0)
@@ -2931,6 +2955,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 				texture_stage_bind_bitmap(0, selected, 0.0f);
 			else
 			{
+				// Use the default bitmap if no flat image is available.
 				long fallback = render_globals_get()->default_bitmap.tag_index;
 				if (fallback != NONE)
 				{
@@ -2961,6 +2986,7 @@ void __stdcall screen_transition_draw_scrolling_strips(long tag, real alpha)
 			sampler_state_write(0, D3DTSS_COLORSIGN, 0);
 			sampler_state_write(0, D3DTSS_ALPHAKILL, 0);
 			texture_stages_apply();
+			// The strip stays fixed while its picture scrolls.
 			s_scrolling_strip *line = &records[i];
 			real center = k_screen_center_y - ((real)line->y - height * 0.5f);
 			box2f bounds;
@@ -3073,6 +3099,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		break;
 	}
 	bool result = false;
+	// Magnify short ranges near the camera before rounding the endpoints.
 	if (high * 256.0f <= 1.0f && allow_small)
 	{
 		low *= 256.0f;
@@ -3101,6 +3128,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				goto failure;
 		}
 		real const slope = inverse_span;
+		// Sprites and layered fog can start partly faded at zero depth.
 		if (low < 0.0f)
 		{
 			if (allow_negative)
@@ -3182,6 +3210,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		g_render_pixel_shader_definition.PSRGBOutputs[3] = 0xc00;
 		g_render_pixel_shader_definition.PSAlphaInputs[3] = 0xdd202df1;
 		g_render_pixel_shader_definition.PSAlphaOutputs[3] = 0xd00;
+		// Split the slope between power-of-two shifts and a remaining factor.
 		long exponent = 0;
 		while (slope > (real)(1 << exponent))
 			exponent++;
@@ -3232,6 +3261,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		}
 		else if (mode == _depth_ramp_layered_fog)
 		{
+			// Combine the first distance layer with the flat fog.
 			color4f first, second;
 			first.alpha = FILTER_PIN(((s_fog_state const *)configuration)->first_layer_amount);
 			first.red = FILTER_PIN(((s_fog_state const *)configuration)->first_layer_color.red * ((s_fog_state const *)configuration)->first_layer_amount);
@@ -3273,6 +3303,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 		}
 		else if (mode == _depth_ramp_fog_sheets)
 		{
+			// The sheet texture sets opacity between the two limits.
 			if (!skip_state)
 			{
 				set_filter_blending(false);
@@ -3297,6 +3328,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 			g_render_pixel_shader_definition.PSAlphaOutputs[6] = filter_output_first_shift(exponent);
 			g_render_pixel_shader_definition.PSAlphaInputs[7] = 0x1d0d0d20;
 			g_render_pixel_shader_definition.PSAlphaOutputs[7] = 0x4d00;
+			// A later pass can take coverage from the blue channel.
 			if (((s_fog_sheet_ramp const *)configuration)->separate)
 			{
 				if (!skip_state)
@@ -3322,6 +3354,7 @@ bool __stdcall depth_ramp_set_pixel_shader(byte const *configuration, real low, 
 				set_filter_blending(false);
 				device_state_write_cached(D3DRS_ZBIAS, 0);
 			}
+			// Each weather layer supplies its strength in green.
 			g_render_pixel_shader_definition.PSTextureModes = 0x8421;
 			g_render_pixel_shader_definition.PSConstant0[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[0]);
 			g_render_pixel_shader_definition.PSConstant1[4] = pack_color3f(&((s_weather_layer_ramp const *)configuration)->layer_colors[1]);
@@ -3476,6 +3509,7 @@ bool __stdcall fog_layers_begin(void *context)
 	D3DDevice_SetRenderState(D3DRS_CULLMODE, _cull_mode_none);
 	g_render_state_cache[_render_state_stencil_enabled] = FALSE;
 	D3DDevice_SetRenderState(D3DRS_STENCILENABLE, FALSE);
+	// The depth test spares the sky unless fog covers it.
 	g_render_state_cache[_render_state_depth_mode] = g_frame_storage.covers_sky ? _depth_mode_off : D3DZB_USEW;
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, g_render_state_cache[_render_state_depth_mode]);
 #pragma inline_depth(0)
@@ -3494,6 +3528,7 @@ bool __stdcall fog_layers_begin(void *context)
 	color3f const &second_color = settings->second_layer_color;
 	color3f const &third_color = settings->flat_color;
 	color4f colors[3];
+	// Layer priority decides which fog shows through the other.
 	colors[0].alpha = FILTER_PIN((1.0f - mix) * second_scale);
 	colors[0].red = FILTER_PIN(first_color.red * first_scale);
 	colors[0].green = FILTER_PIN(first_color.green * first_scale);
@@ -3527,6 +3562,7 @@ bool __stdcall fog_layers_begin(void *context)
 	program->PSRGBOutputs[1] = 0xc00;
 	program->PSAlphaInputs[1] = 0x110a121a;
 	program->PSAlphaInputs[2] = 0x3c3d0820;
+	// Mix in the flat fog after both distance layers.
 	program->PSConstant0[3] = pack_color4f(&colors[2]);
 	program->PSRGBInputs[3] = 0x3d0c1d01;
 	program->PSRGBOutputs[3] = 0xc00;
@@ -3735,7 +3771,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	memcpy(frame.view, camera, sizeof(frame.view));
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip_bounds, frame.projection);
 	frame.mode = (short)view_mode;
-	frame.flag06 = unknown1;
+	frame.unused_view_flag = unknown1;
 	frame.index = (short)view_index;
 	frame.unknown04 = (word)unknown2;
 	frame.clear_color = *(point3f const *)&((s_fog_state const *)fog_state)->background_color;
@@ -3745,7 +3781,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	frame.effects.sets_fog = true;
 	memcpy(&frame.effects.flash_blend_mode, screen_fade, sizeof(*screen_fade));
 	frame.effects.exposure = (s_exposure_state *)exposure;
-	*(byte *)&frame.effects.unknown28 = (byte)unknown3;
+	*(byte *)&frame.effects.unused_effect_flag = (byte)unknown3;
 	long saved_index = ++g_render_view_stack_top;
 	g_saved_frames_storage.frames[saved_index] = frame;
 	view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);

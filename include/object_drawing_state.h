@@ -57,7 +57,7 @@ struct s_lighting_record
 		vector3f secondary_color_vector;
 	};
 	vector3f secondary_direction;
-	short unknown50;  /* set to NONE when the context or scripted light is initialized */
+	short unknown50;  /* Context and scripted light set NONE. No drawing code reads it. */
 	byte unknown52[2];
 };
 CHECK_SIZE(s_lighting_record, 0x54);

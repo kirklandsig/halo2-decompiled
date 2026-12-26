@@ -29738,7 +29738,7 @@ field	s_structure_lightmap_triangle.vertex_node_index	node_index
 field	s_structure_triangle_reference.part_index	triangle_index
 field	s_structure_triangle_reference.surface_index	node_index
 field	s_variant_region_choices.region_value	transparent_sort_level
-field	s_render_memory_arena.field_27020	writes_back_cache
+field	s_render_memory_arena.field_27020[0x18]	writes_back_cache
 identifier	_animation_event_effect	_animation_event_category_effect
 identifier	_animation_event_sound	_animation_event_category_sound
 identifier	_animation_scripted_base	_animation_scripted
@@ -35548,3 +35548,8 @@ field	s_havok_ray_body.field_10	sweep_box_index
 field	s_damage_region_accumulator.unknown24	other_damage
 field	s_font_character.unknown02	unused_after_salt
 field	s_projected_frustum.unknown18	unused_bounds
+field	s_render_memory_arena.field_27018	unused_frame_value
+field	s_render_memory_arena.field_27020	frame_state_bytes
+field	s_saved_frame_view.flag06	unused_view_flag
+field	s_frame_storage.flag06	unused_view_flag
+field	s_saved_view_effects.unknown28	unused_effect_flag

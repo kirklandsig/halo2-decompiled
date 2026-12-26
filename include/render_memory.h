@@ -32,12 +32,12 @@ struct s_render_memory_arena
 	long count;
 	byte active;
 	byte field_27011[3];
-	long field_27014;
-	long field_27018;
-	long field_2701c;
+	long field_27014;  /* Zeroed at initialization and never read. */
+	long unused_frame_value;  /* Reset before drawing any views and never read. */
+	long field_2701c;  /* Zeroed at initialization and never read. */
 	union
 	{
-		byte field_27020[0x20];
+		byte frame_state_bytes[0x20];  /* The last real gets 98304.0f each frame and is never read. */
 		struct
 		{
 			byte unknown27020[0x18];
