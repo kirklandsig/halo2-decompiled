@@ -353,8 +353,11 @@ static void client(const char *directory, bool alone)
 			   must go on answering for this one to stay */
 			frames(3500);
 			check(session_search_menu_next(NONE) == index, "the session is still listed 3.5 s later (the host keeps answering)");
-			if (join_mode)
+			/* as the menu does (c_squad_browser_list::handle_item): a session is joined only while it offers its description */
+			if (join_mode && session_search_menu_get_description(index))
 				join(index, &hosted, directory);
+			else if (join_mode)
+				check(false, "its description is still offered as the join begins");
 		}
 	}
 	session_search_menu_close();
