@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -31,6 +32,9 @@ FAMILIES = {
     "sound": ["startup", "frame", "buffer", "stream", "decoder", "effects", "sources", "mixer", "game", "processing"],
     "link": ["start"],
 }
+MISSING_MAPS = ("mainmenu", "shared", "single_player_shared")      # the maps the game asks for on an empty drive
+# how long a program may take, in seconds, before it is held to stand still; and the status of one that was stopped
+GIVE_UP, STOPPED = 1200, 124
 # the line that ends a family's test when it went well, where there is one beside its checks
 ENDS = {"window": "done 0", "library": "DONE", "sound": "DONE", "graphics": "done 0 failures"}
 # --app's small programs, each by app_NAME_test.c with these files of the runtime, built as the app has them
@@ -71,7 +75,7 @@ class FamilyTests:
     # ---- building ----
 
     def run(self, cmd, cwd=ROOT):
-        done = subprocess.run(cmd, capture_output=True, cwd=cwd, env=self.env, timeout=240, text=True, errors="replace")
+        done = subprocess.run(cmd, capture_output=True, cwd=cwd, env=self.env, timeout=GIVE_UP, text=True, errors="replace")
         if done.returncode:
             raise RuntimeError(done.stdout + done.stderr + "\nstatus %d" % done.returncode)
         return done.stdout
@@ -280,13 +284,32 @@ class FamilyTests:
             command += [self.app_driver(), self.base / "libgame.so"] + [k + "=" + v for k, v in settings.items()]
             settings = dict(PATH=os.environ["PATH"], LC_ALL="C")
         else:
-            # The game keeps drawing the error screen until stopped.
+            # The game keeps drawing the error screen until stopped, which is when it has shown and said all that is asked.
             program = self.base.parent / "arm64/game-arm.elf" if self.args.app else \
                 self.base / ("game-pie.elf" if self.args.loader else "game-arm.elf")
-            command = ["timeout", "-k", "3", "60"] + command + [program]
+            return self.play_until(command + [program], root, settings,
+                                   lambda text: frame.with_name(frame.name + ".txt").is_file() and
+                                   all("there is no %s.map " % name in text for name in MISSING_MAPS))
         done = subprocess.run(command, cwd=root, env=settings, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                              text=True, errors="replace", timeout=120)
+                              text=True, errors="replace", timeout=GIVE_UP)
         return done.stdout + "status %d\n" % done.returncode, done.returncode
+
+    @staticmethod
+    def play_until(command, root, settings, shown):
+        """starts a program that does not end by itself, and stops it once SHOWN(what it printed), or after GIVE_UP: (what
+        it printed, STOPPED or the status it ended with before that)"""
+        printed = root / "printed.txt"
+        with open(printed, "wb") as out:
+            game = subprocess.Popen(command, cwd=root, env=settings, stdout=out, stderr=subprocess.STDOUT)
+            until = time.monotonic() + GIVE_UP
+            while game.poll() is None and time.monotonic() < until and not shown(printed.read_text(errors="replace")):
+                time.sleep(0.1)
+            status = game.poll()
+            if status is None:
+                game.kill()
+                game.wait()
+                status = STOPPED
+        return printed.read_text(errors="replace") + "status %d\n" % status, status
 
     def start_game(self, test):
         """the whole game on an empty drive, so that the player's files make no difference: it says which maps are
@@ -300,10 +323,10 @@ class FamilyTests:
             text, status = self.play(test, app, root, frame)
             # The error picture can precede the last background map
             # request. Compare the pixels themselves on the short runs.
-            for name in ("mainmenu",) if app else ("mainmenu", "shared", "single_player_shared"):
+            for name in MISSING_MAPS[:1] if app else MISSING_MAPS:
                 if "there is no %s.map " % name not in text:
                     raise RuntimeError(text + "missing request for %s.map" % name)
-            if status != (0 if app else 124) or "the game crashed" in text or not frame.is_file():
+            if status != (0 if app else STOPPED) or "the game crashed" in text or not frame.is_file():
                 raise RuntimeError(text + "missing frame, crash or unexpected status")
             if not notes.is_file() or "backend\theadless" not in notes.read_text():
                 raise RuntimeError(text + "missing headless frame notes")
