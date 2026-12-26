@@ -8,7 +8,7 @@
 struct s_sound_definition;
 
 /* Used as milliseconds in cooperative play. */
-real __fastcall sound_permutation_sample_count(
+real __fastcall sound_permutation_get_duration(
 	long definition_index, long pitch_range_index, long permutation_index);
 
 /* The definition can select the class distance limit in place of its playback maximum. */

@@ -23,6 +23,8 @@ enum
 	/* The state byte: neither flag means the menus, and only a game can be multiplayer. */
 	k_presence_in_game_flag = 1 << 0,
 	k_presence_multiplayer_flag = 1 << 1,
+	k_presence_unused_state_2_flag = 1 << 2,        /* the two flags together stand for _friend_presence_unused_4 */
+	k_presence_unused_state_3_flag = 1 << 3,
 	/* The time byte: codes from here on count the minutes of the session and not those in the state. */
 	k_presence_first_session_time = 127
 };

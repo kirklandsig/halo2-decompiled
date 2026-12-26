@@ -67,7 +67,12 @@ struct s_game_options_player
 	byte unknownac[0xe4 - 0xac];
 };
 
-enum { k_game_cluster_mask_words = 16 };
+/* the most clusters that a structure BSP has, and the words of a mask with a bit for each */
+enum
+{
+	k_maximum_clusters = 512,
+	k_game_cluster_mask_words = k_maximum_clusters / 32
+};
 
 /* The build of this game. Sessions, map caches and saved results of another build are not used. */
 enum { k_game_build_number = 0x2651 };
@@ -1039,6 +1044,8 @@ struct s_hs_script;
 struct s_hs_global;
 struct s_cutscene_title_definition;
 struct s_structure_bsp_reference;
+struct s_cutscene_flag;          /* cutscene_points.h */
+struct s_cutscene_camera_point;
 struct s_scenario_order;
 struct s_ai_scene;
 struct s_ai_trigger;
@@ -1125,9 +1132,12 @@ struct s_loaded_scenario
 	union { s_hs_script *scripts; byte *script_data; };
 	long global_count;
 	union { byte *global_data; s_hs_global *globals; };
-	byte unknown1c8[0x1e4 - 0x1c8];
-	byte *cutscene_flags;
-	byte unknown1e8[0x1f4 - 0x1e8];
+	byte unknown1c8[0x1e0 - 0x1c8];
+	long cutscene_flag_count;
+	s_cutscene_flag *cutscene_flags;
+	long camera_point_count;
+	s_cutscene_camera_point *camera_points;
+	byte unknown1f0[0x1f4 - 0x1f0];
 	s_cutscene_title_definition *cutscene_titles;
 	byte unknown1f8[0x204 - 0x1f8];
 	long title_strings_index;
@@ -1226,6 +1236,7 @@ CHECK_OFFSET(s_loaded_scenario, global_count, 0x1c0);
 CHECK_OFFSET(s_loaded_scenario, global_data, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, globals, 0x1c4);
 CHECK_OFFSET(s_loaded_scenario, cutscene_flags, 0x1e4);
+CHECK_OFFSET(s_loaded_scenario, camera_points, 0x1ec);
 CHECK_OFFSET(s_loaded_scenario, hud_messages_tag_index, 0x20c);
 CHECK_OFFSET(s_loaded_scenario, cutscene_titles, 0x1f4);
 CHECK_OFFSET(s_loaded_scenario, title_strings_index, 0x204);
@@ -1478,39 +1489,8 @@ extern c_window_manager g_window_manager;
 #define g_window_manager_time_ms WINDOW_MANAGER_FIELD(dword, 0x54d5b8)
 #endif
 
-/* a pitch range of a sound: its first permutation and their count */
-struct s_permutation_set
-{
-	byte unknown00[8];
-	short first_index;
-	short count;
-};
-
-/* sound_choose_unused_permutation divides chance by 65535 to get the probability of skipping this
-   permutation. In mirror mode it replaces probabilities of at least 0.5 with their complements. */
-struct s_permutation_chance
-{
-	byte unknown00[2];
-	word chance;
-	byte unknown04[12];
-};
-
-/* The sound globals tag of the map. sets are the pitch ranges and chances the permutations. bits holds,
-   packed, which permutations were used already. rate_limits has 0x1c bytes for each rate limit. */
-struct s_sound_globals
-{
-	byte unknown00[0x24];
-	s_permutation_set *sets;
-	byte unknown28[4];
-	s_permutation_chance *chances;
-	byte unknown30[4];
-	byte *platform_playbacks;
-	byte unknown38[4];
-	byte *bits;
-	byte unknown40[0x4c - 0x40];
-	byte *rate_limits;
-};
-
+/* The sound globals tag of the map (sound_definition_records.h). */
+struct s_sound_globals;
 extern s_sound_globals *g_sound_globals_definition;
 
 /* the index of the loaded structure bsp in the scenario, or NONE */

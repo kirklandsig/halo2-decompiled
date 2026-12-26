@@ -98,7 +98,7 @@ def the_games_readings_are_where_the_source_keeps_them():
                                            ("offsetof(s_game_engine_globals, objects)", THINGS + 4),
                                            ("sizeof(s_game_engine_object_entry)", THING_SIZE),
                                            ("sizeof(((s_game_engine_globals *)0)->objects)", 8 * THING_SIZE)],
-               "cutscene_state": [("offsetof(s_cutscene_globals, unknown18)", LINE_AT),
+               "cutscene_state": [("offsetof(s_cutscene_globals, subtitle)", LINE_AT),
                                   ("offsetof(s_draw_string_globals, color)", 16),
                                   ("offsetof(s_draw_string_globals, justification)", 12),
                                   ("offsetof(s_draw_string_globals, shadow)", TEXT_SIZE)],

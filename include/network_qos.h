@@ -51,6 +51,9 @@ struct s_qos_target
 
 enum { k_qos_maximum_targets = 64 };    /* of one lookup */
 
+/* what the probe of a session's host may use of the connection */
+enum { k_session_probe_bits_per_second = 0x10000 };
+
 /* A lookup in the pool of the transport (g_transport_and_bandwidth_globals.qos_attempts). A handle has its
    index in the low 16 bits and its salt in the high ones. */
 struct s_qos_handle

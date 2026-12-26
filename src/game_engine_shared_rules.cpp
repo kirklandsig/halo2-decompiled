@@ -175,6 +175,7 @@
 #include "text_style_clear.h"
 #include "interface_draw_inputs.h"
 #include "simulation_view_records.h"
+#include "network_session_description.h"
 
 enum
 {
@@ -195,8 +196,6 @@ enum
 
 enum
 {
-	k_clock_elapsed = 1,
-	k_clock_remaining = 2,
 	k_clock_text_code = 0xe423,
 	k_warning_10_seconds = 10,
 	k_warning_30_seconds = 30,
@@ -917,13 +916,13 @@ void game_engine_get_clock_for_summary(long *clock_type, long *seconds)
 {
 	if (engine_options()->maximum_round_time)
 	{
-		*clock_type = k_clock_remaining;
+		*clock_type = _session_clock_time_left;
 		short round_time = game_engine_multiplayer_state()->round_time;
 		*seconds = round_time > 0 ? round_time : 0;
 	}
 	else
 	{
-		*clock_type = k_clock_elapsed;
+		*clock_type = _session_clock_time_played;
 		short round_time = game_engine_multiplayer_state()->round_time;
 		*seconds = round_time > 0 ? round_time : 0;
 	}

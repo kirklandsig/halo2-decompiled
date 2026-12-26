@@ -12,22 +12,7 @@
 #include "player_slots.h"
 #include "player_slot_state.h"
 #include "pending_message_requests.h"
-
-/* the part of a request (s_pending_message_header) that the handlers read */
-struct s_bungienet_user_request
-{
-	byte unknown00[0xe];
-	short result;                   /* an e_pending_message_result */
-	long controller_index;
-};
-
-typedef bool (__stdcall *bungienet_user_handler)(s_bungienet_user_request *request);
-
-struct s_bungienet_user_handler
-{
-	long unknown00;
-	bungienet_user_handler handler;
-};
+#include "online_storage.h"
 
 /* The access level in a player slot is 0 until a setting is known. */
 enum
@@ -36,12 +21,12 @@ enum
 	k_default_access_level = 1
 };
 
-extern s_pending_message_header g_bungienet_user_settings_request;
+extern s_pending_request g_bungienet_user_settings_request;
 
 /* the downloaded file */
 struct s_user_settings_payload
 {
-	dword header[4];
+	s_online_file_header header;
 	long access_level;
 	byte unknown14[0x300];
 };
@@ -55,7 +40,7 @@ static inline s_player_slot_view *access_level_slot_get(long controller_index)
 // Restores the default access level after failure and sends a session record only if the setting
 // changes. Returning true tells the request code that the fallback succeeded.
 // @retail 0x8c5b0
-bool __stdcall bungienet_user_access_level_reset(s_bungienet_user_request *request)
+bool __stdcall bungienet_user_access_level_reset(s_pending_request *request)
 {
 	long controller_index = request->controller_index;
 	s_player_slot_view *slot = access_level_slot_get(controller_index);
@@ -94,9 +79,9 @@ static inline long bungienet_user_access_level(short result)
 
 /* Gives the controller the access level of a finished request and announces the change, if there is one. */
 // @retail 0x8c5f0
-bool __stdcall bungienet_user_access_level_apply(s_bungienet_user_request *request)
+bool __stdcall bungienet_user_access_level_apply(s_pending_request *request)
 {
-	short result = request->result;
+	short result = request->last_result;
 	long controller_index = request->controller_index;
 	long level = bungienet_user_access_level(result);
 	s_player_slot_view *slot = access_level_slot_get(controller_index);
@@ -110,24 +95,16 @@ bool __stdcall bungienet_user_access_level_apply(s_bungienet_user_request *reque
 	return true;
 }
 
-/* The second handler applies the download result, including errors. On failure the request code
-   then calls the first handler to supply the default. */
-struct s_user_settings_definition
+/* The received file is applied also after an error. The request code then calls the first function to supply the
+   default. */
+s_online_file_definition g_bungienet_user_settings_definition =
 {
-	long kind;                      /* an e_pending_request_kind */
-	const wchar_t *filename;
-	long version;
-	s_bungienet_user_handler handlers[2];
+	_online_storage_owner_user, L"bungienet_user.dat", 1, NULL,
+	bungienet_user_access_level_reset, NULL, bungienet_user_access_level_apply
 };
-
-s_user_settings_definition g_bungienet_user_settings_definition =
+s_pending_request g_bungienet_user_settings_request =
 {
-	_pending_request_kind_buffer, L"bungienet_user.dat", 1,
-	{ {0, bungienet_user_access_level_reset}, {0, bungienet_user_access_level_apply} }
-};
-s_pending_message_header g_bungienet_user_settings_request =
-{
-	(dword)&g_bungienet_user_settings_definition, 0, 0, 1, 0, 0, NONE,
+	&g_bungienet_user_settings_definition, 0, 0, _pending_request_kind_buffer, _pending_request_state_idle, 0, 0, NONE,
 	{NONE, NONE, 0}, NONE, &g_bungienet_user_settings, sizeof(g_bungienet_user_settings)
 };
 
@@ -169,9 +146,9 @@ static __forceinline void user_settings_request(long controller_index, XUID *ide
 {
 	if (identity && g_bungienet_user_settings_request.state == _pending_request_state_idle)
 	{
-		g_bungienet_user_settings_request.flags &= ~(long)_pending_request_has_data_flag;
+		g_bungienet_user_settings_request.flags &= ~_pending_request_has_data_flag;
 		pending_message_request_receive(&g_bungienet_user_settings_request, controller_index,
-			*(s_pending_message_values *)identity, 0);
+			*(s_online_file_owner *)identity, 0);
 	}
 }
 

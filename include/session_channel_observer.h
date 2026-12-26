@@ -306,8 +306,8 @@ long __fastcall network_observer_attach_channel(
 
 /* The observer clears all channel slots and starts with bandwidth control disabled. */
 bool __fastcall network_observer_initialize(
-	s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration,
-	void *unknown0c, void *link);
+	s_network_observer *observer, void *packet_link, s_network_observer_configuration *configuration,
+	void *protocol_registry, void *link);
 
 /* The shared budget starts at the estimated rate less a reserve, in units of 1,024 bits per second. Active
    channels get fresh limits on the next bandwidth update. */
@@ -325,11 +325,11 @@ void __fastcall network_observer_set_voice_capacities(s_network_observer *observ
 
 /* Before the network frees its connection pool, the observer releases the connections and keeps the
    channels so network_observer_recreate_connections can reconnect them. */
-void __stdcall network_observer_dispose_connections(void *p);
+void __stdcall network_observer_dispose_connections(void *context);
 
 /* An incoming handshake needs a channel with an owner for the remote machine. */
 void __stdcall network_observer_answer_connect_request(
-	void *unknown10, s_network_address_and_port const *address, void const *message);
+	void *observer_pointer, s_network_address_and_port const *address, void const *message);
 
 /* The handshake starts once the address is ready and the configured delay has elapsed. */
 void __fastcall network_observer_request_channel(s_network_observer *observer, long index);

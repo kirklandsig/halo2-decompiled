@@ -569,7 +569,7 @@ c_pause_game_screen::c_pause_game_screen(long channel, long window_slot, word us
 	if (!(byte)game_time_is_paused())
 	{
 		g_game_time_globals->is_paused = true;
-		sound_system_pause_or_resume(0);
+		sound_system_pause_or_resume(_sound_pause_request_pause);
 	}
 }
 

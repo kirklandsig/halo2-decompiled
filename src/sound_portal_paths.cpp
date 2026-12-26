@@ -114,14 +114,14 @@ __forceinline real portal_path_linear_gain(s_decibels decibels)
 	return (real)exp(scaled * 2.3025851f);
 }
 
-__forceinline real portal_path_fraction(real a, real b, real c, bool flag)
+__forceinline real portal_path_fraction(real start, real end, real sample, bool rising_step)
 {
 	real t;
 
-	if (!(0.0001f > fabs(a - b)))
-		t = (c - a) / (b - a);
+	if (!(0.0001f > fabs(start - end)))
+		t = (sample - start) / (end - start);
 	else
-		t = (a > c) == flag ? 0.0f : 1.0f;
+		t = (start > sample) == rising_step ? 0.0f : 1.0f;
 	return portal_path_pin(t);
 }
 

@@ -27,9 +27,7 @@ enum
 {
 	/* milliseconds on the system link */
 	k_system_link_query_interval = 1500,
-	k_system_link_reply_timeout = 2000,
-
-	k_online_search_probe_bits_per_second = 65536
+	k_system_link_reply_timeout = 2000
 };
 
 /* An entry of a search's list, reached by its offset in bytes as the original does. */
@@ -258,6 +256,8 @@ void online_search_update(void)
 		s_qos_target targets[k_qos_maximum_targets];
 	} buffer;
 	byte description[sizeof(s_session_description)];
+
+	// The search itself. When it is done, ask each session found for its description.
 	if (g_online_search_globals.task_index != NONE)
 	{
 		switch (online_task_poll(g_online_search_globals.task_index))
@@ -290,7 +290,7 @@ void online_search_update(void)
 					buffer.targets[i].address = entry->address;
 				}
 				g_online_search_globals.qos_handle = qos_lookup(_qos_lookup_eight_probes, count,
-					k_online_search_probe_bits_per_second, buffer.targets);
+					k_session_probe_bits_per_second, buffer.targets);
 			}
 		}
 		default:
@@ -302,6 +302,8 @@ void online_search_update(void)
 			break;
 		}
 	}
+
+	// The replies that have come since the last call.
 	if (g_online_search_globals.qos_handle != NONE)
 	{
 		long count = 0;

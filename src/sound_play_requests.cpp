@@ -27,12 +27,6 @@
 #include "sound_permutation_timing.h"
 #include "render_light_setup.h"
 
-// The weapon check reads just the low byte of the definition flags.
-struct s_sound_tag_flags
-{
-	byte flags;
-};
-
 enum
 {
 	k_ticks_past_sound_end = 10
@@ -68,8 +62,10 @@ bool sound_source_is_weapon_linked(long tag_index, long object_index)
 {
 	bool result = false;
 
+	// Only the low byte of the flags is read, to match the original's code.
 	if (tag_index != NONE &&
-		(((s_sound_tag_flags *)g_tag_instances[tag_index & 0xffff].bytes)->flags & _sound_definition_follows_holder_flag) &&
+		(*(byte *)&((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
+		_sound_definition_follows_holder_flag) &&
 		object_index != NONE)
 	{
 		if ((1 << source_object_header(object_index)->type) & k_object_weapon_flag)
@@ -126,15 +122,6 @@ struct s_sound_class_play_flags
 	word unknown08_3 : 13;
 };
 
-/* The ambience timers use the duration of the whole sound. */
-struct s_sound_play_tag
-{
-	word flags;
-	char sound_class_index;
-	byte unknown03[0x10 - 3];
-	long duration_ms;
-};
-
 // Starts a sound and returns its index or NONE. A complete variant selects a pitch range and permutation.
 // Classes with both shares_object_voice and extends_ambience_timers can extend latest_sound_end_time
 // to a little past the expected end. Forced audibility or nonspatial output also extends ducking_end_time.
@@ -145,7 +132,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 
 	if (tag_index != NONE)
 	{
-		s_sound_play_tag *sound = (s_sound_play_tag *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		s_sound_source_callbacks const *source = request->source;
 		s_sound_play_state state;
 
@@ -204,7 +191,7 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			{
 				long end_time = g_game_time_globals->game_time +
 					real_to_long((real)g_game_time_globals->ticks_per_second *
-						((real)sound->duration_ms * k_seconds_per_millisecond)) + k_ticks_past_sound_end;
+						((real)sound->duration * k_seconds_per_millisecond)) + k_ticks_past_sound_end;
 
 				g_object_looping_sound_globals->latest_sound_end_time =
 					end_time > g_object_looping_sound_globals->latest_sound_end_time ?
@@ -416,7 +403,7 @@ long sound_play_relative_to_camera(s_sound_position const *position, long object
 	if (object_index != NONE)
 	{
 		char spatialization = _sound_spatialization_in_world;
-		if (!(((s_sound_play_tag *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
+		if (!(((s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes)->flags &
 			_sound_definition_stays_positioned_flag))
 		{
 			sound_adjust_local_player_spatialization(object_index, &spatialization, &local_player_index);

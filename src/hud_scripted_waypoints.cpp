@@ -17,6 +17,7 @@
 #include "object_bounds.h"
 #include "hud_nav_point_visibility.h"
 #include "map_marker_lists.h"
+#include "cutscene_points.h"
 
 enum
 {
@@ -143,15 +144,6 @@ void __stdcall hud_remove_team_waypoint(short player_team, short target_type, lo
 }
 
 /* A place that the scenario names for scripts. */
-struct s_nav_point_cutscene_flag
-{
-	byte unknown00[0x24];
-	point3f position;
-	real yaw;
-	real pitch;
-};
-CHECK_SIZE(s_nav_point_cutscene_flag, 0x38);
-CHECK_OFFSET(s_nav_point_cutscene_flag, position, 0x24);
 
 // While the player has a unit, checks the sight lines from its head to each target at the scripted height. A
 // missing object or one with a depleted body frees its slot.
@@ -181,8 +173,7 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 				switch (point->target_type)
 				{
 				case _nav_point_target_cutscene_flag:
-					destination =
-						((s_nav_point_cutscene_flag *)g_scenario->cutscene_flags)[point->target_index].position;
+					destination = g_scenario->cutscene_flags[point->target_index].position;
 					break;
 				case _nav_point_target_object:
 				{
@@ -240,7 +231,7 @@ void hud_nav_points_draw(long local_player_index)
 					switch (point->target_type)
 					{
 					case _nav_point_target_cutscene_flag:
-						target = ((s_nav_point_cutscene_flag *)g_scenario->cutscene_flags)[point->target_index].position;
+						target = g_scenario->cutscene_flags[point->target_index].position;
 						break;
 					case _nav_point_target_object:
 						if (!object_try_get(point->target_index, NONE))

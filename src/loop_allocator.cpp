@@ -70,7 +70,7 @@ s_loop_allocator *loop_allocator_create(long size, c_memory_source *source, cons
 		source = (c_memory_source *)g_memory_virtual_allocator;
 	}
 
-	long allocation_size = size + ((long)sizeof(s_loop_allocator) + k_loop_alignment);
+	long allocation_size = size + k_loop_allocator_overhead;
 	s_loop_allocator *loop = (s_loop_allocator *)source->allocate(allocation_size);
 	if (loop)
 	{

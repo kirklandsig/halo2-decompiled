@@ -46,7 +46,7 @@ CHECK_OFFSET(s_players_globals, reserved_unit_index, 0xac);
 
 struct s_player_appearance;
 struct s_player_action;
-struct s_player_creation_record;
+struct s_session_player;
 
 /* Allocates the player pool and globals and clears the local user and controller mappings. */
 void players_allocate_state(void);
@@ -142,7 +142,7 @@ void __stdcall player_set_configuration(long player_index, dword const *configur
 /* Fills in the record of a new or returning player: its identity, machine and settings, and its local user
    and controller if it plays on this machine. With reuse set, the player counts as not having spawned
    yet. */
-void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record);
+void __stdcall player_initialize_from_record(long index, bool reuse, s_session_player const *record);
 
 /* Updates player timers, BSP switch requests, pickups and hints late in the tick. */
 void __fastcall players_late_update(void);

@@ -276,10 +276,10 @@ void render_camera_get_projection_terms(s_view_camera_fields const *view, box2f 
 	if (render_is_widescreen())
 	{
 		aspect *= k_widescreen_aspect_scale;
-		if (g_cutscene_globals && ((s_cutscene_overlay_view *)g_cutscene_globals)->is_playing)
+		if (g_cutscene_globals && g_cutscene_globals->is_playing)
 			tangent = k_widescreen_cutscene_tangent_scale * (tangent * k_widescreen_aspect_scale);
 	}
-	else if (g_cutscene_globals && ((s_cutscene_overlay_view *)g_cutscene_globals)->is_playing)
+	else if (g_cutscene_globals && g_cutscene_globals->is_playing)
 	{
 		real scale = terms->height * (1.0f / k_default_screen_height_real);
 		terms->clip.y0 = terms->clip.y0 * scale;

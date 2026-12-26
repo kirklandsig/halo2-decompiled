@@ -9,9 +9,9 @@
 #define k_maximum_animation_weight_byte 255.0f
 
 /* A pitch range of the sound, by its index in the sound. */
-static inline s_sound_permutation_set *sound_permutation_set_get(s_sound_animation_tag_view const *sound, short set_index)
+static inline s_sound_pitch_range *sound_permutation_set_get(s_sound_definition const *sound, short set_index)
 {
-	return &((s_sound_globals_animation_view *)g_sound_globals_definition)->sets[sound->pitch_range_base + set_index];
+	return &g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + set_index];
 }
 
 // Returns a unit animation weight from 0 to 1 at 30 samples per second (sound_animation_follow_time).
@@ -20,15 +20,15 @@ static inline s_sound_permutation_set *sound_permutation_set_get(s_sound_animati
 // @retail 0x218e50
 real sound_permutation_sample_weight(long tag_index, short set_index, short permutation_index, long sample_index)
 {
-	s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
-	s_sound_permutation_set *set = sound_permutation_set_get(sound, set_index);
-	s_sound_globals_animation_view *globals = (s_sound_globals_animation_view *)g_sound_globals_definition;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_pitch_range *set = sound_permutation_set_get(sound, set_index);
+	s_sound_globals *globals = g_sound_globals_definition;
 
 	if (CLAMP_TO_RANGE(permutation_index, 0, set->permutation_count - 1) == permutation_index)
 	{
 		s_sound_animation_data *animation = globals->sound_animations[sound->animation_data_index].data;
 		s_sound_animation_entry *entry =
-			&animation->entries[globals->permutations[set->first_permutation + permutation_index].entry_index];
+			&animation->entries[globals->permutations[set->first_permutation + permutation_index].animation_entry_index];
 		long sample_count = entry->sample_count;
 
 		if (sample_count > 0)

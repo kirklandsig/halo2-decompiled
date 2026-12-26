@@ -73,11 +73,11 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 	long handles[k_maximum_replication_chain_length];
 	long count = 0;
 	long handle = self->entries[index].handle;
-	s_handle_peers *peers = self->table;
+	s_replication_entity_table *entities = self->table;
 	while (handle != NONE)
 	{
 		handles[count] = handle;
-		handle = peers->peers[handle & k_entity_index_mask].next_entity_index;
+		handle = entities->slots[handle & k_entity_index_mask].next_entity_index;
 		count++;
 	}
 	long released[k_maximum_replication_chain_length];
@@ -93,7 +93,7 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 		if (result)
 		{
 			dword value = self->entries[handle & k_entity_index_mask].dirty_fields;
-			s_handle_peers *table = self->table;
+			s_replication_entity_table *table = self->table;
 			if (table->owner->write_creation(handle, value, observers, stream, reserved_bits, &released[i]))
 			{
 				result = true;
@@ -124,12 +124,12 @@ bool replication_entity_write_chain_deletion(c_replication_entity_channel *self,
 	bool written = false;
 	long handles[k_maximum_replication_chain_length];
 	long count = 0;
-	s_handle_peers *peers = self->table;
+	s_replication_entity_table *entities = self->table;
 	long handle = self->entries[index].handle;
 	while (handle != NONE)
 	{
 		handles[count] = handle;
-		handle = peers->peers[handle & k_entity_index_mask].next_entity_index;
+		handle = entities->slots[handle & k_entity_index_mask].next_entity_index;
 		count++;
 	}
 	stream->checkpoints[stream->checkpoint_count] = stream->bit_position;
@@ -174,13 +174,13 @@ bool replication_entity_write_update(c_replication_entity_channel *self, long in
 	return false;
 }
 
-static __forceinline s_handle_node *replication_packet_entities_clear(s_handle_node *packet)
+static __forceinline s_replication_sent_packet *replication_packet_entities_clear(s_replication_sent_packet *packet)
 {
 	if (packet)
 	{
-		packet->handle = NONE;
-		packet->items = 0;
-		packet->records = 0;
+		packet->key = NONE;
+		packet->operations = 0;
+		packet->updates = 0;
 		packet->next = 0;
 		return packet;
 	}
@@ -189,33 +189,33 @@ static __forceinline s_handle_node *replication_packet_entities_clear(s_handle_n
 
 // Links one tracking node per packet, then records each operation that fits.
 // @retail 0x984d0
-void c_replication_entity_channel::v3(long index, long operation, long observers, long key, long stream, long reserved_bits)
+void c_replication_entity_channel::write_item(long index, long operation, long observers, long key, long stream, long reserved_bits)
 {
-	if (node == 0)
+	if (open_packet == 0)
 	{
 		s_allocator_globals *globals = g_network_heap.allocator;
-		s_handle_node *block = (s_handle_node *)globals->allocator->allocate(sizeof(s_handle_node), 0, 0);
+		s_replication_sent_packet *block = (s_replication_sent_packet *)globals->allocator->allocate(sizeof(s_replication_sent_packet), 0, 0);
 		if (block == 0)
 		{
 			globals->allocator->compact(0);
-			block = (s_handle_node *)globals->allocator->allocate(sizeof(s_handle_node), 0, 0);
+			block = (s_replication_sent_packet *)globals->allocator->allocate(sizeof(s_replication_sent_packet), 0, 0);
 		}
 		if (block != 0)
 		{
 			globals->count++;
 		}
 		block = replication_packet_entities_clear(block);
-		node = block;
-		if (node != 0)
+		open_packet = block;
+		if (open_packet != 0)
 		{
-			node->handle = key;
-			node->items = 0;
-			node->records = 0;
-			node->next = 0;
-			s_handle_node **link = &head;
+			open_packet->key = key;
+			open_packet->operations = 0;
+			open_packet->updates = 0;
+			open_packet->next = 0;
+			s_replication_sent_packet **link = &sent_packets;
 			while (*link != 0)
 				link = &(*link)->next;
-			*link = node;
+			*link = open_packet;
 		}
 		else
 			has_allocation_error = true;
@@ -247,32 +247,18 @@ void c_replication_entity_channel::v3(long index, long operation, long observers
 
 // Ends the entity messages. Clearing the node starts a fresh record on the next packet.
 // @retail 0x98aa0
-void c_replication_entity_channel::v4(long key, s_bitstream *stream)
+void c_replication_entity_channel::write_terminator(long key, s_bitstream *stream)
 {
 	bitstream_write_number(stream, _replication_entity_message_end, k_replication_entity_message_bits);
-	node = 0;
+	open_packet = 0;
 }
-
-class c_entity_owner_update_view
-{
-public:
-	virtual void v0() = 0;
-	virtual void v1() = 0;
-	virtual void v2() = 0;
-	virtual void v3() = 0;
-	virtual void v4() = 0;
-	virtual void v5() = 0;
-	virtual void v6() = 0;
-	virtual void v7(long handle, long update_value, long item_count, void *items) = 0;
-};
 
 // Checking a creation can remove old occupants even if another member blocks the new chain.
 // A chain deletion must match the current handles in both length and order so that a stale
 // message cannot remove a different chain.
 // @retail 0x98fb0
-void c_replication_entity_channel::v6(s_replication_entity_request *request)
+void c_replication_entity_channel::apply_block(s_replication_entity_block *block)
 {
-	s_handle_block *block = (s_handle_block *)request;
 	long entity_handle = block->index;
 	long slot = entity_handle & k_entity_index_mask;
 	switch (block->type)
@@ -283,8 +269,8 @@ void c_replication_entity_channel::v6(s_replication_entity_request *request)
 		bool can_create = true;
 		for (long validation_index = 0; validation_index < block->info.count; validation_index++)
 		{
-			if (!replication_entity_replace_older(this, block->info.items[validation_index],
-				block->info.b[validation_index], (byte const *)&block->data + validation_index * sizeof(s_handle_creation)))
+			if (!replication_entity_replace_older(this, block->info.handles[validation_index],
+				block->info.creation_sizes[validation_index], (byte const *)&block->data + validation_index * sizeof(s_replication_entity_creation)))
 				can_create = false;
 		}
 		if (!can_create)
@@ -292,18 +278,18 @@ void c_replication_entity_channel::v6(s_replication_entity_request *request)
 		if (block->info.count == 1)
 		{
 			long item_count = block->count;
-			long update_value = block->info.c[0];
-			long creation_size = block->info.b[0];
-			s_handle_peers *peer_table = table;
-			peer_table->peers[slot].flags = _replication_slot_used_flag;
-			peer_table->peers[slot].sequence = (byte)((dword)entity_handle >> k_entity_salt_shift);
-			peer_table->peers[slot].mask = 0;
-			peer_table->owner->create(entity_handle, creation_size, update_value, item_count, &block->data);
+			long update_value = block->info.update_values[0];
+			long creation_size = block->info.creation_sizes[0];
+			s_replication_entity_table *entities = table;
+			entities->slots[slot].flags = _replication_slot_used_flag;
+			entities->slots[slot].sequence = (byte)((dword)entity_handle >> k_entity_salt_shift);
+			entities->slots[slot].deletion_views = 0;
+			entities->owner->create(entity_handle, creation_size, update_value, item_count, &block->data);
 		}
 		else
-			replication_table_add_chain(table, block->info.count, (long const *)block->info.items, (long const *)block->info.b, (long const *)block->info.c, (s_handle_creation *)&block->data);
+			replication_table_add_chain(table, block->info.count, (long const *)block->info.handles, (long const *)block->info.creation_sizes, (long const *)block->info.update_values, (s_replication_entity_creation *)&block->data);
 		for (long member_index = 0; member_index < block->info.count; member_index++)
-			replication_entity_set_state(this, block->info.items[member_index], _replication_entity_known);
+			replication_entity_set_state(this, block->info.handles[member_index], _replication_entity_known);
 		break;
 	}
 	case _replication_entity_message_deletion:
@@ -313,22 +299,22 @@ void c_replication_entity_channel::v6(s_replication_entity_request *request)
 		{
 			if (block->type == _replication_entity_message_deletion)
 			{
-				if (!(table->peers[slot].flags & (_replication_slot_chain_head_flag | _replication_slot_chain_member_flag)))
+				if (!(table->slots[slot].flags & (_replication_slot_chain_head_flag | _replication_slot_chain_member_flag)))
 				{
 					replication_entity_set_state(this, entity_handle, _replication_entity_absent);
 					replication_table_release(table, entity_handle);
 				}
 			}
-			else if (table->peers[slot].flags & _replication_slot_chain_head_flag)
+			else if (table->slots[slot].flags & _replication_slot_chain_head_flag)
 			{
 				long chain[k_maximum_replication_chain_length];
 				long chain_count = replication_table_get_chain(table, entity_handle, chain);
-								__assume(chain_count <= k_maximum_replication_chain_length);
-				if (block->info.count == chain_count && memcmp(block->info.items, chain, block->info.count * sizeof(long)) == 0)
+				__assume(chain_count <= k_maximum_replication_chain_length);
+				if (block->info.count == chain_count && memcmp(block->info.handles, chain, block->info.count * sizeof(long)) == 0)
 				{
 					for (long member_index = 0; member_index < block->info.count; member_index++)
-						replication_entity_set_state(this, block->info.items[member_index], _replication_entity_absent);
-					replication_table_release_chain(table, block->info.count, (long const *)block->info.items);
+						replication_entity_set_state(this, block->info.handles[member_index], _replication_entity_absent);
+					replication_table_release_chain(table, block->info.count, (long const *)block->info.handles);
 				}
 			}
 		}
@@ -336,8 +322,8 @@ void c_replication_entity_channel::v6(s_replication_entity_request *request)
 	}
 	case _replication_entity_message_update:
 	{
-		s_handle_peers *peer_table = table;
-		((c_entity_owner_update_view *)peer_table->owner)->v7(entity_handle, block->info.c[0], block->count, &block->data);
+		s_replication_entity_table *entities = table;
+		entities->owner->apply_update(entity_handle, block->info.update_values[0], block->count, &block->data);
 		break;
 	}
 	default:

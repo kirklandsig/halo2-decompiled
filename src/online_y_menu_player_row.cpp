@@ -222,6 +222,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 		}
 		else if (online)
 		{
+			/* An online player: what the player does in this game, or the last title. */
 			word title[k_row_text_length];
 			s_string_buffer suffix;
 			title[0] = 0;
@@ -233,6 +234,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			bool known = online_friend_get_presence_status(&friend_, &presence);
 			if (online_title_is_this_title(friend_.dwTitleID) && known)
 			{
+				/* In this game: whose session the player is in, or whether one could join the player. */
 				XNKID zero = {0};
 				bool can_join = memcmp(&friend_.sessionID, &zero, sizeof(zero)) != 0 &&
 					(datum->status_flags & (1 << _friend_flag_joinable_bit)) && !active;
@@ -342,6 +344,7 @@ void __stdcall y_menu_fill_player_row(c_y_menu_list *list, bool friends, bool em
 			}
 			else if (known && (long)unicode_string_length_bounded(title) > 0)
 			{
+				/* Not in this game now, but the service still knows what the player did in it. */
 				suffix.load((c_widget *)list->get_screen(), _player_text_last_title);
 				unicode_string_format(message.text, suffix.text, title);
 				switch (presence.state)

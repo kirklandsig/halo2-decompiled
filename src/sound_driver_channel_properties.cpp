@@ -116,15 +116,15 @@ extern s_decibel_constant const g_sound_driver_channel_silence = { -64.0f };
 #define CHANNEL_EFFECTS() ((c_channel_effects_view *)SOUND_DRIVER_GLOBALS->effects)
 
 /* how far apart two levels are */
-PRIVATE inline real decibels_distance(real a, real b)
+PRIVATE inline real decibels_distance(real first, real second)
 {
-	return (real)fabs(b - a);
+	return (real)fabs(second - first);
 }
 
 /* the same, with the difference stored in a variable first, to match the original's code */
-PRIVATE inline real decibels_change(real a, real b)
+PRIVATE inline real decibels_change(real first, real second)
 {
-	real difference = a - b;
+	real difference = first - second;
 
 	return (real)fabs(difference);
 }

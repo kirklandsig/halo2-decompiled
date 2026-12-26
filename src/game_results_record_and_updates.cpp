@@ -1058,9 +1058,8 @@ void game_results_update_player_machines(byte *results)
 }
 
 void game_results_set_start_time(void);
-struct s_session_machine_address;
 long network_observer_find_channel_by_machine(
-	s_network_observer *observer, long owner, s_session_machine_address const *address);
+	s_network_observer *observer, long owner, s_machine_address const *address);
 
 /* This and the next function do the same as game_engine_team_is_active and statborg_get_team_score. They are
    inline to match the original's code. */
@@ -1197,7 +1196,7 @@ void game_results_update(void)
 						(s_machine_address const *)address->hardware_address) != NONE)
 					{
 						long channel = network_observer_find_channel_by_machine(observer, _simulation_channel_owner,
-							(s_session_machine_address const *)address->hardware_address);
+							(s_machine_address const *)address->hardware_address);
 
 						if (channel != NONE &&
 							RESULTS_CHANNEL_STATE(observer, channel) == _network_observer_channel_state_established)
@@ -1567,7 +1566,7 @@ void game_results_mark_active_teams(void)
 // The watcher compares just the hardware address within a session member identity.
 static inline s_machine_address results_host_machine(s_session_member const *member)
 {
-	return *(s_machine_address const *)member->identity.machine.address;
+	return member->identity.machine;
 }
 
 // Ignore the session host until the simulation watcher knows its address.
@@ -1595,7 +1594,7 @@ static inline bool results_machine_is_connected(byte const *address)
 	if (observer && simulation_watcher_find_machine(g_simulation_session_tracker, (s_machine_address const *)address) != NONE)
 	{
 		long channel = network_observer_find_channel_by_machine(observer, _simulation_channel_owner,
-			(s_session_machine_address const *)address);
+			(s_machine_address const *)address);
 
 		if (channel != NONE && RESULTS_CHANNEL_STATE(observer, channel) == _network_observer_channel_state_established)
 			result = true;

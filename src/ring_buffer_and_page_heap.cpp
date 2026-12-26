@@ -2,6 +2,7 @@
 
 #include "base_definitions.h"
 #include "ring_buffer_and_page_heap.h"
+#include "ring_buffer_record.h"
 #include <string.h>
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
@@ -16,18 +17,6 @@ enum
 	k_page_heap_align_16k_mask = 0x3fff,
 	k_page_heap_align_32k_mask = 0x7fff,
 	k_page_heap_align_64k_mask = 0xffff
-};
-
-struct s_ring_buffer
-{
-	void write_wrapped(long count, long offset, const void *source);
-	void read_wrapped(long offset, long count, void *destination);
-	long write(long count, const void *source);
-
-	long size;
-	byte *data;
-	long start;
-	long used;
 };
 
 // Copies count bytes into the ring buffer at offset, wrapping to the start if needed.

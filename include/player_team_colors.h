@@ -40,6 +40,13 @@ CHECK_SIZE(s_player_appearance, 0x10);
 CHECK_OFFSET(s_player_appearance, model, 0x4);
 CHECK_OFFSET(s_player_appearance, emblem_flags, 0x7);
 
+/* how many bits a message uses for the foreground and the background of an emblem, and for its flags */
+enum
+{
+	k_emblem_index_bits = 6,
+	k_emblem_flag_bits = 4
+};
+
 color3f team_get_color(short team_index);
 void player_get_appearance_colors(short team_index, bool use_default, s_player_appearance const *appearance, color3f *colors);
 

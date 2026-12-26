@@ -3,8 +3,8 @@
 #ifndef REPLICATION_SENDER_RESET_H
 #define REPLICATION_SENDER_RESET_H
 
-struct s_sender_tables;
+struct s_replication_event_queue;
 
-void __fastcall replication_table_clear_senders(s_sender_tables *senders);
+void __fastcall replication_table_clear_senders(s_replication_event_queue *queue);
 
 #endif

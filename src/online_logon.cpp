@@ -230,13 +230,13 @@ void online_presence_build(s_online_presence *presence, const s_online_presence_
 		state = 0;
 		break;
 	case _friend_presence_unused_2:
-		state = 4;
+		state = k_presence_unused_state_2_flag;
 		break;
 	case _friend_presence_unused_3:
-		state = 8;
+		state = k_presence_unused_state_3_flag;
 		break;
 	case _friend_presence_unused_4:
-		state = 12;
+		state = k_presence_unused_state_2_flag | k_presence_unused_state_3_flag;
 		break;
 	case _friend_presence_in_campaign:
 		state = k_presence_in_game_flag;
@@ -351,7 +351,7 @@ long online_logon_add_user(long controller, XONLINE_USER *user)
 	return result;
 }
 
-extern s_pending_message_header g_online_daily_message_request;
+extern s_pending_request g_online_daily_message_request;
 
 // With a logon task, cancels pending transfers and disposes of all online tasks. Always clears the slots'
 // online users, stops bandwidth control and runs the transport reset callbacks. Marks the daily message,
@@ -375,8 +375,8 @@ void online_logon_end(void)
 		if (g_transport_globals.reset_functions[i])
 			g_transport_globals.reset_functions[i](g_transport_globals.contexts[i]);
 	g_online_daily_message_request.flags &= (word)~_pending_request_has_data_flag;
-	g_matchmaking_hopper_request.request_flags &= (word)~_pending_request_has_data_flag;
-	g_network_configuration_online_file.request_flags &= (word)~_pending_request_has_data_flag;
+	g_matchmaking_hopper_request.flags &= (word)~_pending_request_has_data_flag;
+	g_network_configuration_online_file.flags &= (word)~_pending_request_has_data_flag;
 }
 
 // Turns the result code of an online file task into an e_online_storage_status and reports it to the

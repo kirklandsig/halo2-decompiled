@@ -81,19 +81,19 @@ void simulation_entity_delete(long identifier, long object_index)
 	{
 		c_simulation_entity_database *pool = &world->distribution->replicated_entries;
 		long index = identifier & k_entity_index_mask;
-		s_handle_peers *saved_handles = pool->handle_table;
+		s_replication_entity_table *first_table = pool->slot_table;
 		s_simulation_entity *slot = &pool->entries[index];
-		byte flags = saved_handles->peers[index].flags;
+		byte flags = first_table->slots[index].flags;
 		slot->has_game_entity = 0;
 		slot->object_index = NONE;
 		if (flags & _replication_slot_locally_owned_flag)
 		{
-			s_handle_peers *peers = pool->handle_table;
-			byte current_flags = peers->peers[index].flags;
+			s_replication_entity_table *slot_table = pool->slot_table;
+			byte current_flags = slot_table->slots[index].flags;
 			if (current_flags & _replication_slot_chain_head_flag)
-				replication_table_queue_deletion_chain(peers, identifier);
+				replication_table_queue_deletion_chain(slot_table, identifier);
 			else if (!(current_flags & _replication_slot_chain_member_flag))
-				replication_table_queue_deletion(peers, identifier);
+				replication_table_queue_deletion(slot_table, identifier);
 		}
 	}
 }
@@ -114,7 +114,7 @@ void simulation_entity_mark_changed(long index, dword mask)
 		{
 			c_simulation_entity_database *pool = &world->distribution->replicated_entries;
 
-			if (pool->handle_table->peers[*index_reference & k_entity_index_mask].is_locally_owned)
+			if (pool->slot_table->slots[*index_reference & k_entity_index_mask].is_locally_owned)
 			{
 				s_simulation_entity *entry = &pool->entries[*index_reference & k_entity_index_mask];
 				entry->dirty_field_mask = entry->dirty_field_mask | mask;

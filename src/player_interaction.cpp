@@ -28,6 +28,7 @@
 #include "unit_weapon_views.h"
 #include "player_queries.h"
 #include "online_presence_clear.h"
+#include "game_option_records.h"
 
 #include "object_queries.h"
 #include "simulation_entity_create.h"
@@ -347,58 +348,12 @@ enum
 	_loadout_primary,
 	_loadout_spare,
 	_loadout_offhand,
-	k_loadout_weapon_count,
 	k_loadout_weapons_when_seated = 2,
-	k_loadout_representation_count = 2,
 	k_default_representation = 0,
 	k_alternate_representation = 1,
 	k_empty_weapon_kind = 0,
-	k_maximum_weapon_age = 0x7fffffff,
-	k_options_player_count = sizeof(g_current_game->players) / sizeof(s_game_options_player)
+	k_maximum_weapon_age = 0x7fffffff
 };
-
-struct s_saved_weapon_state
-{
-	short weapon_kind;
-	short rounds_unloaded;
-	short rounds_loaded;
-	short charge_percent;
-};
-CHECK_SIZE(s_saved_weapon_state, 8);
-
-// Each player carries a separate loadout for each representation.
-struct s_player_loadout
-{
-	byte valid;
-	byte unknown01;
-	s_saved_weapon_state weapons[k_loadout_weapon_count];
-	byte grenades[k_unit_grenade_type_count];
-};
-CHECK_SIZE(s_player_loadout, 0x1c);
-CHECK_OFFSET(s_player_loadout, weapons, 2);
-CHECK_OFFSET(s_player_loadout, grenades, 0x1a);
-
-struct s_player_loadout_options
-{
-	bool active;
-	byte unknown01;
-	short local_index;
-	long controller_index;
-	byte unknown08[sizeof(s_machine_address)];
-	byte identifier[sizeof(((s_player_datum *)0)->key)];
-	byte unknown1a[0xac - 0x1a];
-	s_player_loadout loadouts[k_loadout_representation_count];
-};
-CHECK_OFFSET(s_player_loadout_options, identifier, 0xe);
-CHECK_OFFSET(s_player_loadout_options, loadouts, 0xac);
-CHECK_SIZE(s_player_loadout_options, sizeof(s_game_options_player));
-
-struct s_game_loadout_options
-{
-	byte unknown00[0x2dc];
-	s_player_loadout_options players[k_options_player_count];
-};
-CHECK_OFFSET(s_game_loadout_options, players, offsetof(s_current_game, players));
 
 // Finds the loadout that the game options hold for a player by its identifier, or NULL.
 // @retail 0x1529a0
@@ -412,11 +367,11 @@ s_player_loadout *player_get_saved_loadout(long player_index)
 		alternate = true;
 	long i = 0;
 	byte const *identifier = (byte const *)player->key;
-	s_player_loadout_options *entry = ((s_game_loadout_options *)g_current_game)->players;
+	s_session_player *entry = ((s_game_options *)&g_current_game->game_type)->players;
 	s_player_loadout *result = 0;
-	while (i < k_options_player_count)
+	while (i < k_variant_player_limit)
 	{
-		long difference = memcmp(entry->identifier, identifier, sizeof(entry->identifier));
+		long difference = memcmp(&entry->id, identifier, sizeof(entry->id));
 
 		if (difference == 0)
 		{
@@ -813,23 +768,16 @@ void player_interaction_consider_vehicle(long object_index, long player_index, s
 	player_evaluate_vehicle_interaction(object_index, player_index, best);
 }
 
-struct s_tail_transfer_options
-{
-	byte unknown00[0x2d4];
-	s_player_loadout_options players[k_options_player_count];
-};
-CHECK_OFFSET(s_tail_transfer_options, players, 0x2d4);
-
 // The first starting location selects which loadout to update for the next level. Save the main, spare
 // and off-hand weapons and grenades. Seated players keep only the two most recently readied weapons
 // and their grenades. Clear the selected loadout for players without a unit.
 // @retail 0x152660
-void players_save_loadouts(s_tail_transfer_options *options)
+void players_save_loadouts(s_game_options *options)
 {
 	// Preserve both loadouts before replacing the one for this starting location.
 	bool alternate = false;
-	for (long i = 0; i < k_options_player_count; i++)
-		memcpy(options->players[i].loadouts, ((s_game_loadout_options *)g_current_game)->players[i].loadouts,
+	for (long i = 0; i < k_variant_player_limit; i++)
+		memcpy(options->players[i].loadouts, ((s_game_options *)&g_current_game->game_type)->players[i].loadouts,
 			sizeof(options->players[i].loadouts));
 	s_loaded_scenario *scenario = g_scenario;
 	if (scenario->starting_location_count > 0 &&
@@ -844,9 +792,9 @@ void players_save_loadouts(s_tail_transfer_options *options)
 	while ((player = (s_player_datum *)data_iterator_next_inlined((s_record_pool_iterator *)&iterator.data)) != 0)
 	{
 		s_player_loadout *loadout = 0;
-		for (long i = 0; i < k_options_player_count; i++)
+		for (long i = 0; i < k_variant_player_limit; i++)
 		{
-			long difference = memcmp(player->key, options->players[i].identifier, sizeof(player->key));
+			long difference = memcmp(player->key, &options->players[i].id, sizeof(player->key));
 			if (difference == 0)
 				loadout = &options->players[i].loadouts[alternate ? k_alternate_representation :
 					k_default_representation];
@@ -1254,16 +1202,16 @@ enum
 void __stdcall players_rebind_to_controllers(void *local_machine_address, void *player_options)
 {
 	byte const *machine_address = (byte const *)local_machine_address;
-	s_player_loadout_options const *options = (s_player_loadout_options const *)player_options;
-	long controller_by_player[k_options_player_count];
-	long user_by_player[k_options_player_count];
-	long option_by_player[k_options_player_count];
+	s_session_player const *options = (s_session_player const *)player_options;
+	long controller_by_player[k_variant_player_limit];
+	long user_by_player[k_variant_player_limit];
+	long option_by_player[k_variant_player_limit];
 	dword options_used = 0;
 	dword users_used = 0;
 	dword controllers_used = 0;
-	for (long i = 0; i < k_options_player_count; i++)
+	for (long i = 0; i < k_variant_player_limit; i++)
 		controller_by_player[i] = NONE;
-	for (long i = 0; i < k_options_player_count; i++)
+	for (long i = 0; i < k_variant_player_limit; i++)
 	{
 		option_by_player[i] = NONE;
 		user_by_player[i] = NONE;
@@ -1284,21 +1232,21 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 			long index = (short)state.iterator.datum_index;
 			if (option_by_player[index] != NONE)
 				continue;
-			for (long option = 0; option < k_options_player_count; option++)
+			for (long option = 0; option < k_variant_player_limit; option++)
 			{
-				s_player_loadout_options const *entry = &options[option];
+				s_session_player const *entry = &options[option];
 				if (!entry->active || (options_used & (1 << option)))
 					continue;
 				bool match;
 				switch (pass)
 				{
 				case _match_local_identity:
-					match = state.player->user_index != NONE && !memcmp(entry->identifier, state.player->key,
+					match = state.player->user_index != NONE && !memcmp(&entry->id, state.player->key,
 						sizeof(state.player->key));
 					break;
 				case _match_local_controller:
 					match = state.player->user_index != NONE &&
-						entry->controller_index == state.player->controller_index;
+						entry->controller == state.player->controller_index;
 					break;
 				case _match_local_player:
 					match = state.player->user_index != NONE;
@@ -1309,12 +1257,12 @@ void __stdcall players_rebind_to_controllers(void *local_machine_address, void *
 				}
 				if (!match)
 					continue;
-				user_by_player[index] = entry->local_index;
+				user_by_player[index] = entry->index;
 				option_by_player[index] = option;
-				controller_by_player[index] = entry->controller_index;
+				controller_by_player[index] = entry->controller;
 				options_used |= 1 << option;
-				users_used |= 1 << entry->local_index;
-				controllers_used |= 1 << entry->controller_index;
+				users_used |= 1 << entry->index;
+				controllers_used |= 1 << entry->controller;
 				break;
 			}
 		}

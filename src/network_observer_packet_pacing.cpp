@@ -59,8 +59,7 @@ enum
 {
 	k_packet_payload_bytes = 1302,          /* what the stream and the voice of a packet share */
 	k_minimum_payload_bytes = 48,           /* less is not worth a packet */
-	k_stream_alignment_bytes = 8,
-	k_default_video_refresh_rate = 60
+	k_stream_alignment_bytes = 8
 };
 
 #define k_priority_packets_per_second 4.0f

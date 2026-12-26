@@ -5,16 +5,17 @@
 #define PENDING_MESSAGES_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
-/* the online identity of the owner of the file, or zeros */
-struct s_pending_message_values
+/* The online identity of the owner of a file, in the order of an XUID, or zeros. */
+struct s_online_file_owner
 {
-	long value0;
-	long value1;
-	long value2;
+	long id_low;
+	long id_high;
+	long flags;
 };
 
-/* Where the file of a request is kept (s_pending_message_header::kind). */
+/* Where the file of a request is kept (s_pending_request::kind). */
 enum e_pending_request_kind
 {
 	_pending_request_kind_none,
@@ -24,7 +25,7 @@ enum e_pending_request_kind
 	_pending_request_kind_borrowed_buffer  /* capacity bytes from the texture cache, for as long as needed */
 };
 
-/* What a request does (s_pending_message_header::state). */
+/* What a request does (s_pending_request::state). */
 enum e_pending_request_state
 {
 	_pending_request_state_idle,
@@ -34,6 +35,7 @@ enum e_pending_request_state
 
 enum e_pending_request_flag
 {
+	_pending_request_initialized_flag = 0x1,      /* set for every request when the program starts; nothing reads it */
 	_pending_request_has_data_flag = 0x2,
 	_pending_request_service_error_5_flag = 0x4,  /* a download ended so. Only an accepted success clears it. */
 	_pending_request_has_defaults_flag = 0x8,     /* the data is not the file but default contents */
@@ -65,29 +67,65 @@ enum e_pending_message_result
 	_pending_message_result_canceled
 };
 
-/* A request sends or receives a file described by the definition at transfer_definition. The low half of
-   last_operation_and_result stores the last operation, an e_pending_request_state, and the high half its
-   e_pending_message_result. */
-struct s_pending_message_header
+struct s_pending_request;
+
+typedef bool (__stdcall *pending_request_handler)(s_pending_request *request);
+
+/* The start of every file in online storage. crc covers all that follows it, and size counts the header too. */
+struct s_online_file_header
 {
-	dword transfer_definition;
-	word flags;                            /* e_pending_request_flag */
-	word retry_flags;                      /* e_pending_request_retry_flag */
+	dword crc;
+	dword version;
+	dword size;
+	dword unknown0c;
+};
+
+/* A file in online storage and what is called when a transfer of it has ended. sent and received are also called
+   without success; they return false to refuse the result. set_defaults is called after a failure and returns true
+   when it has set default contents, so that no new try is needed. */
+struct s_online_file_definition
+{
+	long owner;                            /* an e_online_storage_owner */
+	const wchar_t *file_name;
+	dword version;
+	const char *directory;                 /* where a request of _pending_request_kind_file keeps the file */
+	pending_request_handler set_defaults;
+	pending_request_handler sent;
+	pending_request_handler received;
+};
+
+/* A request sends or receives the file of its definition. */
+struct s_pending_request
+{
+	const s_online_file_definition *definition;
+	union
+	{
+		struct
+		{
+			word flags;                    /* e_pending_request_flag */
+			word retry_flags;              /* e_pending_request_retry_flag */
+		};
+		dword all_flags;                   /* how the flags of the matchmaking hoppers' request are tested */
+	};
 	short kind;                            /* an e_pending_request_kind */
 	short state;                           /* an e_pending_request_state */
-	long last_operation_and_result;
+	short last_operation;                  /* the e_pending_request_state of the last transfer */
+	short last_result;                     /* its e_pending_message_result */
 	long controller_index;
-	s_pending_message_values values;
+	s_online_file_owner owner;
 	long pending_index;
 	void *data;
 	long size;
 	long capacity;
 };
 
-/* a queued message; header is null in a free one, and task_index is NONE until the transfer starts */
+CHECK_SIZE(s_online_file_definition, 0x1c);
+CHECK_SIZE(s_pending_request, 0x30);
+
+/* a queued message; request is null in a free one, and task_index is NONE until the transfer starts */
 struct s_pending_message
 {
-	s_pending_message_header *header;
+	s_pending_request *request;
 	long task_index;
 	long size;
 	void *data;
@@ -98,7 +136,7 @@ enum { k_maximum_pending_messages = 32 };
 
 extern s_pending_message g_pending_messages[k_maximum_pending_messages];
 
-long pending_message_add(long size, s_pending_message_header *header, void *data);
-long pending_message_add_received(s_pending_message_header *header, void *data, long size);
+long pending_message_add(long size, s_pending_request *request, void *data);
+long pending_message_add_received(s_pending_request *request, void *data, long size);
 
 #endif

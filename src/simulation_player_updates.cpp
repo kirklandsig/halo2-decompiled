@@ -12,6 +12,7 @@
 #include "player_lifecycle.h"
 #include "player_interaction.h"
 #include "player_creation.h"
+#include "game_option_records.h"
 #include "player_datum.h"
 #include "local_players.h"
 
@@ -319,6 +320,8 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 	return result;
 }
 
+/* s_session_player with other names for its parts. It stays packed, because the alignment of the record on the
+   stack decides how it is cleared. */
 #pragma pack(push, 1)
 struct s_player_creation_record
 {
@@ -334,7 +337,7 @@ struct s_player_creation_record
 };
 #pragma pack(pop)
 
-CHECK_SIZE(s_player_creation_record, 0xe4);
+CHECK_SIZE(s_player_creation_record, sizeof(s_session_player));
 CHECK_OFFSET(s_player_creation_record, configuration, 0x1c);
 
 // Keep NONE. Clamp team assignments in team games and give each player a separate team otherwise.
@@ -449,7 +452,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	// Reuse an occupied slot only for its returning player.
 	if (!existing)
 	{
-		if (player_create(index, &record) != NONE)
+		if (player_create(index, (s_session_player const *)&record) != NONE)
 			result = true;
 	}
 	else if (!memcmp(existing->key, record.key, sizeof(record.key)) && existing->connection.has_left)
@@ -459,7 +462,7 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 		if (index != NONE)
 			player_handle = (*(short *)(pool->data + pool->size * index +
 				(long)offsetof(s_player_datum, identifier)) << k_player_identifier_shift) | index;
-		player_rejoin(player_handle, &record);
+		player_rejoin(player_handle, (s_session_player const *)&record);
 		result = true;
 	}
 	return result;

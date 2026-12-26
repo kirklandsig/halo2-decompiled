@@ -24,11 +24,12 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include <new>
 
+/* The two objects with virtual functions in the block of a distributed simulation (s_simulation_distribution). */
 struct s_simulation_distribution_dispatchers
 {
-	byte unknown00[0x2098];
+	byte unknown0000[offsetof(s_simulation_distribution, replicated_entries)];
 	void *entity_table_vtable;
-	byte unknown209c[0xa0ac - 0x209c];
+	byte unknown209c[offsetof(s_simulation_distribution, events) - offsetof(s_simulation_distribution, replicated_entries) - 4];
 	void *event_dispatcher_vtable;
 };
 CHECK_OFFSET(s_simulation_distribution_dispatchers, entity_table_vtable, offsetof(s_simulation_distribution, replicated_entries));

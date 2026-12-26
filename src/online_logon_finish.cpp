@@ -18,18 +18,18 @@
 #include "online_friends.h"
 #include "online_feedback.h"
 
-extern s_pending_message_header g_online_daily_message_request;
+extern s_pending_request g_online_daily_message_request;
 
 void online_mutelists_refresh(XONLINE_USER *users);
 void voice_start_engine(void);
 long player_slot_find_online_user(XONLINE_USER *users);
 
-static inline void online_file_request_receive(s_pending_message_header *header, long controller)
+static inline void online_file_request_receive(s_pending_request *request, long controller)
 {
-	s_pending_message_values owner;
+	s_online_file_owner owner;
 
 	memset(&owner, 0, sizeof(owner));
-	pending_message_request_receive(header, controller, owner, 0);
+	pending_message_request_receive(request, controller, owner, 0);
 }
 
 /* Prepares what depends on the users of a new logon or of a change of users: mute lists, presence, voice and
@@ -91,9 +91,8 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 			// Start the shared downloads and friends service once per connection.
 			if (task->type == _online_task_type_logon)
 			{
-				online_file_request_receive((s_pending_message_header *)&g_network_configuration_online_file,
-					controller);
-				online_file_request_receive((s_pending_message_header *)&g_matchmaking_hopper_request, controller);
+				online_file_request_receive(&g_network_configuration_online_file, controller);
+				online_file_request_receive(&g_matchmaking_hopper_request, controller);
 				online_file_request_receive(&g_online_daily_message_request, controller);
 				online_friends_startup();
 				online_offering_check_new_content();

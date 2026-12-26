@@ -25,12 +25,14 @@
 #include "link_connection.h"
 #include "map_types.h"
 #include "network_session_records.h"
+#include "loading.h"
 
+/* The map to copy next. */
 struct s_map_load_request
 {
 	char const *map_name;
 	long priority;
-	bool only_if_missing;
+	bool only_if_missing;                 /* leave a copy that is already asked for as it is */
 };
 
 enum { k_introduction_map_id = 1 };
@@ -311,6 +313,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 		{
 			// Try the intro just once, even if its movie file is missing.
 			g_loading_awaited_map_name = map_name;
+			/* the introduction, the first time */
 			if (main_globals.intro_movie_pending)
 			{
 				char path[k_movie_path_length];
@@ -326,7 +329,7 @@ bool __stdcall map_request_and_wait(char const *map_name, long mode)
 				}
 				main_globals.intro_movie_pending = false;
 			}
-
+			/* the copy goes on by a step for each picture */
 			do
 			{
 				// Show progress only for the map that blocked the load.

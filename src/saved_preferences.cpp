@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "languages.h"
 #include "async.h"
+#include "async_file_tasks.h"
 #include "saved_preferences.h"
 #include "globals.h"
 #include "game_loop.h"
@@ -29,6 +30,7 @@ extern HANDLE g_content_signature_handle;
 
 enum
 {
+	k_preferences_write_priority = 2,       /* nobody waits for it */
 	k_last_playlist_index = 15,
 	k_default_difficulty = 1
 };
@@ -242,8 +244,8 @@ void global_preferences_write_if_changed(void)
 
 				global_preferences_globals.saved.signature = signature;
 				global_preferences_globals.write_task = async_write_queue_task(global_preferences_globals.file,
-					&global_preferences_globals.saved, sizeof(global_preferences_globals.saved), 0, flags, 8, 2, NULL,
-					&global_preferences_globals.done);
+					&global_preferences_globals.saved, sizeof(global_preferences_globals.saved), 0, flags,
+					_async_category_saved_state, k_preferences_write_priority, NULL, &global_preferences_globals.done);
 			}
 		}
 		global_preferences_globals.dirty = false;
@@ -303,8 +305,9 @@ void global_preferences_initialize(void)
 	if (!global_preferences_globals.initialized)
 	{
 		global_preferences_globals.initialized = true;
-		async_open_queue_task(g_global_preferences_path, 3, 3, 4, 8, 6, &global_preferences_globals.file,
-			&global_preferences_globals.done);
+		async_open_queue_task(g_global_preferences_path, _async_file_access_read | _async_file_access_write,
+			_async_file_open_or_create, _async_file_flag_sequential_access, _async_category_saved_state,
+			k_async_priority_waited_for, &global_preferences_globals.file, &global_preferences_globals.done);
 		async_wait_until_done(&global_preferences_globals.done, false);
 		if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE)
 		{
@@ -313,8 +316,8 @@ void global_preferences_initialize(void)
 			dword bytes_read;
 			bool valid;
 
-			async_read_queue_task(global_preferences_globals.file, &preferences, sizeof(preferences), 0, 8, 6,
-				&bytes_read, &global_preferences_globals.done);
+			async_read_queue_task(global_preferences_globals.file, &preferences, sizeof(preferences), 0,
+				_async_category_saved_state, k_async_priority_waited_for, &bytes_read, &global_preferences_globals.done);
 			async_wait_until_done(&global_preferences_globals.done, false);
 
 			bool signed_data = false;
@@ -345,7 +348,8 @@ void global_preferences_initialize(void)
 		{
 			global_preferences_flush();
 			global_preferences_globals.write_task = async_resize_queue_task(global_preferences_globals.file,
-				sizeof(s_global_preferences), 8, 2, NULL, &global_preferences_globals.done);
+				sizeof(s_global_preferences), _async_category_saved_state, k_preferences_write_priority, NULL,
+				&global_preferences_globals.done);
 		}
 	}
 }

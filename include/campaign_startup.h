@@ -4,9 +4,9 @@
 #ifndef CAMPAIGN_STARTUP_H
 #define CAMPAIGN_STARTUP_H
 
-struct s_campaign_start_options_view;
+struct s_game_options;
 
-/* For start kind 1, records a non-NONE map in preferences and indexed profiles. */
-void __stdcall campaign_on_map_started(s_campaign_start_options_view const *options);
+/* In the campaign, records a non-NONE map in preferences and indexed profiles. */
+void __stdcall campaign_on_map_started(s_game_options const *options);
 
 #endif

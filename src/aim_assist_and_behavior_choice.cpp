@@ -97,7 +97,6 @@ enum
 	_simulation_distributed_authority = 5,
 	k_target_marker_limit = 2,
 	k_aim_assist_candidate_limit = 64,
-	k_maximum_clusters = 0x200,
 	k_maximum_objects = 0x800,
 	k_object_partition_colliding_mask = 1
 };

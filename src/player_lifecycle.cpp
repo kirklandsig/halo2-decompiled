@@ -38,6 +38,7 @@
 #include "unit_object_type.h"
 #include "radar_blips.h"
 #include "player_lifecycle.h"
+#include "game_option_records.h"
 #include "game_engine_player_colors.h"
 #include "resource_requests.h"
 #include "new_hud_state_and_layouts.h"
@@ -1863,34 +1864,16 @@ void player_predict_spawn_resources(long player_index)
 	}
 }
 
-#pragma pack(push, 2)
-struct s_player_creation_record
-{
-	bool active;
-	bool has_left;
-	short user_index;
-	long controller_index;
-	s_machine_address machine;
-	dword key[sizeof(((s_player_datum *)0)->key) / sizeof(dword)];
-	byte unknown1a[2];
-	dword configuration[sizeof(s_player_settings_block) / sizeof(dword)];
-	byte unknownac[0xe4 - 0xac];
-};
-#pragma pack(pop)
-CHECK_SIZE(s_player_creation_record, 0xe4);
-CHECK_OFFSET(s_player_creation_record, key, 0xe);
-CHECK_OFFSET(s_player_creation_record, configuration, 0x1c);
-
 // Fills in the record of a new or returning player: its identity, machine and settings, and its local user
 // and controller if it plays on this machine. With reuse set, the player counts as not having spawned yet.
 // @retail 0x14c090
-void __stdcall player_initialize_from_record(long index, bool reuse, s_player_creation_record const *record)
+void __stdcall player_initialize_from_record(long index, bool reuse, s_session_player const *record)
 {
 	s_player_datum *player = (s_player_datum *)player_appearance_slot_get(index);
 	long machine_index = NONE;
 
 	// Resolve the address against the current machines. Departed players have no machine.
-	if (!record->has_left)
+	if (!record->has_left_game)
 	{
 		s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
 		for (long i = 0; i < k_player_machine_count; ++i)
@@ -1918,11 +1901,11 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
 		player->flags_word = k_player_initial_spawn_flag;
 	else
 		player->flags_word = 0;
-	memcpy((byte *)player + (long)offsetof(s_player_datum, key), record->key, sizeof(record->key));
+	memcpy((byte *)player + (long)offsetof(s_player_datum, key), &record->id, sizeof(record->id));
 	player->machine_index = (short)machine_index;
 	memcpy(&player->machine_address, &record->machine, sizeof(record->machine));
-	player->machine_user_index = record->user_index;
-	player->machine_controller_index = record->controller_index;
+	player->machine_user_index = record->index;
+	player->machine_controller_index = record->controller;
 	player->outside_world_ticks = 0;
 	player->sprint_rest_ticks = 0;
 	player->sprint_ticks = 0;
@@ -1955,12 +1938,12 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
 	} while (--count);
 
 	// Apply the settings before binding any local controls.
-	player_set_configuration(index, record->configuration);
+	player_set_configuration(index, (dword const *)record->name);
 	if (player->machine_index != NONE &&
 		player->machine_index == ((s_players_globals *)g_local_player_assignments)->local_machine_index)
 	{
-		player_set_local_user(index, record->user_index);
-		long controller = record->controller_index;
+		player_set_local_user(index, record->index);
+		long controller = record->controller;
 		s_player_datum *current = (s_player_datum *)player_appearance_slot_get(index);
 		long old_controller = current->controller_index;
 		if (old_controller != controller)
@@ -1981,7 +1964,7 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_player_cr
 			}
 		}
 	}
-	if (record->has_left)
+	if (record->has_left_game)
 	{
 		player->flags_word |= (long)k_player_has_left_flag;
 		player->leave_time = g_game_time_globals->game_time;
@@ -2875,7 +2858,7 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 		if (unit != NONE && (((s_unit_record *)object)->state_flags & k_unit_active_flag))
 		{
 			// A confirmed revert cancels pending saves and BSP changes.
-			s_cutscene_overlay_view *cutscene = (s_cutscene_overlay_view *)g_cutscene_globals;
+			s_cutscene_globals *cutscene = g_cutscene_globals;
 			if (action->flags & k_interaction_confirm)
 			{
 				byte revert = cutscene->allows_player_revert;

@@ -11,6 +11,7 @@
 #include "campaign_level_completion.h"
 #include "packed_game_results.h"
 #include "online_storage.h"
+#include "game_option_records.h"
 #include "game_options_players.h"
 #include "player_interaction.h"
 #include "session_local_users.h"
@@ -18,27 +19,8 @@
 #include "window_manager.h"
 #include "layout_checks.h"
 
-struct s_game_options;
 struct s_clc_source;
 struct s_packed_clc;
-struct s_player_settings_snapshot;
-struct s_tail_transfer_options;
-
-/* The options of the running game (s_current_game from game_type on), from which those of the next level are made */
-struct s_campaign_transition_options
-{
-	long game_type;
-	byte unknown04[4];
-	double random_id; /* of the game */
-	long initial_random_state;
-	long campaign_id;
-	long map_id;
-	char map_path[0x104];
-	byte unknown120[0x12d - 0x120];
-	bool is_single_player; /* one local player in an offline game */
-	byte unknown12e[0x1118 - 0x12e];
-};
-CHECK_SIZE(s_campaign_transition_options, 0x1118);
 
 /* room for the packed result of a level, which has this many bytes */
 enum { k_packed_level_result_size = 0x33b };
@@ -53,7 +35,7 @@ struct s_campaign_options_snapshot
 {
 	union
 	{
-		s_campaign_transition_options options;
+		s_game_options options;
 		double alignment;
 	};
 };
@@ -69,7 +51,7 @@ void campaign_advance_to_next_map(void)
 {
 	s_campaign_result_buffer result_buffer;
 	s_campaign_options_snapshot snapshot;
-	snapshot.options = *(s_campaign_transition_options *)&g_current_game->game_type;
+	snapshot.options = *(s_game_options *)&g_current_game->game_type;
 
 	/* the result of this level */
 	if (g_online_logon_task_index != NONE)
@@ -103,10 +85,10 @@ void campaign_advance_to_next_map(void)
 					long entropy = rand() ^ GetTickCount();
 					entropy ^= current_time;
 					snapshot.options.initial_random_state = entropy;
-					game_options_store_players((s_player_settings_snapshot *)&snapshot.options);
-					players_save_loadouts((s_tail_transfer_options *)&snapshot.options);
+					game_options_store_players(&snapshot.options);
+					players_save_loadouts(&snapshot.options);
 					if (!network_session_interface_set_map_selection(snapshot.options.campaign_id, next_map_id, next_map_path))
-						main_request_map_change((s_game_options const *)&snapshot.options);
+						main_request_map_change(&snapshot.options);
 					return;
 				}
 			}

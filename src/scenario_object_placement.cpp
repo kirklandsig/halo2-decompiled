@@ -879,7 +879,7 @@ void object_placement_spawn_missing_bsp_objects()
 void object_placement_on_bsp_load(void)
 {
 	loading_progress_begin("placing objects on bsp");
-	if (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5] || !((byte *)g_cutscene_globals)[7])
+	if (!g_cutscene_globals || !g_cutscene_globals->is_playing || !g_cutscene_globals->skips_object_placement)
 		object_placement_spawn_missing_bsp_objects();
 	loading_progress_end();
 }

@@ -36,7 +36,6 @@ struct s_sound_label_play
 
 enum
 {
-	k_maximum_voice_players = 16,
 	/* the two buttons that start a radio transmission, by their place in s_input_state::values */
 	k_talk_button = 5,
 	k_alternate_talk_button = 8,

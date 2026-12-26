@@ -4,6 +4,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "globals.h"
+#include "game_option_records.h"
 #include "game_players_setup.h"
 #include "player_lifecycle.h"
 #include "game_options_players.h"
@@ -12,16 +13,8 @@
 #include "player_hints.h"
 #include "game_state_module_callbacks.h"
 
-// The game options start at game_type in the running game.
-struct s_game_globals_players_view
-{
-	byte unknown00[offsetof(s_current_game, game_type)];
-	s_player_settings_snapshot options;
-};
-
-CHECK_OFFSET(s_game_globals_players_view, options.players, offsetof(s_current_game, players));
-
-#define GAME_GLOBALS ((s_game_globals_players_view *)g_current_game)
+/* the options that the game in progress keeps */
+#define CURRENT_OPTIONS ((s_game_options *)&g_current_game->game_type)
 
 // A map restart keeps the players and skips setup. Otherwise this sets the machines, creates the players
 // and loads hint progress from local profiles. It rebuilds the watcher's player list after creation only
@@ -31,9 +24,9 @@ void game_add_from_options(void)
 {
 	if (g_main_map_restart_in_progress)
 		return;
-	s_player_settings_snapshot *options = &GAME_GLOBALS->options;
-	players_set_machines(options->machine_valid_mask, options->machines);
-	if (options->has_local_machine)
+	s_game_options *options = CURRENT_OPTIONS;
+	players_set_machines(options->machine_mask, options->machines);
+	if (options->local_machine_valid)
 		players_set_local_machine(&options->local_machine);
 	else
 		players_set_local_machine(0);
@@ -42,7 +35,7 @@ void game_add_from_options(void)
 	for (long slot = 0; slot < k_variant_player_limit; slot++)
 	{
 		if (options->players[slot].active)
-			player_create(slot, (s_player_creation_record const *)&options->players[slot]);
+			player_create(slot, &options->players[slot]);
 	}
 
 	if (g_simulation_initialized && !g_simulation_loading_game_state)

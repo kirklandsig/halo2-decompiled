@@ -46,8 +46,9 @@ struct s_loop_block_debug_header
 	dword time;
 };
 
-/* Callers reserve 0x50 extra bytes for the 0x40-byte header and the padding needed
-   to align the start of the pool to 16 bytes. */
+/* What a pool needs besides its size: room for s_loop_allocator and for aligning the first block to 16 bytes. */
+enum { k_loop_allocator_overhead = 0x50 };
+
 struct s_loop_allocator
 {
 	dword signature;

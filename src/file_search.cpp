@@ -140,6 +140,8 @@ bool file_search_next(s_file_search *find, s_file_location *file, s_file_time *t
 			{
 				continue;
 			}
+
+			// A directory: go into it, give it to the caller, or both.
 			bool descended = false;
 			if (find->flags & _file_search_subdirectories_flag)
 			{

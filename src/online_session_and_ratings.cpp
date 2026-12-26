@@ -306,14 +306,14 @@ long matchmaking_rating_change_against(long player_standing, long opponent_stand
 	if (player_standing != NONE && (opponent_standing == NONE || player_standing < opponent_standing))
 	{
 		points = g_network_configuration.win_points;
-		adjustments = (short *)g_network_configuration.win_adjustments;
-		percentages = (byte *)g_network_configuration.win_percentages;
+		adjustments = g_network_configuration.win_adjustments;
+		percentages = g_network_configuration.win_percentages;
 	}
 	else if (opponent_standing != NONE && (player_standing == NONE || opponent_standing < player_standing))
 	{
 		points = g_network_configuration.loss_points;
-		adjustments = (short *)g_network_configuration.loss_adjustments;
-		percentages = (byte *)g_network_configuration.loss_percentages;
+		adjustments = g_network_configuration.loss_adjustments;
+		percentages = g_network_configuration.loss_percentages;
 	}
 	if (points)
 		result = points[difference] * percentages[player_level] / 100 + adjustments[player_level];
@@ -826,6 +826,9 @@ struct s_hopper_statistics_globals
 	byte write_buffers[k_statistics_buffer_size];
 	byte round_state[sizeof(s_online_round_state)];
 };
+CHECK_SIZE(s_hopper_statistics_globals, k_matchmaking_statistics_size);
+CHECK_OFFSET(s_hopper_statistics_globals, round_state, ONLINE_ROUND_STATE_OFFSET);
+
 s_hopper_statistics_globals g_matchmaking_statistics;
 
 // Gets an e_hopper_statistic of a local user in a hopper; false unless it is known. A statistic that is
@@ -1477,6 +1480,7 @@ void __stdcall online_round_build_statistics(s_match_player_rating_collection *c
 	}
 	else
 	{
+		// Each team with an identity and a known rating.
 		for (long i = 0; ; ++i)
 		{
 			long count = NONE;
@@ -1640,8 +1644,8 @@ void matchmaking_statistics_update(void)
 		else
 			interval = g_matchmaking_statistics.read_failures > k_statistics_tolerated_read_failures ?
 				k_statistics_slow_read_interval : k_statistics_read_interval;
-		if (g_matchmaking_statistics.read_state == _statistics_request_idle && g_matchmaking_hopper_request.count &&
-			(g_matchmaking_hopper_request.flags & _pending_request_has_data_flag) &&
+		if (g_matchmaking_statistics.read_state == _statistics_request_idle && g_matchmaking_hopper_request.kind &&
+			(g_matchmaking_hopper_request.all_flags & _pending_request_has_data_flag) &&
 			(!g_matchmaking_statistics.read_time || query_time_since(g_matchmaking_statistics.read_time) > interval))
 		{
 			long record_count, property_count;

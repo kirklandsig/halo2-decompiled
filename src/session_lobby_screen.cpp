@@ -313,6 +313,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 	c_label_widget_base *text = (c_label_widget_base *)(*screen_reference)->find_text(text_index);
 	if (text)
 	{
+		/* The text for the status of the lobby. */
 		long state = session_lobby_get_status(0);
 		long string_handle;
 
@@ -395,6 +396,7 @@ void session_lobby_screen_update_status_text(c_session_lobby_screen *screen, boo
 		}
 		text->widget_text_set_from_screen(string_handle);
 
+		/* Whether it pulses. */
 		c_ui_text_base *text_object = text->widget_get_text_buffer();
 
 		if (session_state_text_is_pulsing(state))

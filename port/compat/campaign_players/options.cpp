@@ -3,15 +3,16 @@
 #include "game.h"
 #include "game_loop.h"
 #include "network_session_records.h"
+#include "game_option_records.h"
 #include "session_options.h"
 
 static bool campaign_is_valid(long players)
 {
-	static s_session_options options;
+	static s_game_options options;
 	memset(&options, 0, sizeof(options));
-	options.type = _game_state_campaign;
-	options.updates_per_second = 30;
-	strcpy(options.name, "a");
+	options.game_type = _game_state_campaign;
+	options.ticks_per_second = 30;
+	strcpy(options.map_path, "a");
 	options.is_cooperative = players > 1;
 	options.machine_mask = 1;
 	options.local_machine_valid = true;

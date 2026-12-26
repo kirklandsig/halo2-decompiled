@@ -23,26 +23,11 @@
 #include "network_session_records.h"
 #include "network_streams.h"
 #include "layout_checks.h"
-
-enum e_view_failure
-{
-	_view_failure_none = 0,
-	_view_failure_out_of_sync = 2,
-	_view_failure_stalled = 4,
-	_view_failure_join_data = 5,
-	_view_failure_restart = 6,
-	_view_failure_invalid_state = 7,
-	_view_failure_missing_player = 8,
-	_view_failure_entity_allocation = 9,
-	_view_failure_event_allocation = 10,
-	_view_failure_results_gap = 11
-};
+#include "ring_buffer_record.h"
+#include "game_state_modules.h"
 
 enum
 {
-	_view_event_channel = 0,
-	_view_entity_channel = 1,
-	_view_control_channel = 2,
 	k_view_handler_flags = 0x1a,
 	k_view_handler_capacity = 4,
 	k_simulation_owner_flag = 1 << _simulation_channel_owner,
@@ -60,8 +45,7 @@ enum
 	k_join_compression_level = 9,
 	k_join_cache_pumps = 30,
 	k_encoded_update_capacity = 0xffff,
-	k_game_state_payload_capacity = 0xfff8,
-	_after_save_callback = 4
+	k_game_state_payload_capacity = 0xfff8
 };
 #define k_join_buffer_timeout_seconds 0.1f
 
@@ -94,27 +78,19 @@ union u_view_tick_message
 	byte bytes[sizeof(s_simulation_block_data)];
 };
 
-struct s_view_distribution_senders
+/* The start of s_simulation_distribution: what the views of all machines share. */
+struct s_view_distribution
 {
-	s_handle_peers handles;
+	s_replication_entity_table entities;
 	s_replication_event_queue events;
 };
-CHECK_OFFSET(s_view_distribution_senders, events, 0x2048);
+CHECK_OFFSET(s_view_distribution, events, 0x2048);
 
-// The packet client stores these fields together in view_state.
-struct s_packet_view_state
+/* Takes a channel (e_packet_channel) out of the packets of a view and gives back the bits reserved for it. */
+static __forceinline void view_clear_child(c_replication_packet_client *packet_client, long index)
 {
-	byte initialized;
-	byte unknown01[3];
-	long world_index;
-};
-CHECK_SIZE(s_packet_view_state, 8);
-
-/* Takes one of the three senders of a view out of its packets and gives back the bits reserved for it. */
-static __forceinline void view_clear_child(c_replication_packet_client *aggregate, long index)
-{
-	aggregate->total_reserved_bits -= ((long *)aggregate->channel_reserved_bits)[index];
-	aggregate->children[index] = 0;
+	packet_client->total_reserved_bits -= packet_client->channel_reserved_bits[index];
+	packet_client->children[index] = 0;
 }
 
 static __forceinline void view_clear_updates(c_control_replicator *updates)
@@ -138,27 +114,27 @@ void simulation_view_close_channel(c_simulation_view *view)
 	view->connection_callback[offsetof(s_connection_callback, initialized)] = 0;
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
-		s_view_distribution_senders *distribution = (s_view_distribution_senders *)view->world->distribution;
-		view_clear_child(&((c_replication_view_storage *)view->data)->aggregate, _view_entity_channel);
-		view_clear_child(&((c_replication_view_storage *)view->data)->aggregate, _view_event_channel);
-		((c_replication_view_storage *)view->data)->aggregate.source = 0;
+		s_view_distribution *distribution = (s_view_distribution *)view->world->distribution;
+		view_clear_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_entities);
+		view_clear_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_events);
+		VIEW_STORAGE(view)->packet_client.source = 0;
 		long index = view->world_index;
-		distribution->handles.tables[index]->release_all_entities();
-		distribution->handles.tables[index] = 0;
-		distribution->handles.table_mask &= ~(1 << index);
+		distribution->entities.channels[index]->release_all_entities();
+		distribution->entities.channels[index] = 0;
+		distribution->entities.channel_mask &= ~(1 << index);
 
 		// Reload the slot after releasing the entities, then detach the event sender.
 		index = view->world_index;
-		replication_event_channel_clear((s_sender *)distribution->events.senders[index]);
+		replication_event_channel_clear((c_replication_event_channel *)distribution->events.senders[index]);
 		distribution->events.sender_mask &= ~(1 << index);
 		distribution->events.senders[index] = 0;
-		view_clear_updates(&((c_replication_view_storage *)view->data)->updates);
-		c_replication_event_channel *sender = &((c_replication_view_storage *)view->data)->sender;
+		view_clear_updates(&VIEW_STORAGE(view)->control_channel);
+		c_replication_event_channel *sender = &VIEW_STORAGE(view)->event_channel;
 		// Clear the embedded channel too, even when it was the registered sender.
-		replication_event_channel_clear((s_sender *)sender);
+		replication_event_channel_clear(sender);
 		sender->is_initialized = 0;
 		view->data->is_entity_channel_initialized = 0;
-		((c_replication_view_storage *)view->data)->aggregate.view_state[offsetof(s_packet_view_state, initialized)] = 0;
+		VIEW_STORAGE(view)->packet_client.is_initialized = false;
 	}
 	s_network_observer_channel *channel = &view->observer->channels[view->channel_index];
 	channel->owner_mask &= ~(long)k_simulation_owner_flag;
@@ -167,13 +143,6 @@ void simulation_view_close_channel(c_simulation_view *view)
 	view->connection_index = NONE;
 	view->channel_index = NONE;
 }
-
-// The peer needs both the state and the ID to acknowledge a transition.
-struct s_simulation_view_establishment
-{
-	long state;
-	long id;
-};
 
 /* The same as network_clock_now, written out here to match the original's code. */
 static inline long view_time_get(void)
@@ -249,24 +218,10 @@ inline void c_simulation_view::fail(long reason)
 	}
 }
 
-// The ring starts at ring_capacity in the view. Its two cursors follow the storage address.
-struct s_ring_buffer
+static __forceinline void ring_buffer_clear_storage(s_ring_buffer *ring)
 {
-	void write_wrapped(long count, long offset, const void *source);
-	void read_wrapped(long offset, long count, void *destination);
-	long write(long count, const void *source);
-
-	long size;
-	byte *data;
-	long start;
-	long used;
-};
-
-// Only the capacity and storage address are cleared, both as longs.
-static __forceinline void ring_buffer_clear_storage(long *ring)
-{
-	ring[offsetof(s_ring_buffer, size) / sizeof(long)] = 0;
-	ring[offsetof(s_ring_buffer, data) / sizeof(long)] = 0;
+	ring->size = 0;
+	ring->data = 0;
 }
 
 // Gives back the ring buffer in which join data waits to be sent.
@@ -275,7 +230,7 @@ inline void c_simulation_view::release_buffer(void)
 {
 	if (buffer)
 	{
-		ring_buffer_clear_storage(&ring_capacity);
+		ring_buffer_clear_storage(&join_queue);
 		texture_cache_take_back_block((long)buffer);
 		buffer = 0;
 		buffer_size = 0;
@@ -483,7 +438,7 @@ bool c_simulation_view::handle_establishment(long new_state, long new_id)
 				}
 				else if (new_state == _view_inactive)
 				{
-					fail(_view_failure_restart);
+					fail(_view_failure_restarted);
 				}
 				else if (new_id != state_id || new_state <= _view_established || new_state > state ||
 					new_state != previous_state + 1)
@@ -503,7 +458,7 @@ bool c_simulation_view::handle_establishment(long new_state, long new_id)
 			}
 			else if (state >= _view_established)
 			{
-				fail(_view_failure_restart);
+				fail(_view_failure_restarted);
 			}
 			else if (previous_state == _view_inactive && new_state > _view_inactive)
 			{
@@ -519,7 +474,7 @@ bool c_simulation_view::handle_establishment(long new_state, long new_id)
 	return result;
 }
 
-// Notes whether the client of this view holds up the game. One that does so for 2 seconds fails.
+// Notes whether the client of this view holds up the game. One that does so for too long fails.
 // @retail 0x86140
 void c_simulation_view::set_stalling(bool stalling)
 {
@@ -550,7 +505,7 @@ bool c_simulation_view::handle_player_update(bool is_out_of_sync, long action_se
 		{
 			last_acknowledged_update = acknowledged_update;
 			last_action_sequence = action_sequence;
-			simulation_world_store_remote_actions(world, (s_replication_machine_address *)&address, controller_mask, states);
+			simulation_world_store_remote_actions(world, (s_machine_address *)&address, controller_mask, states);
 		}
 		result = true;
 	}
@@ -667,9 +622,9 @@ void c_simulation_view::update_baseline(void)
 		if (type == _view_distributed_authority || type == _view_distributed_client)
 		{
 			if (data->has_entity_allocation_error)
-				fail(_view_failure_entity_allocation);
+				fail(_view_failure_no_memory_for_entities);
 			else if (data->has_event_allocation_error)
-				fail(_view_failure_event_allocation);
+				fail(_view_failure_no_memory_for_events);
 			else if (data->baseline.is_stale)
 				fail(_view_failure_results_gap);
 		}
@@ -823,13 +778,13 @@ bool c_simulation_view::baseline_update(long id, long sequence, const s_game_res
 void link_connection_callback_initialize(s_connection_callback *callback, c_connection_client *const *clients,
 	void *context, void (__stdcall *function)(void *), long count, const dword *types, bool active);
 
-/* Makes a sender one of the three that fill the view's packets, and reserves the bits that it needs. */
-static __forceinline void view_add_child(c_replication_packet_client *aggregate, long index, c_view_replicator *child)
+/* Makes a channel one of the three that fill the view's packets, and reserves the bits that it needs. */
+static __forceinline void view_add_child(c_replication_packet_client *packet_client, long index, c_view_replicator *child)
 {
-	aggregate->children[index] = child;
-	long reserved_bits = child->v2();
-	aggregate->total_reserved_bits += reserved_bits;
-	((long *)aggregate->channel_reserved_bits)[index] = reserved_bits;
+	packet_client->children[index] = child;
+	long reserved_bits = child->get_terminator_bits();
+	packet_client->total_reserved_bits += reserved_bits;
+	packet_client->channel_reserved_bits[index] = reserved_bits;
 	// All three channels keep child_index immediately after their virtual table pointer.
 	*(long *)((byte *)child + (long)offsetof(c_replication_event_channel, child_index)) = index;
 }
@@ -852,23 +807,23 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	// Share packet space and one set of observers among the three replication channels.
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
-		s_view_distribution_senders *distribution = (s_view_distribution_senders *)view->world->distribution;
+		s_view_distribution *distribution = (s_view_distribution *)view->world->distribution;
 		c_replication_view_storage *storage = (c_replication_view_storage *)view->data;
-		c_replication_packet_client *aggregate = &storage->aggregate;
-		*(long *)&aggregate->view_state[offsetof(s_packet_view_state, world_index)] = view->world_index;
-		aggregate->total_reserved_bits = 0;
-		for (long i = 0; i < k_replication_packet_channel_count; i++)
+		c_replication_packet_client *packet_client = &storage->packet_client;
+		packet_client->view_index = view->world_index;
+		packet_client->total_reserved_bits = 0;
+		for (long i = 0; i < k_packet_channel_count; i++)
 		{
-			aggregate->children[i] = 0;
-			((long *)aggregate->channel_reserved_bits)[i] = 0;
+			packet_client->children[i] = 0;
+			packet_client->channel_reserved_bits[i] = 0;
 		}
-		aggregate->source = 0;
-		aggregate->view_state[offsetof(s_packet_view_state, initialized)] = 1;
-		((c_replication_view_storage *)view->data)->source.world = (s_replication_relevance_view *)view;
-		((c_replication_view_storage *)view->data)->aggregate.source = &((c_replication_view_storage *)view->data)->source;
+		packet_client->source = 0;
+		packet_client->is_initialized = true;
+		VIEW_STORAGE(view)->relevance_source.world = (s_replication_relevance_view *)view;
+		VIEW_STORAGE(view)->packet_client.source = &VIEW_STORAGE(view)->relevance_source;
 
 		// Register this view with the event queue so it can receive events.
-		c_replication_event_channel *sender = &((c_replication_view_storage *)view->data)->sender;
+		c_replication_event_channel *sender = &VIEW_STORAGE(view)->event_channel;
 		sender->view_index = view->world_index;
 		sender->requests = 0;
 		sender->request_count = 0;
@@ -879,24 +834,24 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 		sender->in_flight_event_count = 0;
 		s_replication_event_queue *owner = &distribution->events;
 		sender->owner = owner;
-		view_add_child(&((c_replication_view_storage *)view->data)->aggregate, _view_event_channel,
-			&((c_replication_view_storage *)view->data)->sender);
+		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_events,
+			&VIEW_STORAGE(view)->event_channel);
 		long index = view->world_index;
-		c_replication_event_channel *table_sender = &((c_replication_view_storage *)view->data)->sender;
+		c_replication_event_channel *table_sender = &VIEW_STORAGE(view)->event_channel;
 		owner->sender_mask |= 1 << index;
 		owner->senders[index] = table_sender;
 
 		// Track which entities this machine has received and which units it controls.
-		replication_entity_channel_initialize(&distribution->handles, view->world_index,
-			&((c_replication_view_storage *)view->data)->handles);
-		view_add_child(&((c_replication_view_storage *)view->data)->aggregate, _view_entity_channel,
-			(c_view_replicator *)&((c_replication_view_storage *)view->data)->handles);
-		replication_table_attach_sender(&distribution->handles, view->world_index,
-			&((c_replication_view_storage *)view->data)->handles);
-		((c_replication_view_storage *)view->data)->updates.reset(
-			(c_control_relevance_source *)&((c_replication_view_storage *)view->data)->source);
-		view_add_child(&((c_replication_view_storage *)view->data)->aggregate, _view_control_channel,
-			&((c_replication_view_storage *)view->data)->updates);
+		replication_entity_channel_initialize(&distribution->entities, view->world_index,
+			&VIEW_STORAGE(view)->entity_channel);
+		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_entities,
+			(c_view_replicator *)&VIEW_STORAGE(view)->entity_channel);
+		replication_table_attach_sender(&distribution->entities, view->world_index,
+			&VIEW_STORAGE(view)->entity_channel);
+		VIEW_STORAGE(view)->control_channel.reset(
+			(c_control_relevance_source *)&VIEW_STORAGE(view)->relevance_source);
+		view_add_child(&VIEW_STORAGE(view)->packet_client, _packet_channel_controls,
+			&VIEW_STORAGE(view)->control_channel);
 
 		// Wait for establishment before exchanging game results.
 		s_simulation_view_baseline *baseline = &view->data->baseline;
@@ -913,7 +868,7 @@ void simulation_view_open_channel(c_simulation_view *view, s_network_observer *o
 	if (view->type == _view_distributed_authority || view->type == _view_distributed_client)
 	{
 		types[0] = k_view_handler_flags;
-		clients[0] = (c_connection_client *)&((c_replication_view_storage *)view->data)->aggregate;
+		clients[0] = (c_connection_client *)&VIEW_STORAGE(view)->packet_client;
 		count = 1;
 	}
 	link_connection_callback_initialize((s_connection_callback *)view->connection_callback, clients, view,
@@ -940,16 +895,17 @@ static inline long view_buffer_write(s_ring_buffer *buffer, long count, const vo
 
 static inline void view_buffer_advance(c_simulation_view *view, long count)
 {
-	s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
+	s_ring_buffer *buffer = &view->join_queue;
 	long next = buffer->start + count;
 	next %= buffer->size;
 	buffer->used -= count;
 	buffer->start = next;
 }
 
+/* Takes bytes from the front of the view's join queue. */
 static inline void view_buffer_read(c_simulation_view *view, long count, void *destination)
 {
-	s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
+	s_ring_buffer *buffer = &view->join_queue;
 	buffer->read_wrapped(buffer->start, count, destination);
 	view_buffer_advance(view, count);
 }
@@ -980,7 +936,7 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 			memset(&header, 0, sizeof(header));
 			header.kind = _join_chunk_game_state;
 			header.size = (short)(remaining > k_join_chunk_bytes ? k_join_chunk_bytes : remaining);
-			s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
+			s_ring_buffer *buffer = &view->join_queue;
 			header.offset = offset;
 			byte *chunk = destination + offset;
 			if (view_buffer_write(buffer, sizeof(header), &header) == NONE ||
@@ -999,7 +955,7 @@ bool simulation_view_queue_game_state(dword capacity, c_simulation_view *view, d
 			memset(&header, 0, sizeof(header));
 			header.kind = _join_chunk_game_state;
 			header.size = 0;
-			s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
+			s_ring_buffer *buffer = &view->join_queue;
 			header.offset = offset;
 			if (view_buffer_write(buffer, sizeof(header), &header) != NONE)
 				view->queued_chunk_count++;
@@ -1033,7 +989,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
 		{
 			view->buffer = memory;
 			view->buffer_size = k_join_queue_bytes;
-			s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
+			s_ring_buffer *buffer = &view->join_queue;
 			buffer->size = k_join_queue_bytes;
 			buffer->data = memory;
 			buffer->start = 0;
@@ -1047,7 +1003,7 @@ bool simulation_view_start_sending_state(c_simulation_view *view)
 			header.kind = _join_chunk_begin;
 			header.size = 0;
 			header.starting_update_number = view->world->expected_tick_sequence;
-			if (view_buffer_write((s_ring_buffer *)&view->ring_capacity, sizeof(header), &header) != NONE)
+			if (view_buffer_write(&view->join_queue, sizeof(header), &header) != NONE)
 				view->queued_chunk_count++;
 			else
 				result = false;
@@ -1087,7 +1043,7 @@ bool simulation_view_queue_update(c_simulation_view *view, void *block)
 		header.kind = _join_chunk_update;
 		header.size = (short)encoded_size;
 		header.sequence = ((s_simulation_block_data *)block)->tick_sequence;
-		s_ring_buffer *buffer = (s_ring_buffer *)&view->ring_capacity;
+		s_ring_buffer *buffer = &view->join_queue;
 		if (view_buffer_write(buffer, sizeof(header), &header) != NONE &&
 			buffer->write(encoded_size, encoded) != NONE)
 		{

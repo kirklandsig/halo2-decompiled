@@ -8,15 +8,15 @@
 #include "sound_definition_bounds.h"
 #include "sound_animation_data.h"
 
-// Cooperative play treats this word as milliseconds. The byte count follows it in the permutation.
+// Gives the stored duration of a permutation, which cooperative play uses, in milliseconds.
 // @retail 0x218c60
-real sound_permutation_sample_count(long definition_index, long pitch_range_index, long permutation_index)
+real sound_permutation_get_duration(long definition_index, long pitch_range_index, long permutation_index)
 {
 	s_sound_definition *definition = sound_definition_get(definition_index);
 	s_sound_pitch_range *range =
-		&SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + pitch_range_index];
+		&g_sound_globals_definition->pitch_ranges[definition->pitch_range_base + pitch_range_index];
 
-	return (real)SOUND_GLOBALS_DEFINITIONS->permutations[
+	return (real)g_sound_globals_definition->permutations[
 		range->first_permutation + permutation_index].cooperative_duration_ms;
 }
 
@@ -30,7 +30,7 @@ real sound_definition_get_audible_radius(long definition_index)
 	{
 		return sound_class_by_index(definition->sound_class_index)->maximum_distance;
 	}
-	return SOUND_GLOBALS_DEFINITIONS->playback_bounds[definition->playback_bounds_index].maximum_distance;
+	return g_sound_globals_definition->playback_bounds[definition->playback_bounds_index].maximum_distance;
 }
 #pragma inline_depth(255)
 
@@ -43,7 +43,7 @@ long sound_definition_gain_lower(s_sound_definition const *definition)
 	long playback_gain;
 	s_decibel_constant class_gain =
 		*(s_decibel_constant const *)&sound_class_definition_get(definition->sound_class_index)->gain_lower;
-	playback_gain = *(long const *)&SOUND_GLOBALS_DEFINITIONS->playback_parameters[definition->playback_index].gain_lower;
+	playback_gain = *(long const *)&g_sound_globals_definition->playback_parameters[definition->playback_index].gain_lower;
 	real const *playback_gain_reference = (real const *)&playback_gain;
 	gain = class_gain;
 	gain.value = *playback_gain_reference + gain.value;
@@ -57,7 +57,7 @@ long sound_definition_gain_upper(s_sound_definition const *definition)
 	long playback_gain;
 	s_decibel_constant class_gain =
 		*(s_decibel_constant const *)&sound_class_definition_get(definition->sound_class_index)->gain_upper;
-	playback_gain = *(long const *)&SOUND_GLOBALS_DEFINITIONS->playback_parameters[definition->playback_index].gain_upper;
+	playback_gain = *(long const *)&g_sound_globals_definition->playback_parameters[definition->playback_index].gain_upper;
 	real const *playback_gain_reference = (real const *)&playback_gain;
 	gain = class_gain;
 	gain.value = *playback_gain_reference + gain.value;

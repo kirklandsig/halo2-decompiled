@@ -887,6 +887,7 @@ void sound_driver_end_frame(void)
 			SOUND_DRIVER_GLOBALS->occlusion_dirty[group] = false;
 		}
 	}
+
 	SOUND_DRIVER_GLOBALS->direct_sound->CommitDeferredSettings();
 	for (long channel = 0; channel < SOUND_DRIVER_GLOBALS->channel_count; )
 	{
@@ -957,9 +958,9 @@ struct s_sound_listener
 	s_sound_listener_environment const *environments;
 };
 
-static __forceinline bool sound_real_equal(real a, real b, real epsilon)
+static __forceinline bool sound_real_equal(real first, real second, real epsilon)
 {
-	return fabs(a - b) < epsilon;
+	return fabs(first - second) < epsilon;
 }
 
 // Takes over the listener's direction and the environments around it. Reverb settings that differ are marked,

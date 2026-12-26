@@ -181,7 +181,7 @@ void window_manager_resume_game(void)
 	if ((byte)game_time_is_paused() && !window_manager_any_window_in_use())
 	{
 		g_game_time_globals->is_paused = false;
-		sound_system_pause_or_resume(1);
+		sound_system_pause_or_resume(_sound_pause_request_resume);
 	}
 }
 

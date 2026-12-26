@@ -43,7 +43,6 @@ enum
 {
 	k_voice_port_count = 4,         /* the controllers */
 	k_voice_speakers_port = 4,      /* the engine's number for the speakers, after those of the headsets */
-	k_maximum_voice_players = 16,   /* each has a channel */
 	k_maximum_voice_members = 16,
 	k_maximum_remote_talkers = 15,
 	k_all_voice_port_modes = (1 << k_voice_port_mode_count) - 1,
@@ -53,11 +52,11 @@ enum
 	k_voice_text_size = 128,
 	k_voice_mixbin_count = 4,
 	k_empty_voice_allocation_size = 0x200,
-	k_loop_allocator_overhead = 0x50,       /* loop_allocator_create */
 	k_voice_menu_pool_size = 0x61800,
 	/* the control words of the processor with all floating point exceptions masked */
 	k_voice_fpu_exceptions = 0x9001f,
 	k_fpu_control_mask = 0x8001f,
+	k_fpu_all_control_bits = 0xfffff,
 	k_sse_exception_masks = 0x1f80,
 	k_sse_exception_flags = 0x3f
 };
@@ -587,7 +586,7 @@ void voice_fpu_leave(void)
 {
 	_mm_setcsr(_mm_getcsr() & ~k_sse_exception_flags);
 	_clearfp();
-	_control87(k_voice_fpu_exceptions, 0xfffff);
+	_control87(k_voice_fpu_exceptions, k_fpu_all_control_bits);
 }
 
 // @retail 0x53940
@@ -993,7 +992,7 @@ void voice_do_work(void)
 		}
 		_mm_setcsr(_mm_getcsr() & ~k_sse_exception_flags);
 		_clearfp();
-		_control87(k_voice_fpu_exceptions, 0xfffff);
+		_control87(k_voice_fpu_exceptions, k_fpu_all_control_bits);
 	}
 }
 
@@ -1727,13 +1726,13 @@ struct s_voice_packet_header
 	word relay_members;
 };
 
-/* An entry of a channel's queue. The flag marks radio talk. The member_mask bits track which direct
+/* An entry of a channel's queue. The member_mask bits track which direct
    destinations still need this entry. */
 #pragma pack(push, 2)
 struct s_voice_packet
 {
 	s_voice_packet_header header;
-	bool flag;
+	bool talks_by_radio;
 	byte unknown05;
 	word member_mask;
 	byte data[k_voice_data_size];
@@ -1743,7 +1742,7 @@ struct s_voice_packet
 // Adds an entry to a channel. When it would take the last place, everything that waits in the channel is dropped
 // first.
 // @retail 0x55b40
-void voice_channel_add_packet(s_voice_channel *channel, const s_voice_packet_header *header, const void *data, long size, const bool *flag)
+void voice_channel_add_packet(s_voice_channel *channel, const s_voice_packet_header *header, const void *data, long size, const bool *talks_by_radio)
 {
 	if (channel->active)
 	{
@@ -1763,7 +1762,7 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_packet_hea
 				channel->member_counts[i]++;
 		}
 		packet->header = *header;
-		packet->flag = *flag;
+		packet->talks_by_radio = *talks_by_radio;
 		memcpy(packet->data, data, size);
 		channel->member_mask |= header->member_mask;
 		channel->queued_entry_count++;
@@ -1772,10 +1771,10 @@ void voice_channel_add_packet(s_voice_channel *channel, const s_voice_packet_hea
 
 // Adds an entry of voice to a player's channel. Other sizes than that of an entry are ignored.
 // @retail 0x56130
-void voice_channels_add_packet(s_voice_channels *channels, long channel_index, const s_voice_packet_header *header, const void *data, long size, const bool *flag)
+void voice_channels_add_packet(s_voice_channels *channels, long channel_index, const s_voice_packet_header *header, const void *data, long size, const bool *talks_by_radio)
 {
 	if (channels->initialized && size == k_voice_data_size)
-		voice_channel_add_packet(&channels->channels[channel_index], header, data, k_voice_data_size, flag);
+		voice_channel_add_packet(&channels->channels[channel_index], header, data, k_voice_data_size, talks_by_radio);
 }
 
 /* These inline versions of voice_get_players, voice_get_player_mask and voice_has_remote_talker
@@ -1991,10 +1990,10 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 			if (players)
 			{
 				s_voice_route route;
-				bool flag;
+				bool talks_by_radio;
 				route.members = 0;
 				route.deferred_members = 0;
-				flag = false;
+				talks_by_radio = false;
 				voice_routing_get_route(&g_voice_routing, players, &route);
 				if (route.members)
 				{
@@ -2002,8 +2001,8 @@ void __stdcall voice_send_local_chat_data(DWORD port, VOID *data, DWORD size)
 					if (channel != NONE)
 					{
 						if (g_voice_routing.settings.initialized && g_voice_routing.settings.radio_recipient_masks[channel])
-							flag = true;
-						voice_channels_add_packet(&g_voice_channels, channel, (s_voice_packet_header *)&route, data, size, &flag);
+							talks_by_radio = true;
+						voice_channels_add_packet(&g_voice_channels, channel, (s_voice_packet_header *)&route, data, size, &talks_by_radio);
 					}
 				}
 			}
@@ -2051,11 +2050,11 @@ inline bool voice_game_is_juggernaut(void)
 // @retail 0x53d40
 bool voice_game_has_sides(void)
 {
-	bool flag = false;
+	bool played_in_teams = false;
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		flag = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
-	bool other = voice_game_is_juggernaut();
-	if (flag || other)
+		played_in_teams = TEST_FIELD_BIT(g_current_game->variant_flags.bit0);
+	bool is_juggernaut = voice_game_is_juggernaut();
+	if (played_in_teams || is_juggernaut)
 		return true;
 	return false;
 }
@@ -2411,7 +2410,7 @@ enum e_voice_playback
 	_voice_playback_at_position     /* on the speakers, from where the talker is */
 };
 
-// Chooses how a player hears another in a game (e_voice_route). `talks_by_radio` is the flag of the packet.
+// Chooses how a player hears another in a game (e_voice_route). talks_by_radio comes with the packet.
 // @retail 0x57c20
 long voice_player_settings_choose_route(s_voice_player_settings *settings, long player, long other, long talks_by_radio)
 {

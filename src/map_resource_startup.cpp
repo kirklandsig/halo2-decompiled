@@ -6,6 +6,7 @@
 #include "party_and_match_sessions.h"
 #include <xtl.h>
 #include "map_resource_startup.h"
+#include "game_option_records.h"
 #include "disc_error_overlay.h"
 #include "main_requests.h"
 #include "cache_copy_requests.h"
@@ -13,12 +14,6 @@
 #include "main_map_resources.h"
 #include "map_tags_and_load_progress.h"
 #include "map_physics_shapes.h"
-
-struct s_game_options_map_path
-{
-	byte unknown00[0x1c];
-	char map_path[1];               /* the first character */
-};
 
 bool g_main_map_load_in_progress;
 dword g_main_map_load_start_time;
@@ -30,7 +25,7 @@ dword g_main_map_load_start_time;
 // The loader waits for a copy unless the map is already cached or has failed three times.
 // A copy failure requests an unload. A failure reading the cached map releases its memory stage.
 // @retail 0x18eaa0
-bool main_load_from_options(s_game_options_map_path const *options)
+bool main_load_from_options(s_game_options const *options)
 {
 	volatile bool loaded = false;
 	char const *map_name = options->map_path;

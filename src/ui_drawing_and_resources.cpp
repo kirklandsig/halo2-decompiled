@@ -26,6 +26,7 @@
 #include "player_slot_state.h"
 #include "window_manager.h"
 #include "loading.h"
+#include "game_option_records.h"
 #include "game_options_defaults.h"
 #include "game_time_and_random.h"
 #include "main_map_resources.h"
@@ -35,11 +36,9 @@
 #include "game_loop.h"
 #include "ui_drawing_and_resources.h"
 #include "ui_widget_base.h"
+#include "sound_definition_records.h"
 
 #pragma intrinsic(memset)
-
-/* s_sound_tag_view::flags: the sound has a pitch range for each language, named after it. */
-enum { k_sound_has_language_ranges_flag = 0x80 };
 
 /* The names of the languages (string ids). */
 enum
@@ -53,31 +52,6 @@ enum
 	_string_id_korean = 0x6000776,
 	_string_id_chinese = 0x7000777,
 	_string_id_portuguese = 0xa000778
-};
-
-/* The part of a sound tag (s_sound_definition) with its pitch ranges, which are a run in the sound globals. */
-struct s_sound_tag_view
-{
-	byte flags;
-	byte unknown01[7];
-	short pitch_range_base;
-	char pitch_range_count;
-};
-
-/* A pitch range, with the index of its name. */
-struct s_sound_pitch_range_view
-{
-	short name_index;
-	byte unknown02[0xa];
-};
-
-/* The tables of the sound globals that all sounds share. */
-struct s_sound_globals_view
-{
-	byte unknown00[0x14];
-	long *names;
-	byte unknown18[0xc];
-	s_sound_pitch_range_view *pitch_ranges;
 };
 
 /* A sound to play. label is the name of its platform playback settings, or NONE. variant holds the pitch range and
@@ -141,8 +115,8 @@ void ui_play_sound(long sound)
 		long tag_index = sound < k_ui_sound_count ? globals->sounds[sound].tag_index : NONE;
 		if (tag_index != NONE)
 		{
-			s_sound_tag_view *tag = (s_sound_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
-			if (tag->flags & k_sound_has_language_ranges_flag)
+			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+			if (*(byte *)&tag->flags & _sound_definition_has_language_ranges_flag)
 			{
 				long name;
 				switch (language_get_current())
@@ -180,10 +154,10 @@ void ui_play_sound(long sound)
 
 				for (long i = 0; i < tag->pitch_range_count; i++)
 				{
-					if (((s_sound_globals_view *)g_sound_globals_definition)->names[((s_sound_globals_view *)g_sound_globals_definition)->pitch_ranges[tag->pitch_range_base + i].name_index] == name)
+					if (g_sound_globals_definition->names[g_sound_globals_definition->pitch_ranges[tag->pitch_range_base + i].name_index] == name)
 					{
 						variant[0] = (byte)i;
-						variant[1] = (byte)sound_pitch_range_next_permutation(i, (s_sound_definition const *)tag);
+						variant[1] = (byte)sound_pitch_range_next_permutation(i, tag);
 						play.label = NONE;
 						play.tag_index = tag_index;
 						play.scale = 1.f;
@@ -345,77 +319,38 @@ void ui_get_split_screen_offset(short_rectangle2d const *bounds, short *x, short
 	}
 }
 
-/* Each signed-in local player occupies 0xe4 bytes in the session player array. */
-struct s_local_player_entry
-{
-	bool valid;
-	byte unknown01;
-	short session_user_index;
-	long index;
-	s_machine_address address;
-	byte xuid[0x1c - 0xe];
-	byte record[0xe4 - 0x1c];
-};
-
-enum { k_game_player_limit = 16 };
-
 /* Lists signed-in players on this machine for the next game. The first argument points to space for
-   k_game_player_limit s_local_player_entry records. The other two receive the machine address and player count. */
+   k_variant_player_limit s_session_player records. The other two receive the machine address and player count. */
 // @retail 0x23654b
 void __stdcall player_slots_list_local_players(void *player_entries, void *machine_address, void *player_count)
 {
-	s_local_player_entry *entries = (s_local_player_entry *)player_entries;
+	s_session_player *entries = (s_session_player *)player_entries;
 	s_machine_address *address = (s_machine_address *)machine_address;
 	long *count = (long *)player_count;
 
 	*address = *(s_machine_address *)g_transport_and_bandwidth_globals.hardware_address;
 	long entry_count = 0;
-	memset(entries, 0, k_game_player_limit * sizeof(s_local_player_entry));
-	s_local_player_entry *cursor = entries;
+	memset(entries, 0, k_variant_player_limit * sizeof(s_session_player));
+	s_session_player *cursor = entries;
 	long index = 0;
 	do
 	{
 		if (TEST_FIELD_BIT(((s_player_slot_view *)g_player_slots)[index].signed_in))
 		{
 			entry_count++;
-			s_local_player_entry *entry = cursor++;
+			s_session_player *entry = cursor++;
 
-			entry->valid = true;
-			entry->address = *address;
-			entry->session_user_index = (short)((s_player_slot_view *)g_player_slots)[index].session_user_index;
-			entry->index = index;
-			player_slot_get_session_record(index, (dword *)entry->xuid, (s_player_properties *)entry->record);
+			entry->active = true;
+			entry->machine = *address;
+			entry->index = (short)((s_player_slot_view *)g_player_slots)[index].session_user_index;
+			entry->controller = index;
+			player_slot_get_session_record(index, (dword *)&entry->id, (s_player_properties *)entry->name);
 		}
 		index = next_controller_index(index);
 	}
 	while (index != NONE);
 	*count = entry_count;
 }
-
-/* The options a game starts with (0x1118 bytes), as far as campaign_start_selected_map fills them in: the
-   map, the host and the local players. */
-struct s_game_options
-{
-	long game_type;
-	byte unknown004[0x10 - 0x4];
-	dword time;
-	long campaign_id;
-	long map_id;
-	char map_path[0x104];
-	byte unknown120[0x12a - 0x120];
-	short selected_difficulty;
-	bool split_screen;
-	bool single_player;
-	byte unknown12e[0x268 - 0x12e];
-	long occupied_machine_slots;
-	s_machine_address host_address;
-	byte unknown272[0x2cc - 0x272];
-	bool has_local_machine;
-	s_machine_address address;
-	byte unknown2d3;
-	s_local_player_entry players[k_game_player_limit];
-	byte unknown_end[0x1118 - 0x2d4 - k_game_player_limit * sizeof(s_local_player_entry)];
-};
 
 /* Starts the campaign map chosen in the menus with the players signed in on this machine, on a split screen
    if there are more than one. Does nothing until the map is in the cache. The volatile reads match the
@@ -440,18 +375,18 @@ void campaign_start_selected_map(void)
 		options.selected_difficulty = *(short volatile *)&difficulty;
 		options.map_id = map_id;
 		options.game_type = _game_state_campaign;
-		options.single_player = false;
+		options.is_single_player = false;
 		options.campaign_id = campaign_id;
 		strncpy(options.map_path, map_name, sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
-		options.time = random_seed_generate();
+		options.initial_random_state = random_seed_generate();
 		player_slots_list_local_players(options.players, &address, &count);
-		options.has_local_machine = true;
-		options.address = address;
-		options.occupied_machine_slots = 1;
-		options.host_address = address;
-		options.split_screen = count > 1;
-		options.single_player = !options.split_screen;
+		options.local_machine_valid = true;
+		options.local_machine = address;
+		options.machine_mask = 1;
+		options.machines[0] = address;
+		options.is_cooperative = count > 1;
+		options.is_single_player = !options.is_cooperative;
 		main_request_map_change(&options);
 	}
 }

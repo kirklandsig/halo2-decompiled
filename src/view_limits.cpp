@@ -97,20 +97,17 @@ struct c_default_response_initializer
 };
 static c_default_response_initializer initialize_default_response;
 
-/* All four online file requests start with bit 0 set. */
-struct s_online_file;
-struct s_matchmaking_hopper_request;
-extern s_online_file g_network_configuration_online_file;
-extern s_pending_message_header g_bungienet_user_settings_request, g_online_daily_message_request;
-extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
+/* All four requests for online files start with the flag set. */
+extern s_pending_request g_network_configuration_online_file, g_matchmaking_hopper_request;
+extern s_pending_request g_bungienet_user_settings_request, g_online_daily_message_request;
 struct c_online_files_initializer
 {
 	c_online_files_initializer()
 	{
-		((s_pending_message_header *)&g_network_configuration_online_file)->flags |= 1;
-		g_bungienet_user_settings_request.flags |= 1;
-		g_online_daily_message_request.flags |= 1;
-		((s_pending_message_header *)&g_matchmaking_hopper_request)->flags |= 1;
+		g_network_configuration_online_file.flags |= (long)_pending_request_initialized_flag;
+		g_bungienet_user_settings_request.flags |= (long)_pending_request_initialized_flag;
+		g_online_daily_message_request.flags |= (long)_pending_request_initialized_flag;
+		g_matchmaking_hopper_request.flags |= (long)_pending_request_initialized_flag;
 	}
 };
 static c_online_files_initializer initialize_online_files;

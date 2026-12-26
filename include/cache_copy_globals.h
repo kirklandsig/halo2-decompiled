@@ -44,9 +44,12 @@ enum e_cache_copy_result
 	_cache_copy_result_failed
 };
 
+/* The room for the name of a map in the cache: its path in lower case and without the extension. */
+enum { k_cached_map_name_length = 256 };
+
 struct s_cache_copy_request
 {
-	char map_name[256];
+	char map_name[k_cached_map_name_length];
 	long priority;                         /* an e_map_copy_priority */
 };
 
@@ -75,7 +78,7 @@ struct s_copy_header_view
 	long version;
 	long size;
 	byte unknown00c[0x20 - 0xc];
-	char path[256];
+	char path[k_cached_map_name_length];
 	byte unknown120[0x20];
 	short type;
 	byte unknown142[0x14c - 0x142];
@@ -91,8 +94,8 @@ struct s_copy_header_view
 };
 
 /* task is the number of the last file operation, and done turns true when it has finished. state is an
-   e_cache_copy_state, result an e_cache_copy_result, and slot the cache file that is written. buffer is borrowed from the texture cache, whose callback sets
-   reclaim_requested to get it back. The checksum excludes the header. */
+   e_cache_copy_state, result an e_cache_copy_result, and slot the cache file that is written. buffer is borrowed
+   from the texture cache, whose callback sets reclaim_requested to get it back. The checksum excludes the header. */
 struct s_cache_copy_globals
 {
 	s_copy_header_view header;

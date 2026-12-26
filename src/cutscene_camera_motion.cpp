@@ -14,6 +14,7 @@
 #include "animation_state.h"
 
 #include "cutscene_camera_motion.h"
+#include "cutscene_points.h"
 #include "camera_lifecycle.h"
 #include "matrix4x3.h"
 #include "matrix_products.h"
@@ -123,35 +124,6 @@ struct s_camera_scripting_state
 };
 
 #define camera_scripting_state ((s_camera_scripting_state *)g_camera_scripting_globals)
-
-/* Each scenario camera point stores three orientation angles and a type as in s_camera_point_state. */
-struct s_cutscene_camera_point
-{
-	short flags;
-	short type;
-	byte unknown04[0x28 - 0x4];
-	point3f position;
-	real orientation[3];
-};
-
-/* A scenario cutscene flag gives a position and a facing direction in yaw and pitch. */
-struct s_cutscene_flag
-{
-	byte unknown00[0x24];
-	point3f position;
-	real facing[2];
-};
-
-struct s_camera_scenario_view
-{
-	byte unknown000[0x1e0];
-	long cutscene_flag_count;
-	s_cutscene_flag *cutscene_flags;
-	long camera_point_count;
-	s_cutscene_camera_point *camera_points;
-};
-
-#define camera_scenario ((s_camera_scenario_view *)g_scenario)
 
 #include "slot_handler.h"
 
@@ -321,7 +293,7 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 // @retail 0x16c0b0
 void camera_scripting_point_request_resources(short camera_point_index)
 {
-	s_camera_scenario_view *scenario = camera_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
 	if (camera_point_index >= 0 && camera_point_index < scenario->camera_point_count)
 	{
@@ -340,7 +312,7 @@ void camera_scripting_point_request_resources(short camera_point_index)
 // @retail 0x16c2f0
 void camera_scripting_set_point(short camera_point_index, short ticks, long object_index)
 {
-	s_camera_scenario_view *scenario = camera_scenario;
+	s_loaded_scenario *scenario = g_scenario;
 
 	if (camera_point_index >= 0 && camera_point_index < scenario->camera_point_count)
 	{
@@ -416,7 +388,7 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 {
 	if (ticks > 0)
 	{
-		s_cutscene_camera_point *point = &camera_scenario->camera_points[camera_point_index];
+		s_cutscene_camera_point *point = &g_scenario->camera_points[camera_point_index];
 		s_camera_scripting_state *camera = camera_scripting_state;
 		s_camera_pan_state *pan;
 		transform4x3f matrix;
@@ -457,7 +429,7 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * (1.0f / k_camera_frames_per_second),
 		(real)acceleration_ticks * (1.0f / k_camera_frames_per_second), (real)deceleration_ticks * (1.0f / k_camera_frames_per_second), start_rate, end_rate))
 	{
-		s_cutscene_camera_point *point = &camera_scenario->camera_points[target_point_index];
+		s_cutscene_camera_point *point = &g_scenario->camera_points[target_point_index];
 		transform4x3f matrix;
 
 		camera->mode = _camera_scripting_mode_pan;
@@ -515,13 +487,13 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 			}
 			if (cutscene_flag_index != NONE)
 			{
-				s_cutscene_flag *flag = &camera_scenario->cutscene_flags[cutscene_flag_index];
+				s_cutscene_flag *flag = &g_scenario->cutscene_flags[cutscene_flag_index];
 				vector3f forward;
 				vector3f up;
 
-				forward.i = (real)cos(flag->facing[0]) * (real)cos(flag->facing[1]);
-				forward.j = (real)sin(flag->facing[0]) * (real)cos(flag->facing[1]);
-				forward.k = (real)sin(flag->facing[1]);
+				forward.i = (real)cos(flag->yaw) * (real)cos(flag->pitch);
+				forward.j = (real)sin(flag->yaw) * (real)cos(flag->pitch);
+				forward.k = (real)sin(flag->pitch);
 				vector3f_get_up_for_forward(&forward, &up);
 				matrix4x3_from_position_and_axes(&transform, &flag->position, &forward, &up);
 				matrix4x3_concatenate(&transform, &matrix, &matrix);
@@ -594,14 +566,14 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 		}
 		if (camera_animation->cutscene_flag_index != NONE)
 		{
-			s_cutscene_flag *flag = &camera_scenario->cutscene_flags[camera_animation->cutscene_flag_index];
+			s_cutscene_flag *flag = &g_scenario->cutscene_flags[camera_animation->cutscene_flag_index];
 			vector3f forward;
 			vector3f up;
 			transform4x3f flag_matrix;
 
-			forward.i = (real)cos(flag->facing[0]) * (real)cos(flag->facing[1]);
-			forward.j = (real)sin(flag->facing[0]) * (real)cos(flag->facing[1]);
-			forward.k = (real)sin(flag->facing[1]);
+			forward.i = (real)cos(flag->yaw) * (real)cos(flag->pitch);
+			forward.j = (real)sin(flag->yaw) * (real)cos(flag->pitch);
+			forward.k = (real)sin(flag->pitch);
 			vector3f_get_up_for_forward(&forward, &up);
 			matrix4x3_from_position_and_axes(&flag_matrix, &flag->position, &forward, &up);
 			matrix4x3_concatenate(&flag_matrix, &animation_matrix, &animation_matrix);

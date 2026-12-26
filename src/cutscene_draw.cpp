@@ -50,7 +50,7 @@ void cutscene_draw_subtitle(void)
 		g_text_draw_state.flags = k_text_wraps_flag;
 		if (scenario && scenario->subtitle_strings_index != NONE)
 		{
-			s_display_text *subtitle = &((s_cutscene_overlay_view *)g_cutscene_globals)->subtitle;
+			s_display_text *subtitle = &g_cutscene_globals->subtitle;
 			short_rectangle2d bounds;
 			short_rectangle2d top_bar;
 			short_rectangle2d bottom_bar;
@@ -128,7 +128,7 @@ void cutscene_draw_subtitle(void)
 // @retail 0x13c780
 void cutscene_draw_overlay(void)
 {
-	s_cutscene_overlay_view *cutscene = (s_cutscene_overlay_view *)g_cutscene_globals;
+	s_cutscene_globals *cutscene = g_cutscene_globals;
 	if (cutscene)
 	{
 		/* the letterbox bars, black with the fade as their opacity, unless a menu screen is open */
@@ -147,7 +147,7 @@ void cutscene_draw_overlay(void)
 		/* the titles */
 		for (long slot_index = 0; slot_index < k_cutscene_title_slot_count; slot_index++)
 		{
-			cutscene = (s_cutscene_overlay_view *)g_cutscene_globals;
+			cutscene = g_cutscene_globals;
 			s_title_state *title_state = &cutscene->titles[slot_index];
 			if (title_state->index != NONE)
 			{

@@ -12,7 +12,15 @@
 struct s_sound_chunk
 {
 	dword file_offset;
-	dword size_flags;	/* SOUND_CHUNK_SIZE */
+	union
+	{
+		dword size_flags;	/* SOUND_CHUNK_SIZE */
+		struct
+		{
+			dword unknown04 : 31;
+			dword transition_boundary : 1;	/* a loop can go on to its next phase after this chunk */
+		};
+	};
 	long cache_index;	/* the cache entry that holds the chunk, or NONE */
 };
 

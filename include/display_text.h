@@ -1,4 +1,4 @@
-/* The subtitle of a cutscene, a part of its state (s_cutscene_overlay_view). */
+/* The subtitle of a cutscene, a part of its state (s_cutscene_globals). */
 #ifndef DISPLAY_TEXT_H
 #define DISPLAY_TEXT_H
 

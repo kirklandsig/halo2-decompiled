@@ -47,7 +47,7 @@ CHECK_OFFSET(s_target_candidate, seat_index, 2);
 CHECK_OFFSET(s_target_candidate, object_index, 4);
 
 struct s_player_loadout;
-struct s_tail_transfer_options;
+struct s_game_options;
 
 /* A successful activation consumes the item. The caller removes carried equipment even on failure. */
 void __fastcall player_activate_powerup(long player_index, long object_index);
@@ -76,7 +76,7 @@ void __fastcall unit_apply_idle_control(long unit_index);
 void __fastcall player_leave_game(long player_index);
 
 /* The first starting location selects which loadout to update for the next level. */
-void __fastcall players_save_loadouts(s_tail_transfer_options *options);
+void __fastcall players_save_loadouts(s_game_options *options);
 
 /* Riding blocks both hands. */
 void __fastcall player_restrict_weapon_pickup_options(long player_index, long weapon_index, bool *options);

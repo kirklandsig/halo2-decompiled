@@ -5,7 +5,7 @@
 #include <string.h>
 #include "simulation_view_construct.h"
 
-/* Only the callback, establishment and ring buffer fields of c_simulation_view are cleared here. */
+/* The part of c_simulation_view that is cleared here: its connection callback and its join queue. */
 struct s_simulation_view_initial_fields
 {
 	byte unknown00[0x44];
@@ -18,12 +18,12 @@ struct s_simulation_view_initial_fields
 	byte unknown74;
 	bool is_established;
 	byte unknown76[0x9c - 0x76];
-	long ring_capacity;
-	long ring_storage;
+	long join_queue_size;
+	byte *join_queue_data;
 };
 CHECK_OFFSET(s_simulation_view_initial_fields, handlers, 0x54);
 CHECK_OFFSET(s_simulation_view_initial_fields, is_established, 0x75);
-CHECK_OFFSET(s_simulation_view_initial_fields, ring_capacity, 0x9c);
+CHECK_OFFSET(s_simulation_view_initial_fields, join_queue_size, 0x9c);
 
 // @retail 0x81550
 void simulation_view_construct(s_simulation_view_initial_fields *fields)
@@ -34,6 +34,6 @@ void simulation_view_construct(s_simulation_view_initial_fields *fields)
 	fields->handler_count = 0;
 	memset(fields->handlers, 0, sizeof(fields->handlers));
 	fields->is_established = false;
-	fields->ring_capacity = 0;
-	fields->ring_storage = 0;
+	fields->join_queue_size = 0;
+	fields->join_queue_data = 0;
 }

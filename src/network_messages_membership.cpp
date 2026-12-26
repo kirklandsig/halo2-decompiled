@@ -133,7 +133,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		{
 			bitstream_write_buffer(stream, player_change->user_identity, k_user_id_bits);
 			stream_write_checked(stream, player_change->member_index, k_session_index_bits);
-			stream_write_checked(stream, player_change->local_user_index, k_player_slot_bits);
+			stream_write_checked(stream, player_change->local_user_index, k_machine_player_slot_bits);
 		}
 		stream_write_bit(stream, TEST_FIELD_BIT(player_change->has_property_update));
 		if (player_change->has_property_update)
@@ -170,6 +170,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 		valid = false;
 	else
 	{
+		// The changes of the members.
 		for (i = 0; i < message->member_change_count; i++)
 		{
 			s_membership_member_change *member_change = &message->member_changes[i];
@@ -193,6 +194,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			}
 			else
 				member_change->new_member_index = NONE;
+			// One without both would neither add, move nor remove anybody.
 			if (valid && (member_change->previous_member_index != NONE || member_change->new_member_index != NONE))
 				valid = true;
 			else
@@ -202,6 +204,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			if (member_change->has_property_update_byte)
 			{
 				member_change->has_valid_properties_byte = bitstream_read_flag(stream);
+				// The properties of the machine, of which only the changed groups come.
 				member_change->properties.has_names = bitstream_read_flag(stream);
 				if (member_change->properties.has_names)
 				{
@@ -270,6 +273,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				}
 			}
 		}
+
+		// The changes of the players.
 		for (i = 0; i < message->player_change_count; i++)
 		{
 			s_membership_player_change *player_change = &message->player_changes[i];
@@ -284,7 +289,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			{
 				bitstream_read_buffer(stream, player_change->user_identity, k_user_id_bits);
 				player_change->member_index = (short)bitstream_read_number(stream, k_session_index_bits);
-				player_change->local_user_index = (short)bitstream_read_number(stream, k_player_slot_bits);
+				player_change->local_user_index = (short)bitstream_read_number(stream, k_machine_player_slot_bits);
 				if (valid && player_change->member_index >= 0 && player_change->member_index < MAXIMUM_PLAYERS_PER_SESSION &&
 					player_change->local_user_index >= 0 && player_change->local_user_index < MAXIMUM_PLAYERS_PER_MACHINE)
 					valid = true;
@@ -304,6 +309,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			}
 		}
 	}
+
+	// The leader, if there is a new one.
 	bool has_leader = stream_read_bit(stream);
 	/* The original reads the pointer back from its stack here. */
 	message = *(s_membership_update *volatile *)&message;
@@ -417,7 +424,7 @@ bool __stdcall message_delegate_leadership_decode(s_bitstream *stream, long size
 void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_network_message_player_add *message)
 {
 	bitstream_write_buffer(stream, message, k_session_id_bits);
-	stream_write_checked(stream, message->slot, k_player_slot_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
 	bitstream_write_buffer(stream, message->identity, k_user_id_bits);
 	stream_write_checked(stream, message->controller_index, k_controller_index_bits);
 	player_properties_encode(stream, message->properties);
@@ -428,7 +435,7 @@ void __stdcall message_player_add_encode(s_bitstream *stream, long size, s_netwo
 bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_network_message_player_add *message)
 {
 	bitstream_read_buffer(stream, message, k_session_id_bits);
-	message->slot = bitstream_read_number(stream, k_player_slot_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
 	bitstream_read_buffer(stream, message->identity, k_user_id_bits);
 	message->controller_index = bitstream_read_number(stream, k_controller_index_bits);
 	bool valid = player_properties_decode(stream, message->properties);
@@ -444,7 +451,7 @@ bool __stdcall message_player_add_decode(s_bitstream *stream, long size, s_netwo
 void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_network_message_player_refuse *message)
 {
 	bitstream_write_buffer(stream, message, k_session_id_bits);
-	stream_write_checked(stream, message->slot, k_player_slot_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
 	bitstream_write_buffer(stream, message->identity, k_user_id_bits);
 }
 
@@ -452,7 +459,7 @@ void __stdcall message_player_refuse_encode(s_bitstream *stream, long size, s_ne
 bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_network_message_player_refuse *message)
 {
 	bitstream_read_buffer(stream, message, k_session_id_bits);
-	message->slot = bitstream_read_number(stream, k_player_slot_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
 	bitstream_read_buffer(stream, message->identity, k_user_id_bits);
 	if (!stream_overflowed(stream) && message->slot >= 0 && message->slot < MAXIMUM_PLAYERS_PER_MACHINE)
 		return true;
@@ -464,14 +471,14 @@ bool __stdcall message_player_refuse_decode(s_bitstream *stream, long size, s_ne
 void __stdcall message_player_remove_encode(s_bitstream *stream, long size, s_network_message_player_remove *message)
 {
 	bitstream_write_buffer(stream, message, k_session_id_bits);
-	stream_write_checked(stream, message->slot, k_player_slot_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
 }
 
 // @retail 0xaf4f0
 bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_network_message_player_remove *message)
 {
 	bitstream_read_buffer(stream, message, k_session_id_bits);
-	message->slot = bitstream_read_number(stream, k_player_slot_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
 	if (!stream_overflowed(stream) && message->slot >= 0 && message->slot < MAXIMUM_PLAYERS_PER_MACHINE)
 		return true;
 	return false;
@@ -482,7 +489,7 @@ bool __stdcall message_player_remove_decode(s_bitstream *stream, long size, s_ne
 void __stdcall message_player_properties_encode(s_bitstream *stream, long size, s_network_message_player_properties *message)
 {
 	bitstream_write_buffer(stream, message, k_session_id_bits);
-	stream_write_checked(stream, message->slot, k_player_slot_bits);
+	stream_write_checked(stream, message->slot, k_machine_player_slot_bits);
 	stream_write_checked(stream, message->controller_index, k_controller_index_bits);
 	player_properties_encode(stream, message->properties);
 	bitstream_write_number(stream, message->voice_flags, k_long_bits);
@@ -492,7 +499,7 @@ void __stdcall message_player_properties_encode(s_bitstream *stream, long size, 
 bool __stdcall message_player_properties_decode(s_bitstream *stream, long size, s_network_message_player_properties *message)
 {
 	bitstream_read_buffer(stream, message, k_session_id_bits);
-	message->slot = bitstream_read_number(stream, k_player_slot_bits);
+	message->slot = bitstream_read_number(stream, k_machine_player_slot_bits);
 	message->controller_index = bitstream_read_number(stream, k_controller_index_bits);
 	bool valid = player_properties_decode(stream, message->properties);
 	message->voice_flags = bitstream_read_number(stream, k_long_bits);

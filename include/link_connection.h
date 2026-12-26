@@ -55,6 +55,7 @@ public:
 enum e_connection_client_flags
 {
 	_connection_client_packets_flag = 0x1,
+	_connection_client_unused_flag = 0x2,          /* the view of a machine has it, and nothing asks for it */
 	_connection_client_delivered_flag = 0x4,
 	_connection_client_lost_flag = 0x8,
 	_connection_client_can_close_flag = 0x10,

@@ -12,6 +12,7 @@
 #include "real_math_types.h"
 #include "geometry_cache.h"
 #include "sound_cache.h"
+#include "sound_definition_records.h"
 #include "bitmap_texture_fetch.h"
 
 #include <string.h>
@@ -436,9 +437,9 @@ __forceinline s_level_cluster *prediction_cluster_get(s_structure_fog_planes_vie
 	return result;
 }
 
-// Tells whether a cluster has the fog with this value, or any fog for NONE.
+// Tells whether a cluster has the fog of a tag, or any fog for NONE.
 // @retail 0x16e210
-bool cluster_contains_fog(long cluster_index, long value)
+bool cluster_contains_fog(long cluster_index, long fog_tag_index)
 {
 	s_structure_fog_planes_view *match = (s_structure_fog_planes_view *)g_loaded_level_section;
 	s_cluster_fog_palette_view *globals = (s_cluster_fog_palette_view *)g_scenario;
@@ -456,7 +457,7 @@ bool cluster_contains_fog(long cluster_index, long value)
 
 			if ((char)reference != NONE)
 			{
-				if (value == NONE)
+				if (fog_tag_index == NONE)
 				{
 					result = true;
 				}
@@ -472,7 +473,7 @@ bool cluster_contains_fog(long cluster_index, long value)
 					{
 						index = reference & k_fog_reference_index_mask;
 					}
-					if (index != NONE && globals->planar_fogs[index].tag_index == value)
+					if (index != NONE && globals->planar_fogs[index].tag_index == fog_tag_index)
 					{
 						result = true;
 					}
@@ -662,39 +663,6 @@ bool render_model_request_geometry(long tag_index, short mode)
 	return result;
 }
 
-struct s_sound_pitch_range_permutations_view
-{
-	byte unknown00[8];
-	short first_permutation;
-	short permutation_count;
-};
-
-struct s_sound_permutation_chunk_view
-{
-	byte unknown00[0xc];
-	short first_chunk;
-	byte unknown0e[2];
-};
-
-struct s_sound_chunk_tables_view
-{
-	byte unknown00[0x24];
-	s_sound_pitch_range_permutations_view *pitch_ranges;
-	byte unknown28[4];
-	s_sound_permutation_chunk_view *permutations;
-	byte unknown30[0x44 - 0x30];
-	s_sound_chunk *chunks;
-};
-
-struct s_sound_pitch_range_list_view
-{
-	byte unknown00[8];
-	short first_pitch_range;
-	char pitch_range_count;
-};
-
-struct s_sound_globals;
-
 /* A request flag that the sound cache does not know. */
 enum { k_sound_chunk_touch_only = 0x8 };
 
@@ -703,20 +671,20 @@ enum { k_sound_chunk_touch_only = 0x8 };
 // @retail 0x16ea60
 bool sound_request_first_chunks(long sound_index)
 {
-	s_sound_pitch_range_list_view *sound = (s_sound_pitch_range_list_view *)g_tag_instances[sound_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[sound_index & 0xffff].bytes;
 	bool result = true;
 	long pitch_range_index = 0;
 	long pitch_range_count = sound->pitch_range_count;
 
 	for (; pitch_range_index < pitch_range_count; pitch_range_index++)
 	{
-		s_sound_pitch_range_permutations_view *permutation_set = &((s_sound_chunk_tables_view *)g_sound_globals_definition)->pitch_ranges[sound->first_pitch_range + pitch_range_index];
+		s_sound_pitch_range *permutation_set = &g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + pitch_range_index];
 		long permutation_count = permutation_set->permutation_count;
 		long permutation_index;
 
 		for (permutation_index = 0; permutation_index < permutation_count; permutation_index++)
 		{
-			s_sound_chunk_tables_view *tables = (s_sound_chunk_tables_view *)g_sound_globals_definition;
+			s_sound_globals *tables = g_sound_globals_definition;
 			s_sound_chunk *chunk = &tables->chunks[tables->permutations[permutation_set->first_permutation + permutation_index].first_chunk];
 			dword flags = sound_cache_chunk_acquire_page(sound_index, chunk, k_sound_chunk_touch_only);
 
@@ -745,20 +713,21 @@ void camera_observer_cameras_reset_all(void)
 	}
 }
 
-// Reports the matching part and the offset within it. A miss sets the part to NONE and leaves offset alone.
+// Reports the part that a strip index belongs to and the offset within it. A miss sets the part to NONE and leaves
+// offset alone. zero always gets 0.
 // @retail 0x16e1b0
-void geometry_part_list_find_index(long value, s_geometry_part_list const *list, long *unknown, long *range_index, long *offset)
+void geometry_part_list_find_index(long strip_index, s_geometry_part_list const *list, long *zero, long *range_index, long *offset)
 {
 	long i;
 
-	*unknown = 0;
+	*zero = 0;
 	for (i = 0; i < list->count; i++)
 	{
 		s_geometry_part_range const *range = &list->ranges[i];
 
-		if (range->first <= value && range->first + range->count > value)
+		if (range->first <= strip_index && range->first + range->count > strip_index)
 		{
-			*offset = value - range->first;
+			*offset = strip_index - range->first;
 			break;
 		}
 	}
@@ -1409,6 +1378,8 @@ void camera_observer_apply_effects(long user_index)
 {
 	transform4x3f adjustment = *g_real_math_identity_matrix4x3;
 	byte *state = (byte *)g_camera_observer_cameras + user_index * (long)sizeof(s_camera_observer);
+
+	// What moves the view: the arms and the weapon in first person, and a shake.
 	if (user_index != NONE)
 	{
 		if (camera_get_view_type(user_index) == _camera_view_first_person)
@@ -1434,6 +1405,8 @@ void camera_observer_apply_effects(long user_index)
 			}
 		}
 	}
+
+	// Move the camera by it. Directions that are no longer at right angles are put right.
 	vector3f forward = *((vector3f *)(state + offsetof(s_camera_observer, state.forward)));
 	point3f *original_position = (point3f *)(state + offsetof(s_camera_observer, state.position));
 	vector3f up = *((vector3f *)(state + offsetof(s_camera_observer, state.up)));
@@ -1457,6 +1430,8 @@ void camera_observer_apply_effects(long user_index)
 			up = *g_real_math_up3d;
 		}
 	}
+
+	// Keep it out of walls, and outside fog out of the fog as well.
 	if (!(*(dword *)(state + offsetof(s_camera_observer, view)) & k_camera_command_ignores_walls_flag))
 	{
 		s_location location;

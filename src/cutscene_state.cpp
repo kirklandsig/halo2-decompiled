@@ -18,16 +18,15 @@
 #include "localized_string_tables.h"
 #include "shader_pass_parameters.h"
 
-/* the languages that a map can name: those of e_language and the entry after them */
-
 /* the part of the screen's height that a full letterbox bar covers */
 #define k_letterbox_maximum_bar_fraction 0.125f
 
 s_cutscene_globals *g_cutscene_globals;
 
-PRIVATE __forceinline void ids_clear(s_cutscene_title_words *ids)
+// Frees every title slot: index and ticks both become NONE.
+PRIVATE __forceinline void titles_clear(s_title_state *titles)
 {
-	memset(ids, 0xff, sizeof(*ids));
+	memset(titles, 0xff, k_cutscene_title_slot_count * sizeof(*titles));
 }
 
 // Allocates the cutscene state in the game state, which is saved with the game, and clears it.
@@ -46,7 +45,7 @@ void cutscene_state_reset(void)
 	s_cutscene_globals *state = g_cutscene_globals;
 
 	memset(state, 0, sizeof(*state));
-	ids_clear(&state->ids);
+	titles_clear(state->titles);
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		state->shows_letterbox = true;
@@ -78,7 +77,7 @@ struct s_scenario_titles_view
 // @retail 0x13c1e0
 void __stdcall cutscene_title_show(short title_index, real seconds)
 {
-	s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
+	s_cutscene_globals *state = g_cutscene_globals;
 	short slot_index;
 	for (slot_index = 0; slot_index < k_cutscene_title_slot_count; slot_index++)
 	{
@@ -97,7 +96,7 @@ void __stdcall cutscene_title_show(short title_index, real seconds)
 // Counts down the time of the subtitle and clears the subtitle when it is over.
 static inline void cutscene_subtitle_update()
 {
-	s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
+	s_cutscene_globals *state = g_cutscene_globals;
 	if (state->subtitle.string_handle)
 	{
 		state->subtitle.seconds_left -= g_game_time_globals->seconds_per_tick;
@@ -116,7 +115,7 @@ void cutscene_update(void)
 	s_game_time_globals *game_time = g_game_time_globals;
 	cutscene_subtitle_update();
 
-	s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
+	s_cutscene_globals *state = g_cutscene_globals;
 	if (state)
 	{
 		s_scenario_titles_view *scenario = (s_scenario_titles_view *)g_scenario;
@@ -190,7 +189,7 @@ void cutscene_subtitle_show(long string_handle, real seconds)
 		localized_text_copy(g_scenario->subtitle_strings_index, string_handle, string);
 		if (string[0])
 		{
-			s_cutscene_overlay_view *state = (s_cutscene_overlay_view *)g_cutscene_globals;
+			s_cutscene_globals *state = g_cutscene_globals;
 			state->subtitle.string_handle = string_handle;
 			state->subtitle.seconds_left = seconds + k_subtitle_fade_seconds;
 		}

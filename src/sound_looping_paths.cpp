@@ -24,8 +24,7 @@ struct s_structure_bsp_planes_view;
 enum
 {
 	k_maximum_heard_loops = 2,
-	k_cluster_portal_size = 0x24,	/* s_portal_path_portal in sound_portal_paths.cpp */
-	k_cutscene_is_playing_offset = 5	/* where g_cutscene_globals says that a cutscene plays */
+	k_cluster_portal_size = 0x24	/* s_portal_path_portal in sound_portal_paths.cpp */
 };
 #define k_farthest_ambient_loop 20.0f	/* world units, for a loop without a range */
 
@@ -222,17 +221,17 @@ PRIVATE inline real loop_path_fade_time(long source)
 	return fade_time;
 }
 
-/* Where c lies on the way from a to b, limited to 0 to 1. When a and b are nearly equal, the result is 0 if
-   (a > c) equals flag, else 1. The same as real_inverse_lerp_clamped, which the original has written out
+/* Where sample lies on the way from start to end, limited to 0 to 1. When the two are nearly equal, the result is
+   0 below them and 1 from there on if rising_step is set, else the other way round. The same as real_inverse_lerp_clamped, which the original has written out
    here. */
-PRIVATE inline real loop_path_fraction(real a, real b, real c, bool flag)
+PRIVATE inline real loop_path_fraction(real start, real end, real sample, bool rising_step)
 {
 	real t;
 
-	if (!(fabs(a - b) < 0.0001f))
-		t = (c - a) / (b - a);
+	if (!(fabs(start - end) < 0.0001f))
+		t = (sample - start) / (end - start);
 	else
-		t = (a > c) == flag ? 0.0f : 1.0f;
+		t = (start > sample) == rising_step ? 0.0f : 1.0f;
 	if (t < 0.0f)
 		t = 0.0f;
 	else if (t > 1.0f)
@@ -377,7 +376,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 			target->tag = choice->tag;
 			target->decibels = choice->decibels;
 			target->gain = gain;
-			target->audible = i == 0 && (!g_cutscene_globals || !((byte *)g_cutscene_globals)[k_cutscene_is_playing_offset] || g_object_looping_sound_globals->allows_cutscene_loops);
+			target->audible = i == 0 && (!g_cutscene_globals || !g_cutscene_globals->is_playing || g_object_looping_sound_globals->allows_cutscene_loops);
 			target->cluster = choice->cluster;
 			target->priority = i;
 			target->source = choice->source;

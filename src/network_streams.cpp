@@ -1204,6 +1204,8 @@ void __stdcall message_stream_queue_message(
 	stream_begin_writing(&stream, payload.encoded_message, sizeof(payload.encoded_message));
 	c_network_message_stream *self = (c_network_message_stream *)header;
 	c_network_message_type_table *types = (c_network_message_type_table *)self->codec_table;
+
+	// Encode the message.
 	network_message_write_header(&stream, message_type, message_size);
 	types->m_types[message_type].encode(&stream, message_size, (void *)message_data);
 
@@ -1421,6 +1423,7 @@ bool c_network_acknowledgement_stream::write_packet(
 	advance_acknowledgements();
 	if (m_acknowledgement_window.valid)
 	{
+		// The newest packet that has arrived here. The two bits after it tell how the gaps before it are given.
 		long ack_cursor = m_acknowledgement_window.newest;
 		long ack_low_bits = ack_cursor & (k_packet_sequence_count - 1);
 		--ack_cursor;
@@ -1430,6 +1433,7 @@ bool c_network_acknowledgement_stream::write_packet(
 		// With no gaps, echo whether the peer last reported an empty send window.
 		if (!sequence_window_count(&m_acknowledgement_window))
 		{
+			// No gaps.
 			stream_write_bit(stream, false);
 			stream_write_bit(stream, false);
 			bitstream_write_flag(stream, is_peer_window_empty);

@@ -71,10 +71,12 @@ struct s_online_round_state
 	s_session_id results_round_id;
 };
 
-/* The round state is the end (0x34 bytes) of the 0x70f8 bytes at g_matchmaking_statistics, which
+/* The round state is the end of g_matchmaking_statistics (online_session_and_ratings.cpp), which
    network_create_subsystems and network_shut_down_subsystems clear as one block. */
 struct s_hopper_statistics_globals;
 extern s_hopper_statistics_globals g_matchmaking_statistics;
+
+enum { k_matchmaking_statistics_size = 0x70f8 };
 
 #define ONLINE_ROUND_STATE_OFFSET 0x70c4
 #define ONLINE_ROUND ((s_online_round_state *)((byte *)&g_matchmaking_statistics + ONLINE_ROUND_STATE_OFFSET))

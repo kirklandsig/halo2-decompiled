@@ -349,8 +349,7 @@ done:
 	return result;
 }
 
-// Starts the task that downloads a file from online storage to a buffer; returns an
-// e_online_storage_status.
+// Starts the task that downloads a file from online storage to a buffer; returns an e_online_storage_status.
 // @retail 0xb4450
 long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename,
 	byte *buffer, dword size, long *task_out)

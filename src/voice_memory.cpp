@@ -10,11 +10,7 @@
 #include "record_pool.h"
 #include "game_memory_stage_callbacks.h"
 
-enum
-{
-	k_voice_pool_size = 0x78000,
-	k_loop_allocator_overhead = 0x50        /* loop_allocator_create */
-};
+enum { k_voice_pool_size = 0x78000 };
 
 c_physical_memory_source g_voice_physical_memory_source;
 

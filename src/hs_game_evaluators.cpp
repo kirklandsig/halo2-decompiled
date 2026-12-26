@@ -138,6 +138,7 @@
 #include "looping_sound_preload.h"
 #include "timed_effect_values.h"
 #include "sound_driver_channels.h"
+#include "cutscene_points.h"
 
 #define FLAG(bit) (1 << (bit))
 #define SET_FLAG(flags, bit, value) ((value) ? ((flags) |= FLAG(bit)) : ((flags) &= ~FLAG(bit)))
@@ -678,22 +679,6 @@ real objects_distance_to_object(long list_index, long object_index)
 	return minimum_distance;
 }
 
-// A cutscene flag gives a position and a facing direction in the scenario.
-struct s_scenario_cutscene_flag_view
-{
-	byte unknown00[0x24];
-	point3f position;
-	real yaw;
-	real pitch;
-};
-
-struct s_scenario_cutscene_flags_view
-{
-	byte unknown000[0x1e0];
-	long cutscene_flag_count;
-	s_scenario_cutscene_flag_view *cutscene_flags;
-};
-
 /* Checks whether the angle to the target is strictly less than the limit in degrees, ignoring obstacles.
    For bipeds and vehicles the test uses the head marker or, if absent, the first node.
    For other targets it uses the object's center. */
@@ -753,9 +738,9 @@ bool object_list_can_see_flag(long list_index, short cutscene_flag_index, real d
 		{
 			if (unit_try_and_get(unit_index) &&
 				cutscene_flag_index >= 0 &&
-				cutscene_flag_index < ((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flag_count &&
+				cutscene_flag_index < g_scenario->cutscene_flag_count &&
 				unit_is_facing_point(unit_index,
-					&((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flags[cutscene_flag_index].position,
+					&g_scenario->cutscene_flags[cutscene_flag_index].position,
 					degrees * DEGREES_TO_RADIANS))
 			{
 				return true;
@@ -773,9 +758,9 @@ real objects_distance_to_flag(long list_index, short cutscene_flag_index)
 {
 	real minimum_distance = k_real_max;
 	if (cutscene_flag_index >= 0 &&
-		cutscene_flag_index < ((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flag_count)
+		cutscene_flag_index < g_scenario->cutscene_flag_count)
 	{
-		point3f *position = &((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flags[cutscene_flag_index].position;
+		point3f *position = &g_scenario->cutscene_flags[cutscene_flag_index].position;
 		long reference_index;
 		long list_object_index = script_list_head_object(list_index, &reference_index);
 		while (list_object_index != NONE)
@@ -914,8 +899,8 @@ void objects_purge_tag_instances(long definition_index)
 // @retail 0x2a05f0
 void effect_create_at_flag(long effect_index, short cutscene_flag_index)
 {
-	s_scenario_cutscene_flag_view *cutscene_flag =
-		&((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flags[cutscene_flag_index];
+	s_cutscene_flag *cutscene_flag =
+		&g_scenario->cutscene_flags[cutscene_flag_index];
 	point3f *position = &cutscene_flag->position;
 	point3f *const &position_reference = position;
 	vector3f forward;
@@ -959,8 +944,8 @@ void damage_at_cutscene_flag(short cutscene_flag_index, long definition_index)
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		// Keep the reference to the flag pointer for the original stack layout.
-		s_scenario_cutscene_flag_view *const &cutscene_flag =
-			&((s_scenario_cutscene_flags_view *)g_scenario)->cutscene_flags[cutscene_flag_index];
+		s_cutscene_flag *const &cutscene_flag =
+			&g_scenario->cutscene_flags[cutscene_flag_index];
 		s_damage_data_view damage;
 		damage.material_index = NONE;
 		damage_event_initialize((s_damage_event *)&damage, definition_index);

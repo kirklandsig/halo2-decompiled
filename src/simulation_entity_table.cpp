@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* The table of simulation entities, which keeps the objects and the match state of a distributed network
-			game the same on all machines, and what the replication code asks of it: to write, read, rate and apply
-			creations and updates. The setup and the reset of the simulation world are here too. */
+   game the same on all machines, and what the replication code asks of it: to write, read, rate and apply
+   creations and updates. The setup and the reset of the simulation world are here too. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -46,8 +46,8 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 	world->save_sync_pending = false;
 	if (world->state == _world_distributed_authority || world->state == _world_distributed_client)
 	{
-		replication_table_reset((s_handle_peers *)world->distribution->peers);
-		replication_table_clear_senders((s_sender_tables *)world->distribution->event_senders);
+		replication_table_reset((s_replication_entity_table *)world->distribution->entities);
+		replication_table_clear_senders((s_replication_event_queue *)world->distribution->event_queue);
 		world->distribution->replicated_entries.reset_entries();
 		world->clear_actors();
 	}
@@ -72,7 +72,7 @@ void entry_table_flush_updates(c_simulation_entity_database *table)
 				c_simulation_entity_definition *handler = table->handlers->handlers[entry->handler_index];
 				long mask = entry->dirty_fields;
 				if (handler->collect_state_changes(entry, &mask, entry->state_size, entry->state) && mask)
-					replication_table_mark(table->handle_table, entry->identifier, mask);
+					replication_table_mark(table->slot_table, entry->identifier, mask);
 			}
 			entry->dirty_fields = 0;
 		}
@@ -302,15 +302,6 @@ bool c_simulation_entity_database::allocate_state(long handler_index, long *size
 	return result;
 }
 
-// A separate view keeps the bounds and maximum distance relative to the same address.
-struct s_creation_weight_view
-{
-	real weight;
-	real maximum_distance;
-	real relevance_bounds[2];
-	byte update[0x3c];
-};
-
 /* A connection's own client with the two flags of the connection that follow it (s_link_connection). */
 struct s_own_client_view
 {
@@ -321,19 +312,19 @@ struct s_own_client_view
 
 // Writes one bit into the packet: whether all clients of the connection take part in it.
 // @retail 0x89340
-bool c_link_connection_own_client::v4(long sequence, s_bitstream *stream, long client_bits, long reserved_bits)
+bool c_link_connection_own_client::write_packet(long sequence, s_bitstream *stream, long client_bits, long reserved_bits)
 {
 	stream_write_bit(stream, ((s_own_client_view const *)this)->sent_to_all_clients);
 	return false;
 }
 
 // Reads that bit and compares it with what this end expects. Returns 1 if they differ, and the packet is
-// then not read any further. request is the stream of the packet.
+// then not read any further.
 // @retail 0x89390
-long c_link_connection_own_client::v5(dword *sequence, s_request *request)
+long c_link_connection_own_client::read_packet(dword *sequence, s_bitstream *stream)
 {
 	long result = _connection_clients_agree;
-	if (bitstream_read_flag((s_bitstream *)request) != ((s_own_client_view const *)this)->read_by_all_clients)
+	if (bitstream_read_flag(stream) != ((s_own_client_view const *)this)->read_by_all_clients)
 		result = _connection_clients_disagree;
 	return result;
 }
@@ -461,18 +452,19 @@ void c_simulation_entity_database::create(dword identifier, long handler_index, 
 // when the type allows such updates.
 // @retail 0x8a460
 void c_simulation_entity_database::creation_relevance(dword identifier, dword flags,
-	s_update_observers const *observers, real *relevance, long *bits)
+	s_replication_observer_set const *observers, real *relevance, long *bits)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
-	if ((observers->unsynchronized && !handler->required_for_join(entry)) || !handler->can_create_for_view(entry, observers))
+	if ((observers->is_unsynchronized && !handler->required_for_join(entry)) || !handler->can_create_for_view(entry, observers))
 	{
 		*relevance = 0.0f;
 		*bits = 0;
 	}
 	else
 	{
-		s_creation_weight_view const *weight = (s_creation_weight_view const *)&g_network_configuration.creation_weights[entry->handler_index];
+		// The cast between the two views of the settings matches the original's code.
+		s_creation_weight const *weight = (s_creation_weight const *)&g_network_configuration.simulation_entity_settings[entry->handler_index];
 		real priority;
 		real priority_range;
 		// A positive weight overrides distance for this entity type.
@@ -606,11 +598,11 @@ void c_simulation_entity_database::apply_update(dword identifier, long update_fl
 // machine is not synchronized.
 // @retail 0x8a9c0
 void c_simulation_entity_database::update_relevance(dword identifier, dword flags, long time,
-	s_update_observers const *observers, real *relevance, long *bits)
+	s_replication_observer_set const *observers, real *relevance, long *bits)
 {
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
-	if (observers->unsynchronized)
+	if (observers->is_unsynchronized)
 	{
 		*relevance = 0.0f;
 		*bits = 0;
@@ -713,7 +705,7 @@ PRIVATE __forceinline void entity_new_block_free(s_allocator_globals *source_glo
 }
 
 /* Creates an entity of the given type on this machine, with cleared creation data and state. Returns its
-			identifier, or NONE. The copies of the parameters are there to match the original's code. */
+   identifier, or NONE. The copies of the parameters are there to match the original's code. */
 // @retail 0x8a110
 long entity_table_new_entity(c_simulation_entity_database *table, long handler_index)
 {
@@ -729,11 +721,11 @@ long entity_table_new_entity(c_simulation_entity_database *table, long handler_i
 	if (entity_table->allocate_creation_data(definition_index, &creation_size, &creation_data) &&
 		entity_table->allocate_state(definition_index, &state_size, &state))
 	{
-		s_handle_peers *peers = entity_table->handle_table;
+		s_replication_entity_table *slots = entity_table->slot_table;
 		long identifier = NONE;
-		long index = replication_table_allocate(peers);
+		long index = replication_table_allocate(slots);
 		if (index != NONE)
-			identifier = replication_table_create(peers, index);
+			identifier = replication_table_create(slots, index);
 		result = identifier;
 		if (identifier != NONE)
 		{
@@ -750,7 +742,7 @@ done:
 }
 
 /* Fills up to four entries only after the whole chain has handles. On failure the data and state
-			blocks are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
+   blocks are freed, but replication_table_create_chain leaves any slots it already reserved in use. */
 // @retail 0x8a210
 bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *table, long count, long const *handler_indices)
 {
@@ -775,7 +767,7 @@ bool entity_table_new_entities(long *identifiers, c_simulation_entity_database *
 			break;
 		}
 	}
-	if (result && !replication_table_create_chain(table->handle_table, count, identifiers))
+	if (result && !replication_table_create_chain(table->slot_table, count, identifiers))
 		result = false;
 	if (result)
 	{
@@ -802,14 +794,14 @@ inline bool simulation_world_distributes(c_simulation_world_state const *world)
 }
 
 /* Sets up an empty event queue. */
-inline void distribution_senders_initialize(s_replication_event_queue *senders, s_handle_peers *peers)
+inline void event_queue_initialize(s_replication_event_queue *queue, s_replication_entity_table *entities)
 {
-	senders->peers = peers;
-	senders->manager = 0;
-	senders->sender_mask = 0;
-	memset(senders->senders, 0, sizeof(senders->senders));
-	senders->count = 0;
-	senders->head = 0;
+	queue->entities = entities;
+	queue->manager = 0;
+	queue->sender_mask = 0;
+	memset(queue->senders, 0, sizeof(queue->senders));
+	queue->count = 0;
+	queue->head = 0;
 }
 
 /* Connects the entity table to its world, its definitions and the replication code, and empties it. */
@@ -820,7 +812,7 @@ inline void entry_table_initialize(c_simulation_entity_database *table, c_simula
 	table->world = (long)world;
 	table->distribution = (long)distribution;
 	*(void **)&table->handlers = definitions;
-	((s_handle_peers *)distribution->peers)->owner = (c_handle_owner *)table;
+	((s_replication_entity_table *)distribution->entities)->owner = (c_replication_entity_owner *)table;
 	table->reset_entries();
 	table->initialized = true;
 }
@@ -881,12 +873,12 @@ void simulation_world_initialize(s_simulation_world_owner *owner, void *definiti
 	if (simulation_world_distributes(world))
 	{
 		world->distribution = distribution;
-		replication_table_initialize((s_handle_peers *)distribution->peers);
-		distribution_senders_initialize((s_replication_event_queue *)world->distribution->event_senders,
-			(s_handle_peers *)world->distribution->peers);
+		replication_table_initialize((s_replication_entity_table *)distribution->entities);
+		event_queue_initialize((s_replication_event_queue *)world->distribution->event_queue,
+			(s_replication_entity_table *)world->distribution->entities);
 		entry_table_initialize(&world->distribution->replicated_entries, world, world->distribution, definitions);
 		distribution_events_initialize(&world->distribution->events, world,
-			(s_replication_event_queue *)world->distribution->event_senders, &world->distribution->replicated_entries,
+			(s_replication_event_queue *)world->distribution->event_queue, &world->distribution->replicated_entries,
 			definitions);
 	}
 	else

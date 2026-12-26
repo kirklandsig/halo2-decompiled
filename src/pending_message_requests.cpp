@@ -25,36 +25,13 @@ dword pending_message_payload_crc(const void *data, long size)
 	return crc;
 }
 
-/* the start of a downloaded file; size counts the header too */
-struct s_pending_payload_header
-{
-	dword crc;
-	dword version;
-	dword size;
-	dword unknown0c;
-};
-
-/* the definition of a request's file, as read here. sent and received are called when a transfer has ended,
-   also without success; they return false to refuse the result. retry is called after a failure and returns
-   true when it has set default contents, so that no new try is needed. */
-struct s_pending_definition
-{
-	dword unknown00;
-	dword unknown04;
-	dword version;
-	dword unknown0c;
-	bool (__stdcall *retry)(s_pending_message_header *header);
-	bool (__stdcall *sent)(s_pending_message_header *header);
-	bool (__stdcall *received)(s_pending_message_header *header);
-};
-
 // Checks a downloaded file against its header, the request and the version of the definition. Returns an
 // e_pending_message_result. In a borrowed buffer the file may be smaller than the buffer.
 // @retail 0x81230
-long pending_message_request_validate(s_pending_message_header *request, const s_pending_payload_header *payload, dword size)
+long pending_message_request_validate(s_pending_request *request, const s_online_file_header *payload, dword size)
 {
 	long result = _pending_message_result_succeeded;
-	s_pending_definition *definition;
+	const s_online_file_definition *definition;
 	if (size < sizeof(*payload))
 	{
 		result = _pending_message_result_damaged_header;
@@ -75,7 +52,7 @@ long pending_message_request_validate(s_pending_message_header *request, const s
 		result = _pending_message_result_wrong_size;
 		goto done;
 	}
-	definition = (s_pending_definition *)request->transfer_definition;
+	definition = request->definition;
 	if (payload->version < definition->version)
 	{
 		result = _pending_message_result_older_version;
@@ -95,10 +72,10 @@ done:
 /* Reports progress from 0 to 1, with 0 while the message waits in the queue. Returns false if the
    request has no pending message or the task cannot report progress. */
 // @retail 0x80f30
-bool pending_message_request_get_progress(s_pending_message_header *header, real *progress)
+bool pending_message_request_get_progress(s_pending_request *request, real *progress)
 {
 	bool result = false;
-	long index = header->pending_index;
+	long index = request->pending_index;
 	if (index != NONE)
 	{
 		s_pending_message *message = &g_pending_messages[index];
@@ -113,27 +90,27 @@ bool pending_message_request_get_progress(s_pending_message_header *header, real
 /* Queues a download for a controller. A busy request returns false. Data that is there already, except default
    contents, gives success without a download. */
 // @retail 0x80f70
-bool pending_message_request_receive(s_pending_message_header *header, long controller_index, s_pending_message_values values, long retry_flags)
+bool pending_message_request_receive(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
 	bool result = false;
-	if (header->state == _pending_request_state_idle)
+	if (request->state == _pending_request_state_idle)
 	{
-		header->controller_index = controller_index;
-		header->values = values;
-		header->retry_flags = (word)retry_flags;
-		if (header->kind != _pending_request_kind_none && (header->flags & _pending_request_has_data_flag) &&
-			!(header->flags & _pending_request_has_defaults_flag))
+		request->controller_index = controller_index;
+		request->owner = owner;
+		request->retry_flags = (word)retry_flags;
+		if (request->kind != _pending_request_kind_none && (request->flags & _pending_request_has_data_flag) &&
+			!(request->flags & _pending_request_has_defaults_flag))
 		{
 			result = true;
 		}
 		else
 		{
-			header->pending_index = pending_message_add_received(header, header->data, header->size);
-			if (header->pending_index != NONE)
+			request->pending_index = pending_message_add_received(request, request->data, request->size);
+			if (request->pending_index != NONE)
 			{
-				header->state = _pending_request_state_receiving;
-				if (header->kind != _pending_request_kind_borrowed_buffer)
-					header->flags &= ~_pending_request_has_data_flag;
+				request->state = _pending_request_state_receiving;
+				if (request->kind != _pending_request_kind_borrowed_buffer)
+					request->flags &= ~_pending_request_has_data_flag;
 				result = true;
 			}
 		}
@@ -144,18 +121,18 @@ bool pending_message_request_receive(s_pending_message_header *header, long cont
 /* Queues a request to send its file; the parameters are those of pending_message_request_receive. Returns
    false when the request is busy. */
 // @retail 0x80ff0
-bool pending_message_request_send(s_pending_message_header *header, long controller_index, s_pending_message_values values, long retry_flags)
+bool pending_message_request_send(s_pending_request *request, long controller_index, s_online_file_owner owner, long retry_flags)
 {
 	bool result = false;
-	if (header->state == _pending_request_state_idle)
+	if (request->state == _pending_request_state_idle)
 	{
-		header->controller_index = controller_index;
-		header->values = values;
-		header->retry_flags = (word)retry_flags;
-		header->pending_index = pending_message_add(header->size, header, header->data);
-		if (header->pending_index != NONE)
+		request->controller_index = controller_index;
+		request->owner = owner;
+		request->retry_flags = (word)retry_flags;
+		request->pending_index = pending_message_add(request->size, request, request->data);
+		if (request->pending_index != NONE)
 		{
-			header->state = _pending_request_state_sending;
+			request->state = _pending_request_state_sending;
 			result = true;
 		}
 	}
@@ -178,78 +155,78 @@ static __forceinline void request_flags_set_to(word *flags, word mask, bool is_s
 // failure, or when the owner refuses the result, the owner may set default contents, or else the transfer is
 // tried again. The retry flags can prevent both.
 // @retail 0x81050
-void pending_message_request_finish(s_pending_message_header *header, long result)
+void pending_message_request_finish(s_pending_request *request, long result)
 {
-	*(short *)&header->last_operation_and_result = header->state;
+	request->last_operation = request->state;
 	bool completed = false;
-	((short *)&header->last_operation_and_result)[1] = (short)result;
-	header->state = _pending_request_state_idle;
-	header->pending_index = NONE;
-	dword old_flags = header->flags;
+	request->last_result = (short)result;
+	request->state = _pending_request_state_idle;
+	request->pending_index = NONE;
+	dword old_flags = request->flags;
 	if (result == _pending_message_result_succeeded)
 	{
 		completed = true;
-		if (*(short *)&header->last_operation_and_result == _pending_request_state_sending)
-			header->flags &= ~(_pending_request_service_error_5_flag | _pending_request_unread_flag);
-		else if (*(short *)&header->last_operation_and_result == _pending_request_state_receiving)
-			header->flags = (header->flags & ~(_pending_request_service_error_5_flag | _pending_request_has_defaults_flag |
+		if (request->last_operation == _pending_request_state_sending)
+			request->flags &= ~(_pending_request_service_error_5_flag | _pending_request_unread_flag);
+		else if (request->last_operation == _pending_request_state_receiving)
+			request->flags = (request->flags & ~(_pending_request_service_error_5_flag | _pending_request_has_defaults_flag |
 				_pending_request_unread_flag)) | _pending_request_has_data_flag;
 	}
-	else if (*(short *)&header->last_operation_and_result == _pending_request_state_receiving && result == _pending_message_result_service_error_5)
-		header->flags |= _pending_request_service_error_5_flag;
-	else if (result == _pending_message_result_incomplete && !(header->retry_flags & _pending_request_no_quick_retry_flag))
+	else if (request->last_operation == _pending_request_state_receiving && result == _pending_message_result_service_error_5)
+		request->flags |= _pending_request_service_error_5_flag;
+	else if (result == _pending_message_result_incomplete && !(request->retry_flags & _pending_request_no_quick_retry_flag))
 	{
-		if (*(short *)&header->last_operation_and_result == _pending_request_state_receiving)
-			pending_message_request_receive(header, header->controller_index, header->values, header->retry_flags);
-		else if (*(short *)&header->last_operation_and_result == _pending_request_state_sending)
-			pending_message_request_send(header, header->controller_index, header->values, header->retry_flags);
+		if (request->last_operation == _pending_request_state_receiving)
+			pending_message_request_receive(request, request->controller_index, request->owner, request->retry_flags);
+		else if (request->last_operation == _pending_request_state_sending)
+			pending_message_request_send(request, request->controller_index, request->owner, request->retry_flags);
 	}
-	s_pending_definition *definition = (s_pending_definition *)header->transfer_definition;
+	const s_online_file_definition *definition = request->definition;
 	if (definition)
 	{
-		short operation = *(short *)&header->last_operation_and_result;
-		old_flags |= header->flags & _pending_request_service_error_5_flag;
+		short operation = request->last_operation;
+		old_flags |= request->flags & _pending_request_service_error_5_flag;
 		bool rejected = false;
 		if (operation == _pending_request_state_sending)
 		{
-			if (definition->sent && !definition->sent(header))
+			if (definition->sent && !definition->sent(request))
 				rejected = true;
 		}
 		else if (operation == _pending_request_state_receiving)
 		{
-			if (definition->received && !definition->received(header))
+			if (definition->received && !definition->received(request))
 				rejected = true;
 		}
 		if (rejected)
 		{
-			header->flags = old_flags;
+			request->flags = old_flags;
 			goto retry;
 		}
 	}
 	if (completed)
 		return;
 retry:
-	if (!(header->retry_flags & _pending_request_no_retry_flag))
+	if (!(request->retry_flags & _pending_request_no_retry_flag))
 	{
-		definition = (s_pending_definition *)header->transfer_definition;
+		definition = request->definition;
 		bool handled = false;
-		if (definition && definition->retry)
+		if (definition && definition->set_defaults)
 		{
-			handled = definition->retry(header);
-			request_flags_set_to(&header->flags, _pending_request_has_data_flag, handled);
-			request_flags_set_to(&header->flags, _pending_request_has_defaults_flag, handled);
+			handled = definition->set_defaults(request);
+			request_flags_set_to(&request->flags, _pending_request_has_data_flag, handled);
+			request_flags_set_to(&request->flags, _pending_request_has_defaults_flag, handled);
 		}
 		if (!handled)
 		{
-			if (*(short *)&header->last_operation_and_result == _pending_request_state_receiving)
+			if (request->last_operation == _pending_request_state_receiving)
 			{
 				g_pending_message_retry_count++;
-				pending_message_request_receive(header, header->controller_index, header->values, header->retry_flags);
+				pending_message_request_receive(request, request->controller_index, request->owner, request->retry_flags);
 			}
-			else if (*(short *)&header->last_operation_and_result == _pending_request_state_sending)
+			else if (request->last_operation == _pending_request_state_sending)
 			{
 				g_pending_message_retry_count++;
-				pending_message_request_send(header, header->controller_index, header->values, header->retry_flags);
+				pending_message_request_send(request, request->controller_index, request->owner, request->retry_flags);
 			}
 			else
 				g_pending_message_retry_count++;
@@ -259,15 +236,15 @@ retry:
 
 // Called when the borrowed memory of a request is taken back: cancels its message and forgets the memory.
 // @retail 0x812d0
-void __stdcall pending_message_request_release_memory(void *allocation, s_pending_message_header *header)
+void __stdcall pending_message_request_release_memory(void *allocation, s_pending_request *request)
 {
-	if (header->kind && header->pending_index != NONE)
-		pending_message_finish(header->pending_index, _pending_message_result_canceled);
-	if (header->data)
+	if (request->kind && request->pending_index != NONE)
+		pending_message_finish(request->pending_index, _pending_message_result_canceled);
+	if (request->data)
 	{
-		texture_cache_take_back_block((long)header->data);
-		header->data = 0;
-		header->size = 0;
+		texture_cache_take_back_block((long)request->data);
+		request->data = 0;
+		request->size = 0;
 	}
 }
 
@@ -281,22 +258,15 @@ static inline __int64 pending_read_ticks(void)
 
 #include "texture_cache_allocation_retry.h"
 
-struct s_pending_message_storage : s_pending_message_header
-{
-};
-
-enum { k_texture_cache_borrow_attempts = 90 };
-#define k_texture_cache_borrow_timeout_seconds 1.0f
-
 // Borrows capacity bytes from the texture cache. The first failures update the cache before later ones check
 // the timeout, measured from the start. The request must have no
 // buffer yet and must have room for the header.
 // @retail 0x80e10
-bool pending_message_request_allocate(s_pending_message_storage *request, void **output, long *size)
+bool pending_message_request_allocate(s_pending_request *request, void **output, long *size)
 {
 	long capacity = request->capacity;
 	bool result = false;
-	if ((dword)capacity >= sizeof(s_pending_payload_header) && !request->data)
+	if ((dword)capacity >= sizeof(s_online_file_header) && !request->data)
 	{
 		void *allocation = (void *)texture_cache_borrow_with_timeout(capacity, (long)request, 0, (long)pending_message_request_release_memory,
 			k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);

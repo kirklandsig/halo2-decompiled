@@ -47,8 +47,7 @@ enum
 	_eviction_pass_active_islands = 2,
 	k_rebuild_cooldown_ticks = 10,
 	k_physical_pool_initial_size = 0x800000,
-	k_physical_pool_minimum_size = 0x100000,
-	k_texture_cache_borrow_pumps = 90
+	k_physical_pool_minimum_size = 0x100000
 };
 
 /* Offsets within g_havok_memory_block: startup pool at 0, runtime pool at 0x15040,
@@ -60,7 +59,6 @@ enum
 #define k_virtual_memory_page_alignment_mask 0xfff
 #define k_havok_pool_alignment_mask 0xf
 #define k_evictions_per_rebuild 8
-#define k_texture_cache_borrow_timeout_seconds 1.0f
 #define k_runtime_pool_page_limit 118.0f
 
 /* The allocator shares its storage with the other pools, so only its destructor runs here. */
@@ -290,7 +288,8 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 
 		do
 		{
-			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_pumps, k_texture_cache_borrow_timeout_seconds);
+			block = (byte *)texture_cache_borrow_with_timeout(size, 0, 0, 0, k_texture_cache_borrow_attempts,
+				k_texture_cache_borrow_timeout_seconds);
 			g_havok_borrowed_texture_block = (long)block;
 		}
 		while (!block && ((size >>= 1) >= k_physical_pool_minimum_size));

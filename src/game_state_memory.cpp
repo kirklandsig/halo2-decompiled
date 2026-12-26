@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Every checkpoint captures the blocks the game allocates at startup, in allocation order.
+/* The memory of the game state: one block with everything that a checkpoint has to bring back. The parts of the
+   game take their pieces of it at startup, in a fixed order. It is saved here as a checkpoint or to a profile, and
+   loaded again from the last checkpoint, a profile or a core file. */
 
 #include "base_definitions.h"
 #include "counters_storage.h"
@@ -16,6 +18,7 @@
 #include "http_connection.h"
 #include "version_compatibility.h"
 #include "session_options.h"
+#include "game_option_records.h"
 #include "scenario_structure_change.h"
 #include "game_state_modules.h"
 #include "party_and_match_sessions.h"
@@ -34,21 +37,12 @@
 enum
 {
 	k_state_alignment_mask = 3,
-	k_loop_pool_alignment = 16,
 	k_save_default_flags = 0,
-	k_before_save_callback_count = 4,
-	k_after_save_callback = k_before_save_callback_count,
 	k_core_path_capacity = 1024,
 	k_revert_without_sounds = 0,
 	k_revert_keep_sounds_flag = 1,
-	_revert_keep_cinematic_music_bit = 1,
-	k_profile_save_cache_updates = 90
+	_revert_keep_cinematic_music_bit = 1
 };
-
-#define k_profile_save_cache_timeout_seconds 1.0f
-
-// Read four bytes before narrowing the BSP index to match the original's code.
-#define SAVED_BSP(header) ((short)*(long *)((byte *)&(header) + (long)offsetof(s_arena_header, loaded_level_part)))
 
 s_allocator_storage g_allocator_storage;
 
@@ -93,8 +87,7 @@ __declspec(noinline) s_loop_allocator *game_state_loop_allocator_new(long size, 
 // @retail 0x123dd0
 s_loop_allocator *game_state_loop_allocator_new(long size, char const *name)
 {
-	s_loop_allocator *loop = (s_loop_allocator *)game_state_reserve_block(name, "loop allocator",
-		size + (long)sizeof(s_loop_allocator) + k_loop_pool_alignment);
+	s_loop_allocator *loop = (s_loop_allocator *)game_state_reserve_block(name, "loop allocator", size + k_loop_allocator_overhead);
 
 	loop_allocator_initialize(loop, size, name, NULL);
 	return loop;
@@ -166,7 +159,7 @@ void game_state_write_next_copy(void)
 	game_state_cache_write(game_state_globals.slot);
 	game_state_globals.has_valid_save = true;
 	memcpy(&game_state_globals.saved_headers[game_state_globals.slot], game_state_globals.arena, sizeof(s_arena_header));
-	g_game_state_module_callback_table[k_after_save_callback](k_save_default_flags);
+	g_game_state_module_callback_table[_after_save_callback](k_save_default_flags);
 	g_main_time_last_frame_vblank_count = g_counters_storage.current;
 }
 
@@ -234,7 +227,7 @@ bool game_state_header_fits_build(s_arena_header const *header)
 	{
 		long length = strlen(header->map_name);
 
-		if (length && strchr(header->map_name, '\\') && session_options_are_valid((s_session_options const *)header->session_options))
+		if (length && strchr(header->map_name, '\\') && session_options_are_valid((s_game_options const *)header->session_options))
 		{
 			result = true;
 		}
@@ -251,8 +244,8 @@ bool game_state_headers_match(s_arena_header const *header, s_arena_header const
 	if (game_state_header_fits_build(header) &&
 		!strcmp(other->map_name, header->map_name) &&
 		other->map_identifier == header->map_identifier &&
-		session_options_match((s_session_options const *)other->session_options,
-			(s_session_options const *)header->session_options) &&
+		session_options_match((s_game_options const *)other->session_options,
+			(s_game_options const *)header->session_options) &&
 		other->loaded_level_part == header->loaded_level_part)
 	{
 		result = true;
@@ -294,13 +287,14 @@ void game_state_restore_last_save(dword revert_flags)
 			saved_header = game_state_globals.saved_headers[game_state_globals.slot];
 			if (game_state_header_fits_build(&saved_header))
 			{
-				// Compare the save and the running game as local sessions.
-				*(byte *)&((s_session_options *)saved_header.session_options)->simulation_mode = _simulation_local;
-				*(byte *)&((s_session_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
+				/* a loaded game goes on without the network */
+				((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
+				((s_game_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 				if (g_current_game && g_current_game->is_running &&
-					session_options_match((s_session_options const *)&g_current_game->game_type,
-						(s_session_options const *)saved_header.session_options) &&
-					structure_change(SAVED_BSP(saved_header), true) &&
+					session_options_match((s_game_options const *)&g_current_game->game_type,
+						(s_game_options const *)saved_header.session_options) &&
+					/* loaded_level_part, read this way to match the original's code */
+					structure_change((short)*(long *)&saved_header.loaded_level_part, true) &&
 					game_state_headers_match(&saved_header, game_state_globals.arena))
 				{
 					// Translate the revert request into the flags the sound callbacks read.
@@ -311,7 +305,7 @@ void game_state_restore_last_save(dword revert_flags)
 					else
 						callback_flags = 0;
 					if (keeps_cinematic_music)
-						callback_flags |= k_load_keep_cinematic_music_flag;
+						callback_flags |= (dword)k_load_keep_cinematic_music_flag;
 					else
 						callback_flags &= ~k_load_keep_cinematic_music_flag;
 
@@ -333,7 +327,7 @@ void game_state_restore_last_save(dword revert_flags)
 }
 
 // If the profile header fits the running game, reads the state and saves a checkpoint even if the full
-// read fails. Load callbacks switch to local play and bind players to the current controllers and profiles.
+// read fails. The game goes on without the network, and the players go to the current controllers and profiles.
 // @retail 0x1240b0
 void game_state_load_from_profile(long profile_index)
 {
@@ -342,12 +336,12 @@ void game_state_load_from_profile(long profile_index)
 		game_state_header_fits_build(&saved_header))
 	{
 		network_session_manager_reset();
-		*(byte *)&((s_session_options *)saved_header.session_options)->simulation_mode = _simulation_local;
-		*(byte *)&((s_session_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
+		((s_game_options *)saved_header.session_options)->simulation_mode = _simulation_local;
+		((s_game_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 		if (g_current_game && g_current_game->is_running &&
-			session_options_match((s_session_options const *)&g_current_game->game_type,
-				(s_session_options const *)saved_header.session_options) &&
-			structure_change(SAVED_BSP(saved_header), true) &&
+			session_options_match((s_game_options const *)&g_current_game->game_type,
+				(s_game_options const *)saved_header.session_options) &&
+			structure_change((short)*(long *)&saved_header.loaded_level_part, true) &&
 			game_state_headers_match(&saved_header, game_state_globals.arena))
 		{
 			game_state_modules_call_before_load(k_load_local_game_flags);
@@ -369,20 +363,20 @@ void game_state_restore_from_core_file(char const *name)
 	if (game_state_core_read(name, &core_header, sizeof(core_header)) && game_state_header_fits_build(&core_header))
 	{
 		network_session_manager_reset();
-		*(byte *)&((s_session_options *)core_header.session_options)->simulation_mode = _simulation_local;
-		*(byte *)&((s_session_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
+		((s_game_options *)core_header.session_options)->simulation_mode = _simulation_local;
+		((s_game_options *)game_state_globals.arena->session_options)->simulation_mode = _simulation_local;
 		if (!g_current_game || !g_current_game->is_running ||
-			!session_options_match((s_session_options const *)&g_current_game->game_type,
-				(s_session_options const *)core_header.session_options))
+			!session_options_match((s_game_options const *)&g_current_game->game_type,
+				(s_game_options const *)core_header.session_options))
 		{
 			needed_map_change = true;
-			if (!main_change_map((s_session_options const *)core_header.session_options))
+			if (!main_change_map((s_game_options const *)core_header.session_options))
 			{
 				main_menu_request(_menu_open_reason_none);
 				return;
 			}
 		}
-		if (structure_change(SAVED_BSP(core_header), true) &&
+		if (structure_change((short)*(long *)&core_header.loaded_level_part, true) &&
 			game_state_headers_match(&core_header, game_state_globals.arena))
 		{
 			game_state_modules_call_before_load(k_load_local_game_flags);
@@ -412,7 +406,7 @@ void game_state_save_to_profile(s_saved_game_read *task)
 
 	// A background write needs its own copy because play can resume before it finishes.
 	long state_copy = texture_cache_borrow_with_timeout(k_game_state_size, 0, 0, (long)game_state_cache_block_release,
-		k_profile_save_cache_updates, k_profile_save_cache_timeout_seconds);
+		k_texture_cache_borrow_attempts, k_texture_cache_borrow_timeout_seconds);
 	if (state_copy)
 	{
 		memcpy((void *)state_copy, game_state_globals.base_address, k_game_state_size);

@@ -33,31 +33,8 @@ enum
 
 #define k_sound_silence_decibels -64.0f
 
-/* The sound tag selects one set of bounds. Pitches are in cents and cone angles in radians. */
-struct s_sound_playback_bounds
-{
-	real minimum_distance;
-	real maximum_distance;
-	real skip_fraction_scale;
-	byte unknown0c[4];
-	long gain_base;		/* decibels, as real bits */
-	long gain_variance;
-	short pitch_lower;
-	short pitch_upper;
-	real inner_cone_angle;
-	real outer_cone_angle;
-	long outer_cone_gain;
-	s_sound_spatialization_settings spatialization;
-};
-
 CHECK_SIZE(s_sound_playback_bounds, 0x38);
 CHECK_OFFSET(s_sound_playback_bounds, spatialization, 0x28);
-
-struct s_sound_globals_bounds_view
-{
-	byte unknown00[4];
-	s_sound_playback_bounds *playback_bounds;
-};
 
 /* Which of its optional fields a s_sound_play_state gives. */
 enum e_sound_play_state_flag
@@ -372,6 +349,12 @@ real __fastcall sound_listener_get_doppler_pitch(long listener_index, s_sound_po
 
 /* Zero pauses eligible voice streams and impulse sounds. One restarts the paused streams and impulses.
    Other values only clear the paused flag. A request that leaves the flag unchanged does nothing. */
+enum e_sound_pause_request
+{
+	_sound_pause_request_pause,
+	_sound_pause_request_resume,
+	_sound_pause_request_forget     /* only clears the paused flag */
+};
 void __fastcall sound_system_pause_or_resume(long request);
 
 /* Deletes the sound effects and stops the sounds that play once. The sounds of looping sounds go on. */

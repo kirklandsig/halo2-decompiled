@@ -361,7 +361,7 @@ void render_globals_set_defaults()
 	*(dword *)&g_render_clip_distances.lo = g_render_default_near_clip;
 	*(dword *)&g_render_clip_distances.hi = g_render_default_far_clip;
 	if (g_video_refresh_rate == 0)
-		g_video_refresh_rate = 60;
+		g_video_refresh_rate = k_default_video_refresh_rate;
 }
 
 s_display_setup g_render_display_setup;

@@ -106,24 +106,8 @@ CHECK_OFFSET(s_matchmaking_hopper, highest_matched_rating, 0x51c);
 CHECK_OFFSET(s_matchmaking_hopper, start_delays, 0x5a4);
 CHECK_OFFSET(s_matchmaking_hopper, required_level, 0x5e4);
 
-/* Sign-in starts the hopper file request. The fields through size occupy the first 0x2c bytes
-   of s_pending_message_header. Here count holds the e_pending_request_kind. */
-struct s_matchmaking_hopper_request
-{
-	dword unknown0;
-	union { dword flags; word request_flags; };
-	word count;
-	word state;
-	long unknown0c;
-	long unknown10;
-	long values[3];
-	long pending_index;
-	void *data;
-	long size;
-	long capacity;
-};
-
-extern s_matchmaking_hopper_request g_matchmaking_hopper_request;
+/* Sign-in starts this request for the file with the hoppers. */
+extern s_pending_request g_matchmaking_hopper_request;
 extern s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
 s_matchmaking_hopper *matchmaking_hopper_get(long index);
@@ -131,7 +115,7 @@ bool matchmaking_hopper_is_valid(s_matchmaking_hopper *hopper);
 
 static inline bool matchmaking_hoppers_available(void)
 {
-	return g_matchmaking_hopper_request.count && (g_matchmaking_hopper_request.flags & _pending_request_has_data_flag);
+	return g_matchmaking_hopper_request.kind && (g_matchmaking_hopper_request.all_flags & _pending_request_has_data_flag);
 }
 
 static inline bool matchmaking_hopper_valid(long index)

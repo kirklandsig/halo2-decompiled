@@ -5,6 +5,14 @@
 
 #include "base_definitions.h"
 
+/* The first callbacks of g_game_state_module_callback_table get the game ready for a save, and the one after them brings
+   it back. */
+enum
+{
+	k_before_save_callback_count = 4,
+	_after_save_callback = 4
+};
+
 /* Profile and core loads start a local game with the controllers signed in now.
    Reverts can keep sounds from the game that was running. */
 enum

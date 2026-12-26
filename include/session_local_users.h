@@ -98,7 +98,7 @@ struct s_sort_key
 
 /* Tells whether a goes after b: higher team scores come first, then higher scores of players, then lower
    player indices. */
-bool __stdcall sort_key_less_than(const s_sort_key *a, const s_sort_key *b, void *context);
+bool __stdcall sort_key_less_than(const s_sort_key *left, const s_sort_key *right, void *context);
 
 /* The lobby uses this machine's map status to distinguish a local failure from one on another machine. */
 long __fastcall network_session_interface_get_map_load_status(long *percent);

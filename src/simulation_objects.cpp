@@ -52,14 +52,13 @@
 #include "object_script_values.h"
 #include "game_loop.h"
 #include "weapons.h"
+#include "player_team_colors.h"
 
 enum
 {
 	k_scenario_placement_bits = 13,
 	k_map_item_bits = 7,
 	k_no_map_item = 0xff,
-	k_emblem_index_bits = 6,
-	k_emblem_flag_bits = 4,
 	k_object_scale_bits = 7,
 	k_object_scale_maximum = 127,
 	k_vitality_bits = 8,
@@ -219,7 +218,7 @@ long simulation_object_get_owned_entity(long index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			if (world->distribution->replicated_entries.handle_table->peers[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag)
+			if (world->distribution->replicated_entries.slot_table->slots[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag)
 				result = identifier;
 		}
 	}
@@ -240,7 +239,7 @@ long simulation_object_get_received_entity(long index)
 		if (identifier != NONE)
 		{
 			c_simulation_world_state *world = (c_simulation_world_state *)g_simulation_shared_game;
-			if (!(world->distribution->replicated_entries.handle_table->peers[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag))
+			if (!(world->distribution->replicated_entries.slot_table->slots[identifier & k_entity_index_mask].flags & _replication_slot_locally_owned_flag))
 				result = identifier;
 		}
 	}

@@ -7,6 +7,7 @@
 #include "network_configuration_records.h"
 #include "pending_messages.h"
 #include "x87_round.h"
+#include "online_storage.h"
 #include <string.h>
 
 // @flags /O2 /arch:SSE /Gr
@@ -32,15 +33,12 @@ enum
 	k_stale_update_ms = 1000,
 	k_immediate_update = 0,
 
-	k_voice_lower_thresholds = 0,
-	k_voice_upper_thresholds = 1,
 	k_constant_rate_player_count = 4,
 	k_observer_packet_rate_count = 7,
 	k_loss_history_bits = 32,
 	k_quality_grade_count = 6,
 	k_join_buffer_limit = 8,
 	k_equal_level_index = k_maximum_matchmaking_level,
-	k_level_difference_count = 2 * k_maximum_matchmaking_level + 1,
 	k_first_variable_score_index = 120, // Seven levels below the opponent.
 	k_first_capped_score_index = 135,   // Eight levels above the opponent.
 	k_first_maximum_rating_level = 50,
@@ -614,7 +612,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.inactive_callback_voice_share = 0.5f;
 	OBSERVER_DEFAULTS.standalone_voice_share = 0.75f;
 	OBSERVER_DEFAULTS.voice_packet_rate = 12.0f;
-	OBSERVER_DEFAULTS.value1594 = 2000;
+	OBSERVER_DEFAULTS.unused_1594 = 2000;
 
 	// Measure recent traffic and set the expected payload sizes.
 	OBSERVER_DEFAULTS.traffic_window_time = k_traffic_window_ms;
@@ -649,7 +647,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.unmeasured_budget_cap = 122880;
 	OBSERVER_DEFAULTS.measured_budget_cap = 512000;
 	OBSERVER_DEFAULTS.startup_channel_floor = 8192;
-	OBSERVER_DEFAULTS.value1608 = 40;
+	OBSERVER_DEFAULTS.unused_1608 = 40;
 
 	// Use delay and packet loss to decide when to back off.
 	OBSERVER_DEFAULTS.initial_delay_floor_time = k_initial_delay_floor_ms;
@@ -694,21 +692,20 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.probe_reset_wait_time = k_probe_reset_wait_ms;
 }
 
-// The observer uses these bandwidth thresholds to limit direct voice recipients.
-// Zero or one recipient requires no minimum. Larger counts require the base plus 12288 bits
-// per second for each recipient after the first.
-__forceinline void network_configuration_levels_initialize(s_network_configuration_levels *levels, long base)
+// The observer uses these thresholds to limit how many machines get the voice of this one directly. Up to one
+// recipient requires no minimum. More require the base and a fixed bandwidth for each recipient after the first.
+__forceinline void voice_bandwidth_thresholds_initialize(s_voice_bandwidth_thresholds *thresholds, long base)
 {
-	levels->base = base;
+	thresholds->base = base;
 	for (long i = 0; i <= MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		if (i <= 1)
 		{
-			levels->values[i] = 0;
+			thresholds->values[i] = 0;
 		}
 		else
 		{
-			levels->values[i] = levels->base + (i - 1) * real_to_long(k_voice_bits_per_extra_recipient);
+			thresholds->values[i] = thresholds->base + (i - 1) * real_to_long(k_voice_bits_per_extra_recipient);
 		}
 	}
 }
@@ -737,8 +734,8 @@ void network_configuration_set_defaults()
 	configuration->host_latency_scale = 0.0125f;
 	configuration->host_latency_exponent = 2.0f;
 
-	/* Through four players the per-player rates stay constant. Starting at five, the higher
-	   rates apply to every player after the first. */
+	/* The bandwidth by the number of players. Up to four players the rate for each stays the same. From there to
+	   sixteen it grows, and the higher rate counts for every player after the first. */
 	for (i = 0; i <= MAXIMUM_PLAYERS_PER_SESSION; i++)
 	{
 		long player_threshold;
@@ -782,8 +779,8 @@ void network_configuration_set_defaults()
 	configuration->minimum_relay_upload = 131072;
 	configuration->minimum_relay_download = 131072;
 
-	network_configuration_levels_initialize(&configuration->levels[k_voice_upper_thresholds], 35840);
-	network_configuration_levels_initialize(&configuration->levels[k_voice_lower_thresholds], 25600);
+	voice_bandwidth_thresholds_initialize(&configuration->voice_bandwidth_thresholds[_voice_bandwidth_active], 35840);
+	voice_bandwidth_thresholds_initialize(&configuration->voice_bandwidth_thresholds[_voice_bandwidth_passive], 25600);
 
 	// Allow time for parties to gather, transfer and join a session.
 	configuration->party_departure_time = k_session_transfer_and_departure_ms;
@@ -802,7 +799,7 @@ void network_configuration_set_defaults()
 	configuration->is_strict_nat_restricted = false;
 	configuration->strict_nat_search_count = 5;
 	configuration->maximum_search_result_count = 150;
-	configuration->value1bc = 3;
+	configuration->unused_1bc = 3;
 
 	// Score search results by fit, level, age and latency.
 	configuration->initial_search_score = 200;
@@ -866,8 +863,9 @@ void network_configuration_set_defaults()
 	configuration->rating_gap_penalty = 50;
 	configuration->round_registration_time = k_round_registration_seconds;
 
-	/* These tables score wins and losses against one opponent. The index is the player's level minus the
-	   opponent's, plus 127. */
+	/* The points for a win and a loss against one opponent, by the player's level minus the opponent's. A win
+	   against a better player gives more, a loss against a worse one takes more. From a difference of eight
+	   levels on it stays the same. */
 	memset(configuration->win_points, 0, sizeof(configuration->win_points));
 	for (i = 0; i < k_first_variable_score_index; i++)
 	{
@@ -916,8 +914,8 @@ void network_configuration_set_defaults()
 		configuration->loss_points[i] = -180;
 	}
 
-	/* Levels 50 through 127 share the maximum rating as their threshold.
-	   At that rating matchmaking_rating_get_level skips straight to level 127. */
+	/* The rating that each level starts at. The levels after 49 share the maximum rating, so that
+	   matchmaking_rating_get_level goes from 49 right to the highest level. */
 	configuration->level_thresholds[0] = 0;
 	configuration->level_thresholds[1] = 100;
 	configuration->level_thresholds[2] = 200;
@@ -1059,7 +1057,7 @@ void network_configuration_set_defaults()
 	configuration->connection_retry_count = 3;
 	configuration->handshake_wait_time = k_handshake_wait_ms;
 	configuration->establishment_wait_time = k_establishment_wait_ms;
-	configuration->value16a4 = 5000;
+	configuration->unused_16a4 = 5000;
 
 	// Track acknowledgements and estimate retransmission times from round trips.
 	configuration->sequence_clock_rate = 20;
@@ -1080,15 +1078,15 @@ void network_configuration_set_defaults()
 	configuration->backoff_decrease_time = k_backoff_decrease_ms;
 	configuration->late_message_rtt_multiplier = 3.0f;
 	configuration->late_message_padding_time = k_late_message_padding_ms;
-	configuration->value16f0 = 10000;
+	configuration->unused_16f0 = 10000;
 
 	// Limit how long a player can hold the radio channel.
 	configuration->radio_silence_time = k_radio_silence_seconds;
 	configuration->maximum_radio_talk_time = k_radio_talk_limit_seconds;
 	configuration->can_restrict_voice_routing = false;
-	configuration->value1700 = 350;
-	configuration->value1704 = 600000;
-	configuration->flag1708 = false;
+	configuration->unused_1700 = 350;
+	configuration->unused_1704 = 600000;
+	configuration->unused_1708 = false;
 
 	// Let past betrayals and removals count less over time.
 	configuration->betrayal_decay_time = k_betrayal_decay_ms;
@@ -1104,9 +1102,9 @@ void network_configuration_set_defaults()
 	configuration->clan_member_refresh_time = k_clan_refresh_seconds;
 }
 
-// The online file callback resets the global configuration regardless of the file argument.
+// Supplies the defaults when the file cannot be downloaded.
 // @retail 0x662e0
-PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *file)
+PRIVATE bool __stdcall network_configuration_initialize_defaults(s_pending_request *request)
 {
 	network_configuration_set_defaults();
 	return true;
@@ -1116,31 +1114,13 @@ PRIVATE bool __stdcall network_configuration_initialize_defaults(s_online_file *
 extern wchar_t const g_network_configuration_filename[];
 s_online_file_definition g_network_configuration_file_definition =
 {
-	0,
-	g_network_configuration_filename,
-	k_network_configuration_version,
-	0,
-	network_configuration_initialize_defaults,
-	0,
-	0
+	_online_storage_owner_game, g_network_configuration_filename, k_network_configuration_version, NULL,
+	network_configuration_initialize_defaults, NULL, NULL
 };
 
 // online_logon_finish passes this request to the pending message queue.
-CHECK_SIZE(s_online_file, sizeof(s_pending_message_header));
-CHECK_OFFSET(s_online_file, buffer, offsetof(s_pending_message_header, data));
-s_online_file g_network_configuration_online_file =
+s_pending_request g_network_configuration_online_file =
 {
-	&g_network_configuration_file_definition,
-	0,
-	{ 0, 0, 0 },
-	_pending_request_kind_buffer,
-	0,
-	NONE,
-	NONE,
-	NONE,
-	0,
-	NONE,
-	&g_network_configuration,
-	sizeof(g_network_configuration),
-	0
+	&g_network_configuration_file_definition, 0, 0, _pending_request_kind_buffer, _pending_request_state_idle, 0, 0, NONE,
+	{ NONE, NONE, 0 }, NONE, &g_network_configuration, sizeof(g_network_configuration), 0
 };

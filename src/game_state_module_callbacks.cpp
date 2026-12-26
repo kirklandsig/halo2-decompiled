@@ -51,7 +51,6 @@
 
 enum
 {
-	_sound_clear_pause = 2,
 	_object_looping_sound_detached_in_cutscene_bit = 6,
 	_checkpoint_idle = 0,
 	k_no_sound_rate_limit = 0xff,
@@ -329,7 +328,7 @@ void __stdcall sounds_after_load(dword flags)
 	bool keep_cinematic_music = (flags >> _load_keep_cinematic_music_bit) & 1;
 
 	if (!keep_sounds)
-		sound_system_pause_or_resume(_sound_clear_pause);
+		sound_system_pause_or_resume(_sound_pause_request_forget);
 
 	if (g_sound_system_globals->initialized)
 	{
@@ -618,8 +617,8 @@ void __stdcall object_looping_sounds_after_load(dword flags)
 
 		if (*(byte *)&definition->rate_limit_index != k_no_sound_rate_limit)
 		{
-			s_sound_rate_limit *entry = (s_sound_rate_limit *)(g_sound_globals_definition->rate_limits +
-				(char)definition->rate_limit_index * (long)sizeof(s_sound_rate_limit));
+			s_sound_rate_limit *entry = (s_sound_rate_limit *)((byte *)g_sound_globals_definition->rate_limits +
+				definition->rate_limit_index * (long)sizeof(s_sound_rate_limit));
 
 			if (entry)
 			{

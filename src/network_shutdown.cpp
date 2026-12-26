@@ -60,7 +60,7 @@ void network_shut_down_subsystems(void)
 		memset(&g_network_link_globals, 0, sizeof(g_network_link_globals));
 
 		// Remove each session from the shared list while its channels are still open.
-		for (long index = 0; index < k_interface_session_count; index++)
+		for (long index = 0; index < k_network_session_count; index++)
 		{
 			c_network_game_session *session = &g_network_game_sessions[index];
 			if (*(s_network_session_list **)session->session_list)

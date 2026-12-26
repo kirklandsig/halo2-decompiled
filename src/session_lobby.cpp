@@ -83,7 +83,7 @@ enum
 	k_screen_starts_over_flags = k_screen_is_return_flag | k_screen_skips_history_flag | k_screen_clears_history_flag,
 	k_maximum_found_sessions = 32,
 	k_milliseconds_per_minute = 60000,
-	k_first_campaign_map_id = 0x69
+	k_introduction_map_id = 0x69
 };
 
 // Gets the map that the party plays next, if one is selected. A multiplayer map has no campaign ID (NONE).
@@ -1271,6 +1271,7 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 	/* Reading the screen ID through its address matches the original's code. */
 	long const volatile *screen_id_reference = &screen_id;
 
+	/* The session is there: only remember the mode. */
 	if (session_menu_state)
 	{
 		long mode = session_lobby_get_mode();
@@ -1460,6 +1461,8 @@ void session_lobby_on_state_change(long menu, long session_menu_state, long scre
 			return;
 		}
 		}
+
+		/* Open the menu that was chosen. */
 		if (show_game_menu)
 		{
 			load = session_mode_is_campaign(mode) ? signin_screen_load_campaign : signin_screen_load_split_screen;
@@ -1586,6 +1589,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 	else if (!state || state == menu)
 	{
+		// The menus already fit the session. Without any players they go back to the title.
 		if (screen_id != _screen_title && screen_id != _screen_signin && game_loop_running() &&
 			g_current_game->game_type == _game_loop_state_main_menu && !player_slot_count_active())
 		{
@@ -1594,9 +1598,10 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 	else if (menu == _session_menu_playing)
 	{
+		// The session has left the game.
 		switch (state)
 		{
-		case 5:
+		case _session_menu_unused_5:
 			break;
 		case _session_menu_results:
 			main_menu_request(_menu_open_reason_match_over);
@@ -1608,6 +1613,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 	}
 	else
 	{
+		// Open what the state of the session needs. If there is nothing for it, leave the session.
 		if (state != _session_menu_playing)
 		{
 			bool stay = true;
@@ -1654,7 +1660,7 @@ void session_lobby_sync_menu(long screen_id, long menu, long state)
 				stay = false;
 				break;
 			}
-			case 5:
+			case _session_menu_unused_5:
 				return;
 			case _session_menu_results:
 				window_manager_open_postgame_statistics();
@@ -2364,10 +2370,10 @@ void session_lobby_select_campaign(void)
 		long map_id = player_slots_get_campaign_level();
 		s_campaign_path_entry *level;
 
-		if (map_id < k_first_campaign_map_id)
-			map_id = k_first_campaign_map_id;
+		if (map_id < k_introduction_map_id)
+			map_id = k_introduction_map_id;
 		if (!level_find_campaign_scenario(k_main_campaign_id, map_id))
-			map_id = k_first_campaign_map_id;
+			map_id = k_introduction_map_id;
 		level = level_find_campaign_scenario(k_main_campaign_id, map_id);
 		if (level)
 		{

@@ -7,6 +7,7 @@
 #include "globals.h"
 #include "real_math_types.h"
 #include "object_queries.h"
+#include "sound_definition_records.h"
 
 struct s_object;
 
@@ -18,12 +19,6 @@ struct s_tag_instance_view
 	byte unknown04[4];
 	byte *data;
 	byte unknown0c[4];
-};
-
-struct s_sound_tag
-{
-	byte unknown00[6];
-	short playback_bounds_index;
 };
 
 /* Where a sound plays (spatialization in s_sound_source_location). */
@@ -39,47 +34,6 @@ enum e_sound_distance_mode
 {
 	_sound_distance_from_point,
 	_sound_distance_from_column	/* as high as the location says, above its position */
-};
-
-/* What the playback bounds of a definition say about the place of its sounds. */
-enum e_sound_placement_flag
-{
-	_sound_placement_angle_flag = 0x1,	/* at an angle around the listener */
-	_sound_placement_voice_gain_flag = 0x2,
-	_sound_placement_nonspatial_gain_flag = 0x4,
-	k_sound_placement_flags = 0x7
-};
-
-/* How a sound is placed: at an angle in radians, and with other gains, in decibels, for the outputs with and
-   without a position. */
-struct s_sound_spatialization_settings
-{
-	union
-	{
-		byte flags;
-		struct
-		{
-			dword uses_angle : 1;
-			dword overrides_voice_gain : 1;
-			dword overrides_nonspatial_gain : 1;
-		} bits;
-	};
-	real angle;
-	real voice_gain;
-	real nonspatial_gain;
-};
-
-struct s_sound_bounds_spatialization_view
-{
-	byte unknown00[0x28];
-	s_sound_spatialization_settings spatialization;
-	byte unknown38[0x38 - 0x38];
-};
-
-struct s_sound_globals_view
-{
-	byte unknown00[4];
-	s_sound_bounds_spatialization_view *playback_bounds;
 };
 
 /* The flags of a sound marker. */
@@ -109,9 +63,9 @@ struct s_sound_spatialization_view
 	long right_gain;
 };
 
-static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s_sound_bounds_spatialization_view *sound_class)
+static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s_sound_playback_bounds *playback_bounds)
 {
-	return (sound_class->spatialization.flags & k_sound_placement_flags) ? &sound_class->spatialization : NULL;
+	return (playback_bounds->spatialization.flags & k_sound_placement_flags) ? &playback_bounds->spatialization : NULL;
 }
 
 /* A marker places a sound relative to an object node and records its stereo gains and weapon holder. */

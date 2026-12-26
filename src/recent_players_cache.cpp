@@ -467,7 +467,7 @@ bool player_configuration_cache_load(void)
 		if (file_ref_size(&file, &file_size) && file_size == sizeof(s_recent_players_file))
 		{
 			dword open_error;
-			if (file_ref_open(&file, 1, &open_error))
+			if (file_ref_open(&file, _file_open_flag_read, &open_error))
 			{
 				if (file_ref_read(&file, (long)sizeof(s_recent_players_file), &g_recent_players_file.format_version,
 					true))
@@ -496,11 +496,12 @@ bool player_configuration_cache_save(void)
 	file_ref_create(&file, false, g_player_configuration_cache_path);
 	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((s_file_location const *)&file, 2, 4, 4, 2, &g_player_configuration_cache_file);
+		async_create_file_blocking((s_file_location const *)&file, _async_file_access_write, _async_file_open_or_create_with_directories,
+			_async_file_flag_sequential_access, _async_category_map_tags, &g_player_configuration_cache_file);
 		g_player_configuration_cache_write_done = true;
 		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
-			async_resize_queue_task(g_player_configuration_cache_file, 0, 2, 6, NULL,
-				&g_player_configuration_cache_write_done);
+			async_resize_queue_task(g_player_configuration_cache_file, 0, _async_category_map_tags,
+				k_async_priority_waited_for, NULL, &g_player_configuration_cache_write_done);
 	}
 	if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 	{
@@ -510,7 +511,8 @@ bool player_configuration_cache_save(void)
 		g_recent_players_file.format_version = k_recent_players_file_version;
 		async_wait_until_done(&g_player_configuration_cache_write_done, false);
 		async_write_queue_task_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version,
-			(long)sizeof(s_recent_players_file), 0, 2, 6, NULL, &g_player_configuration_cache_write_done);
+			(long)sizeof(s_recent_players_file), 0, _async_category_map_tags, k_async_priority_waited_for, NULL,
+			&g_player_configuration_cache_write_done);
 		is_started = true;
 	}
 	return is_started;

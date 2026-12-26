@@ -159,7 +159,7 @@ long network_session_find_member(c_network_game_session *session, const s_sessio
 
 // The machine address alone can match a returning member whose full identity has changed.
 // @retail 0x5f6f0
-long network_session_find_member_by_machine(c_network_game_session *session, const s_session_machine *address)
+long network_session_find_member_by_machine(c_network_game_session *session, const s_machine_address *address)
 {
 	long result = NONE;
 
@@ -167,7 +167,7 @@ long network_session_find_member_by_machine(c_network_game_session *session, con
 	{
 		for (long i = 0; i < session->member_count; i++)
 		{
-			s_session_machine machine = session->members[i].identity.machine;
+			s_machine_address machine = session->members[i].identity.machine;
 			if (memcmp(&machine, address, sizeof(machine)) == 0)
 			{
 				result = i;
@@ -3396,7 +3396,7 @@ bool __stdcall network_session_admit_machine(c_network_game_session *session, co
 	long timeout, const s_session_id *party_session_id, long *reason)
 {
 	bool result = true;
-	s_session_machine machine = identity->machine;
+	s_machine_address machine = identity->machine;
 	long member_index = network_session_find_member_by_machine(session, &machine);
 	long channel_index;
 
@@ -4807,6 +4807,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 			}
 		}
 
+		// Then add, remove and move the members' records.
 		if (result)
 		{
 			// Apply changes against the saved roster so moves cannot overwrite their sources.
@@ -4889,6 +4890,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 			}
 		}
 
+		// Count the members, and find those of the old roster that a full update leaves out.
 		if (result)
 		{
 			// Member indices must stay consecutive from zero even after a partial update.
@@ -4981,6 +4983,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 				result = false;
 			else
 				session->local_member_index = old_to_new[session->local_member_index];
+			// The players go with their machines.
 			if (update->base_version != NONE)
 			{
 				// Move existing players with their machines and drop players whose machine left.
@@ -5001,6 +5004,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 			}
 		}
 
+		// The leader, which a full update must name.
 		if (result)
 		{
 			// A full roster must name a leader. A partial update may keep the current one.
@@ -5016,6 +5020,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 			}
 		}
 
+		// The changes of the players come last, since they name members by their new indices.
 		if (result)
 		{
 			if (update->base_version == NONE)

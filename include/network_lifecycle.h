@@ -62,6 +62,10 @@ public:
 };
 
 class c_session_message_dispatcher;
+
+enum { k_out_of_band_packet_size = 0x600 };
+
+/* Sends messages to addresses without a connection, and reads the ones that come in from there. */
 struct s_network_message_gateway
 {
 	virtual bool read_packet(const s_network_address_and_port *address, s_bitstream *stream);
@@ -70,7 +74,7 @@ struct s_network_message_gateway
 	c_network_message_type_table *codec_table;
 	c_session_message_dispatcher *handler;
 	bool outgoing_packet_pending;
-	byte outgoing_packet_storage[0x603];
+	byte outgoing_packet_storage[k_out_of_band_packet_size + 3];
 	s_network_address_and_port outgoing_packet_address;
 	s_bitstream outgoing_packet;
 };
@@ -79,8 +83,8 @@ struct s_network_message_gateway
 static __forceinline void network_gateway_initialize_bitstream(s_bitstream *stream, byte *packet_storage)
 {
 	stream->byte_alignment = 1;
-	stream->size_in_bytes = 0x600;
-	stream->mode = 0;
+	stream->size_in_bytes = k_out_of_band_packet_size;
+	stream->mode = _bitstream_mode_none;
 	stream->bit_position = 0;
 	stream->checkpoint_count = 0;
 	stream->error = false;
@@ -117,7 +121,7 @@ public:
 /* The session manager reaches all three sessions through g_network_session_list. */
 struct s_network_session_list
 {
-	c_network_game_session *sessions[3];
+	c_network_game_session *sessions[k_network_session_count];
 };
 
 /* Network startup points g_session_message_dispatcher at this context so the handler
@@ -207,7 +211,7 @@ public:
 	s_network_observer observer;
 	s_network_session_list session_list;
 	byte unknown60f4[4];
-	c_lifecycle_session sessions[3];
+	c_lifecycle_session sessions[k_network_session_count];
 	c_simulation_world_state world;
 	c_lifecycle_watcher watcher;
 	s_simulation_definition_registry registry;

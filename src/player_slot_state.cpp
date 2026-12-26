@@ -1421,7 +1421,7 @@ void controller_reconnect_dialog_update(void)
 				if (type == _map_type_campaign && !(byte)game_time_is_paused())
 				{
 					g_game_time_globals->is_paused = true;
-					sound_system_pause_or_resume(0);
+					sound_system_pause_or_resume(_sound_pause_request_pause);
 				}
 			}
 			return;

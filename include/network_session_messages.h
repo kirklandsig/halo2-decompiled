@@ -16,7 +16,7 @@ enum
 {
 	k_character_bits = 8,
 	k_wide_character_bits = 16,
-	k_machine_address_bits = 48,           /* s_session_machine */
+	k_machine_address_bits = 48,           /* s_machine_address */
 	k_user_id_bits = 96,                   /* XUID */
 	k_session_key_bits = 128,
 	k_member_identity_bits = 288,          /* s_session_member_identity */
@@ -24,7 +24,7 @@ enum
 	k_session_index_bits = 4,              /* one of the 16 members or players, or a limit minus one */
 	k_session_count_bits = 5,              /* up to 16 of them, or an index plus one */
 	k_session_mask_bits = 16,
-	k_player_slot_bits = 2,                /* one of a machine's four players */
+	k_machine_player_slot_bits = 2,        /* one of a machine's four players */
 	k_controller_index_bits = 2,
 
 	k_session_mode_bits = 5,

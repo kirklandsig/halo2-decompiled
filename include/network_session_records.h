@@ -13,6 +13,19 @@
 #include <string.h>
 #include "network_address_checks.h"
 #include "network_channel_owner.h"
+#include "machine_address.h"
+#include "game_option_records.h"
+
+/* The three sessions of g_network_game_sessions. A session's owner_index is its place there and in the lists of the
+   session interface. When a new party is ready, the session owner swaps its pointers to the first two. */
+enum e_network_session_slot
+{
+	_network_session_slot_party,
+	_network_session_slot_joining,          /* the party that is being joined */
+	_network_session_slot_match,
+
+	k_network_session_count
+};
 
 /* A session holds up to 16 machines and 16 players. One machine brings up to four of them. */
 #define MAXIMUM_PLAYERS_PER_SESSION 16
@@ -184,12 +197,6 @@ struct s_session_join_destination
 	long network_mode;
 };
 
-/* The hardware address of a machine. It stays the same when the machine's network address changes. */
-struct s_session_machine
-{
-	byte address[6];
-};
-
 /* A machine in a session: its network address as the console's library keeps it (XNADDR). */
 struct s_session_member_identity
 {
@@ -199,78 +206,13 @@ struct s_session_member_identity
 		struct
 		{
 			byte unknown00[0xa];
-			s_session_machine machine;
+			s_machine_address machine;
 			byte unknown10[0x24 - 0x10];
 		};
 	};
 };
 CHECK_SIZE(s_session_member_identity, 0x24);
 CHECK_OFFSET(s_session_member_identity, machine, 0xa);
-
-struct s_session_player_id
-{
-	byte index;
-	byte unknown1;
-	byte unknown2;
-	byte unknown3;
-	byte unknown4[8];
-};
-
-enum { k_session_player_name_length = 32 };  /* with the zero at the end */
-
-struct s_session_player
-{
-	byte active;
-	byte has_left_game;
-	short index;
-	long controller;
-	s_session_machine machine;
-	s_session_player_id id;
-	byte unknown1a[2];
-	wchar_t name[k_session_player_name_length];
-	byte appearance[16];
-	byte unknown6c[0x98 - 0x6c];
-	byte team_index;
-	byte unknown99[0xa0 - 0x99];
-	long matchmaking_list_index;
-	short adjusted_level;
-	short hopper_level;
-	long hopper_rating;
-	byte unknownac[0xe4 - 0xac];
-};
-CHECK_SIZE(s_session_player, 0xe4);
-CHECK_OFFSET(s_session_player, name, 0x1c);
-CHECK_OFFSET(s_session_player, team_index, 0x98);
-CHECK_OFFSET(s_session_player, matchmaking_list_index, 0xa0);
-CHECK_OFFSET(s_session_player, hopper_rating, 0xa8);
-
-/* The game starts with the selected map, rules and roster. Each machine adds its own address. */
-struct s_session_options
-{
-	long type;                      /* the kind of game, an e_game_loop_state */
-	char simulation_mode;           /* _simulation_local through _simulation_distributed_authority */
-	byte network_type;              /* one more than the session's e_network_session_type, or 0 without a session */
-	short updates_per_second;
-	byte game_id[8];
-	long initial_random_state;
-	long campaign_id;
-	long map_id;
-	char name[0x104];               /* the path of the map's scenario */
-	short starting_bsp_index;
-	byte unknown122[0x12a - 0x122];
-	short selected_difficulty;
-	byte is_cooperative;
-	byte is_solo_start[3];
-	long hopper_index;              /* only for a multiplayer game */
-	byte multiplayer_rules[0x130];
-	byte unknown264[4];
-	long machine_mask;
-	s_session_machine machines[MAXIMUM_PLAYERS_PER_SESSION];
-	byte local_machine_valid;
-	s_session_machine local_machine;
-	byte unknown2d3;
-	s_session_player players[MAXIMUM_PLAYERS_PER_SESSION];
-};
 
 struct s_session_id
 {
@@ -543,7 +485,7 @@ struct s_session_peer_map
 	long host_member_index;
 	long host_bandwidth_estimate;
 	long machine_count;
-	s_session_machine machines[16];
+	s_machine_address machines[16];
 	dword reachable_mask;
 	dword connected_mask;
 };
@@ -675,8 +617,8 @@ public:
 
 	void *out_of_band_sender;
 	struct s_network_observer *observer;
-	byte session_list[4];
-	long owner_index;
+	byte session_list[4];           /* a pointer to the list with the three sessions, s_network_session_list */
+	long owner_index;               /* an e_network_session_slot */
 	long session_kind;              /* an e_network_session_kind */
 	long network_type;              /* an e_network_session_type */
 	long session_id_low;

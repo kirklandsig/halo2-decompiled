@@ -83,7 +83,7 @@ void __stdcall session_client_remove_machine(c_session_client *client, const s_s
 // the level and rating from matchmaking. Without teams, the player index replaces any assigned
 // team. An unassigned team stays unassigned.
 // @retail 0x6e910
-void session_player_table_build_entry(const s_network_session_player *player, const s_session_machine *machines,
+void session_player_table_build_entry(const s_network_session_player *player, const s_machine_address *machines,
 	const byte *rules, s_session_summary *summary, char default_team, s_session_player *output, long hopper_index)
 {
 	output->active = true;
@@ -634,9 +634,9 @@ bool network_session_build_game_roster(c_network_game_session *session)
 
 			long member_count = session->member_count;
 			machines.data[0] = (1 << member_count) - 1;
-			s_session_machine *addresses = (s_session_machine *)&machines.data[1];
+			s_machine_address *addresses = (s_machine_address *)&machines.data[1];
 			for (long member_index = 0; member_index < member_count; member_index++)
-				addresses[member_index] = *(s_session_machine *)((byte *)session->members[member_index].words + offsetof(s_session_member_identity, machine));
+				addresses[member_index] = *(s_machine_address *)((byte *)session->members[member_index].words + offsetof(s_session_member_identity, machine));
 
 			for (long i = 0; i < MAXIMUM_PLAYERS_PER_SESSION; i++)
 			{
@@ -784,6 +784,8 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 		state->join_result = _session_join_result_canceled;
 		return;
 	}
+
+	// The second step: the online service has found the session, so ask its host.
 	if (state->lookup_task_index != NONE)
 	{
 		switch (online_task_poll(state->lookup_task_index))
@@ -816,6 +818,8 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 		online_task_close(state->lookup_task_index);
 		state->lookup_task_index = NONE;
 	}
+
+	// The third step: the host has answered with the description of the session.
 	else if (state->qos_lookup_index != NONE)
 	{
 		if (!qos_is_complete(state->qos_lookup_index))
@@ -848,6 +852,8 @@ void session_state_joining_update_lookup(c_session_state_joining *self)
 		qos_release(state->qos_lookup_index);
 		state->qos_lookup_index = NONE;
 	}
+
+	// The first step: look the session up by its number.
 	else
 	{
 		state->lookup_task_index = online_match_session_find((const XNKID *)(state->target + offsetof(XONLINE_FRIEND,

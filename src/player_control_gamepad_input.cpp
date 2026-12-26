@@ -417,7 +417,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 
 		// A jump held during a cutscene stays blocked until release.
 		control_state->is_jump_blocked = (button_frames[_gamepad_action_jump] &&
-			((g_cutscene_globals && ((s_cutscene_overlay_view *)g_cutscene_globals)->is_playing) ||
+			((g_cutscene_globals && g_cutscene_globals->is_playing) ||
 			control_state->is_jump_blocked)) ? 1 : 0;
 		SET_FLAG(input_sample->action_buttons, _input_jump_bit,
 			button_frames[_gamepad_action_jump] && !control_state->is_jump_blocked);

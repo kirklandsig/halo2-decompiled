@@ -5,10 +5,10 @@
 #define SOUND_CLUSTER_AUDIBILITY_H
 
 #include "base_definitions.h"
+#include "globals.h"
 
 enum
 {
-	k_maximum_clusters = 512,
 	k_maximum_sound_doors = 128
 };
 

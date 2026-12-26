@@ -422,10 +422,10 @@ bool online_friend_get_presence_status(const XONLINE_FRIEND *friend_, s_friend_p
 			if (flags & k_presence_in_game_flag)
 				status->state = (flags & k_presence_multiplayer_flag) ? _friend_presence_in_multiplayer :
 					_friend_presence_in_campaign;
-			else if (flags & 4)
-				status->state = (flags & 8) ? 4 : 2;
-			else if (flags & 8)
-				status->state = 3;
+			else if (flags & k_presence_unused_state_2_flag)
+				status->state = (flags & k_presence_unused_state_3_flag) ? _friend_presence_unused_4 : _friend_presence_unused_2;
+			else if (flags & k_presence_unused_state_3_flag)
+				status->state = _friend_presence_unused_3;
 			else
 				status->state = _friend_presence_in_menus;
 			if (friend_->StateDataSize == (long)sizeof(s_online_presence))

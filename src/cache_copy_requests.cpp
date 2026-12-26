@@ -20,13 +20,11 @@
 #define cache_file_map_name(index) \
 	((char const *)&g_cache_file_table.files[index] + (offsetof(s_cache_file, header) + offsetof(s_copy_header_view, path)))
 
-enum { k_map_path_length = 0x100 };
-
 // Keep the transition to cleanup out of line in map_copy_request.
 __declspec(noinline) void cache_copy_abort(void);
 
 // Copies a path in lower case and without its extension, which starts at the first dot after any leading
-// dots. name holds k_map_path_length characters.
+// dots. name holds k_cached_map_name_length characters.
 // @retail 0x214d40
 void map_name_from_path(char const *path, char *name)
 {
@@ -34,8 +32,8 @@ void map_name_from_path(char const *path, char *name)
 	char *cursor;
 	dword count;
 
-	strncpy(name, path, k_map_path_length);
-	name[k_map_path_length - 1] = 0;
+	strncpy(name, path, k_cached_map_name_length);
+	name[k_cached_map_name_length - 1] = 0;
 	extension = name + strspn(name, ".");
 	if (*extension)
 	{
@@ -45,7 +43,7 @@ void map_name_from_path(char const *path, char *name)
 			*extension = 0;
 		}
 	}
-	for (count = k_map_path_length, cursor = name; *cursor && count-- > 0; cursor++)
+	for (count = k_cached_map_name_length, cursor = name; *cursor && count-- > 0; cursor++)
 	{
 		char character = *cursor;
 
@@ -62,7 +60,7 @@ void map_name_from_path(char const *path, char *name)
 // @retail 0x214db0
 void s_map_name::map_file_path_get(char *path) const
 {
-	char name[k_map_path_length];
+	char name[k_cached_map_name_length];
 
 	if (text[0] == 't' && text[1] == ':' && text[2] == '\\' ||
 		text[0] == 'w' && text[1] == ':' && text[2] == '\\')
@@ -91,7 +89,7 @@ void s_map_name::map_file_path_get(char *path) const
 // @retail 0x214a60
 long cache_file_find(char const *map_name)
 {
-	char path[k_map_path_length];
+	char path[k_cached_map_name_length];
 	long result = NONE;
 	long index;
 
@@ -113,7 +111,7 @@ long cache_file_find(char const *map_name)
 s_cache_copy *cache_copy_find(char const *map_name)
 {
 	s_cache_copy *result;
-	char path[k_map_path_length];
+	char path[k_cached_map_name_length];
 	dword index;
 
 	path[0] = 0;
@@ -362,7 +360,7 @@ bool map_copy_request(char const *map_name, long priority)
 {
 	bool result = false;
 	long location = map_location_get(map_name);
-	char path[k_map_path_length];
+	char path[k_cached_map_name_length];
 
 	path[0] = 0;
 	((s_map_name const *)map_name)->map_file_path_get(path);
@@ -375,8 +373,8 @@ bool map_copy_request(char const *map_name, long priority)
 		{
 			memset(&g_cache_copy_globals.requests[_cache_copy_request_waiting], 0,
 				sizeof(g_cache_copy_globals.requests[_cache_copy_request_waiting]));
-			strncpy(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name, path, k_map_path_length);
-			g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[k_map_path_length - 1] = 0;
+			strncpy(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name, path, k_cached_map_name_length);
+			g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[k_cached_map_name_length - 1] = 0;
 			g_cache_copy_globals.requests[_cache_copy_request_waiting].priority = priority;
 			result = true;
 		}

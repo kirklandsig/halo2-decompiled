@@ -117,6 +117,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 		entry->flags &= ~_online_message_high_flags_flag;
 	}
 
+	/* The type of the message. */
 	switch (source->type)
 	{
 	case _online_message_type_friend_request:
@@ -153,7 +154,7 @@ void online_message_entry_from_summary(s_online_message_service_summary *source,
 }
 
 // Gets the service's tag of an e_online_message_property that can be read from the details of a message, or
-// NONE. online_message_property_get_tag has the tags of those that can be written.
+// NONE. online_message_property_get_tag has the tags of those that can be written. Nothing asks for properties 7 to 23.
 // @retail 0x8eda0
 long online_message_get_details_tag(long property)
 {

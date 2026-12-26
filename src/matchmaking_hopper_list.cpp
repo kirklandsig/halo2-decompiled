@@ -28,12 +28,21 @@
 #include "timing_counters_and_fixups.h"
 #include "zlib_block_compress.h"
 #include "zlib_block_decompress.h"
+#include "texture_cache_allocation_retry.h"
+#include "online_storage.h"
 
-extern struct s_hopper_file_request_definition g_matchmaking_hopper_file_request;
-/* The request starts with a pending message header. Kind 4 borrows up to 128 KB for the download. */
-enum { k_hopper_download_capacity = 0x20000 };
-s_matchmaking_hopper_request g_matchmaking_hopper_request = { (dword)&g_matchmaking_hopper_file_request, 0, 4, 0, 0,
-	NONE, { NONE, NONE, 0 }, NONE, 0, 0, k_hopper_download_capacity };
+enum
+{
+	k_hopper_file_version = 4,
+	k_hopper_download_capacity = 0x20000
+};
+
+extern s_online_file_definition g_matchmaking_hopper_file_request;
+s_pending_request g_matchmaking_hopper_request =
+{
+	&g_matchmaking_hopper_file_request, 0, 0, _pending_request_kind_borrowed_buffer, _pending_request_state_idle, 0, 0, NONE,
+	{ NONE, NONE, 0 }, NONE, 0, 0, k_hopper_download_capacity
+};
 s_matchmaking_hopper g_matchmaking_hoppers[k_matchmaking_hopper_count];
 
 // Hoppers for players set limits for the whole game, hoppers for teams set them per team.
@@ -329,18 +338,18 @@ bool matchmaking_is_available(void)
 	return matchmaking_hoppers_available();
 }
 
-/* State 1 includes time in the queue. The optional progress value runs from zero to one. */
+/* Time in the queue counts too. The optional progress value runs from zero to one. */
 // @retail 0x193f70
 bool matchmaking_hopper_file_is_downloading(real *progress)
 {
 	bool result = false;
 
-	if (g_matchmaking_hopper_request.count && g_matchmaking_hopper_request.state == 1)
+	if (g_matchmaking_hopper_request.kind && g_matchmaking_hopper_request.state == _pending_request_state_receiving)
 	{
 		result = true;
 		if (progress)
 		{
-			pending_message_request_get_progress((s_pending_message_header *)&g_matchmaking_hopper_request, progress);
+			pending_message_request_get_progress(&g_matchmaking_hopper_request, progress);
 		}
 	}
 	return result;
@@ -870,12 +879,8 @@ void matchmaking_hopper_file_initialize(s_matchmaking_hopper_file *hopper_file)
 	}
 }
 
-extern s_page_cache_allocator *g_texture_cache_physical_memory;
-
-#include "texture_cache_allocation_retry.h"
-
-// The uncompressed file borrows space from the texture cache. After 90 cache updates, retries
-// continue only until one second has passed since the first attempt.
+// Borrows memory from the texture cache for the unpacked file. The first failures update the cache, later ones
+// check the time since the start.
 static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate(void)
 {
 	s_matchmaking_hopper_file *result = NULL;
@@ -888,7 +893,7 @@ static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate
 			result = (s_matchmaking_hopper_file *)texture_cache_borrow_memory(sizeof(*result), 0, 0, 0);
 			if (result)
 				break;
-			if (retries < 90)
+			if (retries < k_texture_cache_borrow_attempts)
 			{
 				retries++;
 				texture_cache_update_frame();
@@ -897,7 +902,7 @@ static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate
 			__int64 elapsed = timing_read_timestamp_counter() - start;
 			if (elapsed < 0)
 				elapsed = 0;
-			if (!((real)timing_ticks_to_seconds(elapsed) < 1.0f))
+			if (!((real)timing_ticks_to_seconds(elapsed) < k_texture_cache_borrow_timeout_seconds))
 				break;
 			D3DDevice_KickPushBuffer();
 			D3DDevice_IsBusy();
@@ -908,24 +913,24 @@ static __forceinline s_matchmaking_hopper_file *matchmaking_hopper_file_allocate
 	return result;
 }
 
-/* pending_message_request_finish stores the result in the upper 16 bits of last_operation_and_result. */
-static inline short pending_request_last_result(s_pending_message_header const *header)
+/* A helper to match the original's code */
+static inline short pending_request_last_result(s_pending_request const *request)
 {
-	return ((short const *)&header->last_operation_and_result)[1];
+	return request->last_result;
 }
 
-/* The compressed list follows a 16-byte header. The game checks the expected size before borrowing
+/* The compressed list follows the header. The game checks the expected size before borrowing
    space to unpack and save it. */
 // @retail 0x194260
-bool __stdcall game_variants_received(s_pending_message_header *header)
+bool __stdcall game_variants_received(s_pending_request *request)
 {
 	bool result = false;
-	if (header->kind && (header->flags & 2) && pending_request_last_result(header) == 1)
+	if (request->kind && (request->flags & _pending_request_has_data_flag) && pending_request_last_result(request) == _pending_message_result_succeeded)
 	{
 		byte *data = NULL;
-		if (header->data && (dword)header->size > 16)
-			data = (byte *)header->data + 16;
-		dword size = header->size - 16;
+		if (request->data && (dword)request->size > sizeof(s_online_file_header))
+			data = (byte *)request->data + (long)sizeof(s_online_file_header);
+		dword size = request->size - (long)sizeof(s_online_file_header);
 		if (data && size > 0 && zlib_block_get_unpacked_size(data, size) == sizeof(s_matchmaking_hopper_file))
 		{
 			s_matchmaking_hopper_file *file = matchmaking_hopper_file_allocate();
@@ -944,7 +949,7 @@ bool __stdcall game_variants_received(s_pending_message_header *header)
 
 // If the download fails, the request can still supply the built-in list through the same cache file.
 // @retail 0x194160
-bool __stdcall game_variants_retry(s_pending_message_header *header)
+bool __stdcall game_variants_retry(s_pending_request *request)
 {
 	bool result = false;
 	s_matchmaking_hopper_file *file = matchmaking_hopper_file_allocate();
@@ -958,20 +963,8 @@ bool __stdcall game_variants_retry(s_pending_message_header *header)
 	return result;
 }
 
-struct s_hopper_file_request_definition
+s_online_file_definition g_matchmaking_hopper_file_request =
 {
-	long unknown00;
-	const wchar_t *filename;
-	long version;
-	struct
-	{
-		long unknown00;
-		bool (__stdcall *handler)(s_pending_message_header *header);
-	} handlers[2];
-};
-
-s_hopper_file_request_definition g_matchmaking_hopper_file_request =
-{
-	0, g_matchmaking_hopper_download_filename, 4,
-	{ { 0, game_variants_retry }, { 0, game_variants_received } }
+	_online_storage_owner_game, g_matchmaking_hopper_download_filename, k_hopper_file_version, NULL,
+	game_variants_retry, NULL, game_variants_received
 };

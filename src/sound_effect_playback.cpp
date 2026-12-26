@@ -607,15 +607,14 @@ bool __stdcall sound_effect_source_update(long object_index, long tag_index, s_s
 	return result;
 }
 
-// The argument a is the playing sound's index.
 // @retail 0x21da30
-void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long a, long marker)
+void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker)
 {
 	s_sound_source_callbacks const *source = sound_effect_marker((void const *)marker)->link.source;
 
 	if (source && source->on_voice_start)
 	{
-		source->on_voice_start(object_index, tag_index, a, marker);
+		source->on_voice_start(object_index, tag_index, sound_index, marker);
 	}
 }
 

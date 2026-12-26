@@ -20,18 +20,11 @@
 #include "online_session_and_ratings.h"
 #include "party_and_match_sessions.h"
 #include "team_balancing.h"
+#include "network_session_summary.h"
 
 #define k_milliseconds_per_second 1000
 
 struct s_match_player_list;
-
-/* The players in an s_session_summary, for a file that knows no XUID. */
-struct s_session_player_summary
-{
-	byte unknown000[0x184];
-	long player_count;
-	dword players[MAXIMUM_PLAYERS_PER_SESSION][3];
-};
 
 /* The network clock measures both waits in milliseconds. */
 static inline long network_session_time_since(long time)
@@ -64,7 +57,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 		{
 			long hopper_index = match->get_hopper_index();
 			s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
-			s_session_player_summary const *summary = (s_session_player_summary const *)match->get_roster_summary();
+			s_session_summary const *summary = (s_session_summary const *)match->get_roster_summary();
 			long elapsed = network_session_time_since(state->hosting_start_time);
 			c_session_client *client = owner->client;
 			bool start_over = false;
@@ -131,7 +124,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 
 					for (long i = 0; i < summary->player_count; i++)
 					{
-						if (network_session_find_player(match, (const XUID *)summary->players[i]) != NONE)
+						if (network_session_find_player(match, &summary->player_users[i]) != NONE)
 							joined++;
 					}
 					if (joined != summary->player_count)

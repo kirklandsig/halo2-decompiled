@@ -59,12 +59,6 @@ void __stdcall network_link_on_transport_shutdown(long unused)
 s_network_message_gateway *g_network_out_of_band_sender;
 c_network_game_session *g_network_game_sessions;
 
-/* The party's session, the one being joined and that of the match. */
-enum
-{
-	k_network_session_count = 3
-};
-
 // All three sessions and the observer use the same timestamp while preparing outgoing traffic.
 // The distributed host flushes changed entities before the connections send their packets.
 // @retail 0x8dfc0

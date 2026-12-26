@@ -18,16 +18,7 @@
 #include "matrix4x3.h"
 #include "player_relocation.h"
 #include "player_control_view.h"
-
-struct s_cutscene_flag_pose
-{
-	byte unknown00[0x24];
-	point3f position;
-	real yaw;
-	real pitch;
-};
-CHECK_SIZE(s_cutscene_flag_pose, 0x38);
-CHECK_OFFSET(s_cutscene_flag_pose, position, 0x24);
+#include "cutscene_points.h"
 
 // Each row of the inverse transform gives one component of the view direction.
 // The products follow the original's order of evaluation.
@@ -48,7 +39,7 @@ void __stdcall hs_object_apply_cutscene_flag(long object_index, short cutscene_f
 	if (object_index != NONE)
 	{
 		s_object_common_datum *object = (s_object_common_datum *)object_get(object_index);
-		s_cutscene_flag_pose *flag = &((s_cutscene_flag_pose *)g_scenario->cutscene_flags)[cutscene_flag_index];
+		s_cutscene_flag *flag = &g_scenario->cutscene_flags[cutscene_flag_index];
 
 		// Free the object from its parent or put it back into the map before moving it.
 		if (move)

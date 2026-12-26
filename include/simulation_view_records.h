@@ -10,6 +10,7 @@
 #include "player_action.h"
 #include "simulation_position_encoding.h"
 #include "game_results_snapshot.h"
+#include "ring_buffer_record.h"
 
 /* A 12-byte key identifies a player across slot changes. */
 typedef dword t_player_key[3];
@@ -69,6 +70,23 @@ enum e_simulation_view_state
 	_view_synchronized = 5
 };
 
+/* Why a view gave up. The host closes it, a client leaves the game. */
+enum e_simulation_view_failure
+{
+	_view_failure_none,
+	_view_failure_connection_closed,
+	_view_failure_out_of_sync,
+	_view_failure_send_limit,              /* the game state was sent too often without success */
+	_view_failure_stalled,                 /* the client held up the game for too long */
+	_view_failure_join_data,               /* no room for it, or it is damaged */
+	_view_failure_restarted,               /* the other machine began anew */
+	_view_failure_invalid_state,
+	_view_failure_missing_player,          /* the client does not know a player that the host confirmed */
+	_view_failure_no_memory_for_entities,
+	_view_failure_no_memory_for_events,
+	_view_failure_results_gap              /* an update of the game results is missing */
+};
+
 class c_simulation_view
 {
 public:
@@ -83,8 +101,8 @@ public:
 	long machine_index;
 	s_network_observer *observer;
 	long channel_index;
-	long failure_reason;
-	long state;
+	long failure_reason;            /* an e_simulation_view_failure. The first one stays */
+	long state;                     /* an e_simulation_view_state */
 	long state_id;
 	long remote_state;
 	long remote_id;
@@ -104,9 +122,7 @@ public:
 	long state_send_attempt_count;
 	byte *buffer;
 	long buffer_size;
-	long ring_capacity;
-	long ring_storage;
-	byte unknowna4[0xac - 0xa4];
+	s_ring_buffer join_queue;       /* what a joining client still has to get, in buffer */
 	long queued_chunk_count;
 	long next_action_sequence;
 
@@ -302,8 +318,7 @@ bool simulation_world_player_valid(long player_index, c_simulation_world_state *
 dword simulation_world_get_confirmed_players(c_simulation_world_state *world);
 bool simulation_watcher_get_players(s_simulation_world_owner *watcher, long *machine_mask, dword *player_mask, dword *in_game_mask, dword *machine_addresses, t_player_key *keys, bool force);
 
-struct s_replication_machine_address;
-void simulation_world_store_remote_actions(c_simulation_world_state *world, s_replication_machine_address *key, dword controller_mask, const s_simulation_player_state *states);
+void simulation_world_store_remote_actions(c_simulation_world_state *world, s_machine_address *address, dword controller_mask, const s_simulation_player_state *states);
 void simulation_world_view_established(c_simulation_world_state *world, c_simulation_view *view, bool established);
 void simulation_world_view_synchronized(c_simulation_world_state *world, c_simulation_view *view, bool synchronized);
 void simulation_view_baseline_set_active(s_simulation_view_baseline *baseline, bool active);
@@ -329,12 +344,12 @@ struct s_event_distribution
 	c_simulation_entity_database *entities;
 };
 
-/* A distributed world tracks event senders and replicated entities. The peers table records which
-   machines know each entity (see s_handle_peers in replication_entity_channel.h). */
+/* A distributed world tracks event senders and replicated entities. The entity table records
+   which machines know each entity (replication_entity_channel.h). */
 struct s_simulation_distribution
 {
-	byte peers[0x2048];
-	byte event_senders[0x2098 - 0x2048];
+	byte entities[0x2048];            /* an s_replication_entity_table */
+	byte event_queue[0x2098 - 0x2048];       /* an s_replication_event_queue */
 	c_simulation_entity_database replicated_entries;
 	s_event_distribution events;
 };

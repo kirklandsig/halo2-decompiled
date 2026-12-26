@@ -241,6 +241,7 @@ void online_tasks_dispose_all(void)
 		{
 			bool dispose = true;
 
+			/* The last four go in the order presence, friends, change of users, logon. */
 			switch (task->type)
 			{
 			case _online_task_type_logon:
@@ -487,7 +488,8 @@ long online_task_get_title(long task_index)
 	return result;
 }
 
-// Gets the string for the description of the wait screen, in the same way as online_task_get_title.
+// Gets the string for the description of the wait screen, in the same way as online_task_get_title. These handles
+// are numbered from 0x64c on.
 // @retail 0x6bd10
 long online_task_get_description(long task_index)
 {

@@ -26,7 +26,7 @@ enum
 	k_manager_state_bits = 4,
 	k_clock_kind_bits = 2,
 	k_description_team_bits = 5,           /* a team plus one */
-	k_team_mask_bits = k_session_description_maximum_teams,
+	k_session_team_mask_bits = k_session_description_maximum_teams,
 	k_optional_data_bits = 96,
 
 	k_description_name_bytes = 32          /* a name in UTF-8, always sent whole */
@@ -178,8 +178,8 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 			description->player_appearances[i] = appearance;
 		}
 	}
-	description->team_mask = bitstream_read_number(stream, k_team_mask_bits);
-	dword sent_mask = bitstream_read_number(stream, k_team_mask_bits);
+	description->team_mask = bitstream_read_number(stream, k_session_team_mask_bits);
+	dword sent_mask = bitstream_read_number(stream, k_session_team_mask_bits);
 	for (long team = 0; team < k_session_description_maximum_teams; team++)
 	{
 		if (sent_mask & (1 << team))
@@ -212,6 +212,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 	memset(name, 0, sizeof(name));
 #endif
 	utf16_string_to_utf8_string((const word *)description->name, name, sizeof(name));
+
+	/* Which kind of session it is, and how to reach it. */
 	stream_write_checked(stream, description->version, k_description_version_bits);
 	stream_write_checked(stream, description->unlisted, k_description_unlisted_bits);
 	stream_write_checked(stream, description->protocol, k_description_protocol_bits);
@@ -224,6 +226,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 	bitstream_write_buffer(stream, &description->session_id, k_session_id_bits);
 	bitstream_write_buffer(stream, &description->key, k_session_key_bits);
 	bitstream_write_buffer(stream, &description->host_address, k_member_identity_bits);
+
+	/* Its room for players, and what it plays. */
 	stream_write_checked(stream, description->public_open, k_session_count_bits);
 	stream_write_checked(stream, description->private_open, k_session_count_bits);
 	stream_write_checked(stream, description->public_used, k_session_count_bits);
@@ -237,6 +241,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 	stream_write_bit(stream, description->teams);
 	stream_write_checked(stream, description->clock_kind, k_clock_kind_bits);
 	bitstream_write_number(stream, description->clock_seconds, k_long_bits);
+
+	/* The players. */
 	stream_write_checked(stream, description->player_count, k_session_count_bits);
 	long count = description->player_count;
 	stream_write_checked(stream, count, k_session_count_bits);
@@ -272,9 +278,11 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		stream_write_checked(stream, team + 1, k_description_team_bits);
 		player_appearance_encode(stream, &appearance);
 	}
-	stream_write_checked(stream, description->team_mask, k_team_mask_bits);
+
+	/* The teams with their scores. */
+	stream_write_checked(stream, description->team_mask, k_session_team_mask_bits);
 	dword sent_mask = description->team_mask;
-	stream_write_checked(stream, sent_mask, k_team_mask_bits);
+	stream_write_checked(stream, sent_mask, k_session_team_mask_bits);
 	for (long team = 0; team < k_session_description_maximum_teams; team++)
 	{
 		dword score = 0;
@@ -283,6 +291,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 		if (sent_mask & (1 << team))
 			bitstream_write_number(stream, score, k_long_bits);
 	}
+
 	stream_write_bit(stream, description->optional_data_present);
 	if (description->optional_data_present)
 		bitstream_write_buffer(stream, description->optional_data, k_optional_data_bits);

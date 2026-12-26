@@ -155,24 +155,6 @@ done:
 	return relevance;
 }
 
-// Keep the pointer at creation_weights[].update. Starting at the creation fields changes
-// the generated code. Each priority pair gives the endpoints at relevance zero and one.
-struct s_update_weight
-{
-	real fixed_update_priority;
-	real update_maximum_distance;
-	real relevance_thresholds[2];
-	long update_times[2];
-	real early_priority[2];
-	long stale_update_time;
-	real due_priority[2];
-	real stale_update_priority;
-	real observer_unit_priority;
-	real death_update_priority;
-	real driven_vehicle_bonus;
-};
-CHECK_SIZE(s_update_weight, 0x3c);
-
 static inline dword network_time_now(void)
 {
 	if (g_network_time_is_fixed)

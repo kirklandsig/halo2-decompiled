@@ -6,7 +6,7 @@
 #include "game_memory_stage_callbacks.h"
 #include "sound_stream_codecs.h"
 
-void sound_wma_allocate_packets(s_sound_wma_codec_view *p);
+void sound_wma_allocate_packets(s_sound_wma_codec_view *codec_view);
 
 // Allocates the two packets of the WMA codec when the shared memory stage starts.
 // @retail 0x21ebc0

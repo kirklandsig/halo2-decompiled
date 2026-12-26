@@ -491,6 +491,8 @@ void c_online_y_menu_screen::load(void *parameters)
 	{
 		controller_index = 0;
 	}
+
+	/* The three tabs and their lists. */
 	strangers_messages_deleted = false;
 	long one = 1;
 	friends_list_reset(one != 0);
@@ -519,6 +521,7 @@ void c_online_y_menu_screen::load(void *parameters)
 		list->controller_index = controller;
 		list->user_flags = (word)(one << list->controller_index);
 	}
+
 	/* The unused store to parameters matches the original's code. */
 	*(void *volatile *)&parameters = (void *)ui_definition_get_screen_tag(screen_id);
 	{
@@ -538,6 +541,8 @@ void c_online_y_menu_screen::load(void *parameters)
 		tab_bar.add_child(&recent_players);
 		build(&layout);
 	}
+
+	/* The user and the messages. */
 	{
 		s_menu_user_words user;
 

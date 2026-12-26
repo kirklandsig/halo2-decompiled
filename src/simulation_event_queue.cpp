@@ -28,7 +28,7 @@ enum
 	_stream_written = 2
 };
 
-CHECK_OFFSET(c_replication_view_storage, updates, 0x5098);
+CHECK_OFFSET(c_replication_view_storage, control_channel, 0x5098);
 CHECK_OFFSET(s_replication_event_queue, senders, 0xc);
 CHECK_OFFSET(s_replication_event_queue, count, 0x48);
 
@@ -92,7 +92,7 @@ void replication_node_start(s_replication_event_node *node, s_replication_event_
 	} while (i < k_event_channel_count);
 	if (!sent)
 	{
-		owner->manager->v3(node);
+		owner->manager->release_entity_holds(node);
 		s_replication_event_node **link = &owner->head;
 		if (*link)
 		{
@@ -303,7 +303,7 @@ void simulation_world_distribute_actor_controls(c_simulation_world_state *world,
 			c_simulation_view *view;
 			while (world_next_view(world, &iterator, &view))
 			{
-				byte *destination = (byte *)view->data + (long)offsetof(c_replication_view_storage, updates);
+				byte *destination = (byte *)view->data + (long)offsetof(c_replication_view_storage, control_channel);
 				if (destination)
 				{
 					memcpy(destination + (long)offsetof(c_control_replicator, controls) + index * (long)sizeof(packet),
@@ -338,7 +338,7 @@ void simulation_world_distribute_player_controls(c_simulation_world_state *world
 					s_machine_address other = view->address;
 					if (memcmp(&other, &address, sizeof(address)))
 					{
-						byte *destination = (byte *)view->data + (long)offsetof(c_replication_view_storage, updates);
+						byte *destination = (byte *)view->data + (long)offsetof(c_replication_view_storage, control_channel);
 						if (destination)
 						{
 							memcpy(destination + (long)offsetof(c_control_replicator, controls) + index * (long)sizeof(packet),
@@ -390,7 +390,7 @@ void simulation_controller_set_action(s_simulation_controller *controller, s_pla
 		s_view_iterator iterator = { k_authority_view_mask, 0 };
 		world_next_view(controller->world, &iterator, &view);
 		if (view)
-			destination = &((c_replication_view_storage *)view->data)->updates;
+			destination = &VIEW_STORAGE(view)->control_channel;
 		controller->state_time = g_game_time_globals->game_time;
 		controller->action = *input;
 		s_simulation_control_packet packet;

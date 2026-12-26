@@ -620,23 +620,23 @@ s_session_id *network_session_interface_get_listing_id(void)
 
 // Team score takes precedence over individual score. A tie reverses the comparison for the player index.
 // @retail 0x64d30
-bool __stdcall sort_key_less_than(const s_sort_key *a, const s_sort_key *b, void *context)
+bool __stdcall sort_key_less_than(const s_sort_key *left, const s_sort_key *right, void *context)
 {
-	if (a->team_score < b->team_score)
+	if (left->team_score < right->team_score)
 		return true;
-	else if (a->team_score > b->team_score)
+	else if (left->team_score > right->team_score)
 		return false;
 	else
 	{
-		if (a->score < b->score)
+		if (left->score < right->score)
 			return true;
-		else if (a->score > b->score)
+		else if (left->score > right->score)
 			return false;
-		else if (a->player_index < b->player_index)
+		else if (left->player_index < right->player_index)
 			return false;
 		else
 		{
-			byte higher_index = a->player_index > b->player_index;
+			byte higher_index = left->player_index > right->player_index;
 			return higher_index;
 		}
 	}
@@ -1396,7 +1396,7 @@ void network_session_interface_update_session(c_network_game_session *session)
 void network_session_interface_update(void)
 {
 	network_session_interface_update_map_status();
-	for (long i = 0; i < k_interface_session_count; i++)
+	for (long i = 0; i < k_network_session_count; i++)
 	{
 		c_network_game_session *session = ((c_network_game_session **)g_network_session_interface_globals.session_manager)[i];
 		if (session->state)

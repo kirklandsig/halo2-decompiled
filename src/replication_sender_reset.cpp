@@ -4,19 +4,14 @@
 #include "base_definitions.h"
 #include "replication_sender_reset.h"
 #include "replication_entity_channel.h"
-
-struct s_sender_tables
-{
-	byte unknown00[0xc];
-	s_sender *tables[k_replication_entity_channel_count];
-};
+#include "simulation_event_dispatch_and_controls.h"
 
 // @retail 0x89dc0
-void replication_table_clear_senders(s_sender_tables *senders)
+void replication_table_clear_senders(s_replication_event_queue *queue)
 {
-	for (long i = 0; i < k_replication_entity_channel_count; i++)
+	for (long i = 0; i < k_event_channel_count; i++)
 	{
-		if (senders->tables[i])
-			replication_event_channel_clear(senders->tables[i]);
+		if (queue->senders[i])
+			replication_event_channel_clear(queue->senders[i]);
 	}
 }

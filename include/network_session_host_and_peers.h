@@ -9,7 +9,7 @@
 
 class c_network_game_session;
 struct s_session_member_identity;
-struct s_session_machine;
+struct s_machine_address;
 struct s_network_address_and_port;
 struct s_network_message_mode_acknowledge;
 struct s_session_id;
@@ -34,7 +34,7 @@ long __fastcall network_session_find_member(
 
 /* The machine address alone can match a returning member whose full identity has changed. */
 long __fastcall network_session_find_member_by_machine(
-	c_network_game_session *session, const s_session_machine *address);
+	c_network_game_session *session, const s_machine_address *address);
 
 long __fastcall network_session_find_player(c_network_game_session *session, const XUID *identity);
 long __fastcall network_session_find_member_by_address(

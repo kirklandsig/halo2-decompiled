@@ -5,18 +5,11 @@
 #include "window_channels.h"
 #include "globals.h"
 #include "campaign_startup.h"
+#include "game_option_records.h"
+#include "game_loop.h"
 #include "player_slot_state.h"
 #include "game_state_memory.h"
 #include "record_pool.h"
-
-struct s_campaign_start_options_view
-{
-	long start_kind;
-	byte field_4[0x18 - 4];
-	long map_id;
-	byte field_1c[0x12c - 0x1c];
-	bool is_cooperative;
-};
 
 struct s_campaign_player_slot_view
 {
@@ -29,16 +22,16 @@ struct s_campaign_player_slot_view
 
 long player_slot_get_single_profile(void);
 
-// For start kind 1, records a non-NONE map in preferences and indexed profiles. A resume request
+// In the campaign, records a non-NONE map in preferences and indexed profiles. A resume request
 // outside cooperative play tries to load the sole signed-in player's save. The loader receives
 // NONE if there is no single signed-in slot.
 // @retail 0x18f0a0
-void __stdcall campaign_on_map_started(s_campaign_start_options_view const *options)
+void __stdcall campaign_on_map_started(s_game_options const *options)
 {
 	/* Read through a pointer to match the original's code. */
-	s_campaign_start_options_view const *const *options_reference = &options;
+	s_game_options const *const *options_reference = &options;
 	options = *options_reference;
-	if (options->start_kind == 1 && options->map_id != NONE)
+	if (options->game_type == _game_state_campaign && options->map_id != NONE)
 		player_slots_set_campaign_level(options->map_id);
 	if (!options->is_cooperative && g_window_manager.is_campaign_resume_requested)
 	{

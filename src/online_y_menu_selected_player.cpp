@@ -51,13 +51,8 @@ enum
 	k_player_scroll_milliseconds = 1000
 };
 
-/* The bandwidth that the probe of a session's host may use, and the characters of a gamertag or a clan's name with
-   the 0 that ends them. */
-enum
-{
-	k_session_probe_bits_per_second = 0x10000,
-	k_gamertag_capacity = 16
-};
+/* the characters of a gamertag or a clan's name with the 0 that ends them */
+enum { k_gamertag_capacity = 16 };
 
 /* Gets the id of the selected player, or NULL when none is selected. */
 static inline XUID *selection_get_xuid(s_target_player_selection *selection)
@@ -707,6 +702,7 @@ void c_y_menu_player_selected_screen::update_friend_status(XONLINE_FRIEND const 
 		message.load((c_widget *)this, _player_text_no_activity);
 	}
 
+	/* The two rows. */
 	if (status)
 	{
 		status->is_visible = true;

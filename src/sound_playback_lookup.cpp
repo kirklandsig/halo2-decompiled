@@ -7,6 +7,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_playback_lookup.h"
+#include "sound_definition_records.h"
 #include "sound_permutation_selection.h"
 #include "sound_class_definitions.h"
 #include <stddef.h>
@@ -17,11 +18,6 @@ struct s_tag_instance_view
 	byte unknown04[4];
 	byte *data;
 	byte unknown0c[4];
-};
-
-struct s_default_platform_playback
-{
-	byte unknown00[0x34];
 };
 
 /* a labelled entry of a playback tag */
@@ -49,19 +45,6 @@ struct s_platform_playback_block
 {
 	long count;
 	s_platform_playback *playbacks;
-};
-
-struct s_sound_platform_playback_tag_view
-{
-	byte unknown00[0xd];
-	char platform_playback_index;
-};
-
-/* the sound of a track, viewed for its class */
-struct s_loop_track_sound_class_view
-{
-	byte unknown00[2];
-	char sound_class_index;
 };
 
 /* A track of a looping sound and the sound tag it plays. */
@@ -111,13 +94,13 @@ static inline byte *tag_get_data(long tag_index)
 }
 
 /* The inline default playback lookup keeps the original compiler's code. */
-static __forceinline s_default_platform_playback *sound_lookup_default_platform_playback(long tag_index)
+static __forceinline s_sound_platform_playback_settings *sound_lookup_default_platform_playback(long tag_index)
 {
-	s_default_platform_playback *result = NULL;
+	s_sound_platform_playback_settings *result = NULL;
 
 	if (tag_index != NONE && tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
 	{
-		s_sound_platform_playback_tag_view *definition = (s_sound_platform_playback_tag_view *)tag_get_data(tag_index);
+		s_sound_definition *definition = (s_sound_definition *)tag_get_data(tag_index);
 
 		if (definition->platform_playback_index == NONE)
 		{
@@ -125,7 +108,7 @@ static __forceinline s_default_platform_playback *sound_lookup_default_platform_
 		}
 		else
 		{
-			result = (s_default_platform_playback *)g_sound_globals_definition->platform_playbacks + definition->platform_playback_index;
+			result = g_sound_globals_definition->platform_playbacks + definition->platform_playback_index;
 		}
 	}
 	return result;
@@ -146,7 +129,7 @@ bool looping_sound_has_detached_track(long tag_index)
 		long sound_tag_index = track->sound_tag_index;
 		if (sound_tag_index != NONE)
 		{
-			short sound_class_index = ((s_loop_track_sound_class_view *)tag_get_data(sound_tag_index))->sound_class_index;
+			short sound_class_index = ((s_sound_definition *)tag_get_data(sound_tag_index))->sound_class_index;
 			if (sound_class_index == _sound_class_music || sound_class_index == _sound_class_cinematic_music)
 			{
 				result = true;
@@ -231,7 +214,7 @@ void *sound_get_platform_playback(long tag_index, long handle)
 		case _platform_playback_of_sound:
 			if (tag_instances()[(short)tag_index].group_tag == _tag_code_sound)
 			{
-				result = sound_definition_get_platform_playback((s_sound_platform_tag_view *)tag_get_data(tag_index));
+				result = sound_definition_get_platform_playback((s_sound_definition *)tag_get_data(tag_index));
 			}
 			break;
 		case _platform_playback_of_globals:

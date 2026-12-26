@@ -1097,7 +1097,7 @@ CHECK_OFFSET(s_bitmap_block, progress_right, 0x28);
 
 struct s_bitmap_element;
 
-/* An image. Its helper functions (bitmap_widget_...) are in settings_and_options_screens.cpp. */
+/* An image. The functions that set its frame and draw it are in settings_and_options_screens.cpp. */
 class c_ui_image : public c_ui_widget
 {
 public:

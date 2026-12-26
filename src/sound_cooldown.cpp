@@ -5,20 +5,11 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_cooldown.h"
+#include "sound_definition_records.h"
 #include "sound_permutations.h"
 #include "sound_permutation_selection.h"
 #include "bitset.h"
 #include "animation_frame_motion.h"
-
-/* a sound tag, as sound_set_cooldown reads it */
-struct s_sound_timer_definition
-{
-	byte unknown00[8];
-	short first_pitch_range_index;
-	char pitch_range_count;
-};
-
-struct s_sound_pitch_range_history;
 
 #define TIMER_BIT_SET(vector, bit, value) ((value) ? (((dword *)(vector))[(bit) >> 5] |= (1 << ((bit) & 31))) : (((dword *)(vector))[(bit) >> 5] &= ~(1 << ((bit) & 31))))
 
@@ -36,14 +27,14 @@ bool sound_set_cooldown(long definition_index, real seconds)
 	short timer = (short)(long)(seconds * (31.0f / k_longest_sound_cooldown_seconds));
 	if (definition_index != NONE)
 	{
-		s_sound_timer_definition *definition = (s_sound_timer_definition *)g_tag_instances[definition_index & 0xffff].data;
+		s_sound_definition *definition = (s_sound_definition *)g_tag_instances[definition_index & 0xffff].data;
 		if (definition->pitch_range_count == 1)
 		{
-			s_permutation_set *set = &g_sound_globals_definition->sets[definition->first_pitch_range_index];
-			long bit_index = sound_permutation_history_bit_offset((s_sound_pitch_range_history *)set, (s_sound_history_tag_view *)definition);
+			s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base];
+			long bit_index = sound_permutation_history_bit_offset(set, definition);
 			if (bit_index != NONE)
 			{
-				long count = set->count;
+				long count = set->permutation_count;
 				long offset = bit_index + count + (short)bit_count_for_index_range(count);
 				for (long i = 0; i < k_sound_cooldown_bit_count; i++)
 				{

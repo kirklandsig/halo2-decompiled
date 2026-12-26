@@ -1159,6 +1159,8 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 	s_member_quality_collection *members = (s_member_quality_collection *)&party->membership_version;
 	s_matchmaking_setup *setup = (s_matchmaking_setup *)state;
 	matchmaking_clear_stop_request(party);
+
+	// Who searches.
 	if (state->status == _matchmaking_status_running)
 	{
 		const byte *summary = session_state_is_live(party) && party->has_roster_summary ? party->roster_summary : NULL;
@@ -1171,6 +1173,8 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 		else
 			state->status = _matchmaking_status_inactive;
 	}
+
+	// The hopper.
 	if (state->status == _matchmaking_status_running)
 	{
 		long hopper_index = session_state_is_live(party) ? party->matchmaking_list_index : NONE;
@@ -1187,6 +1191,8 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 				state->status = _matchmaking_status_inactive;
 		}
 	}
+
+	// How many players the party can host.
 	if (state->status == _matchmaking_status_running)
 	{
 		long player_count;
@@ -1220,6 +1226,8 @@ void matchmaking_setup_search(c_session_state_matchmaking *state)
 			}
 		}
 	}
+
+	// The group that all of its players share, and the bandwidth of the best host.
 	if (state->status == _matchmaking_status_running)
 	{
 		setup->has_common_group = session_players_share_group((const s_message_identities *)members,
@@ -1485,6 +1493,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 		{
 			if (match->state == _network_session_state_none)
 			{
+				// The map and the rules.
 				long map_id;
 				byte game_variant[k_game_variant_size];
 				s_multiplayer_level_entry *map = NULL;
@@ -1502,6 +1511,8 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						result = true;
 					}
 				}
+
+				// The session of the match, with the party's players in it.
 				if (state->status == _matchmaking_status_running)
 				{
 					long simulation_kind = game_variant_get_session_kind((const s_game_variant_type_view *)game_variant);
@@ -1518,6 +1529,7 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						((s_matchmaking_setup *)state)->player_identities,
 						((s_matchmaking_setup *)state)->hopper_levels, &party_id_copy, NONE))
 					{
+						// Where the party has to go.
 						c_session_client *client = owner->client;
 						long local_index, host_index;
 						s_network_session_membership *membership = network_session_get_membership_block(match,
@@ -1543,6 +1555,8 @@ bool matchmaking_update_hosting(c_session_state_matchmaking *state)
 						s_session_id random_id;
 						transport_get_random_bytes(8, (byte *)&random_id);
 						match->set_game_id(random_id.low, random_id.high);
+
+						// Go on with gathering players.
 						if (client->mode)
 							client->mode = _session_client_mode_hold;
 						network_session_set_mode(party, _network_session_mode_matchmaking_gathering);

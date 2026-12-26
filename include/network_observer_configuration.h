@@ -5,7 +5,8 @@
 #include "layout_checks.h"
 
 /* These settings start at offset 0x14a0 in g_network_configuration.
-   Timeouts are in milliseconds. The rates are fractions of the frame rate. */
+   Timeouts are in milliseconds. The rates are fractions of the frame rate. The two
+   settings with a name of unused_ and their offset have a default, but nothing reads them. */
 struct s_network_observer_configuration
 {
 	long address_attempt_count;
@@ -76,7 +77,7 @@ struct s_network_observer_configuration
 	real inactive_callback_voice_share;
 	real standalone_voice_share;
 	real voice_packet_rate;
-	long value1594;
+	long unused_1594;
 	long traffic_window_time;
 	long outcome_sample_count;
 	long maximum_sample_span_time;
@@ -106,7 +107,7 @@ struct s_network_observer_configuration
 	long unmeasured_budget_cap;
 	long measured_budget_cap;
 	long startup_channel_floor;
-	long value1608;
+	long unused_1608;
 	long initial_delay_floor_time;
 	long delay_smoothing_shift;
 	long loss_window_count;
@@ -180,7 +181,7 @@ CHECK_OFFSET(s_network_observer_configuration, active_callback_voice_share, 0xe4
 CHECK_OFFSET(s_network_observer_configuration, inactive_callback_voice_share, 0xe8);
 CHECK_OFFSET(s_network_observer_configuration, standalone_voice_share, 0xec);
 CHECK_OFFSET(s_network_observer_configuration, voice_packet_rate, 0xf0);
-CHECK_OFFSET(s_network_observer_configuration, value1594, 0xf4);
+CHECK_OFFSET(s_network_observer_configuration, unused_1594, 0xf4);
 CHECK_OFFSET(s_network_observer_configuration, traffic_window_time, 0xf8);
 CHECK_OFFSET(s_network_observer_configuration, outcome_sample_count, 0xfc);
 CHECK_OFFSET(s_network_observer_configuration, maximum_sample_span_time, 0x100);
@@ -209,7 +210,7 @@ CHECK_OFFSET(s_network_observer_configuration, initial_channel_budget, 0x158);
 CHECK_OFFSET(s_network_observer_configuration, unmeasured_budget_cap, 0x15c);
 CHECK_OFFSET(s_network_observer_configuration, measured_budget_cap, 0x160);
 CHECK_OFFSET(s_network_observer_configuration, startup_channel_floor, 0x164);
-CHECK_OFFSET(s_network_observer_configuration, value1608, 0x168);
+CHECK_OFFSET(s_network_observer_configuration, unused_1608, 0x168);
 CHECK_OFFSET(s_network_observer_configuration, initial_delay_floor_time, 0x16c);
 CHECK_OFFSET(s_network_observer_configuration, delay_smoothing_shift, 0x170);
 CHECK_OFFSET(s_network_observer_configuration, loss_window_count, 0x174);

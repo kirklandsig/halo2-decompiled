@@ -10,11 +10,6 @@
 #include "structure_cluster_portals.h"
 #include "structure_geometry.h"
 
-enum
-{
-	k_maximum_clusters = 512
-};
-
 #define k_fog_cluster_maximum_distance 10.0f
 
 struct s_fog_structure_bsp

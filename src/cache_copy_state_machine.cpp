@@ -26,7 +26,8 @@ struct s_cache_file
 
 s_cache_copy_globals g_cache_copy_globals;
 
-/* The priority of the file operations and the size of the buffer in bytes, by the priority of the request. */
+/* The priority of the file operations and the size of the buffer in bytes, by the priority of the request
+   (e_map_copy_priority). A copy ahead of play gives way to all other work with files. */
 long const g_cache_copy_io_priority_table[k_map_copy_priority_count] = {0, 2, 2, 2, 2, 2, 2};
 long const g_cache_copy_buffer_size_table[k_map_copy_priority_count] = {0x40000, 0x100000, 0x100000, 0x100000,
 	0x100000, 0x100000, 0x100000};
@@ -44,6 +45,7 @@ bool cache_copy_advance(void)
 	switch (state)
 	{
 	case _cache_copy_state_idle:
+		/* take the waiting request, unless there is nothing to copy for it */
 		if (g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name[0] &&
 			!cache_copy_has_failed(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) &&
 			map_location_get(g_cache_copy_globals.requests[_cache_copy_request_waiting].map_name) != _map_location_cached)
@@ -58,9 +60,8 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_open_map:
 		g_cache_copy_globals.task = async_open_queue_task(g_cache_copy_globals.path, _async_file_access_read,
-			_async_file_open_existing,
-			_async_file_flag_no_buffering, _async_category_map_copy, priority, &g_cache_copy_globals.file,
-				&g_cache_copy_globals.done);
+			_async_file_open_existing, _async_file_flag_no_buffering, _async_category_map_copy, priority,
+			&g_cache_copy_globals.file, &g_cache_copy_globals.done);
 		state = _cache_copy_state_map_opened;
 		break;
 	case _cache_copy_state_map_opened:
@@ -83,6 +84,7 @@ bool cache_copy_advance(void)
 				cache_header_verify((s_cache_header const *)&g_cache_copy_globals.header);
 			if (success)
 			{
+				/* the shared maps in the cache must be the ones that this map was made with */
 				for (long type = 0; type < k_map_dependency_count; type++)
 				{
 					if (g_cache_copy_globals.header.dependencies_required[type])
@@ -154,9 +156,10 @@ bool cache_copy_advance(void)
 			long remaining = g_cache_copy_globals.progress.total - g_cache_copy_globals.progress.completed;
 			long chunk = g_cache_copy_globals.buffer_size <= remaining ? g_cache_copy_globals.buffer_size : remaining;
 			g_cache_copy_globals.chunk_size = chunk;
-			g_cache_copy_globals.task = async_copy_position(g_cache_copy_globals.file, g_cache_file_table.files[g_cache_copy_globals.slot].file, (void *)g_cache_copy_globals.buffer,
+			g_cache_copy_globals.task = async_copy_position(g_cache_copy_globals.file,
+				g_cache_file_table.files[g_cache_copy_globals.slot].file, (void *)g_cache_copy_globals.buffer,
 				chunk, g_cache_copy_globals.progress.completed, g_cache_copy_globals.progress.completed,
-					_async_category_map_copy, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
+				_async_category_map_copy, priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = _cache_copy_state_piece_copied;
 		}
 		else
@@ -180,6 +183,7 @@ bool cache_copy_advance(void)
 				state = _cache_copy_state_copy_piece;
 			}
 		}
+		/* the texture cache wants the buffer back */
 		if (g_cache_copy_globals.reclaim_requested)
 		{
 			cache_copy_buffer_release();
@@ -228,6 +232,7 @@ bool cache_copy_advance(void)
 		break;
 	case _cache_copy_state_end:
 		{
+			/* forget this copy, and ask for it again if it failed */
 			s_cache_copy_request request = g_cache_copy_globals.requests[_cache_copy_request_current];
 
 			cache_copy_buffer_release();
@@ -255,6 +260,7 @@ bool cache_copy_advance(void)
 	default:
 		__assume(0);
 	}
+	/* go on, or note the failure and clean up */
 	if (success)
 	{
 		g_cache_copy_globals.state = state;

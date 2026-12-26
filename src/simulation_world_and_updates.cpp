@@ -56,16 +56,11 @@ enum
 {
 	k_bits_per_kibibit = 1024,
 	k_rate_to_tenths = 10,
-	k_join_game_state_size = 0x3fe000,
+	k_join_game_state_size = k_game_state_size,
 	k_join_buffer_size = 0x40000,
 	k_join_cache_pumps = 30,
-	k_before_save_callback_count = 4,
-	_after_save_callback = 4,
 	k_unlimited_ticks = 0x7fffffff,
 	k_stall_update_distance = 0x81,
-	_view_failure_connection_closed = 1,
-	_view_failure_send_limit = 3,
-	_view_failure_invalid_state = 7,
 	_join_pending = 0,
 	_join_complete = 1,
 	_join_send_failed = 3,
@@ -832,7 +827,7 @@ struct s_replication_world_player;
 // Finds the player of the world that sits at the given controller of the given machine, or null.
 // @retail 0x6a3b0
 s_replication_world_player *__stdcall simulation_world_find_player_by_controller(void *table,
-	s_replication_machine_address *key, long controller_index)
+	s_machine_address *address, long controller_index)
 {
 	s_replication_world_player *result = 0;
 	c_simulation_world_state *world = (c_simulation_world_state *)table;
@@ -844,7 +839,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 	long machine_index = NONE;
 	for (long i = 0; i < k_machine_mask_bits; i++)
 	{
-		if ((machine_mask & (1 << i)) && !memcmp(key, &machines[i], sizeof(s_machine_address)))
+		if ((machine_mask & (1 << i)) && !memcmp(address, &machines[i], sizeof(s_machine_address)))
 		{
 			machine_index = i;
 			break;
@@ -872,7 +867,7 @@ s_replication_world_player *__stdcall simulation_world_find_player_by_controller
 // Stores the current game time and the actions sent for each selected controller on a remote machine.
 // Only remote players in a synchronous game use this path.
 // @retail 0x6a7f0
-void simulation_world_store_remote_actions(c_simulation_world_state *world, s_replication_machine_address *key,
+void simulation_world_store_remote_actions(c_simulation_world_state *world, s_machine_address *address,
 	dword controller_mask, const s_simulation_player_state *states)
 {
 	for (long i = 0; i < (long)NUMBEROF(g_local_player_assignments->entries); i++, states++)
@@ -880,7 +875,7 @@ void simulation_world_store_remote_actions(c_simulation_world_state *world, s_re
 		if (controller_mask & (1 << i))
 		{
 			s_simulation_world_player *player =
-				(s_simulation_world_player *)simulation_world_find_player_by_controller(world, key, i);
+				(s_simulation_world_player *)simulation_world_find_player_by_controller(world, address, i);
 			if (player && player->control_mode == _control_remote_synchronous)
 			{
 				player->state = *states;
@@ -1391,12 +1386,6 @@ bool simulation_world_player_valid(long player_index, c_simulation_world_state *
 }
 
 /* Each handshake has its own ID so late messages cannot advance a newer join. */
-struct s_simulation_view_establishment
-{
-	long state;
-	long id;
-};
-
 /* This inline copy of c_simulation_view::set_state can restart an established view
    with any nonnegative ID. Later steps must advance one at a time with the same ID. */
 static inline void view_set_state(c_simulation_view *view, long new_state, long id)
@@ -1682,7 +1671,7 @@ void simulation_world_submit_local_actions(c_simulation_world_state *world, s_pl
 			{
 				s_simulation_controller *controller =
 					(s_simulation_controller *)simulation_world_find_player_by_controller(world,
-					(s_replication_machine_address *)&world->local_address, i);
+					&world->local_address, i);
 				if (controller)
 					simulation_controller_set_action(controller, actions);
 			}
@@ -1754,7 +1743,7 @@ long simulation_world_advance_view_join(c_simulation_world_state *world, c_simul
 	{
 		if (!view_needs_join_buffer(view->type))
 		{
-			handle_table_enable(&((c_replication_view_storage *)view->data)->handles);
+			handle_table_enable(&VIEW_STORAGE(view)->entity_channel);
 			long id = view->state_id;
 			view->set_state(_view_wait_for_delivery, id);
 		}
@@ -2012,7 +2001,7 @@ void __stdcall simulation_world_dispose(c_simulation_world_state *world)
 		messages->initialized = false;
 		c_simulation_entity_database *entities = &world->distribution->replicated_entries;
 		entities->reset_entries();
-		((s_handle_peers *)entities->distribution)->owner = 0;
+		((s_replication_entity_table *)entities->distribution)->owner = 0;
 		entities->initialized = false;
 		entities->world = 0;
 		entities->distribution = 0;
@@ -2104,7 +2093,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		simulation_world_disconnect(world);
 		world->state = _world_distributed_authority;
 		g_current_game->simulation_mode = _simulation_distributed_authority;
-		replication_table_take_ownership((s_handle_peers *)world->distribution);
+		replication_table_take_ownership((s_replication_entity_table *)world->distribution);
 		simulation_world_rebuild_players(world);
 		object_placement_spawn_map_objects(true);
 		object_placement_spawn_missing_bsp_objects();
@@ -2261,7 +2250,7 @@ void __stdcall simulation_world_collect_controls(c_simulation_world_state *world
 			if (view)
 			{
 				c_control_replicator *source =
-					(c_control_replicator *)((byte *)view->data + (long)offsetof(c_replication_view_storage, updates));
+					(c_control_replicator *)((byte *)view->data + (long)offsetof(c_replication_view_storage, control_channel));
 				if (source)
 				{
 					dword bit = 1 << player->player_index;

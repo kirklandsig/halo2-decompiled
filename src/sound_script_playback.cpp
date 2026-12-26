@@ -105,7 +105,7 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 		else
 		{
 			// Calling the bounds helper here changes the generated code.
-			distance = ((s_sound_globals_bounds_view *)g_sound_globals_definition)->playback_bounds[
+			distance = g_sound_globals_definition->playback_bounds[
 				definition->playback_bounds_index].minimum_distance;
 		}
 

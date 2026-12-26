@@ -31,6 +31,8 @@ bool c_session_state_matchmaking::update()
 		status = _matchmaking_status_inactive;
 		goto local_done;
 	}
+
+	/* The host of the party sets up the search and watches for what ends it. */
 	if (party->is_session_host())
 	{
 		if (status == _matchmaking_status_running && !was_host_on_enter)
@@ -61,6 +63,8 @@ bool c_session_state_matchmaking::update()
 		if (status == _matchmaking_status_running)
 			matchmaking_check_stop_request(this);
 	}
+
+	/* The step of the party's mode. */
 	if (is_search_active)
 		session_search_update((s_session_search *)&is_search_active);
 	matchmaking_update_round_registration(this);
@@ -97,12 +101,15 @@ bool c_session_state_matchmaking::update()
 			break;
 		}
 	}
+
 	/* The step can change the party's mode. The search stays open while the party can still come back to it. */
 	phase = party->session_mode;
 	if (phase != _network_session_mode_matchmaking_search && phase != _network_session_mode_matchmaking_joining &&
 		phase != _network_session_mode_matchmaking_party_transfer &&
 		phase != _network_session_mode_matchmaking_joined_wait && is_search_active)
 		session_search_stop(&is_search_active);
+
+	/* Matchmaking has ended without a match: back to the lobby. */
 	if (status != _matchmaking_status_running && status != _matchmaking_status_match_started)
 	{
 		if (party->is_session_host())

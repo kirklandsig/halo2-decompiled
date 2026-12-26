@@ -1,25 +1,25 @@
 // @flags /O2 /Gr
-// Tracks which entities a peer knows and counts the changes waiting to be sent.
+// Tracks which entities a slot knows and counts the changes waiting to be sent.
 
 #include "replication_entity_channel.h"
 
-// The index is a full handle. An absent entity has no place in the active list, so entering or leaving that state removes or adds the slot in the active list.
+// An absent entity has no place in the active list, so entering or leaving that state removes or adds the slot there.
 // A pending deletion takes precedence over dirty fields when counting work for a known entity.
 // @retail 0x99690
-c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long index, long new_state)
+c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long handle, long new_state)
 {
-	long i = index & k_entity_index_mask;
+	long i = handle & k_entity_index_mask;
 	short old_state = (short)self->entries[i].state;
 
 	if (new_state == old_state)
 		return self;
-	s_handle_peer *peer = &self->table->peers[i];
+	s_replication_entity_slot *slot = &self->table->slots[i];
 
 	if (old_state == _replication_entity_awaits_creation)
 		self->pending_creation_count--;
 	else if (old_state == _replication_entity_known)
 	{
-		if (peer->mask & (1 << self->shift))
+		if (slot->deletion_views & (1 << self->view_index))
 			self->pending_deletion_count--;
 		else if (self->entries[i].dirty_fields)
 			self->pending_update_count--;
@@ -29,7 +29,7 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 		self->pending_creation_count++;
 	else if (new_state == _replication_entity_known)
 	{
-		if (peer->mask & (1 << self->shift))
+		if (slot->deletion_views & (1 << self->view_index))
 			self->pending_deletion_count++;
 		else if (self->entries[i].dirty_fields)
 			self->pending_update_count++;
@@ -61,7 +61,7 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 	}
 	else if (self->entries[i].state == _replication_entity_absent)
 	{
-		self->entries[i].handle = index;
+		self->entries[i].handle = handle;
 		self->entries[i].dirty_fields = 0;
 		self->entries[i].last_send_time = 0;
 		self->entries[i].next_active_index = (short)self->first_active_index;

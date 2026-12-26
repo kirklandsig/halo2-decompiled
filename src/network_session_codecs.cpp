@@ -428,8 +428,6 @@ enum
 {
 	k_appearance_color_bits = 5,                   /* a color plus one */
 	k_appearance_model_bits = 3,                   /* a model plus one */
-	k_emblem_index_bits = 6,
-	k_emblem_flag_bits = 4,
 
 	k_player_team_bits = 4,
 	k_player_handicap_bits = 2,

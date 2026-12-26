@@ -30,7 +30,6 @@ enum
 	_main_map_caches_closed = 3,
 	_main_map_texture_cache_only = 5,
 
-	k_map_path_length = 0x104,
 	k_game_memory_stage_callback_count = 8,
 	k_texture_cache_initial_frame_index = 4,
 
@@ -205,21 +204,6 @@ void main_map_unload_caches(void)
 }
 #pragma inline_depth(255)
 
-/* The start options select the memory stage and supply the main menu's opening reason. */
-struct s_game_options
-{
-	long game_type;
-	char simulation_mode;
-	bool has_network_session;
-	byte unknown06[0x1c - 6];
-	char map_path[k_map_path_length];
-	byte unknown120[0x12c - 0x120];
-	bool is_cooperative;
-	byte unknown12d[0x264 - 0x12d];
-	long menu_reason;
-	byte unknown268[0x1118 - 0x268];
-};
-
 // Each campaign stage has a cooperative stage immediately after it. Distributed games
 // use the shared stage even in a campaign.
 // @retail 0x18eeb0
@@ -289,9 +273,8 @@ void game_memory_switch_stage(s_game_options const *options)
 	}
 }
 
-struct s_session_options;
 void game_options_set_defaults(s_game_options *options);
-void __stdcall session_options_add_local_players(long count, s_session_options *options);
+void __stdcall session_options_add_local_players(long count, s_game_options *options);
 void __stdcall window_manager_open_initial_screen(long reason);
 void main_request_map_change(s_game_options const *options);
 
@@ -310,7 +293,7 @@ void __stdcall main_menu_request(long reason)
 		strncpy(options.map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options.map_path));
 		options.map_path[sizeof(options.map_path) - 1] = 0;
 		options.menu_reason = reason;
-		session_options_add_local_players(k_main_menu_local_player_count, (s_session_options *)&options);
+		session_options_add_local_players(k_main_menu_local_player_count, &options);
 		main_request_map_change(&options);
 	}
 	else
@@ -346,7 +329,7 @@ void main_request_map_change(s_game_options const *options)
 	{
 		if (options)
 		{
-			if (options->has_network_session)
+			if (options->network_session_kind)
 			{
 				return;
 			}
@@ -369,7 +352,7 @@ void main_menu_build_game_options(s_game_options *options, long reason)
 	options->game_type = _game_loop_state_main_menu;
 	string_copy_bounded(options->map_path, "scenarios\\ui\\mainmenu\\mainmenu", sizeof(options->map_path));
 	options->menu_reason = reason;
-	session_options_add_local_players(k_main_menu_local_player_count, (s_session_options *)options);
+	session_options_add_local_players(k_main_menu_local_player_count, options);
 }
 
 struct s_string_table;

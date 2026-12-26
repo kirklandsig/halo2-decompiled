@@ -6,6 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "network_session_records.h"
+#include "game_option_records.h"
 #include <string.h>
 #include <stdlib.h>
 #include <wchar.h>
@@ -25,7 +26,7 @@ enum
 	k_local_machine_mask = 1,
 	k_local_player_id_fill = 0xff,
 	k_option_sets_to_compare = 2,
-	k_maximum_updates_per_second = 300,
+	k_maximum_ticks_per_second = 300,
 	k_maximum_scenario_bsps = 16
 };
 
@@ -50,14 +51,14 @@ static inline dword string_length_bounded(const char *string, dword maximum_leng
    after its player leaves, but its machine address must then be empty. All other active players
    must belong to a machine in the roster. */
 // @retail 0x138180
-bool __stdcall session_options_are_valid(const s_session_options *options)
+bool __stdcall session_options_are_valid(const s_game_options *options)
 {
 	bool result;
 	// Check the map and simulation settings before walking the roster.
-	if (options->type >= 0 && options->type < k_session_options_type_count &&
+	if (options->game_type >= 0 && options->game_type < k_session_options_type_count &&
 		options->simulation_mode >= 0 && options->simulation_mode < k_last_network_simulation_mode + 1 &&
-		options->updates_per_second > 0 && options->updates_per_second <= k_maximum_updates_per_second &&
-		string_length_bounded(options->name, sizeof(options->name)) > 0 &&
+		options->ticks_per_second > 0 && options->ticks_per_second <= k_maximum_ticks_per_second &&
+		string_length_bounded(options->map_path, sizeof(options->map_path)) > 0 &&
 		options->starting_bsp_index >= 0 && options->starting_bsp_index < k_maximum_scenario_bsps)
 	{
 		// Every occupied machine slot needs a distinct address.
@@ -74,7 +75,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 					{
 						valid = valid &&
 							memcmp(&options->machines[machine_index],
-								&options->machines[j], sizeof(s_session_machine)) != 0;
+								&options->machines[j], sizeof(s_machine_address)) != 0;
 					}
 				}
 			}
@@ -113,7 +114,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 					{
 						if (((1 << machine_index) & machine_mask) &&
 							memcmp(&options->players[player_index].machine,
-								&options->machines[machine_index], sizeof(s_session_machine)) == 0)
+								&options->machines[machine_index], sizeof(s_machine_address)) == 0)
 						{
 							machine_slot = machine_index;
 							break;
@@ -125,7 +126,7 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 		}
 
 		// Apply the player limits and local machine requirements for this kind of game.
-		switch (options->type)
+		switch (options->game_type)
 		{
 		case _game_state_campaign:
 			valid = valid &&
@@ -173,17 +174,17 @@ bool __stdcall session_options_are_valid(const s_session_options *options)
 // Two games must agree on the map, session type, tick rate and occupied local player indices.
 // Campaign games also compare difficulty and co-op play. Multiplayer games compare the rules.
 // @retail 0x1384a0
-bool __stdcall session_options_match(const s_session_options *first, const s_session_options *second)
+bool __stdcall session_options_match(const s_game_options *first, const s_game_options *second)
 {
-	if (strcmp(first->name, second->name) == 0 &&
-		first->type == second->type &&
-		first->updates_per_second == second->updates_per_second)
+	if (strcmp(first->map_path, second->map_path) == 0 &&
+		first->game_type == second->game_type &&
+		first->ticks_per_second == second->ticks_per_second)
 	{
 		// Match local slots even when the two rosters list players in different orders.
 		dword local_player_masks[k_option_sets_to_compare];
 		for (long set_index = 0; set_index < k_option_sets_to_compare; set_index++)
 		{
-			const s_session_options *options = set_index == 0 ? first : second;
+			const s_game_options *options = set_index == 0 ? first : second;
 			local_player_masks[set_index] = 0;
 			if (options->local_machine_valid)
 			{
@@ -193,7 +194,7 @@ bool __stdcall session_options_match(const s_session_options *first, const s_ses
 					if (player->active &&
 						!player->has_left_game &&
 						memcmp(&player->machine,
-							&options->local_machine, sizeof(s_session_machine)) == 0)
+							&options->local_machine, sizeof(s_machine_address)) == 0)
 					{
 						local_player_masks[set_index] |= 1 << (byte)player->index;
 					}
@@ -203,7 +204,7 @@ bool __stdcall session_options_match(const s_session_options *first, const s_ses
 		if (local_player_masks[0] == local_player_masks[1])
 		{
 			bool equal = true;
-			switch (first->type)
+			switch (first->game_type)
 			{
 			case _game_state_campaign:
 				equal = first->is_cooperative == second->is_cooperative &&
@@ -255,10 +256,10 @@ static inline long controller_index_next(long index)
 // The game picks connected controllers first and fills any remaining places with unused indices.
 // It sorts the chosen indices before assigning players to slots on the local machine.
 // @retail 0x138640
-void __stdcall session_options_add_local_players(long count, s_session_options *options)
+void __stdcall session_options_add_local_players(long count, s_game_options *options)
 {
 	options->machine_mask = k_local_machine_mask;
-	memset(&options->machines[0], 0, sizeof(s_session_machine));
+	memset(&options->machines[0], 0, sizeof(s_machine_address));
 	options->local_machine = options->machines[0];
 	options->local_machine_valid = true;
 
@@ -321,7 +322,7 @@ void __stdcall session_options_add_local_players(long count, s_session_options *
 		wcsncpy(options->players[i].name, L"", k_session_player_name_length - 1);
 		options->players[i].name[k_session_player_name_length - 1] = 0;
 		memset(options->players[i].appearance, 0, sizeof(options->players[i].appearance));
-		if (options->type == _game_state_multiplayer)
+		if (options->game_type == _game_state_multiplayer)
 		{
 			options->players[i].team_index = (byte)i;
 		}

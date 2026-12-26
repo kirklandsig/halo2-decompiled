@@ -363,6 +363,7 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 			1 << controller_index, 0, 0);
 		return;
 	}
+	/* What becomes of the squad: the mode says so, or else the user is asked. */
 	switch (state)
 	{
 	case _session_manager_state_none:
@@ -437,10 +438,12 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 
 	bool join_pending = ((s_target_player_selection *)&g_window_manager.target_player)->join_pending;
 
+	/* The join goes on. It also answers an invitation of the friend. */
 	if (flags & ((1 << _friend_flag_received_game_invite_in_this_title_bit) | (1 << _friend_flag_received_game_invite_bit)))
 	{
 		online_friends_answer_game_invite(controller_index, friend_, _game_invite_answer_yes);
 	}
+	/* A friend in another title can only be joined there. */
 	if (!in_this_title)
 	{
 		if (join_pending)
@@ -458,6 +461,8 @@ void __stdcall online_friend_join_game(XONLINE_FRIEND *friend_, long controller_
 	memset(&none, 0, sizeof(none));
 	invited = memcmp(&friend_->gameinviteTime, &none, sizeof(none)) != 0;
 	window_manager_online_menu_close();
+
+	/* A game that runs has to end first. */
 	if (state == _session_manager_state_in_game)
 	{
 		g_window_manager.pending_join_type = join_type;
@@ -866,6 +871,7 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 
 	if (local_clan_get(&team))
 	{
+		/* The selected player: a member of the clan, or one who has an invitation. */
 		window_manager_get_target_player((s_target_player_selection *)&selection);
 		xuid = online_selection_get_xuid(&selection);
 		name = window_manager_get_target_gamertag((s_target_player_selection *)&selection);
@@ -888,6 +894,8 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 				1 << controller_index, 0, 0);
 			return;
 		}
+
+		/* Whether the user's own rank allows it. */
 		player_slot_get_clan_roster_entry(controller_index, (s_player_clan_roster_entry *)&membership);
 		if (xuid && xuid->qwUserID)
 		{
@@ -908,6 +916,8 @@ void __stdcall clan_member_change_rank(long controller_index, long rank)
 					return;
 				}
 			}
+
+			/* Remove the player, or give the new rank. */
 			if (rank == NONE)
 			{
 				long task_index = online_team_member_remove(controller_index, &team.xuid, xuid);

@@ -71,8 +71,8 @@ bool __stdcall sound_source_on_spatialization(long object_index, long tag_index,
 	if (source->flags & _sound_marker_definition_placement_flag)
 	{
 		s_sound_definition *sound = sound_definition_get(tag_index);
-		s_sound_bounds_spatialization_view *playback_bounds =
-			&((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[sound->playback_bounds_index];
+		s_sound_playback_bounds *playback_bounds =
+			&g_sound_globals_definition->playback_bounds[sound->playback_bounds_index];
 		s_sound_spatialization_settings *placement = sound_bounds_get_spatialization(playback_bounds);
 
 		if (placement)

@@ -7,6 +7,7 @@
 #include "saved_game_variant_types.h"
 #include <stddef.h>
 #include "base_definitions.h"
+#include "languages.h"
 #include "saved_game_file_names.h"
 #include "layout_checks.h"
 

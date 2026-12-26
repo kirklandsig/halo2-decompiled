@@ -29,11 +29,6 @@
 #include "string_format_and_virtual_memory.h"
 #include "x87_round.h"
 
-struct s_session_machine_address
-{
-	byte data[6];
-};
-
 /* The observer's connections use both streams and the connection's own client. */
 enum
 {
@@ -157,7 +152,7 @@ long network_observer_find_channel(s_network_observer *observer, long owner, lon
 
 // Session members identify a machine by the six hardware address bytes in its full address.
 // @retail 0x75d30
-long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, const s_session_machine_address *address)
+long network_observer_find_channel_by_machine(s_network_observer *observer, long owner, const s_machine_address *address)
 {
 	long result = NONE;
 	for (long i = 0; i < MAXIMUM_OBSERVER_CHANNELS; i++)
@@ -165,7 +160,7 @@ long network_observer_find_channel_by_machine(s_network_observer *observer, long
 		if (observer->channels[i].state && (observer->channels[i].owner_mask & (1 << owner)))
 		{
 			s_network_observer_channel *channel = &observer->channels[i];
-			s_session_machine_address machine = *(s_session_machine_address *)(((const XNADDR *)channel->remote_id)->abEnet);
+			s_machine_address machine = *(s_machine_address *)(((const XNADDR *)channel->remote_id)->abEnet);
 			if (memcmp(address, &machine, sizeof(machine)) == 0)
 			{
 				result = i;
@@ -465,13 +460,12 @@ long network_observer_channel_connect_status(s_network_observer *observer, long 
 	return result;
 }
 
-// Scaling the cost in
-// bits by the desired packets per second gives the required bandwidth in bits per second.
+// Gets the bandwidth, in bits per second, that a channel needs to send so many packets per second.
 // @retail 0x78150
-long network_observer_scaled_size(s_network_observer *observer, bool flag, real scale)
+long network_observer_scaled_size(s_network_observer *observer, bool has_callback, real packets_per_second)
 {
-	long count = flag ? observer->configuration->callback_payload_bytes : observer->configuration->standard_payload_bytes;
-	return real_to_long((real)(count * 8 + k_packet_overhead_bytes * 8) * scale);
+	long payload_bytes = has_callback ? observer->configuration->callback_payload_bytes : observer->configuration->standard_payload_bytes;
+	return real_to_long((real)(payload_bytes * 8 + k_packet_overhead_bytes * 8) * packets_per_second);
 }
 
 /* The observer closes the connection and flushes pending messages before clearing the address.
@@ -847,7 +841,8 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			/* Both send clocks start one second in the past so the first packet can go out. */
 			*(long *)((byte *)channel + offsetof(s_network_observer_channel, last_send_time)) = observer_time_get() - 1000;
 			long refresh = g_video_refresh_rate;
-			if (refresh <= 0) refresh = 60;
+			if (refresh <= 0)
+				refresh = k_default_video_refresh_rate;
 			/* The two halves of the refresh counter form one 64-bit count. */
 			*(__int64 *)((byte *)channel + offsetof(s_network_observer_channel, last_send_vblank_count)) = *(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
 			channel->flags |= _network_observer_channel_connected_flag | _network_observer_channel_was_connected_flag;
@@ -985,7 +980,7 @@ static inline real network_frame_rate(void)
 {
 	long refresh = g_video_refresh_rate;
 	if (refresh <= 0)
-		refresh = 60;
+		refresh = k_default_video_refresh_rate;
 	return refresh == 50 ? 25.0f : 30.0f;
 }
 
@@ -1071,10 +1066,10 @@ real network_observer_rate_above(s_network_observer *observer, real minimum, boo
 
 // The observer clears all channel slots and starts with bandwidth control disabled.
 // @retail 0x75970
-bool network_observer_initialize(s_network_observer *observer, void *unknown04, s_network_observer_configuration *configuration, void *unknown0c, void *link)
+bool network_observer_initialize(s_network_observer *observer, void *packet_link, s_network_observer_configuration *configuration, void *protocol_registry, void *link)
 {
-	observer->packet_link = unknown04;
-	observer->protocol_registry = unknown0c;
+	observer->packet_link = packet_link;
+	observer->protocol_registry = protocol_registry;
 	observer->link = link;
 	observer->configuration = configuration;
 	memset(observer->owners, 0, sizeof(observer->owners));
@@ -1097,15 +1092,15 @@ bool network_observer_initialize(s_network_observer *observer, void *unknown04, 
 }
 
 /* The total delivery rate in bits per second can raise the smoothed estimate but cannot lower it.
-   The ratio of qualifying channels (size) to active channels (count) must stay above the
+   The ratio of qualifying channels to active channels must stay above the
    threshold for a full period before the observer counts that period as unconstrained. */
 // @retail 0x77f90
-void network_observer_update_bandwidth(s_network_observer *observer, long value, long count, long size)
+void network_observer_update_bandwidth(s_network_observer *observer, long delivery_rate, long active_channel_count, long qualifying_channel_count)
 {
-	if (count > 0)
+	if (active_channel_count > 0)
 	{
 		bool over;
-		if ((real)size > (real)count * observer->configuration->qualifying_channel_fraction)
+		if ((real)qualifying_channel_count > (real)active_channel_count * observer->configuration->qualifying_channel_fraction)
 			over = true;
 		else
 			over = false;
@@ -1120,10 +1115,10 @@ void network_observer_update_bandwidth(s_network_observer *observer, long value,
 			observer->period_start_time = observer_time_get();
 		}
 	}
-	if (value > observer->peak_bandwidth)
-		observer->peak_bandwidth = value;
-	if (observer->smoothed_bandwidth != NONE && value > observer->smoothed_bandwidth)
-		observer->smoothed_bandwidth += (value - observer->smoothed_bandwidth) >> observer->configuration->bandwidth_smoothing_shift;
+	if (delivery_rate > observer->peak_bandwidth)
+		observer->peak_bandwidth = delivery_rate;
+	if (observer->smoothed_bandwidth != NONE && delivery_rate > observer->smoothed_bandwidth)
+		observer->smoothed_bandwidth += (delivery_rate - observer->smoothed_bandwidth) >> observer->configuration->bandwidth_smoothing_shift;
 }
 
 static inline void observer_statistics_reset(s_network_statistics *statistics)
@@ -2070,12 +2065,12 @@ void network_observer_set_voice_capacities(s_network_observer *observer)
 	s_network_observer *const *observer_reference = &observer;
 	for (long index = MAXIMUM_PLAYERS_PER_SESSION; index > 0; index--)
 	{
-		if (!found_upper && (*observer_reference)->estimated_bandwidth >= g_network_configuration.levels[1].values[index])
+		if (!found_upper && (*observer_reference)->estimated_bandwidth >= g_network_configuration.voice_bandwidth_thresholds[_voice_bandwidth_active].values[index])
 		{
 			upper = index;
 			found_upper = true;
 		}
-		if (!found_lower && (*observer_reference)->estimated_bandwidth >= g_network_configuration.levels[0].values[index])
+		if (!found_lower && (*observer_reference)->estimated_bandwidth >= g_network_configuration.voice_bandwidth_thresholds[_voice_bandwidth_passive].values[index])
 		{
 			lower = index;
 			found_lower = true;
@@ -2494,9 +2489,9 @@ void network_observer_update_channel_budgets(s_network_observer *observer)
 // Before the network frees its connection pool, the observer releases the connections
 // and keeps the channels so network_observer_recreate_connections can reconnect them.
 // @retail 0x78880
-void __stdcall network_observer_dispose_connections(void *p)
+void __stdcall network_observer_dispose_connections(void *context)
 {
-	s_network_observer *observer = (s_network_observer *)p;
+	s_network_observer *observer = (s_network_observer *)context;
 	for (long i = 0; i < MAXIMUM_OBSERVER_CHANNELS; i++)
 	{
 		s_network_observer_channel *channel = &observer->channels[i];
@@ -2637,11 +2632,11 @@ static __forceinline bool transport_address_is_own_machine(const s_network_addre
 // An incoming handshake needs a channel with an owner for the remote machine.
 // The reply is a refusal with the sequence number of the request, or comes from the connection itself.
 // @retail 0x785d0
-void __stdcall network_observer_answer_connect_request(void *unknown10, s_network_address_and_port const *address, void const *message)
+void __stdcall network_observer_answer_connect_request(void *observer_pointer, s_network_address_and_port const *address, void const *message)
 {
 	// The original keeps the session ID and the refusal in the same place on its stack.
 	union { XNKID session_id; long refusal_message[2]; } outcome;
-	s_network_observer *observer = (s_network_observer *)unknown10;
+	s_network_observer *observer = (s_network_observer *)observer_pointer;
 	const long *request = (const long *)message;
 	long failure;
 	if (transport_security_get_connect_status(address) != _transport_connect_status_connected)

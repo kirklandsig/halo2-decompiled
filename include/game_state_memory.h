@@ -8,6 +8,8 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* The game state holds the part for the processor, which starts with the header, and then the part for the graphics
+   device. */
 enum
 {
 	k_checkpoint_slot_count = 2,
@@ -16,7 +18,7 @@ enum
 	k_game_state_size = k_game_state_cpu_bytes + k_game_state_video_bytes
 };
 
-/* the header at the start of the game state (0x1288 bytes) */
+/* the header at the start of the game state */
 struct s_arena_header
 {
 	long checksum;                /* over the sizes of all allocations; a save must have the same */
@@ -25,7 +27,7 @@ struct s_arena_header
 	char version[0x20];
 	dword map_identifier;
 	dword unknown12c;
-	long session_options[0x446];  /* The saved session options occupy 0x1118 bytes. */
+	long session_options[0x446];  /* an s_game_options, which this header does not know */
 	short loaded_level_part;      /* the index of the loaded structure BSP */
 	byte unknown124a[0x1288 - 0x124a];
 };

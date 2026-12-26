@@ -13,6 +13,7 @@
 #include "object_looping_sound_playback.h"
 #include "sound_permutations.h"
 #include "sound_playback.h"
+#include "sound_definition_records.h"
 #include "record_pool.h"
 #include "looping_sound_tag_lookup.h"
 #include "cutscene_state.h"
@@ -451,18 +452,12 @@ void looping_sound_stop_tag_quickly(long tag_index)
 	looping_sounds_stop_tag(tag_index, _looping_sound_stop_fast_fade);
 }
 
-struct s_sound_duration_view
-{
-	byte unknown00[0x10];
-	long duration;
-};
-
 // Returns the time left of a sound in thirtieths of a second, by the duration in milliseconds that its tag
 // holds.
 // @retail 0x18a1c0
 long sound_impulse_tag_time_left(long tag_index)
 {
-	s_sound_duration_view *sound = (s_sound_duration_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 	real duration = (real)sound->duration * 0.001f;
 	long duration_in_thirtieths = real_to_long(duration * 30.0f);
 	long ticks = sound_impulse_get_remaining_ticks(tag_index, duration_in_thirtieths);

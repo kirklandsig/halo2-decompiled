@@ -600,7 +600,8 @@ void c_session_message_dispatcher::handle_game_results(const s_network_message_g
 
 #define CONNECTION(index) (&((s_link_connection *)g_link_connections)[index])
 
-// The machine that refuses may only need more time. Then the handshake goes on, else the connection closes.
+// The machine that refuses may only need more time. Then the handshake goes on, else the connection closes. No
+// machine gives the reasons 0, 2, 5, 6 and 7.
 static __forceinline void link_connection_close_refused(s_link_connection *connection, long reason)
 {
 	switch (reason)
@@ -674,6 +675,7 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 	s_network_address_and_port address;
 	switch (message_type)
 	{
+	/* leaving and closing a session */
 	case _network_message_type_leave_session:
 		if (connection->state == _link_connection_state_established && link_connection_get_address(connection, &address))
 			remove_leaving_member((const s_session_id *)message, &address);
@@ -686,6 +688,8 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 		if (connection->state == _link_connection_state_established && link_connection_get_address(connection, &address))
 			handle_session_boot((const s_session_id *)message, &address);
 		return;
+
+	/* a new host of the session */
 	case _network_message_type_host_handoff:
 		if (connection->state == _link_connection_state_established)
 			handle_host_handoff((const s_network_message_handoff *)message, channel_index);
@@ -722,6 +726,8 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 		if (connection->state == _link_connection_state_established && link_connection_get_address(connection, &address))
 			handle_election_refuse((const s_session_id *)message, &address);
 		return;
+
+	/* the members and players of the session */
 	case _network_message_type_membership_update:
 		if (connection->state == _link_connection_state_established)
 			handle_membership_update((const s_session_id *)message, channel_index);
@@ -754,6 +760,8 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 		if (connection->state == _link_connection_state_established)
 			handle_player_properties((const s_network_message_player_properties *)message, channel_index);
 		return;
+
+	/* the settings of the session */
 	case _network_message_type_parameters_update:
 		if (connection->state == _link_connection_state_established)
 			handle_parameters_update((const s_session_id *)message, channel_index);
@@ -770,6 +778,8 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 		if (connection->state == _link_connection_state_established)
 			handle_mode_acknowledge((const s_network_message_mode_acknowledge *)message, channel_index);
 		return;
+
+	/* the simulation of the game */
 	case _network_message_type_view_establishment:
 		if (connection->state == _link_connection_state_established)
 			handle_view_establishment((const s_view_establishment_state *)message, channel_index);
@@ -794,6 +804,8 @@ void c_session_message_dispatcher::dispatch_connection_message(long channel_inde
 		if (connection->state == _link_connection_state_established)
 			handle_game_results((const s_network_message_game_results *)message, channel_index);
 		return;
+
+	/* the connection itself */
 	case _network_message_type_connect_establish:
 		network_message_handle_connect_establish(channel_index, (const s_network_message_connect_establish *)message);
 		return;

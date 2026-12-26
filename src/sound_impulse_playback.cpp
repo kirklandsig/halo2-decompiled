@@ -53,8 +53,8 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			{
 				*duration = sound_permutation_choice_duration(tag_index, &slot->permutation);
 			}
-			s_sound_tag *tag = (s_sound_tag *)g_tag_instances[tag_index & 0xffff].bytes;
-			s_sound_bounds_spatialization_view *playback_bounds = &((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds[tag->playback_bounds_index];
+			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+			s_sound_playback_bounds *playback_bounds = &g_sound_globals_definition->playback_bounds[tag->playback_bounds_index];
 			s_sound_spatialization_settings *spatialization = NULL;
 			if (playback_bounds->spatialization.flags & k_sound_placement_flags)
 				spatialization = &playback_bounds->spatialization;
@@ -67,6 +67,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 
 			if (object_index == NONE && !positioned)
 			{
+				/* The same for every listener, wherever they are. */
 				s_sound_request request;
 				request.location.distance_mode = _sound_distance_from_point;
 				request.location.flags = _sound_location_unread_flag;
@@ -83,6 +84,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			}
 			else
 			{
+				/* At the head of the object, or in a direction that the sound itself gives. */
 				s_sound_source_description description;
 				description.flags = 0;
 				if (object_index != NONE)

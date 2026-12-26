@@ -41,7 +41,7 @@ long sound_permutation_chunks_size(long chunk_count, s_sound_permutation const *
 
 	for (long chunk_index = 0; chunk_index < chunk_count; chunk_index++)
 	{
-		size += SOUND_CHUNK_SIZE(&SOUND_GLOBALS_DEFINITIONS->chunks[permutation->first_chunk + chunk_index]);
+		size += SOUND_CHUNK_SIZE(&g_sound_globals_definition->chunks[permutation->first_chunk + chunk_index]);
 	}
 	return size;
 }
@@ -58,23 +58,20 @@ long sound_format_duration_to_bytes(long channel_type, long format, long sample_
 	return g_sound_channel_count_table[channel_type] * g_sound_block_size_table[format] * real_truncate(block_count);
 }
 
-// Keep the two short-aligned views. Reading the pitches through the full records changes the loads.
-/* Pitch limits in the per-sound playback bounds. */
+/* The playback bounds and the playback parameters of a sound, each as far as its two pitches, which are fields of
+   their own here to match the original's code. */
 struct s_sound_pitch_limits
 {
-	byte unknown00[0x18];
+	byte unknown00[offsetof(s_sound_playback_bounds, pitch)];
 	short pitch_lower;
 	short pitch_upper;
-	byte unknown1c[0x38 - 0x1c];
 };
 
-/* The pitch bounds of playback parameters. */
 struct s_sound_playback_pitch_bounds
 {
-	byte unknown00[8];
+	byte unknown00[offsetof(s_sound_playback_parameters, pitch)];
 	short pitch_lower;
 	short pitch_upper;
-	byte unknown0c[8];
 };
 
 /* Uses both lower pitch bounds to find the longest playback time in milliseconds. */
@@ -82,12 +79,12 @@ struct s_sound_playback_pitch_bounds
 real sound_permutation_duration(s_sound_definition const *definition,
 	s_sound_pitch_range const *permutation_set, long byte_count)
 {
-	s_sound_globals_definitions_view *globals = SOUND_GLOBALS_DEFINITIONS;
+	s_sound_globals *globals = g_sound_globals_definition;
 	s_sound_pitch_limits const *sound_pitch_bounds =
 		(s_sound_pitch_limits const *)&globals->playback_bounds[definition->playback_bounds_index];
 	s_sound_playback_pitch_bounds const *parameter_pitch_bounds =
 		(s_sound_playback_pitch_bounds const *)&globals->playback_parameters[definition->playback_index];
-	long natural_pitch = SOUND_GLOBALS_DEFINITIONS->pitch_bounds[permutation_set->bounds_index].natural_pitch;
+	long natural_pitch = g_sound_globals_definition->pitch_bounds[permutation_set->bounds_index].natural_pitch;
 	short lower_sound_pitch = sound_pitch_bounds->pitch_lower;
 	long pitch = (short)(lower_sound_pitch > sound_pitch_bounds->pitch_upper ?
 		sound_pitch_bounds->pitch_upper : lower_sound_pitch) +
@@ -105,11 +102,11 @@ real sound_definition_permutation_duration(long definition_index, long pitch_ran
 {
 	s_sound_definition *definition = sound_definition_get(definition_index);
 	s_sound_pitch_range *selected_range =
-		&SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + pitch_range_index];
+		&g_sound_globals_definition->pitch_ranges[definition->pitch_range_base + pitch_range_index];
 
 	return sound_permutation_duration(definition, selected_range,
-		SOUND_GLOBALS_DEFINITIONS->permutations[selected_range->first_permutation + permutation_index].byte_count) *
-		(real)exp((pitch - SOUND_GLOBALS_DEFINITIONS->pitch_bounds[selected_range->bounds_index].natural_pitch) *
+		g_sound_globals_definition->permutations[selected_range->first_permutation + permutation_index].byte_count) *
+		(real)exp((pitch - g_sound_globals_definition->pitch_bounds[selected_range->bounds_index].natural_pitch) *
 			k_sound_cents_to_exponent);
 }
 
@@ -133,28 +130,17 @@ short sound_definition_rate_limit_pitch_range(long stage_index, s_sound_definiti
 	return result;
 }
 
-struct s_short_bounds
-{
-	short lower;
-	short upper;
-};
-
-/* The bounds of a pitch range (s_sound_pitch_bounds) as pairs. */
-struct s_sound_pitch_bounds_view
-{
-	short natural_pitch;
-	s_short_bounds natural;
-	s_short_bounds playback;
-};
-
 static inline s_sound_pitch_range *sound_definition_pitch_range_get(s_sound_definition const *definition, long pitch_range_index)
 {
-	return &SOUND_GLOBALS_DEFINITIONS->pitch_ranges[definition->pitch_range_base + pitch_range_index];
+	return &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base + pitch_range_index];
 }
 
-static inline s_sound_pitch_bounds_view *sound_pitch_bounds_get(s_sound_pitch_range const *permutation_set)
+/* The table is stepped through as rows of shorts to match the original's code. */
+typedef short t_pitch_bounds_shorts[sizeof(s_sound_pitch_bounds) / sizeof(short)];
+
+static inline s_sound_pitch_bounds *sound_pitch_bounds_get(s_sound_pitch_range const *permutation_set)
 {
-	return (s_sound_pitch_bounds_view *)&SOUND_GLOBALS_DEFINITIONS->pitch_bounds[permutation_set->bounds_index];
+	return (s_sound_pitch_bounds *)&((t_pitch_bounds_shorts *)g_sound_globals_definition->pitch_bounds)[permutation_set->bounds_index];
 }
 
 static inline bool sound_bounds_contain(s_short_bounds const *bounds, real pitch)
@@ -164,12 +150,12 @@ static inline bool sound_bounds_contain(s_short_bounds const *bounds, real pitch
 
 // Prefer the previous range when several fit. Return NONE if every range is empty.
 // @retail 0x218f50
-short sound_definition_choose_pitch_range(s_looping_playback_definition *playback_definition, short previous, real pitch)
+short sound_definition_choose_pitch_range(s_sound_definition *playback_definition, short previous, real pitch)
 {
 	// Written this way to match the original's code.
 	// The compiler reads the whole argument slot and uses only its low half.
 	long previous_index = *(long const *)&previous;
-	s_sound_definition *definition = (s_sound_definition *)playback_definition;
+	s_sound_definition *definition = playback_definition;
 	long count = definition->pitch_range_count;
 	long best_index = NONE;
 
@@ -178,7 +164,7 @@ short sound_definition_choose_pitch_range(s_looping_playback_definition *playbac
 	{
 		s_sound_pitch_range *permutation_set = sound_definition_pitch_range_get(definition, (short)previous_index);
 
-		if (sound_bounds_contain(&sound_pitch_bounds_get(permutation_set)->playback, pitch) &&
+		if (sound_bounds_contain(&sound_pitch_bounds_get(permutation_set)->inner, pitch) &&
 			permutation_set->permutation_count > 0)
 		{
 			return (short)previous_index;
@@ -193,19 +179,19 @@ short sound_definition_choose_pitch_range(s_looping_playback_definition *playbac
 
 		if (permutation_set->permutation_count > 0)
 		{
-			s_sound_pitch_bounds_view *bounds = sound_pitch_bounds_get(permutation_set);
+			s_sound_pitch_bounds *bounds = sound_pitch_bounds_get(permutation_set);
 			real distance;
 
-			if (sound_bounds_contain(&bounds->playback, pitch))
+			if (sound_bounds_contain(&bounds->inner, pitch))
 			{
 				return index;
 			}
 
-			// Inside the natural bounds the subtraction can give a negative distance.
-			if (pitch > (real)bounds->natural.upper)
-				distance = pitch - (real)bounds->natural.upper;
+			// Inside the outer bounds the subtraction can give a negative distance.
+			if (pitch > (real)bounds->outer.upper)
+				distance = pitch - (real)bounds->outer.upper;
 			else
-				distance = (real)bounds->natural.lower - pitch;
+				distance = (real)bounds->outer.lower - pitch;
 
 			if (distance < best_distance)
 			{

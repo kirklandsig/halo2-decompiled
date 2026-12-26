@@ -95,23 +95,6 @@ struct s_game_local_player_location
 };
 CHECK_OFFSET(s_game_local_player_location, location.cluster_index, 0x10);
 
-/* A camera point of the scenario. */
-struct s_scenario_point
-{
-	byte unknown00[0x28];
-	point3f position;
-	byte unknown34[0xc];
-};
-CHECK_SIZE(s_scenario_point, 0x40);
-
-/* The scenario (g_scenario), as the focus reads it. */
-struct s_scenario_points_view
-{
-	byte unknown00[0x1ec];
-	s_scenario_point *points;
-};
-CHECK_OFFSET(s_scenario_points_view, points, 0x1ec);
-
 /* An object up to its location, which is valid only with has_location. */
 struct s_object_location_view
 {

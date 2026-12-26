@@ -30,6 +30,7 @@
 #include "network_session_leader_query.h"
 #include "online_mutelist.h"
 #include "network_session_leave_query.h"
+#include "game_option_records.h"
 
 enum
 {
@@ -39,16 +40,6 @@ enum
 CHECK_OFFSET(XNADDR, abEnet, 0xa);
 CHECK_OFFSET(s_network_observer, owners, 0x14);
 CHECK_SIZE(s_network_observer_owner, 0x24);
-
-/* Game options supply the machine addresses when there is no session. */
-struct s_watcher_machine_options
-{
-	byte unknown00[0x270];
-	dword mask;
-	s_machine_address machines[k_machine_mask_bits];
-	bool local_valid;
-	s_machine_address local;
-};
 
 struct s_watcher_membership
 {
@@ -76,7 +67,7 @@ static inline void simulation_world_set_local_address(c_simulation_world_state *
 // @retail 0x83000
 void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 {
-	s_watcher_machine_options *options = (s_watcher_machine_options *)g_current_game;
+	s_game_options *options = (s_game_options *)&g_current_game->game_type;
 	if (g_current_game->game_type == _game_state_campaign || g_current_game->game_type == _game_state_multiplayer)
 	{
 		c_network_game_session *session = 0;
@@ -121,17 +112,17 @@ void simulation_watcher_initialize_machines(s_simulation_world_owner *watcher)
 	else
 	{
 		// Without a session, find the local address in the map's starting roster.
-		watcher->machine_mask = options->mask;
+		watcher->machine_mask = options->machine_mask;
 		memcpy(watcher->machine_addresses, options->machines, sizeof(options->machines));
 		watcher->has_machine_changes = false;
 		watcher->local_member_index = NONE;
-		if (options->local_valid)
+		if (options->local_machine_valid)
 		{
 			for (long i = 0; i < k_machine_mask_bits; i++)
 			{
 				if ((watcher->machine_mask & (1 << i)) &&
 					!memcmp(&((s_machine_address *)watcher->machine_addresses)[i],
-						&options->local, sizeof(s_machine_address)))
+						&options->local_machine, sizeof(s_machine_address)))
 					watcher->local_member_index = i;
 			}
 		}
@@ -942,8 +933,8 @@ bool __stdcall simulation_watcher_apply_membership(s_simulation_world_owner *wat
 						// Return any outstanding join buffer before detaching the view.
 						if (view->type == _view_synchronous_client && view->buffer)
 						{
-							view->ring_capacity = 0;
-							view->ring_storage = 0;
+							view->join_queue.size = 0;
+							view->join_queue.data = 0;
 							texture_cache_take_back_block((long)view->buffer);
 							view->buffer = 0;
 							view->buffer_size = 0;

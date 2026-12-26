@@ -18,7 +18,6 @@
 enum
 {
 	k_minimum_vblank_interval = 2,
-	k_default_video_refresh_rate = 60,
 	k_maximum_late_vblanks = 0x7fff
 };
 

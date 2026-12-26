@@ -19,8 +19,6 @@
 #include "object_attachment.h"
 #include "record_pool.h"
 
-struct s_cutscene_globals;
-
 /* A looping sound, s_looping_sound in object_looping_sound_playback.cpp. source_or_end_time is the object that
    it follows, or the tick at which a detached one ends, or NONE. The flags are e_object_looping_sound_bit. */
 struct s_looping_sound_frame_view

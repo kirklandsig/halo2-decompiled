@@ -26,30 +26,17 @@
 #include "game_loop.h"
 #include "squad_management.h"
 #include "map_resource_startup.h"
+#include "game_option_records.h"
 #include "campaign_startup.h"
 #include "window_manager.h"
-
-struct s_session_options;
-struct s_game_options;
-struct s_game_options_map_path;
-struct s_campaign_start_options_view;
-struct s_map_start_options_view
-{
-	long game_type;
-	byte field_4[0x120 - 4];
-	short initial_bsp_index;
-	byte field_122[0x264 - 0x122];
-	long menu_reason;
-	byte field_268[0x1118 - 0x268];
-};
 
 // The union keeps the alignment of the saved options to match the original's code.
 struct s_map_restart_options
 {
 	union
 	{
-		s_map_start_options_view start_options;
-		double field_8;
+		s_game_options start_options;
+		double alignment;
 	};
 };
 
@@ -65,14 +52,14 @@ bool g_main_map_failure_recovery_active;
 // The game sets up objects, lights and players before it activates the starting BSP.
 // If that BSP fails to load, the game ends the map before the engine or launch script starts.
 // @retail 0x18f000
-bool main_start_loaded_map(s_map_start_options_view const *options)
+bool main_start_loaded_map(s_game_options const *options)
 {
 	bool started = false;
-	game_map_begin((s_game_options const *)options);
+	game_map_begin(options);
 	object_placement_spawn_map_objects(false);
 	lights_create_from_scenario(g_current_game->game_type);
 	game_add_from_options();
-	short starting_bsp = options->initial_bsp_index;
+	short starting_bsp = options->starting_bsp_index;
 	if (structure_change(starting_bsp, true))
 	{
 		g_current_game->is_running = true;
@@ -99,13 +86,13 @@ bool main_start_loaded_map(s_map_start_options_view const *options)
 // @retail 0x18efa0
 void main_recover_from_map_failure(void)
 {
-	s_map_start_options_view menu_options;
+	s_game_options menu_options;
 	main_unload_current_map();
 	if (!g_main_map_failure_recovery_active)
 	{
 		g_main_map_failure_recovery_active = true;
-		main_menu_build_game_options((s_game_options *)&menu_options, _menu_open_reason_none);
-		main_change_map((s_session_options *)&menu_options);
+		main_menu_build_game_options(&menu_options, _menu_open_reason_none);
+		main_change_map(&menu_options);
 		g_main_map_failure_recovery_active = false;
 	}
 	else
@@ -120,20 +107,20 @@ void main_recover_from_map_failure(void)
 // The change discards pending requests for the old map. Null options mean an unload only.
 // A failed load or startup returns false even if recovery succeeds in opening the menu.
 // @retail 0x18e8b0
-bool __stdcall main_change_map(s_session_options const *requested_options)
+bool __stdcall main_change_map(s_game_options const *requested_options)
 {
 	bool succeeded = false;
 	// The indirect read after unloading matches the original's code.
-	s_session_options const *const *options_reference = &requested_options;
+	s_game_options const *const *options_reference = &requested_options;
 	main_unload_current_map();
-	s_session_options const *options = *(s_session_options const *volatile *)options_reference;
+	s_game_options const *options = *(s_game_options const *volatile *)options_reference;
 	main_globals.switch_structure_bsp = false;
 	main_globals.reset_map = false;
 	main_globals.revert_pending = false;
 	main_globals.player_revert_pending = false;
 	main_globals.save_map = false;
 	main_globals.quit_game = false;
-	game_memory_switch_stage((s_game_options const *)options);
+	game_memory_switch_stage(options);
 	if (!options)
 	{
 		main_map_enter_unloaded_state();
@@ -141,14 +128,12 @@ bool __stdcall main_change_map(s_session_options const *requested_options)
 		goto done;
 	}
 	memset(g_input_globals.gamepad_states, 0, sizeof(g_input_globals.gamepad_states));
-	if (main_load_from_options((s_game_options_map_path const *)options) &&
-		main_start_loaded_map((s_map_start_options_view const *)options))
+	if (main_load_from_options(options) && main_start_loaded_map(options))
 	{
-		if (((s_map_start_options_view const *)options)->game_type == _game_state_campaign)
-			campaign_on_map_started((s_campaign_start_options_view const *)options);
-		else if (((s_map_start_options_view const *)options)->game_type == _game_loop_state_main_menu &&
-			!main_play_intro_movie())
-			window_manager_open_initial_screen(((s_map_start_options_view const *)options)->menu_reason);
+		if (options->game_type == _game_state_campaign)
+			campaign_on_map_started(options);
+		else if (options->game_type == _game_loop_state_main_menu && !main_play_intro_movie())
+			window_manager_open_initial_screen(options->menu_reason);
 		succeeded = true;
 		goto done;
 	}
@@ -167,8 +152,8 @@ void main_restart_current_map(void)
 	s_map_restart_options restart_options;
 	g_main_map_restart_in_progress = true;
 	players_prepare_for_map_reset();
-	restart_options.start_options = *(s_map_start_options_view *)((byte *)g_current_game + 8);
-	if (restart_options.start_options.initial_bsp_index == g_scenario_loaded_structure)
+	restart_options.start_options = *(s_game_options *)&g_current_game->game_type;
+	if (restart_options.start_options.starting_bsp_index == g_scenario_loaded_structure)
 		game_bsp_end();
 	else
 		structure_change(NONE, true);
@@ -206,7 +191,7 @@ void main_perform_pending_map_change(void)
 			}
 		}
 		else
-			main_change_map((s_session_options const *)&g_main_pending_game_options);
+			main_change_map(&g_main_pending_game_options);
 		g_main_map_change_pending = false;
 		g_main_map_unload_requested = false;
 		g_main_map_change_unused = 0;

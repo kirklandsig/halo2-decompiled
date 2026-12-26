@@ -58,12 +58,6 @@ struct s_sound_object_header
 	s_sound_object_view *object;
 };
 
-struct s_sound_tag_class
-{
-	byte unknown00[2];
-	char sound_class_index;
-};
-
 struct s_unknown_5c;
 s_object *object_try_get(long object_index, dword type_mask);
 
@@ -116,9 +110,9 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 
 	if (object_index == NONE || result)
 	{
-		s_sound_tag *sound = (s_sound_tag *)((s_tag_instance_view *)g_tag_instances)[tag_index & 0xffff].data;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		register long playback_bounds_index = sound->playback_bounds_index;
-		s_sound_bounds_spatialization_view *playback_bounds = ((s_sound_globals_view *)g_sound_globals_definition)->playback_bounds;
+		s_sound_playback_bounds *playback_bounds = g_sound_globals_definition->playback_bounds;
 		s_sound_spatialization_settings *class_spatialization = sound_bounds_get_spatialization(
 			&playback_bounds[playback_bounds_index]);
 
@@ -145,7 +139,7 @@ bool __stdcall sound_source_update_object(long object_index, long tag_index, s_s
 
 	if (object && !object_or_parent_hidden(object_index))
 	{
-		s_sound_tag_class *sound = (s_sound_tag_class *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		if (!TEST_FIELD_BIT(object->body_depleted) || !TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->stops_on_source_death))
 		{
 			s_location object_location;
@@ -266,14 +260,14 @@ long sound_cluster_find_nearest_portal(long cluster_index, point3f const *point,
 	return result;
 }
 
-static inline s_sound_animation_block *sound_animation_block_get(s_sound_animation_tag_view const *sound)
+static inline s_sound_animation_block *sound_animation_block_get(s_sound_definition const *sound)
 {
 	short animation_data_index = sound->animation_data_index;
 	s_sound_animation_block *result = NULL;
 
 	if (animation_data_index != NONE)
 	{
-		result = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index];
+		result = &g_sound_globals_definition->sound_animations[animation_data_index];
 	}
 	return result;
 }
@@ -281,16 +275,16 @@ static inline s_sound_animation_block *sound_animation_block_get(s_sound_animati
 // Requests cached animation data for a unit's sound when its class allows voice sharing on the object.
 // The two unused arguments are the index of the playing sound and the address of its marker.
 // @retail 0x18c630
-void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long a, long b)
+void __stdcall sound_source_on_voice_start(long object_index, long tag_index, long sound_index, long marker)
 {
-	s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 
 	if (object_try_get(object_index, k_object_unit_mask) && TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
 	{
 		short animation_data_index = sound->animation_data_index;
 		s_sound_animation_block *animation_block = NULL;
 		if (animation_data_index != NONE)
-			animation_block = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index];
+			animation_block = &g_sound_globals_definition->sound_animations[animation_data_index];
 		if (animation_block)
 		{
 			geometry_cache_block_acquire(&animation_block->block, 2);
@@ -303,10 +297,10 @@ void __stdcall sound_source_on_voice_start(long object_index, long tag_index, lo
 // @retail 0x18ca20
 void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_index, s_sound_permutation const *permutation, real scale)
 {
-	s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 	short animation_data_index = sound->animation_data_index;
-	s_sound_animation_entry *entry = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index].data->entries[permutation->entry_index];
-	s_sound_animation_data *data = ((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index].data;
+	s_sound_animation_entry *entry = &g_sound_globals_definition->sound_animations[animation_data_index].data->entries[permutation->animation_entry_index];
+	s_sound_animation_data *data = g_sound_globals_definition->sound_animations[animation_data_index].data;
 	long count = entry->data_count;
 
 	if (count > 0 && g_object_looping_sounds->valid && object_try_get(object_index, k_object_unit_mask))
@@ -324,20 +318,20 @@ void __stdcall sound_permutation_apply_unit_curves(long object_index, long tag_i
 // @retail 0x18c720
 void sound_animation_follow_time(long tag_index, long object_index, long set_index, long permutation_index, real scale)
 {
-	s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
+	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 
 	if (!(sound->flags & _sound_definition_leaves_unit_still_flag) && TEST_FIELD_BIT(sound_class_by_index(sound->sound_class_index)->shares_object_voice))
 	{
 		short animation_data_index = sound->animation_data_index;
 		s_sound_animation_block *animation_block = NULL;
 		if (animation_data_index != NONE)
-			animation_block = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sound_animations[animation_data_index];
+			animation_block = &g_sound_globals_definition->sound_animations[animation_data_index];
 		if (animation_block && (geometry_cache_block_acquire(&animation_block->block, 2) || animation_block->count > 0))
 		{
-			s_sound_permutation_set *set = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sets[sound->pitch_range_base + set_index];
+			s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + set_index];
 
 			unit_animation_smooth_sound_weight(object_index, sound_permutation_sample_weight(tag_index, (short)set_index, (short)permutation_index, real_to_long(scale * 30.0f)));
-			sound_permutation_apply_unit_curves(object_index, tag_index, &((s_sound_globals_animation_view *)g_sound_globals_definition)->permutations[set->first_permutation + permutation_index], scale);
+			sound_permutation_apply_unit_curves(object_index, tag_index, &g_sound_globals_definition->permutations[set->first_permutation + permutation_index], scale);
 		}
 	}
 }
@@ -349,9 +343,9 @@ void __stdcall sound_source_on_voice_update(long object_index, long unused, long
 {
 	if (object_index != NONE && permutation && object_try_get(object_index, k_object_unit_mask))
 	{
-		s_sound_animation_tag_view *sound = (s_sound_animation_tag_view *)g_tag_instances[tag_index & 0xffff].bytes;
-		s_sound_permutation_set *set = &((s_sound_globals_animation_view *)g_sound_globals_definition)->sets[sound->pitch_range_base + set_index];
-		s_sound_permutation *first = &((s_sound_globals_animation_view *)g_sound_globals_definition)->permutations[set->first_permutation];
+		s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[sound->pitch_range_base + set_index];
+		s_sound_permutation *first = &g_sound_globals_definition->permutations[set->first_permutation];
 
 		sound_animation_follow_time(tag_index, object_index, set_index, (s_sound_permutation *)permutation - first, *(real *)&scale);
 	}

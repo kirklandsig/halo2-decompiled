@@ -299,7 +299,7 @@ bool render_object_camera_view(s_render_player_view const *source)
 				render_target_copy_screen(target, true);
 		}
 	}
-	if (!g_cutscene_globals || !((byte *)g_cutscene_globals)[5])
+	if (!g_cutscene_globals || !g_cutscene_globals->is_playing)
 	{
 		memset(g_object_camera, 0, sizeof(g_object_camera));
 		g_object_camera[0] = NONE;

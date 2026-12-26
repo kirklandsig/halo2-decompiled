@@ -11,6 +11,9 @@
 #include <xhv.h>
 #include "loop_allocator.h"
 
+/* Voice chat has a channel for each of the 16 players of a session. */
+enum { k_maximum_voice_players = 16 };
+
 /* What the voice engine does with a controller port. The numbers are places in g_voice_processing_mode_table. */
 enum e_voice_port_mode
 {

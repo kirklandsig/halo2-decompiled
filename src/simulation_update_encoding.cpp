@@ -112,7 +112,7 @@ void simulation_player_update_encode(s_bitstream *stream, const s_simulation_pla
 		{
 			bitstream_write_buffer(stream, &update->machine, k_machine_address_bits);
 			stream_write_checked(stream, update->controller_index, k_controller_index_bits);
-			stream_write_checked(stream, update->gamepad_index, k_player_slot_bits);
+			stream_write_checked(stream, update->gamepad_index, k_machine_player_slot_bits);
 		}
 	}
 	if (update->type == _player_change_add || update->type == _player_change_configuration)
@@ -143,7 +143,7 @@ bool simulation_player_update_decode(s_bitstream *stream, s_simulation_player_up
 		{
 			bitstream_read_buffer(stream, &update->machine, k_machine_address_bits);
 			update->controller_index = bitstream_read_number(stream, k_controller_index_bits);
-			update->gamepad_index = bitstream_read_number(stream, k_player_slot_bits);
+			update->gamepad_index = bitstream_read_number(stream, k_machine_player_slot_bits);
 			result = update->controller_index >= 0 && update->controller_index < k_local_player_limit &&
 				update->gamepad_index >= 0 && update->gamepad_index < k_local_player_limit;
 		}

@@ -606,13 +606,13 @@ void session_search_get_progress(
 	}
 }
 
-/* The comparison returns true when a belongs after b. Higher scores come first. Ties favor shorter
-   round trips when a has a measurement, then closer average levels and fewer open slots. */
+/* Tells whether the first of two results belongs after the second. Higher scores come first. Ties favor shorter
+   round trips when the first has a measurement, then closer average levels and fewer open slots. */
 // @retail 0x90f10
-bool __stdcall session_search_result_follows(void const *a, void const *b, void const *context)
+bool __stdcall session_search_result_follows(void const *left, void const *right, void const *context)
 {
-	s_search_result const *first = (s_search_result const *)a;
-	s_search_result const *second = (s_search_result const *)b;
+	s_search_result const *first = (s_search_result const *)left;
+	s_search_result const *second = (s_search_result const *)right;
 	if (first->match_score < second->match_score)
 		return true;
 	if (first->match_score > second->match_score)
@@ -973,48 +973,48 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 	_ReadWriteBarrier();
 	search->result_buffer_size = MAXIMUM_SEARCH_RESULTS * sizeof(s_search_result);
 	{
-		long block_or_size = search->result_buffer_size;
+		long size = search->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;
 		s_allocator_globals *globals = g_network_heap.allocator;
-		void *buffer_or_heap = allocation_interface->allocate(block_or_size, 0, 0);
-		if (!buffer_or_heap)
+		void *buffer = allocation_interface->allocate(size, 0, 0);
+		if (!buffer)
 		{
 			globals->allocator->compact(0);
-			buffer_or_heap = globals->allocator->allocate(block_or_size, 0, 0);
+			buffer = globals->allocator->allocate(size, 0, 0);
 		}
-		if (buffer_or_heap)
+		if (buffer)
 			globals->count++;
-		search->results = (s_search_result *)buffer_or_heap;
+		search->results = (s_search_result *)buffer;
 	}
 	{
-		long block_or_size = search->result_buffer_size;
+		long size = search->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;
 		s_allocator_globals *globals = g_network_heap.allocator;
-		void *buffer_or_heap = allocation_interface->allocate(block_or_size, 0, 0);
-		if (!buffer_or_heap)
+		void *buffer = allocation_interface->allocate(size, 0, 0);
+		if (!buffer)
 		{
 			globals->allocator->compact(0);
-			buffer_or_heap = globals->allocator->allocate(block_or_size, 0, 0);
+			buffer = globals->allocator->allocate(size, 0, 0);
 		}
-		if (buffer_or_heap)
+		if (buffer)
 			globals->count++;
-		search->previous_results = buffer_or_heap;
+		search->previous_results = buffer;
 	}
 	search->seen_capacity = g_network_configuration.maximum_search_result_count;
 	search->seen_buffer_size = search->seen_capacity * sizeof(XNKID);
 	{
-		long block_or_size = search->seen_buffer_size;
+		long size = search->seen_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;
 		s_allocator_globals *globals = g_network_heap.allocator;
-		void *buffer_or_heap = allocation_interface->allocate(block_or_size, 0, 0);
-		if (!buffer_or_heap)
+		void *buffer = allocation_interface->allocate(size, 0, 0);
+		if (!buffer)
 		{
 			globals->allocator->compact(0);
-			buffer_or_heap = globals->allocator->allocate(block_or_size, 0, 0);
+			buffer = globals->allocator->allocate(size, 0, 0);
 		}
-		if (buffer_or_heap)
+		if (buffer)
 			globals->count++;
-		search->seen = (XNKID *)buffer_or_heap;
+		search->seen = (XNKID *)buffer;
 	}
 
 	// The party and the levels that the hopper allows for it.
@@ -1031,6 +1031,8 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 			hopper_view->type == _matchmaking_hopper_type_teams_party_limits;
 		SEARCH_FLAG(search, matches_teams) = hopper_view->type == _matchmaking_hopper_type_teams_party_of_team;
 		SEARCH_LONG(search, maximum_party_size) = matchmaking_hopper_maximum_party_size(hopper);
+
+		// The levels to begin with, and how far they can widen.
 		long lowest = session_search_get_lowest_level(hopper, maximum_level);
 		long clamped_minimum = lowest;
 		if (minimum_level >= lowest)
@@ -1053,6 +1055,8 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 			*(s_search_team_identity *)((byte *)search + offsetof(s_session_search, team_identity)) = *team_identity;
 		SEARCH_LONG(search, downstream_bandwidth) = downstream_bandwidth;
 		SEARCH_LONG(search, upstream_bandwidth) = upstream_bandwidth;
+
+		// The first query.
 		SEARCH_LONG(search, total_result_count) = 0;
 		search->seen_count = 0;
 		search->active = true;
@@ -1065,35 +1069,35 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 	{
 		if (search->results)
 		{
-			void *block_or_size = search->results;
-			g_network_heap.allocator->allocator->get_info(block_or_size, &hopper_index);
-			c_allocator *release_interface = g_network_heap.allocator->allocator;
-			s_allocator_globals *buffer_or_heap = g_network_heap.allocator;
-			release_interface->release(block_or_size, NONE);
-			if (block_or_size)
-				buffer_or_heap->count--;
+			void *block = search->results;
+			g_network_heap.allocator->allocator->get_info(block, &hopper_index);
+			c_allocator *allocation_interface = g_network_heap.allocator->allocator;
+			s_allocator_globals *globals = g_network_heap.allocator;
+			allocation_interface->release(block, NONE);
+			if (block)
+				globals->count--;
 			search->results = 0;
 		}
 		if (search->previous_results)
 		{
-			void *block_or_size = search->previous_results;
-			g_network_heap.allocator->allocator->get_info(block_or_size, &hopper_index);
-			c_allocator *release_interface = g_network_heap.allocator->allocator;
-			s_allocator_globals *buffer_or_heap = g_network_heap.allocator;
-			release_interface->release(block_or_size, NONE);
-			if (block_or_size)
-				buffer_or_heap->count--;
+			void *block = search->previous_results;
+			g_network_heap.allocator->allocator->get_info(block, &hopper_index);
+			c_allocator *allocation_interface = g_network_heap.allocator->allocator;
+			s_allocator_globals *globals = g_network_heap.allocator;
+			allocation_interface->release(block, NONE);
+			if (block)
+				globals->count--;
 			search->previous_results = 0;
 		}
 		if (search->seen)
 		{
-			void *block_or_size = search->seen;
-			g_network_heap.allocator->allocator->get_info(block_or_size, &hopper_index);
-			c_allocator *release_interface = g_network_heap.allocator->allocator;
-			s_allocator_globals *buffer_or_heap = g_network_heap.allocator;
-			release_interface->release(block_or_size, NONE);
-			if (block_or_size)
-				buffer_or_heap->count--;
+			void *block = search->seen;
+			g_network_heap.allocator->allocator->get_info(block, &hopper_index);
+			c_allocator *allocation_interface = g_network_heap.allocator->allocator;
+			s_allocator_globals *globals = g_network_heap.allocator;
+			allocation_interface->release(block, NONE);
+			if (block)
+				globals->count--;
 			search->seen = 0;
 		}
 	}

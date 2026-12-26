@@ -166,7 +166,7 @@ static inline s_session_member_identity *session_get_member_header(c_network_gam
 	return &session->members[member_index].identity;
 }
 
-static __forceinline void session_machine_copy_from_member(s_session_machine *destination, const s_session_member_identity *member)
+static __forceinline void session_machine_copy_from_member(s_machine_address *destination, const s_session_member_identity *member)
 {
 	memcpy(destination, &member->machine, sizeof(*destination));
 }
@@ -240,10 +240,10 @@ long network_session_cancel_reservations(c_network_game_session *session, const 
 long session_peer_map_find_machine(s_session_peer_map *map, const s_session_member_identity *member)
 {
 	long result = NONE;
-	s_session_machine address = member->machine;
+	s_machine_address address = member->machine;
 	for (long i = 0; i < map->machine_count; i++)
 	{
-		if (!memcmp(&address, &map->machines[i], sizeof(s_session_machine)))
+		if (!memcmp(&address, &map->machines[i], sizeof(s_machine_address)))
 			result = i;
 	}
 	return result;

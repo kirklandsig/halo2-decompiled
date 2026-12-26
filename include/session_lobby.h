@@ -38,7 +38,8 @@ enum e_session_menu_state
 	_session_menu_matchmaking,
 	_session_menu_lobby,
 	_session_menu_playing,
-	_session_menu_results = 6,
+	_session_menu_unused_5,        /* the code knows it, but nothing gives it */
+	_session_menu_results,
 	_session_menu_joining
 };
 
