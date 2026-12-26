@@ -32,8 +32,9 @@ The system can take seconds to say which cards the PC has, while another program
 makes or changes a network. The game must not stand still for that. So the port
 asks on a thread of its own, once a second while the game looks at the network,
 and goes on with the list it has. The game takes a new one a frame after the
-answer. The first list alone is asked for on the game's own thread
-(`online_host_cards.c`).
+answer. The first list alone is asked for on the game's own thread. The first
+one with a card in it brings the cards' hardware addresses, which name the
+machine (`online_host_cards.c`).
 
 **The ways to a machine.** For 3 seconds after a secure datagram arrives,
 the port sends to its sender at the address it came from. Before the first

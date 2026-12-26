@@ -224,29 +224,6 @@ static void port_net_read_broadcast_settings(void)
 static unsigned char port_net_name[PORT_NET_NAME];
 static unsigned char port_net_others[PORT_NET_OTHERS * 4];
 
-/* the PC's own part of the name, the same for the whole run: the sum of
-   a hash of each card's hardware address, so that their order does not
-   count */
-static unsigned long long port_net_hardware_sum(void)
-{
-	static unsigned long long sum;
-	unsigned char addresses[PORT_NET_CARDS_MAX * 6];
-	int i, k, count;
-	if (sum)
-		return sum;
-	count = port_net_host_hardware(addresses, PORT_NET_CARDS_MAX);
-	for (i = 0; i < count; i++)
-	{
-		unsigned long long hash = 0xcbf29ce484222325ull;
-		for (k = 0; k < 6; k++)
-			hash = (hash ^ addresses[i * 6 + k]) * 0x100000001b3ull;
-		sum += hash;
-	}
-	if (!sum && port_net_random(&sum, sizeof(sum)))
-		sum = (unsigned long long)port_net_host_process() << 32 | port_net_milliseconds();
-	return sum ? sum : (sum = 1);
-}
-
 /* the addresses of the other cards, at most PORT_NET_OTHERS; those that
    cannot broadcast come last: a private network's tunnel */
 static void port_net_other_addresses(const struct port_net_card_list *list, unsigned char *others)
@@ -528,10 +505,10 @@ void port_net_know_settings(void)
      misses it, since a game that loads a map does not look for many seconds.
    - With no session on it is given up for a better one, or when a card came
      that the others are to know of.
-   An address that is given up leaves the port without one until the next look.
-   So the game sees the link go down, and stops its transport and starts it
-   again: only then does it ask for its own address
-   (transport_title_address_update 0x7a9b0). */
+   An address that is given up leaves the port without one. So the game sees
+   the link go down, and stops its transport and starts it again: only then does
+   it ask for its own address (transport_title_address_update 0x7a9b0). Its stop
+   has the port look at once (XNetCleanup). */
 static void port_net_look(void)
 {
 	const struct port_net_card_list *list = port_net_newest_cards();

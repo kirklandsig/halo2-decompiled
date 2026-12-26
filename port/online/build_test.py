@@ -88,8 +88,8 @@ TEST_CLOCK = "port_net_milliseconds"
 # Whether the game goes on while the system takes its time over its list of network cards. The test's own calls stand in
 # front of CARDS_WRAPS. Its runs: the word it gets, and how often the log then tells of a system that does not answer.
 CARDS_TEST = "network_cards_test"
-CARDS_WRAPS = ("port_net_host_cards", TEST_CLOCK, "pthread_attr_init")
-CARDS_RUNS = (((), 1), (("alone",), 0))
+CARDS_WRAPS = ("port_net_host_cards", "port_net_host_hardware", TEST_CLOCK, "pthread_attr_init")
+CARDS_RUNS = (((), 1), (("late",), 0), (("alone",), 0))
 CARDS_LATE = "the system has not answered for 10 seconds"
 
 # The two voice_sound.c threads and the one of online_host_cards.c call port_host_fault_stack. POSIX builds get it from sse_fixup.c,

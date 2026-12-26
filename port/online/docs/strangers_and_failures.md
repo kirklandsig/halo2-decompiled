@@ -76,8 +76,8 @@ goes on with the cards it knows.
   menu, it keeps its address while any card is up. A notebook can go on by
   wireless when its cable comes out. If all cards go down, the wait is
   10 seconds from the first check that finds them down.
-- When the port gives up an address, the link goes down for one check.
-  At the next check the port looks for a new address.
+- When the port gives up an address, the link goes down. The game stops its
+  network for that, and the port has a new address at the next frame.
 
 While the address is kept with no network under it, what is sent counts as lost:
 the game would close the connection at the first "no route".
