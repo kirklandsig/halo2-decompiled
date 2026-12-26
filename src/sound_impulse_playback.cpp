@@ -6,9 +6,7 @@
 #include "base_definitions.h"
 #include "globals.h"
 #include "sound_sources.h"
-#include "sound_records.h"
 #include "object_markers.h"
-#include "local_cameras.h"
 #include "sound_impulse_playback.h"
 #include "object_looping_sound_playback.h"
 #include "sound_permutations.h"
@@ -17,7 +15,7 @@
 #include "sound_play_requests.h"
 #include "sound_playback_lookup.h"
 
-/* the marker of a sound; s_sound_source_description in sound_play_requests.cpp names all fields */
+// sound_marker_initialize writes this layout. Playback reads it as an s_sound_marker.
 struct s_sound_source_description
 {
 	char node_index;
@@ -29,6 +27,7 @@ struct s_sound_source_description
 	long right_gain;
 	long holder_index;
 };
+CHECK_SIZE(s_sound_source_description, sizeof(s_sound_marker));
 
 /* Plays the slot's permutation with scale limited to 0 through 1. An object supplies its head marker.
    An angle in the sound's playback bounds requests listener-relative placement, even without an object.
@@ -37,14 +36,15 @@ struct s_sound_source_description
 void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale,
 	long first_decibels, long second_decibels, long label, long duration_address)
 {
-	/* Their addresses are taken to match the original's code. Playback ignores the two gains supplied by
-	   hs_sound_play_with_gains. */
+	/* The script supplies two gains in decibels (hs_sound_play_with_gains). Playback ignores both.
+	   Their addresses are taken to match the original's code. */
 	long const *first_decibels_reference = &first_decibels;
 	long const *second_decibels_reference = &second_decibels;
 	real *duration = (real *)duration_address;
 
 	if (tag_index != NONE)
 	{
+		// Use the same permutation for playback and the duration returned to the caller.
 		long slot_index = sound_impulse_slot_acquire(tag_index);
 		if (slot_index != NONE)
 		{
@@ -55,7 +55,9 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 				*duration = sound_permutation_choice_duration(tag_index, &slot->permutation);
 			}
 			s_sound_definition *tag = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-			s_sound_playback_bounds *playback_bounds = &g_sound_globals_definition->playback_bounds[tag->playback_bounds_index];
+			s_sound_playback_bounds *playback_bounds =
+				&g_sound_globals_definition->playback_bounds[tag->playback_bounds_index];
+			// Keep this placement lookup inline because this file disables automatic inlining.
 			s_sound_spatialization_settings *spatialization = NULL;
 			if (playback_bounds->spatialization.flags & k_sound_placement_flags)
 				spatialization = &playback_bounds->spatialization;
@@ -66,6 +68,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			else if (scale > 1.0f)
 				scale = 1.0f;
 
+			// A sound with neither an object nor a placement angle needs no marker.
 			if (object_index == NONE && !relative_to_listener)
 			{
 				/* The same for every listener, wherever they are. */
@@ -85,7 +88,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			}
 			else
 			{
-				/* At the head of the object, or in first_decibels direction that the sound itself gives. */
+				// The head marker follows the object. The tag can also place the sound around the listener.
 				s_sound_source_description description;
 				description.flags = 0;
 				if (object_index != NONE)
@@ -96,9 +99,9 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 						&impulse_attachment.node_matrix.forward, tag_index, object_index, &description);
 				}
 				if (spatialization)
-					description.flags |= _sound_marker_definition_placement_flag;
+					description.flags |= (long)_sound_marker_definition_placement_flag;
 				else
-					description.flags &= ~_sound_marker_definition_placement_flag;
+					description.flags &= ~(long)_sound_marker_definition_placement_flag;
 				sound_index = sound_play_from_object(object_index, tag_index,
 					relative_to_listener ? _sound_spatialization_relative_to_listener : _sound_spatialization_in_world,
 					(s_sound_marker *)&description, &g_sound_source_impulse_callback_table, scale,

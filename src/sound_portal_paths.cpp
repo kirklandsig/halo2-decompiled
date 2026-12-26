@@ -16,14 +16,19 @@
 #include "object_looping_sound_playback.h"
 #include "sound_playback.h"
 #include "structure_geometry.h"
+#include "array_sort.h"
+
+#define k_minimum_sound_path_distance 0.001f
+#define k_decades_per_decibel 0.05f
+#define k_natural_log_of_ten 2.3025851f
 
 enum
 {
 	k_portal_index_mask = 0x7fff,
 	k_portal_side_bit = 15,
 	/* portals that no sound goes through */
-	_cluster_portal_flag_8 = 0x8,
-	_cluster_portal_flag_20 = 0x20
+	k_portal_blocks_sound_bit3_flag = 0x8,
+	k_portal_blocks_sound_bit5_flag = 0x20
 };
 
 /* An s_structure_portal whose two clusters are read by an index: the one behind its plane, then the one in front */
@@ -48,20 +53,6 @@ struct s_portal_path_list
 	byte unknown0c[8];
 };
 
-struct s_portal_path_sound
-{
-	byte unknown00[0x44];
-	real range;
-	byte unknown48[0x64 - 0x48];
-};
-
-struct s_portal_path_environment
-{
-	byte unknown00[0x28];
-	real range;
-	byte unknown2c[0x48 - 0x2c];
-};
-
 struct s_portal_path_bsp
 {
 	byte unknown00[0x60];
@@ -70,23 +61,18 @@ struct s_portal_path_bsp
 	s_level_cluster *clusters;
 	byte unknowna4[0xd4 - 0xa4];
 	long sound_count;
-	s_portal_path_sound *sounds;
+	s_loop_path_sound *sounds;
 	long environment_count;
-	s_portal_path_environment *environments;
+	s_listener_environment_definition *environments;
 	byte unknowne4[0x14c - 0xe4];
 	s_portal_path_list *sound_paths;
 	long environment_path_count;
 	s_portal_path_list *environment_paths;
 };
 
-struct s_structure_bsp_view;
-struct s_structure_bsp_planes_view;
-typedef bool (__stdcall *t_portal_path_compare)(long, long, void const *);
-#include "array_sort.h"
-
-static inline real portal_path_pin(real value)
+static inline real portal_path_pin(real fraction)
 {
-	return 0.0f > value ? 0.0f : (value > 1.0f ? 1.0f : value);
+	return 0.0f > fraction ? 0.0f : (fraction > 1.0f ? 1.0f : fraction);
 }
 
 /* These inline helpers follow the curves in sound_gain_curves.cpp. The smooth step blends linear
@@ -107,24 +93,24 @@ __forceinline s_decibels portal_path_decibels_pin(s_decibels decibels)
 __forceinline real portal_path_linear_gain(s_decibels decibels)
 {
 	s_decibels pinned = portal_path_decibels_pin(decibels);
-	real scaled = pinned.value * 0.05f;
+	real scaled = pinned.value * k_decades_per_decibel;
 
-	return (real)exp(scaled * 2.3025851f);
+	return (real)exp(scaled * k_natural_log_of_ten);
 }
 
-__forceinline real portal_path_fraction(real start, real end, real sample, bool rising_step)
+__forceinline real portal_path_fraction(real start, real end, real position, bool increasing)
 {
-	real t;
+	real fraction;
 
 	if (!(0.0001f > fabs(start - end)))
-		t = (sample - start) / (end - start);
+		fraction = (position - start) / (end - start);
 	else
-		t = (start > sample) == rising_step ? 0.0f : 1.0f;
-	return portal_path_pin(t);
+		fraction = (start > position) == increasing ? 0.0f : 1.0f;
+	return portal_path_pin(fraction);
 }
 
-/* curve is an e_sound_gain_curve. */
-__forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real t)
+// Interpolate in decibels or in linear gain, then return the resulting decibel bits.
+__forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibels upper, real progress)
 {
 	long result = *(long *)&upper;
 
@@ -132,7 +118,7 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 	{
 	case _sound_gain_curve_decibels:
 	{
-		real decibels = (upper.value - lower.value) * t + lower.value;
+		real decibels = (upper.value - lower.value) * progress + lower.value;
 
 		result = *(long *)&decibels;
 		break;
@@ -144,9 +130,9 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 		real fraction;
 
 		if (upper_gain > lower_gain)
-			fraction = (real)sqrt(t);
+			fraction = (real)sqrt(progress);
 		else
-			fraction = 1.0f - (real)sqrt(1.0f - t);
+			fraction = 1.0f - (real)sqrt(1.0f - progress);
 		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
 		break;
 	}
@@ -155,14 +141,14 @@ __forceinline long portal_path_curve_gain(long curve, s_decibels lower, s_decibe
 		real lower_gain = portal_path_linear_gain(lower);
 		real upper_gain = portal_path_linear_gain(upper);
 
-		result = sound_gain_to_decibels((upper_gain - lower_gain) * t + lower_gain);
+		result = sound_gain_to_decibels((upper_gain - lower_gain) * progress + lower_gain);
 		break;
 	}
 	case _sound_gain_curve_smooth_step:
 	{
 		real lower_gain = portal_path_linear_gain(lower);
 		real upper_gain = portal_path_linear_gain(upper);
-		real fraction = t * t * 3.0f - t * t * t * 2.0f;
+		real fraction = progress * progress * 3.0f - progress * progress * progress * 2.0f;
 
 		fraction = portal_path_pin(fraction);
 		result = sound_gain_to_decibels((upper_gain - lower_gain) * fraction + lower_gain);
@@ -193,13 +179,14 @@ __forceinline long portal_path_gain(real distance, real range)
 void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
-	dword valid[k_maximum_background_sounds / 32];
+	dword valid[k_background_sound_mask_words];
 	real distances[k_maximum_background_sounds];
 	long nearest_portals[k_maximum_background_sounds];
 	long order[k_maximum_background_sounds];
 	long nearest_clusters[k_maximum_background_sounds];
 	memset(valid, 0, sizeof(valid));
-	/* what the cluster of the listener has itself */
+
+	// The sound in the listener's own cluster starts at distance zero.
 	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	real nearest_distance = FLT_MAX;
 	if (cluster->sound_index != NONE)
@@ -209,7 +196,8 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 		distances[cluster->sound_index] = 0.0f;
 		bit_vector_set(valid, cluster->sound_index, true);
 	}
-	/* what the portals lead to, each by its shortest way */
+
+	// Keep the nearest exit for the local cluster and the shortest incoming path for each other source.
 	s_portal_path_list *paths = &bsp->sound_paths[cluster->sound_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
@@ -218,7 +206,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
 		long other_index = portal->clusters[((dword)encoded >> k_portal_side_bit) & 1];
 		s_level_cluster *other = &bsp->clusters[other_index];
-		if (!(portal->flags & _cluster_portal_flag_8) && !(portal->flags & _cluster_portal_flag_20) &&
+		if (!(portal->flags & k_portal_blocks_sound_bit3_flag) && !(portal->flags & k_portal_blocks_sound_bit5_flag) &&
 			other->sound_index != cluster->sound_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
@@ -231,7 +219,7 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			}
 			if (other->sound_index != NONE)
 			{
-				s_portal_path_sound *sound = &bsp->sounds[other->sound_index];
+				s_loop_path_sound *sound = &bsp->sounds[other->sound_index];
 				real limit = sound ? sound->range : maximum_range;
 				if (limit >= travel)
 				{
@@ -248,19 +236,24 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			}
 		}
 	}
+
+	// Sort by distance, putting unreachable entries last.
 	for (long i = 0; i < bsp->sound_count; i++)
 	{
 		order[i] = i;
 		if (!bit_vector_test(valid, i))
 			distances[i] = FLT_MAX;
 	}
-	/* the results in the order of their distances */
+
 	c_array_sorter sorter;
-	sorter.sort_4byte(order, bsp->sound_count, (t_portal_path_compare)sound_path_is_farther, distances);
+	sorter.sort_4byte(order, bsp->sound_count, (t_sort_4byte_compare_function)sound_path_is_farther, distances);
 	if (count)
 		*count = 0;
+
+	// A caller without a count expects unused results filled with NONE and silence.
 	for (long i = 0, limit = bsp->sound_count < k_maximum_background_sounds ?
-		bsp->sound_count : k_maximum_background_sounds; i < limit; i++)
+		bsp->sound_count : k_maximum_background_sounds;
+		i < limit; i++)
 	{
 		long index = order[i];
 		if (bit_vector_test(valid, index))
@@ -270,8 +263,9 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 			{
 				if (index != NONE)
 				{
-					s_portal_path_sound *sound = &bsp->sounds[index];
-					gains[i] = portal_path_gain(distances[index], sound->range > 0.001f ? sound->range : 0.001f);
+					s_loop_path_sound *sound = &bsp->sounds[index];
+					gains[i] = portal_path_gain(distances[index],
+						sound->range > k_minimum_sound_path_distance ? sound->range : k_minimum_sound_path_distance);
 				}
 				else
 					gains[i] = k_sound_silence_bits;
@@ -304,13 +298,14 @@ void __stdcall sound_portal_find_ambient_paths(s_portal_path_bsp *bsp, long clus
 void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long cluster_index, point3f const *point,
 	real maximum_range, long *indices, long *gains, long *portals, long *clusters, long *count)
 {
-	dword valid[k_maximum_background_sounds / 32];
+	dword valid[k_background_sound_mask_words];
 	real distances[k_maximum_background_sounds];
 	long nearest_portals[k_maximum_background_sounds];
 	long order[k_maximum_background_sounds];
 	long nearest_clusters[k_maximum_background_sounds];
 	memset(valid, 0, sizeof(valid));
-	/* what the cluster of the listener has itself */
+
+	// The sound in the listener's own cluster starts at distance zero.
 	s_level_cluster *cluster = &bsp->clusters[cluster_index];
 	real nearest_distance = FLT_MAX;
 	if (cluster->environment_index != NONE)
@@ -320,7 +315,8 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 		distances[cluster->environment_index] = 0.0f;
 		bit_vector_set(valid, cluster->environment_index, true);
 	}
-	/* what the portals lead to, each by its shortest way */
+
+	// Keep the nearest exit for the local cluster and the shortest incoming path for each other source.
 	s_portal_path_list *paths = &bsp->environment_paths[cluster->environment_path_index];
 	for (long i = 0; i < paths->count; i++)
 	{
@@ -329,7 +325,7 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 		s_portal_path_portal *portal = &bsp->portals[portal_index];
 		long other_index = portal->clusters[((dword)encoded >> k_portal_side_bit) & 1];
 		s_level_cluster *other = &bsp->clusters[other_index];
-		if (!(portal->flags & _cluster_portal_flag_8) && !(portal->flags & _cluster_portal_flag_20) &&
+		if (!(portal->flags & k_portal_blocks_sound_bit3_flag) && !(portal->flags & k_portal_blocks_sound_bit5_flag) &&
 			other->environment_index != cluster->environment_index)
 		{
 			real travel = sound_cluster_pair_distance((s_structure_bsp_view *)bsp, cluster_index, other_index);
@@ -342,8 +338,8 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			}
 			if (other->environment_index != NONE)
 			{
-				s_portal_path_environment *environment = &bsp->environments[other->environment_index];
-				real limit = environment ? environment->range : maximum_range;
+				s_listener_environment_definition *environment = &bsp->environments[other->environment_index];
+				real limit = environment ? environment->radius : maximum_range;
 				if (limit >= travel)
 				{
 					if (bit_vector_test(valid, other->environment_index))
@@ -359,19 +355,24 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			}
 		}
 	}
+
+	// Sort by distance, putting unreachable entries last.
 	for (long i = 0; i < bsp->environment_count; i++)
 	{
 		order[i] = i;
 		if (!bit_vector_test(valid, i))
 			distances[i] = FLT_MAX;
 	}
-	/* the results in the order of their distances */
+
 	c_array_sorter sorter;
-	sorter.sort_4byte(order, bsp->environment_count, (t_portal_path_compare)sound_path_is_farther, distances);
+	sorter.sort_4byte(order, bsp->environment_count, (t_sort_4byte_compare_function)sound_path_is_farther, distances);
 	if (count)
 		*count = 0;
+
+	// A caller without a count expects unused results filled with NONE and silence.
 	for (long i = 0, limit = bsp->environment_count < k_sound_environment_count ?
-		bsp->environment_count : k_sound_environment_count; i < limit; i++)
+		bsp->environment_count : k_sound_environment_count;
+		i < limit; i++)
 	{
 		long index = order[i];
 		if (bit_vector_test(valid, index))
@@ -381,8 +382,9 @@ void __stdcall sound_portal_find_environment_paths(s_portal_path_bsp *bsp, long 
 			{
 				if (index != NONE)
 				{
-					s_portal_path_environment *environment = &bsp->environments[index];
-					gains[i] = portal_path_gain(distances[index], environment->range > 0.001f ? environment->range : 0.001f);
+					s_listener_environment_definition *environment = &bsp->environments[index];
+					gains[i] = portal_path_gain(distances[index],
+						environment->radius > k_minimum_sound_path_distance ? environment->radius : k_minimum_sound_path_distance);
 				}
 				else
 					gains[i] = k_sound_silence_bits;

@@ -8,24 +8,19 @@
 #include "globals.h"
 #include "sound_playback_lookup.h"
 #include "sound_definition_records.h"
+#include "sound_sources.h"
+#include "sound_permutation_timing.h"
 #include "sound_permutation_selection.h"
 #include "sound_class_definitions.h"
 #include <stddef.h>
-
-struct s_tag_instance_view
-{
-	dword group_tag;
-	byte unknown04[4];
-	byte *data;
-	byte unknown0c[4];
-};
 
 /* a labelled entry of a playback tag */
 struct s_platform_playback
 {
 	long label;
-	byte settings[0x34];
+	s_sound_platform_playback_settings settings;
 };
+CHECK_SIZE(s_platform_playback, 0x38);
 
 /* A playback handle: the index of the settings, and in the top two bits the tag that has them. */
 enum e_platform_playback_source
@@ -51,9 +46,10 @@ struct s_platform_playback_block
 struct s_looping_sound_track_view
 {
 	byte unknown00[0x20];
-	long sound_tag_index;
+	long loop_sound_index;
 	byte unknown24[0x58 - 0x24];
 };
+CHECK_SIZE(s_looping_sound_track_view, 0x58);
 
 /* The tracks of a looping sound tag. */
 struct s_looping_sound_tracks_view
@@ -69,18 +65,11 @@ struct s_scenario_sounds
 	long playback_tag_index;
 };
 
-struct s_tag_header_view
+// The globals block names the class table first and the playback tag second.
+struct s_globals_tag_sounds
 {
 	byte unknown00[0xc];
 	long playback_tag_index;
-};
-
-/* header is the sound globals count. header_alt points to the first entry. */
-struct s_tag_header_globals_view
-{
-	byte unknown00[0xc0];
-	void *header;
-	s_tag_header_view *header_alt;
 };
 
 static inline s_tag_instance_view *tag_instances(void)
@@ -126,10 +115,10 @@ bool looping_sound_has_detached_track(long tag_index)
 	{
 		s_looping_sound_track_view const *track = &tracks->entries[i];
 		__assume(track != NULL);
-		long sound_tag_index = track->sound_tag_index;
-		if (sound_tag_index != NONE)
+		long loop_sound_index = track->loop_sound_index;
+		if (loop_sound_index != NONE)
 		{
-			short sound_class_index = ((s_sound_definition *)tag_get_data(sound_tag_index))->sound_class_index;
+			short sound_class_index = ((s_sound_definition *)tag_get_data(loop_sound_index))->sound_class_index;
 			if (sound_class_index == _sound_class_music || sound_class_index == _sound_class_cinematic_music)
 			{
 				result = true;
@@ -182,10 +171,10 @@ long sound_platform_playback_from_label(long label)
 		}
 		if (result == NONE)
 		{
-			s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_globals_tag;
+			s_tag_header_globals *globals = g_globals_tag;
 			if (globals->header && globals->header_alt)
 			{
-				index = sound_find_platform_playback(globals->header_alt->playback_tag_index, label);
+				index = sound_find_platform_playback(((s_globals_tag_sounds *)globals->header_alt)->playback_tag_index, label);
 				if (index != NONE)
 				{
 					return (index & k_platform_playback_index_mask) | k_platform_playback_globals_handle;
@@ -219,14 +208,15 @@ void *sound_get_platform_playback(long tag_index, long handle)
 			break;
 		case _platform_playback_of_globals:
 			{
-				s_tag_header_globals_view *globals = (s_tag_header_globals_view *)g_globals_tag;
+				s_tag_header_globals *globals = g_globals_tag;
 				if (globals->header && globals->header_alt)
 				{
-					playback_tag_index = globals->header_alt->playback_tag_index;
+					playback_tag_index = ((s_globals_tag_sounds *)globals->header_alt)->playback_tag_index;
 					if (playback_tag_index != NONE)
 					{
 						s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);
-						result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] + offsetof(s_platform_playback, settings);
+						result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] +
+							offsetof(s_platform_playback, settings);
 					}
 				}
 			}
@@ -236,11 +226,11 @@ void *sound_get_platform_playback(long tag_index, long handle)
 			if (playback_tag_index != NONE)
 			{
 				s_platform_playback_block *block = (s_platform_playback_block *)tag_get_data(playback_tag_index);
-				result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] + offsetof(s_platform_playback, settings);
+				result = (byte *)&block->playbacks[handle & k_platform_playback_index_mask] +
+					offsetof(s_platform_playback, settings);
 			}
 			break;
 		}
 	}
 	return result;
 }
-

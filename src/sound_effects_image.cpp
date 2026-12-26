@@ -8,13 +8,11 @@
 #include "crc.h"
 #include "movie_player.h"
 #include "network_voice.h"
-
 #include "pool_storage.h"
 #include "sound_effects_image.h"
 #include "sound_mixbins.h"
 #include "sound_speaker_gains.h"
-#include "record_pool.h"
-
+#include "layout_checks.h"
 
 /* the sound driver (sound_driver_voices_and_fades.cpp) */
 short sound_driver_voice_new(dword flags, dword input_mixbin);
@@ -23,24 +21,50 @@ enum
 {
 	k_front_speaker_effects_mask = (1 << _image_effect_front_left) | (1 << _image_effect_front_right),
 	k_rear_speaker_effects_mask = (1 << _image_effect_rear_left) | (1 << _image_effect_rear_right),
-	k_speaker_settings_offset = 0x20	/* where the state of a speaker effect has its settings */
+	k_speaker_settings_offset = 0x20,
+	k_effect_state_input_count = 10,
+	k_effect_voice_input = 1,
+	k_mixbin_address_shift = 5,	/* 32 words per bin */
+	k_first_mixbin_address = 0xc00,
+	k_last_mixbin_address = 0xfe0,
+	k_first_alt_mixbin_address = 0x1400,
+	k_last_alt_mixbin_address = 0x17e0,
+	k_effect_storage_alignment_mask = 3
 };
 
-/* The effect index and the slot in its input_mixbins array. The four entries after effect 1
-   start at the voice engine's first effect (k_first_voice_image_effect in network_voice.cpp). */
+enum
+{
+	_image_effect_11 = 0xb,
+	_image_effect_12 = 0xc,
+	_image_effect_13 = 0xd,
+	_image_effect_14 = 0xe
+};
+
+enum
+{
+	_mixbin_component_1 = 13,
+	_mixbin_27 = 27,
+	_mixbin_28 = 28,
+	_mixbin_29 = 29,
+	_mixbin_30 = 30
+};
+
+/* The effect index and the slot in its input_mixbins array. */
 struct s_effect_mixbin
 {
 	long effect;
-	long parameter;
+	long input_index;
 };
 
-const s_effect_mixbin g_sound_effect_input_mixbin_table[5] =
+// The four entries after effect 1 start at the voice engine's first effect (k_first_voice_image_effect in
+// network_voice.cpp). Only effect 1 gets a voice, though the driver checks the second input of all five.
+const s_effect_mixbin g_sound_effect_input_mixbin_table[] =
 {
-	{ _image_effect_1, 1 },
-	{ 0xb, 1 },
-	{ 0xc, 1 },
-	{ 0xd, 1 },
-	{ 0xe, 1 },
+	{ _image_effect_1, k_effect_voice_input },
+	{ _image_effect_11, k_effect_voice_input },
+	{ _image_effect_12, k_effect_voice_input },
+	{ _image_effect_13, k_effect_voice_input },
+	{ _image_effect_14, k_effect_voice_input },
 };
 
 /* the start of an effect's state, as the sound device returns it: its memory, then the addresses of its
@@ -52,8 +76,9 @@ struct s_effect_state
 	DWORD y_memory_offset;
 	DWORD y_memory_length;
 	DWORD flags;
-	DWORD input_mixbins[10];
+	DWORD input_mixbins[k_effect_state_input_count];
 };
+CHECK_SIZE(s_effect_state, 0x3c);
 
 /* The number of the mix bin at an address, or NONE if it is not in the given range. The buffer of a bin has
    32 words. */
@@ -69,29 +94,28 @@ static inline long mixbin_from_address(dword address, dword first, dword last)
 	else
 		pinned = address;
 	if (pinned == address)
-		result = (address - first) >> 5;
+		result = (address - first) >> k_mixbin_address_shift;
 
 	return result;
 }
 
-/* Creates a voice that reads the input mix bin of effect 1. The other effects of the table are looked up too,
-   but the last test lets only effect 1 through. Does nothing if the image does not have the expected number of effects. */
+// The input addresses are valid only for the expected effects image.
 // @retail 0x191420
 void sound_effects_create_input_voices(LPDIRECTSOUND direct_sound)
 {
 	if (g_sound_effects_image->description->dwEffectCount == k_image_effect_count)
 	{
-		for (long i = 0; i < sizeof(g_sound_effect_input_mixbin_table) / sizeof(g_sound_effect_input_mixbin_table[0]); i++)
+		for (long i = 0; i < NUMBEROF(g_sound_effect_input_mixbin_table); i++)
 		{
 			s_effect_state state;
 			dword address;
 			long mixbin;
 
 			IDirectSound_GetEffectData(direct_sound, g_sound_effect_input_mixbin_table[i].effect, 0, &state, sizeof(state));
-			address = state.input_mixbins[g_sound_effect_input_mixbin_table[i].parameter];
-			mixbin = mixbin_from_address(address, 0xc00, 0xfe0);
+			address = state.input_mixbins[g_sound_effect_input_mixbin_table[i].input_index];
+			mixbin = mixbin_from_address(address, k_first_mixbin_address, k_last_mixbin_address);
 			if (mixbin == NONE)
-				mixbin = mixbin_from_address(address, 0x1400, 0x17e0);
+				mixbin = mixbin_from_address(address, k_first_alt_mixbin_address, k_last_alt_mixbin_address);
 			if ((1 << g_sound_effect_input_mixbin_table[i].effect) & (1 << _image_effect_1) && mixbin != NONE)
 				sound_driver_voice_new(0, mixbin);
 		}
@@ -107,30 +131,30 @@ long sound_effect_get_mixbin(long string_handle)
 	switch (string_handle)
 	{
 	case _sound_effect_component_1:
-		result = 13;
+		result = _mixbin_component_1;
 		break;
 	case _sound_effect_component_impulse:
 		result = _mixbin_impulse;
 		break;
 	case _sound_effect_component_mixbin_27:
-		result = 27;
+		result = _mixbin_27;
 		break;
 	case _sound_effect_component_mixbin_28:
-		result = 28;
+		result = _mixbin_28;
 		break;
 	case _sound_effect_component_mixbin_29:
-		result = 29;
+		result = _mixbin_29;
 		break;
 	case _sound_effect_component_mixbin_30:
-		result = 30;
+		result = _mixbin_30;
 		break;
 	}
 
 	return result;
 }
 
-// Bit n selects processor effect n. NONE requests the whole component. Only
-// _sound_effect_component_speakers accepts a single speaker (e_sound_speaker, excluding the center).
+// Gets the mask of the processor effects that a named sound effect uses, bit n for effect n. NONE selects the whole
+// component. Only _sound_effect_component_speakers accepts a single speaker (e_sound_speaker, excluding the center).
 // @retail 0x191660
 dword sound_effect_get_dsp_mask(long string_handle, long speaker)
 {
@@ -251,7 +275,7 @@ void sound_effects_reload_image(void)
 }
 
 // Loads the effects image into the sound processor and saves the settings of its four speaker effects. The
-// memory for them comes from the static memory pool. False when the image cannot be loaded.
+// allocation and its padding count toward the game state checksum. False when the image cannot be loaded.
 // @retail 0x191300
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {
@@ -259,14 +283,16 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 	if (XLoadSection("DSPImage"))
 	{
-		byte *top = (byte *)(g_game_state_block.size + g_game_state_block.base);
-		s_voice_effects *effects = (s_voice_effects *)(((dword)top + 3) & ~3);
-		long aligned_size = ((byte *)effects - top) + sizeof(s_voice_effects);
+		byte *block_end = (byte *)(g_game_state_block.size + g_game_state_block.base);
+		s_voice_effects *effects = (s_voice_effects *)
+			(((dword)block_end + k_effect_storage_alignment_mask) & ~k_effect_storage_alignment_mask);
+		long aligned_size = ((byte *)effects - block_end) + sizeof(s_voice_effects);
 		DSEFFECTIMAGELOC location;
 
 		g_game_state_block.size += aligned_size;
 		crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));
 		memset(effects->indices, 0xff, sizeof(effects->indices));
+		// Keep the signed 16-bit store to the current mask for the original compiler.
 		short *changed = (short *)&effects->changed;
 		*changed = 0;
 		effects->previous_changed = 0;
