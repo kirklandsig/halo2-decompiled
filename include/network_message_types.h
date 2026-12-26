@@ -140,7 +140,7 @@ bool game_variant_decode(s_bitstream *stream, void *part);
 
 void player_action_encode(s_bitstream *stream, s_player_action *action);
 byte player_action_decode(s_bitstream *stream, s_player_action *action);
-bool player_action_copy_if_close(s_player_action *a, s_player_action *b);
+bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action);
 bool simulation_update_actions_are_close(void *a, void *b);
 
 void game_results_update_encode(s_bitstream *stream, void *results);

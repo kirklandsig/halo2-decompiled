@@ -6,11 +6,14 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-enum { k_assault_speaker_count = 3 };
+enum
+{
+	_assault_waiting = 0,
+	_assault_active = 1,
+	k_assault_speaker_count = 3
+};
 
-/* Eligible actors share phase 0 while waiting and phase 1 during the assault.
-   unseen_ticks counts ticks without a target in sight. Each speaker waits
-   for its own countdown to finish. */
+// A current or just-lost target on any participating actor resets the shared unseen timer.
 struct s_ai_assault_state
 {
 	short phase;
@@ -41,17 +44,15 @@ long __fastcall path_collect_placed_objects(s_path_object_counts *counts, long *
 /* Resets the assault at the start of a map. */
 void __fastcall ai_assault_reset(void);
 
-/* Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and
-   size bytes of payload. Records of 32 bytes are also aligned to 32. */
-s_record_pool *__fastcall reference_list_create_pool(char const *name, long size, long count);
+// The caller supplies the payload size. The pool adds a list header to each record.
+s_record_pool *__fastcall reference_list_create_pool(char const *name, long record_size, long maximum_count);
 
-/* Returns the index that path_bind_objects_to_bsp stored on a piece of scenery (type 6) or a machine (type
-   7), or -1 for other objects. */
+// Returns the current BSP owner of placed scenery or a machine, or NONE.
 short __fastcall path_get_object_owner_index(long object_index);
 
 /* Copies a new payload into the first reference with the requested key. */
 void __fastcall reference_list_update_payload(
-	s_record_pool *pool, long *head, long key, long size, void const *value);
+	s_record_pool *pool, long *head, long key, long payload_size, void const *payload);
 
 /* Three counted casualties start an assault. */
 void __fastcall ai_assault_update();

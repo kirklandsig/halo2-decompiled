@@ -195,8 +195,11 @@ enum
 	_player_change_swap = 1,
 	_player_change_remove = 2,
 	_player_change_add = 3,
-	_player_change_configuration = 4
+	_player_change_configuration = 4,
+	k_player_change_type_count = 5
 };
+
+enum { k_tick_player_update_capacity = 64 };
 
 struct s_simulation_player_update
 {
@@ -243,7 +246,7 @@ struct s_simulation_block_data : s_simulation_tick_controls
 	byte unknowndd1[3];
 	s_simulation_machine_list machine_list;
 	union { long player_update_count; dword player_update_count_bits; };
-	s_simulation_player_update player_updates[64];
+	s_simulation_player_update player_updates[k_tick_player_update_capacity];
 	bool run_save_callbacks;
 	byte unknown403d[3];
 	union { long game_time; dword game_time_bits; };

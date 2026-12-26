@@ -10,6 +10,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 #include "globals.h"
 #include "game_loop.h"
+#include "game_state_modules.h"
 #include "network_session_records.h"
 #include "party_and_match_sessions.h"
 #include "session_channel_observer.h"
@@ -32,7 +33,6 @@
 
 enum
 {
-	k_load_local_machine_only = 4,
 	k_latest_departure_time = 0x7fffffff
 };
 

@@ -5,7 +5,19 @@
 
 union point3f;
 
-/* Returns 0 for clear sight, 1 when probes disagree, or 4 when the clusters cannot see each other. */
+enum
+{
+	_sight_probe_center = 0,
+	_sight_probe_offset_source = 1
+};
+
+// A clear center and a blocked side probe (or the reverse) give partial sight.
+enum
+{
+	_sight_clear = 0,
+	_sight_partial = 1
+};
+
 short __stdcall ai_rate_line_of_sight(
 	short source_cluster, point3f const *source, point3f const *target, short target_cluster,
 	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles,

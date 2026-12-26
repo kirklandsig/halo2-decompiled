@@ -1,66 +1,70 @@
 // @flags /O2 /arch:SSE /Gr
 /* Revives a unit taken over by a swarm creature and assigns it a new actor. */
 
-#include "unit_request_dispatch.h"
-#include "base_definitions.h"
-#include "unit_record.h"
-#include "ai_actor.h"
-#include "ai_object_iterators.h"
-#include "object_markers.h"
-#include "object_queries.h"
-#include "marker_search.h"
-#include "ai_actor_traversal.h"
-#include <string.h>
-#include "unit_requests.h"
 #include "actor_swarm_conversion.h"
-#include "unit_object_type.h"
-#include "character_tag_accessors.h"
-#include "damage.h"
-#include "game_allegiances.h"
-#include "actor_state_and_controls.h"
-#include "unit_animation_control.h"
-#include "actor_unit_management.h"
 #include "actor_lifecycle.h"
+#include "actor_state_and_controls.h"
+#include "actor_unit_management.h"
+#include "ai_actor.h"
+#include "game_allegiances.h"
+#include "object_tag_definitions.h"
+#include "unit_animation_control.h"
+#include "unit_object_type.h"
+#include "unit_record.h"
+#include "unit_request_dispatch.h"
+#include "unit_requests.h"
 
-/* For request 0x31, duration is in ticks and value selects the marker and animation. */
-PRIVATE inline bool unit_send_request_31(long unit_index, short duration, short value)
+enum
+{
+	k_revival_hold_seconds = 3,
+	k_revival_fallback_line = 0x15,
+	k_revival_dialogue_priority = 0xd
+};
+
+CHECK_OFFSET(s_biped_definition, biped.reanimation_character.tag_index, 0x304);
+
+PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks, short animation_variant)
 {
 	s_unit_request request;
 	request.type = _unit_request_revival_hold;
-	request.revival.hold_ticks = duration;
-	request.revival.animation_variant = value;
+	request.revival.hold_ticks = hold_ticks;
+	request.revival.animation_variant = animation_variant;
 	return unit_request_dispatch(unit_index, &request);
 }
 
-// Revives the unit and returns its new actor index or NONE. A unit on the given team or an allied team
-// keeps its character if it has one. Otherwise the unit definition supplies it. An actor without a squad
-// gets an activation request. If the unit accepts the three-second animation, it requests fallback line 0x15.
+// Keep an allied unit's character when possible. Otherwise the biped tag chooses the
+// character for the new actor. The unit can revive even if no actor is created.
 // @retail 0x1e0dc0
-long actor_initialize_parent(short team, long unit_index, short request_value, short squad_index)
+long actor_initialize_parent(short team, long unit_index, short animation_variant, short squad_index)
 {
-	long result = NONE;
+	long actor_index = NONE;
+	// Keep these arguments on the stack across the revival calls.
 	const long *unit_reference = &unit_index;
-	const short *request_reference = &request_value;
+	const short *variant_reference = &animation_variant;
 	const short *squad_reference = &squad_index;
 	s_biped_record *unit = (s_biped_record *)ai_object_get(*unit_reference);
 	unit_revive(*unit_reference);
 	actor_initialize_unit_loadout(NONE, unit->character_definition_index, *unit_reference, NONE, NONE);
-	long definition_index;
+
+	long character_index;
 	if (unit->character_definition_index != NONE &&
 		(unit->team == team || game_has_team_alliance(unit->team, team)))
-		definition_index = unit->character_definition_index;
+		character_index = unit->character_definition_index;
 	else
-		definition_index = *(long *)(g_tag_instances[unit->definition_index & 0xffff].bytes + 0x304);
-	if (definition_index != NONE)
+		character_index = ((s_biped_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->
+			biped.reanimation_character.tag_index;
+	if (character_index != NONE)
 	{
-		result = actor_initialize_unit_controller(definition_index, *squad_reference, *unit_reference, false);
-		if (result != NONE)
+		actor_index = actor_initialize_unit_controller(character_index, *squad_reference, *unit_reference, false);
+		if (actor_index != NONE)
 		{
 			if (*squad_reference == NONE)
-				actor_change_activation(result, true);
-			if (unit_send_request_31(*unit_reference, g_game_time_globals->ticks_per_second * 3, *request_reference))
-				unit_dialogue_submit_fallback_then_entry(0x15, NONE, actor_get(result)->unit_index, 0xd, NULL);
+				actor_change_activation(actor_index, true);
+			if (unit_request_revival_hold(*unit_reference, g_game_time_globals->ticks_per_second * k_revival_hold_seconds,
+				*variant_reference))
+				unit_dialogue_submit_fallback_then_entry(k_revival_fallback_line, NONE, actor_get(actor_index)->unit_index,
+					k_revival_dialogue_priority, NULL);
 		}
 	}
-	return result;
+	return actor_index;
 }

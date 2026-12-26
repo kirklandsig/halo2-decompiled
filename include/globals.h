@@ -1028,6 +1028,8 @@ struct s_hs_global;
 struct s_cutscene_title_definition;
 struct s_structure_bsp_reference;
 struct s_scenario_order;
+struct s_ai_scene;
+struct s_ai_trigger;
 struct s_tag_reference;
 struct s_weapon_rule;
 
@@ -1081,7 +1083,8 @@ struct s_loaded_scenario
 	union { byte *squad_data; s_squad_placement_definition *squads; s_squad_tree_squad_definition *squad_tree; };
 	long zone_count;
 	union { byte *zones; s_firing_zone_area_table *firing_zones; s_candidate_block *candidate_zones; s_candidate_positions_block *position_zones; };
-	byte unknown170[0x178 - 0x170];
+	long ai_scene_count;
+	s_ai_scene *ai_scenes;
 	long character_count;
 	union { byte *characters; s_tag_reference *character_references; };
 	byte unknown180[0x198 - 0x180];
@@ -1107,7 +1110,9 @@ struct s_loaded_scenario
 	byte unknown238[0x240 - 0x238];
 	long order_count;
 	union { byte *order_data; s_scenario_order *orders; };
-	byte unknown248[0x33c - 0x248];
+	long ai_trigger_count;
+	s_ai_trigger *ai_triggers;
+	byte unknown250[0x33c - 0x250];
 	long lighting_parameters_index;  /* or NONE, for those of the globals tag */
 	long fog_entry_count;
 	s_fog_entry *fog_entries;
@@ -1118,13 +1123,20 @@ struct s_loaded_scenario
 	byte unknown360[0x378 - 0x360];
 	long reference_count;
 	union { s_tag_reference const *references; long *reference_words; };
-	byte unknown380[0x3c0 - 0x380];
+	byte unknown380[0x3b0 - 0x380];
+	long ai_dialogue_globals_count;
+	s_tag_reference *dialogue_tag_references;
+	byte unknown3b8[0x3c0 - 0x3b8];
 	long interpolator_count;  /* of the values that change over time (scenario_value_interpolation.h) */
 	byte unknown3c4[0x3d0 - 0x3c4];
 	long filter_count;
 	byte *filters;
 };
 CHECK_SIZE(s_loaded_scenario, 0x3d8);
+CHECK_OFFSET(s_loaded_scenario, ai_scene_count, 0x170);
+CHECK_OFFSET(s_loaded_scenario, ai_scenes, 0x174);
+CHECK_OFFSET(s_loaded_scenario, ai_trigger_count, 0x248);
+CHECK_OFFSET(s_loaded_scenario, ai_triggers, 0x24c);
 CHECK_OFFSET(s_loaded_scenario, weapon_rule_count, 0x128);
 CHECK_OFFSET(s_loaded_scenario, weapon_rules, 0x12c);
 CHECK_OFFSET(s_loaded_scenario, kill_volume_count, 0x230);
@@ -1188,6 +1200,8 @@ CHECK_OFFSET(s_loaded_scenario, subtitle_strings_index, 0x35c);
 CHECK_OFFSET(s_loaded_scenario, reference_count, 0x378);
 CHECK_OFFSET(s_loaded_scenario, references, 0x37c);
 CHECK_OFFSET(s_loaded_scenario, reference_words, 0x37c);
+CHECK_OFFSET(s_loaded_scenario, ai_dialogue_globals_count, 0x3b0);
+CHECK_OFFSET(s_loaded_scenario, dialogue_tag_references, 0x3b4);
 CHECK_OFFSET(s_loaded_scenario, filter_count, 0x3d0);
 CHECK_OFFSET(s_loaded_scenario, filters, 0x3d4);
 
@@ -1657,11 +1671,15 @@ struct s_ai_player
 	short reserved_seat_index;
 	short seat_reservation_ticks;
 	long last_shot_time;
-	byte unknown10[0x18 - 0x10];
+	// Last hit the player dealt to a nonhostile unit in a seat.
+	long last_nonhostile_seat_hit_time;
+	long last_nonhostile_seat_hit_parent_index;
 	byte previous_airborne_ticks;
 	byte overturn_line_requested;
 	byte unknown1a[2];
 };
+CHECK_OFFSET(s_ai_player, last_nonhostile_seat_hit_time, 0x10);
+CHECK_OFFSET(s_ai_player, last_nonhostile_seat_hit_parent_index, 0x14);
 CHECK_OFFSET(s_ai_player, previous_airborne_ticks, 0x18);
 CHECK_OFFSET(s_ai_player, overturn_line_requested, 0x19);
 CHECK_SIZE(s_ai_player, 0x1c);
@@ -1718,10 +1736,15 @@ extern long g_game_language;
 extern byte g_simulation_halt_requested;
 extern byte g_simulation_halted;
 
-/* The functions called around a save or a load of the game state (game_state_modules.cpp): entries 5 to 9
-   before a load and entries 10 to 29 after it. */
+/* Save and load callbacks run in table order. */
+enum
+{
+	k_first_before_load_callback = 5,
+	k_first_after_load_callback = 10,
+	k_game_state_module_callback_count = 30
+};
 typedef void (__stdcall *game_module_proc)(dword);
-extern game_module_proc g_game_state_module_callback_table[30];
+extern game_module_proc g_game_state_module_callback_table[k_game_state_module_callback_count];
 
 /* The state of the transport layer (transport.cpp), with the functions that the network modules register
    for its startup, shutdown and reset. Each is called with the context it was registered with. */

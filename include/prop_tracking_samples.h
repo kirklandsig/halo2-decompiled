@@ -22,13 +22,16 @@ struct s_prop_motion_sample
    creature. */
 struct s_actor_perception_origin
 {
-	byte field_0[0xc];
+	point3f sight_point;
 	point3f position;
 	byte field_18[0xc];
 	s_location location;
-	byte unknown2c[0xc];
+	vector3f velocity;
 };
 CHECK_SIZE(s_actor_perception_origin, 0x38);
+CHECK_OFFSET(s_actor_perception_origin, sight_point, 0);
+CHECK_OFFSET(s_actor_perception_origin, position, 0xc);
+CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
 CHECK_OFFSET(s_actor_perception_origin, location.cluster_index, 0x28);
 CHECK_OFFSET(s_prop_motion_sample, location.cluster_index, 0x28);
 

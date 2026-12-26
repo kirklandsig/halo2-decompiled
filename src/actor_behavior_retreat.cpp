@@ -31,10 +31,7 @@ enum
 	k_any_alert_on_foot_or_driving = 0xfff,
 	_firing_position_retreat = 1,
 	_aim_origin_alternate_head = 2,
-	_sight_probe_offset_source = 1,
-	_sight_clear = 0,
-	_sight_partial = 1,
-	k_retreat_dialogue_entry = 0xc,
+	k_retreat_fallback_line = 0xc,
 	k_retreat_dialogue_priority = 0xd
 };
 
@@ -104,7 +101,7 @@ bool actor_has_reached_retreat_position(long actor_index)
 
 		if (target)
 		{
-			// Read the route again after resolving the position.
+			// Keep the second pool lookup after resolving the claim. The compiler reloads the route status there.
 			if (((s_actor_view *)actors->data)[actor_index & 0xffff].route_status == k_route_arrived &&
 				(actor->goal_type == _goal_firing_position || actor->goal_type == _goal_perch ||
 					actor->goal_type == _goal_direct_firing_position) &&
@@ -163,12 +160,12 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 	else if (route->threat_actor_index != NONE)
 	{
 		actor_update_path_location(route->threat_actor_index);
-		s_actor_view *other = actor_get(route->threat_actor_index);
-		s_object_common_datum *unit = (s_object_common_datum *)object_get(other->unit_index);
+		s_actor_view *threat = actor_get(route->threat_actor_index);
+		s_object_common_datum *unit = (s_object_common_datum *)object_get(threat->unit_index);
 		request.has_explicit_point = true;
-		request.explicit_point = other->position;
-		request.explicit_location.sector_index = other->path_location.sector_index;
-		request.explicit_location.point = other->path_location.point;
+		request.explicit_point = threat->position;
+		request.explicit_location.sector_index = threat->path_location.sector_index;
+		request.explicit_location.point = threat->path_location.point;
 		request.explicit_cluster_index = unit->location.cluster_index;
 	}
 	if (route->forced_retreat_ticks > 0)
@@ -179,10 +176,10 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 
 	// Claim the position now. The control update sets the movement goal.
 	byte *scratch = ai_scratch_buffer_get();
-	s_firing_position_candidate_view entry;
+	s_firing_position_candidate_view candidate;
 	long displaced_actor_index;
 	bool has_valid_search_path;
-	route->destination_reference = actor_find_firing_position(actor_index, &request, &entry,
+	route->destination_reference = actor_find_firing_position(actor_index, &request, &candidate,
 		&displaced_actor_index, scratch, &has_valid_search_path);
 	route->destination_reference = actor_adopt_firing_position(actor_index, route->destination_reference,
 		displaced_actor_index, scratch, has_valid_search_path, false);
@@ -195,6 +192,7 @@ void actor_find_retreat_position(long actor_index, s_actor_retreat_route *route)
 // @retail 0x1b0020
 void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 {
+	// Keep the pool reads here so the compiler preserves the order of the timer updates.
 	s_actor_view *actor = (s_actor_view *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_view));
 	++((s_retreat_slot_state *)slot)->route.elapsed_ticks;
 	if (((s_retreat_slot_state *)slot)->route.forced_retreat_ticks > 0)
@@ -208,8 +206,8 @@ void __stdcall actor_behavior_retreat_tick(long actor_index, s_slot *slot)
 			--((s_retreat_slot_state *)slot)->route.dialogue_delay_ticks;
 		else
 		{
-			unit_dialogue_submit_fallback_then_entry(k_retreat_dialogue_entry, NONE, unit_index,
-				k_retreat_dialogue_priority, 0);
+			unit_dialogue_submit_fallback_then_entry(k_retreat_fallback_line, NONE, unit_index,
+				k_retreat_dialogue_priority, NULL);
 			dword *seed = &g_random_seeds->deterministic_seed;
 			*seed = 1664525 * *seed + 1013904223;
 			real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
@@ -228,18 +226,19 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 	s_actor_view *actor = actor_get(actor_index);
 	bool is_exposed = false;
 	s_actor_object_observation *observation;
-	s_firing_position_definition_view *entry;
+	s_firing_position_definition_view *destination;
 	if (actor->threat_prop_ref_index != NONE && !REFERENCE_EQUAL(route->destination_reference, g_firing_position_none))
 	{
-		entry = firing_position_resolve_reference(route->destination_reference);
-		if (entry)
+		destination = firing_position_resolve_reference(route->destination_reference);
+		if (destination)
 		{
 			s_prop_node_view *threat_prop = prop_node_get(actor->threat_prop_ref_index);
 			observation = prop_state_get_from_ref((s_prop_datum *)threat_prop);
 			point3f retreat_point;
 			point3f aim_origin;
-			path_point_get_world_position((s_path_node_position const *)entry, &retreat_point);
-			if (((s_path_node_position const *)entry)->output_index != NONE)
+			path_point_get_world_position((s_path_node_position const *)destination, &retreat_point);
+			// For a position on a moving object, probe above its world point before predicting aim.
+			if (((s_path_node_position const *)destination)->output_index != NONE)
 				structure_find_cluster_above_point(g_loaded_level_section, &retreat_point);
 			actor_predict_aim_origin(actor->unit_index, _aim_origin_alternate_head, &retreat_point, NULL, NULL, &aim_origin);
 			long ignored_object_index = threat_prop->object_index;
@@ -247,9 +246,9 @@ bool actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *
 			if (threat_object->object_type == _object_kind_biped && threat_object->parent_index != NONE)
 				ignored_object_index = threat_object->parent_index;
 			ignored_object_index = object_get_controlling_parent(ignored_object_index);
-			short sight_rating = ai_rate_line_of_sight(entry->cluster_index, &aim_origin,
-				&observation->sight_point, observation->location.cluster_index, ignored_object_index, _sight_probe_offset_source, false,
-				actor->vehicle_index != NONE, false, NULL);
+			short sight_rating = ai_rate_line_of_sight(destination->cluster_index, &aim_origin,
+				&observation->sight_point, observation->location.cluster_index, ignored_object_index,
+				_sight_probe_offset_source, false, actor->vehicle_index != NONE, false, NULL);
 			if (threat_prop->state >= _prop_perceived)
 				is_exposed = sight_rating == _sight_clear;
 		}

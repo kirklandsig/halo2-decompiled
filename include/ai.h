@@ -32,9 +32,9 @@ void __fastcall ai_on_unit_damage_impulse(long unit_index, real shake, vector3f 
    told to leave its vehicle seat to the player. */
 bool __fastcall ai_unit_is_friendly_player(long unit_index, long actor_index, bool notify);
 
-/* Credits damage to the gunner if a is set and a gunner is present. Otherwise it credits the driver or,
+/* Credits damage to the gunner if credit_gunner is set and a gunner is present. Otherwise it credits the driver or,
    without a driver, the unit itself. Returns -1 if the object is missing or is not a unit. */
-long __fastcall ai_resolve_damage_source(long object_index, bool a);
+long __fastcall ai_resolve_damage_source(long object_index, bool credit_gunner);
 
 /* Fills a mask with one bit for each of the count clusters, set where an active actor is. */
 bool __fastcall ai_build_actor_cluster_mask(dword *mask, short count);

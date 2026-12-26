@@ -40,9 +40,6 @@ enum
 	k_core_path_capacity = 1024,
 	k_revert_keep_sounds_flag = 1,
 	_revert_keep_cinematic_music_bit = 1,
-	k_load_keep_sounds_flag = 0x20,
-	k_load_keep_cinematic_music_flag = 0x40,
-	k_load_local_game_flags = 0xc,
 	k_profile_save_cache_updates = 90
 };
 
