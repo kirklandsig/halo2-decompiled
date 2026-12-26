@@ -51,7 +51,7 @@ enum
 #define k_flip_invitation_bias 0.1f
 #define k_flip_invitation_seconds 0.2f
 
-// Each actor has its own place, but everyone pushes in the same direction.
+// The joint, the behavior shared by the group, keeps one push direction for all the assigned places.
 struct s_vehicle_flip_side
 {
 	long object_index;
@@ -279,7 +279,7 @@ long __stdcall actor_behavior_vehicle_flip_join(long actor_index, s_slot *slot)
 				joint->side.ready_count = 0;
 				joint->side.next_place_index = _flip_center;
 				joint->side.required_count = (((s_vehicle_tag_definition *)
-					g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes)->ai_hazard_rank > 0) ?
+					g_tag_instances[object_get(object_index)->tag_index & k_tag_index_mask].bytes)->ai_hazard_rank > 0) ?
 					k_flip_place_count : k_flip_solo_count;
 			}
 			state->place.flags = (state->place.flags & ~(long)k_flip_progress_flags) | (long)k_flip_has_vehicle_flag;
@@ -311,9 +311,11 @@ short __stdcall actor_behavior_vehicle_flip_evaluate(long actor_index, s_slot *s
 // Reading the short through its address keeps the flag updates in their original order.
 #define FLIP_FLAGS(place) (*(short *)((byte *)(place) + (long)offsetof(s_vehicle_flip_place, flags)))
 
-// Counts an actor as ready once in place with a forward dot product above 0.95 along the push direction.
-// All participants must be ready to request a flip. At vehicle speeds of 0.2 or more the actor
-// gives up its position and readiness until the vehicle slows. The group keeps its assigned places.
+// Moves the actor into place and requests a flip when every participant counts as ready.
+// An actor in place becomes ready when the dot product of its forward vector and the push
+// direction exceeds 0.95. Turning away leaves it ready. Losing the push position clears readiness.
+// At vehicle speeds of 0.2 or more the actor gives up its position and readiness until the vehicle
+// slows. The group keeps its assigned places.
 // @retail 0x1bdad0
 bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, long joint_address)
 {
@@ -350,7 +352,7 @@ bool __stdcall actor_behavior_vehicle_flip_move(long actor_index, s_slot *slot, 
 					if (!(FLIP_FLAGS(movement) & k_flip_in_place_flag))
 					{
 						long prop_ref_index = actor_resolve_object_prop(object_index, actor_index, false);
-						real distance = path_point_distance((s_path_node_position const *)&actor->path_location,
+						real distance = path_point_distance(&actor->path_location.point,
 							&movement->approach_goal);
 						// Contact near the push position can count as arrival before the route finishes.
 						if (prop_ref_index != NONE &&
@@ -473,7 +475,9 @@ void __stdcall actor_behavior_vehicle_flip_control(long actor_index, s_slot *slo
 	}
 }
 
-// For a group flip, gather nearby clump members for invitations and score closer ones higher.
+// Returns the number of candidates added for a group flip. Only other members of the actor's
+// clump, a group of nearby teammates, qualify. They must be less than 10 units from the vehicle.
+// Closer members score higher.
 // @retail 0x1bde80
 short __stdcall actor_behavior_vehicle_flip_gather_candidates(long actor_index, long joint_index, long unused_behavior, long unused_request)
 {

@@ -49,22 +49,26 @@ CHECK_OFFSET(s_character_boarding_settings, maximum_boarding_speed, 0xc);
 bool __stdcall actor_behavior_vehicle_board_start(long actor_index, s_slot *slot);
 bool __stdcall actor_behavior_vehicle_board_move(long actor_index, s_slot *slot);
 
+// Returns the unit definition that lists the boarding seats.
 inline s_unit_definition *vehicle_board_unit_tag_get(s_slot_object_view *unit)
 {
-	return (s_unit_definition *)g_tag_instances[unit->tag_index & 0xffff].bytes;
+	return (s_unit_definition *)g_tag_instances[unit->tag_index & k_tag_index_mask].bytes;
 }
 
+// Returns the actor's tracking view of the target, including its threat level, or null without a record.
 // The null test uses the tracking record's address because its view starts 0x70 bytes into the record.
-inline s_prop_view_fields *vehicle_board_prop_view_get(long tracking_index)
+inline s_prop_tracking_view *vehicle_board_prop_view_get(long tracking_index)
 {
-	s_prop_view_fields *view = NULL;
+	s_prop_tracking_view *view = NULL;
 
 	if (tracking_index != NONE)
 	{
-		byte *tracking = g_prop_trackings->data + (tracking_index & 0xffff) * (long)sizeof(s_prop_tracking);
+		// Keep the signed stride in this lookup. tracking_get uses unsigned arithmetic.
+		s_prop_tracking *tracking = (s_prop_tracking *)(g_prop_trackings->data +
+			(tracking_index & k_record_pool_index_mask) * (long)sizeof(s_prop_tracking));
 
 		if (tracking)
-			view = (s_prop_view_fields *)(tracking + (long)offsetof(s_prop_tracking, view));
+			view = &tracking->view;
 	}
 	return view;
 }
@@ -144,7 +148,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 	if (actor->prop_ref_index == state->boarding.prop_ref_index && state->boarding.vehicle_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		s_prop_view_fields *view = vehicle_board_prop_view_get(node->tracking_index);
+		s_prop_tracking_view *view = vehicle_board_prop_view_get(node->tracking_index);
 
 		if ((node->state >= _prop_perceived && node->state <= _prop_just_lost) ||
 			(view && view->threat_level >= _threat_recently_seen))
@@ -218,6 +222,7 @@ PRIVATE __forceinline word actor_behavior_vehicle_board_status(long actor_index,
 	return result;
 }
 
+// Returns the boarding decision as the signed result expected by the handler.
 // @retail 0x1bfd00
 short __stdcall actor_behavior_vehicle_board_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {

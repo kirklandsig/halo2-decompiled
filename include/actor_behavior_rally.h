@@ -1,4 +1,5 @@
-/* Retreating actors can rally together, when the target comes close or looks away, or when their wait ends.
+/* Retreating actors can rally together. An actor can also rally when its target comes close,
+   when the target pays it little attention or when its wait ends.
    Other triggers send actors to squad areas, make them crouch or prompt grenade throws. */
 
 #ifndef ACTOR_BEHAVIOR_RALLY_H

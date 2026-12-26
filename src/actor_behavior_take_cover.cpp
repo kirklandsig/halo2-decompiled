@@ -103,7 +103,8 @@ CHECK_OFFSET(s_vehicle_reposition_state, ticks_beyond_range, 2);
 
 #define UNIT_POSE(unit_index) UNIT_ACTIONS_GET((s_unit_record *)ai_object_get(unit_index))->pose_mode
 
-/* The same as random_real_between. The random value goes into a local first to match the original's code. */
+/* Draws a duration between the two bounds, like random_real_between.
+   The random value goes into a local first to match the original's code. */
 static inline real random_range(real lower, real upper)
 {
 	real random = slot_random();
@@ -152,6 +153,7 @@ bool __stdcall actor_behavior_peek_start(long actor_index, s_slot *slot)
 	return true;
 }
 
+// Decides whether to keep peeking, return to cover or stop. A refused cover request ends the peek.
 // A hit in a pose adds two to four seconds to the timer. If the unit accepts the cover request,
 // it carries that timer into cover. Losing the pose starts cover afresh. If the peek expires
 // instead, the unit leaves the pose and cannot choose cover again in this decision.
@@ -233,6 +235,7 @@ bool __stdcall actor_behavior_peek_move(long actor_index, s_slot *slot)
 	return result;
 }
 
+// Counts down the peek without running past zero.
 // @retail 0x1ac360
 void __stdcall actor_behavior_peek_tick(long actor_index, s_slot *slot)
 {
@@ -387,9 +390,11 @@ void __stdcall actor_behavior_cover_tick(long actor_index, s_slot *slot)
 	}
 }
 
-// At the position, turns to the direction of the cover and takes the cover pose once within about 18 degrees
-// of it; without a pose the actor crouches there. On the way it aims and fires at a target that is visible or
-// was seen less than a second ago, and otherwise looks toward the target or in the direction of the cover.
+// Controls aim and asks for a cover pose on arrival once the unit faces within about 18 degrees
+// of the cover direction. Without a pose the actor crouches there.
+// When tracking a target, the actor gives the cover direction priority on arrival if the pose
+// specifies a facing. Otherwise it requests fire at a visible target or one seen less than a
+// second ago, even after arrival. Failing that, it aims toward the target or along the cover.
 // @retail 0x1ad130
 void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot)
 {
@@ -438,7 +443,7 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 			actor->should_crouch_at_rest = true;
 	}
 
-	// At the pose, keep the chosen facing. On approach, track the target.
+	// Without a tracking view the actor can still aim at the target.
 	if (actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
@@ -574,6 +579,7 @@ short __stdcall actor_behavior_target_priority(long actor_index)
 	return result;
 }
 
+// Clears the old destination and restarts the timer for a target beyond the preferred range.
 // @retail 0x1ad590
 bool __stdcall actor_behavior_vehicle_reposition_start(long actor_index, s_slot *slot)
 {
@@ -651,6 +657,8 @@ void __stdcall actor_behavior_vehicle_reposition_control(long actor_index, s_slo
 // Alert states 2 to 9, on foot or driving. Taking cover and peeking share this mask.
 long g_actor_behavior_cover_mask = k_cover_on_foot_or_driver_mask;
 
+// The chooser passes a writable slot through evaluate_argument. Cover and peek copy their
+// state there when switching between the two behaviors.
 s_slot_handler_2 g_actor_behavior_peek =
 {
 	{
@@ -822,7 +830,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 				{
 					s_object_common_datum *object = (s_object_common_datum *)ai_object_get(object_index);
 					s_object_definition *object_definition =
-						(s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
+						(s_object_definition *)g_tag_instances[object->definition_index & k_tag_index_mask].bytes;
 					if (object_definition->ai_properties.count > 0 &&
 						(((s_object_ai_properties *)object_definition->ai_properties.address)->flags_low & k_object_has_cover_flag) &&
 						dynamic_firing_points_can_attach(actor_index, object_index, false))
@@ -880,7 +888,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 										break;
 									dynamic_firing_points_set_owner(actor_index, closest_object_index);
 									dynamic_firing_points_attach_actor(record_index, actor_index);
-									record = (s_dynamic_firing_set *)g_ai_dynamic_firing_points->data + (record_index & 0xffff);
+									record = (s_dynamic_firing_set *)g_ai_dynamic_firing_points->data + (record_index & k_record_pool_index_mask);
 									result = true;
 								}
 

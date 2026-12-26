@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Actors waiting after a retreat can rally in response to a target's range or attention, or rally as a clump.
+/* Actors waiting after a retreat can rally in response to a target's range or attention, or rally
+   with their clump, a group of nearby teammates.
    Also holds the triggers for moving to a squad area, crouching and throwing grenades at targets on foot or in
    vehicles. Start at actor_behavior_retreat_wait_choose, at the end. */
 
@@ -69,7 +70,7 @@ struct s_retreat_wait_slot
 CHECK_SIZE(s_retreat_wait_slot, 0x24);
 CHECK_OFFSET(s_retreat_wait_slot, wait, offsetof(s_slot, local_variables));
 
-// The initiator signals the other participants through the joint.
+// The initiator signals the other participants through the joint, the behavior they share.
 struct s_rally_joint
 {
 	byte unknown00[2];
@@ -122,15 +123,18 @@ short __stdcall actor_behavior_rally_range_trigger(long actor_index, s_slot *slo
 	return result;
 }
 
-// Keep this lookup inline for the original compiler. Only tracked props have attention scores.
+// Returns the tracking view for a prop, an object known to the actor, or null without a tracking record.
+// Only tracked props have attention scores.
+// Keep this lookup inline for the original compiler.
 PRIVATE __forceinline s_prop_tracking_view *prop_node_find_perception(s_prop_node_view *prop)
 {
 	s_prop_tracking_view *view = NULL;
 	if (prop->tracking_index != NONE)
 	{
-		byte *tracking = g_prop_trackings->data + (prop->tracking_index & 0xffff) * (long)sizeof(s_prop_tracking);
+		s_prop_tracking *tracking = (s_prop_tracking *)(g_prop_trackings->data +
+			(prop->tracking_index & k_record_pool_index_mask) * (long)sizeof(s_prop_tracking));
 		if (tracking)
-			view = &((s_prop_tracking *)tracking)->view;
+			view = &tracking->view;
 	}
 	return view;
 }
@@ -163,8 +167,8 @@ short __stdcall actor_behavior_priority_high(long actor_index)
 	return k_actor_priority_high;
 }
 
-// Once the joint is running, the initiator signals a rally if another participant is still present or gives up.
-// Other participants wait for the rally or abort signal.
+// Once the joint behavior is running, the initiator signals a rally if another participant remains.
+// If alone, it gives up. Other participants wait for the rally or abort signal.
 // @retail 0x1adce0
 short __stdcall actor_behavior_joint_rally_evaluate(long actor_index, s_slot *slot, bool candidate_slot)
 {
@@ -329,7 +333,8 @@ short __stdcall actor_behavior_squad_area_trigger(long actor_index, s_slot *slot
 	return result;
 }
 
-// Between the two thresholds the actor keeps its current stance.
+// Returns whether the actor should crouch. It crouches when the smoothed threat exceeds the crouch
+// threshold and stands when it falls below the stand threshold. Between them it keeps its stance.
 PRIVATE __forceinline bool actor_crouch_is_requested(s_actor_view *actor, s_character_crouch_thresholds *thresholds)
 {
 	bool crouch = actor->is_crouching;

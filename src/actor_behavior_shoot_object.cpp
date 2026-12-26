@@ -88,9 +88,9 @@ bool __stdcall actor_behavior_shoot_obstacle_move(long actor_index, s_slot *slot
 			object_get_world_position(object_index, &position);
 			state->has_clear_shot = false;
 
-			// A swarm tests from the creature nearest the obstacle. The sample starts at the sight point.
+			// A swarm tests from the creature nearest the obstacle. The full object record supplies the cluster.
 			if (actor_get_perception_origin(actor_index, &origin, &position) &&
-				ai_rate_line_of_sight(origin.location.cluster_index, (point3f const *)&origin, &position,
+				ai_rate_line_of_sight(origin.location.cluster_index, &origin.sight_point, &position,
 					((s_object_common_datum *)object)->location.cluster_index, actor->blocking_object_index,
 					_sight_probe_offset_source, false, false, true, NULL) == _sight_clear)
 				state->has_clear_shot = true;
@@ -164,7 +164,7 @@ short __stdcall actor_behavior_shoot_blocker_priority(long actor_index)
 	if (actor->prop_ref_index != NONE && actor->sight_blocker_index != NONE)
 	{
 		s_slot_object_view *object = object_get(actor->sight_blocker_index);
-		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & 0xffff].bytes;
+		s_object_definition *definition = (s_object_definition *)g_tag_instances[object->tag_index & k_tag_index_mask].bytes;
 
 		if (definition->ai_properties.count > 0 &&
 			(((s_object_ai_properties *)definition->ai_properties.address)->flags_low & k_object_shoot_blocker_flag) &&

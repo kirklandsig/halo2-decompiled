@@ -48,11 +48,11 @@ enum
 struct s_vehicle_collect_slot
 {
 	s_slot_header header;
-	real unknown0c; /* The driver sets this to zero and never reads it. */
+	real unused_pickup_value; /* The driver sets this to zero and never reads it. */
 	long ally_index; /* Actor index, or NONE if the driver has no target. */
 	bool is_initialized;
 	bool can_change_target;
-	bool unknown16; /* The first pickup attempt sets this flag. No callback reads it. */
+	bool unused_pickup_flag; /* The first pickup attempt sets this flag. No callback reads it. */
 	bool has_started_approach;
 	byte unknown18[0x40 - 0x18];
 };
