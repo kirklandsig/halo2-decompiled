@@ -384,13 +384,12 @@ static DWORD port_own_shift(int doublings, int from)
 	return (doublings > from + 1 ? 0x20000u : doublings > from ? 0x10000u : 0) | 0xd00u;
 }
 
-static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own_program *p)
+/* Set up stages 0 to 3 to reconstruct depth from its bytes and subtract the ramp's start.
+   The near form changes the inputs. Air and sprites also set stage 0's alpha operation. */
+static void port_own_start_ramp(struct port_own_ramp const *r, struct port_own_program *p)
 {
 	DWORD input = r->near_form ? 5 : 4;
 	memset(p, 0, sizeof(*p));
-	/* Stages 0 to 3 reconstruct the depth from its bytes and subtract
-	   the ramp's start. The near form changes the inputs. Air and
-	   sprites also set the alpha operation of stage 0 below. */
 	p->count = 0x11108;
 	p->modes = r->use == RAMP_AIR ? 0x1 : r->use == RAMP_WEATHER ? 0x8421 : 0x21;
 	p->color_in[0] = 0x8010802;
@@ -407,70 +406,76 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 	p->color_out[3] = 0xc00;
 	p->alpha_in[3] = 0xdd202df1;
 	p->alpha_out[3] = 0xd00;
-	/* the rest: the doublings, and what the ramp is mixed with */
-	if (r->use == RAMP_AIR)
-	{
-		p->alpha_in[0] = 0x8200000;
-		p->alpha_out[0] = 0x40;
-		p->alpha_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
-		p->alpha_out[4] = port_own_shift(r->doublings, 1);
-		p->alpha_in[5] = 0x1d201220;
-		p->alpha_out[5] = port_own_shift(r->doublings, 4);
-		p->color_in[6] = 0x1341134;
-		p->color_out[6] = 0x45;
-		p->alpha_in[6] = 0x1d120c02;
-		p->alpha_out[6] = r->doublings > 0 ? 0x10d00 : 0xd00;
-		p->alpha_in[7] = 0x11141d05;
-		p->alpha_out[7] = 0xc00;
-		p->abcd = 0x114000f;
-		p->efg = 0x1d041c00;
-		return;
-	}
-	if (r->use == RAMP_WEATHER)
-	{
-		p->color_in[4] = PS_COMBINERINPUTS(0x19, 0x01, 0x1a, 0x02);
-		p->color_out[4] = 0x3045;
-		p->alpha_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
-		p->alpha_out[4] = port_own_shift(r->doublings, 1);
-		p->color_in[5] = PS_COMBINERINPUTS(0x24, 0x25, 0x1b, 0x01);
-		p->color_out[5] = 0x1045;
-		p->alpha_in[5] = 0x1d201d00 | (r->doublings > 6 ? 0x20 : 0);
-		p->alpha_out[5] = port_own_shift(r->doublings, 4);
-		p->color_in[6] = 0x4250000;
-		p->color_out[6] = 0xd0;
-		p->alpha_in[6] = 0x1d120c02;
-		p->alpha_out[6] = r->doublings > 0 ? 0x10d00 : 0xd00;
-		p->alpha_in[7] = 0x1d2d0000;
-		p->alpha_out[7] = 0xd0;
-		p->abcd = 0x1d010000;
-		p->efg = 0x1d00;
-		return;
-	}
-	if (r->use == RAMP_SPRITES)
-	{
-		p->alpha_in[0] = 0x19140000;
-		p->alpha_out[0] = 0x90;
-		p->color_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
-		p->color_out[4] = port_own_shift(r->doublings, 1);
-		p->alpha_in[4] = 0xdd201120;
-		p->alpha_out[4] = 0xc00;
-		p->color_in[5] = 0x2020;
-		p->color_out[5] = 0x4400;
-		p->alpha_in[5] = 0xd200d00 | (r->doublings > 6 ? 0x20 : 0);
-		p->alpha_out[5] = port_own_shift(r->doublings, 4);
-		p->color_in[6] = 0x1d201220;
-		p->color_out[6] = port_own_shift(r->doublings, 7);
-		p->alpha_in[6] = 0x18201120;
-		p->alpha_out[6] = 0xc00;
-		p->color_in[7] = PS_COMBINERINPUTS(0, 0, r->near_form ? 0x20 : 0, 0x20);
-		p->color_out[7] = 0x4500;
-		p->alpha_in[7] = 0xd120c02;
-		p->alpha_out[7] = r->doublings > 0 ? 0x10d00 : 0xd00;
-		p->abcd = 0x41d1105;
-		p->efg = 25u << 8;
-		return;
-	}
-	/* RAMP_PATCHES */
+}
+
+/* Apply the ramp's doublings and mix in the air's fog colour. */
+static void port_own_finish_air_ramp(struct port_own_ramp const *r, struct port_own_program *p)
+{
+	p->alpha_in[0] = 0x8200000;
+	p->alpha_out[0] = 0x40;
+	p->alpha_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
+	p->alpha_out[4] = port_own_shift(r->doublings, 1);
+	p->alpha_in[5] = 0x1d201220;
+	p->alpha_out[5] = port_own_shift(r->doublings, 4);
+	p->color_in[6] = 0x1341134;
+	p->color_out[6] = 0x45;
+	p->alpha_in[6] = 0x1d120c02;
+	p->alpha_out[6] = r->doublings > 0 ? 0x10d00 : 0xd00;
+	p->alpha_in[7] = 0x11141d05;
+	p->alpha_out[7] = 0xc00;
+	p->abcd = 0x114000f;
+	p->efg = 0x1d041c00;
+}
+
+/* Apply the ramp's doublings while combining the three weather textures. */
+static void port_own_finish_weather_ramp(struct port_own_ramp const *r, struct port_own_program *p)
+{
+	p->color_in[4] = PS_COMBINERINPUTS(0x19, 0x01, 0x1a, 0x02);
+	p->color_out[4] = 0x3045;
+	p->alpha_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
+	p->alpha_out[4] = port_own_shift(r->doublings, 1);
+	p->color_in[5] = PS_COMBINERINPUTS(0x24, 0x25, 0x1b, 0x01);
+	p->color_out[5] = 0x1045;
+	p->alpha_in[5] = 0x1d201d00 | (r->doublings > 6 ? 0x20 : 0);
+	p->alpha_out[5] = port_own_shift(r->doublings, 4);
+	p->color_in[6] = 0x4250000;
+	p->color_out[6] = 0xd0;
+	p->alpha_in[6] = 0x1d120c02;
+	p->alpha_out[6] = r->doublings > 0 ? 0x10d00 : 0xd00;
+	p->alpha_in[7] = 0x1d2d0000;
+	p->alpha_out[7] = 0xd0;
+	p->abcd = 0x1d010000;
+	p->efg = 0x1d00;
+}
+
+/* Apply the ramp's doublings and fade the sprite near the surface behind it. */
+static void port_own_finish_sprite_ramp(struct port_own_ramp const *r, struct port_own_program *p)
+{
+	p->alpha_in[0] = 0x19140000;
+	p->alpha_out[0] = 0x90;
+	p->color_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
+	p->color_out[4] = port_own_shift(r->doublings, 1);
+	p->alpha_in[4] = 0xdd201120;
+	p->alpha_out[4] = 0xc00;
+	p->color_in[5] = 0x2020;
+	p->color_out[5] = 0x4400;
+	p->alpha_in[5] = 0xd200d00 | (r->doublings > 6 ? 0x20 : 0);
+	p->alpha_out[5] = port_own_shift(r->doublings, 4);
+	p->color_in[6] = 0x1d201220;
+	p->color_out[6] = port_own_shift(r->doublings, 7);
+	p->alpha_in[6] = 0x18201120;
+	p->alpha_out[6] = 0xc00;
+	p->color_in[7] = PS_COMBINERINPUTS(0, 0, r->near_form ? 0x20 : 0, 0x20);
+	p->color_out[7] = 0x4500;
+	p->alpha_in[7] = 0xd120c02;
+	p->alpha_out[7] = r->doublings > 0 ? 0x10d00 : 0xd00;
+	p->abcd = 0x41d1105;
+	p->efg = 25u << 8;
+}
+
+/* Apply the ramp's doublings and combine the result with the fog patches. */
+static void port_own_finish_patch_ramp(struct port_own_ramp const *r, struct port_own_program *p)
+{
 	p->color_in[4] = 0x1d201d00 | (r->doublings > 3 ? 0x20 : 0);
 	p->color_out[4] = port_own_shift(r->doublings, 1);
 	p->alpha_in[4] = 0x18011120;
@@ -485,6 +490,28 @@ static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own
 	p->alpha_out[7] = 0x4d00;
 	p->abcd = 0x1d010000;
 	p->efg = 0x1d00;
+}
+
+/* Build the depth ramp program for one pass as depth_ramp_set_pixel_shader does. */
+static void port_own_ramp_program(struct port_own_ramp const *r, struct port_own_program *p)
+{
+	port_own_start_ramp(r, p);
+	if (r->use == RAMP_AIR)
+	{
+		port_own_finish_air_ramp(r, p);
+		return;
+	}
+	if (r->use == RAMP_WEATHER)
+	{
+		port_own_finish_weather_ramp(r, p);
+		return;
+	}
+	if (r->use == RAMP_SPRITES)
+	{
+		port_own_finish_sprite_ramp(r, p);
+		return;
+	}
+	port_own_finish_patch_ramp(r, p);
 }
 
 /* ---- the states ---- */

@@ -995,101 +995,165 @@ static void strip_corner(strip_vertex const *v)
 	D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, v->place[0], v->place[1], v->place[2], v->place[3]);
 }
 
-static void strips_part(void)
+enum { STRIP_CORNERS = 14, STRIP_RUNS = 48 };
+
+struct strip_stream
 {
-	enum { CORNERS = 14, RUNS = 48 };
-	static DWORD want[WIDTH * HEIGHT];
-	static D3DResource header;
-	static struct { long stream, offset, format; unsigned char flags[2]; short unused; } table[16];
-	static DWORD streams[1][3];
-	strip_vertex *pool = (strip_vertex *)port_video_alloc(4096, 4096);
-	int unlike[2] = { 0, 0 }, blank = 0;
-	long lit = 0;
+	D3DResource header;
+	/* Each attribute occupies 16 bytes, even on hosts with eight-byte longs. */
+	struct { int stream, offset, format; unsigned char flags[2]; short unused; } table[16];
+	DWORD streams[1][3];
+	strip_vertex *pool;
+};
+
+struct strip_results
+{
+	int unlike[2], blank;
+	long lit;
+};
+
+/* Prepare the stream, colour program and random sequence shared by all the strips. */
+static void prepare_strips(strip_stream *stream)
+{
+	stream->pool = (strip_vertex *)port_video_alloc(4096, 4096);
 	/* the corners as a stream: the place as four floats in register 0, the colour in register 9 */
-	header.Common = 1;
-	header.Data = (DWORD)port_video_physical(pool);
+	stream->header.Common = 1;
+	stream->header.Data = (DWORD)port_video_physical(stream->pool);
 	for (int i = 0; i < 16; i++)
-		table[i].format = 2;
-	table[0].format = 0x42;
-	table[9].format = 0x40;
-	table[9].offset = 16;
-	streams[0][0] = (DWORD)&header;
-	streams[0][1] = sizeof(strip_vertex);
+		stream->table[i].format = 2;
+	stream->table[0].format = 0x42;
+	stream->table[9].format = 0x40;
+	stream->table[9].offset = 16;
+	stream->streams[0][0] = (DWORD)&stream->header;
+	stream->streams[0][1] = sizeof(strip_vertex);
 	memset(&g_program, 0, sizeof(g_program));
 	g_program.PSCombinerCount = 0x11101;
 	g_program.PSFinalCombinerInputsABCD = 4;     /* the corners' colour */
 	g_program.PSFinalCombinerInputsEFG = 0x1c00;
 	seed = 0x2f6e2b1;
-	for (int run = 0; run < RUNS; run++)
+}
+
+/* Make rows of two corners down the view and the order that names them. */
+static void make_strip(strip_vertex *pool, WORD *order, int count, int run)
+{
+	float const past = run & 1 ? 1.6f : 0.95f;
+	for (int i = 0; i < STRIP_CORNERS; i++)
 	{
-		int const count = 4 + (int)(next() % (CORNERS - 3));
-		float const past = run & 1 ? 1.6f : 0.95f;
-		WORD order[CORNERS];
-		long here = 0;
-		/* the corners, in rows of two down the view, and the order that names them */
-		for (int i = 0; i < CORNERS; i++)
-		{
-			float const w = run % 3 == 2 && next() % 5 == 0 ? between(-0.6f, 0.4f) : between(0.5f, 3.0f);
-			pool[i].place[0] = (i & 1 ? between(0.0f, past) : between(-past, 0.1f)) * w;
-			pool[i].place[1] = (past - 2.0f * past * (float)(i / 2) / (float)((count - 1) / 2) + between(-0.1f, 0.1f)) * w;
-			pool[i].place[2] = between(0.1f, 0.9f) * w;
-			pool[i].place[3] = w;
-			pool[i].color = 0xff000000u | (next() & 0xffffffu);
-			order[i] = (WORD)(i > 5 && next() % 6 == 0 ? order[next() % (unsigned)i] : i);
-		}
-		D3DDevice_SetRenderState(D3DRS_CULLMODE, run % 4 == 1 ? D3DCULL_CW : run % 4 == 2 ? D3DCULL_CCW : 0);
-		depth_states(run % 5 == 4 ? D3DZB_USEW : 0, D3DCMP_LESSEQUAL, 1, 0);
-		/* the three ways, the list first: the others are held against it */
-		for (int way = 0; way < 3; way++)
-		{
-			long apart = 0;
-			clear_all(0xff000000);
-			load_own_program(texture_program, 1);
-			set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
-			D3DDevice_SetPixelShaderProgram(&g_program);
+		float const w = run % 3 == 2 && next() % 5 == 0 ? between(-0.6f, 0.4f) : between(0.5f, 3.0f);
+		pool[i].place[0] = (i & 1 ? between(0.0f, past) : between(-past, 0.1f)) * w;
+		pool[i].place[1] = (past - 2.0f * past * (float)(i / 2) / (float)((count - 1) / 2) + between(-0.1f, 0.1f)) * w;
+		pool[i].place[2] = between(0.1f, 0.9f) * w;
+		pool[i].place[3] = w;
+		pool[i].color = 0xff000000u | (next() & 0xffffffu);
+		order[i] = (WORD)(i > 5 && next() % 6 == 0 ? order[next() % (unsigned)i] : i);
+	}
+}
+
+/* Draw each complete quad as two triangles in the reference picture. */
+static void draw_strip_triangles(strip_vertex const *pool, WORD const *order, int count)
+{
+	D3DDevice_Begin(D3DPT_TRIANGLELIST);
+	for (int i = 0; i + 3 < count; i += 2)
+	{
+		static int const corners[6] = { 0, 1, 3, 0, 3, 2 };
+		for (int k = 0; k < 6; k++)
+			strip_corner(&pool[order[i + corners[k]]]);
+	}
+	D3DDevice_End();
+}
+
+/* Send the strip to the device one corner at a time. */
+static void draw_strip_by_corner(strip_vertex const *pool, WORD const *order, int count)
+{
+	D3DDevice_Begin((D3DPRIMITIVETYPE)QUAD_STRIP);
+	for (int i = 0; i < count; i++)
+		strip_corner(&pool[order[i]]);
+	D3DDevice_End();
+}
+
+/* Draw the strip through indices into the vertex stream. */
+static void draw_indexed_strip(strip_stream *stream, WORD *order, int count)
+{
+	D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)stream->table, 1, (D3DSTREAM_INPUT *)stream->streams);
+	D3DDevice_SetIndices(NULL, 0);
+	D3DDevice_DrawIndexedVertices((D3DPRIMITIVETYPE)QUAD_STRIP, (UINT)count, order);
+}
+
+/* Read back one picture with the same starting state for all three draws. */
+static void draw_strip(strip_stream *stream, WORD *order, int count, int way)
+{
+	clear_all(0xff000000);
+	load_own_program(texture_program, 1);
+	set_window_constants(WIDTH, HEIGHT, DEPTH_STEPS);
+	D3DDevice_SetPixelShaderProgram(&g_program);
+	if (way == 0)
+		draw_strip_triangles(stream->pool, order, count);
+	else if (way == 1)
+		draw_strip_by_corner(stream->pool, order, count);
+	else
+		draw_indexed_strip(stream, order, count);
+	read_back();
+}
+
+/* Compare both strip draws with the triangle list and count the visible pixels in that list. */
+static void compare_strip(strip_stream *stream, int run, strip_results *results)
+{
+	static DWORD want[WIDTH * HEIGHT];
+	int const count = 4 + (int)(next() % (STRIP_CORNERS - 3));
+	WORD order[STRIP_CORNERS];
+	long here = 0;
+	make_strip(stream->pool, order, count, run);
+	D3DDevice_SetRenderState(D3DRS_CULLMODE, run % 4 == 1 ? D3DCULL_CW : run % 4 == 2 ? D3DCULL_CCW : 0);
+	depth_states(run % 5 == 4 ? D3DZB_USEW : 0, D3DCMP_LESSEQUAL, 1, 0);
+	for (int way = 0; way < 3; way++)
+	{
+		long apart = 0;
+		draw_strip(stream, order, count, way);
+		for (int i = 0; i < WIDTH * HEIGHT; i++)
 			if (way == 0)
 			{
-				D3DDevice_Begin(D3DPT_TRIANGLELIST);
-				for (int i = 0; i + 3 < count; i += 2)
-				{
-					static int const corners[6] = { 0, 1, 3, 0, 3, 2 };
-					for (int k = 0; k < 6; k++)
-						strip_corner(&pool[order[i + corners[k]]]);
-				}
-				D3DDevice_End();
-			}
-			else if (way == 1)
-			{
-				D3DDevice_Begin((D3DPRIMITIVETYPE)QUAD_STRIP);
-				for (int i = 0; i < count; i++)
-					strip_corner(&pool[order[i]]);
-				D3DDevice_End();
+				want[i] = g_pixels[i];
+				here += (want[i] & 0xffffff) != 0;
 			}
 			else
-			{
-				D3DDevice_SetVertexShaderInputDirect((D3DVERTEXATTRIBUTEFORMAT *)table, 1, (D3DSTREAM_INPUT *)streams);
-				D3DDevice_SetIndices(NULL, 0);
-				D3DDevice_DrawIndexedVertices((D3DPRIMITIVETYPE)QUAD_STRIP, (UINT)count, order);
-			}
-			read_back();
-			for (int i = 0; i < WIDTH * HEIGHT; i++)
-				if (way == 0)
-				{
-					want[i] = g_pixels[i];
-					here += (want[i] & 0xffffff) != 0;
-				}
-				else
-					apart += (want[i] ^ g_pixels[i]) != 0;
-			if (apart && !unlike[way - 1]++)
-				printf("note strip %d of %d corners, way %d: %ld pixels unlike\n", run, count, way, apart);
-		}
-		lit += here;
-		blank += here == 0;
+				apart += (want[i] ^ g_pixels[i]) != 0;
+		if (apart && !results->unlike[way - 1]++)
+			printf("note strip %d of %d corners, way %d: %ld pixels unlike\n", run, count, way, apart);
 	}
-	printf("note %d strips, %ld pixels, %d with none\n", RUNS, lit, blank);
-	TEST_CHECK("strips", "strips of quads given corner after corner are their triangles as a list", !unlike[0]);
-	TEST_CHECK("strips", "strips of quads through indices are too", !unlike[1]);
-	TEST_CHECK("strips", "the strips are to be seen", blank < RUNS / 4 && lit > RUNS * 10000l);
+	results->lit += here;
+	results->blank += here == 0;
+}
+
+/* Check that sending the corners one by one gives the triangle list's picture. */
+static void strips_by_corner_match_triangles(strip_results const *results)
+{
+	TEST_CHECK("strips", "strips of quads given corner after corner are their triangles as a list", !results->unlike[0]);
+}
+
+/* Check that indexing the vertex stream gives the triangle list's picture. */
+static void indexed_strips_match_triangles(strip_results const *results)
+{
+	TEST_CHECK("strips", "strips of quads through indices are too", !results->unlike[1]);
+}
+
+/* Check that enough strips and pixels were visible for the comparisons to count. */
+static void strips_cover_enough_pixels(strip_results const *results)
+{
+	TEST_CHECK("strips", "the strips are to be seen", results->blank < STRIP_RUNS / 4 && results->lit > STRIP_RUNS * 10000l);
+}
+
+/* Check the two ways of drawing quad strips against the same set of triangle lists. */
+static void strips_part(void)
+{
+	static strip_stream stream;
+	strip_results results = {};
+	prepare_strips(&stream);
+	for (int run = 0; run < STRIP_RUNS; run++)
+		compare_strip(&stream, run, &results);
+	printf("note %d strips, %ld pixels, %d with none\n", STRIP_RUNS, results.lit, results.blank);
+	strips_by_corner_match_triangles(&results);
+	indexed_strips_match_triangles(&results);
+	strips_cover_enough_pixels(&results);
 }
 
 int main(int count, char **words)
