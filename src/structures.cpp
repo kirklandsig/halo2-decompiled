@@ -77,7 +77,7 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 		{
 			if (!(excluded | found))
 			{
-				hit = collision_trace_line(k_collision_level_geometry_skip_surface_mask_2_mask,
+				hit = collision_trace_line(k_collision_level_geometry_skip_surface_bit_1_mask,
 					&collision->point, g_real_math_down3d, NONE, NONE, (s_collision_test_result *)local_collision);
 				collision = (s_collision_test_result const *)local_collision;
 			}
@@ -444,7 +444,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 				if (!(excluded | found))
 				{
 					// Retry from the same start, ignoring objects for this and later attempts.
-					flags = k_collision_level_geometry_skip_surface_mask_2_mask;
+					flags = k_collision_level_geometry_skip_surface_bit_1_mask;
 					hit = collision_trace_line(flags, probe, direction, NONE, NONE,
 						(s_collision_test_result *)collision);
 				}

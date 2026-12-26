@@ -75,7 +75,7 @@ enum
 #define k_collision_test_entering_solid_bit 0
 #define k_collision_test_leaving_solid_bit 1
 #define k_collision_test_skip_two_sided_bit 2
-#define k_collision_test_skip_surface_mask_2_bit 3
+#define k_collision_test_skip_surface_bit_1_bit 3
 #define k_collision_test_skip_breakable_bit 4
 #define k_collision_test_any_hit_bit 5
 
@@ -85,12 +85,11 @@ enum
 #define k_collision_object_no_pathfinding_bit 2
 #define k_collision_object_no_lightmap_bit 3
 #define k_collision_object_depleted_biped_bit 4
-#define k_collision_object_biped_with_definition_state_bit 5
+#define k_collision_object_biped_copied_definition_bit 5
 #define k_collision_object_crate_excluded_from_damage_bit 6
 
 #define k_object_hidden_flag 1
 #define k_collision_surface_non_collidable_flag 0x10
-#define k_breakable_surface_state_masks_offset 1
 
 #define k_real_epsilon 0.0001f
 #define k_collision_hit_point_nudge_distance 0.00024414062f
@@ -138,7 +137,7 @@ inline dword collision_flags_to_test_flags(dword flags)
 	SET_FLAG(result, k_collision_test_entering_solid_bit, TEST_FLAG(flags, k_collision_entering_solid_bit));
 	SET_FLAG(result, k_collision_test_leaving_solid_bit, TEST_FLAG(flags, k_collision_leaving_solid_bit));
 	SET_FLAG(result, k_collision_test_skip_two_sided_bit, TEST_FLAG(flags, k_collision_skip_two_sided_bit));
-	SET_FLAG(result, k_collision_test_skip_surface_mask_2_bit, TEST_FLAG(flags, k_collision_skip_surface_mask_2_bit));
+	SET_FLAG(result, k_collision_test_skip_surface_bit_1_bit, TEST_FLAG(flags, k_collision_skip_surface_bit_1_bit));
 	SET_FLAG(result, k_collision_test_skip_breakable_bit, TEST_FLAG(flags, k_collision_skip_breakable_bit));
 	SET_FLAG(result, k_collision_test_any_hit_bit, TEST_FLAG(flags, k_collision_any_hit_bit));
 	return result;
@@ -155,12 +154,14 @@ word collision_flags_to_object_flags(dword flags)
 	SET_FLAG(result, k_collision_object_no_pathfinding_bit, TEST_FLAG(flags, k_collision_require_pathfinding_bit));
 	SET_FLAG(result, k_collision_object_no_lightmap_bit, TEST_FLAG(flags, k_collision_require_lightmap_bit));
 	SET_FLAG(result, k_collision_object_depleted_biped_bit, TEST_FLAG(flags, k_collision_skip_depleted_bipeds_bit));
-	SET_FLAG(result, k_collision_object_biped_with_definition_state_bit, TEST_FLAG(flags, k_collision_skip_bipeds_with_definition_state_bit));
+	SET_FLAG(result, k_collision_object_biped_copied_definition_bit,
+		TEST_FLAG(flags, k_collision_skip_bipeds_with_copied_definition_bit));
 	SET_FLAG(result, k_collision_object_crate_excluded_from_damage_bit, TEST_FLAG(flags, k_collision_skip_crates_excluded_from_damage_bit));
 	return result;
 }
 
-/* the object header and object fields the collision filters read */
+/* The filters read individual bits. The hidden test uses the full object_flags field
+   in s_object_common_datum. */
 struct s_collision_object_header
 {
 	byte unknown00[2];
@@ -184,7 +185,7 @@ struct s_collision_object
 	long next_sibling_index;
 	long first_child_index;
 	byte unknown014[0x40 - 0x14];
-	point3f center;
+	point3f center; /* World bounding sphere, as in s_object_common_datum. */
 	real radius;
 	byte unknown050[0xaa - 0x50];
 	char type;
@@ -226,7 +227,7 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 			if (type == _object_kind_biped)
 			{
 				if (!((flags & k_collision_skip_depleted_bipeds_flag) && TEST_FIELD_BIT(object->body_depleted)) &&
-					!((flags & k_collision_skip_bipeds_with_definition_state_flag) && TEST_FIELD_BIT(object->biped_copied_definition_bit)))
+					!((flags & k_collision_skip_bipeds_with_copied_definition_bit_flag) && TEST_FIELD_BIT(object->biped_copied_definition_bit)))
 				{
 					result = true;
 				}
@@ -264,7 +265,7 @@ word collision_object_flags(long object_index)
 	if (type == _object_kind_biped)
 	{
 		SET_FLAG(result, k_collision_object_depleted_biped_bit, TEST_FIELD_BIT(object->body_depleted));
-		SET_FLAG(result, k_collision_object_biped_with_definition_state_bit, TEST_FIELD_BIT(object->biped_copied_definition_bit));
+		SET_FLAG(result, k_collision_object_biped_copied_definition_bit, TEST_FIELD_BIT(object->biped_copied_definition_bit));
 	}
 	else if (type == _object_kind_crate)
 	{
@@ -481,9 +482,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 		s_collision_object *object = header->object;
 		s_collision_object *saved_object = object;
 		if (skip_test || (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index) &&
-			segment_intersects_sphere(point, vector,
-				&((s_object_common_datum *)object)->world_bounding_sphere_center,
-				((s_object_common_datum *)object)->world_bounding_sphere_radius)))
+			segment_intersects_sphere(point, vector, &object->center, object->radius)))
 		{
 			s_collision_model_lookup *lookup_pointer = &lookup;
 			if (lookup_pointer->initialize(object_index) &&
@@ -491,7 +490,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 				result->t > hit.hit.fraction)
 			{
 				result->type = _collision_hit_object;
-				short *material_type = (short *)&result->material_type;
+				short *material_type = &result->material_type;
 				*material_type = *object_lookup_model_material(lookup.object_index, hit.hit.material_index, &material_lookup[1]);
 				result->fog_plane_index = NONE;
 				result->geometry_instance_index = NONE;
@@ -507,7 +506,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 			}
 			if (!(flags & k_collision_skip_children_flag))
 			{
-				long child_index = ((s_object_common_datum *)saved_object)->first_child_index;
+				long child_index = saved_object->first_child_index;
 				if (child_index != NONE && collision_trace_object_chain(child_index, false, flags, test_flags, point, vector,
 					ignore_object_index, other_ignored_object_index, result))
 				{
@@ -517,7 +516,7 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 				}
 			}
 		}
-		object_index = ((s_object_common_datum *)saved_object)->next_sibling_index;
+		object_index = saved_object->next_sibling_index;
 	}
 	while (object_index != NONE);
 done:
@@ -547,6 +546,7 @@ bool collision_trace_object_list(long flags, s_biped_ground_collision *output, l
 {
 	/* Written this way to match the original's code. */
 	point3f const *const *point_reference = &point;
+	// The ground test and the line trace share the same result layout.
 	s_collision_test_result *collision = (s_collision_test_result *)output;
 	collision->type = _collision_hit_nothing;
 	collision->t = 1.0f;
@@ -705,8 +705,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	// the leaves for the cluster tests below.
 	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, k_real_max,
 		k_structure_breakable_surface_limit,
-		g_breakable_surface_state + g_scenario_loaded_structure * (int)k_breakable_surfaces_state_size +
-			k_breakable_surface_state_masks_offset,
+		((s_breakable_surface_state const *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure],
 		(*point_reference), (*vector_reference)) && (flags & k_collision_level_flag))
 	{
 		short material_index = bsp_result.material_index;
@@ -914,7 +913,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 
 		if (collision->type != _collision_hit_level)
 		{
-			surface_bsp = (s_bsp3d *)collision_reference_get_data((s_collision_test_result const *)collision);
+			surface_bsp = (s_bsp3d *)collision_reference_get_data(collision);
 		}
 		else
 		{
@@ -933,7 +932,7 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 		}
 
 		// Nudge the hit 1/4096 unit along the surface normal.
-		point_at_line_fraction(&collision->point, (vector3f const *)&collision->plane, k_collision_hit_point_nudge_distance, &collision->point);
+		point_at_line_fraction(&collision->point, &collision->plane.n, k_collision_hit_point_nudge_distance, &collision->point);
 		location_find_for_position(&collision->end_location, &collision->point);
 		if (collision->end_location.leaf_index == NONE ||
 			surface_bsp && bsp3d_find_leaf(surface_bsp, 0, &collision->point) == NONE)
@@ -1018,9 +1017,9 @@ bool collision_trace_single_instance(dword flags, s_collision_test_result *colli
 	return found;
 }
 
-/* Moves a point toward another until something is in the way, and stops 0.01 units before that. Returns
-   false, without a result, if the trace's end location has no cluster. The query leaves out bipeds whose body
-   is depleted and surfaces with surface mask 0x2 (bit 1). */
+/* Moves a point toward the destination and stops 0.01 units before a hit. A miss copies the destination
+   and returns true. A hit with no cluster in the trace's end location returns false and leaves result
+   untouched. The query skips bipeds whose body is depleted and surfaces with flag bit 1 set. */
 // @retail 0x16a7c0
 bool collision_move_point_until_blocked(point3f const *from, point3f const *to, long ignore_object_index,
 	long other_ignored_object_index, point3f *result)
@@ -1147,7 +1146,7 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 			s_bsp3d const *geometry = &section->bsp;
 			if (collision_bsp_sphere_gather_hits(geometry, k_instance_breakable_surface_limit, (dword const *)breakable_surface_intact_mask(instance_index),
 				&local_point, scale * query_radius, &hits))
-				collision_bsp_expand_sphere_hits((s_bsp_sphere_hits const *)&hits, (s_collision_bsp_geometry const *)geometry,
+				collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry const *)geometry,
 					&instance->transform, height, thickness, NONE, NONE, collection);
 		}
 	}
@@ -1296,6 +1295,7 @@ PRIVATE __forceinline long shape_cluster_next(s_record_pool *pool, long *next)
 bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *position, real extent, real height,
 	real radius, long ignore_object_index, long other_ignored_object_index, s_collision_shape_collection *shapes)
 {
+	// This view clears the three adjacent counts with one record assignment.
 	s_shape_counts *counts = (s_shape_counts *)shapes;
 	*counts = s_shape_counts();
 	dword test_world = flags & k_collision_level_flag;
@@ -1306,12 +1306,13 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 		// Gather touched leaves even when the query only wants instances or objects.
 		s_bsp_sphere_hits hits;
 		extent += k_collision_sphere_query_padding;
+		// The sphere walk tests the saved bytes one 32-bit word at a time.
 		bool found = collision_bsp_sphere_gather_hits((s_bsp3d *)g_structure_collision_bsp, k_structure_breakable_surface_limit,
-			(dword const *)(g_breakable_surface_state + g_scenario_loaded_structure * (int)k_breakable_surfaces_state_size + k_breakable_surface_state_masks_offset),
+			(dword const *)((s_breakable_surface_state const *)g_breakable_surface_state)->structure_bits[g_scenario_loaded_structure],
 			position, extent, &hits);
 		if (found && test_world)
-			collision_bsp_expand_sphere_hits((s_bsp_sphere_hits const *)&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
-				NULL, height, radius, NONE, NONE, (s_collision_shape_collection *)shapes);
+			collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry const *)g_structure_collision_bsp,
+				NULL, height, radius, NONE, NONE, shapes);
 		if ((hits.touched_leaves.count > 0 && (flags & k_collision_instances_flag)) || (flags & k_collision_with_objects_flag))
 		{
 			// Each cluster, instance and object contributes shapes at most once.
@@ -1347,22 +1348,22 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 							continue;
 						g_cluster_marks_storage.instance_visit_stamps[(short)instance] = g_cluster_marks_storage.current_instance_stamp;
 						collision_gather_instance_shapes(instance, flags, position, extent, height, radius,
-							(s_collision_shape_collection *)shapes);
+							shapes);
 					}
 				}
 				if (flags & k_collision_with_objects_flag)
 				{
 					// Follow the item links populated by cluster_partition_add.
-					long next = ((long *)g_partition_colliding_storage.cluster_first_data_references)[(short)cluster];
-					for (long object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next); object != NONE;
-						object = shape_cluster_next((s_record_pool *)g_partition_colliding_storage.data_references, &next))
+					long next = g_partition_colliding_storage.cluster_first_data_references[(short)cluster];
+					for (long object = shape_cluster_next(g_partition_colliding_storage.data_references, &next); object != NONE;
+						object = shape_cluster_next(g_partition_colliding_storage.data_references, &next))
 					{
 						long object_mark_index = object & k_record_pool_index_mask;
 						if (g_object_search_marks.marks[object_mark_index] == g_object_search_marks.stamp)
 							continue;
 						g_object_search_marks.marks[object_mark_index] = g_object_search_marks.stamp;
 						collision_gather_object_shapes(object, flags, position, extent, height, radius,
-							ignore_object_index, other_ignored_object_index, (s_collision_shape_collection *)shapes);
+							ignore_object_index, other_ignored_object_index, shapes);
 					}
 				}
 			}
@@ -1376,9 +1377,13 @@ bool __stdcall collision_gather_shapes_in_sphere(dword flags, point3f const *pos
 	return counts->count[_collision_shape_sphere] != 0 || counts->count[_collision_shape_cylinder] != 0 || counts->count[_collision_shape_prism] != 0;
 }
 
-// Fits a sphere by tracing from its center against nearby shapes. The new center is the average of the
-// free segments' midpoints and the radius is half the shortest segment. One-sided normal traces take
-// precedence. A nonpositive radius or no qualifying prism leaves the sphere unchanged and returns false.
+// Fits a sphere by tracing from its center against nearby shapes. Each qualifying prism supplies
+// the center's projection onto its face or a point derived from its edges. The trace runs
+// up to one radius toward that point and one radius away, stopping at obstacles.
+// Within 0.01 units of the point it runs only along the outward face normal. If any such traces
+// exist, they alone determine the fit.
+// The new center is the average of the free segments' midpoints and the radius is half the shortest segment.
+// A nonpositive radius or no qualifying prism leaves the sphere unchanged and returns false.
 // @retail 0x16a8e0
 bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *point, real radius,
 	long ignore_object_index, long other_ignored_object_index, point3f *out, real *out_radius)
@@ -1388,6 +1393,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 	if (radius > 0.0f)
 	{
 		// Two-way traces determine the sphere fit only if there are no one-sided normal traces.
+		// The vector sums use the three coordinates of each point as components.
 		point3f normal_trace_sum;
 		point3f two_way_trace_sum;
 		two_way_trace_sum = *g_real_math_origin3d;
@@ -1396,7 +1402,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 		real two_way_trace_radius = radius;
 		long normal_trace_count = 0;
 		real normal_trace_radius = radius;
-		collision_gather_shapes_in_sphere(flags, point, radius, 0.0f, 0.0f, ignore_object_index, other_ignored_object_index, (s_collision_shape_collection *)&shapes);
+		collision_gather_shapes_in_sphere(flags, point, radius, 0.0f, 0.0f, ignore_object_index, other_ignored_object_index, &shapes);
 		for (long index = 0; index < shapes.counts[_collision_shape_prism]; ++index)
 		{
 			// Project the center onto the face and test which side of each edge it lies on.
@@ -1415,6 +1421,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 				long next = (vertex + 1) % prism->point_count;
 				point3f first;
 				point3f second;
+				// Unprojection takes the adjacent x and y fields of point2f as a pair of reals.
 				plane_unproject_point(prism->plane.n.n, (real const *)&prism->points[vertex], prism->axis, prism->side, first.n);
 				plane_unproject_point(prism->plane.n.n, (real const *)&prism->points[next], prism->axis, prism->side, second.n);
 				vector3f relative;
@@ -1485,7 +1492,7 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 					vector3f ray;
 					s_ray_shape_result normal_hit;
 					vector3f_assign(&ray, prism->plane.n.i * radius, prism->plane.n.j * radius, prism->plane.n.k * radius);
-					if (collision_trace_shapes((s_collision_shape_collection *)&shapes, point, &ray, &normal_hit))
+					if (collision_trace_shapes(&shapes, point, &ray, &normal_hit))
 						positive = normal_hit.position;
 					else
 						vector3f_add((vector3f const *)point, &ray, (vector3f *)&positive);
@@ -1496,12 +1503,12 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 					vector3f ray;
 					s_ray_shape_result hit;
 					vector3f_scale(&direction, radius, &ray);
-					if (collision_trace_shapes((s_collision_shape_collection *)&shapes, point, &ray, &hit))
+					if (collision_trace_shapes(&shapes, point, &ray, &hit))
 						positive = hit.position;
 					else
 						vector3f_add((vector3f const *)point, &ray, (vector3f *)&positive);
 					vector3f_scale(&direction, 0.0f - radius, &ray);
-					if (collision_trace_shapes((s_collision_shape_collection *)&shapes, point, &ray, &hit))
+					if (collision_trace_shapes(&shapes, point, &ray, &hit))
 						negative = hit.position;
 					else
 						vector3f_add((vector3f const *)point, &ray, (vector3f *)&negative);
@@ -1565,6 +1572,7 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 {
 	bool result = false;
 	s_collision_model_walk iterator;
+	// The initializer sees the region choices as a single record in s_mix_output.
 	collision_model_bsp_iterator_initialize((dword)lookup->collision_model_definition, (s_mix_output *)&iterator,
 		(s_mix_source *)lookup->model_tag_data, (signed char *)lookup->region_permutations);
 	while (iterator.advance())
@@ -1590,7 +1598,7 @@ bool __stdcall collision_model_gather_sphere_hits(s_collision_model_lookup *look
 		s_bsp_sphere_hits hits;
 		if (collision_bsp_sphere_gather_hits((s_bsp3d *)iterator.current_bsp, 0, NULL, &local, scale * radius, &hits))
 		{
-			collision_bsp_expand_sphere_hits((s_bsp_sphere_hits *)&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
+			collision_bsp_expand_sphere_hits(&hits, (s_collision_bsp_geometry *)iterator.current_bsp,
 				matrix, height, thickness, lookup->object_index, bsp_key, collection);
 			result = true;
 		}

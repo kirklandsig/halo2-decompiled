@@ -54,11 +54,13 @@ struct s_mix_source;
 /* The region, permutation and BSP bytes select the BSP. The node byte is ignored. */
 void *__fastcall collision_model_object_resolve_bsp_key(s_collision_model_lookup *lookup, dword bsp_key);
 
-/* s_mix_output in havok_bsp_surface_keys.cpp writes the address and key as longs
-   and copies the region permutations as a single record.
-   Maps the object's model permutations to collision regions, skipping unmapped regions.
-   NULL permutations select the first in every region. Without model data, copies the supplied
-   choices directly. Call advance() to get the first BSP. */
+/* Prepares the iterator to visit the BSPs selected by the object's region permutations.
+   The first advance() selects the first BSP.
+   The initializer maps model permutations to collision regions and skips unmapped regions.
+   NULL permutations select the first permutation in every region. Without model data,
+   the initializer copies the supplied choices directly.
+   The s_mix_output view in havok_bsp_surface_keys.cpp stores the address and key as longs
+   and lets the initializer copy the region permutations as a single record. */
 void __fastcall collision_model_bsp_iterator_initialize(
 	dword collision_model, s_mix_output *iterator, s_mix_source *model_tag_data, signed char *region_permutations);
 

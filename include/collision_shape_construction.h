@@ -5,15 +5,41 @@
 #define COLLISION_SHAPE_CONSTRUCTION_H
 
 #include "base_definitions.h"
+#include "layout_checks.h"
 
 union point3f;
 struct plane3f;
 struct s_collision_shape_collection;
-struct s_collision_bsp_geometry;
+struct s_collision_bsp_surface_view;
+struct s_collision_bsp_edge;
+struct s_collision_bsp_vertex;
 struct transform4x3f;
 
-/* Projects count vertices onto two axes. The caller must keep count within k_prism_vertex_limit.
-   The prism extends by thickness along the normal. Downward faces move down by height when positive. */
+/* The shape builders read signed plane indices and follow edges to the vertices of each face.
+   The level's s_bsp3d in structure_geometry.h has the same layout. */
+struct s_collision_bsp_geometry
+{
+	byte node_data[8];
+	long plane_count;
+	plane3f *planes;
+	byte leaves_references_and_bsp2d[0x18];
+	long surface_count;
+	s_collision_bsp_surface_view *surfaces;
+	long edge_count;
+	s_collision_bsp_edge *edges;
+	long vertex_count;
+	s_collision_bsp_vertex *vertices;
+};
+
+CHECK_SIZE(s_collision_bsp_geometry, 0x40);
+CHECK_OFFSET(s_collision_bsp_geometry, planes, 0xc);
+CHECK_OFFSET(s_collision_bsp_geometry, surfaces, 0x2c);
+CHECK_OFFSET(s_collision_bsp_geometry, edges, 0x34);
+CHECK_OFFSET(s_collision_bsp_geometry, vertices, 0x3c);
+
+/* Adds a prism for a polygon and stores its outline by projecting count vertices onto two axes.
+   The caller must keep count within k_prism_vertex_limit. The prism extends by thickness along the normal.
+   If height is positive, downward faces move down by height. */
 void __fastcall collision_add_polygon_prism(
 	real thickness, short count, point3f const *points, plane3f const *plane, real height, long object_index,
 	long bsp_key, long surface_index, byte surface_flags, byte breakable_index, short material_index,
@@ -26,10 +52,10 @@ void __fastcall collision_bsp_build_vertex_capsule(
 	s_collision_bsp_geometry const *source, long vertex_index, transform4x3f const *matrix, real height,
 	real radius, long object_index, long bsp_key, s_collision_shape_collection *list);
 
-/* Skips joins with identical oriented plane indices and rejects concave folds within a tolerance.
-   Adds a cylinder with the forward face's properties. Positive height adds a lowered copy and,
-   if the edge spans at least 0.0001 world units in XY, two side faces.
-   A NULL matrix means the edge is already in world space. */
+/* Adds a cylinder around a BSP edge using the forward face's properties.
+   Skips joins with identical oriented plane indices and rejects concave folds within a tolerance.
+   Positive height adds a lowered copy and, if the edge spans at least 0.0001 world units in XY,
+   two side faces. A NULL matrix means the edge is already in world space. */
 void __fastcall collision_bsp_add_edge(
 	s_collision_bsp_geometry const *source, long edge_index, transform4x3f const *matrix, real height,
 	real radius, long object_index, long bsp_key, s_collision_shape_collection *collection);
