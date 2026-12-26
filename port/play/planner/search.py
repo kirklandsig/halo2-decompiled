@@ -147,9 +147,10 @@ class Search:
         The function left comes from off_box or off_point. If the search stops short, return the route
         to the closest place examined."""
         grid, came, cost, done = self.grid, {start: (None, None)}, {start: 0.0}, set()
-        best = (left(grid.point(start))[0], start)
-        # The heap ranks routes by cost plus distance left. best tracks distance left alone.
-        heap = [best]
+        nearest, _ = left(grid.point(start))
+        closest = start
+        # The heap ranks routes by cost plus distance left. nearest tracks distance left alone.
+        heap = [(nearest, start)]
         while heap and len(done) < MOST:
             least, place = heapq.heappop(heap)
             if least > self.most_cost:
@@ -160,12 +161,13 @@ class Search:
             far, there = left(grid.point(place))
             if there:
                 return self.trail(came, place), True, 0.0
-            if far < best[0]:
-                best = (far, place)
+            if far < nearest:
+                nearest, closest = far, place
             # (a climb is measured over the last few columns: stairs rise by whole steps, a rock face goes on rising)
             back = place
             for _ in range(3):
-                back = came[back][0] or back
+                before, _ = came[back]
+                back = before or back
             base, height = grid.point(back), grid.height(place)
             for other, length, how in grid.steps(place) + self.carried.get(place, []):
                 if other in done or how == "jump" and self.no_jumps:
@@ -185,8 +187,9 @@ class Search:
                         done.add(other)
                         continue
                     cost[other], came[other] = c, (place, how)
-                    heapq.heappush(heap, (c + left(point)[0], other))
-        return self.trail(came, best[1]), False, best[0]
+                    to_go, _ = left(point)
+                    heapq.heappush(heap, (c + to_go, other))
+        return self.trail(came, closest), False, nearest
 
     @staticmethod
     def trail(came, place):

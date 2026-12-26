@@ -113,8 +113,7 @@ def spec_row(spec, values, reads):
     if not values:
         return row
     changes = [s for (s, v), (_, before) in zip(values[1:], values) if v != before]
-    row.update({"first": {"second": values[0][0], "value": values[0][1]},
-                "last": {"second": values[-1][0], "value": values[-1][1]}, "changes": len(changes),
+    row.update({"first": dict(zip(("second", "value"), values[0])), "last": dict(zip(("second", "value"), values[-1])), "changes": len(changes),
                 "first change": changes[0] if changes else None,
                 "distinct": len(set(json.dumps(v) for _, v in values))})
 
@@ -141,7 +140,8 @@ def step_rows(rows, samples, spans):
     for start, end, _, what, script_step in spans:
         if script_step is None or end is None or end - start < 1.0:
             continue
-        entry = got.setdefault(script_step[1], {"step": script_step[1], "line": script_step[2], "what": what,
+        _, step, line = script_step
+        entry = got.setdefault(step, {"step": step, "line": line, "what": what,
                                                "spans": 0, "per spec": {}})
         entry["spans"] += 1
         for i, row in enumerate(rows):

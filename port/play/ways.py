@@ -54,7 +54,8 @@ def frame_of(volumes, reads, asked):
     """The requested frame, the world's for later levels, the fourth level's for the fourth and fifth, or the third
     level's from its boxes. None if those boxes are unread."""
     if asked:
-        return Frame(asked[:3], math.radians(asked[3]))
+        *place, facing = asked
+        return Frame(tuple(place), math.radians(facing))
     if volumes in LEVELS:
         return Frame((0.0, 0.0, 0.0), 0.0)
     start = (level4.START, 0.0) if volumes in (level4.VOLUMES, level5.VOLUMES) else level3.start_frame(reads)

@@ -103,9 +103,9 @@ def summarise(run_dir, settings, places, letters, script_steps, status, harness_
     for line in outs.splitlines():
         if SAID_RE.match(line):
             told(None, line)
+    changed_at, frames = progress[-1] if progress else (None, 0)
     got = {"stop": find_stop(status, outs, errs, places, settings["seconds"], harness_stop, code, record),
-           "reached": {"frames": progress[-1][1] if progress else 0,
-                       "frames_last_changed": progress[-1][0] if progress else None,
+           "reached": {"frames": frames, "frames_last_changed": changed_at,
                        "seconds": (reader_lines[-1][0] - origin) if reader_lines else 0.0,
                        "start-up seconds": (started - launched) if started else None},
            "gamepad": pad, "said": said[:SAID_KEPT],

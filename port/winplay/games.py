@@ -176,12 +176,14 @@ class Lobby:
         where = copy.memory()
         if where is None:
             return None
+        pid, moved = where
         try:
-            with open("/proc/%d/mem" % where[0], "rb", buffering=0) as mem:
-                focus = self.menus.read_focus(mem, self.at[self.menus.MANAGER] + where[1])
+            with open("/proc/%d/mem" % pid, "rb", buffering=0) as mem:
+                focus = self.menus.read_focus(mem, self.at[self.menus.MANAGER] + moved)
         except OSError:
             return None
-        return focus[2] - 1 if focus and focus[1] == SCREEN_MAIN_MENU and focus[2] else None
+        _, screen, row, _ = focus or (None,) * 4
+        return row - 1 if screen == SCREEN_MAIN_MENU and row else None
 
     def read(self, copy):
         """{"top", "row", "rows", "variant", "setting", "values"}, or None while the screens change."""
@@ -196,14 +198,15 @@ class Lobby:
                 variant = self.variant(mem, moved)
                 if focus is None or variant is None:
                     return None
-                screen = m.read_word(mem, self.at[m.MANAGER] + moved + dict(m.WINDOWS)[focus[0]])
-                out = {"top": focus[1], "row": focus[2], "variant": variant, "rows": [], "setting": None, "values": []}
-                if focus[1] == SCREEN_OPTIONS:
+                window, top, row, _ = focus
+                screen = m.read_word(mem, self.at[m.MANAGER] + moved + dict(m.WINDOWS)[window])
+                out = {"top": top, "row": row, "variant": variant, "rows": [], "setting": None, "values": []}
+                if top == SCREEN_OPTIONS:
                     rows = m.read_option_rows(mem, screen, self.at[m.TAGS] + moved)
                     if rows is None:
                         return None
                     out["rows"] = rows[1]
-                elif focus[1] == SCREEN_VALUES:
+                elif top == SCREEN_VALUES:
                     out["setting"] = m.read_word(mem, screen + m.SCREEN_DETAILS[SCREEN_VALUES][0])
                     out["values"] = self.values(mem, screen)
                 return out
@@ -301,12 +304,12 @@ def games_seen(states):
     games = []
     for second, state in states:
         if state == PLAYING:
-            games.append([second, None, None])
-        elif games and state == RESULTS and games[-1][1] is None:
-            games[-1][1] = second
-        elif games and state == LOBBY and games[-1][2] is None:
-            games[-1][2] = second
-    return games
+            games.append({"began": second, "results": None, "lobby": None})
+        elif games and state == RESULTS and games[-1]["results"] is None:
+            games[-1]["results"] = second
+        elif games and state == LOBBY and games[-1]["lobby"] is None:
+            games[-1]["lobby"] = second
+    return [list(game.values()) for game in games]
 
 
 def verdict(ends, copies):

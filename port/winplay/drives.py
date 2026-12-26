@@ -37,7 +37,7 @@ def file_state(path):
 def data_state(folder):
     """(a folder's file count, bytes, newest modification time)"""
     states = [s for s in map(file_state, files_of(folder)) if s]
-    return len(states), sum(s[0] for s in states), max([s[1] for s in states], default=0)
+    return len(states), sum(size for size, _ in states), max([changed for _, changed in states], default=0)
 
 
 def drive_counts(root):
