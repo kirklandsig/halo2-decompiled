@@ -22,6 +22,14 @@ for f in "$copy"/Contents/Frameworks/*.dylib "$copy/Contents/MacOS/loader" "$cop
     codesign --force --sign - "$f" 2>/dev/null
 done
 codesign --verify --deep --strict "$copy"
+# no path with the builder's name in it: a source file's own path (__FILE__) lies in the game's texts, and in the names
+# the compiler gives those texts
+named=$(LC_ALL=C grep -rlaF -e "$HOME/" -e "Users?1$(id -un)?1" "$copy" || true)
+if [ -n "$named" ]; then
+    echo "dmg.sh: these hold the path of your home folder; build in another one, such as /Users/Shared/halo2-port:" >&2
+    echo "$named" >&2
+    exit 1
+fi
 ln -s /Applications "$stage/Applications"
 cp LICENSE "$stage/LICENSE.txt"
 system=$(plutil -extract LSMinimumSystemVersion raw "$copy/Contents/Info.plist")
