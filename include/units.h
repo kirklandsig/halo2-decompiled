@@ -38,9 +38,9 @@ struct s_seat_definition_flags
 	dword unknown1 : 1;
 	dword can_steer : 1;
 	dword controls_weapon : 1;
-	dword uses_vehicle_center : 1; /* Selects the following camera. Drivers look from the vehicle's center. */
+	dword uses_third_person_camera : 1; /* Selects the following camera. A driver looks from the vehicle's center of mass. */
 	dword allows_weapons : 1; /* The rider may use personal weapons. */
-	dword third_person : 1; /* Switches to the following camera during entry and exit. */
+	dword uses_transition_camera : 1; /* Switches to the following camera during entry and exit. */
 	dword uses_camera_marker : 1;
 	dword unknown8 : 1;
 	dword requires_driver : 1;

@@ -10,6 +10,7 @@
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "screen_flash.h"
 #include "network_configuration_records.h"
 #include "input_gamepads.h"
 #include "data_array.h"
@@ -728,7 +729,8 @@ struct s_sound_tag_data;
 struct s_tag_flags;
 
 /* One entry in the map cache. The low half of the tag index selects the entry and the tag group
-   determines how to read its data. See s_cache_tag_instance in cache_tag_instances.cpp. */
+   determines how to read its data. s_cache_tag_instance in cache_tag_instances.h splits
+   group_and_index into two longs. */
 struct s_tag_instance
 {
 	byte group_and_index[sizeof(s_tag_reference)];
@@ -740,7 +742,7 @@ struct s_tag_instance
 		s_sound_tag_data *sound;
 		byte *bytes;
 	};
-	byte size_bytes[sizeof(long)];
+	long size;
 };
 
 /* The first datum index in the sound globals block leads to the sound classes. */
@@ -1489,9 +1491,26 @@ struct s_camera_observer_view
 	real deviation;
 	real vertical_field_of_view;  /* Radians. */
 	real field_of_view_ratio;  /* Field of view divided by the default angle. */
-	byte unknown54[0xa0 - 0x54];
+	/* The finished s_view_setup ends here. The blended channels can still be relative
+	   to a followed object. This view ends partway through its matrix. */
+	struct
+	{
+		point3f position;
+		vector3f offset;
+		real screen_shift_x, screen_shift_y;
+		real distance;
+		real field_of_view;
+		vector3f forward, up;
+	} current;
+	struct
+	{
+		real scale;
+		real forward[2];
+	} object_matrix;
 };
 CHECK_SIZE(s_camera_observer_view, 0xa0);
+CHECK_OFFSET(s_camera_observer_view, current, 0x54);
+CHECK_OFFSET(s_camera_observer_view, object_matrix, 0x94);
 CHECK_OFFSET(s_camera_observer_view, forward, 0x20);
 CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 
@@ -1499,27 +1518,8 @@ CHECK_OFFSET(s_camera_observer_view, deviation, 0x48);
 struct s_camera_observer_state_view
 {
 	byte unknown00[0xb8];
-	s_camera_observer_view state;
+	s_camera_observer_view view;
 	byte unknown158[0x358 - 0x158];
-};
-
-/* A HUD flash stores red, green and blue in the i, j and k components. */
-struct s_screen_flash_color
-{
-	real alpha;
-	vector3f rgb;
-};
-
-/* A flash sent to a local camera. The fade follows curve_evaluate_transition. */
-struct s_screen_flash_request
-{
-	short type;
-	short priority;
-	real duration;  /* Seconds on request, ticks in the active flash. */
-	short curve;
-	byte unknown0a[2];
-	real amount;
-	s_screen_flash_color color;
 };
 
 /* The local camera applies the kick along its direction with a random sideways offset. */

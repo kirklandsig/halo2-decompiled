@@ -828,8 +828,8 @@ void unit_animation_start_default_overlay(long unit_index)
 			weapon[1], _animation_default_overlay, NULL, NULL, NULL);
 
 		if (animation_id.index != NONE &&
-			channel_start_out_of_line(state, &control->flinch_channel, animation_id, _animation_default_overlay, NONE, NONE, 1,
-				k_channel_usual_flags | k_channel_starts_late_flag))
+			channel_start_out_of_line(state, &control->flinch_channel, animation_id, _animation_default_overlay, NONE, NONE,
+				_channel_source_overlay, k_channel_usual_flags | k_channel_starts_late_flag))
 		{
 			control->is_playing_hit_reaction = false;
 		}

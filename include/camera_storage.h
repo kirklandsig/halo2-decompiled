@@ -30,7 +30,7 @@ struct s_display_setup
 	s_screen_rectangles screen_rectangles;
 };
 
-/* The render view keeps the camera and its viewport. The outer rectangle sets the centre and
+/* The render view keeps the camera and its viewport. The inner rectangle sets the centre and
    vertical span of the field of view. A crop takes crop_scale of the viewport's width and height
    around a centre from -1 to 1 on each axis, with positive y upward. Without a crop, has_offset
    shifts the view in pixels of a 640 by 480 screen. */
@@ -43,12 +43,12 @@ struct s_camera_storage
 	byte unknown25[3];
 	real angle; /* the vertical field of view in radians */
 	real scale; /* field of view ratio used to scale distances for rendering */
-	/* Viewport edges in pixels. */
+	/* Outer viewport edges in pixels, extended to the display edges at the screen border. */
 	short top;
 	short left;
 	short bottom;
 	short right;
-	short_rectangle2d outer;
+	short_rectangle2d inner_bounds; /* Inset for the safe area and split-screen margins. */
 	real near_distance; /* world units, zero selects near_clip_plane instead */
 	real far_distance; /* world units */
 	dword near_clip_plane[sizeof(plane3f) / sizeof(dword)]; /* world space */
@@ -77,7 +77,7 @@ CHECK_OFFSET(s_camera_storage, top, 0x30);
 CHECK_OFFSET(s_camera_storage, left, 0x32);
 CHECK_OFFSET(s_camera_storage, bottom, 0x34);
 CHECK_OFFSET(s_camera_storage, right, 0x36);
-CHECK_OFFSET(s_camera_storage, outer, 0x38);
+CHECK_OFFSET(s_camera_storage, inner_bounds, 0x38);
 CHECK_OFFSET(s_camera_storage, near_distance, 0x40);
 CHECK_OFFSET(s_camera_storage, far_distance, 0x44);
 CHECK_OFFSET(s_camera_storage, near_clip_plane, 0x48);

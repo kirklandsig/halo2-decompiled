@@ -34,6 +34,7 @@
 #include "simulation_entity_create.h"
 #include "game_time_conversion.h"
 #include "character_tag_accessors.h"
+#include "actor_shared_records.h"
 #include "actor_props.h"
 #include "creature_object_type.h"
 #include "vocalization_selection.h"

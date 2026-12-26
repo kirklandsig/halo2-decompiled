@@ -14,6 +14,6 @@ s_camera_observer_view *camera_observer_player_get_view_state(long user_index)
 	s_camera_observer_view *result = 0;
 
 	if (user_index != NONE && g_scenario_loaded_structure != NONE)
-		result = &g_camera_observer_cameras[user_index].state;
+		result = &g_camera_observer_cameras[user_index].view;
 	return result;
 }

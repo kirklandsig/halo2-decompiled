@@ -16,9 +16,11 @@
 #include "cache_copy_requests.h"
 #include "cache_file_slots.h"
 
+/* Worker view of the slots in cache_file_record.h. The handle wrapper and the typed header stand here
+   to match the original's code: a union with the loader's raw bytes changes cache_copy_advance. */
 struct s_cache_file
 {
-	s_file_handle file;
+	s_file_handle handle;
 	s_copy_header_view header;
 };
 
@@ -128,7 +130,7 @@ bool cache_copy_advance(void)
 				g_cache_copy_globals.slot = slot;
 				/* Invalidate the old map on disk before overwriting its data. The new header goes in last. */
 				memset(&file->header, 0, sizeof(file->header));
-				g_cache_copy_globals.task = async_write_queue_task_no_flush(file->file, &file->header,
+				g_cache_copy_globals.task = async_write_queue_task_no_flush(file->handle, &file->header,
 					sizeof(s_cache_header), 0, _async_category_map_copy, io_priority,
 					&g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 				state = _cache_copy_state_header_cleared;
@@ -143,7 +145,7 @@ bool cache_copy_advance(void)
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 
-			g_cache_copy_globals.task = async_flush_file(file->file, _async_category_map_copy, io_priority,
+			g_cache_copy_globals.task = async_flush_file(file->handle, _async_category_map_copy, io_priority,
 				&g_cache_copy_globals.done);
 		}
 		state = _cache_copy_state_begin_data;
@@ -163,7 +165,7 @@ bool cache_copy_advance(void)
 			long chunk = g_cache_copy_globals.buffer_size <= remaining ? g_cache_copy_globals.buffer_size : remaining;
 			g_cache_copy_globals.chunk_size = chunk;
 			g_cache_copy_globals.task = async_copy_position(g_cache_copy_globals.file,
-				g_cache_file_table.files[g_cache_copy_globals.slot].file, (void *)g_cache_copy_globals.buffer,
+				g_cache_file_table.files[g_cache_copy_globals.slot].handle, (void *)g_cache_copy_globals.buffer,
 				chunk, g_cache_copy_globals.progress.completed, g_cache_copy_globals.progress.completed,
 				_async_category_map_copy, io_priority, &g_cache_copy_globals.transfer_size, &g_cache_copy_globals.done);
 			state = _cache_copy_state_piece_copied;
@@ -201,7 +203,7 @@ bool cache_copy_advance(void)
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 
-			g_cache_copy_globals.task = async_flush_file(file->file, _async_category_map_copy, io_priority,
+			g_cache_copy_globals.task = async_flush_file(file->handle, _async_category_map_copy, io_priority,
 				&g_cache_copy_globals.done);
 		}
 		state = _cache_copy_state_write_header;
@@ -210,7 +212,7 @@ bool cache_copy_advance(void)
 		{
 			s_cache_file *file = &g_cache_file_table.files[g_cache_copy_globals.slot];
 			file_ref_clock_time(&g_cache_copy_globals.header.last_used);
-			g_cache_copy_globals.task = async_write_queue_task_no_flush(file->file, &g_cache_copy_globals.header,
+			g_cache_copy_globals.task = async_write_queue_task_no_flush(file->handle, &g_cache_copy_globals.header,
 				sizeof(s_cache_header), 0, _async_category_map_copy, 0, &g_cache_copy_globals.transfer_size,
 				&g_cache_copy_globals.done);
 			state = _cache_copy_state_header_written;

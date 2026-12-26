@@ -117,7 +117,7 @@ s_cache_copy *cache_copy_find(char const *map_name)
 	path[0] = 0;
 	result = NULL;
 	((s_map_name const *)map_name)->map_file_path_get(path);
-	for (index = 0; index < MAXIMUM_CACHE_COPIES; index++)
+	for (index = 0; index < k_cache_copy_failure_record_count; index++)
 	{
 		s_cache_copy *copy = &g_cache_file_table.copies[index];
 
@@ -156,7 +156,7 @@ void __stdcall cache_copy_record_failure(char const *map_name)
 	{
 		dword index;
 
-		for (index = 0; index < MAXIMUM_CACHE_COPIES; index++)
+		for (index = 0; index < k_cache_copy_failure_record_count; index++)
 		{
 			s_cache_copy *candidate = &g_cache_file_table.copies[index];
 
@@ -234,7 +234,8 @@ void cache_copy_buffer_resize(long size)
 	if (g_cache_copy_globals.buffer_size != size)
 	{
 		cache_copy_buffer_release();
-		g_cache_copy_globals.buffer = texture_cache_borrow_memory_with_timeout(0, size, 0, 0, (long)cache_copy_buffer_reclaim);
+		g_cache_copy_globals.buffer = texture_cache_borrow_memory_with_timeout(
+			_texture_loan_try_once, size, 0, 0, (long)cache_copy_buffer_reclaim);
 		if (g_cache_copy_globals.buffer)
 		{
 			g_cache_copy_globals.buffer_size = size;

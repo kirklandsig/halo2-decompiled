@@ -14,6 +14,7 @@
 #include "vector_products.h"
 #include <math.h>
 #include "character_animation_tracking.h"
+#include "character_motion_input.h"
 #include "render_light_setup.h"
 #include "weapons.h"
 #include "unit_eye_position.h"
@@ -64,14 +65,6 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
 	}
 }
 
-// As in c_animation_in_graph, graph_index is NONE for the character's own graph
-// or an index into its inheritance list. animation_index selects an animation in that graph.
-struct s_tracking_location
-{
-	short graph_index;
-	short animation_index;
-};
-
 /* The state of physics modes 4 and 5: the position of the body, an offset to apply once, and the velocity and
    the animation of the last update. is_vertical is set in mode 5. s_animation_driven_biped starts its
    extension after point.x, which already lies in s_biped_record. */
@@ -80,7 +73,7 @@ struct s_tracked_point
 	point3f point;
 	vector3f offset;
 	vector3f velocity;
-	s_tracking_location location;
+	c_animation_in_graph animation_id;
 	bool is_vertical;
 	bool has_pending_offset;
 };
@@ -95,8 +88,8 @@ void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3
 	tracked->has_pending_offset = false;
 	tracked->velocity = *g_real_math_zero_vector3d;
 	*(volatile bool *)&tracked->is_vertical = is_vertical;
-	*(volatile short *)&tracked->location.graph_index = NONE;
-	*(volatile short *)&tracked->location.animation_index = NONE;
+	*(volatile short *)&tracked->animation_id.graph_index = NONE;
+	*(volatile short *)&tracked->animation_id.index = NONE;
 }
 
 /* An unparented object takes its body's position when tracking ends. If the last animation speed
@@ -123,7 +116,7 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 	{
 		local_rigid_body_linear_velocity_get(k_character_root_rigid_body_index, component, &linear_velocity);
 
-		// The compiler keeps these copies separate from the volatile direction reads.
+		// Keep the three unused copies to match the original. The dot product reads linear_velocity directly.
 		real linear_i = linear_velocity.i;
 		real linear_j = linear_velocity.j;
 		real linear_k = linear_velocity.k;
@@ -188,39 +181,14 @@ void character_physics_choose_vertical_direction(s_tracking_result *result,
 	}
 }
 
-/* The input of the character physics, as the tracking reads it: where the body is (physics_origin), and where
-   the animation has it, with what velocity and in which animation. */
-struct s_tracking_state
-{
-	byte unknown00[0x2c];
-	point3f physics_origin;
-	point3f target_position;
-	vector3f velocity;
-	s_tracking_location location;
-	byte unknown54[0xe8 - 0x54];
-	vector3f world_origin;
-};
-
-/* the move that the character physics computes, as the tracking writes it */
-struct s_tracking_output
-{
-	dword flags;
-	byte unknown04[0xc - 0x4];
-	vector3f velocity;
-	byte unknown18[0x54 - 0x18];
-	bool has_placement;
-	byte unknown55[3];
-	point3f point;
-};
-
 // Request the end of the mode if the same animation has drifted too far from the body.
 // A queued offset still applies once, relative to the object's world position.
 // @retail 0x1fc660
 void character_physics_check_animation_alignment(s_tracked_point *tracked,
-	s_tracking_state const *state, s_tracking_output *output)
+	s_character_physics_motion_input const *state, s_biped_physics_move *output)
 {
-	if (tracked->location.graph_index == state->location.graph_index &&
-		tracked->location.animation_index == state->location.animation_index)
+	if (tracked->animation_id.graph_index == state->animation_id.graph_index &&
+		tracked->animation_id.index == state->animation_id.index)
 	{
 		vector3f delta;
 
@@ -230,10 +198,10 @@ void character_physics_check_animation_alignment(s_tracked_point *tracked,
 	}
 	if (tracked->has_pending_offset)
 	{
-		output->point.x = state->world_origin.i + tracked->offset.i;
-		output->point.y = state->world_origin.j + tracked->offset.j;
-		output->point.z = state->world_origin.k + tracked->offset.k;
-		output->has_placement = true;
+		output->placement.x = state->position.x + tracked->offset.i;
+		output->placement.y = state->position.y + tracked->offset.j;
+		output->placement.z = state->position.z + tracked->offset.k;
+		output->placed = true;
 		tracked->has_pending_offset = false;
 	}
 }
@@ -243,7 +211,7 @@ void character_physics_check_animation_alignment(s_tracked_point *tracked,
    in seconds, the correction is exactly 0.5 units per second, even if less would do. */
 // @retail 0x1fc4b0
 void character_physics_track_animation_motion(s_tracked_point *tracked,
-	s_tracking_output *output, s_tracking_state const *state)
+	s_biped_physics_move *output, s_character_physics_motion_input const *state)
 {
 	vector3f velocity;
 	vector3f delta;
@@ -257,33 +225,33 @@ void character_physics_track_animation_motion(s_tracked_point *tracked,
 	// Find the velocity that would reach the next animation position in one tick.
 	real tick_seconds = g_game_time_globals->seconds_per_tick;
 	long ticks_per_second = g_game_time_globals->ticks_per_second;
-	vector3f_add_scaled((vector3f const *)&state->target_position, &state->velocity, tick_seconds, &velocity);
+	vector3f_add_scaled((vector3f const *)&state->target_position, &state->target_velocity_vector, tick_seconds, &velocity);
 	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
 	local_scale3d(&velocity, (real)ticks_per_second, &velocity);
 
 	// For the same animation, a velocity error at or above the threshold gets a fixed correction.
-	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
+	vector3d_from_points3d((point3f const *)&state->target_velocity_vector, (point3f const *)&velocity, &delta);
 	(void)delta.i; /* Keep this otherwise unused read, to match the original's code. */
 	real length_squared = length_sq3f(&delta);
 	correction_threshold = g_game_time_globals->seconds_per_tick * k_animation_velocity_correction_speed;
 	if (!(correction_threshold * correction_threshold > length_squared) &&
-		tracked->location.graph_index == state->location.graph_index &&
-		tracked->location.animation_index == state->location.animation_index)
+		tracked->animation_id.graph_index == state->animation_id.graph_index &&
+		tracked->animation_id.index == state->animation_id.index)
 	{
 		real scale = correction_threshold / ((real)sqrt(length_squared) * g_game_time_globals->seconds_per_tick);
 
 		vector3f correction;
 		local_scale3d(&delta, scale, &correction);
-		output->velocity.i = state->velocity.i + correction.i;
-		output->velocity.j = state->velocity.j + correction.j;
-		output->velocity.k = state->velocity.k + correction.k;
+		output->velocity.i = state->target_velocity_vector.i + correction.i;
+		output->velocity.j = state->target_velocity_vector.j + correction.j;
+		output->velocity.k = state->target_velocity_vector.k + correction.k;
 	}
 	else
 	{
 		output->velocity = velocity;
 	}
-	tracked->velocity = state->velocity;
-	tracked->location = state->location;
+	tracked->velocity = state->target_velocity_vector;
+	tracked->animation_id = state->animation_id;
 }
 
 /* gets the muzzle of the weapon that the unit uses; false without a weapon */

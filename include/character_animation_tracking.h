@@ -9,8 +9,8 @@ union point3f;
 struct s_tracking_result;
 struct s_tracking_source;
 struct s_tracking_target;
-struct s_tracking_output;
-struct s_tracking_state;
+struct s_biped_physics_move;
+struct s_character_physics_motion_input;
 
 /* Starts at the current world position with no previous clip, velocity or pending correction.
    Set is_vertical for mode 5 to choose the movement direction from the vertical control. */
@@ -30,7 +30,7 @@ void __fastcall character_physics_choose_vertical_direction(
    gets a fixed correction of 0.5 world units per second. A position error over 0.1 world units
    requests the end of tracking. A pending offset sets the move's placement once. */
 void __fastcall character_physics_track_animation_motion(
-	s_tracked_point *tracked, s_tracking_output *output, s_tracking_state const *state);
+	s_tracked_point *tracked, s_biped_physics_move *output, s_character_physics_motion_input const *state);
 
 /* Uses the weapon holder's muzzle when weapon_holder_index is set, falling back to the unit's eyes.
    Otherwise uses the unit's own muzzle or its head position last recorded by the actor. */

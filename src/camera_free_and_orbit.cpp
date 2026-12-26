@@ -22,16 +22,6 @@
 #include "matrix_products.h"
 #include "camera_director_and_spectator.h"
 
-/* In a seat, unit_index is the vehicle. The orbit centre is the player's eye or the vehicle's centre of mass. */
-struct s_player_control_camera
-{
-	long unit_index;
-	short seat_index;
-	byte unknown06[2];
-	void *camera;
-	point3f position;
-};
-
 PRIVATE __forceinline void camera_director_get_forward(s_camera_director_state const *state, vector3f *direction)
 {
 #if GAME_BUILD
@@ -67,6 +57,7 @@ void __stdcall camera_orbit_on_update(void *state, void *input, void *output)
 	s_camera_director_state *orbit = (s_camera_director_state *)state;
 	s_observer_command *command = (s_observer_command *)output;
 	player_control_get_camera(controls->local_player_index, &camera);
+	// Without a unit this copies an unwritten position, as in the original.
 	command->position = camera.position;
 	if (controls->is_active)
 	{
@@ -226,7 +217,7 @@ void __stdcall camera_free_on_update(void *state, void *input, void *output)
 	if (g_camera_free_snap_frames_remaining > 0)
 	{
 		command->timer = 0.f;
-		command->flags = k_camera_command_sets_view_flag | k_camera_command_cuts_flag;
+		command->flags = k_camera_command_sets_view_flag | k_camera_command_resets_blend_flag;
 		g_camera_free_snap_frames_remaining--;
 	}
 	camera_command_make_valid(command);

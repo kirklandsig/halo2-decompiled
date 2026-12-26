@@ -5318,7 +5318,7 @@ enum
 void __stdcall player_name_draw_label(c_text_string const *text, real alpha, point2f const *point)
 {
 	long font_index = (g_render_player_view_count <= 1) + (long)k_split_screen_name_font;
-	short_rectangle2d bounds = g_render_view_storage.camera.outer;
+	short_rectangle2d bounds = g_render_view_storage.camera.inner_bounds;
 	s_font_header *font = font_get(g_font_index_table[font_index]);
 	long height = k_fallback_name_height;
 	if (font)

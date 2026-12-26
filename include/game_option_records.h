@@ -104,7 +104,7 @@ struct s_game_options
 	byte unknown129;
 	short selected_difficulty; /* Easy through Legendary in the campaign */
 	bool is_cooperative;
-	bool is_single_player; /* set for a solo campaign launched from the menu, cleared on level change */
+	bool is_solo_start; /* set for a solo campaign launched from the menu, cleared on level change */
 	byte unknown12e[2];
 	long hopper_index; /* multiplayer playlist, or NONE when the session starts without one */
 	byte multiplayer_rules[k_game_variant_size]; /* s_game_variant */

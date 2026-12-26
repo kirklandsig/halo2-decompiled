@@ -45,9 +45,9 @@
    The first table has the number of values of each channel in the curves, the second in the state, where the
    orientation is a forward and an up vector instead of a rotation vector. The third has the greatest
    acceleration of each channel. */
-short g_camera_observer_curve_stride_table[6] = { 3, 3, 2, 1, 1, 3 };
-short g_camera_observer_state_stride_table[6] = { 3, 3, 2, 1, 1, 6 };
-real const g_camera_observer_acceleration_limit_table[6] = { 1500.0f, 1500.0f, 1500.0f, 100000.0f, 100000.0f,
+short g_camera_observer_curve_stride_table[k_camera_channel_count] = { 3, 3, 2, 1, 1, 3 };
+short g_camera_observer_state_stride_table[k_camera_channel_count] = { 3, 3, 2, 1, 1, 6 };
+real const g_camera_observer_acceleration_limit_table[k_camera_channel_count] = { 1500.0f, 1500.0f, 1500.0f, 100000.0f, 100000.0f,
 	100000.0f };
 
 /* Where the values of each channel start in the state of a camera (s_camera_observer_motion::target and current).
@@ -62,8 +62,7 @@ enum
 	_camera_state_field_of_view,
 	_camera_state_forward,
 	_camera_state_up = 13,
-	k_camera_state_value_count = 16,
-	k_camera_curve_value_count = 13
+	k_camera_state_value_count = 16
 };
 
 /* No point of a camera lies further out than this. */
@@ -100,6 +99,10 @@ struct s_camera_observer_motion
 	real delta[k_camera_curve_value_count];
 	byte unknown354[4];
 };
+CHECK_SIZE(s_camera_observer_motion, sizeof(s_camera_observer_state_view));
+CHECK_OFFSET(s_camera_observer_motion, times, 0x9c);
+CHECK_OFFSET(s_camera_observer_motion, view, 0xb8);
+CHECK_OFFSET(s_camera_observer_motion, current, 0x10c);
 
 // Computes the acceleration of each camera channel. A channel that would accelerate too hard ends its blend
 // at once, together with the channels that have the same time left.
@@ -173,7 +176,7 @@ void camera_observer_step_velocity(long user_index)
 				out[i] = fifth[i] * t4 * 5.0f + fourth[i] * t3 * 4.0f + third[i] * t2 * 3.0f + second[i] * t * 2.0f + first[i];
 		}
 		else if ((state->flags & k_camera_command_sets_view_flag) &&
-			((*channel & k_camera_channel_cuts_flag) || (state->flags & k_camera_command_cuts_flag)))
+			((*channel & k_camera_channel_resets_blend_flag) || (state->flags & k_camera_command_resets_blend_flag)))
 			memset(out, 0, g_camera_observer_curve_stride_table[group] * sizeof(real));
 		else if (state->flags & k_camera_command_sets_view_flag)
 		{
@@ -555,7 +558,7 @@ bool camera_observer_is_near_point(long mode, point3f const *point, real radius)
 		real distance_squared;
 
 		if (i != NONE && g_scenario_loaded_structure != NONE)
-			player = &g_camera_observer_cameras[i].state;
+			player = &g_camera_observer_cameras[i].view;
 		vector3f delta;
 		vector3d_from_points3d(point, &player->position, &delta);
 		distance_squared = delta.j * delta.j + delta.k * delta.k + delta.i * delta.i;
@@ -1437,6 +1440,8 @@ CHECK_SIZE(s_camera_cluster_fog_view, sizeof(s_level_cluster));
 #define k_wall_probe_fraction 0.174f
 /* The traces go this much further than the camera. */
 #define k_wall_trace_extra_length 0.02f
+/* A midpoint hit this close to the outer hit fraction stays on the outer side. */
+#define k_wall_edge_fraction_tolerance 0.1f
 enum
 {
 	k_wall_probe_count = 4,
@@ -1554,7 +1559,7 @@ void camera_shorten_distance_for_walls(point3f const *point, real *distance, vec
 			bool hit = camera_trace_obstruction(point, &target, &found_fraction, narrow);
 			if (hit)
 			{
-				if (fabs(found_fraction - upper_fraction) < 0.1f)
+				if (fabs(found_fraction - upper_fraction) < k_wall_edge_fraction_tolerance)
 				{
 					upper = middle;
 					upper_fraction = found_fraction;

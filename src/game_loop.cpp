@@ -194,9 +194,9 @@ static __forceinline void game_loop_tick_update(s_simulation_block_data *block)
 	resource_loading_start_requested_waits();
 
 	// Advance the scripted camera by one tick.
-	s_game_loop_tick_timer *timer = (s_game_loop_tick_timer *)g_camera_scripting_globals;
-	timer->ticks_left = timer->ticks_left - 1 < 0 ? 0 : timer->ticks_left - 1;
-	timer->elapsed_seconds += g_game_time_globals->seconds_per_tick;
+	s_camera_scripting_storage *timer = g_camera_scripting_globals;
+	timer->ticks = timer->ticks - 1 < 0 ? 0 : timer->ticks - 1;
+	timer->field_of_view.time += g_game_time_globals->seconds_per_tick;
 }
 
 static __forceinline bool game_loop_tick_end(s_simulation_block_data *block)
@@ -543,7 +543,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 		s_game_local_player_location const *camera = 0;
 		if (local_index != NONE && g_scenario_loaded_structure != NONE)
 		{
-			camera = (s_game_local_player_location const *)&g_camera_observer_cameras[local_index].state;
+			camera = (s_game_local_player_location const *)&g_camera_observer_cameras[local_index].view;
 		}
 		short cluster = camera->location.cluster_index;
 		if (cluster != NONE)

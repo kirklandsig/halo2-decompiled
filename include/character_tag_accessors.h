@@ -48,14 +48,22 @@ struct s_character_movement_view
 	short max_smash_priority;
 	byte unknown18[2];
 	short jump_height_class; /* 1 through 6 allow jumps up to that class, higher values bypass the mask */
+	union
+	{
+		dword marker_flags;
+		long signed_marker_flags; /* Copied to the path settings. */
+	};
+	real maximum_throttle_scale;
 };
-CHECK_SIZE(s_character_movement_view, 0x1c);
+CHECK_SIZE(s_character_movement_view, 0x24);
 CHECK_OFFSET(s_character_movement_view, radius, 4);
 CHECK_OFFSET(s_character_movement_view, arrival_radius, 8);
 CHECK_OFFSET(s_character_movement_view, dive_chance, 0xc);
 CHECK_OFFSET(s_character_movement_view, min_jump_priority, 0x10);
 CHECK_OFFSET(s_character_movement_view, max_smash_priority, 0x16);
 CHECK_OFFSET(s_character_movement_view, jump_height_class, 0x1a);
+CHECK_OFFSET(s_character_movement_view, marker_flags, 0x1c);
+CHECK_OFFSET(s_character_movement_view, maximum_throttle_scale, 0x20);
 
 /* Legendary uses the high difficulty vitality limits and Heroic averages them with the base limits.
    If both high difficulty limits are nonpositive, both difficulties use the base limits. Times are in seconds. */
@@ -186,8 +194,9 @@ struct s_character_weapon_settings
 	real aim_maximum_distance;
 	real aim_minimum_fraction;
 	real aim_maximum_fraction;
-	real delay_lower; /* Seconds before the first burst. */
-	real delay_upper;
+	/* Seconds before the first burst, before the difficulty adjustment. */
+	real initial_fire_delay_lower;
+	real initial_fire_delay_upper;
 	byte unknown50[0x58 - 0x50];
 	real death_fire_chance; /* clamped to 0.1 through 0.6 before the bonus for pursuit or a nearby target */
 	real death_fire_duration; /* seconds, clamped to 0.8 through 1.3 or drawn from that range if zero */
@@ -224,8 +233,8 @@ CHECK_OFFSET(s_character_weapon_settings, aim_minimum_distance, 0x38);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_distance, 0x3c);
 CHECK_OFFSET(s_character_weapon_settings, aim_minimum_fraction, 0x40);
 CHECK_OFFSET(s_character_weapon_settings, aim_maximum_fraction, 0x44);
-CHECK_OFFSET(s_character_weapon_settings, delay_lower, 0x48);
-CHECK_OFFSET(s_character_weapon_settings, delay_upper, 0x4c);
+CHECK_OFFSET(s_character_weapon_settings, initial_fire_delay_lower, 0x48);
+CHECK_OFFSET(s_character_weapon_settings, initial_fire_delay_upper, 0x4c);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_chance, 0x58);
 CHECK_OFFSET(s_character_weapon_settings, death_fire_duration, 0x5c);
 CHECK_OFFSET(s_character_weapon_settings, weapon_aim_offset, 0x60);
@@ -243,12 +252,18 @@ CHECK_OFFSET(s_character_weapon_settings, difficulty, 0x98);
 CHECK_OFFSET(s_character_weapon_settings, melee_damage_index, 0xc8);
 CHECK_SIZE(s_character_weapon_settings, 0xcc);
 
+struct s_combat_blend_values;
+
 /* The weapon_extras block supplies firing patterns by weapon tag. */
 struct s_character_weapon_extra
 {
 	long unknown00;
 	long weapon_tag_index;
-	s_character_block firing_patterns; /* actor_blend_firing_patterns blends the first two */
+	struct
+	{
+		long count;
+		s_combat_blend_values *values;
+	} firing_patterns; /* actor_blend_firing_patterns blends the first two */
 };
 CHECK_SIZE(s_character_weapon_extra, 0x10);
 CHECK_OFFSET(s_character_weapon_extra, firing_patterns, 8);
@@ -343,7 +358,9 @@ struct s_character_definition
 	long unit_definition_index;
 	byte unknown14[0x18 - 0x14];
 	long creature_definition_index;
-	byte unknown1c[0x28 - 0x1c];
+	byte unknown1c[4];
+	long style_tag_index; /* The first style mask selects path surfaces. NONE uses the default mask. */
+	byte unknown24[4];
 	long substitute_character_index;
 	long variant_count;
 	s_actor_variant_entry *variants;
@@ -368,6 +385,7 @@ struct s_character_definition
 };
 CHECK_OFFSET(s_character_definition, unit_definition_index, 0x10);
 CHECK_OFFSET(s_character_definition, creature_definition_index, 0x18);
+CHECK_OFFSET(s_character_definition, style_tag_index, 0x20);
 CHECK_OFFSET(s_character_definition, substitute_character_index, 0x28);
 CHECK_OFFSET(s_character_definition, variants, 0x30);
 CHECK_OFFSET(s_character_definition, style_blocks, 0x64);

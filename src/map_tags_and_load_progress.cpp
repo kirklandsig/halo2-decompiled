@@ -31,14 +31,6 @@ enum
 	k_milliseconds_per_second = 1000
 };
 
-struct s_cache_tag_instance
-{
-	long group_tag;
-	long datum_index;
-	void *address;
-	long size;
-};
-
 struct s_cache_tag_group
 {
 	long group_tag;

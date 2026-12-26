@@ -95,11 +95,11 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	switch (state->mode)
 	{
 	case _biped_physics_walking:
-		character_physics_step_walker(MODE_STATE(s_shape_state), output, (s_shape_carrier_contact const *)input);
+		character_physics_step_walker(MODE_STATE(s_shape_state), output, (s_biped_movement_input const *)input);
 		break;
 	case _biped_physics_flying:
 		character_physics_compute_flight_velocity(MODE_STATE(long), (s_motion_adjustment_result *)output,
-			(s_motion_adjustment const *)input);
+			(s_biped_movement_input const *)input);
 		break;
 	case _biped_physics_ragdoll:
 		biped_ragdoll_update_motion(input, MODE_STATE(s_biped_ragdoll_state), output);
@@ -115,8 +115,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	}
 	case _biped_physics_animation:
 	case _biped_physics_vertical_animation:
-		character_physics_track_animation_motion(MODE_STATE(s_tracked_point), (s_tracking_output *)output,
-			(s_tracking_state const *)input);
+		character_physics_track_animation_motion(MODE_STATE(s_tracked_point), (s_biped_physics_move *)output,
+			(s_character_physics_motion_input const *)input);
 		break;
 	default:
 		__assume(0);

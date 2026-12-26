@@ -20,6 +20,7 @@
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
 #include "base_definitions.h"
+#include "script_time.h"
 #include "main_globals.h"
 #include "globals.h"
 #include "game_state_memory.h"
@@ -145,9 +146,6 @@
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 #define DEGREES_TO_RADIANS (3.14159265358979323846f / 180.0f)
 
-// Script durations use a fixed clock even if the simulation tick rate changes.
-#define k_script_ticks_per_second 30.0f
-#define k_seconds_per_script_tick (1.0f / k_script_ticks_per_second)
 #define k_minimum_weather_fade_seconds 0.0001f
 #define k_fade_record_marker 0xdeadbeef
 #define k_default_gravity 4.1712594f
@@ -9111,9 +9109,9 @@ void __stdcall hs_camera_use_first_person(short function_index, long thread_inde
 		long unit_index = arguments[0].long_integer;
 		if (unit_index != NONE)
 		{
-			((s_camera_scripting_object_view *)g_camera_scripting_globals)->mode = _camera_scripting_mode_first_person;
-			((s_camera_scripting_object_view *)g_camera_scripting_globals)->has_new_command = true;
-			((s_camera_scripting_object_view *)g_camera_scripting_globals)->object_index = unit_index;
+			g_camera_scripting_globals->mode = _camera_scripting_mode_first_person;
+			g_camera_scripting_globals->has_new_command = true;
+			g_camera_scripting_globals->object_index = unit_index;
 		}
 		hs_thread_return_value(thread_index, 0);
 	}
@@ -9130,7 +9128,7 @@ extern s_hs_builtin_signature const g_hs_camera_first_person_signature =
 void __stdcall hs_evaluate_camera_duration(short function_index, long thread_index, bool initialize)
 {
 	script_value result = { 0 };
-	long ticks = real_to_long((real)((s_game_loop_tick_timer *)g_camera_scripting_globals)->ticks_left *
+	long ticks = real_to_long((real)g_camera_scripting_globals->ticks *
 		g_game_time_globals->seconds_per_tick * k_script_ticks_per_second);
 	result.short_integer = (short)ticks;
 	hs_thread_return_value(thread_index, result.bits);

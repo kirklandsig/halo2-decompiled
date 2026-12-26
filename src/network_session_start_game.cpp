@@ -177,7 +177,7 @@ bool network_session_start_game(c_network_game_session *session, bool require_pl
 				settings->game_type = _game_state_campaign;
 				settings->selected_difficulty = difficulty;
 				settings->is_cooperative = total_players > 1;
-				settings->is_single_player = false;
+				settings->is_solo_start = false;
 			}
 			else
 			{

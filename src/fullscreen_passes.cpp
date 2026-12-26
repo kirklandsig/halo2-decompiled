@@ -184,12 +184,6 @@ struct s_render_player_view
 	byte camera[sizeof(s_camera_storage)];
 	byte lighting[0x24];
 };
-struct s_screen_fade_result
-{
-	long type;
-	real amount;
-	s_screen_flash_color color;
-};
 void render_world_view(s_render_camera_viewport const *view, long cluster, long player,
 	byte const *camera, bool enabled, long leaf, bool invalid, vector3f const *clip_bounds,
 	long frame_mode, long local_user_index, long controller_index, byte kind, long sky_index,

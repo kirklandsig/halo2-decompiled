@@ -8,6 +8,7 @@
 #include "tag_links.h"
 #include "scenario_squads.h"
 #include "base_definitions.h"
+#include "script_time.h"
 #include "object_datum.h"
 #include "globals.h"
 #include "squads.h"
@@ -100,7 +101,6 @@ enum
 };
 
 #define k_script_reveal_seconds 5.0f
-#define k_script_ticks_per_second 30.0f
 #define k_script_gaze_seconds 2.0f
 #define k_player_gaze_base_score 0.1f
 #define k_player_gaze_perceived_score 15.1f

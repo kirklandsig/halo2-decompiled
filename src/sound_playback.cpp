@@ -3605,7 +3605,7 @@ static inline s_camera_observer_view *local_player_state(long local_index)
 
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
-		result = &g_camera_observer_cameras[local_index].state;
+		result = &g_camera_observer_cameras[local_index].view;
 	}
 	return result;
 }

@@ -127,7 +127,7 @@ bool actor_start_initial_fire_delay(long actor_index, s_character_weapon_setting
 	if (!skip_delay && delay)
 	{
 		real seconds = random_real_between(&g_random_seeds->deterministic_seed, __FILE__, __LINE__,
-			delay->delay_lower, delay->delay_upper);
+			delay->initial_fire_delay_lower, delay->initial_fire_delay_upper);
 		seconds *= game_lookup_difficulty_modifier(g_current_game->game_type == _game_state_campaign ?
 			g_current_game->difficulty : _game_difficulty_normal, k_initial_fire_delay_row);
 		actor->firing_state_ticks = (short)real_to_long(seconds * (real)g_game_time_globals->ticks_per_second);
@@ -194,13 +194,13 @@ bool actor_blend_firing_patterns(long actor_index, real blend, s_combat_blend_va
 		if (block && block->firing_patterns.count > 0)
 		{
 			// A lone pattern supplies all values without interpolation.
-			s_combat_blend_values const *lower = &((s_combat_blend_values *)block->firing_patterns.address)[0];
+			s_combat_blend_values const *lower = &block->firing_patterns.values[0];
 			result = true;
 			if (block->firing_patterns.count < 2)
 				*pattern_out = *lower;
 			else
 			{
-				s_combat_blend_values const *upper = &((s_combat_blend_values *)block->firing_patterns.address)[1];
+				s_combat_blend_values const *upper = &block->firing_patterns.values[1];
 				/* Written this way to match the original's code. */
 				real blended_rate = *(real const volatile *)&upper->firing_rate;
 				blended_rate *= blend;

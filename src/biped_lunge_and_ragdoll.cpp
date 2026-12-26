@@ -47,7 +47,6 @@ enum
 	k_contact_at_rest = k_contact_input_at_rest_flag,
 	k_contact_was_airborne = k_contact_input_airborne_flag,
 	k_contact_skip_support = 0x40,
-	k_contact_airborne = 1,
 	k_movement_at_rest = 2,
 	k_movement_airborne = k_movement_input_airborne_flag,
 	k_movement_keep_axes = k_movement_input_rotation_unlocked_flag,
@@ -228,9 +227,9 @@ inline void biped_lunge_update_velocity(s_biped_movement_input *input, s_ease_st
 	/* Written this way to match the original's code. */
 	s_ease_state *const *state_reference = &state;
 	vector3f target_velocity = input->lunge_target_velocity;
-	vector3f biped_velocity = input->ground_velocity;
+	vector3f biped_velocity = input->body_velocity;
 	vector3f platform_velocity;
-	bool has_platform_velocity = platform_get_velocity(input->support_object_index, &platform_velocity);
+	bool has_platform_velocity = platform_get_velocity(input->carrier_object_index, &platform_velocity);
 	if (has_platform_velocity == true)
 	{
 		biped_velocity.i -= platform_velocity.i;
@@ -920,7 +919,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 	s_havok_component *component = (s_havok_component *)(g_havok_components->data +
 		(((s_biped_movement_input const *)input)->component_index & 0xffff) * (long)sizeof(s_havok_component));
 	bool has_surface_velocity = component->rigid_bodies.data->surface_velocity_mode != 0;
-	((s_biped_physics_move *)output)->velocity = ((s_biped_movement_input const *)input)->ground_velocity;
+	((s_biped_physics_move *)output)->velocity = ((s_biped_movement_input const *)input)->body_velocity;
 	vector3f platform_delta;
 	vector3f surface_share;
 	// Set aside part of the conveyor velocity before applying ground friction.
@@ -943,9 +942,9 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 			biped_ragdoll_detach_platform(state, ((s_havok_component *)(g_havok_components->data +
 				(((s_biped_movement_input const *)input)->component_index & 0xffff) * (long)sizeof(s_havok_component)))->object_index);
 	}
-	else if (((s_biped_movement_input const *)input)->support_object_index != NONE)
+	else if (((s_biped_movement_input const *)input)->carrier_object_index != NONE)
 	{
-		s_object_common_datum *object = OBJECT_DATUM_AT(((s_biped_movement_input const *)input)->support_object_index);
+		s_object_common_datum *object = OBJECT_DATUM_AT(((s_biped_movement_input const *)input)->carrier_object_index);
 		s_havok_component *support_component = havok_component_get(object->havok_component_index);
 		vector3f current_platform_velocity;
 		if (movement_point_sample(support_component,
@@ -961,7 +960,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		state->previous_platform_velocity = *g_real_math_zero_vector3d;
 	// Skip friction only when both the original and adjusted velocities are rising fast enough.
 	if (state->grounded_ticks && (k_ground_upward_speed > ((s_biped_physics_move *)output)->velocity.k ||
-		k_ground_upward_speed > ((s_biped_movement_input const *)input)->ground_velocity.k))
+		k_ground_upward_speed > ((s_biped_movement_input const *)input)->body_velocity.k))
 	{
 		real speed_y = ((s_biped_physics_move *)output)->velocity.j;
 		real speed_x = ((s_biped_physics_move *)output)->velocity.i;
@@ -994,7 +993,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		desired.y = ((s_biped_movement_input const *)input)->velocity.i * ((s_biped_movement_input const *)input)->forward.j +
 			((s_biped_movement_input const *)input)->forward.i * ((s_biped_movement_input const *)input)->velocity.j;
 		vector2f delta;
-		vector2d_from_points2d((point2f const *)&((s_biped_movement_input const *)input)->ground_velocity, &desired, (point2f *)&delta);
+		vector2d_from_points2d((point2f const *)&((s_biped_movement_input const *)input)->body_velocity, &desired, (point2f *)&delta);
 		real length = magnitude2d(&delta);
 		real acceleration = (((s_biped_movement_input const *)input)->low_flags & k_movement_airborne) ?
 			((s_biped_movement_input const *)input)->direct_acceleration :
@@ -1039,7 +1038,7 @@ inline void biped_ragdoll_update_motion(byte const *input, s_biped_ragdoll_state
 		for (long i = 0; i < contact_count; i++)
 		{
 			s_havok_component_contact *contact = &component->contacts.data[i];
-			if (contact->component_b != NONE && contact->object_index_b != ((s_biped_movement_input const *)input)->support_object_index)
+			if (contact->component_b != NONE && contact->object_index_b != ((s_biped_movement_input const *)input)->carrier_object_index)
 			{
 				only_support_contacts = false;
 				break;

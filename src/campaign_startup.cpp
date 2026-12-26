@@ -8,17 +8,9 @@
 #include "game_option_records.h"
 #include "game_loop.h"
 #include "player_slot_state.h"
+#include "player_slots.h"
 #include "game_state_memory.h"
 #include "record_pool.h"
-
-struct s_campaign_player_slot_view
-{
-	dword flags;
-	byte field_4[0x1f8 - 4];
-	long profile_index;
-	byte field_1fc[0xc70 - 0x1fc];
-};
-
 
 long player_slot_get_single_profile(void);
 
@@ -39,8 +31,8 @@ void __stdcall campaign_on_map_started(s_game_options const *options)
 		long slot_index = player_slot_get_single_profile();
 		if (slot_index != NONE)
 		{
-			s_campaign_player_slot_view *slot = (s_campaign_player_slot_view *)g_player_slots + slot_index;
-			if (slot->flags & 0x10) /* signed in */
+			s_player_slot_view *slot = (s_player_slot_view *)g_player_slots + slot_index;
+			if (slot->flags & _player_slot_flag_signed_in)
 				saved_profile_index = slot->profile_index;
 		}
 		game_state_load_from_profile(saved_profile_index);

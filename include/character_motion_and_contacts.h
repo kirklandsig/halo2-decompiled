@@ -15,7 +15,7 @@ struct s_character_physics_motion_input;
 struct c_animation_in_graph;
 union point3f;
 struct s_character_physics_contact_input;
-struct s_character_physics_state_header;
+struct s_character_motion_header;
 struct s_player_request_history_entry;
 union vector3f;
 
@@ -23,8 +23,8 @@ union vector3f;
    or out of ragdoll or either animation mode. See e_biped_physics_mode in unit_record.h. */
 void __fastcall character_physics_set_mode(void *state, long mode);
 
-/* Finds support for walkers and ragdolls. A contact matching the current support confirms it
-   as the carrier. Losing the support clears the carrier. Animation tracking saves the body
+/* Finds support for walkers and ragdolls. A matching contact settles the current carrier.
+   Losing the carrier clears the settled index. Animation tracking saves the body
    position. All modes except walking and ragdoll report no ground or contact. */
 void __fastcall character_physics_update_contacts(
 	void *physics, s_biped_physics_result *result, s_biped_physics_input const *input);
@@ -59,7 +59,7 @@ void __fastcall character_physics_set_lunge_target(
 /* Copies support history, movement settings and controls. Clears valid for the caller to set.
    settings_address points to the movement settings. facing_point and control_point carry vectors. */
 void __fastcall character_physics_initialize_contact_input(
-	s_character_physics_contact_input *contact_input, s_character_physics_state_header *physics_state,
+	s_character_physics_contact_input *contact_input, s_character_motion_header *physics_state,
 	long settings_address, long component_index, long platform_index, bool at_rest, bool is_airborne,
 	bool preserve_ground, bool recently_jumped, bool jumped,
 	point3f *body_position, point3f *facing_point, point3f *control_point);

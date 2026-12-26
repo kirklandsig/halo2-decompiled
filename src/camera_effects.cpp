@@ -20,6 +20,7 @@
 #include "axis_rotation.h"
 
 #include "camera_effects.h"
+#include "damage_screen_response.h"
 #include "curve_tables.h"
 #include "render_light_setup.h"
 #include "game_time_and_random.h"
@@ -60,14 +61,6 @@ enum
 
 /* Where the times of an effect are in thirtieths of a second. */
 #define k_seconds_per_thirtieth (1.0f / 30.0f)
-
-/* The color that lies over the screen now. type is an e_screen_flash_blend, and amount is its strength from 0 to 1. */
-struct s_screen_fade_result
-{
-	long type;
-	real amount;
-	s_screen_flash_color color;
-};
 
 byte g_screen_fade_uses_scenario_color;
 /* the e_screen_flash_blend of each type of flash; type 0 is no flash */
@@ -586,15 +579,6 @@ enum
 {
 	_damage_response_with_shields = 0,
 	_damage_response_without_shields
-};
-
-/* The flash and rumble that a damage effect gives a player. */
-struct s_damage_screen_response
-{
-	short type;
-	short unknown02;
-	s_screen_flash_request request;
-	byte unknown24[0x4c - 0x24];
 };
 
 /* the damage effect tag: its screen responses, camera kick, camera shake and sound */

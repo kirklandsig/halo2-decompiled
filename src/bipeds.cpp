@@ -247,8 +247,6 @@ enum
 	k_control_tight_turn = 1 << _control_tight_turn_bit,
 	k_control_lean_negative = 0x80,
 	k_control_lean_positive = 0x100,
-	k_contact_airborne = 1,
-	k_contact_landed = 2,
 	k_move_slipping = 1,
 	_move_can_stand_bit = 1,
 	k_move_end_mode = 4,
@@ -547,7 +545,8 @@ struct s_biped
 	point3f camera_head_offset;
 	long character_definition_index;
 	byte physics_mode;
-	byte unknown3dd[3];
+	byte lunge_countdown; /* Ticks left to ignore impacts with bodies that have a component. */
+	byte unknown3de[2];
 	long physics_object_index;
 	// Walking physics remembers a support and confirms it on a repeated contact.
 	long carrier_object_index;
@@ -589,6 +588,7 @@ CHECK_OFFSET(s_biped, airborne_ticks, 0x399);
 CHECK_OFFSET(s_biped, jump_ticks, 0x39c);
 CHECK_OFFSET(s_biped, idle_transition_state, 0x3a8);
 CHECK_OFFSET(s_biped, physics_mode, 0x3dc);
+CHECK_OFFSET(s_biped, lunge_countdown, 0x3dd);
 CHECK_OFFSET(s_biped, carrier_object_index, 0x3e4);
 CHECK_OFFSET(s_biped, settled_carrier_index, 0x3e8);
 CHECK_OFFSET(s_biped, has_camera_offset, 0x3c8);
@@ -804,7 +804,7 @@ void __stdcall biped_build_contact_input(long biped_object_index, s_biped_physic
 
 	// The contact input uses the platform from this tick or the last. The physics state supplies
 	// its own support history separately.
-	character_physics_initialize_contact_input(input, (s_character_physics_state_header *)&biped->physics_mode,
+	character_physics_initialize_contact_input(input, (s_character_motion_header *)&biped->physics_mode,
 		(long)&definition->biped.physics, biped->havok_component_index,
 		field_bit_test(biped->havok_state_flags, _carried_by_platform_bit) ||
 			field_bit_test(biped->havok_state_flags, _was_carried_by_platform_bit) ? biped->platform_index : NONE,
@@ -1222,7 +1222,7 @@ CHECK_OFFSET(s_damage_event, attack_category, 0x84);
 void biped_check_long_fall(long biped_object_index);
 bool biped_update_jump_control(long biped_object_index);
 void biped_begin_landing_recovery(long biped_object_index, real impact_speed);
-void __stdcall biped_track_supporting_object(long biped_object_index, long object_index, void *body_velocity);
+void __stdcall biped_track_touching_object(long biped_object_index, long object_index, void *body_velocity);
 
 #define BIPED_SURFACE_UNCACHEABLE(bsp, surface) (((s_biped_collision_bsp *)(bsp))->surfaces[surface].flags & k_ground_uncacheable)
 
@@ -1442,7 +1442,7 @@ void __stdcall biped_late_update(long biped_object_index)
 
 				// The AI contact can be a different object from the ground surface.
 				// Record loss of support for the next movement tick.
-				biped_track_supporting_object(biped_object_index, result.supporting_object_index,
+				biped_track_touching_object(biped_object_index, result.touching_object_index,
 					&component->rigid_bodies.data[0].linear_velocity);
 				word_flags_set(&biped->biped_flags, _biped_airborne_bit, (result.low_flags & k_contact_airborne) != 0);
 			}
@@ -3591,7 +3591,7 @@ void biped_on_platform_removed(long biped_object_index)
 // animation make bump_ticks negative. Each further contact restarts the wait
 // for half a second without a bump.
 // @retail 0xe2fa0
-void __stdcall biped_track_supporting_object(long biped_object_index, long object_index, void *body_velocity)
+void __stdcall biped_track_touching_object(long biped_object_index, long object_index, void *body_velocity)
 {
 	/* Written this way to match the original's code. */
 	void *const *velocity_reference = &body_velocity;

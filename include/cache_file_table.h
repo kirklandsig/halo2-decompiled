@@ -8,7 +8,7 @@
 #include "map_file_path.h"
 
 #define MAXIMUM_CACHE_FILES k_cache_file_slot_count
-#define MAXIMUM_CACHE_COPIES 8
+#define k_cache_copy_failure_record_count 8
 
 /* Each record counts failed copies of one map. At k_maximum_map_copy_failures the game stops
    retrying until the record is cleared or reused. A full table reuses the oldest record. */
@@ -24,7 +24,7 @@ struct s_cache_file_table
 {
 	s_cache_file files[MAXIMUM_CACHE_FILES];
 	long current; /* Slot used by the loaded map, or NONE. */
-	s_cache_copy copies[MAXIMUM_CACHE_COPIES];
+	s_cache_copy copies[k_cache_copy_failure_record_count];
 };
 
 CHECK_OFFSET(s_cache_file_table, current, 0x3018);

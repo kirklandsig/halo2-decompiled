@@ -5897,7 +5897,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	/* Without bounds the text gets the whole window. The four fields from camera.top on are one rectangle. */
 	if (!bounds)
 	{
-		wanted_bounds = g_render_view_storage.camera.outer;
+		wanted_bounds = g_render_view_storage.camera.inner_bounds;
 		text_rectangle_translate(&wanted_bounds, -g_render_view_storage.camera.left, -g_render_view_storage.camera.top);
 	}
 	else

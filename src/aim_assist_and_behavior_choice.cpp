@@ -2217,7 +2217,7 @@ void __stdcall player_find_aim_target(long user_index, s_aim_target *aim_target,
 			point3f const *camera_position = NULL;
 
 			if (user_index != NONE && g_scenario_loaded_structure != NONE)
-				camera_position = &g_camera_observer_cameras[user_index].state.position;
+				camera_position = &g_camera_observer_cameras[user_index].view.position;
 
 			long excluded_index = object_get_controlling_parent(aiming_object_index);
 			long view_player_handle = NONE;

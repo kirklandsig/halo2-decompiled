@@ -29,25 +29,6 @@ struct s_path_mask_tag
 	long *masks;
 };
 
-struct s_path_character_tag
-{
-	byte unknown00[0x20];
-	long style_tag_index;
-};
-
-/* These limits come from character_movement_settings_get. */
-struct s_path_movement_properties
-{
-	byte unknown00[0x10];
-	short min_jump_priority;
-	short max_jump_priority;
-	short max_ignore_priority;
-	short max_smash_priority;
-	byte unknown18[2];
-	short jump_height_class;
-	long marker_flags;
-};
-
 inline s_scenario_order *path_scenario_order_get(short order_index)
 {
 	s_scenario_order *result = NULL;
@@ -67,9 +48,9 @@ inline s_scenario_order *path_scenario_order_get(short order_index)
 bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	s_path_character_tag *character = (s_path_character_tag *)g_tag_instances[actor->character_index & 0xffff].bytes;
+	s_character_definition *character = (s_character_definition *)g_tag_instances[actor->character_index & 0xffff].bytes;
 	s_path_mask_tag *style = NULL;
-	s_path_movement_properties *properties;
+	s_character_movement_view *properties;
 	s_command_script *script;
 	s_path_mask_tag *script_style;
 
@@ -136,7 +117,7 @@ done:
 	settings->flags |= k_base_path_surface_flag;
 
 	// Clear the obstacle limits before applying vehicle or character settings.
-	properties = (s_path_movement_properties *)character_movement_settings_get(actor->character_index);
+	properties = (s_character_movement_view *)character_movement_settings_get(actor->character_index);
 	settings->ignores_jump_mask = false;
 	settings->jump_type_mask = 0;
 	settings->marker_flags = 0;
@@ -169,7 +150,7 @@ done:
 				settings->ignores_jump_mask = true;
 			}
 		}
-		settings->marker_flags = properties->marker_flags;
+		settings->marker_flags = properties->signed_marker_flags;
 		settings->max_ignore_priority = properties->max_ignore_priority;
 		settings->max_smash_priority = properties->max_smash_priority;
 		settings->min_jump_priority = properties->min_jump_priority;

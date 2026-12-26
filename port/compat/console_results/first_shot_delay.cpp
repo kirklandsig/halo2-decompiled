@@ -43,8 +43,8 @@ static void port_test(void)
 	{
 		s_character_weapon_settings delay;
 
-		memcpy(&delay.delay_lower, &delays[i].seconds, 4);
-		delay.delay_upper = delay.delay_lower;
+		memcpy(&delay.initial_fire_delay_lower, &delays[i].seconds, 4);
+		delay.initial_fire_delay_upper = delay.initial_fire_delay_lower;
 		memcpy(&port_factor, &delays[i].factor, 4);
 		actor_start_initial_fire_delay(0, &delay);
 		wrong += ((s_actor_view *)actor)->firing_state_ticks != delays[i].ticks;

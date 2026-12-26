@@ -4,6 +4,7 @@
 
 #include "object_kinds.h"
 #include "base_definitions.h"
+#include "script_time.h"
 #include "globals.h"
 #include "data_array.h"
 #include "real_math_types.h"
@@ -21,7 +22,7 @@
 long camera_scripting_get_first_person_unit(void)
 {
 	long result = NONE;
-	s_camera_scripting_object_view *state = (s_camera_scripting_object_view *)g_camera_scripting_globals;
+	s_camera_scripting_storage *state = g_camera_scripting_globals;
 
 	if (state->is_enabled && state->mode == _camera_scripting_mode_first_person &&
 		object_try_get(state->object_index, k_object_unit_mask))
@@ -47,7 +48,6 @@ void object_get_root_matrix(long object_index, transform4x3f *matrix)
 	}
 }
 
-#define k_seconds_per_script_tick (1.0f / 30.0f)
 #define k_radians_per_script_degree 0.017453292f
 #define k_real_exponent_mask 0x7f800000
 

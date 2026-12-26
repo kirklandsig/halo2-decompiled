@@ -459,7 +459,7 @@ void __stdcall local_cameras_store_clusters(dword flags)
 			{
 				s_location location;
 
-				location_find_for_position(&location, (point3f const *)&g_camera_observer_cameras[local_user].state);
+				location_find_for_position(&location, (point3f const *)&g_camera_observer_cameras[local_user].view);
 				g_camera_observer_saved_clusters[local_user + 1] = location.cluster_index;
 			}
 		}

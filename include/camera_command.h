@@ -7,16 +7,17 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* s_observer_command::flags */
+/* s_observer_command::flags. Resetting a blend keeps the new duration, which can be positive.
+   Either reset flag also clears the channel velocity when a view reaches the end of its blend. */
 enum e_camera_command_flags
 {
 	_camera_command_sets_view_bit = 0,
-	_camera_command_cuts_bit = 3, /* Discard the old blend time for channels using the common timer. */
+	_camera_command_resets_blend_bit = 3, /* Discard the old blend time for channels using the common timer. */
 	_camera_command_ignores_walls_bit = 4,
 	_camera_command_holds_blend_bit = 5, /* Leaves the blended view and its countdowns where they are. */
 	_camera_command_uses_object_matrix_bit = 6, /* position and axes are relative to object_matrix */
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
-	k_camera_command_cuts_flag = 1 << _camera_command_cuts_bit,
+	k_camera_command_resets_blend_flag = 1 << _camera_command_resets_blend_bit,
 	k_camera_command_ignores_walls_flag = 1 << _camera_command_ignores_walls_bit,
 	k_camera_command_holds_blend_flag = 1 << _camera_command_holds_blend_bit,
 	k_camera_command_uses_object_matrix_flag = 1 << _camera_command_uses_object_matrix_bit
@@ -38,7 +39,7 @@ enum e_camera_channel
 enum
 {
 	k_camera_channel_has_own_timer_flag = 1 << 0,
-	k_camera_channel_cuts_flag = 1 << 1, /* Discard the old blend time when using this channel's own timer. */
+	k_camera_channel_resets_blend_flag = 1 << 1, /* Discard the old blend time when using this channel's own timer. */
 	k_camera_channel_flag_bytes = 8 /* one per channel followed by two spare bytes */
 };
 

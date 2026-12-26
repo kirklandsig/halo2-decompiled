@@ -101,12 +101,12 @@ bool __cdecl havok_contact_try_record_impact(s_component_contact_pair const *pai
 	}
 
 	s_biped_record *current = NULL;
-	// unknown3dd[0] is the lunge countdown. A lunge resets it to 0.3 seconds in ticks.
+	// A lunge resets the countdown to 0.3 seconds in ticks.
 	// While it runs, the biped skips impacts against any body with a component.
 	if (entity->object_type == _object_kind_biped)
 	{
 		current = (s_biped_record *)havok_object_get(moving_component->object_index);
-		if (current->unknown3dd[0] && other_object && other_object->object_type == _object_kind_biped)
+		if (current->lunge_countdown && other_object && other_object->object_type == _object_kind_biped)
 		{
 			return false;
 		}

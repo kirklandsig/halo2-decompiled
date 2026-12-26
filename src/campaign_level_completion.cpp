@@ -81,7 +81,7 @@ void campaign_advance_to_next_map(void)
 					snapshot.options.map_id = next_map_id;
 					strncpy(snapshot.options.map_path, next_map_path, sizeof(snapshot.options.map_path));
 					snapshot.options.map_path[sizeof(snapshot.options.map_path) - 1] = 0;
-					snapshot.options.is_single_player = false;
+					snapshot.options.is_solo_start = false;
 					long current_time = time(NULL);
 					long entropy = rand() ^ GetTickCount();
 					entropy ^= current_time;

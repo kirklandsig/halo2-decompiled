@@ -174,7 +174,7 @@ enum
 enum
 {
 	_seat_controls_weapon_bit = 3,
-	_seat_skip_look_transform_bit = 4,
+	_seat_third_person_camera_bit = 4,
 	_seat_transition_camera_bit = 6,
 	_seat_requires_driver_bit = 9,
 	_seat_requires_enemy_bit = 14,
@@ -3683,7 +3683,7 @@ bool unit_seat_transform_look_vector(long unit_index, vector3f *look)
 		{
 			long parent_index = unit->parent_index;
 
-			if (!TEST_FIELD_BIT((*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(parent_index)))[seat_index].flags >> _seat_skip_look_transform_bit) & 1))
+			if (!TEST_FIELD_BIT((*(dword *)&UNIT_SEATS(UNIT_DEFINITION_GET(UNIT_GET(parent_index)))[seat_index].flags >> _seat_third_person_camera_bit) & 1))
 			{
 				vector3f forward;
 				vector3f up;

@@ -5,9 +5,22 @@
 #define PLAYER_CONTROL_VIEW_H
 
 #include "base_definitions.h"
+#include "real_math_types.h"
+#include "layout_checks.h"
 
-union vector3f;
-struct s_player_control_camera;
+/* The unit a player looks from, its seat, the camera definition it looks through and the point it looks from.
+   In a seat the unit is the vehicle. */
+struct s_player_control_camera
+{
+	long unit_index;
+	short seat_index;
+	byte unknown06[2];
+	void *camera;
+	point3f position;
+};
+
+CHECK_SIZE(s_player_control_camera, 0x18);
+
 struct s_player_input_sample_view;
 struct s_player_menu_buttons;
 

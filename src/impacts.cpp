@@ -236,7 +236,7 @@ PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
 		s_camera_observer_state_view *player = &g_camera_observer_cameras[local_index];
-		result = &player->state;
+		result = &player->view;
 	}
 	return result;
 }

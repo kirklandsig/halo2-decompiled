@@ -85,7 +85,6 @@ enum
 	k_creature_physics_flying_bit = 4,
 	_havok_collision_layer_creature = 0xf,
 	k_force_velocity_update = 1,
-	k_contact_airborne = 1,
 	k_maximum_contact_ticks = 0xfe,
 	k_damage_object_kill_requested = 0x20,
 	k_campaign_use_default_team = 0,
@@ -633,8 +632,8 @@ bool __stdcall creature_create(long object_index, void const *placement, bool *f
 
 	// Walkers start airborne until the first ground contacts have settled.
 	s_character_motion_header *physics = (s_character_motion_header *)creature->physics;
-	physics->support_object_index = NONE;
 	physics->carrier_object_index = NONE;
+	physics->settled_carrier_index = NONE;
 	physics->object_index = object_index;
 	physics->mode = _biped_physics_none;
 	if ((bool)((definition->physics_flags >> k_creature_physics_flying_bit) & 1))
@@ -723,7 +722,7 @@ void __stdcall creature_late_update(long object_index)
 			byte *physics_definition = (byte *)&definition->physics_flags;
 			byte *physics = creature->physics;
 			character_physics_initialize_contact_input((s_character_physics_contact_input *)&input,
-				(s_character_physics_state_header *)physics, (long)physics_definition, creature->havok_component_index,
+				(s_character_motion_header *)physics, (long)physics_definition, creature->havok_component_index,
 				platform_index, (bool)((state_flags >> (long)_object_physics_at_rest_bit) & 1),
 				TEST_FIELD_BIT(creature->flags.is_airborne), false, false, was_launched, &position,
 				(point3f *)&creature->forward, (point3f *)&creature->request.throttle);

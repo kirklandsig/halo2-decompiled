@@ -32,13 +32,13 @@ struct s_character_motion_header
 	byte lunge_countdown; /* ticks, refreshed during a lunge and counted down afterward */
 	byte unknown02[2];
 	long object_index;
-	long support_object_index; /* NONE without a support object */
-	long carrier_object_index; /* NONE without a carrier */
+	long carrier_object_index; /* current carrier or NONE */
+	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
 };
 CHECK_SIZE(s_character_motion_header, 0x10);
 CHECK_OFFSET(s_character_motion_header, object_index, 4);
-CHECK_OFFSET(s_character_motion_header, support_object_index, 8);
-CHECK_OFFSET(s_character_motion_header, carrier_object_index, 0xc);
+CHECK_OFFSET(s_character_motion_header, carrier_object_index, 8);
+CHECK_OFFSET(s_character_motion_header, settled_carrier_index, 0xc);
 
 /* The common request for character_physics_update_contacts. The initializer clears valid and the caller sets it.
    The initializer passes the facing and control vectors as points. */
@@ -49,8 +49,8 @@ struct s_character_physics_contact_input
 		s_biped_movement const *settings;
 		long movement_settings;
 	};
-	long support_object_index; /* NONE without a support object */
-	long carrier_object_index; /* NONE without a carrier */
+	long carrier_object_index; /* current carrier or NONE */
+	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
 	long platform_object_index; /* platform this tick or last, otherwise NONE */
 	long physics_mode;
 	union
@@ -75,8 +75,8 @@ struct s_character_physics_contact_input
 };
 CHECK_SIZE(s_character_physics_contact_input, 0x44);
 CHECK_OFFSET(s_character_physics_contact_input, settings, 0x0);
-CHECK_OFFSET(s_character_physics_contact_input, support_object_index, 0x4);
-CHECK_OFFSET(s_character_physics_contact_input, carrier_object_index, 0x8);
+CHECK_OFFSET(s_character_physics_contact_input, carrier_object_index, 0x4);
+CHECK_OFFSET(s_character_physics_contact_input, settled_carrier_index, 0x8);
 CHECK_OFFSET(s_character_physics_contact_input, platform_object_index, 0xc);
 CHECK_OFFSET(s_character_physics_contact_input, physics_mode, 0x10);
 CHECK_OFFSET(s_character_physics_contact_input, valid, 0x14);
@@ -109,6 +109,13 @@ CHECK_OFFSET(s_biped_physics_input, dead, 0x48);
 CHECK_OFFSET(s_biped_physics_input, position, 0x4c);
 CHECK_OFFSET(s_biped_physics_input, offset, 0x4c);
 
+/* s_biped_physics_result::flags */
+enum
+{
+	k_contact_airborne = 1,
+	k_contact_landed = 2
+};
+
 /* What character_physics_update_contacts finds. flags: bit 0 the biped is off the ground, bit 1 it has just
    landed. contact_index is an index into the contacts of its havok component. */
 struct s_biped_physics_result
@@ -120,14 +127,14 @@ struct s_biped_physics_result
 		byte low_flags;
 	};
 	long contact_index; /* NONE if no contact was selected for the caller */
-	long supporting_object_index; /* touching object for AI bump reports, preferring bipeds, or NONE */
+	long touching_object_index; /* touching object for AI bump reports, preferring bipeds, or NONE */
 };
 CHECK_SIZE(s_biped_physics_result, 0x10);
 CHECK_OFFSET(s_biped_physics_result, object_index, 0x0);
 CHECK_OFFSET(s_biped_physics_result, flags, 0x4);
 CHECK_OFFSET(s_biped_physics_result, low_flags, 0x4);
 CHECK_OFFSET(s_biped_physics_result, contact_index, 0x8);
-CHECK_OFFSET(s_biped_physics_result, supporting_object_index, 0xc);
+CHECK_OFFSET(s_biped_physics_result, touching_object_index, 0xc);
 
 /* Bipeds and creatures fill this for character_physics_compute_move. In addition to the masks
    above, bit 1 means at rest and bit 4 means stunned. Each mode fills only its own fields.
@@ -138,8 +145,8 @@ struct s_biped_movement_input
 	bool enabled;
 	byte unknown05[0x3];
 	s_biped_movement const *definition;
-	long support_object_index; /* NONE without a support object */
-	long carrier_object_index; /* NONE without a carrier */
+	long carrier_object_index; /* current carrier or NONE */
+	long settled_carrier_index; /* last carrier confirmed by contact, or NONE */
 	union
 	{
 		dword flags;
@@ -153,6 +160,8 @@ struct s_biped_movement_input
 	point3f physics_origin; /* origin for animation tracking */
 	point3f target_position;
 	point3f target_velocity;
+	/* The two shorts form the animation_id in character_motion_input.h. Keep them
+	   separate here so a movement input does not construct a clip. */
 	short animation_graph_index;
 	short animation_index;
 	long support_component_index;
@@ -166,7 +175,7 @@ struct s_biped_movement_input
 	byte can_expand_shape;
 	byte keeps_small_shape;
 	byte unknownba[2];
-	byte has_lunge_target;
+	bool has_lunge_target;
 	byte unknownbd[3];
 	point3f lunge_target;
 	vector3f lunge_target_velocity;
@@ -177,14 +186,14 @@ struct s_biped_movement_input
 	vector3f up;
 	vector3f facing_goal;
 	vector3f facing;
-	vector3f ground_velocity; /* current body velocity before subtracting any support motion */
+	vector3f body_velocity; /* current body velocity before subtracting any support motion */
 	real gravity;
 	real boost;
-	vector3f velocity;
+	vector3f velocity; /* requested velocity along the character's own axes */
 	real acceleration; /* acceleration limit in world units per second squared */
 	union
 	{
-		long airborne_acceleration;
+		long direct_acceleration_bits; /* Copied as a word from the player settings. */
 		real direct_acceleration;
 	};
 	c_z_shape_view *requested_shape; /* NULL skips the standing test */
@@ -193,8 +202,8 @@ CHECK_SIZE(s_biped_movement_input, 0x150);
 CHECK_OFFSET(s_biped_movement_input, mode, 0x0);
 CHECK_OFFSET(s_biped_movement_input, enabled, 0x4);
 CHECK_OFFSET(s_biped_movement_input, definition, 0x8);
-CHECK_OFFSET(s_biped_movement_input, support_object_index, 0xc);
-CHECK_OFFSET(s_biped_movement_input, carrier_object_index, 0x10);
+CHECK_OFFSET(s_biped_movement_input, carrier_object_index, 0xc);
+CHECK_OFFSET(s_biped_movement_input, settled_carrier_index, 0x10);
 CHECK_OFFSET(s_biped_movement_input, flags, 0x14);
 CHECK_OFFSET(s_biped_movement_input, low_flags, 0x14);
 CHECK_OFFSET(s_biped_movement_input, component_index, 0x18);
@@ -226,12 +235,12 @@ CHECK_OFFSET(s_biped_movement_input, forward, 0xf4);
 CHECK_OFFSET(s_biped_movement_input, up, 0x100);
 CHECK_OFFSET(s_biped_movement_input, facing_goal, 0x10c);
 CHECK_OFFSET(s_biped_movement_input, facing, 0x118);
-CHECK_OFFSET(s_biped_movement_input, ground_velocity, 0x124);
+CHECK_OFFSET(s_biped_movement_input, body_velocity, 0x124);
 CHECK_OFFSET(s_biped_movement_input, gravity, 0x130);
 CHECK_OFFSET(s_biped_movement_input, boost, 0x134);
 CHECK_OFFSET(s_biped_movement_input, velocity, 0x138);
 CHECK_OFFSET(s_biped_movement_input, acceleration, 0x144);
-CHECK_OFFSET(s_biped_movement_input, airborne_acceleration, 0x148);
+CHECK_OFFSET(s_biped_movement_input, direct_acceleration_bits, 0x148);
 CHECK_OFFSET(s_biped_movement_input, direct_acceleration, 0x148);
 CHECK_OFFSET(s_biped_movement_input, requested_shape, 0x14c);
 

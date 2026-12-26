@@ -41,12 +41,13 @@ extern byte g_particle_sprite_pass_active;
 void __fastcall camera_director_initialize(s_camera_director_state *state, long local_user_index);
 
 /* With scripting enabled and look input inactive, runs the script and remembers the observer's
-   last view for local user zero. This requires a loaded structure. Active look input takes over
+   previous view for local user zero. This requires a loaded structure. Active look input takes over
    from the remembered view with a cut. */
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command);
 
-/* Starts at the local camera and aims 27 to 63 degrees down, with a desired distance of 2 to 6 units. A value other
-   than NONE disables the initial timeout. Losing the target still starts a new search. */
+/* Requires a local index other than NONE and a loaded structure. Starts at the local camera,
+   aiming 27 to 63 degrees down at a distance of 2 to 6 units. A suppress_auto_advance value
+   other than NONE disables the initial timeout. Losing the target still starts a new search. */
 void __fastcall camera_spectator_initialize(s_camera_spectator_state *spectator, long local_index,
 	long suppress_auto_advance);
 

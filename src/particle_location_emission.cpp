@@ -34,7 +34,7 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 		{
 			s_camera_observer_view const *viewer = 0;
 			if (viewer_index != NONE && g_scenario_loaded_structure != NONE)
-				viewer = &g_camera_observer_cameras[viewer_index].state;
+				viewer = &g_camera_observer_cameras[viewer_index].view;
 			vector3f offset;
 			vector3d_from_points3d(&viewer->position, &location->position, &offset);
 			/* The ratio of current to default field of view makes a zoomed view count as closer. */

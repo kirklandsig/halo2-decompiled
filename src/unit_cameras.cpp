@@ -66,7 +66,7 @@ s_unit_definition_camera *camera_get_active(long unit_index)
 			s_unit_seat_definition *seat = &CAMERA_SEATS(definition)[unit->parent_seat_index];
 
 			if (TEST_FIELD_BIT(seat->flags.can_steer) || TEST_FIELD_BIT(seat->flag_bits & k_seat_hide_rider) ||
-				TEST_FIELD_BIT(seat->flags.uses_vehicle_center))
+				TEST_FIELD_BIT(seat->flags.uses_third_person_camera))
 			{
 				camera = &seat->camera_settings;
 			}
@@ -443,40 +443,6 @@ void camera_get_follow_view(long unit_index, point3f *position, vector3f *forwar
 	position->z += offset.z;
 }
 
-/* player_control_get_camera supplies the unit or its seat's parent, the seat index and camera,
-   and the eye position or vehicle center from which to measure the camera offset. */
-struct s_player_control_camera
-{
-	long unit_index;
-	short seat_index;
-	byte unknown06[2];
-	void *camera;
-	point3f position;
-};
-
-/* The following camera remembers the previous unit, seat and track choice. It adds the accumulated
-   yaw and pitch to the player's view angles while camera input is active. */
-struct s_camera_follow_mode_state
-{
-	bool initialized;
-	byte unknown01;
-	bool constrained;
-	byte unknown03;
-	bool alternate;
-	byte unknown05[3];
-	long unit_index;
-	short seat_index;
-	byte unknown0e[2];
-	real yaw;
-	real pitch;
-	real scale;
-};
-
-CHECK_SIZE(s_player_control_camera, 0x18);
-CHECK_OFFSET(s_camera_follow_mode_state, unit_index, 0x8);
-CHECK_OFFSET(s_camera_follow_mode_state, yaw, 0x10);
-CHECK_SIZE(s_camera_follow_mode_state, 0x1c);
-
 // The follow camera blends changes to its target, offset and orientation on separate timers.
 // @retail 0x23cbb0
 void __stdcall camera_follow_update(void *state, void *input, s_observer_command *output)
@@ -488,6 +454,7 @@ void __stdcall camera_follow_update(void *state, void *input, s_observer_command
 
 	// Start at the eye or vehicle center and blend a change of unit or seat.
 	player_control_get_camera(controls->local_player_index, &target);
+	// Without a unit this copies an unwritten position, as in the original.
 	command->position = target.position;
 	command->field_of_view = g_camera_default_fov;
 	command->timer = 0.f;

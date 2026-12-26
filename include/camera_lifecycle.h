@@ -9,8 +9,60 @@
 
 enum { k_camera_scripting_state_bytes = 0x78 };
 
-/* The director reads this saved view. The mode selects the point, pan or animation data at the end
-   of the record, as laid out in cutscene_camera_motion.cpp. */
+/* The speed of a camera pan over its time: it changes evenly from the start rate to the peak, holds that,
+   and changes evenly to the end rate. A rate is the part of the way covered in one tick. acceleration and
+   deceleration are half the change of the rate per tick, since they are multiplied by the ticks squared. */
+struct s_camera_velocity_profile
+{
+	real start_rate;
+	real peak_rate;
+	real acceleration;
+	real deceleration;
+	short acceleration_ticks;
+	short deceleration_ticks;
+	short total_ticks;
+	bool valid;
+};
+
+/* How a camera goes with the object it was placed by (s_camera_point_state::type). */
+enum e_camera_point_type
+{
+	_camera_point_moves_and_turns = 0,
+	_camera_point_moves, /* it is turned with the object once, then only moves with it */
+	_camera_point_moves_sideways, /* turned once, then it follows only on the line through offset along right */
+	_camera_point_stays /* it is placed by the object once and then stays there */
+};
+
+/* The state of the point mode. type is an e_camera_point_type. offset is where the object was at the start. right is
+   forward crossed with up, only the line it lies on matters. */
+struct s_camera_point_state
+{
+	short point_index;
+	short type;
+	vector3f offset;
+	vector3f right;
+};
+
+/* The state of the pan mode: where the pan ends, and when it started. It starts from the camera point that
+   was set last. */
+struct s_camera_pan_state
+{
+	point3f position;
+	quaternionf rotation;
+	long start_time;
+	s_camera_velocity_profile profile;
+};
+
+struct s_camera_animation_state
+{
+	long start_time;
+	long graph_tag_index;
+	long animation_name;
+	short cutscene_flag_index;
+};
+
+/* The mode selects the point, pan or animation settings. The game loop advances
+   the field of view in seconds and counts down the ticks on a point or animation. */
 struct s_camera_scripting_storage
 {
 	bool is_enabled;
@@ -28,12 +80,18 @@ struct s_camera_scripting_storage
 	vector3f forward;
 	vector3f up;
 	long object_index; /* Object to follow, unit whose animation supplies the time or whose eyes we use, or NONE. */
-	byte mode_state[k_camera_scripting_state_bytes - 0x40];
+	union
+	{
+		s_camera_point_state point;
+		s_camera_pan_state pan;
+		s_camera_animation_state animation;
+	};
 };
-CHECK_SIZE(s_camera_scripting_storage, 0x78);
+CHECK_SIZE(s_camera_scripting_storage, k_camera_scripting_state_bytes);
 CHECK_OFFSET(s_camera_scripting_storage, field_of_view, 4);
 CHECK_OFFSET(s_camera_scripting_storage, object_index, 0x3c);
-CHECK_OFFSET(s_camera_scripting_storage, mode_state, 0x40);
+CHECK_OFFSET(s_camera_scripting_storage, ticks, 0x14);
+CHECK_OFFSET(s_camera_scripting_storage, point, 0x40);
 
 extern s_camera_scripting_storage *g_camera_scripting_globals;
 

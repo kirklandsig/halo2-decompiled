@@ -226,7 +226,8 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 			camera_scripting_on_director_update(0, (long)input, command);
 			s_view_setup const *view = 0;
 			if (g_scenario_loaded_structure != NONE)
-				view = (s_view_setup const *)&g_camera_observer_cameras[0].state;
+				view = (s_view_setup const *)&g_camera_observer_cameras[0].view;
+			// The observer applies this frame's command after the director runs.
 			g_camera_director_last_view = *view;
 			goto finished;
 		}
@@ -240,7 +241,7 @@ void __stdcall camera_director_on_update(void *state, void *input, s_observer_co
 	g_camera_director_update_table[g_camera_director_mode](state, input, command);
 	if (g_camera_director_scripting_enabled)
 	{
-		dword flags = command->flags | (k_camera_command_sets_view_flag | k_camera_command_cuts_flag);
+		dword flags = command->flags | (k_camera_command_sets_view_flag | k_camera_command_resets_blend_flag);
 		command->timer = 0.f;
 		command->flags = flags;
 	}
@@ -454,7 +455,8 @@ void camera_spectator_initialize(s_camera_spectator_state *spectator, long local
 {
 	point3f const *position = 0;
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
-		position = &g_camera_observer_cameras[local_index].state.position;
+		position = &g_camera_observer_cameras[local_index].view.position;
+	// A missing local index or unloaded structure leaves position null here, as in the original.
 	spectator->position = *position;
 	spectator->field_of_view = g_camera_default_fov;
 	spectator->distance = camera_spectator_random_range(k_spectator_least_distance, k_spectator_greatest_distance);
@@ -529,6 +531,7 @@ void camera_spectator_advance_target(s_camera_spectator_state *spectator)
 	real delay = k_spectator_seconds_per_target;
 	if (unit_index != spectator->target_unit_index && unit_index != NONE)
 	{
+		// The normal target delay doubles as the blend time, even in multiplayer.
 		spectator->blend_seconds = delay;
 		spectator->target_unit_index = unit_index;
 		spectator->fall_ticks = 0;
@@ -646,7 +649,7 @@ PRIVATE inline s_camera_observer_view *local_player_state(long local_index)
 	if (local_index != NONE && g_scenario_loaded_structure != NONE)
 	{
 		s_camera_observer_state_view *player = &g_camera_observer_cameras[local_index];
-		result = &player->state;
+		result = &player->view;
 	}
 	return result;
 }
@@ -734,7 +737,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		command->velocity = *g_real_math_zero_vector3d;
 		command->flags = 0;
 		camera_spectator_set_command_flag(command, _camera_command_sets_view_bit);
-		camera_spectator_set_command_flag(command, _camera_command_cuts_bit);
+		camera_spectator_set_command_flag(command, _camera_command_resets_blend_bit);
 		camera_spectator_set_command_flag(command, _camera_command_ignores_walls_bit);
 		command->timer = 0.f;
 	}
@@ -753,12 +756,12 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 
 	/* Cut to the target's position. Start close to a new target and blend back to the chosen distance. */
 	camera_spectator_set_channel(command, _camera_channel_position,
-		k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
+		k_camera_channel_has_own_timer_flag | k_camera_channel_resets_blend_flag, 0.f);
 	if (spectator->blend_seconds == k_spectator_blend_seconds)
 	{
 		command->distance = k_spectator_start_distance;
 		camera_spectator_set_channel(command, _camera_channel_distance,
-			k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
+			k_camera_channel_has_own_timer_flag | k_camera_channel_resets_blend_flag, 0.f);
 	}
 
 	/* Move on when the time is up or the player asks for it. */

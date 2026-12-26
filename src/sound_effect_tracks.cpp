@@ -12,6 +12,7 @@
 #include "sound_effect_playback.h"
 #include "tag_function.h"
 #include "tag_function_data.h"
+#include "damage_screen_response.h"
 #include "sound_playback.h"
 #include "sound_transmission_and_effects.h"
 #include "sound_driver_channels.h"
@@ -71,18 +72,6 @@ void sound_effect_tracks_reset(void)
 	memset(g_sound_effect_tracks, 0, sizeof(*g_sound_effect_tracks));
 }
 
-/* the sound part of a damage effect's screen response: the effect's name, how long it lasts in seconds, and
-   its scale over that time */
-struct s_sound_track_definition_entry
-{
-	byte unknown00[0x3c];
-	long label;
-	real duration;
-	s_function_data scale;
-};
-CHECK_SIZE(s_sound_track_definition_entry, 0x4c);
-CHECK_OFFSET(s_sound_track_definition_entry, scale, 0x44);
-
 struct s_tag_block_view
 {
 	long count;
@@ -103,15 +92,15 @@ static inline void *tag_block_entry_address(s_tag_block_view const *block, long 
 }
 
 /* the screen response that the damage track plays, NULL while the track is not active */
-static inline s_sound_track_definition_entry *sound_track_definition_entry(s_sound_track const *track)
+static inline s_damage_screen_response *sound_track_definition_entry(s_sound_track const *track)
 {
-	s_sound_track_definition_entry *entry = NULL;
+	s_damage_screen_response *entry = NULL;
 
 	if (track->active)
 	{
-		entry = (s_sound_track_definition_entry *)tag_block_entry_address(
+		entry = (s_damage_screen_response *)tag_block_entry_address(
 			&((s_sound_track_definition *)g_tag_instances[track->damage_tag_index & 0xffff].bytes)->entries,
-			track->entry_index, sizeof(s_sound_track_definition_entry));
+			track->entry_index, sizeof(s_damage_screen_response));
 	}
 	return entry;
 }
@@ -195,9 +184,9 @@ static inline real sound_track_function_evaluate(s_function_data const *function
 // @retail 0x225df0
 void sound_effect_start_damage_track(long tag_index, long entry_index)
 {
-	s_sound_track_definition_entry *entry = (s_sound_track_definition_entry *)tag_block_entry_address(
+	s_damage_screen_response *entry = (s_damage_screen_response *)tag_block_entry_address(
 		&((s_sound_track_definition *)g_tag_instances[tag_index & 0xffff].bytes)->entries,
-		entry_index, sizeof(s_sound_track_definition_entry));
+		entry_index, sizeof(s_damage_screen_response));
 	long handle = sound_platform_playback_from_label(entry->label);
 
 	if (handle != NONE)
@@ -297,7 +286,7 @@ void __stdcall sound_effect_tracks_update(real elapsed)
 			{
 			case _sound_effect_track_damage:
 				{
-					s_sound_track_definition_entry *entry = sound_track_definition_entry(track);
+					s_damage_screen_response *entry = sound_track_definition_entry(track);
 					real duration = entry->duration > k_minimum_track_duration_seconds ?
 						entry->duration : k_minimum_track_duration_seconds;
 					update.scale = sound_track_function_at_time(&entry->scale, track->elapsed_time / duration);

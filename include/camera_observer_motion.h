@@ -33,6 +33,9 @@ struct s_view_setup
 CHECK_SIZE(s_view_setup, 0x54);
 CHECK_OFFSET(s_view_setup, forward, 0x20);
 
+/* Ten scalar components and a three-component rotation vector. */
+enum { k_camera_curve_value_count = 13 };
+
 /* Number of curve values per channel. Orientation uses a rotation vector in place of two axes. */
 extern short g_camera_observer_curve_stride_table[k_camera_channel_count];
 

@@ -200,17 +200,6 @@ void player_control_set_unit(long player_index, long unit_index)
 	}
 }
 
-/* The unit a player looks from, its seat, the camera definition it looks through and the point it looks from.
-   In a seat the unit is the vehicle. */
-struct s_player_control_camera
-{
-	long unit_index;
-	short seat_index;
-	byte unknown06[2];
-	void *camera;
-	point3f position;
-};
-
 #define PLAYER_CONTROL_UNIT_DEFINITION(index) ((s_unit_definition *)g_tag_instances[(index) & 0xffff].data)
 
 // Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
@@ -236,7 +225,7 @@ void player_control_get_camera(long player_index, s_player_control_camera *camer
 			camera->unit_index = unit->parent_index;
 			camera->camera = &seat->camera_settings;
 			camera->seat_index = unit->parent_seat_index;
-			if (TEST_FIELD_BIT(seat->flags.uses_vehicle_center) && TEST_FIELD_BIT(seat->flags.can_steer))
+			if (TEST_FIELD_BIT(seat->flags.uses_third_person_camera) && TEST_FIELD_BIT(seat->flags.can_steer))
 			{
 				object_get_center_of_mass(camera->unit_index, &camera->position);
 			}
