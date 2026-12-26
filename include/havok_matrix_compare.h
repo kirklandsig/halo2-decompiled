@@ -14,6 +14,7 @@ enum
 #define k_havok_splat_x 0
 #define k_havok_splat_y 0x55
 #define k_havok_splat_z 0xaa
+#define k_havok_splat_w 0xff
 
 /* Collision filters, constraints and matrix tests return their answer in this record. */
 struct s_havok_bool_result

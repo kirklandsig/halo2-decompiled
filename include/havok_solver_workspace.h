@@ -1,4 +1,5 @@
-/* The solver works in one block of memory, which a counted reference describes. */
+/* The block of memory in which the physics solver lays out the bodies, rows and operations of an island. An island
+   that needs more takes the rest from the allocator. */
 
 #ifndef HAVOK_SOLVER_WORKSPACE_H
 #define HAVOK_SOLVER_WORKSPACE_H
@@ -8,8 +9,8 @@
 struct s_havok_solver_workspace : c_havok_reference_base
 {
 	char *data;
-	long size;
-	unsigned char active;
+	long size; /* In bytes. */
+	unsigned char active; /* Set while an island is being solved. */
 
 	s_havok_solver_workspace(char *storage, long bytes) : data(storage), size(bytes), active(0) {}
 };

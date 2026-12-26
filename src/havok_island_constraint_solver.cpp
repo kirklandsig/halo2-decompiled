@@ -1,15 +1,22 @@
 // @flags /O2 /GL-
-// Assemble solver workspace, export motions, build rows, solve and import.
+// One simulation step for an island with joints or contacts. It lays out room for the physics solver and lets each body
+// write its velocities and its mass there, then each joint and contact its rows and operations. The solver
+// (havok_iterative_constraint_solver.cpp) changes the velocities, and the bodies move by them. An island whose needs go
+// beyond the solver's own workspace takes a block of the allocator's stack for the time of the step.
 #include "havok_motion_accessors.h"
 #include "havok_constraint_types.h"
-#include "havok_solver_rows.h"
+#include "havok_solver_dispatch.h"
 #include <string.h>
 #include "havok_stack_arrays.h"
 
-struct s_havok_solver_step;
-struct s_havok_solver_velocity_accumulator;
-long __cdecl havok_solver_execute_constraints(s_havok_solver_step *, unsigned char *, s_havok_solver_velocity_accumulator *, float *);
+#define k_entity_motion_offset 0x3c
+#define k_inverse_iteration_count_offset 0x20
+#define k_solver_block_alignment_mask 15
+#define k_solver_extra_body_bytes 0x90 // The body that stands still and the mark that ends the list, in steps of 16.
 
+CHECK_OFFSET(s_havok_solver_step, inverse_iteration_count, k_inverse_iteration_count_offset);
+
+// The solver's workspace (s_havok_solver_workspace) under the name that it has where the library registers it.
 struct s_havok_solver_scratch_buffer
 {
 	unsigned char unknown00[8];
@@ -17,28 +24,37 @@ struct s_havok_solver_scratch_buffer
 	long size;
 	unsigned char active;
 };
+
 s_havok_solver_scratch_buffer *g_484b38;
-char g_havok_solver_jacobian_count_label[16] = "MiNumJacobians"; // verified at g_havok_solver_jacobian_count_label
+
+// The label of the number of rows in the timing buffer, 16 bytes long in the original.
+char g_havok_solver_jacobian_count_label[16] = "MiNumJacobians";
 extern char *g_havok_timing_buffer_cursor;
 extern char *g_havok_timing_buffer_limit;
 
+// What the bodies and constraints of an island need in the workspace (c_havok_island_solver_usage).
 struct s_havok_solver_space_requirements
 {
 	unsigned char unknown00[8];
-	long maximum_term_bytes, term_bytes, op_bytes, body_bytes, result_count;
+	long maximum_term_bytes;
+	long term_bytes;
+	long operation_bytes;
+	long motion_state_bytes;
+	long result_count;
 };
 
+// The motion of a body. The class stands for every kind of motion here: its functions are virtual.
 static __forceinline c_havok_keyframed_motion *havok_solver_get_entity_motion(void const *entity)
 {
-	return *(c_havok_keyframed_motion *const *)((char const *)entity + 0x3c);
+	return *(c_havok_keyframed_motion *const *)((char const *)entity + k_entity_motion_offset);
 }
 
-// a block of size bytes (rounded up to 16) from the top of the allocator's
-// stack area, or from its overflow allocator when the area is too small
+// A block of size bytes, rounded up to 16, from the top of the allocator's stack, or from a new page when too little is
+// left there. The free size is read after the rounding, to match the original's code.
 static __forceinline char *havok_solver_stack_allocate(long size)
 {
 	c_havok_memory_allocator *memory = g_havok_block_allocator;
-	long rounded = (size + 15) & ~15;
+	long rounded = (size + k_solver_block_alignment_mask) & ~k_solver_block_alignment_mask;
 	long free = memory->stack_free;
 	if (rounded > free)
 	{
@@ -50,17 +66,19 @@ static __forceinline char *havok_solver_stack_allocate(long size)
 	return block;
 }
 
-// Lay the workspace out from the scratch buffer, moving to blocks from the
-// allocator's stack until the terms, results and operations all fit.
-static __forceinline void havok_solver_reserve_workspace(s_havok_solver_space_requirements const *sizes, long result_bytes,
-	char *initial, char *&base, char *&end, char *&allocated, char *&overflow, char *&term_limit,
-	char *&terms, char *&results, char *&operations)
+// Lays out the workspace with one cursor: the bodies, the rows (terms), an impulse for each row (results) and the
+// operations, one behind the other. What does not fit before end goes into a block from the allocator's stack. Rows
+// that begin at term_limit or later go to late_terms.
+static __forceinline void havok_solver_reserve_workspace(s_havok_solver_space_requirements const *sizes,
+	long result_bytes, char *scratch_begin, char *&solver_bodies, char *&end, char *&block, char *&late_terms,
+	char *&term_limit, char *&terms, char *&results, char *&operations)
 {
-	char *cursor = initial;
+	char *cursor = scratch_begin;
+
 	for (;;)
 	{
-		base = cursor;
-		cursor += sizes->body_bytes + 0x90;
+		solver_bodies = cursor;
+		cursor += sizes->motion_state_bytes + k_solver_extra_body_bytes;
 		terms = cursor;
 		cursor += sizes->term_bytes;
 		term_limit = cursor;
@@ -69,43 +87,49 @@ static __forceinline void havok_solver_reserve_workspace(s_havok_solver_space_re
 			results = cursor;
 			cursor += result_bytes;
 			operations = cursor;
-			cursor += sizes->op_bytes + 4;
-			if (cursor <= end) return;
-			if (terms >= end) break;
+			cursor += sizes->operation_bytes + k_havok_plain_operation_size;
+			if (cursor <= end)
+				return;
+
+			// Not even the bodies fit.
+			if (terms >= end)
+				break;
+
 			if (term_limit >= end)
 			{
-				long spill = 2 * sizes->maximum_term_bytes + terms + sizes->term_bytes - end;
-				long allocation_size = spill + result_bytes + sizes->op_bytes + 4;
-				allocated = havok_solver_stack_allocate(allocation_size);
+				// The rows begin here and go on in the block. A constraint may write maximum_term_bytes, so the last
+				// one that starts here has to start that much before the end.
+				long late_term_bytes = 2 * sizes->maximum_term_bytes + terms + sizes->term_bytes - end;
+				long block_bytes = late_term_bytes + result_bytes + sizes->operation_bytes
+					+ k_havok_plain_operation_size;
+				block = havok_solver_stack_allocate(block_bytes);
 				term_limit = end - sizes->maximum_term_bytes;
-				end = allocated + allocation_size;
-				overflow = allocated;
-				cursor = allocated;
-				cursor += spill;
+				end = block + block_bytes;
+				late_terms = block;
+				cursor = block;
+				cursor += late_term_bytes;
 			}
 			else
 			{
-				long allocation_size = result_bytes + sizes->op_bytes + 4;
-				allocated = havok_solver_stack_allocate(allocation_size);
-				end = allocated + allocation_size;
-				cursor = allocated;
+				// Only the impulses and the operations need the block.
+				long block_bytes = result_bytes + sizes->operation_bytes + k_havok_plain_operation_size;
+				block = havok_solver_stack_allocate(block_bytes);
+				end = block + block_bytes;
+				cursor = block;
 			}
 		}
-		long allocation_size = cursor - initial;
-		allocated = havok_solver_stack_allocate(allocation_size);
-		end = allocated + allocation_size;
-		cursor = allocated;
+
+		// Start again in a block that has room for everything.
+		long block_bytes = cursor - scratch_begin;
+		block = havok_solver_stack_allocate(block_bytes);
+		end = block + block_bytes;
+		cursor = block;
 	}
 }
 
-// The workspace is laid out with one cursor that is advanced past each part in turn
-// (bodies, terms, results, operations) and replaced by the block the allocator returns.
-// The allocator reads its free size after rounding the request, as retail does; that
-// order decides which dead register the memory operands of the size arithmetic get.
-// The mode for the last loop is a float argument; the first body's address is saved
-// for the last loop. The zero motion's sixth row is stored through its float lanes:
-// that store may overlap the rows written before it, which is why retail emits the
-// first body's lea after the fifth row store rather than right after the entry test.
+// Solves the joints and contacts of an island and moves its bodies. islands holds its island_count bodies, field_58
+// its field_5c joints and contacts, and simulation the record of the room that they need. step_50 is an
+// s_havok_constraint_row_input: the times in it are set, and the two bodies are filled in here for each constraint.
 // @retail 0x31c100
 void __cdecl havok_island_solve_constraints(void *step_10, void *step_20, void *step_50, void *world_info,
 	void *simulation, void *islands, long island_count, long field_58, long field_5c)
