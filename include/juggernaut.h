@@ -6,8 +6,9 @@
 
 struct s_juggernaut_globals;
 
-bool __fastcall juggernaut_is(short player_index);
-
 extern s_juggernaut_globals *g_juggernaut_globals;
+
+/* Tests the role bit for a player slot. The caller supplies the slot without its salt. */
+bool __fastcall juggernaut_is(short player_index);
 
 #endif

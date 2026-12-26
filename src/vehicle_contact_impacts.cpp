@@ -36,7 +36,7 @@ long vehicle_update_contact_impact(long const *object_index, s_impact_data const
 	{
 		real camera_distance_squared = impact_distance_squared_to_nearest_player(&contact->position, _impact_quiet);
 		// Unless the sound is shared, release a reference to earlier impacts for this point.
-		vehicle_release_contact_impacts(object_index, contact->type, contact->is_shared_sound);
+		vehicle_release_contact_impacts(object_index, contact->friction_point_index, contact->is_shared_sound);
 		if (!havok_component_impact_make_room(NONE, component, camera_distance_squared))
 			goto done;
 		impact_index = impact_new(contact, _impact_quiet);

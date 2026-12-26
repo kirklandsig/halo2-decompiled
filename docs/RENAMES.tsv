@@ -31452,3 +31452,6 @@ field	s_session_states.unknown40	client_pointer
 field	s_session_states.unknown44	out_of_band_sender
 field	s_session_states.data58	transition_data
 identifier	s_session_member_map_status_view	s_session_member
+field	s_shader_player_values.unknown64	shader_vector_39
+field	s_impact_data.unknown00	from_contact_creation
+field	s_impact_data.type	friction_point_index

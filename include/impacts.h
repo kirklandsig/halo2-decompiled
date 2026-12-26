@@ -30,47 +30,56 @@ struct s_physics_model_shape_key
 	short index;
 };
 
+/* A physics model's array of shapes, joints or materials. The block kind determines the element size. */
 struct s_impact_tag_block
 {
 	long count;
 	byte *address;
 };
 
-/* Component B can be NONE for a hit on the level. The type field gives the index of a vehicle
-   friction point or NONE for other contacts. Friction points with the same materials can share
-   a sound through is_shared_sound. */
+/* A contact supplied by physics or a vehicle to find or create an impact.
+   Friction points with the same materials can share a sound. */
 struct s_impact_data
 {
-	bool unknown00;
+	bool from_contact_creation; /* Set only when Havok first adds the contact. */
 	byte unknown01[3];
 	long component_a;
 	long rigid_body_index_a;
 	c_surface_material_index material_a;
 	byte unknown0e[2];
-	long component_b;
+	long component_b; /* NONE for the level. */
 	long rigid_body_index_b;
 	c_surface_material_index material_b;
 	byte unknown1a[2];
 	point3f position;
 	vector3f normal;
-	long type;
+	long friction_point_index; /* NONE for ordinary contacts and joints. */
 	bool is_shared_sound;
 	byte unknown39;
 	s_physics_model_shape_key shape;
 };
 
-/* A null shape clears both parts of the key and vehicle contacts may later request a shared sound. */
-void impact_data_set(s_impact_data *data, bool unknown00, long component_a, long rigid_body_index_a, c_surface_material_index material_a,
-	long component_b, long rigid_body_index_b, c_surface_material_index material_b, point3f const *position, vector3f const *normal,
-	long type, s_physics_model_shape_key const *shape);
-
-/* Here the key selects a joint block. The caller uses element_size to locate the joint. */
-s_impact_tag_block *physics_model_constraint_block_get(byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
-
 struct s_impact;
 struct s_impact_sound_location;
 struct s_impact_component_iterator;
 
+extern long g_impact_lowest_sorted_position; /* Last slot to check, or NONE. */
+extern real g_havok_contact_margin; /* Distance along the normal in world units. */
+/* Resumes assigning contacts across updates. */
+extern s_impact_component_iterator g_impact_component_iterator;
+
+/* Copies the contact and clears sound sharing. A null shape sets both parts of the key to NONE. */
+void impact_data_set(
+	s_impact_data *impact_data, bool from_contact_creation, long component_a, long rigid_body_index_a,
+	c_surface_material_index material_a, long component_b, long rigid_body_index_b,
+	c_surface_material_index material_b, point3f const *position, vector3f const *normal,
+	long friction_point_index, s_physics_model_shape_key const *shape);
+
+/* Returns the block for the given joint type and writes its stride in bytes. The caller checks the index. */
+s_impact_tag_block *physics_model_constraint_block_get(
+	byte *physics_model, s_physics_model_shape_key const *key, long *element_size);
+
+/* Allocates the impact pool and the lists of impacts on each component. */
 void __fastcall impacts_initialize(void);
 void __fastcall impacts_dispose(void);
 
@@ -85,6 +94,8 @@ real __fastcall impact_distance_squared_to_nearest_player(point3f const *point, 
 /* A biped can contribute to an impact only while it uses its physics model. */
 bool __fastcall impact_components_valid(long component_a, long component_b);
 
+/* Copies a vehicle contact, clears its impulse and records slip above the sliding threshold.
+   Braking or locking affects which continuous sound can play. */
 void __fastcall impact_set_contact(
 	s_impact *impact, s_impact_data const *contact, vector3f const *slip_direction,
 	real excess_slip_speed, bool braking_or_locked);
@@ -92,22 +103,23 @@ void __fastcall impact_set_contact(
 /* A shared sound follows the vehicle as a whole. At rest it uses the vehicle's forward direction. */
 void __fastcall impact_set_contact_from_component(s_impact *impact);
 
-/* With position checking enabled, contacts closer than half a world unit need no normal test. From there
-   to just under four units, their normals must also pass the alignment test. */
+/* Requires valid components, matching materials and the same sound sharing setting. Unshared contacts
+   must also match components, friction point and shape type. With check_position, accept distances under
+   half a world unit, or under four if the normals align. */
 bool __fastcall impact_matches_data(s_impact *impact, s_impact_data const *contact, bool check_position);
 
-/* The last contact gives a brief impact a chance to play its peak before releasing it. */
+/* Drops one reference. On the last one, plays a pending one-tick peak before the count falls to zero. */
 void __fastcall impact_release(long impact_index, s_impact *impact);
 
 /* Stops sounds and effects, unlinks the impact from its contacts and component, and frees its record. */
 void __fastcall impact_delete(long impact_index);
 
-/* Starts an impact with the smaller of the two sound sizes. The caller links the new record to the first
-   component and adds a reference for the contact. */
+/* Returns a new impact index with the given motion type and no references. Uses the smaller sound size,
+   or component A's size for level hits. The caller links it to A and adds the contact reference. */
 long __fastcall impact_new(s_impact_data const *contact, long initial_type);
 
-/* The link between the joint's nodes supplies both materials. Bit 1 in the link's entry
-   for the joint suppresses its impact. */
+/* For an active physics model, binds unassigned joints to impacts. The link between the nodes supplies
+   both materials. Bit 1 in the joint entry suppresses the impact. */
 void __fastcall impact_bind_shape_contacts(long component_index);
 
 /* Updates active impacts, merges nearby contacts and ranks the survivors. Inactive impacts can linger for
@@ -115,12 +127,8 @@ void __fastcall impact_bind_shape_contacts(long component_index);
 void __fastcall impacts_update(void);
 
 /* Shared vehicle sounds follow a marker or the vehicle's position. Other loops start at the impact point
-   and use a body's center of mass when available. The sound level ranges from 0 to 1. */
+   and may follow component A's center of mass while referenced. Writes a sound scale between 0 and 1. */
 void __fastcall impact_sound_location_get(
 	s_impact const *impact, s_impact_sound_location *source_location, real *scale);
-
-extern long g_impact_lowest_sorted_position;
-extern real g_havok_contact_margin;
-extern s_impact_component_iterator g_impact_component_iterator;
 
 #endif

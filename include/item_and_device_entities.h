@@ -1,24 +1,22 @@
+/* Network games send creation data and later changes for items, projectiles, weapons and devices.
+   Each type tells the simulation which fields to send and how to apply them on the receiving machine. */
+
 #ifndef ITEM_AND_DEVICE_ENTITIES_H
 #define ITEM_AND_DEVICE_ENTITIES_H
-
-/* How items, projectiles, weapons and devices are kept the same on all machines of a network game: one
-   definition class for each. The base class is in simulation_objects.h; the events sent beside these
-   entities are in event_definitions.h. What the numbered methods do is explained in unit_player_and_surface_entities.h. */
 
 #include "base_definitions.h"
 #include "simulation_types.h"
 #include "simulation_objects.h"
 #include "event_definitions.h"
 
-/* The fields a projectile adds to the common creation data. The player is an index without its salt, and the target is
-   given by its simulation entity. */
+/* The simulation includes these fields only when creating a projectile. */
 struct s_projectile_creation_fields
 {
-	long firing_player_index;
-	long target_entity_index;
+	long firing_player_index; /* Player slot without its salt, or NONE. */
+	long target_entity_index; /* Simulation identifier including salt, or NONE. */
 	union
 	{
-		long target_node_index;
+		long target_node_index; /* NONE if the target has no specific node. */
 		short target_node_index_low;
 	};
 	byte is_tracer;
@@ -33,9 +31,10 @@ CHECK_OFFSET(s_projectile_creation_fields, target_node_index_low, 8);
 CHECK_OFFSET(s_projectile_creation_fields, is_tracer, 0xc);
 CHECK_OFFSET(s_projectile_creation_fields, has_speed_override, 0xd);
 
+/* The projectile entity's creation data. Later updates use the same state as an item. */
 struct s_projectile_state
 {
-	long placement_index;
+	long placement_index; /* Scenario placement, or NONE to create from the received fields. */
 	long definition_index;
 	byte map_item_index;
 	long emblem_settings;
@@ -44,12 +43,10 @@ struct s_projectile_state
 CHECK_SIZE(s_projectile_state, 0x20);
 CHECK_OFFSET(s_projectile_state, projectile, 0x10);
 
-/* When an entity is removed, v30 returns true to keep its object. A true result from v33 asks the update
-   writer to keep the decoded position inside the world even after creation. v34 reads the smoothed motion
-   kept with the state and returns false if unavailable. v35 stores it. */
-
-/* an item: the common state of an object, and whether it is at rest (vtable at 0x451f68). The other three
-   types keep many of its methods. */
+/* The simulation sends an item's motion and rest state separately. The same method numbers apply to
+   all four types. Sizes are in bytes. State, stream and flag outputs passed as longs hold addresses.
+   v0 and v1 give the type and name. v2 and v3 give state and creation sizes. v4 counts update fields
+   and v5 selects those sent at creation. */
 class c_item_type : public c_object_type_definition
 {
 public:
@@ -61,54 +58,98 @@ public:
 	{
 		return k_object_update_field_count + k_item_extra_field_count;
 	}
+
+	/* Reads the common creation fields. Returns false for invalid data or a stream overrun. */
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
+
+	/* Machines without observers still need items. */
 	virtual bool v28(long object_index) { return true; }
+
+	/* Keep decoded positions within the world even after creation. */
 	virtual bool v33() { return true; }
+
+	/* Writes the common creation fields to the stream. */
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+
+	/* Builds the initial state from creation data. A new item starts in motion. */
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+
+	/* Creates the object and returns its index or NONE. Consumed updates are cleared from flags. */
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+
+	/* Applies a received rest change before the common motion update. */
 	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	/* Writes requested fields that fit, leaving reserved_bits free. Reports the fields sent in written_flags. */
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	/* Reads an update into state and records its fields in read_flags. Fails on an invalid or incomplete
+	   update. */
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+
+	/* Copies requested changes from the object into state and returns the changed field mask. */
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v3();
 	virtual long v5();
+
+	/* Writes the creation cost in bits. */
 	virtual void v9(long entity, long observers, long *bits);
+
+	/* Fills creation data from the live object. */
 	virtual void v26(long object_index, long data_size, s_entity_state *state);
+
+	/* Describes creation relevance for these observers in a buffer of size bytes. */
 	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+
+	/* Writes the smallest pending update cost through bits. */
 	virtual void v11(long entity, long pending_update, long bits);
 };
 
-/* a projectile. Its creation data also has the player who fired it, its target with a node of the target,
-   and whether it is a tracer and has its speed overridden. It is not created on a machine that does not know
-   the target yet (v8). v30 raises its end action to at least 2 and still lets it be deleted
-   (entries 23 to 58 of the original's table at 0x4521b4). */
+/* A projectile uses item motion and rest updates, with its firing player and target sent at creation. */
 class c_projectile_type : public c_item_type
 {
 public:
+	/* Skip projectiles for machines without observers. */
 	virtual bool v28(long object_index) { return false; }
+
+	/* Writes the optional firing player, target and node, then tracer and speed flags. */
 	virtual void v12(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
+
+	/* Uses the firing player as owner if known and resolves the target to a local object. */
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+
+	/* Projectiles apply motion before rest. */
 	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
+
+	/* Waits to send a targeted projectile until the peer knows the target entity. */
 	virtual bool v8(long entity, long observers);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual long v0();
 	virtual const char *v1();
 	virtual long v3();
+
+	/* Counts the optional player, target and node only when present. */
 	virtual void v9(long entity, long observers, long *bits);
+
+	/* Updates the object's identifier and advances the salt of any target identifier. */
 	virtual void v21(s_simulation_entity *entity);
 	virtual void v26(long object_index, long data_size, s_entity_state *state);
+
+	/* Requests at least the delete action and returns false so the caller can delete the projectile. */
 	virtual bool v30(long object_index);
 	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
+
+	/* Checks the firing player range and stream bounds when reading the creation fields. */
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
 };
 
-/* A weapon adds multiplayer flags, an objective slot, ammunition counts and battery use to the item state
-   (entries 36 to 71 of the original's table at 0x4524d8). */
+/* The weapon entity adds multiplayer flags, an objective slot, ammunition counts and battery use. */
 class c_weapon_type : public c_item_type
 {
 public:
@@ -120,12 +161,21 @@ public:
 	{
 		return k_object_update_field_count + k_item_extra_field_count + k_weapon_extra_field_count;
 	}
+
+	/* Builds the initial item state with objective slot NONE. */
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual bool v13(long data_size, s_entity_info *info, s_bitstream *stream);
+
+	/* Checks motion and battery use to network precision and clears the compared values in both states. */
 	virtual bool v16(long first_state, long second_state, long unused);
+
+	/* Updates objective registration. Applies both round counts only if the first magazine can hold them. */
 	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	/* Sends the two round counts and battery use together. */
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
@@ -136,8 +186,7 @@ public:
 	virtual void v11(long entity, long pending_update, long bits);
 };
 
-/* a device: its position and the target of its position group, both 0 to 1, take the place of the item's
-   rest flag. It keeps no smoothed motion (vtable at 0x452848). */
+/* A device sends its position and group target independently as fractions from 0 to 1. It keeps no smoothed motion. */
 class c_device_type : public c_item_type
 {
 public:
@@ -149,18 +198,35 @@ public:
 	{
 		return k_object_update_field_count + k_device_extra_field_count;
 	}
+
+	/* Only creation requires the position to be inside the world. */
 	virtual bool v33() { return false; }
+
+	/* Discards smoothed motion. */
 	virtual void v35(long state_size, s_entity_data *state, long *block) {}
+
+	/* Builds the common state with both position values at zero. */
 	virtual bool v19(long data_size, long info, long state_size, s_entity_data *state);
+
+	/* Applies position fields at creation and clears their flags to avoid applying them twice. */
 	virtual long v29(long data_size, s_entity_info *info, long *flags, long state_size, long state);
+
+	/* Checks motion and both positions to network precision and clears the compared values in both states. */
 	virtual bool v16(long first_state, long second_state, long unused);
+
+	/* Applies motion, then any received position and group target. */
 	virtual void v31(long object_index, long flags, long state_size, long state);
-	virtual bool v14(long is_creation, long requested_flags, long written_flags, long state_size, long state, long observers, long output_stream, long reserved_bits);
+
+	/* Sends each position as a separate 14-bit fraction. */
+	virtual bool v14(long is_creation, long requested_flags, long written_flags,
+		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	virtual bool v15(long is_creation, long read_flags, long state_size, long state, s_bitstream *stream);
 	virtual long v27(long object_index, long requested_flags, long state_size, long state);
 	virtual const char *v1();
 	virtual long v2();
 	virtual long v5();
+
+	/* Returns false and leaves the motion block untouched. */
 	virtual bool v34(long state_size, s_entity_data *source, long *block);
 	virtual void v10(s_creation_request *request, long observers, long size, char *buffer);
 	virtual void v11(long entity, long pending_update, long bits);

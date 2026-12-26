@@ -7,12 +7,20 @@
 
 #include "base_definitions.h"
 
+enum
+{
+	k_async_task_word_count = 10,
+	k_async_work_parameter_bytes = 0x23,
+	k_font_file_name_capacity = 32
+};
+
 /* Tasks copy an open file's handle by value. An open request takes a pointer to receive the handle. */
 struct s_file_handle
 {
 	void *handle;
 };
 
+/* The worker opens path and stores the handle in file, or INVALID_HANDLE_VALUE on failure. */
 struct s_create_file_task
 {
 	char const *path;
@@ -21,43 +29,46 @@ struct s_create_file_task
 	dword creation_disposition;
 	dword flags;
 	s_file_handle *file;
-	bool create_path;
+	bool create_path; /* Create missing directories and retry a failed open. */
 };
 
+/* The worker seeks both files to the start and copies the source one buffer at a time. */
 struct s_copy_file_task
 {
-	long state;
+	long state; /* Next seek, read, write or completion step. */
 	s_file_handle source;
 	s_file_handle destination;
-	dword size;
-	dword bytes_read;
-	dword bytes_written;
+	dword size; /* Source size in bytes. */
+	dword bytes_read; /* Most recent read. */
+	dword bytes_written; /* Running total. */
 	void *buffer;
 	bool *success;
 };
 
+/* The worker reads up to size bytes, stopping early on a short read. */
 struct s_read_position_task
 {
 	s_file_handle file;
 	void *buffer;
 	dword size;
-	dword offset;
-	dword *bytes_read_out;
+	dword offset; /* Next file position in bytes from the start. */
+	dword *bytes_read_out; /* Optional running total. */
 	dword bytes_read;
 };
 
+/* The worker writes up to size bytes, stopping early on a short write. */
 struct s_write_position_task
 {
 	s_file_handle file;
 	void const *buffer;
 	dword size;
-	dword offset;
-	dword *bytes_written_out;
+	dword offset; /* Next file position in bytes from the start. */
+	dword *bytes_written_out; /* Optional total at the last write. */
 	dword bytes_written;
-	dword flags;
+	dword flags; /* k_async_write_flush_flag requests a flush on completion. */
 };
 
-/* Reads and writes alternate. The caller's buffer must hold the entire requested range. */
+/* The worker alternates reads and writes. Both byte offsets advance. The buffer must hold the whole range. */
 struct s_copy_position_task
 {
 	s_file_handle source;
@@ -68,9 +79,10 @@ struct s_copy_position_task
 	dword size;
 	dword *bytes_copied_out;
 	dword bytes_copied;
-	long writing;
+	long writing; /* Zero to read next, nonzero to write. */
 };
 
+/* The worker moves the end of the file to size bytes and reports success if requested. */
 struct s_set_file_size_task
 {
 	s_file_handle file;
@@ -78,37 +90,41 @@ struct s_set_file_size_task
 	bool *success;
 };
 
+/* The worker opens the file, measures it, then reads as much as fits in buffer and closes the file. */
 struct s_read_entire_file_task
 {
 	char const *path;
 	void *buffer;
 	dword buffer_size;
-	dword volatile *size_out;
+	dword volatile *size_out; /* Optional full size in bytes, even when the read is shorter. */
 	bool *success;
 	s_file_handle file;
-	dword size;
+	dword size; /* NONE until the file has been measured. */
 };
 
+/* A queued close, flush or size lookup. Only a size lookup writes size_out. */
 struct s_file_task
 {
 	s_file_handle file;
 	dword *size_out;
 };
 
+/* The font loader reads the header of name in the font cache directory into slot font_index. */
 struct s_font_load_task
 {
 	long font_index;
 	dword unknown04;
-	char name[32];
+	char name[k_font_file_name_capacity];
 };
 
 union s_async_task;
 typedef long (__stdcall *async_task_work_function)(s_async_task *task, void *parameters, long parameters_size);
 
+/* The queue keeps a private copy of the callback parameters for successive turns on the worker. */
 struct s_work_task
 {
 	async_task_work_function callback;
-	byte parameters[0x23];
+	byte parameters[k_async_work_parameter_bytes];
 	char parameters_size;
 };
 
@@ -116,7 +132,7 @@ struct s_work_task
    any buffers it points to alive until the task finishes. */
 union s_async_task
 {
-	dword data[10];
+	dword data[k_async_task_word_count];
 	s_create_file_task create_file;
 	s_copy_file_task copy_file;
 	s_read_position_task read_position;
@@ -132,21 +148,23 @@ union s_async_task
 /* A callback returns 0 to stay in the queue. Any other result ends the task, but only 1 sets done. */
 typedef long (__stdcall *async_work_callback)(s_async_task *task);
 
-/* The state holds the task number. The low eight bits select the node and the high bits count
+/* Each node belongs to the free list or the work queue. Unlinking sets state to NONE.
+   While queued, state holds the task number. The low eight bits select the node and the high bits count
    submissions, so reusing a node gives it a new task number. */
 struct s_job_node
 {
-	long priority;
+	long priority; /* Higher priorities run first. */
 	long state;
 	s_async_task task;
-	long category;
+	long category; /* e_async_task_purpose, used to wait for a group of tasks. */
 	async_work_callback callback;
 	bool volatile *done;
 	s_job_node *next;
 };
 
-/* The queue copies up to 35 bytes of parameters. A larger request queues no work and has
-   an undefined return value. */
-long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done);
+/* Copies up to 35 parameter bytes, clears done and returns the task number. Only a callback result
+   of 1 sets done. An oversized request queues no work and has an undefined return value. */
+long async_task_add_work(
+	async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done);
 
 #endif

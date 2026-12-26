@@ -27,7 +27,7 @@ struct s_havok_component_impacts
 // @retail 0x2055f0
 inline void impact_data_set(
 	s_impact_data *impact_data,
-	bool unknown00,
+	bool from_contact_creation,
 	long component_a,
 	long rigid_body_index_a,
 	c_surface_material_index material_a,
@@ -39,7 +39,7 @@ inline void impact_data_set(
 	long friction_point_index,
 	s_physics_model_shape_key const *shape)
 {
-	impact_data->unknown00 = unknown00;
+	impact_data->from_contact_creation = from_contact_creation;
 	impact_data->component_a = component_a;
 	impact_data->rigid_body_index_a = rigid_body_index_a;
 	impact_data->material_a = material_a;
@@ -48,7 +48,7 @@ inline void impact_data_set(
 	impact_data->material_b = material_b;
 	impact_data->position = *position;
 	impact_data->normal = *normal;
-	impact_data->type = friction_point_index;
+	impact_data->friction_point_index = friction_point_index;
 	impact_data->is_shared_sound = false;
 	if (!shape)
 	{

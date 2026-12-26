@@ -14,14 +14,25 @@ enum
 	k_maximum_gamepads = 4,
 	k_gamepad_analog_button_count = 8,
 	k_gamepad_button_count = 8,
-	k_gamepad_thumbstick_axis_count = 4
+	k_gamepad_thumbstick_axis_count = 4,
+	k_maximum_memory_units = 8,
+	k_gamepad_sample_value_bytes = k_all_gamepad_buttons_count * (sizeof(byte) + sizeof(word)) +
+		k_gamepad_thumbstick_axis_count * sizeof(short)
 };
 
-/* The button map indexes all 16 frame counts through values, with the analog buttons first.
-   The hold times in milliseconds follow in the same order. */
+enum e_gamepad_type
+{
+	_gamepad_type_none = 0,
+	_gamepad_type_standard,
+	_gamepad_type_alternate
+};
+
+/* Input keeps the last successful sample for each port. The button map reads frame counts through
+   values, analog buttons first. Hold times follow in the same order. Both counts saturate. */
 struct s_input_controller_sample
 {
-	byte analog_buttons[k_gamepad_analog_button_count];
+	byte analog_buttons[k_gamepad_analog_button_count]; /* Latest pressures, 0 to 255. */
+	/* The previous pressure must exceed this threshold to count as down. */
 	byte analog_button_thresholds[k_gamepad_analog_button_count];
 	union
 	{
@@ -31,27 +42,30 @@ struct s_input_controller_sample
 			byte button_frames_down[k_gamepad_button_count];
 			word analog_button_msec_down[k_gamepad_analog_button_count];
 			word button_msec_down[k_gamepad_button_count];
+			/* Left x, y then right x, y after dead zone removal. */
 			short thumbsticks[k_gamepad_thumbstick_axis_count];
 		};
-		byte values[0x38];
+		byte values[k_gamepad_sample_value_bytes];
 	};
 };
 
 typedef s_input_controller_sample s_input_state;
 
+/* Motor speeds requested for one port. The input update sends zero while paused or outside play. */
 struct s_gamepad_rumble
 {
 	word left;
 	word right;
 };
 
+/* The built-in drive occupies the low bit of the input system's mounted drive mask. */
 struct s_saved_game_drive
 {
 	word utility_drive : 1;
 	word unused : 15;
 };
 
-/* At startup the game clears all 0x1b0 bytes and sets bit 0 of the storage mask for the utility drive.
+/* The input system tracks open pads, samples, motor speeds and mounted drives.
    Bits 1 through 8 correspond to the eight memory unit drive letters. */
 struct s_input_globals
 {
@@ -60,14 +74,14 @@ struct s_input_globals
 	bool suppressed;
 	bool feedback_suppressed;
 	byte unknown03;
-	dword update_time;
+	dword update_time; /* Milliseconds at the last input update. */
 	union
 	{
 		word memory_units;
 		/* The utility_drive field names bit 0 of memory_units. */
 		s_saved_game_drive saved_game_drive;
 	};
-	char memory_unit_drive_letters[8];
+	char memory_unit_drive_letters[k_maximum_memory_units];
 	byte unknown12[2];
 	/* Each port holds an open gamepad or a null pointer. */
 	void *gamepads[k_maximum_gamepads];
@@ -94,30 +108,26 @@ extern s_input_globals g_input_globals;
 /* A disconnected gamepad returns NULL. Suppressing input gives connected gamepads a blank sample. */
 s_input_controller_sample const *input_current_buttons_and_sticks(short gamepad_index);
 
-/* The first input sample follows setup for four gamepads and four headsets. */
+/* Sets up gamepads and headsets, marks the utility drive mounted and takes the first sample.
+   Returns the initialized flag. */
 bool __fastcall input_open_devices(void);
 
+/* Closes all open gamepads and clears their handles. */
 void __fastcall input_close_all(void);
 
-/* Bits 0 through 3 report removals and bits 12 through 15 report insertions, one bit per port. Memory unit
-   changes have their own timestamp and do not affect movie playback. */
+/* Closes removed pads and opens new ones. Reports removals in bits 0 through 3 and insertions in bits
+   12 through 15 to input_on_gamepad_change. Memory unit changes only update their timestamp. */
 void __fastcall input_update_device_changes(void);
 
-/* Suppression lasts until the next update. Each update adds at most 100 ms to button hold times. */
+/* Once initialized, clears input suppression, checks device changes, reads pads and sends rumble.
+   Each update adds at most 100 ms to button hold times. */
 void __fastcall input_update_all(void);
 
-/* What input_get_gamepad_type gives for a pad. */
-enum e_gamepad_type
-{
-	_gamepad_type_none = 0,
-	_gamepad_type_standard,
-	_gamepad_type_alternate
-};
-
-/* A standard gamepad returns 1, the alternate model returns 2 and an absent or unknown one returns 0. */
+/* Returns the port's e_gamepad_type, or _gamepad_type_none for an absent or unrecognized pad. */
 long __fastcall input_get_gamepad_type(short gamepad_index);
 
-/* Drive 0 is the built-in utility drive. An unmounted drive clears the letter and returns false. */
+/* Writes 'u' for drive 0 or the mounted letter for drives 1 through 8. An unmounted drive writes zero
+   and returns false. */
 bool __fastcall memory_unit_get_drive_letter(long memory_unit, char *drive_letter);
 
 /* If a signed-in player disables vibration, the next rumble request uses zero for both motors. */

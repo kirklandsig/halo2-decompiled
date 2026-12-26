@@ -3,8 +3,8 @@
 #ifndef INPUT_GAMEPAD_MAPPING_H
 #define INPUT_GAMEPAD_MAPPING_H
 
-/* Each connected pad maps its buttons and sticks to actions using the layout for its slot. While input is
-   suppressed, all connected pads use the same blank sample. */
+/* Applies each slot's button map, stick layout and pitch settings. Suppressed pads share a blank sample.
+   A disconnected pad loses its mapped state flag. */
 void __fastcall input_apply_layouts(void);
 
 #endif

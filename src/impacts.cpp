@@ -628,8 +628,8 @@ bool impact_matches_data(
 
 	if (impacts_match(impact->component_a, impact->component_b, contact->component_a, component_b,
 		impact->material_a, impact->material_b, contact->material_a, contact->material_b,
-		impact->ground_contact_index, contact->type, impact->is_shared_sound, contact->is_shared_sound,
-		impact->shape.type, contact->shape.type))
+		impact->ground_contact_index, contact->friction_point_index,
+		impact->is_shared_sound, contact->is_shared_sound, impact->shape.type, contact->shape.type))
 	{
 		if (check_position)
 		{
@@ -1417,8 +1417,8 @@ long impact_new(
 	impact->inactive_ticks = 0;
 	impact->component_a = contact->component_a;
 	impact->component_b = contact->component_b;
-	// The incoming type is a friction point index. The impact has its own motion type.
-	impact->ground_contact_index = (char)contact->type;
+	// The friction point is separate from the impact motion type.
+	impact->ground_contact_index = (char)contact->friction_point_index;
 	impact->is_shared_sound = contact->is_shared_sound;
 	impact->is_braking_or_locked = false;
 	impact->material_a = contact->material_a;
@@ -1466,7 +1466,7 @@ long impact_new(
 	}
 
 	// Ordinary contacts need local positions before the caller takes its first reference.
-	if (contact->type == NONE)
+	if (contact->friction_point_index == NONE)
 	{
 		impact->reference_count++;
 		impact_local_positions_update(impact, contact->rigid_body_index_a, contact->rigid_body_index_b);

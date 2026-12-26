@@ -1,5 +1,5 @@
-/* The levels as the menus show them: the campaign's and the multiplayer maps of the globals tag. level_catalog.cpp
-   finds them, and localized_definition_text.cpp gives their texts in the current language. */
+/* The globals tag supplies pictures and localized text for the campaign and multiplayer menus.
+   A downloaded package can fill a free multiplayer slot or update an existing map. */
 
 #ifndef LEVEL_DEFINITIONS_H
 #define LEVEL_DEFINITIONS_H
@@ -17,6 +17,9 @@ enum
 	k_level_game_type_limit = 16
 };
 
+enum { k_multiplayer_level_is_downloaded_flag = 1 << 0 };
+
+/* The campaign menu looks up this entry by map ID. The scenario path lives in the campaign path table. */
 struct s_campaign_level_entry
 {
 	long unknown00;
@@ -29,6 +32,7 @@ CHECK_SIZE(s_campaign_level_entry, 0xb50);
 CHECK_OFFSET(s_campaign_level_entry, names, 0x10);
 CHECK_OFFSET(s_campaign_level_entry, descriptions, 0x250);
 
+/* The multiplayer menu uses this entry for the map preview, scenario path and team limits. */
 struct s_multiplayer_level_entry
 {
 	long map_id; /* NONE in a free slot, which a map package can take */
@@ -36,10 +40,10 @@ struct s_multiplayer_level_entry
 	wchar_t names[k_language_count][k_level_name_length];
 	wchar_t descriptions[k_language_count][k_level_description_length];
 	char map_path[k_level_path_length];
-	long display_order;
+	long display_order; /* Lower values come first in the menu. */
 	byte flags; /* k_multiplayer_level_is_downloaded_flag */
 	byte unknownc51[3];
-	byte maximum_teams[k_level_game_type_limit]; /* that the map has room for, by e_match_engine */
+	byte maximum_teams[k_level_game_type_limit]; /* Indexed by e_match_engine. */
 };
 CHECK_SIZE(s_multiplayer_level_entry, 0xc64);
 CHECK_OFFSET(s_multiplayer_level_entry, names, 0xc);
@@ -48,15 +52,12 @@ CHECK_OFFSET(s_multiplayer_level_entry, map_path, 0xb4c);
 CHECK_OFFSET(s_multiplayer_level_entry, display_order, 0xc4c);
 CHECK_OFFSET(s_multiplayer_level_entry, flags, 0xc50);
 
-enum { k_multiplayer_level_is_downloaded_flag = 1 << 0 };
-
-/* An entry of the catalog's lists and of the lists that the menus make from them. The custom game menu hides
-   downloaded maps until a player reaches the last level of the campaign. If the campaign has no levels, the menu
-   shows all maps. */
+/* One map in a catalog or menu list. The custom game menu hides downloaded maps until a player reaches
+   the last level of the campaign. If the campaign has no levels, the menu shows all maps. */
 struct s_level_datum
 {
 	short identifier;
-	bool is_downloaded;
+	bool is_downloaded; /* Copied from the multiplayer map flags when the list is built. */
 	byte unknown03;
 	long map_id;
 };

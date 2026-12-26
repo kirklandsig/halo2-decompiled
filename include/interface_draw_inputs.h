@@ -1,18 +1,23 @@
-/* HUD widgets share a 0x80-byte record of shader inputs. Each widget supplies its own colors,
-   bitmap and marker values. The last four values hold the HUD opacity of each local player.
-   The game clears the record in new_hud_allocate_state at the start of each game. */
+/* HUD widgets share shader inputs. Each draw supplies marker values, colors and a bitmap.
+   Each local player has a separate HUD opacity. */
 
 #ifndef INTERFACE_DRAW_INPUTS_H
 #define INTERFACE_DRAW_INPUTS_H
 
 #include "real_math_types.h"
+#include "hud_status.h"
+#include "hud_widgets.h"
 #include "layout_checks.h"
 
+/* new_hud_allocate_state clears these inputs at the start of a game. */
 struct s_shader_player_values
 {
 	color3f marker_color;
 	point3f secondary_marker_color;
-	real marker_input, marker_opacity, icon_timer_fraction, marker_fill_fraction;
+	real marker_input;
+	real marker_opacity;
+	real icon_timer_fraction;
+	real marker_fill_fraction;
 	/* Both interface_render_textured_widget and new_hud_draw_overlay_widget select the bitmap
 	   that texture_stage_set_engine_source binds for source 16. */
 	long bitmap_tag;
@@ -20,19 +25,22 @@ struct s_shader_player_values
 	/* Widget selectors supply four numbers that the draw code copies together. */
 	union
 	{
-		real widget_inputs[4];
+		real widget_inputs[k_hud_widget_input_count];
 		color4f packed_widget_inputs;
 	};
-	color3f primary_bitmap_color, secondary_bitmap_color, tertiary_bitmap_color;
-	byte unknown64[0x70 - 0x64];
-	real user_values[4];
+	color3f primary_bitmap_color;
+	color3f secondary_bitmap_color;
+	color3f tertiary_bitmap_color;
+	byte shader_vector_39[sizeof(vector3f)]; /* External vector 39 reads three reals here. */
+	real user_values[k_hud_user_count]; /* HUD opacity by local user. */
 };
-
-extern s_shader_player_values g_interface_draw_inputs;
 
 CHECK_SIZE(s_shader_player_values, 0x80);
 CHECK_OFFSET(s_shader_player_values, widget_inputs, 0x30);
 CHECK_OFFSET(s_shader_player_values, tertiary_bitmap_color, 0x58);
+CHECK_OFFSET(s_shader_player_values, shader_vector_39, 0x64);
 CHECK_OFFSET(s_shader_player_values, user_values, 0x70);
+
+extern s_shader_player_values g_interface_draw_inputs;
 
 #endif

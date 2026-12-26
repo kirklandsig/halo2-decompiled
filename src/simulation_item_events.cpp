@@ -310,9 +310,9 @@ void c_projectile_type::v26(long object_index, long data_size, s_entity_state *s
 // Raises the pending end action to at least 2 (delete). Returning false lets the caller request
 // deletion of the object as well.
 // @retail 0xa0dd0
-bool c_projectile_type::v30(long index)
+bool c_projectile_type::v30(long object_index)
 {
-	s_projectile *object = (s_projectile *)OBJECT_DATUM_AT(index);
+	s_projectile *object = (s_projectile *)OBJECT_DATUM_AT(object_index);
 	if (object->projectile.action < _projectile_delete_action)
 		object->projectile.action = _projectile_delete_action;
 	return false;

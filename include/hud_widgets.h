@@ -1,3 +1,6 @@
+/* A HUD layout places bitmaps, text and screen effects for each viewport size.
+   Conditions choose which widgets appear. Each widget selects four inputs for its functions and shader. */
+
 #ifndef HUD_WIDGETS_H
 #define HUD_WIDGETS_H
 
@@ -15,8 +18,8 @@ enum e_hud_layout_size
 	k_hud_layout_size_count
 };
 
-/* The screen points that new_hud_get_anchor_position gives. Any other value follows the target that the
-   primary weapon locks on to. */
+/* The screen points that new_hud_get_anchor_position gives. Other values follow the primary weapon's
+   target during lock acquisition or lock, and go off screen if the target cannot be projected. */
 enum e_hud_anchor
 {
 	_hud_anchor_top_right = 0,
@@ -26,8 +29,9 @@ enum e_hud_anchor
 	_hud_anchor_center
 };
 
-/* The four numbers that a widget selects for its functions and shader (new_hud_widget_get_inputs). The weapon
-   inputs are zero for a layout without a weapon. */
+/* The four numbers that a widget selects for its functions and shader (new_hud_widget_get_inputs). Weapon
+   inputs are zero without a weapon. The two conditional clocks give game time in seconds while the
+   condition holds and zero otherwise. */
 enum e_hud_widget_input
 {
 	_hud_input_zero = 0,
@@ -181,6 +185,7 @@ enum e_hud_transform_flags
 
 struct s_widget_transform;
 
+/* The widget uses the first transform, if present, to rotate, offset and scale its axes in that order. */
 struct s_widget_transform_block
 {
 	long count;
@@ -196,7 +201,7 @@ struct s_condition_masks
 {
 	word required[k_hud_condition_mask_count];
 	word excluded[k_hud_condition_mask_count];
-	byte battery_used_limit;
+	byte battery_used_limit; /* Compared directly with the fraction used. All three tests use strict <. */
 	byte loaded_round_limit;
 	byte reserve_round_limit;
 	byte unknown13[0x1];
@@ -208,14 +213,14 @@ CHECK_OFFSET(s_condition_masks, battery_used_limit, 0x10);
 CHECK_OFFSET(s_condition_masks, loaded_round_limit, 0x11);
 CHECK_OFFSET(s_condition_masks, reserve_round_limit, 0x12);
 
-/* The start that all widgets of a layout share. */
+/* The layout tag gives every widget the same input, visibility and placement fields. */
 struct s_hud_widget
 {
 	byte unknown00[0x4];
-	byte input_selectors[k_hud_widget_input_count];
+	byte input_selectors[k_hud_widget_input_count]; /* e_hud_widget_input */
 	s_condition_masks conditions;
-	word anchor;
-	word flags;
+	word anchor; /* e_hud_anchor */
+	word flags; /* Bitmap and text widgets interpret these bits separately. */
 };
 CHECK_SIZE(s_hud_widget, 0x20);
 CHECK_OFFSET(s_hud_widget, input_selectors, 0x4);
@@ -223,6 +228,7 @@ CHECK_OFFSET(s_hud_widget, conditions, 0x8);
 CHECK_OFFSET(s_hud_widget, anchor, 0x1c);
 CHECK_OFFSET(s_hud_widget, flags, 0x1e);
 
+/* A layout image with a sequence, pixel offset and pivot for each size. Both bitmap and shader are required. */
 struct s_new_hud_bitmap_widget : s_hud_widget
 {
 	byte unknown20[0x4];
@@ -242,7 +248,7 @@ struct s_new_hud_bitmap_widget : s_hud_widget
 	point2f half_pivot;
 	point2f quarter_pivot;
 	s_widget_transform_block transform;
-	word color_source;
+	word color_source; /* e_hud_color_source */
 	byte unknown62[0x2];
 };
 CHECK_SIZE(s_new_hud_bitmap_widget, 0x64);
@@ -258,12 +264,13 @@ CHECK_OFFSET(s_new_hud_bitmap_widget, quarter_pivot, 0x50);
 CHECK_OFFSET(s_new_hud_bitmap_widget, transform, 0x58);
 CHECK_OFFSET(s_new_hud_bitmap_widget, color_source, 0x60);
 
+/* A layout label or number with a font and pixel offset for each size. A shader tag of NONE skips the draw. */
 struct s_text_widget : s_hud_widget
 {
 	byte unknown20[0x4];
 	long shader_tag_index;
-	long text;
-	word alignment;
+	long text; /* Message or numeric function ID. Zero skips the widget. */
+	word alignment; /* e_hud_text_alignment */
 	byte unknown2e[0x2];
 	char fonts[k_hud_layout_size_count];
 	byte unknown33[0xd];
@@ -285,7 +292,7 @@ CHECK_OFFSET(s_text_widget, half_x, 0x44);
 CHECK_OFFSET(s_text_widget, quarter_x, 0x48);
 CHECK_OFFSET(s_text_widget, transform, 0x4c);
 
-/* An overlay draws a screen effect of its own for each layout size. */
+/* A layout overlay selects an effect, bitmap sequence and pixel offset by size. An effect of NONE skips it. */
 struct s_new_hud_overlay_widget : s_hud_widget
 {
 	byte unknown20[0x4];
@@ -323,9 +330,9 @@ struct s_new_hud_layout_definition
 	byte *bitmap_widgets;
 	long text_widget_count;
 	byte *text_widgets;
-	short low_magazine_threshold;
+	short low_magazine_threshold; /* Warn at or below these counts in rounds. */
 	short low_reserve_threshold;
-	real low_battery_percent;
+	real low_battery_percent; /* Warn at or below this percentage remaining. */
 	long overlay_widget_count;
 	byte *overlay_widgets;
 };

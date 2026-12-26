@@ -1,3 +1,6 @@
+/* Each player's HUD takes a snapshot of the unit, weapons and score for its widgets.
+   Between frames it keeps the fading shield, warning flashes and sounds for each local player. */
+
 #ifndef HUD_STATUS_H
 #define HUD_STATUS_H
 
@@ -6,8 +9,15 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The local players that can each have a HUD on the screen. */
-enum { k_hud_user_count = 4 };
+/* HUD limits. Text capacities count 16-bit characters including the terminator. */
+enum
+{
+	k_hud_user_count = 4,
+	k_hud_variant_name_capacity = 32,
+	k_hud_score_text_capacity = 8,
+	k_hud_zone_capacity = 8,
+	k_hud_warning_sound_count = 6
+};
 
 /* The weapons of a HUD status. A layout of the unit, its seat or the score display belongs to none. */
 enum e_hud_weapon_role
@@ -36,7 +46,7 @@ enum e_hud_vitality_flags
 };
 
 /* s_hud_player_status::target_flags. The two marks come from the target on the model that the unit aims at.
-   Nothing sets the second flag. */
+   The target check leaves k_hud_target_unset_flag clear. */
 enum e_hud_target_flags
 {
 	k_hud_target_not_hostile_flag = 1 << 0,
@@ -46,10 +56,38 @@ enum e_hud_target_flags
 	k_hud_target_first_mark_flag = 1 << 4
 };
 
-/* What a weapon record describes: one weapon that the player or the vehicle holds. */
+/* The last ammunition warning issued for the weapon in one hand. */
+enum e_ammunition_warning_kind
+{
+	_ammunition_warning_none = 0,
+	_ammunition_warning_rounds,
+	_ammunition_warning_battery
+};
+
+/* The warning icons in the order of s_hud_globals_definition::warning_icons. The flag icons appear for the
+   players whose own flag was dropped or is carried, and the last one for the team a planted bomb threatens. */
+enum e_hud_warning_icon
+{
+	_hud_warning_no_grenade = 0,
+	_hud_warning_low_reserve,
+	_hud_warning_no_reserve,
+	_hud_warning_low_battery,
+	_hud_warning_empty_battery,
+	_hud_warning_flag_dropped,
+	_hud_warning_flag_carried,
+	_hud_warning_reload,
+	_hud_warning_bomb_planted,
+	k_hud_warning_icon_count
+};
+
+/* Before the HUD has shown a shield, and while no lost part of one fades out. */
+#define k_no_shown_shield -1.0f
+#define k_no_shield_fade -1.0f
+
+/* The HUD copies the first magazine, trigger and target of a held, stowed or vehicle weapon. */
 struct s_hud_weapon_record
 {
-	long object_index;
+	long object_index; /* Use only when valid is set. */
 	bool valid;
 	byte unknown05[0x1];
 	short loaded_round_count;
@@ -64,13 +102,13 @@ struct s_hud_weapon_record
 	bool is_overheated;
 	bool is_magazine_busy;
 	bool is_trigger_pressed;
-	bool is_charged;
+	bool is_charged; /* Copies the weapon's charging flag. */
 	bool can_lock_on;
 	bool is_locking_on;
 	bool has_target_lock;
 	byte unknown27[0x1];
 	real target_fraction;
-	point3f target_position;
+	point3f target_position; /* World point projected for the lock indicator. */
 };
 CHECK_SIZE(s_hud_weapon_record, 0x38);
 CHECK_OFFSET(s_hud_weapon_record, object_index, 0x0);
@@ -92,6 +130,8 @@ CHECK_OFFSET(s_hud_weapon_record, has_target_lock, 0x26);
 CHECK_OFFSET(s_hud_weapon_record, target_fraction, 0x28);
 CHECK_OFFSET(s_hud_weapon_record, target_position, 0x2c);
 
+/* One player's snapshot for a HUD draw. Each layout index names a tag or is NONE if absent.
+   The renderer reuses the last complete snapshot while text or bitmaps load. */
 struct s_hud_player_status
 {
 	long unit_layout_index;
@@ -130,10 +170,10 @@ struct s_hud_player_status
 	byte seat_disallows_weapons;
 	byte unknown33[0x1];
 	short selected_grenade_count;
-	short selected_grenade_type;
+	short selected_grenade_type; /* NONE when no type is selected. */
 	short grenade_count_0;
 	short grenade_count_1;
-	short magnification_step;
+	short magnification_step; /* NONE when unzoomed, zero at the first zoom step. */
 	byte zoom_without_weapon;
 	byte has_motion_sensor;
 	byte has_shields;
@@ -147,25 +187,26 @@ struct s_hud_player_status
 	s_hud_weapon_record secondary_weapon;
 	s_hud_weapon_record stowed_weapon;
 	byte show_score;
-	byte game_mode;
+	byte game_mode; /* e_hud_game_mode */
 	byte teams;
 	byte leading;
-	word variant_name[32];
-	byte timer;
+	word variant_name[k_hud_variant_name_capacity];
+	byte timer; /* Whether to show timer_text. */
 	byte unknown175[0x1];
-	word timer_text[8];
+	word timer_text[k_hud_score_text_capacity];
 	byte unknown186[0x2];
 	long player_index;
 	color3f color;
 	byte unknown198[0x24];
-	word score_text[8];
+	word score_text[k_hud_score_text_capacity];
+	/* Both scores divide by the score limit, or by the higher score (at least one) without a limit. */
 	real score_fraction;
 	byte has_rival;
 	byte unknown1d1[0x3];
 	long rival_index;
 	color3f rival_color;
 	byte unknown1e4[0x24];
-	word rival_text[8];
+	word rival_text[k_hud_score_text_capacity];
 	real rival_score_fraction;
 	byte show_charge;
 	byte unknown21d[0x3];
@@ -173,13 +214,13 @@ struct s_hud_player_status
 	union
 	{
 		byte has_talker;
-		bool has_player;
+		bool has_player; /* The text widget reads has_talker by this name. */
 	};
 	byte unknown225[0x3];
-	long recent_talker;
+	long recent_talker; /* In multiplayer, a player index or NONE. */
 	long zone_count;
-	dword zone_colors[8];
-	real zone_progress[8];
+	dword zone_colors[k_hud_zone_capacity];
+	real zone_progress[k_hud_zone_capacity];
 };
 CHECK_SIZE(s_hud_player_status, 0x270);
 CHECK_OFFSET(s_hud_player_status, unit_layout_index, 0x0);
@@ -242,19 +283,12 @@ CHECK_OFFSET(s_hud_player_status, zone_count, 0x22c);
 CHECK_OFFSET(s_hud_player_status, zone_colors, 0x230);
 CHECK_OFFSET(s_hud_player_status, zone_progress, 0x250);
 
-/* Which warning an ammunition_warning_state last gave (warning_kind). */
-enum e_ammunition_warning_kind
-{
-	_ammunition_warning_none = 0,
-	_ammunition_warning_rounds,
-	_ammunition_warning_battery
-};
-
+/* One per hand. A change of weapon clears the warning. */
 struct s_ammunition_warning_state
 {
 	long weapon_index;
 	byte warning_kind;
-	byte repeat_ticks;
+	byte repeat_ticks; /* Countdown to the next flash. */
 	byte unknown06[0x2];
 };
 CHECK_SIZE(s_ammunition_warning_state, 0x8);
@@ -262,27 +296,15 @@ CHECK_OFFSET(s_ammunition_warning_state, weapon_index, 0x0);
 CHECK_OFFSET(s_ammunition_warning_state, warning_kind, 0x4);
 CHECK_OFFSET(s_ammunition_warning_state, repeat_ticks, 0x5);
 
-/* The warning icons in the order of s_hud_globals_definition::warning_icons. The flag icons appear for the
-   players whose own flag was dropped or is carried, and the last one for the team a planted bomb threatens. */
-enum e_hud_warning_icon
-{
-	_hud_warning_no_grenade = 0,
-	_hud_warning_low_reserve,
-	_hud_warning_no_reserve,
-	_hud_warning_low_battery,
-	_hud_warning_empty_battery,
-	_hud_warning_flag_dropped,
-	_hud_warning_flag_carried,
-	_hud_warning_reload,
-	_hud_warning_bomb_planted,
-	k_hud_warning_icon_count
-};
-
 /* The timers of a warning icon that flashes and then fades out. */
 struct s_interface_pulse
 {
 	char flash_ticks;       /* left of the current flash */
-	union { char fade_ticks; bool is_fading; };
+	union
+	{
+		char fade_ticks;
+		bool is_fading;
+	};
 	char flashes_left;
 	byte unknown03;
 };
@@ -292,24 +314,20 @@ CHECK_OFFSET(s_interface_pulse, fade_ticks, 0x1);
 CHECK_OFFSET(s_interface_pulse, is_fading, 0x1);
 CHECK_OFFSET(s_interface_pulse, flashes_left, 0x2);
 
-/* Before the HUD has shown a shield, and while no lost part of one fades out. */
-#define k_no_shown_shield -1.0f
-#define k_no_shield_fade -1.0f
-
 /* The HUD's state for one local player. A lost part of the shield stays in sight as shown_shield and fades out;
    shield_fade_time is how long it has done so, in seconds. */
 struct s_new_hud_user
 {
 	real shown_shield;
 	real shield_fade_time;
-	long shield_update_time;
+	long shield_update_time; /* Game tick of the last update, initially NONE. */
 	byte unknown0c[0xc];
 	s_ammunition_warning_state primary_warning;
 	s_ammunition_warning_state secondary_warning;
-	real shown_lead;
+	real shown_lead; /* Moves toward one while leading and zero otherwise. */
 	s_interface_pulse pulses[k_hud_warning_icon_count];
-	long warning_sound_indices[6];
-	long active_sound_mask;
+	long warning_sound_indices[k_hud_warning_sound_count]; /* NONE when no sound is assigned. */
+	long active_sound_mask; /* One bit per triggered sound entry, even if it failed to play. */
 };
 CHECK_SIZE(s_new_hud_user, 0x6c);
 CHECK_OFFSET(s_new_hud_user, shown_shield, 0x0);
@@ -327,13 +345,18 @@ CHECK_OFFSET(s_new_hud_user, active_sound_mask, 0x68);
 struct s_new_hud_globals
 {
 	s_new_hud_user users[k_hud_user_count];
-	long text_count;
-	long player_index;
+	long text_count; /* Quantity to insert into the current HUD message. */
+	long player_index; /* Player supplying shader colors, initially NONE. */
 	long betrayer_player_index; /* while the text of the betrayal prompt is made, else NONE */
-	union { s_hud_player_status *current_status; dword status_address; };
+	union
+	{
+		s_hud_player_status *current_status; /* Cleared after drawing the HUD. */
+		dword status_address;
+	};
 	s_player_appearance appearance;
-	short quantity;
+	short quantity; /* Starts at NONE. The shader reads this divided by 64. */
 	bool is_visible;
+	/* Both flags start true on a new map. */
 	bool unknown1d3;
 	bool unknown1d4;
 	byte unknown1d5[0x1d8 - 0x1d5];
