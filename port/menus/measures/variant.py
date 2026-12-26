@@ -4,7 +4,7 @@ import struct
 from runner.facts import VARIANT_ENGINE
 
 VARIANT_AT, VARIANT_SIZE = 0x13c, 0x130                 # the variant in the game options
-# game_variant_set_setting's table: where each setting a menu offers is in the variant:
+# game_variant_set_setting's table: where each setting a menu offers is in the variant (and NOT_OFFERED's):
 # "bit" (of a long), "long", "word" or "byte". A type's own settings share
 # the words from +0xf0, so a setting is looked at for its own type only
 NUMBER_FIELDS = dict([(i, ("long", 0x50)) for i in range(1, 10)] + [(0x4b + i, ("byte", 0xcc + i)) for i in range(9)] +
@@ -12,7 +12,8 @@ NUMBER_FIELDS = dict([(i, ("long", 0x50)) for i in range(1, 10)] + [(0x4b + i, (
                       (0x11, ("long", 0x80)), (0x12, ("long", 0x84)), (0x13, ("long", 0x88)), (0x17, ("long", 0xa4)),
                       (0x19, ("long", 0xa8)), (0x1a, ("long", 0xac)), (0x57, ("byte", 0xd5)), (0x59, ("byte", 0xd6)),
                       (0x5e, ("byte", 0xd7)), (0x4a, ("word", 0xf0)), (0x62, ("word", 0xf2)), (0x2c, ("word", 0xf6)),
-                      (0x2d, ("word", 0xf8)), (0x2f, ("word", 0xfa)), (0x3f, ("word", 0x108))] +
+                      (0x2d, ("word", 0xf8)), (0x2f, ("word", 0xfa)), (0x3f, ("word", 0x108)),
+                      (0x5f, ("word", 0x10a))] +
                      [(i, ("word", 0xf4)) for i in (0x28, 0x2b, 0x60, 0x63)] +
                      [(i, ("long", 0xf4)) for i in (0x36, 0x3d)] + [(i, ("long", 0xf8)) for i in (0x37, 0x40)] +
                      [(i, ("long", 0xfc)) for i in (0x38, 0x41)] + [(i, ("long", 0x100)) for i in (0x3a, 0x43)] +
@@ -38,6 +39,8 @@ OFFERED = {2: (0x2, 0x1c, 0x1d, 0x1e, 0x5b, 0x17, 0x16, 0x6f),
            7: (0x7, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x60, 0x6c),
            8: (0x8, 0x4a, 0x62, 0x63, 0x16, 0x6f),
            9: (0x9, 0x3b, 0x43, 0x3c, 0x5c, 0x3d, 0x3f, 0x61, 0x40, 0x41, 0x6d, 0x6e, 0x42, 0x16, 0x6f)}
+# what a type has and keeps, though no menu offers it: how many seconds a planted bomb's fuse burns
+NOT_OFFERED = {9: (0x5f,)}
 
 
 def variant_values(raw):

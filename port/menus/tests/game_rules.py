@@ -111,6 +111,16 @@ def the_games_readings_are_where_the_source_keeps_them():
         hold_places([os.path.join(ROOT, "src", name + ".cpp")], holds)
 
 
+def with_things(*sides):
+    """Puts a flag, bomb or ball of each of these sides into a made-up game, behind one that is not in the level."""
+    def put(game):
+        game.put(PlayedGame.ENGINE + THINGS, "<I", len(sides) + 1)
+        game.put(PlayedGame.ENGINE + THINGS + 4, "<ih", -1, 5)
+        for i, side in enumerate(sides):
+            game.put(PlayedGame.ENGINE + THINGS + 4 + (i + 1) * THING_SIZE, "<ih", 0x30000 + i, side)
+    return put
+
+
 @check
 def a_running_game_shows_what_its_variant_sets():
     """{game holds NAME} on a made-up game: each thing the variant sets is found right when the game has it so, and is
@@ -163,24 +173,16 @@ def a_running_game_shows_what_its_variant_sets():
     assert held(8, waits, lambda game: game.put(own + TERRITORIES_AT, "<3H", 210, 30, 3)) == ["territories"]
     assert held(4, {0x28: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 400)) == []
     assert held(4, {0x28: 15}, lambda game: game.put(own + HILL_AT, "<ii", 1, 900)) == ["the hill"]
-
-    def things(*sides):
-        def put(game):
-            game.put(PlayedGame.ENGINE + THINGS, "<I", len(sides) + 1)
-            game.put(PlayedGame.ENGINE + THINGS + 4, "<ih", -1, 5)          # (one that is not in the level)
-            for i, side in enumerate(sides):
-                game.put(PlayedGame.ENGINE + THINGS + 4 + (i + 1) * THING_SIZE, "<ih", 0x30000 + i, side)
-        return put
-    assert held(3, {0x2b: 3}, things(0, 1, 2)) == [] and held(3, {0x2b: 3}, things(0)) == ["balls"]
+    assert held(3, {0x2b: 3}, with_things(0, 1, 2)) == [] and held(3, {0x2b: 3}, with_things(0)) == ["balls"]
     for engine, setting, what in ((1, 0x32, "flags"), (9, 0x3b, "bombs")):
         for sides, value in (((0, 1), 0), ((1,), 1), ((8,), 2)):
             for asked in (0, 1, 2):
-                wrong = held(engine, {setting: asked, 0x5b: 1}, things(*sides), teams=(0, 1))
+                wrong = held(engine, {setting: asked, 0x5b: 1}, with_things(*sides), teams=(0, 1))
                 assert wrong == ([] if asked == value else [what]), (engine, sides, asked, wrong)
     # (one side alone: its flag stands there, and nobody has a bomb for it)
     alone = {0x32: 1, 0x3b: 1, 0x5b: 1}
-    assert [held(1, alone, things(*sides), teams=(0, 0)) for sides in ((0,), ())] == [[], ["flags"]]
-    assert [held(9, alone, things(*sides), teams=(0, 0)) for sides in ((), (0,))] == [[], ["bombs"]]
+    assert [held(1, alone, with_things(*sides), teams=(0, 0)) for sides in ((0,), ())] == [[], ["flags"]]
+    assert [held(9, alone, with_things(*sides), teams=(0, 0)) for sides in ((), (0,))] == [[], ["bombs"]]
 
     # what stands at the map's places: a made-up rules' list of four weapons (tags 0 to 3), grenades 10 and 11,
     # camouflage 12, overshield 13; a thing the rules do not name (20) always stands
@@ -202,6 +204,10 @@ def a_running_game_shows_what_its_variant_sets():
     assert stands({}, *empty) == every and stands(none, *full) == every
     assert stands({0x13: 1, 0x54: 1}, *full)[-1:] == every[1:2]       # (without shields there are no overshields)
     assert stands({0x56: 0}, (9, [10, 20], 20, 0)) == [] == stands({0x56: 0}, (9, [10, 20], None, 0))
+    # (the two players have four grenades here, which none is given to begin with: they are the map's, or a fault)
+    lies, gone = (9, [10], 10, 0), (9, [11], None, 0)
+    assert stands({0x58: 0}, *[lies] * 5, *[gone] * 4) == []
+    assert stands({0x58: 0}, *[lies] * 5, *[gone] * 3) == ["grenades"]
     # (an empty place counts its wait down from the round's begin, and over again; three seconds are over here)
     assert stands({0x53: 1}, (0, [1], None, 27)) == [] and stands({0x53: 1}, (0, [1], None, 12)) == ["weapon respawn"]
 

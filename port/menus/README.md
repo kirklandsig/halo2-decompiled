@@ -147,5 +147,4 @@ like the game stand in for it. They hold, among other things:
 - No path has been played on a real gamepad, on a screen, or with more than three copies in one set.
 - No path notices a wrong text or picture: `--look` keeps them, and `pictures.py` says where two runs differ.
 - The voice mask and appearing offline are checked as kept, not by what they change.
-- The marker over a bomb that only an armed one has (setting 0x43 at 2) has not been looked for.
 - The menus do not offer the variants of the engines 5 and 6, which the game's tables have.

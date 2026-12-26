@@ -1,4 +1,5 @@
-"""{game primes N} and {game arms N}: a bomb is armed at the other side's goal, let fall there, or planted."""
+"""{game primes N}, {game plants N} and {game arms N}: a bomb is armed at the other side's goal, and let fall there,
+planted, or planted and waited for until it goes off."""
 import math
 
 from measures.carrying import goals, let_fall, set_out, step_aside, way_home
@@ -8,27 +9,37 @@ from measures.layout import TICKS, WALK_MOST
 from measures.walking import Walker
 
 
-def arm_bomb(probe, seconds_or_points, whole):
+def arm_bomb(probe, asked, ends):
     """The player at the step's gamepad, who carries a bomb, goes to the other side's goal, where it is armed while its
-    carrier stands within the goal's reach. With WHOLE it stays until it is, which takes setting 0x3f's seconds, puts it
-    down, and gains so many points once it goes off. Else it stays for so many seconds and lets it fall: the charge
-    stays with setting 0x61 and is gone without it."""
+    carrier stands within the goal's reach. What comes then is in ENDS:
+    "falls": it stays for ASKED seconds and lets the bomb fall. The charge stays with setting 0x61, and is gone
+    without it.
+    "planted": it stays until the bomb is armed, which takes setting 0x3f's seconds, and puts it down. ASKED seconds
+    are left until it goes off, for the next steps to look at it.
+    "gone off": the same, and it waits for that: ASKED points."""
     got, walker, began = read_game(probe.mem, probe.at), Walker(probe, probe.pad), probe.tick
     me, values = player_at(probe), settings_of(got)[0]
     thing, side = held_by(got, me)
     points = got["players"][me]["score"]
     first, charge, near = None, -1, math.inf
     if thing != -1:
-        most = math.inf if whole else seconds_or_points * TICKS
+        most = asked * TICKS if ends == "falls" else math.inf
         first, charge, near = yield from charge_bomb(probe, walker, me, side, most)
     out = [("the bomb", "its carrier comes to the other side's goal",
             "after %.0f s" % ((probe.tick - began) / TICKS) if first is not None else "no bomb" if thing == -1
             else "%.1f from it at the nearest" % near,
             first is not None)]
-    if first is not None and whole:
-        out += yield from plant_bomb(probe, walker, me, side, first, values[0x3f], points, seconds_or_points)
-    elif first is not None:
+    if first is not None and ends == "falls":
         out += yield from drop_charged_bomb(probe, walker, me, thing, side, charge)
+    elif first is not None:
+        read, planted = yield from plant_bomb(probe, walker, me, side, first, values[0x3f])
+        out += read
+        if ends == "planted":
+            out.append(("the bomb", "it is planted, with %d s left or more" % asked,
+                        "%d s left" % planted[1] if planted else "not planted",
+                        planted is not None and planted[1] >= asked))
+        else:
+            out += yield from wait_for_blast(probe, me, side, planted, points, asked)
     probe.said(out)
 
 
@@ -85,30 +96,43 @@ def drop_charged_bomb(probe, walker, me, thing, side, charge):
             ("the player", "walks 6 units away from it", "%.1f" % off, fell and off >= 6)]
 
 
-def plant_bomb(probe, walker, me, side, first, asks, points, more):
-    """A bomb whose charge began at the tick FIRST and takes ASKS seconds is armed; its carrier steps on the goal's
-    middle, where it is planted, and it goes off after its fuse: MORE points beside the POINTS its planter had."""
+def plant_bomb(probe, walker, me, side, first, asks):
+    """SIDE's bomb, whose charge began at the tick FIRST and takes ASKS seconds, is armed; its carrier steps on the
+    goal's middle, where it is planted. Gives (what was read, (the tick it was planted, the seconds of its fuse) or
+    None)."""
     level, took = Level(probe), (probe.tick - first) / TICKS
     armed = bool(slot_state(probe, side)[0] & (ARMED | PLANTED))
     out = [("arming it", "setting 0x3f: %d s" % asks, "after %.1f s" % took if armed else "not in %.0f s" % took,
             armed and abs(took - asks) <= 0.5)]
-    planted, late, state = None, probe.now + 60, 0
-    while armed and probe.now < late:
+    planted, late = None, probe.now + 60
+    while armed and planted is None and probe.now < late:
         got, (state, left, _) = read_game(probe.mem, probe.at), slot_state(probe, side)
         if not got or got["finish"] or not state & FLAG_AWAY:
             break
-        if state & PLANTED and planted is None:
+        if state & PLANTED:
             planted = probe.tick, left
-            walker.stop()
+            break
         player = got["players"][me]
         mine = level.carried(player["unit"]) if player["unit"] != -1 else None
-        if planted is None and mine and carries_something(got, me):
+        if mine and carries_something(got, me):
             walker.step(mine[4], min((g[0] for g in goals(probe, got, player["team"], False)),
                                      key=lambda p: math.dist(p, mine[4])),
                         0.2)
         yield probe.ticks(2)
     walker.stop()
-    gone, ended = armed and not state & FLAG_AWAY, probe.tick
+    return out, planted
+
+
+def wait_for_blast(probe, me, side, planted, points, more):
+    """SIDE's bomb, PLANTED as plant_bomb says or gone before that was seen, goes off after its fuse: MORE points beside
+    the POINTS its planter had."""
+    late, state = probe.now + 60, slot_state(probe, side)[0]
+    while planted and state & FLAG_AWAY and probe.now < late:
+        yield probe.ticks(2)
+        got, state = read_game(probe.mem, probe.at), slot_state(probe, side)[0]
+        if not got or got["finish"]:
+            break
+    gone, ended = not state & FLAG_AWAY, probe.tick
     yield probe.ticks(15)
     got = read_game(probe.mem, probe.at)
     has = got["players"][me]["score"] - points if got and me in got["players"] else None
@@ -119,6 +143,6 @@ def plant_bomb(probe, walker, me, side, first, asks, points, more):
         # (on a slow machine it may be planted and gone between two looks: its point tells it from one that was only
         # sent home)
         shows = "gone, and seen by its point only" if gone and has == more else "not planted"
-    return (out + [("the bomb", "it is planted at the goal, and goes off", shows,
-                    gone and (planted is not None or has == more)),
-                   ("the point", "%d for who planted it" % more, "%s" % has, has == more)])
+    return [("the bomb", "it is planted at the goal, and goes off", shows,
+             gone and (planted is not None or has == more)),
+            ("the point", "%d for who planted it" % more, "%s" % has, has == more)]
