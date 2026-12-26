@@ -14,7 +14,7 @@ void __stdcall message_ping_encode(s_bitstream *stream, long size, s_network_mes
 {
 	stream_write_checked(stream, message->identifier, k_message_identifier_bits);
 	bitstream_write_number(stream, message->timestamp, k_long_bits);
-	stream_write_bit(stream, message->unknown08);
+	stream_write_bit(stream, message->ignored_flag);
 }
 
 // @retail 0x000ac530
@@ -22,7 +22,7 @@ bool __stdcall message_ping_decode(s_bitstream *stream, long size, s_network_mes
 {
 	message->identifier = (word)bitstream_read_number(stream, k_message_identifier_bits);
 	message->timestamp = bitstream_read_number(stream, k_long_bits);
-	message->unknown08 = bitstream_read_flag(stream);
+	message->ignored_flag = bitstream_read_flag(stream);
 	return stream_overflowed(stream) ? false : true;
 }
 

@@ -583,6 +583,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 		{
 			short *destination = packet->teams[team] + k_betrayal_assists_field;
 			bool same = true;
+			// Team scores and combat totals share one row.
 			if (destination[-8] != source[-2])
 			{
 				destination[-8] = source[-2];
@@ -628,6 +629,7 @@ void __stdcall game_engine_build_statistics_update(void *statistics_state, long 
 				destination[0] = source[6];
 				same = false;
 			}
+			// A change in any column marks the whole team row.
 			if (!same)
 				changed |= 1 << (team + k_variant_player_limit);
 			else
@@ -653,6 +655,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 			{
 				if (column == k_betrayals_field || column == k_betrayal_assists_field)
 				{
+					// The previous count tells how many incidents are new.
 					long count = packet->players[i][column] - row[column];
 					if (count > 0)
 					{
@@ -686,6 +689,7 @@ bool __stdcall game_engine_apply_statistics_update(void *statistics_state, long 
 			}
 		}
 	}
+	// Team totals change without reporting the same betrayals again.
 	for (long team = 0; team < k_variant_team_limit; team++)
 	{
 		if (mask & (1 << (team + k_variant_player_limit)))

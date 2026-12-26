@@ -1029,6 +1029,7 @@ void session_state_joining_update_with_party(c_session_state_joining *self)
 	s_session_state_joining_view *state = (s_session_state_joining_view *)self;
 	bool is_canceled = state->is_cancel_requested;
 	c_network_game_session *party = state->owner->party_session;
+	// Cancellation finishes when the party returns to the lobby.
 	if (is_canceled)
 	{
 		bool is_leader = false;
@@ -1061,6 +1062,7 @@ void session_state_joining_update_with_party(c_session_state_joining *self)
 			session_state_joining_check_ready(self);
 			return;
 		}
+		// For other members, a return to the lobby means cancellation.
 		bool is_leader = false;
 		if (session_state_is_live(party))
 			is_leader = party->local_member_index == party->leader_index;
@@ -1070,6 +1072,7 @@ void session_state_joining_update_with_party(c_session_state_joining *self)
 				_session_join_result_canceled : _session_join_result_failed;
 			return;
 		}
+		// The leader can resend the destination until reservations begin.
 		if (!state->has_started_party_join)
 		{
 			session_state_joining_send_target(self);

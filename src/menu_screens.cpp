@@ -913,6 +913,7 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 
 	if (text && (text_object = text->widget_get_text_buffer()) != NULL)
 	{
+		// A shared tab stop lines up the text after each box.
 		long size = sizeof(g_pause_game_objectives_tab_stop);
 
 		memcpy(text_object->tab_stops, &g_pause_game_objectives_tab_stop, size);
@@ -922,6 +923,7 @@ void pause_game_screen_update_objectives(c_pause_game_screen *screen)
 		text_object->tab_stop_count = 1;
 		buffer[0] = 0;
 
+		// The level supplies the wording for each visible objective.
 		long string_list_index = g_scenario->objectives_string_list_index;
 
 		if (string_list_index != NONE)

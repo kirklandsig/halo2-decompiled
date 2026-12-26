@@ -115,6 +115,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 
 	if (address->address_length == k_ipv4_address_length && address->ipv4_address)
 	{
+		// Local sessions need only the address in network byte order.
 		if (uses_local_addresses)
 		{
 			ina = byte_swap_long(address->ipv4_address);
@@ -126,6 +127,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 		{
 			IN_ADDR in_addr;
 
+			// XNet supplies the session ID for the key lookup.
 			in_addr.s_addr = ina;
 			if (XNetInAddrToXnAddr(in_addr, xnaddr_out, &kid) == 0)
 			{
@@ -146,6 +148,7 @@ bool transport_security_resolve_address(const s_network_address_and_port *addres
 			}
 		}
 	}
+	// Without a matching entry the key stays all zeros.
 	if (index_out)
 	{
 		*index_out = index;
@@ -922,6 +925,7 @@ bool game_variant_decode(s_bitstream *stream, void *variant_data)
 void player_properties_encode(s_bitstream *stream, const void *source)
 {
 	const s_player_message_properties *properties = (const s_player_message_properties *)source;
+	// A player's name and appearance always travel together.
 	for (long i = 0; i < k_session_player_name_length; i++)
 	{
 		word character = properties->name[i];
@@ -945,6 +949,7 @@ void player_properties_encode(s_bitstream *stream, const void *source)
 		}
 	}
 
+	// The team and both levels can travel without a selected playlist.
 	stream_write_bit(stream, properties->team != NONE);
 	if (properties->team != NONE)
 		stream_write_checked(stream, properties->team, k_player_team_bits);

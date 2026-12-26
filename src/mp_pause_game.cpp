@@ -182,6 +182,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 	{
 		long controller_index = (*controller)->controller_index;
 
+		// Guests can quit separately from their account holder.
 		if (player_slot_is_guest(controller_index))
 		{
 			dialog_id = _dialog_quit_as_guest;
@@ -197,6 +198,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 		}
 		else if (session_lobby_is_matchmaking())
 		{
+			// With party limits, split-screen players count as a party.
 			if (session_hopper_has_party_limits())
 			{
 				if (single_player_in_party)
@@ -226,6 +228,7 @@ void mp_pause_game_list_choose_quit(c_ui_screen *screen, s_controller_reference 
 			dialog_id = _dialog_quit_online_game_alone;
 		}
 	}
+	// Offline, only party size and leadership affect the prompt.
 	else if (single_player_in_party)
 	{
 		dialog_id = _dialog_quit_network_game_alone;

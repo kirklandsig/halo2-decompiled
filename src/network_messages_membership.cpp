@@ -77,6 +77,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		if (member_change->has_property_update_byte)
 		{
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->has_valid_properties_byte));
+			// The machine and session names always travel together.
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_names));
 			if (member_change->properties.has_names)
 			{
@@ -103,6 +104,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 				stream_write_checked(stream, member_change->properties.map_load_status, k_map_load_status_bits);
 				stream_write_checked(stream, member_change->properties.map_load_percent, k_map_load_percent_bits);
 			}
+			// Connection quality includes which peers this machine can reach.
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_network_quality));
 			if (member_change->properties.has_network_quality)
 			{
@@ -114,6 +116,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 				stream_write_checked(stream, member_change->properties.member_latency[_average_latency], k_latency_bits);
 				stream_write_checked(stream, member_change->properties.member_latency[_maximum_latency], k_latency_bits);
 			}
+			// The host sends all sixteen playlist statuses if one changes.
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_hopper_map_status));
 			if (member_change->properties.has_hopper_map_status)
 			{
@@ -228,6 +231,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 					else
 						valid = false;
 				}
+				// The receiver accepts latencies up to two seconds.
 				member_change->properties.has_network_quality = bitstream_read_flag(stream);
 				if (member_change->properties.has_network_quality)
 				{
@@ -249,6 +253,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 					else
 						valid = false;
 				}
+				// The receiver checks map availability four playlists at a time.
 				member_change->properties.has_hopper_map_status = bitstream_read_flag(stream);
 				if (member_change->properties.has_hopper_map_status)
 				{
@@ -303,6 +308,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				else
 					valid = false;
 			}
+			// Both requested and assigned player settings must be valid.
 			player_change->has_property_update = stream_read_bit(stream);
 			if (player_change->has_property_update)
 			{
