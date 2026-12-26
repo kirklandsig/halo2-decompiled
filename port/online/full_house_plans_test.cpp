@@ -114,7 +114,7 @@ static void lay_things_about(void)
 	{
 		s_object_common_datum *thing = (s_object_common_datum *)thing_bytes[i];
 		thing->parent_index = NONE;
-		thing->type = i < THING_POWER_UP ? _object_kind_weapon : _object_kind_equipment;
+		thing->object_type = i < THING_POWER_UP ? _object_kind_weapon : _object_kind_equipment;
 		thing->definition_index = i == THING_GRENADE;
 		thing_headers[i].identifier = THING_IDENTIFIER;
 		thing_headers[i].object = thing;

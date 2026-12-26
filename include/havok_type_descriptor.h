@@ -100,21 +100,13 @@ public:
 		long declared_items;
 		long *items;
 	};
-	union
-	{
-		long declared_item_count;
-		int item_count;
-	};
+	int item_count;
 	union
 	{
 		long members;
 		s_havok_type_member *entries;
 	};
-	union
-	{
-		long member_count;
-		int entry_count;
-	};
+	long member_count;
 
 	c_havok_type_descriptor(s_havok_type_descriptor_settings const &values);
 

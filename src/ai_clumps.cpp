@@ -219,17 +219,17 @@ void clump_cull_marked_actors()
 	while ((clump = (s_clump *)clump_datum_walk_next(&clumps, g_ai_shared_state->active)) != NULL)
 	{
 		// Wait until player contact has lapsed before removing any marked member.
-		if (clump->cleanup_pending && (clump->last_player_contact_time == NONE ||
+		if (clump->has_marked_actors && (clump->last_player_contact_time == NONE ||
 			clump->last_player_contact_time + real_to_long((real)g_game_time_globals->ticks_per_second *
 				k_clump_cleanup_delay_seconds) < g_game_time_globals->game_time))
 		{
-			clump->cleanup_pending = 0;
+			clump->has_marked_actors = 0;
 			s_iterator actors;
 			actors.next = clump->first_actor_index;
 			s_actor_view *actor;
 			while ((actor = clump_next_actor(&actors)) != NULL)
 			{
-				if (!actor->cleanup_flag)
+				if (!actor->is_cleanup_eligible)
 					continue;
 				bool remove_actor = true;
 
@@ -305,7 +305,7 @@ void clump_cull_marked_actors()
 					}
 				}
 				else
-					clump->cleanup_pending = 1;
+					clump->has_marked_actors = 1;
 			}
 		}
 
@@ -1593,7 +1593,7 @@ long clump_create(point3f const *center, short team)
 		clump->active_time = g_game_time_globals->game_time;
 		clump->state = _clump_idle;
 		clump->state_time = g_game_time_globals->game_time;
-		clump->enemy_seen = false;
+		clump->has_seen_enemy = false;
 		clump->last_enemy_sighting_time = NONE;
 		clump->last_player_contact_time = NONE;
 		clump->has_marked_actors = false;
@@ -1728,7 +1728,7 @@ void clump_merge_knowledge(long destination_index, long source_index)
 		if (!object)
 			continue;
 		s_creature_datum const *creature = (s_creature_datum const *)object;
-		if (object->type_code == _object_kind_creature && creature->controller_type == _creature_ai_controller)
+		if (object->signed_object_type == _object_kind_creature && creature->controller_type == _creature_ai_controller)
 		{
 			s_object_ai_data *extra = (s_object_ai_data *)((byte *)object + creature->ai_offset);
 			if (extra && extra->swarm_handle != NONE)

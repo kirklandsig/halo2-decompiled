@@ -128,11 +128,7 @@ struct s_firing_position_request
 	real repeller_radius;
 	bool allows_traversing_repeller;
 	bool checks_hazard_clearance;
-	union
-	{
-		byte retreat_search_flag_byte;
-		bool retreat_search_flag;
-	};
+	bool retreat_search_flag;
 	bool needs_target_path;
 	bool needs_target_path_direction;
 	bool needs_direct_target_direction;

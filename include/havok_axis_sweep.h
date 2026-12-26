@@ -82,11 +82,7 @@ struct s_havok_sweep_axis
 {
 	s_havok_sweep_endpoint *data;
 	long size;
-	union
-	{
-		long capacity_and_flags;
-		unsigned long capacity;
-	};
+	long capacity_and_flags;
 	HAVOK_GROWABLE_ARRAY_OPERATIONS(s_havok_sweep_endpoint)
 	s_havok_sweep_axis();
 	~s_havok_sweep_axis()

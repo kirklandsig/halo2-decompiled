@@ -260,11 +260,7 @@ struct s_biped_physics_move
 	vector3f forward;
 	vector3f up;
 	matrix3x3 rotation;
-	union
-	{
-		bool placed;
-		byte placement_valid;
-	};
+	bool placed;
 	byte unknown55[0x3];
 	union
 	{
@@ -283,7 +279,7 @@ CHECK_OFFSET(s_biped_physics_move, forward, 0x18);
 CHECK_OFFSET(s_biped_physics_move, up, 0x24);
 CHECK_OFFSET(s_biped_physics_move, rotation, 0x30);
 CHECK_OFFSET(s_biped_physics_move, placed, 0x54);
-CHECK_OFFSET(s_biped_physics_move, placement_valid, 0x54);
+CHECK_OFFSET(s_biped_physics_move, placed, 0x54);
 CHECK_OFFSET(s_biped_physics_move, placement, 0x58);
 CHECK_OFFSET(s_biped_physics_move, placement_vector, 0x58);
 CHECK_OFFSET(s_biped_physics_move, ground_velocity, 0x64);

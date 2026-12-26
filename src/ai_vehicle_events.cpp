@@ -196,7 +196,7 @@ void ai_vehicle_driver_changed(long object_index)
 		while (child_index != NONE)
 		{
 			s_slot_object_view *child = object_get(child_index);
-			if (((1 << ((s_object_common_datum *)child)->type_code) & k_object_unit_mask) && child->seat_index == NONE)
+			if (((1 << ((s_object_common_datum *)child)->signed_object_type) & k_object_unit_mask) && child->seat_index == NONE)
 			{
 				s_unit_definition *definition = (s_unit_definition *)g_tag_instances[child->tag_index & 0xffff].bytes;
 				if (definition->unit.spawned_turret_character.tag_index != NONE)

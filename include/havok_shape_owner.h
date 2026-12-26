@@ -17,13 +17,9 @@ class c_havok_object_property_array
 public:
 	s_havok_description_property *data;
 	long size;
-	union
-	{
-		long capacity_and_flags;
-		unsigned long capacity;
-	};
+	long capacity_and_flags;
 
-	c_havok_object_property_array() : data(0), size(0), capacity(k_havok_array_unowned_flag) {}
+	c_havok_object_property_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 
 	/* Return owned storage without clearing the array fields. */
 	void release();

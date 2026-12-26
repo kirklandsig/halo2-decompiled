@@ -62,11 +62,7 @@ struct s_membership_player_change
 	long controller_index;
 	byte requested_properties[sizeof(s_player_properties)];
 	byte assigned_properties[sizeof(s_player_properties)];
-	union
-	{
-		long voice_flags;
-		dword voice_bits;
-	};
+	long voice_flags;
 };
 CHECK_SIZE(s_membership_player_change, 0x140);
 CHECK_OFFSET(s_membership_player_change, player_index, 0x0);

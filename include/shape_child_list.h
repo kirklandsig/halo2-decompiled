@@ -81,12 +81,7 @@ struct s_shape_child_storage
 				s_havok_indexed_child_shape *entries;
 				s_vehicle_sphere_set_child *sphere_set_children;
 			};
-			union
-			{
-				long child_count;
-				long shape_count;
-				long count;
-			};
+			long count;
 			dword capacity_and_flags;
 		};
 	};
@@ -98,7 +93,7 @@ struct s_shape_child_storage
 class c_havok_shape_list : public s_havok_list_shape_base, public s_shape_child_storage
 {
 public:
-	using s_shape_child_storage::child_count;
+	using s_shape_child_storage::count;
 	s_list_child inline_children[k_inline_shape_children];
 
 	c_havok_shape_list() {}

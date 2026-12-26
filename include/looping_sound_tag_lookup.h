@@ -13,11 +13,7 @@ struct s_looping_sound_datum
 {
 	short salt;
 	byte playback_state;  /* e_object_looping_sound_state */
-	union  /* e_object_looping_sound_type */
-	{
-		byte type;
-		char type_code;  /* Object playback and source updates read a char. */
-	};
+	char type;  /* e_object_looping_sound_type */
 	union
 	{
 		word flags;

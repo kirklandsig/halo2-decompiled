@@ -9,7 +9,7 @@
 void c_havok_shape_list::get_bounds(__m128 const *transform, float tolerance, s_havok_shape_list_bounds *out) const
 {
 	children[0].shape->box_around(transform, tolerance, out);
-	for (long i = 1; i < child_count; i++)
+	for (long i = 1; i < count; i++)
 	{
 		s_havok_shape_list_bounds child;
 		children[i].shape->box_around(transform, tolerance, &child);

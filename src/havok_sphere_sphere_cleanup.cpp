@@ -8,11 +8,11 @@
 // @retail 0x2ef940
 void c_havok_sphere_pair_agent::cleanup()
 {
-	unsigned short held = id;
+	unsigned short held = index_word;
 	if (held != k_havok_contact_id_none)
 	{
 		owner->release_id(held);
-		id = k_havok_contact_id_none;
+		index_word = k_havok_contact_id_none;
 	}
 	slot0(1);
 }

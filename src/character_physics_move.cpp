@@ -81,7 +81,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	vector3f &velocity = move->velocity;
 	move->direction = _movement_direction_none;
 	move->may_interrupt = false;
-	move->placement_valid = false;
+	move->placed = false;
 	move->placement = *g_real_math_origin3d;
 	move->ground_velocity = *zero;
 

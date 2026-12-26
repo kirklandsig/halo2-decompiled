@@ -5789,9 +5789,9 @@ void __stdcall interface_quad_set_material(void *material)
 		g_texture_stage_dimensions.height[stage] = texture_height;
 		sampler_state_write(stage, D3DTSS_ADDRESSU, source->wrap[stage] ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP);
 		sampler_state_write(stage, D3DTSS_ADDRESSV, source->wrap[stage] ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP);
-		sampler_state_write(stage, D3DTSS_MAGFILTER, source->point_sampling ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-		sampler_state_write(stage, D3DTSS_MINFILTER, source->point_sampling ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-		sampler_state_write(stage, D3DTSS_MIPFILTER, source->point_sampling ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+		sampler_state_write(stage, D3DTSS_MAGFILTER, source->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+		sampler_state_write(stage, D3DTSS_MINFILTER, source->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+		sampler_state_write(stage, D3DTSS_MIPFILTER, source->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
 		sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
 		sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);
@@ -5919,7 +5919,7 @@ void text_draw_characters(short_rectangle2d const *bounds, short_rectangle2d con
 	material.shader_scale_y = 1.0f;
 	material.shader_scale_x = 1.0f;
 	material.signed_flags = 0;
-	material.point_sampling = 0;
+	material.point_sampled = 0;
 	material.unsigned_blend_mode = 0;
 	material.preserve = preserve;
 	if (color)
@@ -7142,9 +7142,9 @@ void __stdcall interface_quad_draw(void const *request, void const *vertices)
 		g_texture_stage_dimensions.height[stage] = texture_height;
 		sampler_state_write(stage, D3DTSS_ADDRESSU, quad->wrap[stage] ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP);
 		sampler_state_write(stage, D3DTSS_ADDRESSV, quad->wrap[stage] ? D3DTADDRESS_WRAP : D3DTADDRESS_CLAMP);
-		sampler_state_write(stage, D3DTSS_MAGFILTER, quad->point_sampling ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-		sampler_state_write(stage, D3DTSS_MINFILTER, quad->point_sampling ? D3DTEXF_POINT : D3DTEXF_LINEAR);
-		sampler_state_write(stage, D3DTSS_MIPFILTER, quad->point_sampling ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+		sampler_state_write(stage, D3DTSS_MAGFILTER, quad->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+		sampler_state_write(stage, D3DTSS_MINFILTER, quad->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
+		sampler_state_write(stage, D3DTSS_MIPFILTER, quad->point_sampled ? D3DTEXF_POINT : D3DTEXF_LINEAR);
 		sampler_state_write(stage, D3DTSS_MAXANISOTROPY, 0);
 		sampler_state_write(stage, D3DTSS_MIPMAPLODBIAS, 0);
 		sampler_state_write(stage, D3DTSS_MAXMIPLEVEL, 0);

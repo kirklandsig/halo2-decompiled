@@ -174,12 +174,12 @@ static int find_at(long slot, real *at)
 		return FIND_NOTHING;
 	long index = (long)(((dword)(word)header->identifier << 16) | (dword)slot);
 	int found = FIND_NOTHING;
-	if (object->type == _object_kind_weapon)
+	if (object->object_type == _object_kind_weapon)
 	{
 		if (!(((const s_weapon_firing_view *)object)->item_flags & k_item_carried_flag) && weapon_can_dual_wield(index))
 			found = FIND_WEAPON;
 	}
-	else if (object->type == _object_kind_equipment)
+	else if (object->object_type == _object_kind_equipment)
 	{
 		const s_pickup_equipment_tag *equipment = (const s_pickup_equipment_tag *)g_tag_instances[object->definition_index & 0xffff].bytes;
 		short kind = equipment->kind;

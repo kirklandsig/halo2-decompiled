@@ -438,7 +438,7 @@ struct s_loop_location_object
 
 PRIVATE inline long loop_location_object_index(s_looping_sound_datum const *sound)
 {
-	return sound->type_code == _object_looping_sound_on_object ? sound->source_index : NONE;
+	return sound->type == _object_looping_sound_on_object ? sound->source_index : NONE;
 }
 
 /* Clears the position and scale when an impact or effect stops or the effect lookup fails. */
@@ -459,23 +459,23 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 	s_looping_sound_datum *sound = &((s_looping_sound_datum *)g_object_looping_sounds->data)[looping_sound_index & 0xffff];
 	byte *definition = g_tag_instances[sound->tag_index & 0xffff].bytes;
 	location->flags = 0;
-	long gain_bits = *(sound->type_code == _object_looping_sound_ambient ? &sound->ambient_gain_bits : &g_sound_source_default_gain);
+	long gain_bits = *(sound->type == _object_looping_sound_ambient ? &sound->ambient_gain_bits : &g_sound_source_default_gain);
 	long const &kept_gain_bits = gain_bits;
 	location->gain = kept_gain_bits;
 	byte *distance_mode = &location->distance_mode;
 	*distance_mode = _sound_distance_from_point;
 
 	// Ambient loops need only the BSP and cluster for placement. Impacts and effects supply the whole position and scale.
-	switch (sound->type_code)
+	switch (sound->type)
 	{
 	case _object_looping_sound_ambient:
 	{
-		long cluster = sound->type_code == _object_looping_sound_ambient ? sound->cluster_index : NONE;
+		long cluster = sound->type == _object_looping_sound_ambient ? sound->cluster_index : NONE;
 		if (cluster != NONE)
 		{
 			location->spatial.location.cluster_index = cluster;
 			location->spatial.location.leaf_index = NONE;
-			long bsp_index = sound->type_code == _object_looping_sound_ambient ? sound->bsp_index : NONE;
+			long bsp_index = sound->type == _object_looping_sound_ambient ? sound->bsp_index : NONE;
 			// Doors dampen the sound. Set only the high byte of the location flags.
 			((byte *)&location->flags)[1] |= (long)(1 << (_sound_location_attenuates_across_portals_bit - 8));
 			location->spatial.location.bsp_index = bsp_index;
@@ -552,7 +552,7 @@ void object_looping_sound_get_location(long looping_sound_index, s_sound_source_
 		location->scale = sound->scale;
 
 	// Attach to the selected marker and decide whether the local player needs a world position.
-	if (sound->type_code == _object_looping_sound_on_object)
+	if (sound->type == _object_looping_sound_on_object)
 	{
 		long marker_name = 0;
 		if (sound->attachment_index != NONE)

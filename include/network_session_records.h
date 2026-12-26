@@ -302,14 +302,10 @@ struct s_session_parameters
 CHECK_SIZE(s_session_parameters, 0xc8);
 
 /* Each group carries the corresponding fields of s_session_parameters. The host marks all groups
-   for a new member and only changed groups for an update. The message writer reads the flags as bytes. */
+   for a new member and only changed groups for an update. */
 struct s_session_parameters_update
 {
-	union
-	{
-		bool name_changed;
-		byte has_names;
-	};
+	bool name_changed;
 	byte unknown01;
 	union
 	{
@@ -322,20 +318,12 @@ struct s_session_parameters_update
 		word description_words[k_member_description_length];
 	};
 
-	union
-	{
-		bool map_status_changed;
-		byte has_map_status;
-	};
+	bool map_status_changed;
 	byte unknown63;
 	long map_load_status;
 	long map_load_percent;
 
-	union
-	{
-		bool network_quality_changed;
-		byte has_network_quality;
-	};
+	bool network_quality_changed;
 	byte unknown6d[3];
 	union
 	{
@@ -350,11 +338,7 @@ struct s_session_parameters_update
 	long address_translation_mode;
 	long member_latency[k_member_latency_word_count];
 
-	union
-	{
-		bool hopper_map_status_changed;
-		byte has_hopper_map_status;
-	};
+	bool hopper_map_status_changed;
 	byte unknown8d[3];
 	union
 	{
@@ -362,11 +346,7 @@ struct s_session_parameters_update
 		long map_status[k_hopper_status_rows][k_hopper_status_columns];
 	};
 
-	union
-	{
-		bool online_round_status_changed;
-		byte has_round_status;
-	};
+	bool online_round_status_changed;
 	byte unknownd1[3];
 	long online_round_status;
 };

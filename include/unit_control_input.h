@@ -35,11 +35,7 @@ struct s_unit_control_input
 	short grenade_index; /* grenade type 0 or 1, NONE keeps the current selection */
 	short magnification_step; /* player zoom level 0 to 3, NONE for no zoom */
 	byte unknown0e[2];
-	union
-	{
-		long input_bits;
-		dword buttons;
-	};
+	dword buttons;
 	union
 	{
 		vector3f throttle;
@@ -69,7 +65,7 @@ CHECK_OFFSET(s_unit_control_input, main_hand_slot, 0x8);
 CHECK_OFFSET(s_unit_control_input, offhand_slot, 0x9);
 CHECK_OFFSET(s_unit_control_input, grenade_index, 0xa);
 CHECK_OFFSET(s_unit_control_input, magnification_step, 0xc);
-CHECK_OFFSET(s_unit_control_input, input_bits, 0x10);
+CHECK_OFFSET(s_unit_control_input, buttons, 0x10);
 CHECK_OFFSET(s_unit_control_input, buttons, 0x10);
 CHECK_OFFSET(s_unit_control_input, throttle, 0x14);
 CHECK_OFFSET(s_unit_control_input, throttle_i_bits, 0x14);

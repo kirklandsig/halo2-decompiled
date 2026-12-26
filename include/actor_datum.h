@@ -198,11 +198,7 @@ struct s_actor_view
 		byte unassigned_flag;
 	};
 	bool unassigned_actor_flag; /* Scripts can set this while the actor is unassigned. */
-	union
-	{
-		bool is_cleanup_eligible;
-		byte cleanup_flag;
-	};
+	bool is_cleanup_eligible;
 	byte pending_deletion;
 	byte unknown00e[2];
 	long deactivation_time;
@@ -287,32 +283,12 @@ struct s_actor_view
 		bool is_searching;
 		byte searching_flag;
 	};
-	union
-	{
-		bool can_share_sightings;
-		byte share_sightings_flag;
-	};
+	bool can_share_sightings;
 	byte is_retreat_blocked;
-	union
-	{
-		bool is_close_approach_enabled;
-		byte close_approach_flag;
-	};
-	union
-	{
-		byte avoids_vehicles;
-		bool should_avoid_vehicles;
-	};
-	union
-	{
-		bool is_pursuing_aggressively;
-		byte pursuit_flag;
-	};
-	union
-	{
-		bool has_handled_pursuit_action;
-		byte pursuit_action_flag;
-	};
+	bool is_close_approach_enabled;
+	bool avoids_vehicles;
+	bool is_pursuing_aggressively;
+	bool has_handled_pursuit_action;
 	union
 	{
 		bool has_reached_firing_position;
@@ -383,16 +359,8 @@ struct s_actor_view
 		real shield_vitality;
 		long shield_vitality_bits;
 	};
-	union
-	{
-		real recent_body_damage;
-		long lingering_body_damage_bits;
-	};
-	union
-	{
-		real recent_shield_damage;
-		long lingering_shield_damage_bits;
-	};
+	real recent_body_damage;
+	real recent_shield_damage;
 	byte has_cached_player_weight;
 	byte unknown2e1[3];
 	real cached_player_weight;
@@ -401,11 +369,7 @@ struct s_actor_view
 	long last_vehicle_index;
 	short last_seat_index;
 	short vehicle_memory_ticks;
-	union
-	{
-		bool was_vehicle_overturned;
-		byte overturned_flag;
-	};
+	bool was_vehicle_overturned;
 	byte unknown2f1;
 	short seat_reentry_delay_ticks;
 	short vehicle_exit_delay_ticks;
@@ -418,11 +382,7 @@ struct s_actor_view
 	short transition_memory_ticks;
 	short combat_inactivity_ticks;
 	long last_damage_callout_time;
-	union
-	{
-		bool watched_by_player;
-		byte player_gaze_flag;
-	};
+	bool watched_by_player;
 	byte unknown30d;
 	short player_gaze_ticks;
 	short watching_player_index;
@@ -445,21 +405,13 @@ struct s_actor_view
 	byte unknown330[8];
 	long prop_ref_index; /* Current target. */
 	long target_marker;
-	union
-	{
-		bool has_checked_target_marker;
-		byte target_marker_flag;
-	};
+	bool has_checked_target_marker;
 	byte unknown341[3];
 	long threat_prop_ref_index; /* Threat to retreat from. */
 	long sight_blocker_index;
 	byte threat_detection_flags[0x350 - 0x34c]; /* A recent sighting sets the first byte. */
 	long lost_contact_ticks; /* NONE at creation. Current contact resets the count. */
-	union
-	{
-		bool reduces_target_bonus;
-		byte reduce_target_bonus_flag;
-	};
+	bool reduces_target_bonus;
 	byte unknown355[0x358 - 0x355];
 
 	/* The most pressing hazard. A sphere covers its path from here to the predicted position. */
@@ -527,11 +479,7 @@ struct s_actor_view
 	/* The firing position search remembers previous choices and the position the actor currently claims. */
 	bool can_reuse_firing_position;
 	bool has_evaded;
-	union
-	{
-		bool uses_search_areas;
-		byte search_areas_flag;
-	};
+	bool uses_search_areas;
 	byte unknown3f3;
 	long location_record_index;
 	long location_record_owner_index;
@@ -588,11 +536,7 @@ struct s_actor_view
 			real turn_scale;
 		};
 	};
-	union
-	{
-		bool should_stop_moving;
-		byte stop_moving_flag;
-	};
+	bool should_stop_moving;
 	byte should_weave;
 	bool can_flight_boost;
 	bool uses_half_throttle;
@@ -698,11 +642,7 @@ struct s_actor_view
 		bool is_moving;
 		byte moving_flag;
 	};
-	union
-	{
-		bool movement_aiming_valid;
-		byte movement_aiming_flag;
-	};
+	bool movement_aiming_valid;
 	union
 	{
 		bool has_reached_waypoint;
@@ -806,11 +746,7 @@ struct s_actor_view
 	byte idle_looking_vector_tail[sizeof(vector3f) - sizeof(long)];
 
 	/* Animation and facing after the actor has resolved the behavior requests. */
-	union
-	{
-		byte can_play_idle_animation;
-		bool idle_animation_allowed;
-	};
+	bool can_play_idle_animation;
 	byte unknown6c1[3];
 	long idle_animation_timer; /* Ticks, or NONE when unset. */
 	long pending_animation;
@@ -857,11 +793,7 @@ struct s_actor_view
 	byte special_cooldown_bytes[sizeof(short)]; /* Ticks before another special fire attempt. */
 	short remaining_charge_count; /* A gunner attack also takes three vehicle charge starts before another attempt. */
 	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
-	union
-	{
-		long firing_pattern_blend;
-		real firing_pattern_blend_fraction;
-	};
+	real firing_pattern_blend;
 	union
 	{
 		bool has_moved_during_burst;
@@ -962,7 +894,6 @@ CHECK_OFFSET(s_actor_view, is_awake, 0x9);
 CHECK_OFFSET(s_actor_view, unassigned_flag, 0xa);
 CHECK_OFFSET(s_actor_view, is_unassigned, 0xa);
 CHECK_OFFSET(s_actor_view, unassigned_actor_flag, 0xb);
-CHECK_OFFSET(s_actor_view, cleanup_flag, 0xc);
 CHECK_OFFSET(s_actor_view, is_cleanup_eligible, 0xc);
 CHECK_OFFSET(s_actor_view, pending_deletion, 0xd);
 CHECK_OFFSET(s_actor_view, deactivation_time, 0x10);
@@ -993,13 +924,12 @@ CHECK_OFFSET(s_actor_view, alert_decay_ticks_low, 0x88);
 CHECK_OFFSET(s_actor_view, has_reached_combat_alertness, 0x8c);
 CHECK_OFFSET(s_actor_view, current, 0x190);
 CHECK_OFFSET(s_actor_view, searching_flag, 0x220);
-CHECK_OFFSET(s_actor_view, share_sightings_flag, 0x221);
+CHECK_OFFSET(s_actor_view, can_share_sightings, 0x221);
 CHECK_OFFSET(s_actor_view, is_retreat_blocked, 0x222);
-CHECK_OFFSET(s_actor_view, close_approach_flag, 0x223);
+CHECK_OFFSET(s_actor_view, is_close_approach_enabled, 0x223);
 CHECK_OFFSET(s_actor_view, avoids_vehicles, 0x224);
 CHECK_OFFSET(s_actor_view, is_pursuing_aggressively, 0x225);
-CHECK_OFFSET(s_actor_view, pursuit_flag, 0x225);
-CHECK_OFFSET(s_actor_view, pursuit_action_flag, 0x226);
+CHECK_OFFSET(s_actor_view, has_handled_pursuit_action, 0x226);
 CHECK_OFFSET(s_actor_view, reached_firing_position_flag, 0x227);
 CHECK_OFFSET(s_actor_view, blind_flag, 0x228);
 CHECK_OFFSET(s_actor_view, flying, 0x229);
@@ -1033,16 +963,14 @@ CHECK_OFFSET(s_actor_view, look_upward, 0x2c0);
 CHECK_OFFSET(s_actor_view, combat_strength, 0x2cc);
 CHECK_OFFSET(s_actor_view, body_vitality_bits, 0x2d0);
 CHECK_OFFSET(s_actor_view, shield_vitality_bits, 0x2d4);
-CHECK_OFFSET(s_actor_view, lingering_body_damage_bits, 0x2d8);
 CHECK_OFFSET(s_actor_view, recent_body_damage, 0x2d8);
-CHECK_OFFSET(s_actor_view, lingering_shield_damage_bits, 0x2dc);
 CHECK_OFFSET(s_actor_view, recent_shield_damage, 0x2dc);
 CHECK_OFFSET(s_actor_view, has_cached_player_weight, 0x2e0);
 CHECK_OFFSET(s_actor_view, cached_player_weight, 0x2e4);
 CHECK_OFFSET(s_actor_view, last_vehicle_index, 0x2e8);
 CHECK_OFFSET(s_actor_view, last_seat_index, 0x2ec);
 CHECK_OFFSET(s_actor_view, vehicle_memory_ticks, 0x2ee);
-CHECK_OFFSET(s_actor_view, overturned_flag, 0x2f0);
+CHECK_OFFSET(s_actor_view, was_vehicle_overturned, 0x2f0);
 CHECK_OFFSET(s_actor_view, seat_reentry_delay_ticks, 0x2f2);
 CHECK_OFFSET(s_actor_view, vehicle_exit_delay_ticks, 0x2f4);
 CHECK_OFFSET(s_actor_view, vehicle_crouch_start_time, 0x2f8);
@@ -1052,7 +980,6 @@ CHECK_OFFSET(s_actor_view, transition_memory_ticks, 0x304);
 CHECK_OFFSET(s_actor_view, combat_inactivity_ticks, 0x306);
 CHECK_OFFSET(s_actor_view, last_damage_callout_time, 0x308);
 CHECK_OFFSET(s_actor_view, watched_by_player, 0x30c);
-CHECK_OFFSET(s_actor_view, player_gaze_flag, 0x30c);
 CHECK_OFFSET(s_actor_view, player_gaze_ticks, 0x30e);
 CHECK_OFFSET(s_actor_view, watching_player_index, 0x310);
 CHECK_OFFSET(s_actor_view, damage_since_taunt, 0x318);
@@ -1068,12 +995,10 @@ CHECK_OFFSET(s_actor_view, highest_threat_prop_ref_index, 0x32c);
 CHECK_OFFSET(s_actor_view, prop_ref_index, 0x338);
 CHECK_OFFSET(s_actor_view, target_marker, 0x33c);
 CHECK_OFFSET(s_actor_view, has_checked_target_marker, 0x340);
-CHECK_OFFSET(s_actor_view, target_marker_flag, 0x340);
 CHECK_OFFSET(s_actor_view, threat_prop_ref_index, 0x344);
 CHECK_OFFSET(s_actor_view, sight_blocker_index, 0x348);
 CHECK_OFFSET(s_actor_view, lost_contact_ticks, 0x350);
 CHECK_OFFSET(s_actor_view, reduces_target_bonus, 0x354);
-CHECK_OFFSET(s_actor_view, reduce_target_bonus_flag, 0x354);
 CHECK_OFFSET(s_actor_view, hazard_type, 0x358);
 CHECK_OFFSET(s_actor_view, hazard_allegiance, 0x35a);
 CHECK_OFFSET(s_actor_view, can_dive, 0x35c);
@@ -1103,7 +1028,7 @@ CHECK_OFFSET(s_actor_view, firing_line_crouch_ticks, 0x3e0);
 CHECK_OFFSET(s_actor_view, firing_line_pause_ticks, 0x3e2);
 CHECK_OFFSET(s_actor_view, can_cross_broken_surfaces, 0x3e4);
 CHECK_OFFSET(s_actor_view, last_vehicle_charge_time, 0x3e8);
-CHECK_OFFSET(s_actor_view, search_areas_flag, 0x3f2);
+CHECK_OFFSET(s_actor_view, uses_search_areas, 0x3f2);
 CHECK_OFFSET(s_actor_view, location_record_index, 0x3f4);
 CHECK_OFFSET(s_actor_view, location_record_owner_index, 0x3f8);
 CHECK_OFFSET(s_actor_view, location_record_update_count, 0x3fc);
@@ -1116,7 +1041,7 @@ CHECK_OFFSET(s_actor_view, horizontal_jump_speed, 0x470);
 CHECK_OFFSET(s_actor_view, vertical_jump_speed, 0x474);
 CHECK_OFFSET(s_actor_view, ignores_obstacles, 0x478);
 CHECK_OFFSET(s_actor_view, turn_scale, 0x47c);
-CHECK_OFFSET(s_actor_view, stop_moving_flag, 0x480);
+CHECK_OFFSET(s_actor_view, should_stop_moving, 0x480);
 CHECK_OFFSET(s_actor_view, allows_idle_animation, 0x484);
 CHECK_OFFSET(s_actor_view, allows_moving_idle_animation, 0x485);
 CHECK_OFFSET(s_actor_view, goal_prop_ref_index, 0x4b8);
@@ -1140,7 +1065,6 @@ CHECK_OFFSET(s_actor_view, path_exclusion_mask, 0x5b4);
 CHECK_OFFSET(s_actor_view, is_moving, 0x5d0);
 CHECK_OFFSET(s_actor_view, moving_flag, 0x5d0);
 CHECK_OFFSET(s_actor_view, movement_aiming_valid, 0x5d1);
-CHECK_OFFSET(s_actor_view, movement_aiming_flag, 0x5d1);
 CHECK_OFFSET(s_actor_view, has_reached_waypoint, 0x5d2);
 CHECK_OFFSET(s_actor_view, is_crouching, 0x5d4);
 CHECK_OFFSET(s_actor_view, movement_axis, 0x5d6);
@@ -1184,7 +1108,6 @@ CHECK_OFFSET(s_actor_view, idle_aiming_direction_type, 0x6a0);
 CHECK_OFFSET(s_actor_view, idle_aiming_target_index, 0x6a4);
 CHECK_OFFSET(s_actor_view, idle_looking_direction_type, 0x6b0);
 CHECK_OFFSET(s_actor_view, idle_looking_target_index, 0x6b4);
-CHECK_OFFSET(s_actor_view, idle_animation_allowed, 0x6c0);
 CHECK_OFFSET(s_actor_view, can_play_idle_animation, 0x6c0);
 CHECK_OFFSET(s_actor_view, idle_animation_timer, 0x6c4);
 CHECK_OFFSET(s_actor_view, pending_animation, 0x6c8);
@@ -1205,7 +1128,7 @@ CHECK_OFFSET(s_actor_view, firing_state_ticks, 0x700);
 CHECK_OFFSET(s_actor_view, firing_delay_ticks, 0x702);
 CHECK_OFFSET(s_actor_view, shot_delay, 0x704);
 CHECK_OFFSET(s_actor_view, blocked_ticks, 0x706);
-CHECK_OFFSET(s_actor_view, firing_pattern_blend_fraction, 0x710);
+CHECK_OFFSET(s_actor_view, firing_pattern_blend, 0x710);
 CHECK_OFFSET(s_actor_view, moved_during_burst_flag, 0x714);
 CHECK_OFFSET(s_actor_view, has_moved_during_burst, 0x714);
 CHECK_OFFSET(s_actor_view, burst_start_time, 0x718);

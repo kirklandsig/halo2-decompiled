@@ -2196,11 +2196,11 @@ struct s_fade_list_input
 		dword data[5];
 		struct
 		{
-			union { byte first_person; bool in_first_person; };
+			byte first_person;
 			union { byte priority; bool has_priority; };
 			byte weapon_attachment;
 			byte exempt_from_fade;
-			union { dword source_index; long light_index; };
+			long light_index;
 			dword object_index;
 			union { dword strength_bits; real strength; };
 			real screen_size;
@@ -2212,7 +2212,6 @@ CHECK_OFFSET(s_fade_list_input, first_person, 0);
 CHECK_OFFSET(s_fade_list_input, priority, 1);
 CHECK_OFFSET(s_fade_list_input, weapon_attachment, 2);
 CHECK_OFFSET(s_fade_list_input, exempt_from_fade, 3);
-CHECK_OFFSET(s_fade_list_input, source_index, 4);
 CHECK_OFFSET(s_fade_list_input, light_index, 4);
 CHECK_OFFSET(s_fade_list_input, object_index, 8);
 CHECK_OFFSET(s_fade_list_input, strength, 0xc);
@@ -2270,7 +2269,7 @@ long __stdcall light_gather_visible(s_fade_list_input *output)
 			point3f position = entry->centre;
 			real radius = entry->radius;
 			s_fade_list_input *result = &output[count];
-			result->source_index = index;
+			result->light_index = index;
 			result->object_index = parent;
 			result->strength_bits = entry->distance_fade_bits;
 			// The size on the screen, from the depth in the view
@@ -2305,7 +2304,7 @@ void fade_list_update_entries(s_fade_list *state, s_fade_list_input const *input
 	{
 		for (long j = 0; j < count; ++j)
 		{
-			if (entry->input.source_index == inputs[j].source_index)
+			if (entry->input.light_index == inputs[j].light_index)
 			{
 				entry->input = inputs[j];
 				entry->last_seen = g_render_frame_number;
@@ -2366,7 +2365,7 @@ long __stdcall fade_list_rank_and_fade(s_fade_list *state, s_fade_list_input *ou
 		{
 			s_fade_list_entry *entry = &state->entries[i];
 			bool promote = false;
-			if (last > i && entry->input.in_first_person)
+			if (last > i && entry->input.first_person)
 				promote = entry->input.has_priority;
 			if (promote)
 			{
@@ -2771,7 +2770,7 @@ bool __stdcall object_get_shadow_opacity(long object_index, real *out_alpha, boo
 	byte **object_slot = &header->object;
 	s_object_common_datum *object = (s_object_common_datum *)*object_slot;
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	long kind = object->type;
+	long kind = object->signed_object_type;
 	real alpha = 0.0f;
 	// The shadow mode determines which objects cast their own shadows.
 	if (!(((byte *)&object->object_flags)[2] & k_object_shadow_disabled_in_third_byte))
@@ -2863,7 +2862,7 @@ long shadow_gather_casters(c_entry_list const *list, s_fade_list_input *output, 
 				point3f position = object->bounds_center;
 				real radius = object->bounds_radius;
 				s_fade_list_input *entry = &output[selected];
-				entry->source_index = object_index;
+				entry->light_index = object_index;
 				entry->object_index = object_index;
 				entry->strength = alpha;
 				real depth = g_render_view_storage.projection.camera.world_y_axis.k * position.y + g_render_view_storage.projection.camera.world_x_axis.k * position.x + g_render_view_storage.projection.camera.world_z_axis.k * position.z + g_render_view_storage.projection.camera.world_origin.z;

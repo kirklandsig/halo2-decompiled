@@ -393,7 +393,7 @@ CHECK_OFFSET(hkRigidBody, m_fixed, 0x40);
 CHECK_OFFSET(s_unit_record, bounds_center, 0x30);
 CHECK_OFFSET(s_unit_record, position, 0x64);
 CHECK_OFFSET(s_unit_record, linear_velocity, 0x88);
-CHECK_OFFSET(s_unit_record, type, 0xaa);
+CHECK_OFFSET(s_unit_record, signed_object_type, 0xaa);
 CHECK_OFFSET(s_unit_record, seat_power, 0x25c);
 CHECK_OFFSET(s_unit_record, default_overlay_weight, 0x208);
 CHECK_OFFSET(s_unit_record, aim_speed_fraction, 0x243);
@@ -2068,7 +2068,7 @@ void unit_apply_control_state(long object_index, void *control)
 		unit->next_grenade_index = (char)state->grenade_index;
 	}
 	unit->desired_zoom_level = (char)state->magnification_step;
-	unit->input_buttons = state->input_bits;
+	unit->input_buttons = state->buttons;
 	unit->look_goal = state->head_direction;
 	unit->aim_goal = state->target_direction;
 	unit->facing_goal = state->desired_heading;
@@ -6943,7 +6943,7 @@ bool __stdcall unit_update_control_input(long unit_index)
 		{
 			s_unit_record *parent = UNIT_GET(object->parent_index);
 			transform4x3f const *node = (transform4x3f const *)((byte *)parent + ((s_object_common_datum *)parent)->node_matrices_offset +
-				object->parent_node * (long)sizeof(transform4x3f));
+				object->attached_node_index * (long)sizeof(transform4x3f));
 
 			real i = object->forward.i;
 			real j = object->forward.j;

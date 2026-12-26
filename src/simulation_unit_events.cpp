@@ -353,7 +353,7 @@ void c_unit_type::fill_creation_data(long object_index, long data_size, s_entity
 	object = UNIT_OBJECT(object_index);
 	unit_state->definition_index = object->definition_index;
 	unit_state->scenario_index = object->scenario_placement_index;
-	unit_state->map_item_index = object->map_item_code;
+	unit_state->map_item_index = object->map_item_index;
 	unit_state->emblem_settings = object->emblem_settings;
 
 	memset(&unit_state->appearance, 0, sizeof(unit_state->appearance));
@@ -935,7 +935,7 @@ bool c_unit_board_vehicle_event_definition::apply(long entity_count, long const 
 		if (!TEST_FIELD_BIT(unit->body_depleted) && vehicle_index != NONE)
 		{
 			s_unit_record *vehicle = UNIT_OBJECT(vehicle_index);
-			if ((1 << vehicle->type) & k_object_vehicle_flag)
+			if ((1 << vehicle->signed_object_type) & k_object_vehicle_flag)
 			{
 				// The boarding seat must have a target seat.
 				long const *seat_index = (long const *)payload;
@@ -997,7 +997,7 @@ bool c_unit_grenade_initiate_event_definition::apply(long entity_count, long con
 	else
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
-		if (unit->type != _object_kind_biped)
+		if (unit->signed_object_type != _object_kind_biped)
 		{
 		}
 		else if (TEST_FIELD_BIT(unit->body_depleted))
@@ -1031,7 +1031,7 @@ bool c_unit_grenade_release_event_definition::apply(long entity_count, long cons
 	else
 	{
 		s_unit_record *unit = UNIT_OBJECT(unit_index);
-		if (unit->type != _object_kind_biped)
+		if (unit->signed_object_type != _object_kind_biped)
 		{
 		}
 		else if (TEST_FIELD_BIT(unit->body_depleted))
@@ -1067,7 +1067,7 @@ bool c_unit_melee_initiate_event_definition::apply(long entity_count, long const
 		if (target_index != NONE &&
 			!((1 << ((s_object_header_datum *)g_object_headers->data)[target_index & 0xffff].type) & k_object_unit_mask))
 			target_index = NONE;
-		if (unit->type == _object_kind_biped && !TEST_FIELD_BIT(unit->body_depleted))
+		if (unit->signed_object_type == _object_kind_biped && !TEST_FIELD_BIT(unit->body_depleted))
 		{
 			s_unit_request request;
 			memset(&request, 0, sizeof(request));

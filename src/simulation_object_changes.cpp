@@ -157,10 +157,10 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	{
 		real vitality = PIN_REAL(object->body_vitality, k_minimum_body_vitality, k_maximum_body_vitality);
 		bool can_recharge = object->body_stun_ticks == 0;
-		if (state->body_vitality != vitality || state->body_recharge_enabled != can_recharge)
+		if (state->body_vitality != vitality || state->can_recharge_body != can_recharge)
 		{
 			state->body_vitality = vitality;
-			state->body_recharge_enabled = can_recharge;
+			state->can_recharge_body = can_recharge;
 			changed |= (long)k_object_body_vitality_flag;
 		}
 	}
@@ -169,10 +169,10 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	{
 		real vitality = PIN_REAL(object->shield_vitality, 0.f, k_maximum_shield_vitality);
 		bool can_recharge = object->shield_stun_ticks == 0;
-		if (state->shield_vitality != vitality || state->shield_recharge_enabled != can_recharge)
+		if (state->shield_vitality != vitality || state->can_recharge_shield != can_recharge)
 		{
 			state->shield_vitality = vitality;
-			state->shield_recharge_enabled = can_recharge;
+			state->can_recharge_shield = can_recharge;
 			changed |= (long)k_object_shield_vitality_flag;
 		}
 	}

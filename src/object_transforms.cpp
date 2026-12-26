@@ -110,7 +110,7 @@ transform4x3f *object_compute_world_transform(long object_index, transform4x3f *
 		s_object_common_datum *parent = ((s_object_header_datum *)objects->data)[object->parent_index & 0xffff].object;
 		transform4x3f *nodes = (transform4x3f *)((byte *)parent + parent->node_matrices_offset);
 
-		matrix4x3_concatenate(&nodes[object->parent_node], matrix, matrix);
+		matrix4x3_concatenate(&nodes[object->attached_node_index], matrix, matrix);
 	}
 	return matrix;
 }
@@ -246,7 +246,7 @@ void object_build_cluster_record(long object_index, s_object_cluster_record *rec
 	word flags = 0;
 	if ((bool)((object->object_flags >> _object_is_collidable_bit) & 1))
 		flags = collision_object_flags(object_index);
-	record->type = object->type_code;
+	record->type = object->signed_object_type;
 	record->flags = flags;
 	record->center = object->world_bounding_sphere_center;
 	record->radius = object->world_bounding_sphere_radius;
@@ -340,8 +340,8 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->forward = *g_real_math_forward3d;
 	placement->up = *g_real_math_up3d;
 	placement->scale = 1.0f;
-	placement->change_color_mask = 0;
-	short *creature_ai_type = &placement->creature_ai_type; /* Keep the indirect store, to match the original's code. */
+	placement->tint_mask = 0;
+	short *creature_ai_type = &placement->signed_controller_type; /* Keep the indirect store, to match the original's code. */
 	*creature_ai_type = NONE;
 	placement->bsp_policy = 0;
 	s_unit_record *object = (s_unit_record *)object_try_get(object_index, NONE);
@@ -374,7 +374,7 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	identifier->source = NONE;
 	identifier->origin_bsp = NONE;
 	identifier->unique_id = NONE;
-	placement->scenario_index = NONE;
+	placement->scenario_placement_index = NONE;
 	placement->has_location = 0;
 }
 
@@ -704,7 +704,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	long parent_index = object->parent_index;
 	if (parent_index != NONE)
 	{
-		parent = object_node_transform(parent_index, object->parent_node);
+		parent = object_node_transform(parent_index, object->attached_node_index);
 		s_object_common_datum *attachment_parent = OBJECT_DATUM_AT(parent_index);
 		parent_mirrored = (attachment_parent->object_flags >> _object_is_mirrored_bit) & 1;
 	}

@@ -7,9 +7,9 @@
 // @retail 0x2e17d0
 inline s_havok_sweep_index_array::~s_havok_sweep_index_array()
 {
-	if ((capacity & k_havok_array_unowned_flag) == 0)
+	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * 2, k_havok_array_block_tag);
+		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * 2, k_havok_array_block_tag);
 	}
 }
 #else
@@ -25,6 +25,6 @@ s_havok_sweep_axis::s_havok_sweep_axis()
 {
 	data = 0;
 	size = 0;
-	capacity = k_havok_array_unowned_flag;
+	capacity_and_flags = k_havok_array_unowned_flag;
 }
 #endif

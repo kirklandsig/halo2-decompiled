@@ -110,11 +110,7 @@ struct s_simulation_entity
 	byte has_game_entity;           /* Set by local capture or successful creation in the receiving game. */
 	signed char pending_event_count; /* Only queued events that delay deletion count. */
 	long object_index;              /* Also used for a surface group. NONE for game globals or a detached object. */
-	union
-	{
-		long dirty_fields;           /* Fields the host must compare with the game at the next flush. */
-		dword dirty_field_mask;
-	};
+	long dirty_fields;           /* Fields the host must compare with the game at the next flush. */
 	long creation_data_size;        /* Bytes, zero if this type needs no creation data. */
 	union
 	{

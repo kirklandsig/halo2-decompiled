@@ -368,7 +368,7 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 					entry = &weapon->difficulty[_firing_ramp_easy_or_normal];
 					break;
 				}
-				actor->firing_pattern_blend = entry->final_blend_bits;
+				actor->firing_pattern_blend = entry->final_blend;
 			}
 		}
 	}

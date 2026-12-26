@@ -101,16 +101,8 @@ public:
 		c_motion_inertia_word scalar_inverse_inertia;
 		float inverse_inertia;
 	};
-	union
-	{
-		long linear_damping_rate;
-		float linear_damping;
-	};
-	union
-	{
-		long angular_damping_rate;
-		float angular_damping;
-	};
+	float linear_damping;
+	float angular_damping;
 	long field_1c;
 };
 

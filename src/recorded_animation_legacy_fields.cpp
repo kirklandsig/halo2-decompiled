@@ -42,7 +42,7 @@ void __stdcall recorded_animation_on_legacy_aiming(byte *control, byte *event, b
 // @retail 0x29f1c0
 void __stdcall recorded_animation_on_legacy_flags(byte *control, byte *event, byte **cursor)
 {
-	((s_unit_control_input *)control)->input_bits = ((s_recorded_animation_short_event const *)event)->control_flags;
+	((s_unit_control_input *)control)->buttons = ((s_recorded_animation_short_event const *)event)->control_flags;
 	*cursor += (long)sizeof(s_recorded_animation_short_event);
 }
 
@@ -50,7 +50,7 @@ void __stdcall recorded_animation_on_legacy_flags(byte *control, byte *event, by
 // @retail 0x29f1e0
 void __stdcall recorded_animation_on_legacy_primary(byte *control, byte *event, byte **cursor)
 {
-	((s_unit_control_input *)control)->weapons.primary_slot = ((s_recorded_animation_short_event const *)event)->weapon_slot;
+	((s_unit_control_input *)control)->weapons.primary_index = ((s_recorded_animation_short_event const *)event)->weapon_slot;
 	*cursor += (long)sizeof(s_recorded_animation_short_event);
 }
 
@@ -58,7 +58,7 @@ void __stdcall recorded_animation_on_legacy_primary(byte *control, byte *event, 
 // @retail 0x29f200
 void __stdcall recorded_animation_on_legacy_secondary(byte *control, byte *event, byte **cursor)
 {
-	((s_unit_control_input *)control)->weapons.secondary_slot = ((s_recorded_animation_short_event const *)event)->weapon_slot;
+	((s_unit_control_input *)control)->weapons.secondary_index = ((s_recorded_animation_short_event const *)event)->weapon_slot;
 	*cursor += (long)sizeof(s_recorded_animation_short_event);
 }
 

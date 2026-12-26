@@ -191,7 +191,7 @@ void squad_create_from_definition(byte const *placement_data)
 	squad->first_vehicle_index = NONE;
 	squad->activation_time = NONE;
 	squad->inactive_ticks = 0;
-	squad->alertness = 0;
+	squad->maximum_alertness = 0;
 	squad->order_index = NONE;
 	squad->pending_order_index = NONE;
 	squad->order_delay_ticks = NONE;
@@ -199,7 +199,7 @@ void squad_create_from_definition(byte const *placement_data)
 	squad->order_start_time = NONE;
 	squad->target_area_update_time = NONE;
 	squad->spawn_count = 0;
-	squad->alternate_areas = 0;
+	squad->uses_alternate_areas = 0;
 	squad->parent_group_index = definition->parent;
 	squad->next_squad_index = NONE;
 	squad->bsp_index = NONE;
@@ -833,7 +833,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 		// Even a count of zero lets the walk read the first slot before checking the count.
 		if (squad->target_object_index != NONE)
 		{
-			if (SQUAD_FIELD(squad, signed char, signed_area_count) >= 0)
+			if (SQUAD_FIELD(squad, signed char, target_area_count) >= 0)
 			{
 				while (iterator->next != NONE)
 				{
@@ -842,7 +842,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 					s_candidate_block *palette = &g_scenario->candidate_zones[(word)zone_index];
 					s_candidate_range *entry = &palette->ranges[entry_index];
 					iterator->next++;
-					if (iterator->next >= squad->signed_area_count)
+					if (iterator->next >= squad->target_area_count)
 						iterator->next = NONE;
 					if (iterator->ignores_vehicle_filter || (entry->flags & k_vehicle_area_flag) == iterator->uses_vehicle_areas)
 					{
@@ -860,7 +860,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 			if (definition)
 			{
 				long *count_slot;
-				if (SQUAD_FIELD(squad, byte, alternate_areas))
+				if (SQUAD_FIELD(squad, byte, uses_alternate_areas))
 					count_slot = &definition->alternate_areas.count;
 				else
 					count_slot = &definition->areas.count;
@@ -869,7 +869,7 @@ short squad_find_next_area(s_squad_iterator *iterator)
 					while (iterator->next != NONE)
 					{
 						s_squad_selection *selection;
-						if (!squad->alternate_areas)
+						if (!squad->uses_alternate_areas)
 							selection = &definition->areas.entries[iterator->next];
 						else
 							selection = &definition->alternate_areas.entries[iterator->next];
@@ -1681,7 +1681,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 		real nearest = k_area_distance_limit;
 		SQUAD_FIELD(squad, byte, target_area_count) = 0;
 		object_get_world_position(squad->target_object_index, &point);
-		s_candidate_range_list *entries = (s_candidate_range_list *)(SQUAD_FIELD(squad, byte, alternate_areas) ?
+		s_candidate_range_list *entries = (s_candidate_range_list *)(SQUAD_FIELD(squad, byte, uses_alternate_areas) ?
 			(byte *)definition + offsetof(s_scenario_order, alternate_areas) : (byte *)definition + offsetof(s_scenario_order, areas));
 
 		// Explicit areas take precedence. Both indices must be in range.
@@ -1689,7 +1689,7 @@ void squad_select_target_areas(long order_index, long squad_index)
 		{
 			for (short i = 0; i < entries->count && (signed char)squad->target_area_count < k_maximum_squad_target_areas; i++)
 			{
-				s_squad_selection *entry = !squad->alternate_areas ?
+				s_squad_selection *entry = !squad->uses_alternate_areas ?
 					&definition->areas.entries[i] : &definition->alternate_areas.entries[i];
 				s_loaded_scenario *scenario = g_scenario;
 				if (entry->zone_index >= 0 && entry->zone_index < scenario->zone_count)
@@ -1842,7 +1842,7 @@ void squad_update_statistics(long squad_index)
 	squad->swarm_creature_count = 0;
 	squad->unit_count = 0;
 	squad->average_vitality = 0.0f;
-	squad->alertness = 0;
+	squad->maximum_alertness = 0;
 	s_squad_actor_iterator iterator;
 	squad_actors_begin(&iterator, squad_index);
 	s_actor_datum *actor;
@@ -1883,8 +1883,8 @@ void squad_update_statistics(long squad_index)
 				has_nonallied_prop = true;
 			// The combat test runs twice. Only the first result contributes to the count.
 			actor_is_engaged_in_combat(iterator.actor_index);
-			if (actor->alert_state > (signed char)squad->alertness)
-				squad->alertness = (byte)actor->alert_state;
+			if (actor->alert_state > (signed char)squad->maximum_alertness)
+				squad->maximum_alertness = (byte)actor->alert_state;
 			if (actor->alert_state >= k_actor_combat_alertness)
 				squad->flags |= k_squad_in_combat_flag;
 		}
@@ -2174,7 +2174,7 @@ void __stdcall squad_set_orders(long squad_index, short order_index, long is_own
 	squad->order_start_time = current_time;
 	squad->pending_order_index = NONE;
 	squad->order_delay_ticks = NONE;
-	squad->alternate_areas = false;
+	squad->uses_alternate_areas = false;
 
 	// Pass changes of order or ownership to the members.
 	if (SQUAD_FIELD(squad, short, order_index) != (short)order_index ||
@@ -2433,7 +2433,7 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 	}
 
 	// While no change is pending, test whether to switch to the alternate areas.
-	if (SQUAD_FIELD(squad, short, pending_order_index) == NONE && !SQUAD_FIELD(squad, byte, alternate_areas))
+	if (SQUAD_FIELD(squad, short, pending_order_index) == NONE && !SQUAD_FIELD(squad, byte, uses_alternate_areas))
 	{
 		s_scenario_order *order = SQUAD_FIELD(squad, short, order_index) != NONE ?
 			(s_scenario_order *)(g_scenario->order_data + SQUAD_FIELD(squad, short, order_index) * (long)sizeof(s_scenario_order)) : NULL;
@@ -2460,7 +2460,7 @@ void squad_evaluate_orders(long group_order_index, long squad_index)
 						short switch_dialogue = area_switch->dialogue;
 						short switch_dialogue_type = switch_dialogue == 0 ? (short)NONE : (short)(switch_dialogue + k_order_dialogue_base);
 						s_squad_actor_iterator iterator;
-						squad->alternate_areas = true;
+						squad->uses_alternate_areas = true;
 						squad_begin_member_walk(&iterator, squad_index);
 						while (squad_actor_next_inline(&iterator) != NULL)
 							actor_apply_squad_orders(iterator.actor_index, order);

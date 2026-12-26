@@ -117,31 +117,18 @@ struct s_squad_datum
 	short combatant_count;
 	point3f position; // Sum of actor positions multiplied by unit_count.
 	short spawn_count; // Successful actor spawns.
-	union
-	{
-		signed char maximum_alertness;
-		byte alertness;
-	};
+	signed char maximum_alertness;
 	byte unknown27;
 	short suspension_delay_ticks; // Five seconds when a wake condition holds.
 	short order_index;
 	long order_start_time;
-	union
-	{
-		byte target_area_count;
-		signed char signed_area_count;
-		char area_count;
-	};
+	signed char target_area_count;
 	byte unknown31;
 	/* Each reference stores the zone in entry_index and the area in block_or_type. */
 	s_reference target_areas[k_maximum_squad_target_areas];
 	byte unknown5a[2];
 	long target_area_update_time; // NONE until the first selection.
-	union
-	{
-		bool uses_alternate_areas;
-		byte alternate_areas;
-	};
+	bool uses_alternate_areas;
 	byte unknown61;
 	union
 	{
@@ -179,16 +166,16 @@ CHECK_OFFSET(s_squad_datum, unit_count, 0xa);
 CHECK_OFFSET(s_squad_datum, position, 0x18);
 CHECK_OFFSET(s_squad_datum, spawn_count, 0x24);
 CHECK_OFFSET(s_squad_datum, maximum_alertness, 0x26);
-CHECK_OFFSET(s_squad_datum, alertness, 0x26);
+CHECK_OFFSET(s_squad_datum, maximum_alertness, 0x26);
 CHECK_OFFSET(s_squad_datum, suspension_delay_ticks, 0x28);
 CHECK_OFFSET(s_squad_datum, order_index, 0x2a);
 CHECK_OFFSET(s_squad_datum, order_start_time, 0x2c);
 CHECK_OFFSET(s_squad_datum, target_area_count, 0x30);
-CHECK_OFFSET(s_squad_datum, signed_area_count, 0x30);
-CHECK_OFFSET(s_squad_datum, area_count, 0x30);
+CHECK_OFFSET(s_squad_datum, target_area_count, 0x30);
+CHECK_OFFSET(s_squad_datum, target_area_count, 0x30);
 CHECK_OFFSET(s_squad_datum, target_areas, 0x32);
 CHECK_OFFSET(s_squad_datum, target_area_update_time, 0x5c);
-CHECK_OFFSET(s_squad_datum, alternate_areas, 0x60);
+CHECK_OFFSET(s_squad_datum, uses_alternate_areas, 0x60);
 CHECK_OFFSET(s_squad_datum, uses_alternate_areas, 0x60);
 CHECK_OFFSET(s_squad_datum, pending_order_index, 0x62);
 CHECK_OFFSET(s_squad_datum, pending_order, 0x62);

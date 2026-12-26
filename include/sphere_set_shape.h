@@ -25,11 +25,7 @@ struct s_havok_sphere_set_hit
 struct c_sphere_set_shape : c_model_shape
 {
 
-	union
-	{
-		long count;
-		long sphere_count;
-	};
+	long sphere_count;
 	__m128 spheres[k_havok_multisphere_capacity];
 
 	c_sphere_set_shape() {}
@@ -76,7 +72,7 @@ struct c_physics_model_sphere_set : c_sphere_set_shape
 	virtual ~c_physics_model_sphere_set();
 };
 
-CHECK_OFFSET(c_sphere_set_shape, count, 0xc);
+CHECK_OFFSET(c_sphere_set_shape, sphere_count, 0xc);
 CHECK_OFFSET(c_sphere_set_shape, spheres, 0x10);
 CHECK_SIZE(c_physics_model_sphere_set, 0x90);
 

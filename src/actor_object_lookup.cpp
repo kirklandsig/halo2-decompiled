@@ -17,11 +17,11 @@ long actor_get_for_object(long object_index)
 	long result = NONE;
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 
-	if ((1 << object->type_code) & k_object_unit_mask)
+	if ((1 << object->signed_object_type) & k_object_unit_mask)
 	{
 		result = ((s_unit_record *)object)->actor_index;
 	}
-	else if (object->type_code == _object_kind_creature)
+	else if (object->signed_object_type == _object_kind_creature)
 	{
 		s_object_ai_data *swarm_data;
 		if (!((s_creature_datum *)object)->controller_type)

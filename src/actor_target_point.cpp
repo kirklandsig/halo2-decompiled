@@ -41,7 +41,7 @@ bool actor_get_prop_aim_point(long actor_index, long prop_ref_index, point3f *wo
 	point3f aim_point;
 	s_object_marker marker;
 	bool result;
-	if (actor->target_marker_flag && prop_ref_index == actor->prop_ref_index &&
+	if (actor->has_checked_target_marker && prop_ref_index == actor->prop_ref_index &&
 		actor->target_marker &&
 		actor_find_prop_marker(datum, actor->target_marker, &marker))
 	{

@@ -44,7 +44,7 @@ void simulation_control_to_player_action(const s_simulation_control_packet *inpu
 	else
 		action->buttons &= ~k_control_lower_weapon;
 	action->desired_weapons.bits = input->weapons.bits;
-	action->zoom_bits = input->zoom_bits;
+	action->desired_zoom_level = input->zoom_level;
 
 	// A hand can have two active triggers but only one dry fire.
 	if (input->trigger_flags[_packet_main_primary])

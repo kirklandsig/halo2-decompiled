@@ -1916,8 +1916,8 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 		if (actor_index != NONE)
 		{
 			actor = actor_get(actor_index);
-			if (actor && (actor->close_approach_flag ||
-				((actor->pursuit_flag || actor_behavior_find_level(actor_index, _behavior_retreat_group) != NONE) &&
+			if (actor && (actor->is_close_approach_enabled ||
+				((actor->is_pursuing_aggressively || actor_behavior_find_level(actor_index, _behavior_retreat_group) != NONE) &&
 				 priority < k_immediate_dialogue_priority)))
 				eligible = false;
 		}

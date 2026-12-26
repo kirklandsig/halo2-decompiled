@@ -425,7 +425,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 		s_actor_view *actor = actor_get(actor_index);
 
 		// Stopping and confirming an earlier arrival need no new path.
-		if (actor->stop_moving_flag)
+		if (actor->should_stop_moving)
 			result = true;
 		else if (actor->route_status == k_route_arrived &&
 			actor_has_reached_destination(actor_index, actor_get_arrival_radius(actor_index) * k_arrival_recheck_scale))

@@ -180,7 +180,7 @@ void shader_state_load_bitmaps(s_render_reset_state *state, word const *range)
 		{
 			s_material_bitmap *source = TABLE_ENTRY(s_material_bitmap, bitmaps, target->source);
 			slot->bitmap_tag = source->bitmap_tag_index;
-			slot->frame = (real)source->frame;
+			slot->frame = (real)source->bitmap_index_long;
 			slot->detail_bias_bits = source->detail_bias_bits;
 		}
 		else

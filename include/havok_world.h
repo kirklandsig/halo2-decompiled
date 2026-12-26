@@ -85,7 +85,7 @@ struct s_havok_collision_input_fields
 	/* Contact margin in world units, stored as the bits of a float. */
 	union
 	{
-		long tolerance;
+		long contact_margin_bits;
 		float contact_margin;
 	};
 	union
@@ -238,11 +238,7 @@ public:
 	s_havok_collision_input_fields step_collision_input;
 
 	/* Step duration in seconds, stored as the bits of a float. Its reciprocal follows at 0x154. */
-	union
-	{
-		long step_time;
-		float delta_time;
-	};
+	float delta_time;
 	float inverse_delta_time;
 	char unknown158[0x160 - 0x158];
 	s_havok_solver_step_parameters solver_parameters;

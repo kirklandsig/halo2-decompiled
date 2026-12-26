@@ -70,7 +70,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 				if (impulse_scale > 0.0f && vehicle->havok_component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(vehicle->havok_component_index);
-					long rigid_body_index = havok_component_last_mapped_body(component, biped->parent_node);
+					long rigid_body_index = havok_component_last_mapped_body(component, biped->attached_node_index);
 
 					if (rigid_body_index != NONE)
 					{

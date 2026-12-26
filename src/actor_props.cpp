@@ -1027,7 +1027,7 @@ void actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_fi
 	s_prop_datum *datum = prop_ref_get(prop_ref_index);
 	s_actor_view *actor = actor_get(actor_index);
 
-	if (actor->clump_index != NONE && !clump_get_by_index(actor->clump_index)->enemy_seen)
+	if (actor->clump_index != NONE && !clump_get_by_index(actor->clump_index)->has_seen_enemy)
 	{
 		if (is_first_notice)
 		{

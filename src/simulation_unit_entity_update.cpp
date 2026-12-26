@@ -170,7 +170,7 @@ long c_unit_type::place_object(long data_size, s_entity_info *info, long *flags,
 	if (game_engine_get_player_colors(&((s_unit_entity_state const *)info)->appearance,
 		((s_unit_entity_state const *)info)->team_index, colors))
 	{
-		placement.change_color_mask |= k_unit_color_mask;
+		placement.tint_mask |= k_unit_color_mask;
 		memcpy(placement.tint_colors, colors, sizeof(colors));
 	}
 	if (info->placement_index != NONE)

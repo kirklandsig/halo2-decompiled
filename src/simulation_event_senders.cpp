@@ -423,7 +423,7 @@ void simulation_event_request_grenade_release(long unit_index, short grenade_typ
 	if (simulation_unit_is_local_on_client(current_unit_index, _control_fallback_gunner))
 	{
 		s_unit_record *object = UNIT_RECORD_AT(current_unit_index);
-		if (object->grenade_type >= 0 && object->grenade_type < k_unit_grenade_type_count)
+		if (object->current_grenade_index >= 0 && object->current_grenade_index < k_unit_grenade_type_count)
 		{
 			message.type = grenade_type;
 			message.position = *origin;
@@ -616,7 +616,7 @@ void __stdcall simulation_event_send_grenade_start(long unit_index)
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority)
 	{
 		s_unit_record *object = UNIT_RECORD_AT(unit_index);
-		signed char selected = object->grenade_type;
+		signed char selected = object->current_grenade_index;
 		if (selected >= 0 && selected < k_unit_grenade_type_count)
 		{
 			long player;
@@ -631,7 +631,7 @@ void __stdcall simulation_event_send_grenade_start(long unit_index)
 			if (send)
 			{
 				s_unit_action_event_data message;
-				message.type = object->grenade_type;
+				message.type = object->current_grenade_index;
 				simulation_event_send_excluding_player(player, _simulation_event_grenade_start,
 					k_single_event_object, (long)&unit_index, sizeof(message), &message,
 					g_network_configuration.simulation_event_settings[_simulation_event_grenade_start].send_timeout);

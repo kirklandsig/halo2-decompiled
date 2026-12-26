@@ -478,10 +478,10 @@ struct s_biped
 	word biped_flags;
 	byte animation_movement_class;
 	/* 0 no ragdoll, 1 an active ragdoll, 2 a ragdoll at rest that keeps its pose */
-	union
+	union /* one field, read as two types to match the original's code */
 	{
 		byte ragdoll_mode;
-		char ragdoll_state;
+		char signed_ragdoll_mode;
 	};
 	short landing_kind;
 	byte landing_ticks;
@@ -2748,7 +2748,7 @@ bool __stdcall biped_update_ragdoll(long biped_object_index)
 	s_biped *biped = BIPED_GET(biped_object_index);
 	bool result = false;
 
-	switch (biped->ragdoll_state)
+	switch (biped->signed_ragdoll_mode)
 	{
 	case _ragdoll_inactive:
 	{

@@ -117,7 +117,7 @@ void simulation_entity_mark_changed(long identifier, dword mask)
 			if (pool->slot_table->slots[*identifier_reference & k_entity_index_mask].is_locally_owned)
 			{
 				s_simulation_entity *entry = &pool->entries[*identifier_reference & k_entity_index_mask];
-				entry->dirty_field_mask = entry->dirty_field_mask | mask;
+				entry->dirty_fields = entry->dirty_fields | mask;
 			}
 		}
 	}
@@ -173,7 +173,7 @@ point3f *object_get_world_position(long object_index, point3f *result)
 		return result;
 	}
 	s_object_common_datum *parent = headers[object->parent_index & 0xffff].object;
-	transform4x3f *matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->parent_node;
+	transform4x3f *matrix = (transform4x3f *)((byte *)parent + parent->node_matrices_offset) + object->attached_node_index;
 	return transform_parent_point(matrix, &object->position, result);
 }
 

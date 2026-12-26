@@ -306,7 +306,7 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 	byte *actor = g_actors->data + (actor_index & 0xffff) * (long)sizeof(s_actor_view);
 	s_prop_datum *reference = prop_ref_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(reference->prop_index);
-	actor[offsetof(s_actor_view, player_gaze_flag)] = false;
+	actor[offsetof(s_actor_view, watched_by_player)] = false;
 	if (!prop->hostile_flag &&
 		k_player_gaze_range > reference->distance && reference->visual_detection_level >= _detection_high)
 	{
@@ -339,13 +339,13 @@ void actor_update_player_gaze(long actor_index, long prop_ref_index)
 				// Only a direct stare keeps the timer running for later remarks.
 				if (category <= _facing_directly)
 				{
-					actor[offsetof(s_actor_view, player_gaze_flag)] = true;
+					actor[offsetof(s_actor_view, watched_by_player)] = true;
 					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) =
 						ai_player_index_get(owner->controlling_player);
 				}
 				else
 				{
-					actor[offsetof(s_actor_view, player_gaze_flag)] = false;
+					actor[offsetof(s_actor_view, watched_by_player)] = false;
 					*(short *)(actor + (long)offsetof(s_actor_view, watching_player_index)) = NONE;
 					*(short *)(actor + (long)offsetof(s_actor_view, player_gaze_ticks)) = 0;
 				}

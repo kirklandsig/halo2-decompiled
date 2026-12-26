@@ -4100,7 +4100,7 @@ PRIVATE inline long damage_find_model_region(long model_index, short physics_reg
 
 	for (long i = 0; i < model->region_count; i++)
 	{
-		if ((short)model->region_mappings[i].physics_region_index == physics_region)
+		if ((short)model->region_mappings[i].physics_index == physics_region)
 		{
 			result = i;
 			break;

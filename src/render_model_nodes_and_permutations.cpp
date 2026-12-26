@@ -47,7 +47,7 @@ long model_get_region_at(long model_index, long physics_region_index)
 
 	for (i = 0; i < definition->region_count; i++)
 	{
-		if (definition->region_mappings[i].physics_region_index == physics_region_index)
+		if (definition->region_mappings[i].physics_index == physics_region_index)
 		{
 			result = i;
 			break;

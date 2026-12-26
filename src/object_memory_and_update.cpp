@@ -554,7 +554,7 @@ void __stdcall object_refresh_nodes_and_bounds(long object_index)
 	while (child_index != NONE)
 	{
 		s_object_common_datum *child = OBJECT_DATUM_AT(child_index);
-		char type = child->type_code;
+		char type = child->signed_object_type;
 		if (!((1 << type) & k_object_machine_flag))
 			object_refresh_nodes_and_bounds(child_index);
 		child_index = child->next_sibling_index;

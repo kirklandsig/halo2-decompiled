@@ -163,17 +163,17 @@ void character_physics_select_step_direction(s_shape_side *side, s_shape_contact
 // @retail 0x1f1df0
 void character_physics_set_ground_surface(s_shape_state *state, long component_index, long contact_index, vector3f const *normal)
 {
-	union
+	union /* one field, read as two types to match the original's code */
 	{
-		short signed_material_index;
+		short signed_ground_material_index;
 		word ground_material_index;
 	} contact_material;
-	contact_material.signed_material_index = 0;
+	contact_material.signed_ground_material_index = 0;
 	s_havok_component *component = (s_havok_component *)(g_havok_components->data + (component_index & 0xffff) * sizeof(s_havok_component));
 
 	state->normal = *normal;
 	if (contact_index != NONE)
-		contact_material.signed_material_index = component->contacts.data[contact_index].material_b;
+		contact_material.signed_ground_material_index = component->contacts.data[contact_index].material_b;
 	if (contact_index == NONE)
 		state->material = g_havok_default_material_index;
 	else

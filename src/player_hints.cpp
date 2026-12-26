@@ -274,8 +274,8 @@ void player_hint_record_action(long player_index, s_player_action *source)
 		if (player->unit_index != NONE)
 		{
 			s_unit_record *unit = UNIT_RECORD_AT(player->unit_index);
-			if (unit->parent_seat_index == NONE && source->main_hand_slot != k_hint_no_weapon_slot &&
-				source->main_hand_slot != (byte)unit->desired_primary_slot)
+			if (unit->parent_seat_index == NONE && source->weapon_index_byte != k_hint_no_weapon_slot &&
+				source->weapon_index_byte != (byte)unit->desired_primary_slot)
 			{
 				g_player_hint_globals->players[index].weapon_switch_count++;
 				g_player_hint_globals->players[index].weapon_switch_reset_ticks =

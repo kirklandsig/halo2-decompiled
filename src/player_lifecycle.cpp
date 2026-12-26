@@ -1257,10 +1257,10 @@ bool __stdcall player_spawn_unit(long player_index)
 					creation.up = *g_real_math_up3d;
 					creation.player_index = player_index;
 					creation.team = player->team;
-					creation.emblem_bits = player->emblem.bits;
+					creation.emblem_settings = player->emblem.bits;
 					if (game_engine_get_player_colors((s_player_appearance const *)&player->appearance, player->team, colors))
 					{
-						creation.change_color_mask |= (long)k_all_appearance_colors;
+						creation.tint_mask |= (long)k_all_appearance_colors;
 						memcpy(creation.tint_colors, colors, sizeof(colors));
 					}
 					unit_index = object_new_from_placement(&creation);

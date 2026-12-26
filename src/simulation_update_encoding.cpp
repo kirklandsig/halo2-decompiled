@@ -232,8 +232,8 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 
 	// Zero decodes to NONE. All other codes are one above the requested value.
 	result->weapon_set_identifier = (short)(bitstream_read_number(stream, k_weapon_set_bits) - 1);
-	result->signed_weapon_index = (signed char)(bitstream_read_number(stream, k_weapon_index_bits) - 1);
-	result->signed_offhand_index = (signed char)(bitstream_read_number(stream, k_weapon_index_bits) - 1);
+	result->weapon_index = (signed char)(bitstream_read_number(stream, k_weapon_index_bits) - 1);
+	result->secondary_weapon_index = (signed char)(bitstream_read_number(stream, k_weapon_index_bits) - 1);
 	result->next_grenade_index = (short)(bitstream_read_number(stream, k_grenade_index_bits) - 1);
 	result->desired_zoom_level = (short)(bitstream_read_number(stream, k_zoom_level_bits) - 1);
 
@@ -334,8 +334,8 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 
 	// Reserve zero for NONE in each weapon, grenade and zoom selection.
 	stream_write_checked(stream, input->weapon_set_identifier + 1, k_weapon_set_bits);
-	stream_write_checked(stream, input->signed_weapon_index + 1, k_weapon_index_bits);
-	stream_write_checked(stream, input->signed_offhand_index + 1, k_weapon_index_bits);
+	stream_write_checked(stream, input->weapon_index + 1, k_weapon_index_bits);
+	stream_write_checked(stream, input->secondary_weapon_index + 1, k_weapon_index_bits);
 	stream_write_checked(stream, input->next_grenade_index + 1, k_grenade_index_bits);
 	stream_write_checked(stream, input->desired_zoom_level + 1, k_zoom_level_bits);
 

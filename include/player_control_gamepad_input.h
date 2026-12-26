@@ -146,10 +146,10 @@ struct s_player_input_sample
 	real yaw_delta;
 	real pitch_delta;
 	dword action_buttons;
-	union
+	union /* one field, read as two types to match the original's code */
 	{
 		dword request_flags;
-		byte requests;
+		byte request_flags_low;
 	};
 	word interaction_flags;
 	byte unknown22[2];

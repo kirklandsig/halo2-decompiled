@@ -61,7 +61,7 @@ void gunner_get_vehicle_weapons(long object_index, long *weapons)
 		if (root != NONE)
 		{
 			s_unit_record *unit = control_unit_get(root);
-			if (((1 << unit->type_code) & k_object_unit_mask) && unit->gunner_index == object_index)
+			if (((1 << unit->signed_object_type) & k_object_unit_mask) && unit->gunner_index == object_index)
 			{
 				weapons[_control_main_hand] = unit_inventory_weapon_index(root, unit->current_weapon_indices[_control_main_hand]);
 				weapons[_control_offhand] = unit_inventory_weapon_index(root,
@@ -98,7 +98,7 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 			for (long child = control_unit_get(root)->first_child_index; child != NONE; )
 			{
 				s_unit_record *unit = control_unit_get(child);
-				if (((1 << unit->type_code) & k_object_unit_mask) && unit->gunner_index != NONE &&
+				if (((1 << unit->signed_object_type) & k_object_unit_mask) && unit->gunner_index != NONE &&
 					unit_get_last_gunner(child) == object_index)
 				{
 					if (weapons[_control_main_hand] == NONE)
@@ -128,7 +128,7 @@ bool simulation_player_get_motion(long player_index, s_player_object_motion *res
 		if (unit->parent_index != NONE)
 		{
 			s_unit_record *parent = control_unit_get(unit->parent_index);
-			if (!((1 << parent->type_code) & k_object_unit_mask) || unit_index != parent->driver_index)
+			if (!((1 << parent->signed_object_type) & k_object_unit_mask) || unit_index != parent->driver_index)
 				goto return_validity;
 			unit_index = unit->parent_index;
 		}
@@ -287,22 +287,22 @@ void simulation_control_from_player_action(s_simulation_control_packet *output, 
 	{
 		s_unit_record *object = control_unit_get(object_index);
 		output->weapons.bits = object->weapon_set;
-		output->zoom_level = object->zoom_level;
+		output->zoom_level = object->current_zoom_level;
 		output->has_reported_motion = motion_sensor_object_moving(object_index);
 	}
 	else
 	{
 		output->weapons.identifier = NONE;
 		output->weapons.primary_index = NONE;
-		output->weapons.secondary_weapon_index = NONE;
+		output->weapons.secondary_index = NONE;
 		output->zoom_level = NONE;
 	}
 	if (input->weapon_set_identifier == output->weapons.identifier)
 		output->weapons.bits = input->desired_weapons.bits;
 	if (input->desired_zoom_level != NONE)
 		output->zoom_level = input->desired_zoom_level;
-	if (output->weapons.primary_index != NONE && output->weapons.primary_slot == output->weapons.secondary_slot)
-		output->weapons.secondary_weapon_index = NONE;
+	if (output->weapons.primary_index != NONE && output->weapons.primary_index == output->weapons.secondary_index)
+		output->weapons.secondary_index = NONE;
 	simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)&input->target_object_index, output);
 }
 
@@ -396,7 +396,7 @@ void simulation_player_apply_motion(long player_index, s_player_object_motion *m
 	if (object_index != NONE)
 	{
 		s_unit_record *object = control_unit_get(object_index);
-		if ((1 << object->type_code) & k_object_unit_mask)
+		if ((1 << object->signed_object_type) & k_object_unit_mask)
 		{
 			if (((object->controlling_player == player_index && !TEST_FIELD_BIT(object->body_depleted)) ||
 				(object->driver_index != NONE && control_unit_get(object->driver_index)->controlling_player == player_index)) &&

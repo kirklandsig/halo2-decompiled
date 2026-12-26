@@ -58,11 +58,7 @@ struct s_unit_actions
 	long flags; /* Bit 0 hurried exit, bit 1 death after ejection. */
 	dword active[(k_unit_request_count + k_unit_request_bit_mask) / k_unit_requests_per_word];
 
-	union
-	{
-		byte grenade_state; /* e_grenade_throw_state */
-		char grenade_state_code;
-	};
+	char grenade_state; /* e_grenade_throw_state */
 	bool grenade_cancelled;
 	char grenade_throw_count; /* Elapsed since the throw began. */
 	char grenade_release_ticks; /* Animation event tick, or zero if absent. Release waits until at least tick 3. */

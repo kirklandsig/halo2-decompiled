@@ -700,7 +700,7 @@ bool object_placement_build_from_scenario(s_scenario_block *palette, long type, 
 			placement->flags |= k_placement_data_physics_at_rest_flag;
 		else
 			placement->flags &= ~k_placement_data_physics_at_rest_flag;
-		placement->scenario_index = placement_index;
+		placement->scenario_placement_index = placement_index;
 	}
 	return result;
 }

@@ -12,7 +12,7 @@ c_havok_type_descriptor::c_havok_type_descriptor(s_havok_type_descriptor_setting
 	callbacks = values.callbacks;
 	description_size = values.description_size;
 	declared_items = values.declared_items;
-	declared_item_count = values.declared_item_count;
+	item_count = values.declared_item_count;
 	members = values.members;
 	member_count = values.member_count;
 }

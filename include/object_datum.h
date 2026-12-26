@@ -62,11 +62,7 @@ struct s_object_common_datum
 	long next_sibling_index;
 	long first_child_index;
 	long parent_index;  /* NONE for a root object */
-	union
-	{
-		signed char attached_node_index;  /* node on the parent */
-		char parent_node;
-	};
+	signed char attached_node_index;  /* node on the parent */
 	byte ai_combat_flags;
 	short scenario_placement_index;  /* NONE for an object created in play */
 
@@ -115,22 +111,17 @@ struct s_object_common_datum
 		struct
 		{
 			short origin_bsp_index;  /* NONE for a runtime placement */
-			union
+			union /* one field, read as two types to match the original's code */
 			{
-				signed char type;
+				signed char signed_object_type;
 				byte object_type;
-				char type_code;
 			};
 			byte placement_source;
 		};
 	};
 	short name_index;  /* scenario object name, or NONE */
 	byte bsp_index;  /* departure BSP for the next map transition, 0xff if unspecified */
-	union
-	{
-		char map_item_index;  /* NONE until assigned a map item */
-		byte map_item_code;
-	};
+	char map_item_index;  /* NONE until assigned a map item */
 	byte bsp_policy;
 	char variant_index;  /* index in the model, or NONE */
 	byte ai_flags;
@@ -195,16 +186,8 @@ struct s_object_common_datum
 	};
 	real recent_shield_damage;
 	real recent_body_damage;
-	union
-	{
-		real lingering_shield_damage;
-		long lingering_shield_damage_bits;
-	};
-	union
-	{
-		real lingering_body_damage;
-		long lingering_body_damage_bits;
-	};
+	real lingering_shield_damage;
+	real lingering_body_damage;
 	short shield_stun_ticks;  /* ticks until recharge, 0x7fff for permanent stun */
 	short body_stun_ticks;  /* ticks until body recharge */
 	/* Damage timers count up from a hit to at most 127, with 0xff for no timer. During a scripted
@@ -249,7 +232,6 @@ CHECK_OFFSET(s_object_common_datum, object_flags, 0x4);
 CHECK_OFFSET(s_object_common_datum, next_sibling_index, 0xc);
 CHECK_OFFSET(s_object_common_datum, first_child_index, 0x10);
 CHECK_OFFSET(s_object_common_datum, parent_index, 0x14);
-CHECK_OFFSET(s_object_common_datum, parent_node, 0x18);
 CHECK_OFFSET(s_object_common_datum, attached_node_index, 0x18);
 CHECK_OFFSET(s_object_common_datum, scenario_placement_index, 0x1a);
 CHECK_OFFSET(s_object_common_datum, next_garbage_index, 0x1c);
@@ -295,11 +277,9 @@ CHECK_OFFSET(s_object_common_datum, identifier, 0xa4);
 CHECK_OFFSET(s_object_common_datum, identifier_info, 0xa8);
 CHECK_OFFSET(s_object_common_datum, origin_bsp_index, 0xa8);
 CHECK_OFFSET(s_object_common_datum, object_type, 0xaa);
-CHECK_OFFSET(s_object_common_datum, type_code, 0xaa);
-CHECK_OFFSET(s_object_common_datum, type, 0xaa);
+CHECK_OFFSET(s_object_common_datum, signed_object_type, 0xaa);
 CHECK_OFFSET(s_object_common_datum, name_index, 0xac);
 CHECK_OFFSET(s_object_common_datum, bsp_index, 0xae);
-CHECK_OFFSET(s_object_common_datum, map_item_code, 0xaf);
 CHECK_OFFSET(s_object_common_datum, map_item_index, 0xaf);
 CHECK_OFFSET(s_object_common_datum, bsp_policy, 0xb0);
 CHECK_OFFSET(s_object_common_datum, variant_index, 0xb1);
@@ -326,8 +306,7 @@ CHECK_OFFSET(s_object_common_datum, shield_vitality_bits, 0xf0);
 CHECK_OFFSET(s_object_common_datum, shield_vitality, 0xf0);
 CHECK_OFFSET(s_object_common_datum, recent_shield_damage, 0xf4);
 CHECK_OFFSET(s_object_common_datum, recent_body_damage, 0xf8);
-CHECK_OFFSET(s_object_common_datum, lingering_shield_damage_bits, 0xfc);
-CHECK_OFFSET(s_object_common_datum, lingering_body_damage_bits, 0x100);
+CHECK_OFFSET(s_object_common_datum, lingering_shield_damage, 0xfc);
 CHECK_OFFSET(s_object_common_datum, lingering_body_damage, 0x100);
 CHECK_OFFSET(s_object_common_datum, body_stun_ticks, 0x106);
 CHECK_OFFSET(s_object_common_datum, shield_damage_ticks, 0x108);

@@ -231,7 +231,7 @@ void __stdcall actor_behavior_suppress_covering_fire_aim(long actor_index, s_slo
 				entry = &weapon->difficulty[_firing_ramp_easy_or_normal];
 				break;
 			}
-			actor->firing_pattern_blend = entry->final_blend_bits;
+			actor->firing_pattern_blend = entry->final_blend;
 		}
 	}
 }

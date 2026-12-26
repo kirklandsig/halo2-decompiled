@@ -79,8 +79,8 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 		{
 			stream_write_bit(stream, TEST_FIELD_BIT(member_change->has_valid_properties_byte));
 			// The machine and session names always travel together.
-			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_names));
-			if (member_change->properties.has_names)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.name_changed));
+			if (member_change->properties.name_changed)
 			{
 				long j;
 				word *words;
@@ -99,15 +99,15 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 						break;
 				}
 			}
-			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_map_status));
-			if (member_change->properties.has_map_status)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.map_status_changed));
+			if (member_change->properties.map_status_changed)
 			{
 				stream_write_checked(stream, member_change->properties.map_load_status, k_map_load_status_bits);
 				stream_write_checked(stream, member_change->properties.map_load_percent, k_map_load_percent_bits);
 			}
 			// Connection quality includes which peers this machine can reach.
-			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_network_quality));
-			if (member_change->properties.has_network_quality)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.network_quality_changed));
+			if (member_change->properties.network_quality_changed)
 			{
 				bitstream_write_buffer(stream, &member_change->properties.downstream_bandwidth_bits, k_long_bits);
 				bitstream_write_buffer(stream, &member_change->properties.estimated_bandwidth_bits, k_long_bits);
@@ -118,15 +118,15 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 				stream_write_checked(stream, member_change->properties.member_latency[_maximum_latency], k_latency_bits);
 			}
 			// The host sends all sixteen playlist statuses if one changes.
-			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_hopper_map_status));
-			if (member_change->properties.has_hopper_map_status)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.hopper_map_status_changed));
+			if (member_change->properties.hopper_map_status_changed)
 			{
 				long j;
 				for (j = 0; j < k_matchmaking_hopper_count; j++)
 					stream_write_checked(stream, member_change->properties.map_status[0][j], k_hopper_map_status_bits);
 			}
-			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.has_round_status));
-			if (member_change->properties.has_round_status)
+			stream_write_bit(stream, TEST_FIELD_BIT(member_change->properties.online_round_status_changed));
+			if (member_change->properties.online_round_status_changed)
 				stream_write_checked(stream, member_change->properties.online_round_status, k_online_round_status_bits);
 		}
 	}
@@ -150,7 +150,7 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 			stream_write_checked(stream, player_change->controller_index, k_controller_index_bits);
 			player_properties_encode(stream, player_change->requested_properties);
 			player_properties_encode(stream, player_change->assigned_properties);
-			bitstream_write_number(stream, player_change->voice_bits, k_long_bits);
+			bitstream_write_number(stream, player_change->voice_flags, k_long_bits);
 		}
 	}
 	/* A full roster or a change in the leader's member index includes that index. */
@@ -214,14 +214,14 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			{
 				member_change->has_valid_properties_byte = bitstream_read_flag(stream);
 				// All property groups for a new machine, otherwise only the changed groups.
-				member_change->properties.has_names = bitstream_read_flag(stream);
-				if (member_change->properties.has_names)
+				member_change->properties.name_changed = bitstream_read_flag(stream);
+				if (member_change->properties.name_changed)
 				{
 					bitstream_read_wide_string(stream, member_change->properties.name_words, k_member_name_length);
 					bitstream_read_wide_string(stream, member_change->properties.description_words, k_member_description_length);
 				}
-				member_change->properties.has_map_status = bitstream_read_flag(stream);
-				if (member_change->properties.has_map_status)
+				member_change->properties.map_status_changed = bitstream_read_flag(stream);
+				if (member_change->properties.map_status_changed)
 				{
 					member_change->properties.map_load_status = bitstream_read_number(stream, k_map_load_status_bits);
 					member_change->properties.map_load_percent = bitstream_read_number(stream, k_map_load_percent_bits);
@@ -233,8 +233,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 						valid = false;
 				}
 				// The receiver accepts latencies up to two seconds.
-				member_change->properties.has_network_quality = bitstream_read_flag(stream);
-				if (member_change->properties.has_network_quality)
+				member_change->properties.network_quality_changed = bitstream_read_flag(stream);
+				if (member_change->properties.network_quality_changed)
 				{
 					bitstream_read_buffer(stream, &member_change->properties.downstream_bandwidth_bits, k_long_bits);
 					bitstream_read_buffer(stream, &member_change->properties.estimated_bandwidth_bits, k_long_bits);
@@ -255,8 +255,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 						valid = false;
 				}
 				// The receiver checks map availability four playlists at a time.
-				member_change->properties.has_hopper_map_status = bitstream_read_flag(stream);
-				if (member_change->properties.has_hopper_map_status)
+				member_change->properties.hopper_map_status_changed = bitstream_read_flag(stream);
+				if (member_change->properties.hopper_map_status_changed)
 				{
 					long j;
 					for (j = 0; j < k_matchmaking_hopper_count; j++)
@@ -274,8 +274,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 						}
 					}
 				}
-				member_change->properties.has_round_status = stream_read_bit(stream);
-				if (member_change->properties.has_round_status)
+				member_change->properties.online_round_status_changed = stream_read_bit(stream);
+				if (member_change->properties.online_round_status_changed)
 				{
 					member_change->properties.online_round_status = bitstream_read_number(stream, k_online_round_status_bits);
 					if (valid && member_change->properties.online_round_status >= 0 &&
@@ -320,7 +320,7 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				entry_valid = entry_valid && requested_valid;
 				byte assigned_valid = player_properties_decode(stream, player_change->assigned_properties);
 				valid = entry_valid && assigned_valid;
-				player_change->voice_bits = bitstream_read_number(stream, k_long_bits);
+				player_change->voice_flags = bitstream_read_number(stream, k_long_bits);
 			}
 		}
 	}

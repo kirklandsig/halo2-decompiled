@@ -28,11 +28,7 @@ struct s_object_type_definition
 		long group_tag;  /* 'obje', 'unit', 'bipd', ... */
 		dword group_tag_bits;
 	};
-	union
-	{
-		short datum_size;  /* fixed bytes before the variable blocks */
-		word allocation_size;
-	};
+	word datum_size;  /* fixed bytes before the variable blocks */
 	short scenario_datums_offset;  /* byte offset of the placement block in the scenario, or NONE */
 	short scenario_palette_offset;  /* byte offset of the palette block in the scenario, or NONE */
 	short scenario_datum_size;  /* bytes per placement */
@@ -98,7 +94,7 @@ struct s_object_type_definition
 	s_object_type_definition *next;  /* next type in g_object_type_list, NULL at the end */
 };
 CHECK_OFFSET(s_object_type_definition, group_tag_bits, 0x4);
-CHECK_OFFSET(s_object_type_definition, allocation_size, 0x8);
+CHECK_OFFSET(s_object_type_definition, datum_size, 0x8);
 CHECK_OFFSET(s_object_type_definition, initialize, 0x10);
 CHECK_OFFSET(s_object_type_definition, dispose, 0x14);
 CHECK_OFFSET(s_object_type_definition, map_begin, 0x18);
@@ -114,7 +110,7 @@ CHECK_OFFSET(s_object_type_definition, create, 0x2c);
 CHECK_OFFSET(s_object_type_definition, type_hierarchy, 0x84);
 CHECK_SIZE(s_object_type_definition, 0xc8);
 
-#define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->type])
+#define OBJECT_TYPE_DEFINITION_FOR(object_index) (g_object_type_definition_table[OBJECT_DATUM_AT(object_index)->signed_object_type])
 
 /* Lets each type adjust the sampled orientations before pose blending. node_mask is the address of a
    bit vector selecting nodes, or zero for all nodes. orientations is the address of the array. */

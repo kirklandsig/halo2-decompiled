@@ -150,7 +150,7 @@ short camera_choose_unit_view(long unit_index, short *phase)
 		s_object_common_datum *parent = OBJECT_DATUM_AT(unit->parent_index);
 		long label = unit_animation_get_name(unit_index);
 
-		if ((1 << parent->type) & k_object_unit_mask)
+		if ((1 << parent->signed_object_type) & k_object_unit_mask)
 		{
 			s_camera_unit_definition *definition =
 				(s_camera_unit_definition *)g_tag_instances[parent->definition_index & 0xffff].bytes;

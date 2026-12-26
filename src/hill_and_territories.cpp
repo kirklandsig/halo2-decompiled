@@ -1427,7 +1427,7 @@ long territory_create_item(long player_index, long territory)
 		territory_marker_position_copy(&placement.position,
 			&g_scenario->marker_entries[(short)g_territories_game_state->marker_indices[territory]].position);
 		s_player_datum *player = player_get_unchecked(player_index);
-		placement.change_color_mask |= k_all_tint_colors_mask;
+		placement.tint_mask |= k_all_tint_colors_mask;
 		game_engine_get_player_colors((s_player_appearance const *)player->appearance, player->team,
 			placement.tint_colors);
 		placement.emblem_settings = player->emblem.value;

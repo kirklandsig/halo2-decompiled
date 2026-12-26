@@ -157,28 +157,19 @@ struct s_player_action
 				struct
 				{
 					short weapon_set_identifier; /* The unit accepts both slots only for its current inventory version. */
-					union
+					union /* one field, read as two types to match the original's code */
 					{
 						char weapon_index;
-						byte main_hand_slot;
-						signed char signed_weapon_index;
+						byte weapon_index_byte;
 					};
-					union
-					{
-						char secondary_weapon_index;
-						signed char signed_offhand_index;
-					};
+					char secondary_weapon_index;
 				};
 				s_unit_weapon_set desired_weapons; /* distinct slots 0 to 3, or NONE for either hand */
 			};
 			short next_grenade_index; /* grenade type 0 or 1, or NONE to keep the unit's selection */
 		};
 	};
-	union
-	{
-		short desired_zoom_level; /* 0 to 3, or NONE for no zoom */
-		word zoom_bits;
-	};
+	short desired_zoom_level; /* 0 to 3, or NONE for no zoom */
 	byte unknown26[2];
 	s_player_action_target target;
 	/* Aim assist is independent of use and melee. Each missing index is NONE. */
@@ -211,13 +202,10 @@ CHECK_OFFSET(s_player_action, confirm_flags, 0x1d);
 CHECK_OFFSET(s_player_action, weapon_set_identifier, 0x1e);
 CHECK_OFFSET(s_player_action, desired_weapons, 0x1e);
 CHECK_OFFSET(s_player_action, weapon_index, 0x20);
-CHECK_OFFSET(s_player_action, main_hand_slot, 0x20);
-CHECK_OFFSET(s_player_action, signed_weapon_index, 0x20);
+CHECK_OFFSET(s_player_action, weapon_index_byte, 0x20);
 CHECK_OFFSET(s_player_action, secondary_weapon_index, 0x21);
-CHECK_OFFSET(s_player_action, signed_offhand_index, 0x21);
 CHECK_OFFSET(s_player_action, next_grenade_index, 0x22);
 CHECK_OFFSET(s_player_action, desired_zoom_level, 0x24);
-CHECK_OFFSET(s_player_action, zoom_bits, 0x24);
 CHECK_OFFSET(s_player_action, target, 0x28);
 CHECK_OFFSET(s_player_action, target_object_index, 0x34);
 CHECK_OFFSET(s_player_action, target_marker_index, 0x38);

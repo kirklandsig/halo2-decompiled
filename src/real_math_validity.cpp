@@ -136,9 +136,9 @@ bool player_input_state_is_valid(s_player_input_state const *state)
 		!(state->buttons & k_player_input_unused_buttons_mask) &&
 		(state->weapons.primary_index == NONE ||
 			(state->weapons.primary_index >= 0 && state->weapons.primary_index < k_unit_weapon_slot_count)) &&
-		(state->weapons.secondary_weapon_index == NONE ||
-			(state->weapons.secondary_weapon_index >= 0 && state->weapons.secondary_weapon_index < k_unit_weapon_slot_count)) &&
-		(state->weapons.primary_index == NONE || state->weapons.primary_index != state->weapons.secondary_weapon_index) &&
+		(state->weapons.secondary_index == NONE ||
+			(state->weapons.secondary_index >= 0 && state->weapons.secondary_index < k_unit_weapon_slot_count)) &&
+		(state->weapons.primary_index == NONE || state->weapons.primary_index != state->weapons.secondary_index) &&
 		(state->zoom_level == NONE || (state->zoom_level >= 0 && state->zoom_level < k_player_input_zoom_level_count)))
 		return true;
 	return false;

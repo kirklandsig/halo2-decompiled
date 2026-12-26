@@ -48,7 +48,7 @@ void havok_component_build_vehicle_bodies(s_havok_component *component)
 {
 	s_vehicle_record *object = (s_vehicle_record *)OBJECT_DATUM_AT(component->object_index);
 	s_vehicle_tag_definition *definition = (s_vehicle_tag_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	bool force_fixed_motion = (bool)((object->vehicle_flags_low >> k_vehicle_fixed_motion_bit) & 1);
+	bool force_fixed_motion = (bool)((object->driving_flags_low >> k_vehicle_fixed_motion_bit) & 1);
 	component->maximum_body_level = (byte)havok_component_build_from_model(component, force_fixed_motion, false, true);
 	char main_body_index = component->main_rigid_body_index;
 	if (main_body_index >= 0 && main_body_index < component->rigid_bodies.size)

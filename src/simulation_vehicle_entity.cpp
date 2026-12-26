@@ -81,7 +81,7 @@ void c_object_type_definition::fill_creation_data(long object_index, long data_s
 	object = OBJECT_DATUM_AT(object_index);
 	state->definition_index = object->definition_index;
 	state->placement_index = object->scenario_placement_index;
-	state->map_item_index = object->map_item_code;
+	state->map_item_index = object->map_item_index;
 	state->emblem_settings = object->emblem_settings;
 
 	definition = (s_object_definition *)g_tag_instances[variant_source->definition_index & k_tag_index_mask].bytes;
@@ -114,7 +114,7 @@ long c_object_type_definition::place_object(long data_size, s_entity_info *info,
 	if (object_index != NONE)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-		object->map_item_code = info->map_item_index;
+		object->map_item_index = info->map_item_index;
 		object_set_physics_at_rest(object_index, true);
 	}
 	return object_index;

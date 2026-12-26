@@ -489,7 +489,7 @@ void actor_refresh_movement_state(long actor_index)
 		s_unit_record *object = (s_unit_record *)moving_object_get(actor->unit_index);
 		long parent_index = object->parent_index;
 		s_unit_record *parent = (s_unit_record *)(parent_index == NONE ? NULL : (byte *)moving_object_get(parent_index));
-		short type = object->type;
+		short type = object->signed_object_type;
 		actor_sample_object_motion(actor->unit_index, (s_actor_perception_origin *)&motion->head_position);
 		point3f point;
 		unit_get_body_marker_position(actor->unit_index, &point);
@@ -629,8 +629,8 @@ void actor_refresh_movement_state(long actor_index)
 		// Cover checks use the unit's vitality, and threat assessment uses its lingering damage.
 		motion->body_vitality_bits = object->body_vitality_bits;
 		motion->shield_vitality_bits = object->shield_vitality_bits;
-		motion->lingering_body_damage_bits = object->lingering_body_damage_bits;
-		motion->lingering_shield_damage_bits = object->lingering_shield_damage_bits;
+		motion->recent_body_damage = object->lingering_body_damage;
+		motion->recent_shield_damage = object->lingering_shield_damage;
 	}
 	motion->combat_strength = unit_get_combat_strength(actor->unit_index);
 	motion->has_cached_player_weight = 0;
@@ -1241,7 +1241,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	// The address keeps the requested count on the stack through placement construction.
 	short const *creature_count_reference = &creature_count;
 	long squad_index = NONE;
-	byte cleanup_eligible = false;
+	bool cleanup_eligible = false;
 	s_actor_spawn_placement placement;
 	placement.position = *point;
 	placement.output_index = NONE;
@@ -1255,7 +1255,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 	{
 		s_actor_view *actor = actor_get(previous);
 		squad_index = actor->squad_index;
-		cleanup_eligible = actor->cleanup_flag;
+		cleanup_eligible = actor->is_cleanup_eligible;
 	}
 	long result = actor_create_from_placement(character_index, squad_index, (s_squad_starting_location const *)&placement, false);
 	if (result != NONE)
@@ -1267,7 +1267,7 @@ long actor_spawn_on_unit_death(point3f const *point, long unit_index, long chara
 			actor->awaiting_squad_flag = true;
 			actor_change_activation(result, true);
 		}
-		actor->cleanup_flag = cleanup_eligible;
+		actor->is_cleanup_eligible = cleanup_eligible;
 		if (actor->is_swarm && actor->swarm_index != NONE)
 		{
 			dword mask = 1;

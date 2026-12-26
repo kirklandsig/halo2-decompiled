@@ -5566,7 +5566,7 @@ void game_engine_clear_map_for_round(void)
 			bool remove;
 			if (object->map_item_index == NONE && engine_object_get(root)->netgame_entry == NONE)
 			{
-				switch (object->type_code)
+				switch (object->signed_object_type)
 				{
 				case _object_kind_weapon:
 					remove = ((s_weapon_definition *)g_tag_instances[((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes)->objective_type == 0;
@@ -5655,12 +5655,12 @@ void game_engine_remove_abandoned_objects(void)
 			long index = state.iterator.object_index;
 			if ((index & 0xffff) % k_cleanup_period_ticks != g_game_time_globals->game_time % k_cleanup_period_ticks)
 				continue;
-			long type = object->type_code;
+			long type = object->signed_object_type;
 			if ((1 << type) & k_object_item_mask)
 			{
 				bool has_ammunition = true;
 				long objective_type = 0;
-				if ((1 << object->type_code) & k_object_weapon_flag)
+				if ((1 << object->signed_object_type) & k_object_weapon_flag)
 				{
 					s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[
 						((s_object_common_datum *)engine_object_get(index))->definition_index & 0xffff].bytes;

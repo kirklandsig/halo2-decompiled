@@ -79,11 +79,7 @@ struct s_simulation_control_packet
 		byte low_buttons;
 	};
 	s_unit_weapon_set weapons;
-	union
-	{
-		short zoom_level; /* NONE or a magnification step from 0 to 2 on the wire */
-		word zoom_bits;
-	};
+	short zoom_level; /* NONE or a magnification step from 0 to 2 on the wire */
 	union
 	{
 		bool trigger_active[k_unit_hand_count][k_weapon_trigger_slots];
@@ -98,11 +94,7 @@ struct s_simulation_control_packet
 		bool did_dry_fire[k_unit_hand_count];
 		byte dry_fire[k_unit_hand_count];
 	};
-	union
-	{
-		bool motion_sensor_active_bool;
-		byte has_reported_motion; /* The player's unit moves fast enough to show on the motion sensor. */
-	};
+	bool has_reported_motion; /* The player's unit moves fast enough to show on the motion sensor. */
 	byte unknown33[0x1];
 };
 CHECK_SIZE(s_simulation_control_packet, 0x34);
@@ -118,7 +110,6 @@ CHECK_OFFSET(s_simulation_control_packet, buttons, 0x10);
 CHECK_OFFSET(s_simulation_control_packet, low_buttons, 0x10);
 CHECK_OFFSET(s_simulation_control_packet, weapons, 0x12);
 CHECK_OFFSET(s_simulation_control_packet, zoom_level, 0x16);
-CHECK_OFFSET(s_simulation_control_packet, zoom_bits, 0x16);
 CHECK_OFFSET(s_simulation_control_packet, trigger_active, 0x18);
 CHECK_OFFSET(s_simulation_control_packet, trigger_flags, 0x18);
 CHECK_OFFSET(s_simulation_control_packet, triggers, 0x18);
@@ -127,7 +118,6 @@ CHECK_OFFSET(s_simulation_control_packet, aim_target, 0x20);
 CHECK_OFFSET(s_simulation_control_packet, did_dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, dry_fire, 0x30);
 CHECK_OFFSET(s_simulation_control_packet, has_reported_motion, 0x32);
-CHECK_OFFSET(s_simulation_control_packet, motion_sensor_active_bool, 0x32);
 
 /* The player's machine reports the root object's world position, orientation and velocities.
    s_player_motion_state in real_math_validity.cpp reads position as a vector to check its components. */

@@ -78,10 +78,10 @@ class c_havok_convex_pair_agent : public c_valued_pair_query
 {
 public:
 	s_havok_convex_search_state state;
-	union
+	union /* one field, read as two types to match the original's code */
 	{
 		long contact_count;
-		int count;
+		int contact_count_int;
 	};
 	char unknown1c[0x20 - 0x1c];
 	union

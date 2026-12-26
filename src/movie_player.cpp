@@ -586,7 +586,7 @@ void bink_playback_open_movie(char const *name, dword flags)
 					((s_interface_quad_request *)g_movie_player_state.material)->shader_scale_x = 1.0f;
 					((s_interface_quad_request *)g_movie_player_state.material)->shader_scale_y = 1.0f;
 					((s_interface_quad_request *)g_movie_player_state.material)->signed_flags = 0;
-					((s_interface_quad_request *)g_movie_player_state.material)->point_sampling = 0;
+					((s_interface_quad_request *)g_movie_player_state.material)->point_sampled = 0;
 					((s_interface_quad_request *)g_movie_player_state.material)->blend_mode = _blend_mode_premultiplied_alpha;
 
 					// Wrap the frame as a linear bitmap so the quad can use pixel coordinates.

@@ -9,8 +9,8 @@ c_motion_dispatch::c_motion_dispatch(void const *position, void const *orientati
 	world_linear_velocity = _mm_setzero_ps();
 	world_angular_velocity = _mm_setzero_ps();
 	sweep_radius = 1.0f;
-	linear_damping_rate = 0;
-	angular_damping_rate = 0;
+	linear_damping = 0;
+	angular_damping = 0;
 	local_centre_inverse_mass = _mm_setzero_ps();
 	previous_centre_and_sweep = *(__m128 const *)position;
 	previous_centre_and_sweep.m128_f32[3] = 0.0f;

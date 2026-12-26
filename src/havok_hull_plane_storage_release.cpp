@@ -9,9 +9,9 @@
 // @retail 0x309960
 inline s_havok_hull_plane_array::~s_havok_hull_plane_array()
 {
-	if ((capacity & k_havok_array_unowned_flag) == 0)
+	if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 	{
-		havok_allocator()->release(data, (capacity & k_havok_array_capacity_mask) * (long)sizeof(__m128), k_havok_array_block_tag);
+		havok_allocator()->release(data, (capacity_and_flags & k_havok_array_capacity_mask) * (long)sizeof(__m128), k_havok_array_block_tag);
 	}
 }
 #endif

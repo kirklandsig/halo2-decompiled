@@ -10948,7 +10948,7 @@ void __stdcall hs_hud_override_hint(short function_index, long thread_index, boo
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_player_hint_globals->override_enabled = arguments[0].boolean;
+		g_player_hint_globals->is_hint_overridden = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }
@@ -10986,7 +10986,7 @@ void __stdcall hs_hud_enable_hints(short function_index, long thread_index, bool
 		definition->parameter_count, definition->parameter_types, initialize);
 	if (arguments)
 	{
-		g_player_hint_globals->show_hints = arguments[0].boolean;
+		g_player_hint_globals->hints_enabled = arguments[0].boolean;
 		hs_thread_return_value(thread_index, 0);
 	}
 }

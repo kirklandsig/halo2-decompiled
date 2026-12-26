@@ -339,10 +339,10 @@ void actor_apply_squad_orders(long actor_index, s_scenario_order const *order)
 		if (order->minimum_alertness > 0)
 			actor_set_alert_state(*index_reference, order->minimum_alertness - 1);
 	}
-	actor->should_avoid_vehicles = avoids_vehicles;
+	actor->avoids_vehicles = avoids_vehicles;
 	actor->is_close_approach_enabled = enables_close_approach;
 	actor_toggle_unit_cloaking(*index_reference, requests_camouflage);
-	if (actor->should_avoid_vehicles && actor->vehicle_index != NONE &&
+	if (actor->avoids_vehicles && actor->vehicle_index != NONE &&
 		actor->unit_index != NONE && actor->first_command_script_index == NONE)
 		unit_request_by_type(actor->unit_index, _unit_request_vehicle_exit);
 	if (actor->location_record_index != NONE)
