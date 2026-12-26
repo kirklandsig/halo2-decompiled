@@ -38,8 +38,11 @@ const char *port_window_setting(const char *name)
 		strcmp(name, "HALO2_PORT_WINDOW_MAP_FILE") == 0 ? file_setting : NULL;
 }
 
+/* each text once, as window.c's */
 void port_window_note(const char *text)
 {
+	if (strstr(said, text))
+		return;
 	notes++;
 	snprintf(said + strlen(said), sizeof(said) - strlen(said), "%s\n", text);
 }
@@ -115,8 +118,8 @@ static void names(void)
 		{"lshift", PORT_WINDOW_KEY, 225}, {"key0", PORT_WINDOW_KEY, 0}, {"key511", PORT_WINDOW_KEY, 511},
 		{"mouseleft", PORT_WINDOW_BUTTON, 1}, {"MouseRight", PORT_WINDOW_BUTTON, 3}, {"mouse5", PORT_WINDOW_BUTTON, 5},
 		{"wheelup", PORT_WINDOW_WHEEL, 1}, {"wheeldown", PORT_WINDOW_WHEEL, 2}, {"mousex", PORT_WINDOW_MOTION, 0}};
-	static const char *const none[] = {"", "f0", "f13", "kp", "kp10", "key", "key512", "key-1", "shift", "mouse6", "space~", "a~", "~", "spac",
-		"spaces"};
+	static const char *const none[] = {"", "f0", "f13", "kp", "kp10", "key", "key512", "key-1", "shift", "mouse6", "space~",
+		"a~", "~", "spac", "spaces"};
 	struct port_window_input input;
 	size_t i;
 	int good = 1;
@@ -125,7 +128,8 @@ static void names(void)
 			input.code == known[i].code && !input.reversed;
 	for (i = 0; i < sizeof(none) / sizeof(none[0]); i++)
 		good &= !port_window_input_named(none[i], strlen(none[i]), &input);
-	good &= port_window_input_named("mousey~", 7, &input) && input.kind == PORT_WINDOW_MOTION && input.code == 1 && input.reversed;
+	good &= port_window_input_named("mousey~", 7, &input) && input.kind == PORT_WINDOW_MOTION && input.code == 1 &&
+		input.reversed;
 	check(good, "a key by its name has its number, and what is no name is none");
 }
 
@@ -142,7 +146,8 @@ static void changes(void)
 	check(!notes && strcmp(map.name, "default, changed") == 0, "the map says that it was changed, and nothing is wrong with it");
 
 	start(NULL, " LEFTTRIGGER:F  ,LeftShoulder : V ,\tRightStick:  MouseRight , ");
-	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && just(PORT_WINDOW_RIGHT_THUMB, "mouseright") &&
+	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
+		just(PORT_WINDOW_RIGHT_THUMB, "mouseright") &&
 		rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_RIGHT_THUMB) && !notes,
 		"spaces and capital letters change nothing, and a gamepad line's name for white is as good");
 
@@ -194,7 +199,8 @@ static void write_wide_file(const char *name, const char *text, int high_first)
 static void no_key(const char *name)
 {
 	start(NULL, "back:none");
-	check(!keys(&map, PORT_WINDOW_BACK) && rest(PORT_WINDOW_BACK, -1, -1) && !notes && strcmp(map.name, "default, changed") == 0,
+	check(!keys(&map, PORT_WINDOW_BACK) && rest(PORT_WINDOW_BACK, -1, -1) && !notes &&
+		strcmp(map.name, "default, changed") == 0,
 		"back:none: the button has no key, all others keep theirs, and there is nothing to tell");
 
 	start(NULL, "Back : NONE, walk:none, a:tab");
@@ -217,7 +223,8 @@ static void no_key(const char *name)
 
 	write_file(name, "back:none\nback:t\nstart:none\n");
 	start(name, NULL);
-	check(just(PORT_WINDOW_BACK, "t") && !keys(&map, PORT_WINDOW_START) && rest(PORT_WINDOW_BACK, PORT_WINDOW_START, -1) && !notes,
+	check(just(PORT_WINDOW_BACK, "t") && !keys(&map, PORT_WINDOW_START) &&
+		rest(PORT_WINDOW_BACK, PORT_WINDOW_START, -1) && !notes,
 		"a later line gives the button a key again");
 	remove(name);
 
@@ -264,8 +271,9 @@ static void lines(const char *name)
 	check(notes == 1 && strstr(said, "map: \"guide:h\" is left out: "), "and what the console's pad has not is told");
 
 	start(NULL, "keybord,Mine,a:k");
-	check(notes == 2 && strstr(said, "map: \"keybord\" is left out: it has no colon.") && strstr(said, "a whole map begins with the word keyboard") &&
-		just(PORT_WINDOW_A, "k"), "the word keyboard misspelt: the log says how a whole map begins");
+	check(notes == 2 && strstr(said, "map: \"keybord\" is left out: it has no colon.") &&
+		strstr(said, "a whole map begins with the word keyboard") && just(PORT_WINDOW_A, "k"),
+		"the word keyboard misspelt: the log says how a whole map begins");
 
 	start(NULL, "a:k, platform:" ELSEWHERE);
 	check(rest(-1, -1, -1) && notes == 1 && strstr(said, "HALO2_PORT_WINDOW_MAP has no line for the keyboard on this system"),
@@ -275,22 +283,27 @@ static void lines(const char *name)
 	start(NULL, "03000000de2800000112000001000000,Some pad,a:b0,b:b1");
 	check(rest(-1, -1, -1) && notes == 1, "a gamepad's line is none for the keyboard");
 
-	write_file(name, "\xef\xbb\xbf# my keys\r\n03000000de2800000112000001000000,Some pad,a:b0,b:b1,\r\n\r\nlefttrigger:f\r\nwhite:v\r\n");
+	write_file(name, "\xef\xbb\xbf# my keys\r\n03000000de2800000112000001000000,Some pad,a:b0,b:b1,\r\n\r\n"
+		"lefttrigger:f\r\nwhite:v\r\n");
 	start(name, NULL);
-	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, -1),
+	check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") &&
+		rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, -1),
 		"a file with a change on each line, beside a remark and a gamepad's line");
-	check(notes == 1 && strstr(said, "no key is left for white"), "(between the two, white had none, and that is all that is said)");
+	check(notes == 1 && strstr(said, "no key is left for white"),
+		"(between the two, white had none, and that is all that is said)");
 	for (int high_first = 0; high_first < 2; high_first++)
 	{
 		write_wide_file(name, "# my keys\r\nlefttrigger:f, white:v\r\nback:none\r\n", high_first);
 		start(name, NULL);
 		check(just(PORT_WINDOW_LEFT_TRIGGER, "f") && just(PORT_WINDOW_WHITE, "v") && !keys(&map, PORT_WINDOW_BACK) &&
 			rest(PORT_WINDOW_LEFT_TRIGGER, PORT_WINDOW_WHITE, PORT_WINDOW_BACK) && !notes,
-			high_first ? "and with the two halves of a letter the other way round" : "a file saved as UTF-16, as some editors of Windows do");
+			high_first ? "and with the two halves of a letter the other way round" :
+			"a file saved as UTF-16, as some editors of Windows do");
 	}
 	write_file(name, "keyboard,first,a:space,\nkeyboard,Mine,a:k,b:l\n");
 	start(name, "a:j");
-	check(just(PORT_WINDOW_A, "j") && just(PORT_WINDOW_B, "l") && map.count == 2 && strcmp(map.name, "Mine, changed") == 0 && !notes,
+	check(just(PORT_WINDOW_A, "j") && just(PORT_WINDOW_B, "l") && map.count == 2 &&
+		strcmp(map.name, "Mine, changed") == 0 && !notes,
 		"the last whole map of a file rules, and the setting's change is made to that");
 	write_file(name, "# nothing yet\n");
 	start(name, NULL);
@@ -298,10 +311,11 @@ static void lines(const char *name)
 		"a file with no line: the log says so, and the port's own map stands");
 	remove(name);
 	start(name, "a:k");
-	check(just(PORT_WINDOW_A, "k") && notes == 1 && strstr(said, "cannot be read"), "a file that is not there: the setting's line still counts");
+	check(just(PORT_WINDOW_A, "k") && notes == 1 && strstr(said, "cannot be read"),
+		"a file that is not there: the setting's line still counts");
 }
 
-/* more pairs than a map has room for */
+/* more pairs than a map has room for, in one line and beside the keys that stay */
 static void full(void)
 {
 	static char line[4000];
@@ -310,8 +324,16 @@ static void full(void)
 	for (i = 0; i < PORT_WINDOW_BINDINGS + 1; i++)
 		snprintf(line + strlen(line), sizeof(line) - strlen(line), "a:key%d,", 300 + i);
 	start(NULL, line);
-	check(notes == 1 && strstr(said, "a map holds 128 pairs at most") && map.count == PORT_WINDOW_BINDINGS,
-		"a line of more pairs than a map holds: the last one is told");
+	check(notes == 2 && strstr(said, "map: \"a:key428\" is left out: a map holds 128 pairs at most") &&
+		map.count == PORT_WINDOW_BINDINGS, "a line of more pairs than a map holds: the last one is told");
+
+	line[0] = 0;
+	for (i = 0; i < 100; i++)
+		snprintf(line + strlen(line), sizeof(line) - strlen(line), "a:key%d,", 300 + i);
+	start(NULL, line);
+	check(notes == 1 && strstr(said, "map: \"a\" is left out in part: a map holds 128 pairs at most") &&
+		map.count == PORT_WINDOW_BINDINGS,
+		"a hundred keys for one button beside the port's own map: the log names the button that did not get them all");
 }
 
 int main(int argc, char **argv)

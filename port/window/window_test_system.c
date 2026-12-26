@@ -706,7 +706,11 @@ void port_window_on_key(unsigned key, int down)
 void port_window_on_button(unsigned button, int down) {}
 void port_window_on_message_time(unsigned milliseconds) {}
 void port_window_on_motion(int dx, int dy) {}
-void port_window_on_wheel(int steps) {}
+static int wheel_notches;
+void port_window_on_wheel(int steps)
+{
+	__atomic_add_fetch(&wheel_notches, steps, __ATOMIC_RELAXED);
+}
 void port_window_on_close(void) {}
 /* The session's end on the window's own thread, while the game's thread ends the window too:
    it goes on once that one has asked for the window to be hidden */
@@ -1232,6 +1236,23 @@ static void pointer_checks(void)
 	check("system", "shown again: the pointer is held in its inside again", is_held());
 }
 
+/* a notch of the wheel is 120; on a fine wheel it comes in parts */
+static void wheel_checks(void)
+{
+	wheel_notches = 0;
+	tell(PORT_SYSTEM_WHEEL, 120u << 16, 0);
+	check("system", "a notch of the wheel is the game's", wheel_notches == 1);
+	tell(PORT_SYSTEM_MOVE_BEGINS, 0, 0);
+	tell(PORT_SYSTEM_WHEEL, 120u << 16, 0);
+	tell(PORT_SYSTEM_WHEEL, 60u << 16, 0);
+	check("system", "but not while the window is held by its title bar, as no key or button is", wheel_notches == 1);
+	tell(PORT_SYSTEM_MOVE_ENDS, 0, 0);
+	tell(PORT_SYSTEM_WHEEL, 60u << 16, 0);
+	check("system", "nor is the half notch turned meanwhile a part of the next one", wheel_notches == 1);
+	tell(PORT_SYSTEM_WHEEL, 60u << 16, 0);
+	check("system", "and afterwards the wheel is the game's again", wheel_notches == 2);
+}
+
 static void hold_checks(void)
 {
 	unsigned long clips;
@@ -1278,8 +1299,8 @@ static void hold_checks(void)
 	later();
 	later();
 	check("system", "and a hold that stands is not asked for again", made_up.clips == clips);
-	check("system", "each hold by the title bar and each menu is told once, its beginning and its end", loops_begun == 3 &&
-		loops_ended == 3);
+	check("system", "each hold by the title bar and each menu is told once, its beginning and its end", loops_begun == 4 &&
+		loops_ended == 4);
 }
 
 int main(int count, char **words)
@@ -1310,6 +1331,7 @@ int main(int count, char **words)
 	for (bar_on_top = 0; all && bar_on_top < 2; bar_on_top++)
 		display_checks(bar_on_top);
 	pointer_checks();
+	wheel_checks();
 	hold_checks();
 	tell(PORT_SYSTEM_KILL_FOCUS, 0, 0);
 	check("system", "the focus gone: the pointer free and shown", same(&made_up.room, &display_place) &&

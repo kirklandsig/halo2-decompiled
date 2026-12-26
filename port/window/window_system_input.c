@@ -26,11 +26,9 @@
 #define PORT_SYSTEM_RAW_MOUSE 0u
 #define PORT_SYSTEM_ABSOLUTE 1u
 #define PORT_SYSTEM_WHOLE_DESKTOP 2u
-/* for metric: the main display's size, and that of all the displays */
-#define PORT_SYSTEM_DISPLAY_WIDTH 0
-#define PORT_SYSTEM_DISPLAY_HEIGHT 1
-#define PORT_SYSTEM_DESKTOP_WIDTH 78
-#define PORT_SYSTEM_DESKTOP_HEIGHT 79
+/* the second word of a key's message: an extended key; one that was down before */
+#define PORT_SYSTEM_EXTENDED (1 << 24)
+#define PORT_SYSTEM_WAS_DOWN (1 << 30)
 #define PORT_SYSTEM_SCAN_OF_KEY 4u /* for map_key: a virtual key to its scan code, 0xe0 above an extended one */
 #define PORT_SYSTEM_WHEEL_NOTCH 120
 #define PORT_SYSTEM_HOLD_MS 250u   /* the pointer's hold is looked at this often */
@@ -114,6 +112,11 @@ enum
 	PORT_SYSTEM_KEY_RIGHT_CONTROL = 228, PORT_SYSTEM_KEY_RIGHT_SHIFT = 229
 };
 
+/* and by their scan codes: a control key, the right one with the extended bit; pause,
+   which with that bit is num lock */
+#define PORT_SYSTEM_CONTROL_SCAN 0x1d
+#define PORT_SYSTEM_PAUSE_SCAN 0x45
+
 /* a key's scan code (set 1, as the key messages give it) to its USB HID usage */
 static const unsigned char port_system_keys[0x5a] = {
 	/* 0x00: unused, escape, 1-0, minus, equals, backspace, tab */
@@ -159,10 +162,9 @@ static unsigned port_system_extended_key(unsigned code)
 	}
 }
 
-/* the keys past the table: F13 to F24, and the extra keys of
-   Japanese, Brazilian and Korean keyboards, numbered as the window library
-   numbers them (the USB keyboard usages), so a map means the same key by
-   both */
+/* the keys past the table: F13 to F24, and the extra keys of Japanese and
+   Brazilian keyboards, numbered as the window library numbers them (the USB
+   keyboard usages), so a map means the same key by both */
 static unsigned port_system_far_key(unsigned code)
 {
 	if (code >= 0x64 && code <= 0x6e)
@@ -197,7 +199,7 @@ static int port_system_made_up_control(void)
 	return port_system.peek(&next, NULL, PORT_SYSTEM_KEYS_FIRST, PORT_SYSTEM_KEYS_LAST, 0) &&
 		(next.message == PORT_SYSTEM_KEY_DOWN || next.message == PORT_SYSTEM_KEY_UP ||
 			next.message == PORT_SYSTEM_ALT_KEY_DOWN || next.message == PORT_SYSTEM_ALT_KEY_UP) &&
-		next.wparam == PORT_SYSTEM_ALT && (next.lparam & (1 << 24)) && next.time == port_system_input.message_time;
+		next.wparam == PORT_SYSTEM_ALT && (next.lparam & PORT_SYSTEM_EXTENDED) && next.time == port_system_input.message_time;
 }
 
 /* With both Shift keys down, Windows can omit the first release message.
@@ -231,8 +233,8 @@ static void port_system_shifts_now(void)
 static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 {
 	unsigned code = (unsigned)(lparam >> 16) & 0xff, key;
-	int extended = (lparam & (1 << 24)) != 0;
-	if (down && (lparam & (1 << 30)))
+	int extended = (lparam & PORT_SYSTEM_EXTENDED) != 0;
+	if (down && (lparam & PORT_SYSTEM_WAS_DOWN))
 		return; /* held: a repeat */
 	if (down && port_system_input.looping)
 		return; /* the loop's: its release may be the loop's too */
@@ -245,10 +247,10 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
 		/* a key made with no scan code (a keyboard on the screen, a
 		   remote desktop, a tool that gives a button a key) */
 		unsigned full = port_system.map_key((uint32_t)virtual_key, PORT_SYSTEM_SCAN_OF_KEY);
-		code = virtual_key == PORT_SYSTEM_PAUSE_KEY ? 0x45 : full & 0xff;
+		code = virtual_key == PORT_SYSTEM_PAUSE_KEY ? PORT_SYSTEM_PAUSE_SCAN : full & 0xff;
 		extended = virtual_key != PORT_SYSTEM_PAUSE_KEY && (full >> 8) == 0xe0;
 	}
-	if (code == 0x1d && !extended && port_system_made_up_control())
+	if (code == PORT_SYSTEM_CONTROL_SCAN && !extended && port_system_made_up_control())
 		return;
 	key = extended ? port_system_extended_key(code) : code < sizeof(port_system_keys) ? port_system_keys[code] :
 		port_system_far_key(code);
@@ -267,7 +269,9 @@ static void port_system_key(uintptr_t virtual_key, intptr_t lparam, int down)
    holding Num Lock for five can open a prompt that takes the game's focus.
    While the window has focus, disable the shortcuts for accessibility
    features that are off. Leave enabled features alone. Restore the
-   shortcuts on focus loss or exit without changing the player's profile. */
+   shortcuts on focus loss or exit without changing the player's profile.
+   For each of the three (sticky, toggle and filter keys): what parameter is
+   asked for to read and to write it, and the size of what it reads. */
 static const struct
 {
 	uint32_t get, set, size;
@@ -357,7 +361,8 @@ static void port_system_motion_came(void *handle)
 {
 	struct port_system_raw_input input;
 	uint32_t size = sizeof(input);
-	if (port_system.raw_data(handle, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size, 16) == (uint32_t)-1 ||
+	if (port_system.raw_data(handle, PORT_SYSTEM_RAW_INPUT_DATA, &input, &size,
+			offsetof(struct port_system_raw_input, flags)) == (uint32_t)-1 ||
 		input.type != PORT_SYSTEM_RAW_MOUSE || port_system_input.looping)
 		return;
 	if (input.flags & PORT_SYSTEM_ABSOLUTE)
@@ -397,6 +402,8 @@ static void port_system_button(unsigned button, int down)
 static void port_system_wheel_came(int turned)
 {
 	int steps;
+	if (port_system_input.looping)
+		return; /* the window is held by its title bar: no key or button is the game's then either */
 	if ((turned > 0) != (port_system_input.wheel_part > 0))
 		port_system_input.wheel_part = 0;
 	port_system_input.wheel_part += turned;

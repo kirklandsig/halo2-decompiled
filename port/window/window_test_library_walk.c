@@ -49,15 +49,20 @@ static int wide, high, sized; /* the window as the player made it, once they did
 static unsigned frame_width = 640, frame_height = 480;
 static unsigned char *walk_frame;
 
+/* the library's events, by their numbers: one of the window's, with what happened to
+   it; and the renderer's pictures or its device gone */
+enum { WINDOW_EVENT = 0x200, TARGETS_LOST = 0x2000, DEVICE_LOST = 0x2001 };
+enum { EXPOSED = 3, RESIZED = 5, SIZE_CHANGED = 6, MINIMISED = 7, RESTORED = 9 };
+
 static void tell_size(int width, int height)
 {
-	static const int kinds[2] = {6, 5};
+	static const int kinds[2] = {SIZE_CHANGED, RESIZED};
 	int i;
 	library.width = width;
 	library.height = height;
 	for (i = 0; i < 2; i++)
 	{
-		uint32_t *event = event_of(0x200);
+		uint32_t *event = event_of(WINDOW_EVENT);
 		event[3] = (uint32_t)kinds[i];
 		event[4] = (uint32_t)width;
 		event[5] = (uint32_t)height;
@@ -211,7 +216,7 @@ static void step(void)
 			break;
 		set_focus(0, 1);
 		minimised = 1;
-		push_window(7);
+		push_window(MINIMISED);
 		break;
 	case 5:
 	case 6:
@@ -219,8 +224,8 @@ static void step(void)
 		if (!minimised)
 			break;
 		minimised = 0;
-		push_window(9);
-		push_window(3);
+		push_window(RESTORED);
+		push_window(EXPOSED);
 		set_focus(1, 1);
 		break;
 	case 7:
@@ -251,11 +256,11 @@ static void step(void)
 		break;
 	case 11:
 		did("the renderer's targets lost");
-		event_of(0x2000);
+		event_of(TARGETS_LOST);
 		break;
 	case 12:
 		did("the renderer's device lost");
-		event_of(0x2001);
+		event_of(DEVICE_LOST);
 		break;
 	case 13:
 		i = pick(3);

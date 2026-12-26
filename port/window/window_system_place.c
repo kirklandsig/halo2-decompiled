@@ -27,7 +27,8 @@
 #define PORT_SYSTEM_DEFAULT_PLACE ((int)0x80000000u) /* for create: where the system likes */
 #define PORT_SYSTEM_SHOW 5                           /* for show_window */
 #define PORT_SYSTEM_SHOWN_MAXIMISED 3u               /* in a placement */
-#define PORT_SYSTEM_NEAREST_MONITOR 2u               /* for monitor_of: where the window is on none */
+#define PORT_SYSTEM_NO_MONITOR 0u                    /* for monitor_of, where the window is on none: none, */
+#define PORT_SYSTEM_NEAREST_MONITOR 2u               /* or the nearest */
 #define PORT_SYSTEM_WORK_AREA 0x30u                  /* for parameter: the main display less its task bar */
 #define PORT_SYSTEM_SETTLE_MS 250u                   /* wait for stable display bounds before refitting full screen */
 #define PORT_SYSTEM_ASK_TRIES 3                      /* maximum retries for one requested window size */
@@ -80,8 +81,8 @@ static int port_system_main_display(struct port_system_rect *whole)
 		whole->bottom > whole->top)
 		return 1;
 	whole->left = whole->top = 0;
-	whole->right = port_system.metric(0);
-	whole->bottom = port_system.metric(1);
+	whole->right = port_system.metric(PORT_SYSTEM_DISPLAY_WIDTH);
+	whole->bottom = port_system.metric(PORT_SYSTEM_DISPLAY_HEIGHT);
 	return whole->right > 0 && whole->bottom > 0;
 }
 
@@ -407,7 +408,7 @@ static void port_system_find_place(void)
 {
 	struct port_system_monitor monitor;
 	struct port_system_rect at, room;
-	const int seen = port_system.monitor_of(port_system_window, 0) != NULL;
+	const int seen = port_system.monitor_of(port_system_window, PORT_SYSTEM_NO_MONITOR) != NULL;
 	if (!port_system.window_rect(port_system_window, &at) || !port_system_named_display(&monitor) ||
 		monitor.work.right <= monitor.work.left || monitor.work.bottom <= monitor.work.top)
 		return;

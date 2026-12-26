@@ -1,8 +1,8 @@
 /* port/window/window_script.c: the keyboard and the mouse played by a script.
-   HALO2_PORT_WINDOW_KEY_SCRIPT names a text file of timed steps (docs/scripts_and_counts.md, "A
-   scripted keyboard and mouse"), in the form of the runtime's gamepad script
-   (port/runtime/docs/gamepad_script.md, "A scripted gamepad") with the names of a map's keys
-   and mouse buttons in place of the gamepad's.
+   HALO2_PORT_WINDOW_KEY_SCRIPT names a text file of timed steps
+   (docs/scripts_and_counts.md, "A scripted keyboard and mouse"). They look like those
+   of the runtime's gamepad script (port/runtime/docs/gamepad_script.md), with the
+   names of a map's keys and mouse buttons in place of the gamepad's.
 
    It is for a run with nobody at the keyboard whose input must still come the
    keyboard's way: through the map, the taps, the mouse's speed and the window's
@@ -41,6 +41,8 @@
 #define PORT_WINDOW_SCRIPT_WORDS 6
 /* a followed file is looked at again after this long (seconds) */
 #define PORT_WINDOW_SCRIPT_LOOK 0.05
+#define PORT_WINDOW_SCRIPT_HOLD 0.5           /* a press without a hold of its own (seconds) */
+#define PORT_WINDOW_SCRIPT_READS 4294967295.0 /* the most reads a time can count to */
 
 enum
 {
@@ -117,15 +119,16 @@ static int port_window_script_when(const char *word, struct port_window_when *wh
 	when->value = strtod(word, &end);
 	when->in_reads = strcmp(end, "r") == 0;
 	if (when->in_reads)
-		return when->value <= 4294967295.0 && when->value == (double)(unsigned long)when->value;
+		return when->value <= PORT_WINDOW_SCRIPT_READS && when->value == (double)(unsigned long)when->value;
 	return *end == 0;
 }
 
+/* the mouse's speed: a number (strtod takes the words nan and inf too, which are none) */
 static int port_window_script_speed(const char *word, double *speed)
 {
 	char *end;
 	*speed = strtod(word, &end);
-	return end != word && *end == 0;
+	return end != word && *end == 0 && *speed >= -1e9 && *speed <= 1e9;
 }
 
 /* the line cut into its words, up to a remark: how many there are */
@@ -196,6 +199,22 @@ static int port_window_script_line(char *line, struct port_window_step *step, co
 	return *why ? -1 : 1;
 }
 
+/* The next line of the file, without what does not fit in it: that is the end of a long
+   remark, and is passed over. 0 at the file's end. WHOLE: whether the line has its own
+   end, or the file's comes first */
+static int port_window_script_next_line(char *line, int size, int *whole)
+{
+	int c = '\n';
+	if (!fgets(line, size, port_window_script.file))
+		return 0;
+	if (!strchr(line, '\n'))
+		do
+			c = fgetc(port_window_script.file);
+		while (c != '\n' && c != EOF);
+	*whole = c == '\n';
+	return 1;
+}
+
 /* the file's lines from where it was left. FOLLOW: a last line without its end
    is one that somebody is still writing, and is left until it is whole */
 static void port_window_script_lines(int follow)
@@ -203,13 +222,13 @@ static void port_window_script_lines(int follow)
 	static char line[512];
 	for (;;)
 	{
-		struct port_window_step step = {.hold = {0.5, 0}};
+		struct port_window_step step = {.hold = {PORT_WINDOW_SCRIPT_HOLD, 0}};
 		const char *why;
 		const long at = ftell(port_window_script.file);
-		int kind;
-		if (!fgets(line, sizeof(line), port_window_script.file))
+		int kind, whole;
+		if (!port_window_script_next_line(line, sizeof(line), &whole))
 			break;
-		if (follow && !strchr(line, '\n') && strlen(line) + 1 < sizeof(line))
+		if (follow && !whole)
 		{
 			fseek(port_window_script.file, at, SEEK_SET);
 			break;
@@ -282,7 +301,8 @@ void port_window_script_read(void)
 
 /* ---- the steps ---- */
 
-static void port_window_script_say(const struct port_window_step *step, const char *what, const struct port_window_moment *now)
+static void port_window_script_say(const struct port_window_step *step, const char *what,
+	const struct port_window_moment *now)
 {
 	fprintf(stderr, "port window: key script: %.2f s (line %d, read %lu): %s%s%s\n", now->seconds, step->line, now->reads,
 		step->name, step->name[0] ? " " : "", what);
@@ -330,7 +350,7 @@ static int port_window_script_due(const struct port_window_step *step, const str
 		at.value += at.in_reads ? (double)port_window_script.made_at.reads : port_window_script.made_at.seconds;
 	if (!port_window_script_reached(&at, now))
 		return 0;
-	if (step->action == PORT_WINDOW_STEP_TAP)
+	if (step->action == PORT_WINDOW_STEP_TAP) /* one read has the last tap down, the next one up */
 		return !port_window_script.tapped || now->reads >= port_window_script.tap_reads + 2;
 	return step->action != PORT_WINDOW_STEP_PRESS || port_window_script.held_count < PORT_WINDOW_SCRIPT_HELD;
 }

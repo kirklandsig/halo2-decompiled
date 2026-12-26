@@ -115,8 +115,9 @@ static int port_window_number(const char *text, size_t length, int limit)
 	return value < limit ? value : -1;
 }
 
-/* the keys whose numbers follow from their names: a letter, a digit, f1 to
-   f12, kp0 to kp9, and keyN for any key by its number; or -1 */
+/* the keys whose numbers follow from their names, or -1: a to z are 4 to 29, 1 to
+   9 and then 0 are 30 to 39, f1 to f12 are 58 to 69, kp1 to kp9 and then kp0 are
+   89 to 98, and keyN is any key by its number */
 static int port_window_key_numbered(const char *text, size_t length)
 {
 	const int first = length ? port_window_lower((unsigned char)text[0]) : 0;
@@ -322,7 +323,7 @@ static int port_window_pair(struct port_window_piece pair, unsigned own_key, str
 	else if (element < 0)
 		port_window_no_button(why, room, button, key);
 	else if (port_window_named(key.at, key.length, "none"))
-		binding->input.kind = PORT_WINDOW_NO_KEY;
+		binding->input = (struct port_window_input){.kind = PORT_WINDOW_NO_KEY};
 	else if (!port_window_input_named(key.at, key.length, &binding->input))
 		port_window_no_key(why, room);
 	else if (by_mouse && binding->input.kind != PORT_WINDOW_MOTION)
@@ -397,8 +398,8 @@ static int port_window_gives(const struct port_window_map *map, const struct por
 	return 0;
 }
 
-/* whether nothing drives this part of the gamepad: a stick's side has the
-   mouse as well */
+/* whether nothing drives this part of the gamepad. A stick's side has the mouse
+   as well: there are eight sides, two to an axis */
 static int port_window_is_bare(const struct port_window_map *map, int element)
 {
 	const int side = element - PORT_WINDOW_HALVES;
@@ -419,8 +420,12 @@ static void port_window_map_change(struct port_window_map *map, const struct por
 		if (!port_window_drives(changes, before.bindings[i].element) && !port_window_gives(changes, &before.bindings[i]))
 			map->bindings[map->count++] = before.bindings[i];
 	for (i = 0; i < changes->count; i++)
-		if (changes->bindings[i].input.kind != PORT_WINDOW_NO_KEY)
-			port_window_map_add(map, &changes->bindings[i]);
+		if (changes->bindings[i].input.kind != PORT_WINDOW_NO_KEY && !port_window_map_add(map, &changes->bindings[i]))
+		{
+			snprintf(note, sizeof(note), "map: \"%s\" is left out in part: a map holds %d pairs at most",
+				port_window_elements[changes->bindings[i].element].plain, PORT_WINDOW_BINDINGS);
+			port_window_note(note);
+		}
 	/* a player who gives a key away may not think of what it did before */
 	for (i = 0; i < PORT_WINDOW_ELEMENTS; i++)
 		if (port_window_is_bare(map, i) && !port_window_is_bare(&before, i) && !port_window_drives(changes, i))

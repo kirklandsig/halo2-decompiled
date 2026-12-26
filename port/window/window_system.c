@@ -35,7 +35,9 @@
 /* a look at the queue that leaves the message there, and one that takes it */
 #define PORT_SYSTEM_LEAVE 0
 #define PORT_SYSTEM_REMOVE 1
+#define PORT_SYSTEM_TAKE_MOST 4096     /* so many messages at one look, so that a flood of them holds no frame */
 #define PORT_SYSTEM_HIDE 0             /* for show_window */
+#define PORT_SYSTEM_INSIDE 1           /* where a press was: in the window's inside, and not on its frame */
 #define PORT_SYSTEM_ACTIVATE_AND_EAT 2 /* the answer to a press on a window that is not active */
 #define PORT_SYSTEM_ROOT_OWNER 3u      /* for owner: past those between them */
 #define PORT_SYSTEM_ARROW ((const char *)(uintptr_t)32512)
@@ -194,12 +196,12 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		return 0;
 	case PORT_SYSTEM_MOUSE_ACTIVATE:
 		/* a press on the title bar or the frame: the pointer is the player's until the
-		   release (the window's inside is hit test 1) */
-		if ((lparam & 0xffff) != 1 && ((lparam >> 16) & 0xffff) != 0)
+		   release */
+		if ((lparam & 0xffff) != PORT_SYSTEM_INSIDE && ((lparam >> 16) & 0xffff) != 0)
 			port_system_frame_pressed();
 		/* a press inside that brings the player back to the window makes it the active one
 		   and is no shot in the game: the system drops the press on this answer */
-		else if ((lparam & 0xffff) == 1)
+		else if ((lparam & 0xffff) == PORT_SYSTEM_INSIDE)
 			return PORT_SYSTEM_ACTIVATE_AND_EAT;
 		break;
 	case PORT_SYSTEM_SESSION_END:
@@ -235,7 +237,8 @@ static intptr_t PORT_SYSTEM_CALL port_system_procedure(void *window, uint32_t me
 		break;
 	case PORT_SYSTEM_COMMAND:
 		/* the menu by a key alone; and what the system does when keyboard and mouse
-		   rest, as a gamepad's player touches neither */
+		   rest, as a gamepad's player touches neither. (A command's low four bits are the
+		   system's own) */
 		if ((wparam & 0xfff0) == PORT_SYSTEM_KEY_MENU || (wparam & 0xfff0) == PORT_SYSTEM_SCREEN_SAVER ||
 			(wparam & 0xfff0) == PORT_SYSTEM_DISPLAY_OFF)
 			return 0;
@@ -277,7 +280,7 @@ static void port_system_take_all(void)
 	int taken;
 	double asked, got;
 	port_system_asked_at = port_system_now();
-	for (taken = 0; taken < 4096; taken++)
+	for (taken = 0; taken < PORT_SYSTEM_TAKE_MOST; taken++)
 	{
 		int any;
 		asked = port_window_clock();
@@ -561,10 +564,11 @@ static void port_system_pump(void)
 	}
 }
 
-/* Whether the queue may hold a message (docs/scripts_and_counts.md, "Where the events' time goes"): by the
-   system's status of it, whose high half has the kinds that wait, read without a turn of
-   Wine's server. Once a second the answer is yes all the same: only an ask of the queue
-   tells the system that the program still answers, and the pointer's hold is looked at then */
+/* Whether the queue may hold a message (docs/scripts_and_counts.md, "Where the events'
+   time goes"): by the system's status of it, whose high half has the kinds that wait, read
+   without a turn of Wine's server. Once a second the answer is yes all the same: only an ask
+   of the queue tells the system that the program still answers, and the pointer's hold is
+   looked at then */
 #define PORT_SYSTEM_ALL_KINDS 0x04ffu
 static int port_system_has_messages(void)
 {

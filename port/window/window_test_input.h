@@ -625,7 +625,7 @@ static void mode_keys(const char *mirrored_text)
 	TEST_CHECK("keys", "the first frame opens the window", present_test_frame() == 1);
 	port_window_read_status(&status);
 	TEST_CHECK("keys", "the window read its key script: steps, and the lines it cannot read counted and left out",
-		status.key_script_steps > (int)mirrored && status.key_script_refused == 8 && status.key_script_made == 0);
+		status.key_script_steps > (int)mirrored && status.key_script_refused == 9 && status.key_script_made == 0);
 	TEST_CHECK("keys", "the window takes port 1 beside the gamepad script's port 0", status.port == 1 &&
 		status.script_port == 0);
 	start_input();

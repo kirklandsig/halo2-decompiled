@@ -108,7 +108,7 @@ static int port_system_draw(const unsigned char *pixels, unsigned width, unsigne
 		frame.pitch = picture->width * 4;
 	}
 	memset(&header, 0, sizeof(header));
-	header.size = 40;
+	header.size = offsetof(struct port_system_bitmap, colours);
 	/* The bitmap width includes row padding. The source rectangle stops at frame.width. */
 	header.width = (int32_t)(frame.pitch / 4);
 	header.height = -(int32_t)frame.height;

@@ -6,11 +6,11 @@
 
 #define _GNU_SOURCE
 #include <dlfcn.h>
-#include <stddef.h>
 #include <stdint.h>
 
-/* the next frames that fail (-1: every one from now on), those that did,
-   and what the library's window flags lack (the keyboard's focus) */
+/* set and read by the test (window_test_picture.h, mode_lost): the next frames that
+   fail (-1: every one from now on) and those that did; and what the library's flags of
+   the window lack, or have in addition (the keyboard's focus) */
 int window_test_lost_frames, window_test_lost_failed;
 uint32_t window_test_lost_flags, window_test_lost_more_flags;
 
