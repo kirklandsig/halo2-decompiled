@@ -564,6 +564,7 @@ real sound_source_get_listener_distance(long listener_index, s_sound_location_so
 		}
 		case _sound_distance_from_column:
 		{
+			// Height decides whether the listener is within the column's reach.
 			real clamped = 0.0f;
 
 			if (!(0.0f > dz))
@@ -589,6 +590,7 @@ real sound_source_get_listener_distance(long listener_index, s_sound_location_so
 		break;
 	}
 	default:
+		// The listener is already the origin for a relative sound.
 		result = magnitude3d((vector3f const *)&source->position);
 		break;
 	}

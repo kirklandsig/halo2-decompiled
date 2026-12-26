@@ -46,6 +46,7 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 	bool load = ((flags >> (long)_sound_cache_load_bit) & 1) != 0;
 	bool lock = ((flags >> (long)_sound_cache_lock_bit) & 1) != 0;
 
+	// Only a sound with a tag can start a read.
 	if (chunk->cache_index == NONE && owner != NONE && load)
 	{
 		sound_cache_load_chunk(chunk, owner);
@@ -56,6 +57,7 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 		sound_cache_page_touch(g_sound_cache_allocator, chunk->cache_index);
 		s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(chunk->cache_index);
 
+		// A caller waiting for samples yields until the read finishes.
 		if (wait_for_load)
 		{
 			if (!entry->read_finished)
@@ -83,6 +85,7 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk,
 		}
 	}
 
+	// A chunk without a cache entry never counts as loading.
 	if (!(result & _sound_cache_read_finished_flag) && chunk->cache_index != NONE)
 	{
 		result |= _sound_cache_loading_flag;

@@ -535,6 +535,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 			s_link_connection *connection = &((s_link_connection *)g_link_connections)[channel->connection_index];
 			if (connection->state == _link_connection_state_established)
 			{
+				// A host expects a client, and a client expects the host.
 				short type;
 				switch (world->state)
 				{
@@ -556,6 +557,7 @@ bool simulation_watcher_create_view(long channel_index, s_simulation_world_owner
 				s_machine_address machine =
 					*(const s_machine_address *)(*(const XNADDR *const volatile *)&address)->abEnet;
 				simulation_world_create_view(type, &machine, machine_index, 0);
+				// Only the host needs an address to distinguish its views.
 				world = watcher->world;
 				c_simulation_view *view;
 				if (simulation_world_has_authority(world))
@@ -822,6 +824,7 @@ inline c_replication_packet_client::~c_replication_packet_client()
 bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *watcher, long current_member)
 {
 	c_simulation_view **view_address = (c_simulation_view **)&current_member;
+	// Only machines with surviving views count as present.
 	dword present = 0;
 	s_view_iterator iterator;
 	iterator.mask = NONE;
@@ -852,6 +855,7 @@ bool __stdcall simulation_watcher_update_client_views(s_simulation_world_owner *
 			present |= 1 << view->machine_index;
 	}
 
+	// The host tries new and replacement views in session order.
 	if (watcher->world->connection_state != _world_connection_gave_up)
 	{
 		c_network_game_session *session = watcher->session;

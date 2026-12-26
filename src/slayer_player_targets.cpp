@@ -18,6 +18,7 @@ enum
 // Slayer clears the first four longs of the match state reserved for the current game type.
 struct s_slayer_state
 {
+	// Slayer never reads these four words after map setup.
 	long unknown00;
 	long unknown04;
 	long unknown08;

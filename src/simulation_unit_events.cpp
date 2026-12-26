@@ -932,6 +932,7 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 			s_unit_record *vehicle = UNIT_OBJECT(vehicle_index);
 			if ((1 << vehicle->type) & k_object_vehicle_flag)
 			{
+				// The boarding seat must have a target seat.
 				long const *seat_index = (long const *)payload;
 				if (*seat_index != NONE && !unit_action_active(unit_index, _unit_request_vehicle_board))
 				{
@@ -941,6 +942,7 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 						s_unit_seat_definition *seat = &((s_unit_seat_definition *)definition->unit.seats.address)[*seat_index];
 						if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) && seat->boarding_target_seat != NONE)
 						{
+							// A rider in the right seat skips entry.
 							bool enter = false;
 							if (unit->parent_index == NONE)
 								enter = true;
@@ -962,6 +964,7 @@ bool c_unit_board_vehicle_event_definition::v11(long entity_count, long const *e
 								request.vehicle_entry.forces_seat_entry = false;
 								unit_request_dispatch(unit_index, &request);
 							}
+							// The unit must occupy the seat before boarding.
 							if (unit->parent_index == vehicle_index && unit->parent_seat_index == *seat_index)
 							{
 								unit_request_by_type(unit_index, _unit_request_vehicle_board);
@@ -1434,6 +1437,7 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 {
 	s_game_engine_player_update *update = (s_game_engine_player_update *)state;
 	dword update_flags = 0;
+	// The death marker carries its own lifetime in ticks.
 	if (bitstream_read_flag(stream))
 	{
 		update->respawn_ticks = bitstream_read_number(stream, k_respawn_ticks_bits);
@@ -1456,6 +1460,7 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 		update->has_teleporter_warning = bitstream_read_flag(stream);
 		update_flags |= 1 << k_player_teleporter_field;
 	}
+	// Omitted samples stay zero in the connection report.
 	if (bitstream_read_flag(stream))
 	{
 		memset(&update->connection_statistics, 0, sizeof(update->connection_statistics));
@@ -1472,6 +1477,7 @@ bool c_game_engine_player_entity_definition::v15(long is_creation, dword *flags,
 		update->connection_statistics.loss_percent = (short)bitstream_read_number(stream, k_loss_percent_bits);
 		update_flags |= 1 << k_player_statistics_field;
 	}
+	// Lives and the betrayer slot both use zero for NONE.
 	if (bitstream_read_flag(stream))
 	{
 		update->remaining_life_count = (short)(bitstream_read_number(stream, k_remaining_lives_bits) - 1);

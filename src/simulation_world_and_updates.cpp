@@ -2064,6 +2064,7 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 	case _world_synchronous_client:
 		if (!world_receiving_join_data(world))
 	{
+		// The local machine keeps its address and slot across the restart.
 		s_simulation_world_owner *owner = world->owner;
 		s_simulation_distribution *distribution = world->distribution;
 		long local_member = world->local_member_index;
@@ -2087,15 +2088,18 @@ bool simulation_world_become_authority(c_simulation_world_state *world)
 		break;
 	case _world_distributed_client:
 	{
+		// The new host takes over the existing world in place.
 		simulation_world_disconnect(world);
 		world->state = _world_distributed_authority;
 		g_current_game->simulation_mode = _simulation_distributed_authority;
 		replication_table_take_ownership((s_replication_entity_table *)world->distribution);
 		simulation_world_rebuild_players(world);
+		// The host restores missing objects and regroups breakable surfaces.
 		object_placement_spawn_map_objects(true);
 		object_placement_spawn_missing_bsp_objects();
 		breakable_surface_release_groups();
 		breakable_surface_build_groups();
+		// The new host resumes tracking results for players and teams.
 		void *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
 		if (engine)
 			game_engine_on_authority_change(engine);
@@ -2337,6 +2341,7 @@ void simulation_get_next_tick_update(s_simulation_block_data *block)
 void __stdcall simulation_apply_tick_update(byte *block)
 {
 	s_simulation_block_data *input = (s_simulation_block_data *)block;
+	// Controls for units that have disappeared go unused.
 	for (long i = 0; i < k_actor_control_count; i++)
 	{
 		if (input->actor_mask & (1 << i))
@@ -2345,6 +2350,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 				unit_apply_control_state(input->actor_indices[i], input->actor_states[i]);
 		}
 	}
+	// Joining players use this tick's list of machines.
 	if (input->has_machine_changes)
 		players_set_machines(input->machine_list.mask, input->machine_list.machines);
 	for (long j = 0; j < input->player_update_count; j++)
@@ -2378,6 +2384,7 @@ void __stdcall simulation_apply_tick_update(byte *block)
 			break;
 		}
 	}
+	// Clients mirror the host's work before and after a save.
 	if (input->run_save_callbacks &&
 		(SIMULATION_WORLD->state == _world_synchronous_client || SIMULATION_WORLD->state == _world_distributed_client))
 	{

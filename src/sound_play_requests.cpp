@@ -74,7 +74,7 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 #if GAME_BUILD
 	/* sound_marker_is_equal compares the whole marker for voice sharing. Clear the padding
 	   and the gains here so unused bytes cannot make otherwise identical markers differ. */
-	description->unknown02[0] = description->unknown02[1] = 0;
+	description->padding[0] = description->padding[1] = 0;
 	description->left_gain = description->right_gain = 0;
 #endif
 

@@ -537,6 +537,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 {
 	s_squad_datum *squad;
 	s_scenario_order *definition;
+	// Borrowed areas can lead through several squads.
 	for (;;)
 	{
 		if (squad_index == NONE)
@@ -586,6 +587,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 	}
 	else
 	{
+		// An empty starting zone ends the search immediately.
 		s_loaded_scenario *scenario = g_scenario;
 		s_squad_placement_definition *entry = &scenario->squads[(word)squad_index];
 		iterator->zone_index = entry->starting_zone;
@@ -600,6 +602,7 @@ void squad_begin_area_search(s_squad_iterator *iterator, short squad_index, shor
 				iterator->next = NONE;
 		}
 	}
+	// The search defaults to areas for troops on foot.
 	iterator->flags = flags;
 	iterator->unknown0b = false;
 	iterator->uses_vehicle_areas = false;
@@ -2759,6 +2762,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 							vehicle->next_squad_vehicle_index = first_new_vehicle;
 							vehicle->starting_location_name = placement_entry->location_name;
 							first_new_vehicle = vehicle_index;
+							// A squad without a team can inherit the vehicle's default.
 							if (!SQUAD_FIELD(squad, byte, team_byte))
 							{
 								s_unit_definition *definition = (s_unit_definition *)g_tag_instances[vehicle->definition_index & 0xffff].bytes;
@@ -2768,6 +2772,7 @@ void squad_spawn(short actor_count, long squad_index, short location_index, bool
 							else
 								vehicle->team = (signed char)squad->team_byte;
 							simulation_object_create_entities(vehicle_index);
+							// A child of the new vehicle may own the seat.
 							if (placement_entry->vehicle_seat_mode != k_spawn_vehicle_only)
 							{
 								long seat_owner_index = NONE;

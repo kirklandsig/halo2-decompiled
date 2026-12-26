@@ -265,7 +265,7 @@ struct s_simulation_world_actor
 	long actor_index;  /* Control slot, or NONE when vacant. */
 	long unit_index;  /* Object that receives the controls. */
 	long world;  /* Address of the owning world, zero when the slot is vacant. */
-	byte unknown0c[4];
+	byte unknown0c[4];  /* The constructor clears only the first byte. None are read. */
 	long time;  /* Game tick of the last controls, or NONE until set. */
 	dword state[k_actor_state_words];
 };

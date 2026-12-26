@@ -263,6 +263,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 		long count = 0;
 		sound_portal_find_ambient_paths((s_portal_path_bsp *)bsp, cluster, point, k_farthest_ambient_loop,
 			indices, path_decibel_bits, portals, clusters, &count);
+		// The shortest path to each loop supplies its initial gains.
 		s_loop_path_choices choices;
 		choices.count = 0;
 		for (long i = 0; i < count && choices.count != k_maximum_heard_loops; i++)
@@ -297,6 +298,7 @@ void __stdcall sound_ambience_update_loops(s_loop_path_bsp *bsp, long listener, 
 							choice->portal = 1.0f;
 							choice->outside = 1.0f;
 						}
+						// Weather can fade all three gains and switch tracks.
 						if (sound->flags & _background_sound_follows_weather_flag)
 						{
 							real scale = g_weather_fade_current;

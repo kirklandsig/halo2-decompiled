@@ -35731,3 +35731,5 @@ identifier	c_device_type::v34	c_device_type::get_smoothing
 identifier	c_device_type::v35	c_device_type::set_smoothing
 identifier	c_game_engine_player_entity_definition::v7	c_game_engine_player_entity_definition::has_live_object
 identifier	c_breakable_surface_group_entity_definition::v7	c_breakable_surface_group_entity_definition::has_live_object
+field	s_sound_marker.unknown02	padding
+field	s_sound_source_description.unknown02	padding
