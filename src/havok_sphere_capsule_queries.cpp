@@ -119,6 +119,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 	s_havok_sphere_contact_shape const *sphere = (s_havok_sphere_contact_shape const *)a->shape;
 	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
 	__m128 const *centre = &a->motion->transform.position;
+	// Both ends of the capsule axis move into world space.
 	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
 	c_query_transform const *transform = &b->motion->transform;
@@ -129,6 +130,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		end++;
 		vertex++;
 	}
+	// The nearest point on the axis determines the gap.
 	__m128 nearest;
 	havok_segment_find_closest_point(*centre, ends[0].value, ends[1].value, nearest);
 	float const radius = sphere->radius + capsule->radius;
@@ -140,6 +142,7 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	if (!(distance_squared >= limit * limit))
 	{
+		// Off the axis, the normal points towards the sphere centre.
 		float distance;
 		if (distance_squared > 0.0f)
 		{
@@ -175,10 +178,12 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *sphere_body, voi
 			normal[first] = axis.m128_f32[second];
 			normal[second] = negated;
 		}
+		// The contact lies one capsule radius from the axis.
 		contact->normal.scale_to_unit_length();
 		contact->position = _mm_add_ps(*centre,
 			_mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact->normal.value));
 		contact->position_and_distance[3] = distance - radius;
+		// Only a new contact needs an ID from the owner.
 		if (id == k_havok_contact_id_none)
 		{
 			id = owner->add_contact(a, b, input, (s_havok_agent_contact_point *)contact);

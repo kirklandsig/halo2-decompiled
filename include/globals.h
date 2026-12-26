@@ -1283,7 +1283,7 @@ struct s_structure_bsp_tag
 	byte unknown148[0x1e4 - 0x148];
 	long collision_tree_code;  /* The search tree for the level's fixed collision body. */
 	byte unknown1e8[0x204 - 0x1e8];
-	long field_204;  /* Positive when the level supplies a surface tree. */
+	long surface_tree_count;  /* Positive when the level supplies a surface tree. */
 	long surface_tree_handle;
 	byte unknown20c[0x214 - 0x20c];
 	long water_plane_count;

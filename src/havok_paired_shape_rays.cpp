@@ -39,15 +39,15 @@ public:
 	virtual void slot5() = 0;
 	virtual void slot6() = 0;
 	virtual void slot7() = 0;
-	virtual c_havok_ray_test_result slot8(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) = 0;
-	virtual void slot9(void const *a, const c_havok_pair_ray_body *query, void *c) = 0;
+	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *a, s_havok_collection_ray_hit *b) = 0;
+	virtual void collect_hit(void const *a, const c_havok_pair_ray_body *query, void *c) = 0;
 };
 
 // @retail 0x2fe1a0
 c_havok_ray_test_result c_pair_shape::cast_ray(
 	s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
-	return target->slot8(ray, hit);
+	return target->cast_ray(ray, hit);
 }
 
 // @retail 0x2fe1c0
@@ -55,5 +55,5 @@ void c_pair_shape::collect_hit(void const *ray, const s_shape_query_body *body, 
 {
 	c_havok_pair_ray_body query(body);
 	query.set_shape(target);
-	target->slot9(ray, &query, collector);
+	target->collect_hit(ray, &query, collector);
 }

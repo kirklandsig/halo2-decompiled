@@ -49,6 +49,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 		s_havok_sphere_triangle_test_shape const *triangle = b->shape;
 		__m128 const *centre = &a->placement->transform.position;
 		c_query_transform const *frame = &b->placement->transform;
+		// The distance test needs all three corners in world space.
 		s_havok_sphere_triangle_update_point corners[3];
 		__m128 const *vertex = triangle->corners;
 		s_havok_sphere_triangle_update_point *corner = corners;
@@ -63,6 +64,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 		float const radii = sphere->radius + triangle->radius;
 		if (radii + input->tolerance > closest.distance)
 		{
+			// The triangle radius shifts the contact along the normal.
 			__m128 const single = _mm_set_ss(triangle->radius - closest.distance);
 			__m128 const scale = _mm_shuffle_ps(single, single, 0);
 			contact->position = _mm_add_ps(*centre, _mm_mul_ps(scale, closest.normal));
@@ -78,6 +80,7 @@ void c_havok_sphere_triangle_agent::process_contacts(void const *sphere_body, vo
 			contact_kind = 0;
 		}
 	}
+	// The same ID covers the face, edges and corners.
 	if (contact_kind != 0)
 	{
 		if (id == k_havok_contact_id_none)

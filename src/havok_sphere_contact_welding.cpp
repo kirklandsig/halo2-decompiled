@@ -124,7 +124,7 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	virtual void slot_4(void const *a, void const *b, void const *input, void *collector) {}
+	virtual void process_collision(void const *a, void const *b, void const *input, void *collector) {}
 
 	unsigned short size_and_flags;
 	unsigned short reference_count;
@@ -269,7 +269,7 @@ void c_havok_sphere_contact_welder::havok_sphere_welder_update_contacts(
 		}
 		else
 		{
-			((c_havok_triangle_part_agent *)entry->agent)->slot_4(a, &part, input, collector);
+			((c_havok_triangle_part_agent *)entry->agent)->process_collision(a, &part, input, collector);
 		}
 	}
 

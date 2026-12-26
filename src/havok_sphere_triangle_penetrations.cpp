@@ -13,7 +13,7 @@ class c_havok_sphere_triangle_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b) {}
+	virtual void add_pair(s_havok_sphere_triangle_test_body const *a, s_havok_sphere_triangle_test_body const *b) {}
 };
 
 // The agent reuses the projection terms it computed when the pair formed.
@@ -40,7 +40,7 @@ void c_havok_sphere_triangle_agent::get_penetrations(void const *sphere_body, vo
 	havok_triangle_get_point_distance(&centre_in_frame, triangle->corners, terms, &closest);
 	if (triangle->radius + sphere->radius > closest.distance)
 	{
-		((c_havok_sphere_triangle_overlap_collector *)collector)->slot_1(a, b);
+		((c_havok_sphere_triangle_overlap_collector *)collector)->add_pair(a, b);
 	}
 	havok_timer_try_append("Et");
 }
@@ -71,7 +71,7 @@ void __cdecl havok_sphere_triangle_penetrations(void const *sphere_body, void co
 	havok_triangle_get_point_distance(&centre_in_frame, triangle->corners, terms, &closest);
 	if (triangle->radius + sphere->radius > closest.distance)
 	{
-		((c_havok_sphere_triangle_overlap_collector *)collector)->slot_1(a, b);
+		((c_havok_sphere_triangle_overlap_collector *)collector)->add_pair(a, b);
 	}
 	havok_timer_try_append("Et");
 }

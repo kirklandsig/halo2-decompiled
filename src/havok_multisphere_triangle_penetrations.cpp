@@ -13,7 +13,7 @@ class c_havok_multisphere_overlap_collector
 {
 public:
 	virtual void slot_0() {}
-	virtual void slot_1(s_havok_multisphere_query_body const *a, s_havok_multisphere_query_body const *b) {}
+	virtual void add_pair(s_havok_multisphere_query_body const *a, s_havok_multisphere_query_body const *b) {}
 };
 
 // The transform places a local corner or sphere centre in world space.
@@ -62,7 +62,7 @@ void c_havok_multisphere_triangle_agent::get_penetrations(void const *multispher
 		havok_triangle_get_point_distance(&centres[i], corners, terms, &closest);
 		if (closest.distance < radii)
 		{
-			((c_havok_multisphere_overlap_collector *)collector)->slot_1(multisphere_side, triangle_side);
+			((c_havok_multisphere_overlap_collector *)collector)->add_pair(multisphere_side, triangle_side);
 			return;
 		}
 	}
@@ -98,7 +98,7 @@ void __cdecl havok_multisphere_triangle_penetrations(void const *multisphere_bod
 		havok_triangle_get_point_distance(&centres[i], corners, terms, &closest);
 		if (closest.distance < radii)
 		{
-			((c_havok_multisphere_overlap_collector *)collector)->slot_1(multisphere_side, triangle_side);
+			((c_havok_multisphere_overlap_collector *)collector)->add_pair(multisphere_side, triangle_side);
 			return;
 		}
 	}

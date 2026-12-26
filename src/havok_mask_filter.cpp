@@ -17,7 +17,7 @@ public:
 	virtual void slot_3() {}
 	virtual void slot_4() {}
 	// Slot 5 returns the shape kind used to index the dispatcher's type masks.
-	virtual long slot_5() const { return 0; }
+	virtual long shape_kind() const { return 0; }
 	virtual void slot_6() {}
 	virtual void slot_7() {}
 	virtual void slot_8() {}
@@ -63,7 +63,7 @@ __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *co
 	s_havok_filtered_shape_chain const *link = chain->parent;
 	do
 	{
-		if ((bool)(((*kinds)->flags[link->object->slot_5()] >> k_shape_kind_collection_bit) & 1))
+		if ((bool)(((*kinds)->flags[link->object->shape_kind()] >> k_shape_kind_collection_bit) & 1))
 		{
 			c_havok_filtered_collection const *const object = link->object;
 			long const part = chain->part;

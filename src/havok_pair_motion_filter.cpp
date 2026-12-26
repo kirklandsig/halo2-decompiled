@@ -11,7 +11,7 @@ public:
 	virtual void slot_3() = 0;
 	virtual void slot_4() = 0;
 	virtual void slot_5() = 0;
-	virtual long slot_6() = 0;
+	virtual long kind() = 0;
 };
 
 struct s_havok_pair_filter_entity
@@ -41,7 +41,7 @@ s_havok_pair_filter_result c_havok_pair_motion_filter::havok_pair_has_immovable_
 	{
 		return s_havok_pair_filter_result(1);
 	}
-	if (first_owner->motion_state->slot_6() == 6 || second->motion_state->slot_6() == 6)
+	if (first_owner->motion_state->kind() == 6 || second->motion_state->kind() == 6)
 	{
 		return s_havok_pair_filter_result(1);
 	}

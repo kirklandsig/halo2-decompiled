@@ -48,7 +48,7 @@ void havok_bsp_create_structure_shapes()
  if (!g_havok_rebuilding_simulation) havok_scenery_map_rebuild();
  havok_bsp_create_fixed_body();
 
- if (g_loaded_level_section->field_204 > 0)
+ if (g_loaded_level_section->surface_tree_count > 0)
  {
   c_havok_bsp_surface_collection *surface_collection =
    (c_havok_bsp_surface_collection *)((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(0xc, 0x22);

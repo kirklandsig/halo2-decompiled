@@ -511,6 +511,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 	unsigned long *op = (unsigned long *)(header + 1);
 	s_havok_solver_contact_point const *point = points;
 	s_havok_contact_property *property = properties;
+	// Each normal impulse can also turn both bodies.
 	for (long remaining = count; --remaining >= 0; ++point, ++property, ++row)
 	{
 		s_havok_linear_jacobian_row *previous_row = row - 1;
@@ -597,9 +598,11 @@ void __cdecl havok_contact_build(void const *points_, long count,
 			havok_contact_advance_operation_cursor(op, operation);
 		}
 	}
+	// The mean friction coefficient scales the total normal impulse.
 	float friction_limit = (total_friction * inverse_count) * total_impulse;
 	if (friction_limit > 0.0f)
 	{
+		// The contacts share one normal for friction.
 		float normal_length_squared = sum_three(_mm_mul_ps(normal_sum, normal_sum));
 		__m128 normal;
 		if ((inverse_count * inverse_count) * normal_length_squared > 0.9999f)
@@ -640,6 +643,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		} while (retry);
 		state->tangent_b = normalized_axis(state->tangent_b);
 		state->tangent_a = cross_axis(normal, state->tangent_b);
+		// Sliding friction acts at the centre of the contacts.
 		__m128 inverse_count_lane = _mm_set_ss(inverse_count);
 		__m128 mean_point = _mm_mul_ps(_mm_shuffle_ps(inverse_count_lane, inverse_count_lane, 0), position_sum);
 		row->linear = _mm_load_ps((float const *)&state->tangent_a);
@@ -667,6 +671,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		row->a.m128_f32[3] = 1.0f / diagonal;
 		row->linear.m128_f32[3] = state->tangent_bias_a * input->error_scale;
 		++row;
+		// The second tangent resists sliding perpendicular to the first.
 		row->linear = state->tangent_b;
 		relative_a = _mm_sub_ps(mean_point, body_a->center);
 		relative_b = _mm_sub_ps(mean_point, body_b->center);
@@ -692,6 +697,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		row->a.m128_f32[3] = 1.0f / diagonal;
 		row->linear.m128_f32[3] = state->tangent_bias_b * input->error_scale;
 		++row;
+		// The solver treats both directions of sliding together.
 		float coupling;
 		havok_contact_compute_tangent_coupling(coupling, row - 1, row - 2, body_a, body_b);
 		float maximum_friction = friction_limit * input->friction_scale;
@@ -738,6 +744,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 				}
 				state->flags &= ~4;
 			}
+			// Spaced contacts can resist twisting about the shared normal.
 			if (radius_valid)
 			{
 				s_havok_angular_jacobian_row *angular_row = (s_havok_angular_jacobian_row *)row;

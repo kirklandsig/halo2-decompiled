@@ -20,7 +20,7 @@ public:
 	virtual void slot8() = 0;
 	virtual void slot9() = 0;
 	virtual void slot10() = 0;
-	virtual void slot11(long a, long b) = 0;
+	virtual void pair_removed(long a, long b) = 0;
 };
 
 class c_havok_phantom_agent_view
@@ -46,11 +46,11 @@ void c_havok_phantom_agent_view::havok_phantom_agent_cleanup()
 {
 	if (type_a == _havok_shape_type_contact_listener)
 	{
-		side_a->slot11(root_a, root_b);
+		side_a->pair_removed(root_a, root_b);
 	}
 	if (type_b == _havok_shape_type_contact_listener)
 	{
-		side_b->slot11(root_b, root_a);
+		side_b->pair_removed(root_b, root_a);
 	}
 	slot0(1);
 }
@@ -59,21 +59,21 @@ class c_havok_body_pair_listener
 {
 public:
 	virtual void slot0() = 0;
-	virtual void slot1(long a, long b) = 0;
+	virtual void add_pair(long a, long b) = 0;
 };
 
 // Reports the pair to the collector without testing the shapes.
 // @retail 0x2ed7b0
 void c_havok_pair_query_defaults::havok_phantom_agent_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)
 {
-	listener->slot1(a, b);
+	listener->add_pair(a, b);
 }
 
 // A one-time query reports the pair without creating an agent or testing the shapes.
 // @retail 0x2ed7d0
 void __cdecl havok_phantom_query_penetrations(long a, long b, long c, c_havok_body_pair_listener *listener)
 {
-	listener->slot1(a, b);
+	listener->add_pair(a, b);
 }
 
 // @retail 0x2ed7f0

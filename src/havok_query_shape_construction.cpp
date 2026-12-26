@@ -14,6 +14,6 @@ c_havok_placed_query_shape::c_havok_placed_query_shape(s_havok_placed_shape_desc
 	s_havok_collidable_body &state = body;
 	// A query placement starts two vectors before its transform. The two bounds occupy those slots here.
 	state.placement = (long)&bounds;
-	shape_kind = ((c_havok_query_volume_shape *)((c_havok_world_object *)this)->body.shape)->slot_5();
+	shape_kind = ((c_havok_query_volume_shape *)((c_havok_world_object *)this)->body.shape)->shape_kind();
 	((hkTransform &)transform).set((hkTransform const &)description->transform);
 }
