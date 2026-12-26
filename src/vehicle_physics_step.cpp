@@ -34,7 +34,7 @@ PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 	}
 }
 
-/* Linear braking rounds the scale to real before multiplying the components. */
+/* The linear brake rounds the scale to a real first to match the original's code. */
 PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *vector, real maximum)
 {
 	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;

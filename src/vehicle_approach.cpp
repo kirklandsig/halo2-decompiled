@@ -30,8 +30,8 @@ CHECK_SIZE(s_vehicle_approach_structure, 0xcc);
 CHECK_OFFSET(s_collision_test_result, surface_type_index, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
-/* Planar helpers for the way around the vehicle. Planar helpers for the way around the vehicle. dot_product2d_j_first
-   sums its j term first to match the original's code. */
+/* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
+   original's code. */
 static inline void vehicle_approach_left_perpendicular(vector2f const *direction, vector2f *left)
 {
 	left->i = 0.0f - direction->j;

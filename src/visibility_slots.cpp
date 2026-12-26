@@ -37,9 +37,8 @@ void visibility_slot_release(long index)
 	((dword *)slot)[_visibility_slot_link_word] |= k_no_visibility_slot << k_visibility_slot_link_shift;
 }
 
-// Releases the slots that an earlier object with this index had, when a new object is created. The mask in the
-// original tests the wrong bit of kind: it selects the flares of lights and of the sky and leaves those of objects
-// alone.
+// Called when an object is created. The middle bit of kind selects light and sky flares,
+// so object flares with the same owner index survive.
 // @retail 0x2e1e0
 void visibility_slots_release_object(long object_index)
 {

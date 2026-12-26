@@ -59,7 +59,7 @@ void xbox_start_disc_demo_menu(void)
 	{
 		LAUNCH_DATA launch_data = { 0 };
 
-		xbox_prepare_image_launch(_dashboard_page_main_menu);
+		xbox_prepare_image_launch(0);
 		XLaunchNewImage("d:\\XDemos\\XDemos.xbe", &launch_data);
 		XLaunchNewImage(NULL, &launch_data);
 		for (;;)
@@ -97,7 +97,7 @@ void xbox_launch_content_downloader(void)
 		{
 			launch_data.LogonState = logon_state;
 		}
-		xbox_prepare_image_launch(_dashboard_page_main_menu);
+		xbox_prepare_image_launch(0);
 		XLaunchNewImage("d:\\Downloader.xbe", (PLAUNCH_DATA)&launch_data);
 		XLaunchNewImage(NULL, (PLAUNCH_DATA)&launch_data);
 		for (;;)

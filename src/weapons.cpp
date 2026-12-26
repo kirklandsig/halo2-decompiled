@@ -265,8 +265,8 @@ struct s_weapon_barrel_definition
 	real recovery_time;
 	real late_recovery_fraction;
 	short magazine_index;
-	short rounds_minimum; // Rounds charged for each shot, including extra shots in the same tick.
-	short rounds_per_shot; // Minimum loaded count even when partial shots are allowed.
+	short rounds_per_shot; // Rounds charged for each shot, including extra shots in the same tick.
+	short rounds_minimum; // Minimum loaded count even when partial shots are allowed.
 	short tracer_interval;
 	long name;
 	short projectile_mode;
@@ -2596,11 +2596,11 @@ bool weapon_barrel_can_fire(long weapon_index, short barrel_index, bool ignore_m
 		if (magazine_index != NONE)
 		{
 			s_weapon_magazine *magazine = &weapon->magazines[magazine_index];
-			if (magazine->rounds_loaded < barrel_definition->rounds_minimum &&
+			if (magazine->rounds_loaded < barrel_definition->rounds_per_shot &&
 				!TEST_FIELD_BIT(barrel_definition->allows_partial_shots) &&
 				(definition->reload_style == _reload_style_interruptible || (flags & k_barrel_dry_fired)))
 				goto done;
-			if (magazine->rounds_loaded < barrel_definition->rounds_per_shot && (flags & k_barrel_dry_fired))
+			if (magazine->rounds_loaded < barrel_definition->rounds_minimum && (flags & k_barrel_dry_fired))
 				goto done;
 			if (magazine->state && !ignore_magazine_state)
 			{
@@ -3212,9 +3212,9 @@ bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
 	{
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[barrel_definition->magazine_index];
 		s_weapon_magazine *magazine = &weapon->magazines[barrel_definition->magazine_index];
-		if ((magazine->rounds_loaded < barrel_definition->rounds_minimum &&
+		if ((magazine->rounds_loaded < barrel_definition->rounds_per_shot &&
 			!TEST_FIELD_BIT(barrel_definition->allows_partial_shots)) ||
-			magazine->rounds_loaded < barrel_definition->rounds_per_shot || magazine->rounds_loaded == 0)
+			magazine->rounds_loaded < barrel_definition->rounds_minimum || magazine->rounds_loaded == 0)
 		{
 			long magazine_index = barrel_definition->magazine_index;
 			if (weapon_get_reserve_rounds(magazine_index, weapon_index, false) > 0 &&
@@ -3412,7 +3412,7 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	long recoil_damage_index = NONE, tag_index = NONE;
 	real heat_fraction = 0.0f, effect_scale = 0.0f;
 	bool fired = false, battery_failure = false;
-	long rounds = barrel_tag->rounds_minimum;
+	long rounds = barrel_tag->rounds_per_shot;
 	long burst = 0;
 	object_wake_with_parents(weapon_index);
 
@@ -3428,15 +3428,15 @@ void __stdcall weapon_barrel_take_shot(long weapon_index, short barrel_index)
 	{
 		s_weapon_magazine_definition *magazine_definition = &definition->magazines[barrel_tag->magazine_index];
 		s_weapon_magazine *magazine = &weapon->magazines[barrel_tag->magazine_index];
-		if (magazine->rounds_loaded < rounds && magazine->rounds_loaded >= barrel_tag->rounds_minimum)
+		if (magazine->rounds_loaded < rounds && magazine->rounds_loaded >= barrel_tag->rounds_per_shot)
 		{
 			burst = 0;
-			rounds = barrel_tag->rounds_minimum;
+			rounds = barrel_tag->rounds_per_shot;
 		}
 		if ((magazine->rounds_loaded >= rounds || TEST_FIELD_BIT(barrel_tag->allows_partial_shots)) &&
 			(!TEST_FIELD_BIT(definition->stops_when_depleted) || !(weapon->battery_used_fraction >= 1.0f) ||
 				weapon_has_infinite_ammunition(weapon_index)) &&
-					magazine->rounds_loaded >= barrel_tag->rounds_per_shot &&
+					magazine->rounds_loaded >= barrel_tag->rounds_minimum &&
 			(!TEST_FIELD_BIT(definition->blocks_fire_while_boosting) || unit_index == NONE ||
 				!(((1 << ((s_object_header_datum *)g_object_headers->data)[unit_index & 0xffff].type) & k_object_vehicle_flag)) ||
 				!(unit_get_boost_fraction(unit_index) > 0.0f)) && !barrel->is_disabled)

@@ -83,7 +83,8 @@ void vocalization_record_release(long node_index)
 // @retail 0x210130
 void vocalization_queue_clear(short queue_index)
 {
-	// Keep the byte stride. Clearing removes the records but preserves the side's cooldowns and filter.
+	// Keep the byte stride here so the compiler computes the queue address before the walk.
+	// Clearing removes the records but preserves the side's cooldowns and filter.
 	s_vocalization_queue *queue =
 		(s_vocalization_queue *)((byte *)g_vocalization_queues + queue_index * sizeof(s_vocalization_queue));
 	for (long index = queue->first; index != NONE; )

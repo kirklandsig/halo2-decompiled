@@ -102,7 +102,7 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 		if (table)
 		{
 			// The event type selects a rule group. In those rules unit_index is the target and
-			// target_index is the source. Keep the indirect read of the event type.
+			// target_index is the source. The compiler reloads the event type from the argument slot.
 			short const volatile *event_type_address = &event_type;
 			short group_index = *event_type_address;
 			vocalization_collect_event_candidates(group_index, table, unit_index, target_index, NONE, ai_index, event_detail,
