@@ -16,7 +16,8 @@ struct s_actor_iterator
 	long actor_index;
 };
 
-/* Leaves the iterator untouched while AI is off. */
+/* Starts a walk over all actors. With active_only set, the walk skips sleeping actors.
+   Leaves the iterator untouched while AI is off. */
 static inline void actor_iterator_initialize(s_actor_iterator *iterator, bool active_only)
 {
 	if (g_ai_shared_state->active)

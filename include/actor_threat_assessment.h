@@ -1,5 +1,6 @@
 /* Actors rate what they see and hear, weigh threats and choose a combat target.
-   They also check whether they or a friend are in the line of fire. */
+   The group shares a record called a prop for each known object.
+   Actors also check whether they or a friend are in the line of fire. */
 
 #ifndef ACTOR_THREAT_ASSESSMENT_H
 #define ACTOR_THREAT_ASSESSMENT_H
@@ -34,8 +35,9 @@ union vector3f;
 struct s_actor_view;
 struct s_prop_datum;
 
-/* Gets the sight point (the head of a unit or creature) and the center of an object, and the location and
-   velocity of its outermost parent. */
+/* Gets the object's sight point and world position, plus the location and velocity of its outermost
+   parent. Units and creatures use the head marker for sight. If it is missing, units use the first
+   model node and creatures use their bounds center. Other objects use their world position. */
 void __fastcall prop_sample_object_motion(long object_index, s_prop_motion_sample *result);
 
 /* Score enemies and enemy bodies by range, awareness and relative strength.

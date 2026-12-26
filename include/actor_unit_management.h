@@ -1,4 +1,6 @@
-/* An actor controls a unit or a swarm, chooses weapons and keeps its ties to a squad and a team. */
+/* An actor controls a unit or a swarm, checks its weapons and belongs to a team and sometimes a squad.
+   These functions also free actors and clear references to known objects (props), deleted objects
+   and parts of the level that go away. */
 
 #ifndef ACTOR_UNIT_MANAGEMENT_H
 #define ACTOR_UNIT_MANAGEMENT_H
@@ -12,7 +14,8 @@ long __fastcall actor_find_active_weapon(long actor_index);
 /* Returns the offhand weapon or NONE if the actor has none. */
 long __fastcall actor_unit_offhand_weapon(long actor_index);
 
-/* Requires an active non-melee weapon and a unit that permits firing. */
+/* Returns true if the actor has an active non-melee weapon and its own unit, if any, permits firing.
+   A gunner can use a weapon holder even without a unit of its own. */
 bool __fastcall actor_can_fire(long actor_index);
 
 /* For a living biped on foot, mode 0 uses its current eye position, 1 standing eyes at reference,
@@ -50,8 +53,9 @@ void __fastcall actor_release_position_claims(long actor_index, bool dynamic_onl
    and gaze, then notifies the swarm and active behaviors. */
 void __fastcall actor_on_prop_removed(long actor_index, long prop_ref_index);
 
-/* When leaving a structure BSP, clear the actor's location and path and its props' locations.
-   Mark searches for investigation points to restart and notify running behaviors. */
+/* When leaving a section of the level (structure BSP), clear the actor's location and path
+   and its props' locations. Mark searches for investigation points to restart and notify
+   running behaviors. */
 void __fastcall actor_clear_bsp_locations(long actor_index);
 
 /* Move the actor to another squad, or to the unassigned list for NONE. An actor that cannot
@@ -62,11 +66,13 @@ void __fastcall actor_reassign_squad_membership(long actor_index, short squad_in
    blocks its path, and tells its behaviors and its command script. */
 void __fastcall actor_on_object_deleted(long actor_index, long object_index);
 
-/* The actor's unit stays in the game. Counting a casualty preserves the squad's member count and updates the
-   casualty count if the assault tracks this actor. */
+/* Detaches the actor from its unit or swarm and frees the actor. The unit stays in the game.
+   Counting a casualty preserves the squad's member count and updates the casualty count
+   if the assault tracks this actor. */
 void __stdcall actor_release_and_unlink(long actor_index, bool count_casualty);
 
-/* Return the new actor index, or NONE if creation or placement in the loaded BSP fails.
+/* Returns the new actor index or NONE. Creation failure leaves the previous controller in place.
+   Failure to place the new actor in the loaded part of the level leaves the unit without a controller.
    start_inactive selects inactive instead of intermediate activity. The squad can still wake the actor. */
 long __stdcall actor_initialize_unit_controller(
 	long character_index, long squad_index, long unit_index, bool start_inactive);

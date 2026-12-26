@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The AI's shared state, map setup and cleanup, campaign player records and creation of actors from character tags.
+   Nearby teammates form a clump and share records of known objects called props.
    The game asks the AI who caused damage, whether a friend blocks a shot, whether an enemy prevents a checkpoint
    or respawn and which actors and squads to discard. Start at ai_allocate_game_state and ai_reset_map_state. */
 
@@ -121,12 +122,14 @@ inline void ai_build_biped_capsule(long prop_ref_index, long object_index, s_ai_
 	real radius;
 	biped_get_collision_capsule(object_index, &capsule->center, &height, &radius);
 	capsule->is_sphere = height == 0.0f ? 1 : 0;
+	// The capsule axis occupies three consecutive reals starting at axis_x.
 	vector3f_assign((vector3f *)&capsule->axis_x, 0.0f, 0.0f, height);
 	capsule->radius = radius + k_friendly_fire_capsule_margin;
 	capsule->prop_ref_index = prop_ref_index;
 	capsule->object_index = object_index;
 }
 
+// Clear player and unit assignments and cancel seat reservations.
 // @retail 0x1c7fe0
 inline void ai_players_reset(void)
 {
@@ -144,6 +147,7 @@ inline void ai_players_reset(void)
 	}
 }
 
+// Clear the shared AI state and reset the player slots.
 // @retail 0x1c7fa0
 void ai_globals_clear(void)
 {
@@ -419,7 +423,8 @@ long ai_resolve_vehicle_parent(long object_index)
 {
 	long parent_index = object_get_controlling_parent(object_index);
 
-	if (((s_object_header_datum *)g_object_headers->data)[parent_index & 0xffff].type != _object_kind_vehicle)
+	if (((s_object_header_datum *)g_object_headers->data)[
+		parent_index & k_record_pool_index_mask].type != _object_kind_vehicle)
 	{
 		parent_index = object_index;
 	}
@@ -537,11 +542,11 @@ void ai_dispose_from_old_map(void)
 }
 
 /* If the player is seated on a vehicle or biped, requests immediate dismount for riders whose actors
-   belong to a BSP other than bsp_index. */
+   belong to a section of the level (BSP) other than bsp_index. */
 // @retail 0x1c7e70
 void ai_dismount_other_bsp_riders(long player_index, short bsp_index)
 {
-	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & 0xffff];
+	s_player_datum *player = &((s_player_datum *)g_player_records->data)[player_index & k_record_pool_index_mask];
 
 	if (player->unit_index != NONE && object_get(player->unit_index)->seat_index != NONE)
 	{
@@ -711,7 +716,8 @@ PRIVATE inline s_actor_view *ai_importance_actor_iterator_next(s_squad_actor_ite
 	s_actor_view *actor = NULL;
 	if (g_ai_shared_state->active && iterator->next_actor_index != NONE)
 	{
-		actor = (s_actor_view *)(g_actors->data + (iterator->next_actor_index & 0xffff) * (long)sizeof(s_actor_view));
+		actor = (s_actor_view *)(g_actors->data +
+			(iterator->next_actor_index & k_record_pool_index_mask) * (long)sizeof(s_actor_view));
 		iterator->actor_index = iterator->next_actor_index;
 		iterator->next_actor_index = actor->next_actor_index;
 	}
@@ -739,7 +745,7 @@ PRIVATE __forceinline s_squad_datum *ai_importance_squad_iterator_next(s_squad_p
 		{
 			squad = (s_squad_datum *)(records->data + records->size * index);
 			iterator->records.index = index;
-			iterator->records.datum_index = (squad->identifier << 16) | index;
+			iterator->records.datum_index = (squad->identifier << k_record_pool_salt_shift) | index;
 		}
 		else
 		{
@@ -820,6 +826,7 @@ void ai_object_get_position(long object_index, point3f *position)
 	}
 }
 
+// Bit 19 of the unit tag's flags limits how far this unit can threaten a player.
 struct s_ai_threat_unit_definition
 {
 	byte unknown00[0xbc];
@@ -851,6 +858,7 @@ void ai_spawn_swarm_from_effect(long character_index, long event_duration_ticks,
 	}
 }
 
+// Advances to the next occupied slot and records its address and indices. Returns false at the end.
 // Like the step in data_iterator.h, this walk tests one bitmap bit at a time.
 static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *iterator)
 {
@@ -874,8 +882,10 @@ static inline bool data_datum_iterator_next_inlined(s_data_datum_iterator *itera
 	return datum != 0;
 }
 
-// Returns the first awake actor that threatens a player, or NONE. The initial filters use the stored
-// prop distance. The threat tests then use the player's current world position.
+// Returns the index of the first awake actor that threatens a player, or NONE.
+// The first filters use the stored distance to the player. Beyond 15 units, a respawn blocker
+// must target that player and have a non-idle firing state. Checkpoints skip this restriction.
+// Actors that pass the filters are tested against the player's current world position.
 // @retail 0x1ca2d0
 long ai_find_actor_threatening_player(bool is_respawn_check)
 {
@@ -898,25 +908,24 @@ long ai_find_actor_threatening_player(bool is_respawn_check)
 		real range;
 
 		// Only consider hostile references to units still under player control.
-		target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
+		target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 		if (!target->is_player_controlled || !target->is_hostile ||
 			ai_threat_object_get(target->object_index)->controlling_player == NONE)
 		{
 			continue;
 		}
 		actor_index = node->actor_index;
-		actor = &((s_actor_view *)g_actors->data)[actor_index & 0xffff];
+		actor = &((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask];
 		ignore = false;
 		if (!actor->is_awake)
 		{
 			ignore = true;
 		}
 
-		// Use the stored range to rule out distant threats. A distant respawn
-		// blocker must also target this player and be past the idle state.
+		// Some units count as threats only within four units, even for checkpoints.
 		if (!actor->is_swarm &&
 			TEST_FIELD_BIT(((s_ai_threat_unit_definition *)g_tag_instances[
-				ai_threat_object_get(actor->unit_index)->definition_index & 0xffff].bytes)->is_close_range_threat) &&
+				ai_threat_object_get(actor->unit_index)->definition_index & k_tag_index_mask].bytes)->is_close_range_threat) &&
 			node->distance > k_close_threat_distance)
 		{
 			ignore = true;
@@ -1002,7 +1011,7 @@ bool ai_has_checkpoint_threat(long *unit_index)
 
 	if (actor_index != NONE)
 	{
-		*unit_index = ((s_actor_view *)g_actors->data)[actor_index & 0xffff].unit_index;
+		*unit_index = ((s_actor_view *)g_actors->data)[actor_index & k_record_pool_index_mask].unit_index;
 		return true;
 	}
 	return false;
@@ -1098,7 +1107,8 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 				other->unit_index != NONE && other->vehicle_index == NONE)
 			{
 				long object_index = other->unit_index;
-				if (((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff].type == _object_kind_biped)
+				if (((s_object_header_datum *)g_object_headers->data)[
+					object_index & k_record_pool_index_mask].type == _object_kind_biped)
 					ai_build_biped_capsule(NONE, object_index, &capsules[(short)count++]);
 			}
 		}
@@ -1111,7 +1121,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 	while ((node = actor_next_prop(&prop_iterator)) != NULL)
 	{
 		s_prop_state_view *state = prop_node_state(node);
-		s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
+		s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 		if (!target->is_hostile && !((s_actor_object_observation *)state)->has_depleted_body &&
 			node->state == _prop_perceived && state->vehicle_index == NONE)
 		{
@@ -1137,7 +1147,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			if (object_index == NONE)
 				continue;
 			s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
-			s_object_header_datum *header = &headers[object_index & 0xffff];
+			s_object_header_datum *header = &headers[object_index & k_record_pool_index_mask];
 			if (header->type != _object_kind_biped)
 				continue;
 			s_slot_object_view *object = (s_slot_object_view *)header->object;
@@ -1145,7 +1155,7 @@ short __stdcall ai_collect_friendly_fire_capsules(long actor_index, short maximu
 			{
 				long parent = object->parent_index;
 				long root = object_get_controlling_parent(parent);
-				if (headers[root & 0xffff].type == _object_kind_vehicle)
+				if (headers[root & k_record_pool_index_mask].type == _object_kind_vehicle)
 					parent = root;
 				if (parent == actor->vehicle_index)
 					continue;
@@ -1173,7 +1183,7 @@ long __stdcall actor_create(long definition_index)
 		if (result != NONE)
 		{
 			// A new actor has a character but no unit or squad yet.
-			long actor_offset = (result & 0xffff) * (long)sizeof(s_actor_view);
+			long actor_offset = (result & k_record_pool_index_mask) * (long)sizeof(s_actor_view);
 			s_actor_view *actor = (s_actor_view *)(pool->data + actor_offset);
 			s_actor_creation_definition *definition = character_general_settings_get(*definition_reference);
 			actor->character_index = *definition_reference;
@@ -1381,23 +1391,24 @@ long __stdcall actor_create(long definition_index)
 
 			// The first general settings block in the character's parent chain decides assault eligibility.
 			// The parent walk stays inline to match the original's code.
-			dword *tag_flags = NULL;
+			s_actor_creation_definition *assault_definition = NULL;
 			byte *lookup_actor_storage = g_actors->data;
 			long tag_index = ((s_actor_view *)(lookup_actor_storage + *(long const volatile *)&actor_offset))->character_index;
 			while (tag_index != NONE)
 			{
-				s_character_definition *tag = (s_character_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+				s_character_definition *tag = (s_character_definition *)g_tag_instances[
+					tag_index & k_tag_index_mask].bytes;
 				if (tag->general_settings.count > 0)
 				{
-					tag_flags = (dword *)tag->general_settings.address;
+					assault_definition = (s_actor_creation_definition *)tag->general_settings.address;
 					break;
 				}
 				tag_index = tag->parent_index;
 			}
-			if (tag_flags)
+			if (assault_definition)
 			{
 				byte &assault_eligible = *(byte *)&definition_index;
-				assault_eligible = (byte)((*tag_flags >> (long)_character_assault_bit) & 1);
+				assault_eligible = (byte)((assault_definition->flags >> (long)_character_assault_bit) & 1);
 				if (assault_eligible)
 					++((s_ai_assault_state *)g_ai_assault_state)->eligible_actor_count;
 			}
@@ -1461,7 +1472,7 @@ void ai_refresh_prop_teams(void)
 		while ((node = actor_next_prop(&prop_iterator)) != NULL)
 		{
 			s_unit_record *object = (s_unit_record *)OBJECT_DATUM_AT(node->object_index);
-			s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & 0xffff];
+			s_ai_prop *target = &((s_ai_prop *)g_props->data)[node->prop_index & k_record_pool_index_mask];
 			s_prop_view_fields *view = prop_node_view(node);
 			target->team = object->team;
 			target->is_hostile = game_is_team_hostile(actor->team, target->team);

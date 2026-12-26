@@ -1,5 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 // Choose where to aim a weapon and whether a grenade can reach its target safely.
+// actor_select_target_marker picks a named point on the target model. actor_aim_weapon_barrel
+// finds the firing direction. At release, actor_get_grenade_launch_velocity can follow a moving
+// target, adjust the prepared throw and turn a backward throw sideways on foot.
 
 #include "angles.h"
 #include "object_kinds.h"
@@ -210,9 +213,11 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 		{
 			if (prop_ref_index != NONE)
 			{
+				// The node is the actor's reference to a shared prop. The state lookup takes the full record.
 				s_prop_node_view *node = prop_node_get(prop_ref_index);
 				s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
-				s_ai_prop *prop = (s_ai_prop *)(g_props->data + (node->prop_index & 0xffff) * sizeof(s_ai_prop));
+				s_ai_prop *prop = (s_ai_prop *)(g_props->data +
+					(node->prop_index & k_record_pool_index_mask) * sizeof(s_ai_prop));
 
 				// An unchecked position keeps a remembered enemy in play.
 				if (prop->is_hostile && !state->has_depleted_body &&
@@ -232,7 +237,8 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 	return result;
 }
 
-// Rejects a nonhostile clump member or player inside friendly_radius. All players count as team 1 here.
+// Rejects a nonhostile actor or player inside friendly_radius. The actor search visits members
+// of nearby groups (clumps). The separate player check treats all players as team 1.
 // count_out optionally receives the enemy count inside enemy_radius, including the whole swarm for
 // each nearby swarm actor. The count can be incomplete on failure.
 // @retail 0x1ff7d0
@@ -359,6 +365,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 								s_object_common_datum *current = (s_object_common_datum *)object_get(object_index);
 								if (region >= (long)(current->region_states_size / sizeof(s_object_region_state)))
 									continue;
+								// Region states follow the fixed part of the object at a byte offset.
 								s_object_region_state *regions =
 									(s_object_region_state *)((byte *)current + current->region_states_offset);
 								if (regions[region].damage_level == k_full_damage_level)
@@ -495,6 +502,7 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 	vector3f direction = actor->throw_direction;
 	if (actor->vehicle_index == NONE)
 	{
+		// Test and turn only the horizontal components. Keep the vertical speed.
 		vector2f horizontal;
 		memcpy(&horizontal, &direction, sizeof(horizontal));
 		real magnitude = planar_normalize(&horizontal);

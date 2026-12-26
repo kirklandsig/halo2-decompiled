@@ -15,8 +15,11 @@ enum
 	_vehicle_joint_ending = 2
 };
 
-/* Scripted entry skips the distance and speed checks when joining. The range flag
-   checks distance on approach and limits the number of failed paths. */
+/* Scripted entry skips the far radius, speed and minimum vitality checks when joining.
+   On approach, the range flag requires the vehicle to be within the near radius and meet
+   the vitality minimum. The actor gives up after more than 5 consecutive failed goal
+   assignments with the flag or more than 50 without it. Neither flag lets the actor
+   enter a destroyed or overturned vehicle. */
 enum
 {
 	_entry_near_seat_bit = 2,

@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Drivers choose between forward and reverse arcs on two turning circles. The actor saves
-   the chosen turn between path updates and limits acceleration using the last throttle. */
+/* Drivers choose between forward and reverse arcs on two turning circles.
+   Start at actor_vehicle_steer_by_arc near the end. It generates turns, compares their scores
+   and checks the best candidates for clearance. The actor saves the chosen turn between
+   path updates and limits acceleration using the last throttle. */
 
 #include "angles.h"
 #include "bitstream_vectors.h"
@@ -124,7 +126,10 @@ static __forceinline void rotate_turn_direction(point2f const *direction, real s
 	point2f_set(result, cosine * direction->x - sine * direction->y, direction->y * cosine + direction->x * sine);
 }
 
+// Adds and scores one candidate and writes its final travel direction to travel_direction_out.
 // The exit direction is where the vehicle faces. In reverse it travels the opposite way.
+// The turn ends moving away if the final travel direction points away from the waypoint
+// as seen from the start of the turn.
 __forceinline void actor_vehicle_add_turn(bool on_left_circle, real const *angle, point2f const *tangent_direction,
 	point2f const *target_direction, long object_index, s_tag_element const *settings, real center_distance, real forward_speed,
 	point2f const *next_direction, point2f *travel_direction_out)
@@ -271,7 +276,8 @@ void actor_vehicle_generate_turns(long actor_index, long object_index, s_tag_ele
 	}
 }
 
-// A structure BSP without a pathfinding block leaves the sector traces clear.
+// Returns the pathfinding table for the loaded section of the level (structure BSP).
+// If the section has no table, returns NULL and sector traces count as clear.
 __forceinline s_pathfinding_data *pathfinding_get_active_table()
 {
 	s_pathfinding_data *pathfinding = NULL;
@@ -376,6 +382,7 @@ bool actor_vehicle_is_turn_clear(long actor_index, s_actor_vehicle_turn *turn, s
 	if (middle_sector != NONE)
 	{
 		// Trace sideways first to find the starting sector and available clearance on each side.
+		// The sector view names the two indices packed into each trace result.
 		s_path_trace_result left_trace, right_trace, middle_trace;
 		path_trace_sectors(pathfinding_get_active_table(), path_position, middle_sector, NONE,
 			&trace_direction, clearance, NULL, &left_trace);
@@ -646,6 +653,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				obstacle_list.count = 0;
 				obstacle_list.ignorable_count = 0;
 				obstacle_list.destructible_count = 0;
+				// The list initializer clears only the first short after the four counts.
 				*(short *)obstacle_list.unknown08 = 0;
 				obstacle_list_collect_nearby(actor_index, k_obstacle_collect_ignore, &path_settings, &obstacle_list, NULL,
 					&position, circle_radius * k_turn_search_radii, waypoint_offset, NULL, object_index, NONE);
@@ -655,6 +663,8 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 			bool needs_new_turn = true;
 			bool has_turn = true;
 
+			// Between path updates, keep turning while the planned exit faces sideways or back.
+			// Once it faces ahead, choose again when nearly aligned or past the exit.
 			if (!actor->can_update_path && actor->has_previous_turn)
 			{
 				real exit_alignment = dot_product2d((vector2f const *)&turn->exit_direction, (vector2f const *)&heading);
@@ -662,6 +672,9 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 					needs_new_turn = false;
 				else if (!(exit_alignment > k_turn_exit_cosine))
 				{
+					// On the left circle a forward turn rotates the heading left, so an exit
+					// now to the right means the vehicle has turned past it. Reversing travel
+					// or switching circles reverses the test.
 					bool exit_is_left = dot_product2d((vector2f const *)&turn->exit_direction, (vector2f const *)&left) > 0.0f;
 					if (turn->uses_left_circle)
 						needs_new_turn = (turn->arc_angle > 0.0f && !exit_is_left) || (turn->arc_angle < 0.0f && exit_is_left);
@@ -737,6 +750,7 @@ void actor_vehicle_steer_by_arc(long actor_index, long object_index, vector3f co
 				real turn_adjustment = 0.0f;
 				if (has_next_direction && turn->arc_angle > 0.0f && !turn->ends_moving_away)
 				{
+					// Step by whole path entries and use only the waypoint's horizontal coordinates.
 					long path_entry_byte_offset = actor->path_index * (long)sizeof(s_actor_point_entry);
 					turn_adjustment = actor_get_turn_adjustment(actor_index, object_index, (short)!is_last_waypoint,
 						(point2f const *)((byte *)&actor->path_entries[0].point + path_entry_byte_offset),

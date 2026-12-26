@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 /* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which one
    it targets, how alert it is, and whether it stands in a friend's line of fire.
+   A clump is a group of nearby teammates. Its props record objects the group knows about.
    Start at actor_assess_combat_situation, near the end. */
 
 #include "angles.h"
@@ -92,17 +93,17 @@ enum
 #endif
 	k_stare_alert_limit = 8,
 	k_attention_loss_recovery_ticks = 2,
-	k_attention_vehicle_type_0 = 0,
-	k_attention_vehicle_type_1 = 1,
-	k_attention_vehicle_type_4 = 4
+	k_attention_differential_drive = 0,
+	k_attention_wheel_drive = 1,
+	k_attention_skating = 4
 };
 
 enum
 {
-	_posture_0 = 0,
-	_posture_1 = 1,
-	_sound_type_3 = 3,
-	_sound_type_4 = 4,
+	_posture_30_percent_sight = 0,
+	_posture_70_percent_sight = 1,
+	_sound_70_percent_hearing = 3,
+	_sound_20_percent_hearing = 4,
 	k_unrestricted_posture_flag = 1,
 	k_sight_seat_limit = 64,
 	k_first_range_override = 1,
@@ -114,6 +115,7 @@ enum
 	k_wait_request_priority = 3,
 	k_wait_insertion_mode = 3,
 	k_target_bonus_alert_threshold = 5,
+	k_friendly_fire_alert_threshold = 5,
 	k_style_alertness_count = 3,
 	k_notice_table_rows = 4,
 	k_notice_never = 0,
@@ -143,8 +145,8 @@ enum
 #define k_low_activity_hearing_scale 0.4f
 #define k_intermediate_hearing_scale 0.7f
 #define k_dialogue_hearing_scale 0.45f
-#define k_sound_type_3_scale 0.7f
-#define k_sound_type_4_scale 0.2f
+#define k_sound_reduced_hearing_scale 0.7f
+#define k_sound_short_hearing_scale 0.2f
 #define k_poor_visibility_hearing_scale 0.25f
 #define k_restricted_hearing_scale 0.7f
 #define k_sound_path_scale 1.3333334f
@@ -153,8 +155,8 @@ enum
 #define k_peripheral_clear_limit 3.5f
 #define k_sight_up_limit 0.5235988f
 #define k_sight_segment_minimum_squared 0.0025000002f
-#define k_posture_0_sight_scale 0.3f
-#define k_posture_1_sight_scale 0.7f
+#define k_posture_short_sight_scale 0.3f
+#define k_posture_reduced_sight_scale 0.7f
 #define k_close_detection_range_squared 36.0f
 #define k_alert_decay_seconds 15.0f
 #define k_cosine_60_degrees 0.5f
@@ -196,8 +198,9 @@ enum
 #define ASSESSMENT_FIELD(base, type, member) (*(type *)((base) + offsetof(s_actor_view, member)))
 #define WEAPON_RANGE(settings, member) (*(real *)((settings) + offsetof(s_character_weapon_settings, member)))
 
-// Gets the sight point (the head of a unit or creature) and the world position of an object, and the location and
-// velocity of its outermost parent.
+// Gets the object's world position and sight point, plus its outermost parent's location and velocity.
+// Units and creatures use the head marker if present. Without it, units use the first model node
+// and creatures use their bounds center. Other objects use their world position.
 // @retail 0x2640c0
 void prop_sample_object_motion(long object_index, s_prop_motion_sample *result)
 {
@@ -413,12 +416,12 @@ short actor_rate_audibility(long actor_index, s_actor_perception_origin const *o
 			range *= k_intermediate_hearing_scale;
 		else if (actor->activity_mode == _activity_low)
 			range *= k_low_activity_hearing_scale;
-		if (*type_reference == _sound_type_4)
-			range *= k_sound_type_4_scale;
+		if (*type_reference == _sound_20_percent_hearing)
+			range *= k_sound_short_hearing_scale;
 		else if (*type_reference == _ai_sound_dialogue)
 			range *= k_dialogue_hearing_scale;
-		else if (*type_reference == _sound_type_3)
-			range *= k_sound_type_3_scale;
+		else if (*type_reference == _sound_70_percent_hearing)
+			range *= k_sound_reduced_hearing_scale;
 		if (location_is_hard_to_see_in(&origin->location) || location_is_hard_to_see_in(location))
 			range *= k_poor_visibility_hearing_scale;
 		if (*mode_reference != _perception_full && *mode_reference != _perception_limited)
@@ -435,7 +438,7 @@ short actor_rate_audibility(long actor_index, s_actor_perception_origin const *o
 				real direct_distance = (real)sqrt(distance_squared);
 				distance = distance > direct_distance ? distance : direct_distance;
 				if (range > distance)
-					result = *type_reference >= _sound_type_3 ? _detection_high : _detection_clear;
+					result = *type_reference >= _sound_70_percent_hearing ? _detection_high : _detection_clear;
 			}
 		}
 	}
@@ -583,11 +586,11 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 				{
 					switch (posture)
 					{
-					case _posture_0:
-						scale = k_posture_0_sight_scale;
+					case _posture_30_percent_sight:
+						scale = k_posture_short_sight_scale;
 						break;
-					case _posture_1:
-						scale = k_posture_1_sight_scale;
+					case _posture_70_percent_sight:
+						scale = k_posture_reduced_sight_scale;
 						break;
 					}
 				}
@@ -615,7 +618,8 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 								{
 									// The direct lookup matches the original's code.
 									s_slot_object_view *object = (s_slot_object_view *)
-										((s_object_header_view *)g_object_headers->data)[occupant & 0xffff].object;
+										((s_object_header_view *)g_object_headers->data)[
+											occupant & k_record_pool_index_mask].object;
 									if (object->player_index != NONE)
 									{
 										vector3f side, up;
@@ -800,7 +804,8 @@ PRIVATE __forceinline s_prop_tracking_view *actor_tracked_prop_view(long prop_re
 	s_prop_tracking_view *result = NULL;
 	if (node->tracking_index != NONE)
 	{
-		byte *base = g_prop_trackings->data + (node->tracking_index & 0xffff) * sizeof(s_prop_tracking);
+		byte *base = g_prop_trackings->data +
+			(node->tracking_index & k_record_pool_index_mask) * sizeof(s_prop_tracking);
 		if (base)
 			result = &((s_prop_tracking *)base)->view;
 	}
@@ -943,14 +948,6 @@ void actor_clear_recent_attacker_flags(long actor_index)
 	}
 }
 
-struct s_object_activity_flags
-{
-	byte unknown00[0x10a];
-	word : 2;
-	word body_depleted : 1;
-	word : 13;
-};
-
 /* The strength of a unit in combat, zero for a dead one: the base value of its character, or of a player
    from the globals, plus the values of its vehicle seat and its two weapons, plus a bonus from the globals
    while its actor pursues aggressively. */
@@ -964,7 +961,8 @@ real unit_get_combat_strength(long object_index)
 		s_ai_globals_definition *settings = NULL;
 		if (g_globals_tag->ai_globals_count > 0)
 			settings = g_globals_tag->ai_globals;
-		if (!((bool)((s_object_activity_flags *)object)->body_depleted) && ((1 << object->type) & k_object_unit_mask))
+		// The common object record holds the damage flags for every unit.
+		if (!((bool)((s_object_common_datum *)object)->body_depleted) && ((1 << object->type) & k_object_unit_mask))
 		{
 			s_actor_view *actor = NULL;
 			long actor_index = object->actor_index;
@@ -988,15 +986,18 @@ real unit_get_combat_strength(long object_index)
 				s_slot_object_view *parent = object_get(object->parent_index);
 				if (parent->type == _object_kind_vehicle && object->seat_index != NONE)
 				{
-					s_unit_definition *tag = (s_unit_definition *)g_tag_instances[parent->tag_index & 0xffff].bytes;
+					s_unit_definition *tag = (s_unit_definition *)g_tag_instances[
+						parent->tag_index & k_tag_index_mask].bytes;
 					s_unit_seat_definition *seats = (s_unit_seat_definition *)tag->unit.seats.address;
 					result = seats[object->seat_index].combat_strength + result;
 				}
 			}
 			if (primary_weapon != NONE)
-				result = ((s_weapon_definition const *)g_tag_instances[object_get(primary_weapon)->tag_index & 0xffff].bytes)->combat_strength + result;
+				result = ((s_weapon_definition const *)g_tag_instances[
+					object_get(primary_weapon)->tag_index & k_tag_index_mask].bytes)->combat_strength + result;
 			if (secondary_weapon != NONE)
-				result = ((s_weapon_definition const *)g_tag_instances[object_get(secondary_weapon)->tag_index & 0xffff].bytes)->combat_strength + result;
+				result = ((s_weapon_definition const *)g_tag_instances[
+					object_get(secondary_weapon)->tag_index & k_tag_index_mask].bytes)->combat_strength + result;
 			if (actor && actor->is_pursuing_aggressively && settings)
 				result = settings->aggressive_pursuit_bonus + result;
 		}
@@ -1180,7 +1181,7 @@ bool unit_weapon_is_high_threat(long object_index)
 		s_ai_globals_definition *thresholds = g_globals_tag->ai_globals;
 		real held_strength = ((s_weapon_definition const *)g_tag_instances[
 			((s_object_common_datum *)((s_object_header_view *)((s_record_pool volatile *)g_object_headers)->data)
-				[held_index & 0xffff].object)->definition_index & 0xffff].bytes)->combat_strength;
+				[held_index & k_record_pool_index_mask].object)->definition_index & k_tag_index_mask].bytes)->combat_strength;
 		result = thresholds->object_threshold <= held_strength;
 	}
 	return result;
@@ -1274,7 +1275,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 				target_direction = view->direction_to_object;
 		}
 		// At high alert, test both the ally's shot and the actor's own line to its target.
-		if (actor->alert_state > 5)
+		if (actor->alert_state > k_friendly_fire_alert_threshold)
 		{
 			s_iterator iterator;
 			actor_prop_iterator_begin(actor_index, &iterator);
@@ -1404,7 +1405,7 @@ bool prop_has_powerful_weapon(long prop_ref_index)
 {
 	s_prop_node_view volatile *node = prop_node_get(prop_ref_index);
 	long object_index = node->object_index;
-	long type = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type;
+	long type = ((s_object_header_view *)g_object_headers->data)[object_index & k_record_pool_index_mask].type;
 	bool result = false;
 	if ((1 << type) & k_object_unit_mask)
 		result = unit_weapon_is_high_threat(object_index);
@@ -1424,8 +1425,10 @@ bool actor_has_powerful_weapon(long actor_index)
 	return result;
 }
 
-// Estimates how much attention an enemy pays to the actor, from 0 to 1: 1 if it has just hit the actor,
-// less the further it turns away, 0 if it is not clearly seen. The value rises at once and declines slowly.
+// Estimates how much attention an enemy pays to the actor on a scale from 0 to 1.
+// A recent attacker scores 1 regardless of sight. Other enemies score less as they turn away
+// and zero if they face away or the actor cannot see them clearly.
+// The stored value rises at once and declines slowly toward the new score.
 // @retail 0x2672e0
 void prop_update_enemy_attention(s_prop_tracking_view *view, s_prop_node_view const *node)
 {
@@ -1510,7 +1513,8 @@ void prop_ref_tick_timers(s_prop_datum *node)
 // @retail 0x2651e0
 bool object_has_pending_region_damage(long object_index, short *remaining_ticks_out)
 {
-	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].object;
+	s_object_common_datum *object = (s_object_common_datum *)((s_object_header_view *)g_object_headers->data)[
+		object_index & k_record_pool_index_mask].object;
 	bool result = false;
 	short remaining_ticks = NONE;
 	if (TEST_FIELD_BIT(object->body_depleted))
@@ -1580,8 +1584,9 @@ short const g_actor_prop_notice_rate_table[k_notice_table_rows][k_detection_leve
 };
 
 // Returns the increase in notice progress per tick. The actor notices the prop at 1.
-// With situation settings, allies, projectiles, vehicle props (type 4), props of type 8 and enemies riding
-// in vehicles need just one tick. For other tracked types, perception level runs from 0 to 3.
+// Without character perception settings the increment is zero. With them, allies, projectiles,
+// vehicles without actors, props of type 8 and enemies in vehicles take one tick.
+// For enemies on foot, bodies and props of type 5, the table uses detection levels 0 through 3.
 // @retail 0x2683f0
 real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level)
 {
@@ -1822,16 +1827,18 @@ void actor_assess_combat_situation(long actor_index)
 		return;
 	}
 	s_slot_object_view *vehicle = object_get(actor->vehicle_index);
-	s_vehicle_tag_definition const *vehicle_tag = (s_vehicle_tag_definition *)g_tag_instances[vehicle->tag_index & 0xffff].bytes;
-	if (vehicle_tag->type != k_attention_vehicle_type_0 &&
-		vehicle_tag->type != k_attention_vehicle_type_1 &&
-		vehicle_tag->type != k_attention_vehicle_type_4)
+	s_vehicle_tag_definition const *vehicle_tag = (s_vehicle_tag_definition *)g_tag_instances[
+		vehicle->tag_index & k_tag_index_mask].bytes;
+	if (vehicle_tag->type != k_attention_differential_drive &&
+		vehicle_tag->type != k_attention_wheel_drive &&
+		vehicle_tag->type != k_attention_skating)
 	{
 		reset_choice(actor);
 		return;
 	}
-	// In vehicles of type 0, 1 or 4, watch one player within 15 units. Beyond 3.5 units the player
-	// must initially approach as well as face the actor. Within one unit, facing is optional.
+	// In vehicles with differential drive, wheel drive or skating, watch one player within 15 units.
+	// Beyond 3.5 units the player must initially approach as well as face the actor.
+	// Within one unit, facing is optional.
 	s_data_datum_iterator players;
 	players.data = g_player_records;
 	players.index = NONE;
@@ -1842,6 +1849,7 @@ void actor_assess_combat_situation(long actor_index)
 		long player_table_index = ai_player_index_get(players.datum_index);
 		if (player_table_index != NONE)
 			player = &g_ai_player_records[player_table_index];
+		// Look up the slot again for the actor's attention counters, separately from the player record.
 		short player_slot = ai_player_index_get(players.datum_index);
 		real score = 0.0f;
 		long attention_threshold = rounded_wait_in_ticks(k_established_attention_seconds);
@@ -1947,8 +1955,8 @@ void actor_assess_combat_situation(long actor_index)
 	}
 }
 
-// Gets the point from which the actor perceives its surroundings. For a swarm, it uses the creature
-// nearest the given point.
+// Fills the observer sample and returns true. An actor with a swarm uses the creature nearest
+// the given point. If no creature is found, returns false and leaves the sample untouched.
 // @retail 0x2641c0
 bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point)
 {
@@ -1961,12 +1969,13 @@ bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_
 
 // The pragma keeps the origin lookup and tracking update out of line to match the original's code.
 #pragma inline_depth(0)
-// Updates one prop at once, as perceived from the place that suits its last known position.
-// A sleeping actor does nothing.
+// Updates one prop immediately even without detection. A sleeping actor does nothing.
+// An actor with a swarm observes from the creature nearest the prop's last known position.
+// If it finds no creature, it skips the update.
 // @retail 0x264210
 void actor_force_prop_update(long actor_index, long prop_ref_index)
 {
-	s_prop_datum *reference = &((s_prop_datum *)g_prop_references->data)[prop_ref_index & 0xffff];
+	s_prop_datum *reference = &((s_prop_datum *)g_prop_references->data)[prop_ref_index & k_record_pool_index_mask];
 	s_actor_perception_origin context;
 	if (actor_get_perception_origin(actor_index, &context, &prop_state_get_from_ref(reference)->position))
 		prop_ref_update_tracking(actor_index, prop_ref_index, &context, 0, true);
