@@ -8,6 +8,20 @@
 #include "globals.h"
 #include "machine_address.h"
 
+/* What holds back a cooperative respawn, in s_players_globals::respawn_block_reason. The HUD has messages
+   for a blocking unit, enemies, an airborne teammate and the value 7. */
+enum e_respawn_block_reason
+{
+	_respawn_clear = 0,
+	_respawn_blocked_by_cutscene = 2,
+	_respawn_blocked_by_delay,
+	_respawn_blocked_by_unit,  /* attacking or dying */
+	_respawn_blocked_by_enemies,
+	_respawn_blocked_by_airborne_teammate,  /* another teammate on the ground still allows a respawn */
+	_respawn_blocked_7,  /* nothing sets this value */
+	_respawn_blocked_by_revert
+};
+
 /* The game state keeps one of these per map. g_local_player_assignments points at its start.
    The game loop reads the death flags through s_game_players_view. */
 struct s_players_globals
@@ -32,10 +46,7 @@ struct s_players_globals
 	byte unknown97;
 	long local_machine_index;  /* NONE until the address matches an entry */
 
-	/* Cooperative respawn delay shown on the HUD. Zero means no block. A cutscene (2), the delay (3),
-	   an attacking or dying unit (4), enemies (5) or a revert (8) block the attempt.
-	   An airborne teammate (6) still allows a respawn beside another grounded teammate. */
-	short respawn_block_reason;
+	short respawn_block_reason;  /* e_respawn_block_reason */
 	bool is_respawn_pending;
 	bool bypass_respawn_checks;  /* retry without the delay or danger checks, still wait for cutscenes */
 	long respawn_delay_ticks;  /* remaining, paused during cutscenes */

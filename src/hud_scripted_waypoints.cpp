@@ -1,6 +1,8 @@
 // @flags /O1 /Ob1 /arch:SSE /Gr
 /* Scripts can mark up to four objects or cutscene flags for each local player.
-   Team commands add or remove the same target for each local member of the team. */
+   Team commands add or remove the same target for each local member of the team.
+   hud_nav_refresh_waypoint_visibility checks the sight lines from the player's head and saves the result.
+   hud_nav_points_draw draws the markers and does not use that result. */
 
 #include "layout_checks.h"
 #include "view_context_storage.h"

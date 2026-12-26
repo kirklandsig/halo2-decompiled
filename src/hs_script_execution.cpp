@@ -49,7 +49,8 @@ enum
 	_hs_function_greater = 15,
 	_hs_function_less = 16,
 	_hs_function_greater_or_equal = 17,
-	_hs_function_less_or_equal = 18
+	_hs_function_less_or_equal = 18,
+	_hs_function_unit_filter = 24
 };
 
 // A call can suspend while an optional argument is evaluated.
@@ -65,6 +66,8 @@ enum
 {
 	k_hs_comparison_operands = 2,
 	k_hs_filter_count = _hs_type_scenery - _hs_type_object + 1,
+	// The unit filter uses mask 1. Mask 0 has no function of its own: 23 is the verbose evaluator.
+	k_hs_filter_function_base = _hs_function_unit_filter - 1,
 	k_hs_verbose_buffer_size = 1024,
 	k_hs_default_poll_interval = 30
 };
@@ -1743,7 +1746,8 @@ extern s_hs_builtin_signature const g_hs_wake_script_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_wake_named_script, g_hs_usage_script_name, 0, { 0 }
 };
 
-// The named script goes dormant even if it had finished. Without a script argument the caller sleeps.
+// Puts the named script to sleep until it is woken. Without a script argument the caller sleeps.
+// The named script goes dormant even if it had finished.
 // The script argument must be a constant or global.
 // @retail 0x208750
 void __stdcall hs_evaluate_suspend_script_until_woken(short function_index, long thread_index, bool initialize)
@@ -1777,7 +1781,8 @@ extern short const g_hs_type_size_table[k_hs_type_count] =
 	2, 2, 4, 4, 4, 4, 4, 4, 2, 2, 2, 2, 2, 2
 };
 
-// The four ordering tests compare real numbers, even for two integer arguments.
+// Evaluates the four ordering tests: greater, less, greater or equal, less or equal.
+// They compare real numbers, even for two integer arguments.
 // Large integers can therefore compare as equal after conversion.
 // @retail 0x208570
 void __stdcall hs_evaluate_numeric_comparison(short function_index, long thread_index, bool initialize)
@@ -1900,8 +1905,8 @@ extern s_hs_builtin_signature const g_hs_less_or_equal_signature =
 	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_numeric_comparison, g_hs_usage_two_numbers, 0, { 0 }
 };
 
-// Equality compares the stored bits of the two values. For real numbers this distinguishes
-// positive and negative zero.
+// Evaluates the tests for equal and not equal. They compare the stored bits of the two values.
+// For real numbers this distinguishes positive and negative zero.
 // @retail 0x2084c0
 void __stdcall hs_evaluate_compare_typed_values(short function_index, long thread_index, bool initialize)
 {
@@ -1962,6 +1967,7 @@ long hs_thread_start_command_script(short script_index)
 }
 #pragma function(_ReadWriteBarrier)
 
+// Allocates a thread with an empty stack and returns its index, or NONE if the pool is full.
 // A dormant script starts asleep. All other threads start ready, including those with
 // script_index set to NONE for a single expression.
 // @retail 0x2097c0
@@ -2045,8 +2051,11 @@ void hs_thread_evaluate_expression(long thread_index, long *result, long express
 	}
 }
 
-// An object name resolves directly to an object index when the caller expects an object.
-// A request for an object list uses the same cast table as hs_thread_return_value.
+// Converts a constant or global from value_type to type, the type that the expression expects.
+// Equal types need no conversion, and a passthrough value has no type of its own. An object name stays
+// as it is if a name is expected and gives the object's index if an object is expected. An object index
+// passes unchanged between the object types. All other conversions, to an object list too, use the same
+// cast table as hs_thread_return_value.
 // @retail 0x20a290
 long hs_cast_primitive_value(long thread_index, short value_type, short type, long value)
 {
@@ -2086,7 +2095,8 @@ static inline long *hs_frame_allocate_value(long thread_index)
 	return value;
 }
 
-// Only the selected branch runs. A false condition with no else branch returns zero.
+// Evaluates a condition and then one of two branches. Only the selected branch runs.
+// A false condition with no else branch returns zero.
 // @retail 0x207ef0
 void __stdcall hs_evaluate_select_conditional_branch(short function_index, long thread_index, bool initialize)
 {
@@ -2135,8 +2145,8 @@ extern s_hs_builtin_signature const g_hs_conditional_branch_signature =
 	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_select_conditional_branch, g_hs_usage_if_branches, 0, { 0 }
 };
 
-// The first real operand sets the running result. Arithmetic, minimum and maximum then
-// combine it with each remaining operand from left to right.
+// Evaluates the four arithmetic functions, minimum and maximum. The first real operand sets the
+// running result. The function then combines it with each remaining operand from left to right.
 // @retail 0x208310
 void __stdcall hs_evaluate_combine_numeric_operands(short function_index, long thread_index, bool initialize)
 {
@@ -2226,7 +2236,7 @@ extern s_hs_builtin_signature const g_hs_maximum_signature =
 	_hs_type_real, k_hs_signature_with_usage, hs_evaluate_combine_numeric_operands, g_hs_usage_numbers, 0, { 0 }
 };
 
-// AND stops at the first false operand. OR stops at the first true one.
+// Evaluates the logical functions. AND stops at the first false operand. OR stops at the first true one.
 // @retail 0x2081e0
 void __stdcall hs_evaluate_and_or(short function_index, long thread_index, bool initialize)
 {
@@ -2278,7 +2288,7 @@ extern s_hs_builtin_signature const g_hs_logical_or_signature =
 	_hs_type_boolean, k_hs_signature_with_usage, hs_evaluate_and_or, g_hs_usage_booleans, 0, { 0 }
 };
 
-// The delay is in thirtieths of a second. It applies to the caller unless a script is named.
+// Puts a script to sleep for a time given in thirtieths of a second. The caller sleeps unless a script is named.
 // The first delay imposed on another thread saves its old wake time for hs_thread_wake.
 // @retail 0x2087e0
 void __stdcall hs_evaluate_delay_script_thread(short function_index, long thread_index, bool initialize)
@@ -2429,7 +2439,8 @@ extern s_hs_builtin_signature const g_hs_condition_wait_signature =
 	_hs_type_void, k_hs_signature_with_usage, hs_evaluate_wait_for_condition, g_hs_usage_boolean_optional_short, 0, { 0 }
 };
 
-// Each choice starts at a random argument and wraps around to the first unused one.
+// Evaluates its arguments in random order. Each choice starts at a random argument and wraps around
+// to the first unused one.
 // With 1 to 32 arguments, each runs once and the sequence returns the last result.
 // @retail 0x207cf0
 void __stdcall hs_evaluate_random_sequence(short function_index, long thread_index, bool initialize)
@@ -2484,7 +2495,7 @@ extern s_hs_builtin_signature const g_hs_random_sequence_signature =
 	_hs_type_passthrough, k_hs_signature_with_usage, hs_evaluate_random_sequence, g_hs_usage_expressions, 0, { 0 }
 };
 
-// The sequence runs in order and returns its last result, or zero if it has no expressions.
+// Evaluates its arguments in order and returns the last result, or zero without arguments.
 // @retail 0x207c20
 void __stdcall hs_evaluate_sequence(short function_index, long thread_index, bool initialize)
 {
@@ -2515,7 +2526,8 @@ extern s_hs_builtin_signature const g_hs_sequence_signature =
 // The masks cover objects, units, vehicles, weapons, devices and scenery in script type order.
 extern short const g_hs_object_filter_mask_table[k_hs_filter_count] = { -1, k_object_unit_mask, k_object_vehicle_flag, k_object_weapon_flag, k_object_device_mask, k_object_scenery_flag };
 
-// A filter passes through an object index only if its type matches the mask. A mismatch returns NONE.
+// Evaluates a conversion from any object to one kind of object. The object index passes through only if the
+// object's type matches the mask of the function. A mismatch returns NONE.
 // @retail 0x208f10
 void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thread_index, bool initialize)
 {
@@ -2537,7 +2549,7 @@ void __stdcall hs_evaluate_object_filter_by_type(short function_index, long thre
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 			long type_mask = 1 << object->object_type;
-			if (g_hs_object_filter_mask_table[(short)(function_index - 23)] & type_mask)
+			if (g_hs_object_filter_mask_table[(short)(function_index - k_hs_filter_function_base)] & type_mask)
 				hs_thread_return_value(thread_index, object_index);
 			else
 				hs_thread_return_value(thread_index, NONE);
@@ -2552,8 +2564,8 @@ extern s_hs_builtin_signature const g_hs_unit_filter_signature =
 	_hs_type_unit, k_hs_signature_with_usage, hs_evaluate_object_filter_by_type, g_hs_usage_object, 0, { 0 }
 };
 
-/* A nested script runs on the caller's thread. Its root expression fills a slot in the
-   call frame, which passes the result back to the parent on the next visit. */
+/* Evaluates a call from one script to another. The nested script runs on the caller's thread. Its root
+   expression fills a slot in the call frame, which passes the result back to the parent on the next visit. */
 // @retail 0x209bf0
 void hs_evaluate_thread_invoke_script(long thread_index, short script_index, bool initialize)
 {
@@ -2570,9 +2582,14 @@ void hs_evaluate_thread_invoke_script(long thread_index, short script_index, boo
 	}
 }
 
-/* The interpreter clears the old sleep state and runs until the thread sleeps, finishes or the scheduler stops.
+/* Runs a thread until it sleeps, finishes or the scheduler stops. The old sleep state is cleared first.
    Outside a running game it ignores future ticks but honors negative sleep states.
-   It releases finished runtime expression threads. */
+   It releases finished runtime expression threads.
+
+   Each pass of the loop visits the evaluator of the top frame. A nested call pushes a frame, which the
+   next pass visits first, with initialize set. Returning a value pops the frame and brings the caller
+   back on top. A pass resets the frame's size but leaves its contents, so an evaluator that reserves the
+   same slots in the same order finds its saved state and the result of the nested call. */
 // @retail 0x209850
 void hs_thread_run(long thread_index)
 {
@@ -2667,9 +2684,9 @@ long hs_evaluate_expression_immediately(long expression_index)
 	return result;
 }
 
-// The expression writes directly into the global's slot. For an object list, assignment drops
-// the old reference before evaluation and counts the new one afterward. The result is the value
-// read back from the global after the write.
+// Evaluates an assignment to a global. The expression writes directly into the global's slot.
+// For an object list, assignment drops the old reference before evaluation and counts the new one
+// afterward. The result is the value read back from the global after the write.
 // @retail 0x208070
 void __stdcall hs_evaluate_set_variable_from_expression(short function_index, long thread_index, bool initialize)
 {
@@ -2854,8 +2871,8 @@ extern t_script_value_formatter const g_hs_value_formatters_table[k_hs_type_coun
 	0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 };
 
-// The expression runs even when verbose output is off. A verbose thread formats supported
-// values in a local buffer and discards the text.
+// Evaluates its argument and returns zero, whatever the argument gives. The argument runs even when
+// verbose output is off. A verbose thread formats supported values in a local buffer and discards the text.
 // @retail 0x208e10
 void __stdcall hs_evaluate_verbose_expression(short function_index, long thread_index, bool initialize)
 {

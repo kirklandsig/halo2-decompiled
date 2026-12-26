@@ -208,7 +208,7 @@ const char *c_projectile_type::get_name()
 // @retail 0xa0af0
 long c_projectile_type::get_creation_data_size()
 {
-	return sizeof(s_projectile_state);
+	return sizeof(s_projectile_creation_data);
 }
 
 // Estimate 105 bits plus the optional firing player and target entity. Only a target entity
@@ -216,7 +216,7 @@ long c_projectile_type::get_creation_data_size()
 // @retail 0xa0e90
 void c_projectile_type::estimate_creation_bits(long entity, long observers, long *bits)
 {
-	s_projectile_state *creation = ((s_simulation_entity *)entity)->projectile_creation_data;
+	s_projectile_creation_data *creation = ((s_simulation_entity *)entity)->projectile_creation_data;
 	long marker_bits = 0;
 	if (creation->projectile.target_entity_index != NONE)
 	{
@@ -232,7 +232,7 @@ void c_projectile_type::estimate_creation_bits(long entity, long observers, long
 // @retail 0xa11f0
 void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 {
-	s_projectile_state *creation = entity->projectile_creation_data;
+	s_projectile_creation_data *creation = entity->projectile_creation_data;
 	if (entity->object_index != NONE)
 	{
 		((s_projectile *)OBJECT_DATUM_AT(entity->object_index))->object.simulation_index = entity->identifier;
@@ -249,9 +249,9 @@ void c_projectile_type::on_identifier_changed(s_simulation_entity *entity)
 // @retail 0xa0b00
 void c_projectile_type::fill_creation_data(long object_index, long data_size, s_entity_state *state)
 {
-	s_projectile_state *creation = (s_projectile_state *)state;
+	s_projectile_creation_data *creation = (s_projectile_creation_data *)state;
 	s_projectile *projectile = (s_projectile *)OBJECT_DATUM_AT(object_index);
-	memset(creation, 0, sizeof(s_projectile_state));
+	memset(creation, 0, sizeof(s_projectile_creation_data));
 	s_object_view *object = (s_object_view *)OBJECT_DATUM_AT(object_index);
 	creation->common.definition_index = object->definition_index;
 	creation->common.placement_index = object->scenario_placement_index;

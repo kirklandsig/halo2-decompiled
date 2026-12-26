@@ -27,9 +27,6 @@ enum { k_gamepad_change_grace_milliseconds = 2000 };
 /* The mask accepts bits 12 through 23. input_update_device_changes sets only 12 through 15. */
 enum { k_gamepad_insertions_mask = 0xfff000 };
 
-/* The byte of g_input_gamepad_globals that input_gamepad_state_initialize sets. */
-enum { k_input_gamepad_is_initialized_offset = 0x1b8 };
-
 /* Sets the default look speeds, button assignments and stick layout with both inversion settings off.
    The left stick moves the player and the right stick aims. */
 // @retail 0x218420
@@ -71,7 +68,7 @@ dword g_input_gamepad_first_insertion_time;
 // @retail 0x2184a0
 void input_on_gamepad_change(dword device_changes)
 {
-	if (g_input_gamepad_globals[k_input_gamepad_is_initialized_offset])
+	if (((s_player_gamepad_storage *)g_input_gamepad_globals)->initialized)
 	{
 		if (device_changes)
 		{
@@ -93,19 +90,13 @@ void input_on_gamepad_change(dword device_changes)
 	}
 }
 
-/* The vehicle physics types that use the flight inversion setting. */
-enum
-{
-	_vehicle_kind_hover = 3,
-	_vehicle_flight = 5
-};
-
 static inline s_object_common_datum *input_object_get(long object_index)
 {
 	return OBJECT_DATUM_AT(object_index);
 }
 
-/* Flight inversion applies only in a seat that can steer a hover or flight vehicle. */
+/* True if the controller's player has a seat that can steer a hover or flight vehicle. Only then does the
+   setting that inverts pitch in flight apply. */
 // @retail 0x218510
 bool input_is_using_flight_controls(long controller_index)
 {

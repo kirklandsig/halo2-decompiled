@@ -12,6 +12,7 @@
 #include "interface_quads.h"
 #include "render_device.h"
 #include "render_targets.h"
+#include "render_pass_states.h"
 
 long g_render_split_screen_layout;
 extern long g_render_player_view_count;
@@ -90,7 +91,8 @@ void split_screen_draw_dividers(void)
 	}
 }
 
-// Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
+// Draws a scaled and rotated bitmap. Its registration point, the pivot stored with the bitmap, lands on
+// screen_position and the bitmap turns about it by angle in radians.
 // The bounds are fractions of the original bitmap. Null bounds draw the whole bitmap.
 // The alpha value ranges from 0 for transparent to 1 for opaque. Drawing requires a screen view.
 // @retail 0x13e703
@@ -133,7 +135,7 @@ void bitmap_draw_about_origin(byte const *bitmap, short_point2d const *screen_po
 	request.transform_scale_x = 1.0f;
 	request.shader_scale_y = 1.0f;
 	request.shader_scale_x = 1.0f;
-	request.unsigned_blend_mode = 7;
+	request.unsigned_blend_mode = _blend_mode_premultiplied_alpha;
 	request.bitmaps[0] = (s_bitmap_element *)bitmap;
 	interface_quad_draw(&request, vertices);
 }

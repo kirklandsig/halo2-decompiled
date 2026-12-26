@@ -4710,14 +4710,6 @@ enum
 
 #define k_zone_progress_maximum 63.0f
 
-enum
-{
-	_score_display_none = 0,
-	_score_display_normal = 1,
-	_score_display_flag = 2,
-	_score_display_bomb = 3
-};
-
 /* The territory that a player stands in and progress toward neutralizing or capturing it, up to 63. */
 struct s_player_zone_progress
 {
@@ -4763,18 +4755,18 @@ bool game_engine_build_score_display(long local_index, s_player_score_display *d
 				switch (engine->get_type())
 				{
 				case _match_engine_capture_the_flag:
-					display->type = _score_display_flag;
+					display->score_display_type = _score_display_flag;
 					break;
 				case _match_engine_assault:
-					display->type = _score_display_bomb;
+					display->score_display_type = _score_display_bomb;
 					break;
 				default:
-					display->type = _score_display_normal;
+					display->score_display_type = _score_display_normal;
 					break;
 				}
 			}
 			else
-				display->type = _score_display_none;
+				display->score_display_type = _score_display_none;
 			if (engine_options()->maximum_round_time == 0)
 				display->timer = false;
 			else

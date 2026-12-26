@@ -96,12 +96,6 @@
 
 enum
 {
-	_vehicle_differential_drive = 0,
-	_vehicle_wheel_drive = 1,
-	_vehicle_kind_hover = 3,
-	_vehicle_skating = 4,
-	_vehicle_flight = 5,
-	_vehicle_no_drive = 6,
 	k_vehicle_flight_bounds_mask = (1 << _vehicle_kind_hover) | (1 << _vehicle_flight),
 	_steer_toward_heading = 0,
 	_steer_direct = 2,

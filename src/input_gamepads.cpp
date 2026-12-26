@@ -71,6 +71,7 @@ bool input_open_devices(void)
 	return g_input_globals.initialized;
 }
 
+// Closes all open gamepads.
 // @retail 0x124920
 void input_close_all(void)
 {
@@ -150,7 +151,8 @@ void input_update_device_changes(void)
 	input_on_gamepad_change(device_changes);
 }
 
-// Readings inside the dead zone give zero. Rescaling the rest preserves both ends of the axis.
+// Removes the dead zone around the middle of a stick axis. Readings inside it give zero.
+// Rescaling the rest preserves both ends of the axis.
 PRIVATE inline short input_thumbstick_dead_zone(short value)
 {
 	short result = 0;
@@ -219,10 +221,10 @@ void input_read_gamepads(long milliseconds)
 				k_maximum_msec_down) : 0;
 		}
 
-		gamepad->thumbsticks[0] = input_thumbstick_dead_zone(state.Gamepad.sThumbLX);
-		gamepad->thumbsticks[1] = input_thumbstick_dead_zone(state.Gamepad.sThumbLY);
-		gamepad->thumbsticks[2] = input_thumbstick_dead_zone(state.Gamepad.sThumbRX);
-		gamepad->thumbsticks[3] = input_thumbstick_dead_zone(state.Gamepad.sThumbRY);
+		gamepad->thumbsticks[_thumbstick_left_x] = input_thumbstick_dead_zone(state.Gamepad.sThumbLX);
+		gamepad->thumbsticks[_thumbstick_left_y] = input_thumbstick_dead_zone(state.Gamepad.sThumbLY);
+		gamepad->thumbsticks[_thumbstick_right_x] = input_thumbstick_dead_zone(state.Gamepad.sThumbRX);
+		gamepad->thumbsticks[_thumbstick_right_y] = input_thumbstick_dead_zone(state.Gamepad.sThumbRY);
 	}
 }
 
@@ -301,7 +303,8 @@ long input_get_gamepad_type(short gamepad_index)
 	return _gamepad_type_none;
 }
 
-// Drive 0 is the built-in utility drive. An unmounted drive clears the letter and returns false.
+// Looks up the drive letter of a memory unit and returns whether it is mounted.
+// Drive 0 is the built-in utility drive. An unmounted drive clears the letter.
 // @retail 0x1249f0
 bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 {
@@ -321,7 +324,8 @@ bool memory_unit_get_drive_letter(long memory_unit, char *drive_letter)
 	return (g_input_globals.memory_units & mask) ? true : false;
 }
 
-// If a signed-in player disables vibration, the next rumble request uses zero for both motors.
+// Sets the motor speeds that the next input update sends to a gamepad. A signed-in player who has
+// disabled vibration gets zero for both motors.
 // @retail 0x124a40
 void input_set_gamepad_rumble(short gamepad_index, word left, word right)
 {

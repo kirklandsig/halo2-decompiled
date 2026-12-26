@@ -9,9 +9,10 @@ struct s_collision_damage_entry;
 struct s_havok_component;
 union point3f;
 
-/* The caller selects a breakable surface contact on the object's component. If its impulse per unit
-   body mass exceeds 0.4, fills entry for a later shatter test and returns true. Otherwise leaves
-   entry alone and returns false. */
+/* Fills entry for a later shatter test and returns true if the contact's impulse exceeds 0.4. Otherwise
+   leaves entry alone and returns false. The caller selects a contact with a breakable surface on the
+   object's component. The component stores the solver's impulse divided by the body's mass, or by one
+   for a lighter body. */
 bool __fastcall havok_collision_build_surface_damage(
 	long object_index, long contact_index, s_collision_damage_entry *entry);
 

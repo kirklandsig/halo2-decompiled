@@ -111,6 +111,17 @@ struct s_vehicle_physics_definition
 	s_vehicle_contact_geometry *geometry;
 };
 
+/* s_vehicle_tag_definition::type selects the physics that move a vehicle. */
+enum e_vehicle_physics_type
+{
+	_vehicle_differential_drive = 0,
+	_vehicle_wheel_drive = 1,
+	_vehicle_kind_hover = 3,
+	_vehicle_skating = 4,
+	_vehicle_flight = 5,
+	_vehicle_no_drive = 6
+};
+
 /* All vehicle physics types share this layout. maximum_steering_angle is in degrees, maximum_turn_rate in degrees
    per second and unmanned_pitch in radians. lift scales both gravity in vehicle_scale_gravity and the
    lift that opposes it in flight. */
@@ -118,7 +129,7 @@ struct s_vehicle_physics_definition
 struct s_vehicle_tag_definition : s_unit_definition
 {
 	dword flags;
-	short type;  /* 0 differential drive, 1 wheel drive, 3 hover, 4 skating, 5 flight, 6 no drive */
+	short type;  /* e_vehicle_physics_type */
 	short steering_mode;  /* 0 steers toward the facing goal, 2 steers directly from the movement input */
 	s_vehicle_rates speed;
 	real_bounds steering_angles;  /* Wheel limits in degrees, upper first. Flight also uses lo for banking. */

@@ -9,7 +9,10 @@
 #include "simulation_objects.h"
 #include "event_definitions.h"
 
-/* The simulation includes these fields only when creating a projectile. */
+/* The simulation includes these fields only when creating a projectile.
+   A salt is the part of an identifier that changes each time a slot is used again, so that an old
+   identifier fails lookup. The player is sent as a bare slot, and the receiving machine adds the salt
+   that its own player record has. The identifiers of the simulation are the same on every machine. */
 struct s_projectile_creation_fields
 {
 	long firing_player_index; /* Player slot without its salt, or NONE. */
@@ -33,13 +36,13 @@ CHECK_OFFSET(s_projectile_creation_fields, has_speed_override, 0xd);
 
 /* A projectile adds its own fields to the creation data of an item. Later projectile updates use
    the same state as an item. */
-struct s_projectile_state
+struct s_projectile_creation_data
 {
 	s_item_creation_data common;
 	s_projectile_creation_fields projectile;
 };
-CHECK_SIZE(s_projectile_state, 0x20);
-CHECK_OFFSET(s_projectile_state, projectile, 0x10);
+CHECK_SIZE(s_projectile_creation_data, 0x20);
+CHECK_OFFSET(s_projectile_creation_data, projectile, 0x10);
 
 /* The simulation sends an item's motion and rest state separately. Sizes are in bytes. State and
    stream arguments passed as longs hold addresses. */
@@ -115,8 +118,9 @@ public:
 	   The tracer and speed override flags always follow. */
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 
-	/* Without a scenario placement, a known firing player supplies the owner, unit and team.
-	   Sets the target only if its entity has a local object. */
+	/* Creates the projectile and returns its object index or NONE. Without a scenario placement, a known
+	   firing player supplies the owner, unit and team. Sets the target only if its entity has a local
+	   object. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
 	/* Projectiles apply motion before rest. */
@@ -132,7 +136,8 @@ public:
 	virtual const char *get_name();
 	virtual long get_creation_data_size();
 
-	/* Counts the optional player, target and node only when present. */
+	/* Estimates the bits that creation takes. Counts the optional firing player, target and guidance
+	   marker only when present. */
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 
 	/* Updates the object's identifier and advances the salt of any target identifier. */
@@ -167,7 +172,8 @@ public:
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Checks motion and battery use to network precision and clears the compared values in both states. */
+	/* True if motion, scale, vitality and battery use are equal at the precision of the network. Clears
+	   these fields and the smoothing data in both states, even if they differ. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
 	/* Updates objective registration. Applies both round counts only if the first magazine can hold them. */
@@ -211,7 +217,8 @@ public:
 	/* Applies position fields at creation and clears their flags to avoid applying them twice. */
 	virtual long place_object(long data_size, s_entity_info *info, long *flags, long state_size, long state);
 
-	/* Checks motion and both positions to network precision and clears the compared values in both states. */
+	/* True if motion, scale, vitality, position and group target are equal at the precision of the network.
+	   Clears these fields and the smoothing data in both states, even if they differ. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
 	/* Applies motion, then any received position and group target. */

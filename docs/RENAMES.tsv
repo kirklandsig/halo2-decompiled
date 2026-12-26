@@ -37968,3 +37968,7 @@ field	c_havok_boundary_world_view.pointers	destruction_listeners
 field	c_havok_world_contact_subscription.pointers	contact_listeners
 identifier	c_contact_rule_filter::accepts::a	c_contact_rule_filter::accepts::first_body
 identifier	c_contact_rule_filter::accepts::b	c_contact_rule_filter::accepts::second_body
+identifier	s_projectile_state	s_projectile_creation_data
+identifier	s_marker_collision_result	s_collision_test_result
+identifier	_unit_lends_weapon_to_parent_bit	_unit_parent_is_gunner_bit
+field	s_player_score_display.type	score_display_type

@@ -62,6 +62,8 @@ enum
 enum
 {
 	k_maximum_impacts = 0x20,
+	// The scan counts up to and including this, so it passes 33 components per update.
+	k_impact_scan_last_count = 0x20,
 	k_impact_component_b_faster_flag = 2,
 	k_joint_suppresses_impact_flag = 2,
 	k_maximum_sound_center_body_level = 3,
@@ -267,7 +269,8 @@ void impacts_dispose(void)
 	g_impact_arrays = NULL;
 }
 
-// The two materials can arrive in either order. The definition index does not affect the match.
+// True if a contact and an impact join the same pair of materials, in either order.
+// The definition index does not affect the match.
 // @retail 0x227600
 bool c_impact_material_comparator::impact_has_same_materials(
 	long impact_definition_index,
@@ -412,7 +415,7 @@ PRIVATE inline bool impact_component_is_biped(long component_index)
 		((1 << impact_object_header_get(havok_component_get(component_index)->object_index)->type) & k_object_biped_flag);
 }
 
-// A biped can contribute to an impact only while it uses its physics model.
+// True if both components can take part in an impact. A biped can only while it uses its physics model.
 // @retail 0x2276d0
 bool impact_components_valid(
 	long component_a,
@@ -430,7 +433,8 @@ bool impact_components_valid(
 	return a_valid && b_valid;
 }
 
-// A vehicle friction point supplies the slip direction and the speed above its sliding threshold.
+// Copies the contact of a vehicle's friction point, such as a wheel on the ground, to its impact.
+// The friction point supplies the slip direction and the speed above its sliding threshold.
 // Braking or locking the point affects which continuous sound can play.
 // @retail 0x22a440
 void impact_set_contact(
@@ -448,7 +452,8 @@ void impact_set_contact(
 	impact->is_braking_or_locked = braking_or_locked;
 }
 
-// A shared sound follows the vehicle as a whole. At rest it uses the vehicle's forward direction.
+// Places the impact of a shared sound, which follows the vehicle as a whole. At rest it uses the
+// vehicle's forward direction.
 // @retail 0x22a4b0
 void impact_set_contact_from_component(
 	s_impact *impact)
@@ -465,7 +470,8 @@ void impact_set_contact_from_component(
 		impact->motion_direction = object->forward;
 }
 
-// Both contacts must agree on whether they share a sound. For shared sounds only the material
+// True if a contact and an impact are of the same kind, wherever they lie.
+// Both must agree on whether they share a sound. For shared sounds only the material
 // pair must also match. Other impacts also need the same component pair, friction point index
 // and shape type. The shape index is ignored.
 // @retail 0x227640
@@ -518,6 +524,7 @@ PRIVATE __forceinline real vector3d_length_squared(vector3f const *vector)
 	return length_squared;
 }
 
+// True if the contact can join the impact. The two must pass impacts_match and be near enough.
 // With position checking enabled, contacts closer than half a world unit need no normal test.
 // From there to just under four units, their normals must also pass the alignment test.
 // @retail 0x2274f0
@@ -1170,7 +1177,8 @@ void impact_type_update(
 		MIN(impact->continuous_ticks + 1, k_impact_timer_limit) : 0;
 }
 
-// A change between sliding and rolling can end the effects while leaving the loops running.
+// Stops the impact's effects, its looping sounds or both. A change between sliding and rolling can end
+// the effects while leaving the loops running.
 // @retail 0x22a060
 void impact_sounds_stop(
 	s_impact *impact,
@@ -1205,7 +1213,7 @@ void impact_sounds_stop(
 	}
 }
 
-// The last contact gives a brief impact a chance to play its peak before releasing it.
+// Drops one reference to the impact. Before the last one goes, a brief impact gets a chance to play its peak.
 // @retail 0x2277b0
 void impact_release(
 	long impact_index,
@@ -1401,7 +1409,8 @@ static __forceinline long impact_get_footstep_effects_tag(long component_index)
 	return definition_barrier->footstep_effects.tag_index;
 }
 
-// A submerged contact uses the liquid as the second material. For a hit on the level,
+// Selects the sound and effect tags for one component of an impact from the two materials and the type
+// of motion. A submerged contact uses the liquid as the second material. For a hit on the level,
 // the liquid test samples one contact margin along the normal, clear of the surface.
 // @retail 0x2285d0
 void impact_material_effects_get_for_component(
@@ -1553,6 +1562,7 @@ PRIVATE __forceinline void impact_effect_data_initialize(s_effect_new_data *para
 	parameters->flags = 0;
 }
 
+// Plays a pending hit or starts, changes and stops the sounds and effects of continuous motion.
 // A hit can play up to three sound and effect pairs. Sliding and rolling can sustain two pairs
 // and switch between the main and alternate sounds without restarting the loops.
 // @retail 0x2294a0
@@ -2207,9 +2217,9 @@ static __forceinline bool impact_component_iterator_next(s_impact_component_iter
 	return component != NULL;
 }
 
-// Assigns impacts to contacts and joints that lack them, checking a few components per update.
+// Assigns impacts to contacts and joints that lack them, checking up to 33 components per update.
 // A matching impact on the other body prevents a second one for the same contact.
-// The first iterator call skips one component or restarts the scan at the end.
+// The first iterator call skips one component, which does not count, or restarts the scan at the end.
 // @retail 0x226ce0
 void impacts_assign_component_contacts(void)
 {
@@ -2277,10 +2287,11 @@ void impacts_assign_component_contacts(void)
 		}
 		impact_bind_shape_contacts(g_impact_component_iterator.iterator.datum_index);
 		count++;
-	} while (count <= 0x20);
+	} while (count <= k_impact_scan_last_count);
 }
 
-// An impact can take matching contacts from another impact less than two world units away.
+// Merges impacts of the same component that lie close together. An impact can take matching contacts
+// from another one less than two world units away.
 // Only an impact with a sound or effect can take contacts from one that is playing.
 // The donor is updated if it retains contacts. The recipient is updated after all transfers.
 // @retail 0x226f80
@@ -2366,8 +2377,8 @@ void impacts_merge_nearby(void)
 	}
 }
 
-// Lower priority values come first. If only the global pool is full, havok_component_impact_make_room
-// considers the last entry for removal.
+// Sorts all impacts by priority. Lower values, which stand for nearer impacts, come first. If only the
+// global pool is full, havok_component_impact_make_room considers the last entry for removal.
 // @retail 0x227280
 void impacts_sort_by_priority(void)
 {
@@ -2472,8 +2483,9 @@ static __forceinline bool impact_component_center_get(s_havok_component *compone
 	return false;
 }
 
-// Shared vehicle sounds follow a marker or the vehicle's position. Other loops start at the
-// impact point and use a body's center of mass when available. The sound level ranges from 0 to 1.
+// Tells a looping sound where to play and how loud. Shared vehicle sounds follow a marker or the
+// vehicle's position. Other loops start at the impact point and use a body's center of mass when
+// available. The sound level ranges from 0 to 1.
 // @retail 0x22a110
 void impact_sound_location_get(s_impact const *impact, s_impact_sound_location *source_location, real *scale)
 {

@@ -268,8 +268,8 @@ static inline bool item_marker_get(long item_index, long marker_name, s_object_m
 	return object_find_markers(item_index, marker_name, marker, 1, false) != 0;
 }
 
-// Waking clears the slow impact count and the flag for level geometry. The flag for support
-// by another object stays unchanged.
+// Lets a resting item move again. Clears the slow impact count and the flag for support by level
+// geometry. The flag for support by another object stays unchanged.
 // @retail 0x10c850
 void item_wake_from_rest(long item_index)
 {
@@ -280,7 +280,7 @@ void item_wake_from_rest(long item_index)
 	word_flags_set(&item->item.flags, _item_rests_on_structure_bit, false);
 }
 
-// A hidden weapon still counts as held in hand until the carrier stows or drops it.
+// True if a unit carries the item and has not stowed it. A hidden weapon still counts as held in hand.
 // @retail 0x10cf50
 bool item_is_held_in_hand(long item_index)
 {
@@ -292,7 +292,8 @@ bool item_is_held_in_hand(long item_index)
 	return result;
 }
 
-// Objective markers follow the carrier's head while the item is carried and the item itself when loose.
+// Gives the place where the marker of an objective belongs: at the carrier's head while the item is
+// carried and at the item itself when it is loose.
 // @retail 0x10da60
 void item_get_carried_position(long item_index, point3f *position)
 {
@@ -311,7 +312,8 @@ void item_get_carried_position(long item_index, point3f *position)
 	}
 }
 
-// Sum the squares directly before the square root. A near-zero axis stays unchanged.
+// Gives axis unit length and returns the length it had. An axis of almost no length stays unchanged
+// and returns zero. The squares are summed inside the call to sqrt.
 static inline real item_axis_normalize(vector3f *axis)
 {
 	real length = (real)sqrt(axis->i * axis->i + axis->j * axis->j + axis->k * axis->k);
@@ -532,8 +534,8 @@ static inline bool item_held_by_player(long item_index)
 	return result;
 }
 
-// A player's stowed items still count as carried. For an objective weapon the game also tracks
-// which player controls the carrier.
+// Records whether the item's carrier is controlled by a player. A player's stowed items count too.
+// For an objective weapon the game also tracks which player that is.
 // @retail 0x10ccc0
 void item_update_held_by_player(long item_index)
 {
@@ -636,7 +638,8 @@ void item_put_in_inventory(long item_index)
 	object_make_active(item_index);
 }
 
-// Compute j and k before storing i so either input can also hold the result.
+// Gives the cross product of left and right. j and k are computed before i is stored, so either input
+// can also hold the result.
 static inline void item_cross_product(vector3f const *left, vector3f const *right, vector3f *result)
 {
 	real k = left->i * right->j - left->j * right->i;
@@ -690,8 +693,8 @@ static __forceinline void item_get_support_plane(s_item &item, plane3f &plane)
 	}
 }
 
-// An impulse adds velocity and random spin to a loose item. Outside multiplayer, trigger_effect
-// also starts the countdown for items that detonate on impulse.
+// Adds velocity and random spin to a loose item. An item with ignores_impulses set stays as it is.
+// Outside multiplayer, trigger_effect also starts the countdown for items that detonate on impulse.
 // @retail 0x10cf80
 void item_apply_impulse(vector3f const *impulse, long item_index, bool trigger_effect)
 {
@@ -850,9 +853,10 @@ void item_play_impact_effects(long item_index, vector3f const *velocity, s_item_
 	(*(s_item **)(ITEM_HEADER_BYTES(headers, index) + (long)offsetof(s_object_header_datum, object)))
 #define ITEM_TYPE(index) (ITEM_HEADER_BYTES(g_object_headers->data, index)[offsetof(s_object_header_datum, type)])
 
-// Picking up an item clears its support, removes it from cleanup and releases its simulation entity.
-// Passing NONE drops the item and resets its creation time. Both changes update the item's scale
-// and tell the game engine who holds an objective weapon.
+// Gives an item to a unit, or drops it if owner_index is NONE. Picking up an item clears its support,
+// removes it from cleanup and releases its simulation entity. A drop resets its creation time and
+// requests a new simulation entity. Both changes update the item's scale and tell the game engine who
+// holds an objective weapon.
 // @retail 0x10ca80
 void item_set_owner_unit(long object_index, long owner_index)
 {
@@ -948,9 +952,10 @@ void item_set_owner_unit(long object_index, long owner_index)
 	item_update_held_by_player(object_index);
 }
 
-// Only an unattached, uncarried item with a ground marker moves or writes to position.
-// Align the marker's up axis with the surface normal and move it to origin, or leave it in place if origin is null.
-// When supplied, position receives the item's new world position after alignment.
+// Turns a loose item so that it lies on a surface. The up axis of its ground marker is aligned with the
+// surface normal and the marker moves to origin, or stays in place if origin is null.
+// When supplied, position receives the item's new world position. An item that is attached or carried,
+// or has no ground marker, does not move and leaves position alone.
 // @retail 0x10d710
 void item_align_to_surface(long object_index, vector3f const *surface_normal, point3f const *origin, point3f *position)
 {
@@ -1081,7 +1086,8 @@ void __stdcall item_update_motion(long object_index)
 				velocity.k -= physics_gravity_get() * seconds;
 				impact_velocity.k -= physics_gravity_get() * seconds;
 			}
-			// Sweep to the end of the tick. A hit shortens the move to the contact point.
+			// Trace the path to the end of the tick. A hit gives the contact point in collision.point and
+			// leaves end_point at the end of the path.
 			point_offset_along_vector(&item->object.position, &velocity, seconds, &end_point);
 			bool update_position = true;
 			if (collision_test_points(k_collision_item_placement_mask, &item->object.position, &end_point,
@@ -1186,7 +1192,10 @@ void __stdcall item_update_motion(long object_index)
 					}
 					if (field_bit_test(collision.surface_flags, _surface_moves_things_bit) && collision.type == _collision_hit_level)
 					{
-						// Texture scrolling sets the surface velocity.
+						// The scrolling of the texture gives the surface a velocity, the flow. Below each limit
+						// the item gains speed in the direction in which it already moves: sideways across the
+						// flow, and along it, which is backward for an item that moves against the flow. A speed
+						// of zero counts as positive. Even a grazing hit bounces with a minimum speed.
 						vector3f flow;
 
 						if (structure_get_surface_velocity(

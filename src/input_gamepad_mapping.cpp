@@ -11,15 +11,6 @@
 #include "gamepad_preferences.h"
 #include "player_input_lifecycle.h"
 
-/* The order of s_input_controller_sample::thumbsticks. */
-enum
-{
-	_thumbstick_left_x = 0,
-	_thumbstick_left_y,
-	_thumbstick_right_x,
-	_thumbstick_right_y
-};
-
 /* The bits of a stick's quadrant in g_input_stick_diagonal_angle_table. */
 enum
 {
@@ -27,12 +18,8 @@ enum
 	k_quadrant_negative_y_flag = 1 << 1
 };
 
-/* The parts of g_input_gamepad_globals: the preferences of each pad, its mapped state and whether it has one. */
-enum
-{
-	k_mapped_states_offset = offsetof(s_player_gamepad_storage, mapped),
-	k_has_mapped_state_offset = offsetof(s_player_gamepad_storage, has_mapped_state)
-};
+/* The preferences of each pad, its mapped state and whether it has one. */
+#define GAMEPAD_STORAGE ((s_player_gamepad_storage *)g_input_gamepad_globals)
 
 #define k_three_quarter_pi 2.3561945f
 
@@ -69,7 +56,7 @@ PRIVATE __forceinline real input_clamp_stick_axis(real value)
 	return value < -k_stick_limit ? -k_stick_limit : (value > k_stick_limit ? k_stick_limit : value);
 }
 
-/* Each connected pad maps its buttons and sticks to actions using the layout for its slot.
+/* Turns the buttons and sticks of each connected pad into actions, using the layout for its slot.
    While input is suppressed, all connected pads use the same blank sample. */
 // @retail 0x217c40 standard
 void input_apply_layouts(void)
@@ -85,9 +72,8 @@ void input_apply_layouts(void)
 		{
 			point2f first_axes;
 			point2f second_axes;
-			s_player_control_gamepad_state *mapped =
-				&((s_player_control_gamepad_state *)(g_input_gamepad_globals + k_mapped_states_offset))[pad_index];
-			s_gamepad_preferences *settings = &((s_gamepad_preferences *)g_input_gamepad_globals)[pad_index];
+			s_player_control_gamepad_state *mapped = &GAMEPAD_STORAGE->mapped[pad_index];
+			s_gamepad_preferences *settings = &GAMEPAD_STORAGE->preferences[pad_index];
 
 			/* Dividing by the larger absolute direction component maps the circle of full
 			   stick travel to a square. A diagonal can then reach full strength on both axes. */
@@ -271,11 +257,11 @@ void input_apply_layouts(void)
 				break;
 			}
 			// A blank sample still counts when input is suppressed.
-			if (!(g_input_gamepad_globals + k_has_mapped_state_offset)[pad_index])
-				(g_input_gamepad_globals + k_has_mapped_state_offset)[pad_index] = true;
+			if (!GAMEPAD_STORAGE->has_mapped_state[pad_index])
+				GAMEPAD_STORAGE->has_mapped_state[pad_index] = true;
 		}
 		else
-			(g_input_gamepad_globals + k_has_mapped_state_offset)[pad_index] = false;
+			GAMEPAD_STORAGE->has_mapped_state[pad_index] = false;
 		long next = NONE;
 		if (pad_index >= 0 && pad_index < k_maximum_gamepads - 1)
 			next = pad_index + 1;

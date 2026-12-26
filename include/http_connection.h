@@ -62,10 +62,12 @@ extern s_http_connection g_online_result_upload_connection;
 char *__cdecl csprintf_1024(char *buffer, const char *format, ...);
 char *__cdecl csprintf_256(char *buffer, const char *format, ...);
 
-/* The request position resets even if the file fails to rewind. A failed seek returns false. */
+/* Goes back to the start of the request so that it can be sent again. The request position resets even
+   if the file fails to rewind. A failed seek returns false. */
 bool __fastcall http_upload_rewind(s_http_upload *upload);
 
-/* Content-Length covers the part header, the data and the closing boundary. The request header itself
+/* Builds the request header, the part header and the closing boundary and records their lengths.
+   Content-Length covers the part header, the data and the closing boundary. The request header itself
    counts only toward the total bytes to send. */
 void __fastcall http_upload_build_headers(s_http_upload *upload);
 

@@ -111,10 +111,15 @@ enum
 	k_unit_seat_search_limit = 0x40,
 	k_seat_hide_rider = 1,
 	_seat_steer_bit = 2,
+	_seat_controls_weapon_bit = 3,
 	_seat_allows_weapons_bit = 5,
 	_seat_boarding_bit = 11,
 	_seat_take_target_bit = 13
 };
+
+/* A bit of s_unit_struct_definition::flags. A unit with it, such as a gun that is part of a vehicle,
+   takes the unit that it is attached to as its gunner. */
+enum { _unit_parent_is_gunner_bit = 26 };
 
 /* The player compares a seat offer with nearby weapons, controls and other vehicles. */
 enum

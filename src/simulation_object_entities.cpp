@@ -705,7 +705,7 @@ __declspec(noinline) bool replication_entity_is_known_to_peer(c_replication_enti
 bool c_projectile_type::can_create_for_view(long entity, long observers)
 {
 	bool result = true;
-	s_projectile_state const *state = (s_projectile_state const *)((s_simulation_entity *)entity)->creation_data;
+	s_projectile_creation_data const *state = (s_projectile_creation_data const *)((s_simulation_entity *)entity)->creation_data;
 	if (state->projectile.target_entity_index != NONE)
 	{
 		if (!replication_entity_is_known_to_peer(OBSERVERS_ENTITY_CHANNEL(observers), state->projectile.target_entity_index))
@@ -1473,7 +1473,7 @@ void c_item_type::write_creation_data(long data_size, s_entity_info *info, long 
 void c_projectile_type::write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream)
 {
 	simulation_object_write_creation(info, stream, this);
-	s_projectile_state const *creation = (s_projectile_state const *)info;
+	s_projectile_creation_data const *creation = (s_projectile_creation_data const *)info;
 	stream_write_bit(stream, creation->projectile.firing_player_index != NONE);
 	long firing_player = creation->projectile.firing_player_index;
 	if (firing_player != NONE)
@@ -1541,7 +1541,7 @@ long c_projectile_type::place_object(long data_size, s_entity_info *info, long *
 {
 	byte creation[sizeof(s_object_placement_data)];
 	simulation_object_fill_placement(creation, info, flags, state, this);
-	s_projectile_state const *fields = (s_projectile_state const *)info;
+	s_projectile_creation_data const *fields = (s_projectile_creation_data const *)info;
 	// The firing player supplies both the placement and the effect owner.
 	if (fields->projectile.firing_player_index != NONE)
 	{
