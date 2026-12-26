@@ -5,6 +5,8 @@
 #include <new>
 #include "havok_multisphere_defaults.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+
 struct s_havok_shape_description
 {
 	long field_0;
@@ -24,7 +26,7 @@ struct s_havok_empty_shape_array
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_empty_shape_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_empty_shape_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 };
 
 struct s_havok_default_multisphere_info : s_havok_convex_description

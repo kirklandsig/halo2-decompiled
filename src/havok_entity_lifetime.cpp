@@ -1,10 +1,21 @@
 // @flags /O2 /GL- /GX
-// These routines set up the entity and notify entity_listeners before releasing its references.
+// These routines set up the entity and notify listeners, constraints and actions before releasing its references.
 #include "havok_shape_owner.h"
 #include "havok_entity_registry.h"
 #include "havok_object_base.h"
 #include "havok_entity_lifetime_events.h"
 #include "havok_reference.h"
+
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_inline_observer_count 1
+
+enum
+{
+	_havok_allocation_tag_array = 0x12,
+	_havok_allocation_tag_entity = 0x28,
+	k_havok_destroy_free_storage_flag = 1
+};
 
 class c_havok_entity_owned_reference
 {
@@ -24,13 +35,13 @@ struct s_havok_entity_pointer_array
 	long size;
 	long capacity_and_flags;
 
-	s_havok_entity_pointer_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_entity_pointer_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_entity_pointer_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			long *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -41,20 +52,20 @@ struct s_havok_inline_entity_observers
 	long *data;
 	long size;
 	long capacity_and_flags;
-	long storage[1];
+	long storage[k_havok_inline_observer_count];
 
 	s_havok_inline_entity_observers()
 	{
-		capacity_and_flags = 0x80000001;
+		capacity_and_flags = k_havok_array_unowned_flag | k_havok_inline_observer_count;
 		data = storage;
 		size = 0;
 	}
 	~s_havok_inline_entity_observers()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			long *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -71,7 +82,7 @@ struct s_havok_entity_material
 class c_havok_physics_entity : public c_havok_world_shape_owner
 {
 public:
-	HAVOK_REFERENCED_NEW(0x28)
+	HAVOK_REFERENCED_NEW(_havok_allocation_tag_entity)
 
 	c_havok_physics_entity(s_havok_body_description const *description);
 	virtual ~c_havok_physics_entity();
@@ -103,7 +114,7 @@ c_havok_physics_entity::c_havok_physics_entity(s_havok_body_description const *d
 	is_immovable = 0;
 	contact_report_delay = description->contact_delay_ticks;
 	deactivator = 0;
-	island_index = -1;
+	island_index = NONE;
 }
 
 // Listeners receive the destruction event while the deactivator is still available.
@@ -125,7 +136,7 @@ c_havok_physics_entity::~c_havok_physics_entity()
 			else
 			{
 				// The original calls the deleting destructor without another null check.
-				((c_havok_entity_owned_reference *)object)->destroy(1);
+				((c_havok_entity_owned_reference *)object)->destroy(k_havok_destroy_free_storage_flag);
 			}
 		}
 	}

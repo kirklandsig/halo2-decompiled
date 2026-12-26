@@ -19,6 +19,28 @@ CHECK_OFFSET(c_havok_ball_socket, results, 0x40);
 CHECK_OFFSET(c_havok_spring, results, 0x44);
 CHECK_OFFSET(c_havok_prismatic, results, 0xac);
 
+enum
+{
+	k_ball_socket_operation_bytes = 0x24,
+	k_ball_socket_term_bytes = 0x90,
+	k_ball_socket_result_count = 3,
+	k_spring_operation_bytes = 0x1c,
+	k_spring_term_bytes = 0x30,
+	k_spring_result_count = 1,
+	k_prismatic_operation_bytes = 0x40,
+	k_prismatic_term_bytes = 0x120,
+	k_prismatic_result_count = 7,
+	k_havok_transform_float_count = 16
+};
+
+#define k_prismatic_axis_tolerance 1.0e-5f
+#define k_deactivator_radius_squared_unset -1.0f
+#define k_shuffle_splat_x 0
+#define k_shuffle_splat_y 0x55
+#define k_shuffle_splat_z 0xaa
+#define k_shuffle_swap_halves 0x4e
+#define k_shuffle_swap_adjacent 0xb1
+
 // The aligned stores clear all vectors before setting the identity frame to match the original's code.
 // @retail 0x314bb0
 s_havok_prismatic_description::s_havok_prismatic_description()
@@ -56,15 +78,18 @@ void c_havok_ball_socket::import_description(s_havok_ball_socket_description con
 }
 
 // @retail 0x3141b0
-s_havok_solver_result *c_havok_ball_socket::runtime() { return results; }
+s_havok_solver_result *c_havok_ball_socket::runtime()
+{
+	return results;
+}
 
 // @retail 0x3141f0
 void c_havok_ball_socket::info(s_havok_constraint_info *output) const
 {
 	output->maximum_term_bytes = 0;
-	output->operation_bytes = 0x24;
-	output->term_bytes = 0x90;
-	output->result_count = 3;
+	output->operation_bytes = k_ball_socket_operation_bytes;
+	output->term_bytes = k_ball_socket_term_bytes;
+	output->result_count = k_ball_socket_result_count;
 }
 
 // @retail 0x314980
@@ -86,12 +111,17 @@ void c_havok_spring::import_description(s_havok_spring_description const *descri
 }
 
 // @retail 0x314950
-s_havok_solver_result *c_havok_spring::runtime() { return results; }
+s_havok_solver_result *c_havok_spring::runtime()
+{
+	return results;
+}
 
+// Requires a strictly positive spring rest length.
 // @retail 0x314960
 s_havok_bool_result c_havok_spring::valid() const
 {
-	if (length <= 0.0f) return false;
+	if (length <= 0.0f)
+		return false;
 	return true;
 }
 
@@ -99,9 +129,9 @@ s_havok_bool_result c_havok_spring::valid() const
 void c_havok_spring::info(s_havok_constraint_info *output) const
 {
 	output->maximum_term_bytes = 0;
-	output->operation_bytes = 0x1c;
-	output->term_bytes = 0x30;
-	output->result_count = 1;
+	output->operation_bytes = k_spring_operation_bytes;
+	output->term_bytes = k_spring_term_bytes;
+	output->result_count = k_spring_result_count;
 }
 
 // The aligned stores preserve the original's copy order before validation.
@@ -148,15 +178,18 @@ void c_havok_prismatic::import_description(s_havok_prismatic_description const *
 }
 
 // @retail 0x314cc0
-s_havok_solver_result *c_havok_prismatic::runtime() { return results; }
+s_havok_solver_result *c_havok_prismatic::runtime()
+{
+	return results;
+}
 
 // @retail 0x314dd0
 void c_havok_prismatic::info(s_havok_constraint_info *output) const
 {
 	output->maximum_term_bytes = 0;
-	output->operation_bytes = 0x40;
-	output->term_bytes = 0x120;
-	output->result_count = 7;
+	output->operation_bytes = k_prismatic_operation_bytes;
+	output->term_bytes = k_prismatic_term_bytes;
+	output->result_count = k_prismatic_result_count;
 }
 
 // @retail 0x314450
@@ -182,56 +215,76 @@ void c_havok_motion_deactivator::import_description(s_havok_deactivation_setting
 // These callbacks transfer settings between live objects and their serialized descriptions.
 // @retail 0x314090
 void __cdecl havok_ball_socket_export(c_havok_ball_socket *object, s_havok_ball_socket_description *description)
-{ object->export_description(description); }
+{
+	object->export_description(description);
+}
 
 // @retail 0x3140a0
 void __cdecl havok_ball_socket_import(c_havok_ball_socket *object, s_havok_ball_socket_description const *description)
-{ object->import_description(description); }
+{
+	object->import_description(description);
+}
 
 // @retail 0x314350
 void __cdecl havok_deactivator_export_settings(c_havok_motion_deactivator *object, s_havok_deactivation_settings *description)
-{ object->export_description(description); }
+{
+	object->export_description(description);
+}
 
 // @retail 0x314360
 void __cdecl havok_deactivator_import_settings(c_havok_motion_deactivator *object, s_havok_deactivation_settings const *description)
-{ object->import_description(description); }
+{
+	object->import_description(description);
+}
 
 // @retail 0x314830
 void __cdecl havok_spring_export_description(c_havok_spring *object, s_havok_spring_description *description)
-{ object->export_description(description); }
+{
+	object->export_description(description);
+}
 
 // @retail 0x314840
 void __cdecl havok_spring_import_description(c_havok_spring *object, s_havok_spring_description const *description)
-{ object->import_description(description); }
+{
+	object->import_description(description);
+}
 
 // @retail 0x314b80
 void __cdecl havok_prismatic_export_description(c_havok_prismatic *object, s_havok_prismatic_description *description)
-{ object->export_description(description); }
+{
+	object->export_description(description);
+}
 
 // @retail 0x314b90
 void __cdecl havok_prismatic_import_description(c_havok_prismatic *object, s_havok_prismatic_description const *description)
-{ object->import_description(description); }
-
-static __forceinline float havok_vector_dot_xyz(__m128 a, __m128 b)
 {
-	__m128 product = _mm_mul_ps(a, b);
-	__m128 y = _mm_shuffle_ps(product, product, 0x55);
-	__m128 z = _mm_shuffle_ps(product, product, 0xaa);
+	object->import_description(description);
+}
+
+static __forceinline float havok_vector_dot_xyz(__m128 first, __m128 second)
+{
+	__m128 product = _mm_mul_ps(first, second);
+	__m128 y = _mm_shuffle_ps(product, product, k_shuffle_splat_y);
+	__m128 z = _mm_shuffle_ps(product, product, k_shuffle_splat_z);
 	y = _mm_add_ss(y, product);
 	z = _mm_add_ss(z, y);
-	float value;
-	_mm_store_ss(&value, z);
-	return value;
+	float dot;
+	_mm_store_ss(&dot, z);
+	return dot;
 }
 
 // The two directions on body B must be perpendicular unit vectors and the travel limits must be ordered.
 // @retail 0x314e00
 s_havok_bool_result c_havok_prismatic::valid() const
 {
-	if (!(fabs(fabs(havok_vector_dot_xyz(axis_b, perpendicular_b))) < 1.0e-5f)) return false;
-	if (!(fabs(havok_vector_dot_xyz(perpendicular_b, perpendicular_b) - 1.0f) < 1.0e-5f)) return false;
-	if (!(fabs(havok_vector_dot_xyz(axis_b, axis_b) - 1.0f) < 1.0e-5f)) return false;
-	if (minimum > maximum) return false;
+	if (!(fabs(fabs(havok_vector_dot_xyz(axis_b, perpendicular_b))) < k_prismatic_axis_tolerance))
+		return false;
+	if (!(fabs(havok_vector_dot_xyz(perpendicular_b, perpendicular_b) - 1.0f) < k_prismatic_axis_tolerance))
+		return false;
+	if (!(fabs(havok_vector_dot_xyz(axis_b, axis_b) - 1.0f) < k_prismatic_axis_tolerance))
+		return false;
+	if (minimum > maximum)
+		return false;
 	return true;
 }
 
@@ -242,19 +295,21 @@ struct s_havok_deactivation_pose
 	byte unknown40[0x70];
 	__m128 position;
 };
+
 struct s_havok_deactivation_body
 {
 	byte unknown00[0x3c];
 	s_havok_deactivation_pose *frame;
 };
+
 static __forceinline float havok_vector_length_squared(__m128 delta)
 {
 	__m128 squared = _mm_mul_ps(delta, delta);
-	__m128 sum = _mm_add_ps(_mm_shuffle_ps(squared, squared, 0x4e), squared);
-	sum = _mm_add_ps(sum, _mm_shuffle_ps(sum, sum, 0xb1));
-	float value;
-	_mm_store_ss(&value, sum);
-	return value;
+	__m128 sum = _mm_add_ps(_mm_shuffle_ps(squared, squared, k_shuffle_swap_halves), squared);
+	sum = _mm_add_ps(sum, _mm_shuffle_ps(sum, sum, k_shuffle_swap_adjacent));
+	float length_squared;
+	_mm_store_ss(&length_squared, sum);
+	return length_squared;
 }
 
 // The strict test scales the squared rotation difference by the squared shape radius.
@@ -262,16 +317,16 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 // @retail 0x3144b0
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
 {
-	s_havok_deactivation_body *input = (s_havok_deactivation_body *)body;
-	__m128 delta = _mm_sub_ps(strict_position, input->frame->position);
-	float distance_squared = havok_vector_dot_xyz(delta, delta);
-	__m128 rotation = input->frame->rotation;
+	s_havok_deactivation_body *body_view = (s_havok_deactivation_body *)body;
+	__m128 position_delta = _mm_sub_ps(strict_position, body_view->frame->position);
+	float distance_squared = havok_vector_dot_xyz(position_delta, position_delta);
+	__m128 rotation = body_view->frame->rotation;
 	float angle_squared = havok_vector_length_squared(_mm_sub_ps(strict_rotation, rotation));
 	if (distance_squared < strict_distance_limit * strict_distance_limit &&
 		angle_squared * radius_squared < strict_angle_limit * strict_angle_limit)
 		return true;
 	strict_rotation = rotation;
-	strict_position = input->frame->position;
+	strict_position = body_view->frame->position;
 	return false;
 }
 
@@ -279,23 +334,25 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 // @retail 0x314580
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relaxed(void *body)
 {
-	s_havok_deactivation_body *input = (s_havok_deactivation_body *)body;
-	__m128 delta = _mm_sub_ps(relaxed_position, input->frame->position);
-	float distance_squared = havok_vector_dot_xyz(delta, delta);
-	__m128 rotation = input->frame->rotation;
+	s_havok_deactivation_body *body_view = (s_havok_deactivation_body *)body;
+	__m128 position_delta = _mm_sub_ps(relaxed_position, body_view->frame->position);
+	float distance_squared = havok_vector_dot_xyz(position_delta, position_delta);
+	__m128 rotation = body_view->frame->rotation;
 	float angle_squared = havok_vector_length_squared(_mm_sub_ps(relaxed_rotation, rotation));
 	if (distance_squared < relaxed_distance_limit * relaxed_distance_limit &&
 		angle_squared * radius_squared < relaxed_angle_limit * relaxed_angle_limit)
 		return true;
 	relaxed_rotation = rotation;
-	relaxed_position = input->frame->position;
+	relaxed_position = body_view->frame->position;
 	return false;
 }
 
 struct s_havok_deactivation_bounds
 {
-	__m128 minimum, maximum;
+	__m128 minimum;
+	__m128 maximum;
 };
+
 class c_havok_deactivation_shape
 {
 public:
@@ -307,7 +364,8 @@ public:
 	virtual void slot5() = 0;
 	virtual void bounds(void const *transform, float tolerance, s_havok_deactivation_bounds *output) const = 0;
 };
-extern __declspec(align(16)) const float g_havok_identity_transform[16];
+
+extern __declspec(align(16)) const float g_havok_identity_transform[k_havok_transform_float_count];
 
 // The radius is half the diagonal of the bounds at the identity transform. Only the three spatial
 // coordinates contribute. A missing shape gives a squared radius of -1.
@@ -320,11 +378,11 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 		shape->bounds(g_havok_identity_transform, 0.0f, &box);
 		__m128 extent = _mm_sub_ps(box.maximum, box.minimum);
 		__m128 scale = _mm_set_ss(0.5f);
-		scale = _mm_shuffle_ps(scale, scale, 0);
+		scale = _mm_shuffle_ps(scale, scale, k_shuffle_splat_x);
 		__m128 radius = _mm_mul_ps(scale, extent);
 		__m128 squared = _mm_mul_ps(radius, radius);
-		__m128 y = _mm_shuffle_ps(squared, squared, 0x55);
-		__m128 z = _mm_shuffle_ps(squared, squared, 0xaa);
+		__m128 y = _mm_shuffle_ps(squared, squared, k_shuffle_splat_y);
+		__m128 z = _mm_shuffle_ps(squared, squared, k_shuffle_splat_z);
 		y = _mm_add_ss(y, squared);
 		z = _mm_add_ss(z, y);
 		float result;
@@ -332,6 +390,6 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 		radius_squared = result;
 	}
 	else
-		radius_squared = -1.0f;
+		radius_squared = k_deactivator_radius_squared_unset;
 	return radius_squared;
 }

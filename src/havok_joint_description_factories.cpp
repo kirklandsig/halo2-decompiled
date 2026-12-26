@@ -10,7 +10,11 @@ CHECK_SIZE(s_havok_limited_hinge_defaults, 0x90);
 CHECK_SIZE(s_havok_ragdoll_defaults, 0x90);
 CHECK_OFFSET(s_havok_ragdoll_defaults, cone_limit, 0x70);
 
-// Ragdoll limits are in radians. The default allows about 30 degrees of twist in either direction.
+#define k_default_ragdoll_plane_sine 0.025f
+#define k_default_ragdoll_twist_radians 0.5236f
+#define k_pi 3.1415927410125732f
+
+// Default cone limit is 1 (cosine of 0, no swing), plane limits are +/-0.025 (sines) and twist allows about 30 degrees in either direction.
 // @retail 0x312920
 s_havok_ragdoll_defaults::s_havok_ragdoll_defaults()
 {
@@ -21,10 +25,10 @@ s_havok_ragdoll_defaults::s_havok_ragdoll_defaults()
 	twist_axis_a = _mm_setzero_ps();
 	twist_axis_b = _mm_setzero_ps();
 	cone_limit = 1.0f;
-	plane_low = -0.025f;
-	plane_high = 0.025f;
-	twist_low = -0.5236f;
-	twist_high = 0.5236f;
+	plane_low = -k_default_ragdoll_plane_sine;
+	plane_high = k_default_ragdoll_plane_sine;
+	twist_low = -k_default_ragdoll_twist_radians;
+	twist_high = k_default_ragdoll_twist_radians;
 	friction = 0.0f;
 }
 
@@ -38,8 +42,8 @@ s_havok_limited_hinge_defaults::s_havok_limited_hinge_defaults()
 	perp_a = _mm_setzero_ps();
 	reference_a = _mm_setzero_ps();
 	reference_b = _mm_setzero_ps();
-	angle_min = -3.1415927410125732f;
-	angle_max = 3.1415927410125732f;
+	angle_min = -k_pi;
+	angle_max = k_pi;
 	friction = 0.0f;
 }
 

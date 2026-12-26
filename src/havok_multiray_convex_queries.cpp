@@ -16,19 +16,19 @@ struct c_query_transform
 	__m128 position;
 	void inverse_product(const c_query_transform *a, const c_query_transform *b);
 
-	__m128 apply(__m128 const &p) const
+	__m128 apply(__m128 const &point) const
 	{
-		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(p, p, 0xaa)), position);
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(p, p, 0x55));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(p, p, 0x00));
+		__m128 z = _mm_add_ps(_mm_mul_ps(axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), position);
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 
-	__m128 rotate(__m128 const &d) const
+	__m128 rotate(__m128 const &direction) const
 	{
-		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(d, d, 0xaa));
-		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(d, d, 0x55));
-		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(d, d, 0x00));
+		__m128 z = _mm_mul_ps(axes[2], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(2, 2, 2, 2)));
+		__m128 y = _mm_mul_ps(axes[1], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(1, 1, 1, 1)));
+		__m128 x = _mm_mul_ps(axes[0], _mm_shuffle_ps(direction, direction, _MM_SHUFFLE(0, 0, 0, 0)));
 		return _mm_add_ps(_mm_add_ps(x, y), z);
 	}
 };
@@ -91,7 +91,10 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual c_havok_multiray_query_ray_hit cast_ray(s_havok_multiray_query_cast_input const *ray, s_havok_multiray_query_cast_output *output) const { return c_havok_multiray_query_ray_hit(); }
+	virtual c_havok_multiray_query_ray_hit cast_ray(s_havok_multiray_query_cast_input const *ray, s_havok_multiray_query_cast_output *output) const
+	{
+		return c_havok_multiray_query_ray_hit();
+	}
 };
 
 struct s_havok_multiray_query_body
@@ -121,38 +124,38 @@ public:
 
 // The collector receives one contact per ray that hits the convex shape.
 // @retail 0x2f8c20
-void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_, void const *input, void *collector_)
+void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector_arg)
 {
-	s_havok_multiray_query_body const *a = (s_havok_multiray_query_body const *)a_;
-	s_havok_multiray_query_body const *b = (s_havok_multiray_query_body const *)b_;
-	c_havok_multiray_query_collector *collector = (c_havok_multiray_query_collector *)collector_;
+	s_havok_multiray_query_body const *multiray_body = (s_havok_multiray_query_body const *)multiray_body_arg;
+	s_havok_multiray_query_body const *convex_body = (s_havok_multiray_query_body const *)convex_body_arg;
+	c_havok_multiray_query_collector *collector = (c_havok_multiray_query_collector *)collector_arg;
 	havok_timer_try_append("TtmultiRay-cvx");
-	s_havok_multiray_query_shape const *shape = (s_havok_multiray_query_shape const *)a->shape;
-	c_havok_multiray_query_convex const *convex = (c_havok_multiray_query_convex const *)b->shape;
-	c_query_transform a_in_b;
-	a_in_b.inverse_product(&b->placement->transform, &a->placement->transform);
+	s_havok_multiray_query_shape const *shape = (s_havok_multiray_query_shape const *)multiray_body->shape;
+	c_havok_multiray_query_convex const *convex = (c_havok_multiray_query_convex const *)convex_body->shape;
+	c_query_transform multiray_in_convex;
+	multiray_in_convex.inverse_product(&convex_body->placement->transform, &multiray_body->placement->transform);
 	long const ray_count = shape->ray_count;
 	s_havok_multiray_query_ray const *ray = shape->rays;
 	s_havok_multiray_query_contact hit;
-	hit.a = a;
-	hit.b = b;
+	hit.a = multiray_body;
+	hit.b = convex_body;
 	s_havok_multiray_query_cast_input input_ray;
 	input_ray.filter = 0;
-	for (long i = ray_count; i > 0; i--)
+	for (long remaining_rays = ray_count; remaining_rays > 0; remaining_rays--)
 	{
-		input_ray.from = a_in_b.apply(ray->from);
-		input_ray.to = a_in_b.apply(ray->to);
+		input_ray.from = multiray_in_convex.apply(ray->from);
+		input_ray.to = multiray_in_convex.apply(ray->to);
 		s_havok_multiray_query_cast_output output;
 		output.fraction = 1.0f;
 		c_havok_multiray_query_ray_hit const result = convex->cast_ray(&input_ray, &output);
 		if (result.value)
 		{
 			float const fraction = output.fraction;
-			__m128 const along = _mm_set_ps1(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along), input_ray.from), _mm_mul_ps(along, input_ray.to));
-			hit.point = b->placement->transform.apply(point);
+			__m128 const fraction_splat = _mm_set_ps1(fraction);
+			__m128 const local_hit_point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), input_ray.from), _mm_mul_ps(fraction_splat, input_ray.to));
+			hit.point = convex_body->placement->transform.apply(local_hit_point);
 			hit.point.m128_f32[3] = (fraction - 1.0f) * ray->from.m128_f32[3];
-			hit.normal = b->placement->transform.rotate(output.normal);
+			hit.normal = convex_body->placement->transform.rotate(output.normal);
 			collector->add_hit(&hit);
 		}
 		ray++;
@@ -162,27 +165,27 @@ void __cdecl havok_multiray_convex_closest_points(void const *a_, void const *b_
 
 // The collector flips each hit back into the caller's body order.
 // @retail 0x2f8e90
-void __cdecl havok_convex_multiray_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_convex_multiray_closest_points(void const *convex_body, void const *multiray_body, void const *input, void *collector)
 {
-	c_havok_reversed_point_collector flipped(collector);
-	havok_multiray_convex_closest_points(b, a, input, &flipped);
+	c_havok_reversed_point_collector reversed_collector(collector);
+	havok_multiray_convex_closest_points(multiray_body, convex_body, input, &reversed_collector);
 }
 
 // Swapping the bodies reverses the cast direction. Both collectors convert hits back to the original order.
 // @retail 0x2f8ef0
-void __cdecl havok_convex_multiray_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_convex_multiray_linear_cast(void const *convex_body, void const *multiray_body, void const *input, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query const *query = (s_havok_swapped_cast_query const *)input;
-	s_havok_swapped_cast_query swapped;
-	havok_pair_reverse_cast_query(&swapped, query);
-	c_havok_reversed_cast_collector first(query->direction, collector);
-	if (second_collector)
+	s_havok_swapped_cast_query reversed_query;
+	havok_pair_reverse_cast_query(&reversed_query, query);
+	c_havok_reversed_cast_collector reversed_collector(query->direction, collector);
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, second_collector);
-		havok_pair_linear_cast(b, a, &swapped, &first, &second);
+		c_havok_reversed_cast_collector reversed_start_collector(query->direction, start_collector);
+		havok_pair_linear_cast(multiray_body, convex_body, &reversed_query, &reversed_collector, &reversed_start_collector);
 	}
 	else
 	{
-		havok_pair_linear_cast(b, a, &swapped, &first, 0);
+		havok_pair_linear_cast(multiray_body, convex_body, &reversed_query, &reversed_collector, 0);
 	}
 }

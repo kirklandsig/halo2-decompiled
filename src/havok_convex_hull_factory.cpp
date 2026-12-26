@@ -6,7 +6,7 @@
 #include "allocated_hull_shape.h"
 
 // @retail 0x2fd0b0
-s_havok_convex_hull_shape *__cdecl havok_hull_type_create(void const *source)
+s_havok_convex_hull_shape *__cdecl havok_hull_type_create(void const *description)
 {
-	return new s_havok_convex_hull_shape(source);
+	return new s_havok_convex_hull_shape(description);
 }

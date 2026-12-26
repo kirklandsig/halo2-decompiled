@@ -28,10 +28,10 @@ s_havok_hull_face_distance *c_havok_hull_face_list::havok_hull_find_nearest_face
 	for (long i = count - 2; i >= 0; i--)
 	{
 		entry++;
-		float const value = entry->value;
-		if (value < smallest)
+		float const distance = entry->value;
+		if (distance < smallest)
 		{
-			smallest = value;
+			smallest = distance;
 			best = entry;
 		}
 	}

@@ -4,9 +4,19 @@
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_hull_inline_face_capacity 100
+
+enum
+{
+	k_havok_hull_face_size = 0x50,
+	_havok_allocation_tag_array = 0x12
+};
+
 struct s_havok_hull_face_slot
 {
-	char bytes[0x50];
+	char bytes[k_havok_hull_face_size];
 };
 
 struct s_havok_hull_face_batch
@@ -33,18 +43,18 @@ public:
 // @retail 0x30a950
 void c_havok_hull_face_pool::havok_hull_allocate_faces(s_havok_hull_face_batch *out, long count)
 {
-	long i = free_count - 1;
+	long free_index = free_count - 1;
 	while (count != 0)
 	{
-		if (i < 0)
+		if (free_index < 0)
 		{
 			break;
 		}
-		out->data[out->size] = free_records[i];
+		out->data[out->size] = free_records[free_index];
 		out->size++;
 		free_count--;
 		count--;
-		i--;
+		free_index--;
 	}
 	while (count > 0)
 	{
@@ -94,19 +104,19 @@ struct s_havok_hull_expansion_faces
 	s_havok_penetration_hull_face **data;
 	int size;
 	long capacity_and_flags;
-	s_havok_penetration_hull_face *embedded[100];
+	s_havok_penetration_hull_face *embedded[k_havok_hull_inline_face_capacity];
 
 	s_havok_hull_expansion_faces()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = 0x80000064;
+		capacity_and_flags = k_havok_array_unowned_flag | k_havok_hull_inline_face_capacity;
 	}
 	~s_havok_hull_expansion_faces()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_penetration_hull_face *), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_penetration_hull_face *), _havok_allocation_tag_array);
 		}
 	}
 };

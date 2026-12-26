@@ -4,11 +4,17 @@
 #include "havok_world_object_descriptions.h"
 #include "havok_entity_lifetime_events.h"
 
+enum
+{
+	k_havok_default_contact_delay_ticks = -1
+};
+
+// Sets the default material kind and contact delay; the contact manager reads -1 as 65,535 ticks.
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {
 	material_kind = 1;
-	contact_delay_ticks = -1;
+	contact_delay_ticks = k_havok_default_contact_delay_ticks;
 }
 
 // Destruction reaches listeners in reverse order, then constraints and actions in forward order.
@@ -26,18 +32,18 @@ void __cdecl havok_entity_notify_destroyed(c_havok_entity_listener_view *entity)
 	}
 	for (int j = 0; j < entity->constraints.size; j++)
 	{
-		c_havok_entity_attachment *object = entity->constraints.data[j];
-		if (object)
+		c_havok_entity_attachment *constraint = entity->constraints.data[j];
+		if (constraint)
 		{
-			object->slot_1(entity);
+			constraint->slot_1(entity);
 		}
 	}
 	for (int k = 0; k < entity->actions.size; k++)
 	{
-		c_havok_entity_attachment *object = entity->actions.data[k];
-		if (object)
+		c_havok_entity_attachment *action = entity->actions.data[k];
+		if (action)
 		{
-			object->slot_1(entity);
+			action->slot_1(entity);
 		}
 	}
 }
@@ -56,18 +62,18 @@ void __cdecl havok_entity_notify_removed(c_havok_entity_listener_view *entity)
 	}
 	for (int j = 0; j < entity->constraints.size; j++)
 	{
-		c_havok_entity_attachment *object = entity->constraints.data[j];
-		if (object)
+		c_havok_entity_attachment *constraint = entity->constraints.data[j];
+		if (constraint)
 		{
-			object->slot_2(entity);
+			constraint->slot_2(entity);
 		}
 	}
 	for (int k = 0; k < entity->actions.size; k++)
 	{
-		c_havok_entity_attachment *object = entity->actions.data[k];
-		if (object)
+		c_havok_entity_attachment *action = entity->actions.data[k];
+		if (action)
 		{
-			object->slot_2(entity);
+			action->slot_2(entity);
 		}
 	}
 }

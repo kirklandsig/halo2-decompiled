@@ -4,12 +4,45 @@
 
 #include <xmmintrin.h>
 
+enum
+{
+	k_havok_hull_face_edge_count = 3
+};
+
+enum
+{
+	_havok_hull_face_mark_above_low = 1,
+	_havok_hull_face_mark_visited = 3
+};
+
+enum
+{
+	_havok_hull_result_failed = 2
+};
+
+enum
+{
+	k_shuffle_xxxx = 0,
+	k_shuffle_yyyy = 0x55,
+	k_shuffle_zzzz = 0xaa,
+	k_shuffle_yzxw = 0xc9,
+	k_shuffle_zxyw = 0xd2
+};
+
+#define k_havok_hull_edge_outside_threshold -1e-4f
+#define k_havok_hull_walk_min_distance_ratio 0.9f
+#define k_havok_hull_max_distance 3.40282347e+38f
+#define k_havok_hull_plane_margin 1e-05f
+
 struct s_havok_face_walk_stop
 {
 	char value;
 	s_havok_face_walk_stop() {}
 	s_havok_face_walk_stop(bool input) : value(input) {}
-	operator bool() const { return value != 0; }
+	operator bool() const
+	{
+		return value != 0;
+	}
 };
 
 struct s_havok_penetration_hull_face;
@@ -26,7 +59,7 @@ struct s_havok_penetration_hull_face
 {
 	__m128 normal;
 	float distance;
-	s_havok_hull_half_edge edges[3];
+	s_havok_hull_half_edge edges[k_havok_hull_face_edge_count];
 	char mark;
 
 	void havok_hull_compute_face_plane();
@@ -56,27 +89,27 @@ public:
 void s_havok_penetration_hull_face::havok_hull_compute_face_plane()
 {
 	__m128 const second_vertex = *edges[1].vertex;
-	__m128 const a = _mm_sub_ps(*edges[0].vertex, second_vertex);
-	__m128 const b = _mm_sub_ps(second_vertex, *edges[2].vertex);
+	__m128 const first_edge = _mm_sub_ps(*edges[0].vertex, second_vertex);
+	__m128 const second_edge = _mm_sub_ps(second_vertex, *edges[2].vertex);
 	normal = _mm_sub_ps(
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xc9), _mm_shuffle_ps(b, b, 0xd2)),
-		_mm_mul_ps(_mm_shuffle_ps(a, a, 0xd2), _mm_shuffle_ps(b, b, 0xc9)));
-	__m128 const value = normal;
-	__m128 const squares = _mm_mul_ps(value, value);
-	__m128 const sum = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
-	__m128 const inverse = _mm_rsqrt_ss(sum);
-	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(sum, inverse), inverse));
-	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse), correction);
-	normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), normal);
+		_mm_mul_ps(_mm_shuffle_ps(first_edge, first_edge, k_shuffle_yzxw), _mm_shuffle_ps(second_edge, second_edge, k_shuffle_zxyw)),
+		_mm_mul_ps(_mm_shuffle_ps(first_edge, first_edge, k_shuffle_zxyw), _mm_shuffle_ps(second_edge, second_edge, k_shuffle_yzxw)));
+	__m128 const unnormalized_normal = normal;
+	__m128 const squares = _mm_mul_ps(unnormalized_normal, unnormalized_normal);
+	__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(squares, squares, k_shuffle_yyyy), squares));
+	__m128 const inverse_length = _mm_rsqrt_ss(length_squared);
+	__m128 const correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(length_squared, inverse_length), inverse_length));
+	__m128 const scale = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length), correction);
+	normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, k_shuffle_xxxx), normal);
 	__m128 const product = _mm_mul_ps(normal, *edges[0].vertex);
-	float d;
-	_mm_store_ss(&d, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
-	distance = d;
+	float plane_distance;
+	_mm_store_ss(&plane_distance, _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_yyyy), product)));
+	distance = plane_distance;
 }
 
 // Skip the entry edge and cross only if the origin projects outside an edge by enough
 // to give a side value below -0.0001. For a positive starting distance, skip neighbors below
-// 90 percent of that distance. Stop on revisiting a face marked 3 or when no edge qualifies.
+// 90 percent of that distance. Stop on revisiting a visited face or when no edge qualifies.
 // @retail 0x30aac0
 s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_projection(s_havok_penetration_hull_face *start)
 {
@@ -86,37 +119,37 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 	s_havok_face_walk_stop done = false;
 	while (!done)
 	{
-		face->mark = 3;
+		face->mark = _havok_hull_face_mark_visited;
 		int i;
-		for (i = 0; i < 3; i++)
+		for (i = 0; i < k_havok_hull_face_edge_count; i++)
 		{
 			s_havok_hull_half_edge const *edge = &face->edges[i];
 			if (edge == entered)
 			{
 				continue;
 			}
-			__m128 const &a = *edge->vertex;
-			__m128 const d = _mm_sub_ps(*edge->next->vertex, a);
-			__m128 const n = face->normal;
-			__m128 const c = _mm_sub_ps(
-				_mm_mul_ps(_mm_shuffle_ps(d, d, 0xc9), _mm_shuffle_ps(n, n, 0xd2)),
-				_mm_mul_ps(_mm_shuffle_ps(d, d, 0xd2), _mm_shuffle_ps(n, n, 0xc9)));
-			__m128 const p = _mm_mul_ps(c, a);
+			__m128 const &edge_start = *edge->vertex;
+			__m128 const edge_vector = _mm_sub_ps(*edge->next->vertex, edge_start);
+			__m128 const face_normal = face->normal;
+			__m128 const outward_edge_normal = _mm_sub_ps(
+				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_yzxw), _mm_shuffle_ps(face_normal, face_normal, k_shuffle_zxyw)),
+				_mm_mul_ps(_mm_shuffle_ps(edge_vector, edge_vector, k_shuffle_zxyw), _mm_shuffle_ps(face_normal, face_normal, k_shuffle_yzxw)));
+			__m128 const dot_terms = _mm_mul_ps(outward_edge_normal, edge_start);
 			float side;
-			_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(p, p, 0xaa), _mm_add_ss(_mm_shuffle_ps(p, p, 0x55), p)));
-			if (side < -1e-4f)
+			_mm_store_ss(&side, _mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
+			if (side < k_havok_hull_edge_outside_threshold)
 			{
 				s_havok_penetration_hull_face *neighbour = edge->twin->face;
-				if (!(start->distance > 0.0f) || !(start->distance * 0.9f > neighbour->distance))
+				if (!(start->distance > 0.0f) || !(start->distance * k_havok_hull_walk_min_distance_ratio > neighbour->distance))
 				{
 					entered = face->edges[i].twin;
 					face = neighbour;
-					done = neighbour->mark == 3;
+					done = neighbour->mark == _havok_hull_face_mark_visited;
 					break;
 				}
 			}
 		}
-		if (i != 3)
+		if (i != k_havok_hull_face_edge_count)
 		{
 			continue;
 		}
@@ -126,19 +159,19 @@ s_havok_penetration_hull_face *c_havok_penetration_hull::havok_hull_walk_to_proj
 }
 
 // Start with a lower bound of 0.00001 and the largest finite upper bound.
-// Return 2 if the starting projection fails to exceed the lower bound or clipping empties the interval.
+// Fail if the starting projection does not exceed the lower bound or clipping empties the interval.
 // @retail 0x30abe0
 int c_havok_penetration_hull::havok_hull_find_horizon(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {
 	*found = 0;
 	*count = 0;
-	high = 3.40282347e+38f;
-	low = 1e-05f;
+	high = k_havok_hull_max_distance;
+	low = k_havok_hull_plane_margin;
 	char const mark = (char)((c_havok_hull_clipping_plane const *)face)->havok_hull_clip_projection_interval(point, &low, &high);
 	face->mark = mark;
-	if (mark == 1)
+	if (mark == _havok_hull_face_mark_above_low)
 	{
 		return havok_hull_collect_horizon_edges(count, found, face, point);
 	}
-	return 2;
+	return _havok_hull_result_failed;
 }

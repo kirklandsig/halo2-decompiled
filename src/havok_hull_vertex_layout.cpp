@@ -7,24 +7,27 @@
 
 struct s_havok_hull_vertex_layout
 {
-    union { void *data; long count; };
-    bool valid;
-    long stride;
+	union { void *data; long count; };
+	bool valid;
+	long stride;
 
-    s_havok_hull_vertex_layout(s_havok_shape_vertex_layout const &box) : count(box.kind), valid(box.flag), stride(box.stride) {}
+	s_havok_hull_vertex_layout(s_havok_shape_vertex_layout const &box) : count(box.kind), valid(box.flag), stride(box.stride)
+	{
+	}
 
-    s_havok_hull_vertex_layout(void *data_, long stride_)
-    {
-        data = data_;
-        stride = stride_;
-        valid = true;
-    }
+	s_havok_hull_vertex_layout(void *data_, long stride_)
+	{
+		data = data_;
+		stride = stride_;
+		valid = true;
+	}
 };
 
+// Report the hull's point count and the stride of each unpacked vertex vector.
 // @retail 0x2fd210
 s_havok_hull_vertex_layout c_shape_array_members::get_descriptor() const
 {
-    return s_havok_hull_vertex_layout(data, 0x10);
+	return s_havok_hull_vertex_layout(data, (long)sizeof(__m128));
 }
 
 float c_shape_array_members::reach(__m128 const *direction) const

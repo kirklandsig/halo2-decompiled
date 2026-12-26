@@ -14,20 +14,20 @@ CHECK_OFFSET(hkEntity, m_property_count, 0x34);
 // @retail 0x3123a0
 s_havok_property_word hkEntity::entity_property_erase(dword key)
 {
-    // The separate volatile read of the search bound matches the original code.
-    long count = *(long volatile *)&m_property_count;
-    for (long i = 0; i < count; ++i)
-    {
-        if (m_properties[i].m_key == key)
-        {
-            s_havok_entity_property removed = m_properties[i];
-            --m_property_count;
-            for (long j = i; j < m_property_count; ++j)
-            {
-                m_properties[j] = m_properties[j + 1];
-            }
-            return removed.m_value;
-        }
-    }
-    return s_havok_property_word(0);
+	// The separate volatile read of the search bound matches the original code.
+	long count = *(long volatile *)&m_property_count;
+	for (long i = 0; i < count; ++i)
+	{
+		if (m_properties[i].m_key == key)
+		{
+			s_havok_entity_property removed = m_properties[i];
+			--m_property_count;
+			for (long j = i; j < m_property_count; ++j)
+			{
+				m_properties[j] = m_properties[j + 1];
+			}
+			return removed.m_value;
+		}
+	}
+	return s_havok_property_word(0);
 }

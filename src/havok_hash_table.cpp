@@ -4,6 +4,10 @@
 
 #include "havok_hash_table.h"
 
+#define k_havok_hash_key_shift 4
+#define k_havok_hash_multiplier 0x9e3779b1
+
+// Returns the index of the first occupied slot, or mask + 1 when the table is empty.
 // @retail 0x2d9240
 int c_havok_hash_table::first() const
 {
@@ -18,18 +22,21 @@ int c_havok_hash_table::first() const
 	return index;
 }
 
+// Reads the value stored for the slot at index.
 // @retail 0x2d9260
 unsigned long c_havok_hash_table::word_at(int index) const
 {
 	return slots[mask + index + 1];
 }
 
+// Writes the value stored for the slot at index.
 // @retail 0x2d9280
 void c_havok_hash_table::store_word_at(int index, unsigned long value)
 {
 	slots[mask + index + 1] = value;
 }
 
+// Returns the next occupied slot index after index, or mask + 1 at the end.
 // @retail 0x2d92a0
 int c_havok_hash_table::next(int index) const
 {
@@ -57,7 +64,7 @@ void c_havok_hash_table::havok_hash_table_insert(unsigned long key, unsigned lon
 	{
 		havok_hash_table_resize(mask * 2 + 2);
 	}
-	long index = (key >> 4) * 0x9e3779b1 & mask;
+	long index = (key >> k_havok_hash_key_shift) * k_havok_hash_multiplier & mask;
 	for (; slots[index] != 0; index = (index + 1) & mask)
 	{
 		if (slots[index] == key)

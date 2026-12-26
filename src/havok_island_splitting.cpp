@@ -7,18 +7,29 @@
 #include "havok_island_groups.h"
 #include "havok_simulation_island.h"
 
+enum
+{
+	_havok_allocation_tag_array = 0x12,
+	k_constraint_move_info_word_count = 4
+};
+
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_action_inline_body_capacity 16
+#define k_initial_pairs_per_action 4
+
 struct s_havok_long_array
 {
 	long *data;
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_long_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_long_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_long_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(long), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -73,12 +84,12 @@ struct s_havok_action_body_list
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_action_body_list() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_action_body_list() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_action_body_list()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member *), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_member *), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -86,13 +97,13 @@ struct s_havok_action_body_list
 // An action can list up to sixteen bodies before the list needs a separate allocation.
 struct s_havok_inline_body_list : s_havok_action_body_list
 {
-	s_havok_island_member *storage[16];
+	s_havok_island_member *storage[k_action_inline_body_capacity];
 
 	s_havok_inline_body_list()
 	{
 		data = storage;
 		size = 0;
-		capacity_and_flags = 16 | 0x80000000;
+		capacity_and_flags = k_action_inline_body_capacity | k_havok_array_unowned_flag;
 	}
 };
 
@@ -118,7 +129,7 @@ HAVOK_GROWABLE_ARRAY(s_havok_island_actions, c_havok_island_action *);
 // Both islands use the same storage requirements to adjust their totals when a constraint moves.
 struct s_havok_constraint_move_info
 {
-	long values[4];
+	long values[k_constraint_move_info_word_count];
 };
 
 class c_havok_island_constraint
@@ -197,7 +208,7 @@ public:
 
 	bool taken_out_of_world() const
 	{
-		bool const taken = index == -1;
+		bool const taken = index == NONE;
 		return taken;
 	}
 };
@@ -217,12 +228,12 @@ public:
 // The initial buffer allows four pairs per action and one per constraint or collision link.
 struct s_havok_island_body_pairs : s_havok_stack_pair_array
 {
-	s_havok_island_body_pairs(long links, long joins, long actions) : s_havok_stack_pair_array(actions * 4 + joins + links) {}
+	s_havok_island_body_pairs(long links, long joins, long actions) : s_havok_stack_pair_array(actions * k_initial_pairs_per_action + joins + links) {}
 };
 
 inline long havok_island_array_capacity(s_havok_island_pointer_array const &list)
 {
-	return list.capacity_and_flags & 0x7fffffff;
+	return list.capacity_and_flags & k_havok_array_capacity_mask;
 }
 
 inline long havok_island_list_size(s_havok_island_pointer_array const &list)
@@ -230,13 +241,13 @@ inline long havok_island_list_size(s_havok_island_pointer_array const &list)
 	return list.size;
 }
 
-static __forceinline void havok_world_append_island(s_havok_island_pointer_array &list, c_havok_split_island *value)
+static __forceinline void havok_world_append_island(s_havok_island_pointer_array &list, c_havok_split_island *island)
 {
 	if (havok_island_list_size(list) == havok_island_array_capacity(list))
 	{
 		havok_array_double_capacity(&list, sizeof(c_havok_split_island *));
 	}
-	list.data[list.size] = value;
+	list.data[list.size] = island;
 	list.size++;
 }
 
@@ -260,9 +271,9 @@ static __forceinline void havok_island_set_index(c_havok_split_island *island, l
 	island->index = index;
 }
 
-static __forceinline void havok_island_fill_vacancy(c_havok_split_island **const &data, long last, long index)
+static __forceinline void havok_island_fill_vacancy(c_havok_split_island **const &islands, long last, long index)
 {
-	data[index] = data[last];
+	islands[index] = islands[last];
 }
 
 static __forceinline long havok_island_body_count(c_havok_split_island const *island)
@@ -296,18 +307,20 @@ static __forceinline s_havok_island_member *havok_constraint_first_body(c_havok_
 void c_havok_world_stepper::havok_world_split_disconnected_islands()
 {
 	int original_count = islands.size;
-	for (int i = original_count - 1; i >= 0; i--)
+	for (int island_index = original_count - 1; island_index >= 0; island_index--)
 	{
-		c_havok_split_island *island = islands.data[i];
+		c_havok_split_island *island = islands.data[island_index];
+		// Delete empty islands and move the last active island into the vacated slot.
 		if (island->bodies.size == 0)
 		{
-			havok_island_fill_vacancy(islands.data, islands.size - 1, i);
-			islands.data[i]->index = i;
+			havok_island_fill_vacancy(islands.data, islands.size - 1, island_index);
+			islands.data[island_index]->index = island_index;
 			islands.size--;
 			delete island;
 		}
 		else if (island->needs_split)
 		{
+			// Collect links between movable bodies and find connected groups.
 			s_havok_island_body_pairs pairs(island->links.size, island->joins.size, island->actions.size);
 			((c_havok_island_connectivity *)island)->havok_island_list_connected_bodies((s_havok_body_connection_list *)&pairs);
 			s_havok_stack_long_array parents(havok_island_body_count(island));
@@ -318,91 +331,93 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 			{
 				s_havok_island_split_groups groups;
 				grouping.havok_island_export_groups(&groups);
-				for (int g = 1; g < groups.size; g++)
+				// Leave group 0 in this island and create one new island per remaining group, moving its bodies and solver motion bytes.
+				for (int group_index = 1; group_index < groups.size; group_index++)
 				{
 					c_havok_split_island *created = (c_havok_split_island *)new c_havok_simulation_island((long)this);
 					havok_world_append_island(islands, created);
 					havok_island_set_index(created, islands.size - 1);
 					created->can_add_pairs_directly = island->can_add_pairs_directly;
 					s_havok_island_bodies &moved = created->bodies;
-					if ((moved.capacity_and_flags & 0x7fffffff) < groups.data[g].size)
+					if ((moved.capacity_and_flags & k_havok_array_capacity_mask) < groups.data[group_index].size)
 					{
-						havok_array_set_capacity(&moved, groups.data[g].size, sizeof(s_havok_island_member *));
+						havok_array_set_capacity(&moved, groups.data[group_index].size, sizeof(s_havok_island_member *));
 					}
-					moved.resize(groups.data[g].size);
+					moved.resize(groups.data[group_index].size);
 					if (island->needs_recovery)
 					{
 						created->needs_recovery = 1;
 					}
-					for (int j = 0; j < groups.data[g].size; j++)
+					for (int member_index = 0; member_index < groups.data[group_index].size; member_index++)
 					{
-						s_havok_island_member *body = island->bodies.data[groups.data[g].data[j]];
+						s_havok_island_member *body = island->bodies.data[groups.data[group_index].data[member_index]];
 						body->island = created;
-						body->index = j;
+						body->index = member_index;
 						long weight = body->motion->slot_5();
 						island->weight -= weight;
 						created->weight += weight;
-						created->bodies.data[j] = body;
+						created->bodies.data[member_index] = body;
 					}
 				}
 
 				// The groups still refer to slots in the original array. Only now can it shrink.
-				int k = 0;
+				int body_index = 0;
 				if (0 < island->bodies.size)
 				{
-					for (; k < island->bodies.size;)
+					for (; body_index < island->bodies.size;)
 					{
-						s_havok_island_member *body = island->bodies.data[k];
+						s_havok_island_member *body = island->bodies.data[body_index];
 						if (body->island != island)
 						{
-							island->bodies.remove_at(k);
+							island->bodies.remove_at(body_index);
 						}
 						else
 						{
-							body->index = k;
-							k++;
+							body->index = body_index;
+							body_index++;
 						}
 					}
 				}
-				for (int a = island->actions.size - 1; a >= 0; a--)
+				// Move each action to the island of its first listed body whose island index is not NONE, or the last listed body if all have index NONE.
+				for (int action_index = island->actions.size - 1; action_index >= 0; action_index--)
 				{
 					s_havok_inline_body_list listed;
-					island->actions.data[a]->list_bodies(&listed);
+					island->actions.data[action_index]->list_bodies(&listed);
 					c_havok_split_island *owner = 0;
-					int n = 0;
+					int listed_index = 0;
 					if (0 < listed.size)
 					{
-						for (; n < listed.size; n++)
+						for (; listed_index < listed.size; listed_index++)
 						{
-							owner = listed.data[n]->island;
+							owner = listed.data[listed_index]->island;
 							if (!owner->taken_out_of_world())
 							{
 								break;
 							}
 						}
 					}
-					havok_island_get_action(island, a)->island = owner;
-					c_havok_split_island *kept_by = island->actions.data[a]->island;
+					havok_island_get_action(island, action_index)->island = owner;
+					c_havok_split_island *kept_by = island->actions.data[action_index]->island;
 					if (kept_by != island)
 					{
-						kept_by->actions.append_copy(island->actions[a]);
-						island->actions.remove_at(a);
+						kept_by->actions.append_copy(island->actions[action_index]);
+						island->actions.remove_at(action_index);
 					}
 				}
-				// Constraints and links follow the second body if the first island has index -1.
-				// The fixed island uses this index.
-				for (int c = havok_island_list_size(island->joins) - 1; c >= 0; c--)
+				// Move constraints whose owner island changed and update both islands' solver usage.
+				// Constraints follow the second body if the first body belongs to the fixed island (index NONE).
+				for (int constraint_index = havok_island_list_size(island->joins) - 1; constraint_index >= 0; constraint_index--)
 				{
-					c_havok_split_island *owner = havok_constraint_first_body(island->joins[c])->island;
+					c_havok_split_island *owner = havok_constraint_first_body(island->joins[constraint_index])->island;
 					if (owner->taken_out_of_world())
 					{
-						owner = havok_constraint_second_body(island->joins[c])->island;
+						owner = havok_constraint_second_body(island->joins[constraint_index])->island;
 					}
 					if (owner != island)
 					{
 						s_havok_constraint_move_info info;
-						c_havok_island_constraint *join = island->joins[c];
-						island->joins.remove_at(c);
+						c_havok_island_constraint *join = island->joins[constraint_index];
+						island->joins.remove_at(constraint_index);
 						owner->joins.append(join);
 						join->island = owner;
 						join->fill_move_info(&info);
@@ -411,18 +426,19 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 					}
 				}
 
+				// Move collision links to their owner island and compact the links that stay.
 				s_havok_island_links &links = island->links;
 				long kept = 0;
-				int l = 0;
+				int link_index = 0;
 				if (0 < links.size)
 				{
-					for (; l < links.size; l++)
+					for (; link_index < links.size; link_index++)
 					{
-						s_havok_island_link &link = links.data[l];
+						s_havok_island_link &link = links.data[link_index];
 						c_havok_split_island *owner = havok_link_get_body(link.first)->island;
 						if (owner->taken_out_of_world())
 						{
-							owner = havok_link_get_body(links.data[l].second)->island;
+							owner = havok_link_get_body(links.data[link_index].second)->island;
 						}
 						if (owner != island)
 						{
@@ -439,6 +455,5 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 			}
 			island->needs_split = false;
 		}
-
 	}
 }

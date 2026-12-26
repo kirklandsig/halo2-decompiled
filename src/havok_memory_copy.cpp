@@ -7,5 +7,5 @@
 // @retail 0x2d8db0
 void __cdecl havok_memory_copy_bytes(void *destination, void const *source, long count)
 {
-    memcpy(destination, source, count);
+	memcpy(destination, source, count);
 }

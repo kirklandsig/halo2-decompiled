@@ -5,11 +5,11 @@
 #include "havok_diagonal_motion.h"
 #include <string.h>
 
-inline void havok_clear_w(__m128 &value)
+inline void havok_clear_w(__m128 &vector)
 {
 	__m128 mask;
 	memcpy(&mask, g_havok_motion_xyz_mask, sizeof(mask));
-	value = _mm_and_ps(value, mask);
+	vector = _mm_and_ps(vector, mask);
 }
 
 // The sweep saves the scaled mean velocities. The starting orientation converts the mean angular

@@ -12,6 +12,24 @@
 #include "object_transforms.h"
 #include "simulation_objects.h"
 #include "record_pool.h"
+#include "havok_world.h"
+#include "object_datum.h"
+
+enum
+{
+	k_maximum_island_recovery_objects = 128,
+
+	_island_list_active = 0,
+	_island_list_inactive,
+	k_island_list_count,
+
+	_recovery_pass_defer_bipeds_and_machines = 0,
+	_recovery_pass_include_all,
+	k_recovery_pass_count
+};
+
+#define k_datum_index_mask 0xffff
+#define k_havok_object_counted_flag 1
 
 struct s_havok_pending_island
 {
@@ -53,18 +71,19 @@ struct s_havok_object_recovery_flags
 // @retail 0x278f00
 void havok_recover_pending_islands()
 {
-	long cleanup_objects[128];
-	long reinsert_objects[128];
+	long cleanup_objects[k_maximum_island_recovery_objects];
+	long reinsert_objects[k_maximum_island_recovery_objects];
 	if (g_havok_island_recovery_pending && !g_havok_cleanup_in_progress)
 	{
 		g_havok_cleanup_in_progress = true;
-		for (long list_index = 0; list_index < 2; list_index++)
+		// Check the active and inactive island lists for islands marked during overflow.
+		for (long list_index = _island_list_active; list_index < k_island_list_count; list_index++)
 		{
 			s_havok_island_array *island_list;
-			if (list_index == 0)
-				island_list = (s_havok_island_array *)((byte *)g_physics_simulation_world + 8);
+			if (list_index == _island_list_active)
+				island_list = (s_havok_island_array *)&((c_havok_world *)g_physics_simulation_world)->active_islands;
 			else
-				island_list = (s_havok_island_array *)((byte *)g_physics_simulation_world + 0x14);
+				island_list = (s_havok_island_array *)&((c_havok_world *)g_physics_simulation_world)->inactive_islands;
 			for (long island_index = 0; island_index < island_list->island_count; island_index++)
 			{
 				s_havok_pending_island *island = island_list->islands[island_index];
@@ -77,8 +96,8 @@ void havok_recover_pending_islands()
 					island->needs_recovery = false;
 					long cleanup_count = 0;
 					long reinsert_count = 0;
-					long pass_index = 0;
-					// The first pass sets aside bipeds and machines (types 0 and 7) for reinsertion.
+					long pass_index = _recovery_pass_defer_bipeds_and_machines;
+					// The first pass sets aside bipeds and machines for reinsertion.
 					// If no other objects qualify, the second pass includes them in cleanup.
 					do
 					{
@@ -86,27 +105,26 @@ void havok_recover_pending_islands()
 						reinsert_count = 0;
 						for (long i = 0; i < island->body_count; i++)
 						{
-							hkRigidBody *candidate = island->bodies[i];
-							if (!candidate->m_fixed)
+							hkRigidBody *body = island->bodies[i];
+							if (!body->m_fixed)
 							{
-								// Property 0x2001 links the body to its physics component.
-								long object = havok_component_get(havok_entity_property_get((hkEntity *)candidate, 0x2001))->object_index;
-								s_havok_island_object_header *object_state = &((s_havok_island_object_header *)g_object_headers->data)[object & 0xffff];
-								bool cleanup_selection = pass_index > 0 || !(((1 << object_state->object_type) & k_object_biped_flag) || ((1 << object_state->object_type) & k_object_machine_flag));
+								long object_index = havok_component_get(havok_entity_property_get((hkEntity *)body, HAVOK_PROPERTY_COMPONENT_INDEX))->object_index;
+								s_havok_island_object_header *object_header = &((s_havok_island_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
+								bool cleanup_selection = pass_index > _recovery_pass_defer_bipeds_and_machines || !(((1 << object_header->object_type) & k_object_biped_flag) || ((1 << object_header->object_type) & k_object_machine_flag));
 								// Several bodies can share an object. Check both lists for duplicates.
 								bool existing_entry = false;
-								long index;
-								for (index = 0; index < cleanup_count; index++)
+								long entry_index;
+								for (entry_index = 0; entry_index < cleanup_count; entry_index++)
 								{
-									if (cleanup_objects[index] == object)
+									if (cleanup_objects[entry_index] == object_index)
 									{
 										existing_entry = true;
 										break;
 									}
 								}
-								for (index = 0; index < reinsert_count; index++)
+								for (entry_index = 0; entry_index < reinsert_count; entry_index++)
 								{
-									if (reinsert_objects[index] == object)
+									if (reinsert_objects[entry_index] == object_index)
 									{
 										existing_entry = true;
 										break;
@@ -115,48 +133,49 @@ void havok_recover_pending_islands()
 								if (!existing_entry)
 								{
 									if (cleanup_selection)
-										cleanup_objects[cleanup_count++] = object;
+										cleanup_objects[cleanup_count++] = object_index;
 									else
-										reinsert_objects[reinsert_count++] = object;
+										reinsert_objects[reinsert_count++] = object_index;
 								}
 							}
 						}
 						if (cleanup_count > 0)
 							break;
 						pass_index++;
-					} while (pass_index < 2);
+					} while (pass_index < k_recovery_pass_count);
+					// Rebuild client copies with fixed motion; detach and delete other selected objects.
 					for (long i = 0; i < cleanup_count; i++)
 					{
-						long candidate = cleanup_objects[i];
-						s_havok_object *object = havok_object_get(candidate);
-						if (simulation_object_is_client_copy(candidate))
+						long object_index = cleanup_objects[i];
+						s_havok_object *object = havok_object_get(object_index);
+						if (simulation_object_is_client_copy(object_index))
 						{
 							((s_havok_object_recovery_flags *)object)->has_fixed_motion = true;
-							havok_object_rebuild_component(candidate, 0);
+							havok_object_rebuild_component(object_index, 0);
 						}
 						else
 						{
 							bool was_physics_active = TEST_FIELD_BIT(((s_havok_object_recovery_flags *)object)->is_physics_active);
 							if (was_physics_active)
 								havok_memory_relieve_pressure();
-							object = havok_object_get(candidate);
+							object = havok_object_get(object_index);
 							long component_index = object->havok_component_index;
 							if (component_index != NONE)
 							{
 								s_havok_component *component = havok_component_get(component_index);
-								long index = component->object_index;
+								long owner_object_index = component->object_index;
 								component->~s_havok_component();
 								record_pool_release(g_havok_components, component_index);
-								s_havok_object *owner = havok_object_get(index);
-								if (*((byte *)owner + 0xc0) & 1)
+								s_havok_object *owner = havok_object_get(owner_object_index);
+								if (((s_object_common_datum *)owner)->rigid_body_flags_low & k_havok_object_counted_flag)
 								{
 									owner->havok_flag = false;
 									(*g_havok_object_count)--;
 								}
 								object->havok_component_index = NONE;
 							}
-							object = havok_object_get(candidate);
-							if (*((byte *)object + 0xc0) & 1)
+							object = havok_object_get(object_index);
+							if (((s_object_common_datum *)object)->rigid_body_flags_low & k_havok_object_counted_flag)
 							{
 								object->havok_flag = false;
 								(*g_havok_object_count)--;
@@ -167,17 +186,18 @@ void havok_recover_pending_islands()
 								havok_recover_pending_islands();
 								havok_memory_relieve_pressure();
 							}
-							object_request_deletion(candidate);
+							object_request_deletion(object_index);
 						}
 					}
+					// Remove deferred objects from the world and reinsert them.
 					for (long i = 0; i < reinsert_count; i++)
 					{
-						long candidate = reinsert_objects[i];
-						s_havok_object *object = havok_object_get(candidate);
+						long object_index = reinsert_objects[i];
+						s_havok_object *object = havok_object_get(object_index);
 						if (object->havok_component_index != NONE)
 							havok_component_remove_from_world(havok_component_get(object->havok_component_index));
 						((s_havok_object_recovery_flags *)object)->is_physics_active = false;
-						object_physics_add_to_world(candidate);
+						object_physics_add_to_world(object_index);
 					}
 				} while (false);
 			}

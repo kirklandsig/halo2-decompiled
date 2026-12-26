@@ -13,17 +13,17 @@ public:
 	char unknown20[4];
 	float length;
 
-	void set(__m128 const *vector_, long value);
+	void set(__m128 const *displacement, long new_tolerance);
 };
 
 // @retail 0x30b710
-void c_havok_linear_cast_path::set(__m128 const *vector_, long value)
+void c_havok_linear_cast_path::set(__m128 const *displacement, long new_tolerance)
 {
-	vector = *vector_;
-	__m128 d = _mm_mul_ps(*vector_, *vector_);
-	__m128 sum = _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d));
-	float result;
-	_mm_store_ss(&result, _mm_sqrt_ss(sum));
-	length = result;
-	tolerance = value;
+	vector = *displacement;
+	__m128 squares = _mm_mul_ps(*displacement, *displacement);
+	__m128 length_squared = _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares));
+	float distance;
+	_mm_store_ss(&distance, _mm_sqrt_ss(length_squared));
+	length = distance;
+	tolerance = new_tolerance;
 }

@@ -3,6 +3,12 @@
 
 #include "havok_multisphere_triangle.h"
 
+enum
+{
+	k_multisphere_max_spheres = 8,
+	k_havok_invalid_contact_id = 0xffff
+};
+
 class c_havok_multisphere_cleanup_owner
 {
 public:
@@ -19,19 +25,18 @@ public:
 	long field_4;
 	c_havok_multisphere_cleanup_owner *owner;
 	char unknown_c[0x1c - 0xc];
-	unsigned short ids[8];
+	unsigned short ids[k_multisphere_max_spheres];
 
 	void havok_multisphere_triangle_agent_cleanup();
 };
 
-// A slot containing 0xffff has no contact to release.
 // @retail 0x2f7ae0
 void c_havok_multisphere_cleanup_view::havok_multisphere_triangle_agent_cleanup()
 {
-	for (int i = 0; i < 8; i++)
+	for (int i = 0; i < k_multisphere_max_spheres; i++)
 	{
 		unsigned short id = ids[i];
-		if (id != 0xffff)
+		if (id != k_havok_invalid_contact_id)
 		{
 			owner->release_id(id);
 		}

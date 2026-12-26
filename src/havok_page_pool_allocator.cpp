@@ -6,6 +6,24 @@
 #include "havok_memory_pools.h"
 #include "havok_text_stream.h"
 
+enum
+{
+	k_pool_page_limit = 0x76,
+	k_pool_small_batch_size = 0x100,
+	k_pool_page_size = 0x2000,
+	k_pool_small_block_limit = 0x200,
+	k_pool_size_class_count = 17
+};
+
+#define k_pool_block_header_size 16
+#define k_pool_block_header_words 4
+#define k_pool_live_block_marker 0x2345656
+#define k_pool_freed_block_marker 0xdeadbeef
+#define k_pool_pages_start_offset 0x4010
+#define k_pool_page_size_shift 13
+#define k_pool_small_page_usable_size 0x1fc0
+#define k_pool_large_class_shift 10
+
 /* The default handler for an oversized free triggers a breakpoint. */
 void __cdecl havok_pool_on_oversized_free(void *address)
 {
@@ -25,13 +43,13 @@ void c_havok_page_pool_allocator::print_statistics(long stream)
 // @retail 0x22c740
 void *c_havok_page_pool_allocator::allocate(long size, long memory_class)
 {
-	long *block = (long *)allocate_block(size + 16, memory_class);
+	long *block = (long *)allocate_block(size + k_pool_block_header_size, memory_class);
 	if (block)
 	{
 		block[1] = size;
 		block[2] = memory_class;
-		block[0] = 0x2345656;
-		return block + 4;
+		block[0] = k_pool_live_block_marker;
+		return block + k_pool_block_header_words;
 	}
 	return 0;
 }
@@ -39,9 +57,9 @@ void *c_havok_page_pool_allocator::allocate(long size, long memory_class)
 // @retail 0x22c780
 void c_havok_page_pool_allocator::deallocate(void *address)
 {
-	long *header = (long *)address - 4;
-	header[0] = 0xdeadbeef;
-	release_block(header, header[1] + 16, header[2]);
+	long *header = (long *)address - k_pool_block_header_words;
+	header[0] = k_pool_freed_block_marker;
+	release_block(header, header[1] + k_pool_block_header_size, header[2]);
 }
 
 /* The stored size includes the alignment allowance. The last header word gives the byte offset
@@ -50,13 +68,13 @@ void c_havok_page_pool_allocator::deallocate(void *address)
 void *c_havok_page_pool_allocator::allocate_aligned(long alignment, long size, long memory_class)
 {
 	long total = alignment + size;
-	char *block = (char *)allocate_block(total + 16, memory_class);
+	char *block = (char *)allocate_block(total + k_pool_block_header_size, memory_class);
 	if (block)
 	{
-		long *aligned = (long *)((unsigned long)(block + alignment + 15) & ~(alignment - 1));
+		long *aligned = (long *)((unsigned long)(block + alignment + (k_pool_block_header_size - 1)) & ~(alignment - 1));
 		aligned[-3] = total;
 		aligned[-2] = memory_class;
-		aligned[-4] = 0x2345656;
+		aligned[-4] = k_pool_live_block_marker;
 		aligned[-1] = (char *)aligned - block;
 		return aligned;
 	}
@@ -67,8 +85,8 @@ void *c_havok_page_pool_allocator::allocate_aligned(long alignment, long size, l
 void c_havok_page_pool_allocator::deallocate_aligned(void *address)
 {
 	long *header = (long *)address;
-	header[-4] = 0xdeadbeef;
-	release_block((char *)address - header[-1], header[-3] + 16, header[-2]);
+	header[-4] = k_pool_freed_block_marker;
+	release_block((char *)address - header[-1], header[-3] + k_pool_block_header_size, header[-2]);
 }
 
 /* Take one block and put the rest of the batch on the free list. Stop once the batch covers
@@ -83,22 +101,22 @@ static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_alloc
 	offset = class_size;
 	if ((unsigned long)(pool->current_page_cursor + class_size) > (unsigned long)pool->current_page_end)
 	{
-		if (pool->page_count >= 0x76)
+		if (pool->page_count >= k_pool_page_limit)
 		{
 			return 0;
 		}
-		unsigned long page = (long)&pool->pages[0x4010 + (pool->page_count << 13)];
+		unsigned long page = (long)&pool->pages[k_pool_pages_start_offset + (pool->page_count << k_pool_page_size_shift)];
 		pool->current_page = page;
 		pool->current_page_cursor = page;
 		++pool->page_count;
-		long page_limit = page + 0x1fc0;
+		long page_limit = page + k_pool_small_page_usable_size;
 		pool->current_page_end = page_limit;
 		pool->pool_statistics[0]++;
 	}
 	result = (char *)pool->current_page_cursor;
 	pool->current_page_cursor = pool->current_page_cursor + class_size;
 	in_use = pool->in_use_counts[size_class].first;
-	for (; 0x100 > offset; offset += class_size)
+	for (; k_pool_small_batch_size > offset; offset += class_size)
 	{
 		char *block = (char *)pool->current_page_cursor;
 		if ((unsigned long)((long)block + class_size) >= (unsigned long)pool->current_page_end)
@@ -124,14 +142,14 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
 	char *result;
 	long in_use;
 	class_size = pool->class_sizes[size_class];
-	if (pool->page_count < 0x76)
+	if (pool->page_count < k_pool_page_limit)
 	{
-		result = (char *)&pool->pages[0x4010 + (pool->page_count << 13)];
+		result = (char *)&pool->pages[k_pool_pages_start_offset + (pool->page_count << k_pool_page_size_shift)];
 		++pool->page_count;
 		pool->pool_statistics[0]++;
 		in_use = pool->in_use_counts[size_class].first;
 		char *block = result + class_size;
-		for (long offset = class_size; offset < 0x2000; offset += class_size, block += class_size)
+		for (long offset = class_size; offset < k_pool_page_size; offset += class_size, block += class_size)
 		{
 			pool->total_block_counts[size_class]++;
 			pool->free_block_counts[size_class]++;
@@ -152,16 +170,16 @@ static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_alloc
 // @retail 0x22c830
 void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 {
-	if (0x2000 >= size)
+	if (k_pool_page_size >= size)
 	{
 		long size_class;
-		if (0x200 >= size)
+		if (k_pool_small_block_limit >= size)
 		{
 			size_class = (signed char)small_classes[size];
 		}
 		else
 		{
-			size_class = large_classes[(size - 1) >> 10];
+			size_class = large_classes[(size - 1) >> k_pool_large_class_shift];
 		}
 		long *free_block = (long *)free_lists[size_class];
 		in_use_counts[size_class].first++;
@@ -171,7 +189,7 @@ void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 			free_block_counts[size_class]--;
 			return free_block;
 		}
-		return 0x200 >= size ? havok_pool_refill_small_class(this, size_class) : havok_pool_refill_large_class(this, size_class);
+		return k_pool_small_block_limit >= size ? havok_pool_refill_small_class(this, size_class) : havok_pool_refill_large_class(this, size_class);
 	}
 	return 0;
 }
@@ -180,16 +198,16 @@ void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 // @retail 0x22ca00
 void c_havok_page_pool_allocator::release_block(void *address, long size, long memory_class)
 {
-	if (size <= 0x2000)
+	if (size <= k_pool_page_size)
 	{
 		long size_class;
-		if (size <= 0x200)
+		if (size <= k_pool_small_block_limit)
 		{
 			size_class = (signed char)small_classes[size];
 		}
 		else
 		{
-			size_class = large_classes[(size - 1) >> 10];
+			size_class = large_classes[(size - 1) >> k_pool_large_class_shift];
 		}
 		free_block_counts[size_class]++;
 		in_use_counts[size_class].first--;
@@ -211,7 +229,7 @@ void c_havok_page_pool_allocator::get_statistics(long statistics_out)
 	statistics[2] = pool_statistics[2];
 	statistics[3] = pool_statistics[3];
 	long used = 0;
-	for (long i = 1; i < 17; i++)
+	for (long i = 1; i < k_pool_size_class_count; i++)
 	{
 		used += in_use_counts[i].first * class_sizes[i];
 	}

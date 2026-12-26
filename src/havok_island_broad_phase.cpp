@@ -5,6 +5,15 @@
 #include "havok_timer_marks.h"
 #include "havok_growable_array.h"
 
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_stack_alignment_mask 15
+
+enum
+{
+	_havok_allocation_tag_array = 0x12
+};
+
 // The dispatcher needs both the endpoints within each pair and the pairs themselves in key order.
 void __cdecl havok_broadphase_prepare_pair_list(s_havok_stack_pair_entry *pairs, long count);
 
@@ -156,14 +165,14 @@ void c_havok_island_pair_collector::havok_island_update_pairs(s_havok_stack_pair
 		read++;
 	}
 	kept.size = write - (s_havok_island_cache_entry *)kept.data;
-	if ((long)(entries.capacity_and_flags & 0x7fffffff) < kept.size)
+	if ((long)(entries.capacity_and_flags & k_havok_array_capacity_mask) < kept.size)
 	{
-		if ((entries.capacity_and_flags & 0x80000000) == 0)
+		if ((entries.capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			s_havok_island_cache_entry *const block = entries.data;
-			g_havok_block_allocator->release_block(block, (0x7fffffff & entries.capacity_and_flags) * sizeof(s_havok_island_cache_entry), 0x12);
+			g_havok_block_allocator->release_block(block, (k_havok_array_capacity_mask & entries.capacity_and_flags) * sizeof(s_havok_island_cache_entry), _havok_allocation_tag_array);
 		}
-		entries.data = (s_havok_island_cache_entry *)g_havok_block_allocator->allocate_block(kept.size * sizeof(s_havok_island_cache_entry), 0x12);
+		entries.data = (s_havok_island_cache_entry *)g_havok_block_allocator->allocate_block(kept.size * sizeof(s_havok_island_cache_entry), _havok_allocation_tag_array);
 		entries.capacity_and_flags = kept.size;
 	}
 	havok_island_replace_pair_records(entries, kept);
@@ -236,8 +245,8 @@ public:
 	virtual void sweep(s_havok_broad_phase_key **handles, s_havok_axis_sweep_box *bounds, long count, s_havok_stack_pair_array *added, s_havok_stack_pair_array *removed) {}
 };
 
-// The input argument is unused. Each box gets half the
-// world's collision tolerance. Pending pairs join the new overlaps before dispatch.
+// The input argument is unused. Each box gets half the world's collision tolerance.
+// Pending pairs join the new overlaps before dispatch.
 // @retail 0x3175e0
 void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void const *broadphase, void const *input)
 {
@@ -246,12 +255,13 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 	s_havok_stack_pair_array added(world->pair_capacity);
 	s_havok_stack_pair_array removed(world->pair_capacity);
 	long const count = member_count;
-	long const extent_bytes = (count * sizeof(s_havok_axis_sweep_box) + 15) & ~15;
+	long const extent_bytes = (count * sizeof(s_havok_axis_sweep_box) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask;
 	s_havok_axis_sweep_box *bounds = (s_havok_axis_sweep_box *)havok_stack_array_allocate(extent_bytes);
-	long const handles_size = (count * sizeof(s_havok_broad_phase_key *) + 15) & ~15;
+	long const handles_size = (count * sizeof(s_havok_broad_phase_key *) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask;
 	s_havok_broad_phase_key **handles = (s_havok_broad_phase_key **)havok_stack_array_allocate(handles_size);
 	s_havok_broad_phase_tolerance const *world_tolerance = world->tolerance;
 	float const tolerance = world_tolerance->distance * 0.5f;
+	// Collect broad-phase handles and compute each member's expanded bounding box.
 	havok_broad_phase_add_timer("StCalcAabbs");
 	{
 		s_havok_axis_sweep_box *box = bounds;
@@ -267,16 +277,18 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 			handle++;
 		}
 	}
+	// Sweep the updated boxes to find overlaps that started or ended.
 	havok_broad_phase_add_timer("St3AxisSweep");
 	long const sweep_count = member_count;
 	sweep->sweep(handles, bounds, sweep_count, &added, &removed);
+	// Fold previously queued pairs into the new-overlap list before dispatch.
 	havok_broad_phase_add_timer("StExamine");
 	long const pending_size = pending_count;
 	if (pending_size > 0)
 	{
-		long const old = added.size;
-		long const size = old + pending_size;
-		long capacity = added.capacity_and_flags & 0x7fffffff;
+		long const previous_added_count = added.size;
+		long const size = previous_added_count + pending_size;
+		long capacity = added.capacity_and_flags & k_havok_array_capacity_mask;
 		if (capacity < size)
 		{
 			capacity *= 2;
@@ -285,10 +297,11 @@ void c_havok_island_collision_detection::havok_broad_phase_sweep_island(void con
 		added.size = size;
 		for (int j = 0; j < pending_count; j++)
 		{
-			added.data[old + j] = pending[j];
+			added.data[previous_added_count + j] = pending[j];
 		}
 		pending_count = 0;
 	}
+	// Free the sweep scratch buffers and update the island's overlap records.
 	g_havok_block_allocator->release_stack(handles, handles_size);
 	g_havok_block_allocator->release_stack(bounds, extent_bytes);
 	havok_island_update_pairs(added.data, added.size, removed.data, removed.size);

@@ -2,6 +2,17 @@
 // The physics world merges new overlaps into a list sorted by both object IDs. Each new pair can
 // wake an island, queue an island merge and acquire a collision agent.
 
+enum
+{
+	k_havok_response_type_count = 8,
+	k_havok_shape_type_count = 32,
+	k_invalid_island_index = -1,
+	_havok_motion_kind_keyframed = 6,
+	k_first_contact_search_disabled = -1
+};
+
+#define k_island_merger_offset 0x1c
+
 class hkBool
 {
 public:
@@ -108,7 +119,7 @@ class c_havok_pair_manager_factory
 {
 public:
 	virtual void slot_0() {}
-	virtual c_havok_pair_contact_manager *create(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b, void *dispatcher) { return 0; }
+	virtual c_havok_pair_contact_manager *create(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second, void *dispatcher) { return 0; }
 };
 
 struct s_havok_overlap_agent
@@ -117,14 +128,15 @@ struct s_havok_overlap_agent
 	long contact_manager;
 };
 
-typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b, void *dispatcher, c_havok_pair_contact_manager *info);
+typedef s_havok_overlap_agent *(__cdecl *t_havok_agent_constructor)(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second, void *dispatcher, c_havok_pair_contact_manager *contact_manager);
 
-// The entity types select the contact manager factory. The shape types select the agent constructor.
+// The collision response types select the contact manager factory. The shape types select the agent constructor.
 struct s_havok_pair_dispatch_tables
 {
 	char unknown0[0xc];
-	c_havok_pair_manager_factory *creators[12][8];
-	t_havok_agent_constructor handlers[32][32];
+	// The first 8 rows hold the 8x8 response-type factories; the remaining 4 rows span the 32-word type mask before handlers.
+	c_havok_pair_manager_factory *creators[12][k_havok_response_type_count];
+	t_havok_agent_constructor handlers[k_havok_shape_type_count][k_havok_shape_type_count];
 };
 
 struct s_havok_pair_dispatcher
@@ -136,7 +148,7 @@ class c_havok_overlap_pair_filter
 {
 public:
 	virtual void slot_0() {}
-	virtual hkBool collides(s_havok_overlap_collidable *a, s_havok_overlap_collidable *b) { return hkBool(); }
+	virtual hkBool collides(s_havok_overlap_collidable *first, s_havok_overlap_collidable *second) { return hkBool(); }
 };
 
 struct s_havok_pair_filter_world
@@ -208,6 +220,7 @@ public:
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
+	// Copy earlier existing records forward and skip a duplicate when requested.
 	while (cursor < end && havok_overlap_is_before_insertion(cursor, pair))
 	{
 		havok_overlap_record_copy(*out, *cursor);
@@ -218,20 +231,22 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	{
 		return;
 	}
+
+	// Write the pair's collidables into the next output slot.
 	s_havok_sorted_pair_record *record = out;
-	s_havok_overlap_collidable *a = static_cast<s_havok_overlap_collidable *>(pair->a);
-	s_havok_overlap_collidable *b = static_cast<s_havok_overlap_collidable *>(pair->b);
-	record->a = a;
-	record->b = b;
-	s_havok_overlap_pair_entity *first = a->entity;
-	s_havok_overlap_pair_entity *second = b->entity;
+	s_havok_overlap_collidable *first_collidable = static_cast<s_havok_overlap_collidable *>(pair->a);
+	s_havok_overlap_collidable *second_collidable = static_cast<s_havok_overlap_collidable *>(pair->b);
+	record->a = first_collidable;
+	record->b = second_collidable;
+	s_havok_overlap_pair_entity *first = first_collidable->entity;
+	s_havok_overlap_pair_entity *second = second_collidable->entity;
+
+	// When the two bodies belong to different islands, wake the other island and queue the pair or a merge.
 	if (first->island != second->island)
 	{
-		s_havok_overlap_island_state *const current_island = (s_havok_overlap_island_state *)((char *)this - 0x1c);
-		// The merger sits at offset 0x1c in the current island. Choose the first body's island
-		// unless it is the current one, in which case choose the second body's island.
+		s_havok_overlap_island_state *const current_island = (s_havok_overlap_island_state *)((char *)this - k_island_merger_offset);
 		s_havok_overlap_island_state *island = first->island == current_island ? second->island : first->island;
-		if (island->index != -1 && !island->is_awake)
+		if (island->index != k_invalid_island_index && !island->is_awake)
 		{
 			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);
 		}
@@ -246,33 +261,36 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 			((c_havok_island_merge_queue *)world)->havok_world_queue_island_merge((long)first, (long)second);
 		}
 	}
-	c_havok_pair_contact_manager *info = dispatcher->tables->creators[first->type][second->type]->create(a, b, dispatcher);
+
+	// Create the contact manager and collision agent for the pair from the dispatch tables.
+	c_havok_pair_contact_manager *contact_manager = dispatcher->tables->creators[first->type][second->type]->create(first_collidable, second_collidable, dispatcher);
 	s_havok_pair_dispatcher *dispatch = dispatcher;
 	s_havok_pair_dispatch_tables *tables = dispatch->tables;
-	long const first_shape = a->shape->type();
-	long const second_shape = b->shape->type();
-	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(a, b, dispatch, info);
+	long const first_shape = first_collidable->shape->type();
+	long const second_shape = second_collidable->shape->type();
+	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(first_collidable, second_collidable, dispatch, contact_manager);
 	record->agent = agent;
+
+	// Enable the first-contact time search (0) only if at least one body is movable and the pair filter accepts it.
 	if (agent != 0 && agent->contact_manager != 0)
 	{
-		s_havok_overlap_pair_entity *first_entity = a->entity;
-		s_havok_overlap_pair_entity *second_entity = b->entity;
-		// The collision field is zero for an accepted pair and -1 for a rejected pair.
-		if ((first_entity->motion->type() == 6 || first_entity->fixed) &&
-			(second_entity->motion->type() == 6 || second_entity->fixed))
+		s_havok_overlap_pair_entity *first_entity = first_collidable->entity;
+		s_havok_overlap_pair_entity *second_entity = second_collidable->entity;
+		if ((first_entity->motion->type() == _havok_motion_kind_keyframed || first_entity->fixed) &&
+			(second_entity->motion->type() == _havok_motion_kind_keyframed || second_entity->fixed))
 		{
-			record->collision_rejected_mask = -1;
+			record->collision_rejected_mask = k_first_contact_search_disabled;
 		}
 		else
 		{
-			record->collision_rejected_mask = (world->filter->collides(a, b).m_bool != 0) - 1;
+			record->collision_rejected_mask = (world->filter->collides(first_collidable, second_collidable).m_bool != 0) - 1;
 		}
 	}
 	else
 	{
 		record->agent = 0;
 		// Release the manager if no agent takes ownership of it.
-		info->release();
+		contact_manager->release();
 	}
 	out++;
 }

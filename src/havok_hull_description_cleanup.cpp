@@ -6,6 +6,14 @@
 #include <xmmintrin.h>
 #include "havok_hull_description_cleanup.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+
+enum
+{
+	_havok_allocation_tag_array = 0x12
+};
+
 struct s_havok_hull_vector_array
 {
 	__m128 *data;
@@ -14,10 +22,10 @@ struct s_havok_hull_vector_array
 
 	~s_havok_hull_vector_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(__m128), 0x12);
+			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(__m128), _havok_allocation_tag_array);
 		}
 	}
 };

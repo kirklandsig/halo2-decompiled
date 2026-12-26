@@ -2,6 +2,9 @@
 // A box sweep starts at the root of the collision grid with the full path available.
 #include <xmmintrin.h>
 
+// 1 / 65536: converts fixed-point grid units per world unit to root-cell units per world unit.
+#define k_havok_grid_root_unit_scale 1.52587890625e-05f
+
 // The fourth component of the origin gives the number of fixed-point units per world unit.
 struct s_havok_sweep_grid
 {
@@ -61,10 +64,10 @@ inline __m128 havok_grid_setup_broadcast_scale(float value)
 	return _mm_shuffle_ps(single, single, 0);
 }
 
-inline float havok_grid_sum_half_extents(__m128 const &v)
+inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 {
 	float sum;
-	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(v, v, 0xaa), _mm_add_ss(_mm_shuffle_ps(v, v, 0x55), v)));
+	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, 0xaa), _mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, 0x55), half_extents)));
 	return sum;
 }
 
@@ -105,7 +108,7 @@ void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input co
 	s_havok_grid_sweep_state walk;
 	walk.offset = _mm_setzero_ps();
 	inverse_cell_size = 1.0f / grid->origin.m128_f32[3];
-	float const scale = grid->origin.m128_f32[3] * 1.52587890625e-05f;
+	float const scale = grid->origin.m128_f32[3] * k_havok_grid_root_unit_scale;
 	walk.scale = scale;
 	walk.half_extents = _mm_mul_ps(havok_grid_setup_broadcast_scale(scale), input_->half_extents);
 	char const *const &cells = grid->cells;

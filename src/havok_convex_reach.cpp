@@ -3,6 +3,12 @@
 
 #include <xmmintrin.h>
 
+enum
+{
+	k_shuffle_splat_y = 0x55,
+	k_shuffle_splat_z = 0xaa
+};
+
 class c_havok_convex_reach_view
 {
 public:
@@ -31,8 +37,8 @@ float c_havok_convex_reach_view::reach(__m128 const *direction) const
 {
 	__m128 vertex;
 	support(direction, &vertex);
-	__m128 d = _mm_mul_ps(vertex, *direction);
+	__m128 product = _mm_mul_ps(vertex, *direction);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(d, d, 0xaa), _mm_add_ss(_mm_shuffle_ps(d, d, 0x55), d)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_z), _mm_add_ss(_mm_shuffle_ps(product, product, k_shuffle_splat_y), product)));
 	return dot + radius;
 }

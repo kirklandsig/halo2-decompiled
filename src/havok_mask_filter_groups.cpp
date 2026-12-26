@@ -2,11 +2,16 @@
 // Each of the 32 collision groups has a mask of the groups it can collide with.
 #include "pair_filter_class.h"
 
+enum
+{
+	k_collision_group_count = 32
+};
+
 // Enable every pair across the two masks in both directions. A group in both masks can hit itself.
 // @retail 0x2df950
 void c_havok_collision_group_filter::havok_mask_filter_enable_groups(long group_mask, long other_group_mask)
 {
-	for (int i = 0; i < 32; i++)
+	for (int i = 0; i < k_collision_group_count; i++)
 	{
 		unsigned long bit = 1 << i;
 		if (group_mask & bit)

@@ -5,32 +5,32 @@
 
 // A new overlap goes into the island's pending additions.
 // @retail 0x30dad0
-void c_havok_pair_island_recorder::slot_1(void const *input)
+void c_havok_pair_island_recorder::slot_1(void const *pair_input)
 {
-	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)input;
-	s_havok_pair_collidable *entity = (s_havok_pair_collidable *)body;
-	s_havok_broadphase_pair_link *link = pair->first == static_cast<s_havok_broadphase_pair_link *>(entity) ? pair->second : pair->first;
-	s_havok_pair_owner_entity *owner = static_cast<s_havok_pair_collidable *>(link)->owner;
-	if (!owner->fixed)
+	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)pair_input;
+	s_havok_pair_collidable *tracked_collidable = (s_havok_pair_collidable *)body;
+	s_havok_broadphase_pair_link *other_link = pair->first == static_cast<s_havok_broadphase_pair_link *>(tracked_collidable) ? pair->second : pair->first;
+	s_havok_pair_owner_entity *other_entity = static_cast<s_havok_pair_collidable *>(other_link)->owner;
+	if (!other_entity->fixed)
 	{
-		s_havok_island_pair_queue *group = owner->group;
-		group->pairs.append_copy(*pair);
-		((s_havok_affected_island_list *)&values)->add(group);
+		s_havok_island_pair_queue *island = other_entity->group;
+		island->pairs.append_copy(*pair);
+		((s_havok_affected_island_list *)&values)->add(island);
 	}
 }
 
 // An overlap that ends goes into the island's removal queue.
 // @retail 0x30dba0
-void c_havok_pair_island_recorder::slot_2(void const *input)
+void c_havok_pair_island_recorder::slot_2(void const *pair_input)
 {
-	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)input;
-	s_havok_pair_collidable *entity = (s_havok_pair_collidable *)body;
-	s_havok_broadphase_pair_link *link = pair->first == static_cast<s_havok_broadphase_pair_link *>(entity) ? pair->second : pair->first;
-	s_havok_pair_owner_entity *owner = static_cast<s_havok_pair_collidable *>(link)->owner;
-	if (!owner->fixed)
+	s_havok_broadphase_collision_pair const *pair = (s_havok_broadphase_collision_pair const *)pair_input;
+	s_havok_pair_collidable *tracked_collidable = (s_havok_pair_collidable *)body;
+	s_havok_broadphase_pair_link *other_link = pair->first == static_cast<s_havok_broadphase_pair_link *>(tracked_collidable) ? pair->second : pair->first;
+	s_havok_pair_owner_entity *other_entity = static_cast<s_havok_pair_collidable *>(other_link)->owner;
+	if (!other_entity->fixed)
 	{
-		s_havok_island_pair_queue *group = owner->group;
-		((c_havok_island_pair_removals *)group)->havok_island_queue_pair_removal(pair);
-		((s_havok_affected_island_list *)&values)->add(group);
+		s_havok_island_pair_queue *island = other_entity->group;
+		((c_havok_island_pair_removals *)island)->havok_island_queue_pair_removal(pair);
+		((s_havok_affected_island_list *)&values)->add(island);
 	}
 }

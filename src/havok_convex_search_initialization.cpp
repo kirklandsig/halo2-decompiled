@@ -7,6 +7,32 @@
 #include "havok_text_stream.h"
 #include "havok_output_streams.h"
 
+enum
+{
+	k_triangle_corner_count = 3,
+	k_havok_unused_vertex_id = 0xffff
+};
+
+enum e_tree_command
+{
+	_tree_command_end = 0x00,
+	_tree_command_jump_8 = 0x05,
+	_tree_command_jump_16 = 0x06,
+	_tree_command_jump_24 = 0x07,
+	_tree_command_add_offset_8 = 0x09,
+	_tree_command_add_offset_16 = 0x0a,
+	_tree_command_set_offset_32 = 0x0b,
+	_tree_command_leaf_8 = 0x50,
+	_tree_command_leaf_16 = 0x51,
+	_tree_command_leaf_24 = 0x52,
+	_tree_command_leaf_32 = 0x53
+};
+
+#define k_tree_command_inline_leaf_base 0x30
+#define k_tree_command_set_value_8_base 0x60
+#define k_tree_command_set_value_16_base 0x64
+#define k_tree_command_set_value_32_base 0x68
+
 // The mask flips the sign in all four lanes.
 __declspec(align(16)) static const unsigned long direction_sign_mask[4] = {
 	0x80000000, 0x80000000, 0x80000000, 0x80000000
@@ -68,7 +94,7 @@ public:
 struct s_havok_pair_search_triangle
 {
 	char unknown0[0x10];
-	__m128 corners[3];
+	__m128 corners[k_triangle_corner_count];
 };
 
 struct s_havok_transformed_triangle_corner
@@ -109,7 +135,7 @@ struct s_havok_convex_search_state
 };
 
 // Choose the first support vertex toward the second centre. In the second shape's frame,
-// choose its support vertex toward the first vertex. The two unused IDs are 0xffff.
+// choose its support vertex toward the first vertex, leaving the other two IDs unused.
 // @retail 0x2fefd0
 void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first, c_havok_pair_support_shape const *second, c_query_transform const *transform)
 {
@@ -117,21 +143,21 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 	first->centre(&first_centre);
 	__m128 second_centre;
 	second->centre(&second_centre);
-	c_transformed_point second_world;
-	second_world.transform(transform, &second_centre);
-	__m128 direction = _mm_sub_ps(second_world.value, first_centre);
+	c_transformed_point second_centre_in_first;
+	second_centre_in_first.transform(transform, &second_centre);
+	__m128 direction = _mm_sub_ps(second_centre_in_first.value, first_centre);
 	s_havok_tagged_support_vertex first_vertex;
 	first->support(&direction, &first_vertex);
 	first_id = first_vertex.vertex.id;
-	direction = _mm_sub_ps(second_world.value, first_vertex.point);
-	s_havok_turned_direction local;
-	local.inverse_rotate(transform, &direction);
-	local.value = _mm_xor_ps(local.value, *(__m128 const *)direction_sign_mask);
+	direction = _mm_sub_ps(second_centre_in_first.value, first_vertex.point);
+	s_havok_turned_direction local_direction;
+	local_direction.inverse_rotate(transform, &direction);
+	local_direction.value = _mm_xor_ps(local_direction.value, *(__m128 const *)direction_sign_mask);
 	s_havok_tagged_support_vertex second_vertex;
-	second->support(&local.value, &second_vertex);
+	second->support(&local_direction.value, &second_vertex);
 	second_id = second_vertex.vertex.id;
-	third_id = 0xffff;
-	fourth_id = 0xffff;
+	third_id = k_havok_unused_vertex_id;
+	fourth_id = k_havok_unused_vertex_id;
 	first_count = true;
 	second_count = true;
 	first_vertex_limit = first->slot_15();
@@ -144,20 +170,20 @@ void s_havok_convex_search_state::start(c_havok_pair_support_shape const *first,
 void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pair_support_shape const *first, s_havok_pair_search_triangle const *triangle, c_query_transform const *transform)
 {
 	second_id = 0;
-	third_id = 0x10;
-	fourth_id = 0x20;
-	s_havok_transformed_triangle_corner corners[3];
+	third_id = sizeof(__m128);
+	fourth_id = 2 * sizeof(__m128);
+	s_havok_transformed_triangle_corner corners[k_triangle_corner_count];
 	__m128 const *corner = triangle->corners;
 	s_havok_transformed_triangle_corner *placed = corners;
-	for (int count = 3; count != 0; count--)
+	for (int count = k_triangle_corner_count; count != 0; count--)
 	{
 		placed->set_transformed(transform, corner);
 		placed++;
 		corner++;
 	}
-	__m128 const ab = _mm_sub_ps(corners[1].value, corners[0].value);
-	__m128 const cb = _mm_sub_ps(corners[2].value, corners[1].value);
-	__m128 normal = havok_convex_seed_cross3(ab, cb);
+	__m128 const edge_01 = _mm_sub_ps(corners[1].value, corners[0].value);
+	__m128 const edge_12 = _mm_sub_ps(corners[2].value, corners[1].value);
+	__m128 normal = havok_convex_seed_cross3(edge_01, edge_12);
 
 	__m128 centre;
 	first->centre(&centre);
@@ -170,9 +196,9 @@ void s_havok_convex_search_state::havok_convex_start_triangle_search(c_havok_pai
 	first->support(&normal, &vertex);
 	first_id = vertex.vertex.id;
 	first_count = true;
-	second_count = 3;
+	second_count = k_triangle_corner_count;
 	first_vertex_limit = first->slot_15();
-	second_vertex_limit = 3;
+	second_vertex_limit = k_triangle_corner_count;
 }
 
 struct s_havok_tree_position
@@ -215,12 +241,12 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 {
 	s_havok_tree_position copy;
 	long offset;
-	long value;
+	long slot_zero_value;
 	for (;;)
 	{
 		unsigned char const *p = commands;
-		long const op = *p;
-		switch (op)
+		long const opcode = *p;
+		switch (opcode)
 		{
 		case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16:
 		case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1b: case 0x1c:
@@ -246,13 +272,13 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x2b:
 			commands = p + 7;
 			continue;
-		case 0x05:
+		case _tree_command_jump_8:
 			commands = p + p[1] + 2;
 			continue;
-		case 0x06:
+		case _tree_command_jump_16:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 1) + 3;
 			continue;
-		case 0x07:
+		case _tree_command_jump_24:
 			commands = p + HAVOK_LEAF_READ_THREE_BYTES(p + 1) + 4;
 			continue;
 		case 0x01:
@@ -261,21 +287,21 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x04:
 			commands = p + 4;
 			continue;
-		case 0x09:
+		case _tree_command_add_offset_8:
 		{
 			long const delta = p[1];
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 2;
 			continue;
 		}
-		case 0x0a:
+		case _tree_command_add_offset_16:
 		{
 			long const delta = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 3;
 			continue;
 		}
-		case 0x0b:
+		case _tree_command_set_offset_32:
 		{
 			long const start = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset = start;
@@ -289,39 +315,39 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x62:
 		case 0x63:
 			commands = p + 2;
-			copy.values[op - 0x60] = commands[-1];
+			copy.values[opcode - k_tree_command_set_value_8_base] = commands[-1];
 			break;
 		case 0x64:
 		case 0x65:
 		case 0x66:
 		case 0x67:
-			copy.values[op - 0x64] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
+			copy.values[opcode - k_tree_command_set_value_16_base] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			commands = p + 3;
 			break;
 		case 0x68:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
-			copy.values[op - 0x68] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
+			copy.values[opcode - k_tree_command_set_value_32_base] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			commands = p + 5;
 			break;
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case 0x00:
+		case _tree_command_end:
 			return;
-		case 0x50:
+		case _tree_command_leaf_8:
 			offset = p[1];
 			goto found;
-		case 0x51:
+		case _tree_command_leaf_16:
 			offset = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			goto found;
-		case 0x52:
+		case _tree_command_leaf_24:
 			offset = HAVOK_LEAF_READ_THREE_BYTES(p + 1);
 			goto found;
-		case 0x53:
+		case _tree_command_leaf_32:
 		{
 			long &sum = offset;
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
@@ -332,11 +358,11 @@ void c_havok_tree_node_collector::havok_tree_append_last_leaf(s_havok_tree_posit
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
 		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
-			offset = op - 0x30;
+			offset = opcode - k_tree_command_inline_leaf_base;
 			goto found;
 		}
-		value = copy.values[0];
-		havok_tree_get_writable_position(position, copy)->values[0] = value;
+		slot_zero_value = copy.values[0];
+		havok_tree_get_writable_position(position, copy)->values[0] = slot_zero_value;
 	}
 found:
 	offsets->append(position->offset + offset);
@@ -349,12 +375,12 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 {
 	s_havok_tree_position copy;
 	long offset;
-	long value;
+	long slot_zero_value;
 	for (;;)
 	{
 		unsigned char const *p = commands;
-		long const op = *p;
-		switch (op)
+		long const opcode = *p;
+		switch (opcode)
 		{
 		case 0x10: case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16:
 		case 0x17: case 0x18: case 0x19: case 0x1a: case 0x1b: case 0x1c:
@@ -380,13 +406,13 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x2b:
 			commands = p + 7;
 			continue;
-		case 0x05:
+		case _tree_command_jump_8:
 			commands = p + p[1] + 2;
 			continue;
-		case 0x06:
+		case _tree_command_jump_16:
 			commands = p + HAVOK_LEAF_READ_TWO_BYTES(p + 1) + 3;
 			continue;
-		case 0x07:
+		case _tree_command_jump_24:
 			commands = p + HAVOK_LEAF_READ_THREE_BYTES(p + 1) + 4;
 			continue;
 		case 0x01:
@@ -395,21 +421,21 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x04:
 			commands = p + 4;
 			continue;
-		case 0x09:
+		case _tree_command_add_offset_8:
 		{
 			long const delta = p[1];
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 2;
 			continue;
 		}
-		case 0x0a:
+		case _tree_command_add_offset_16:
 		{
 			long const delta = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset += delta;
 			commands = p + 3;
 			continue;
 		}
-		case 0x0b:
+		case _tree_command_set_offset_32:
 		{
 			long const start = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			havok_tree_get_writable_position(position, copy)->offset = start;
@@ -423,39 +449,39 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x62:
 		case 0x63:
 			commands = p + 2;
-			copy.values[op - 0x60] = commands[-1];
+			copy.values[opcode - k_tree_command_set_value_8_base] = commands[-1];
 			break;
 		case 0x64:
 		case 0x65:
 		case 0x66:
 		case 0x67:
-			copy.values[op - 0x64] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
+			copy.values[opcode - k_tree_command_set_value_16_base] = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			commands = p + 3;
 			break;
 		case 0x68:
 		case 0x69:
 		case 0x6a:
 		case 0x6b:
-			copy.values[op - 0x68] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
+			copy.values[opcode - k_tree_command_set_value_32_base] = HAVOK_LEAF_READ_FOUR_BYTES(p + 1);
 			commands = p + 5;
 			break;
 		default:
-			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", op);
+			g_havok_output_streams->slot_1()->havok_text_stream_write_formatted("unknown command %i\n", opcode);
 			((c_havok_text_stream_flush_view *)g_havok_output_streams->slot_1())->havok_text_stream_flush_target();
 			*(long *)0 = 0;
 			return;
-		case 0x00:
+		case _tree_command_end:
 			return;
-		case 0x50:
+		case _tree_command_leaf_8:
 			offset = p[1];
 			goto found;
-		case 0x51:
+		case _tree_command_leaf_16:
 			offset = HAVOK_LEAF_READ_TWO_BYTES(p + 1);
 			goto found;
-		case 0x52:
+		case _tree_command_leaf_24:
 			offset = HAVOK_LEAF_READ_THREE_BYTES(p + 1);
 			goto found;
-		case 0x53:
+		case _tree_command_leaf_32:
 		{
 			long &sum = offset;
 			sum = HAVOK_LEAF_READ_TWO_BYTES(p + 1) << 16;
@@ -466,11 +492,11 @@ void c_havok_tree_node_collector::havok_tree_append_first_leaf(s_havok_tree_posi
 		case 0x38: case 0x39: case 0x3a: case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x3f:
 		case 0x40: case 0x41: case 0x42: case 0x43: case 0x44: case 0x45: case 0x46: case 0x47:
 		case 0x48: case 0x49: case 0x4a: case 0x4b: case 0x4c: case 0x4d: case 0x4e: case 0x4f:
-			offset = op - 0x30;
+			offset = opcode - k_tree_command_inline_leaf_base;
 			goto found;
 		}
-		value = copy.values[0];
-		havok_tree_get_writable_position(position, copy)->values[0] = value;
+		slot_zero_value = copy.values[0];
+		havok_tree_get_writable_position(position, copy)->values[0] = slot_zero_value;
 	}
 found:
 	offsets->append(position->offset + offset);

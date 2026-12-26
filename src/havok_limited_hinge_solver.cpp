@@ -3,17 +3,29 @@
 // It enforces angle limits and applies optional friction around the hinge axis.
 #include "havok_joint_solver.h"
 
+enum
+{
+	k_body_a_vector_count = 4,
+	k_body_b_vector_count = 3,
+	k_friction_result_index = 6
+};
+
+#define k_pi 3.1415927410125732f
+#define k_two_pi 6.2831854820251465f
+
+// Writes solver rows for axle alignment, angle limits, pivot position and optional friction.
 // @retail 0x313810
 void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
 	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
-	s_havok_joint_body_view const *a = (s_havok_joint_body_view const *)body_a;
+	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
 	// The volatile reference preserves the original second read of body_b after rotation.
 	void * const volatile &second_body = body_b;
-	__m128 world_a[4], world_b[3];
-	rotate_joint_vectors(world_a, &pivot_a, a->transform(), 4);
-	world_a[0] = _mm_add_ps(world_a[0], a->transform()->translation);
-	rotate_joint_vectors(world_b, &pivot_b, ((s_havok_joint_body_view const *)second_body)->transform(), 3);
+	__m128 world_a[k_body_a_vector_count];
+	__m128 world_b[k_body_b_vector_count];
+	rotate_joint_vectors(world_a, &pivot_a, first_body->transform(), k_body_a_vector_count);
+	world_a[0] = _mm_add_ps(world_a[0], first_body->transform()->translation);
+	rotate_joint_vectors(world_b, &pivot_b, ((s_havok_joint_body_view const *)second_body)->transform(), k_body_b_vector_count);
 	world_b[0] = _mm_add_ps(world_b[0], ((s_havok_joint_body_view const *)second_body)->transform()->translation);
 	{
 		s_havok_angular_alignment_input angular;
@@ -35,10 +47,14 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		float cosine = joint_dot(joint_cross(world_b[2], world_b[1]), world_a[2]);
 		range.error = havok_approximate_atan2(sine, cosine);
 		// Adding or subtracting a full turn keeps the angle continuous at plus or minus pi radians.
-		if (previous_angle - range.error > 3.1415927410125732f)
-			range.error += 6.2831854820251465f;
-		else if (range.error - previous_angle > 3.1415927410125732f)
-			range.error -= 6.2831854820251465f;
+		if (previous_angle - range.error > k_pi)
+		{
+			range.error += k_two_pi;
+		}
+		else if (range.error - previous_angle > k_pi)
+		{
+			range.error -= k_two_pi;
+		}
 		previous_angle = range.error;
 		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
@@ -49,7 +65,7 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		friction_rows.axes = &world_a[1];
 		friction_rows.friction_limit = friction;
 		friction_rows.count = 1;
-		friction_rows.values = (s_havok_friction_axis_result const *)&results[6];
+		friction_rows.values = (s_havok_friction_axis_result const *)&results[k_friction_result_index];
 		havok_solver_add_angular_friction(&friction_rows, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
 }

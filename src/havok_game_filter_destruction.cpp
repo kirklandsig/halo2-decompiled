@@ -5,6 +5,13 @@
 #include "contact_rule_filter.h"
 #include "havok_collision_cleanup.h"
 
+#define k_havok_destroy_free_storage_flag 1
+
+enum
+{
+	_havok_allocation_tag_collision = 0x22
+};
+
 class c_havok_game_filter_view;
 
 /* Slot zero in each table reaches havok_game_filter_destroy. The two secondary entries
@@ -12,35 +19,38 @@ class c_havok_game_filter_view;
 class c_havok_filter_storage
 {
 public:
- virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
- word allocation_size;
- dword field_8;
+	virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
+	word allocation_size;
+	dword field_8;
 };
 
 class c_havok_collection_filter_view
 {
 public:
- virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
+	virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
 };
 
 class c_havok_ray_filter_view
 {
 public:
- virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
+	virtual c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags) { return 0; }
 };
 
 class c_havok_game_filter_view : public c_havok_filter_storage, public c_havok_collection_filter_view, public c_havok_ray_filter_view
 {
 public:
- c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags);
+	c_havok_game_filter_view *havok_game_filter_destroy(dword delete_flags);
 };
 
 // Bit zero requests release of the storage using the size saved in the filter.
 c_havok_game_filter_view *c_havok_game_filter_view::havok_game_filter_destroy(dword delete_flags)
 {
- ((pair_filter_base *)this)->pair_filter_base::~pair_filter_base();
- if (delete_flags & 1) g_havok_memory_allocator->release_block((long)this, allocation_size, 0x22);
- return this;
+	((pair_filter_base *)this)->pair_filter_base::~pair_filter_base();
+	if (delete_flags & k_havok_destroy_free_storage_flag)
+	{
+		g_havok_memory_allocator->release_block((long)this, allocation_size, _havok_allocation_tag_collision);
+	}
+	return this;
 }
 
 // The primary table at 0x4555ec and both secondary tables use these entries.

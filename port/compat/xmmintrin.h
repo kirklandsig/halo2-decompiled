@@ -134,7 +134,9 @@ static inline __m128 _mm_andnot_ps(__m128 a, __m128 b) { return port_m128i(~port
 
 /* Element shuffle: result elements 0 and 1 from a, 2 and 3 from b, each
    picked by two bits of the constant i. A macro, because the instruction
-   needs i as a constant. */
+   needs i as a constant. _MM_SHUFFLE writes i as the four picks, the one of
+   element 3 first. */
+#define _MM_SHUFFLE(d, c, b, a) (((d) << 6) | ((c) << 4) | ((b) << 2) | (a))
 #define _mm_shuffle_ps(a, b, i) port_m128(PORT_SHUFPS(port_v(a), port_v(b), (i)))
 
 /* Setting elements. _mm_set_ps lists them from element 3 down to 0. */

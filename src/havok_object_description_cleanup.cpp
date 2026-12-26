@@ -15,9 +15,9 @@ struct s_havok_body_property_storage
 
 // The description frees the property array only if it owns the storage.
 // @retail 0x30b6f0
-void __cdecl havok_description_release_properties(s_havok_body_property_storage *object)
+void __cdecl havok_description_release_properties(s_havok_body_property_storage *description)
 {
-	object->havok_body_properties_release();
+	description->havok_body_properties_release();
 }
 
 // The observed volume base notifies listeners, then frees the storage each of its two arrays owns.

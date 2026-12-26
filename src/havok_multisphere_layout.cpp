@@ -11,7 +11,7 @@ typedef s_havok_shape_vertex_layout s_havok_multisphere_vertex_layout;
 // @retail 0x2fc650
 s_havok_shape_vertex_layout c_sphere_set_shape::get_descriptor() const
 {
-	return s_havok_multisphere_vertex_layout(sphere_count, 0x10, false);
+	return s_havok_multisphere_vertex_layout(sphere_count, sizeof(spheres[0]), false);
 }
 
 float c_sphere_set_shape::reach(__m128 const &direction) const

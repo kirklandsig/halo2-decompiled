@@ -3,17 +3,39 @@
 #include "havok_joint_types.h"
 #include "havok_joint_factories.h"
 
+enum
+{
+	k_type_descriptor_size = 0x28
+};
+
 // Each registration record occupies 0x28 bytes. The motion deactivator's record lies between
 // the ball and socket record and the spring record.
-struct s_havok_joint_factory_descriptor { unsigned char opaque[0x28]; };
-s_havok_joint_factory_descriptor g_havok_ball_socket_type, g_havok_spring_type, g_havok_prismatic_type;
+struct s_havok_joint_factory_descriptor
+{
+	unsigned char opaque[k_type_descriptor_size];
+};
+
+s_havok_joint_factory_descriptor g_havok_ball_socket_type;
+s_havok_joint_factory_descriptor g_havok_spring_type;
+s_havok_joint_factory_descriptor g_havok_prismatic_type;
 
 // @retail 0x3140b0
-void *c_havok_ball_socket::get_type_descriptor() { return &g_havok_ball_socket_type; }
+void *c_havok_ball_socket::get_type_descriptor()
+{
+	return &g_havok_ball_socket_type;
+}
+
 // @retail 0x314850
-void *c_havok_spring::get_type_descriptor() { return &g_havok_spring_type; }
+void *c_havok_spring::get_type_descriptor()
+{
+	return &g_havok_spring_type;
+}
+
 // @retail 0x314ba0
-void *c_havok_prismatic::get_type_descriptor() { return &g_havok_prismatic_type; }
+void *c_havok_prismatic::get_type_descriptor()
+{
+	return &g_havok_prismatic_type;
+}
 
 // @retail 0x3140e0
 c_havok_ball_socket *__cdecl havok_ball_socket_create(s_havok_ball_socket_description const *description)

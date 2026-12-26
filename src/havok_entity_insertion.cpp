@@ -5,6 +5,11 @@
 #include "havok_components.h"
 // @flags /O2 /arch:SSE /Gr
 
+enum
+{
+	k_havok_world_entity_limit = 0x352
+};
+
 extern long g_havok_world_entity_count;
 extern hkWorld *g_physics_simulation_world;
 
@@ -17,12 +22,17 @@ void havok_enforce_entity_limit(long component_index);
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {
- void *const *entity_address = &entity;
- if (g_havok_world_entity_count >= 0x352)
-  havok_enforce_entity_limit(havok_entity_property_get((hkEntity *)*entity_address, 0x2001));
- ++g_havok_world_entity_count;
- g_physics_simulation_world->entity_world_insert((hkEntity *)*entity_address);
- if ((byte)starts_asleep && ((c_physics_body_island_view *)*entity_address)->m_simulation_island->m_entity_count == 1)
-  ((c_physics_body_island_view *)*entity_address)->queue_deactivation();
- havok_recover_pending_islands();
+	// Taking the parameter's address keeps it on the stack to match the original's code.
+	void *const *entity_address = &entity;
+	if (g_havok_world_entity_count >= k_havok_world_entity_limit)
+	{
+		havok_enforce_entity_limit(havok_entity_property_get((hkEntity *)*entity_address, HAVOK_PROPERTY_COMPONENT_INDEX));
+	}
+	++g_havok_world_entity_count;
+	g_physics_simulation_world->entity_world_insert((hkEntity *)*entity_address);
+	if ((byte)starts_asleep && ((c_physics_body_island_view *)*entity_address)->m_simulation_island->m_entity_count == 1)
+	{
+		((c_physics_body_island_view *)*entity_address)->queue_deactivation();
+	}
+	havok_recover_pending_islands();
 }

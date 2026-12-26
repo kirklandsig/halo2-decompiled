@@ -5,6 +5,8 @@
 
 #include "havok_island_activation_events.h"
 
+// World island listeners place activation in slot 1 and deactivation in slot 2.
+// Entity listeners reverse that order: deactivation in slot 1 and activation in slot 2.
 class c_havok_island_activation_listener
 {
 public:

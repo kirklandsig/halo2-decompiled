@@ -6,6 +6,13 @@
 #include <xmmintrin.h>
 #include "havok_growable_array.h"
 
+enum
+{
+	k_invalid_contact_id = 0xffff
+};
+
+#define k_array_capacity_mask 0x7fffffff
+
 extern __declspec(align(16)) const float g_havok_interpolation_ones[4];
 
 struct c_query_transform
@@ -75,7 +82,11 @@ public:
 	virtual void slot_5() {}
 	virtual void slot_6() {}
 	virtual void slot_7() {}
-	virtual s_havok_multiray_update_ray_hit cast_ray(s_havok_multiray_update_cast_input const *input, s_havok_multiray_update_cast_output *output) const { s_havok_multiray_update_ray_hit hit = {false}; return hit; }
+	virtual s_havok_multiray_update_ray_hit cast_ray(s_havok_multiray_update_cast_input const *input, s_havok_multiray_update_cast_output *output) const
+	{
+		s_havok_multiray_update_ray_hit hit = {false};
+		return hit;
+	}
 };
 
 struct s_havok_multiray_update_motion
@@ -117,7 +128,7 @@ struct s_havok_multiray_kept_contacts
 	}
 };
 
-// The manager returns 0xffff when it cannot accept another contact.
+// The manager returns k_invalid_contact_id when it cannot accept another contact.
 class c_havok_multiray_contact_owner
 {
 public:
@@ -126,65 +137,65 @@ public:
 	virtual void release_id(unsigned short id) {}
 };
 
-inline __m128 havok_multiray_update_place_point(c_query_transform const *transform, __m128 const &p)
+inline __m128 havok_multiray_update_place_point(c_query_transform const *transform, __m128 const &point)
 {
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(p, p, 0xaa)), transform->position);
-	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(p, p, 0x55));
-	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(p, p, 0x00));
+	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
+	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
+	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
 }
 
 // As in havok_multiray_convex_agent_closest, each ray is cast in the convex shape's local frame.
 // The collector drops a new point if the manager refuses it.
 // @retail 0x2f90a0
-void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *a_, void const *b_, void const *input, void *collector)
+void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector)
 {
 	havok_timer_try_append("TtmultiRay-cvx");
-	s_havok_multiray_update_body const *a = (s_havok_multiray_update_body const *)a_;
-	s_havok_multiray_update_body const *b = (s_havok_multiray_update_body const *)b_;
-	s_havok_multiray_update_shape const *rays = (s_havok_multiray_update_shape const *)a->shape;
-	c_havok_multiray_update_convex const *convex = (c_havok_multiray_update_convex const *)b->shape;
-	s_havok_multiray_update_cast_input ray;
+	s_havok_multiray_update_body const *multiray_body = (s_havok_multiray_update_body const *)multiray_body_arg;
+	s_havok_multiray_update_body const *convex_body = (s_havok_multiray_update_body const *)convex_body_arg;
+	s_havok_multiray_update_shape const *rays = (s_havok_multiray_update_shape const *)multiray_body->shape;
+	c_havok_multiray_update_convex const *convex = (c_havok_multiray_update_convex const *)convex_body->shape;
+	s_havok_multiray_update_cast_input cast_input;
 	c_query_transform transform;
-	transform.inverse_product(&b->motion->transform, &a->motion->transform);
+	transform.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
 	int const count = rays->ray_count;
-	ray.filter = 0;
-	s_havok_multiray_update_ray const *each = rays->rays;
-	for (int i = 0; i < count; i++)
+	cast_input.filter = 0;
+	s_havok_multiray_update_ray const *current_ray = rays->rays;
+	for (int ray_index = 0; ray_index < count; ray_index++)
 	{
-		ray.from = havok_multiray_update_place_point(&transform, each->start);
-		ray.to = havok_multiray_update_place_point(&transform, each->end);
+		cast_input.from = havok_multiray_update_place_point(&transform, current_ray->start);
+		cast_input.to = havok_multiray_update_place_point(&transform, current_ray->end);
 		s_havok_multiray_update_cast_output output;
 		output.fraction = 1.0f;
-		s_havok_multiray_update_ray_hit hit = convex->cast_ray(&ray, &output);
+		s_havok_multiray_update_ray_hit hit = convex->cast_ray(&cast_input, &output);
 		if (!hit.value)
 		{
-			if (entries[i].valid)
+			if (entries[ray_index].valid)
 			{
-				manager->release_id(entries[i].id);
-				entries[i].valid = false;
+				manager->release_id(entries[ray_index].id);
+				entries[ray_index].valid = false;
 			}
 		}
 		else
 		{
 			s_havok_multiray_kept_contacts *points = *(s_havok_multiray_kept_contacts **)collector;
-			if (points->count == (points->capacity & 0x7fffffff))
+			if (points->count == (points->capacity & k_array_capacity_mask))
 			{
 				havok_array_double_capacity(points, sizeof(s_havok_multiray_kept_contact));
 			}
 			s_havok_multiray_kept_contact *point = &points->points[points->count++];
-			__m128 f = _mm_set1_ps(output.fraction);
-			__m128 at = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, f), ray.from), _mm_mul_ps(f, ray.to));
-			point->position.transform(&b->motion->transform, &at);
-			point->normal.rotate(&b->motion->transform, &output.normal);
-			point->position_and_distance[3] = (output.fraction - 1.0f) * ((float const *)&each->start)[3];
-			if (entries[i].valid == false)
+			__m128 fraction_splat = _mm_set1_ps(output.fraction);
+			__m128 local_hit_point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), cast_input.from), _mm_mul_ps(fraction_splat, cast_input.to));
+			point->position.transform(&convex_body->motion->transform, &local_hit_point);
+			point->normal.rotate(&convex_body->motion->transform, &output.normal);
+			point->position_and_distance[3] = (output.fraction - 1.0f) * current_ray->start.m128_f32[3];
+			if (entries[ray_index].valid == false)
 			{
-				entries[i].id = manager->add_contact(a, b, input, point);
-				if (entries[i].id != 0xffff)
+				entries[ray_index].id = manager->add_contact(multiray_body, convex_body, input, point);
+				if (entries[ray_index].id != k_invalid_contact_id)
 				{
-					entries[i].valid = true;
-					point->id = entries[i].id;
+					entries[ray_index].valid = true;
+					point->id = entries[ray_index].id;
 				}
 				else
 				{
@@ -192,9 +203,9 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 				}
 			}
 			// Even a rejected point receives the ID after it leaves the active array.
-			point->id = entries[i].id;
+			point->id = entries[ray_index].id;
 		}
-		each++;
+		current_ray++;
 	}
 	havok_timer_try_append("Et");
 }

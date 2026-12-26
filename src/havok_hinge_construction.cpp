@@ -10,7 +10,6 @@ CHECK_SIZE(c_havok_hinge, 0xa0);
 CHECK_OFFSET(c_havok_limited_hinge, results, 0x90);
 CHECK_OFFSET(c_havok_hinge, results, 0x70);
 
-
 // @retail 0x313550
 c_havok_limited_hinge::c_havok_limited_hinge(s_havok_limited_hinge_description const *description)
 	: c_havok_rigid_constraint(description)

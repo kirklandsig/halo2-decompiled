@@ -4,6 +4,22 @@
 #include <xmmintrin.h>
 #include "havok_referenced_objects.h"
 
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_havok_hull_embedded_face_pointer_count 100
+#define k_havok_hull_embedded_face_count 100
+#define k_havok_hull_embedded_vertex_count 55
+
+enum
+{
+	_havok_allocation_tag_array = 0x12
+};
+
+enum
+{
+	k_havok_tetrahedron_vertex_count = 4
+};
+
 struct s_havok_penetration_hull_face;
 
 struct s_havok_hull_seed_vertex
@@ -32,20 +48,20 @@ struct s_havok_hull_seed_face
 		{ \
 			data = embedded; \
 			size = 0; \
-			capacity_and_flags = 0x80000000 | count; \
+			capacity_and_flags = k_havok_array_unowned_flag | count; \
 		} \
 		~name() \
 		{ \
-			if ((capacity_and_flags & 0x80000000) == 0) \
+			if ((capacity_and_flags & k_havok_array_unowned_flag) == 0) \
 			{ \
-				g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(type), tag); \
+				g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(type), tag); \
 			} \
 		} \
 	};
 
-HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_pointers, s_havok_penetration_hull_face *, 100, 0x12)
-HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face, 100, 0x12)
-HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex, 55, 0x12)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_pointers, s_havok_penetration_hull_face *, k_havok_hull_embedded_face_pointer_count, _havok_allocation_tag_array)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face, k_havok_hull_embedded_face_count, _havok_allocation_tag_array)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex, k_havok_hull_embedded_vertex_count, _havok_allocation_tag_array)
 
 class c_havok_penetration_hull
 {
@@ -55,21 +71,22 @@ public:
 	s_havok_hull_face_array faces;
 	s_havok_hull_builder_vertices vertices;
 
-	c_havok_penetration_hull(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d);
+	c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1, __m128 const *corner_2, __m128 const *corner_3);
 	void havok_hull_build_initial_tetrahedron();
 };
 
+// Store the four seed corners and build the starting tetrahedron.
 // @retail 0x309a50
-c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *a, __m128 const *b, __m128 const *c, __m128 const *d)
+c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1, __m128 const *corner_2, __m128 const *corner_3)
 {
-	vertices.size = 4;
-	vertices.data[0].position = *a;
+	vertices.size = k_havok_tetrahedron_vertex_count;
+	vertices.data[0].position = *corner_0;
 	vertices.data[0].horizon_edge = 0;
-	vertices.data[1].position = *b;
+	vertices.data[1].position = *corner_1;
 	vertices.data[1].horizon_edge = 0;
-	vertices.data[2].position = *c;
+	vertices.data[2].position = *corner_2;
 	vertices.data[2].horizon_edge = 0;
-	vertices.data[3].position = *d;
+	vertices.data[3].position = *corner_3;
 	vertices.data[3].horizon_edge = 0;
 	havok_hull_build_initial_tetrahedron();
 }

@@ -6,8 +6,8 @@
 
 static inline __m128 havok_inertia_broadcast_diagonal(float value)
 {
-	__m128 v = _mm_set_ss(value);
-	return _mm_shuffle_ps(v, v, 0);
+	__m128 single = _mm_set_ss(value);
+	return _mm_shuffle_ps(single, single, 0);
 }
 
 struct hkVector4
@@ -33,8 +33,14 @@ struct s_havok_rotation_matrix
 struct s_havok_principal_inverse_inertia
 {
 	__m128 value;
-	float &operator[](int i) { return value.m128_f32[i]; }
-	float const &operator[](int i) const { return value.m128_f32[i]; }
+	float &operator[](int index)
+	{
+		return value.m128_f32[index];
+	}
+	float const &operator[](int index) const
+	{
+		return value.m128_f32[index];
+	}
 };
 
 class c_havok_world_inertia_view
@@ -89,54 +95,53 @@ void c_havok_world_inertia_view::havok_motion_get_world_inertia(s_havok_rotation
 // The integrator reads inverse mass from the motion. The solver gets it in the fourth component
 // of the inverse inertia vector.
 // @retail 0x31ac80
-void c_havok_diagonal_inertia_motion::havok_motion_set_inverse_mass(float value)
+void c_havok_diagonal_inertia_motion::havok_motion_set_inverse_mass(float new_inverse_mass)
 {
-	inverse_mass = value;
-	diagonal[3] = value;
+	inverse_mass = new_inverse_mass;
+	diagonal[3] = new_inverse_mass;
 }
 
 // @retail 0x31aca0
-void c_havok_diagonal_inertia_motion::add_force(__m128 const &value)
+void c_havok_diagonal_inertia_motion::add_force(__m128 const &added_force)
 {
-	force = _mm_add_ps(force, value);
+	force = _mm_add_ps(force, added_force);
 }
 
 // The integrator tests the fourth component to see whether the body has any torque to apply.
 // @retail 0x31ad50
-void c_havok_diagonal_inertia_motion::add_torque(__m128 const &value)
+void c_havok_diagonal_inertia_motion::add_torque(__m128 const &added_torque)
 {
-	torque = _mm_add_ps(torque,value);
+	torque = _mm_add_ps(torque, added_torque);
 	torque.m128_f32[3] = 1.0f;
 }
 
 // Both diagonal setters ignore off-diagonal terms and preserve the inverse mass.
 // @retail 0x31adf0
-void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &value)
+void c_havok_diagonal_inertia_motion::set_inertia_diagonal(hkRotation const &inertia_tensor)
 {
-	float x = 1.0f / value.m_col0.value.m128_f32[0];
-	float y = 1.0f / value.m_col1.value.m128_f32[1];
-	float z = 1.0f / value.m_col2.value.m128_f32[2];
+	float inverse_x = 1.0f / inertia_tensor.m_col0.value.m128_f32[0];
+	float inverse_y = 1.0f / inertia_tensor.m_col1.value.m128_f32[1];
+	float inverse_z = 1.0f / inertia_tensor.m_col2.value.m128_f32[2];
 	float saved_inverse_mass = diagonal[3];
-	diagonal[0]=x;
-	diagonal[1]=y;
-	diagonal[2]=z;
-	diagonal[3]=saved_inverse_mass;
+	diagonal[0] = inverse_x;
+	diagonal[1] = inverse_y;
+	diagonal[2] = inverse_z;
+	diagonal[3] = saved_inverse_mass;
 }
 
 // @retail 0x31ae40
-void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &value)
+void c_havok_diagonal_inertia_motion::set_inverse_diagonal(hkRotation const &inverse_inertia_tensor)
 {
-	float saved_inverse_mass=diagonal[3];
-	float z=value.m_col2.value.m128_f32[2];
-	float y=value.m_col1.value.m128_f32[1];
-	float x=value.m_col0.value.m128_f32[0];
-	diagonal[0]=x;
-	diagonal[1]=y;
-	diagonal[2]=z;
-	diagonal[3]=saved_inverse_mass;
+	float saved_inverse_mass = diagonal[3];
+	float inverse_z = inverse_inertia_tensor.m_col2.value.m128_f32[2];
+	float inverse_y = inverse_inertia_tensor.m_col1.value.m128_f32[1];
+	float inverse_x = inverse_inertia_tensor.m_col0.value.m128_f32[0];
+	diagonal[0] = inverse_x;
+	diagonal[1] = inverse_y;
+	diagonal[2] = inverse_z;
+	diagonal[3] = saved_inverse_mass;
 }
 
-// This entry point returns the world inertia tensor. Callers use inverse_inertia_world for its inverse.
 void c_havok_diagonal_inertia_motion::inertia_in_world_space(__m128 *out) const
 {
 	((c_havok_world_inertia_view const *)this)->havok_motion_get_world_inertia((s_havok_rotation_matrix *)out);

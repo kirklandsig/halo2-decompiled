@@ -13,14 +13,14 @@ void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type
 	if (has_installed_agents)
 	{
 		((s_havok_agent_reset_view *)this)->reset();
-		unsigned char saved_flag = checks_overrides;
+		unsigned char saved_checks_overrides = checks_overrides;
 		for (long i = 0; i < registrations.size; ++i)
 		{
 			s_havok_agent_registration const &entry = registrations[i];
 			checks_overrides = entry.checks_overrides;
 			havok_agent_table_register_pair(&entry.handlers, entry.first_type, entry.second_type);
 		}
-		checks_overrides = saved_flag;
+		checks_overrides = saved_checks_overrides;
 	}
 	for (long i = 0; i < alternate_types.size; ++i)
 	{
@@ -28,7 +28,9 @@ void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type
 		{
 			--alternate_types.size;
 			for (long j = i; j < alternate_types.size; ++j)
+			{
 				alternate_types[j] = alternate_types[j + 1];
+			}
 			--i;
 		}
 	}

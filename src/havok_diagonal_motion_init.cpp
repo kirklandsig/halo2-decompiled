@@ -4,7 +4,7 @@
 
 // @retail 0x31ad80
 c_havok_diagonal_inertia_motion::c_havok_diagonal_inertia_motion(void const *position, void const *orientation)
-	: c_havok_motion_dispatch_base(position,orientation)
+	: c_havok_motion_dispatch_base(position, orientation)
 {
 	accumulated_force = _mm_setzero_ps();
 	accumulated_torque = _mm_setzero_ps();

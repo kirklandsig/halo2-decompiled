@@ -4,4 +4,6 @@
 #include "pair_island_recorder.h"
 
 // @retail 0x30dc80
-c_havok_island_recorder_storage::~c_havok_island_recorder_storage() {}
+c_havok_island_recorder_storage::~c_havok_island_recorder_storage()
+{
+}

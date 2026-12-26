@@ -4,6 +4,26 @@
 
 #include <xmmintrin.h>
 
+enum
+{
+	k_havok_hull_face_edge_count = 3
+};
+
+enum
+{
+	_havok_hull_face_mark_above_low = 1,
+	_havok_hull_face_mark_not_above_low = 2,
+	_havok_hull_face_mark_empty_interval = 4
+};
+
+enum
+{
+	_havok_hull_result_ok = 0,
+	_havok_hull_result_failed = 2
+};
+
+#define k_havok_hull_max_distance 3.40282347e+38f
+
 struct s_havok_hull_face_mark
 {
 	char unknown0[0x44];
@@ -33,7 +53,7 @@ struct s_havok_penetration_hull_face
 {
 	__m128 normal;
 	float distance;
-	s_havok_hull_half_edge edges[3];
+	s_havok_hull_half_edge edges[k_havok_hull_face_edge_count];
 	char mark;
 };
 
@@ -82,14 +102,14 @@ void c_havok_penetration_hull::clear_marks()
 	}
 }
 
-// Follow faces marked 1 and collect edges on their neighbors marked 2. Mark 4 means the
-// projection interval is empty and ends the search with result 2. The last edge found
-// serves as the starting edge for the new triangles.
+// Follow faces whose projection exceeds the lower bound and collect horizon edges on
+// neighboring faces that do not. An empty projection interval ends the search with failure.
+// The last edge found serves as the starting edge for the new triangles.
 // @retail 0x30a880
 int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_havok_hull_half_edge const **found, s_havok_penetration_hull_face *face, __m128 const *point)
 {
-	int result = 0;
-	for (int i = 0; i < 3; i++)
+	int result = _havok_hull_result_ok;
+	for (int i = 0; i < k_havok_hull_face_edge_count; i++)
 	{
 		s_havok_hull_half_edge const *twin = face->edges[i].twin;
 		s_havok_penetration_hull_face *next = twin->face;
@@ -97,21 +117,21 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 		{
 			char const mark = (char)((c_havok_hull_clipping_plane const *)next)->havok_hull_clip_projection_interval(point, &low, &high);
 			next->mark = mark;
-			if (mark == 1)
+			if (mark == _havok_hull_face_mark_above_low)
 			{
 				result = havok_hull_collect_horizon_edges(count, found, next, point);
-				if (result == 2)
+				if (result == _havok_hull_result_failed)
 				{
 					break;
 				}
 			}
-			else if (mark == 4)
+			else if (mark == _havok_hull_face_mark_empty_interval)
 			{
-				result = 2;
+				result = _havok_hull_result_failed;
 				break;
 			}
 		}
-		if (next->mark == 2)
+		if (next->mark == _havok_hull_face_mark_not_above_low)
 		{
 			((s_havok_hull_boundary_vertex *)twin->vertex)->edge = twin;
 			(*count)++;
@@ -119,7 +139,7 @@ int c_havok_penetration_hull::havok_hull_collect_horizon_edges(int *count, s_hav
 		}
 	}
 	// Give discarded faces the largest distance and return them to the pool for reuse.
-	face->distance = 3.40282347e+38f;
+	face->distance = k_havok_hull_max_distance;
 	face_pointers[face_pointer_count] = face;
 	face_pointer_count++;
 	return result;

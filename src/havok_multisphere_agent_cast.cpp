@@ -2,21 +2,25 @@
 // @flags /O2 /GL- /GX
 #include "havok_multisphere_query.h"
 
-// Shape type 4 identifies a sphere.
+enum
+{
+	_shape_kind_sphere = 4
+};
+
 long c_havok_sphere_shape::type()
 {
-	return 4;
+	return _shape_kind_sphere;
 }
 
 // The cast uses the first entry's agent for every test. It counts down from entry_count - 1
 // to zero, using the counter as both sphere index and child key even if setup skipped a sphere.
 // @retail 0x2e8240
-void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector)
+void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_child_query_body const *multisphere_body, void const *other_body, void const *input, void *collector, void *start_collector)
 {
-	s_havok_multisphere const *shape = (s_havok_multisphere const *)a->shape;
-	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)a->placement);
+	s_havok_multisphere const *shape = (s_havok_multisphere const *)multisphere_body->shape;
+	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)multisphere_body->placement);
 	c_havok_sphere_shape sphere(0.0f);
-	s_havok_sphere_body child(a, &placement);
+	s_havok_sphere_body child(multisphere_body, &placement);
 	s_havok_sphere_entry const *entry = agents.entries;
 	for (long i = agents.entry_count - 1; i >= 0; --i)
 	{
@@ -24,10 +28,10 @@ void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_chil
 		__m128 rotated;
 		havok_rotate(rotated, placement.transform, point);
 		havok_set_add(placement.transform.columns[3],
-			((s_havok_transform_agent_placement const *)a->placement)->transform.columns[3], rotated);
+			((s_havok_transform_agent_placement const *)multisphere_body->placement)->transform.columns[3], rotated);
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;
 		child.key = i;
-		entry->agent->slot_3(&child, b, input, collector, start_collector);
+		entry->agent->slot_3(&child, other_body, input, collector, start_collector);
 	}
 }

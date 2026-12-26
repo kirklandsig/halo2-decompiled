@@ -4,7 +4,7 @@
 #include "havok_motion_base.h"
 
 // @retail 0x3114d0 abstract
-c_motion_dispatch::c_motion_dispatch(void const *a, void const *b)
+c_motion_dispatch::c_motion_dispatch(void const *position, void const *orientation)
 {
 	world_linear_velocity = _mm_setzero_ps();
 	world_angular_velocity = _mm_setzero_ps();
@@ -12,11 +12,11 @@ c_motion_dispatch::c_motion_dispatch(void const *a, void const *b)
 	linear_damping_rate = 0;
 	angular_damping_rate = 0;
 	local_centre_inverse_mass = _mm_setzero_ps();
-	previous_centre_and_sweep = *(__m128 const *)a;
+	previous_centre_and_sweep = *(__m128 const *)position;
 	previous_centre_and_sweep.m128_f32[3] = 0.0f;
-	world_centre_and_fraction = *(__m128 const *)a;
-	transform_translation = *(__m128 const *)a;
-	rotation = *(__m128 const *)b;
-	transform_rotation.havok_rotation_from_quaternion((__m128 const *)b);
+	world_centre_and_fraction = *(__m128 const *)position;
+	transform_translation = *(__m128 const *)position;
+	rotation = *(__m128 const *)orientation;
+	transform_rotation.havok_rotation_from_quaternion((__m128 const *)orientation);
 	world_centre_and_fraction.m128_f32[3] = 0.0f;
 }

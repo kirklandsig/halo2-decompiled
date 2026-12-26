@@ -5,6 +5,17 @@
 #include "base_definitions.h"
 #include "havok_convex_shape_test.h"
 
+enum e_havok_shape_kind
+{
+	_havok_shape_kind_convex = 1,
+	_havok_shape_kind_sphere = 4,
+	_havok_shape_kind_triangle = 5,
+	_havok_shape_kind_box = 6,
+	_havok_shape_kind_capsule = 7,
+	_havok_shape_kind_convex_hull = 8,
+	_havok_shape_kind_surface = 24
+};
+
 class hkShape
 {
 public:
@@ -23,13 +34,13 @@ bool havok_shape_is_convex(hkShape const *shape)
 
 	switch (shape->kind_code())
 	{
-	case 1:
-	case 4:
-	case 5:
-	case 6:
-	case 7:
-	case 8:
-	case 24:
+	case _havok_shape_kind_convex:
+	case _havok_shape_kind_sphere:
+	case _havok_shape_kind_triangle:
+	case _havok_shape_kind_box:
+	case _havok_shape_kind_capsule:
+	case _havok_shape_kind_convex_hull:
+	case _havok_shape_kind_surface:
 		result = true;
 		break;
 	}

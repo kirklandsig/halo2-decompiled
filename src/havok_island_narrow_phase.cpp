@@ -5,6 +5,17 @@
 #include "havok_timer_marks.h"
 #include "havok_collision_listeners.h"
 
+enum
+{
+	k_contact_buffer_entry_size = 0x30,
+	k_narrow_phase_initial_contact_capacity = 0x40,
+	_havok_allocation_tag_array = 0x12
+};
+
+#define k_havok_array_unowned_flag 0x80000000
+#define k_havok_array_capacity_mask 0x7fffffff
+#define k_collidable_endpoint_offset 0x10
+
 __forceinline void havok_narrow_phase_add_timer(char const *label)
 {
 	s_havok_timer_mark *mark = (s_havok_timer_mark *)g_havok_timing_buffer_cursor;
@@ -25,7 +36,7 @@ __forceinline void havok_narrow_phase_add_timer(char const *label)
 
 struct s_havok_contact_buffer_entry
 {
-	char bytes[0x30];
+	char bytes[k_contact_buffer_entry_size];
 };
 
 struct s_havok_contact_scratch_array
@@ -34,12 +45,12 @@ struct s_havok_contact_scratch_array
 	long size;
 	unsigned long capacity_and_flags;
 
-	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(0x80000000) {}
+	s_havok_contact_scratch_array() : data(0), size(0), capacity_and_flags(k_havok_array_unowned_flag) {}
 	~s_havok_contact_scratch_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_contact_buffer_entry), 0x12);
+			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -67,7 +78,7 @@ public:
 	virtual void slot_0() {}
 	virtual void slot_1() {}
 	virtual void slot_2() {}
-	virtual void handle(s_havok_narrow_phase_collidable *a, s_havok_narrow_phase_collidable *b, void const *input, s_havok_narrow_phase_output *contacts) {}
+	virtual void handle(s_havok_narrow_phase_collidable *collidable_a, s_havok_narrow_phase_collidable *collidable_b, void const *input, s_havok_narrow_phase_output *contacts) {}
 };
 
 class c_havok_narrow_phase_agent
@@ -77,7 +88,7 @@ public:
 	virtual void slot_1() {}
 	virtual void slot_2() {}
 	virtual void slot_3() {}
-	virtual void find_contacts(s_havok_narrow_phase_collidable *a, s_havok_narrow_phase_collidable *b, void const *input, s_havok_narrow_phase_output *contacts) {}
+	virtual void find_contacts(s_havok_narrow_phase_collidable *collidable_a, s_havok_narrow_phase_collidable *collidable_b, void const *input, s_havok_narrow_phase_output *contacts) {}
 
 	long field_4;
 	c_havok_pair_contact_listener *handler;
@@ -121,7 +132,7 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 	havok_narrow_phase_add_timer("TtNarrowPhase");
 	{
 		__declspec(align(16)) s_havok_narrow_phase_output contacts;
-		s_havok_stack_contact_array results(0x40);
+		s_havok_stack_contact_array results(k_narrow_phase_initial_contact_capacity);
 		s_havok_narrow_phase_pair *pair = pairs;
 		int const count = pair_count;
 		contacts.results = &results;
@@ -130,12 +141,12 @@ void c_havok_island_collision_detection::havok_narrow_phase_collide_pairs(void c
 			if (pair->agent != 0)
 			{
 				contacts.results->size = 0;
-				s_havok_narrow_phase_collidable *a = (s_havok_narrow_phase_collidable *)(pair->a - 0x10);
-				s_havok_narrow_phase_collidable *b = (s_havok_narrow_phase_collidable *)(pair->b - 0x10);
-				pair->agent->find_contacts(a, b, input, &contacts);
+				s_havok_narrow_phase_collidable *collidable_a = (s_havok_narrow_phase_collidable *)(pair->a - k_collidable_endpoint_offset);
+				s_havok_narrow_phase_collidable *collidable_b = (s_havok_narrow_phase_collidable *)(pair->b - k_collidable_endpoint_offset);
+				pair->agent->find_contacts(collidable_a, collidable_b, input, &contacts);
 				if (contacts.results->size != 0)
 				{
-					pair->agent->handler->handle(a, b, input, &contacts);
+					pair->agent->handler->handle(collidable_a, collidable_b, input, &contacts);
 				}
 			}
 		}

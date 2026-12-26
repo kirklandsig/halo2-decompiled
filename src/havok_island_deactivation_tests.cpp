@@ -1,6 +1,11 @@
 // @flags /O2 /GL-
-// Two timers poll the island's entities to decide when the island can sleep. Every entity must have
-// a deactivator and vote in favor. If both timers are due, the first takes priority.
+// Strict and relaxed timers poll the island's entities to decide when the island can sleep. Every
+// entity must have a deactivator and vote in favor. If both timers are due, the strict test runs.
+
+enum
+{
+	k_havok_strict_sleep_prior_rounds = 5
+};
 
 struct s_havok_deactivation_vote
 {
@@ -53,33 +58,33 @@ public:
 	s_havok_deactivation_vote havok_island_can_deactivate(float const *step);
 };
 
-// Starting at zero, the first timer counts five unanimous votes and allows sleep on the sixth. A
-// failed vote leaves the count intact. The second timer needs only one unanimous vote.
+// Starting at zero, the strict timer counts five unanimous votes and allows sleep on the sixth. A
+// failed vote leaves the count intact. The relaxed timer needs only one unanimous vote.
 // @retail 0x316b30
 s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step)
 {
 	timer_a += *step;
-	float const b = timer_b + *step;
-	timer_b = b;
-	s_havok_deactivation_periods const *s = settings;
-	bool const a_due = timer_a > s->period_a;
-	bool const b_due = b > s->period_b;
-	if (a_due)
+	float const relaxed_timer = timer_b + *step;
+	timer_b = relaxed_timer;
+	s_havok_deactivation_periods const *world_periods = settings;
+	bool const strict_check_due = timer_a > world_periods->period_a;
+	bool const relaxed_check_due = relaxed_timer > world_periods->period_b;
+	if (strict_check_due)
 	{
-		timer_a -= s->period_a;
-		bool all = true;
+		timer_a -= world_periods->period_a;
+		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{
 			if (!entries[i]->deactivator || !entries[i]->deactivator->slot_5(entries[i]).value)
 			{
-				all = false;
+				all_can_sleep = false;
 			}
 		}
-		if (!all)
+		if (!all_can_sleep)
 		{
 			return false;
 		}
-		if (rounds < 5)
+		if (rounds < k_havok_strict_sleep_prior_rounds)
 		{
 			rounds++;
 			return false;
@@ -87,18 +92,18 @@ s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_d
 		rounds = 0;
 		return true;
 	}
-	if (b_due)
+	if (relaxed_check_due)
 	{
-		timer_b = b - s->period_b;
-		bool all = true;
+		timer_b = relaxed_timer - world_periods->period_b;
+		bool all_can_sleep = true;
 		for (long i = 0; i < count; i++)
 		{
 			if (!entries[i]->deactivator || !entries[i]->deactivator->slot_6(entries[i]).value)
 			{
-				all = false;
+				all_can_sleep = false;
 			}
 		}
-		if (all)
+		if (all_can_sleep)
 		{
 			return true;
 		}

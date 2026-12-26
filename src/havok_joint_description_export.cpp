@@ -4,24 +4,44 @@
 #include "havok_contact_constraint_sizes.h"
 #include "havok_joint_description_export.h"
 
+enum
+{
+	k_joint_class_record_size = 0x28
+};
+
 // Each joint type has a mutable, zero-initialized registration record. Records are 0x28 bytes apart.
-struct s_havok_joint_class_record { unsigned char opaque[0x28]; };
+struct s_havok_joint_class_record
+{
+	unsigned char opaque[k_joint_class_record_size];
+};
+
 s_havok_joint_class_record g_havok_ragdoll_type;
 s_havok_joint_class_record g_havok_limited_hinge_type;
 s_havok_joint_class_record g_havok_hinge_type;
 
 // @retail 0x3128f0
-void *c_havok_ragdoll::get_type_descriptor() { return &g_havok_ragdoll_type; }
+void *c_havok_ragdoll::get_type_descriptor()
+{
+	return &g_havok_ragdoll_type;
+}
+
 // @retail 0x313310
-void *c_havok_limited_hinge::get_type_descriptor() { return &g_havok_limited_hinge_type; }
+void *c_havok_limited_hinge::get_type_descriptor()
+{
+	return &g_havok_limited_hinge_type;
+}
+
 // @retail 0x313b20
-void *c_havok_hinge::get_type_descriptor() { return &g_havok_hinge_type; }
+void *c_havok_hinge::get_type_descriptor()
+{
+	return &g_havok_hinge_type;
+}
 
 // Returns the memory of a constraint to the physics allocator using its stored size.
 // @retail 0x312900
 void __cdecl havok_constraint_free_storage(void *object)
 {
-	g_havok_block_allocator->release_block(object, ((c_havok_constraint *)object)->size_and_flags, 0x27);
+	g_havok_block_allocator->release_block(object, ((c_havok_constraint *)object)->size_and_flags, c_havok_constraint::block_category);
 }
 
 // @retail 0x312ab0

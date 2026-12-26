@@ -4,6 +4,11 @@
 #include "havok_growable_array.h"
 #include "havok_stack_arrays.h"
 
+enum
+{
+	k_deleting_destructor_free_flag = 1
+};
+
 struct s_havok_pair_body_id
 {
 	long unknown0;
@@ -46,27 +51,27 @@ struct s_havok_island_collision_pair
 };
 
 // Pairs sort by the first endpoint's ID, with the second endpoint's ID breaking ties.
-inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *a, s_havok_island_collision_pair const *b)
+inline bool havok_pair_is_earlier(s_havok_island_collision_pair const *left, s_havok_island_collision_pair const *right)
 {
-	s_havok_pair_body_id const *const mine = a->first;
-	s_havok_pair_body_id const *const other = b->first;
-	unsigned long const id = mine->read_id();
-	if (id < other->read_id())
+	s_havok_pair_body_id const *const left_first = left->first;
+	s_havok_pair_body_id const *const right_first = right->first;
+	unsigned long const left_first_id = left_first->read_id();
+	if (left_first_id < right_first->read_id())
 	{
 		return true;
 	}
-	if (a->first->read_id() == b->first->read_id())
+	if (left->first->read_id() == right->first->read_id())
 	{
-		s_havok_pair_body_id const *const second = a->second;
-		s_havok_pair_body_id const *const other_second = b->second;
-		return second->read_id() < other_second->read_id();
+		s_havok_pair_body_id const *const left_second = left->second;
+		s_havok_pair_body_id const *const right_second = right->second;
+		return left_second->read_id() < right_second->read_id();
 	}
 	return false;
 }
 
-inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &a, s_havok_island_collision_pair const &b)
+inline bool havok_pair_has_same_bodies(s_havok_island_collision_pair const &left, s_havok_island_collision_pair const &right)
 {
-	return a.first->read_id() == b.first->read_id() && a.second->read_id() == b.second->read_id();
+	return left.first->read_id() == right.first->read_id() && left.second->read_id() == right.second->read_id();
 }
 
 HAVOK_GROWABLE_ARRAY(s_havok_sorted_collision_pairs, s_havok_island_collision_pair);
@@ -90,47 +95,47 @@ static void __cdecl havok_island_merge_pairs(s_havok_sorted_collision_pairs *des
 	destination->resize(destination->size + source->size);
 	int from_source = 0;
 	int copy_cursor = 0;
-	int to = 0;
-	int both = 0;
+	int write_index = 0;
+	int duplicate_count = 0;
 	while (copy_cursor < havok_collision_pair_count(*copy) && from_source < source->size)
 	{
-		s_havok_island_collision_pair const *b = &source->data[from_source];
-		s_havok_island_collision_pair const *a = &copy->data[copy_cursor];
-		if (havok_pair_is_earlier(a, b))
+		s_havok_island_collision_pair const *source_pair = &source->data[from_source];
+		s_havok_island_collision_pair const *copy_pair = &copy->data[copy_cursor];
+		if (havok_pair_is_earlier(copy_pair, source_pair))
 		{
-			destination->data[to] = copy->data[copy_cursor];
+			destination->data[write_index] = copy->data[copy_cursor];
 			copy_cursor++;
-			to++;
+			write_index++;
 		}
 		else if (havok_pair_has_same_bodies(copy->data[copy_cursor], source->data[from_source]))
 		{
-			c_havok_island_pair_agent *agent = b->agent;
+			c_havok_island_pair_agent *agent = source_pair->agent;
 			c_havok_island_pair_contact_manager *manager = agent->contact_manager;
 			agent->cleanup();
 			manager->cleanup();
 			from_source++;
-			both++;
+			duplicate_count++;
 		}
 		else
 		{
-			destination->data[to] = source->data[from_source];
+			destination->data[write_index] = source->data[from_source];
 			from_source++;
-			to++;
+			write_index++;
 		}
 	}
-	destination->resize(havok_collision_pair_count(*copy) - both + havok_collision_pair_count(*source));
+	destination->resize(havok_collision_pair_count(*copy) - duplicate_count + havok_collision_pair_count(*source));
 	if (copy_cursor == havok_collision_pair_count(*copy))
 	{
-		for (; from_source < havok_collision_pair_count(*source); from_source++, to++)
+		for (; from_source < havok_collision_pair_count(*source); from_source++, write_index++)
 		{
-			destination->data[to] = source->data[from_source];
+			destination->data[write_index] = source->data[from_source];
 		}
 	}
 	else
 	{
-		for (; copy_cursor < havok_collision_pair_count(*copy); copy_cursor++, to++)
+		for (; copy_cursor < havok_collision_pair_count(*copy); copy_cursor++, write_index++)
 		{
-			destination->data[to] = copy->data[copy_cursor];
+			destination->data[write_index] = copy->data[copy_cursor];
 		}
 	}
 }
@@ -222,6 +227,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 	c_havok_body_group *other = (c_havok_body_group *)other_;
 	if (island != other)
 	{
+		// Wake both islands and merge their sorted collision pair lists.
 		if (!island->active)
 		{
 			((hkWorld *)this)->havok_world_activate_island(island);
@@ -232,6 +238,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		}
 		havok_island_merge_pairs(&island->pairs, &other->pairs);
 
+		// Append the second island's bodies and update their owner and index.
 		int index = island->bodies.size;
 		island->bodies.resize(index + other->bodies.size);
 		for (int i = 0; i < other->bodies.size; i++, index++)
@@ -241,37 +248,42 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 			other->bodies.data[i]->index = index;
 		}
 
-		int const first_4c = island->actions.size;
-		island->actions.resize(first_4c + other->actions.size);
+		// Append the second island's actions and update their island pointers.
+		int const first_action_index = island->actions.size;
+		island->actions.resize(first_action_index + other->actions.size);
 		for (int i = 0; i < other->actions.size; i++)
 		{
-			island->actions.data[first_4c + i] = other->actions.data[i];
+			island->actions.data[first_action_index + i] = other->actions.data[i];
 			other->actions.data[i]->island = island;
 		}
 
-		int const first_58 = island->constraints.size;
-		island->constraints.resize(first_58 + other->constraints.size);
+		// Append the second island's constraints and update their island pointers.
+		int const first_constraint_index = island->constraints.size;
+		island->constraints.resize(first_constraint_index + other->constraints.size);
 		for (int i = 0; i < other->constraints.size; i++)
 		{
-			s_havok_merged_constraint *entry = other->constraints.data[i];
-			island->constraints.data[first_58 + i] = entry;
-			entry->island = island;
+			s_havok_merged_constraint *constraint = other->constraints.data[i];
+			island->constraints.data[first_constraint_index + i] = constraint;
+			constraint->island = island;
 		}
 
+		// Combine solver storage totals.
 		island->maximum_term_bytes = island->maximum_term_bytes > other->maximum_term_bytes ? island->maximum_term_bytes : other->maximum_term_bytes;
 		island->term_bytes += other->term_bytes;
 		island->operation_bytes += other->operation_bytes;
 		island->result_count += other->result_count;
 		island->body_bytes += other->body_bytes;
 
-		int const first_value = island->values.size;
-		island->values.resize(first_value + other->values.size);
-		int destination_index = first_value;
+		// Append the second island's queued pending pairs.
+		int const first_pending_pair_index = island->values.size;
+		island->values.resize(first_pending_pair_index + other->values.size);
+		int destination_index = first_pending_pair_index;
 		for (int i = 0; i < other->values.size; i++, destination_index++)
 		{
 			island->values.data[destination_index] = other->values.data[i];
 		}
 
+		// Remove the second island from the active list, carry over its flags and destroy it.
 		active_islands.data[other->index] = active_islands.data[active_islands.size - 1];
 		active_islands.data[other->index]->index = other->index;
 		active_islands.size--;
@@ -281,7 +293,7 @@ void *c_havok_island_merger::havok_world_merge_islands(void *island_, void *othe
 		{
 			island->needs_recovery = true;
 		}
-		other->destroy(1);
+		other->destroy(k_deleting_destructor_free_flag);
 	}
 	return island;
 }

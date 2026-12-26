@@ -5,12 +5,21 @@
 #include "sphere_set_shape.h"
 #include "havok_rounded_shape_types.h"
 
-extern descriptor_callback const g_havok_multisphere_callback_table[6];
+enum
+{
+	k_multisphere_callback_count = 6,
+	k_multisphere_description_size = 0x10,
+	k_multisphere_spheres_offset = 4,
+	k_multisphere_member_count = 1
+};
 
-// The array header starts at byte offset 4 in the creation data. Each vector holds a sphere centre
-// followed by its radius.
-static s_havok_type_member const sphere_members[] = {
-	{ "spheres", 0, 19, 12, 0, 4 }
+extern descriptor_callback const g_havok_multisphere_callback_table[k_multisphere_callback_count];
+
+// The spheres array header follows the user value in the creation data. Each vector holds a sphere
+// centre followed by its radius.
+static s_havok_type_member const sphere_members[k_multisphere_member_count] =
+{
+	{ "spheres", 0, 19, 12, 0, k_multisphere_spheres_offset }
 };
 
 struct s_havok_multisphere_type
@@ -18,13 +27,14 @@ struct s_havok_multisphere_type
 	c_havok_type_descriptor fields;
 };
 
-s_havok_multisphere_type g_havok_multisphere_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, g_havok_multisphere_callback_table, 0x10, 0, 0, (long)sphere_members, 1)
+s_havok_multisphere_type g_havok_multisphere_type =
+{
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_parent_type, g_havok_multisphere_callback_table, k_multisphere_description_size, 0, 0, (long)sphere_members, k_multisphere_member_count)
 };
 
 // All sphere sets share this descriptor.
 // @retail 0x2fc540
 void *c_sphere_set_shape::get_type_descriptor()
 {
-    return &g_havok_multisphere_type;
+	return &g_havok_multisphere_type;
 }

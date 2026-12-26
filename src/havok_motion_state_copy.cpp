@@ -4,17 +4,17 @@
 
 // The nine vectors at offsets 0x30 through 0xb0 leave the destination's mass and damping unchanged.
 // @retail 0x319950
-void c_motion_dispatch::snapshot_into(c_motion_dispatch *out) const
+void c_motion_dispatch::snapshot_into(c_motion_dispatch *destination) const
 {
-	out->state.vectors[0] = state.vectors[0];
-	out->state.vectors[1] = state.vectors[1];
-	out->state.vectors[2] = state.vectors[2];
-	out->state.vectors[3] = state.vectors[3];
-	out->state.vectors[4] = state.vectors[4];
-	out->state.vectors[5] = state.vectors[5];
-	out->state.vectors[6] = state.vectors[6];
-	out->state.vectors[7] = state.vectors[7];
-	out->state.vectors[8] = state.vectors[8];
+	destination->state.vectors[0] = state.vectors[0];
+	destination->state.vectors[1] = state.vectors[1];
+	destination->state.vectors[2] = state.vectors[2];
+	destination->state.vectors[3] = state.vectors[3];
+	destination->state.vectors[4] = state.vectors[4];
+	destination->state.vectors[5] = state.vectors[5];
+	destination->state.vectors[6] = state.vectors[6];
+	destination->state.vectors[7] = state.vectors[7];
+	destination->state.vectors[8] = state.vectors[8];
 }
 
 struct hkRotation;
@@ -31,7 +31,6 @@ struct c_query_transform
 {
 	__m128 axes[3];
 	__m128 position;
-
 };
 
 struct c_transformed_point
