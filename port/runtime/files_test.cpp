@@ -799,12 +799,17 @@ static void flush_beside_a_failing_one(bool write_fails)
 /* ---- the game waits for its file thread (game_waits.c) ---- */
 
 static volatile bool g_file_work_begun, g_file_work_done;
+static volatile bool g_flush_left;      /* write_a_copy_that_flushes ended before the one flush it had begun, */
+static volatile DWORD g_write_ms;       /* and after so many milliseconds */
 
 static DWORD WINAPI write_a_copy_that_flushes(void *file)
 {
+	const DWORD begun = GetTickCount();
 	g_file_work_begun = true;
 	for (int i = 0; i < BEGINS; i++)
 		write_copy((HANDLE)file, sizeof(g_piece));
+	g_flush_left = g_flushes == 1 && !g_flushes_done;
+	g_write_ms = GetTickCount() - begun;
 	g_file_work_done = true;
 	return 0;
 }
@@ -923,31 +928,33 @@ static void game_waits()
 	DeleteFileA("n:\\savegame1.bin");
 }
 
+/* the longest that a write waits for the flush it began, in milliseconds (map_copies.c, PORT_FLUSH_WAIT_MS) */
+enum { MOST_WAIT = 150 };
+
 /* a map's copy waits for its flush, and the game for the file thread: the game goes first */
 static void copy_gives_way_to_the_game()
 {
 	HANDLE copy = create("z:\\cache001.map", GENERIC_READ | GENERIC_WRITE, OPEN_ALWAYS, FILE_FLAG_NO_BUFFERING);
 	bool whole;
-	DWORD alone, before_the_game = 1000;
+	DWORD alone;
 	/* nobody waits: the write that begins the flush stays for it */
 	g_flushes_done = g_flushes = 0;
 	g_flush_ms = 60;
 	DWORD begun = GetTickCount();
 	write_a_copy_that_flushes(copy);
 	alone = GetTickCount() - begun;
-	/* the game waits, on a disk that takes almost as long as the write may wait (a busy PC: with some tries) */
+	/* the game waits, on a disk that takes almost as long as a write waits at most. One that comes back sooner than
+	   either has gone on for the game. (A busy PC may hold it up for longer than that: with many tries) */
 	bool went_on = false;
-	for (int i = 0; i < 10 && !went_on; i++)
+	for (int i = 0; i < 60 && !went_on; i++)
 	{
 		FlushFileBuffers(copy);
 		g_flushes_done = g_flushes = 0;
-		g_flush_ms = 140;
-		begun = GetTickCount();
+		g_flush_ms = MOST_WAIT - 10;
 		waited_for(write_a_copy_that_flushes, copy, &whole);
-		before_the_game = GetTickCount() - begun;
-		went_on = before_the_game < 100 && g_flushes == 1 && !g_flushes_done;
+		went_on = g_flush_left && g_write_ms < MOST_WAIT;
 	}
-	printf("     a write that begins a flush of 60 ms: %lu ms; one of 140 ms with the game waiting: %lu ms\n", alone, before_the_game);
+	printf("     a write that begins a flush of 60 ms: %lu ms; one of %d ms with the game waiting: %lu ms\n", alone, MOST_WAIT - 10, g_write_ms);
 	TEST_CHECK("WriteFile", "the write that begins a flush waits for it while the game does not wait", alone >= 55);
 	TEST_CHECK("WriteFile", "and goes on without it when the game stands and waits", went_on);
 	/* the flush runs to its end, and the game's own waits for all of it */
