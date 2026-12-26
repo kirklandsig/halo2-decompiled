@@ -1,10 +1,12 @@
 // @flags /O2 /GL-
-// Havok advances a rigid body using the solver's scaled mean velocities and keeps them after the step.
-// Ordinary diagonal inertia motion takes the solver's next velocities once it has advanced the pose.
+// The mean velocity motion advances a rigid body with the solver's mean velocities and keeps them after the step.
+// The ordinary diagonal inertia motion's step at its current velocities stands here too. Its solver step is in
+// havok_diagonal_motion.cpp and takes the solver's next velocities once it has advanced the pose.
 #include "havok_diagonal_motion.h"
 
-// Scale both velocities, rotate angular velocity from body to world space and clear the fourth lanes.
-// The step uses the quaternion to place the body origin. Return the next solver result.
+// Advances the pose by one step and returns the next solver result. The mean velocities are the accumulated ones
+// times scale. The angular velocity turns from body to world space, and the fourth lanes are cleared.
+// The step uses the quaternion to place the body origin.
 // @retail 0x31a8c0
 s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
@@ -17,6 +19,7 @@ s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_vel
 	return result + 1;
 }
 
+// Advances the pose at the velocities the body has now, without a solver result.
 void c_havok_diagonal_inertia_motion::integrate(s_havok_motion_step const *step)
 {
 	((c_havok_diagonal_motion_step *)this)->havok_diagonal_motion_integrate_pose(&step->delta_time);

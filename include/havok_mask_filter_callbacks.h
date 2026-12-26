@@ -13,7 +13,7 @@ enum
 
 struct s_havok_mask_filter_settings
 {
-	long field_0; /* It starts at zero and only travels with the masks. */
+	long leading_word; /* It starts at zero and only travels with the masks. */
 	unsigned long enabled[k_collision_group_count];
 };
 
@@ -22,7 +22,7 @@ class c_havok_mask_filter_view
 {
 public:
 	char unknown0[0x18];
-	long field_18;
+	long leading_word;
 	unsigned long enabled[k_collision_group_count];
 
 	void get(s_havok_mask_filter_settings *out) const;

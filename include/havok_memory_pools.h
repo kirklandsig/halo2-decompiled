@@ -231,8 +231,9 @@ extern c_havok_fixed_memory *g_havok_scratch_pool;
 extern bool g_havok_rebuilding_simulation;
 extern bool g_havok_cleanup_in_progress;
 
-/* The startup buffer begins immediately after its allocator in the shared block. Only this construction
-   writes the abstract allocator's table pointer, as in the original. */
+/* Builds the startup and runtime allocators in the shared block and selects the startup phase.
+   havok_memory_allocate_block must have made the block before. The startup buffer begins immediately after
+   its allocator. Only this construction writes the abstract allocator's table pointer, as in the original. */
 void __fastcall havok_memory_pools_initialize(void);
 
 /* Releases any overflow pools, destroys both main allocators and marks Havok memory inactive. */

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* Havok builds its startup and runtime allocators in one block of virtual memory.
-   When the runtime pool runs short, Havok can borrow the AI visibility buffer
-   and physical memory from the texture cache. */
+   havok_memory_pools_initialize shows how they share it. When the runtime pool runs short, Havok can
+   borrow the AI visibility buffer and physical memory from the texture cache. Under high pressure
+   havok_memory_relieve_pressure removes objects from the simulation or rebuilds it. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -83,6 +84,7 @@ c_game_havok_memory g_havok_game_allocator;
 bool g_havok_rebuilding_simulation;
 bool g_havok_cleanup_in_progress;
 
+// Builds the startup and runtime allocators in the shared block and selects the startup phase.
 // The startup buffer begins immediately after its allocator in the shared block.
 // Only this construction writes the abstract allocator's table pointer, as in the original.
 // @retail 0x146a20
@@ -165,8 +167,11 @@ void havok_scratch_pool_initialize(void)
 }
 
 // Relieves high memory pressure by evicting objects and rebuilding the simulation as needed.
-// Each attempt searches fixed and inactive islands before active ones. Client copies become fixed.
-// The call to havok_evict_object passes the active flag as its second argument.
+// Each attempt allows more kinds of object: first those on the garbage list, then crates too, then also
+// bipeds and vehicles with no controlling player.
+// Each attempt searches fixed and inactive islands before active ones. An island is a group of bodies that
+// are simulated together. The call to havok_evict_object passes the active flag, which selects the active
+// islands, as its second argument. Client copies become fixed instead of being removed.
 // @retail 0x146bf0
 void havok_memory_relieve_pressure(void)
 {
@@ -184,6 +189,7 @@ void havok_memory_relieve_pressure(void)
 
 			if (level >= _havok_memory_pressure_critical)
 			{
+				// The report ignores its flags argument.
 				havok_report_statistics(1);
 				last_rebuild_tick = g_havok_last_rebuild_time;
 			}
@@ -294,6 +300,7 @@ c_havok_abstract_allocator *havok_physical_pool_get(void)
 		long padding = (((long)block + k_havok_pool_alignment_mask) & ~k_havok_pool_alignment_mask) - (long)block;
 		g_havok_physical_pool = new ((byte *)g_havok_memory_block + k_havok_physical_pool_offset)
 			c_havok_fixed_memory(block, size - padding);
+		// The report ignores its flags argument.
 		havok_report_statistics(1);
 	}
 	return g_havok_physical_pool;

@@ -10,7 +10,7 @@ void c_havok_mask_filter_view::get(s_havok_mask_filter_settings *out) const
 	{
 		out->enabled[i] = enabled[i];
 	}
-	out->field_0 = field_18;
+	out->leading_word = leading_word;
 }
 
 // @retail 0x2df870
@@ -20,5 +20,5 @@ void c_havok_mask_filter_view::set(const s_havok_mask_filter_settings *in)
 	{
 		enabled[i] = in->enabled[i];
 	}
-	field_18 = in->field_0;
+	leading_word = in->leading_word;
 }

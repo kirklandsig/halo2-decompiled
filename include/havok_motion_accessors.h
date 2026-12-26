@@ -40,7 +40,8 @@ public:
 	virtual void add_force(__m128 const &added_force) {}
 	virtual void add_torque(__m128 const &added_torque) {}
 	virtual void interpolate(float fraction, float step_length) {}
-	/* Copy the centres and sweep radius with zero inverse mass. A null source leaves the copies intact. */
+	/* Saves the dynamic motion, so the body can resume it later, and copies its centres and sweep radius with
+	   zero inverse mass. A null source clears the saved motion and leaves the copies intact. */
 	virtual void set_source(c_motion_dispatch *new_source);
 
 	char *export_state(long step, long gravity, s_havok_motion_output *out)

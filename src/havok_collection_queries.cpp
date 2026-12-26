@@ -128,7 +128,7 @@ public:
 };
 #undef c_havok_collection_child_agent_view
 
-// Releases every child agent and then destroys the agent itself through slot0, its deleting destructor.
+// Releases every child agent and then destroys the agent itself through destroy, its deleting destructor.
 // @retail 0x2ebc50
 void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 {
@@ -136,7 +136,7 @@ void c_havok_keyed_agent_owner::havok_collection_agent_cleanup()
 	{
 		entries[i].child->release();
 	}
-	slot0(k_deleting_destructor_free_flag);
+	destroy(k_deleting_destructor_free_flag);
 }
 
 // Collects the contacts of a shape collection through its child agents.

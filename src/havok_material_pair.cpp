@@ -17,14 +17,17 @@ enum
 
 #define k_vehicle_biped_bounce_speed_squared 1.0f
 
+// One side of a contact. It starts like s_havok_collidable_body, and a child shape leads to its parent.
+// Only the outermost link has the fields after parent.
 struct s_havok_material_body
 {
 	c_material_shape *collision_shape;
-	byte field_4[8];
+	long key; // Child key in the parent shape, NONE for a standalone shape.
+	long placement; // Address of the body's placement.
 	s_havok_material_body *parent;
-	byte field_10[8];
+	byte unknown10[8];
 	long collidable_kind;
-	long field_1c;
+	long collision_filter;
 	hkEntity *entity;
 };
 
@@ -42,9 +45,10 @@ __forceinline real real_geometric_mean(real first, real second)
 	return (real)sqrt(first * second);
 }
 
+// Writes the material index of each side and the friction and restitution of the contact.
 // Each coefficient defaults to the geometric mean of the two material values. If both component
 // indices are present and a vehicle touches a biped, the vehicle's root object supplies the speed.
-// A speed above 1 sets friction to 0 and restitution to 1.
+// A speed above one world unit per second sets friction to 0 and restitution to 1.
 // @retail 0x277ec0
 void havok_combine_contact_materials(real *friction, real *restitution, short *own_material_index, short *other_material_index,
 	s_havok_material_body *own_body, s_havok_material_body *other_body, long component_index, long other_component_index)

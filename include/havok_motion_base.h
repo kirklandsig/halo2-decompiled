@@ -1,4 +1,5 @@
 /* Rigid bodies share a motion layout and an interface for stepping the simulation.
+   c_motion_fields holds the state and c_motion_dispatch declares the operations.
    Each motion type determines how forces, impulses and solver results affect the body. */
 
 #ifndef HAVOK_MOTION_BASE_H
@@ -103,7 +104,7 @@ public:
 	};
 	float linear_damping;
 	float angular_damping;
-	long field_1c;
+	char unknown1c[0x20 - 0x1c];
 };
 
 /* The integrator updates a world velocity by adding a scaled vector or applying damping. */
@@ -170,7 +171,13 @@ public:
 			};
 			union
 			{
-				__m128 world_centre_and_fraction; /* Fourth lane is the fraction of the current step. */
+				__m128 world_centre_and_fraction;
+				struct
+				{
+					float world_centre_xyz[k_havok_motion_axis_count];
+					/* Fraction of the current step that the centre has covered. */
+					float sweep_fraction;
+				};
 				__m128 position;
 				__m128 centre;
 				__m128 mass_centre;
@@ -218,8 +225,9 @@ public:
 	virtual void *write_state(
 		s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out) = 0;
 
-	/* Dynamic motions multiply the solver's mean velocities by scale to advance the pose.
-	   Keyframed and fixed motions ignore the velocities. Return the next result. */
+	/* Advances the pose after the solver has run and returns the next result. Dynamic motions multiply the
+	   accumulated velocities by scale to get the mean velocities for the step. Keyframed and fixed motions
+	   ignore the solver's velocities. */
 	virtual void const *read_state(
 		s_havok_motion_step const *step, float scale, s_havok_solver_motion_result const *result) = 0;
 

@@ -11,7 +11,9 @@ enum e_havok_mass_result
 	_havok_mass_result_failure = 1
 };
 
-// The point is an offset from the origin of the 3x3 tensor. Each column occupies four floats.
+// Adds the inertia of a point mass to a 3x3 tensor. Adding a part's whole mass at the offset of its centre
+// shifts the part's tensor from its own centre to the combined one.
+// The point is an offset from the origin of the tensor. Each column occupies four floats.
 // @retail 0x2db9e0
 void __cdecl havok_inertia_add_point_mass(float const *point, float mass, float *inertia)
 {
