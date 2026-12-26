@@ -27,7 +27,8 @@
    environment. It runs before the game starts other threads or reads settings.
    It adds their names to HALO2_PORT_FILE_FIRST so a restart
    can still tell where they came from. port_settings_say reports errors
-   once logging is ready. It prints up to 20 errors and counts the rest.
+   once logging is ready. It prints up to 20 errors and counts the rest, and
+   it says so when a settings.txt lies beside the program, which is not read.
    settings.py and linux/play.sh also read the player's file.
 
    Once the game has its folders to itself, port_settings_start creates
@@ -491,6 +492,47 @@ static void port_complain(int number, const char *words)
 		port_complaints[port_complaint_count - 1] = text.data;
 }
 
+/* ---- a settings file beside the program ---- */
+
+/* the name that a settings file beside the program has; -1 when it cannot be told */
+static int port_settings_beside_path(char *path, size_t size)
+{
+	size_t length;
+#ifdef _WIN32
+	if (port_host_program_folder(path, size) != 0)
+		return -1;
+	length = strlen(path);
+#else
+	const ssize_t whole = readlink("/proc/self/exe", path, size);
+	if (whole <= 0 || (size_t)whole >= size)
+		return -1;
+	for (length = (size_t)whole; length > 0 && path[length] != '/'; length--)
+		path[length] = 0;
+#endif
+	return (size_t)snprintf(path + length, size - length, "/%s", PORT_SETTINGS_NAME) < size - length ? 0 : -1;
+}
+
+/* whether two names are one file's: on Windows by the whole names, as stat
+   gives a file no number of its own there */
+static int port_is_one_file(const char *path, const char *other)
+{
+#ifdef _WIN32
+	char first[1024], second[1024];
+	return _fullpath(first, path, sizeof(first)) && _fullpath(second, other, sizeof(second)) && strcasecmp(first, second) == 0;
+#else
+	struct stat first, second;
+	return stat(path, &first) == 0 && stat(other, &second) == 0 && first.st_dev == second.st_dev && first.st_ino == second.st_ino;
+#endif
+}
+
+int port_settings_beside(void)
+{
+	char path[sizeof(port_settings_path)];
+	struct stat status;
+	return port_settings_path[0] && port_settings_beside_path(path, sizeof(path)) == 0 && stat(path, &status) == 0 &&
+		!port_is_one_file(path, port_settings_path);
+}
+
 /* ---- the values ---- */
 
 struct port_setting_value
@@ -556,7 +598,7 @@ static void port_give(const char *name, const char *value)
 void port_settings_say(void)
 {
 	const char *before = getenv(PORT_FILE_FIRST);
-	const int again = port_names_have(before, PORT_SAID);
+	const int again = port_names_have(before, PORT_SAID), beside = port_settings_beside();
 	struct port_text names = {NULL, 0, 0, 0};
 	unsigned i;
 	for (i = 0; i < port_complaint_count && i < PORT_COMPLAINTS; i++)
@@ -569,7 +611,10 @@ void port_settings_say(void)
 	if (port_complaint_count > PORT_COMPLAINTS && !again)
 		fprintf(stderr, "port runtime: settings: %u more lines of that file cannot be used\n",
 			port_complaint_count - PORT_COMPLAINTS);
-	if (port_complaint_count && !again)
+	if (beside && !again)
+		fprintf(stderr, "port runtime: settings: %s: the game reads this file, and not the settings.txt beside its program. "
+			"Put your lines into this one\n", port_settings_path);
+	if ((port_complaint_count || beside) && !again)
 	{
 		fflush(stderr);
 		port_text_put(&names, before ? before : "");

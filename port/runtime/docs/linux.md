@@ -25,9 +25,10 @@ Look for `halo2-port` and `play.sh` in `FOLDER`. For a folder to hand on use
 ## After a game
 
 After status 0 or 130 `play.sh` checks the new log for missing sound or music,
-map packs with a fault, and settings or keys the game could not use. It shows
-the lines in one message. It skips this message in a terminal or if the caller
-set `HALO2_PORT_WINDOW`.
+map packs with a fault, settings or keys the game could not use, and a settings
+file beside the program, which it does not read. It shows the lines in one
+message. It skips this message in a terminal or if the caller set
+`HALO2_PORT_WINDOW`.
 
 Status 137 gets a separate warning, even in a terminal. The system killed the game, possibly for lack of memory.
 The script tries to show the warning in a separate systemd group so it can outlast the game.

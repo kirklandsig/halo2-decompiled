@@ -37,8 +37,9 @@ GOOD = {
     "free": "The game's ports (%d to %d) are free.",
 }
 # lines that come only in the case that asks for them
-ONLY_WHEN_ASKED = ("This folder is in a synced one", "The settings file", "This program runs from Windows's temporary folder",
-                   "Windows has marked the game's program as downloaded", "The last game ", "The processor drew the last game",
+ONLY_WHEN_ASKED = ("This folder is in a synced one", "The settings file", "There is a settings.txt",
+                   "This program runs from Windows's temporary folder", "Windows has marked the game's program as downloaded",
+                   "The last game ", "The processor drew the last game",
                    "Windows's firewall ", "Windows's privacy settings", "The microphone is switched off",
                    "This is test build", "The battery saver is on", "The battery is low", "A keyboard layout of this PC", "This is a remote desktop",
                    "The way out of this PC is a tunnel", "Windows keeps programs from writing here", "In 10 of the 10 ",
@@ -262,6 +263,9 @@ CASES = [
     ("the folder given goes before the settings file's, which has two lines nobody can use", {
         "file": "HALO2_PORT_DRIVE_D = C:\\none\r\nHALO2_PORT_LOG = yes\r\nHALO2_PORT_NONE = 1\r\n"},
      ["to know:The settings file, settings.txt, has lines that the game cannot use (2 of them)"], []),
+    ("a settings file beside the program", {"file beside": "HALO2_PORT_LOG = 0\r\n"},
+     ["to know:There is a settings.txt in this folder, beside the game's program, and the game does not read it. It reads the one in "
+      "\"drives\" beside the game's program"], []),
     ("no folder given", {"data": None}, ["not checked:No folder with the game's files was given."],
      ["data", "executable", "films"]),
     ("a folder that cannot be written to", {"folder": "read only", "temp": "own"},

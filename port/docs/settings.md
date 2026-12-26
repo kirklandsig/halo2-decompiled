@@ -20,6 +20,8 @@ put your value behind the `=` and start the game again:
 
     HALO2_PORT_WINDOW_FULLSCREEN = 1
 
+- Only the file with the saves counts. One that you put beside the program is not read, and the game
+  and the PC check say so.
 - The game never writes over what you put there. A newer version adds its new settings at the end.
   To have a new file, delete the old one.
 - Names of folders and files are written as they are, with spaces and letters of any language,

@@ -173,6 +173,9 @@ enum port_setting_from port_settings_from(const char *name);
 const char *port_settings_file(void);
 /* how much of the file could not be used, lines or the whole file */
 unsigned port_settings_unusable(void);
+/* whether a settings.txt lies beside the program that is not the file the
+   game reads: a player may look for it there, and write into the wrong one */
+int port_settings_beside(void);
 /* the settings, and the variables for work on the port, that are not as the
    game has them by itself or that the player's file names, one at a call: *AT
    is 0 for the first; NULL past the last. VALUE is as a file that goes to

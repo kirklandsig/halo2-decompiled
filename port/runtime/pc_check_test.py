@@ -146,6 +146,8 @@ class MadeFolders:
             if "@ADDRESS@" in settings:
                 settings = settings.replace("@ADDRESS@", own_address())
             (self.saves / "settings.txt").write_bytes(settings.encode())
+        if "file beside" in changes:
+            (self.own / "settings.txt").write_bytes(changes["file beside"].encode())
         if change == "read only":
             self.shut(0o555)
         return {"whole": self.data, "gone": self.folder / (FOLDER_WORD + " gone"), "maps itself": self.data / "maps",

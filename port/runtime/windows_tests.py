@@ -534,7 +534,10 @@ class FamilyTest:
         env = self.environment(extra, root, small, letters)
         settings_run = output_checks.SettingsRun(extra, root, "Z:") if self.test == output_checks.SETTINGS_TEST else None
         out_path = self.build.out / (self.stem + (".%s" % mode if mode else ".letters" if letters else "") + ".out")
-        output, errors, code, problems = self.start(self.program_for(mode, root, part.log), mode, env, out_path, part.log)
+        program = self.program_for(mode, root, part.log)
+        if settings_run:
+            program = settings_run.program(program)
+        output, errors, code, problems = self.start(program, mode, env, out_path, part.log)
 
         results = tools.Results()
         results.add(refusals)

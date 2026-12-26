@@ -1023,6 +1023,9 @@ class SettingsRun:
         self.test, self.extra, self.root, self.prefix = settings_test, extra, root, prefix
         self.limit = settings_test.put_file(extra, root, prefix)
 
+    def program(self, program):
+        return self.test.program_for(self.extra, self.root, program)
+
     def checks(self, output, errors):
         return self.test.run_checks(self.extra, self.root, self.prefix, output, errors)
 

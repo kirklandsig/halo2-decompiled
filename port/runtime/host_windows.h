@@ -71,6 +71,7 @@ char *__cdecl getenv(const char *name);
 /* a variable set for this program and those it starts: "NAME=value", or
    "NAME=" to take it away */
 int __cdecl _putenv(const char *setting);
+char *__cdecl _fullpath(char *whole, const char *path, size_t size);
 void *__cdecl memcpy(void *to, const void *from, size_t size);
 void *__cdecl memset(void *to, int value, size_t size);
 int __cdecl memcmp(const void *a, const void *b, size_t size);

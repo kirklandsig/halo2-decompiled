@@ -293,6 +293,8 @@ def run_once(test, program, data, env, shows, extra, outcome, log):
     settings_run = output_checks.SettingsRun(extra, data) if test == output_checks.SETTINGS_TEST else None
     room = output_checks.PLACES_STACK.get(mode) if test == "places_test.cpp" else None
     before = (lambda: tools.stack_limit(room)) if room else settings_run.limit if settings_run else None
+    if settings_run:
+        program = settings_run.program(program)
     command = [str(program)] + output_checks.TEST_WORDS.get(test, [])
     if test == "log_test.cpp":
         command = ["sh", "-c", 'exec "$0" 2> /dev/null'] + command   # nobody reads its lines
@@ -414,8 +416,8 @@ def log_words_faults():
     defines = re.findall(r"^#define LOG_\w+ (.*)", (folder / "windows/log_words.h").read_text(), re.M)
     words = {"windows/log_words.h": [word for line in defines for word in re.findall(r'"((?:[^"\\]|\\.)*)"', line)]}
     # what stands behind these words in each script is a pattern
-    for script, before in (("linux/check-pc.sh", r"\btold|grep -a -c"), ("linux/play.sh", r'grep -a -c|\bpart ".*"|\bsilent=')):
-        patterns = [pattern for _, pattern in re.findall(r"""(?:%s) ?(["'])\^?(.*?)\1(?= *(?:\|\||&&|"\$log"|;|\n))""" % before,
+    for script, before in (("linux/check-pc.sh", r"\btold|grep -a -[cq]"), ("linux/play.sh", r'grep -a -c|\bpart ".*"|\bsilent=')):
+        patterns = [pattern for _, pattern in re.findall(r"""(?:%s) ?(["'])\^?((?:\\.|(?!\1).)*)\1(?= *(?:\|\||&&|"\$log"|;|\n))""" % before,
                                                          (folder / script).read_text())]
         # (a pattern in its plain parts; the sources write a line's first words, whose they are, apart from the rest)
         words[script] = [word for pattern in patterns

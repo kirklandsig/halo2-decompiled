@@ -130,6 +130,7 @@ int remembered_copy(char *folder, size_t size);
 /* the player's settings file (port/runtime/settings.c) */
 const char *__cdecl port_settings_file(void);
 unsigned __cdecl port_settings_unusable(void);
+int __cdecl port_settings_beside(void);
 
 /* ---- Windows's settings (pc_check_base.c) ---- */
 
