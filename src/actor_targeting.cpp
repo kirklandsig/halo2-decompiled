@@ -203,6 +203,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 
 	if (ranges)
 	{
+		// Both ends of the grenade range are excluded.
 		real distance = c_grenade_target_distance::get(&actor->position, point);
 
 		if (distance > ranges->minimum_distance && ranges->maximum_distance > distance)
@@ -213,6 +214,7 @@ bool actor_is_grenade_target_valid(long actor_index, long prop_ref_index, point3
 				s_actor_object_observation *state = prop_state_get_from_ref((s_prop_datum *)node);
 				s_ai_prop *prop = (s_ai_prop *)(g_props->data + (node->prop_index & 0xffff) * sizeof(s_ai_prop));
 
+				// An unchecked position keeps a remembered enemy in play.
 				if (prop->is_hostile && !state->has_depleted_body &&
 					((node->state >= _prop_perceived && node->state <= _prop_just_lost) ||
 						prop_has_unchecked_position((s_prop_datum *)node)))

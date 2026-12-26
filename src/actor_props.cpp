@@ -1544,6 +1544,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 	s_prop_datum *body = prop_ref_get(body_prop_ref_index);
 	long enemy_prop_ref_index = NONE;
 	s_iterator iterator;
+	// The first enemy player takes precedence over the last eligible enemy.
 	actor_prop_iterator_begin(actor_index, &iterator);
 	s_prop_datum *datum;
 	while ((datum = actor_prop_iterator_advance(&iterator)) != NULL)
@@ -1568,6 +1569,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 			s_actor_object_observation *enemy_state = prop_state_get_from_ref(enemy);
 			if (body_state && enemy_state)
 			{
+				// Use the body as the enemy's last known position.
 				prop_update_path_location(body_prop_ref_index);
 				enemy_state->sight_point = body_state->sight_point;
 				enemy_state->position = body_state->position;
@@ -1582,6 +1584,7 @@ void __stdcall actor_on_finding_ally_body(long actor_index, long body_prop_ref_i
 			}
 		}
 	}
+	// If that fails, raise alertness and request the visit first.
 	actor_set_alert_state(actor_index, k_alert_fast_notice);
 	long default_request_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_body_visit_request_seconds);
 	actor_behavior_queue_request(actor_index, _behavior_ally_body, (short)default_request_ticks,
@@ -1787,6 +1790,7 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 	if (prop_ref_index != NONE)
 		datum = prop_ref_get(prop_ref_index);
 	actor_get(listener_index)->is_close_approach_enabled = false;
+	// A hostile shooter is the threat to remember.
 	if (datum && prop_get(datum->prop_index)->is_hostile)
 	{
 		actor_update_object_knowledge(listener_index, datum->object_index, _knowledge_heard, prop_ref_index, NONE, NONE);
@@ -1804,6 +1808,7 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 		return;
 	if (shooter)
 	{
+		// A player's last shot can reveal an enemy for three seconds.
 		if (shooter->player_index != NONE)
 		{
 			s_player_datum *player = PLAYER_DATUM_AT(shooter->player_index);
@@ -1822,6 +1827,7 @@ void actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long sou
 		}
 		else if (shooter->actor_index != NONE)
 		{
+			// At alert state 6 or higher, actors share their current target.
 			long shooter_index = shooter->actor_index;
 			if (!shooter_actor)
 				shooter_actor = actor_get(shooter_index);

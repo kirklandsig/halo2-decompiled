@@ -534,6 +534,7 @@ void __stdcall actor_update_biped_movement(long actor_index, vector3f const *pat
 				{
 					s_actor_path_surface *surface = (s_actor_path_surface *)
 						((s_pathfinding_data *)pathfinding_get_current_block())->surfaces + surface_index;
+					// A vertical exit counts as reached without starting a climb.
 					if (surface->vertex_or_vertical_mode == _vertical_exit)
 					{
 						*reached = true;

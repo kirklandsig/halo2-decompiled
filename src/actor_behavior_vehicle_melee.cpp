@@ -153,6 +153,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_state_view *prop = prop_node_state(node);
 
+		// Wait for the animation before checking the vehicle and timers.
 		long own_unit_index = actor->unit_index;
 		if (unit_animation_blocks_new_action(own_unit_index))
 		{
@@ -165,6 +166,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			real horizontal_distance = distance2d((point2f const *)&prop->position, (point2f *)&actor->position);
 
 			result = g_actor_behavior_result_continue;
+			// Reaching striking range replaces both pursuit limits with a four-second timer.
 			if (started)
 			{
 				int now = g_game_time_globals->game_time;
@@ -189,6 +191,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 			}
 		}
 	}
+	// Ending the attack rules it out for this decision.
 	if (result == g_actor_behavior_result_none)
 	{
 		g_actor_behavior_handler_table[_behavior_vehicle_melee]->disabled_decision_stamp = g_actor_behavior_decision_stamp;

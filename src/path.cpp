@@ -472,7 +472,7 @@ PRIVATE short path_reconstruct_steps(long actor_index, s_path_search_state *stat
 		edge_indices[i] = NONE;
 		steps[i].type = NONE;
 		steps[i].surface_index = NONE;
-		steps[i].unknown02 = 0;
+		steps[i].unused_step_value = 0;
 	}
 
 	// Walk parents back to the start, saving excludable links and filling steps in route order.

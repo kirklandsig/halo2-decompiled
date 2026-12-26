@@ -150,6 +150,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 			object_get_world_position(actor->unit_index, &position);
 			unit = object_get(actor->unit_index);
 			vector3f forward;
+			// For an attached unit, include the parent node's rotation.
 			long parent_index = ((s_object_common_datum *)unit)->parent_index;
 			if (parent_index == NONE)
 				forward = ((s_object_common_datum *)unit)->forward;
@@ -176,6 +177,7 @@ bool actor_set_cover_pose_goal(s_firing_position_candidate_view const *pose, lon
 		}
 	}
 
+	// Claim the firing position once the approach succeeds.
 	if (actor_set_point_goal(actor_index, &approach_point, sector, NONE, false))
 	{
 		actor->is_cover_goal = true;

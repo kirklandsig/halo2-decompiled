@@ -1443,7 +1443,7 @@ emit:
 				/* The smoothed step takes its height from the step where the scan began. */
 				real_point3d_set(&out_point->point, origin.x, origin.y, step->point.point.z);
 				out->point.output_index = output_index;
-				out->unknown02 = step->unknown02;
+				out->unused_step_value = step->unused_step_value;
 				if (type != NONE)
 				{
 					out->type = step->type;

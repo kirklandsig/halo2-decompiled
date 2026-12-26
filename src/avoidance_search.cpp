@@ -910,7 +910,7 @@ bool __stdcall avoidance_build_path_steps(long actor_index, s_path_search_state 
 						step->point.point.z = goal->z;
 						step->type = NONE;
 						step->surface_index = NONE;
-						step->unknown02 = 0;
+						step->unused_step_value = 0;
 						step->point.output_index = steps[step_index].point.output_index;
 						node_index = node->parent;
 						if (path_count >= k_maximum_avoidance_nodes)

@@ -209,6 +209,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 			s_clump *group;
 			while ((group = actor_point_next_group(request)) != NULL)
 			{
+				// The whole clump shares the same team.
 				switch (request->filter)
 				{
 				case _actor_radius_nonhostile:
@@ -221,6 +222,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 					eligible = true;
 					break;
 				}
+				// Allow for members near the edge of the clump.
 				if (eligible)
 				{
 					vector3f delta;
@@ -239,6 +241,7 @@ s_actor_moving *actor_find_next_nearby(s_actor_point_request *request)
 			actor = NULL;
 			break;
 		}
+		// Resume with the next member and use the exact radius.
 		while ((actor = clump_next_member(&request->actors)) != NULL)
 		{
 			vector3f delta;

@@ -1140,12 +1140,14 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 		if (unit_choose_seat_entry_animation(actor->unit_index, seat_index, object_index, (long)&marker, (long)&entry_point) != NONE)
 		{
 			real bonus = 0.0f;
+			// The actor should face the marker from the entry point.
 			vector3f direction;
 			direction.i = marker.x - entry_point.x;
 			direction.j = marker.y - entry_point.y;
 			direction.k = 0.0f;
 			if (normalize2d((point2f *)&direction) == 0.0f)
 				direction = actor->forward;
+			// A horizontal approach counts whichever end is closer.
 			real distance;
 			if (vertical)
 			{
@@ -1160,6 +1162,7 @@ bool actor_score_seat_approach(long actor_index, long object_index, short seat_i
 					distance2d((point2f const *)&marker, (point2f const *)&actor->position) :
 					distance2d((point2f const *)&entry_point, (point2f const *)&actor->position);
 			}
+			// A weapon or the chance to drive outweighs distance.
 			s_slot_object_view *object = object_get(object_index);
 			if (object->type == _object_kind_vehicle && !ignore_steering_bonus && unit_seat_steers(object_index, seat_index) &&
 					TEST_FIELD_BIT(((s_vehicle_tag_view *)g_tag_instances[object->tag_index & 0xffff].bytes)->flags.supports_ai_driving))
@@ -1194,6 +1197,7 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = NONE;
+	// A rider keeps the current seat if the vehicle matches.
 	if (actor->vehicle_index != NONE)
 	{
 		if (actor->vehicle_index == object_index && actor->unit_index != NONE)
@@ -1219,6 +1223,7 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 		real best_score = 0.0f;
 		short eligible = 0;
 		s_seat_approach_result best;
+		// Skip boarding seats and keep the first winner on ties.
 		for (short i = 0; i < count; i++)
 		{
 			s_object_seat const *seat = &seats[i];
@@ -1239,6 +1244,7 @@ short actor_choose_vehicle_seat(long actor_index, long object_index, s_object_se
 				}
 			}
 		}
+		// The last seat may go to someone with a powerful weapon.
 		if (reject_single && eligible == 1)
 			result = NONE;
 		else if (result != NONE)

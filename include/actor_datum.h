@@ -908,7 +908,7 @@ struct s_actor_view
 	/* Animation and controls sent to the unit. */
 	long last_jump_attempt_time;
 	long animation_mode;
-	long unknown800; /* Reset to NONE with the unit controls. */
+	long unknown800; /* Reset to NONE, never sent to the unit. */
 	byte unknown804[8];
 	short output_aiming_mode;
 	byte unknown80e[2];

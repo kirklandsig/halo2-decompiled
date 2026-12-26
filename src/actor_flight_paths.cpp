@@ -86,7 +86,7 @@ PRIVATE __forceinline void path_initialize_world_step(s_actor_point_entry *step,
 	step->point.point = *position;
 	step->point.output_index = NONE;
 	step->node_index = NONE;
-	step->unknown02 = 0;
+	step->unused_step_value = 0;
 }
 
 PRIVATE __forceinline real path_waypoint_distance(point3f const *to, point3f const *from)
@@ -462,7 +462,7 @@ plan_route:
 		approach_step->surface_index = NONE;
 		approach_step->point = approach_point;
 		approach_step->node_index = NONE;
-		approach_step->unknown02 = 0;
+		approach_step->unused_step_value = 0;
 	}
 	route->has_valid_path = is_found;
 	if (!is_found)

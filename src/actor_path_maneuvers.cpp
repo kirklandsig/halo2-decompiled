@@ -215,6 +215,7 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 		{
 			s_actor_moving *actor = actor_moving_get(actor_index);
 			attempts = 2;
+			// Try the side the actor is already moving toward.
 			if (((s_actor_view *)actor)->moving_flag)
 			{
 				vector2f left = { 0.0f - heading->y, heading->x };
@@ -232,10 +233,12 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 					direction.y = 0.0f - heading->x;
 				}
 				else
+					// Too little sideways movement rules out both dodges.
 					attempts = 0;
 			}
 			else
 			{
+				// At rest, pick the first side at random.
 				dword random_bits;
 				dword *seed = &g_random_seeds->deterministic_seed;
 				random_bits = *seed * k_random_multiplier + k_random_increment;
@@ -683,7 +686,7 @@ bool actor_build_direct_perch_path(long actor_index, s_reference reference, s_ac
 		request->is_path_complete = true;
 		request->path_count = true;
 		request->path_index_as_bool = false;
-		request->path_entries[0].unknown02 = 0;
+		request->path_entries[0].unused_step_value = 0;
 		request->path_entries[0].surface_index = NONE;
 		request->path_entries[0].point = *(s_path_node_position *)target;
 		request->path_entries[0].node_index = target->sector_index;

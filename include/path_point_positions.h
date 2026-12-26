@@ -26,7 +26,7 @@ enum
 struct s_actor_point_entry
 {
 	short type; /* NONE for a walking step. */
-	short unknown02;
+	short unused_step_value; /* Smoothing copies this zero from the first step it scans. */
 	long node_index;
 	short surface_index; /* The link to this point in the pathfinding surfaces, or NONE. */
 	short unknown0a;

@@ -144,6 +144,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	vector3f delta;
 	real distance_squared;
 
+	// A destination on a moving object travels with it.
 	if (target->output_index == NONE)
 	{
 		vector3d_from_points3d(&target->point, position, &delta);
@@ -159,6 +160,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	}
 	bool result = false;
 
+	// On foot, passing the goal counts only on the final leg.
 	if (actor->vehicle_index == NONE && actor->can_pass_through)
 	{
 		if (actor->path_index == actor->path_count - 1)
@@ -180,6 +182,7 @@ bool actor_has_reached_destination(long actor_index, real radius)
 	}
 	else if (actor->can_pass_through)
 	{
+		// Vehicles get extra room when moving away from the goal.
 		radius += k_vehicle_pass_through_margin;
 		if (radius * radius > distance_squared)
 		{
