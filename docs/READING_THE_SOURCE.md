@@ -31,6 +31,15 @@ you find functions and global variables in the original console executable (reta
 The `calls` column in `config/functions.csv` lists the targets of direct calls
 and jumps that pass control to another function instead of returning.
 
+To find a function by a word, search for the word in front of a bracket. This lists the functions
+that have "grenade" in their names, with file and line:
+
+```
+grep -nE '^\S.*grenade\w*\(' src/*.cpp
+```
+
+The [index by word](README.md#where-do-i-find-) has the most common questions.
+
 To find a function by its retail address, run
 `rg -i '@retail\s+0x0*163ba0\b' src/` from the repository root. Replace `163ba0`
 with the address in hex. The `0*` allows for leading zeroes. This example finds
@@ -55,6 +64,7 @@ developers' names.
 | `g_<address>` | a global whose purpose is unclear |
 | `field_1c`, `unknown_48` | a member of unclear purpose at that byte offset in hex |
 | `pad_02`, `unknown24[...]` | padding or bytes of unknown purpose at that offset in hex |
+| `hkName` | the physics library's own word for a thing: `hkEntity` is an object in its world, `hkRigidBody` a body that it moves, `hkVector4` four numbers |
 
 If a name is unclear, look for where the code sets the value, compares it or passes it on.
 

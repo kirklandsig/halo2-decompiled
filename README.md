@@ -5,6 +5,8 @@
 to exactly the bytes on the disc. A native port built from that source runs the
 game on Windows PCs, Macs, Linux and Android.
 
+**To read the game's source, start at [docs/README.md](docs/README.md).**
+
 | | |
 | --- | --- |
 | **Is it finished?** | The decompilation is, since 24 December 2026: all 11,326 of the game's own functions match byte for byte, and all 1,436 of Havok, its physics library |
