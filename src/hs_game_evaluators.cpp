@@ -1,7 +1,12 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Game scripts use these built-in functions to read and change game state.
-   Each evaluator's signature gives its result and argument types. Brackets give its index in g_hs_functions_table.
-   The collector evaluates one argument at a time. A null return means the thread must come back. */
+   The first evaluator, hs_evaluate_boolean_negation [25], shows how a call returns a result.
+   Its signature gives the evaluator, result type and argument types. The collector evaluates
+   one argument at a time. A null return means the thread must come back.
+
+   The subject index in hs_game_evaluators.h follows g_hs_functions_table in hs_evaluation.cpp.
+   Brackets give the table index. Compiled scripts call functions by index, so definitions
+   can appear in any order. Several earlier entries follow [906, 907], starting with [45]. */
 
 #include "location_queries.h"
 #include "player_slot_state.h"
@@ -509,7 +514,8 @@ done:
 	return result;
 }
 
-/* The list count still increases if the reference pool is full. */
+/* Adds a player's unit to the front of the list. Each reference links one unit into the list.
+   The list count still increases if the reference pool is full. */
 inline void object_list_prepend_player_unit(long list_index, long object_index)
 {
 	s_script_object_list *list = &((s_script_object_list *)g_object_list_headers->data)[list_index & k_record_pool_index_mask];
@@ -525,8 +531,11 @@ inline void object_list_prepend_player_unit(long list_index, long object_index)
 	list->count++;
 }
 
-// Lists players' units in reverse player order, skipping missing units. With extra campaign players,
-// the script pair comes first.
+// Lists players' units in reverse player order, skipping missing units.
+// With three or four campaign players, level scripts have two slots for the group.
+// Slot 0 takes player 1's unit, falling back to player 3's. Slot 1 takes player 2's or 4's.
+// A pair with both units can fill both slots if the other pair has none. The list puts
+// slot 1 first, then slot 0, then the remaining units.
 // @retail 0x29f480
 long object_list_from_players(void)
 {
@@ -549,7 +558,8 @@ long object_list_from_players(void)
 	return list_index;
 }
 
-/* The pointer arithmetic for the bounds center matches the original's code. */
+/* Tests whether the object's bounds center lies inside the trigger volume.
+   The pointer arithmetic for the bounds center matches the original's code. */
 PRIVATE __forceinline bool object_is_inside_volume(long object_index, short trigger_volume_index)
 {
 	s_object_common_datum *object_data = (s_object_common_datum *)object_get(object_index);
@@ -557,7 +567,8 @@ PRIVATE __forceinline bool object_is_inside_volume(long object_index, short trig
 	return trigger_volume_contains_point(trigger_volume_index, (point3f const *)object_data);
 }
 
-/* Tries to move each player outside the volume near the flag, facing its direction.
+/* Tries to move players who start outside the volume to a spot near the cutscene flag.
+   Players inside stay put. The selected units turn to face the flag's direction.
    Failed placement reserves the unit for respawn. */
 // @retail 0x29f5b0
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index)
@@ -4579,6 +4590,7 @@ void __stdcall hs_unit_set_animation_mode(short function_index, long thread_inde
 		if (unit_index != NONE)
 		{
 			s_unit *unit = (s_unit *)object_get(unit_index);
+			// The animation block starts at a byte offset from the unit.
 			((s_unit_animation_control *)((byte *)unit + unit->animation_control_block_offset))->next_mode =
 				arguments[1].long_integer;
 		}
@@ -9540,7 +9552,7 @@ extern s_hs_builtin_signature const g_hs_player_cancel_query_signature =
 };
 
 /* [491-494] These tests use the change in pitch for up and down and yaw for left and right.
-   The table names for these entries have the axes reversed. */
+   The action history records both directions if the player reverses course. */
 // @retail 0x2a9280
 void __stdcall hs_player_has_looked_up(short function_index, long thread_index, bool initialize)
 {
@@ -9621,7 +9633,7 @@ extern s_hs_builtin_signature const g_hs_player_movement_query_signature =
 	_hs_type_boolean, 0, hs_player_has_moved, NULL, 0
 };
 
-// [497, 498] The two table entries labeled as triggers test the Start and Back buttons.
+// [497, 498] These queries report whether the player has pressed Start or Back since the last action reset.
 // @retail 0x2a93a0
 void __stdcall hs_player_has_pressed_start(short function_index, long thread_index, bool initialize)
 {
@@ -9729,7 +9741,7 @@ extern s_hs_builtin_signature const g_hs_player_unlock_turning_signature =
 	_hs_type_void, 0, hs_player_unlock_turning, NULL, 0
 };
 
-// [504, 505] The table entries labeled as zoom test vertical stick input before look inversion.
+// [504, 505] These queries test vertical stick input before look inversion.
 // @retail 0x2a9520
 void __stdcall hs_player_has_pushed_stick_up(short function_index, long thread_index, bool initialize)
 {
@@ -12942,7 +12954,7 @@ extern s_hs_builtin_signature const g_hs_bitmap_request_image_signature =
 	{ _hs_type_bitmap, _hs_type_long_integer }
 };
 
-// [888] The result is constant across maps and game modes.
+// [888] Returns 55 in every game mode and on every map.
 // @retail 0x2ac600
 void __stdcall hs_return_constant_55(short function_index, long thread_index, bool initialize)
 {

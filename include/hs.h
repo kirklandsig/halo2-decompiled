@@ -97,7 +97,9 @@ union script_value
 typedef void (__stdcall *hs_evaluate_proc)(short function_index, long thread_index, bool initialize);
 
 /* Each entry in the function table points to a signature. Only parameter_count types belong to
-   the entry. Special forms can instead describe their arguments with a usage string. */
+   the entry. A special form chooses which arguments to evaluate and when. For example,
+   a conditional evaluates its test and then only the selected branch. The evaluator handles
+   the arguments itself, so a usage string can take the place of a fixed list of types. */
 struct s_hs_builtin_signature
 {
 	short return_type; /* A passthrough result goes to the caller without a cast. */

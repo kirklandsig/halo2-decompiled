@@ -13,7 +13,8 @@
 #include "hs_scalar_casts.h"
 
 // Builds a list containing the object assigned to a scenario name. An invalid or unassigned name returns NONE.
-// Without a free reference, an empty list reports one object.
+// Each reference links one object into the list. If no reference is free,
+// object_list_prepend still increments the count, so the empty list reports one object.
 // @retail 0x20a130
 long __stdcall hs_cast_name_to_list(script_value object_name)
 {
@@ -24,7 +25,7 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 		if (object_index != NONE)
 		{
 			list_index = object_list_create();
-			// As in the original, a failed retry passes NONE to prepend, which indexes slot 0xffff.
+			// After a failed retry, prepend gets NONE. The console indexes slot 0xffff. The port skips it.
 			object_list_prepend(list_index, object_index);
 		}
 	}
@@ -32,7 +33,8 @@ long __stdcall hs_cast_name_to_list(script_value object_name)
 }
 
 // Builds a list containing one object. A missing object returns NONE without allocating a list.
-// Without a free reference, an empty list reports one object.
+// Each reference links one object into the list. If no reference is free,
+// object_list_prepend still increments the count, so the empty list reports one object.
 // @retail 0x20a170
 long __stdcall hs_cast_create_singleton_list(long object_index)
 {
@@ -40,12 +42,13 @@ long __stdcall hs_cast_create_singleton_list(long object_index)
 	if (object_index != NONE)
 	{
 		list_index = object_list_create();
-		// As in the original, a failed retry passes NONE to prepend, which indexes slot 0xffff.
+		// After a failed retry, prepend gets NONE. The console indexes slot 0xffff. The port skips it.
 		object_list_prepend(list_index, object_index);
 	}
 	return list_index;
 }
 
+// The table passes each argument and result in a 32-bit slot, regardless of the script type.
 typedef long (__stdcall *t_runtime_cast)(long);
 extern t_runtime_cast g_hs_type_cast_table[k_hs_type_count * k_hs_type_count];
 

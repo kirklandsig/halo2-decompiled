@@ -1,6 +1,8 @@
-/* These built-in functions let scripts control the game. Their signatures follow the order of
-   g_hs_functions_table. The numbers in brackets are function indices, with the remaining entries
-   in hs_script_execution.h. */
+/* These built-in functions let scripts control the game. Shared game state comes first.
+   The signatures follow the order of g_hs_functions_table, grouped by subject. Brackets
+   give the function indices. The remaining signatures are in hs_script_execution.h.
+   Below the signatures, hs_thread_return_value begins the interpreter helpers and
+   hs_objects_delete_by_type begins the game operations called by evaluators. */
 
 #ifndef HS_GAME_EVALUATORS_H
 #define HS_GAME_EVALUATORS_H
@@ -497,9 +499,10 @@ extern s_hs_builtin_signature const g_hs_player_melee_query_signature;
 extern s_hs_builtin_signature const g_hs_player_primary_interaction_signature;
 extern s_hs_builtin_signature const g_hs_player_confirm_query_signature;
 extern s_hs_builtin_signature const g_hs_player_cancel_query_signature;
-/* [491 to 505] The yaw queries test looking up and down, the pitch queries turning left and right.
-   Left and right trigger test Start and Back. The forced yaw commands force the pitch direction
-   and lock turning. Unlock pitch releases turning. The zoom pair tests stick up and down before inversion. */
+/* [491 to 505] The action history records changes in pitch and yaw, movement and presses
+   of Start and Back. The current pitch determines whether the player is looking up or down.
+   Forcing a vertical look locks both turns until released. The last two queries test the
+   vertical stick direction before look inversion. */
 extern s_hs_builtin_signature const g_hs_player_has_looked_up_signature;
 extern s_hs_builtin_signature const g_hs_player_has_looked_down_signature;
 extern s_hs_builtin_signature const g_hs_player_has_turned_left_signature;
@@ -539,7 +542,7 @@ extern s_hs_builtin_signature const g_hs_game_finish_signature;
 extern s_hs_builtin_signature const g_hs_game_revert_countdown_signature;
 extern s_hs_builtin_signature const g_hs_game_request_revert_signature;
 extern s_hs_builtin_signature const g_hs_game_shared_campaign_signature;
-/* Read flag130 from the current game in any mode. */
+/* Returns script_flag_570 from the current game options in any game mode. */
 extern s_hs_builtin_signature const g_hs_command_570_signature;
 extern s_hs_builtin_signature const g_hs_lights_set_switch_signature;
 extern s_hs_builtin_signature const g_hs_load_default_core_signature;
@@ -728,9 +731,11 @@ extern s_hs_builtin_signature const g_hs_animation_lookup_signature;
    Write through the caller's result pointer and pop the current frame. */
 void hs_thread_return_value(long thread_index, long value);
 
-/* Set initialize on the first call only. If the next argument matches the expected type, the call
-   evaluates that argument and returns NULL. Once the count is reached or a type differs, the call
-   returns the frame's argument array. On a type mismatch only the preceding arguments have values. */
+/* Collects a built-in function's arguments in its call frame, one per visit.
+   The caller sets initialize on the first visit only. If the next argument matches the expected
+   type, the collector starts evaluating it and returns NULL even if its value is ready.
+   Once the count is reached or a type differs, the collector returns the frame's argument
+   array. On a type mismatch only the preceding arguments have values. */
 script_value *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize);
 
@@ -760,7 +765,8 @@ bool player_control_is_look_inverted(void);
 void interpolators_stop_all(void);
 void interpolators_resume_all(void);
 
-/* Teleport units of players outside the volume to the flag and apply its facing. */
+/* Tries to move only units that start outside the volume to a spot near the flag.
+   They take the flag's facing. A failed placement reserves the unit for respawn. */
 void players_teleport_outside_volume(short trigger_volume_index, short cutscene_flag_index);
 
 /* The search checks up to 128 nearby objects of the requested types and returns a new script
@@ -866,7 +872,8 @@ void player_hint_request_toggle_button(void);
 void player_hint_request_crouch(void);
 void player_hint_prioritize_toggle_button(void);
 
-/* A failed search leaves the output index unchanged. */
+/* Returns true and writes the first projectile's object index if one exists.
+   Otherwise it returns false and leaves the output index unchanged. */
 bool __stdcall projectile_find_first(long *first_projectile_index);
 
 /* Mark or unmark a target for each local teammate. A target type of 0 selects a cutscene flag
@@ -889,7 +896,8 @@ void __stdcall object_attach_player_weapon(long object_index, long object_marker
 /* Return the remaining movie time in ticks of 1/30 second, or zero without a movie. */
 long bink_playback_ticks_remaining(void);
 
-/* Resolves each string literal's source offset to a pointer into the scenario's string data. */
+/* Replaces the value of every string-typed expression node with a pointer into the scenario's
+   string data at the node's source offset. This includes global references and calls. */
 void __fastcall hs_bind_string_literals(void);
 
 /* Return zero without evaluating arguments, even when the signature lists them. */

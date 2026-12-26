@@ -8,8 +8,9 @@
    formatter needs the type to select a table of names. Booleans print as true or false. */
 void __stdcall hs_boolean_format(long type, bool value, char *buffer, long maximum_count);
 
-/* The formatter receives the bits of a real in the integer slot used by t_hs_value_formatter. Both types
-   share a stack slot on x86, but other platforms may pass them in different registers. */
+/* Writes a real number as decimal text in the supplied buffer.
+   The formatter receives the bits of a real in the integer slot used by t_hs_value_formatter.
+   Both types share a stack slot on x86, but other platforms may pass them in different registers. */
 void __stdcall hs_real_format(long type, long value, char *buffer, long maximum_count);
 
 void __stdcall hs_short_integer_format(long type, short value, char *buffer, long maximum_count);

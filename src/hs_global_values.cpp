@@ -1,5 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals.
+/* Scripts read globals through hs_global_get_value. After a script writes a slot,
+   hs_global_commit_value copies the value to the engine if the slot is bound.
+   It also marks objects so the game can clear references to them on deletion.
+   Script globals share a pool of eight-byte slots. The first 1,053 are reserved for external globals.
    The scenario's globals occupy the slots that follow. */
 
 #include "base_definitions.h"
@@ -22,6 +25,7 @@ long hs_global_get_value(short global_index)
 	return ((s_hs_global_value *)g_hs_global_values->data)[HS_GLOBAL_SLOT(index)].value.bits;
 }
 
+// Copies an external global's value from the engine into its slot. Scenario globals stay unchanged.
 // An unbound global reads as zero, an empty string or NONE, depending on its type.
 // @retail 0x20a2e0
 void hs_global_refresh_external(short global_index)
@@ -218,9 +222,10 @@ done:
 		(long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)) + (long)offsetof(s_object_common_datum, object_flags)))
 
-/* A write updates the engine if the global has external storage. For object types 50 through 55
-   and object lists, the runtime sets bit 28 on each referenced object. This tells hs_on_object_deleted
-   to check the globals for references to the object. */
+/* A write updates the engine if the global has external storage. For types from _hs_type_object
+   through _hs_type_scenery and for object lists, the runtime sets k_hs_object_referenced_flag
+   on each referenced object. This tells hs_on_object_deleted to check the globals for references
+   to the object. */
 // @retail 0x20a490
 void hs_global_commit_value(short global_index)
 {

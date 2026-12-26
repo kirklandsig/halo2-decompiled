@@ -24,7 +24,6 @@ enum
 	k_hill_count = 8,
 	k_initial_hill_index = 0,
 	k_hill_last_marker_type = 18,
-	k_hill_minimum_markers = 4,
 	_hill_event_opening = 0,
 	_hill_event_controlled = 1,
 	_hill_event_contested = 2,
@@ -34,8 +33,6 @@ enum
 	k_hill_index_update_flag = 0x20,
 	k_hill_occupants_update_flag = 0x40
 };
-
-#define k_hill_first_marker_type 11
 
 // This view of s_hill_state keeps the occupant bits unsigned. Each bit stands for one player slot.
 struct s_hill_move_state
@@ -324,7 +321,8 @@ void hill_announce_control_change(long before_players, long after_players)
 	}
 }
 
-// Only complete pairs of markers can form the closed ring, with at least two pairs required.
+// Queues the hill ring for drawing if the stored outline has at least two pairs
+// of markers and no unpaired marker.
 // @retail 0x2bd240
 void c_hill_game_engine::draw_objective_markers(long player_index)
 {
@@ -354,7 +352,8 @@ void c_hill_game_engine::update()
 				occupants |= 1 << (byte)iterator.datum_index;
 		}
 
-		// hill_color checks living occupants for both the HUD marker and the ring.
+		// For both the HUD marker and the ring, hill_color considers only players
+		// in this mask who have a unit.
 		word previous = ((s_hill_move_state *)g_hill_game_state)->occupant_mask;
 		if (occupants != previous)
 		{

@@ -88,6 +88,7 @@ void __stdcall hs_boolean_format(long type, bool value, char *buffer, long maxim
 	buffer[maximum_count - 1] = 0;
 }
 
+// Writes a real number as decimal text in the supplied buffer.
 // The formatter receives the bits of a real in the integer slot used by t_hs_value_formatter.
 // Both types share a stack slot on x86, but other platforms may pass them in different registers.
 // @retail 0x208d10
@@ -151,7 +152,9 @@ typedef long (__stdcall *t_hs_type_cast_proc)(long value);
 s_record_pool *g_hs_threads;
 
 /* Compiled expressions select a function by position, so even the empty functions need slots.
-   Each signature gives the return type. Slot 3 (conditional pairs) has a null evaluator. */
+   Each signature gives the return type. Slot 3 (conditional pairs) has a null evaluator.
+   The table holds non-const pointers, but the interpreter only reads the signatures.
+   Slot 910 stores just its three parameter types after the common fields. */
 s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 {
 	(s_hs_builtin_signature *)&g_hs_sequence_signature,
@@ -486,13 +489,13 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_relocate_disabled_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_replenish_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_keep_active_signature,
-	(s_hs_builtin_signature *)&g_hs_command_318_signature,
+	(s_hs_builtin_signature *)&g_hs_command_318_signature, // hs_ai_set_unassigned_actor_flag
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_319_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_320_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_enable_pursuit_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_set_team_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_inputs_323_signature,
-	(s_hs_builtin_signature *)&g_hs_command_324_signature,
+	(s_hs_builtin_signature *)&g_hs_command_324_signature, // hs_ai_query_return_false
 	(s_hs_builtin_signature *)&g_hs_ai_combatants_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_population_ratio_signature,
@@ -505,7 +508,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_ai_spawn_count_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_from_object_signature,
 	(s_hs_builtin_signature *)&g_hs_ai_trigger_test_signature,
-	(s_hs_builtin_signature *)&g_hs_command_337_signature,
+	(s_hs_builtin_signature *)&g_hs_command_337_signature, // hs_return_constant_false
 	(s_hs_builtin_signature *)&g_hs_no_operation_338_signature,
 
 	// AI vehicles, flocks and dialogue
@@ -754,7 +757,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_game_revert_countdown_signature,
 	(s_hs_builtin_signature *)&g_hs_game_request_revert_signature,
 	(s_hs_builtin_signature *)&g_hs_game_shared_campaign_signature,
-	(s_hs_builtin_signature *)&g_hs_command_570_signature,
+	(s_hs_builtin_signature *)&g_hs_command_570_signature, // hs_game_get_script_flag
 	(s_hs_builtin_signature *)&g_hs_lights_set_switch_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_572_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_573_signature,
@@ -812,7 +815,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 
 	// Vehicle motion and biped ragdoll death
 	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
-	(s_hs_builtin_signature *)&g_hs_command_622_signature,
+	(s_hs_builtin_signature *)&g_hs_command_622_signature, // hs_vehicle_get_script_value
 	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
 
 	// HUD, waypoints and camera shake
@@ -918,7 +921,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_discard_three_reals_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_720_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_721_signature,
-	(s_hs_builtin_signature *)&g_hs_command_722_signature,
+	(s_hs_builtin_signature *)&g_hs_command_722_signature, // hs_return_constant_false
 	(s_hs_builtin_signature *)&g_hs_discard_long_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_724_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_725_signature,
@@ -1094,7 +1097,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_structure_request_resources_signature,
 	(s_hs_builtin_signature *)&g_hs_lightmap_vertex_colors_signature,
 	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
-	(s_hs_builtin_signature *)&g_hs_command_888_signature,
+	(s_hs_builtin_signature *)&g_hs_command_888_signature, // hs_return_constant_55
 
 	// Bloom, resource wait, sound refresh, shadows and animation lookup
 	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,
@@ -1199,6 +1202,7 @@ void hs_thread_return_value(long thread_index, long value)
 	thread->frame = thread->frame->next;
 }
 
+// Discards the current call frame without returning a value.
 // @retail 0x209c60
 void hs_thread_frame_pop(long thread_index)
 {
@@ -1207,8 +1211,10 @@ void hs_thread_frame_pop(long thread_index)
 }
 
 /* Wakes an unfinished thread by restoring an overridden wait or clearing its sleep timer.
+   The first delay imposed by another thread saves the original wake tick or sleep state.
+   A wake restores that value even after the delay expires, so the thread may still have to wait.
    Without an override it pops through the first condition wait in the top two frames.
-   An expired override can restore an old wait. The index test also matches a call to scenario script 21. */
+   The test checks only the function index, so a call to scenario script 21 also matches. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {
