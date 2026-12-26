@@ -208,7 +208,7 @@ void port_window_on_switch(void)
 
    A frame's events are left to the game's next read when a read took them since the last
    frame and the system's queue holds nothing now: the pump would take nothing, and the
-   read's own taking comes within the next frame (README.md, "Where the events' time
+   read's own taking comes within the next frame (docs/scripts_and_counts.md, "Where the events' time
    goes"). The mouse's speed is measured all the same, so every read's answer is the same */
 static void port_window_events(int source)
 {
@@ -291,7 +291,7 @@ void port_window_on_loop(int begins)
 /* The window closed: the run ends as Ctrl+C ends it, through the runtime's
    port_host_interrupt (host_faults.h). On Linux that is the interrupt signal, with its
    default action while the port sets no handler for it (port/link/start.cpp,
-   port/runtime/README.md), or the program's own handler if it sets one (the call then
+   port/runtime/docs/crashes.md), or the program's own handler if it sets one (the call then
    returns); on Windows the start-up's Ctrl+C way (exit on a thread of its own, the status
    the system's default gives, the exit-time functions run while the game's threads go on).
    Since the program may so go on for a while after the close, the window is done with
@@ -325,7 +325,7 @@ void port_window_end(void)
 /* the player's close (the title bar's cross, Alt and F4, the desktop's
    menu): a campaign level is left first, which saves it, and so is a
    session with other machines, so that they are told (window_room.c,
-   README.md "Closed in a campaign level"); a second close, and one anywhere
+   docs/closing.md "Closed in a campaign level"); a second close, and one anywhere
    else, ends the run at once */
 void port_window_on_close(void)
 {
@@ -440,7 +440,7 @@ void port_window_first_size(unsigned free_width, unsigned free_height, unsigned 
 
 /* the window's state at its opening, for a script that runs the game and
    cannot read its standard error while it runs (HALO2_PORT_WINDOW_STATE_FILE,
-   which demo.py sets: README.md, "Whether the window opened"): one line,
+   which demo.py sets: docs/demo.md, "Whether the window opened"): one line,
    "open: " and the opening line's words, or "none: " and why there is no
    window. Written once, at the first frame, whether the window opened or
    not; with the window off (no HALO2_PORT_WINDOW=1) never */

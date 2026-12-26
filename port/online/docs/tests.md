@@ -1,7 +1,9 @@
 # The larger tests and their options
 
-The options of the three tests that play whole games. The short table of all tests is in [the folder's
-README](../README.md#testing-a-change).
+The options of the three scripts in `port/online/` that play whole games. The short table of all tests is in [the
+folder's README](../README.md#testing-a-change), with what each needs. In all three `--drive-d DIR` names the folder
+that has your copy's `maps` in it, and `HALO2_PORT_XBE` has to name your copy's executable. The two tests link the game
+first, unless `--reuse` finds a link. A *copy* is one running program of the game.
 
 ## The game test
 
@@ -50,7 +52,7 @@ the results.
 | Option | What it does |
 | --- | --- |
 | `--copies N`, `--players N` | 2 to 16 copies with 1 to 4 players each, 16 players in all. |
-| `--type KIND`, `--then KIND,KIND` | The kind of game (`hill`, `flag:2` for the second ready-made flag game), and more to play after it. |
+| `--type KIND`, `--then KIND,KIND` | The kind of game: `slayer`, `ball`, `juggernaut`, `hill`, `flag`, `bomb` or `territories` (`flag:2` is the second ready-made flag game of the game's own menu); and more to play after it. |
 | `--map NAME,NAME`, `--map every` | A map for each game, or a game on every map. |
 | `--scene WHO` | Who leaves, or whose PC sleeps, and when; `joins` counts the joins that hold. |
 | `--voice`, `--mute` | Everybody talks, in a game of teams by radio too; players with guests mute each other. |
@@ -66,8 +68,9 @@ the results.
 
 `menu_run.py` starts copies of the port as a player would and drives each from
 the title. It reads each copy's screens, lists and session from the copy's
-memory, and presses when the screen a press is for is there. It needs a run
-image with the native families:
+memory, and presses when the screen a press is for is there. `--link` builds the
+program first, with the network in it. The three calls below are a first game's
+lobby, the maps copied once for later runs, and a whole game:
 
     python3 port/online/menu_run.py --tag T --link --link-arg=--port-opt --link-arg=3 --drive-d DIR \
         --copy host=system-link-host --copy client=system-link-join --taps

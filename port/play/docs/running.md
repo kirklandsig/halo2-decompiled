@@ -1,6 +1,7 @@
 # A run, its options and its report
 
-What `run.py` takes, what it leaves, and how two runs keep out of each other's way.
+What `port/play/run.py` takes, what it leaves in `build/play/NAME/`, and how two runs keep out of each other's way. [The
+folder's README](../README.md#running-it) has the commands for a first run.
 
 ## Several runs at once
 
@@ -48,21 +49,22 @@ the report says that the run failed, and `run.py` exits with 1.
 | `--profile-from S`, `--profile-to S` | the stretch that the time per frame is taken over |
 | `--watch PLACE` | `link.py`'s watch of a place in the game's memory, one value a sample |
 | `--online-loopback BASE,OTHER` | the native network on the loopback address, as above |
-| `--graphics vulkan` or `software`, `--port-opt N` | the pixel stage (Vulkan) and the optimisation of the port's own C files (3) |
+| `--graphics vulkan` or `software`, `--port-opt N` | what draws, the graphics card or the processor (`vulkan`); how far the port's own C files are optimised (3) |
 | `--define`, `--link-arg`, `--jobs` | passed to `link.py` as they are |
 | `--env NAME=VALUE` | a setting of the port for this run |
 | `--no-trace` | no list of the files the game opened. The trace slows the menus several times over, so nearly every run wants this |
-| `--keep-display` | leave the display settings in |
+| `--keep-display` | leave `DISPLAY` and `WAYLAND_DISPLAY` in the run's environment, so that a window can open |
 | `--dry-run`, `--report-only`, `--clean` | only print; only write the report again; only delete |
 
 Two settings of other folders matter for a long run (`--env`):
 
 - `HALO2_PORT_DRAW_FRAMES=10s` draws one frame in ten seconds. The game's
-  ticks do not wait for the drawing then: 25 to 35 a second on a busy computer
-  with no graphics processor, three times as many as with every frame drawn
-  (which is what pictures of water, sky or moving things want).
-- `MESA_SHADER_CACHE_DIR=FOLDER` keeps the graphics driver's built shaders. Over 780 s of
-  play the game stood still for 118 s with an empty folder, for 15 s with a kept one.
+  ticks do not wait for the drawing then. Without a graphics card it runs about
+  three times as fast so. Draw every frame only for pictures of water, sky or
+  moving things.
+- `MESA_SHADER_CACHE_DIR=FOLDER` keeps the graphics driver's built shaders from
+  run to run. With an empty folder the game stands still again and again while
+  they are built.
 
 ## The report
 
@@ -92,7 +94,8 @@ can be told from a sampled one.
 ## Watching the game from outside
 
 `--watch` takes a place in the game's memory as a chain of its globals
-(`link.py --help` has the form). The ones a new watch most often needs:
+(`python3 port/link.py --help` has the form, under its own `--watch`). The ones a
+new watch most often needs:
 
 | What | Place |
 | --- | --- |

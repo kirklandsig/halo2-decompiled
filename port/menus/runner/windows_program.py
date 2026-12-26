@@ -19,7 +19,7 @@ from winplay.paths import LINK, wine_path
 # build/winplay.
 WINDOWS_TAG = "menus-win"
 WINDOWS_LIBRARY = "msvcrt"
-# the start-up's line when the program is asked to end (port/runtime/README.md, "Ctrl+C and the console's other events")
+# the start-up's line when the program is asked to end (port/runtime/docs/crashes.md)
 INTERRUPT_TEXT = "port windows: Ctrl+C; the program ends through exit"
 # how long the harness waits after the time limit before it steps in: the runner ends every run long before
 GRACE_SECONDS = 60

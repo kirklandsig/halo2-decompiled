@@ -6,7 +6,7 @@ sleeps, a sound card that goes and comes back another one, a folder for the save
     python3 port/longrun/trouble.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
     python3 port/longrun/trouble.py --list
 
-What each case does and must show is in README.md, "What a player and a PC do to it". Headless, with the player's own files: the
+What each case does and must show is in docs/trouble.md. Headless, with the player's own files: the
 Linux program with its window on the library's driver that shows nothing, or the Windows program (an image that ends in .exe, its
 map file beside it) with the system's own window calls under Wine, on a desktop of its own with no display driver. The image is
 started as a player's start file does, with no link before it, two at a time (--jobs). Every start has a time limit that ends the

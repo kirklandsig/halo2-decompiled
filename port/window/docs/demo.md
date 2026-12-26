@@ -1,20 +1,19 @@
 # One command: the game in a window
 
-`demo.py` builds the game, says what will draw it, and plays it in a window.
+`port/window/demo.py` builds the game from this source and plays it in a window. This page has its options, what it
+says before and after a game, and how it makes the Windows program. [Building it](../../docs/building.md) has the
+packages it needs.
 
     python3 port/window/demo.py --data /path/to/copy
 
-Run this from the repository root in a desktop terminal. Give `--data` or
-`HALO2_PORT_DRIVE_D` the folder containing `maps`. For a disc image,
-[unpack it first](../../README.md#on-linux). The game looks for `default.xbe`
-beside `maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
+Run this from the repository's root in a desktop terminal. Give `--data` or `HALO2_PORT_DRIVE_D` the folder that has
+`maps` in it. For a disc image, [unpack it first](../../README.md#on-linux). The game looks for `default.xbe` beside
+`maps`. Use `--xbe FILE` or `HALO2_PORT_XBE` if it is elsewhere.
 
-`demo.py` builds the whole game (some minutes the first time, then only what
-changed), says before that whether a window can open and what will draw, and
-runs the game until you end it, in a window at the largest whole scale that fits
-the display. At the end it says how the run ended and prints the window's own
-lines. What it finds wrong with the copy of the data (a map file missing or cut
-short) is said at once and again after the run.
+It says first whether a window can open and what will draw. Then it builds the whole game, some minutes the first time
+and later only what changed, and runs it until you end it, in the largest window whose size is a whole multiple of the
+game's picture. At the end it says how the run ended and prints the window's own lines. What is wrong with your copy of
+the game (a map file missing or cut short) is said at once and again after the run.
 
 | Option | What it does |
 | --- | --- |
@@ -32,11 +31,11 @@ short) is said at once and again after the run.
 | `--driver dummy` | a check that shows nothing anywhere |
 | `--unoptimised`, `--tag TAG`, and more for `port/link.py` after `--` | for work on the port |
 
-It opens a real window on the display it finds and refuses to start where there is
-none. Ctrl+C skips [saving the checkpoint and leaving the session](closing.md#closed-in-a-campaign-level).
-The launcher takes
-a scripted gamepad, the frame file and, in a silent run, the sound's switches
-out of the run's environment; every other setting passes through.
+- It opens a real window on the display it finds and refuses to start where there is none.
+- Ctrl+C ends the game at once. Closing the window [saves the checkpoint and leaves the
+  session](closing.md#closed-in-a-campaign-level) first.
+- Settings in your environment reach the game, but for a scripted gamepad, the frame file and, in a silent run, the
+  sound's.
 
 After the run comes a table with a row for every 100 frames (when, the frames a
 second, the share of pixels that are not black, a checksum of the colours) and the
@@ -91,22 +90,22 @@ or `--root DIR`. Use `--fresh` to try a blank console without losing
 
 - One run at a time: a second one on the same folder is refused, also when the first
   is a game whose `demo.py` is gone.
-- The game itself writes its preferences only once a row of the main menu has been
-  chosen. A run that ends before that leaves the cache's record as it was, so the
-  next start copies the maps again.
+- The game writes its preferences, and with them the list of the maps it has copied,
+  only once a row of the main menu has been chosen. After a run that ends before
+  that the next start copies the maps again.
 
 ## On a Windows PC
 
-Use a [Git clone](../../README.md#on-linux) to make a player folder. For work on the window
+A folder to hand on is made by [player_folder.py](../../link/docs/player_folder.md). For work on the window
 
     python3 port/window/demo.py --windows-folder DIR
 
-builds the Windows program on Linux and has `port/link/player_folder.py` make DIR of it, with networking and with the
-window's options given here written into the program. [A folder for a player](../../link/docs/player_folder.md) lists
-what is in DIR, and [Started by a player](../../runtime/docs/windows.md#started-by-a-player), says what a start does.
-With `--film-decoder DIR` the decoder of the game's films goes in too; without it the PC passes the films over
-([Movies](../../library/docs/movies.md). With `--no-sound` the game in the folder is silent. DIR holds none of the
-game's data.
+calls that script on Linux, in a Git clone, and makes DIR with the window's options given here written into the program.
+[A folder for a player](../../link/docs/player_folder.md) lists what is in DIR, and [Started by a
+player](../../runtime/docs/windows.md#started-by-a-player) says what a start does. With `--film-decoder` the decoder of
+the game's films goes in too; without it the PC passes the films over ([the two
+files](../../library/docs/movies.md#the-windows-decoder)). With `--no-sound` the game in the folder is silent. DIR holds
+none of the game's data.
 
 `recomplauncher.json` in it (kept at the top of this repository) tells
 [RecompLauncher](https://recomplauncher.com) how to install the folder: it takes the
@@ -115,14 +114,10 @@ the launcher's own data folder, and backs up the saves (`u:`) and the preference
 `RECOMPLAUNCHER` set, no start waits for a key. The file is checked against the
 launcher's published format; nobody has started the port from the launcher yet.
 
-`demo.py ... -- --windows --windows-run N` runs the Windows program here under Wine
-for N seconds (with `--windows-desktop` on a desktop of Wine's own that shows
-nothing); the Linux program is then built and not run, unless `--seconds` asks for it.
-
 ## The Windows program under Wine
 
-`demo.py ... -- --windows --windows-run N --windows-desktop` starts the Windows program on a
-desktop of Wine's own with no display driver. No interrupt reaches a program there and nothing
-here stops a Wine process, so a time limit given to it (`HALO2_PORT_WINDOWS_SECONDS`, which
-`--windows-run` sets) is what ends it. When Ctrl+C ends `demo.py` first, it says that the game
-still runs on the kept drives and refuses a new run on them until it has ended.
+`demo.py ... -- --windows --windows-run N` runs the Windows program here under Wine for N seconds. The Linux program is
+then built and not run, unless `--seconds` asks for it. With `--windows-desktop` too it runs on a desktop of Wine's own
+that shows nothing. No Ctrl+C reaches a program there and nothing here stops a Wine process, so only the time limit ends
+it (`HALO2_PORT_WINDOWS_SECONDS`, which `--windows-run` sets). When Ctrl+C ends `demo.py` first, it says that the game
+still runs on the kept drives, and refuses a new run on them until it has ended.

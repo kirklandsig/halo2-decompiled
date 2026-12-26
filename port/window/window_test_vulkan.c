@@ -1,6 +1,6 @@
 /* port/window/window_test_vulkan.c: a stand-in for the host's Vulkan
    loader, for test.py's checks of demo.py's word on what will draw the
-   game (README.md, "Which graphics card draws"). A shared library with the
+   game (docs/demo.md, "Which graphics card draws"). A shared library with the
    calls host/vulkan_devices.c makes, whose devices are made up by the
    environment, so the checks read the same on any host:
 

@@ -7,7 +7,7 @@
    A Windows program takes the C library's names from the runtime's host layer
    (port/runtime/windows), so only the end and the report have a part for
    Windows here. Like every host file it imports no call of the system's that
-   the game's objects define too (README.md, "On Windows: the host side"). */
+   the game's objects define too (docs/how_it_works.md, "On Windows: the host side"). */
 
 #ifdef PORT_ONLINE_NATIVE
 

@@ -28,7 +28,8 @@ libraries. In order it:
 
 1. sets the crash report, and keeps room on the main thread's stack for one after a stack overflow;
 2. asks for the 1 ms timer even with the window hidden, and for no window when a drive is not ready;
-3. has the C library make the arguments and the environment, handles the text window's events and checks for a player's start;
+3. has the C library make the arguments and the environment, handles the text window's events and checks for a
+   player's start;
 4. if it is to run the game itself, reads the settings and reserves the [fixed addresses](memory.md#the-fixed-places),
    starting a new process if necessary;
 5. runs the constructors, by their priorities, calls `main`, and `exit` with its result.

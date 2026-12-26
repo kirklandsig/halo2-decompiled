@@ -31,7 +31,7 @@ READY_STILL, READY_KEPT = 1.2, 0.7
 # of its own.
 MAIN_MENU = 0x6
 # The games list puts its focus back on its first entry, a new game, when a game goes off it, as one does whose answers
-# come two seconds apart (port/online/README.md, "The game's own limits"). The runner moves it down again, as a person
+# come two seconds apart (port/online/docs/system_link_game.md). The runner moves it down again, as a person
 # would, so many times at the most.
 GAMES_LIST, FINDS_MOST = 0xd, 20
 

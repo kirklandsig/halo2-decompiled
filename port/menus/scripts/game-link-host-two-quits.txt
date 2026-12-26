@@ -19,8 +19,8 @@
 # with the guest still in it, which takes the session over. Then the second
 # gamepad's B four times on the main menu and its sign-out dialog (the only
 # controller signed in is the second). A step for the second gamepad has "pad
-# 2" (port/menus/README.md, "A second player"). Needs the player's executable
-# (port/menus/README.md, "A game start").
+# 2" (port/menus/docs/writing_a_path.md). Needs the player's executable
+# (port/menus/README.md, "Running it").
 # menus: --seconds 1070 --tag menus-f --online-loopback 51800,51900 --game-start --cache menus-game-f
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

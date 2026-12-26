@@ -10,7 +10,7 @@
    and the card's thread, which only copies, before those too.
 
    On Linux only an administrator can raise a thread. The scheduler mostly
-   lets one that slept go first; README.md, "The device's clock", has how
+   lets one that slept go first; docs/output.md, "The device's clock", has how
    late these were on a busy PC. */
 #ifndef PORT_SOUND_URGENT_H
 #define PORT_SOUND_URGENT_H

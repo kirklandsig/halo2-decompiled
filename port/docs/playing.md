@@ -23,8 +23,9 @@ The port has no game files in it. You need your own copy, in one of two forms:
 
 Choose the disc image or `default.xbe` when the game asks. It remembers the folder for the next start.
 You can also drop the image or the folder on the program. `play.sh` and `play.cmd` start the same game.
-`READ ME FIRST.txt` has the controls and says what your PC needs. On Linux run `sh play.sh --menu` in
-a terminal in that folder to put the game into the desktop's menu.
+`READ ME FIRST.txt` has the controls and says what your PC needs ([the packages of each Linux
+system](../link/docs/player_folder.md#what-the-folders-need)). On Linux run `sh play.sh --menu` in a terminal in that
+folder to put the game into the desktop's menu.
 
 After the film or the loading screen press Escape at the title. Press Enter to create a profile and Escape to accept the
 suggested name. Choose "Don't Sign In" to reach the main menu.
@@ -59,5 +60,6 @@ System Link in the main menu finds other PCs that run the port on the same netwo
 its own form of the packets. [Playing together](../online/docs/playing_together.md) has the steps for everybody, the
 firewall's too, and what to do when two PCs do not find each other.
 
-**Over the internet** you can use a VPN to join the PCs into one private network. A tester did it with Radmin VPN and no setting: make a room, let every PC join it, and the game appears in
-the list. If the list stays empty, see `PORT_ONLINE_BROADCAST` in [Playing together](../online/docs/playing_together.md).
+**Over the internet** you can use a VPN to join the PCs into one private network. A tester did it with Radmin VPN and
+no setting: make a room, let every PC join it, and the game appears in the list. If the list stays empty, see
+`PORT_ONLINE_BROADCAST` in [Playing together](../online/docs/playing_together.md).

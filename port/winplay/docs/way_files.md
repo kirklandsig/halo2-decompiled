@@ -2,7 +2,7 @@
 
 A way file gives [the automatic player](player_rules.md#going-there) routes and rules for one level.
 Give `run.py` one `--level-way FILE` per file with `--answer-level`. See [the options needed
-together](player_rules.md#the-first-two-levels). If you give several files, each needs a different `level`
+together](running.md#the-whole-campaign). If you give several files, each needs a different `level`
 line. To resume with `--saves-from`, the first file needs both `level` and `start`.
 
 Write one instruction per line in UTF-8. `#` starts a comment. `V` and `W` are trigger volume numbers,
@@ -43,14 +43,12 @@ unit's centre and direction. If a changed file cannot be read, the harness logs 
 | `avoid V X Y R` | the search and the planner keep out of this circle |
 | `hole X Y Z R` | a hole within R of a place on a floor of height Z: every push that would lead over it, in a fight, a retreat or a fetch too, is turned to pass by its rim |
 
-**Checking a file.** The offline check is broken in this tree. From the checkout's root its command is
+**Checking a file.** This command is meant to examine a file's `way` lines against the level's floors, with
+no game running. It does not work today: it calls `level` in `port/play/ways.py`, which has no such function.
 
     python3 port/winplay/plan.py --check FILE --data DATA
 
-`FILE` is a way file and `DATA` contains `maps`. The checker calls `level` in `port/play/ways.py`,
-which has no such function.
-
-The check is meant to examine the `way` lines against the level's floors. It flags legs the planner
+`FILE` is a way file and `DATA` contains `maps`. The check flags legs the planner
 cannot finish or can finish only by a long detour, and probes for a floor at each point and 0.25
 to either side along each axis. A lift or a jump can explain a warning. It also lists weapons within
 3.0 of a route. Places and legs are numbered from 1.

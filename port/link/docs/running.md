@@ -14,7 +14,8 @@ Look in `build/port/try/run.txt` for how the run ended and whether it reached fr
   Use one folder per simultaneous run.
 - **A gamepad.** `--press start-button@20,a-button@40/3` presses Start 20 seconds after the game's input
   starts and A at 40 seconds. Start stays down for the default half second and A for three seconds.
-  `--pad-script FILE` uses a script in place of `--press`. See [the button names, sticks and conditions](../../runtime/docs/gamepad_script.md).
+  `--pad-script FILE` uses a script in place of `--press`. See [the button names, sticks and
+  conditions](../../runtime/docs/gamepad_script.md).
 - **Pictures.** `--frame N` writes frame N to `run/frame.bmp`, counting from 1. `--frame` alone writes the
   first frame and then updates the picture at most once a second by default. `run.txt` gives the number of
   pixels that are not black and the number of colours. `--keep-run-files` keeps the picture until the next
@@ -27,7 +28,7 @@ Look in `build/port/try/run.txt` for how the run ended and whether it reached fr
   including failures. If `strace` is missing the run goes ahead without the list.
 - **The network.** To keep tests from competing for ports, `link.py` sets `PORT_ONLINE_ADDRESS=off` unless
   `HALO2_PORT_WINDOW=1` or you have set any `PORT_ONLINE_` variable. In either case it leaves your
-  [network settings](../../online/docs/playing_together.md) alone.
+  [network settings](../../docs/settings.md#more-on-some-of-them) alone.
 
 ## A program of yours beside a run
 

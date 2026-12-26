@@ -1,5 +1,5 @@
-# port/link/saved_known.tsv: the program's addresses a saved campaign holds, each read through (port/link/README.md, "A
-# campaign saved by another build"); saved_state.py holds a save to these rows.
+# port/link/saved_known.tsv: the program's addresses a saved campaign holds, each read through
+# (port/link/docs/checks.md, "A campaign saved by another build"); saved_state.py holds a save to these rows.
 # A row: the name in the source; "set again" (the game writes it anew after each load) or "not used" (nothing reads the
 # old one after a load); why.
 name	kind	why

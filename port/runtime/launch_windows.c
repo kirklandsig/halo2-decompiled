@@ -61,7 +61,7 @@ int __cdecl _open_osfhandle(intptr_t file, int flags);
 #define ERROR_HELD_BY_ANOTHER 32  /* ERROR_SHARING_VIOLATION */
 #define THE_INPUT ((unsigned long)-10)
 
-/* how the game ends (port/README.md) */
+/* how the game ends (port/docs/trouble.md) */
 #define ENDED_BY_CLOSE 0xc000013aul /* Ctrl+C, and the close of a window */
 #define ENDED_AT_LIMIT 5            /* HALO2_PORT_WINDOWS_SECONDS were over */
 #define ENDED_AS_SECOND 2           /* another copy has the folder of the saves */

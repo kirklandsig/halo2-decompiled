@@ -12,7 +12,7 @@
 # later the first player's start still opens its pause screen in the game, and
 # end game (one up from the first entry) and its dialog end it; the post-game
 # statistics' B back to the lobby and B out to the main menu. Needs the
-# player's executable (port/menus/README.md, "A game start").
+# player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1100 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

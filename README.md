@@ -37,7 +37,8 @@ everyone who did it.
   puts native code in the place of the console's libraries (the Xbox SDK's, the
   movie player and so on, which are not decompiled). The port is the original
   game only, as it was on the console: campaign, split screen, system link and
-  films, with nothing added.
+  films. [Four settings](port/README.md#how-it-differs-from-the-original-and-why)
+  change the game itself, and each is off until you ask.
 - **It is for you to build on.** Better graphics, new platforms, mods, online
   play, tools, research: all of that belongs in projects of your own. Fork the
   repository, take what you need under the [license](#license), and tell us
@@ -89,12 +90,13 @@ files in it. These are test builds, so expect faults.
 
 | System | Download | How far it is |
 | --- | --- | --- |
-| Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. A tester has played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
+| Windows | the newest Windows build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | The most tested. Two testers have played the campaign from its first level to its end. On testers' own PCs it runs at a steady 30 pictures a second, as many as the console draws, and split screen and system link between two PCs work |
 | Mac with Apple Silicon | [Scarlet-Noble's releases](https://github.com/Scarlet-Noble/halo2-decompiled/releases) | Very early. Scarlet-Noble made the [Mac port](port/macos/README.md) and publishes its builds. It has been played past the first level on one Mac, with sound and a gamepad |
 | Android | the newest Android build on the [releases page](https://github.com/kirklandsig/halo2-decompiled/releases) | Early. Touch controls or a gamepad. On a Retroid Pocket 6 it runs at the console's speed, on a slower phone it runs slowly. We would love to hear from yours |
-| Linux | build it yourself: [port/README.md](port/README.md) says how | What the port is developed on |
+| Linux | build it yourself: [On Linux](port/README.md#on-linux) has the commands | What the port is developed on |
 
-Each release page says what the build needs and how to start it. For the films
+Each release page says what the build needs and how to start it, and
+[Playing](port/docs/playing.md) has the first start and the keys. For the films
 put the disc's `bink` folder beside `maps`. The Windows and Android downloads
 have the decoder in them. **Tell us how it went** in
 [the testers' issue](https://github.com/kirklandsig/halo2-decompiled/issues/2316).
@@ -142,9 +144,9 @@ automatically and gives no readable source.
 the downloads. It needs no emulator. Campaign, split screen, system link and
 films work, on Windows with the graphics card's own Vulkan driver.
 
-**Can I play it online?** System link works between PCs on one network. The
-console's online service was shut down in 2010, and the port doesn't replace
-it.
+**Can I play it online?** System link works between PCs on one network
+([how](port/online/docs/playing_together.md)). The console's online service was
+shut down in 2010, and the port doesn't replace it.
 
 **May I use this for a mod or a port of my own?** Yes, that is what it is for,
 under the terms of the [license](#license).

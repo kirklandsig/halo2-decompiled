@@ -124,6 +124,7 @@ builds a table whose entries jump through the port's table. `linux-names.tsv` re
 
 The bridge cannot fix a different class layout. A pointer to a member function takes 8 bytes here and 4 in
 Microsoft's layout. A virtual destructor takes an extra slot, and some classes refer to slots by number.
-GCC also cannot read Microsoft's inline assembly. See [what each compiler can build](../../compat/docs/compiler.md#current-numbers).
+GCC also cannot read Microsoft's inline assembly. See [what each compiler can
+build](../../compat/docs/compiler.md#current-numbers).
 
 GCC's objects get `-fcheck-new -fno-rtti -fno-exceptions -fno-stack-protector`.

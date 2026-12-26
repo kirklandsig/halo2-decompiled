@@ -1,7 +1,8 @@
 # The tests
 
-Run these tests from the checkout's root with `python3`. Each script is a separate command.
-None opens a window on the display or needs your copy of the game.
+An index of the usual tests, a line for each. The README of each folder has the rest, and what they need. Run them from
+the checkout's root; each script is a separate command. None in the table opens a window on the display, and none needs
+your copy of the game.
 
 - `TAG` is the name of a build under `build/port`, such as `work` from
   [First steps for work](../README.md#first-steps-for-work). `COMMIT` is the Git revision to compare with.
@@ -11,6 +12,7 @@ None opens a window on the display or needs your copy of the game.
 
 | Command, from the checkout's root | What it tests |
 | --- | --- |
+| `python3 -m pytest -q` | the tools and the source as text, in `tests/`: among them that every link in the guides leads somewhere (`tests/test_links.py`). `pip install -r requirements-dev.txt` brings pytest. Tests that need the console's program or its SDK are skipped without them |
 | `python3 port/probe.py` | which game files GCC reads. For the port's Linux compiler use `--compiler clang --target msvc-elf`. Read the count of files that compile in `build/port/probe/summary.txt` |
 | `python3 port/compat/msvc_runtime_test.py` | the compiler layer's runtime: the C library as the game meets it, `new` and `delete`, the reports, 40,000 random numbers printed; `--target msvc --wine` as Windows programs |
 | `python3 port/runtime/settings_test.py` | that each setting the code reads is in [Settings](settings.md) and each one there is read, that the player's file has no other than a PC needs, and that the scripts and the Python programs read it alike |

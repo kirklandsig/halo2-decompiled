@@ -18,7 +18,7 @@
    window need only wait for a save or a session to end.
    HALO2_PORT_WINDOW_CLOSE=now skips that wait.
 
-   See README.md, "When the addresses run out" and "Closed in a campaign
+   See docs/closing.md, "When the addresses run out" and "Closed in a campaign
    level". */
 
 #ifndef _WIN32

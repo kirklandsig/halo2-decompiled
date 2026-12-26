@@ -1,5 +1,5 @@
 """The step of a script that measures something in a game: finds what plays it, by the words in its comment ({game kills
-2}, {campaign saved}, ...). README.md lists them all ("A player's settings", "How a game ends")."""
+2}, {campaign saved}, ...). docs/measuring.md lists them all ("A player's settings", "How a game ends")."""
 import struct
 
 from measures.campaign import campaign_step

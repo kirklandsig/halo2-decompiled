@@ -1,7 +1,8 @@
 # What moves by the update, by the drawn picture, by the clock
 
-For work on more than 30 pictures a second: which part of the game would then go too fast, and which not. The tables
-name the game's functions, with the file of `src/` that has them.
+The game draws 30 pictures a second and moves its world 30 times a second. This page is for a fork that wants to draw
+more: which part of the game would then go too fast, and which not. The port itself [stays at the console's
+rate](../../README.md#how-to-help). The tables name the game's functions, with the file of `src/` that has them.
 
 ## How the game keeps time
 
@@ -13,15 +14,16 @@ name the game's functions, with the file of `src/` that has them.
 - **Updates**: `game_time_compute_frame_ticks` (game_time_and_random.cpp) turns that time into 30 updates a second. It
   keeps what is left over for the next picture, so a picture has none, one or two; more than two are dropped and the
   game runs slower than the clock. `game_loop_tick` (game_loop.cpp) is one update.
-- **With 60 pictures** (one refresh in `main_time_advance_frame`) every second picture has no update. Nothing in
-  `game_time_compute_frame_ticks` has to change.
+- **With 60 pictures a second**, that is when `main_time_advance_frame` waits for one refresh and not for two, every
+  second picture has no update. Nothing in `game_time_compute_frame_ticks` has to change.
 
 Three kinds of thing follow. What takes the picture's time is right at any rate. What belongs to the update keeps its
 speed and moves in 30 steps a second, however many pictures are drawn. **What takes one step a picture and asks for no
 time goes twice as fast with 60.**
 
-In the tables, *counted* means that the test below has counted the function in the running game; *read* that no map
-played with it had the thing, and the row is from the source alone.
+In the tables, *counted* means that [the test at the end of this page](#counting-it-in-the-running-game) has counted the
+function's calls in the running game. *Read* means that nothing it played had the thing, and the row is from the source
+alone.
 
 ## Twice as fast with 60 pictures: these need the time
 
@@ -83,8 +85,9 @@ places between two updates, 60 pictures show a smooth turn and a walk in 30 step
 
 ## Counting it in the running game
 
-The count in the running game needs a program with a call at the start of each function, a script for the gamepad that
-reaches a game, the folder of the player's game files and, as every run of the game, `HALO2_PORT_XBE`:
+The count needs a program with a call at the start of each function, which the first line builds; a gamepad script that
+reaches a game, such as `port/play/scripts/campaign.txt`; the folder that has your copy's maps folder in it; and its
+executable in `HALO2_PORT_XBE`:
 
     python3 port/link.py --compiler clang --tag count --port-opt 3 --game-opt 2 --flag=-finstrument-functions
     python3 port/compat/update_rate_test.py --tag count --data FOLDER --script FILE --seconds 600 --list build/count.tsv

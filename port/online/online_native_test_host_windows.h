@@ -2,7 +2,7 @@
    settings, and a second process, which is this program started again.
    online_native_test_host.c includes this file and nothing else does;
    online_native_test_host_posix.h is its twin. No Windows header is used, and the
-   system's calls are looked up at run time (README.md, "On Windows"). */
+   system's calls are looked up at run time (docs/how_it_works.md, "On Windows"). */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H
 

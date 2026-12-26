@@ -68,7 +68,7 @@ files the Windows output test reads. `--baseline` counts the game's calls withou
 | --- | --- | --- |
 | startup to effects, game | each call by itself, and the game's own sound driver on the device | the `*_test.cpp` files, in the game's own build |
 | mixer, processing | every sample against a second working in Python | `test_reference.py`, `mixer_test.cpp`, `processing_test.cpp` |
-| host outputs | every frame arrives once, in order, without a gap: slow, fast, lost and late hosts, changes of devices, the delay the queue tells | `test_outputs.py`, `test_queue.py`, `test_lost_hosts.py`, `outputs_test.c`; `follow_test.c`, hours of playing on a clock of its own |
+| host outputs | the frames arrive in order, and each one dropped, repeated or missing is counted: slow, fast, lost and late hosts, changes of devices, the delay the queue tells | `test_outputs.py`, `test_queue.py`, `test_lost_hosts.py`, `outputs_test.c`; `follow_test.c`, hours of playing on a clock of its own |
 | device clock, clock edges, device order | the sound goes on while the game does not call; a PC that slept; three devices in one program | `test_clock.py`, `clock_test.c`, `order_test.c` |
 | six speakers, host speakers | each speaker's own sound, in each system's order; what the system says it has | `test_speakers.py`, `surround_test.c` |
 | positions, room sends, gliding gains | every sample of a sound that is placed, moved or cut off | `test_positions.py`, `positions_test.c` |

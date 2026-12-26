@@ -24,7 +24,7 @@ If a check fails, write down its number and what happened. Run `make-report.cmd`
 | 11 | After a checkpoint, click the game window's cross once. Wait for the game to end. Start again with the same profile and choose the saved campaign | The title says that it saves. After some seconds the window and the game in Task Manager are gone. The campaign resumes at the last checkpoint |
 | 12 | Sign out of Windows with the game open, sign in again and press Shift five times | Windows reports no unresponsive program. The Sticky Keys shortcut works as it did before the game |
 
-On Linux [start with `demo.py`](../README.md) and read the log on the terminal.
+On Linux [start with `demo.py`](demo.md) and read the log on the terminal.
 Skip 6 and 12. On X11 a line across the picture in 3 can depend on
 [the wait for the display's refresh](picture.md#waiting-for-the-displays-refresh).
 

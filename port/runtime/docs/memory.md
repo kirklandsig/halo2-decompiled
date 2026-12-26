@@ -60,5 +60,5 @@ memory for them, at an address the host picks, 32 blocks at most:
   it writes anew for each draw. Some systems refuse these permissions.
 
 Both allocation calls return NULL and set `errno` on failure. Their callers can go on without the block.
-The Windows crash report names the block containing the fault address. On Linux the port's C code calls with the stack on a 16-byte boundary, on Windows
-on a 4-byte one: written code aligns it itself where it must.
+The Windows crash report names the block containing the fault address. On Linux the port's C code calls with the stack
+on a 16-byte boundary, on Windows on a 4-byte one: written code aligns it itself where it must.

@@ -1,5 +1,5 @@
 /* port: the native networking's quality-of-service probes between machines, and
-   the word that a copy is here (README.md, "The native families").
+   the word that a copy is here (docs/how_it_works.md).
 
    A probe is a small datagram that the machine it goes to answers at once. By
    it the game measures the way to another machine and gets the description of

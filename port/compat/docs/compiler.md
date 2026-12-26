@@ -28,10 +28,6 @@ go through [the float rounding step](float_rounding.md). The table explains the 
 In particular, `-mllvm -enable-load-in-loop-pre=false` keeps a loop waiting for another thread
 from reading its flag just once.
 
-`link.py` adds [further flags when optimising](../../link/docs/program.md#an-optimised-game-build).
-In particular, `-mllvm -enable-load-in-loop-pre=false` keeps a loop waiting for another thread
-from reading its flag just once.
-
 The port's own C files are code of the host, built for `i686-linux-gnu` or `i686-pc-windows-msvc`
 with `-msse2 -mfpmath=sse`. On Linux they also need `-mstackrealign`: the game keeps its stack
 aligned to 4 bytes, the host's code expects 16.

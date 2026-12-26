@@ -3,7 +3,7 @@
    filter. Test recovery from renderer failures and print picture checksums
    for comparing two builds. */
 
-/* ---- the picture in a window of another size (README.md, "The
+/* ---- the picture in a window of another size (docs/picture.md, "The
    picture"), worked out here again from its rule ---- */
 
 struct fit { unsigned int x, y, width, height; };
@@ -426,7 +426,7 @@ static void mode_renderer()
 		"other side of it\n", g_near);
 }
 
-/* ---- the picture's filter (README.md, "Sharp or smooth pixels"), worked
+/* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"), worked
    out here again from its rule ---- */
 
 /* a frame for the filter: every colour byte of every pixel from a hash of
@@ -478,7 +478,7 @@ static int whole_below(double x)
 /* the place of a picture pixel's centre in the magnified frame, less a
    half (so that whole numbers are the magnified pixels' centres); rounded
    to a 256th of a magnified pixel, halves up, as the window's own drawing
-   places it (README.md), or exact */
+   places it (docs/picture.md), or exact */
 static double filter_place(unsigned int at, unsigned int magnified, unsigned int count, bool rounded)
 {
 	double place = (at + 0.5) * magnified / count;

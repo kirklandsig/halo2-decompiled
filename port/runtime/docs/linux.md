@@ -20,7 +20,7 @@ tag and `FOLDER` with the destination.
     python3 port/runtime/linux/folder.py FOLDER build/port/TAG/image-run.elf
 
 Look for `halo2-port` and `play.sh` in `FOLDER`. For a folder to hand on use
-[the player folder command](../../link/README.md#building-and-running-the-port).
+[the player folder command](../../link/docs/player_folder.md).
 
 ## After a game
 

@@ -12,7 +12,7 @@
 # on); then start, A on the pause screen's first entry (quit) and its dialog's
 # first choice: team 1 has no player left, and the host's game ends by itself;
 # B and B on the main menu's sign-out dialog. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# (port/menus/README.md, "Running it").
 # menus: --seconds 1300 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

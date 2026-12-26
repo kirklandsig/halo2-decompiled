@@ -21,7 +21,7 @@
      five of them). Windows's socket library exports the same five, and a file
      that imported one would bring the system's function into the link beside
      the port's. So the Windows part looks every call up at run time
-     (README.md, "On Windows"). build_test.py checks this on both hosts. */
+     (docs/how_it_works.md, "On Windows"). build_test.py checks this on both hosts. */
 #ifndef PORT_ONLINE_HOST_H
 #define PORT_ONLINE_HOST_H
 

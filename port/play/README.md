@@ -21,7 +21,8 @@ There are three layers, and each can be used without the next:
 
 On Linux install [the build tools and 32-bit libraries](../docs/building.md#the-tools).
 Run the examples from the repository's root. `FOLDER` is the folder containing `maps`, and `FILE` is your
-`default.xbe` beside `maps`. Both are only read. If you have a disc image, [unpack it first](../docs/building.md#what-each-command-makes).
+`default.xbe` beside `maps`. Both are only read. If you have a disc image, [unpack it
+first](../docs/building.md#what-each-command-makes).
 
     # the menus and the first level's opening, a picture every 10 s
     python3 port/play/run.py --script campaign --seconds 480 --every 10 --png \
@@ -37,7 +38,7 @@ Run the examples from the repository's root. `FOLDER` is the folder containing `
     python3 port/play/run.py --no-data --seconds 20      # start-up and the frame loop, no data
     python3 port/play/run.py --script campaign --dry-run # the command and settings, no run
 
-The physics library takes [start-up values](../docs/playing.md#your-copy-of-the-game) from `default.xbe`.
+The physics library takes [start-up values](../library/README.md#physics-start-up) from `default.xbe`.
 Without them the menus work but a level stops as it begins. `run.py` never opens that file.
 The report says "(the player's executable)", and the
 raw register and stack words that `link.py` writes at a fault are taken out of the logs.
@@ -133,7 +134,7 @@ used it.
 
 | Page | What it has |
 | --- | --- |
-| [A run's options](harness/arguments.py) | [The report](harness/report.py), [the folders and their locks](harness/folders.py), [port bases](harness/network.py) and [how `link.py` follows a run](../link/docs/running.md) |
+| [A run, its options and its report](docs/running.md) | several runs at once, port bases, what a run leaves; [Several runs at once](docs/running.md#several-runs-at-once), [Settings](docs/running.md#settings), [The report](docs/running.md#the-report), [Watching the game from outside](docs/running.md#watching-the-game-from-outside) |
 | [The scripts](docs/scripts.md) | screens, seconds, reads or ticks; the menus by their screens; [The other menu paths](docs/scripts.md#the-other-menu-paths), [The campaign for two and more players on one copy](docs/scripts.md#the-campaign-for-two-and-more-players-on-one-copy), [System link with two copies](docs/scripts.md#system-link-with-two-copies), [The lobby's wait for the map copies](docs/scripts.md#the-lobbys-wait-for-the-map-copies) |
 | [The driver](docs/driver.md) | [The driver's files](docs/driver.md#the-drivers-files), [The driver's rules](docs/driver.md#the-drivers-rules), [The driver's options](docs/driver.md#the-drivers-options), [Runs from a kept save](docs/driver.md#runs-from-a-kept-save) and [From a level's start by the level list](docs/driver.md#runs-from-a-kept-save), [Planning a way (`ways.py`)](docs/driver.md#planning-a-way-wayspy) |
 | [The campaign, level by level](docs/levels.md) | [The first and the second level](docs/levels.md#the-first-and-the-second-level), [The third level](docs/levels.md#the-third-level), [The fourth level](docs/levels.md#the-fourth-level), [The fifth level](docs/levels.md#the-fifth-level), [The sixth level](docs/levels.md#the-sixth-level), [The seventh level](docs/levels.md#the-seventh-level), [The eighth to the fifteenth level](docs/levels.md#the-eighth-to-the-fifteenth-level), [How far each level was played](docs/levels.md#how-far-each-level-was-played) |

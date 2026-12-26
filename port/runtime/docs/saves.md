@@ -12,9 +12,9 @@ game lists the profiles in one order on every system.
 - **Replacing a file.** Normally the runtime writes `NAME.port-new-NUMBER` beside the old file. When the game
   closes it the runtime flushes it to disk and renames it to `NAME.port-whole`. From then on a reader can use
   the new file even if the last rename to `NAME` has to wait. If another program holds the old name, the runtime
-  retries for a second, then the file
-  is copied over the old one; a copy cut off is made again at the next start. A new file that a virus scanner holds for
-  longer than six seconds gets its place when the game next opens the save or lists the saves.
+  retries for a second, then copies the file over the old one; a copy cut off is made again at the next start. A new
+  file that a virus scanner holds for longer than six seconds gets its place when the game next opens the save or lists
+  the saves.
 - **A new name.** The game makes a new save, deletes the old one, and only then writes the new one's file. The runtime
   keeps the old one until that is whole: with its name put away (`savename.old-` and the new folder's number), or still
   listed where another program holds the name. After an end in between it has its name back at the next start.

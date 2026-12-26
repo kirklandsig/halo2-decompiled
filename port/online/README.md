@@ -120,28 +120,27 @@ the tests read it and never write it. `--reuse` keeps an earlier link of the
 same `--tag` (`online-system-link` without it). Anything in a map also needs
 `HALO2_PORT_XBE`, the path of your copy's `default.xbe`. No window opens, and
 everything runs on the loopback interface or in private networks: nothing leaves
-the machine. Output goes to `build/port/TAG/`. [The tests](#testing-a-change) lists the
-other scripts, for each subject.
+the machine. Output goes to `build/port/TAG/`.
 
 | Script | What it checks | Needs |
 | --- | --- | --- |
 | `build_test.py` | Every offline answer. `--native`: the native calls on the loopback interface, the name rule, the scripted gamepads, and a stack overflow on each of the headset's threads. `--windows` builds them as Windows programs, with a real PC's ways; `--wine` runs them; `--windows-library ucrtbase` takes the other C library. `--cc`, `--std`, `--compiler gcc` and `--host-headers` are other ways to build. | clang; for Windows, `lld-link` and Wine's 32-bit DLLs |
 | `online_host_test.py` | Two, three and four copies on one PC wait until all have chosen their ports, then take them; one that finds no ports says so once; the highest base a setting may name; what a copy says of a headset that lacks an end, and of a list of addresses or bases that it cannot read whole; and the ports that the tests take. | Linux with user namespaces |
 | `fault_report_test.py` | A fault on the main thread, on another one, and where a stack has run out: the whole-game tests report each and end with their own status. | Linux |
-| `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | the same |
+| `changing_network_test.py` | 19 parts, 20 seconds: every set of ports taken, and one port of the copy's own; which card is taken; a VPN started after the game; whom the PC's other addresses are told; a cable out, another address, a network away for 1.5 to 13 seconds; a datagram that comes twice or to the wrong machine; a session that names no machine; floods. | Linux with user namespaces |
 | `headset_server_test.py` | The sound server starts after the game, goes and comes back: the headset plays and records again, and sends nothing of a room in which nobody speaks. | Linux |
 | `full_house_compare_test.py` | Made-up lists with a fault each: the comparison of the copies finds every one. | nothing |
 | `full_house_plans_test.py` | A made-up world without the game: every vehicle is laid on its roof in turn, a driver who is stuck backs off, and every copy hears of a meeting, whichever copy leads. | Linux |
 | `menu_run_test.py` | `menu_run.py --windows-desktop`: the program is found and followed on its own desktop, one that never starts ends the copy. | nothing |
 | `online_service_test.py` | The online service past start-up. | the link |
 | `system_link_test.py` | Five copies: find, stay alone, join. `--no-join` finds only. | the link |
-| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names. 35 seconds. | the link; Linux |
-| `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with `nft` |
+| `stranger_test.py` | Searches without end, noise, damaged datagrams from outside and in the members' names. 35 seconds. | the link; Linux with user namespaces |
+| `home_network_test.py` | 21 layouts of two PCs' networks, 10 seconds each. `--windows host` or `client` makes that copy a Windows program. | the link; Linux with user namespaces and `nft` |
 | `system_link_game_test.py` | [A game](docs/tests.md#the-game-test). | the link, the maps |
-| `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the same; Linux |
-| `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the same |
-| `full_house_test.py` | [Up to 16 players](docs/tests.md#the-full-house-test). | the same |
-| `menu_run.py` | [Copies driven through the menus](docs/tests.md#through-the-menus). | the same |
+| `network_away_test.py` | A game that loses its network again and again, 90 seconds. `--how`, `--away`, `--every`, `--map-seconds` and `--expect` set how: `--how sleep` has the PC sleep, `--second-card` leaves it another card. | the link, the maps; Linux with user namespaces |
+| `poor_network_test.py` | A game over a relay with a delay, a loss and swapped datagrams. `--grid` plays nine networks; on the worst of them a join can fail, and so the test. | the link, the maps; Linux with user namespaces |
+| `full_house_test.py` | [Up to 16 players](docs/tests.md#the-full-house-test). | the link, the maps; Linux with user namespaces |
+| `menu_run.py` | [Copies driven through the menus](docs/tests.md#through-the-menus). | the link, the maps |
 
 "The link" is `port/link.py`'s build of the whole game, which a script makes
 itself unless `--reuse` finds one. The whole-game tests take `--windows` for
@@ -151,8 +150,6 @@ anything of Wine's: each copy has a time limit and ends itself. Copies of both
 kinds compare what they saw by the wall clock, since Wine's steady clock drifts
 from the POSIX programs'. On a busy machine run one at a time: a copy whose
 frames take seconds meets the game's own limits.
-
-[The options of the larger tests](docs/tests.md) are on a page of their own.
 
 ## Where the rest is
 

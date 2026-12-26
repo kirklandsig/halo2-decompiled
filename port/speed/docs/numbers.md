@@ -46,7 +46,7 @@ the busiest tenth of their frames. More drawing threads cannot share that
 work. About two thirds went on turning the game's calls into draws,
 putting triangles together and copying them into the queue.
 
-**The main thread on the Vulkan path.** `--graphics quiet` puts a
+**The main thread on the Vulkan path.** [`--graphics quiet`](measuring.md#one-run) puts a
 [stand-in](../host/quiet_card.c) in place of the Vulkan driver. It
 accepts the commands and draws nothing. These times leave out the work
 of a real driver and card.
@@ -92,7 +92,7 @@ range in brackets.
 | twelve of three campaign levels, 110 to 1,610 draws | 207 ms (96 to 524) | 265 ms (108 to 743) | 503 ms (183 to 1,229) |
 | eight of two multiplayer maps, four players, 100 to 620 draws | 82 ms (19 to 165) | 101 ms (26 to 209) | 177 ms (41 to 346) |
 
-**With two or four processors.** `small_pc.py` limited the Linux and
+**With two or four processors.** [`small_pc.py`](measuring.md#on-a-small-pc) limited the Linux and
 Windows programs to a few processors of the same host. Other programs
 shared those processors. The card in the first two rows is the stand-in
 used above.
@@ -127,9 +127,9 @@ and waits for the next vertical blank between pieces. The port supplies
 those [clock ticks](../../graphics/docs/device.md#a-frames-way-to-the-screen)
 at 60 Hz or 50 Hz. From the difficulty screen to the first level took
 7 to 10 s while the game copied the map to its cache, and 3.6 s on a
-later load. In the
-software drawing such a frame takes about 50 ms of all threads, so a PC whose
-processors cannot do that between two blanks loads more slowly.
+later load. With software drawing such a frame takes about 50 ms of all
+threads, so a PC whose processors cannot do that between two blanks loads
+more slowly.
 
 **Memory** stayed steady in an hour's play on the Vulkan path with
 `--graphics quiet` (88,000 frames). The program used 181 MB after five

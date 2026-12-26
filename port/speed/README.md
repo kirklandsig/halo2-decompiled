@@ -80,13 +80,9 @@ the checks it could not run `NOT RUN`. Use `python3 port/graphics/test.py --requ
 to make a missing Vulkan device fail the frame test. Both suites exit with 1
 when a check fails.
 
-After a change to the drawing, check that the frame checksums stay the same
-by default and with each setting in the list below. The graphics suite clears
-your settings. Pass each one through `--graphics` like this:
-
-    python3 port/speed/test.py --graphics HALO2_PORT_PIXEL_WIDE=check
-
-[Which checks to run, and what each host test proves](docs/tests.md) has the list.
+After a change to the drawing, the frame checksums must stay the same by default and with each setting
+that turns a shorter way off or checks it. [The tests of the drawing](docs/tests.md) lists those settings,
+says how to run the frames with one of them, and what each host test proves.
 
 ## Where the rest is
 

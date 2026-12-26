@@ -15,7 +15,7 @@
    (port_window_fit). A backend draws the frame there, by the nearest
    pixel (port_window_draw), or has the system scale it to that place.
 
-   The picture's filter (HALO2_PORT_WINDOW_FILTER, README.md "Sharp or
+   The picture's filter (HALO2_PORT_WINDOW_FILTER, docs/picture.md "Sharp or
    smooth pixels"): nearest (the default: each picture pixel the frame's
    pixel nearest its centre), linear (each picture pixel blended from the
    four frame pixels round its centre, weighted by distance) or sharp (the
@@ -83,7 +83,7 @@ struct port_window_backend
 	   it after that, while the program may still be ending; 1 when the
 	   backend did it */
 	int (*hide)(void);
-	/* README.md "Where the events' time goes": 0 when the
+	/* docs/scripts_and_counts.md "Where the events' time goes": 0 when the
 	   system's queue holds no message of any kind now (so a pump would
 	   take nothing), 1 when it may hold one; NULL when the backend cannot
 	   tell cheaply (its pump is always made). Asked at a frame whose
@@ -195,7 +195,7 @@ int port_window_smoothing(unsigned frame_width, unsigned frame_height, unsigned 
 /* the filter's name (nearest, linear or sharp), for the opening line */
 const char *port_window_filter_name(void);
 
-/* the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC, README.md
+/* the wait for the display's refresh (HALO2_PORT_WINDOW_VSYNC, docs/picture.md
    "Waiting for the display's refresh"): 1 when the setting asks for it
    (read before a backend's open). A backend whose drawing has the wait
    says so (waits 1, with the display's refresh rate in hertz, 0 when not
@@ -210,7 +210,7 @@ void port_window_on_refresh_wait(int waits, int hertz);
 void port_window_on_waited(double seconds);
 double port_window_clock(void);
 
-/* the showing's parts (README.md "The window's own cost"): a
+/* the showing's parts (docs/scripts_and_counts.md "The window's own cost"): a
    backend's show tells the seconds each part of a frame took, timed with
    port_window_clock. PORT_WINDOW_PART_COPY: the frame's pixels read into
    memory of the window's or the library's (the window's surface drawn,
@@ -227,7 +227,7 @@ double port_window_clock(void);
 #define PORT_WINDOW_PARTS 3
 void port_window_on_part(int part, double seconds);
 
-/* the events' parts (README.md "Where the events' time goes"):
+/* the events' parts (docs/scripts_and_counts.md "Where the events' time goes"):
    a backend's pump tells the seconds each ask of its queue took (the
    number PORT_WINDOW_EVENT_ASK when the ask gave a message,
    PORT_WINDOW_EVENT_EMPTY for the last, which found the queue empty), each
@@ -240,7 +240,7 @@ void port_window_on_event_part(int part, double seconds);
 void port_window_on_message(int kind);
 
 /* a window with a thread of its own
-   (window_system.c, HALO2_PORT_WINDOW_THREAD; README.md "Held by its title
+   (window_system.c, HALO2_PORT_WINDOW_THREAD; docs/desktops.md "Held by its title
    bar"). Its backend says so once it is open (port_window_on_thread) and
    then makes the calls above from that thread, at any moment, and its
    pump takes nothing.

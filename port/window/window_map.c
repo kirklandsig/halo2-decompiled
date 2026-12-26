@@ -1,6 +1,6 @@
 /* port/window/window_map.c: which key, mouse button or motion of the mouse
    drives which part of the gamepad. The port has a map of its own; a player
-   changes it, or gives a whole one, in a line of text (README.md, "Your own
+   changes it, or gives a whole one, in a line of text (docs/controls.md, "Your own
    keys" and "The map"):
 
        lefttrigger:f, white:v, rightstick:mouseright
@@ -10,7 +10,7 @@
    line gives it (none: no key), a key it gives away is taken from the button
    that had it, and all else stays. The second one, which begins with the word
    keyboard, is a whole map in the form of the gamepads' lines
-   (port/runtime/README.md, "Maps for pads with another layout"): what it
+   (port/runtime/docs/gamepads.md, "Maps for pads with another layout"): what it
    leaves out does nothing.
 
    The lines are read one after the other, each into the map as it is by then.
@@ -25,7 +25,7 @@
 #include "window_parts.h"
 #include "../runtime/gamepad_maps.h" /* port_map_plain */
 
-/* the port's own map (README.md, "The controls") */
+/* the port's own map (docs/controls.md, "The controls") */
 static const char port_window_default_map[] =
 	"keyboard,default,"
 	"a:space,a:enter,b:q,b:backspace,x:e,x:r,y:1,y:wheelup,y:wheeldown,"

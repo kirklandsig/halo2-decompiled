@@ -13,8 +13,8 @@ Set these variables in the environment before starting the program.
 | the software path's draws by shape, the visibility tests, counts of push buffer commands by writer and method | `HALO2_PORT_RASTER_CENSUS`, `HALO2_PORT_VISIBILITY_LOG`, `HALO2_PORT_PUSH_RECORD` |
 | both paths drawing everything, and each frame compared | `HALO2_PORT_GRAPHICS_CHECK=1` with Vulkan |
 
-Give each log or table the name of a file to write. `HALO2_PORT_PASSED_OVER=1` sends
-its report to standard error instead.
+Give each log or table the name of a file to write; [Settings](../../docs/settings.md) has the values of each.
+`HALO2_PORT_PASSED_OVER=1` sends its report to standard error instead.
 
 **To compare the two paths**, set `HALO2_PORT_GRAPHICS=vulkan`, `HALO2_PORT_GRAPHICS_CHECK=1`
 and `HALO2_PORT_FRAME_FILE=frame.bmp`. Check that the log says "Vulkan backend on".

@@ -342,7 +342,7 @@ static void port_target_step_corners(struct port_triangle *triangles, unsigned c
 /* the depth bias (D3DRS_ZBIAS), which the game sets to 1 or 8 for what it lays on a surface already drawn
    (render_device.cpp). Each step of it brings a triangle towards the eye by one step of the depth word and by the
    change of its depth across one pixel, so that no pixel of it lies behind the surface's, whose triangles are cut
-   another way. The console's own step is not known: this one is a choice (port/speed/README.md). On z the corners'
+   another way. The console's own step is not known: this one is a choice (docs/picture_rules.md). On z the corners'
    depths move; on w their w does, by a 64th at most and never past the near plane */
 static void port_target_bias(struct port_triangle *triangles, unsigned count, struct port_pixel_state const *pixel, DWORD bias)
 {
@@ -385,7 +385,7 @@ static void port_target_bias(struct port_triangle *triangles, unsigned count, st
    would draw something else by accident: the floor under an object, which the texture of the object's shadow darkens,
    black by the one and unchanged by the other.
 
-   The port's choice, for both paths (port/speed/README.md): the whole triangle reads a place far before the texture's
+   The port's choice, for both paths (docs/picture_rules.md): the whole triangle reads a place far before the texture's
    first texel, and each address mode answers as for any place out there. (The border mode gives the border's colour,
    which for the shadow is the white that darkens nothing.) The fourth part, which divides the others, is 1. Only the
    stages the draw reads are looked at */

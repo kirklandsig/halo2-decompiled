@@ -1,5 +1,5 @@
 # port/link/names_known.tsv: the names two files give different meanings, read through, each with why it is or is not a
-# fault (port/link/README.md, "One name, two meanings"). Every link of the port's compiler holds bodies.tsv to the body
+# fault (port/link/docs/checks.md). Every link of the port's compiler holds bodies.tsv to the body
 # rows, and --reach holds signatures.tsv to the signature and global rows; port/link/link_test.py's default run fails
 # when the game's files have a signature or global row this list lacks.
 # A row: kind (body: an inline definition the files that have it do not agree on, of which a program keeps one;

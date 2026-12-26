@@ -1,6 +1,6 @@
 /* Shared controller map parsing. Both backends read the same fields,
    platform conditions and ignore lists. Each binds the resulting controls
-   to its own device codes. See README.md for the map format. Include it after
+   to its own device codes. See docs/gamepads.md for the map format. Include it after
    the C library's calls: <stdio.h>, <stdlib.h> and <string.h>, on Windows
    host_windows.h. */
 

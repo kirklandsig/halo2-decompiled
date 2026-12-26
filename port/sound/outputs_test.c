@@ -253,7 +253,7 @@ static void spread_numbered(unsigned long first, unsigned long count, unsigned l
 }
 
 /* The game updates its sound once a frame, after drawing it, and that
-   update renders the whole time since the last one (port/sound/README.md);
+   update renders the whole time since the last one (port/sound/docs/mixing.md);
    this does the same with numbered frames. */
 static void passes(unsigned long total, const char *lengths, unsigned long spread_ms)
 {

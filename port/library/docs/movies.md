@@ -1,18 +1,24 @@
 # Movies
 
-The game's films play. `movie.c` answers the game's eleven film calls: it reads the film's file with a reader of its own
+How the port plays the game's films, for work on `port/library/movie*`. To get the films to play on your PC, see [the
+packages](../../link/docs/player_folder.md#what-the-folders-need) on Linux and [the two files](#the-windows-decoder) on
+Windows.
+
+`movie.c` answers the game's eleven film calls: it reads the film's file with a reader of its own
 (`film_file.h`), has FFmpeg's libavcodec decode the pictures and the sound (`movie_decoder.h` loads it by name while the
 game runs), writes each picture into the texture the game draws, and plays the sound through the game's sound device.
 Nothing of FFmpeg is compiled in, and of its libraries only libavcodec and libavutil are used.
 
 When the decoder is not installed, or a film's file is missing or is no film, opening it returns a null handle and one
-line on standard error says why. The game then releases its reservation and returns before it reads the film's size,
-configures a track or creates a texture, and its activity query returns false: the film after the start is passed over,
-the menu that was left alone starts its idle time again, and the script that asked for a film returns to its caller.
-Nothing else changes. [Playback setup and update](../../../src/movie_player.cpp), [the film after the
-start](../../../src/main_requests.cpp), [the idle menu](../../../src/user_interface_attract_mode.cpp),
+line on standard error says why. The game then gives its memory back and says that no film plays: the film after the
+start is passed over, the menu that was left alone starts its idle time again, and the script that asked for a film goes
+on. Nothing else changes. The game's side: [playback setup and update](../../../src/movie_player.cpp), [the film after
+the start](../../../src/main_requests.cpp), [the idle menu](../../../src/user_interface_attract_mode.cpp),
 [loading](../../../src/loading.cpp), [menu dispatch](../../../src/window_manager.cpp), [the script's
 call](../../../src/hs_game_evaluators.cpp).
+
+The numbers in this table are addresses in the console's program: behind a call its own, in the second column the
+function of the game that makes it.
 
 | Call | Game caller | Native behavior |
 | --- | --- | --- |
@@ -28,19 +34,18 @@ call](../../../src/hs_game_evaluators.cpp).
 | Copy the frame (0x3e2830) | Frame preparation at 0x1568d0 passes locked pixels, pitch, height, offsets and flags | Write the picture decoded last as 32-bit pixels. Return 1 when a picture was written, 0 for another pixel format or when there is nothing to write. |
 | Close (0x3e2ff0) | Playback cleanup at 0x156560, its release callback at 0x1566c0, and lifecycle cleanup at 0x155f10 | Stop the sound at once, release the stream, the decoders and the file, and give the film's memory back through the release callback. Null and a handle that is no open film are left alone: lifecycle cleanup passes whatever its handle holds. Return void. Each caller clears its own handle. |
 
-The playback unit references all ten numeric calls. Lifecycle cleanup also calls close. Initialization declares the
-memory hook locally. [Movie calls](../../../src/movie_player.cpp), [lifecycle
-close](../../../src/game_state_module_callbacks.cpp), [shared close
-declaration](../../../include/game_state_module_callbacks.h), [registration](../../../src/bink_initialization.cpp).
+All but the first are called in [movie_player.cpp](../../../src/movie_player.cpp), and close also in
+[game_state_module_callbacks.cpp](../../../src/game_state_module_callbacks.cpp). The first is in
+[bink_initialization.cpp](../../../src/bink_initialization.cpp).
 
 ## The record
 
-The game reads seven numbers at the handle: the width, the height, the count of pictures, the number of the picture the
-next first step decodes (the first is 1), the number of the picture decoded last, and the rate as two numbers, `rate`
-pictures in `divisor` seconds. It reads no flags there. It ends a film one pass after the number has reached the count.
-In that pass the last picture is decoded and shown, the second step puts the number back to 1 and from then on the wait
-answers 0 at once, so the game closes the film without a pause. The film's start is read again only if the game asks for
-one more picture.
+The handle that open returns is the address of the film's record. The game reads seven numbers there: the width, the
+height, the count of pictures, the number of the picture the next first step decodes (the first is 1), the number of the
+picture decoded last, and the rate as two numbers, `rate` pictures in `divisor` seconds. It ends a film one pass after
+the number has reached the count. In that pass the last picture is decoded and shown, the second step puts the number
+back to 1 and from then on the wait answers 0 at once, so the game closes the film without a pause. The film's start is
+read again only if the game asks for one more picture.
 
 ## The clock
 
@@ -105,6 +110,7 @@ The player looks once per run.
 | Android | `libavcodec.so` and `libavutil.so` | by name in the app's library namespace |
 | Linux | `libavcodec.so.N` and `libavutil.so.M` | the program's own folder, by full path; then the system loader's own search for the first name |
 | Windows | `avcodec-N.dll` and `avutil-M.dll` | the program's own folder, by full path; then the Windows system folder, by full path |
+| Mac | the Linux names, turned into the Mac's (`port/macos/host/compat.c`) | the application's own, or Homebrew's |
 
 N and M are tried as the pairs 63 and 61, 62 and 60, 61 and 59, 60 and 58, 59 and 57, 58 and 56, the newest first. By
 full path the second file is loaded first, so the first finds it loaded and searches for nothing. A pair counts only if
@@ -125,10 +131,8 @@ have to travel with the two files. It needs `gcc-mingw-w64-i686` (with `binutils
 `mingw-w64-i686-dev`, which that package brings), `make`, `tar` and `xz-utils`; `nasm` is optional and only adds the
 hand-written assembly. The same script with `linux` in the place of `windows` builds the same two libraries for 32-bit
 Linux with `gcc -m32` (`gcc-multilib`), for a system that has no decoder. `port/window/demo.py --windows-folder DIR
---film-decoder OUT` puts the four files of OUT beside the Windows program. Built here without nasm, the Linux pair gave
-the same pictures and the same sound, byte for byte, as Ubuntu's libavcodec 60 on one of the game's films, at the same
-speed, and the Windows program under Wine loaded the Windows pair from its own folder and played the film after the
-start with it.
+--film-decoder OUT` puts the four files of OUT beside the Windows program. The Linux pair, built without nasm, gives the
+same pictures and sound as Ubuntu's libavcodec 60, byte for byte and at the same speed.
 
 ## The Android decoder
 
@@ -162,12 +166,13 @@ times at most.
 
 ## Not done
 
-The decoder's files for Windows are not in the tree: the folder for a Windows PC has them only when it is made with
-`--film-decoder`. Nobody has watched or heard a film, and none was played on a Windows PC: every check compares pictures
-and sound by program, on Linux and under Wine. What the host says it still has to play is taken as it says it: nobody
-has measured the delay at real speakers, and what a television or a wireless speaker adds without telling the PC is not
-taken off. The rest of the game's sound is heard about 100 ms after the picture it belongs to, which only the films make
-up for ([the sound's queue](../../sound/docs/output.md)).
+- The decoder's files for Windows are not in the repository: a folder for a Windows PC has them only when it is made
+  with `--film-decoder`.
+- The tests judge pictures and sound by program, on Linux and under Wine. None is a person who looks and listens.
+- How much sound the host still has to play is taken as the host says it. Nobody has measured the delay at real
+  speakers, and what a television or a wireless speaker adds without telling the PC is not taken off.
+- The rest of the game's sound is heard about 100 ms after the picture it belongs to. Only the films make up for that
+  ([the sound's queue](../../sound/docs/output.md)).
 
 ## The tests
 

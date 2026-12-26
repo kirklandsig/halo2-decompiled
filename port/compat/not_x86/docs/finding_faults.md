@@ -34,8 +34,8 @@ never happens, compare the runs up to the first difference.
    Trace the first difference back to the code that wrote the value.
 
 **Calls through a pointer of another type.** ARM passes floats and whole numbers
-in different registers. Check narrow arguments too. In the [64-bit build](arm64.md#how-the-two-kinds-of-code-call-each-other)
-the receiving function widens them itself.
+in different registers. Check narrow arguments too. In the [64-bit
+build](arm64.md#how-the-two-kinds-of-code-call-each-other) the receiving function widens them itself.
 
 Use the [PC type checks](../../docs/source_checks.md#the-type-checks) with
 `HALO2_PORT_TYPE_CHECKS=call` and `type_reports.py --list`. The check misses
@@ -60,9 +60,12 @@ in the copies compiled for ARM. Its list `KINDS` covers four files.
   the two callers' copies of the source.
 
 **What to compare first.** Compare the random seed and the checksums of the game's
-tables tick by tick. A difference in rounding can show up there before it shows
-in the picture. Then compare the first frame that differs. Measure speed on the
-hardware itself.
+tables tick by tick, which `port/checks/states.py` writes down ([Two builds
+compared](../../../checks/docs/two_builds.md)). A difference in rounding shows up
+there before it shows in the picture. Start both runs in the same way, with the same
+script and settings: one started by `states.py` and one started by hand part at the
+first tick, even on one PC. Then compare the first frame that differs. Measure speed
+on the hardware itself.
 
 The [reciprocal setting](../../docs/c_library.md#host-differences) makes the PC use
 the same approximations to `1 / x` and `1 / sqrt(x)` as ARM. Other differences in

@@ -1,4 +1,4 @@
-"""port/window/demo_cards.py: which graphics device draws the game (README.md, "Which graphics card draws"). The game
+"""port/window/demo_cards.py: which graphics device draws the game (docs/demo.md, "Which graphics card draws"). The game
 reaches a graphics card only through the 32-bit form of its Vulkan driver, so a small program of the same kind
 (host/vulkan_devices.c) asks what the game will get, and demo.py says what is missing."""
 

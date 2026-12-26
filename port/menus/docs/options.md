@@ -1,13 +1,16 @@
 # The options
 
-"Script" in the second column means that a script can carry the option on its own line that begins
-with `# menus:`; the script's value goes before the command line's.
+Every option of `run.py` and `suite.py` in `port/menus/`, the four settings they read from the environment, and what a
+script can ask for by itself.
+
+"Script" in the second column means that the script's file can carry the option, on a line that begins with `# menus:`.
+The script's value goes before the command line's.
 
 | Setting | Where | What it does |
 | --- | --- | --- |
 | `HALO2_PORT_DRIVE_D` | environment | the folder with the game's data; `--data` on run.py and suite.py is the same |
 | `HALO2_PORT_XBE` | environment | your copy of the game's executable, for the paths that start a game |
-| `HALO2_PORT_WINPLAY_PREFIX` | environment | the Wine folder of the Windows runs, so that two people's runs do not wait for each other (port/winplay/README.md) |
+| `HALO2_PORT_WINPLAY_PREFIX` | environment | the Wine folder of the Windows runs, so that two people's runs do not wait for each other ([what it is](../../winplay/docs/running.md#what-a-run-is)) |
 | `LP_NUM_THREADS` | environment | the threads the software renderer draws with; suite.py sets 4 when it is unset. Set it for run.py too when more than one copy plays |
 | `--ready SECONDS` | run.py, suite.py (90) | the runner makes each press itself, once its screen and row are up, waiting up to SECONDS (5 to 600); see [Presses that wait](writing_a_path.md#presses-that-wait) |
 | `--draw-frames WHAT` | run.py, suite.py (1s) | the port draws only one frame in N (`3`) or one in so many seconds (`1s`, 5 s at most); the game itself plays every frame |

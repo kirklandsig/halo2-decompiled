@@ -17,7 +17,7 @@
 # closes it; again, and up and A on its first choice: the host's copy leaves
 # while the leader and the other guest play on. Then B four times on the main
 # menu and its sign-out dialog. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# (port/menus/README.md, "Running it").
 # menus: --seconds 950 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

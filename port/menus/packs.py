@@ -50,7 +50,7 @@ CRASHES = ("port runtime: the game crashed", "port windows: crash", "port link: 
 COPY, COPY_PATH, COPY_PATH_BYTES = os.path.join("n", "cache003.map"), 0x20, 0x100
 
 # ---------------------------------------------------------------------------------------------------------------------
-# The scripts. Each step waits for its own screen (port/runtime/README.md, "A scripted gamepad"; the screens' numbers
+# The scripts. Each step waits for its own screen (port/runtime/docs/gamepad_script.md; the screens' numbers
 # are the source's). MENU leaves the game on its main menu.
 
 MENU = """

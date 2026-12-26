@@ -651,7 +651,7 @@ static void port_twin_place_close(int place)
 		/* something took the addresses in the moment between (another
 		   thread's mapping): the reservation ends at the boundary, and the
 		   game's whole block then fails as with any host mapping in its
-		   way (the README) */
+		   way (docs/memory.md) */
 		port_reserved_length = port_tail - port_reserved_start;
 		port_tail = 0;
 	}

@@ -9,8 +9,8 @@ The source has `__assume(0)` in about a hundred files, mostly as a switch's `def
 compiler that no value gets there, and on the console such a value runs one of the cases. The game does reach
 some of these places, so `compat/msvc.h` has the runtime report each once, with its file and line, and the
 program goes on with the next statement. `HALO2_PORT_ASSUME_STOP=1` stops it there instead.
-The build with `PORT_CHECKS_PROMISES` also tests nonconstant arguments to `__assume` and reports
-a false one.
+An `__assume` of anything else is tested only in a game that [`port/checks`](../../checks/README.md) builds. There a
+false one is a finding.
 
 Look into each new `__assume(0) reached` line. The next statement may use a value no case set.
 Check which case the console program runs. For examples of how to write that choice under

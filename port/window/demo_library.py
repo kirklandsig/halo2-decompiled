@@ -1,5 +1,5 @@
 """port/window/demo_library.py: find a 32-bit x86 SDL 2 library for the Linux game before the build.
-A 64-bit desktop may have only the 64-bit library (README.md, "Whether the window opened")."""
+A 64-bit desktop may have only the 64-bit library (docs/demo.md, "Whether the window opened")."""
 
 import os
 import shutil

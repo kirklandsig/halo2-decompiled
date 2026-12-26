@@ -44,8 +44,8 @@ The exit status is 0 when every start had that order. It is 1 for a wrong order 
 film with no known cause. It is 2 when the check could not run or the game reported a problem
 with the decoder or the film. Read the message to see which.
 
-The films go in `bink` beside `maps`. On Windows put a matching pair of
-[decoder DLLs](../../library/movie_decoder.h) beside the program. The check also needs the
+The films go in `bink` beside `maps`. On Windows put [the decoder's two
+files](../../library/docs/movies.md#the-windows-decoder) beside the program. The check also needs the
 linker's `image-msvcrt.map` from the same build beside `image-msvcrt.exe`.
 
 ## The film over an idle menu

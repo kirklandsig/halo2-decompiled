@@ -1,8 +1,16 @@
 # Running it
 
-The longer runs, the games of two people, the campaign by `port/play`'s driver, and every option.
+For whoever has made [a first run](../README.md#running-it): the longer runs, the games of two people, the campaign by
+`port/play`'s driver, what a run leaves, and every option.
 
-The campaign is played from start-up by all the answers together. This is the longest form:
+In all commands `DATA` is the folder that has your copy's `maps` in it, and `FILE` your copy's executable. An *answer*
+is the part of the harness that does one thing which the game asks of a player, such as `--answer-view` for the look
+tests. A *volume* is a box in a level that a script waits for the player to enter; they go by number. [The rules the
+harness plays by](player_rules.md) has both in full.
+
+## The whole campaign
+
+With all the answers together the harness plays the campaign from start-up. This is the longest form:
 
     python3 port/winplay/run.py --script campaign --difficulty easy --script-hold 8 \
         --pad follow --answer-view --answer-device --answer-volume --volume-next --answer-level --answer-revert \
@@ -15,7 +23,7 @@ The campaign is played from start-up by all the answers together. This is the lo
 
 `--watch-every 0.1` matters in a fight: the view is steered at each read. `HALO2_PORT_DRAW_FRAMES=11` draws one frame
 in eleven, so that the software renderer does not hold the game back. A later run can begin from a save of that one
-(see "Saves"):
+([Saves](#saves)):
 
     python3 port/winplay/run.py ... --save-at 90,85 --keep-saves mine     # saves before volumes 90 and 85
     python3 port/winplay/run.py ... --saves-from mine-90 --seconds 1800   # the same options, no --script, no --difficulty
@@ -26,7 +34,6 @@ Afterwards:
     python3 port/winplay/run.py --compare first build/play/first/report.json    # against a Linux run
     python3 port/winplay/run.py --clean            # deletes every kept frame, save and scratch folder
     python3 port/winplay/run.py --delete-prefix    # deletes the harness's Wine prefix, 1.4 GB
-    python3 port/winplay/plan.py --check port/winplay/ways/level-way-3.txt --data DATA
 
 ## Games of two people
 
@@ -52,14 +59,15 @@ none crashed. The first run copies the maps, about a minute; `--keep` keeps the 
 
 `port/play/drive.py` knows its own ways and waits through the campaign and plays them on the Linux program from inside
 `port/link.py`. `driven.py` hands it the same readings of the Windows program, so what it finds on one holds on the
-other. Its options (`--opt`, port/play's README) and its log are the same. The last of the three is the campaign for two
-on one split screen: the driver makes the presses of both gamepads through the split screen lobby, plays the first
-player as in the campaign for one, and walks the second one after it. `--opt players=3` or `4` adds the others, which
-the program allows as an experiment; `--opt resume=GOAL` begins with the level that has the goal.
+other. [Its options](../../play/docs/driver.md#the-drivers-options) (`--opt`) and its log are the same. The last of the
+three is the campaign for two on one split screen: the driver makes the presses of both gamepads through the split
+screen lobby, plays the first player as in the campaign for one, and walks the second one after it. `--opt players=3` or
+`4` adds the others, which the program allows as an experiment; `--opt resume=GOAL` begins with the level that has the
+goal.
 
-**What it adds to the driver.** The files of `driver_rules/` have rules for the later levels, each a class whose methods
-stand before the driver's own. One is left out where the driver lacks what it goes by; the driver's log names those that
-play.
+**What `driven.py` adds to the driver.** The files of `driver_rules/` have rules for the later levels, each a class
+whose methods stand before the driver's own. One is left out where the driver lacks what it goes by; the driver's log
+names those that play.
 
 - `arms.py`, **the weapon in hand**: the game's own definition of a weapon says whether it fires as long as the trigger
   is held or once for each pull, how soon it can fire again, and whether it has rounds, a charge or neither. The trigger
@@ -92,14 +100,15 @@ play.
   begins each of its lives before that room. On a lift or a car it stops for nothing, and what it was carried away from
   is no way back.
 
-`held.tsv` gets a row every ten minutes (`--record`): the program's memory, resident and its own; the addresses taken
-below 4 GB and the largest free piece; the host's open files, threads and mapped pieces; and the open files of Wine's
-server, which keeps the program's own handles for it. All programs in one prefix share that server, so a long sitting is
-best given a prefix of its own (`HALO2_PORT_WINPLAY_PREFIX`).
+**How a long run holds up.** `driven.py` writes a row into `held.tsv` every ten minutes (`--record`): the program's
+memory, resident and its own; the addresses taken below 4 GB and the largest free piece; the host's open files, threads
+and mapped pieces; and the open files of Wine's server, which keeps the program's own handles for it. All programs in
+one prefix share that server, so a long sitting is best given a prefix of its own (`HALO2_PORT_WINPLAY_PREFIX`).
 
 Two copies of the port on one computer need a network port base each. The harness gives every run a base of its own that
-nobody else holds when it starts; `--env PORT_ONLINE_PORT_BASE=N` (with `--env PORT_ONLINE_LINK_BASES=...`, as
-port/online's README gives them) sets it by hand, for two copies that are to find each other.
+nobody else holds when it starts. For two copies that are to find each other set the bases by hand, with
+`--env PORT_ONLINE_PORT_BASE=N` and `--env PORT_ONLINE_LINK_BASES=...` ([what they
+are](../../docs/settings.md#more-on-some-of-them)).
 
 ## What a run is
 
@@ -141,7 +150,7 @@ stopped. The scratch folders are deleted either way.
 | `stdout.txt`, `stderr.txt` | the program's lines |
 
 Two files a person can put there while the run goes: `save-now` asks for a save at once, and `plan-now` asks the
-planner for ways ([Way files](way_files.md), "Ways asked for").
+planner for ways ([Way files](way_files.md), under "Ways asked for").
 
 **Where it stopped.** At a crash the report gives the start-up's own account read by the image's map: the exception,
 the function, offset and source file, the address read or written, and the callers on the stack (only words that follow
@@ -164,8 +173,8 @@ its newest checkpoint, **not the place the unit stands at**, and what was done a
 early can cost a won room. `--save-at V,W` saves before the waits of these volumes are gone for, or before the first
 wait after them at which the game's checkpoint is at most 30 s old, by the game's own record of it; `--keep-saves NAME`
 keeps a copy of the player's profile each time, in `build/winplay/saves/NAME-V`; `--saves-from NAME-V` begins a run
-there. Such a run is in play after about 145 s, against 900 s to the third level and some 8,600 s to the fifth from
-start-up. A save that the Linux build's run made can be used too: copy its two folders to `build/winplay/saves/NAME-V`.
+there. Such a run is in play within minutes, where a run from start-up needs hours to the later levels. A save that the
+Linux build's run made can be used too: copy its two folders to `build/winplay/saves/NAME-V`.
 
 ## Reading the game's own values
 
@@ -230,7 +239,7 @@ level. Neither stops the process.
 | `--level-tests LIST` | 32,33,34 | the script functions that test a volume |
 | `--level-cell N`, `--level-fine N` | 1, 0.5 | the searches' cells; 0 turns one off |
 | `--no-fight`, `--no-retreat`, `--no-go-back`, `--camera-walk` | | turn a rule off |
-| `--save-at`, `--keep-saves`, `--saves-from` | | see "Saves" |
+| `--save-at`, `--keep-saves`, `--saves-from` | | see [Saves](#saves) |
 | `--frames`, `--exact-frame`, `--every N`, `--at`, `--png` | | which frames to keep |
 | `--watch SPEC`, `--watch-every N` | , 1 | values read |
 | `--scripts [N]`, `--script-bodies`, `--script-places` | 2 | the script threads read every N seconds; their bodies; every thread's place |

@@ -7,17 +7,17 @@ game and makes such a folder, for one system or for both:
     python3 port/link/player_folder.py --linux DIR
     python3 port/link/player_folder.py --windows DIR --linux OTHER
 
-This is the one way to make a folder that is handed on. (`port/window/demo.py --windows-folder` has it make one with the
-window's options in it, for work on the window.)
+This is the one way to make a folder that is handed on. (`port/window/demo.py --windows-folder` calls it too and puts
+the window's options into the folder, for work on the window.)
 
-Use the [Linux tools](../../README.md#on-linux) in a Git clone. For Windows, run
-`sudo apt install libwine:i386` for the DLL export lists. The command writes
-the folder and either `DIR.zip` or `DIR.tar.gz`.
+You need the tools [for Linux](../../README.md#on-linux) and a Git clone, since the folder names its commit. For
+Windows also run `sudo apt install libwine:i386`: the link reads the names of Windows's libraries from Wine's. The
+command writes the folder `DIR` and beside it `DIR.zip` for Windows or `DIR.tar.gz` for Linux.
 
 | File | What it is for |
 | --- | --- |
 | `halo2-port.exe`; `halo2-port` | the game, on Windows and on Linux. A double click starts it |
-| `play.cmd`; `play.sh` | start files. On Windows it calls the program and keeps the text window open after every game; on Linux the program calls it |
+| `play.cmd`; `play.sh` | start files. `play.cmd` starts the program and keeps the text window open after every game. On Linux the program, started by a double click, hands over to `play.sh`, which starts it again with what a player wants |
 | `READ ME FIRST.txt` | the page for the player: the first start, the keys, the way out, where the saves are, a newer version, two games at once, System Link |
 | `check-pc.exe`; `check-pc.sh` | says in plain words what the PC lacks and leaves the same in `pc-check.txt` |
 | `make-report.cmd`; `make-report.sh`; `version.txt` | make the one file to send for help, `report.txt`; which commit the folder is of |
@@ -81,8 +81,8 @@ What the game does without each:
 | the music's decoder | plays without its music, and says so |
 
 It does not start on Ubuntu 20.04 and Debian 11 (version 2.31), on the systems of Red Hat's version 8 (2.28), or where
-there is another C library (Alpine). Of the 245 names the program asks the C library for, 38 are newer than 2.31. Each
-has an older form or the kernel's own call behind it, so an older system could be reached; the port does not do it.
+there is another C library (Alpine). The names it asks for that are newer than 2.31 all have an older form or a call of
+the kernel behind them, so an older system could be reached; the port does not do it.
 
 `check-pc.sh` runs on a system with no 32-bit part at all, looks for each and ends with the one command that installs
 what lacks there. The Windows program needs only libraries every Windows has.
@@ -103,24 +103,31 @@ Debian 12's software Vulkan driver (Mesa 22.3) stops at the first picture.
 Use `HALO2_PORT_GRAPHICS=software` on a PC with that driver.
 The Linux desktop launcher still needs a test on a real PC.
 
-**The saves** and everything else the game writes are the user's, not the folder's. So **a newer version** is a new
-folder, unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted.
-[Where the saves are](../../docs/saves.md), has the places, and what two games at once on one PC need.
+## A newer version
+
+The saves and everything else the game writes are the user's, not the folder's. So a newer version is a new folder,
+unpacked anywhere: it finds the copy of the game and the saved games, and the old folder can be deleted. [Where the
+saves are](../../docs/saves.md) has the places, and what two games at once on one PC need.
 
 ## After a game
 
 `log.txt` beside the start file has what it said and `log-before.txt` what the game before it said. On Linux these are
 links: the files are with the saves, since the folder may be one that nobody can write to, and then there are no links.
 A start from a menu or by a double click has nobody who reads the program's lines, so the program keeps them itself ([On
-a Linux desktop](../../runtime/docs/linux.md). In a terminal `play.sh` stands between the two: the lines go to the
-terminal and into the log, 32 MB at most, Ctrl+C stays the game's, and the game's status comes back. `HALO2_PORT_LOG=0`
-keeps no log.
+a Linux desktop](../../runtime/docs/linux.md#the-log)). In a terminal `play.sh` stands between the two: the lines go to
+the terminal and into the log, 32 MB at most, Ctrl+C stays the game's, and the game's status comes back.
+`HALO2_PORT_LOG=0` keeps no log.
 
 **On Windows** the text window belongs to the game: closed first, it ends the game at once ([Started by a
-player](../../runtime/docs/windows.md#started-by-a-player). The music needs the decoder that comes with Windows; the
+player](../../runtime/docs/windows.md#started-by-a-player)). The music needs the decoder that comes with Windows; the
 editions sold without the media player (an N in their name) lack it, and the text window says what to add.
 
-For Windows, `python3 port/link.py --tag play --windows --jobs 8 --game-opt 2 --port-opt 3` builds
-`build/port/play/windows/image-msvcrt.exe` and `image-ucrtbase.exe`, the same game against either C library of
-Windows. A double click starts either as in a player's folder. With `HALO2_PORT_WINDOW` set in a command prompt it takes
-the settings that are set there alone, the same ones as on Linux.
+## The Windows program without a folder
+
+To try a change on a Windows PC the program alone is enough:
+
+    python3 port/link.py --tag play --windows --jobs 8 --game-opt 2 --port-opt 3
+
+builds `build/port/play/windows/image-msvcrt.exe` and `image-ucrtbase.exe`, the same game against either C library of
+Windows. A double click starts either as in a player's folder. With `HALO2_PORT_WINDOW` set in a command prompt it
+chooses nothing by itself and takes the settings that are set there, the same ones as on Linux.

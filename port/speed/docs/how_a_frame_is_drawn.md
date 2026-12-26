@@ -52,7 +52,8 @@ copy, a wait for that memory) puts the held draw out first.
 
 The draw is copied into a queue of 256 places, and the device's thread goes on
 with the game (`graphics_queue.c`). With the copy go the pixel state, the
-processor's rounding, the fog's colour, the [pattern of pixels to leave out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
+processor's rounding, the fog's colour, the [pattern of pixels to leave
+out](../../graphics/docs/picture_rules.md#the-stipple-pattern-which-bit-goes-with-which-pixel)
 and the numbers that move the water's texture reads. Later changes to these
 settings cannot reach a draw already queued.
 

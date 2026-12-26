@@ -48,8 +48,8 @@
    a sleep until a given time, a write at an offset, the float forms of
    the math calls, the floating-point environment and a library loaded
    at run time. What it does not give (memory mapped at a chosen address,
-   a file kept in memory, a new process) is listed in the port's
-   README. */
+   a file kept in memory, a new process) is listed in
+   docs/windows.md. */
 #ifndef PORT_HOST_WINDOWS_H
 #define PORT_HOST_WINDOWS_H
 

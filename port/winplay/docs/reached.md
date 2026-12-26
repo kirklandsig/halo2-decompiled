@@ -44,7 +44,7 @@ free block of addresses was much smaller than with `--graphics software`.
 **On heroic** the driver plays the first two levels without a life lost. In the third, three to five enemies behind a
 corner on the way from volume 16 to 46 took every life.
 
-**Films and sound.** With [libavcodec and libavutil](../../library/film_decoder_build.sh) beside the
+**Films and sound.** With [the film decoder's two files](../../library/docs/movies.md#the-windows-decoder) beside the
 Windows executable, the program played all three films through and decoded their sound. Without the
 libraries it skipped the films and wrote one line to the log. The Wine setup used here lacked the
 [music decoder](../../sound/docs/music.md). These runs had no audible output.
@@ -94,7 +94,6 @@ libraries it skipped the films and wrote one line to the log. The Wine setup use
     fire, lost one after the other. Before that, volume 20 can take many lives too.
 14. **The fourteenth level's ring**, behind its first door: two controls, a dozen enemies and no checkpoint between, on
    floors with open sides. A unit steps off them in a fight, as off the bridge to the level's first room.
-
 
 ## Never tried
 

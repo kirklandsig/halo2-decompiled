@@ -6,7 +6,7 @@
    input, which the pointer's speed settings do not touch. While the game has
    the mouse, the pointer is hidden and held inside the window.
 
-   What Windows does beside that, and what is done about it here: README.md,
+   What Windows does beside that, and what is done about it here: docs/desktops.md,
    "What a real Windows PC does". */
 
 #ifdef _WIN32

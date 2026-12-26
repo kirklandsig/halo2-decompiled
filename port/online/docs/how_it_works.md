@@ -149,7 +149,7 @@ about 12 times a second.
   in a system link game, nor could they on the console. A player can turn the
   profile's voice output off: it hears nobody then, and nobody hears it. The
   rule for a muted pair, that neither hears the other, is in the game's own
-  network code and holds between copies ([the test](../system_link_game_test_mute.h)).
+  network code and holds between copies (`--mute` of [the game test](tests.md#the-game-test)).
 - *Headset or speakers.* `voice_talker_apply_routes` tells the port where to
   play each voice. By default the lobby and radio use the headset where there
   is one, and the speakers otherwise. Nearby voices come from the talker's

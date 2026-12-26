@@ -18,8 +18,8 @@
 # with the host and the second copy still in the session. They leave it one
 # after the other (the host's part comes here with the host's leave); B then
 # leaves the lobby alone, and B out of the games list, the sign-in and the
-# sign-out dialog. Needs the player's executable (port/menus/README.md, "A game
-# start").
+# sign-out dialog. Needs the player's executable (port/menus/README.md,
+# "Running it").
 # menus: --seconds 1300 --tag menus-e --online-loopback 51700,51500,51600 --game-start --cache menus-game-e
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

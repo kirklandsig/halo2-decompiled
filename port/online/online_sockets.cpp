@@ -1,4 +1,4 @@
-/* port: the native networking's sockets (README.md, "The native families"):
+/* port: the native networking's sockets (docs/how_it_works.md):
    the console's socket addresses and the host's, the header in front of
    every datagram, how much is read at once, what goes to everybody, and the
    game's socket calls. */

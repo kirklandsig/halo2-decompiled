@@ -23,7 +23,7 @@ ENDS_DASHBOARD = "dashboard:"
 # The guard still watches for campaign screens. Adding --campaign disables the guard.
 GAME_START = "--game-start"
 CAMPAIGN = "--campaign"
-PREFERENCES = ("reset", "frozen", "kept")               # what a run does with a kept cache's preferences (README.md)
+PREFERENCES = ("reset", "frozen", "kept")            # what a run does with a kept cache's preferences (docs/options.md)
 # a step's comment names the screen that should be on top when it comes, and can name the row that should have the focus
 # and the rows of its list: [0x6 4/5] is row 4 of 5, with a '?' for a number that the script cannot know
 NOTE_RE = re.compile(r"\[(?P<id>0x[0-9a-fA-F]+|\d+|any)(?: (?P<row>\d+|\?)/(?P<rows>\d+|\?))?\]")

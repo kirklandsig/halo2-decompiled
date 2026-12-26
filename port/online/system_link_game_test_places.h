@@ -84,7 +84,7 @@ static void place_rules_report(void)
    the vehicle's left) and a distance from its origin, the places that got
    a seat most often first. A try at another vehicle is a long
    way off, which matters for a client's player: the host keeps no short move
-   of one (README.md, "The host's moves of a client's player").
+   of one (docs/system_link_game.md, "The host's moves of a client's player").
    A place of the table that breaks the rules (place_refused) is passed
    over for the next one; when all 24 do, the player is not put in this
    try. placed_try is the last try that dealt with the player, put or not */

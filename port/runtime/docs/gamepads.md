@@ -5,12 +5,12 @@ controls and sends rumble. For [Windows](#gamepads-on-windows) the device reader
 device see [A scripted gamepad](gamepad_script.md). `HALO2_PORT_GAMEPADS=0` turns off the search for real pads
 on both systems.
 
-On Linux the runtime reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever window
-has the focus. It looks for a new pad as soon as the folder changes, and every second in any case. A device that reports
-`BTN_A` and a stick or a direction pad, or has a map's line (below), is a gamepad; some keyboards claim the button
-alone. The user needs the right to read it (the group `input`, or the desktop's access list); the log names a pad
-without it. Until a device first tells of its sticks the kernel says 0
-for them, on many pads the far left and up: such a pad counts as at rest.
+On Linux the runtime reads the kernel's event devices in `$HALO2_PORT_INPUT_DIR` (default `/dev/input`), whichever
+window has the focus. It looks for a new pad as soon as the folder changes, and every second in any case. A device
+that reports `BTN_A` and a stick or a direction pad, or has a map's line (below), is a gamepad; some keyboards claim
+the button alone. The user needs the right to read it (the group `input`, or the desktop's access list); the log names
+a pad without it. Until a device first tells of its sticks the kernel says 0 for them, on many pads the far left and
+up: such a pad counts as at rest.
 
 **Which port a pad gets.** The first one connected gets the lowest free port. A returning pad gets its old port if free:
 Linux knows it by its number and socket, then by its number alone, and two pads that report the same of both can trade

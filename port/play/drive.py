@@ -3,7 +3,7 @@
 run.py --drive names this file to port/link.py's --sample-module, which calls sample(view) after each of its looks at
 the running game. The driver decides what to press next and appends it to the run's followed gamepad script
 (HALO2_PORT_GAMEPAD_SCRIPT_FOLLOW). It writes places, distances, ticks and counts to its log, nothing of the game's
-data. Its parts are in driver/, by subject; README.md, "The driver", has the rules."""
+data. Its parts are in driver/, by subject; docs/driver.md, "The driver", has the rules."""
 import os
 import sys
 

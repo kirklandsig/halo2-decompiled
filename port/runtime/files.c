@@ -317,7 +317,7 @@ HANDLE WINAPI port_CreateFileA(const char *path, DWORD access, DWORD share_mode,
 	DWORD error;
 	struct port_file *file;
 	HANDLE handle;
-	(void)share_mode; /* see the README: sharing is not enforced */
+	(void)share_mode; /* see docs/calls.md: sharing is not enforced */
 	(void)security;
 	(void)template_file;
 	if (port_host_path(path, host_path, sizeof(host_path)) != 0)

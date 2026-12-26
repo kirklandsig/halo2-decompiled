@@ -9,7 +9,7 @@
    the game draws for a wide screen (port/runtime/console.c). It is centred,
    with black bars round it. HALO2_PORT_WINDOW_FIT=whole takes the largest whole
    multiple of the frame instead. HALO2_PORT_WINDOW_FILTER says how a picture
-   that is no whole multiple of the frame is made from it (README.md, "Sharp or
+   that is no whole multiple of the frame is made from it (docs/picture.md, "Sharp or
    smooth pixels"). */
 
 #include <stdlib.h>

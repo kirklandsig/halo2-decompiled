@@ -5,7 +5,7 @@ person at a real display. Run it from the top of the tree, with Python 3, clang 
     python3 port/window/demo.py --data /path/to/copy
 
 --data names the folder that holds the game's own maps folder (HALO2_PORT_DRIVE_D works too). Closing the window, or
-Ctrl+C in the terminal, ends the run. README.md, "One command: the game in a window", has every option, and --dry-run
+Ctrl+C in the terminal, ends the run. docs/demo.md, "One command: the game in a window", has every option, and --dry-run
 prints what would run with which settings.
 
 It opens a real window on the display it finds: never run it where that must not happen. --driver dummy (or offscreen)
@@ -46,7 +46,7 @@ from demo_sound import (
     sound_asked, sound_clock, sound_said, sound_settings)  # noqa: E402
 
 TAG = "window-demo"
-# both the game's files and the port's own (port/link/README.md, "What the optimised game is worth"). An option after
+# both the game's files and the port's own (port/link/docs/program.md). An option after
 # -- comes later on the link's command line, so it counts
 OPTIMISED = ["--game-opt", "2", "--port-opt", "3"]
 # the default map (window_map.c) for a person: what to press, the map's own pairs, the part of the gamepad they drive, and

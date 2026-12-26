@@ -60,18 +60,14 @@ Up to four gamepads can play. There are no keyboard controls or network play.
 
 With the decoder included, the game plays music and the films in `bink`.
 To skip a film, tap anywhere or press **A** on a gamepad. The opening film
-can only be skipped once the menu has loaded. There are no keyboard controls or network play.
-
-With the decoder included, the game plays music and the films in `bink`.
-To skip a film, tap anywhere or press **A** on a gamepad. The opening film
 can only be skipped once the menu has loaded.
 
 * Press **Start** at the title or to pause in a level. Use the arrows in
   menus, **A** to choose and **B** to go back. For a profile name, use
   the arrows and **A** on the game's keyboard. **X** erases, **Light**
   inserts a space and **Start** finishes. To take the suggested name,
-  press **Start** straight away. Choose **Don't Sign In** to reach the main menu. To take the suggested name,
-  press **Start** straight away. Choose **Don't Sign In** to reach the main menu.
+  press **Start** straight away. Choose **Don't Sign In** to reach the main
+  menu.
 * Drag on the left to move. Lift and start anywhere free to centre the
   stick there. Drag on the right to look. You can also drag while holding
   **Fire** or **Grenade** with the same finger. **Next grenade** changes
@@ -99,16 +95,10 @@ volume and tap **Resume** when asked.
 ## Share a report
 
 On the first page, tap **Share report** before starting another game.
-The app opens Android's share
-sheet with the build, phone model, Android version, page size, graphics
-details and filtered diagnostics from the last run. A memory placement
-failure can include low address ranges without file names. Nothing is
-sent automatically.
-
-The app asks for no network access and collects no analytics. Its only
-declared permission is vibration for gamepads. The picker gives it read
-access to the selected folder for copying. It gives up that access when
-the copy finishes or you delete it.
+The app opens Android's share sheet with the build, phone model, Android
+version, page size, graphics details and filtered diagnostics from the
+last run. A memory placement failure can include low address ranges
+without file names. Nothing is sent automatically.
 
 The app asks for no network access and collects no analytics. Its only
 declared permission is vibration for gamepads. The picker gives it read
@@ -133,5 +123,4 @@ the last complete snapshot says the run was cut off. The report includes
   console.
 * active time from launch to the first visible menu or level picture and
   the number of drawing programs made by then. Pauses stop the clock.
-
 

@@ -249,7 +249,7 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
    of a turn at a time round from there, the first with level ground at
    that distance; when no direction has any, the same again 1.5 and then
    3 farther from the reach's edge. A move of a client's player holds on
-   both copies only when it is longer than 3 (README.md), so a nearer
+   both copies only when it is longer than 3 (docs/system_link_game.md), so a nearer
    place is not taken; and no place is taken within VOICE_APART of
    another player (the talker aside, who is the wanted distance away) or
    of a place given before it in this turn, nor in a kill volume

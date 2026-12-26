@@ -14,7 +14,7 @@
 # keeps the third copy's player: the game goes on) and the third copy quits
 # (team 1 has no player left: the game ends by itself, the finish countdown). B
 # on the post-game statistics back to the lobby, alone, and B out to the main
-# menu. Needs the player's executable (port/menus/README.md, "A game start").
+# menu. Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1500 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

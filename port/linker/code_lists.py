@@ -114,8 +114,9 @@ def reach_demangled(rows):
             (mangled.sub(lambda m: dem.get(m.group(0), m.group(0)), r[8]),) for r in rows]
 
 
-# What --reach has found before, each with why it is or is not a fault (port/link/README.md, "Variables shorter than their
-# use"). reach.tsv is marked by it, and port/link/link_test.py fails on a variable it lacks or one reached farther.
+# What --reach has found before, each with why it is or is not a fault (port/link/docs/checks.md, "Variables shorter
+# than their use"). reach.tsv is marked by it, and port/link/link_test.py fails on a variable it lacks or one reached
+# farther.
 REACH_KNOWN_FILE = "port/link/reach_known.tsv"
 
 

@@ -68,8 +68,9 @@ see [the separate steps](../not_x86/docs/arm64.md).
 | `-fsigned-char`, for the port's own C files | a `char` below zero is a large number |
 
 **Alignment.** The game's files need `-fmax-type-align=1`. No misaligned access
-is known in the port's own C files. The port's vector loads that require an
-aligned address require it on x86 too.
+is known in the port's own C files. `port/checks/run.py --undefined=alignment`
+finds them in a game that is played ([more](../../checks/docs/odd_addresses.md)).
+The port's vector loads that require an aligned address require it on x86 too.
 
 **Memory that threads share.** An x86 shows other processors one thread's writes in
 their order. ARM does so only where a lock, an atomic access or (with `-fms-volatile`)

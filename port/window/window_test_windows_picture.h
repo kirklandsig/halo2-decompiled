@@ -1,6 +1,6 @@
 /* port/window/window_test_windows_picture.h is part of window_test_windows.c.
    It reads pixels back from the Windows window to check frame scaling,
-   black bars and the linear and sharp filters (README.md, "Sharp or smooth
+   black bars and the linear and sharp filters (docs/picture.md, "Sharp or smooth
    pixels"). */
 
 /* ---- frames ---- */
@@ -156,7 +156,7 @@ static long compare_fitted(unsigned width, unsigned height, unsigned pitch)
    the system then says of the window (its inside, its outer rectangle,
    whether it is minimised) and of the desktop, as a note under the mode's
    area, so that a miss under a busy Wine says what the window was given
-   (README.md, "Full screen and the display's size") */
+   (docs/desktops.md, "Full screen and the display's size") */
 static void note_window_shape(const char *area, const char *when)
 {
 	struct test_rect inside = {0, 0, 0, 0}, outer = {0, 0, 0, 0}, desk = {0, 0, 0, 0};
@@ -255,7 +255,7 @@ static int present_sized(unsigned width, unsigned height, unsigned seed)
 #define TEST_STYLE_CAPTION 0x00c00000u
 #define TEST_STYLE_SIZING 0x00040000u
 
-/* ---- the picture's filter (README.md, "Sharp or smooth pixels"), worked
+/* ---- the picture's filter (docs/picture.md, "Sharp or smooth pixels"), worked
    out here again from its rule ---- */
 
 /* a frame of noise: every colour byte of every pixel from a hash of its
@@ -301,7 +301,7 @@ static double magnified_byte(unsigned width, unsigned height, unsigned pitch, un
 /* the place of a picture pixel's centre in the magnified frame, less a
    half (whole numbers are the magnified pixels' centres), rounded to a
    256th of a magnified pixel, halves up, as the window's own drawing
-   places it (README.md) */
+   places it (docs/picture.md) */
 static double filter_place(unsigned at, unsigned magnified, unsigned count)
 {
 	double place = (at + 0.5) * magnified / count;

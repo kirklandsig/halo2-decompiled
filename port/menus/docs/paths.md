@@ -28,6 +28,7 @@ you ask for the second path alone.
 - **The table at the end** has the paths that went wrong first, with the first step that went wrong in
   the script's own words. The status is 0 when all went as written, 1 when one did not, 2 when
   nothing could be played (three runs one after another without a table).
+- **How long:** two and a half hours to three for the whole set, on 32 processors that others use too.
 - The Linux and Windows sets each keep their state and a log for each group under
   `build/menus/set/`. A set that was stopped ends with status 130.
 
@@ -74,7 +75,7 @@ names the reason.
 | `variant-options`, `variant-types-a`, `variant-types-b` | every page of a variant's options, for the first game type and for the other six |
 | `variant-every-a`, `variant-every-b` | a new variant of each of the seven types with every one of its settings changed (92 in all) |
 | `saves-profiles`, `saves-variants` | all that can be done with a saved profile or variant: made with the offered name, a long one and one that is taken, renamed, changed, deleted |
-| `saves-damaged` | the program started on saves of which the newest is cut in half |
+| `saves-damaged` | the program started on saves of which one, the last by its folder's name, is cut in half |
 | `online`, `online-settings` | the online entry with no service there: the dialog, and its other choice, which asks for the dashboard |
 | `online-native`, `system-link`, `system-link-native` | the online entry with the port's own network; system link with the network down and with it up |
 | `split-screen`, `lobby-settings`, `lobby-type-options` | split screen to its lobby; the lobby's map, game type and game options; the options after a change of type |
@@ -183,9 +184,9 @@ makes a fresh copy for the run.
 
 ## The screens no path opens
 
-The scripts name 55 screen ids in their step comments. `runner/screen_names.py` looks up
-the screen classes in the source. A screen can appear in a run without a press aimed at it.
-The following screens have no press aimed at them.
+The source gives 77 screen ids a name; the scripts name 55 of them (`test.py` holds these counts
+and the list below to that). `runner/screen_names.py` finds the names in the source. A screen can
+appear in a run without a press aimed at it. The following screens have no press aimed at them.
 
 - 0x5 is the empty screen behind every menu; 0xb6, 0xcc, 0xd1, 0xe7 and 0xee come and go by themselves
   (a task; the games list's search; a saved game that loads; the joining screen; an edited save's
@@ -202,10 +203,9 @@ The following screens have no press aimed at them.
     python3 port/menus/packs.py whole faults    # some of them
     python3 port/menus/packs.py --windows       # on the Windows program
 
-`packs.py` checks how the game handles [map packs](../../docs/map_packs.md)
-([the runtime](../../runtime/README.md)). `made_packs.py` copies your maps under made-up names
-and makes `patch.lvl` and `patch_v3.lvl` from scratch. `packs.py` removes the temporary folder
-under `build/menus/packs` and all the copies in it at the end. It keeps the logs.
+`packs.py` checks how the game handles [map packs](../../docs/map_packs.md). `made_packs.py` copies your maps under
+made-up names and makes `patch.lvl` and `patch_v3.lvl` from scratch. `packs.py` removes the temporary folder under
+`build/menus/packs` and all the copies in it at the end. It keeps the logs.
 
 | Case | What it plays |
 | --- | --- |

@@ -5,7 +5,7 @@ import re
 from harness import PLAY
 
 SCRIPTS = os.path.join(PLAY, "scripts")
-# the game's button names, as its text parser has them (port/runtime/README.md, "A scripted gamepad")
+# the game's button names, as its text parser has them (port/runtime/docs/gamepad_script.md, "A scripted gamepad")
 BUTTONS = ["a-button", "b-button", "x-button", "y-button", "black-button", "white-button",
            "left-trigger", "right-trigger", "dpad-up", "dpad-down", "dpad-left", "dpad-right",
            "start-button", "back-button", "left-thumb", "right-thumb"]

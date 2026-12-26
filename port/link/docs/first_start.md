@@ -1,7 +1,10 @@
 # The first start: the player's copy of the game
 
-A player's start sets `HALO2_PORT_DRIVE_D` to a word in the place of a folder, and `port/link/first_start.c` finds the
-copy, before anything else of the program wants it:
+How the program finds the player's copy, and what it says of one that is not whole. For work on `first_start.c`,
+`disc_image.c` and `data_folder.c` in `port/link/`; a player finds the steps in [Playing](../../docs/playing.md).
+
+The start files (`play.sh`, `play.cmd`, `halo2-port.exe`) set `HALO2_PORT_DRIVE_D` to a word in the place of a folder,
+and `first_start.c` finds the copy, before anything else of the program wants it:
 
 | The setting | What happens |
 | --- | --- |
@@ -46,9 +49,9 @@ lists that lead in a circle are refused, and nothing is written outside the fold
 On the console the disc is always there and whole, so the game has no words for a file that is not: with a wrong
 folder it shows a black picture. `port/link/data_folder.c` looks at the folder once, before the game's main, and
 writes a line on the standard error for each thing that is wrong, with what to do. Each begins "port link: game
-data:". Where the folder itself is the wrong one, the line names what a player starts first, `play.sh` or on Windows
-`halo2-port.exe`: started with the right folder it remembers that one. Then comes the setting. The same line says what
-belongs into the folder: `maps`, and beside it `default.xbe` and `bink`.
+data:". Where the folder itself is the wrong one, the line gives two ways out: start `play.sh`, or on Windows
+`halo2-port.exe`, once with the right folder, which it then remembers; or set `HALO2_PORT_DRIVE_D`. The same line says
+what belongs into the folder: `maps`, and beside it `default.xbe` and `bink`.
 
 | The folder | What the line says |
 | --- | --- |
@@ -77,14 +80,14 @@ takes 2 to 5 milliseconds for a whole copy, and ends after 20 seconds: a synced 
 its first byte is read. Eight files are named, then only counted. The case of the letters in a name does not matter. A
 whole folder gets no line, and neither do missing films.
 
-**A map that is damaged inside** has its line once the game has met it. The look does not read 4 GB, but the game reads
-each map whole: it plays from a copy on its own drive and holds the copy to the checksum in the map's header. After
-three tries in vain it gives the map up, goes back to its menu and shows a box that speaks of a dirty or damaged disc.
-(Where it was the next level's map, the A button on that box ends the program. A system link lobby stays, and says that
-the map failed to load.) Which file it was it says nowhere. So the program looks at the game's table of failed copies
-once a second and once more at its end (`start.cpp`), finds out what is wrong with such a file, and says it, each file
-once: in the log and in a message window. The next level's map is copied during a level, so its line comes before the
-level ends.
+**A map that is damaged inside** has its line only once the game has met it. The look above reads no map whole, that
+would be 4 GB, but the game does: it plays from a copy on its own drive and holds the copy to the checksum in the map's
+header. After three tries in vain it gives the map up, goes back to its menu and shows a box that speaks of a dirty or
+damaged disc. (Where it was the next level's map, the A button on that box ends the program. A system link lobby stays,
+and says that the map failed to load.) Which file it was it says nowhere. So the program looks at the game's table of
+failed copies once a second and once more at its end (`start.cpp`), finds out what is wrong with such a file, and says
+it, each file once: in the log and in a message window. The next level's map is copied during a level, so its line comes
+before the level ends.
 
 | The map the game gave up | What the line says |
 | --- | --- |
@@ -92,13 +95,16 @@ level ends.
 | is not there, is cut short or cannot be read to its end | that, and to copy it |
 | is of another build, or was made for other shared files than those beside it | which build; or which two files are of two discs, and to copy the whole folder from one |
 | is read too slowly to be looked at in 8 seconds | to copy it to a disk of this PC |
-| has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why ([When a drive fails](../../runtime/docs/files.md#when-a-drive-fails) |
+| has nothing wrong with it | nothing: its copy could not be written, and the runtime has said why ([When a drive fails](../../runtime/docs/files.md#when-a-drive-fails)) |
 
-On Windows the launcher sets `HALO2_PORT_DATA_SAID=1` so the game skips a second message window.
+## Where a player reads the lines
 
-With `HALO2_PORT_DATA_CHECK=1` the program looks, writes its lines and ends, with status 1 when there was one and 0 when
-there was none; a player's start on Windows begins with it. With any other status the game would not start either, and
-the text window says why: a copy of the disc's files that was broken off, memory another program holds, a library that
-is missing, a program that Windows did not let run. A player who started the game with no terminal gets the first line
-in a message window, and all of them are in the game's log. Under link.py, and so under the one command, the lines are
-printed as they come and again after the game; they are also `data` rows in `run.txt`.
+- **All of them** are in the game's log. A player who started the game with no terminal gets the first one in a message
+  window.
+- **On Windows** a start begins with the look alone: `HALO2_PORT_DATA_CHECK=1` has the program look, write its lines and
+  end, with status 1 when there was one and 0 when there was none. With any other status the game would not start
+  either, and the text window says why: a copy of the disc's files that was broken off, memory another program holds, a
+  library that is missing, a program that Windows did not let run. The game itself then starts with
+  `HALO2_PORT_DATA_SAID=1`, so that no second message window comes.
+- **Under `port/link.py` and `port/window/demo.py`** the lines are printed as they come and again after the game. They
+  are also the `data` rows of `run.txt`, in the folder of the build.

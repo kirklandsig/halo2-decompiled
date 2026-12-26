@@ -4,7 +4,7 @@
    - the settings file a player opens and changes, settings.txt, which the
      game writes at its first start (settings.c);
    - the check of each value in that file (settings.c);
-   - the two tables of port/README.md, which port/runtime/settings_test.py
+   - the two tables of port/docs/settings.md, which port/runtime/settings_test.py
      --write puts there: the player's under "Settings", all others under
      "Variables for work on the port".
 
@@ -24,7 +24,7 @@
    the code with port_setting (host_settings.h).
 
    GROUP(title, folders)       a heading; the folders whose code reads what
-                               is under it, for the README alone. Its settings
+                               is under it, for that page alone. Its settings
                                may stand in the file. These groups come first
    GROUP_VARIABLES(title, folders)
                                a heading of the variables for work on the
@@ -34,7 +34,7 @@
                                the same, of names that are no choice for a
                                game: the log does not tell them. They come last
    ROW(words)                  what the settings that follow do: one row of
-                               the README, one comment in the file. Words in
+                               that page, one comment in the file. Words in
                                backquotes are values or names; the file
                                leaves the quotes out
    SETTING(name, takes, usual) one name; what values it takes; the one the

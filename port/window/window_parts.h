@@ -83,7 +83,7 @@ struct port_window_map
 };
 
 /* the player's map: the port's own, and what HALO2_PORT_WINDOW_MAP_FILE and
-   HALO2_PORT_WINDOW_MAP change in it or put in its place (README.md, "Your own
+   HALO2_PORT_WINDOW_MAP change in it or put in its place (docs/controls.md, "Your own
    keys"). own_key: the key the window keeps for the full screen, which no
    button can have. Whatever cannot be read gets a line in the log */
 void port_window_map_read(struct port_window_map *map, unsigned own_key);

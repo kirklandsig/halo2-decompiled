@@ -34,7 +34,7 @@ enum
 
 /* how far from the vehicle the others stand: 8, or, where no way out is clear
    that near (a turret on a platform), the first of 12 and 16 that has one. A
-   shorter move of a client's player would not hold: README.md, "The host's
+   shorter move of a client's player would not hold: docs/system_link_game.md, "The host's
    moves of a client's player" */
 static const real FIRE_AHEAD[] = {8.0f, 12.0f, 16.0f};
 enum { FIRE_DISTANCES = sizeof(FIRE_AHEAD) / sizeof(FIRE_AHEAD[0]) };

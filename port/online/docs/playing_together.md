@@ -2,7 +2,8 @@
 
 System Link lets up to 16 people play together on Linux and Windows PCs on
 one home network. Up to four can share a PC. Each PC needs the game's files.
-No account or internet connection is needed. Use a [network you trust](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
+No account or internet connection is needed. Use a [network you
+trust](strangers_and_failures.md#what-a-stranger-on-the-network-can-send).
 
 **1. Get the same build on every PC.** If you have matching player folders,
 go to step 2. To make them, install [the tools](../../docs/building.md#the-tools)
@@ -14,7 +15,7 @@ Linux and `OTHER.zip` for Windows. Unpack the right archive on each PC.
 
 **2. Start it.** Follow [the first start](../../docs/playing.md#the-first-start)
 on each PC. Choose "Don't Sign In" if asked. You should reach the main menu.
-If Windows asks about the firewall, allow private networks. See step 4 before
+If Windows asks about the firewall, allow private networks. See step 3 before
 looking for another PC's game.
 
 **3. Check the firewall.** Each PC must let in UDP ports 31000 to 31006.

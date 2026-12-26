@@ -80,7 +80,7 @@ the game would close the connection at the first "no route".
 **A PC that is on for weeks.** The network's 32-bit millisecond counter
 returns to zero after 49.7 days. The game can go on across that change.
 
-**A PC that sleeps.** In the [test](../full_house_test.cpp) the program was
+**A PC that sleeps.** In [the full house test](tests.md#the-full-house-test) the program was
 stopped and its network taken away. After a short pause it could play on.
 After a longer one the others played on without it. On waking, its player
 could leave the old game and join again.

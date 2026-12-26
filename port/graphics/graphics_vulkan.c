@@ -1,5 +1,5 @@
 /* port/graphics/graphics_vulkan.c: the port's second way to draw, by the host's graphics card
-   through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan; README.md, "The Vulkan backend", has
+   through Vulkan. It is on with HALO2_PORT_GRAPHICS=vulkan; docs/vulkan.md, "The Vulkan backend", has
    the rules it draws by.
 
    For each colour target and depth buffer the device works on, the backend keeps an image on the
@@ -487,7 +487,7 @@ static int port_vk_blend_reads;
    port_shader_early_depth_test, struct port_shader_key's depth_read).
    HALO2_PORT_VULKAN_DEPTH_READ=0 leaves it off */
 static int port_vk_depth_reads;
-/* set where the card shades the lighter way (README.md): port_vk_light_choose */
+/* set where the card shades the lighter way (docs/shaders.md): port_vk_light_choose */
 static int port_vk_light;
 /* and there, where its samplers take several reads along a slant, and where it
    holds a depth past the range's end at that end */

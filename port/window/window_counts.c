@@ -1,5 +1,5 @@
 /* port/window/window_counts.c: what the window did and what that cost, added up by part
-   (README.md, "The window's own cost"), so that a measurement of the frame rate can leave
+   (docs/scripts_and_counts.md, "The window's own cost"), so that a measurement of the frame rate can leave
    the window out. port_window_read_status gives the sums since the window opened, and
    with HALO2_PORT_WINDOW_COUNTS=N the log has them every N frames, as they grew since the
    last such lines.
@@ -307,7 +307,7 @@ static void port_window_line_frames(double since, int port)
 }
 
 /* the events by part, at the frames in milliseconds a frame and at the reads in
-   microseconds a read (README.md, "Where the events' time goes") */
+   microseconds a read (docs/scripts_and_counts.md, "Where the events' time goes") */
 static void port_window_line_events(void)
 {
 	const struct port_window_sums *now = &port_window_counted.now, *last = &port_window_counted.last;

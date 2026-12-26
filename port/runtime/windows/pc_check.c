@@ -1,6 +1,6 @@
 /* port/runtime/windows/pc_check.c: check-pc.exe, the first thing a player
    starts on a Windows PC. It looks at what the port needs from the PC and
-   could not be seen under Wine (port/README.md, "What only a Windows PC
+   could not be seen under Wine (port/docs/windows_by_hand.md, "What only a Windows PC
    can show"), says in plain words on the screen what passed and what did
    not, and leaves the same words in one short text file, pc-check.txt,
    beside itself, which the player can send. port/runtime/pc_check.py
@@ -89,7 +89,7 @@ struct part
 	void (*run)(void);
 };
 
-/* items: the numbers in port/README.md's list; a part without a heading
+/* items: the numbers in port/docs/windows_by_hand.md's list; a part without a heading
    goes on under the one before */
 static const struct part parts[] = {
 	{"system", "Windows", "1, 2", 30, part_system},

@@ -102,7 +102,8 @@ readings in `settings.json` there. `suite.py` deletes the kept saves at the end.
 
 ## How a game ends
 
-Before running the campaign paths, [supply the saves for `campaign-later`](paths.md#the-campaigns-menus---part-campaign).
+Before running the campaign paths, [supply the saves for
+`campaign-later`](paths.md#the-campaigns-menus---part-campaign).
 
     python3 port/menus/suite.py 'end-*' 'rules-*' 'campaign-*'
 
@@ -130,12 +131,12 @@ for a verdict, given before the press is made:
 | `{game extends N}` | the step's player keeps its flag or bomb N seconds past the round's time, lets it fall and walks off: when the round is over |
 | `{game marks N}` | for N seconds, which flags, bombs and balls have a marker for the step's player: the game builds each marker's record on its stack as it draws it, and the runner looks for one with the thing's number. The first game of a path must have one, else "none" proves nothing |
 | `{game takes N}` | the step's player goes to the nearest flag, bomb or ball it may take, by a way that led a player of this run there or back if one is known, picks it up and keeps it for N seconds: whether it is hidden as its type's setting says; `{game runs N}` and another player's `{game hits N}` after it are held to the carrier's own settings |
-| `{game near N}`, `{game near over}`, `{game round N}` | nothing: the step waits until the round has N seconds left, until the game is over, or until its round N goes on |
+| `{game near N}`, `{game near over}`, `{game round N}` | the step waits until the round has N seconds left or fewer, until the game is over, or until round N or a later one goes on, and says what it read then |
 | `{game places NAME}` | on the results: whether the players' places are those of the game's own order |
 | `{session N}`, `{session N host}`, `{session N guest}` | the step waits until the session has N machines, and this copy is its host, or a guest; the table has the seconds |
 | `{page N}` | the results show their page N |
 | `{film comes}`, `{film ends BUTTON}`, `{film stays away}` | the runner leaves the film alone that the game opens when nobody presses: whether it opens after the game's own wait, with the music over; that it runs to its last picture, or ends at one press of the step's gamepad; that the music comes back and the screen behind it is as it was. `stays away`: that none comes over this screen in that time |
-| `{campaign WHAT}` | `plays N`: a level runs at difficulty N; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
+| `{campaign WHAT}` | `plays N`: a level runs at difficulty N, 0 to 3; `walk`: the player walks for a while, and where the level stands is remembered; `subtitles`: a scene's spoken lines are drawn, or not, as the profiles say; `skips`: A leaves the opening scene out, and the level goes back to where it was as the scene began, or another level runs; `saved`: the step waits until five seconds after the last save the level made by itself, or after its beginning where it has made none; `checkpoint`: the runner walks through the level, by another way after a fall, until the level makes one; `reverted`, `restarted`, `resumed`: the level stands where the pause screen's entry or the main menu's saved game must put it |
 
 What `{game holds NAME}` reads, and what the game's code asks for:
 

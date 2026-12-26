@@ -91,7 +91,8 @@ The search downloads nothing and leaves the packs untouched.
   bytes` would be one with longer records. The menu lists a map with a fault of its own all the same, as on the console.
   Its lobby then says that the map could not be loaded, or the match ends as it begins.
   The search checks the map's header and file size. It does not check the whole map's
-  checksum, so a map called good can still be damaged.
+  checksum, so a map called good can still be damaged. Such a map [has its own line in the
+  log](../link/docs/first_start.md#what-the-program-says-of-the-games-data) once the game has given it up.
 
   The details have 16,384 bytes of log space. The first line says how many lines were
   left out. The Android app keeps the pack lines apart from its short log (`port_app_keep`).

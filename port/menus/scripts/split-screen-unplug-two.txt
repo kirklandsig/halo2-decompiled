@@ -13,7 +13,7 @@
 # signs it out, and only B, d-pad and the second player's own A follow. Then
 # the second player's B asks whether to sign it out, up and A sign it out, and
 # the first player's B (one signed in) goes back to the main menu. A step for
-# the second gamepad has "pad 2" (port/menus/README.md, "A second player").
+# the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md).
 # Times are seconds after the game's input start-up; each step's comment names
 # the screen the press is meant for and, in brackets, the screen id the game
 # source gives it (port/menus/README.md). A d-pad move is a tap: down for

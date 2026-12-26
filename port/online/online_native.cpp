@@ -1,5 +1,5 @@
 /* port: the native networking, accounts and voice: start-up, clean-up and
-   the link (README.md, "The native families"). online_native.h names the
+   the link (docs/how_it_works.md). online_native.h names the
    other files. Built only when PORT_ONLINE_NATIVE is defined:
    online_offline.cpp then leaves these families out and still answers every
    other call the offline way. */

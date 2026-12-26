@@ -165,9 +165,9 @@ the run. The ones a person may want:
 | `resume` | none | the goal before which a kept save stands, by its number or its name (`cut7`), or a level's first goal to begin it by the level list: 1079 the fourth, 2003 the fifth, 3003 the sixth, 4013 the seventh, and for the later ones the first goal in `levels/later.py`'s lists (5008 the eighth) |
 | `menus` | set by `run.py` | the way through the menus and the difficulty: `new:easy`, `saved`, `levels:easy` |
 | `players` | 2 | how many play the campaign on one copy (`split-campaign`); 3 and 4 set `HALO2_PORT_CAMPAIGN_PLAYERS` |
-| `skip`, `level2` | 1, 1 | the closing scenes skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
+| `skip`, `level2` | 1, 1 | the closing scenes, and with `menus` the first and the third level's opening ones, skipped with the A button; the second level's tests, lift and volume 3 done by the driver |
 | `save_at`, `save_by` | none | goals before which the driver saves the game and goes on (`--keep-saves` sets it to 2); a second of the run at which it saves |
-| `ways` | none | a file of ways in `port/winplay`'s form in place of the known ones |
+| `ways` | none | a file of ways in `port/winplay`'s form. Its ways take the place of the known ones to the same goals, and the others stay |
 | `hints` | 1 | walk the known ways; with 0 the search finds each by itself |
 | `cell`, `avoid` | 1, one place | the search's grid, and places it keeps out of (x,y,radius, split by `/`) |
 | `jump`, `face` | 43, 46 | the goals from which a blocked step is made again with a jump, and the view goes the way the walk does |

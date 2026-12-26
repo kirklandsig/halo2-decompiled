@@ -37,5 +37,5 @@ file itself stays where it was. Here is what to look for in the drives' folder.
   `drives` beside the second program. Start both and give the second the same copy of the game.
   Each now has its own saves. On Windows even the two programs need separate folders for their logs.
 
-How a save is written, and why a crash or a power cut does not cost it, is in
-[Saved games](../runtime/docs/saves.md#saved-games).
+How a save is written, why a crash or a power cut does not cost it, and the one case on a full disk in which it can, is
+in [Saved games](../runtime/docs/saves.md#saved-games).

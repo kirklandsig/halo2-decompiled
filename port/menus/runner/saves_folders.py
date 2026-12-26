@@ -8,9 +8,9 @@ from saves import harm, saves_in
 # Saves kept from one run to the next: a script's --saves NAME gives its run the two drives the game keeps saves on (u:
 # and t:) in build/menus/saves/NAME (NAME-windows for the Windows program); --saves-new NAME does the same and begins
 # with them empty. So a path that changes settings is followed by one that starts the game again on what it saved.
-# --saves-harm KIND beside --saves NAME: the run gets a copy of them with the newest save damaged (saves.py's HARMS), in
-# NAME-KIND. --saves-given NAME: no path makes the saves in NAME, a player's own or port/play's (its --keep-saves) were
-# laid there; both programs' runs get a fresh copy of them, in NAME-given.
+# --saves-harm KIND beside --saves NAME: the run gets a copy of them in NAME-KIND, with the save whose folder's name
+# sorts last damaged (saves.py's HARMS). --saves-given NAME: no path makes the saves in NAME, a player's own or
+# port/play's (its --keep-saves) were laid there; both programs' runs get a fresh copy of them, in NAME-given.
 SAVES = "saves"
 SAVES_DRIVES = ("u", "t")
 # The saves on the run's writable drives: port/runtime keeps each save (a profile, a game variant) in a folder of its

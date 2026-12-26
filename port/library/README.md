@@ -1,8 +1,8 @@
 # Native library calls
 
-The other library calls of the game: its films, the compressed blocks, the allocator over the network's page heap, and
-the start-up values of the physics. Each public entry has the spelling and the calling convention that a caller in the
-game emits. The definitions are C99.
+The library calls of the game that no other folder answers: its films, the compressed blocks, the allocator over the
+network's page heap, and the start-up values of the physics. Each function has the very name and calling convention by
+which the game calls it. The files are C99.
 
 ## The files
 
@@ -17,32 +17,33 @@ game emits. The definitions are C99.
 
 ## Physics start-up
 
-The port loads the physics library's start-up values from the player's own executable. Set `HALO2_PORT_XBE` to select
-the file explicitly. Otherwise the loader opens `default.xbe` at the root of `HALO2_PORT_DRIVE_D`; the case of that
-name's letters does not matter, as in the runtime's names. Without the values the menus work and the game stops as the
-first level or match begins. So the loader keeps why it has none (no such file, one that does not open, or one it cannot
-read), `port_startup_values_missing()` answers it, and `port/link/data_folder.c` tells the player at the start, in a
-message window where nobody reads a terminal. It reads the section table at process start and applies the update after
-all file reads succeed. [Public executable format](https://xboxdevwiki.net/Xbe#Sections)
+The physics library's start-up values are in no source file. As the program starts, `startup.c` reads them from the
+player's own executable: the file that `HALO2_PORT_XBE` names, else `default.xbe` in the folder `HALO2_PORT_DRIVE_D`, in
+capitals or small letters. It finds them by the file's section table ([the public
+format](https://xboxdevwiki.net/Xbe#Sections)) and sets them only when all of them were read.
+
+Without the values the menus work, and the game stops as the first level or match begins. So
+`port_startup_values_missing()` says why there are none (no such file, one that does not open, or one that cannot be
+read), and `port/link/data_folder.c` tells the player at the start, in a message window where nobody reads a terminal.
 
 ## Tests
 
     python3 port/library/test.py
 
-Run `port/library/test.py` with Python 3. It uses the port's clang game command for the fixtures, C99 for the host
-objects, and a 32-bit native link. Its default inputs come from `port/`. The `--port-base` option selects another port
-snapshot. Build products and the per-check log go under `build/port/library/`.
+It needs clang and a 32-bit C library, and no game data. It links files of the game with this folder's and calls them as
+the game does. Programs and the log of each check go to `build/port/library/`; `--port-base DIR` tests another copy of
+`port/`.
 
-The tests compare native definitions with names emitted by the game objects. They exercise the real movie registration
-and cleanup with the player linked in, the game's pool callbacks and decoder at both levels, and its real derived
-allocator and page bitmap. Hand-built containers also test the reader independently of the writer. They cover dynamic
-trees, a match across the full history window, short buffers, malformed data and exact checksum values. The allocator
-fixture constructs the private holder in its declaring translation unit and calls the public interface from a second
-game object, as the game does.
+- **Names:** each function here has the name that the game's compiled files ask for.
+- **Films:** the game's own code registers and closes the film player.
+- **Compressed blocks:** the game's own code reads them, at both of its levels. The reader is also tried on blocks that
+  the writer did not make: other code tables, a repeat from the farthest place allowed, short buffers, damaged data,
+  exact checksums.
+- **Network pages:** the game's own allocator and its list of pages, called from a second file as the game does.
 
-[The film tests](docs/movies.md#the-tests) write their own films and keep their own time. The start-up fixtures generate
-their own executable sections; setting `HALO2_PORT_XBE` also enables a pass-or-fail test with the player's own
-executable. No other setting of yours reaches a fixture, so a test cannot write in a player's folders.
+[The film tests](docs/movies.md#the-tests) write their own films and keep their own time. The start-up tests make their
+own small executables; with `HALO2_PORT_XBE` set, one more test reads yours and says only whether that worked. No other
+setting of yours reaches a test, so none can write in a player's folders.
 `port/link/library_windows_test.py` runs the same tests as Windows programs.
 
 ## Where the rest is

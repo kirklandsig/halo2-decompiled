@@ -15,8 +15,8 @@
 # (s_player_slot_profile's show_dialog takes the controller of the slot's
 # profile object, also for a player signed in from a lobby). Its B keeps the
 # profile signed in, and the main menu answers the second gamepad (focus up,
-# then down). A step for the second gamepad has "pad 2" (port/menus/README.md,
-# "A second player"). Times are seconds after the game's input start-up; each
+# then down). A step for the second gamepad has "pad 2" (port/menus/docs/writing_a_path.md,
+# "Writing a path"). Times are seconds after the game's input start-up; each
 # step's comment names the screen the press is meant for and, in brackets, the
 # screen id the game source gives it (port/menus/README.md). A d-pad move is a
 # tap: down for exactly one of the game's reads, so it moves the focus once at

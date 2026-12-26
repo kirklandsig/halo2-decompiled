@@ -1,7 +1,7 @@
 /* port/window/host/vulkan_devices.c: a small program of demo.py's that
    lists the graphics devices the host's Vulkan loader gives a 32-bit
    program, so a player hears before the build what will draw the game
-   (README.md, "Which graphics card draws").
+   (docs/demo.md, "Which graphics card draws").
 
    The game is a 32-bit x86 program: it gets its Vulkan drivers in their
    32-bit form, which many 64-bit desktops lack for their graphics card,

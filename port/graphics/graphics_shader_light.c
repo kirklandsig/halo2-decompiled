@@ -1,5 +1,5 @@
 /* port/graphics/graphics_shader_light.c builds the lighter Vulkan shaders for small graphics chips
-   (README.md, "The lighter way").
+   (docs/shaders.md, "The lighter way").
 
    The card interpolates colours and coordinates, blends pixels and usually handles filtering and early
    depth tests. Both paths use the same code to generate the game's pixel program.

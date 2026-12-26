@@ -1,4 +1,4 @@
-"""What the player writes down of a session: README.md, "An evening, played by a program", has the files."""
+"""What the player writes down of a session: docs/evening.md, "An evening, played by a program", has the files."""
 
 import os
 import shutil

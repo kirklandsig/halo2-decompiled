@@ -6,7 +6,8 @@ compile it for x86 and ARM. It also supplies the parts of Microsoft's C library 
 It does four things:
 
 1. **It speaks Microsoft's dialect.** The compiler includes `msvc.h` before every game file. It supplies keywords
-   for GCC and defines `__assume`. `xmmintrin.h` supplies the vector type. See [the compiler and its flags](docs/compiler.md).
+   for GCC and defines `__assume`. `xmmintrin.h` supplies the vector type. See [the compiler and its
+   flags](docs/compiler.md).
 2. **It is the C library the game sees.** The small headers here have only the names the game uses.
    [Most calls go to the host's library](docs/c_library.md); where that would answer otherwise, the port has its own.
 3. **It adjusts float rounding in optimised x86 builds.** A compiler step keeps some calculations in double
@@ -41,7 +42,8 @@ It does four things:
 - **A float's last digit matters.** A small difference in one update can change an object's position two updates
   later. Two PCs in a network game can then disagree about where it is.
 - **The order of operations matters.** `evaluation_order_test.py` looks for expressions whose result depends on
-  which part the compiler evaluates first. `float_order.py` adjusts [the order of adding three products](docs/float_rounding.md).
+  which part the compiler evaluates first. `float_order.py` adjusts [the order of adding three
+  products](docs/float_rounding.md).
 - **Fastcall is the default on x86.** It passes some arguments in registers. The [C library](docs/c_library.md)
   expects its arguments on the stack. Game files must use the headers here for those calls.
 
@@ -69,7 +71,9 @@ such as `work` from [First steps for work](../README.md#first-steps-for-work).
 | `python3 port/compat/host_differences_test.py` | measures how the Linux C library sorts ties and rounds numbers. [Differences](docs/c_library.md#host-differences) are for inspection and do not fail the test |
 | `python3 port/compat/narrow_parameters.py`, `plain_waits.py`, `type_reports.py` | searches: parameters read in another width than their type's; loops that wait on plain memory; what a game built with the type checks has reported |
 
-**Values that nobody has set.** A folder's tests can be run with garbage in every variable and block of memory that was never written, which otherwise often holds 0 and hides a mistake: clang fills the variables, the C library of Linux the blocks. The first `#` keeps clang from saying so in every line.
+**Values that nobody has set.** A folder's tests can be run with garbage in every variable and block of memory that
+was never written, which otherwise often holds 0 and hides a mistake: clang fills the variables, the C library of
+Linux the blocks. The first `#` keeps clang from saying so in every line.
 
     CCC_OVERRIDE_OPTIONS='#+-ftrivial-auto-var-init=pattern' MALLOC_PERTURB_=165 python3 port/library/test.py
 

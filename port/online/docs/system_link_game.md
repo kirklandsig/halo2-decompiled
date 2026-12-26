@@ -1,19 +1,19 @@
 # How a system link game goes
 
-The host's world is the one that counts: each client takes the host's state of
-every player but its own, and sends its own player's. A game goes from the lobby
-through the map to its end and back, any number of times, with 2 to 16 copies.
+What the game itself does in a game over system link, from the lobby through the map to its end and back: for work on
+`port/online`, and for telling a fault of the port from the console's own ways. Each PC runs one *copy* of the game, 2
+to 16 in all. One copy is the *host*, the others are its *clients*. The host's world is the one that counts: each client
+takes the host's state of every player but its own, and sends its own player's.
 
 ## What can stop a game or a player
 
-- **The physics library's start-up values** are in no source file. The port's
-  loader reads them in place from the player's own executable
-  (`HALO2_PORT_XBE`); without it a copy faults on a map's first tick.
-- **A shape in a buffer that is not aligned** (`port/runtime` calls it stop 10).
-  `havok_tree_walk_ray_cells` reads a leaf's shape from a `char` array with
+- **No executable of the game** (`HALO2_PORT_XBE`): a copy faults on a map's
+  first tick, for want of [the physics library's start-up
+  values](../../library/README.md#physics-start-up).
+- **A shape in a buffer that is not aligned.** `havok_tree_walk_ray_cells` reads a leaf's shape from a `char` array with
   moves that need a 16-byte boundary, which the console's compiler happened to
   give it. The runtime makes such a move itself and goes on
-  (`port/runtime/sse_fixup.c`).
+  (`port/runtime/sse_fixup.c`), so it stops nobody.
 - **A player hangs at the top of a jump.** The console does it too: the physics
   library puts a body to sleep when two looks 0.2 seconds apart find it in the
   same place, and it wakes when its stick moves. The tests step forward and back
@@ -24,10 +24,12 @@ through the map to its end and back, any number of times, with 2 to 16 copies.
 
 ## The host's moves of a client's player
 
-A client's machine owns its own player's movement. When a test moves that player
-on the host, the host keeps the move only from 2 away from where the client has
-it (5 for a vehicle), and the client follows only from 3 (8 for a vehicle;
+This is for a test that puts a client's player somewhere by changing the host's
+world. The client's copy owns its player's movement, so the host keeps such a
+move only when it is 2 or more away from where the client has the player (5 for
+a vehicle), and the client follows only from 3 on (8 for a vehicle;
 `simulation_object_choose_correction`). So a test's move must be longer than 3.
+Distances are in the game's own units.
 
 ## The end of a game
 
@@ -48,8 +50,8 @@ it (5 for a vehicle), and the client follows only from 3 (8 for a vehicle;
   not always the same, leads within a second, with the host's items in its
   lists. With one copy left the game ends by itself.
 - **A machine that goes without a word** (its power goes, its cable is out) is
-  left out after the game's own 22 seconds. When it was the host, the world
-  stands still from about 10 seconds after until a new host leads, and a client
+  left out after the game's own 22 seconds. When it was the host, the
+  world stands still from about 10 seconds after it went until a new host leads, and a client
   that joins the new host's world starts its game clock from 0.
 - **A machine that comes late** gets the world as it is, and counts its ticks
   from 0.
@@ -84,9 +86,10 @@ and comes back with the next answer. Its going puts the list's focus back on
 
 ## The online service past start-up
 
-With the native families the transport starts, so the game's later calls reach
-the stand-ins, and `online_service_test.cpp` checks what the game does with
-their answers. Signing in without an account fails at once, the lists of
+There is no online service, but the game still asks for one. The port's
+stand-ins ([how they answer](how_it_works.md#how-the-stand-ins-answer-offline))
+give the answers, and `online_service_test.cpp` checks what the game does with
+them. Signing in without an account fails at once, the lists of
 accounts, users and invitations are empty, and everything else is behind the
 game's own sign-in test. From the title to a lobby the game makes three calls,
 and one more when the main menu's Xbox Live item is chosen:

@@ -1,5 +1,5 @@
 # port/link/inside_known.tsv: the globals whose retail address lies inside another object of the game's source, when the
-# list was last read through (port/link/inside.py; port/link/README.md, "Names inside another object"). port/link.py
+# list was last read through (port/link/inside.py; port/link/docs/names.md, "Names inside another object"). port/link.py
 # decides each pair by its rule and says which ones this list lacks; for a pair that is listed the list's word stands, so
 # every build (another compiler, an optimised one) joins the same names, and a line says when the rule by itself would
 # now decide otherwise. A link of the whole game also names each row that nothing in the source answers any more.

@@ -16,12 +16,11 @@ Add `--windows` to the tool check if you want a Windows build.
     python3 port/link.py --tag play --game-opt 2 --port-opt 3              # the Linux program
     python3 port/link.py --tag play --game-opt 2 --port-opt 3 --windows    # and the Windows programs
     python3 port/link/player_folder.py --windows DIR --linux OTHER         # folders for players
-    HALO2_PORT_DRIVE_D=/path/to/copy HALO2_PORT_WINDOW=1 HALO2_PORT_GRAPHICS=vulkan \
-        HALO2_PORT_SOUND_OUTPUT=auto build/port/play/image-run.elf          # play the Linux build above
+    python3 port/window/demo.py --tag play --data /path/to/copy            # play the Linux build above
 
 The tool check should end with `every tool this link needs is installed`. Look in `build/port/play/`
 for `image-run.elf` and `summary.txt`, and in `windows/` below it for `image-msvcrt.exe` and
-`image-ucrtbase.exe`. For the last command give the folder containing `maps`.
+`image-ucrtbase.exe`. For [the last command](../window/docs/demo.md) give the folder containing `maps`.
 
 `player_folder.py` needs a Git clone. It makes `DIR` and `DIR.zip` for Windows, `OTHER` and
 `OTHER.tar.gz` for Linux. [Building it](../docs/building.md) lists the tools and packages.
@@ -39,7 +38,7 @@ Each command has `--help`.
 3. **Find missing names.** Link the objects first without the host libraries, then with them. Check which
    missing names the program can reach. The [lists](docs/program.md#how-the-link-program-is-laid-out)
    also show duplicate definitions. Add `--reach` to check for accesses outside variables.
-4. **Link the program.** The game's objects come first, then the port's, the libraries last. By default
+4. **Link the program.** On Linux the game's objects come first, then the port's, the libraries last. By default
    a full build with the port's compiler refuses an unlisted missing name the game can reach.
    See [the checks](docs/checks.md) and [the rules for missing names](docs/names.md#a-program-with-a-function-missing).
 5. **Run it,** if asked: for so many seconds, with a scripted gamepad, with pictures and samples taken

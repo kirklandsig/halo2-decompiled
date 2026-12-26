@@ -1,12 +1,12 @@
 # The native port
 
-This folder builds Halo 2 for Windows, Linux, Android and the Mac. It compiles the game's decompiled source and
-replaces the console's libraries with native code. You need your own copy of the game to play. You need no emulator,
-console firmware or BIOS.
+This folder makes Halo 2 a program of your own PC, phone or Mac. It compiles the game's decompiled source for Windows,
+Linux, Android and the Mac and puts native code in the place of the console's libraries. It needs no emulator, no
+console firmware and no BIOS. To play you need your own copy of the game.
 
-**The aim is to play as on the console.** By default you get the console's picture, enlarged to
-your window, 30 pictures a second, the console's rules and menus. Others are welcome to build on it and to add what it
-leaves out, under the terms of the [LICENSE](../LICENSE).
+**It is the original game as it was.** The port shows and plays what the console did: the console's picture, enlarged to
+your window, 30 pictures a second in play, the console's rules and menus. Others are welcome to build on it and to add
+what it leaves out, under the terms of the [LICENSE](../LICENSE).
 
 | You want to | Go to |
 | --- | --- |
@@ -51,7 +51,8 @@ to unpack a disc image.
 - **Windows** needs 64-bit Windows and the graphics card's current driver. Unpack the whole ZIP file, open
   `READ ME FIRST.txt` and run `check-pc.exe`. Then double-click `halo2-port.exe`. Choose your disc image or
   `default.xbe` when asked. The game remembers your choice.
-- **Android** needs 64-bit ARM and Android 11 or later. Install the APK and follow [the app's guide](android/docs/playing.md).
+- **Android** needs 64-bit ARM and Android 11 or later. Install the APK and follow [the app's
+  guide](android/docs/playing.md).
 - **Mac** needs Apple Silicon. Open `READ ME FIRST.txt` on the disk image and drag `Halo 2 Port` to Applications.
   When the app asks, choose your disc image or game folder. See [macos/README.md](macos/README.md).
 
@@ -68,8 +69,8 @@ These commands are for 64-bit Ubuntu 24.04 on x86. For another release or an NVI
     python3 tools/xiso_extract.py "/path/to/Halo 2.iso" copy
     python3 port/window/demo.py --data copy
 
-Give the first of these two commands the path to your disc image. It lists the files as it unpacks them into `copy`.
-If you already have a folder, skip that command and replace `copy` after `--data` with the path to your folder.
+`xiso_extract.py` takes the path of your disc image and lists the files as it unpacks them into `copy`. If you already
+have a folder, leave that command out and give the path of your folder in the place of `copy` behind `--data`.
 
 The last command builds the game, some minutes the first time, and starts it in a window. Press Escape at the title.
 [Building it](docs/building.md) has the tested compilers, the packages of other releases and of NVIDIA's driver, and the
@@ -108,8 +109,8 @@ of those calls.
     link.py, link/                       put all of this into one program for Linux or Windows
 
 - **A picture:** the game sets states and draws; `graphics/` turns each draw into triangles and gives them to the card
-  by Vulkan, or draws them on the processor, with the same result. The finished frame goes to `window/`, which enlarges
-  it.
+  by Vulkan, or draws them on the processor, with the same result but for a few cards
+  ([which](graphics/docs/vulkan.md)). The finished frame goes to `window/`, which enlarges it.
 - **A sound:** the game says what plays, how loud and where; `sound/` mixes it into 48,000 frames a second for two or
   six speakers and queues them for the sound card.
 - **A press:** a real gamepad is read by `runtime/`. The keyboard and the mouse stand for one, so every control works.
@@ -159,7 +160,7 @@ Each folder's README is short and lists its pages by subject. These concern the 
 Do the steps under [On Linux](#on-linux) up to `cd halo2-decompiled`; a build alone needs neither the `:i386` packages
 nor the game's files. Then, from the repository's root:
 
-    python3 port/link.py --check-tools --game-opt 2 --reach --game-opt 2 --reach
+    python3 port/link.py --check-tools --game-opt 2 --reach
     python3 port/link.py --tag work --game-opt 2 --port-opt 3 --reuse --reach --loops
 
 The first lists missing tools or prints `every tool this link needs is installed`. The second builds
@@ -185,7 +186,7 @@ bytes.
 | The picture keeps its shape as the window changes size | by default the picture is 4:3, with black bars where the window has room left over. [How it is shown](window/docs/picture.md) and [the wide picture](window/docs/picture.md#the-wide-picture) can be set |
 | Keyboard and mouse play | a PC has them. They stand for a gamepad, so the game itself does not know them |
 | A picture may stand still for a moment the first time something is drawn | the graphics driver makes its shaders then. The port makes [most of them ahead](graphics/docs/shapes.md) and keeps them |
-| A save is whole or not made at all | a PC can lose its power or fill its disk in the middle of one ([how](runtime/docs/saves.md)) |
+| A save is whole or not made at all | a PC can lose its power or fill its disk in the middle of one ([how, and the one exception on a full disk](runtime/docs/saves.md)) |
 | Closing the window once in a solo campaign level saves the last checkpoint first | on the console nobody closes a window ([how](window/docs/closing.md)) |
 | The port reports a place marked `__assume(0)` the first time the game reaches it | by default execution continues at the next statement. Where the game needs the case the console ran, the source gives it explicitly ([more](compat/docs/source_checks.md)) |
 | Four settings change the game itself, each off until you ask | the wide picture, which the console had among its own settings; full detail in split screen; aiming with the mouse itself; and, as an experiment, a campaign for three or four on one screen |
@@ -221,7 +222,8 @@ Play it, try what stands under [What a person looks at](docs/windows_by_hand.md#
   or from the console program's bytes, and nothing from the console SDK's headers or documents.
 - **Libraries are replaced, not decompiled.** Where the port's own differs, a page here says so.
 - **The port shows and plays what the console did.** What makes the picture finer, the frame rate higher or the game
-  another one does not go in. A setting for the player is for what a PC needs and the console did not have.
+  another one does not go in. A setting for the player is for what a PC needs and the console did not have. The four
+  [above](#how-it-differs-from-the-original-and-why) are the exceptions.
 - **A setting is one line of `runtime/settings_table.h`** ([how to add one](docs/settings.md#adding-one)).
 - **Your copy of the game is only read.** No file of it, and nothing out of one, goes into the repository, a log or a
   report. Map files go by letters in what is written here.

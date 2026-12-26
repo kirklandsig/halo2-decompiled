@@ -7,7 +7,7 @@
    would keep the program from Ubuntu 22.04, which has 2.35, and Debian 12,
    with 2.36. So those names are defined here, over the ones that every version
    has. All that is lost is the reading of binary numbers ("0b101"), which
-   nothing in the port needs. What is left asks for 2.34 at most (README.md,
+   nothing in the port needs. What is left asks for 2.34 at most (docs/linux.md,
    "Older Linux systems"; linux/test.py checks it).
 
    The whole family is here, used today or not, since nothing at a call shows

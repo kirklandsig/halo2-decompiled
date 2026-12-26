@@ -66,8 +66,8 @@ Create it again for another list. If the program cannot delete it, it stops taki
 
 ## Ctrl+C and the console's other events
 
-On Windows these events normally end a program at once. The handler in `windows/start.c` writes one line and ends it through `exit`,
-with the same status (0xC000013A). For Ctrl+C and Ctrl+Break a thread of the program's own does that, so a second
-press reaches the system's default, should a function for the end never finish. For the text window's close, a
-sign-out and a shutdown the event's own thread does it, since the system ends the program when the handler returns, or
-after a few seconds.
+On Windows these events normally end a program at once. The handler in `windows/start.c` writes one line and ends it
+through `exit`, with the same status (0xC000013A). For Ctrl+C and Ctrl+Break a thread of the program's own does that,
+so a second press reaches the system's default, should a function for the end never finish. For the text window's
+close, a sign-out and a shutdown the event's own thread does it, since the system ends the program when the handler
+returns, or after a few seconds.

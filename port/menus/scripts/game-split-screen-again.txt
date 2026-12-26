@@ -11,7 +11,7 @@
 # level's start counts from it ('level mark', then '+SECONDS'), the second
 # game's steps too: its level begins about 15 s after the lobby's A. A start
 # here is a game, never the campaign. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# (port/menus/README.md, "Running it").
 # menus: --seconds 1010 --game-start --cache menus-game
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

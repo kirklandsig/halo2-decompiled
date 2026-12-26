@@ -1,12 +1,12 @@
 # Settings
 
-Every setting of the port. Two kinds:
+Every setting of the port, for players and for work on it. There are two kinds:
 
-- **The player's**, in the first table, stand in a text file, `settings.txt`. They are what a PC has to be told and the
-  console had not: where the files are, a window or the full screen, which card, sound device, gamepad and network, the
-  keys, the log.
-- **All others** are variables of the environment, for tests, measurements and finding faults. `settings.txt` does not
-  take them.
+- **[The player's](#the-players-settings)** stand in a text file, `settings.txt`. They are what a PC has to be told and
+  the console had not: where the files are, a window or the full screen, which card, sound device, gamepad and network,
+  the keys, the log.
+- **[All others](#variables-for-work-on-the-port)** are variables of the environment, for tests, measurements and
+  finding faults. `settings.txt` does not take them.
 
 None is needed to play: the start files choose the window, the graphics card and the sound, and what concerns the game
 itself is in its own menus, as on the console.
@@ -29,8 +29,8 @@ put your value behind the `=` and start the game again:
   part of the value. The file may be saved as UTF-8 or UTF-16, with the line ends of any system.
 - A line that cannot be read, a name that is none of these and a value out of range give one line
   each in the log, and the game's own value counts.
-- Your file goes before what a player's start chooses by itself. `demo.py` goes before the file with what draws and
-  with the sound.
+- Your file goes before what the start files (`play.sh`, `play.cmd`, `halo2-port.exe`) choose by themselves.
+  `port/window/demo.py` chooses by itself what draws and the sound, and for those two the file does not count.
 - An environment variable of the same name goes before the file, for one start:
   `HALO2_PORT_WINDOW_FULLSCREEN=1 sh play.sh`, or on Windows `set HALO2_PORT_WINDOW_FULLSCREEN=1`
   in a command prompt before `play.cmd`.
@@ -178,8 +178,10 @@ set.
 | `HALO2_PORT_WINPLAY_PREFIX` | for `winplay/`: the folder of its own Wine prefix |  |
 | `PORT_PC_CHECK_GRAPHICS`, `PORT_PC_CHECK_NETWORK`, `PORT_PC_CHECK_SECONDS`, `PORT_PC_CHECK_REGISTRY`, `PORT_PC_CHECK_PC`, `PORT_PC_CHECK_CARD`, `PORT_PC_CHECK_MARK`, `PORT_PC_CHECK_SITS`, `PORT_PC_CHECK_ROOT`, `PORT_PC_CHECK_NAME` | for the tests of the two PC checks: stand-ins for parts of the PC. The text such a check leaves says so |  |
 
-Of the names in quotation marks above, "Host differences" is [here](../compat/docs/c_library.md#host-differences) and
-"The type checks" [here](../compat/docs/source_checks.md#the-type-checks). [How a faster form
+Of the names in quotation marks in the two tables above, "Your own keys" is
+[here](../window/docs/controls.md#your-own-keys), "Host differences"
+[here](../compat/docs/c_library.md#host-differences) and "The type checks"
+[here](../compat/docs/source_checks.md#the-type-checks). [How a faster form
 works](../speed/docs/how_a_frame_is_drawn.md) is told with the drawing.
 
 ## Variables that one folder alone reads
@@ -240,8 +242,8 @@ that cannot be used gets the default, or the nearest limit, and one line says so
 `HALO2_PORT_DRIVER_CODE` is the other way round on a Mac: there the file is kept only with `1`. MoltenVK's holds Metal
 source alone, and its one lock keeps the threads that make shapes from working side by side.
 
-**A `check`** slows a run three to ten times. `HALO2_PORT_PIXEL_WIDE=check` compares the counts of hidden pixels, which
-the hidden blocks change, so those are off under it.
+**A `check`** slows a run three to ten times. `HALO2_PORT_PIXEL_WIDE=check` also compares the counts of hidden pixels.
+`HALO2_PORT_RASTER_COARSE` changes those counts, so it is off under that check.
 
 **The network's** are read at the first networking call, and again each time the secure layer starts up:
 
@@ -261,7 +263,7 @@ the hidden blocks change, so those are off under it.
 | `PORT_ONLINE_TRACE_PACKETS` | A line for each datagram sent, read or dropped, with the reason (`online_host.h` has the form). |
 | `PORT_ONLINE_MENU_PAD` | The file whose lines `menu_pad.c` presses: `press`, `tap`, `steer` and `end`, described in that file. Taps need `HALO2_PORT_GAMEPADS=0`. |
 
-**On Android** the app gives its own values at the start, and they go before the settings file:
+**On Android** some settings have other values by themselves:
 
 | Setting | There |
 | --- | --- |
@@ -307,13 +309,13 @@ the language of its own windows; else English.
 
 **One table.** `settings_table.h` has a line for each: its name, the values it takes and the one it has by itself,
 under words of its own. From it come the player's file, the check of a value there, the line that says what is wrong
-with one, and the two tables in port/README.md. To add one:
+with one, and the first two tables of this page. To add one:
 
 1. write its line, under `GROUP_VARIABLES`, or under `GROUP` for what every PC may need, and then in `PLAYERS` of
    `settings_test.py` too;
 2. read it with `port_setting` (C) or `settings.get` (Python). `getenv` finds the file's value too, since the start
    puts it into the environment;
-3. `python3 port/runtime/settings_test.py --write` puts it into port/README.md.
+3. `python3 port/runtime/settings_test.py --write` puts it into this page.
 
 `python3 port/runtime/settings_test.py` then holds the table, the code, this page and the three readers against each
 other.

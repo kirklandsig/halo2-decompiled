@@ -212,7 +212,7 @@ def demo_end(log, env, data, fake):
     return demo_end_notes() + demo_end_words() + demo_end_reports() + demo_end_run(log, env, data, fake)
 
 
-# whether the window opens (README.md, "Whether the window
+# whether the window opens (docs/demo.md, "Whether the window
 # opened"): the window library's name and setting (window_library.c), and a
 # stand-in for the link in a made-up tree that starts a "game" (a copy of
 # the system's sleep program, with the interrupt ignored, as port/link.py
@@ -662,7 +662,7 @@ def demo_windows_outlived(log, env, fake, base, more):
 
 
 def demo_windows_run(log, env, data, fake):
-    """demo.py in a run of the Windows program (README.md "The Windows program under Wine"), with a stand-in for the link.
+    """demo.py in a run of the Windows program (docs/demo.md), with a stand-in for the link.
     fake: the made-up tree, whose graphics device calls the window"""
     checks = demo_windows_dry_run(log, env, data)
     (fake / "port" / "link.py").write_text(DEMO_WINDOWS_LINK)
@@ -789,7 +789,7 @@ def demo_folder_films(runs):
 
 
 def demo_windows_folder(log, env, fake):
-    """demo.py --windows-folder (README.md "On a Windows PC"), with stand-ins for the link and for the maker of the folder,
+    """demo.py --windows-folder (docs/demo.md), with stand-ins for the link and for the maker of the folder,
     whose own test is port/link/player_folder_test.py"""
     runs = FolderRuns(log, env, fake)
     maker = fake / "port" / "link" / demo.PLAYER_FOLDER.name
@@ -970,7 +970,7 @@ def demo_drives_held(log, env, data, fake, start, kept):
 
 
 def demo_kept_drives(log, env, data, fake):
-    """demo.py keeps the console's drives between runs (README.md "Kept between runs"): the link told to use
+    """demo.py keeps the console's drives between runs (docs/demo.md "Kept between runs"): the link told to use
     build/port/window-drives and keep its files, or --root's folder, or (--fresh) its own fresh folder. fake: the made-up
     tree, whose graphics device calls the window"""
     checks = demo_drives_counted() + demo_drives_dry_run(log, env, data)

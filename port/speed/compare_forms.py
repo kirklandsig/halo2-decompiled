@@ -25,8 +25,8 @@ A form is NAME[@IMAGE]:VARIABLE=NUMBER,VARIABLE=NUMBER...; a variable is an int 
 (HALO2_PORT_RASTER_HALF's is port_raster_half_value).
 
 The work is the processor time of all the run's threads (the scheduler's own count, in nanoseconds) from one frame's end
-to another's, over the frames between. It is time, not instructions: see README.md. The run has no frame file, as a
-player's has none. Nothing of the run is kept but the table; its writable drives are deleted.
+to another's, over the frames between. It is time, not instructions: see docs/measuring.md. The run has no frame file,
+as a player's has none. Nothing of the run is kept but the table; its writable drives are deleted.
 """
 import argparse
 import collections

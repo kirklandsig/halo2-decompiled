@@ -20,7 +20,7 @@
 # asks whether to leave (a host that does not lead, two copies in: the dialog),
 # up and A leave the session to the third copy, and B out of the games list,
 # the sign-in and the sign-out dialog. Needs the player's executable
-# (port/menus/README.md, "A game start").
+# (port/menus/README.md, "Running it").
 # menus: --seconds 1260 --tag menus-c --online-loopback 51500,51600,51700 --game-start --cache menus-game-c
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

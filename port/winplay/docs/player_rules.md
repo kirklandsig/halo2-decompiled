@@ -30,13 +30,8 @@ the harness allows two ticks per read so the game has time to act on the push.
 
 ## The first two levels
 
-To play on after the menus, add these options to the [campaign command](../README.md#running-it).
-Allow more time with `--seconds`. The report gives the answers in the order they ran.
-
-    --pad follow --answer-view --answer-device --answer-volume --volume-next --answer-revert
-
-For the later levels also add `--answer-level --scripts`. Give each [way file](way_files.md) with
-`--level-way FILE`. Add `--plan-ways` to let the harness find routes over the level's floors.
+Each answer is an option of its own. [The whole campaign](running.md#the-whole-campaign) has the command with all of
+them together, which needs `--pad follow`. The report gives them in the order they ran.
 
 - **`--answer-view`**: the second level asks the player to look up, down, up and down. Each answer is a few short taps
   of the look stick, judged by the level's own two counts (`--look-by counts`): once the view is 15 degrees past level

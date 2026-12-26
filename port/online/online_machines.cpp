@@ -1,4 +1,4 @@
-/* port: the native networking's machines (README.md, "The native families"):
+/* port: the native networking's machines (docs/how_it_works.md):
    the session keys, this machine's console address, the peers' and their
    secure addresses, the copies heard, and the ways a datagram takes to one or
    to everybody; and the game's calls for all these.

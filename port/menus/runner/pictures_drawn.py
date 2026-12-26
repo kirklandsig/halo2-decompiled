@@ -4,7 +4,7 @@ import re
 import struct
 import zlib
 
-# --draw-frames: port/graphics' setting for which frames are drawn (port/graphics/README.md, "One frame in N drawn"),
+# --draw-frames: port/graphics' setting for which frames are drawn (port/graphics/docs/measuring.md),
 # and the longest time between two drawn frames the runner takes
 DRAW_FRAMES, DRAW_FRAMES_MOST = "HALO2_PORT_DRAW_FRAMES", 5.0
 # Every frame (--every-frame): the graphics device writes each presented frame to the frame file on the presenting

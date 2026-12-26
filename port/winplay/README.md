@@ -10,7 +10,8 @@ writes nothing into the game's memory. What it needs to know (where the player s
 door is shut) it reads from the running process.
 
 **All runs here are under Wine. None has been made on a real Windows PC.** A person on Windows needs nothing of this
-folder. [Play it](../../README.md#play-it) lists the Windows download.
+folder. [Play it](../../README.md#play-it) lists the Windows download, and [A folder for a
+player](../link/docs/player_folder.md) says what is in it and how to build one.
 
 ## Running it
 
@@ -41,8 +42,8 @@ Look for `run.py: report in` and read the `stopped` line in `build/winplay/NAME/
 Use a new name to keep an earlier run's frames and logs. After changing the source, add `--rebuild`. Otherwise
 the harness can reuse an image made with the same build options.
 
-The menu script stops at the first level. To play on, see [the player's options](docs/player_rules.md#the-first-two-levels).
-`python3 port/winplay/run.py --help` lists the options.
+The menu script stops at the first level. [Running it](docs/running.md) has the command for the whole campaign, runs
+from a save, games of two people, the campaign by `port/play`'s driver, and every option.
 
 ## How it plays
 
@@ -69,7 +70,7 @@ The commands are `run.py`, `games.py`, `driven.py`, `test.py` and `plan.py`. The
 | `faults.py`, `fault_places.py`, `fault_record.py`, `files_opened.py` | why a run stopped: the program's own account of a crash, the host's record of a signal, the files the program asked for |
 | `pad_scripts.py`, `pad_notes.py`, `title_times.py`, `follow_pad.py`, `live_pad.py`, `pad_library.py` | the gamepad: the script a run reads and when it begins, what the program says of each step, and the two ways of playing it while the run goes |
 | `player/` | the player: the look tests and the first two levels (`view.py`, `device.py`, `guide.py`, `volume.py`), and every level after them (`level.py`, put together from a file for each thing it does: what is waited for, ways and walking, fights, doors, switches, flights) |
-| `plan.py`, `planning/` | ways through a level over its collision mesh, in a process beside the harness; `--check` tries a way file with no game running |
+| `plan.py`, `planning/` | ways through a level over its collision mesh, in a process beside the harness; `--check` is to try a way file with no game running, and [does not work today](docs/way_files.md) |
 | `report.py`, `report_words.py`, `player_report.py`, `level_report.py`, `run_summary.py`, `frame_compare.py` | the report, and two runs compared |
 | `geometry.py` | the few sums on places and angles that all of these share |
 | `games.py` | games of two people, one screen split for two or two programs over a network, each played to its own end: from the pause screen, by the score, by the time |
@@ -109,11 +110,11 @@ gives the results for both players, what help was given and where they get stuck
 Look for `PASS`, `SKIP` or `FAIL` beside each check. With `-k`, make sure the checks you wanted appear.
 The last line can say `every check passed` even when no name matched.
 
-The checks need no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of yours is cleared first.
-They keep real time, since the harness does. `tests/` has a file for each part of the harness, `support.py` what they
-share, `stage.py` the stand-in for the link and for Wine, and `worlds.py`, `level_worlds.py` and `fight_worlds.py` the
-small levels that the player is let loose in, each with the thing its rule is about. Most checks play a world once with
-the rule and once without it, and the second has to fail.
+The checks need no game data, no Windows image, no Wine and no network. Every `HALO2_PORT_` setting of yours is
+cleared first. They keep real time, since the harness does. `tests/` has a file for each part of the harness,
+`support.py` what they share, `stage.py` the stand-in for the link and for Wine, and `worlds.py`, `level_worlds.py`
+and `fight_worlds.py` the small levels that the player is let loose in, each with the thing its rule is about. Most
+checks play a world once with the rule and once without it, and the second has to fail.
 
 They cannot show that a way file's places are right in the real level, that a real enemy does what a stand-in does, or
 anything about Wine itself. Those come from the runs.

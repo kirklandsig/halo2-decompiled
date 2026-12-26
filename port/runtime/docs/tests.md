@@ -23,9 +23,10 @@ In `build/port/runtime/summary.txt` look for `all calls:` with the counts of exp
 names of untested ones. The Windows summaries are under `build/port/runtime/windows/` or
 `build/port/runtime/windows-ucrtbase/`, according to the C library chosen.
 
-`settings_test.py` checks settings throughout `port/` against the table and folder READMEs. Names beginning with
-`HALO2_PORT_TEST_` are exempt. `log_words_faults` in `test.py` checks the words that `windows/log_words.h`,
-`linux/check-pc.sh` and `linux/play.sh` look for in the log against the sources that write them.
+`settings_test.py` checks settings throughout `port/` against the table and [Settings](../../docs/settings.md). Names
+beginning with `HALO2_PORT_TEST_` are exempt. `log_words_faults` in `test.py` checks the words that
+`windows/log_words.h`, `linux/check-pc.sh` and `linux/play.sh` look for in the log against the sources that write
+them.
 
 **Running a test by hand.** The tests create, shorten and delete files. `test.py` gives them fresh folders and
 clears the port's settings and the variables that name the user's folders. To run a test program yourself:

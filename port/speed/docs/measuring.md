@@ -1,10 +1,19 @@
 # How to measure
 
-The tools need Python 3, clang, nm and addr2line. The game's data folder is
-`HALO2_PORT_DRIVE_D` (or `--data`) and is only read; the campaign also needs
-`HALO2_PORT_XBE`, the player's own executable. No other
-setting of the caller's reaches a kept program that a tool starts: give it by
+How to find out where the time of a frame goes, whether a small PC keeps up, and
+which of two ways of drawing is the faster one: the three tools of `port/speed/`,
+`run.py`, `small_pc.py` and `compare_forms.py`.
+
+They need Python 3, clang, nm and addr2line. The folder with your copy's `maps`
+is `HALO2_PORT_DRIVE_D` (or `--data`) and is only read; the campaign also needs
+`HALO2_PORT_XBE`, your copy's executable. No other setting of yours reaches a
+program that was built before and is only run again (`--image`): give it by
 `--env`.
+
+Two words used below. The *blank* is the display's refresh, 60 times a second; the
+game waits for every second one, which makes its 30 frames a second. A *form* is
+one of several ways to do the same drawing, chosen by a setting ([what each
+is](how_a_frame_is_drawn.md)).
 
 ## One run
 
@@ -22,8 +31,8 @@ and that image can be run again without a build:
 
 `--graphics quiet` draws the Vulkan path on a device that answers every call
 at once and draws nothing (`host/quiet_card.c`), so what is left is the main
-thread's own work: subtract the function that waits for the blank, which is no
-work. `--game-opt` is how far the game's own files are optimised, 2 unless
+thread's own work: subtract `main_time_wait_for_vblank`, the wait for the blank,
+which is no work. `--game-opt` is how far the game's own files are optimised, 2 unless
 told otherwise, as in a player's build; without it the main thread takes half
 as long again.
 
@@ -93,7 +102,8 @@ the time goes.
 much processor time again when other programs share the processors' caches and
 memory, so a number from this morning and one from tonight say nothing about
 each other. `compare_forms.py` compares forms under the same load and gives each
-difference its standard error:
+difference its standard error. `--form NAME:VARIABLE=VALUE` names a form and the
+variable that makes it; a name with nothing behind the colon is the program as it is:
 
     python3 port/speed/compare_forms.py --image IMAGE --script campaign --scene 721 --turns 14 \
         --form every: --form rows:port_raster_half_value=1 --form both:port_raster_half_value=2
@@ -107,8 +117,8 @@ round. This is for a scene that stands still.
 
 runs one game a form at the same time and compares the same seconds. This is
 for scenes that move, such as the one behind the menus' panels. A pair of runs
-has a bias of its own of a few percent (this host has three memories, and it
-matters which one a run lands on), so **make every pair twice, with each form
+has a bias of its own of a few percent (on a PC with several processors it
+matters which one's memory a run lands in), so **make every pair twice, with each form
 first**, and believe what both say.
 
 A setting's variable is its name in the code, such as `port_raster_half_value`

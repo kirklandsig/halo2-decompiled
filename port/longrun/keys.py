@@ -5,10 +5,10 @@
     python3 port/longrun/keys.py --image build/port/TAG/windows/image-ucrtbase.exe --wine-prefix FOLDER --data FOLDER --xbe FILE
     python3 port/longrun/keys.py --list
 
-port/window/README.md ("The controls") says what each key does in the game's own layout. Here the made-up player of trouble.py has no
-gamepad: the window's scripted keyboard and mouse are all it plays with, through the menus too. In a game it presses one key after
-another (rules/presses.py) and reads the player's own records in the game's memory before, during and after. Each press has a rule for
-what must have come of it (rules/keys.py). The cases are in README.md, "Every key, in a real game".
+port/window/docs/controls.md says what each key does in the game's own layout. Here the made-up player of trouble.py has
+no gamepad: the window's scripted keyboard and mouse are all it plays with, through the menus too. In a game it presses one key
+after another (rules/presses.py) and reads the player's own records in the game's memory before, during and after. Each press has a rule for
+what must have come of it (rules/keys.py). The cases are in docs/keys.md, "Every key, in a real game".
 """
 
 import importlib.util

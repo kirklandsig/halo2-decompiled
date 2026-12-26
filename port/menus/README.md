@@ -18,13 +18,13 @@ running game (`{variant puts ...}`).
 
 ## Running it
 
-You need Python 3, clang, your own copy of the game's data (its folder in `HALO2_PORT_DRIVE_D`, or
-`--data`), and for a path that starts a game your own copy of its executable (`HALO2_PORT_XBE`), where
-the physics library's start-up values are; for the Windows program Wine too. Run everything from the
-repository's root, with `DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
+You need Python 3, clang and your own copy of the game: in `HALO2_PORT_DRIVE_D`, or `--data`, the folder that has
+`maps` in it, and for a path that starts a game in `HALO2_PORT_XBE` its executable, where the physics library's
+start-up values are. For the Windows program you need Wine too. Run everything from the repository's root, with
+`DISPLAY` and `WAYLAND_DISPLAY` unset: the port draws without a screen.
 
-**One path.** The first run builds the program, which takes some minutes; later runs link it again,
-about two. It is the program that a player gets (port/link/README.md), with the game's code optimised.
+**One path.** The first run builds the program, which takes some minutes; later runs link it again, about two. It is the
+program that a player gets, with the game's code optimised.
 
     python3 port/menus/run.py settings --ready 90 --draw-frames 1s --pace 0.1
 
@@ -51,9 +51,9 @@ about two. It is the program that a player gets (port/link/README.md), with the 
     python3 port/menus/suite.py --list                # the groups in the order they are tried
     python3 port/menus/run.py --clean               # delete kept pictures, scratch folders and map copies
 
-`run.py` ends with status 0 only when every path it was given went as written. Ctrl+C or a
-termination request to `suite.py`, and a termination request to `run.py`, end the runs that are going,
-write the tables they have, and leave no game running.
+`run.py` ends with status 0 only when every path it was given went as written. What came of each press is in
+`build/menus/`, a table for each path. To end `suite.py` early press Ctrl+C or send it SIGTERM, `run.py` SIGTERM: the
+runs that are going end, the tables they have are written, and no game is left running.
 
 [The options](docs/options.md) has all of them, [The whole set](docs/paths.md#the-whole-set) what `suite.py` does and
 how long it takes, and [When a path is called good](docs/paths.md#when-a-path-is-called-good) what is asked of it.
@@ -62,7 +62,7 @@ how long it takes, and [When a path is called good](docs/paths.md#when-a-path-is
 
 | File | What it is for |
 | --- | --- |
-| `scripts/*.txt` | one path each: a scripted gamepad in the port runtime's format (port/runtime/README.md, "A scripted gamepad") |
+| `scripts/*.txt` | one path each: a scripted gamepad in the port runtime's format ([a scripted gamepad](../runtime/docs/gamepad_script.md)) |
 | `run.py` | plays one path or several and writes a table for each |
 | `suite.py` | plays the whole set, three copies of the game at a time, and writes one table for all |
 | `opening.py` | starts the game on one folder a few times and says whether the menu and its music wait for the opening film ([The opening film](docs/films.md#the-opening-film)) |
@@ -111,8 +111,8 @@ and no game data: every data setting is cleared first, and small programs that l
 like the game stand in for it. They hold, among other things:
 
 - **the scripts** to the rules under [Writing a path](docs/writing_a_path.md), every row they name to the list the
-  source makes, every group to the order its steps need, and every screen the source names to a path or to the list
-  above;
+  source makes, every group to the order its steps need, and every screen the source names to a path or to the list of
+  [the screens no path opens](docs/paths.md#the-screens-no-path-opens);
 - **the readings** to the source: each offset under the console's layout, the rules of teams, leader
   and countdown, and each value out of a stand-in's memory. A new check looks for its rule by numbers,
   not by names, so that it stands when a number or a field gets a name and fails when the rule changes:

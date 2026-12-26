@@ -109,10 +109,11 @@ is a fault in a change of the kind above, and only a question in one that writes
 
 ## The compiler's own checkers
 
-`link.py` takes one compiler option at a time. Repeat `--flag=FLAG` for the game's files and the
-port's C++ files. Repeat `--port-flag=FLAG` for the port's C files in the Linux build.
-`--source PORTFILE=FILE` substitutes a file for that build. Give `PORTFILE` from the repository's
-root and use the same file extension for `FILE`.
+[`port/checks`](../../checks/README.md) builds such a game, plays it and sorts the findings with one command. To build
+one by hand, note that `link.py` takes one compiler option at a time. Repeat `--flag=FLAG` for the game's files and the
+port's C++ files. Repeat `--port-flag=FLAG` for the port's C files in the Linux build. `--source PORTFILE=FILE`
+substitutes a file for that build. Give `PORTFILE` from the repository's root and use the same file extension for
+`FILE`.
 
 These options change compilation. The Linux link command in `port/linker/host_link.py` does not
 pass the sanitizer flags to the linker. A checked build also needs the handlers for the checks

@@ -46,8 +46,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SAME_AT_LEAST = 0.98
-# compat's headers give these calls a name of the port's own, on Linux alone or on both systems: port/README.md, "The host's
-# C library"
+# compat's headers give these calls a name of the port's own, on Linux alone or on both systems: see
+# port/compat/docs/c_library.md, "The host's C library"
 OWN_NAME = re.compile(r"PORT_(?:WIDE|MICROSOFT|RUNTIME)\((\w+)\)")
 WRITTEN_OUT = {"memcpy", "memmove", "memset", "memcmp", "strlen", "strcmp", "strcpy", "wcslen"}
 # what a compiler fills the room between two functions with: single bytes, or no-operations of up to 15 bytes

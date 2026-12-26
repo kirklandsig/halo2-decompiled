@@ -11,7 +11,7 @@
    XInputGetState). The player's resizing is made through the library's
    own size call, as the window system's would be, and the full-screen
    switch through its keys in the event queue; the picture and its bars
-   are checked against the rule README.md gives for them, worked out here
+   are checked against the rule docs/picture.md gives for them, worked out here
    again. One mode a run, the first argument (README.md, "Tests", has a table of
    them); each check prints "PASS <part> <what>" or "FAIL <part> <what>".
 

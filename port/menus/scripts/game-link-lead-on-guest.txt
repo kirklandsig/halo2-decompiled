@@ -22,7 +22,7 @@
 # its B on the post-game statistics takes the session back to the lobby with
 # this copy still in it; B there asks whether to leave (three copies in), up
 # and A leave, and B out of the games list, the sign-in and the sign-out
-# dialog. Needs the player's executable (port/menus/README.md, "A game start").
+# dialog. Needs the player's executable (port/menus/README.md, "Running it").
 # menus: --seconds 1210 --tag menus-d --online-loopback 51600,51500,51700 --game-start --cache menus-game-d
 60    press start-button 8    # title screen [0x9 1/1]: start
 105   press a-button 8        # choose profile [0xa 1/2]: A on the new profile (the first entry)

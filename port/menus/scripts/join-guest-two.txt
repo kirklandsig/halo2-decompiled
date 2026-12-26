@@ -15,7 +15,7 @@
 # third copy has left too, the first player's B leaves (alone in the session:
 # no choice dialog); B back out of each screen to the main menu, B there (the
 # sign-out dialog) and B again (the profile stays signed in). A step for the
-# second gamepad has "pad 2" (port/menus/README.md, "A second player"). Times
+# second gamepad has "pad 2" (port/menus/docs/writing_a_path.md). Times
 # are seconds after the game's input start-up; each step's comment names the
 # screen the press is meant for and, in brackets, the screen id the game source
 # gives it (port/menus/README.md). A d-pad move is a tap: down for exactly one

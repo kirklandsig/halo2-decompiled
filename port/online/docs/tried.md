@@ -30,7 +30,7 @@ The results were the same with the Windows program as host or as client.
 
 ## A full house
 
-[The full house test](../full_house_test.cpp) fills a session with 16 players.
+[The full house test](tests.md#the-full-house-test) fills a session with 16 players.
 It uses 16 copies with one player each, eight with two or four with four.
 Everybody runs, jumps, shoots and throws grenades, so players die and come back.
 
@@ -65,9 +65,9 @@ Built-in profiles never count as in use (`player_slot_profile_in_use`).
 
 ## A network that is not perfect
 
-A relay between the copies delayed or dropped datagrams. The last column
-compares the position of a remote player on a client with the position on
-the host, in [game units](#a-full-house).
+`poor_network_test.py` puts a relay between the copies that delays and drops
+datagrams. The last column compares the position of a remote player on a client
+with the position on the host, in [game units](#a-full-house).
 
 | Delay each way | Datagrams lost | Successful joins | Distance from the host's position (median / 95th percentile / maximum) |
 | --- | --- | --- | --- |
@@ -79,7 +79,7 @@ the host, in [game units](#a-full-house).
 
 - **Joining was the hard part.** The game allows 8 seconds to open a channel
   to the host and another 8 to join the session
-  ([the limits](../../../src/network_tuning_defaults.cpp)). Once in, nobody
+  ([the game's own limits](system_link_game.md#the-games-own-limits)). Once in, nobody
   was thrown out in these tests. If the host misses word that a player left,
   it may still have the old connection when the player tries to rejoin.
   If the join times out, wait a few seconds and try again.

@@ -10,7 +10,7 @@ From the repository's root, give `--data` the folder containing `maps` and `defa
 
     python3 port/window/demo.py --data /path/to/copy
 
-This builds the game and opens its window. Press Escape at the title.
+This builds the game and opens its window ([its options](docs/demo.md)). Press Escape at the title.
 `python3 port/window/demo.py --controls` prints the [keys](docs/controls.md).
 
 ## How it works
@@ -79,7 +79,8 @@ most once every 50 ms and returns 0 on other threads.
 
 ## What is surprising here
 
-- **A picture can pass without a game update.** The window [keeps short presses for an update](docs/controls.md#the-map).
+- **A picture can pass without a game update.** The window [keeps short presses for an
+  update](docs/controls.md#the-map).
 - **On Windows the window has a thread of its own**, since the system keeps a thread in a loop while its title bar is
   held ([more](docs/desktops.md#held-by-its-title-bar)).
 - **On Windows** the backend imports the system's window calls except for four display scaling calls
