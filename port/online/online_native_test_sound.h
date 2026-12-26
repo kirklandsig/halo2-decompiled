@@ -13,14 +13,14 @@ struct s_sound_run
 	bool talking;     /* the far end took the talker as talking meanwhile */
 };
 
-/* so many more talkers (test_talker 0 to 14, but for 5) say the same at the
-   same time in the next run */
+/* so many more talkers say the same at the same time in the next run: the first
+   ones of test_talker, but for 5, who is the far talker of every run */
 static DWORD sound_crowd;
 
-/* the engine as two machines' at once: what its microphone gives comes
-   back as the far talker's, every 83 ms together, as the game's sends
-   bring it; frames whose number is in lost (a place in the order they
-   were given) are left out */
+/* The engine as two machines' at once: what its microphone gives comes back as the
+   far talker's, 83 ms of it together, as the game's sends bring it. The frames
+   from lost_from up to lost_to, counted in the order they were given, are left
+   out */
 static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int milliseconds, unsigned int talk_for, DWORD lost_from, DWORD lost_to,
 	int port = 0)
 {
@@ -57,6 +57,8 @@ static s_sound_run sound_run(XHVEngine *engine, XUID talker, unsigned int millis
 	return run;
 }
 
+/* whether a word of the spoken file is in the heard one (its header skip bytes
+   long): so much alike at least, about as loud, and 60 to 500 ms later */
 static void sound_word(const char *spoken, const char *heard, int skip, int word, int alike_least, const char *what)
 {
 	int later = -1, alike = 0, loud = 0;
@@ -77,6 +79,8 @@ static void sound_settings(XHVEngine *engine, const char *microphone, const char
 		test_headset(engine, 0);
 }
 
+/* the test's files, in the folder it runs in: what is spoken, what the earpiece
+   writes, one at another rate, and what the stand-in for the server writes */
 static const char spoken[] = "voice-spoken.wav", heard[] = "voice-heard.wav", wrong[] = "voice-wrong.wav", played[] = "voice-played.raw";
 
 /* the far talker, with nothing of an earlier run left */
@@ -218,7 +222,7 @@ static void sound_of_a_talker_off_the_headset(XHVEngine *engine)
 		port_test_sound_size(heard, 44, &sounding);
 		check(off_port ? sounding == 0 : sounding >= 800 * 8,
 			off_port ? "sound: a talker off the earpiece's port is not heard there" : "sound: one off another port's headset is");
-		SUCCEEDED(engine->SetPlaybackPriority(five, off_port, 0));
+		engine->SetPlaybackPriority(five, off_port, 0);
 	}
 	check(port_voice_headset_on(5, 0) && port_voice_headset_on(5, 1), "sound: and priority 0 turns it on again");
 	port_test_setenv("PORT_ONLINE_HEADSET", NULL);
@@ -317,12 +321,10 @@ static void sound_through_the_server(XHVEngine *engine)
 	check(run.given >= 85 && run.given <= 125, "sound: the server's microphone speaks without a push to talk, the words only");
 	sound_word(spoken, played, 0, 0, 80, "sound: through the server the first word is heard");
 	sound_word(spoken, played, 0, 1, 80, "sound: and the second one");
-	/* the two threads the headset starts for the server (voice_sound.c)
-	   ask the runtime for their alternate signal stack first of all
-	   (port_host_fault_stack: 64 KB at least), and the stand-in's stream
-	   calls, which run on them, wrote what each had at its first block;
-	   on Windows the host layer's thread start keeps the room, and the
-	   runtime's call says whether the program has it (-1) */
+	/* The headset's two threads (voice_sound.c) each ask the runtime first of all
+	   for a stack for a fault's report, 64 KB at least (port_host_fault_stack). The
+	   stand-in's calls run on them and wrote what each had. On Windows the thread's
+	   start keeps the room, and -1 says that the program has it */
 	unsigned long record_stack = 0, play_stack = 0;
 	int stack_lines = port_test_thread_stacks(stacks, &record_stack, &play_stack);
 	check(stack_lines == -1 || (stack_lines == 2 && record_stack >= 0x10000 && play_stack >= 0x10000),
@@ -334,7 +336,7 @@ static void sound_through_the_server(XHVEngine *engine)
 	port_test_remove(stacks);
 }
 
-/* no server */
+/* no server, and then no settings */
 static void sound_with_no_server(XHVEngine *engine)
 {
 	port_test_setenv("PORT_TEST_SERVER_SPOKEN", NULL);
@@ -346,6 +348,7 @@ static void sound_with_no_server(XHVEngine *engine)
 	check(!test_headset(engine, 0), "sound: without the settings there is no headset again");
 }
 
+/* the parts above, one after another on one engine */
 static void voice_sound(void)
 {
 	check(port_test_speech(spoken, 8000) == 0 && port_test_speech(wrong, 11025) == 0, "sound: two sound files to speak");

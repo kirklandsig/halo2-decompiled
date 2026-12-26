@@ -1,11 +1,13 @@
-/* port: the native networking test's host side on Windows
-   (online_native_test_host.c) */
+/* port: the native networking test's host side on Windows: its sockets, the
+   settings, and a second process, which is this program started again.
+   online_native_test_host.c includes this file and nothing else does;
+   online_native_test_host_posix.h is its twin. No Windows header is used, and the
+   system's calls are looked up at run time (README.md, "On Windows"). */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_WINDOWS_H
 
 #include <dlfcn.h>
 #include <stdint.h>
-
 
 /* the socket library's calls the test makes (standard calls), found by
    name at run time; a socket's address is 16 bytes: the family (2, the
@@ -89,6 +91,7 @@ static int port_test_ready(void)
 	return 1;
 }
 
+/* the 16 bytes of an address, from a host and a port in host order */
 static void port_test_address(unsigned char *address, unsigned int host, unsigned int port)
 {
 	unsigned short family = PORT_TEST_IPV4;
@@ -102,11 +105,14 @@ static void port_test_address(unsigned char *address, unsigned int host, unsigne
 	address[7] = (unsigned char)host;
 }
 
+/* a socket as the number the test knows it by; -1 for none */
 static int port_test_number(port_test_socket s)
 {
 	return s == PORT_TEST_NONE ? -1 : (int)s;
 }
 
+/* a socket bound to a free port on the loopback interface, and that port in host
+   order */
 static port_test_socket port_test_bound(int type, unsigned short *port)
 {
 	unsigned char address[16];
@@ -149,7 +155,7 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 	return port_test_number(s);
 }
 
-/* until the socket has something to read */
+/* until the socket has something to read: 0, or -1 when it has not in time */
 static int port_test_wait(port_test_socket s)
 {
 	struct
@@ -233,7 +239,8 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	return sent == length ? 0 : -1;
 }
 
-/* this host has no signals that cut a wait short: only the wait */
+/* how long port_net_wait takes on a socket with nothing to read, in milliseconds;
+   far too long when the wait fails. This host has no signals to interrupt it */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	unsigned char wanted = PORT_NET_READ, ready = 0;
@@ -262,24 +269,23 @@ int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
 	return result;
 }
 
-/* A second process. This host cannot split a process in two, so the
-   second one is this program started again, with the state it needs in
-   its environment as hexadecimal digits (PORT_ONLINE_TEST_SECOND); the
-   test's main asks port_test_is_second first of all, and a process
-   started so gets the state back and does the second process's part.
-   The id is the process's handle, or -1 when none could be started; it
-   is never 0 here. */
+/* A second process. This host cannot split a process in two, so the second one is
+   this program started again, with the state it needs in its environment as
+   hexadecimal digits. The test's main asks port_test_is_second first of all: a
+   process started so gets the state back and does the second one's part */
 #define PORT_TEST_SECOND "PORT_ONLINE_TEST_SECOND"
+#define PORT_TEST_STATE_ROOM 256       /* the most bytes of state */
 
+/* its id, which is the process's handle here and never 0; -1 when none started */
 int PORT_TEST_CALL port_test_second(const void *state, int size)
 {
 	static const char digits[] = "0123456789abcdef";
-	static char path[1024], text[2 * 256 + 1];
+	static char path[1024], text[2 * PORT_TEST_STATE_ROOM + 1];
 	const unsigned char *bytes = (const unsigned char *)state;
 	intptr_t process;
 	unsigned long length;
 	int i;
-	if (!port_test_ready() || size < 0 || size > 256)
+	if (!port_test_ready() || size < 0 || size > PORT_TEST_STATE_ROOM)
 		return -1;
 	length = test_own_path(NULL, path, (unsigned long)sizeof(path));
 	if (!length || length >= sizeof(path))

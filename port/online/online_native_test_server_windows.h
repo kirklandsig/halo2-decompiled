@@ -1,9 +1,14 @@
-/* port: the stand-in for Windows's wave devices
-   (online_native_test_server.c) */
+/* port: the stand-in for the wave devices of Windows's multimedia library: the 13
+   calls that voice_sound_windows.c makes, and the pause and restart that port/sound's
+   output makes besides. So one copy of it can serve the headset and the sound
+   output of a program at once. A thread of each device's own marks a block as done when its time
+   has come, as the system does.
+   online_native_test_server.c includes this file and nothing else does, and says
+   what the settings do. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_SERVER_WINDOWS_H
 
-/* the library's own layouts and flags (voice_sound_windows.c) */
+/* the library's own layouts and flags (port/runtime/host_wave.h has the same) */
 struct wave_format
 {
 	unsigned short kind, channels;
@@ -24,7 +29,7 @@ struct wave_block
 #define WAVE_DONE 0x1
 #define WAVE_PREPARED 0x2
 #define WAVE_OUT 0x10
-#define WAVE_ROOM 16
+#define WAVE_ROOM 16                   /* the blocks a device holds at most */
 
 struct wave_device
 {
@@ -40,15 +45,23 @@ struct wave_device
 	struct timespec paused_at;
 	unsigned long pauses, taken;           /* for the log: pauses, and bytes handed over */
 	int number;                            /* in the process's count of devices */
-	int stuck, left;                       /* it hung (wave_gone), and its user let it go so */
+	int stuck, left;                       /* it hung (wave_hangs), and its user let it go so */
 	pthread_mutex_t lock;
 	pthread_t thread;
 	volatile int stop;
 };
 
-/* what the test has made of the devices now (PORT_TEST_WAVE_GONE) */
-enum { wave_there, wave_refuses, wave_stuck };
+/* the library's own reasons for a failure */
 enum { WAVE_NO_DEVICE = 2, WAVE_NO_DRIVER = 6, WAVE_STILL_PLAYING = 33 };
+
+/* What the test makes of the devices (PORT_TEST_WAVE_GONE). With either word no
+   device opens.
+   - refuse: a device that is open refuses the next block.
+   - stuck: a device that is open gives no block back, and the reset, the unprepare
+     and the close fail. The blocks it kept are written to and marked as done once
+     the setting is cleared, long after its user let it go. A user that had freed
+     them shows it so. */
+enum { wave_there, wave_refuses, wave_stuck };
 
 static int wave_gone(void)
 {
@@ -129,13 +142,12 @@ static void *wave_thread(void *argument)
 	return NULL;
 }
 
+/* The default device and plain 16-bit samples: the headset's form from and to the
+   headset's files, any other of one or two channels played to the sound output's */
 static unsigned int wave_open(void **out, unsigned int which, const struct wave_format *format, int recording)
 {
 	const char *name;
 	struct wave_device *device;
-	/* the default device and plain 16-bit samples: the headset's form (8,000
-	   a second, one channel) from the headset's files, and any other form
-	   of one or two channels (the sound output's) played to its own */
 	if (!out || which != 0xffffffffu || !format || format->kind != 1 || format->bits != 16 ||
 		format->step != 2 * format->channels || format->bytes_a_second != format->rate * format->step)
 		return 1;
@@ -154,7 +166,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 		return 1;
 	}
 	if (recording)
-		fseek(device->file, 44, SEEK_SET);
+		fseek(device->file, SOUND_FILE_HEADER, SEEK_SET);
 	device->recording = recording;
 	device->rate = format->rate;
 	device->step = format->step;
@@ -172,6 +184,7 @@ static unsigned int wave_open(void **out, unsigned int which, const struct wave_
 	return 0;
 }
 
+/* a block made ready to be handed over, or let go again; not while it is out */
 static unsigned int wave_prepare(struct wave_block *block, unsigned int size, int on)
 {
 	if (!block || size != sizeof(*block) || (block->flags & WAVE_OUT))
@@ -204,6 +217,7 @@ static unsigned int wave_hand_over(struct wave_device *device, struct wave_block
 	return result;
 }
 
+/* every block given back at once */
 static unsigned int wave_reset(struct wave_device *device)
 {
 	if (!device)
@@ -220,8 +234,8 @@ static unsigned int wave_reset(struct wave_device *device)
 	return 0;
 }
 
-/* the sound output's pause and restart: a paused device finishes no
-   block, and its clock goes on from where it stopped */
+/* the sound output's pause and restart: a paused device finishes no block, and its
+   clock stands still meanwhile */
 static unsigned int wave_pause(struct wave_device *device, int pause)
 {
 	if (!device || device->recording)
@@ -247,6 +261,7 @@ static unsigned int wave_pause(struct wave_device *device, int pause)
 	return 0;
 }
 
+/* only a device without blocks can be closed */
 static unsigned int wave_close(struct wave_device *device)
 {
 	if (device && wave_hangs(device) && device->count)

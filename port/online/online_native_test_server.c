@@ -1,66 +1,52 @@
-/* port: a stand-in for the host's sound library, for the sound headset's
-   test (online_native_test.cpp), so the test never touches a real
-   microphone or loudspeaker. A recording stream gives the sound file
-   PORT_TEST_SERVER_SPOKEN once, then silence; a playing stream writes
-   what it gets to the file PORT_TEST_SERVER_HEARD, with no header; both
-   keep the pace of a real device. Without those settings there is no
-   sound (a stream cannot be made).
-   - On a POSIX host it stands in for the sound server's library:
-     build_test.py builds it as libpulse-simple.so.0 and the test runs
-     with it in front of the host's. It takes the four calls voice_sound.c
-     makes, and the drain port/sound's pulse.c makes as well.
-   - On Windows it stands in for the multimedia library's wave devices
-     (the 13 calls voice_sound_windows.c makes): build_test.py builds it
-     as a library of its own name, which the test's run names in
-     PORT_ONLINE_HEADSET_LIBRARY. A thread marks each block as done when
-     its time has come, as the system does.
-   - On Windows it also takes the sound device's output (port/sound's
-     output_windows.c: its six playing calls and the pause and restart,
-     16-bit samples of one or two channels at any rate), so that one copy
-     of this library can serve the sound output and the headset of one
-     program at once (system_link_game_test.py --host-sound names it in
-     both settings). A paused device's clock stands still.
-   - On Windows its devices can go away as real ones do, while
-     PORT_TEST_WAVE_GONE is set (online_windows_test.c sets and clears it
-     as it goes): "refuse", the headset pulled out: no device opens, and an
-     open one refuses the next block; "stuck", a driver that hangs: no
-     device opens, no block comes back, and the reset, the unprepare and
-     the close fail. The blocks a stuck device kept are written to and
-     marked as done once the setting is cleared, long after its user let it
-     go: a user that had freed them shows it.
-   - On both hosts, a playing stream of any other form than the
-     headset's (the sound output's: port/sound's pulse.c on a POSIX host,
-     output_windows.c on Windows) writes what it gets to the file
-     PORT_TEST_SERVER_PLAYED, with no header. With PORT_TEST_SERVER_LOG
-     set, every stream or device opened in the process is numbered by one
-     count and listed in that file, a line at its open and one at its
-     close, so the file shows which users one copy of the library
-     served.
-   - On a POSIX host the stream calls run on the threads
-     voice_sound.c starts, so here a test sees what such a thread has for
-     a fault's report. With PORT_TEST_SERVER_STACKS naming a file, each
-     stream adds a line to it at its first read or write: the size of the
-     alternate signal stack its calling thread has then (0 for none). With
-     PORT_TEST_SERVER_OVERFLOW set to "recording" or "playing", a stream
-     of that kind runs its calling thread's stack out at its first read
-     or write, so a run can show how a stack overflow on that thread ends
-     the program. */
+/* port: a stand-in for the host's sound library, so that no test touches a real
+   microphone or loudspeaker. A recording stream gives a sound file once and then
+   silence; a playing stream writes what it gets to a file, with no header. Both
+   keep the pace of a real device. The tests of the sound headset use it
+   (online_native_test.cpp, online_windows_test.c), and those of a whole game with
+   sound (system_link_game_test.py --host-sound).
+
+   Each host's part is in a file of its own:
+   - online_native_test_server_posix.h: the sound server's client library, with the
+     calls that voice_sound_posix.c and port/sound's output make. A test runs with it
+     in front of the host's library of the same name, or names it in the settings of
+     the headset and of the sound output.
+   - online_native_test_server_windows.h: the multimedia library's wave devices.
+     It is a library of its own name, which a test names in the same settings.
+
+   What the tests set, in the environment:
+   - PORT_TEST_SERVER_SPOKEN: the file a recording stream gives.
+   - PORT_TEST_SERVER_HEARD: where a playing stream of the headset's form (8,000
+     samples a second, one channel) writes.
+   - PORT_TEST_SERVER_PLAYED: where one of any other form writes, which is the sound
+     output's. A stream whose file is not named cannot be made.
+   - PORT_TEST_SERVER_LOG: a file that gets a line for each stream opened and one
+     for each closed. One count numbers them all, so the file shows which users
+     one copy of the library served.
+   - PORT_TEST_SERVER_STACKS, on a POSIX host: a file that gets a line for each
+     stream at its first read or write, with the size of the alternate signal stack
+     of the thread that made it: what that thread has for a fault's report.
+   - PORT_TEST_SERVER_OVERFLOW, on a POSIX host: "recording" or "playing". A stream
+     of that kind runs its thread's stack out at its first read or write, which shows
+     how a stack overflow on that thread ends the program.
+   - PORT_TEST_WAVE_GONE, on Windows: a device that goes away, while it is set.
+     "refuse" is a headset pulled out, "stuck" a driver that hangs
+     (online_native_test_server_windows.h says what each does). */
 #ifdef PORT_ONLINE_NATIVE
 
 #ifndef _WIN32
 #define _GNU_SOURCE
 #endif
 #include <pthread.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-/* ---- both hosts: one count of the streams or devices opened in the
-   process, and their log (PORT_TEST_SERVER_LOG) ---- */
+#define SOUND_FILE_HEADER 44           /* bytes in front of the samples of the file that is spoken */
 
+/* one count of the streams or devices opened in the process, and the lock of the
+   count and of the log */
 static pthread_mutex_t stand_in_count_lock = PTHREAD_MUTEX_INITIALIZER;
 static int stand_in_opened;
 
@@ -73,8 +59,8 @@ static int stand_in_number(void)
 	return number;
 }
 
-/* one line: the number, opened or closed, the kind, the form, the bytes
-   handed over and the pauses */
+/* one line of the log: the number, opened or closed, the kind, the form (step: the
+   bytes of one sample of every channel), the bytes handed over and the pauses */
 static void stand_in_log(int number, const char *what, int recording, unsigned long rate, unsigned long step,
 	unsigned long taken, unsigned long pauses)
 {
@@ -106,6 +92,7 @@ static const char *stand_in_file(int recording, unsigned long rate, unsigned lon
 	name = getenv(recording ? "PORT_TEST_SERVER_SPOKEN" : headset ? "PORT_TEST_SERVER_HEARD" : "PORT_TEST_SERVER_PLAYED");
 	return name && *name ? name : NULL;
 }
+
 #ifdef _WIN32
 #include "online_native_test_server_windows.h"
 #else

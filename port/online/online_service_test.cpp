@@ -1,27 +1,25 @@
-/* port: the online service past start-up, checked through the game's own
-   code. One copy of the whole game (port/link.py --online-native, the
-   switch on) starts up with a host address, so its link is up and its
-   transport starts natively; then it makes every sign-in, presence and
-   service call it makes after start-up, the way its screens and its frame
-   make them, and the test checks that each answer sends the game down its
-   offline path cleanly: nobody is signed in, no online task is left in
-   the task pool, the transport stays up, and the game's own results are
-   the ones it gives when the service cannot be reached.
+/* port: the online service past start-up, checked through the game's own code.
+
+   One copy of the whole game starts up with a host address, so its link is up and
+   its transport starts. Then it makes every sign-in, presence and service call
+   that it makes after start-up, as its screens and its frame make them. Each
+   answer must send the game down its offline path cleanly: nobody is signed in, no
+   online task is left in the task pool, the transport stays up, and the game's
+   results are those it gives when the service cannot be reached. Every check names
+   the game's function that reads the answer.
 
    The offline stand-ins record each online service call they answer
-   (online_offline.cpp's PORT_CALLED; online_service_calls.h names them),
-   so each step also checks which calls the game made: an unexpected call,
-   or one missing, fails the step. Every check names the game function
-   that reads the answer.
+   (online_offline.cpp's PORT_CALLED; online_service_calls.h names them). So a step
+   also fails when the game made a call that is not expected of it, or left one
+   out.
 
-   The start-up and the frame are the system link test's
-   (system_link_test_network.h): a frame's network update (network_update_services
-   0x8df50) runs the online tasks' update (online_tasks_update 0x6b4a0).
+   The start-up and the frame are system_link_test_network.h's. In a frame the
+   network's update (network_update_services 0x8df50) runs that of the online tasks
+   (online_tasks_update 0x6b4a0).
 
-   Usage (online_service_test.py runs it): online_service_test. It prints
-   each step's record and one line per failed check, and ends 0 when all
-   pass. The settings (PORT_ONLINE_ADDRESS, PORT_ONLINE_PORT_BASE,
-   HALO2_PORT_ROOT) come from the script. */
+   online_service_test.py builds and runs it, and gives it its settings. It prints
+   each step's record and a line for each check that fails, and ends with 0 when
+   all pass. */
 
 #ifdef PORT_ONLINE_NATIVE
 
@@ -61,10 +59,9 @@ long online_offering_check_new_content(void);
 long online_stats_read(word count, XONLINE_STAT_SPEC *specs);
 bool online_round_create_id(unsigned __int64 *created_id);
 long online_result_query_start(void);
-bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *arg_d4faef, dword *path_size);
+bool online_storage_build_server_path(long kind, struct _XUID owner, wchar_t const *filename, wchar_t *path, dword *path_size);
 long online_storage_download_to_memory(long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size, long *task_out);
 void online_connect_to_service_20(void);
-void online_tasks_update(void);
 
 /* ---- the record ---- */
 
@@ -132,6 +129,7 @@ static void check_offline(const char *step)
 
 /* ---- the steps ---- */
 
+/* a sign-in, the same again, and a sign-out */
 static void sign_in(void)
 {
 	/* the slot profile's sign_in_live 0x24b824 passes its controller and
@@ -163,6 +161,7 @@ static void sign_in(void)
 	check_offline("sign-out");
 }
 
+/* who could sign in, who is signed in, and an invitation accepted before the start */
 static void accounts(void)
 {
 	/* the gamertag select screen (0x24ae45) lists the machine's accounts */
@@ -195,6 +194,7 @@ static void accounts(void)
 	check_offline("accounts");
 }
 
+/* which game somebody is in, and what is told to friends and heard of them */
 static void presence(void)
 {
 	/* a game's name, as the friends and messages screens show it */
@@ -231,6 +231,7 @@ static void presence(void)
 	check_offline("presence");
 }
 
+/* friends, messages, statistics and the rest, and storage */
 static void services(void)
 {
 	check(online_get_nat_type() == 0, "address translation: online_get_nat_type 0x6b550 gives 0");

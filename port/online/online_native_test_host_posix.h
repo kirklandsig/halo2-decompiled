@@ -1,5 +1,7 @@
-/* port: the native networking test's host side on a POSIX host
-   (online_native_test_host.c) */
+/* port: the native networking test's host side on a POSIX host: its sockets, a
+   wait that signals interrupt, the settings, and a second process, which is a
+   fork. online_native_test_host.c includes this file and nothing else does;
+   online_native_test_host_windows.h is its twin. */
 #ifndef PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_POSIX_H
 #define PORT_ONLINE_ONLINE_NATIVE_TEST_HOST_POSIX_H
 
@@ -13,7 +15,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-
+/* a socket bound to a free port on the loopback interface, and that port in host
+   order; -1 for none */
 static int port_test_bound(int type, unsigned short *port)
 {
 	struct sockaddr_in address;
@@ -56,6 +59,7 @@ int PORT_TEST_CALL port_test_listen(unsigned short *port)
 	return s;
 }
 
+/* until the socket has something to read: 0, or -1 when it has not in time */
 static int port_test_wait(int s)
 {
 	struct pollfd p;
@@ -133,14 +137,16 @@ int PORT_TEST_CALL port_test_send_from(unsigned int host, unsigned short port, c
 	return sent == length ? 0 : -1;
 }
 
-/* how long port_net_wait takes on a socket with nothing to read, in
-   milliseconds, while a signal comes every 20 for a second at most */
+/* the signals of an interrupted wait: one every 20 ms, and after a second no more,
+   so that a wait which began anew at each of them would still end */
+#define PORT_TEST_SIGNAL_TIME 20000    /* microseconds */
+#define PORT_TEST_SIGNALS 50
 static volatile sig_atomic_t port_test_signals;
 
 static void port_test_signal(int number)
 {
 	(void)number;
-	if (++port_test_signals >= 50)
+	if (++port_test_signals >= PORT_TEST_SIGNALS)
 	{
 		struct itimerval none;
 		memset(&none, 0, sizeof(none));
@@ -148,6 +154,8 @@ static void port_test_signal(int number)
 	}
 }
 
+/* how long port_net_wait takes on a socket with nothing to read, in milliseconds,
+   while the signals come; far too long when the wait fails */
 int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 {
 	struct itimerval every, none;
@@ -156,7 +164,7 @@ int PORT_TEST_CALL port_test_interrupted_wait(int s, int milliseconds)
 	unsigned int start = port_net_milliseconds();
 	memset(&none, 0, sizeof(none));
 	memset(&every, 0, sizeof(every));
-	every.it_interval.tv_usec = every.it_value.tv_usec = 20000;
+	every.it_interval.tv_usec = every.it_value.tv_usec = PORT_TEST_SIGNAL_TIME;
 	memset(&action, 0, sizeof(action));
 	action.sa_handler = port_test_signal;
 	port_test_signals = 0;
@@ -175,9 +183,9 @@ int PORT_TEST_CALL port_test_setenv(const char *name, const char *value)
 	return value ? setenv(name, value, 1) : unsetenv(name);
 }
 
-/* a second process that goes on from here with all this one has: 0 in
-   it, its id in this one, -1 when none. The state is what a host that
-   cannot do this hands to its second process instead (below) */
+/* a second process that goes on from here with all this one has: 0 in it, its id
+   in this one, -1 when there is none. The state is not needed here: it is for a
+   host that has to start the program again (online_native_test_host_windows.h) */
 int PORT_TEST_CALL port_test_second(const void *state, int size)
 {
 	(void)state;
@@ -186,7 +194,7 @@ int PORT_TEST_CALL port_test_second(const void *state, int size)
 	return (int)fork();
 }
 
-/* never a process started anew */
+/* whether this process was started again as the second one: never on this host */
 int PORT_TEST_CALL port_test_is_second(void *state, int size)
 {
 	(void)state;
