@@ -28,7 +28,7 @@
    list and shapes made from that list. */
 #include "test_drawing.h"
 
-enum { WIDTH = 640, HEIGHT = 480, MOST = 192, SIDE = 60 };
+enum { WIDTH = 640, HEIGHT = 480, MOST = 256, SIDE = 60 };
 
 typedef struct port_level_pass level_pass;
 

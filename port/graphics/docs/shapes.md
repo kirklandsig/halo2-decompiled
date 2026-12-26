@@ -13,9 +13,9 @@ ahead of time from three sources.
    and keeps complete ones from a short file.
 2. **the game's own passes** (`graphics_own.c`): the menus' and films' pictures,
    the glow, the fog, the sprites, the motion sensor, the marks shots leave, the weather.
-   All 137 are known from the game's code. By default a card gets all 137
-   and a Vulkan driver on the processor gets the 38 used in nearly every run.
-   `HALO2_PORT_OWN_SHAPES` selects none (`0`), the usual 38 (`1`) or all (`2`).
+   All 214 are known from the game's code. By default a card gets all 214
+   and a Vulkan driver on the processor gets the 39 used in nearly every run.
+   `HALO2_PORT_OWN_SHAPES` selects none (`0`), the usual 39 (`1`) or all (`2`).
    The backend reserves their places before taking shapes from the file.
    `HALO2_PORT_SHAPES=0` disables both the file and these passes.
 3. **a level's materials** (`graphics_level.c`, `HALO2_PORT_LEVEL_SHAPES`): when
