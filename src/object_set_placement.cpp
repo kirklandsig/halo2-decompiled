@@ -52,7 +52,8 @@ bool __stdcall object_set_placement(long object_index, point3f const *position, 
 			simulation_entity_mark_changed(object->replication_entity_index, k_object_orientation_flag);
 	}
 	// Physics treats the position as unchanged only for a null pointer, even if the move was rejected.
-	// force allows updates to bodies that require an explicit sync. A block on placement still takes precedence.
+	// The bodies of a machine follow only with force. A character's body never follows while an animation moves it
+	// (point tracking), and its locked rotation stops it from following a turn without a position.
 	if (physics)
 	{
 		bool no_position = position == 0;

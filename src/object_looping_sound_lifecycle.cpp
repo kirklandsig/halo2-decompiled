@@ -1,6 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* Setting up and resetting the looping sounds that objects, effects, impacts and scripts play, up to 1024 of
-   them, when a game or a map starts or ends, with the fades of the sound classes that go with it. */
+   them, when a game or a map starts or ends, with the fades of the sound classes that go with it. The last two
+   functions pack an angle of a sound source's cone, the directions in which it is loudest, and read how much a
+   door blocks sound. */
 
 #include "looping_sound_tag_lookup.h"
 #include "base_definitions.h"
@@ -29,6 +31,7 @@ enum
 #define k_source_angle_units_per_radian 20860.438f
 #define k_portal_scale_range 65535.0f
 
+// Rounds as real_to_long in x87_round.h does and keeps the low 16 bits.
 static __forceinline short real_to_short(real value)
 {
 	long result;
@@ -41,6 +44,7 @@ static __forceinline short real_to_short(real value)
 	return (short)result;
 }
 
+// Reserves the pool of looping sounds and the sound settings they share in the saved game state.
 // @retail 0x1887d0
 void object_looping_sounds_initialize(void)
 {
@@ -78,11 +82,13 @@ void object_looping_sounds_initialize_for_new_map(void)
 		}
 		globals->filter_frequency = k_default_filter_cutoff_hz;
 		globals->filter_gain = 0.0f;
+		// The four gains and the two filter settings after them have the layout of s_sound_driver_volumes.
 		sound_driver_set_volumes((s_sound_driver_volumes const *)globals->gains);
 	}
 	sound_classes_fade_in_map();
 }
 
+// Marks the pool of looping sounds as not valid when a map ends and clears the sound end and ducking timers.
 // @retail 0x188940
 void object_looping_sounds_dispose_from_old_map(void)
 {
@@ -97,6 +103,7 @@ void object_looping_sounds_dispose_from_old_map(void)
 	}
 }
 
+// Refreshes the listeners' sound environments and clears the door scales when another part of the map is loaded.
 // @retail 0x188980
 void object_looping_sounds_initialize_for_new_structure_bsp(void)
 {
@@ -181,5 +188,6 @@ real sound_portal_get_obstruction(long portal_reference)
 	{
 		return 1.0f;
 	}
+	// This blends from 0 to 1. The term multiplied by zero matches the original's code.
 	return ((real)(k_full_portal_scale - scale) * 0.0f + (real)scale) * (1.0f / k_portal_scale_range);
 }

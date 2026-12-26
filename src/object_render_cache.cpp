@@ -25,6 +25,7 @@
 
 s_record_pool *g_object_lighting_cache_pool;
 double g_render_time;
+// From byte 0x20 on it holds the sky model's node matrices (s_node_matrix_cache in render_lights_shadows_sky.cpp).
 byte g_sky_render_cache[0x6a8];
 
 // Tells whether the object can be drawn. A hidden object or one pending deletion also hides its descendants.
@@ -61,6 +62,7 @@ void render_globals_teardown(void)
 void render_reset_for_map(void)
 {
 	g_render_time = 0.0;
+	// The volatile write matches the original's code.
 	*(volatile long *)&g_object_shadow_marker_count = 0;
 	g_object_lighting_cache_pool->valid = true;
 	record_pool_release_all(g_object_lighting_cache_pool);
@@ -83,9 +85,9 @@ void render_close_map_states(void)
 	}
 }
 
-// Pack the object's current tints into its cache slot without checking ownership.
-// A forced update bypasses the definition's change-
-// color flag. The casts of parameter addresses to void here and below match the original's code.
+// Packs the object's current tints into its cache slot without checking ownership. A forced update bypasses the
+// definition's flag for change colors. The casts of parameter addresses to void here and below match the
+// original's code.
 // @retail 0x3dd10
 void object_render_state_update_colors(long object_index, bool force)
 {
@@ -132,7 +134,9 @@ signed char *object_render_state_get_permutations(long object_index)
 	return result;
 }
 
-// Stores the detail level selected for the current player's view, or NONE if neither level loads.
+// Stores the detail level at which the current player's view shows the object. Does nothing in other views.
+// The caller, object_choose_loaded_detail_level, passes NONE if it can draw neither the wanted level nor the
+// one shown last.
 __declspec(noinline)
 // @retail 0x4c640
 void object_render_state_set_detail_level(long object_index, signed char value)

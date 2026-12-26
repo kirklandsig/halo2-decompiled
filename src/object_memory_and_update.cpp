@@ -62,8 +62,8 @@
 
 enum
 {
-	_component_has_movable_body_bit = 15,
-	k_object_smoothing_active = 1
+	_component_has_movable_body_bit = 15,  // in s_havok_component::flags
+	k_object_smoothing_active = 1  // in smoothing_flags
 };
 
 // Sets whether an object stays opaque at any distance and uses a fixed detail level.
@@ -135,7 +135,9 @@ void object_set_collision_exclusion(long object_index, bool excluded)
 #define OBJECT_PRELOAD_LIST(index) \
 	((s_predicted_resource_block const *)&((s_object_definition *)g_tag_instances[(index) & 0xffff].bytes)->preload_list)
 
-/* Ordinary texture predictions do not affect readiness. */
+/* Requests the resources that an object definition lists in advance and returns whether they are ready. A
+   definition of NONE counts as ready. skip_bitmaps leaves out ordinary textures and lightmap bitmaps. Without it
+   the lightmaps must be ready too, but ordinary textures can finish loading later. */
 // @retail 0xbbe00
 bool object_definition_request_resources(long definition_index, bool skip_bitmaps)
 {
@@ -173,7 +175,8 @@ enum
 	k_critical_headers = 0x33,
 	k_start_active_garbage = 0x32,
 	k_stop_active_garbage = 30,
-	k_garbage_scratch_size = 0x2800
+	k_garbage_scratch_size = 0x2800,
+	k_garbage_unused_buffer_size = 0x200
 };
 
 struct s_garbage_object_list
@@ -236,7 +239,8 @@ void __stdcall garbage_gather_objects(long level, s_garbage_object_list *buffer,
 
 // Moves the objects together in memory, so that the free space is in one piece.
 // @retail 0xbf360
-long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool *again, void *unused, long maximum)
+long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool *again,
+	void *unused, long unused_size)
 {
 	loop_compact((s_loop_allocator *)g_object_memory);
 	return 0;
@@ -245,7 +249,8 @@ long __stdcall garbage_compact_memory(long level, void *buffer, long size, bool 
 // Deletes the next garbage object on the list if its time is up and no player sees it.
 // Forced collection skips the player visibility test. Collection to limit active garbage skips inactive objects.
 // @retail 0xbf2c0
-long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again, void *unused, long maximum)
+long __stdcall garbage_delete_next_object(long level, void *buffer, long size, bool *again,
+	void *unused, long unused_size)
 {
 	long result = 0;
 	s_garbage_object_list *entries = (s_garbage_object_list *)buffer;
@@ -271,9 +276,10 @@ long __stdcall garbage_delete_next_object(long level, void *buffer, long size, b
 }
 
 // Each level has one bit in levels. Gather fills the scratch buffer once per step.
-// The action can ask for another turn with the same buffer.
-typedef void (__stdcall *object_gc_gather)(long, void *, long);
-typedef long (__stdcall *object_gc_action)(long, void *, long, bool *, void *, long);
+// The action can ask for another turn with the same buffer. No action uses the second buffer.
+typedef void (__stdcall *object_gc_gather)(long level, void *buffer, long size);
+typedef long (__stdcall *object_gc_action)(long level, void *buffer, long size, bool *again,
+	void *unused, long unused_size);
 struct s_object_gc_step
 {
 	dword levels;
@@ -297,7 +303,7 @@ s_object_gc_step g_object_garbage_collection_table[] =
 // @retail 0xbf380
 void objects_collect_garbage()
 {
-	byte unused[0x200];
+	byte unused[k_garbage_unused_buffer_size];
 	byte scratch[k_garbage_scratch_size];
 	long level = NONE;
 	s_object_globals *globals = g_object_globals;
@@ -447,6 +453,7 @@ void object_get_owner(long object_index, s_damage_owner *owner)
 	owner->team = object->owner_team;
 }
 
+// Checks whether an object holds an animation state.
 // @retail 0xbf5a0
 bool object_has_animation_state(long object_index)
 {
@@ -732,7 +739,8 @@ void object_request_late_update(long object_index)
 	object_wake_attached_units(object_index);
 }
 
-// item_update_held_by_player sets this bit in the first word after the common object data.
+// The first word of an item's own data, right after the common object data (s_item_data::flags in items.cpp).
+// item_update_held_by_player sets the bit.
 struct s_item_player_flags
 {
 	word : 3;

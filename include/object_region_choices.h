@@ -1,10 +1,15 @@
+/* A model consists of regions, and each region shows one of several versions, called permutations. An object
+   remembers how each was chosen, so that damage or a change of state can choose again. */
+
 #ifndef OBJECT_REGION_CHOICES_H
 #define OBJECT_REGION_CHOICES_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-/* The object stores one choice per region after the current and saved permutation arrays. */
+/* How a region's visible permutation was chosen: the entry of the object's variant, the damage state and the
+   flags. The next change starts from these, since the permutation alone does not tell them. The object stores
+   one record per region after the current and saved permutation arrays. */
 struct s_region_permutation_choice
 {
 	char variant_permutation_index;  /* choice within the variant, NONE if absent */

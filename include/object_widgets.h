@@ -40,7 +40,8 @@ void __fastcall object_widgets_on_map_load(void);
 /* Deactivates the widget types and marks the widget pool invalid when a map ends. */
 void __fastcall object_widgets_on_map_unload(void);
 
-/* Advances all widget types by the frame time, passed as the bits of a real in seconds. */
+/* Updates all widget types. The argument holds the frame time as the bits of a real in seconds.
+   Cloth ignores it and takes one step per call. */
 void __stdcall object_widgets_update_frame(long elapsed_seconds_bits);
 
 /* Creates the widgets that a new object's definition asks for and links them to the object. A widget is
