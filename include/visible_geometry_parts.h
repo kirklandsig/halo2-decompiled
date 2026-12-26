@@ -6,16 +6,16 @@
 
 #include "base_definitions.h"
 
-/* Test entries that request part checks and have no visible part yet. The camera tests its own entries.
-   Each light or shadow tests only the entries it added. Sphere queries transform the center but keep
-   the radius. */
+/* Marks the visible parts of the entries that request part checks and have none yet. The camera tests its own entries.
+   Each light or shadow tests only the entries it added. Sphere queries transform the center but keep the radius. */
 void __fastcall visible_entries_mark_parts(void);
 
-/* Queue marked entries with nonzero opacity, a flag in selection_mask and depth group index level
-   (k_no_depth_group for ungrouped entries). Group zero takes the camera list, other groups the additions
-   for a light or shadow. Draw stages use (flags & and_mask) | or_mask. Full camouflage switches to the
-   fallback masks for this and all later entries. An available replacement material is used when
-   force_material_override or the entry's override flag is set. */
+/* Queues the parts of marked entries for drawing, without a test whether each subpart is visible.
+   It takes entries with nonzero opacity, a flag in selection_mask and depth group index level (k_no_depth_group for
+   ungrouped entries). Each of them must have the shader inputs of an object. Group zero takes the camera list, other
+   groups the additions for a light or shadow. Draw stages use (flags & and_mask) | or_mask.
+   Full camouflage switches to the fallback masks for this and all later entries. An available replacement material is
+   used when force_material_override or the entry's override flag is set. */
 void __stdcall visible_entries_queue_parts(
 	long group, dword selection_mask, long level, dword and_mask, dword or_mask, dword fallback_and_mask,
 	dword fallback_or_mask, bool force_material_override);

@@ -69,7 +69,7 @@ long __stdcall object_lighting_sample_sky(long ignore_object_index, point3f cons
 	// bsp_material_index.
 	*(short *)((byte *)&collision + (long)offsetof(s_collision_test_result, material_type)) = NONE;
 	long result = _light_sample_without_surface;
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = g_render_view_storage.view_context.sky_index;
 		s_sky_tag *sky = scenario_get_sky((short)index);

@@ -13,7 +13,7 @@
 struct s_visibility_test_storage
 {
 	byte active;  /* tests enabled for this frame */
-	byte can_read_visibility;  /* modes 4 through 7 suppress reads */
+	byte can_read_visibility;  /* false in the unused frame modes 4 through 7 of e_frame_mode (timed_effect.h) */
 	byte unknown_2[0x2];
 	s_visibility_storage visibility;
 	long frame;  /* last frame that enabled tests */

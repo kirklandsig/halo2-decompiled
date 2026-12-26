@@ -52,7 +52,7 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 	short team = speaker->team;
 	short side = (short)ai_team_get_side(team);
 	s_vocalization_queue *queue = &g_vocalization_queues[side];
-	s_vocalization_definition *definition = &table->entries[chosen_line->type];
+	s_vocalization_definition *definition = &table->entries[chosen_line->line_type];
 	long *record_index_result = record_index_out;
 	if (record_index_result)
 		*record_index_result = NONE;
@@ -65,13 +65,13 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 		context.listener_event.message_type = _ai_message_none;
 	if (definition->priority >= k_immediate_dialogue_priority)
 	{
-		short line_type = chosen_line->type;
+		short line_type = chosen_line->line_type;
 		is_submitted = unit_dialogue_submit_fallback_then_entry(NONE, line_type, speaker_index,
 			k_immediate_dialogue_priority, &context);
 	}
 	else
 	{
-		long record_index = vocalization_create_queued_record(chosen_line->type, chosen_line->sound_tag_index,
+		long record_index = vocalization_create_queued_record(chosen_line->line_type, chosen_line->sound_tag_index,
 			speaker_index, start_time, parent_index, &context);
 		if (record_index != NONE)
 		{
@@ -82,9 +82,9 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 	}
 	if (is_submitted)
 	{
-		real cooldown = g_game_time_globals->ticks_per_second * table->entries[chosen_line->type].cooldown_seconds;
+		real cooldown = g_game_time_globals->ticks_per_second * table->entries[chosen_line->line_type].cooldown_seconds;
 		long cooldown_ticks = real_to_long(cooldown);
-		queue->cooldown_end_times[chosen_line->type] = current_time + cooldown_ticks;
+		queue->cooldown_end_times[chosen_line->line_type] = current_time + cooldown_ticks;
 	}
 	return is_submitted;
 }
@@ -135,7 +135,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 	bool is_scheduled = false;
 	s_vocalization_table *table = vocalization_get_definitions();
 	s_vocalization_record *record = vocalization_record_get(record_index);
-	long line_type = record->type;
+	long line_type = record->line_type;
 	s_object_common_datum *listener = (s_object_common_datum *)object_try_get(listener_index, NONE);
 	s_vocalization_selection candidates[k_vocalization_candidate_limit];
 	s_vocalization_rule rule;
@@ -152,7 +152,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 					break;
 				s_vocalization_reply *reply = (s_vocalization_reply *)
 					(VOCALIZATION_FIELD(definition, byte *, replies) + reply_index * (int)sizeof(s_vocalization_reply));
-				short reply_type = reply->type;
+				short reply_type = reply->line_type;
 
 				// A direct reply supplies a line type and a way to choose the speaker. Build a rule
 				// for it so the usual speaker, voice and sound checks still apply.
@@ -160,7 +160,7 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 				{
 					rule.unknown00 = NONE;
 					rule.reply_value = reply->reply_value;
-					rule.type = reply_type;
+					rule.line_type = reply_type;
 					rule.signed_flags = 0;
 					rule.relation = _vocalization_any;
 					rule.detail = NONE;

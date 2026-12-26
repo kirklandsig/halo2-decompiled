@@ -16,7 +16,7 @@ struct s_shader_input_context;
    group is the depth group index or NONE. A material override in a group uses position and radius for
    its screen bounds. A full override table leaves the entry with its own material. */
 short __fastcall visible_geometry_add(
-	long section_index, dword flags, long tag, dword transform_table_handle, long node_count,
+	long section_index, dword flags, long tag, dword transform_table_handle, long matrix_count,
 	short instance_or_lightmap, long region_index, s_shader_input_context *object, short cluster_mask_or_position,
 	byte opacity, void *instance_transform,
 	long override_material_index, real projected_diameter, long group, long group_type,

@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-/* Map files and saved game states pass the version check only if they match this build. */
+/* Checks that map files and saved game states match this build. Also holds the paths and the name separator that
+   saved games use. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -8,10 +9,11 @@
 /* The saved game state header also stores this version. */
 extern char const g_game_state_build_version[] = "02.09.27.09809";
 
+/* A build whose files this build accepts. */
 struct s_compatible_version
 {
 	char const *version;
-	long unknown04;
+	long unknown04;  /* The check compares only the version. Nothing reads this value. */
 };
 
 extern s_compatible_version const g_version_compatibility_table[1] =
@@ -19,6 +21,7 @@ extern s_compatible_version const g_version_compatibility_table[1] =
 	{ g_game_state_build_version, 0x34000000 },
 };
 
+// Returns whether a file's version string is exactly that of this build.
 // @retail 0x12130
 bool __stdcall version_is_compatible(char const *version)
 {

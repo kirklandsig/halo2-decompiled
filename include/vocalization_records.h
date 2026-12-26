@@ -1,5 +1,7 @@
-/* Dialogue rules choose a speaker and a line for an event. Each side queues the chosen recordings and
-   keeps track of when it can use each line again. */
+/* Dialogue rules choose a speaker and a line for an event. Each side queues the chosen recordings and keeps track of
+   when it can use each line again.
+   There are two sets of records. Start at s_vocalization_table for the dialogue tag with its events, rules and lines,
+   and at s_vocalization_queue for the lines that wait in play. A line type is an index in the table's entries. */
 
 #ifndef VOCALIZATION_RECORDS_H
 #define VOCALIZATION_RECORDS_H
@@ -45,7 +47,7 @@ enum e_vocalization_speaker
 /* One candidate in the list the event or reply builds for a weighted draw. */
 struct s_vocalization_selection
 {
-	short type;
+	short line_type;  /* index in s_vocalization_table::entries */
 	short unknown02;
 	long speaker_index;
 	long target_index;  /* subject of the line, or NONE */
@@ -59,7 +61,7 @@ CHECK_OFFSET(s_vocalization_selection, weight, 0x10);
 struct s_vocalization_record
 {
 	byte salt[0x2];  /* record pool salt in the high half of the record index */
-	short type;
+	short line_type;
 	long object_index;  /* speaker */
 	long sound_tag_index;
 	short side;
@@ -88,7 +90,7 @@ struct s_vocalization_record
 	long next;  /* next record on this side, or NONE */
 };
 CHECK_SIZE(s_vocalization_record, 0x54);
-CHECK_OFFSET(s_vocalization_record, type, 0x2);
+CHECK_OFFSET(s_vocalization_record, line_type, 0x2);
 CHECK_OFFSET(s_vocalization_record, object_index, 0x4);
 CHECK_OFFSET(s_vocalization_record, sound_tag_index, 0x8);
 CHECK_OFFSET(s_vocalization_record, side, 0xc);
@@ -131,14 +133,14 @@ struct s_vocalization_reply
 	long reply_value;  /* copied to the temporary rule for a direct reply */
 	byte flags;
 	byte unknown05[0x1];
-	short type;  /* direct reply, or NONE to test the event flag */
+	short line_type;  /* direct reply, or NONE to test the event flag */
 	short speaker;  /* e_reply_speaker in vocalization_requests.cpp. Its values differ from e_vocalization_speaker. */
 	short event_type;  /* group of rules for the listener, or NONE */
 };
 CHECK_SIZE(s_vocalization_reply, 0xc);
 CHECK_OFFSET(s_vocalization_reply, reply_value, 0x0);
 CHECK_OFFSET(s_vocalization_reply, flags, 0x4);
-CHECK_OFFSET(s_vocalization_reply, type, 0x6);
+CHECK_OFFSET(s_vocalization_reply, line_type, 0x6);
 CHECK_OFFSET(s_vocalization_reply, speaker, 0x8);
 CHECK_OFFSET(s_vocalization_reply, event_type, 0xa);
 
@@ -146,7 +148,7 @@ CHECK_OFFSET(s_vocalization_reply, event_type, 0xa);
 struct s_vocalization_rule
 {
 	short unknown00;  /* Direct replies set this to NONE. No rule test reads it. */
-	short type;
+	short line_type;  /* the line this rule can choose */
 	long reply_value;  /* The speaker and line tests ignore this copy. */
 	short speaker;  /* e_vocalization_speaker */
 	union
@@ -183,7 +185,7 @@ struct s_vocalization_rule
 };
 CHECK_SIZE(s_vocalization_rule, 0x40);
 CHECK_OFFSET(s_vocalization_rule, unknown00, 0x0);
-CHECK_OFFSET(s_vocalization_rule, type, 0x2);
+CHECK_OFFSET(s_vocalization_rule, line_type, 0x2);
 CHECK_OFFSET(s_vocalization_rule, reply_value, 0x4);
 CHECK_OFFSET(s_vocalization_rule, speaker, 0x8);
 CHECK_OFFSET(s_vocalization_rule, signed_flags, 0xa);
@@ -297,14 +299,15 @@ CHECK_OFFSET(s_vocalization_table, fallback_entries, 0x28);
 /* These reads need byte addressing to keep the compiler's register allocation in the speaker and reply loops. */
 #define VOCALIZATION_FIELD(line, type, member) (*(type *)((byte *)(line) + offsetof(s_vocalization_definition, member)))
 
-/* Resolve a live record index without checking the salt. */
+/* Returns the record of a live index without checking the salt. */
 static __forceinline s_vocalization_record *vocalization_record_get(long index)
 {
 	return (s_vocalization_record *)(g_vocalization_records->data + (index & k_record_pool_index_mask) *
 		sizeof(s_vocalization_record));
 }
 
-/* Returns NULL if the game globals have no AI block or it names no dialogue tag. */
+/* Returns the dialogue table that the first AI globals block names. Returns NULL if the game globals have no AI block
+   or it names no dialogue tag. */
 static __forceinline s_vocalization_table *vocalization_get_definitions(void)
 {
 	s_vocalization_table *result = NULL;

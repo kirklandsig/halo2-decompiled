@@ -46,7 +46,7 @@ long vocalization_create_queued_record(short type, long sound_tag_index, long sp
 		s_unit_record *speaker = (s_unit_record *)OBJECT_DATUM_AT(speaker_index);
 		record->next = NONE;
 		record->object_index = speaker_index;
-		record->type = type;
+		record->line_type = type;
 		record->sound_tag_index = sound_tag_index;
 		record->reply_to_same_side = false;
 		bool all_permutations_used = false;

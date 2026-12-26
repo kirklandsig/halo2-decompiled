@@ -663,7 +663,7 @@ extern long g_render_main_target_index;
 void sky_model_render(void)
 {
 	transform4x3f matrices[255];
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_loaded_scenario *scenario = g_scenario;
@@ -697,7 +697,7 @@ void sky_model_build_nodes(void)
 		long count;
 		rigid_transform_scaled orientations[255];
 	} scratch;
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_loaded_scenario *scenario = g_scenario;
@@ -723,7 +723,7 @@ __declspec(noinline) real sky_get_scale(void);
 real sky_get_scale(void)
 {
 	real result = 1.0f;
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		long index = NONE;
 		s_loaded_scenario *scenario = g_scenario;
@@ -1336,7 +1336,7 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
 	bool restore = g_havok_scratch_pool != NULL;
 	if (restore)
 		havok_overflow_pools_dispose();
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE)
 	{
 		s_loaded_scenario *scenario = g_scenario;
 		long index = NONE;
@@ -1939,7 +1939,7 @@ enum { k_sky_flare_limit = 64 };
 // @retail 0x3eec0
 void sky_queue_light_flares()
 {
-	if (g_render_view_storage.view_context.kind && g_render_view_storage.view_context.sky_index != NONE && SKY_NODE_MATRICES.valid)
+	if (g_render_view_storage.view_context.sky_has_render_model && g_render_view_storage.view_context.sky_index != NONE && SKY_NODE_MATRICES.valid)
 	{
 		s_loaded_scenario *scenario = g_scenario;
 		long index = NONE;

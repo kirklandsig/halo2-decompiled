@@ -3812,7 +3812,7 @@ void render_world_view(s_render_camera_viewport const *view, long cluster, long 
 	g_render_view_storage.view_context.local_user = local_user_index;
 	g_render_view_storage.view_context.controller_index = controller_index;
 	++*(dword *)&g_render_world_view_count; /* This form matches the original's code. */
-	g_render_view_storage.view_context.kind = kind;
+	g_render_view_storage.view_context.sky_has_render_model = kind;
 	g_render_view_storage.view_context.sky_index = sky_index;
 	memcpy(&g_render_view_storage.view_context.fog_mode, fog_state, sizeof(s_fog_state));
 	*(byte *)&g_render_view_storage.is_interface_scene = 0; /* This form matches the original's code. */
