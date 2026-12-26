@@ -242,10 +242,13 @@ def a_call_moves_its_copies_to_free_ports():
     """The bases of a call's copies stay as the scripts give them while their ports are free. Where another program uses
     one of the ports, or another runner plays there, all of them move up together; a call that ends gives its own back,
     and one that finds none is told so."""
-    own = {"--online-loopback": ["47100,47200"], "--tag": ["t"]}
+    # (two bases that are free with every move, looked for from another place in each run)
+    base = next(base for base in range(10000 + os.getpid() % 150 * 100, 60000, 100) if not any(
+        PLAY.network.ports_in_use(base + more + shift) for more in (0, 100) for shift in SHIFTS))
+    own = {"--online-loopback": ["%d,%d" % (base, base + 100)], "--tag": ["t"]}
     bases = bases_of(own)
-    assert bases == [47100, 47200] and bases_of({"--tag": ["t"]}) == []
-    assert moved(own, 20) == {"--online-loopback": ["47120,47220"], "--tag": ["t"]} and moved({}, 20) == {}
+    assert bases == [base, base + 100] and bases_of({"--tag": ["t"]}) == []
+    assert moved(own, 20) == {"--online-loopback": ["%d,%d" % (base + 20, base + 120)], "--tag": ["t"]} and moved({}, 20) == {}
     # (a scratch folder for the runners' marks: a set may be going on this PC)
     with tempfile.TemporaryDirectory() as d, replaced(tempfile=types.SimpleNamespace(gettempdir=lambda: d)):
         with free_shift(PLAY, bases) as first, free_shift(PLAY, bases) as second:

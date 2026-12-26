@@ -11,7 +11,6 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-import time
 
 from runner import MENUS, PLAYERS_GAME, ROOT
 from runner.commands import FOLLOW_ENV
@@ -26,12 +25,13 @@ from runner.session import slots_words
 from runner.watch import ROW_LOST_AFTER, Watch
 from runner.windows_program import WINDOWS_LIBRARY, WINDOWS_TAG
 from tests.common import (
-    check, processes_running, read_file, read_json, read_table, replaced, run_py, scratch_root, written)
+    check, processes_running, read_file, read_json, read_table, replaced, run_on_watch_clock, run_py, scratch_root,
+    wait_for, written)
 from tests.stand_ins import (
     FRAME_WRITER, GAME_C, GAME_START_C, GUARD_PLAY, GUARD_SCRIPT, HELD_GAME_C, HELD_SCRIPT, LOBBY_GAME_C,
     READY_GAME_C, READY_PLAY, READY_SCRIPT, SCRIPT, STAND_IN, WHOLE_GAME_C, WHOLE_PLAY, WHOLE_SCRIPT, WINDOWS_GAME_AT,
     WINDOWS_GAME_C, WINE_SH, build_game)
-from winplay import image as winplay_image
+from tests.watch_clock import WatchTime, replacements
 
 # what a table says of the preferences where port/play began the run on new ones
 FORGOTTEN = "reset (port/play's --forget-preferences: no word in its report)"
@@ -68,8 +68,8 @@ def guard_stops_a_campaign_screen():
         script = written(os.path.join(d, "path.txt"), GUARD_SCRIPT)
         env = dict(os.environ, MENUS_TEST_GAME=image)
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
-        p = run_py(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port"),
-                   env=env, timeout=50)
+        p = run_on_watch_clock(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
+                               os.path.join(d, "port"), env=env)
         assert p.returncode == 1, p.stdout + p.stderr
         assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
         data = read_table(mout, "path")
@@ -81,8 +81,8 @@ def guard_stops_a_campaign_screen():
         assert [(r["step"], r["as expected"]) for r in data["presses"]] == [
             ("start-button down (script time)", "yes")], data["presses"]
         # the stopped run's table again, from the readings the table keeps
-        p = run_py(script, "--table-only", "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
-                   os.path.join(d, "port"), env=env, timeout=50)
+        p = run_on_watch_clock(script, "--table-only", "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
+                               os.path.join(d, "port"), env=env)
         assert p.returncode == 1, p.stdout + p.stderr
         again = read_table(mout, "path")
         for key in ("guard", "screens", "presses", "stop"):
@@ -163,13 +163,13 @@ def guard_stops_a_lobby_start():
                 "1     press start-button 8    # split screen lobby [0xe]: start (the stand-in reads no pad)\n")
         env = dict(os.environ, MENUS_TEST_GAME=image)
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
-        p = run_py(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port"),
-                   env=env, timeout=50)
+        p = run_on_watch_clock(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
+                               os.path.join(d, "port"), env=env)
         assert p.returncode == 1, p.stdout + p.stderr
         assert os.path.exists(image + ".stopped"), "the run was not stopped: " + p.stdout
         data = read_table(mout, "lobby")
         assert data["guard"]["screen"] == 0xe and "countdown" in data["guard"]["text"], data["guard"]
-        assert 1.5 < data["guard"]["second"] < 5, data["guard"]
+        assert data["guard"]["second"] == data["sessions"][-1][0] and 2 <= data["guard"]["second"] < 2.2, data["guard"]
         assert "guard stopped the run" in data["stop"] and "countdown" in data["stop"], data["stop"]
         assert [row[1:] for row in data["sessions"]] == [[1, 3, 0, 2, 2], [1, 3, 1, 2, 2]], data["sessions"]
         text = read_file(os.path.join(mout, "lobby.txt"))
@@ -187,8 +187,8 @@ def guard_stops_a_lobby_start():
         summary = read_file(os.path.join(mout, "summary.txt"))
         assert re.search(r"the guard stopped the run at [0-9.]+ s: the lobby's start", summary), summary
         # the stopped run's table again, from the readings the table keeps
-        p = run_py(script, "--table-only", "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
-                   os.path.join(d, "port"), env=env, timeout=50)
+        p = run_on_watch_clock(script, "--table-only", "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
+                               os.path.join(d, "port"), env=env)
         assert p.returncode == 1, p.stdout + p.stderr
         again = read_table(mout, "lobby")
         for key in ("guard", "screens", "presses", "stop", "sessions", "slots"):
@@ -213,8 +213,8 @@ def guard_lets_a_game_start_go_on():
         out, mout = os.path.join(d, "play"), os.path.join(d, "menus")
         # the script goes to port/play whole (the runtime makes its level mark: no followed copy), and the runner reads
         # no level start of its own
-        p = run_py(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out", os.path.join(d, "port"),
-                   env=env, timeout=50)
+        p = run_on_watch_clock(script, "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
+                               os.path.join(d, "port"), env=env)
         assert p.returncode == 1, p.stdout + p.stderr
         assert " --script %s " % script in p.stdout and FOLLOW_ENV not in p.stdout, p.stdout
         assert not os.path.exists(os.path.join(mout, "run-scripts")), os.listdir(mout)
@@ -222,7 +222,7 @@ def guard_lets_a_game_start_go_on():
         assert data["settings"]["level mark"] == "runtime", data["settings"]
         assert "levels" not in data and "game" not in data and data["taps"] is None, sorted(data)
         assert data["guard"] and data["guard"]["screen"] == 0xda, data["guard"]
-        assert 3.5 < data["guard"]["second"] < 8, data["guard"]
+        assert 4 <= data["guard"]["second"] < 4.2, data["guard"]
         states = [row[1] for row in data["sessions"]]
         assert 2 in states and 3 in states, data["sessions"]
         text = read_file(os.path.join(mout, "start.txt"))
@@ -252,8 +252,8 @@ def guard_lets_a_game_start_go_on():
         again_env = dict(env)
         if again_env.pop("HALO2_PORT_XBE", None) is None:
             again_env["HALO2_PORT_XBE"] = "/nonexistent/stand-in"
-        p = run_py(script, "--table-only", "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
-                   os.path.join(d, "port"), env=again_env, timeout=50)
+        p = run_on_watch_clock(script, "--table-only", "--play", fake, "--out", out, "--menus-out", mout, "--port-out",
+                               os.path.join(d, "port"), env=again_env)
         assert p.returncode == 1, p.stdout + p.stderr
         again = read_table(mout, "start")
         assert again["settings"]["game start"] == data["settings"]["game start"], again["settings"]
@@ -272,22 +272,23 @@ def a_dpad_press_that_moves_again_is_called_wrong():
         image, result = build_game(d, HELD_GAME_C, ("menus",)), os.path.join(d, "counted.txt")
         fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
         script, mout = written(os.path.join(d, "path.txt"), HELD_SCRIPT), os.path.join(d, "menus")
-        p = run_py(script, "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout, "--port-out",
-                   os.path.join(d, "port"), env={"MENUS_TEST_GAME": image, "MENUS_TEST_HOLD": "3",
-                                                 "MENUS_TEST_OUT": result, "MENUS_TEST_SAVES": "1"})
+        p = run_on_watch_clock(script, "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout,
+                               "--port-out", os.path.join(d, "port"),
+                               env={"MENUS_TEST_GAME": image, "MENUS_TEST_HOLD": "3", "MENUS_TEST_OUT": result,
+                                    "MENUS_TEST_SAVES": "1"})
         assert p.returncode == 1, p.stdout + p.stderr
         most, moves = [int(x) for x in read_file(result).split()]
-        assert most >= 8 and moves >= 7, "the stand-in counted %d frames and moved %d times" % (most, moves)
+        assert (most, moves) == (10, 9), "the stand-in counted %d frames and moved %d times" % (most, moves)
         data = read_table(mout, "path")
         read, = [r for r in data["reads"] if r["button"] == "dpad-up"]
-        assert read["most"] == most and read["gamepad"] == 0 and 0.9 < read["second"] < 1.8 and read["top"] == 6, read
+        assert read["most"] == most and read["gamepad"] == 0 and read["second"] == 1.2 and read["top"] == 6, read
         press = data["presses"][-1]
         assert (press["read"]["moves"] == moves
                 and any("1 d-pad press moved more than once" in w for w in data["wrong"])), (press, data["wrong"])
         assert "MOVED %d TIMES" % moves in read_file(os.path.join(mout, "path.txt"))
         # the save folders the stand-in made and deleted: counted as they came
         counts = [n for _, n in data["saves"]]
-        assert counts in ([0, 1, 0], [1, 0]), data["saves"]
+        assert counts == [0, 1, 0], data["saves"]
         assert press["saves after"] == 0, (data["saves"], press)
         assert ("save folders over the run: " + " > ".join(str(n) for n in counts) in
                 read_file(os.path.join(mout, "summary.txt")))
@@ -331,9 +332,9 @@ def a_path_is_good_only_when_all_of_it_went_as_written():
             written(os.path.join(mout, name), text)
 
         def run(which, *extra):
-            return run_py(*which, "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout, "--port-out",
-                          os.path.join(d, "port"), *list(extra), env=dict(os.environ, MENUS_TEST_PORT=os.path.join(d,
-                          "port")), timeout=60)
+            return run_on_watch_clock(*which, "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout,
+                                      "--port-out", os.path.join(d, "port"), *list(extra),
+                                      env={"MENUS_TEST_PORT": os.path.join(d, "port")})
         p = run(paths, "--parallel")
         assert p.returncode == 1, "a pass with wrong paths ended with status %d: %s" % (
             p.returncode, p.stdout[-3000:] + p.stderr)
@@ -375,9 +376,9 @@ def ready_plays_a_path_on_a_game_that_stands_still():
         writer = subprocess.Popen([sys.executable, written(os.path.join(d, "writer.py"), FRAME_WRITER), frame, "2500"])
 
         def run(*extra):
-            return run_py(*list(extra), "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout,
-                          "--port-out", os.path.join(d, "port"), env=dict(os.environ, MENUS_TEST_PORT=os.path.join(d,
-                          "port")), timeout=100)
+            return run_on_watch_clock(*list(extra), "--play", fake, "--out", os.path.join(d, "play"), "--menus-out", mout,
+                                      "--port-out", os.path.join(d, "port"),
+                                      env={"MENUS_TEST_PORT": os.path.join(d, "port")})
 
         # (side by side: most of each run is waiting)
         with writer, multiprocessing.pool.ThreadPool(5) as pool:
@@ -440,16 +441,16 @@ def a_path_plays_on_the_windows_program():
         written(path, READY_SCRIPT)
         os.makedirs(tools)
         for name, text in (("wine", WINE_SH),
-                           ("dies", "#!/bin/sh\n(sleep 4; kill -9 $$) &\nexec '%s' \"$1\"\n" % game)):
+                           ("dies", "#!/bin/sh\nMENUS_TEST_DIES=4 exec '%s' \"$1\"\n" % game)):
             written(os.path.join(tools, name), text)
             os.chmod(os.path.join(tools, name), 0o755)
 
         def run(name, which, *extra):
             env = dict(os.environ, MENUS_TEST_GAME=which, HALO2_PORT_WINPLAY_PREFIX=os.path.join(outside, name),
                        PATH=tools + os.pathsep + os.environ["PATH"], DISPLAY=":77")
-            return run_py(path, "--windows", *list(extra), "--menus-out", os.path.join(mout, name), "--port-out",
-                          os.path.join(d, "port"), "--winplay-out", os.path.join(d, "winplay-" + name), env=env,
-                          timeout=100)
+            return run_on_watch_clock(path, "--windows", *list(extra), "--menus-out", os.path.join(mout, name),
+                                      "--port-out", os.path.join(d, "port"), "--winplay-out",
+                                      os.path.join(d, "winplay-" + name), env=env)
         with multiprocessing.pool.ThreadPool(4) as pool:
             good, dead, early, handed = pool.starmap(run, [
                 ("good", game, "--ready", "15"), ("dead", os.path.join(tools, "dies"), "--ready", "15"),
@@ -467,12 +468,12 @@ def a_path_plays_on_the_windows_program():
 
 
 def watch_in_process(d, image, limit="20", **stand_ins):
-    """The watch over the guard check's stand-in harness, with STAND_INS for names of the runner's: what it read, or the
-    RuntimeError it raised."""
+    """The watch over the guard check's stand-in harness on its game's clock, with STAND_INS for names of the runner's:
+    what it read, or the RuntimeError it raised."""
     fake = written(os.path.join(d, "guard_play.py"), GUARD_PLAY)
     os.environ.update(MENUS_TEST_GAME=image, MENUS_TEST_LIMIT=limit)
     try:
-        with replaced(**stand_ins):
+        with replaced(**replacements(WatchTime()), **stand_ins):
             return Watch(LinuxProgram(image)).run([sys.executable, fake, "--name", "x", "--out", d]), fake
     except RuntimeError as e:
         return e, fake
@@ -501,27 +502,26 @@ def no_game_is_left_when_the_runner_fails():
 def a_press_right_after_a_move_is_held_to_the_moved_row():
     """A press the game reads 40 ms after a d-pad move is held to the row the move went to: the row is read closely for
     a second after a d-pad press. With the row read every tenth of a second only, most of twelve such presses here have
-    the row from before the move, in every try (one or two may on a machine that holds the runner up, and more in one
-    try of three)."""
+    the row from before the move."""
     text = WHOLE_GAME_C.split("int main(void)")[0] + textwrap.dedent("""\
         int main(void)
         {
             int i;
             menu(6, 5, 1);
-            usleep(5500000); /* a busy machine's runner takes seconds to find its game */
+            pass(500);
             for (i = 0; i < 12; i++) {
-                usleep(237000);
+                pass(237);
                 g_input_globals[UP] = 1;
-                usleep(15000);
+                pass(15);
                 menu(6, 5, 1 + (i + 1) % 2 * 4);
-                usleep(15000);
+                pass(15);
                 g_input_globals[UP] = 0;
-                usleep(25000);
+                pass(25);
                 g_input_globals[A] = i + 1; /* (says which press it is) */
-                usleep(60000);
+                pass(60);
                 g_input_globals[A] = 0;
             }
-            usleep(300000);
+            pass(300);
             return 0;
         }
     """)
@@ -529,15 +529,10 @@ def a_press_right_after_a_move_is_held_to_the_moved_row():
         first = INPUT_STATES
         image = build_game(d, text, ("menus",), [(name, first + READ_BUTTONS[b]) for name, b in (
             ("START", "start-button"), ("A", "a-button"), ("B", "b-button"), ("UP", "dpad-up"))])
-        tries = []
-        while len(tries) < 3:
-            got, _ = watch_in_process(d, image)
-            reads = [r for r in got["reads"] if r["button"] == "a-button"]
-            late = [r["most"] for r in reads if state_at(got["focus"], r["before"])[3] != 1 + r["most"] % 2 * 4]
-            if len(reads) >= 10 and len(late) <= 2:
-                return
-            tries.append("%d reads, the row from before the move at %s" % (len(reads), late))
-    raise AssertionError("; ".join(tries))
+        got, _ = watch_in_process(d, image)
+        reads = [r for r in got["reads"] if r["button"] == "a-button"]
+        late = [r["most"] for r in reads if state_at(got["focus"], r["before"])[3] != 1 + r["most"] % 2 * 4]
+        assert len(reads) == 12 and not late, "%d reads, the row from before the move at %s" % (len(reads), late)
 
 
 @check
@@ -587,11 +582,7 @@ def a_run_that_will_not_stop_is_ended_whole():
     child = int(proc.stdout.readline())
     end_run(proc, 0.5)
     proc.stdout.close()
-    for _ in range(40):
-        if not alive(child):
-            break
-        time.sleep(0.05)
-    left = alive(child)
+    left = not wait_for(lambda: not alive(child), 60)
     if left:
         os.kill(child, signal.SIGKILL)
     assert not left, "the game was left running"

@@ -46,45 +46,63 @@ SCRIPT = textwrap.dedent('''\
 ''')
 # a stand-in game for the guard: the window manager's shared window of channel 5 shows screen 6 (the main menu), then
 # the campaign options (0xda)
-GAME_C = textwrap.dedent('''\
-    /* a stand-in game for port/menus/test.py's guard check; it ends after
-       62 s or as soon as its parent (the stand-in harness) is gone */
+# the clock of every stand-in game that has a course of its own. The runner's watch moves it on by what a look takes, and
+# looks again only when the game waits for a later time (watch_clock.py), so on a busy PC the watch misses nothing
+CLOCK_C = textwrap.dedent('''\
+    #include <signal.h>
+    #include <stdlib.h>
     #include <unistd.h>
+    volatile struct { int now, waits_for; } g_watch_clock;     /* in milliseconds */
+    static int passed;                                         /* the game's own time so far */
+    /* lets so many milliseconds pass; the game ends as soon as its parent (the stand-in harness) is gone */
+    static void pass(int milliseconds)
+    {
+        static pid_t parent;
+        if (!parent)
+            parent = getppid();
+        passed += milliseconds;
+        g_watch_clock.waits_for = passed;
+        while (g_watch_clock.now < passed) {
+            if (getppid() != parent)
+                _exit(3);
+            usleep(300);
+        }
+    }
+''')
+GAME_C = CLOCK_C + textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's guard check: the main menu, and from 2 s on a screen of the campaign's */
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
     char g_window_manager[0x1268];
-    static void wait_while_parent(pid_t parent, int tenths)
-    {
-        while (tenths-- > 0 && getppid() == parent)
-            usleep(100000);
-    }
     int main(void)
     {
-        pid_t parent = getppid();
         shown.id = 6;
         *(struct screen **)(g_window_manager + 0x19c) = &shown;
-        wait_while_parent(parent, 20);
+        pass(2000);
         shown.id = 0xda;
-        wait_while_parent(parent, 600);
+        pass(60000);
         return 0;
     }
 ''')
 # a stand-in for port/play/run.py that starts the stand-in game and, as
 # port/play/run.py does, stops its run on SIGTERM; with MENUS_TEST_SAVES
-# it also makes a save folder on its scratch root's drive u at 0.5 s (as
-# the runtime does for a new profile) and deletes it at 3 s. It ends with
-# its game, and ends its game and itself when its own parent (the runner)
+# it also makes its scratch root's drive u, with a file on it that is no
+# save, and names it to the game. It ends with its game, and ends its game and itself when its own parent (the runner)
 # is gone or MENUS_TEST_LIMIT seconds (90 by default) have passed, so a test that fails or is stopped leaves
 # no stand-in behind;
 # it never waits on the game without a time limit
 GUARD_PLAY = textwrap.dedent('''\
-    import argparse, os, shutil, signal, subprocess, sys, threading, time
+    import argparse, os, signal, subprocess, sys, time
     ap = argparse.ArgumentParser()
     ap.add_argument("--script"); ap.add_argument("--name"); ap.add_argument("--tag")
     ap.add_argument("--seconds"); ap.add_argument("--no-trace", action="store_true")
     ap.add_argument("--every"); ap.add_argument("--png", action="store_true"); ap.add_argument("--out")
     a, _ = ap.parse_known_args()
     parent = os.getppid()
+    if os.environ.get("MENUS_TEST_SAVES"):
+        os.environ["MENUS_TEST_SAVES"] = drive = os.path.join(a.out, a.name, "root", "u")
+        os.makedirs(drive)
+        open(os.path.join(drive, "not-a-save"), "w").close()
     game = subprocess.Popen([os.environ["MENUS_TEST_GAME"]])
     def end(code, marker=False):
         try:
@@ -101,19 +119,6 @@ GUARD_PLAY = textwrap.dedent('''\
             except OSError:
                 pass
         os._exit(code)
-    def saves():
-        try:
-            folder = os.path.join(a.out, a.name, "root", "u", "00000001")
-            time.sleep(0.5)
-            os.makedirs(folder)
-            open(os.path.join(folder, "savename.port"), "w").close()
-            open(os.path.join(a.out, a.name, "root", "u", "not-a-save"), "w").close()
-            time.sleep(2.5)
-            shutil.rmtree(folder)
-        except OSError:
-            pass
-    if os.environ.get("MENUS_TEST_SAVES"):
-        threading.Thread(target=saves, daemon=True).start()
     signal.signal(signal.SIGTERM, lambda signum, frame: end(1, True))
     deadline = time.time() + float(os.environ.get("MENUS_TEST_LIMIT", "90"))
     while game.poll() is None:
@@ -187,24 +192,16 @@ TAP_SCRIPT = textwrap.dedent("""\
 # of channel 5 shows the lobby (0xe); the session manager (g_session_lifecycle_state) holds
 # its pre-game state and a live session, whose countdown flag is set after
 # 2 s, as the lobby's start entry sets it on the host
-LOBBY_GAME_C = textwrap.dedent('''\
-    /* a stand-in game for port/menus/test.py's lobby start check; it ends
-       after 62 s or as soon as its parent (the stand-in harness) is gone */
-    #include <unistd.h>
+LOBBY_GAME_C = CLOCK_C + textwrap.dedent('''\
+    /* a stand-in game for port/menus/test.py's lobby start check */
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
     static unsigned char session[0x7420];
     char g_window_manager[0x1268];
     unsigned char g_session_lifecycle_state[0x40];
     unsigned char g_player_slots[0xc70 * 4];
-    static void wait_while_parent(pid_t parent, int tenths)
-    {
-        while (tenths-- > 0 && getppid() == parent)
-            usleep(100000);
-    }
     int main(void)
     {
-        pid_t parent = getppid();
         shown.id = 0xe;
         *(struct screen **)(g_window_manager + 0x19c) = &shown;
         *(long *)(session + 0x741c) = 3;
@@ -218,14 +215,14 @@ LOBBY_GAME_C = textwrap.dedent('''\
         *(long *)(g_player_slots + 0x1f8) = 0x1ec00000;
         *(long *)(g_player_slots + 0x208) = 0;      /* its sign-in profile's controller */
         *(long *)(g_player_slots + 4) = 0;          /* its session user */
-        wait_while_parent(parent, 10);
+        pass(1000);
         g_player_slots[0xc70] = 0x10;
         *(long *)(g_player_slots + 0xc70 + 0x1f8) = 0x1ec00000;
         *(long *)(g_player_slots + 0xc70 + 0x208) = 1;
         *(long *)(g_player_slots + 0xc70 + 4) = -1; /* NONE */
-        wait_while_parent(parent, 10);
+        pass(1000);
         session[0x49a8] = 1;
-        wait_while_parent(parent, 600);
+        pass(60000);
         return 0;
     }
 ''')
@@ -233,9 +230,8 @@ LOBBY_GAME_C = textwrap.dedent('''\
 # menus' level's ticks), the session manager in its start game state at 1.5 s and in game at 2 s with a new level's tick
 # 0, a pause screen in channel 5's window 1 at 2.5 s with a choice dialog (id 0xaf) over it at 3 s, and the campaign
 # options (0xda) at 4 s; it ends after 34 s or as soon as its parent is gone
-GAME_START_C = textwrap.dedent('''\
+GAME_START_C = CLOCK_C + textwrap.dedent('''\
     /* a stand-in game for port/menus/test.py's game-start check */
-    #include <unistd.h>
     struct screen { char before[0x70]; long id; char rest[0x610 - 0x74]; long dialog; };
     static struct screen lobby_screen, pause_screen, dialog_screen, campaign_screen;
     static unsigned char session[0x7420];
@@ -264,11 +260,11 @@ GAME_START_C = textwrap.dedent('''\
     struct game_options *g_current_game;
     static unsigned char cache[4 + 3 * 0x1e4];
     unsigned char *g_saved_game_storage_cache;
-    static void wait_while_parent(pid_t parent, int tenths)
+    static void play(int milliseconds)
     {
-        while (tenths-- > 0 && getppid() == parent)
+        for (; milliseconds > 0; milliseconds -= 100)
         {
-            usleep(100000);
+            pass(100);
             times.tick += 3;
             if (options.finish && options.finish_ticks > 0)
                 options.finish_ticks = options.finish_ticks > 30 ? options.finish_ticks - 30 : 0;
@@ -276,7 +272,6 @@ GAME_START_C = textwrap.dedent('''\
     }
     int main(void)
     {
-        pid_t parent = getppid();
         lobby_screen.id = 0xe;
         pause_screen.id = 0xc3;
         dialog_screen.id = 7;
@@ -317,70 +312,75 @@ GAME_START_C = textwrap.dedent('''\
         g_current_game = &options;
         *(long *)(session + 0x4db0 + 0x44) = 2;
         *(long *)g_player_slots = 1 << 4;
-        wait_while_parent(parent, 10);
+        play(1000);
         *(struct options_screen **)(g_window_manager + 0x2bc) = 0;
         *(long *)(session + 0x4db0 + 0x44) = 1;
         *(long *)(session + 0x4db0 + 0x48) = 0xf9b | 0x40;
         session[0x49a8] = 1;
-        wait_while_parent(parent, 5);
+        play(500);
         *(long *)(g_session_lifecycle_state + 4) = 2;
-        wait_while_parent(parent, 5);
+        play(500);
         *(long *)(g_session_lifecycle_state + 4) = 3;
         times.tick = 0;     /* the game's level: its tick 0 */
         *(struct screen **)(g_window_manager + 0x19c) = 0;
-        wait_while_parent(parent, 5);
+        play(500);
         *(struct screen **)(g_window_manager + 0xdc) = &pause_screen;
         *(long *)(g_player_slots + 0x200) = 2;
-        wait_while_parent(parent, 5);
+        play(500);
         *(struct screen **)(g_window_manager + 0xdc) = &dialog_screen;
         options.finish = 1;
         options.finish_ticks = 210;
-        wait_while_parent(parent, 10);
+        play(1000);
         *(struct screen **)(g_window_manager + 0x19c) = &campaign_screen;
-        wait_while_parent(parent, 300);
+        play(30000);
         return 0;
     }
 ''')
 # a stand-in game with a d-pad press that stays down: its window manager shows the main menu, and
 # its input globals count a d-pad up press down one a frame (a frame every
-# 0.3 s) while its own clock says the press is down (from 1 s, for the
-# hold given), as input_read_gamepads does; it writes the most frames counted
-# and the moves the menu would make (controller_button_is_repeating at slow frames)
-HELD_GAME_C = textwrap.dedent("""\
+# 0.3 s) while the press is down (from 1 s, for the hold given in seconds), as input_read_gamepads does; it writes the
+# most frames counted and the moves the menu would make (controller_button_is_repeating at slow frames).
+# MENUS_TEST_SAVES names a folder: a save comes there at 0.6 s, as the runtime makes one for a new profile, and goes at 3 s
+HELD_GAME_C = CLOCK_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py: a d-pad press held down */
     #include <stdio.h>
-    #include <stdlib.h>
-    #include <time.h>
+    #include <sys/stat.h>
     struct screen { char before[0x70]; long id; };
     static struct screen shown;
     char g_window_manager[0x1268];
     unsigned char g_input_globals[0x1b0];
-    static struct timespec start;
-    static double now(void)
+    static void save(const char *drive, int comes)
     {
-        struct timespec t;
-        clock_gettime(CLOCK_MONOTONIC, &t);
-        return (t.tv_sec - start.tv_sec) + (t.tv_nsec - start.tv_nsec) / 1e9;
+        char folder[4096], name[4200];
+        snprintf(folder, sizeof(folder), "%s/00000001", drive);
+        snprintf(name, sizeof(name), "%s/savename.port", folder);
+        if (comes) {
+            mkdir(folder, 0777);
+            fclose(fopen(name, "w"));
+        } else {
+            unlink(name);
+            rmdir(folder);
+        }
     }
     int main(void)
     {
-        struct timespec frame = {0, 300000000};
-        double hold = atof(getenv("MENUS_TEST_HOLD"));
-        unsigned char *count = (unsigned char *)g_input_globals + 0x24 + 0x18;
+        const char *drive = getenv("MENUS_TEST_SAVES");
+        int hold = 1000 * atoi(getenv("MENUS_TEST_HOLD"));
+        volatile unsigned char *count = g_input_globals + 0x24 + 0x18;
         int most = 0, moves = 0;
         FILE *f;
         shown.id = 6;
         *(struct screen **)(g_window_manager + 0x19c) = &shown;
-        clock_gettime(CLOCK_MONOTONIC, &start);
-        while (now() < 1.0 + hold + 2.0)
+        while (passed < 1000 + hold + 2000)
         {
-            double t = now();
-            *(volatile unsigned char *)count = (t >= 1.0 && t < 1.0 + hold) ? *count + 1 : 0;
+            *count = passed >= 1000 && passed < 1000 + hold ? *count + 1 : 0;
             if (*count > most)
                 most = *count;
             if (*count == 1 || *count >= 3)
                 moves++;
-            nanosleep(&frame, NULL);
+            if (drive && (passed == 600 || passed == 3000))
+                save(drive, passed == 600);
+            pass(300);
         }
         f = fopen(getenv("MENUS_TEST_OUT"), "w");
         fprintf(f, "%d %d\\n", most, moves);
@@ -394,14 +394,12 @@ HELD_SCRIPT = textwrap.dedent("""\
     1     tap dpad-up             # main menu [0x6]: focus up
 """)
 # a stand-in game that plays a whole path: the title (9), start opens the main menu (6), A the settings (0x13), B goes
-# back, and one d-pad tap; it counts each press down for a few of the runner's polls. MENUS_TEST_MODE 'unread' leaves
+# back, and one d-pad tap, at 0.85, 1.35, 1.85 and 2.35 s. MENUS_TEST_MODE 'unread' leaves
 # the last tap uncounted, 'ends' shows a dialog (8) after it
-WHOLE_GAME_C = textwrap.dedent("""\
+WHOLE_GAME_C = CLOCK_C + textwrap.dedent("""\
     /* a stand-in game for port/menus/test.py's whole path check: each screen
        has a list, its widgets and record pool at the console's places */
-    #include <stdlib.h>
     #include <string.h>
-    #include <unistd.h>
     struct widget { long v, type, flags, value0c; struct widget *parent, *child, *next, *previous;
                     char rest[0x70 - 0x20]; long at70; };
     static struct widget shown, list, items[5];
@@ -441,36 +439,31 @@ WHOLE_GAME_C = textwrap.dedent("""\
     }
     static void press(int place, int screen, int rows, int at)
     {
-        usleep(350000);
+        pass(350);
         g_input_globals[place] = 1;
-        usleep(150000);
+        pass(150);
         g_input_globals[place] = 0;
         menu(screen, rows, at);
     }
     int main(void)
     {
         const char *mode = getenv("MENUS_TEST_MODE");
-        char go;
         menu(9, 1, 1);
-        if (read(0, &go, 1) != 1) /* the runner has found its game (WHOLE_PLAY) */
-            return 1;
-        usleep(500000);
+        pass(500);
         press(START, 6, 5, 1);
         press(A, 0x13, 3, 1);
         press(B, 6, strcmp(mode, "rows") ? 5 : 4, strcmp(mode, "row") ? 1 : 2);
         press(strcmp(mode, "unread") ? UP : 0, strcmp(mode, "ends") ? 6 : 8, 5, 5);
-        usleep(600000);
+        pass(600);
         return 0;
     }
 """)
-# a stand-in for port/play/run.py that plays WHOLE_GAME_C, whose presses begin
-# once the runner has its memory open or 30 s have passed,
-# and writes the report a run writes, but what its name (the path's) asks for: 'missed'
-# leaves the last press out, 'fault' reports a signal, 'black' reports a black picture
+# a stand-in for port/play/run.py that plays WHOLE_GAME_C and writes the report a run writes, but what its name (the
+# path's) asks for: 'missed' leaves the last press out, 'fault' reports a signal, 'black' reports a black picture
 # after the last press, 'silent' ends before its game starts and leaves
 # nothing at all, 'broken' leaves the first 200 characters of the report
 WHOLE_PLAY = textwrap.dedent("""\
-    import argparse, json, os, subprocess, sys, time
+    import argparse, json, os, subprocess, sys
     ap = argparse.ArgumentParser()
     ap.add_argument("--name"); ap.add_argument("--tag"); ap.add_argument("--out"); ap.add_argument("--script")
     a, _ = ap.parse_known_args()
@@ -478,36 +471,23 @@ WHOLE_PLAY = textwrap.dedent("""\
     image = os.path.join(os.environ["MENUS_TEST_PORT"], a.tag, "image-run.elf")
     if mode == "silent":
         sys.exit(1)
-    def opened(folder, target):
-        for n in os.listdir(folder):
-            try:
-                if os.readlink(os.path.join(folder, n)) == target:
-                    return True
-            except OSError:
-                pass
-        return False
-    began = time.time()
-    game = subprocess.Popen([image], env=dict(os.environ, MENUS_TEST_MODE=mode), stdin=subprocess.PIPE)
-    while time.time() - began < 30 and not opened("/proc/%d/fd" % os.getppid(), "/proc/%d/mem" % game.pid):
-        time.sleep(0.02)
-    late = time.time() - began - 5.0    # the script's own times are for a game found in 5 s
-    game.stdin.write(b"g")
-    game.stdin.flush()
-    game.wait(timeout=30)
-    presses = ((3, 5.8, "start-button down"), (4, 6.3, "a-button down"), (5, 6.8, "b-button down"),
-               (6, 7.3, "dpad-up tap (down for one read of the game)"))
-    pad = [{"line": line, "script second": at, "run second": at + late, "what": what, "note": ""}
-           for line, at, what in presses]
+    game = subprocess.Popen([image], env=dict(os.environ, MENUS_TEST_MODE=mode))
+    game.wait(timeout=300)              # (it stands still for ever)
+    # the runtime notes a press a little before the game reads it
+    presses = ((3, 5.8, 0.8, "start-button down"), (4, 6.3, 1.3, "a-button down"), (5, 6.8, 1.8, "b-button down"),
+               (6, 7.3, 2.3, "dpad-up tap (down for one read of the game)"))
+    pad = [{"line": line, "script second": at, "run second": came, "what": what, "note": ""}
+           for line, at, came, what in presses]
     if mode == "missed":
         pad.pop()
     d = os.path.join(a.out, a.name)
     os.makedirs(d, exist_ok=True)
     stop = {"signal": 11, "at": {"text": "somewhere"}, "what": "a fault"} if mode == "fault" else {"time limit": True}
     # a kept picture of 100 pixels after each press, the last one black only in 'black' mode
-    frames = [{"number": i + 1, "second": 5.9 + late + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
+    frames = [{"number": i + 1, "second": 0.9 + i * 0.5, "lit": 0 if mode == "black" and i == 3 else 99,
                "pixels": 100, "colours": 9, "crc": "0"} for i in range(4)]
     rep = {"settings": {}, "frames": frames, "summary": {"gamepad": pad, "stop": stop, "reached": {
-           "frames": 10, "frames_last_changed": 8.0 + late, "seconds": 8.1 + late}}}
+           "frames": 10, "frames_last_changed": 3.0, "seconds": 3.1}}}
     with open(os.path.join(d, "report.json"), "w") as f:
         f.write(json.dumps(rep)[:200 if mode == "broken" else None])
 """)
@@ -541,29 +521,28 @@ def build_game(d, text, tags=("menus",), defines=()):
 
 # a stand-in game that follows its script file as the runtime does (the times in seconds, "+0" lines added while it
 # runs, a tap down until one read) and stands still for 2.5 seconds after the title's start and for a second after
-# each other press: a press that begins and ends while it stands still is never read
+# each other press: a press that begins and ends while it stands still is never read. It ends by itself after
+# MENUS_TEST_SECONDS, and with MENUS_TEST_DIES at that second as a program that is killed
 READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""\
     #include <stdio.h>
     #include <time.h>
     char port_graphics[0x10000];        /* the graphics device's record, with its count of frames */
     static struct { double at, until; int place, tap, line; const char *name; } presses[64];
-    static double now(void)
-    {
-        struct timespec t;
-        clock_gettime(CLOCK_MONOTONIC, &t);
-        return t.tv_sec + t.tv_nsec / 1e9;
-    }
+    static double now(void) { return passed / 1000.0; }
+    static int comes(const char *setting) { return getenv(setting) && now() >= atof(getenv(setting)); }
     int main(void)
     {
         static const struct { const char *name; int place; } buttons[] = {
             {"start-button", START}, {"a-button", A}, {"b-button", B}, {"dpad-up", UP}};
         FILE *script = fopen(getenv("MENUS_TEST_SCRIPT"), "r"), *log = fopen(getenv("MENUS_TEST_LOG"), "w");
-        double start = now(), still = 0;
+        double still = 0;
         int n = 0, line = 0, screen = 9, row = 1, i, j;
         char text[256], button[32], action[32];
         menu(9, 1, 1);
-        for (;;) {
+        while (!comes("MENUS_TEST_SECONDS")) {
             double at, hold;
+            if (comes("MENUS_TEST_DIES"))
+                raise(SIGKILL);
             clearerr(script);
             while (fgets(text, sizeof(text), script)) {
                 line++;
@@ -572,7 +551,7 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
                     continue;
                 for (i = 0; i < 4; i++)
                     if (!strcmp(button, buttons[i].name)) {
-                        presses[n].at = text[0] == '+' ? now() - start : at;
+                        presses[n].at = text[0] == '+' ? now() : at;
                         presses[n].until = presses[n].at + hold;
                         presses[n].place = buttons[i].place;
                         presses[n].name = buttons[i].name;
@@ -580,20 +559,20 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
                         presses[n++].tap = !strcmp(action, "tap");
                     }
             }
-            usleep(10000);
+            pass(10);
             if (now() < still)
                 continue;
             for (j = 0; j < n; j++) {
-                double t = now() - start;
+                double t = now();
                 if (!presses[j].place || t < presses[j].at)
                     continue;
                 if (presses[j].tap || t < presses[j].until) {
                     fprintf(log, "%d %.2f %s\\n", presses[j].line, t, presses[j].name);
                     fflush(log);
                     g_input_globals[presses[j].place] = 1;
-                    usleep(150000);
+                    pass(150);
                     g_input_globals[presses[j].place] = 0;
-                    usleep(50000);
+                    pass(50);
                     still = now() + (screen == 9 ? 2.5 : 1.0);
                     if (screen == 9 && presses[j].place == START)
                         screen = 6, row = 1;
@@ -609,9 +588,10 @@ READY_GAME_C = WHOLE_GAME_C.split("static void press(")[0] + textwrap.dedent("""
             }
             /* the new screen shows when the game goes on */
             while (now() < still)
-                usleep(10000);
+                pass(10);
             menu(screen, screen == 6 ? 5 : screen == 9 ? 1 : 3, screen == 6 ? row : 1);
         }
+        return 0;
     }
 """)
 # a stand-in for port/play/run.py and link.py that starts READY_GAME_C on the script it is given and reports what the
@@ -625,19 +605,15 @@ READY_PLAY = textwrap.dedent("""\
     d = os.path.join(a.out, a.name)
     os.makedirs(d, exist_ok=True)
     log = os.path.join(d, "log")
-    env = dict(os.environ, MENUS_TEST_SCRIPT=a.script, MENUS_TEST_LOG=log)
+    env = dict(os.environ, MENUS_TEST_SCRIPT=a.script, MENUS_TEST_LOG=log, MENUS_TEST_SECONDS=str(min(float(a.seconds), 40)))
     p = subprocess.Popen([os.path.join(os.environ["MENUS_TEST_PORT"], a.tag, "image-run.elf")], env=env)
-    try:
-        status = p.wait(min(float(a.seconds), 40))
-    except subprocess.TimeoutExpired:
-        status = None
-        p.kill()
+    status = p.wait(300)                # (it stands still for ever)
     pad = []
     for row in open(log):
         line, at, button = row.split()
         pad.append({"line": int(line), "run second": float(at), "what": button + " tap", "note": ""})
     last = pad[-1]["run second"] if pad else 0.0
-    stop = {"time limit": True} if status is None else {"ended": {
+    stop = {"time limit": True} if status == 0 else {"ended": {
         "kind": "interrupt" if status == -signal.SIGTERM else "signal", "words": "status %s" % status}}
     # (a picture right before each press and one right after it)
     seconds = [q["run second"] + off for q in pad for off in (-0.1, 0.1)]

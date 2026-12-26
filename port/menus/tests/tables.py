@@ -216,6 +216,28 @@ def each_picture_is_read_at_most_once():
     next frame's), and counts its pixels that are not black, whatever the fourth byte of one is."""
     assert frame_counts(b"not a picture") is None
     with tempfile.TemporaryDirectory(dir=scratch_root()) as d:
+        # step by step: a picture is read once its note names it, not before, and not again
+        steps, frame = {"__name__": "steps"}, os.path.join(d, "step.bmp")
+        exec(FRAME_WRITER, steps)
+        began = time.time()
+        reader = FrameReader(frame, began - 1)
+
+        def reads(what, k, late, polled=True):
+            """Puts frame K's picture or note in place at its time; how many frames two polls then read."""
+            steps[what](frame, k)
+            os.utime(frame + (".txt" if what == "note" else ""), (began + k * 0.04 + late,) * 2)
+            before = len(reader.frames)
+            for _ in range(2 * polled):
+                reader.poll(k * 0.04 + late)
+            return len(reader.frames) - before
+        for k in range(1, 29):
+            assert (reads("picture", k, 0.0), reads("note", k, 0.02)) == (0, 1), (k, reader.frames[-2:])
+        # a frame that nobody looked at in time: the note still names it, the picture is the next one's
+        reads("picture", 29, 0.0, polled=False), reads("note", 29, 0.02, polled=False)
+        assert (reads("picture", 30, 0.0), reads("note", 30, 0.02)) == (0, 1), reader.frames[-2:]
+        assert [f[:4] for f in reader.frames] == [
+            [k * 0.04 + 0.02, k, k * 100, 64 * 48] for k in list(range(1, 29)) + [30]], reader.frames
+        # beside a program that writes when it likes: whatever is read is whole and its note's own, and the last is read
         writer = written(os.path.join(d, "writer.py"), FRAME_WRITER)
         frame = os.path.join(d, "frame.bmp")
         reader = FrameReader(frame, time.time() - 1)

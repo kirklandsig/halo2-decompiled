@@ -1,0 +1,101 @@
+"""The clock of the stand-in games: the runner's watch moves it on, and nothing else does.
+
+A look of the watch takes LOOK_EVERY of this clock's time, however long a busy PC takes over it, and the watch looks again
+only when the game has done all that is due by then. So a check that names seconds means the same on every PC. The game's
+half is stand_ins.py's CLOCK_C: g_watch_clock, the milliseconds now and those the game waits for.
+
+    python3 port/menus/tests/watch_clock.py PATH ...    # run.py with these words, on this clock (common.run_on_watch_clock)
+"""
+import os
+import struct
+import sys
+import threading
+import time as pc_time       # (the names `time` and `end_run` are the ones that common.replaced puts the clock under)
+
+if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from runner.linux_program import symbol_address  # noqa: E402
+from runner.processes import end_run as pc_end_run  # noqa: E402
+
+CLOCK = "g_watch_clock"
+# a game that comes to no wait for so many real seconds stands still for ever: the watch goes on without it
+STANDS_STILL = 120.0
+NEVER = 1 << 30
+
+
+class GameClock:
+    """The clock in the memory of the game PID, whose variable is at address AT. It begins now, at 0."""
+
+    def __init__(self, pid, at):
+        self.memory = open("/proc/%d/mem" % pid, "r+b", buffering=0)
+        self.at, self.began, self.now = at, pc_time.time(), 0
+        self.go_on(0.0)
+
+    def waits_for(self):
+        """The millisecond that the game waits for, NEVER when it has ended."""
+        try:
+            self.memory.seek(self.at + 4)
+            got = self.memory.read(4)
+        except OSError:
+            got = b""
+        return struct.unpack("<i", got)[0] if len(got) == 4 else NEVER
+
+    def go_on(self, seconds):
+        """Moves the clock on by SECONDS, and returns when the game waits for a later time or has ended."""
+        self.now += round(seconds * 1000)
+        try:
+            self.memory.seek(self.at)
+            self.memory.write(struct.pack("<i", self.now))
+        except OSError:
+            pass
+        until = pc_time.time() + STANDS_STILL
+        while self.waits_for() <= self.now and pc_time.time() < until:
+            pc_time.sleep(0.0003)
+        if self.waits_for() == NEVER:
+            pc_time.sleep(seconds)         # (an ended game: what is left takes real time, its harness's end)
+
+
+class WatchTime:
+    """In the place of the module `time` in the runner's parts. Each thread that watches a game has that game's clock; every
+    other thread, and one whose game has no such clock, has the PC's."""
+
+    def __init__(self):
+        self.watched = threading.local()
+
+    def begins(self, pid):
+        """The game PID has been found by this thread: the second at which its clock begins."""
+        at = symbol_address("/proc/%d/exe" % pid, CLOCK)
+        self.watched.game = GameClock(pid, at) if at is not None else None
+        return self.time()
+
+    def ends(self, process, *patience):
+        """The watch is over, and the thread has the PC's clock again. Ends the run as runner.processes.end_run does."""
+        self.watched.game = None
+        return pc_end_run(process, *patience)
+
+    def time(self):
+        game = getattr(self.watched, "game", None)
+        return pc_time.time() if game is None else game.began + game.now / 1000.0
+
+    def sleep(self, seconds):
+        game = getattr(self.watched, "game", None)
+        pc_time.sleep(seconds) if game is None else game.go_on(seconds)
+
+    def __getattr__(self, name):
+        return getattr(pc_time, name)
+
+
+def replacements(clock):
+    """What common.replaced puts into the runner for a watch on CLOCK, a WatchTime."""
+    return {"time": clock, "process_start": clock.begins, "end_run": clock.ends}
+
+
+if __name__ == "__main__":
+    import run
+    from runner.windows_program import WindowsProgram
+    from tests.common import replaced
+    watch_time = WatchTime()
+    WindowsProgram.started = lambda program, game: watch_time.begins(game)
+    with replaced(**replacements(watch_time)):
+        status = run.main()
+    sys.exit(status)
