@@ -169,8 +169,12 @@ void game_state_cache_write(short slot)
 
 // Reads the slot into the live game state and waits. False for an invalid slot or a short read.
 // A failed first seek leaves the byte count uninitialized.
+#if GAME_BUILD
+bool game_state_cache_read(short slot, void *memory)
+#else
 // @retail 0x2152e0
 bool game_state_cache_read(short slot)
+#endif
 {
 	bool result = false;
 
@@ -183,7 +187,12 @@ bool game_state_cache_read(short slot)
 		dword bytes_read;
 		bool volatile done;
 
+#if GAME_BUILD
+		bytes_read = 0;
+		async_read_queue_task(g_game_state_cache.files[slot], memory, g_game_state_cache.size, 0,
+#else
 		async_read_queue_task(g_game_state_cache.files[slot], (void *)g_game_state_cache.memory, g_game_state_cache.size, 0,
+#endif
 			_async_category_saved_state, k_async_priority_waited_for, &bytes_read, &done);
 		if (!done)
 		{

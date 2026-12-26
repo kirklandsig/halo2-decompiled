@@ -32,6 +32,9 @@
 #include "settings_and_options_screens.h"
 #include "game_loop.h"
 #include "window_manager.h"
+#if GAME_BUILD
+#include "game_notes.h"
+#endif
 #include <new>
 #include <string.h>
 
@@ -273,6 +276,26 @@ bool game_state_core_read(char const *name, void *buffer, dword size)
 	return result;
 }
 
+#if GAME_BUILD
+enum { k_checkpoint_read_attempts = 5 };
+
+/* A state on its way back into the game. The console reads over the running game, which a read that breaks off leaves
+   half changed. */
+static dword g_state_read_back[k_game_state_size / sizeof(dword)];
+
+/* Reads the last checkpoint into g_state_read_back. False if no attempt brings one that fits. */
+static bool game_state_read_last_save(s_arena_header const *saved_header)
+{
+	for (long attempt = 0; attempt < k_checkpoint_read_attempts; attempt++)
+	{
+		if (game_state_cache_read(game_state_globals.slot, g_state_read_back) &&
+			game_state_headers_match(saved_header, (s_arena_header const *)g_state_read_back))
+			return true;
+	}
+	return false;
+}
+#endif
+
 // Goes back to the selected checkpoint, or asks for the level to start again if that checkpoint is unavailable
 // or does not fit the running game. Cinematic music survives only when both sound flags are set.
 // @retail 0x123f60
@@ -312,6 +335,16 @@ void game_state_restore_selected_save(dword revert_flags)
 					else
 						callback_flags &= ~k_load_keep_cinematic_music_flag;
 
+#if GAME_BUILD /* The console reads for ever when the file brings another header each time. */
+					if (!game_state_read_last_save(&saved_header))
+					{
+						port_game_note("the last checkpoint cannot be read, so the game goes back to the main menu");
+						main_menu_request(_menu_open_reason_none);
+						return;
+					}
+					game_state_modules_call_before_load(callback_flags);
+					memcpy(game_state_globals.base_address, g_state_read_back, k_game_state_size);
+#else
 					// Retry until the header in memory matches, regardless of the read result. It matches before
 					// the read too, so a read that fails without touching it ends the loop.
 					game_state_modules_call_before_load(callback_flags);
@@ -321,6 +354,7 @@ void game_state_restore_selected_save(dword revert_flags)
 						if (game_state_headers_match(&saved_header, game_state_globals.arena))
 							break;
 					}
+#endif
 					game_state_modules_call_after_load(callback_flags);
 					return;
 				}
@@ -386,8 +420,19 @@ void game_state_restore_from_core_file(char const *name)
 		if (structure_change(core_header.loaded_level_part, true) &&
 			game_state_headers_match(&core_header, game_state_globals.arena))
 		{
+#if GAME_BUILD /* The console goes on with what a file that ends early has brought. */
+			if (!game_state_core_read(name, g_state_read_back, k_game_state_size))
+			{
+				port_game_note("a core file ends early, so the game goes back to the main menu");
+				main_menu_request(_menu_open_reason_none);
+				return;
+			}
+			game_state_modules_call_before_load(k_load_local_game_flags);
+			memcpy(game_state_globals.base_address, g_state_read_back, k_game_state_size);
+#else
 			game_state_modules_call_before_load(k_load_local_game_flags);
 			game_state_core_read(name, game_state_globals.base_address, k_game_state_size);
+#endif
 			game_state_modules_call_after_load(k_load_local_game_flags);
 			return;
 		}

@@ -46,6 +46,10 @@ void __fastcall game_state_cache_write(short slot);
 
 /* Waits for any pending write, then reads the selected checkpoint into the live game state.
    Returns false if the slot holds no complete copy or the read comes back short. */
+#if GAME_BUILD /* The port reads into memory beside the running game, which stays whole when the read fails. */
+bool __fastcall game_state_cache_read(short slot, void *memory);
+#else
 bool __fastcall game_state_cache_read(short slot);
+#endif
 
 #endif
