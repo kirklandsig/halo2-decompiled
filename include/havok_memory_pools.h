@@ -10,8 +10,12 @@
 
 enum
 {
-	k_havok_stack_state_words = 4,
+	/* The words of scratch_stack_state. */
+	k_havok_stack_cursor_index = 0,
+	k_havok_stack_free_index = 1,
+	k_havok_overflow_page_index = 2,
 	k_havok_overflow_payload_index = 3,
+	k_havok_stack_state_words = 4,
 	k_havok_page_storage_bytes = 0xf0340 - 0x330,
 	k_pool_page_limit = 0x76,
 	k_pool_page_size = 0x2000,

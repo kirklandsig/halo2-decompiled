@@ -3070,7 +3070,7 @@ bool s_havok_component::havok_component_find_clear_position(point3f *clear_posit
 		body_transform.m_translation.set(clear_position->x, clear_position->y, clear_position->z);
 		presence.found = false;
 		((c_havok_placed_query_shape *)shape_volume)->query_shape_set_transform(body_transform);
-		((c_contact_query_dispatch *)shape_volume)->query(&presence);
+		((c_contact_query_dispatch *)shape_volume)->query_penetrations(&presence);
 		if (presence.found)
 			continue;
 		point3f offset_point = *clear_position;

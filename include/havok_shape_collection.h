@@ -26,8 +26,9 @@ struct s_havok_shape_collection_bounds
 
 struct s_havok_collection_ray_input;
 struct s_havok_collection_ray_body;
-/* Each child tests against the closest fraction so far. The collection replaces the
-   child's key with its own key for that child. */
+/* All children of a collection share one record. Boxes, hulls and triangles test against the fraction already
+   in it, but a single sphere or capsule overwrites it. The collection replaces the child's key with its own
+   key for that child. */
 struct s_havok_collection_ray_hit
 {
 	__m128 normal;
@@ -48,7 +49,8 @@ public:
 
 typedef s_havok_collection_ray_input s_havok_shape_ray_input;
 
-/* The collection asks each child for bounds, reach along a direction or a single ray hit. */
+/* The collection asks each child for bounds, reach along a direction or a single ray hit.
+   The six slots are placeholders for the methods that come first in every shape. */
 class c_havok_shape_ray_query
 {
 public:
@@ -81,7 +83,7 @@ public:
 class c_havok_shape_collection : public c_havok_shape_collection_base
 {
 public:
-	virtual long slot_5() const { return _havok_shape_type_collection; }
+	virtual long shape_kind() const { return _havok_shape_type_collection; }
 
 	/* Merge the transformed child boxes with the given tolerance. An empty collection has both corners at zero. */
 	virtual void get_bounds(__m128 const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
@@ -89,8 +91,8 @@ public:
 	/* Return the greatest child projection, or -FLT_MAX for an empty collection. */
 	virtual float havok_collection_get_maximum_projection(__m128 const *direction) const;
 
-	/* Return true if any accepted child hits. Each child sees the current hit fraction as its limit.
-	   Continue after a hit and save the key of the last child that reports one. */
+	/* Return true if any accepted child hits. Continue after a hit and save the key of the last child that
+	   reports one. A single sphere or capsule ignores the hits before it, so the last need not be the closest. */
 	virtual c_havok_ray_test_result havok_collection_cast_ray(s_havok_shape_ray_input const *ray,
 		s_havok_collection_ray_hit *hit) const;
 
@@ -108,7 +110,7 @@ public:
 	virtual void const *make_shape(dword key, void *storage) const = 0;
 
 	/* Return the child's collision filter key. The base collection supplies zero for every child. */
-	virtual long slot_14(long key) const { return 0; }
+	virtual long child_collision_filter_key(long key) const { return 0; }
 
 	c_havok_collection_child_shape const *part(long key, char *buffer) const
 	{

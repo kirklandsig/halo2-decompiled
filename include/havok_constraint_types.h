@@ -170,7 +170,15 @@ struct s_havok_hinge_description : s_havok_rigid_constraint_description
 class c_havok_ragdoll : public c_havok_rigid_constraint
 {
 public:
-	enum { k_result_count = 9 };
+	/* The solver writes one result for each row, in the order of the rows. */
+	enum
+	{
+		k_limit_row_count = 3, /* The cone and plane limits on swing, then the twist limit. */
+		k_pivot_row_count = 3, /* Hold the pivots together along the axes of the world. */
+		k_friction_row_count = 3, /* One along each axis of body A. */
+		k_frictionless_result_count = k_limit_row_count + k_pivot_row_count,
+		k_result_count = k_frictionless_result_count + k_friction_row_count
+	};
 
 	c_havok_ragdoll(s_havok_ragdoll_description const *description);
 	__m128 pivot_a;

@@ -1,10 +1,12 @@
 // @flags /O2 /GL-
-// These descriptions pair a shape's user value with the field at offset 0xc in the shape.
+// Many shape descriptions start with the user value followed by the radius or the child shape.
+// This file copies these two fields from a shape and starts an empty description for a wrapper.
 
 #include "havok_sweep_settings.h"
 #include "havok_shape_export.h"
 #include "shape_user_value.h"
 
+// Copies the shape's user value and the field after it, at offset 0xc in the shape, into the description.
 // The second field can hold a radius or a child pointer. The copy preserves its bits.
 // @retail 0x2fc4e0
 void c_havok_shape_export_view::havok_shape_export_common_fields(s_havok_shape_export_values *out) const

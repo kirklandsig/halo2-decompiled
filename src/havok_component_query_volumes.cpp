@@ -136,7 +136,7 @@ bool s_havok_component::havok_component_adjust_body_height(long rigid_body_index
 	{
 		presence.found = false;
 		((c_havok_placed_query_shape *)volume)->query_shape_set_transform(pose);
-		((c_contact_query_dispatch *)volume)->query(&presence);
+		((c_contact_query_dispatch *)volume)->query_penetrations(&presence);
 		if (!presence.found)
 		{
 			*settled_steps = step_count - remaining_steps;

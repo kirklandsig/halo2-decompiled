@@ -10,6 +10,10 @@
 #define k_second_segment_end_flag 4
 #define k_second_segment_start_flag 8
 
+/* Two lines count as parallel when their determinant, a difference of two terms, is at most this share (2^-20)
+   of the sum of those terms. */
+#define k_parallel_determinant_ratio 9.5367431640625e-7f
+
 // The offset points from the second closest point to the first. Its squared length uses only x, y and z.
 struct s_havok_segment_closest_points
 {

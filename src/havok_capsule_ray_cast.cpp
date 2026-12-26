@@ -5,11 +5,10 @@
 #include "havok_shape_type_names.h"
 #include "havok_tag_shape_queries.h"
 #include "havok_dot_products.h"
+#include "havok_segment_closest_points.h"
 #include <math.h>
 #include <xmmintrin.h>
 
-// Relative determinant cutoff (2^-20) at or below which two lines are treated as parallel.
-#define k_parallel_determinant_ratio 9.5367431640625e-7f
 // Largest finite float, used to initialize the line-pair squared distance before the query writes it.
 #define k_maximum_float 3.40282347e+38f
 // An axis with squared length at or below 2^-23 gets zero length and direction.

@@ -13,7 +13,8 @@
 #include "observed_query_volume.h"
 #include "physics_allocator.h"
 
-/* Records the block size in bytes so the volume can return it to the allocator. */
+/* Allocates the memory for a query volume and returns it. The block records its size in bytes
+   so the volume can return it to the allocator. */
 PRIVATE __forceinline void *contact_query_allocate(long size)
 {
 	void *block = ((c_havok_allocator *)g_havok_memory_allocator)->allocate_block(
@@ -51,7 +52,10 @@ CHECK_SIZE(c_contact_query_bounds_volume_view, 0x90);
 #undef c_contact_query_bounds_volume_view
 
 /* Tests the placed shape for penetration against the bodies overlapping its bounds,
-   starting with the last body in the list. Reports penetrating pairs to the callback. */
+   starting with the last body in the list. Reports penetrating pairs to the callback.
+   The volume must belong to a world. The twelve slots are placeholders for the methods before
+   query_penetrations: the destructor and those listed ahead of it by CONTACT_VOLUME_SLOTS in
+   contact_volume_slots.h. */
 class c_contact_query_dispatch
 {
 public:
@@ -67,7 +71,7 @@ public:
 	virtual void slot09() = 0;
 	virtual void slot0a() = 0;
 	virtual void slot0b() = 0;
-	virtual void query(c_contact_callback *callback) = 0;
+	virtual void query_penetrations(c_contact_callback *callback) = 0;
 };
 
 #endif

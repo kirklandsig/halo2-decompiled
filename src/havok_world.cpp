@@ -1618,7 +1618,7 @@ bool havok_shape_has_contact(transform4x3f const *matrix, void *shape, long excl
     _control87(k_fpu_default_control, k_fpu_exception_mask);
     _mm_setcsr(_mm_getcsr() | k_sse_exception_mask);
     ((c_contact_query_world *)g_physics_simulation_world)->add(volume);
-    ((c_contact_query_dispatch *)volume)->query(&callback);
+    ((c_contact_query_dispatch *)volume)->query_penetrations(&callback);
     bool result = callback.found_other;
     ((c_contact_query_world *)g_physics_simulation_world)->remove(volume);
     _mm_setcsr(_mm_getcsr() & k_sse_clear_exception_flags_mask);
@@ -1714,7 +1714,7 @@ void __stdcall havok_report_statistics(long flags)
         BYTES_TO_KB(memory.physical.allocated_size), BYTES_TO_KB(memory.physical.header_size),
         memory.physical.allocation_count);
     havok_printf("Runtime Pool(%.2f KB): usage==pages(%d/%d)*size(%.2f KB)+last(%.2f KB)",
-        BYTES_TO_KB(memory.pool.allocated - memory.pool.metadata_size), memory.pool.used_pages,
+        BYTES_TO_KB(memory.pool.allocator_size_bytes - memory.pool.metadata_size), memory.pool.used_pages,
         memory.pool.pages, BYTES_TO_KB(memory.pool.page_size), BYTES_TO_KB(memory.pool.page_size - memory.pool.free_size));
     for (long i = 0; i < memory.pool.entry_count; ++i)
     {
