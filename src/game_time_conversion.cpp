@@ -1,11 +1,11 @@
 // @flags /O2 /arch:SSE /Gr
-/* The conversion of a time in seconds to ticks of the game. */
+/* Converts seconds to whole ticks at the current game tick rate, using the floating-point unit's rounding mode. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
 #include "globals.h"
 
-// Keep the conversion out of line so callers use the same rounding call.
+// Keep this conversion out of line.
 __declspec(noinline) long game_time_seconds_to_ticks(real seconds);
 
 // @retail 0x1469f0

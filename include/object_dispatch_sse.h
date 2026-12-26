@@ -6,11 +6,11 @@
 
 #include "base_definitions.h"
 
-/* Creates the object in each of its types. After one of them fails the others are not called, and the
-   result is false; the caller then has to remove the object. */
+/* Passes the placement address and the address of a failure flag to each type. A false return stops
+   further creation callbacks and tells the caller to remove the object. The flag reports allocation failure. */
 bool __fastcall object_dispatch_create(long object_index, long placement, long failed);
 
-/* Lets each of the object's types read the scenario's placement entry of the object. */
+/* Passes the address of the scenario placement to each type. */
 void __fastcall object_dispatch_place(long object_index, long scenario_datum);
 
 /* Tells each of the object's types that the new object is fully set up. */
@@ -25,11 +25,12 @@ bool __fastcall object_dispatch_update(long object_index);
 /* Runs the second update of a tick, after the physics, in each of the object's types. */
 void __fastcall object_dispatch_late_update(long object_index);
 
-/* Asks the object's types, until one answers, whether the object is in one of the clusters of a bit
-   vector. Returns true when one answered; the answer is then in *visible. */
+/* Passes the cluster bit vector and the address of a visibility flag. Returns true as soon as a type
+   supplies an answer. Read the flag only in that case. */
 bool __fastcall object_dispatch_test_cluster_visibility(long object_index, long clusters, long visible);
 
-/* Gets the object's named function value from the first type that has it; zero and off when none does. */
+/* Returns true when a type recognizes the name, even if the value is disabled. The first answer wins.
+   An unknown name gives zero, disabled and false. */
 bool __fastcall object_dispatch_query_function_value(long object_index, long name, real *value, bool *enabled);
 
 /* Tells each of the object's types that the object got a network entity. */

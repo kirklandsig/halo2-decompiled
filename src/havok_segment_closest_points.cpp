@@ -16,7 +16,10 @@ struct s_havok_segment_closest_points
 // The return bits mark clamped endpoints. Values 1 and 2 mark the first segment's end and start,
 // and 4 and 8 mark the second segment's end and start. Zero means neither fraction was clamped.
 // @retail 0x308590
-int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128 const *first_direction, __m128 const *second_start, __m128 const *second_direction, s_havok_segment_closest_points *result)
+int __cdecl havok_segments_find_closest_points(
+	__m128 const *first_start, __m128 const *first_direction,
+	__m128 const *second_start, __m128 const *second_direction,
+	s_havok_segment_closest_points *result)
 {
 #ifdef GAME_BUILD
 	// The PC uses double precision to match the console's unrounded products in differences and
@@ -28,28 +31,33 @@ int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128
 	kept second_fraction = 0.0f;
 	__m128 const between = _mm_sub_ps(*second_start, *first_start);
 	__m128 product = _mm_mul_ps(*first_direction, *second_direction);
-	float directions;
-	_mm_store_ss(&directions, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	float direction_dot;
+	_mm_store_ss(&direction_dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	product = _mm_mul_ps(*first_direction, between);
 	float first_along;
-	_mm_store_ss(&first_along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&first_along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	product = _mm_mul_ps(*second_direction, between);
 	float second_along;
-	_mm_store_ss(&second_along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&second_along, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	product = _mm_mul_ps(*first_direction, *first_direction);
 	float first_length_squared;
-	_mm_store_ss(&first_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&first_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	product = _mm_mul_ps(*second_direction, *second_direction);
 	float second_length_squared;
-	_mm_store_ss(&second_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&second_length_squared, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 
 	float const lengths = second_length_squared * first_length_squared;
-	float const directions_squared = directions * directions;
+	float const directions_squared = direction_dot * direction_dot;
 	float const determinant = (float)fabs(lengths - directions_squared);
-	kept numerator = (kept)second_length_squared * first_along - (kept)second_along * directions;
+	kept numerator = (kept)second_length_squared * first_along - (kept)second_along * direction_dot;
 	int flags;
 	kept first_fraction;
-	// A zero determinant selects the first segment's end. For nearly parallel directions,
+	// A zero determinant selects the first segment's end. For nearly parallel direction_dot,
 	// the same endpoint replaces an interior fraction to avoid dividing by a tiny determinant.
 	if (numerator * determinant >= (kept)determinant * determinant)
 	{
@@ -72,7 +80,9 @@ int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128
 		flags = 1;
 	}
 
-	second_fraction = directions * first_fraction - second_along;
+	// Project the chosen first point onto the second segment. Clamping here discards
+	// the first endpoint flags because the projection back can change the first point.
+	second_fraction = direction_dot * first_fraction - second_along;
 	if (second_fraction >= second_length_squared)
 	{
 		second_fraction = 1.0f;
@@ -90,7 +100,7 @@ int __cdecl havok_segments_find_closest_points(__m128 const *first_start, __m128
 	}
 	{
 		// After clamping the second point, project that endpoint back onto the first segment.
-		numerator = (kept)directions * second_fraction + first_along;
+		numerator = (kept)direction_dot * second_fraction + first_along;
 		if (numerator <= 0.0f)
 		{
 			first_fraction = 0.0f;
@@ -112,10 +122,12 @@ placed:
 	result->first_point = first_point;
 	__m128 const second_scale = _mm_set_ss((float)second_fraction);
 	__m128 &offset_field = result->offset;
-	offset_field = _mm_sub_ps(first_point, _mm_add_ps(*second_start, _mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, 0), *second_direction)));
+	offset_field = _mm_sub_ps(first_point, _mm_add_ps(*second_start,
+		_mm_mul_ps(_mm_shuffle_ps(second_scale, second_scale, 0), *second_direction)));
 	__m128 const squares = _mm_mul_ps(result->offset, result->offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	result->distance_squared = distance_squared;
 	return flags;
 }

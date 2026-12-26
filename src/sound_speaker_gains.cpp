@@ -70,7 +70,8 @@ real sound_speaker_get_gain(point3f const *direction, long speaker, bool linear)
 	return 1.0f - attenuation;
 }
 
-// Gets the gains of the four corner speakers for a sound from a direction. The last value is stored on its own to match the original's code.
+// Returns front left, front right, rear left and rear right, in that order. The last value is stored on its own to
+// match the original's code.
 // @retail 0x192ce0
 void sound_get_four_speaker_gains(point3f const *direction, real *gains, bool linear)
 {

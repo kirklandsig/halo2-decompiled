@@ -3,7 +3,7 @@
 #ifndef GAME_MAP_END_H
 #define GAME_MAP_END_H
 
-// Callbacks run in reverse startup order with is_running clear and map_active still set.
+/* Clears is_running before the callbacks and map_active after the last one. */
 void __fastcall game_map_end(void);
 
 #endif

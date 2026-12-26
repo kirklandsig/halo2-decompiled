@@ -8,7 +8,7 @@
 
 HAVOK_GROWABLE_ARRAY(s_havok_body_activation_listener_array, void *);
 
-// The constraint receives callbacks when the entity leaves the world or is destroyed.
+// Store the constraint itself. Removal and destruction callbacks use its second base interface.
 // @retail 0x30bdc0
 void c_havok_entity_listener_list::havok_entity_add_constraint_listener(long listener)
 {

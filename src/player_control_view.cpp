@@ -62,7 +62,8 @@ enum
 	_script_stick_down_bit = 24
 };
 
-// This view keeps the initialized flag as a bool and shares the gamepad's per-user records.
+// The player_index parameters in this file select local user slots in entries.
+// A stored aim_target.player_index is a player handle and includes the slot's salt.
 struct s_player_control_globals
 {
 	bool initialized;
@@ -347,7 +348,7 @@ real player_control_get_aim_score(long player_index)
 long player_control_find_aimed_player(long player_index)
 {
 	s_player_control_action_state *entry = &player_control_globals()->entries[player_index];
-	// The caller supplies a local slot. Keep the compiler from adding an empty-entry check.
+	// The local slot is valid on entry. The stored target still needs its salt and unit checked.
 	__assume(entry != NULL);
 	long result = NONE;
 	long target_player_index = entry->aim_target.player_index;
@@ -412,7 +413,7 @@ struct s_primary_interaction_flags
 	word : 13;
 };
 
-// The gamepad passes the start of s_player_input_sample. Mouse look supplies only this prefix.
+// Script filters use the prefix of s_player_input_sample up to, but excluding, the aim target.
 struct s_player_input_sample_view
 {
 	real move_forward;
@@ -554,7 +555,8 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 		g_player_control_globals->action_mask |= FLAG((long)_script_stick_down_bit);
 	}
 
-	// A blocked interaction reports a release. Keep the lock until the press clears.
+	// Suppression forces a release but leaves the down bit alone. After suppression ends,
+	// the lock tests the press bit, which the gamepad sample has not yet set.
 	s_player_control_globals_view *globals = g_player_control_globals;
 	if (TEST_FIELD_BIT(globals->suppression_flags.has_requested_interaction))
 	{
@@ -564,7 +566,8 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	}
 	else if (TEST_FIELD_BIT(g_player_control_globals->bitsc.has_requested_interaction))
 	{
-		SET_FLAG(globals->input_lock_mask, (long)_script_interaction_bit, TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
+		SET_FLAG(globals->input_lock_mask, (long)_script_interaction_bit,
+			TEST_FIELD_BIT(action->interaction_bits.primary_pressed));
 		action->interaction_flags = (action->interaction_flags &
 			~(FLAG((long)_interaction_use_held_bit) | FLAG((long)_interaction_use_pressed_bit))) |
 			FLAG((long)_interaction_use_released_bit);
@@ -681,8 +684,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 			real from_lower = control_turn_difference(entry->facing.yaw, lower);
 			if (range < 0.0f)
 				range += k_unit_full_turn;
-			/* A yaw outside the range goes to the nearer limit. The empty branch is written this way to match
-			   the original's code. */
+			// The empty branch is written this way to match the original's code. Outside it, choose the nearer limit.
 			if ((to_upper >= 0.0f && range > to_upper) ||
 				(from_lower >= 0.0f && range > from_lower))
 			{
@@ -713,7 +715,8 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 		{
 			minimum = definition->vertical_aim_bounds.lo;
 			maximum = definition->vertical_aim_bounds.hi;
-			// Tilt the limits with the slope ahead, unless the vehicle is near sideways or overturned.
+			// Tilt both limits and the resting pitch with the vehicle along the view heading.
+			// Ignore the tilt when the vehicle is nearly sideways or overturned.
 			if (camera.seat_index != NONE && unit->up.k > k_minimum_vehicle_up_z)
 			{
 				vector3f direction;
@@ -727,7 +730,7 @@ void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta
 			maximum = control_pitch_pin(maximum, -k_view_pitch_limit, k_view_pitch_limit);
 		}
 
-		// Pull toward the resting angle in proportion to distance traveled and pitch error.
+		// Scale the pull by one tick's travel at the current speed and by pitch error in right angles.
 		if (target != 0.0f || entry->can_recenter_pitch_byte)
 		{
 			real pitch_error = (real)fabs(entry->facing.pitch - target) * k_inverse_right_angle;

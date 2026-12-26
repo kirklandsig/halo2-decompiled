@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* Actors and vehicles that can hover or fly forward use the next waypoint to choose a facing and
-   throttle. Vehicles that cannot hover use actor_forward_flight.cpp. */
+/* Flying units and flying vehicles that can strafe switch between forward flight and hovering.
+   Flying vehicles without strafing use actor_forward_flight.cpp. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -55,7 +55,7 @@ PRIVATE __forceinline real actor_flight_correct_throttle(real throttle, real thr
 	return (real)(sqrt(fabs((double)throttle_error)) * sign * settings->correction_gain + throttle);
 }
 
-// Tells whether two unit vectors are within about 32 degrees of each other. The order of the sum matches the
+// Boost requires the velocity and path directions to be within about 32 degrees. The order of the sum matches the
 // original's code.
 static bool vectors_closely_aligned(vector3f const *velocity, vector3f const *direction)
 {
@@ -108,7 +108,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 	{
 		bool has_next_direction;
 		vector3f next_direction;
-		if (actor_has_reached_waypoint(actor_index, object_index, &position, distance, &is_last_waypoint, &has_next_direction, &next_direction))
+		if (actor_has_reached_waypoint(actor_index, object_index, &position, distance,
+			&is_last_waypoint, &has_next_direction, &next_direction))
 		{
 			actor->is_stopped = true;
 			actor->is_hovering = false;
@@ -137,7 +138,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			   For a waypoint that requires a stop, forward flight needs at least half the slowdown radius. */
 			if (actor->is_hovering)
 			{
-				can_turn = !(planar_forward.i * planar_direction.i + planar_forward.j * planar_direction.j < k_resume_forward_cosine) &&
+				can_turn = !(planar_forward.i * planar_direction.i +
+					planar_forward.j * planar_direction.j < k_resume_forward_cosine) &&
 					(actor->can_pass_through || !(half_slowdown_radius > planar_distance));
 			}
 			else
@@ -184,7 +186,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			if (!(settings->goal_facing_distance > planar_distance) && can_turn &&
 				!actor->has_facing_override && !actor->movement_aiming_valid)
 			{
-				bool can_continue_forward = actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, true);
+				bool can_continue_forward = actor_flight_avoid_obstacles(actor_index, object_index,
+					&facing, &avoidance, &speed_limit, &turn_urgency, true);
 				actor->is_stopped = false;
 				if (!can_continue_forward)
 				{
@@ -197,7 +200,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					if (!actor->can_pass_through && settings->slowdown_radius > planar_distance)
 					{
 						/* Level the heading as vertical throttle takes over. */
-						real pitch_scale = 1.0f - MIN(1.0f, (settings->slowdown_radius - planar_distance) / (settings->slowdown_radius - half_slowdown_radius));
+						real pitch_scale = 1.0f - MIN(1.0f, (settings->slowdown_radius - planar_distance) /
+							(settings->slowdown_radius - half_slowdown_radius));
 						facing.k *= pitch_scale;
 					}
 					if (vector3f_normalize_get_length(&facing) > 0.0f && fabs((double)facing.k) > g_actor_flight_max_pitch_sine)
@@ -253,7 +257,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				turn_scale = 1.0f;
 
 			vector3f const *up = (vector3f const *)object->up;
-			/* Speed depends on the desired facing before the turn limit applies. */
+			/* Forward flight uses the desired facing before the turn limit to set speed.
+			   Hovering skips the facing and velocity adjustments. */
 			vector3f desired_facing = facing;
 			if (steering_mode == _flight_steering_hover)
 				actor_flight_choose_facing(actor_index, object_index, forward, &facing, &facing);
@@ -267,12 +272,13 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 			}
 			else
 			{
-				// Hovering can use all three axes. Forward flight adds lift near the waypoint.
+				// Hovering can use all three axes. Forward flight adds vertical throttle near the waypoint.
 				real speed_scale = settings->maximum_throttle;
 				vector2f planar_heading = *(vector2f const *)&desired_facing;
 				normalize2d((point2f *)&planar_heading);
-				speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position, &planar_direction, &planar_heading,
-					&planar_forward, NULL, distance, steering_mode != _flight_steering_forward);
+				speed_scale *= actor_get_path_speed_scale(actor_index, object_index, (point2f const *)&position,
+					&planar_direction, &planar_heading, &planar_forward, NULL, distance,
+					steering_mode != _flight_steering_forward);
 				actor_get_local_movement_direction(true, &direction, forward, &throttle);
 				if (steering_mode == _flight_steering_forward)
 				{
@@ -281,7 +287,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 					throttle.j = 0.0f;
 					if (settings->slowdown_radius > planar_distance)
 					{
-						throttle.k *= MIN(1.0f, (settings->slowdown_radius - planar_distance) / (settings->slowdown_radius - half_slowdown_radius));
+						throttle.k *= MIN(1.0f, (settings->slowdown_radius - planar_distance) /
+							(settings->slowdown_radius - half_slowdown_radius));
 					}
 					else
 						throttle.k = 0.0f;
@@ -294,7 +301,8 @@ void __stdcall actor_update_flight_movement(long actor_index, long object_index,
 				// Correct each throttle axis for the difference between requested and actual speed.
 				if (settings->full_throttle_speed > 0.0f)
 				{
-					/* The cross product of up and forward is written out to match the original's code. */
+					/* Up crossed with forward gives the left axis. The cross product of up and forward is written out
+					   to match the original's code. */
 					real side_i = up->k * forward->j;
 					side_i = up->j * forward->k - side_i;
 					real side_j = up->i;

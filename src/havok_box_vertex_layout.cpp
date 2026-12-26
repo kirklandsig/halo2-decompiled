@@ -11,7 +11,7 @@ enum
 
 typedef s_havok_shape_vertex_layout s_havok_box_vertex_layout;
 
-// A box has eight vertices, each one 16-byte vector.
+// The descriptor gives the vertex count in kind, the stride in bytes and a true validity flag.
 // @retail 0x2fe330
 s_havok_shape_vertex_layout c_box_shape::get_descriptor() const
 {

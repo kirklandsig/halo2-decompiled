@@ -16,7 +16,8 @@ struct s_havok_body_description
 	s_havok_body_description();
 };
 
-// Constructs a default rigid body description in the supplied storage.
+// The caller supplies storage for the full description. Its constructor in havok_rigid_body_defaults.cpp
+// sets unit mass, identity rotation and inertia, and zero velocities.
 // @retail 0x3113d0
 void __cdecl havok_body_description_initialize(void *memory)
 {

@@ -1,8 +1,11 @@
 # Finishing sign-in
 
-`online_logon_finish` first checks the connection and asks for the user list. Type 0 checks a
-new sign-in. Type 1 checks a change of users. A status of 1 sets the waiting message flag.
-Status 2 marks the task as failed and ends the check before the services.
+`online_logon_finish` first checks the connection and asks for the user list. Task type 0
+checks a new sign-in. Task type 1 checks a change of users.
+
+The user status is separate from the task result below. User status 1 sets the waiting
+message flag and the checks continue. User status 2 marks the task as failed and skips
+the service checks.
 
 The game checks up to 13 entries in `g_online_logon_service_table`. Only the last service,
 `0x4d530064`, is optional. A missing service clears its connection flag. A missing required

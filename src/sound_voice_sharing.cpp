@@ -180,7 +180,7 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voi
 	return matched && !g_sound_voice_sharing_disabled;
 }
 
-// Only the first sound to update the voice this tick sets its position.
+// Only the first sound to update the voice at each system time sets its position.
 // first_placement is true if this voice has no earlier update.
 // @retail 0x21dff0
 bool sound_voice_update(s_voice_playing_sound const *sound, bool *first_placement, long voice_index)

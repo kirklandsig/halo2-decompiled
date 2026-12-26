@@ -23,7 +23,8 @@ struct s_havok_tree_shape_type
 };
 
 s_havok_tree_shape_type g_havok_tree_shape_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_shape_reference_type, g_havok_tree_shape_callback_table, 12, 0, 0, (long)tree_members, 1)
+	c_havok_type_descriptor(0, (long)&g_havok_shape_reference_type, g_havok_tree_shape_callback_table,
+		12, 0, 0, (long)tree_members, 1)
 };
 
 // @retail 0x2fdfe0

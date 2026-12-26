@@ -9,7 +9,7 @@
 
 enum
 {
-	k_contact_count_limit = 250,
+	k_maximum_count_before_add = 250,
 	k_invalid_contact_id = 0xffff,
 	k_contact_property_friction_offset = 8,
 	k_contact_property_restitution_offset = 12,
@@ -76,15 +76,15 @@ static __forceinline void havok_contact_copy_point_geometry(s_havok_solver_conta
 	slot = separation;
 }
 
-// The first point adds the constraint to the world. The result is the point's id, or 0xffff if more
-// than 250 points already exist or a listener rejects the point. Friction and restitution are the
-// geometric means of the two bodies' values.
+// The first point adds the constraint to the world. A count of 250 still admits one more point.
+// Returns the point's id or 0xffff on overflow or rejection. Friction and restitution start
+// at the geometric means of the two bodies' values and can change in the listeners.
 // @retail 0x318c10
 unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *input, s_havok_solver_contact_point const *point)
 {
 	long count = contacts().property_count;
-	if (count > k_contact_count_limit)
+	if (count > k_maximum_count_before_add)
 	{
 		return k_invalid_contact_id;
 	}
@@ -113,7 +113,9 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 	havok_contact_get_property_float(property, k_contact_property_friction_offset) = sqrtf(material_b[1] * material_a[1]);
 	havok_contact_get_property_float(property, k_contact_property_restitution_offset) = sqrtf(material_b[2] * material_a[2]);
 	havok_contact_copy_point_geometry(added_point, point);
-	// The event has its own block to match the original's code.
+
+	// The notification functions fill event.world with zero for the world and the receiving
+	// entity for each body. Rejection removes the point after all three notifications.
 	{
 		s_havok_constraint_contact_event event;
 		event.id = (unsigned short)id;
@@ -139,14 +141,16 @@ unsigned short c_havok_contact_constraint_manager::add(s_havok_contact_entity_bo
 			return k_invalid_contact_id;
 		}
 	}
-	// Bias and initial impulse use the normal component of B's velocity relative to A and the
-	// restitution. The bias also uses the time scale, and the impulse uses both inverse masses.
-	float time_scale = *(float const *)((unsigned char const *)input + 0x30);
-	float bias = havok_contact_get_property_float(property, k_contact_property_restitution_offset) * time_scale * speed * 1.3f;
+
+	// Use the restitution left by the listeners. The bias is a distance over one solver
+	// substep. The initial impulse uses the reduced mass of the two bodies.
+	float substep_seconds = *(float const *)((unsigned char const *)input + 0x30);
+	float bias = havok_contact_get_property_float(property, k_contact_property_restitution_offset) * substep_seconds * speed * 1.3f;
 	property->bias = bias;
 	havok_contact_get_property_float(property, k_contact_property_biased_separation_offset) = bias + point->position.m128_f32[3];
 	float reduced_mass = 1.0f / (havok_constraint_contact_get_motion(entity_a)->local_centre_inverse_mass.m128_f32[3]
 		+ havok_constraint_contact_get_motion(entity_b)->local_centre_inverse_mass.m128_f32[3] + 1.0e-10f);
-	property->impulse = reduced_mass * (havok_contact_get_property_float(property, k_contact_property_restitution_offset) + 1.0f) * speed * 0.2f;
+	property->impulse = reduced_mass *
+		(havok_contact_get_property_float(property, k_contact_property_restitution_offset) + 1.0f) * speed * 0.2f;
 	return (unsigned short)id;
 }

@@ -3,8 +3,9 @@
 #ifndef HAVOK_WELDER_CASTS_H
 #define HAVOK_WELDER_CASTS_H
 
-/* The direct query filters parts along the path and selects a cast for each pair of shape kinds. */
+/* Test the parts along the path using the wrapper's placement and key. The optional start collector
+   receives contacts at the starting position. */
 void __cdecl havok_welder_linear_cast(
-	void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void const *other_body, void const *wrapped_body, void const *input, void *collector, void *start_collector);
 
 #endif

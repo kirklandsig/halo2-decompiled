@@ -10,11 +10,13 @@ struct s_havok_transform_factory_table;
 class c_havok_triangle_multisphere_agent;
 class c_havok_transform_type_view;
 
+/* Both factories use only the triangle and contact owner. The new agent starts without contacts. */
 c_havok_multisphere_triangle_agent *__cdecl havok_multisphere_triangle_agent_create(
-	s_havok_transform_agent_side const *description, s_havok_multisphere_triangle_corners const **other,
+	s_havok_transform_agent_side const *multisphere_body,
+	s_havok_multisphere_triangle_corners const **triangle_body,
 	s_havok_transform_factory_table **dispatcher, long manager);
 c_havok_triangle_multisphere_agent *__cdecl havok_triangle_multisphere_agent_create(
-	s_havok_multisphere_triangle_corners const **description, c_havok_transform_type_view **other,
+	s_havok_multisphere_triangle_corners const **triangle_body, c_havok_transform_type_view **multisphere_body,
 	s_havok_transform_factory_table **dispatcher, long manager);
 
 #endif

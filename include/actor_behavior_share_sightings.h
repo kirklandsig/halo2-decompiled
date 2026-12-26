@@ -1,5 +1,5 @@
-/* The share sightings behavior (type 0x25): actors that search for the same target wait for each other in
-   a joint and leave it with the newest sighting and search direction that any of them had. */
+/* Actors searching for the same target exchange observations. They keep the newest sighting and the newest
+   search direction, which can come from different reports. */
 
 #ifndef ACTOR_BEHAVIOR_SHARE_SIGHTINGS_H
 #define ACTOR_BEHAVIOR_SHARE_SIGHTINGS_H

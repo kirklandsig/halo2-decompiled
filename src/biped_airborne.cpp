@@ -1,5 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
+// Tests for sustained loss of ground contact. Also supplies the clamped interpolation,
+// particle tag lookup and team hostility tests used by other subsystems.
+
 #include <math.h>
 #include "biped_airborne.h"
 #include "unit_record.h"
@@ -10,8 +13,8 @@
 
 #define k_minimum_interpolation_range 0.0001f
 
-// The movement tick counts consecutive ticks off the ground. Test the counter
-// as a signed byte, just as the movement tick does when it stops at 127.
+// The movement tick counts consecutive ticks without support, up to 127.
+// biped_mark_airborne sets the counter directly to the threshold on a forced launch.
 // @retail 0xe4050
 bool biped_is_airborne(long object_index)
 {
@@ -27,8 +30,8 @@ bool biped_is_airborne(long object_index)
 // The inline declaration supplies a copy here. Keep the calls out of line.
 inline __declspec(noinline) real real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step);
 
-// For nearly equal endpoints, use a step at the first. The direction decides
-// which side of the step returns one.
+// For nearly equal endpoints, a rising step returns one at or above start.
+// A falling step returns one strictly below start.
 // @retail 0x12aff0
 real real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step)
 {

@@ -1,6 +1,5 @@
-/* How bitmaps are laid out in memory: the format word of a texture header, the place of a pixel in a
-   swizzled bitmap, where the bits of its column and row are interleaved, and the number of mipmap
-   levels. */
+/* How the renderer packs texture dimensions and formats, interleaves rows and columns in memory,
+   and counts the smaller images in a mipmap chain. */
 
 #ifndef BITMAP_LAYOUT_H
 #define BITMAP_LAYOUT_H
@@ -27,10 +26,15 @@ enum
 	k_device_format_own_color_linear = 0x36,
 };
 
-/* Packs the format word of a flat texture. */
+/* Packs a flat texture's format word. Here mipmap_count includes the full image. For nonlinear textures
+   the dimension exponents round up and start at one. */
 dword __fastcall texture_pack_format(bool linear, bool is_depth, dword mipmap_count, long width, long height);
 
+/* Writes the column and row contributions to offsets[0] and offsets[1]. Their sum is the pixel index. */
 void __fastcall bitmap_get_swizzled_offsets(short width, short column, short row, short height, dword *offsets);
+
+/* Counts levels below full size, up to maximum_levels. Linear textures and dimensions that are not
+   powers of two give zero. Compressed widths and heights count blocks. */
 short __fastcall bitmap_get_mipmap_count(
 	short width, short height, short depth, short format, bool linear, short maximum_levels);
 

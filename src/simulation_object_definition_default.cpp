@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* By default, the simulation accepts an entity once v25 finds an object index.
-   Object types can override v32 to require an additional check. */
+/* When a client becomes host, v25 calls v32 for each object it takes over. The default accepts
+   the object unchanged. The unit override clears the control and seat information received from the old host. */
 
 #include "base_definitions.h"
 #include "globals.h"

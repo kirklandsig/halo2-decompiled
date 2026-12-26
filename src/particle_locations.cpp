@@ -3,18 +3,22 @@
    them (g_particle_emitter_pool): creating, linking, counting and deleting them, where their particles are
    drawn, and how they fade with distance. */
 
-#include "base_definitions.h"
 #include "frame_storage.h"
-#include "real_math_types.h"
-#include "data_array.h"
-#include "globals.h"
 #include "vector_products.h"
 #include "particle_locations.h"
-#include "particle_records.h"
 #include "effects.h"
 #include "record_pool.h"
 #include "matrix_products.h"
 #include "cutscene_state.h"
+
+#define k_datum_index_mask 0xffff
+#define k_datum_salt_shift 16
+#define k_particle_location_initial_radius 0.5f
+
+enum
+{
+	k_particle_location_random_range = 0xff,
+};
 
 dword g_render_frame_number;
 
@@ -28,7 +32,7 @@ void particle_emitter_clear_particles(s_particle_emitter_datum *emitter)
 		long next;
 		do
 		{
-			next = ((s_particle_datum *)g_particle_pool->data)[index & 0xffff].next_index;
+			next = DATUM(g_particle_pool, s_particle_datum, index)->next_index;
 			record_pool_release(g_particle_pool, index);
 			index = next;
 		} while (next != NONE);
@@ -42,12 +46,12 @@ PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum
 	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (emitter - (s_particle_emitter_datum *)pool->data);
-	long emitter_index = (salt << 16) | ordinal;
+	long emitter_index = (salt << k_datum_salt_shift) | ordinal;
 	emitter->next_index = NONE;
 	if (*first_index == NONE)
 		*first_index = emitter_index;
 	if (*last_index != NONE)
-		((s_particle_emitter_datum *)pool->data)[*last_index & 0xffff].next_index = emitter_index;
+		DATUM(pool, s_particle_emitter_datum, *last_index)->next_index = emitter_index;
 	*last_index = emitter_index;
 }
 
@@ -55,12 +59,12 @@ PRIVATE __forceinline void particle_location_list_append(s_particle_location_dat
 	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (particle_location - (s_particle_location_datum *)pool->data);
-	long location_index = (salt << 16) | ordinal;
+	long location_index = (salt << k_datum_salt_shift) | ordinal;
 	particle_location->next_index = NONE;
 	if (*first_index == NONE)
 		*first_index = location_index;
 	if (*last_index != NONE)
-		((s_particle_location_datum *)pool->data)[*last_index & 0xffff].next_index = location_index;
+		DATUM(pool, s_particle_location_datum, *last_index)->next_index = location_index;
 	*last_index = location_index;
 }
 
@@ -81,11 +85,12 @@ void particle_system_link_location(s_particle_location_datum *particle_location,
 	particle_location_list_append(particle_location, first_index, last_index, g_particle_location_pool, location_salt);
 }
 
-static inline void particle_cross_product3d(vector3f const *a, vector3f const *b, vector3f *result)
+// Keep the factor order of the original camera transform. cross3f reverses two products.
+static inline void particle_cross_product3d(vector3f const *first, vector3f const *second, vector3f *result)
 {
-	result->i = a->j * b->k - b->j * a->k;
-	result->j = a->k * b->i - a->i * b->k;
-	result->k = a->i * b->j - a->j * b->i;
+	result->i = first->j * second->k - second->j * first->k;
+	result->j = first->k * second->i - first->i * second->k;
+	result->k = first->i * second->j - first->j * second->i;
 }
 
 /* For first person models (for_first_person), converts the camera-relative emitter transform to world space
@@ -97,16 +102,16 @@ void particle_get_draw_transform(matrix3x3 *rotation, s_particle_emitter_datum c
 {
 	if (for_first_person)
 	{
-		matrix3x3 offset;
+		matrix3x3 camera_rotation;
 
 		*rotation = emitter->rotation;
 		*position = emitter->position;
-		offset.forward = g_frame_storage.camera.forward;
-		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &offset.left);
-		offset.up = g_frame_storage.camera.up;
-		matrix3x3_concatenate(&offset, rotation, rotation);
+		camera_rotation.forward = g_frame_storage.camera.forward;
+		particle_cross_product3d(&g_frame_storage.camera.up, &g_frame_storage.camera.forward, &camera_rotation.left);
+		camera_rotation.up = g_frame_storage.camera.up;
+		matrix3x3_concatenate(&camera_rotation, rotation, rotation);
 
-		vector3f_rotate_into_axes(&offset, (vector3f const *)position, (vector3f *)position);
+		vector3f_rotate_into_axes(&camera_rotation, (vector3f const *)position, (vector3f *)position);
 		position->x += g_frame_storage.camera.position.x;
 		position->y += g_frame_storage.camera.position.y;
 		position->z += g_frame_storage.camera.position.z;
@@ -130,16 +135,16 @@ long particle_location_create()
 
 	if (location_index != NONE)
 	{
-		s_particle_location_datum *particle_location = &((s_particle_location_datum *)g_particle_location_pool->data)[location_index & 0xffff];
+		s_particle_location_datum *particle_location = DATUM(g_particle_location_pool, s_particle_location_datum, location_index);
 
-		for (long link_index = 0; link_index < 3; link_index++)
+		for (long link_index = 0; link_index < (long)NUMBEROF(particle_location->link_indices); link_index++)
 			particle_location->link_indices[link_index] = NONE;
 		particle_location->position = *g_real_math_origin3d;
 		particle_location->bounds_center = *g_real_math_origin3d;
-		particle_location->bounds_radius = 0.5f;
+		particle_location->bounds_radius = k_particle_location_initial_radius;
 		particle_location->distance_fade = 1.0f;
 		particle_location->last_visible_frame = g_render_frame_number;
-		particle_location->random = (byte)random_index(&g_random_seeds->seed, 0xff);
+		particle_location->random = (byte)random_index(&g_random_seeds->seed, k_particle_location_random_range);
 	}
 
 	return location_index;
@@ -150,19 +155,20 @@ long particle_location_create()
 // @retail 0x2486e0
 void __stdcall particle_location_delete(long particle_location_index)
 {
-	s_particle_location_datum *particle_location = &((s_particle_location_datum *)g_particle_location_pool->data)[particle_location_index & 0xffff];
+	s_particle_location_datum *particle_location =
+		DATUM(g_particle_location_pool, s_particle_location_datum, particle_location_index);
 	long emitter_index = particle_location->first_emitter_index;
 
 	if (emitter_index != NONE)
 	{
-		s_record_pool *data = g_particle_emitter_pool;
+		s_record_pool *emitter_pool = g_particle_emitter_pool;
 		long next_index;
 
 		do
 		{
-			next_index = ((s_particle_emitter_datum *)data->data)[emitter_index & 0xffff].next_index;
-			particle_emitter_clear_particles(&((s_particle_emitter_datum *)data->data)[emitter_index & 0xffff]);
-			record_pool_release(data, emitter_index);
+			next_index = DATUM(emitter_pool, s_particle_emitter_datum, emitter_index)->next_index;
+			particle_emitter_clear_particles(DATUM(emitter_pool, s_particle_emitter_datum, emitter_index));
+			record_pool_release(emitter_pool, emitter_index);
 			emitter_index = next_index;
 		} while (next_index != NONE);
 	}
@@ -183,7 +189,7 @@ long particle_location_count_particles(s_particle_location_datum *particle_locat
 
 		do
 		{
-			s_particle_emitter_datum *emitter = &emitters[emitter_index & 0xffff];
+			s_particle_emitter_datum *emitter = &emitters[emitter_index & k_datum_index_mask];
 
 			count += emitter->particle_count;
 			emitter_index = emitter->next_index;

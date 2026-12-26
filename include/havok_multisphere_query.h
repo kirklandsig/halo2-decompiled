@@ -1,32 +1,43 @@
-// Multisphere queries treat each sphere as a child body with its own placement.
-// The collision agent keeps the sphere index alongside each child agent for later queries.
+/* A multisphere tests each sphere at its own world position. The dispatcher supplies a child agent
+   for each sphere it can pair with the other shape. */
 
 #ifndef HAVOK_MULTISPHERE_QUERY_H
 #define HAVOK_MULTISPHERE_QUERY_H
+
 #include "havok_object_base.h"
+#include "havok_shape_type_names.h"
 #include "havok_wrapped_shape_queries.h"
 #include "havok_transform_agent.h"
 #include "havok_sized_reference.h"
 #include "physics_allocator.h"
 
+enum
+{
+	k_havok_splat_x = 0,
+	k_havok_splat_y = 0x55,
+	k_havok_splat_z = 0xaa
+};
+
+/* Each query reuses a temporary sphere, setting its radius before testing each child. */
 class c_havok_sphere_shape : public c_havok_object_base
 {
 public:
-	c_havok_sphere_shape(real radius_);
+	c_havok_sphere_shape(real sphere_radius);
 	virtual long type();
 	long user_value;
 	real radius;
 };
 
-// The count sits at offset 0x0c. Each vector from offset 0x10 holds a centre and radius.
+/* The parent shape stores each local centre in xyz and its radius in w. */
 struct s_havok_multisphere : c_havok_object_base
 {
 	long user_value;
 	long sphere_count;
-	__m128 spheres[8];
+	__m128 spheres[k_havok_multisphere_capacity];
 };
 
-// Queries call these slots through the virtual table of the agent returned by the dispatcher.
+/* The dispatcher returns one of these agents per accepted sphere. Slots 1 through 4 test overlap,
+   find closest points, cast along a path and update contacts. */
 class c_havok_child_agent
 {
 public:
@@ -40,6 +51,7 @@ public:
 	virtual void slot_7(void const *, void const *, void const *) {}
 };
 
+/* The agent keeps the original index even when the dispatcher skips earlier spheres. */
 struct s_havok_sphere_entry
 {
 	long sphere_index;
@@ -47,82 +59,107 @@ struct s_havok_sphere_entry
 };
 
 struct s_havok_dispatch;
-// The high bit of the capacity protects the four embedded entries from being freed.
+
+/* The high bit of the capacity protects the four embedded entries from being freed. */
 struct s_havok_entry_storage
 {
 	s_havok_sphere_entry *entries;
 	long entry_count;
 	long capacity_and_flags;
-	s_havok_sphere_entry embedded[4];
+	s_havok_sphere_entry embedded[k_havok_child_agent_capacity];
 
-	s_havok_entry_storage() : entries(embedded), entry_count(0), capacity_and_flags(0x80000004) {}
+	s_havok_entry_storage() : entries(embedded), entry_count(0),
+		capacity_and_flags(k_havok_child_agent_inline_storage) {}
 	~s_havok_entry_storage()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
-			havok_allocator()->release(entries, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_sphere_entry), 0x12);
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
+			havok_allocator()->release(entries,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_sphere_entry),
+				k_havok_array_block_tag);
 	}
 };
 
-// Agent construction preserves the allocation header and leaves the reference count untouched.
+/* Agent construction preserves the allocation header and leaves the reference count untouched. */
 class c_havok_agent_base : public c_sized_reference_base
 {
 public:
 	static void *operator new(unsigned int size)
 	{
-		c_havok_agent_base *object = (c_havok_agent_base *)g_havok_block_allocator->allocate_block(size, 0x1a);
+		c_havok_agent_base *object = (c_havok_agent_base *)g_havok_block_allocator->allocate_block(size,
+			k_havok_pair_agent_memory_class);
 		object->memory_size = (unsigned short)size;
 		return object;
 	}
 	static void __cdecl operator delete(void *object)
 	{
-		g_havok_block_allocator->release_block(object, ((c_havok_agent_base *)object)->memory_size, 0x1a);
+		g_havok_block_allocator->release_block(object, ((c_havok_agent_base *)object)->memory_size,
+			k_havok_pair_agent_memory_class);
 	}
 	void *contact_manager;
-	c_havok_agent_base(void *manager) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
+	c_havok_agent_base(void *manager) :
+		c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 };
 
+/* Overlap, distance and contact queries visit entries in order, assigning keys from entry_count - 1 down to zero. */
 class c_havok_multisphere_agent : public c_havok_agent_base
 {
 public:
-	c_havok_multisphere_agent(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_dispatch *const *input, void *manager);
-	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
-	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *a, void const *b, void const *input, void *collector, void *start_collector);
-	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *a, void const *b, void const *input, void *collector);
+	c_havok_multisphere_agent(s_havok_child_query_body const *multisphere_body,
+		s_havok_child_query_body const *other_body, s_havok_dispatch *const *input, void *manager);
+
+	/* Stop after the first child whose collector requests it. */
+	virtual void havok_multisphere_agent_penetrations(s_havok_child_query_body const *multisphere_body,
+		void const *other_body, void const *input, void *collector);
+	virtual void havok_multisphere_agent_closest_points(s_havok_child_query_body const *multisphere_body,
+		void const *other_body, void const *input, void *collector);
+
+	/* Reuse the first agent for every cast. The descending key also selects the sphere, even if setup
+	   skipped a sphere. The optional start collector receives contacts before motion. */
+	virtual void havok_multisphere_agent_linear_cast(s_havok_child_query_body const *multisphere_body,
+		void const *other_body, void const *input, void *collector, void *start_collector);
+	virtual void havok_multisphere_agent_collect_contacts(s_havok_child_query_body const *multisphere_body,
+		void const *other_body, void const *input, void *collector);
+
+	/* Release the child agents and then this agent. */
 	virtual void cleanup();
 	virtual void is_swapped(bool *result) { *result = false; }
+
+	/* A filter change leaves the saved entries alone. */
 	virtual void update_filter(s_havok_child_query_body const *, void const *, void const *) {}
 
 	s_havok_entry_storage agents;
 };
 
+/* The query supplies a parent and placement, then fills in the shape and key for each test. */
 struct s_havok_sphere_body : s_havok_child_query_body
 {
-	s_havok_sphere_body(s_havok_child_query_body const *parent_, void const *placement_)
+	s_havok_sphere_body(s_havok_child_query_body const *multisphere_body, void const *sphere_placement)
 	{
-		parent = parent_;
-		placement = placement_;
+		parent = multisphere_body;
+		placement = sphere_placement;
 	}
 };
 
-// Only the centre contributes to the rotation. The fourth component holds the radius.
-inline void havok_rotate(__m128 &out, s_extent_transform const &rotation, __m128 const &point)
-{
-	__m128 x = _mm_mul_ps(rotation.columns[0], _mm_shuffle_ps(point, point, 0));
-	__m128 y = _mm_mul_ps(rotation.columns[1], _mm_shuffle_ps(point, point, 0x55));
-	__m128 z = _mm_mul_ps(rotation.columns[2], _mm_shuffle_ps(point, point, 0xaa));
-	out = _mm_add_ps(_mm_add_ps(x, y), z);
-}
-
-inline void havok_set_add(__m128 &out, __m128 const &a, __m128 const &b)
-{
-	out = _mm_add_ps(a, b);
-}
-
+/* The overlap collector can stop the query after any child. */
 struct s_havok_stop_collector
 {
 	void const *vtable;
 	bool early_out;
 	bool get_early_out() const { return early_out; }
 };
+
+/* Only the centre contributes to the rotation. The fourth component holds the radius. */
+inline void havok_rotate(__m128 &out, s_extent_transform const &rotation, __m128 const &point)
+{
+	__m128 x = _mm_mul_ps(rotation.columns[0], _mm_shuffle_ps(point, point, k_havok_splat_x));
+	__m128 y = _mm_mul_ps(rotation.columns[1], _mm_shuffle_ps(point, point, k_havok_splat_y));
+	__m128 z = _mm_mul_ps(rotation.columns[2], _mm_shuffle_ps(point, point, k_havok_splat_z));
+	out = _mm_add_ps(_mm_add_ps(x, y), z);
+}
+
+inline void havok_set_add(__m128 &out, __m128 const &translation, __m128 const &offset)
+{
+	out = _mm_add_ps(translation, offset);
+}
+
 #endif

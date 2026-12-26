@@ -72,7 +72,8 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 	s_command_script *script;
 	s_path_mask_tag *script_style;
 
-	// Start with the surfaces allowed by the character. Style masks omit surface zero.
+	// Style bit zero selects surface type 1. Type 0 (an edge) is always enabled at done.
+	// A missing style allows all eight low bits. A style with no masks allows only edges.
 	if (character->style_tag_index != NONE)
 	{
 		style = (s_path_mask_tag *)g_tag_instances[character->style_tag_index & 0xffff].bytes;
@@ -93,7 +94,7 @@ bool actor_build_path_settings(long actor_index, s_path_settings *settings)
 		settings->flags = k_default_path_surface_mask;
 	}
 
-	// Narrow the selection with the script override, or with the squad order and its style.
+	// Narrow the selection with the script override, or with the squad order or its style.
 	if (actor->first_command_script_index != NONE &&
 		(script = command_script_get(actor->first_command_script_index))->has_style_override &&
 		(script_style = (s_path_mask_tag *)g_tag_instances[script->style_tag_index & 0xffff].bytes)->mask_count > 0)
@@ -156,7 +157,8 @@ done:
 	}
 	else if (properties)
 	{
-		/* Classes 1 through 6 allow jumps up to that class. Higher classes bypass the mask test. */
+		/* Classes 1 through 6 allow jumps up to that class. Higher classes set all six bits
+		   and skip the surface mask test. Jumps between frames can still require a trajectory test. */
 		if (properties->jump_height_class > 0)
 		{
 			settings->jump_type_mask = (1 << (properties->jump_height_class > k_jump_height_count ?

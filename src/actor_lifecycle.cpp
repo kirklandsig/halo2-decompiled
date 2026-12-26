@@ -90,7 +90,7 @@
 #define k_vehicle_arrival_radius 0.5f
 #define k_actor_arrival_radius 0.3f
 #define k_minimum_arrival_radius 0.2f
-#define k_clump_search_margin 6.0
+#define k_clump_search_margin k_clump_outer_radius
 #define k_periodic_update_interval 0.5f
 #define k_airborne_delay 0.2f
 #define k_jump_gravity 6.417322635650635f
@@ -132,7 +132,8 @@ real actor_get_arrival_radius(long actor_index)
 
 		if (actor->vehicle_index != NONE)
 		{
-			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index, moving_object_get(actor->vehicle_index)->tag_index);
+			s_tag_element *vehicle_settings = actor_get_character_vehicle_entry(actor_index,
+				moving_object_get(actor->vehicle_index)->tag_index);
 
 			if (vehicle_settings)
 				radius = vehicle_settings->arrival_radius;
@@ -327,8 +328,8 @@ done:
 	return result;
 }
 
-// Only actors fighting a sufficiently threatening target report a firing direction.
-// Keep the behavior and tracking lookups out of line.
+// The actor must be running the combat behavior and have a firing target.
+// Its current prop must also rate above the perceived threat level.
 #pragma inline_depth(0)
 // @retail 0x1e1e50
 bool actor_get_firing_direction(long actor_index, vector3f *direction)
@@ -441,8 +442,10 @@ void actor_apply_unit_controls(long actor_index)
 			actor->needs_reactivation = false;
 		}
 		unit_apply_control_state(actor->unit_index, &state);
-		if (unit->actor_slot_index != NONE && !g_simulation_halted && ((c_simulation_world_state *)g_simulation_shared_game)->state != 0)
-			simulation_world_set_actor_control((c_simulation_world_state *)g_simulation_shared_game, unit->actor_slot_index, (const dword *)&state);
+		if (unit->actor_slot_index != NONE && !g_simulation_halted &&
+			((c_simulation_world_state *)g_simulation_shared_game)->state != 0)
+			simulation_world_set_actor_control((c_simulation_world_state *)g_simulation_shared_game,
+				unit->actor_slot_index, (const dword *)&state);
 	}
 }
 
@@ -555,7 +558,8 @@ void actor_refresh_movement_state(long actor_index)
 				{
 					long holder = NONE;
 					long held = unit_find_usable_weapon(parent_index, &holder);
-					if (held != NONE && actor_get_character_weapon_settings(actor_index, ((s_object_common_datum *)moving_object_get(held))->definition_index))
+					if (held != NONE && actor_get_character_weapon_settings(actor_index,
+						((s_object_common_datum *)moving_object_get(held))->definition_index))
 					{
 						actor->is_gunner = true;
 						actor->weapon_holder_index = holder;
@@ -564,7 +568,8 @@ void actor_refresh_movement_state(long actor_index)
 				if (!actor->is_gunner && !actor->is_driver && object->parent_seat_index != NONE)
 				{
 					s_unit_definition const *definition = (s_unit_definition const *)g_tag_instances[parent->definition_index & 0xffff].bytes;
-					motion->is_in_boarding_seat = (byte)((((s_unit_seat_definition *)definition->unit.seats.address)[object->parent_seat_index].flag_bits >> k_boarding_seat_bit) & 1);
+					motion->is_in_boarding_seat = (byte)((((s_unit_seat_definition *)definition->unit.seats.address)
+						[object->parent_seat_index].flag_bits >> k_boarding_seat_bit) & 1);
 				}
 			}
 		}
@@ -602,15 +607,15 @@ void actor_refresh_movement_state(long actor_index)
 		// A gunner aims from the weapon holder but still looks from the unit.
 		if (actor->is_gunner)
 		{
-			long held_index = actor->weapon_holder_index;
-			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[held_index & 0xffff];
+			long holder_index = actor->weapon_holder_index;
+			s_moving_object_header *header = &((s_moving_object_header *)g_object_headers->data)[holder_index & 0xffff];
 			s_unit_record *holder = (s_unit_record *)header->object;
 			byte aim_along_facing = 0;
 			if (header->type == _object_kind_vehicle)
 				aim_along_facing = (byte)((((s_vehicle_tag_definition *)g_tag_instances[holder->definition_index & 0xffff].bytes)->flags >>
 					k_vehicle_aim_along_facing_bit) & 1);
 			if (aim_along_facing)
-				object_get_facing_vector(held_index, &motion->aim_direction);
+				object_get_facing_vector(holder_index, &motion->aim_direction);
 			else
 				motion->aim_direction = holder->aim_direction;
 		}
@@ -651,13 +656,13 @@ enum
 
 // Record who attacked, limit damage callouts to one per second and check for a reason to flee.
 // @retail 0x1e2570
-void __stdcall actor_on_damage(long actor_index, word type, long object_index, real amount, long direction)
+void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long damage_direction_address)
 {
 	// Update the attacker even if the actor has not seen it yet.
 	long prop_ref_index = NONE;
-	if (object_index != NONE)
+	if (attacker_index != NONE)
 	{
-		prop_ref_index = actor_resolve_object_prop(object_index, actor_index, true);
+		prop_ref_index = actor_resolve_object_prop(attacker_index, actor_index, true);
 		if (prop_ref_index != NONE)
 		{
 			s_prop_datum *reference = prop_ref_get(prop_ref_index);
@@ -691,7 +696,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 				s_actor_view *actor = actor_get(actor_index);
 				if (actor->vehicle_index != NONE)
 				{
-					long player_index = object_get(object_index)->player_index;
+					long player_index = object_get(attacker_index)->player_index;
 					if (player_index != NONE)
 					{
 						short player = ai_player_index_get(player_index);
@@ -704,19 +709,19 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 				}
 			}
 		}
-		actor_react_to_attacker(actor_index, prop_ref_index, (vector3f const *)direction);
+		actor_react_to_attacker(actor_index, prop_ref_index, (vector3f const *)damage_direction_address);
 	}
 	s_actor_view *actor = actor_get(actor_index);
 	// Only positive damage counts toward a taunt or a spoken reaction.
 	if (amount > 0.0f)
 	{
 		long time = g_game_time_globals->game_time;
-		// Separate lookups keep the compiler from reusing the actor pointer here.
+		// The first hit can prompt a callout. Later hits must be more than a second apart.
 		if (actor_get(actor_index)->last_damage_callout_time == NONE
 			|| time - actor_get(actor_index)->last_damage_callout_time > g_game_time_globals->ticks_per_second)
 		{
 			if (actor->unit_index != NONE)
-				vocalization_request(k_damage_callout, actor->unit_index, object_index, NONE, type, NULL);
+				vocalization_request(k_damage_callout, actor->unit_index, attacker_index, NONE, damage_type, NULL);
 			actor->last_damage_callout_time = time;
 		}
 		actor->damage_since_taunt += amount;
@@ -730,7 +735,7 @@ void __stdcall actor_on_damage(long actor_index, word type, long object_index, r
 	}
 
 	// The first projectile that combines with others sets the limit for the whole group.
-	if (type == k_check_attached_projectiles_damage_type)
+	if (damage_type == k_check_attached_projectiles_damage_type)
 	{
 		actor = actor_get(actor_index);
 		if (actor->unit_index != NONE)
@@ -892,7 +897,7 @@ long __stdcall actor_create_from_placement(long character_index, long squad_inde
 					if (secondary_index >= 0 && secondary_index < scenario->weapon_palette_count)
 						secondary = ((s_scenario_palette_entry *)scenario->weapon_palette)[secondary_index].tag_index;
 
-					// Grenade choices start at one. A direct squad field read changes the generated branch.
+					// Zero inherits the squad's choice. Subtract one to get the grenade type used by the unit.
 					short grenade_index = placement->grenade_type;
 					if (grenade_index - 1 != NONE)
 						grenade = grenade_index - 1;
@@ -1291,8 +1296,8 @@ void __stdcall actor_on_projectile_attached(long object_index, long actor_index)
 		actor_update_object_knowledge(*actor_reference, object_index, k_attached_projectile_observation, NONE, NONE, NONE);
 }
 
-// Remove a swarm actor that lost its swarm. Deactivate actors outside the loaded BSP
-// and save their squad so they can rejoin it later.
+// Remove a swarm actor that lost its swarm. On a BSP change, an actor that cannot
+// activate leaves its squad and goes to sleep. Save the squad for reassignment.
 // @retail 0x1e35f0
 bool actor_can_update(long actor_index)
 {
@@ -1453,7 +1458,9 @@ void actor_remove_and_adjust_drops(long actor_index)
 			(!g_ai_shared_state->grenades_enabled || (grenade_options &&
 			grenade_options->discard_chance > random_next_real(&g_random_seeds->deterministic_seed, NULL, 0))))
 			((s_unit_record *)unit)->both_grenade_counts = 0;
-		// The character can specify an ammunition fraction, a round count or both.
+
+		// Both hands use the active weapon's settings. Apply the fraction first, then any
+		// round count as the first magazine's total, leaving the other magazine empty.
 		if (weapon_options)
 		{
 			for (long hand = 0; hand < k_unit_hand_count; hand++)

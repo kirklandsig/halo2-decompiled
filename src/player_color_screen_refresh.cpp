@@ -12,7 +12,8 @@
 
 enum { k_last_player_color = k_player_palette_count - 1 };
 
-/* A screen that edits the profile settings. It keeps a copy of them to restore. */
+/* Moving through the list changes the profile being edited. B or Back restores the settings
+   saved when the screen opened, as long as changed is still set. */
 class c_profile_setting_screen : public c_screen_with_menu
 {
 public:
@@ -58,10 +59,10 @@ void c_player_color_screen::update_tree()
 		g_window_manager.profile_edit.settings.colors[color_slot] = (byte)profile_color;
 	}
 
-	c_ui_model_view *model = (c_ui_model_view *)find_child(_ui_widget_model, _profile_model_first, false);
+	c_ui_model_view *model = (c_ui_model_view *)find_child(_ui_widget_model, 0, false);
 	if (model)
 		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, _profile_model_first);
-	model = (c_ui_model_view *)find_child(_ui_widget_model, _profile_model_second, false);
+	model = (c_ui_model_view *)find_child(_ui_widget_model, 1, false);
 	if (model)
 		model_widget_show_player(model, (dword const *)g_window_manager.profile_edit.settings.colors, _profile_model_second);
 	c_ui_widget::update_tree();

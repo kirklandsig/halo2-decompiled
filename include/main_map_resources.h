@@ -1,12 +1,27 @@
-/* The game reserves memory for its subsystems according to the kind of game being played. */
+/* Maps with the same memory requirements share subsystem allocations. Each map has a separate heap for its
+   caches. The main menu loads as a map too. */
 
 #ifndef MAIN_MAP_RESOURCES_H
 #define MAIN_MAP_RESOURCES_H
 
+/* How far the map is loaded (g_main_map_state) */
+enum e_main_map_state
+{
+	_main_map_no_heap = 0,
+	_main_map_loading,
+	_main_map_caches_active,
+	_main_map_caches_closed,
+	_main_map_unload_state_4,    /* no map loader selects it */
+	_main_map_texture_cache_only /* for the interface, without a map */
+};
+
 struct s_game_options;
 
-/* A load that reuses the map heap also keeps its caches in main_map_activate_caches. */
-void __fastcall main_map_enter_loading_state(bool keep);
+extern long g_main_map_state;
+extern s_game_options g_main_pending_game_options;
+
+/* Marks the map as loading and starts a nested heap unless reusing the current one. */
+void __fastcall main_map_enter_loading_state(bool reuse_heap);
 
 /* The unloaded state still needs a texture cache for the interface. */
 void __fastcall main_map_enter_unloaded_state(void);
@@ -27,7 +42,8 @@ void __fastcall game_memory_switch_stage(s_game_options const *options);
    requested screen immediately. */
 void __stdcall main_menu_request(long reason);
 
-/* The request keeps a copy of the options for the main loop. */
+/* Copies the options for the main loop. Null requests an unload. An active game or match keeps its session for
+   another network game or a return to the lobby or statistics screens. */
 void __fastcall main_request_map_change(s_game_options const *options);
 
 /* Map failure recovery uses these options to enter the main menu with one local player. */
@@ -35,20 +51,6 @@ void __fastcall main_menu_build_game_options(s_game_options *options, long reaso
 
 /* A fresh map needs its own caches and the strings for the current language. A reused map only needs its
    active state and path restored. */
-void __fastcall main_map_activate_caches(bool keep, char const *map_name);
-
-/* How far the map is loaded (g_main_map_state) */
-enum e_main_map_state
-{
-	_main_map_no_heap = 0,
-	_main_map_loading,
-	_main_map_caches_active,
-	_main_map_caches_closed,
-	_main_map_unload_state_4,    /* no map loader selects it */
-	_main_map_texture_cache_only /* for the interface, without a map */
-};
-
-extern long g_main_map_state;
-extern s_game_options g_main_pending_game_options;
+void __fastcall main_map_activate_caches(bool reuse_caches, char const *map_name);
 
 #endif

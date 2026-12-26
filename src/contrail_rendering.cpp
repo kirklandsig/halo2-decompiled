@@ -66,12 +66,14 @@ void light_build_projection_constants(
 	{
 		vector3f sway_axis;
 		cross3f_staged(&frame_up, &frame_forward, &sway_axis);
-		/* The light sways with the position of the camera. As in the original, the sum x * 5.6 + y goes to
+		/* Camera position controls the sideways and vertical sway. As in the original, the sum x * 5.6 + y goes to
 		   the sine without being rounded to a float. */
-		real s1 = sinf(g_render_view_storage.camera.position.x * 5.6f + g_render_view_storage.camera.position.y);
-		real s0 = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) * sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) + cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
-		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, s0 * 0.03f, (vector3f *)&light_origin);
-		vector3f_add_scaled((vector3f const *)&light_origin, &sway_axis, s1 * 0.025f, (vector3f *)&light_origin);
+		real sideways_sway = sinf(g_render_view_storage.camera.position.x * 5.6f + g_render_view_storage.camera.position.y);
+		real vertical_sway = (real)((sin(g_render_view_storage.camera.position.x * 8.2f) *
+			sin(g_render_view_storage.camera.position.x) * cos(g_render_view_storage.camera.position.y * 7.8f) +
+			cos(g_render_view_storage.camera.position.y * 7.75f)) * 0.5f);
+		vector3f_add_scaled((vector3f const *)&light_origin, &frame_up, vertical_sway * 0.03f, (vector3f *)&light_origin);
+		vector3f_add_scaled((vector3f const *)&light_origin, &sway_axis, sideways_sway * 0.025f, (vector3f *)&light_origin);
 		cross3f_staged(&frame_forward, &frame_up, &left);
 	}
 	else
@@ -79,12 +81,12 @@ void light_build_projection_constants(
 		left = light_shape->left;
 	}
 
-	// How much a unit of depth is, as a part of the whole
+	// Scale depth by the negative reciprocal of the distance from the light or near plane to the far plane.
 #if GAME_BUILD
-	/* The original tests for mode 1 alone, so any other mode runs the second case, and lights have mode 0 while one
-	   level gives way to the next. The PC version spells this out, because its compiler may drop a mode
-	   without a case. */
-	switch (light_definition->projection_mode == _light_depth_from_near_plane ? _light_depth_from_near_plane : _light_depth_from_light)
+	/* Mode 0 occurs during level changes. The original tests for mode 1 alone, so any other mode runs the second
+	   case, and lights have mode 0 while one level gives way to the next. */
+	switch (light_definition->projection_mode == _light_depth_from_near_plane ?
+		_light_depth_from_near_plane : _light_depth_from_light)
 #else
 	switch (light_definition->projection_mode)
 #endif
@@ -142,7 +144,8 @@ void light_build_projection_constants(
 
 	// The depth row, and the falloff near the light
 #if GAME_BUILD
-	switch (light_definition->projection_mode == _light_depth_from_near_plane ? _light_depth_from_near_plane : _light_depth_from_light) /* as above */
+	switch (light_definition->projection_mode == _light_depth_from_near_plane ?
+		_light_depth_from_near_plane : _light_depth_from_light) /* as above */
 #else
 	switch (light_definition->projection_mode)
 #endif
@@ -235,8 +238,9 @@ void light_build_projection_constants(
 	}
 }
 
-// The opacity of a ribbon point by the angle between its normal and the direction to the camera. The flags are
-// render_flags of the contrail's tag. The order of the parameters and the unused address match the original's code.
+// Edge-on fade uses the absolute cosine of the viewing angle. The tag's render_flags can bend it along the fourth-
+// root curve. Face-on fade reverses the result. Mode 0 leaves opacity unchanged. The order of the parameters and the
+// unused address match the original's code.
 // @retail 0x42c50
 real contrail_point_get_angle_fade(point3f const *position, vector3f const *normal, byte const *flags, short mode)
 {
@@ -313,10 +317,10 @@ PRIVATE __forceinline dword ribbon_pixel(color4f const *color)
 	return pixel;
 }
 
-// Makes the vertices of a queued ribbon, two for each point from the newest on. Returns false for a mode without a shape.
-// The order of operations and the vector for the two texture values match the original's code.
+// Makes two vertices per point, newest first. Returns false for an unknown ribbon mode. The order of operations and
+// the vector for the two texture values match the original's code.
 // @retail 0x42cf0
-bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unused, s_ribbon_input *input)
+bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long vertex_buffer_bytes, s_ribbon_input *input)
 {
 	s_ribbon_vertex *vertex = vertices;
 	s_contrail_datum *source = input->source;
@@ -337,8 +341,10 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unused, s_
 	s_contrail_point_datum *previous = NULL;
 	while (index != NONE)
 	{
-		s_contrail_point_datum *point = (s_contrail_point_datum *)(g_contrail_points->data + (index & 0xffff) * sizeof(s_contrail_point_datum));
-		// Its state, its width and its color, which blend into those of the next state
+		s_contrail_point_datum *point = (s_contrail_point_datum *)(g_contrail_points->data +
+			(index & 0xffff) * sizeof(s_contrail_point_datum));
+
+		// A point outside the state list has zero width and color. New points start at state NONE.
 		long state_index;
 		if (point->state_index < 0)
 			state_index = 0;
@@ -407,7 +413,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unused, s_
 		vertex[0].v = v;
 		outer->u = u;
 		outer->v = texture_scale.j;
-		// The two edges at the point, by the direction to its neighbor
+
+		// Use the segment to the newer point, except at the newest point, where only the older neighbor exists.
 		point3f first, second;
 		vector3f normal;
 		switch (definition->mode)
@@ -519,7 +526,8 @@ bool __stdcall contrail_fill_vertices(s_ribbon_vertex *vertices, long unused, s_
 		previous = point;
 		index = point->next_index;
 	}
-	// The ends fade out
+
+	// Clear alpha at each end unless its visibility flag is set. A two-point ribbon keeps its newest end.
 	vertex -= input->vertex_count;
 	if (!(definition->render_flags & k_contrail_newest_point_is_visible_flag) && source->point_count[input->slot] > 2)
 	{

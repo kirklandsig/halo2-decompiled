@@ -26,7 +26,7 @@ enum
 // Returns whether the function is on. The output is zero when off and clamped to [0, 1] when on.
 // A script blend for the input name bypasses the curve, enable tests and clamp and returns true.
 // @retail 0xba8c0
-bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *out)
+bool object_function_evaluate(s_object_function_ab const *function, long object_index, real *output_value)
 {
 	bool implicit_enable = !(bool)((function->flags >> _function_require_enabled_input_bit) & 1);
 	bool enabled = false;
@@ -37,7 +37,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 	if ((bool)(((dword)object->physics_and_script_flags >> _object_has_interpolated_values_bit) & 1))
 	{
 		long blend_index;
-		if (object_interpolated_value_get(object_index, input_name, out, &blend_index))
+		if (object_interpolated_value_get(object_index, input_name, output_value, &blend_index))
 			return true;
 	}
 	object_dispatch_query_function_value(object_index, function->input_name, &value, &enabled);
@@ -52,15 +52,19 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 	}
 	else if (periodic)
 	{
-		// A periodic curve keeps the input's on/off state. Each object can start up to a second ahead.
-		real time = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
+		// A periodic curve multiplies the input by a function of game time_seconds and keeps its on/off state.
+		// The optional offset is fixed for this object and ranges from zero to one second.
+		real time_seconds = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 		if (function->flags & k_function_offset_by_object)
 		{
-			dword random = ((dword)object_index * k_object_random_multiplier + k_object_random_increment) >> k_object_random_shift;
-			time += random * k_object_random_scale;
+			dword random = ((dword)object_index * k_object_random_multiplier + k_object_random_increment) >>
+				k_object_random_shift;
+			time_seconds += random * k_object_random_scale;
 		}
-		value *= tag_function_evaluate(&function->curve, time, 1.0f);
+		value *= tag_function_evaluate(&function->curve, time_seconds, 1.0f);
 	}
+
+	// The scale can itself be a function from the definition. The input and gate use type callbacks.
 	if (function->scale_name)
 	{
 		real scale;
@@ -81,7 +85,7 @@ bool object_function_evaluate(s_object_function_ab const *function, long object_
 		if (!gate)
 			enabled = false;
 	}
-	*out = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
+	*output_value = !enabled ? 0.0f : value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value;
 	return enabled;
 }
 #pragma inline_depth()

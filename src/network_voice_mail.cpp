@@ -1,6 +1,5 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* Tells whether a controller port is playing or recording voice mail.
-   The build flags and standard calling convention match the original's code. */
+/* A controller port shares one busy flag for voice mail playback and recording. */
 
 #include "network_voice.h"
 #include "network_voice_mail.h"

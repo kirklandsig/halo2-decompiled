@@ -1,7 +1,5 @@
-/* The stream of bits that network messages, entities and events are packed into: numbers, flags and strings
-   take only as many bits as they need. The functions are in src/bitstream_reading_and_writing.cpp and
-   src/bitstream_vectors.cpp; the small ones have inline copies here, for the codecs that expand them in
-   place. */
+/* Network messages pack numbers, flags and strings into a buffer, low bit first. A saved position lets
+   a sender back out a message that did not fit. */
 
 #ifndef BITSTREAM_H
 #define BITSTREAM_H
@@ -12,7 +10,9 @@
 
 #define k_stream_bits_per_byte 8
 #define k_bits_per_byte_shift 3
+#define k_stream_word_bits 16
 #define k_stream_dword_bits 32
+#define k_stream_checkpoint_count 4
 #define k_stream_message_capacity 256
 
 /* What a stream is used for at the moment. */
@@ -42,16 +42,22 @@ struct s_bitstream
 	bool error;
 	byte unknown15[3];
 	long checkpoint_count;
-	long checkpoints[4];       /* the bit positions that stream_save_position saved */
+	long checkpoints[k_stream_checkpoint_count];       /* the bit positions that stream_save_position saved */
 	long discarded_bit_count;  /* bits undone by the last write rollback */
 	long rollback_count;       /* the number of discards that took back written bits */
 
-	/* drops the last saved position; with discard, the stream goes back to it */
+	/* Pops one saved position. Discard rewinds to it and clears the remaining buffer when undoing writes. */
 	void bitstream_pop_saved_position(bool discard);
 };
 
+/* Like stream_read_bit, reads one bit even at the end position. Check for overflow afterwards. */
 bool bitstream_read_flag(s_bitstream *stream);
+
+/* Copies as many bits as fit. Both buffer operations advance by the full request, even on overflow.
+   Unaligned copies access whole dwords and can read an extra source word. */
 void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits);
+
+/* Leaves bytes beyond the copied portion alone. Check for overflow before using the result. */
 void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits);
 
 /* Reads one bit (bitstream_read_flag). The test also lets the first bit after the end of the data through. */
@@ -59,8 +65,9 @@ inline bool stream_read_bit(s_bitstream *stream)
 {
 	long position = stream->bit_position;
 	bool bit = false;
-	if (position <= (stream->size_in_bytes << 3))
-		bit = (stream->data[position / 8] & (1 << (position % 8))) != 0;
+	if (position <= (stream->size_in_bytes << k_bits_per_byte_shift))
+		bit = (stream->data[position / k_stream_bits_per_byte] &
+			(1 << (position % k_stream_bits_per_byte))) != 0;
 	stream->bit_position = position + 1;
 	return bit;
 }
@@ -68,12 +75,13 @@ inline bool stream_read_bit(s_bitstream *stream)
 /* Writes one bit (bitstream_write_flag). It only sets bits, so the buffer must start out as zeros. */
 inline void stream_write_bit(s_bitstream *stream, bool value)
 {
-	if ((stream->size_in_bytes << 3) - stream->bit_position >= 1 && value)
-		stream->data[stream->bit_position / 8] |= (byte)(1 << (stream->bit_position % 8));
+	if ((stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= 1 && value)
+		stream->data[stream->bit_position / k_stream_bits_per_byte] |=
+			(byte)(1 << (stream->bit_position % k_stream_bits_per_byte));
 	stream->bit_position++;
 }
 
-/* Points a stream at the start of a buffer. It leaves byte_alignment alone, which the caller sets. */
+/* Points a stream at the start of a buffer. Size is in bytes. The caller sets byte_alignment. */
 inline void stream_set_buffer(s_bitstream *stream, void const *data, long size)
 {
 	stream->data = (byte *)data;
@@ -95,9 +103,9 @@ inline void stream_save_position(s_bitstream *stream)
    about one that does not fit is made but goes nowhere. */
 inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
 {
-	if (bits < 32 && value >= (dword)(1 << bits))
+	if (bits < k_stream_dword_bits && value >= (dword)(1 << bits))
 	{
-		char message[256];
+		char message[k_stream_message_capacity];
 		message[0] = 0;
 		csprintf_256(message, "%u exceeds max value of %u", value, 1 << bits);
 	}
@@ -108,20 +116,20 @@ inline void stream_write_checked(s_bitstream *stream, dword value, long bits)
    match the original's code. */
 __forceinline bool stream_overflowed(s_bitstream *stream)
 {
-	bool result = stream->bit_position > (stream->size_in_bytes << 3);
+	bool result = stream->bit_position > (stream->size_in_bytes << k_bits_per_byte_shift);
 	if (stream->error)
 		result = true;
 	return result;
 }
 
-/* Reads a string of 16 bit characters up to its zero, at most count of them with the zero
-   (bitstream_read_wide_string). A string that does not end in time is cut off and fails the stream. */
+/* Like bitstream_read_wide_string, reads up to count words including the terminator. A missing
+   terminator truncates the string and fails the stream. Supply space for at least one word. */
 inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 {
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (word)bitstream_read_number(stream, 16);
+		buffer[i] = (word)bitstream_read_number(stream, k_stream_word_bits);
 		if (buffer[i] == 0)
 			break;
 	}
@@ -132,13 +140,13 @@ inline void read_word_string(s_bitstream *stream, word *buffer, long count)
 	}
 }
 
-/* The same for a string of 8 bit characters. */
+/* Reads up to count bytes including the terminator. Truncates and flags an unterminated string. Use count > 0. */
 inline void read_byte_string(s_bitstream *stream, byte *buffer, long count)
 {
 	long i;
 	for (i = 0; i < count; i++)
 	{
-		buffer[i] = (byte)bitstream_read_number(stream, 8);
+		buffer[i] = (byte)bitstream_read_number(stream, k_stream_bits_per_byte);
 		if (buffer[i] == 0)
 			break;
 	}

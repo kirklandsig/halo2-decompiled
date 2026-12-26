@@ -1,6 +1,7 @@
-"""Prepare SDK commands for Windows or Wine and execute them under build locks.
+"""Run Xbox SDK tools on Windows or under Wine.
 
-run_once returns the status and both streams. run_tool retries timeouts and raises on failure.
+build.py uses run_tool to run a command and check its exit status.
+game_build.py uses sdk_tool_command and run_once to inspect failures itself.
 """
 import os
 import subprocess
@@ -9,8 +10,8 @@ import sys
 import build_lock
 
 TOOL_TIMEOUT = max(1, int(os.environ.get('HALO2_TOOL_TIMEOUT') or 600))
-# ^ seconds one cl/link/lib run may take before it is killed and retried once;
-#   Wine occasionally wedges a tool at 0% CPU, and one wedge must not stall a build
+# Seconds per attempt, with a minimum of one. A stalled Wine tool can otherwise
+# hold up the whole build. The caller decides whether to retry.
 
 
 PATH_SWITCHES = ('/Fo', '/Fe', '/Fd', '/Fa', '/OUT:', '/MAP:')
@@ -22,9 +23,10 @@ def wine_path(path):
 
 
 def tool_arg(arg):
-    """Under Wine, cl and link read a leading '/' as a switch, so absolute host
-    paths, alone or after a switch such as /Fo, go over as Z: drive paths. On
-    Windows, including MSYS2's and Cygwin's Python, arguments pass unchanged."""
+    """Convert host paths to Wine's Z: drive so cl and link can distinguish
+    them from switches. Recognize a path by its existing parent directory
+    or by an absolute path after a switch in PATH_SWITCHES. Pass arguments
+    through unchanged on Windows, including MSYS2 and Cygwin."""
     if sys.platform in ('win32', 'cygwin', 'msys'):
         return arg
     if os.path.dirname(arg) not in ('', '/') and os.path.isdir(os.path.dirname(arg)):
@@ -46,14 +48,23 @@ def sdk_tool_command(tool, args, xdk):
 
 
 def run_once(command, cwd, env):
+    """Run command in cwd with environment env and return (exit code, stdout,
+    stderr). Raise TimeoutExpired at the SDK deadline without retrying."""
     return build_lock.run_once(command, cwd, env, TOOL_TIMEOUT)
 
 
 def run_tool(tool, args, cwd, xdk, *, lease=None, input_lease=None, retry_timeout=True, compiler_output=None):
-    """Generic SDK tools retain their one timeout retry. Compiles manage their own attempts."""
+    """Run an SDK tool in cwd and return stdout. A nonzero exit raises
+    SystemExit. Retry a timeout once unless retry_timeout is false, in which
+    case the caller handles TimeoutExpired.
+
+    With a lease, a supervisor holds the output lock and any input_lease
+    until the tool exits. compiler_output specifies the required object path."""
     command, env = sdk_tool_command(tool, args, xdk)
     if compiler_output is not None and env.get('_CL_'):
-        # VC processes _CL_ after argv. Preserve its flags and finish with our /Fo.
+        # VC processes _CL_ after argv, so its /Fo could redirect the object.
+        # Convert the path with its switch, then strip the three-character /Fo
+        # prefix so the quotes enclose only the path.
         env['_CL_'] += ' /Fo"' + tool_arg('/Fo' + compiler_output)[3:] + '"'
     for attempt in (1, 2):
         try:

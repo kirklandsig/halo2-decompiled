@@ -6,7 +6,8 @@
 #include "game_state_module_callbacks.h"
 #include "havok_bsp_references.h"
 
-/* havok_bsp_create_structure_shapes sets this when the level has a surface tree. */
+/* Releases the level's fixed body and the separate, optional tree used to find breakable surfaces.
+   havok_bsp_create_structure_shapes builds both. */
 c_havok_reference_counted *g_havok_bsp_surface_shape;
 
 /* Drops the references to the shape of the level's surfaces, if there is one, and to the level's body, and

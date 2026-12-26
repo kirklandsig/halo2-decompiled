@@ -9,7 +9,8 @@ enum
 	k_havok_default_contact_delay_ticks = -1
 };
 
-// Sets the default material kind and contact delay; the contact manager reads -1 as 65,535 ticks.
+// Material kind 1 requests a contact constraint. The contact manager reads -1 as 65,535
+// and uses the shorter of the two bodies' delays between contact updates.
 // @retail 0x315be0
 s_havok_entity_description::s_havok_entity_description()
 {

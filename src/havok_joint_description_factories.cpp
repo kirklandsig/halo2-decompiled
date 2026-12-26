@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// The game fills in hinge and ragdoll snapshots before creating joints from them.
+// The initialization callbacks construct hinge and ragdoll descriptions in supplied storage.
+// Their axes start at zero. The caller must supply joint axes before validation can succeed.
 #include "havok_joint_descriptions.h"
 #include <new>
 #include "layout_checks.h"
@@ -14,7 +15,8 @@ CHECK_OFFSET(s_havok_ragdoll_defaults, cone_limit, 0x70);
 #define k_default_ragdoll_twist_radians 0.5236f
 #define k_pi 3.1415927410125732f
 
-// Default cone limit is 1 (cosine of 0, no swing), plane limits are +/-0.025 (sines) and twist allows about 30 degrees in either direction.
+// The cone cosine starts at 1, allowing no swing. The plane limits are sines of +/-0.025
+// in value. The twist limits are in radians and allow about 30 degrees in either direction.
 // @retail 0x312920
 s_havok_ragdoll_defaults::s_havok_ragdoll_defaults()
 {

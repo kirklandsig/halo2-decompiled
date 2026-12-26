@@ -87,7 +87,8 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 		s_vehicle_damage_region *regions = (s_vehicle_damage_region *)region_records_address;
 		s_object_marker marker;
 
-		// Keep the local position for banking. Only markers on the root supply lift.
+		// Both marker loops use the first node's transform when a marker is missing.
+		// That fallback also passes the root-node test for lift. Banking uses the local position.
 		for (long hover_index = 0; hover_index < definition->point_count; hover_index++)
 		{
 			s_hover_point_definition *hover_definition = &definition->points[hover_index];
@@ -98,7 +99,8 @@ bool __stdcall vehicle_prepare_physics_state(s_vehicle_physics_state *state, lon
 			state->points[hover_index].active = marker.node_index == 0;
 		}
 
-		// A contact can brake with the driver or stop supporting the vehicle after damage.
+		// Only contacts that use the handbrake inherit its state. A destroyed contact
+		// supplies no support and drops out of the parking brake's grip test.
 		for (long contact_index = 0; contact_index < definition->contact_count; contact_index++)
 		{
 			s_friction_point_definition *contact_definition = &definition->friction_points[contact_index];

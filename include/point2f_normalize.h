@@ -1,5 +1,5 @@
-/* Scales a planar vector that is held in a point2f, and makes it unit length. vector2f_normalize.h has the
-   same two functions for a vector2f. */
+/* Scaling and normalizing a direction stored as a pair of coordinates.
+   The corresponding operations on vector2f are in vector2f_normalize.h. */
 
 #ifndef POINT2F_NORMALIZE_H
 #define POINT2F_NORMALIZE_H
@@ -8,24 +8,25 @@
 #include "real_math_types.h"
 #include <math.h>
 
-/* puts v times s into result, which may be v itself; vector3f_scale does the same in space */
-PRIVATE inline point2f *planar_scale(point2f const *v, real s, point2f *result)
+#define k_minimum_planar_length 0.0001f
+
+/* Returns result, which may be the input vector itself. */
+PRIVATE inline point2f *planar_scale(point2f const *vector, real scale, point2f *result)
 {
-	result->x = s * v->x;
-	result->y = s * v->y;
+	result->x = scale * vector->x;
+	result->y = scale * vector->y;
 	return result;
 }
 
-/* scales v to unit length and returns its old length; a vector shorter than 0.0001 stays as it is and gives
-   0. normalize3d does the same in space */
-PRIVATE inline real planar_normalize(point2f *v)
+/* Returns the old length. Below the minimum length the vector stays unchanged and the result is zero. */
+PRIVATE inline real planar_normalize(point2f *vector)
 {
-	real m = (real)sqrt(v->x * v->x + v->y * v->y);
-	if (!(fabs(m) < 0.0001f))
-		planar_scale(v, 1.f / m, v);
+	real length = (real)sqrt(vector->x * vector->x + vector->y * vector->y);
+	if (!(fabs(length) < k_minimum_planar_length))
+		planar_scale(vector, 1.f / length, vector);
 	else
-		m = 0.f;
-	return m;
+		length = 0.f;
+	return length;
 }
 
 #endif

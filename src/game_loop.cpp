@@ -105,7 +105,7 @@ void game_loop_frame_update(real seconds)
 	g_render_time += seconds;
 }
 
-// A pending request stops the frame early. Charge only the time of the ticks that ran.
+// A pending request stops the tick loop. Subtract the skipped ticks from the frame time, or clear it if none ran.
 // @retail 0x137f70
 void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 {
@@ -131,8 +131,7 @@ void game_loop_run_ticks(long tick_count, real *elapsed_seconds)
 	}
 }
 
-// This view starts each stride at facing_yaw, one word into the player action.
-// The compiler walks the facing angles differently from the start of the action.
+// Each stride starts at facing_yaw, four bytes past the start of a player action.
 struct s_game_input_view
 {
 	byte unknown00[8];
@@ -316,7 +315,8 @@ void game_finish_countdown_update()
 	if (options->finish_countdown_started && options->finish_ticks_left > 0)
 	{
 		options->finish_ticks_left--;
-		if (!options->finish_sound_faded && k_game_finish_sound_fade_seconds >= options->finish_ticks_left * g_game_time_globals->seconds_per_tick)
+		if (!options->finish_sound_faded &&
+			k_game_finish_sound_fade_seconds >= options->finish_ticks_left * g_game_time_globals->seconds_per_tick)
 		{
 			sound_classes_fade_on_finish();
 			g_current_game->finish_sound_faded = true;
@@ -507,7 +507,7 @@ void game_launch_file_wake_script(void)
 	}
 }
 
-// Each row of cluster visibility bits ends on a word boundary.
+// Each visibility row occupies a whole number of 32-bit dwords.
 #define CLUSTER_MASK_WORDS(count) (((count) + 31) >> 5)
 
 // Keep cluster mask updates out of line in the tick loop.
@@ -529,7 +529,7 @@ void game_visible_clusters_get(dword *clusters, bool local_only, long unused)
 	}
 	else
 	{
-		// The first local player. local_player_next_inline(NONE) finds the same one, but compiles differently here.
+		// Use the first occupied local slot for the menu camera. Keep the explicit search.
 		long local_index = NONE;
 		for (long i = 0; i < 4; i++)
 		{
@@ -584,7 +584,8 @@ void game_clusters_update(void)
 	}
 	else
 	{
-		memcpy(g_current_game->active_clusters, g_current_game->visible_clusters, CLUSTER_MASK_WORDS(bsp->cluster_count) * sizeof(dword));
+		memcpy(g_current_game->active_clusters, g_current_game->visible_clusters,
+			CLUSTER_MASK_WORDS(bsp->cluster_count) * sizeof(dword));
 	}
 
 	// Include the view from the scripted focus.
@@ -601,7 +602,8 @@ void game_clusters_update(void)
 		for (dword i = 0; i < k_game_subsystem_count; i++)
 		{
 			if (g_game_subsystem_callback_table[i].visible_clusters_changed)
-				g_game_subsystem_callback_table[i].visible_clusters_changed(old_visible, g_current_game->visible_clusters, bsp->cluster_count);
+				g_game_subsystem_callback_table[i].visible_clusters_changed(
+					old_visible, g_current_game->visible_clusters, bsp->cluster_count);
 		}
 	}
 	if (memcmp(old_active, g_current_game->active_clusters, sizeof(old_active)))
@@ -609,7 +611,8 @@ void game_clusters_update(void)
 		for (dword i = 0; i < k_game_subsystem_count; i++)
 		{
 			if (g_game_subsystem_callback_table[i].active_clusters_changed)
-				g_game_subsystem_callback_table[i].active_clusters_changed(old_active, g_current_game->active_clusters, bsp->cluster_count);
+				g_game_subsystem_callback_table[i].active_clusters_changed(
+					old_active, g_current_game->active_clusters, bsp->cluster_count);
 		}
 	}
 }

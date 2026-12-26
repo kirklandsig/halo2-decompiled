@@ -1,7 +1,8 @@
 """Writes an objdiff progress report for ByteMatch from config/functions.csv.
 
-Run python tools/decomp_dev_export.py -o FILE to export JSON. Use
---check-report to overlay statuses from a full check without rebuilding.
+Run python tools/decomp_dev_export.py -o FILE to export JSON without the XBE
+or SDK. The ByteMatch workflow uses this command. Pass --check-report
+build/report.json to use the results of a full check without rebuilding.
 """
 import argparse
 import json
@@ -31,7 +32,7 @@ CATEGORY_NAMES = {
 
 
 def in_scope(row, scope):
-    """The rows check.py's summaries count, plus ``all`` for the whole CSV."""
+    """Whether row belongs in the game summary, the in-scope summary or the whole CSV."""
     owner = row.get('owner') or ''
     if scope == 'game':
         return owner == 'game'
@@ -61,6 +62,7 @@ def unit_base(row):
 
 
 def _status(row):
+    """Return a valid inventory status. A missing or empty status means todo."""
     status = row.get('status') or 'todo'
     if status not in STATUSES:
         raise SystemExit(f"{row.get('va', '?')}: unknown status {status!r}")
@@ -80,8 +82,8 @@ def _size(row):
 def overlay_check_report(rows, check_report):
     """Copy rows, replacing status (and source, when present) from check.py's report.
 
-    Returns (rows, overlaid, unknown). ``unknown`` is the number of report
-    entries whose address is not in the CSV; they are skipped (no size to use).
+    Return (copied rows, number of replacements, number of unused report entries).
+    The CSV supplies the function sizes, even when the report includes sizes.
     """
     out, overlaid, unknown = {}, 0, 0
     seen = set()
@@ -100,7 +102,7 @@ def overlay_check_report(rows, check_report):
 
 
 def load_check_report(path):
-    """check.py's build/report.json: ``{"<va hex>": {"status", "source", ...}}``."""
+    """Read check.py's build/report.json and return its entries keyed by integer retail address."""
     with open(path, encoding='utf-8') as f:
         data = json.load(f)
     if not isinstance(data, dict) or 'measures' in data or 'units' in data:
@@ -121,7 +123,8 @@ def _pct(part, whole):
 
 
 def _measures(functions, complete):
-    """One objdiff Measures object. uint64 byte counts are JSON strings."""
+    """Return one unit's objdiff measures. Byte counts are uint64 values encoded
+    as JSON strings. Only a complete unit contributes to complete_code."""
     total_code = sum(fn['size'] for fn in functions)
     matched_code = sum(fn['size'] for fn in functions if fn['status'] == 'matched')
     total_functions = len(functions)
@@ -149,6 +152,8 @@ def _measures(functions, complete):
 
 
 def _function_item(row):
+    """Build an objdiff function entry. Use the retail address for its public
+    name so the inventory's name and object columns stay out of the report."""
     va = int(row['va'], 16)
     return {
         'name': f'function_{va:x}',
@@ -160,13 +165,13 @@ def _function_item(row):
 
 def _add_measures(total, part):
     """Sum already-finished Measures. Fuzzy is re-derived from matched bytes."""
-    def u(field):
+    def sum_bytes(field):
         return int(total[field]) + int(part[field])
 
-    total_code, matched_code = u('total_code'), u('matched_code')
+    total_code, matched_code = sum_bytes('total_code'), sum_bytes('matched_code')
     total_functions = total['total_functions'] + part['total_functions']
     matched_functions = total['matched_functions'] + part['matched_functions']
-    complete_code = u('complete_code')
+    complete_code = sum_bytes('complete_code')
     total['fuzzy_match_percent'] = _pct(matched_code, total_code)
     total['total_code'] = str(total_code)
     total['matched_code'] = str(matched_code)
@@ -181,12 +186,15 @@ def _add_measures(total, part):
 
 
 def _empty_measures():
+    """Start a report or category total at zero units. _measures counts one unit even when empty."""
     made = _measures([], complete=False)
     made['total_units'] = 0
     return made
 
 
 def _unit(base, bucket, fns, base_counts, scope):
+    """Build one unit and sort its functions by address in place.
+    Append the owner bucket to the name only when several buckets share a base."""
     fns.sort(key=lambda r: int(r['va'], 16))
     name = base if base_counts[base] == 1 else f'{base} [{bucket}]'
     complete = bool(fns) and all(fn['status'] == 'matched' for fn in fns)
@@ -208,9 +216,11 @@ def _unit(base, bucket, fns, base_counts, scope):
 
 
 def build_report(rows, scope='game', check_report=None):
-    """An objdiff report dict, and a small info dict for the stderr note.
+    """Return (objdiff report, counts for the stderr note).
 
-    ``rows`` is ``inventory.read_rows``'s ``{va: row}`` map (not mutated).
+    rows and the optional check_report map integer retail addresses to entries.
+    Apply the report before filtering by scope. Overlay counts cover the whole
+    inventory, while status counts cover the selected rows. Leave both inputs intact.
     """
     info = {'scope': scope, 'overlaid': 0, 'unknown_check_entries': 0,
             'matched': 0, 'near': 0, 'todo': 0}
@@ -233,7 +243,8 @@ def build_report(rows, scope='game', check_report=None):
     units = []
     categories = {}
     total = _empty_measures()
-    for (base, bucket), fns in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1])):
+    for (base, bucket), fns in sorted(
+            groups.items(), key=lambda item: (item[0][0], item[0][1])):
         unit = _unit(base, bucket, fns, base_counts, scope)
         units.append(unit)
         measures = unit['measures']

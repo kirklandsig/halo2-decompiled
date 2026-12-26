@@ -30,7 +30,8 @@ enum
 
 // Relative determinant cutoff (2^-20) at or below which the two segments are treated as parallel.
 #define k_parallel_determinant_ratio 9.5367431640625e-07f
-// Minimum squared separation (2^-23) needed to normalize the point-to-point offset directly.
+// At exactly 2^-23 squared distance the primary contact uses the offset, but an end contact
+// reuses the primary normal.
 #define k_minimum_normal_distance_squared 1.192092896e-07f
 // Squared sine cutoff at or below which nearly parallel segments are also checked for end contacts.
 #define k_parallel_sine_squared_limit 0.2f
@@ -245,6 +246,8 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 	float numerator = other_length_squared * offset_along - offset_along_other * direction_dot;
 	float fraction;
 	int clamped;
+	// A zero determinant selects the capsule's end. The same end replaces an interior fraction
+	// when the determinant is too small to divide by.
 	if (numerator * determinant >= determinant * determinant)
 	{
 		fraction = 1.0f;
@@ -281,6 +284,9 @@ __forceinline void havok_capsule_segment_find_contacts(s_havok_capsule_segment_b
 		other_fraction = other_fraction / other_length_squared;
 		goto found;
 	}
+
+	// Clamping the other point to an endpoint changes which point on the capsule is closest.
+	// Project that endpoint back onto the capsule axis.
 	numerator = other_fraction * direction_dot + offset_along;
 	if (numerator <= 0.0f)
 	{
@@ -352,8 +358,8 @@ found:
 		__m128 other_end_point = segment[0];
 		float other_projection = -offset_along_other;
 		float projection = offset_along;
-		// First check the two starts, then the two ends. Skip either pair when the primary contact
-		// was already clamped to one of its endpoints.
+		// Slot 1 belongs to the two starts and slot 2 to the two ends, even when a pass finds nothing.
+		// Skip a pair if the primary contact already uses either endpoint.
 		for (; ;)
 		{
 			if ((clamped & ends_clamped) == 0)
@@ -371,18 +377,22 @@ found:
 						{
 							goto next;
 						}
-						if (other_projection * other_projection * other_inverse_length_squared > projection * projection * inverse_length_squared)
+						if (other_projection * other_projection * other_inverse_length_squared >
+							projection * projection * inverse_length_squared)
 						{
-							end_point = _mm_add_ps(end_point, havok_capsule_segment_scale(inverse_length_squared * projection, direction));
+							end_point = _mm_add_ps(end_point,
+								havok_capsule_segment_scale(inverse_length_squared * projection, direction));
 						}
 						else
 						{
-							other_end_point = _mm_add_ps(other_end_point, havok_capsule_segment_scale(other_projection * other_inverse_length_squared, other_direction));
+							other_end_point = _mm_add_ps(other_end_point,
+								havok_capsule_segment_scale(other_projection * other_inverse_length_squared, other_direction));
 						}
 					}
 					else
 					{
-						other_end_point = _mm_add_ps(other_end_point, havok_capsule_segment_scale(other_projection * other_inverse_length_squared, other_direction));
+						other_end_point = _mm_add_ps(other_end_point,
+							havok_capsule_segment_scale(other_projection * other_inverse_length_squared, other_direction));
 					}
 				}
 				else if (projection > 0.0f)
@@ -391,7 +401,8 @@ found:
 					{
 						goto next;
 					}
-					end_point = _mm_add_ps(end_point, havok_capsule_segment_scale(inverse_length_squared * projection, direction));
+					end_point = _mm_add_ps(end_point,
+						havok_capsule_segment_scale(inverse_length_squared * projection, direction));
 				}
 				// Record this end contact if the projected end pair lies within reach.
 				{
@@ -435,8 +446,9 @@ found:
 	}
 }
 
-// Finds up to three contacts between a capsule and a segment of the given radius, whose ends are in the
-// world. The caller sets the fourth term of each of the three points to how far away a contact still counts.
+// Finds up to three contacts with a segment whose endpoints are in world space.
+// Each slot's fourth point component starts as its separation limit. A closer contact replaces it,
+// so the triangle agent can reuse the same slots while testing successive edges.
 // @retail 0x2f28f0
 void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body const *body, __m128 const *segment, float radius, s_havok_capsule_segment_contact *points)
 {
@@ -447,7 +459,9 @@ void __cdecl havok_capsule_segment_get_contacts(s_havok_capsule_segment_body con
 // Each slot keeps its ID while its separation stays strictly below the tolerance and releases it
 // otherwise. Only contacts with an ID from the contact manager enter the results.
 // @retail 0x2f3030
-void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body, s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
+void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(
+	s_havok_capsule_segment_body const *first_body, s_havok_capsule_segment_body const *second_body,
+	s_havok_capsule_capsule_update_input const *input, s_havok_capsule_capsule_results *results)
 {
 	havok_timer_try_append("TtCapsCaps");
 	s_havok_capsule_segment_shape const *capsule = second_body->shape;
@@ -480,7 +494,8 @@ void c_havok_capsule_capsule_agent::havok_capsule_capsule_agent_update(s_havok_c
 		{
 			if (*id == k_invalid_contact_id)
 			{
-				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(first_body, second_body, input, point);
+				*id = ((c_havok_capsule_capsule_contact_owner *)contact_manager)->add_contact(
+					first_body, second_body, input, point);
 				if (*id == k_invalid_contact_id)
 				{
 					goto next;

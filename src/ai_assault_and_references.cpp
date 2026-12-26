@@ -227,7 +227,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 			else
 			{
 				// Skip the exact and wildcard types for a missing class.
-				iterator->step = (iterator->step + k_any_weapon_class_flag) & ~k_any_weapon_type_flag;
+				iterator->step = (iterator->step + 2) & ~k_any_weapon_type_flag;
 				if (!(iterator->step & k_any_weapon_class_flag))
 				{
 					iterator->mode_entry = NULL;
@@ -237,7 +237,7 @@ s_graph_weapon_type *graph_weapon_type_iterate(s_graph_weapon_type_iterator *ite
 		else
 		{
 			// A missing mode rules out every class and type below it.
-			iterator->step = (iterator->step + k_any_animation_mode_flag) & ~(k_any_weapon_type_flag | k_any_weapon_class_flag);
+			iterator->step = (iterator->step + 4) & ~(k_any_weapon_type_flag | k_any_weapon_class_flag);
 			iterator->class_entry = NULL;
 		}
 	}
@@ -274,7 +274,8 @@ struct s_reference_list_entry
 };
 CHECK_SIZE(s_reference_list_entry, 0xc);
 
-// Only records of exactly 32 bytes get 32-byte alignment.
+// Creates a pool for reference lists. Each record is a header of 12 bytes (s_reference_list_entry) and size
+// bytes of payload. Only records of exactly 32 bytes get 32-byte alignment.
 // @retail 0x296270
 s_record_pool *reference_list_create_pool(char const *name, long record_size, long maximum_count)
 {
@@ -340,8 +341,8 @@ void ai_assault_schedule_dialogue(bool ending_assault);
 
 #define ASSAULT_STATE ((s_ai_assault_state *)g_ai_assault_state)
 
-// A run of casualties starts the assault. Its time limits come from the AI globals tag.
-// Read the shared state at each use so the compiler reloads it across dialogue calls.
+// Three counted casualties start an assault. A gap of more than ten seconds resets the count.
+// The AI globals tag limits the assault's duration and how long its members can lose sight of their targets.
 // @retail 0x2959c0
 void ai_assault_update()
 {
@@ -359,16 +360,16 @@ void ai_assault_update()
 		// A long gap after the latest casualty breaks the run.
 		if (ASSAULT_STATE->last_casualty_time != NONE)
 		{
-			long timeout = real_to_long(g_game_time_globals->ticks_per_second * k_assault_casualty_timeout_seconds);
+			long casualty_timeout_ticks = real_to_long(g_game_time_globals->ticks_per_second * k_assault_casualty_timeout_seconds);
 
-			if (game_time - ASSAULT_STATE->last_casualty_time > timeout)
+			if (game_time - ASSAULT_STATE->last_casualty_time > casualty_timeout_ticks)
 			{
 				ASSAULT_STATE->last_casualty_time = NONE;
 				ASSAULT_STATE->casualty_count = 0;
 			}
 		}
 
-		// Finish pending calls in the current phase before scheduling the next ones.
+		// Deliver calls due in the current phase before a phase change can replace them.
 		for (short speaker = 0; speaker < k_assault_speaker_count; speaker++)
 		{
 			if (ASSAULT_STATE->speaker_delay_ticks[speaker] > 0 && --ASSAULT_STATE->speaker_delay_ticks[speaker] == 0)
@@ -378,9 +379,11 @@ void ai_assault_update()
 				if (actor->unit_index != NONE)
 				{
 					if (ASSAULT_STATE->phase == _assault_waiting)
-						unit_dialogue_submit_fallback_then_entry(_dialogue_assault_waiting, NONE, actor->unit_index, k_assault_dialogue_priority, NULL);
+						unit_dialogue_submit_fallback_then_entry(_dialogue_assault_waiting, NONE,
+							actor->unit_index, k_assault_dialogue_priority, NULL);
 					else
-						unit_dialogue_submit_fallback_then_entry(_dialogue_assault_active, NONE, actor->unit_index, k_assault_dialogue_priority, NULL);
+						unit_dialogue_submit_fallback_then_entry(_dialogue_assault_active, NONE,
+							actor->unit_index, k_assault_dialogue_priority, NULL);
 				}
 			}
 		}
@@ -396,10 +399,13 @@ void ai_assault_update()
 			ai_assault_schedule_dialogue(false);
 			goto reset;
 		case _assault_active:
-			if (ASSAULT_STATE->phase_ticks > real_to_long(g_game_time_globals->ticks_per_second * limits[_assault_limit_duration]) ||
-				ASSAULT_STATE->unseen_ticks > real_to_long(g_game_time_globals->ticks_per_second * limits[_assault_limit_unseen]) ||
+			if (ASSAULT_STATE->phase_ticks >
+					real_to_long(g_game_time_globals->ticks_per_second * limits[_assault_limit_duration]) ||
+				ASSAULT_STATE->unseen_ticks >
+					real_to_long(g_game_time_globals->ticks_per_second * limits[_assault_limit_unseen]) ||
 				(ASSAULT_STATE->was_target_seen &&
-					ASSAULT_STATE->unseen_ticks > real_to_long(g_game_time_globals->ticks_per_second * limits[_assault_limit_on_sighting])))
+					ASSAULT_STATE->unseen_ticks >
+						real_to_long(g_game_time_globals->ticks_per_second * limits[_assault_limit_on_sighting])))
 			{
 				next_phase = _assault_waiting;
 				ai_assault_schedule_dialogue(true);
@@ -484,7 +490,7 @@ struct s_ai_assault_flags
 	dword other4 : 28;
 };
 
-// Keep the parent walk inline here so the speaker loop reads the eligibility bit directly.
+// As in actor_create, stop at the first character with general settings, even if its assault bit is clear.
 __forceinline s_ai_assault_flags *ai_assault_get_character_flags(long actor_index)
 {
 	long index = actor_get(actor_index)->character_index;
@@ -596,8 +602,8 @@ void ai_assault_schedule_dialogue(bool ending_assault)
 		dword *seed = &g_random_seeds->deterministic_seed;
 		for (short slot = 0; slot < speaker_count; slot++)
 		{
-			*seed = 1664525 * *seed + 1013904223;
-			real delay_seconds = (real)(*seed >> 16) * (1.f / 65535.f);
+			*seed = k_random_multiplier * *seed + k_random_increment;
+			real delay_seconds = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
 			delay_seconds *= k_assault_callout_delay_span_seconds;
 			delay_seconds += k_assault_callout_minimum_seconds;
 			state->speaker_delay_ticks[slot] = (short)real_to_long(delay_seconds * clock->ticks_per_second);
@@ -631,7 +637,8 @@ struct s_path_object_placement
 	s_path_owner_reference *scenery_owners;
 };
 
-// Keep this inline declaration for the original compiler's choice of calls.
+// Keep this inline declaration for the original compiler's choice of calls. The definition is in
+// object_transforms.cpp.
 inline void object_refresh_cluster_record(long object_index);
 
 // Rebinding clears the old owner. A previously set skip flag survives the change of BSP.

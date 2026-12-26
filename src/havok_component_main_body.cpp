@@ -3,6 +3,8 @@
 #include "base_definitions.h"
 #include "havok_component_main_body.h"
 
+// Checks the main body index of a physics component. This view of s_havok_component exposes
+// main_rigid_body_index at +0x18 and rigid_bodies.size at +0x74.
 struct s_small_index
 {
 	byte unknown00[0x18];

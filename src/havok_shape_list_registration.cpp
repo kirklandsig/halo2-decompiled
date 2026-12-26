@@ -72,7 +72,9 @@ CHECK_LAYOUT(offsetof(c_havok_shape_list_agent_swapped, children) +
 // @retail 0x2ee190 deleting c_havok_shape_list_agent_swapped
 
 // @retail 0x2ee1d0
-c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager)
+c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
+	c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description,
+	s_havok_list_agent_context const *context, long pair_contact_manager)
 {
 	return new c_havok_shape_list_agent_swapped(other, description, context, pair_contact_manager);
 }
@@ -84,7 +86,9 @@ struct s_havok_list_parent_body;
 struct s_havok_collection_query_input;
 struct s_havok_cast_query;
 class c_havok_collection_agent_base;
-c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description, s_havok_list_agent_context const *context, long pair_contact_manager);
+c_havok_collection_agent_base *__cdecl havok_shape_list_agent_create_swapped(
+	c_havok_child_dispatch_shape **other, s_havok_list_parent_body const *description,
+	s_havok_list_agent_context const *context, long pair_contact_manager);
 
 // Type 10 identifies a shape list. The dispatcher expands -1 to shape types 1 through 31.
 // @retail 0x2ee240
@@ -96,6 +100,8 @@ void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table
 	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points;
 	handlers.handler[3] = (s_havok_agent_callback)havok_collection_query_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, 10, -1);
+
+	// Both registrations cover a list against a list. This second one installs the swapped handlers for it.
 	handlers.handler[0] = (s_havok_agent_callback)havok_shape_list_agent_create_swapped;
 	handlers.handler[1] = (s_havok_agent_callback)havok_collection_query_penetrations_swapped;
 	handlers.handler[2] = (s_havok_agent_callback)havok_collection_query_closest_points_swapped;

@@ -3,7 +3,8 @@
 #ifndef HAVOK_OBJECT_DEACTIVATION_H
 #define HAVOK_OBJECT_DEACTIVATION_H
 
-/* A fallen biped in physics mode 3 leaves ragdoll mode without a placement request. */
+/* If the biped has an active ragdoll and uses ragdoll physics, exit without requesting placement.
+   This can replace the component. Check the current component and rebuild it if made while the object was active. */
 void __stdcall havok_object_on_deactivation(long object_index);
 
 #endif

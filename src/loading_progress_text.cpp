@@ -54,6 +54,7 @@ void __stdcall loading_progress_on_frame_draw(real const *progress)
 	wcsncpy((wchar_t *)progress_text, label, k_loading_line_length);
 	line_buffer[k_loading_line_length] = 0;
 	ustrnzcatf((wchar_t *)progress_text, L" %d%%", percent);
+
 	bounds = g_render_display_setup.screen_rectangles.safe_area;
 	bounds.top += k_loading_line_top;
 	text_draw_string(

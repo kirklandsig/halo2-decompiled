@@ -11,16 +11,19 @@
 #include "saved_game_cache_allocation.h"
 #include "input_gamepads.h"
 #include "saved_game_profile_references.h"
-#include "record_pool.h"
 #include "game_memory_stage_callbacks.h"
+
+// The constructor also sets this value. Keep the explicit stores for the original compiler.
+enum { k_physical_memory_source_default = 2 };
 
 void *g_saved_game_storage_cache;
 
-/* Builds a file index for device 0, the hard disk. */
+// Leave the device bits clear for the hard disk.
 static inline long saved_game_pack_file_index(long generation, short slot, bool is_builtin, long type)
 {
 	long handle =
-		((generation & k_saved_game_index_generation_mask) << (k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
+		((generation & k_saved_game_index_generation_mask) <<
+			(k_saved_game_index_generation_shift - k_saved_game_index_slot_shift)) |
 		(slot & k_saved_game_index_slot_mask);
 
 	if (is_builtin)
@@ -28,16 +31,16 @@ static inline long saved_game_pack_file_index(long generation, short slot, bool 
 	return (handle << k_saved_game_index_slot_shift) | SAVED_GAME_INDEX_TYPE(type);
 }
 
-// After cache disposal, built-in profiles keep their slot and disk profiles must match by type
-// and directory. The old index leaves the retained list even if the search fails.
-// Without retained locations, only indices from the current generation survive. Failure returns -1.
+// Find the signed-in profile in the new cache and replace its old file index.
 // @retail 0x2170e0
 long saved_game_refresh_profile_index(long file_index)
 {
+	// Taking the address keeps the file index on the stack.
 	(void)&file_index;
 	long result = NONE;
 	if (g_saved_game_storage_globals.has_retained_locations)
 	{
+		// Find the directory saved when the previous cache was released.
 		s_saved_game_cached_profile *cached = NULL;
 		for (long i = 0; i < g_saved_game_storage_globals.table.count; i++)
 		{
@@ -48,6 +51,8 @@ long saved_game_refresh_profile_index(long file_index)
 				break;
 			}
 		}
+
+		// Built-in slots are stable. Disk entries can move when the drive is scanned again.
 		long type = SAVED_GAME_INDEX_TYPE(file_index);
 		if (SAVED_GAME_INDEX_IS_BUILTIN(file_index))
 		{
@@ -57,7 +62,7 @@ long saved_game_refresh_profile_index(long file_index)
 		else
 		{
 			char drive;
-			if (g_saved_game_storage_cache && memory_unit_get_drive_letter(0, &drive))
+			if (g_saved_game_storage_cache && memory_unit_get_drive_letter(k_saved_game_hard_disk, &drive))
 			{
 				s_saved_game_location_iterator iterator;
 				iterator.table = &saved_game_storage_get_cache()->locations;
@@ -67,18 +72,21 @@ long saved_game_refresh_profile_index(long file_index)
 				location.display_name[0] = 0;
 				while (saved_game_location_iterator_get(&iterator, &location))
 				{
-					long current = iterator.index++;
+					long slot = iterator.index++;
 
 					if (location.type != type)
 						continue;
-					if (strncmp((char const *)cached->location, location.name, sizeof(location.name)))
+					if (strncmp(((s_saved_game_file_location const *)cached->location)->name,
+						location.name, sizeof(location.name)))
 						continue;
-					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)current,
+					result = saved_game_pack_file_index(saved_game_storage_get_cache()->generation, (short)slot,
 						false, type);
 					break;
 				}
 			}
 		}
+
+		// Drop the old index even if the file has disappeared.
 		saved_game_forget_profile_index(file_index);
 		if (result != NONE)
 		{
@@ -89,6 +97,7 @@ long saved_game_refresh_profile_index(long file_index)
 	}
 	else
 	{
+		// Without a retained directory we can only use indices from this generation.
 		long generation = saved_game_storage_get_cache()->generation;
 		if (generation == ((file_index >> k_saved_game_index_generation_shift) & k_saved_game_index_generation_mask))
 		{
@@ -102,7 +111,7 @@ long saved_game_refresh_profile_index(long file_index)
 	return result;
 }
 
-// Marks saved game memory active and allocates the file cache for the shared memory stage.
+// Only the shared memory stage has a file cache.
 // @retail 0x2157e0
 void __stdcall saved_game_memory_initialize(long stage)
 {
@@ -110,22 +119,22 @@ void __stdcall saved_game_memory_initialize(long stage)
 	{
 	case _game_memory_stage_shared:
 		{
-			c_physical_memory_source ref;
-			ref.unknown04 = 2;
-			saved_game_cache_allocate(&ref);
+			c_physical_memory_source source;
+			source.unknown04 = k_physical_memory_source_default;
+			saved_game_cache_allocate(&source);
 		}
 		break;
 	}
-	g_saved_game_storage_globals.is_memory_active = 1;
+	g_saved_game_storage_globals.is_memory_active = true;
 }
 
 // Preserves the locations of signed-in profiles before releasing the file cache and marking memory inactive.
 // @retail 0x215810
 void saved_game_memory_dispose(void)
 {
-	void *table = g_saved_game_storage_cache;
+	void *cache = g_saved_game_storage_cache;
 
-	if (table)
+	if (cache)
 	{
 		long i;
 		long count = g_saved_game_storage_globals.table.count;
@@ -135,18 +144,18 @@ void saved_game_memory_dispose(void)
 			long file_index = (long)entry->file_index;
 			saved_game_file_get_location(file_index, entry->location);
 		}
-		g_saved_game_storage_globals.has_retained_locations = 1;
+		g_saved_game_storage_globals.has_retained_locations = true;
 	}
 
-	c_physical_memory_source ref;
-	ref.unknown04 = 2;
-	c_physical_memory_source *reference = &ref;
-	if (table)
+	c_physical_memory_source source;
+	source.unknown04 = k_physical_memory_source_default;
+	c_physical_memory_source *reference = &source;
+	if (cache)
 	{
-		reference->release(table);
-		g_saved_game_storage_cache = 0;
+		reference->release(cache);
+		g_saved_game_storage_cache = NULL;
 	}
-	g_saved_game_storage_globals.is_memory_active = 0;
+	g_saved_game_storage_globals.is_memory_active = false;
 }
 
 // The cache supplies locations only for files on disk. Without it, the lookup uses the retained
@@ -191,12 +200,12 @@ bool saved_game_file_get_location(long file_index, void *location)
 	return result;
 }
 
-
 // While a file is locked, only a different thread can update its location, and other files are blocked.
 // Updating a retained location leaves the return value false.
 // @retail 0x2168b0
 bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)
 {
+	// The original compiler reads the index through its stack address.
 	long const *index_reference = &file_index;
 	bool result = false;
 	dword thread = GetCurrentThreadId();
@@ -235,4 +244,3 @@ bool saved_game_file_set_location(long file_index, s_saved_game_file_location *l
 	}
 	return result;
 }
-

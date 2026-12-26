@@ -1,6 +1,8 @@
-"""Optional differential execution of ragdoll and hinge solver builders.
+"""Pytest compares ragdoll and hinge solver output against retail.
 
-Requires the local retail XBE, a full checker build, and Unicorn. All joint solver callees run normally. No retail executable bytes are stored in the tests.
+The solver_images fixture requires the local retail XBE and a full checker
+build. Unicorn runs each builder and its callees in both images.
+No retail executable bytes are stored in the tests.
 """
 import random
 import struct
@@ -44,6 +46,11 @@ def return_from_hook(uc, argument_bytes=0):
 
 
 def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
+    """Call entry with the supplied heap and stack arguments and return the resulting heap.
+
+    A method receives this in ECX and pops its arguments. hooks pairs entry
+    addresses with Unicorn callbacks. precision sets the x87 control word.
+    """
     if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
         uc.mem_map(0, 4096)
     uc.mem_write(0, b'\xff' * 4)
@@ -84,9 +91,12 @@ def test_joint_builders_against_retail(solver_images, va, name, precision):
     retail, compiled, symbols = solver_images
     target = address(symbols, name)
     for seed in range(64):
+        # Use the solver input for havok_solver_constrain_local_pivots.
         data, _ = case(0x31f160, seed)
         rng = random.Random(seed)
         put(data, JOINT + 12, 'II', ENTITY_A, ENTITY_B)
+        # Each entity's motion pointer is at +0x3c. Its world transform
+        # starts at +0x80 in the motion, here at heap offsets 2048 and 2304.
         put(data, ENTITY_A + 0x3c, 'I', HEAP + 2048 - 0x80)
         put(data, ENTITY_B + 0x3c, 'I', HEAP + 2304 - 0x80)
         for offset in range(0x20, 0x90, 16):
@@ -100,6 +110,7 @@ def test_joint_builders_against_retail(solver_images, va, name, precision):
             result_offset, result_count = 0x90, 7
         else:
             result_offset, result_count = 0x70, 5
+        # Each solver result holds two floats, impulse and internal.
         for i in range(result_count * 2):
             put(data, JOINT + result_offset + 4 * i, 'f', rng.uniform(-1, 1))
         expected = execute(retail, va, data, [PAIR, OUTPUT], JOINT, precision=precision)
@@ -119,6 +130,7 @@ def test_swing_limits_and_degenerate_axes(solver_images, precision):
         (float('nan'), 0, 0, 0), (float('inf'), 1, 0, 0),
     ]
     for seed in range(len(vectors)**2):
+        # Use the solver input for havok_solver_add_angular_limits.
         data, _ = case(0x31f000, seed)
         put(data, JOINT + 0x80, '3f', 0.25, -0.5, 0.7)
         put(data, JOINT + 0x200, '4f', 1, 0, 0, 0)

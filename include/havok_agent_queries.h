@@ -1,25 +1,26 @@
+/* Collision agents test two bodies for overlaps, closest points, hits along a path and lasting contacts.
+   Each body supplies a shape, key, placement and parent. Reversed queries return hits in the caller's order. */
+
 #ifndef HAVOK_AGENT_QUERIES_H
 #define HAVOK_AGENT_QUERIES_H
-// Havok (third-party physics library): the agents that test the two sides of a pair against each other for
-// contacts, closest points, overlaps, or hits along a path. A side is a shape with its key, its placement and
-// the side it is a part of. The swapped and reversed methods run a query with the two sides the other way
-// round, and those of the welders replace one side by the child of the shape that wraps it.
+
 #include <xmmintrin.h>
 #include "layout_checks.h"
+#include "havok_collision_output.h"
+#include "pair_agent_base.h"
 
 class c_havok_transform_child_agent;
-
 class c_havok_part_agent;
 
-// a part of a container shape, by its key, and the agent that runs queries against it
+/* The tree agent keeps a key and an agent for each candidate child. Filtered children share an empty agent. */
 struct s_havok_part_agent_entry
 {
 	long key;
-	long field_4;
+	long field_4;  /* Copied with the key when child entries move. */
 	c_havok_part_agent *agent;
 };
 
-// the agents of the parts of a pair's container side
+/* Queries walk the child list of the bounded pair agent. */
 class c_havok_part_agent_list
 {
 public:
@@ -28,103 +29,137 @@ public:
 	long entry_count;
 };
 
-// creates the agent for two sides with the function that the dispatcher has for their shape types
-typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *a, void const *b, void const *input, void *contact_manager);
-c_havok_part_agent *__cdecl havok_create_pair_agent(void const *a, void const *b, void const *input, void *contact_manager);
+/* The dispatcher selects a factory by the two shape types. */
+typedef c_havok_part_agent *(__cdecl *s_havok_pair_agent_factory)(void const *first_body, void const *second_body,
+	void const *input, void *contact_manager);
 
-// Both updates find parts of the second shape that overlap the first shape's expanded bounding box.
-// The swept query extends the box along the entire path. query creates agents for new candidates.
+/* Search the tree around the other body. The factory supplies agents for new children.
+   When reuse is enabled, movement of each corner by at most half the tolerance on each axis skips the search. */
 class c_havok_tree_overlap_updater
 {
 public:
-	void havok_tree_agent_update_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query);
+	void havok_tree_agent_update_overlaps(
+		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
+/* For a cast, extend the search box along the path. The tree supplies the shapes, but new child
+   bodies take their parent and placement from the moving body. */
 class c_havok_tree_swept_updater
 {
 public:
-	void havok_tree_agent_update_swept_overlaps(void const *a, void const *b, void const *input, s_havok_pair_agent_factory query);
+	void havok_tree_agent_update_swept_overlaps(
+		void const *other_body, void const *tree_body, void const *input, s_havok_pair_agent_factory factory);
 };
 
+/* Report overlapping child pairs until the collector stops. Welders search the tree inside a wrapper. */
 class c_havok_tree_penetration_query
 {
 public:
-	void havok_tree_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_convex_welder_penetrations(void const *a, void const *b, void const *input, void *collector);
-	void havok_welder_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_sphere_welder_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_tree_agent_penetrations(
+		void const *other_body, void const *tree_body, void const *input, void *collector);
+	void havok_reversed_convex_welder_penetrations(
+		void const *wrapper_body, void const *convex_body, void const *input, void *collector);
+	void havok_welder_agent_penetrations(
+		void const *other_body, void const *wrapper_body, void const *input, void *collector);
+	void havok_reversed_sphere_welder_penetrations(
+		void const *wrapper_body, void const *sphere_body, void const *input, void *collector);
 };
 
+/* Cast against each candidate child. The optional start collector receives contacts at the start.
+   Reversed casts also reverse the path before testing the wrapped tree. */
 class c_havok_tree_linear_cast : public c_havok_part_agent_list
 {
 public:
-	void havok_tree_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void havok_welder_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void havok_reversed_convex_welder_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void havok_reversed_sphere_welder_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void havok_tree_agent_linear_cast(
+		void const *other_body, void const *tree_body, void const *input, void *collector,
+		void *start_collector);
+	void havok_welder_agent_linear_cast(
+		void const *other_body, void const *wrapper_body, void const *input, void *collector,
+		void *start_collector);
+	void havok_reversed_convex_welder_cast(
+		void const *wrapper_body, void const *convex_body, void const *input, void *collector,
+		void *start_collector);
+	void havok_reversed_sphere_welder_cast(
+		void const *wrapper_body, void const *sphere_body, void const *input, void *collector,
+		void *start_collector);
 };
 
+/* Each candidate agent reports its closest points to the same collector. */
 class c_havok_tree_closest_points : public c_havok_part_agent_list
 {
 public:
-	void havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_convex_welder_proximity(void const *a, void const *b, void const *input, void *collector);
-	void havok_welder_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_sphere_welder_proximity(void const *a, void const *b, void const *input, void *collector);
+	void havok_tree_agent_closest_points(
+		void const *other_body, void const *tree_body, void const *input, void *collector);
+	void havok_reversed_convex_welder_proximity(
+		void const *wrapper_body, void const *convex_body, void const *input, void *collector);
+	void havok_welder_agent_closest_points(
+		void const *other_body, void const *wrapper_body, void const *input, void *collector);
+	void havok_reversed_sphere_welder_proximity(
+		void const *wrapper_body, void const *sphere_body, void const *input, void *collector);
 };
 
+/* Compose the child transform with its parent before testing the child for overlap. */
 class c_havok_transform_overlap_view
 {
 public:
 	char field_0[0xc];
 	c_havok_transform_child_agent *child_agent;
 
-	void havok_transform_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
-	void havok_transform_agent_penetrations_swapped(void const *a, void const *b, void const *input, void *collector);
+	void havok_transform_agent_penetrations(
+		void const *transform_body, void const *other_body, void const *input, void *collector);
+	void havok_transform_agent_penetrations_swapped(
+		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
+/* The pair agent reuses its triangle measures to test for negative separation. */
 class c_havok_capsule_triangle_overlap
 {
 public:
-	void havok_capsule_triangle_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_triangle_agent_penetrations(
+		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
 };
 
+/* The two capsule axes must be closer than the sum of their radii. */
 class c_havok_capsule_capsule_overlap_view
 {
 public:
-	void havok_capsule_capsule_agent_penetrations(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_capsule_agent_penetrations(
+		void const *first_body, void const *second_body, void const *input, void *collector);
 };
 
+/* Pass the new filter to the agent for the transformed child. */
 class c_havok_transform_filter_view
 {
 public:
 	char field_0[0xc];
 	c_havok_transform_child_agent *child_agent;
 
-	void havok_transform_agent_update_filter(void const *a, void const *b, void *input);
-	void havok_transform_agent_update_filter_swapped(void const *a, void const *b, void *input);
+	void havok_transform_agent_update_filter(void const *transform_body, void const *other_body, void *input);
+	void havok_transform_agent_update_filter_swapped(
+		void const *other_body, void const *transform_body, void *input);
 };
-
-#include "havok_collision_output.h"
 
 class c_havok_multisphere_contact_owner;
 
-// Keeps the contact id that its owner hands out for each sphere of a shape of up to eight, 0xffff for none,
-// and the terms that solve for a point's weights in the triangle's plane.
+/* The agent keeps the terms for computing triangle weights and one contact ID per sphere.
+   The owner takes an ID back when that sphere leaves contact. */
 class c_havok_multisphere_update_view
 {
 public:
+	enum { k_triangle_barycentric_term_count = 4, k_multisphere_max_spheres = 8 };
+
 	char unknown0[8];
 	c_havok_multisphere_contact_owner *owner;
-	float terms[4];
-	unsigned short ids[8];
+	float terms[k_triangle_barycentric_term_count];
+	unsigned short ids[k_multisphere_max_spheres];  /* Reverse sphere order, 0xffff for none. */
 
-	void havok_multisphere_triangle_agent_update(void const *a, void const *b, void const *input, void *collector);
+	void havok_multisphere_triangle_agent_update(
+		void const *multisphere_body, void const *triangle_body, void const *input, void *collector);
 };
 
 class c_havok_multiray_contact_owner;
 
-// a truth value of one byte, written this way to match the original's code
+/* Whether the contact manager accepted a point. This one-byte result matches the original's code. */
 struct s_havok_ray_contact_validity
 {
 	char value;
@@ -145,7 +180,7 @@ struct s_havok_ray_contact_validity
 	}
 };
 
-// whether a ray of the pair has a contact point, and its id
+/* A ray keeps its contact ID across updates while the contact stays valid. */
 struct s_havok_multiray_contact_entry
 {
 	s_havok_ray_contact_validity valid;
@@ -153,6 +188,7 @@ struct s_havok_multiray_contact_entry
 	unsigned short id;
 };
 
+/* The agent indexes contacts in the same order as its rays. */
 struct s_havok_multiray_contact_array
 {
 	s_havok_multiray_contact_entry *data;
@@ -169,80 +205,107 @@ CHECK_SIZE(s_havok_ray_contact_validity, 1);
 CHECK_SIZE(s_havok_multiray_contact_entry, 4);
 CHECK_SIZE(s_havok_multiray_contact_array, 0xc);
 
+/* A ray hit can add one contact. Reversing the pair flips just the new normals. */
 class c_havok_multiray_update_view
 {
 public:
+	enum { k_havok_ray_inline_capacity = 4 };
+
 	char unknown0[8];
 	c_havok_multiray_contact_owner *manager;
 	s_havok_multiray_contact_array entries;
-	s_havok_multiray_contact_entry inline_entries[4];
+	s_havok_multiray_contact_entry inline_entries[k_havok_ray_inline_capacity];
 
-	void havok_multiray_convex_agent_update(void const *a, void const *b, void const *input, void *collector);
-	void havok_convex_multiray_agent_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
+	void havok_multiray_convex_agent_update(
+		void const *multiray_body_arg, void const *convex_body_arg, void const *input, void *collector);
+	void havok_convex_multiray_agent_update(
+		void const *convex_body, void const *multiray_body, void const *input,
+		s_havok_collision_output *collector);
 };
 
+/* The sphere agent discards redundant triangle edge and vertex contacts before updating IDs. */
 class c_havok_sphere_contact_welder
 {
 public:
-	void havok_sphere_welder_update_contacts(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_sphere_welder_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
+	void havok_sphere_welder_update_contacts(
+		void const *sphere_body, void const *wrapper_body, void const *collision_input, void *collector);
+	void havok_reversed_sphere_welder_update(
+		void const *wrapper_body, void const *sphere_body, void const *input,
+		s_havok_collision_output *collector);
 };
 
+/* Find closest points using the child placement in world space. */
 class c_havok_transform_distance_view
 {
 public:
 	char field_0[0xc];
 	c_havok_transform_child_agent *child_agent;
 
-	void havok_transform_agent_closest_points(void const *a, void const *b, void const *input, void *collector);
-	void havok_transform_agent_closest_points_swapped(void const *a, void const *b, void const *input, void *collector);
+	void havok_transform_agent_closest_points(
+		void const *transform_body, void const *other_body, void const *input, void *collector);
+	void havok_transform_agent_closest_points_swapped(
+		void const *other_body, void const *transform_body, void const *input, void *collector);
 };
 
-
+/* Report the nearest face for a sphere center inside the box, or a contact within tolerance outside. */
 class c_havok_sphere_box_closest_view
 {
 public:
-	void havok_sphere_box_agent_closest(void const *a, void const *b, void const *input, void *collector);
+	void havok_sphere_box_agent_closest(
+		void const *sphere_body, void const *box_body, void const *input, void *collector);
 };
 
+/* Report the closer of the two candidate contacts if it lies within tolerance. */
 class c_havok_capsule_triangle_distance
 {
 public:
-	void havok_capsule_triangle_agent_closest(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_triangle_agent_closest(
+		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
 };
 
+/* Refresh the child list and append contacts from each child agent. */
 class c_havok_tree_contact_view : public c_havok_part_agent_list
 {
 public:
-	void havok_tree_agent_collect_contacts(void const *a, void const *b, void const *input, void *collector);
+	void havok_tree_agent_collect_contacts(
+		void const *other_body, void const *tree_body, void const *input, void *collector);
 };
-
 
 class c_havok_sphere_box_contact_owner;
 
+/* A sphere and a box keep one contact ID. The owner reclaims it when the contact is lost. */
 class c_havok_sphere_box_update
 {
 public:
 	char unknown0[8];
 	c_havok_sphere_box_contact_owner *owner;
-	unsigned short id;
+	unsigned short id;  /* 0xffff for no contact. */
 
-	void havok_sphere_box_agent_update(void const *a, void const *b, void const *input, void *collector);
+	void havok_sphere_box_agent_update(
+		void const *sphere_body, void const *box_body, void const *input, void *collector);
 };
 
+/* Refresh up to three contact IDs and append accepted points to the collision output. */
 class c_havok_capsule_triangle_update
 {
 public:
-	void havok_capsule_triangle_agent_update(void const *a, void const *b, void const *input, void *collector);
+	void havok_capsule_triangle_agent_update(
+		void const *capsule_body, void const *triangle_body, void const *input, void *collector);
 };
 
+/* The convex agent filters hidden contacts across children before refreshing their manifolds. */
 class c_havok_convex_contact_welder
 {
 public:
-	void havok_convex_welder_update_contacts(void const *a, void const *b, void const *input, void *collector);
-	void havok_reversed_convex_welder_update(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
+	void havok_convex_welder_update_contacts(
+		void const *first_body_, void const *container_body_, void const *input_, void *collector);
+	void havok_reversed_convex_welder_update(
+		void const *wrapper_body, void const *convex_body, void const *input,
+		s_havok_collision_output *collector);
 };
 
-#include "pair_agent_base.h"
+/* Returns the agent chosen by the input dispatcher for this ordered pair of shapes. */
+c_havok_part_agent *__cdecl havok_create_pair_agent(
+	void const *first_body, void const *second_body, void const *input, void *contact_manager);
 
 #endif

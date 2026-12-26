@@ -19,7 +19,9 @@ enum
 // @retail 0x313ef0
 void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
+	// Each solver result occupies eight bytes, one float for the impulse and one for internal use.
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
+		(s_havok_joint_operation_cursors *)output, (long)results, 8);
 	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
 	s_havok_joint_body_view const *second_body = (s_havok_joint_body_view const *)body_b;
 	__m128 world_a[k_hinge_body_a_vector_count];
@@ -33,11 +35,16 @@ void c_havok_hinge::build(s_havok_solver_input const *input, s_havok_solver_outp
 		angular.axis = world_a[_hinge_body_a_first_perpendicular];
 		angular.error_a = world_a[_hinge_body_a_second_perpendicular];
 		angular.error_b = world_b[_hinge_body_b_axle];
-		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_correction(&angular,
+			(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+
+		// Swap A's two directions and reverse B's axle for the second angular correction.
 		angular.axis = world_a[_hinge_body_a_second_perpendicular];
 		angular.error_a = world_a[_hinge_body_a_first_perpendicular];
 		angular.error_b = _mm_xor_ps(world_b[_hinge_body_b_axle], *(__m128 const *)joint_sign_bits);
-		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_correction(&angular,
+			(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 	}
-	havok_solver_constrain_world_pivots(&world_a[_hinge_vector_pivot], &world_b[_hinge_vector_pivot], (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+	havok_solver_constrain_world_pivots(&world_a[_hinge_vector_pivot], &world_b[_hinge_vector_pivot],
+		(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
 }

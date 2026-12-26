@@ -549,6 +549,9 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		row->a.m128_f32[3] = 1.0f / diagonal;
 		total_friction += property->friction;
 		total_impulse += property->impulse;
+
+		// The stored distance starts as separation plus bias. Shift part of it into
+		// this row's correction and carry only a nonpositive distance into the next step.
 		float distance = property->distance;
 #if GAME_BUILD
 		float gap = PORT_ROUNDED(point->position.m128_f32[3] - distance);
@@ -585,7 +588,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		}
 		else
 		{
-			// A flagged row pairs with the previous row for a joint solve.
+			// Replace the preceding single-row operation with one that solves both normals.
 			float coupling = linear_coupling(row, previous_row, body_a, body_b) * input->coupling_scale;
 			unsigned long *operation = *(unsigned long * const volatile *)&op;
 			operation[-1] = 0x50803;
@@ -621,14 +624,14 @@ void __cdecl havok_contact_build(void const *points_, long count,
 				friction_limit = 0.0f;
 			}
 		}
-		float tangent_length;
+		float tangent_length_squared;
 		bool retry;
 		do
 		{
 			// Rebuilding a degenerate tangent sets the friction limit to zero for this step.
 			state->tangent_b = cross_axis(state->tangent_a, normal);
-			tangent_length = sum_three(_mm_mul_ps(state->tangent_b, state->tangent_b));
-			retry = !(tangent_length > 0.001f);
+			tangent_length_squared = sum_three(_mm_mul_ps(state->tangent_b, state->tangent_b));
+			retry = !(tangent_length_squared > 0.001f);
 			if (retry)
 			{
 				long smallest = 0, first = 1, second = 2;
@@ -714,6 +717,7 @@ void __cdecl havok_contact_build(void const *points_, long count,
 		friction_op->coupling = -(inverse_determinant * coupling);
 		friction_op->maximum = maximum_friction;
 		friction_op->result_stride = 8;
+		// The two tangents use five words. Turning friction adds the radius as a sixth.
 		unsigned long *next_op = op + 5;
 		if (count > 1)
 		{
@@ -748,7 +752,8 @@ void __cdecl havok_contact_build(void const *points_, long count,
 				havok_contact_store_local_axis(angular_row->a, normal, body_a);
 				__m128 negative_normal = _mm_xor_ps(normal, *(__m128 const *)solver_sign_bits);
 				store_body_axis(angular_row->b, negative_normal, body_b);
-				angular_row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(angular_row->a, angular_row->b, body_a, body_b)) + 1.1920928955078125e-7f);
+				angular_row->a.m128_f32[3] = 1.0f / (sum_three(angular_diagonal_terms(
+					angular_row->a, angular_row->b, body_a, body_b)) + 1.1920928955078125e-7f);
 				float inverse_radius = 1.0f / state->radius;
 				havok_contact_store_friction_radius(friction_op->radius, state->radius);
 				friction_op->opcode = 0x61808;

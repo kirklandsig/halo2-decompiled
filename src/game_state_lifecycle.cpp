@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Each map starts with two empty checkpoint slots. Repeated quick reverts select the older checkpoint.
+// A new map forgets both checkpoints and sets up the header for future saves.
+// Repeated quick reverts select the older checkpoint.
 
 #include "base_definitions.h"
 #include "map_tags_and_load_progress.h"
@@ -21,7 +22,8 @@ PRIVATE void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
-// Enable write combining only for the graphics device.
+/* Makes the memory of the game state writable. Its last 0x40000 bytes, the part for the graphics device, are
+   write-combined. */
 static __forceinline void game_state_protect_memory(byte *base_address)
 {
 	XPhysicalProtect(base_address, k_game_state_cpu_bytes, PAGE_READWRITE);

@@ -3,8 +3,6 @@
 #ifndef MATCHMAKING_HOPPER_DEFAULTS_H
 #define MATCHMAKING_HOPPER_DEFAULTS_H
 
-struct s_built_hopper;
-
 /* The slots of the built-in hoppers */
 enum e_default_hopper
 {
@@ -17,8 +15,10 @@ enum e_default_hopper
 	_default_hopper_unrestricted_team  /* two teams of 2 to 4, with parties of any size */
 };
 
-/* matchmaking_hopper_file_initialize visits all 16 slots. Those without a built-in hopper stay empty and fail the
-   hopper validity check. */
+struct s_built_hopper;
+
+/* Clears the slot and fills it for an e_default_hopper index. Other indices leave a zeroed slot that fails the
+   validity check. */
 void __fastcall matchmaking_hopper_build_default(s_built_hopper *hopper, long index);
 
 #endif

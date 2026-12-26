@@ -40,7 +40,7 @@ static __forceinline long local_player_first_index(void)
 /* The HUD queue ignores empty text and skips messages addressed to NONE. */
 static __forceinline void main_print_message(long local_player_index, long string_handle)
 {
-	word text[0x100];
+	word text[k_localized_text_capacity];
 
 	text[0] = 0;
 	if (g_hud_tag_settings && g_hud_tag_settings->string_list != NONE)

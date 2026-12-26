@@ -27,17 +27,17 @@ void __fastcall resource_loading_start_requested_waits(void);
    requests a short wait for geometry and textures. */
 void camera_observer_cameras_enter_level_part(void);
 
-/* For clusters with flag 2, start with doors shut and add visibility through open portals with flag 4.
+/* For clusters with doors, start with the doors shut and add visibility through open doors.
    Repeat until no more clusters appear, keeping only those in the starting cluster's ordinary row. */
 void __fastcall cluster_get_visible_clusters(
-	short index, s_cluster_visibility_bits_view const *table, dword *output);
+	short start_cluster, s_cluster_visibility_bits_view const *table, dword *output);
 
 /* NONE accepts any fog. The high bit of a fog reference selects a plane lookup instead of a
    direct index into the scenario palette. */
 bool __fastcall cluster_contains_fog(long cluster_index, long fog_tag_index);
 
 /* Resets the camera of one local player to the default view with no command yet. */
-void __stdcall camera_observer_reset(void *player_);
+void __stdcall camera_observer_reset(void *observer_memory);
 
 /* Resets the camera of every local player and forgets their clusters when a map starts. */
 void camera_observer_cameras_reset_all(void);
@@ -60,20 +60,20 @@ enum e_predicted_resource_mode
 bool __fastcall predicted_resources_request(s_predicted_resource_block const *block, short mode);
 
 /* Asks for the resources of a cluster or the geometry of an instance definition of the current structure. */
-void __fastcall structure_bsp_request_resources(short bsp_index, long index, bool sections);
+void __fastcall structure_bsp_request_resources(short bsp_index, long index, bool request_instance_definition);
 
 /* A section index of NONE requests all sections. Consecutive requests for the same model skip the shader
-   bitmap predictions and the extra geometry block. */
+   bitmaps and light transfer data. */
 void __fastcall render_model_request_resources(long tag_index, long section_index);
 
 /* Asks for the textures of every bitmap named in a list of tag references. */
 void __fastcall bitmap_references_request_textures(s_bitmap_tag_reference_list const *block);
 
-/* Builds collision shapes for instance definitions with a positive collision count. */
+/* Builds collision shapes for instance definitions that have collision surfaces. */
 void __fastcall structure_bsp_build_instance_shapes(long tag_index);
 
 /* Updates each local view before predicting resources from its final position. */
-void __stdcall camera_observer_update_all(real dt);
+void __stdcall camera_observer_update_all(real elapsed_seconds);
 
 extern real g_camera_observer_time_step;
 

@@ -27,10 +27,10 @@ void c_havok_velocity_bias_contact::build(s_havok_solver_input const *input, s_h
 		{
 			s_havok_contact_velocity_bias *record = (s_havok_contact_velocity_bias *)havok_solver_append_callback(
 				(t_havok_solver_callback)havok_contact_apply_velocity_bias, k_velocity_bias_callback_size, input, cursors);
-			float scale = scale_b;
+			float sign = scale_b;
 			for (int i = 0; i < k_velocity_component_count; ++i)
 			{
-				record->velocity[i] = scale * velocity[i];
+				record->velocity[i] = sign * velocity[i];
 			}
 			record->terms = (s_havok_contact_solver_row *)(start + contact_bytes);
 		}

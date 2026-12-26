@@ -13,7 +13,7 @@
 #include "x87_round.h"
 
 // In either animation mode s_tracked_point begins at 0x3ec. Its x coordinate
-// overlaps the last word of s_biped_record. The offset lasts one tracking update.
+// occupies the last four bytes of s_biped_record. The offset lasts one tracking update.
 struct s_animation_driven_biped : s_biped_record
 {
 	real tracked_y;
@@ -42,7 +42,8 @@ void __stdcall biped_mark_airborne(long object_index)
 	object_set_physics_at_rest(object_index, false);
 }
 
-// Apply the change now or let animation tracking take it on the next physics tick.
+// At the end of a move-up or move-down animation, correct the difference between the
+// animated and actual pelvis positions. A change of animation set or mode moves the biped at once.
 // @retail 0xe5840
 void biped_apply_animation_offset(long object_index, vector3f const *offset, bool move_now)
 {
@@ -53,7 +54,7 @@ void biped_apply_animation_offset(long object_index, vector3f const *offset, boo
 	{
 		if (move_now)
 		{
-			// Byte addressing keeps the compiler from combining the x and y additions.
+			// Keep the separate address for the y and z reads.
 			point3f const *position =
 				(point3f const *)((byte *)biped + offsetof(s_object_common_datum, position));
 			point3f destination;

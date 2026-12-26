@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A box sweep starts at the root of the collision grid with the full path available.
+// A MOPP linear cast supplies the path of the moving box's centre and its padded half extents.
+// The sweep starts at the root of the collision grid with the full path available.
 #include <xmmintrin.h>
 
 // 1 / 65536: converts fixed-point grid units per world unit to root-cell units per world unit.
@@ -67,7 +68,9 @@ inline __m128 havok_grid_setup_broadcast_scale(float value)
 inline float havok_grid_sum_half_extents(__m128 const &half_extents)
 {
 	float sum;
-	_mm_store_ss(&sum, _mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, 0xaa), _mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, 0x55), half_extents)));
+	_mm_store_ss(&sum, _mm_add_ss(
+		_mm_shuffle_ps(half_extents, half_extents, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(half_extents, half_extents, 0x55), half_extents)));
 	return sum;
 }
 
@@ -93,7 +96,8 @@ public:
 	void havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector);
 };
 
-// The root uses one coordinate unit per 65536 fixed-point units for both endpoints and half extents.
+// The root uses one coordinate unit per 65536 fixed-point units for the endpoints and axis-aligned
+// half extents. The three-axis reach uses the input half extents before this conversion.
 // The optional second collector receives the closest points at the start of the path.
 // @retail 0x3028c0
 void c_havok_grid_sweep_walker::havok_grid_sweep_box(s_havok_grid_sweep_input const *input_, long hit_collector, long initial_contact_collector)

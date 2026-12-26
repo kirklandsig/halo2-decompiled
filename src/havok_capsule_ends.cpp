@@ -53,8 +53,8 @@ void c_havok_capsule_target_view::havok_capsule_set_description(s_havok_capsule_
 }
 
 // Gives the end of the segment furthest along the direction, the second end when both are equally far.
-// The fourth term encodes the end's byte offset from the first end inside the float bits of 0.5, which
-// c_physics_capsule_shape::gather reads back to recover the end.
+// The convex search saves the low 16 bits of the fourth component as the vertex ID.
+// For a capsule this is the byte offset from endpoint_a that gather uses to recover the endpoint.
 // @retail 0x2ddd30
 void c_physics_capsule_shape::get_support(__m128 const *direction, __m128 *out) const
 {

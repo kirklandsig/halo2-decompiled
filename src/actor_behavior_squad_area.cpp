@@ -14,9 +14,9 @@
 
 enum
 {
-	k_squad_area_types = 5, // Area types zero and two in squad_begin_area_search.
+	k_squad_area_types = 5, // Default and preferred areas, bits 0 and 2 in the squad's area filter.
 	_firing_position_search_squad_area = 4,
-	k_foot_patrol_failure_limit = 4
+	k_foot_path_exclusion_limit = 4
 };
 
 #define k_squad_arrival_distance 0.6f
@@ -43,7 +43,8 @@ short __stdcall actor_behavior_squad_area_priority(long actor_index)
 }
 
 // Remember positions the actor reaches so it can try a different one next time.
-// Only a failed search stops the move. A failed claim can still add to the history.
+// Only an empty search fails this callback. If movement cannot start, remember the candidate
+// immediately in a vehicle, or once the path exclusion mask exceeds the limit on foot.
 // @retail 0x1bcd00
 bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 {
@@ -54,7 +55,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 	{
 		byte *scratch;
 		s_firing_position_request request;
-		long owner_index;
+		long previous_owner_index;
 		bool has_valid_search_path;
 
 		if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) &&
@@ -71,7 +72,7 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 		request.prefers_forward_positions = true;
 		request.restricts_default_areas = actor->threat_level <= _threat_search_complete;
 		scratch = ai_scratch_buffer_get();
-		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &owner_index, scratch,
+		s_reference reference = actor_find_firing_position(actor_index, &request, 0, &previous_owner_index, scratch,
 			&has_valid_search_path);
 		if (REFERENCE_EQUAL(reference, g_firing_position_none))
 		{
@@ -82,9 +83,9 @@ bool __stdcall actor_behavior_squad_area_move(long actor_index, s_slot *slot)
 		{
 			s_reference candidate = reference;
 
-			reference = actor_adopt_firing_position(actor_index, reference, owner_index, scratch, has_valid_search_path, true);
+			reference = actor_adopt_firing_position(actor_index, reference, previous_owner_index, scratch, has_valid_search_path, true);
 			if (REFERENCE_EQUAL(reference, g_firing_position_none) &&
-				(actor->path_exclusion_mask > k_foot_patrol_failure_limit || actor->vehicle_index != NONE))
+				(actor->path_exclusion_mask > k_foot_path_exclusion_limit || actor->vehicle_index != NONE))
 			{
 				actor_remember_firing_position(actor_index, candidate, false);
 			}

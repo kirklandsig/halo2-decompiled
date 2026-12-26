@@ -8,7 +8,8 @@
 #include "new_hud_player_style.h"
 #include "local_player_lookup.h"
 
-/* The player models whose HUD has the second style. */
+/* Representations 1 and 3 are the same character in the two sets of player models.
+   first_person_character_from_player maps 1 to 3 in multiplayer. */
 enum
 {
 	k_first_alternate_style_model = 1,

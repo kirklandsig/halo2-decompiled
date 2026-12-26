@@ -15,23 +15,24 @@ void __fastcall liquids_deactivate();
 /* The game state allocator owns the storage, so disposal only drops the reference. */
 void __fastcall liquids_dispose();
 
+/* Releases one liquid. An inactive pool or an index of NONE has no effect. */
 void __stdcall liquid_delete(long index);
 
-/* Each liquid has room for three 80-byte noise records. The caller supplies the arc index. An inactive
-   pool or a liquid index of NONE gives a null result. */
-byte *__fastcall liquid_get_arc_noise(long index, long element_index);
+/* Returns the noise record for arc_index (0 to 2, unchecked), or null for an inactive pool or a liquid index of
+   NONE. */
+byte *__fastcall liquid_get_arc_noise(long index, long arc_index);
 
 /* The collision test uses this index to ignore the source object. An inactive pool or a liquid index of
    NONE gives NONE. The lookup does not check whether the slot is occupied. */
 long __fastcall liquid_get_object(long index);
 
-/* Effects set the opacity of every matching kind 0 liquid on the object. The value stays in the range 0 to
-   1 and can follow the fraction of an effect event still to run. */
-void __fastcall liquid_set_opacity_on_object(long tag_index, long object_index, real value);
+/* Clamps opacity to 0 through 1 for every effect-driven liquid with this tag on the object. An inactive pool or
+   either index set to NONE has no effect. */
+void __fastcall liquid_set_opacity_on_object(long tag_index, long object_index, real opacity);
 
-/* Creating a liquid requires a marker name. Kind 2 always returns NONE. On a projectile, kind 2 moves the
-   endpoints of kind 1 liquids in the owner's object tree to the projectile's current position and
-   restarts their fade. */
+/* Returns a new liquid index or NONE if the pool is unavailable or full, an index is NONE or the tag lacks a
+   marker. A retarget request always returns NONE. On a projectile it moves the targeted arcs in the owner's
+   object tree to the projectile and restarts their fade. */
 long __stdcall liquid_create_or_retarget(long tag_index, long object_index);
 
 /* A hidden object or parent normally hides the liquid too. An item held in hand still shows it. */

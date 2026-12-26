@@ -1,4 +1,4 @@
-/* The last step of placing a decal: its record, and its quads in the vertex cache. */
+/* Projecting a decal onto level geometry, clipping it to faces and storing the resulting quads for drawing. */
 
 #ifndef DECAL_QUAD_CREATION_H
 #define DECAL_QUAD_CREATION_H
@@ -8,29 +8,35 @@
 #include "vector_magnitudes.h"
 #include "layout_checks.h"
 
+/* Distance above the surface in world units. */
+#define k_decal_surface_offset 0.00390625f
+
+enum
+{
+	k_decal_vertex_limit = 1024, /* all clipped polygons of one decal */
+	k_decal_quad_corner_count = 4,
+	k_decal_projection_edge_count = 2,
+	k_decal_normal_component_count = 3
+};
+
 struct s_collision_test_result;
 struct s_bitmap_tag;
 struct s_bitmap_sequence;
 struct s_bitmap_sprite;
 
-/* How far a decal lies off the surface */
-#define k_decal_surface_offset 0.00390625f
-
-enum { k_decal_vertex_limit = 1024 };  /* of a decal, before it is made of quads */
-
-/* The rectangle of a decal in space. The corners and the two edges from the first corner are flattened along
-   axis, the main axis of the plane; positive tells whether the plane faces the positive way along it. */
+/* The mesh clipper flattens this rectangle along the dominant axis of its plane normal.
+   The two edges lead from corner 0 to corners 1 and 3. */
 struct s_decal_projection_quad
 {
 	transform4x3f matrix;
 	box2f bounds;
 	plane3f plane;
 	short axis;
-	bool positive;
+	bool positive; /* sign of the normal along axis */
 	byte unknown57;
-	point2f corners[4];
-	vector2f edges[2];
-	real inverse_determinant;  /* turns flattened points into texture coordinates */
+	point2f corners[k_decal_quad_corner_count];
+	vector2f edges[k_decal_projection_edge_count];
+	real inverse_determinant;  /* zero for a short edge, otherwise converts to texture coordinates */
 };
 
 /* The rectangle a decal starts from. orientation_bounds holds the lowest and highest i, then j, then k of the
@@ -38,21 +44,25 @@ struct s_decal_projection_quad
 struct s_decal_projection_frame
 {
 	s_decal_projection_quad quad;
-	real_bounds orientation_bounds[3];
-	real radius;
+	real_bounds orientation_bounds[k_decal_normal_component_count];
+	real radius; /* scaled radius in projection space */
 	transform4x3f matrix;
 	box2f bounds;
 };
 
-/* What is worked out for a decal before it is made: its rectangle, its sprite and the part of the bitmap
-   shown */
+/* Placement chooses a projection and a sprite for the clipper. If there is no usable sprite,
+   the texture covers the entire bitmap and sequence and frame stay null. */
 struct s_decal_preparation
 {
 	s_decal_projection_frame projection;
 	box2f texture_bounds;
 	short sequence_index;
 	short frame_index;
-	union { short bitmap_index; byte bitmap_index_low; };
+	union
+	{
+		short bitmap_index;
+		byte bitmap_index_low; /* the live decal stores just this byte */
+	};
 	short unknown102;
 	s_bitmap_tag *bitmap;
 	s_bitmap_sequence *sequence;
@@ -76,13 +86,14 @@ struct s_decal_chain_state
 	long sequence_choice;
 };
 
+/* The mesh clipper pairs each surviving position with its texture coordinates. */
 struct s_decal_clipped_vertex
 {
 	point3f position;
 	point2f texture;
 };
 
-/* The polygons a decal was cut into: their vertices one after the other, and the size of each */
+/* The clipper appends vertices in face order. Each polygon size counts consecutive vertices. */
 struct s_decal_clipped_polygons
 {
 	s_decal_clipped_vertex vertices[k_decal_vertex_limit];
@@ -91,8 +102,9 @@ struct s_decal_clipped_polygons
 	short polygon_count;
 };
 
-/* Makes the decal of the polygons, each of which becomes a fan of quads, and returns the tag of the next decal in the
-   chain, or NONE. */
+/* Stores each polygon as a fan of quads and links the decal into the clusters it reaches. An instance
+   supplies a transform to world space, level geometry passes null. Returns the next tag in the chain
+   or NONE at the end, on empty input, without a hit cluster or if allocation fails. */
 long __stdcall decal_create_from_polygons(
 	s_decal_preparation const *preparation, transform4x3f const *transform, long tag_index,
 	s_collision_test_result const *placement, bool is_permanent, s_decal_clipped_polygons const *polygons,

@@ -21,7 +21,9 @@ static inline bool geometry_part_type_takes_lightmap(long type)
 	return true;
 }
 
-// Unrecognized part types take a lightmap by default.
+/* Returns true for part types 4 and 5 (s_geometry_part_range::type). Surface lighting skips the
+   lightmap for them, visible_geometry_set_vertex_bounds enables position decompression (flag 1),
+   and render_model_draw_with_nodes limits drawing to matching parts. */
 // @retail 0x13d9f0
 bool geometry_part_skips_lightmap(long type)
 {

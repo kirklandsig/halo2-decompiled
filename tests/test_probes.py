@@ -1,3 +1,8 @@
+"""Test how the source probes report compiler errors and timeouts.
+
+Run pytest tests/test_probes.py. frame_probe limits diagnostics to 110
+characters and flag_sweep to 120.
+"""
 from matching import probes
 
 

@@ -1,10 +1,19 @@
-/* The life of an actor: its creation from a placement, the strength and weapons of its unit, its update
-   every tick and its removal. */
+/* Actors start at squad placements or take over existing units. Each tick they sense nearby actors,
+   update their movement and react to combat. A death can leave equipment or spawn another actor. */
 
 #ifndef ACTOR_LIFECYCLE_H
 #define ACTOR_LIFECYCLE_H
 
 #include "base_definitions.h"
+#include "vector_magnitudes.h"
+#include "layout_checks.h"
+
+enum e_actor_radius_filter
+{
+	_actor_radius_nonhostile = 0,
+	_actor_radius_hostile,
+	_actor_radius_all
+};
 
 struct s_actor_moving;
 struct s_actor_point_request;
@@ -12,37 +21,39 @@ union point3f;
 union vector3f;
 struct s_squad_starting_location;
 
-#include "vector_magnitudes.h"
-#include "layout_checks.h"
-
-/* Constructed placements use the same offsets as squad starting locations. */
+/* A temporary starting location for a spawn, laid out like s_squad_starting_location.
+   The constructor clears the first byte of the script name and sets unused indices to NONE. */
 struct s_actor_spawn_placement
 {
 	s_actor_spawn_placement();
 	volatile long location_name;
 	point3f position;
-	short output_index;
+	short output_index; /* Path node, or NONE for world coordinates. */
 	byte unknown12[2];
 	union
 	{
-		struct { real yaw, pitch; };
-		vector2f facing_angles;
+		struct
+		{
+			real yaw;
+			real pitch;
+		};
+		vector2f facing_angles; /* Yaw and pitch in radians. */
 	};
 	long spawn_flags;
 	short character_type_index;
-	short main_armament_index;
+	short main_armament_index; /* Weapon palette indices of NONE defer to the squad. */
 	short backup_armament_index;
 	byte unknown26[2];
 	short vehicle_type_index;
 	short vehicle_seat_mode;
-	short grenade_type;
+	short grenade_type; /* Placement choices start at one. Zero defers to the squad. */
 	short creature_count;
 	long unit_variant;
 	long vehicle_variant;
-	real initial_move_distance;
+	real initial_move_distance; /* Positive for an initial move straight ahead, in world units. */
 	short placement_index;
 	short initial_action;
-	byte command_script_name;
+	byte command_script_name; /* First byte of the name in the starting location. */
 	byte unknown41[0x60 - 0x41];
 	short command_script_index;
 };
@@ -54,15 +65,12 @@ CHECK_OFFSET(s_actor_spawn_placement, creature_count, 0x2e);
    when there is none left. The search skips clumps at least 6 units beyond the radius. */
 s_actor_moving *__fastcall actor_find_next_nearby(s_actor_point_request *request);
 
-enum e_actor_radius_filter
-{
-	_actor_radius_nonhostile = 0,
-	_actor_radius_hostile,
-	_actor_radius_all
-};
+/* Search around point in world units. The filter tests each clump's hostility toward team. */
 void __fastcall actor_radius_iterator_initialize(
 	s_actor_point_request *request, short team, const point3f *point, short filter, real radius);
 
+/* Only an impulse above the character's threshold is saved. Normalize its direction,
+   using world forward for a zero vector. */
 void __fastcall actor_record_impulse(long actor_index, const vector3f *direction, real magnitude);
 
 /* Writes a unit vector along the current movement or, for an actor that stands still, toward the
@@ -70,6 +78,8 @@ void __fastcall actor_record_impulse(long actor_index, const vector3f *direction
    no length. */
 bool __fastcall actor_get_movement_direction(long actor_index, void *direction_out);
 
+/* Return true for a nonzero combat direction when the actor has a target, runs combat behavior
+   and tracks a threat above the perceived level. */
 bool __fastcall actor_get_firing_direction(long actor_index, vector3f *direction);
 
 /* Returns the vertical speed for the jump height class of the character. Class 7 has no limit and gives
@@ -81,24 +91,28 @@ real __fastcall actor_get_jump_speed(long actor_index);
    creatures. */
 void __fastcall actor_refresh_movement_state(long actor_index);
 
-/* The actor tracks damage by attacker, counting one fifth of player damage and all other damage. */
-void __stdcall actor_on_damage(long actor_index, word type, long object_index, real amount, long direction);
+/* Update the attacker's prop if known or newly found. Its tracking record counts one fifth
+   of damage from players and all damage from others. The direction is a vector address or zero. */
+void __stdcall actor_on_damage(long actor_index, word damage_type, long attacker_index, real amount, long direction);
 
 /* Chooses a response by comparing the combat strengths of the two weapons. */
 void __fastcall actor_on_weapon_trade(long actor_index, long old_weapon, long player_index, long new_weapon);
 
-/* Returns the actor index for a new unit or swarm, or NONE. */
+/* Return the actor index or NONE. With substitute set, the squad may choose a replacement
+   character. Discard the new unit or swarm if its controller could not be created. */
 long __stdcall actor_create_from_placement(
 	long character_index, long squad_index, s_squad_starting_location const *placement, bool substitute);
 
-/* Sets vitality and equips the unit. */
+/* Set vitality and equip the unit. A primary tag other than NONE replaces the inventory.
+   Try the secondary in the other hand when allowed. Grenade types here start at zero. */
 void __fastcall actor_initialize_unit_loadout(
 	long primary_tag, long character_index, long unit_index, long secondary_tag, short grenade_type);
 
 /* Rotates sight checks among active actors, removes pending deletions and runs behaviors. */
 void __fastcall actor_update_all();
 
-/* Spawns an actor at the given point in the dead unit's squad and activates it immediately if unsquadded. */
+/* Return the new actor index or NONE. Inherit the dead unit's squad and activate immediately
+   if unsquadded. A nonpositive creature_count requests three creatures. */
 long __fastcall actor_spawn_on_unit_death(
 	point3f const *point, long unit_index, long character_index, short creature_count);
 

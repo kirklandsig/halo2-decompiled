@@ -1,4 +1,4 @@
-/* Finding suitable firing positions relative to a target. */
+/* Preparing an actor's search, testing individual firing positions and finding nearby squad positions. */
 
 #ifndef FIRING_POSITION_SEARCH_H
 #define FIRING_POSITION_SEARCH_H
@@ -28,11 +28,14 @@ void __fastcall firing_position_measure_target_offset(
 bool __fastcall firing_position_evaluate_fallback(
 	long actor_index, s_firing_position_search *search, s_firing_position_candidate_view *entry);
 
-/* Tells whether the areas of the actor's squad hold a firing position within radius of the point. */
+/* Looks inside the radius in the squad's areas. A positive path_distance also limits ground routes
+   to less than that distance. Flyers instead need clear flight from 0.1 units above the point. */
 bool __fastcall squad_has_nearby_firing_position(
 	long actor_index, s_path_node_position const *point, long sector, real radius, real path_distance);
 
-/* Sets up the target, movement limits and lines of fire used to score positions. */
+/* Fills in the request in place despite the const parameter. A zero travel limit takes the default
+   for the actor's movement. Squad area searches have no target. Otherwise an explicit point takes
+   precedence over the retreat threat or current target. */
 void __stdcall firing_position_search_prepare(long actor_index, s_firing_position_request const *request);
 
 #endif

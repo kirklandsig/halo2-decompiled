@@ -211,8 +211,9 @@ bool file_read_string(s_file_location const *reference, long size, char *buffer)
 	return result;
 }
 
-/* Counts the distinct names in the font table and writes at most maximum_count file references in the given directory.
-   The first name keeps its case. Later names are lowercased before comparison. */
+/* Counts up to k_font_table_slot_count distinct names and writes at most maximum_count file references.
+   The first name keeps its case. Later names are lowercased before comparison. The original table text
+   stays intact for the copy to the utility drive. */
 // @retail 0x121790
 long font_table_parse(char const *text, s_file_location const *directory, s_file_location *files, long maximum_count)
 {
@@ -335,7 +336,7 @@ bool fonts_copy_to_utility_drive(void)
 			long count = font_table_parse(text, &source, source_files, k_font_table_slot_count);
 			font_table_parse(text, &destination, destination_files, k_font_table_slot_count);
 
-			// The queued writes require the destination files to be absent.
+			// Both the table and the fonts are opened with _async_file_only_if_absent.
 			if (file_ref_exists(&destination))
 			{
 				s_file_location old_files[k_font_table_slot_count];
@@ -448,7 +449,7 @@ void font_header_load(long file_index, char const *name, bool wait)
 	s_font_cache_entry *entry = &g_font_loading_storage.entries[file_index];
 	s_async_task task;
 
-	// Keep the pending store ahead of task setup in the original build.
+	// Set pending before submitting the task. A failed open clears it, but a successful read leaves it set.
 	*(volatile bool *)&entry->pending = true;
 	memset(&task, 0, sizeof(task));
 	csstrncpy(task.font_header_load.name, name, sizeof(task.font_header_load.name));
@@ -511,6 +512,8 @@ short font_get_kerning(s_font_header const *header, dword first_character, dword
 		second_character <= k_last_character_with_kerning &&
 		(header->kerning_characters[first_character >> k_kerning_word_shift] & (1 << (first_character & k_kerning_bit_mask))))
 	{
+		// The bit test rules out absent first characters. Pairs are sorted by first character,
+		// then by second, so each search stops as soon as it passes its target.
 		long index = 0;
 
 		do
@@ -560,8 +563,8 @@ static inline word font_character_pixel(long alpha, long color)
 	return (word)((((alpha << 1) | (alpha & 1)) << k_font_pixel_alpha_shift) | color);
 }
 
-/* The top two bits of a byte of compressed pixels tell what it stands for: a run of clear or of solid pixels, one pixel
-   with an optional run, or two pixels. The last two store three alpha bits per pixel. */
+/* The top two bits select a run, one pixel followed by an optional run, or two pixels.
+   A zero-length clear run introduces a literal 16-bit pixel and changes the current color. */
 enum e_font_pixel_code
 {
 	_font_pixels_clear_run = 0,
@@ -677,7 +680,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 			   high byte first, whose color carries over to subsequent pixels. */
 			if (run == 0 && type == _font_pixels_clear_run)
 			{
-				/* The original reads the high byte through a reference. */
+				/* Written this way to match the original's code. */
 				word high_bits = source[1] << 8;
 				word const &high = high_bits;
 				word literal_pixel = source[2] | high;
@@ -693,7 +696,7 @@ long font_character_decode_pixels(long size, void const *pixels, void *destinati
 				// An ordinary run repeats the current color without changing it.
 				if (output)
 				{
-					byte alpha = type == _font_pixels_clear_run ? 0 : k_font_alpha_mask;
+					byte alpha = type == _font_pixels_clear_run ? 0 : 7;
 					word pixel = font_character_pixel(alpha, color);
 
 					for (long i = 0; i < run; i++)

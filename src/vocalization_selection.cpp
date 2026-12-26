@@ -93,7 +93,7 @@ enum
 	k_rule_require_search = 0x40,
 	k_rule_require_player_order = 0x80,
 	k_rule_check_source_representation = 0x100,
-	k_unit_blocks_dialogue_bit = 3,
+	k_unit_camouflage_active_bit = 3,
 	k_target_player_order_bit = 4,
 	k_dialogue_joint_search = 0x1b,
 	k_dialogue_target_search = 0x22,
@@ -185,16 +185,21 @@ void machine_portals_initialize_for_bsp(void)
 void vocalization_resolve_overlap(s_vocalization_record *current, s_vocalization_record const *previous)
 {
 	s_vocalization_table *table = vocalization_get_definitions();
-	if (current->scheduled_time >= previous->scheduled_time && current->scheduled_time < previous->scheduled_time + previous->duration)
+	if (current->scheduled_time >= previous->scheduled_time &&
+		current->scheduled_time < previous->scheduled_time + previous->duration)
 	{
 		bool close = abs(current->scheduled_time - previous->scheduled_time) < k_simultaneous_line_window_ticks;
 		s_vocalization_definition *definition = &table->entries[current->type];
-		if ((previous->has_started && previous->object_index == current->object_index && current->priority < k_same_speaker_interrupt_priority) ||
+		// Before playback starts, a simultaneous reply can win a tie against a line with no parent.
+		if ((previous->has_started && previous->object_index == current->object_index &&
+			 current->priority < k_same_speaker_interrupt_priority) ||
 			(definition->overlap_priority < previous->priority &&
 			 (previous->has_started || current->priority <= previous->priority || !close) &&
-			 (previous->has_started || current->priority != previous->priority || !close || current->parent == NONE || previous->parent != NONE)))
+			 (previous->has_started || current->priority != previous->priority || !close ||
+			  current->parent == NONE || previous->parent != NONE)))
 		{
-			current->scheduled_time = previous->scheduled_time + previous->duration + real_to_long(g_game_time_globals->ticks_per_second * k_line_spacing_seconds);
+			current->scheduled_time = previous->scheduled_time + previous->duration +
+				real_to_long(g_game_time_globals->ticks_per_second * k_line_spacing_seconds);
 		}
 	}
 }
@@ -276,7 +281,7 @@ long vocalization_can_play_queued_line(long index, s_vocalization_table *table, 
 	{
 		result = false;
 	}
-	// Rejection only cancels the sound. The caller may still need to send the message.
+	// The caller drops the line and its queued replies but can still deliver the event's message.
 	if (!result && has_pending_event)
 	{
 		bool has_message = false;
@@ -1316,6 +1321,7 @@ void level_wind_sample_noise(vector3f *out, real const *position, real scale, re
 		sample += k_wind_rounding_bias;
 		index = *(dword *)&sample & k_wind_sample_mask;
 
+		// Index all 64 samples of this band from the start of its first row.
 		out->i += g_level_wind.cell_field.noise[i * k_wind_rows_per_band][index].i;
 		out->j += g_level_wind.cell_field.noise[i * k_wind_rows_per_band][index].j;
 		out->k += g_level_wind.cell_field.noise[i * k_wind_rows_per_band][index].k;
@@ -1807,7 +1813,8 @@ void vocalization_on_playback_start(long record_index, long object_index, short 
 			s_vocalization_definition *definition = &table->entries[type];
 			// The line can stop either participant for a different length of time.
 			if (actor && VOCALIZATION_FIELD(definition, real, speaker_pause) > 0.0f)
-				actor_extend_movement_pause(object->actor_index, (short)audio_response_ticks(VOCALIZATION_FIELD(definition, real, speaker_pause)));
+				actor_extend_movement_pause(object->actor_index,
+					(short)audio_response_ticks(VOCALIZATION_FIELD(definition, real, speaker_pause)));
 			if (VOCALIZATION_FIELD(definition, real, target_pause) > 0.0f && other &&
 				((1 << ((s_object_common_datum *)other)->object_type) & k_object_unit_mask) && ((s_unit_record *)other)->actor_index != NONE)
 			{
@@ -1935,10 +1942,11 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 		{
 			actor = actor_get(actor_index);
 			if (actor && (actor->close_approach_flag ||
-				((actor->pursuit_flag || actor_behavior_find_level(actor_index, _behavior_retreat_group) != NONE) && priority < k_immediate_dialogue_priority)))
+				((actor->pursuit_flag || actor_behavior_find_level(actor_index, _behavior_retreat_group) != NONE) &&
+				 priority < k_immediate_dialogue_priority)))
 				eligible = false;
 		}
-		if ((bool)((object->state_flags >> k_unit_blocks_dialogue_bit) & 1))
+		if ((bool)((object->state_flags >> k_unit_camouflage_active_bit) & 1))
 			eligible = false;
 		if ((object->object_type != _object_kind_biped || ((s_biped_record *)object)->biped_stun_ticks <= 0) && eligible &&
 			(previous_index == NONE || unit_dialogue_get_name(object_index) !=
@@ -1946,7 +1954,8 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 		{
 			if (actor)
 			{
-				// The rule must allow every active behavior. A script can still veto the line.
+				// The rule must allow both the actor's alert state and its role on foot or in a vehicle.
+				// A command script can still veto the line.
 				dword mask = actor_behavior_get_state_mask(actor_index);
 				if ((rule->behavior_mask & mask) != mask)
 				{
@@ -1999,7 +2008,7 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 			if (eligible)
 			{
 				word flags = rule->flags;
-				// Favor a speaker already targeting the participant named by the rule.
+				// Each flag requires the actor to be targeting that participant and rewards a match.
 				if ((flags & k_rule_target_is_current) && actor)
 				{
 					if (!audio_target_is_current(actor, target_index))
@@ -2020,7 +2029,8 @@ short vocalization_evaluate_speaker(long source_index, s_vocalization_table *tab
 					else
 						scale *= k_current_target_bonus;
 				}
-				if (eligible && (flags & k_rule_enemy_requires_player_source) && (!source || ((s_unit_record *)source)->controlling_player == NONE) &&
+				if (eligible && (flags & k_rule_enemy_requires_player_source) &&
+					(!source || ((s_unit_record *)source)->controlling_player == NONE) &&
 					team_is_enemy(object->team, k_ai_player_team))
 					eligible = false;
 			}
@@ -2351,7 +2361,7 @@ long vocalization_choose_vehicle_speaker(s_vocalization_table *table, byte const
 		((s_object_header_datum *)g_object_headers->data)[parent & 0xffff].type == _object_kind_vehicle)
 	{
 		s_object_seat seats[k_dialogue_seat_limit];
-		// The compiler reuses the seat count's stack slot for the speaker weight.
+		// Copy the seat count to remaining before the first candidate's weight overwrites it.
 		union
 		{
 			long seat_count;
@@ -2424,7 +2434,6 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 		{
 			// Find the innermost joint behavior on the target actor.
 			s_slot_owner_entry *owner = (s_slot_owner_entry *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_slot_owner_entry));
-			/* Use the deepest joint behavior on the stack. */
 			short slot = NONE;
 			for (short i = owner->current; i >= 0; i--)
 			{
@@ -2432,7 +2441,8 @@ long vocalization_choose_joint_speaker(long target_index, s_vocalization_table *
 				if (candidate_slot->type != NONE)
 				{
 					s_slot_handler *handler = g_actor_behavior_handler_table[candidate_slot->type];
-					if ((handler->kind == k_behavior_leaf_handler || handler->kind == k_behavior_group_handler) && *(byte *)&handler->is_joint_behavior)
+					if ((handler->kind == k_behavior_leaf_handler || handler->kind == k_behavior_group_handler) &&
+						*(byte *)&handler->is_joint_behavior)
 					{
 						slot = i;
 						break;
@@ -2501,9 +2511,11 @@ long vocalization_choose_nearby_speaker(bool nonenemy, long ai_index, s_vocaliza
 		if (ai_index != NONE)
 		{
 			if (nonenemy)
-				return vocalization_choose_group_speaker(ai_index, table, request, previous_index, tag_index, type, weight, player_weight_out);
+				return vocalization_choose_group_speaker(ai_index, table, request, previous_index,
+					tag_index, type, weight, player_weight_out);
 			else
-				return vocalization_choose_enemy_speaker(ai_index, table, request, previous_index, tag_index, type, weight, player_weight_out);
+				return vocalization_choose_enemy_speaker(ai_index, table, request, previous_index,
+					tag_index, type, weight, player_weight_out);
 		}
 	}
 	else
@@ -2586,7 +2598,7 @@ static inline real vocalization_distance_squared(point3f const *target, point3f 
 }
 
 // Adds a candidate if a rule matches and a speaker scores above zero. General rules can lose weight when
-// the event gives more detail. Cast the rule at each use to avoid an extra stack slot.
+// the event gives more detail. The repeated casts of request are needed here.
 // @retail 0x20c440
 void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request, long target_index,
 	long source, long previous_index, long ai_index, short team_relation, short target_type,
@@ -2738,7 +2750,8 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			if (target_index != NONE)
 			{
 				chosen = target_index;
-				chosen_type = vocalization_evaluate_speaker(source, table, request, target_index, target_index, previous_index, &tag, &weight);
+				chosen_type = vocalization_evaluate_speaker(source, table, request, target_index,
+					target_index, previous_index, &tag, &weight);
 				if (weight > 0.0f)
 					player_weight = vocalization_get_player_weight(target_index);
 			}
@@ -2747,7 +2760,8 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			if (source_unit != NONE)
 			{
 				chosen = source_unit;
-				chosen_type = vocalization_evaluate_speaker(source, table, request, source_unit, target_index, previous_index, &tag, &weight);
+				chosen_type = vocalization_evaluate_speaker(source, table, request, source_unit,
+					target_index, previous_index, &tag, &weight);
 				if (weight > 0.0f)
 					player_weight = vocalization_get_player_weight(source_unit);
 			}
@@ -2768,25 +2782,30 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 			break;
 		case _speaker_vehicle_occupant:
 			if (target_index != NONE)
-				chosen = vocalization_choose_vehicle_speaker(table, request, target_index, source, previous_index, &tag, &chosen_type, &weight, &player_weight);
+				chosen = vocalization_choose_vehicle_speaker(table, request, target_index, source, previous_index,
+					&tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_joint_partner:
 			if (target_index != NONE)
-				chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index, false, &tag, &chosen_type, &weight, &player_weight);
+				chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index,
+					false, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_group:
 			if (ai_index != NONE)
-				chosen = vocalization_choose_group_speaker(ai_index, table, request, previous_index, &tag, &chosen_type, &weight, &player_weight);
+				chosen = vocalization_choose_group_speaker(ai_index, table, request, previous_index,
+					&tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_nearby_leader:
 			chosen = vocalization_choose_nearby_speaker(true, ai_index, table, request, target_index, source, previous_index,
 				true, false, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_joint_leader_type:
-			chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index, true, &tag, &chosen_type, &weight, &player_weight);
+			chosen = vocalization_choose_joint_speaker(target_index, table, request, source, previous_index,
+				true, &tag, &chosen_type, &weight, &player_weight);
 			break;
 		case _speaker_clump:
-			chosen = vocalization_choose_clump_speaker(table, request, target_index, source, previous_index, &tag, &chosen_type, &weight, &player_weight);
+			chosen = vocalization_choose_clump_speaker(table, request, target_index, source, previous_index,
+				&tag, &chosen_type, &weight, &player_weight);
 			break;
 		}
 		// Combine the rule, speaker and player weights for the final draw.
@@ -2803,7 +2822,8 @@ void vocalization_evaluate_rule(s_vocalization_table *table, byte const *request
 	}
 }
 
-// Each event has a contiguous range of rules. Stop when the candidate list fills.
+// Each event has a contiguous range of rules. In a vocalization_request the requesting unit is the
+// rule's target and the other object is its source. Stop when the candidate list fills.
 // @retail 0x20cbd0
 void vocalization_collect_event_candidates(short group_index, s_vocalization_table *table, long target_index,
 	long source_index, long previous_index, long ai_index, short category,
@@ -2898,8 +2918,9 @@ void vocalization_on_dialogue_stop(long speaker_index, long record_index)
 }
 
 // Starts lines on both sides once their scheduled tick has passed. Removes invalid lines with their replies.
-// A line waits unless it outranks the current line or ties it at priority 13 or 14. Priority 12 also waits
-// for listener notification before interrupting priority 10 or 11.
+// Priority 12 must wait for listener notification before interrupting priority 10 or 11.
+// The interruption test also allows ties at 13 and 14, though vocalization_submit_selection sends
+// priorities 13 and above straight to the unit.
 // @retail 0x20fb30
 void vocalization_queues_update(void)
 {

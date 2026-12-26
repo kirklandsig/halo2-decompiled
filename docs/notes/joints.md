@@ -27,9 +27,11 @@ holds that body, the component clears both main indices.
 
 ## Which override wins
 
-Creation stops at the first matching type and index in the joint's list.
-`havok_component_scale_joint_limits` searches groups. A match exits only the inner loop. The
-first match in the last matching group supplies the strength.
+During creation, `joint_constraint_create` searches only the group selected by the joint's
+`override_index`. It takes the first entry with the same joint type and index.
+
+`havok_component_scale_joint_limits` searches every group. It takes the first match in each
+group, so the last group with a match supplies the strength.
 
 Only limited hinges and ragdolls use strength overrides. Zero selects the joint's own
 strength.

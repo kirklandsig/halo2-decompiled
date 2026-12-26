@@ -29,7 +29,8 @@ enum
 };
 
 // Adds fog sheet settings (two colors, minimum and maximum amounts, start and end distances) to the weighted
-// sum with blend_weight clamped to 0 through 1.
+// sum with blend_weight clamped to 0 through 1. The caller divides by the accumulated weight.
+// remainder starts at 1 and tracks the fraction left uncovered by successive contributions.
 // @retail 0x1317a0
 void fog_accumulate_layer_settings(const real *sheet_color, const real *secondary_sheet_color, real minimum_amount, real maximum_amount,
 	real start_distance, real end_distance, real blend_weight, s_weighted_accumulator *accumulator)
@@ -99,6 +100,7 @@ hsv3f *red_green_blue_to_hue(const color3f *rgb, hsv3f *hsv)
 		return hsv;
 	}
 
+	// Work in sixths of a turn. The red sector straddles zero, so its hue can come out negative.
 	if (rgb->red == max_value)
 	{
 		hsv->hue = (rgb->green - rgb->blue) / delta;

@@ -5,8 +5,8 @@
 
 #include "base_definitions.h"
 
-/* Creates a file on the hard disk for a variant with this name and the defaults of its game type, and
-   returns the index of the file. */
+/* Saves the defaults for the saved file type under a wide-character name. The controller index is unused.
+   Returns the disk file index or NONE. If writing fails, removes the new file. */
 long __fastcall game_variant_create_saved_file(long saved_type, long controller_index, byte *variant_name);
 
 #endif

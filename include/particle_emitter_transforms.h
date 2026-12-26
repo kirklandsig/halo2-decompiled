@@ -7,8 +7,8 @@ struct s_particle_location_datum;
 struct s_particle_system_datum;
 struct transform4x3f;
 
-/* Gives every emitter of a location its new place from the transform and from the offset and angles of its
-   definition. */
+/* Move existing emitters in definition order, applying their offsets and angles to matrix.
+   First person transforms stay relative to the camera. This step spawns no particles. */
 void __fastcall particle_location_move_emitters(
 	s_particle_location_datum *particle_location, s_particle_system_datum *particle_system,
 	transform4x3f const *matrix, bool for_first_person);

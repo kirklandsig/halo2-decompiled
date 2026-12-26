@@ -9,17 +9,14 @@
 
 #define NUMBER_OF_STATISTICS_SAMPLES 20
 
+enum { k_network_sample_capacity = 32 };
+
+/* The link and observer count packets and bytes together for each traffic period. */
 struct s_network_traffic
 {
 	long packets;
 	long bytes;
 };
-
-static inline void network_traffic_clear(s_network_traffic *traffic)
-{
-	traffic->packets = 0;
-	traffic->bytes = 0;
-}
 
 /* The first two counters cover all traffic since the last reset. The total covers the last
    20 completed periods. The interval is in milliseconds. The rate_scale factor converts
@@ -35,34 +32,42 @@ struct s_network_statistics
 
 	unsigned __int64 packets;
 	unsigned __int64 bytes;
-	dword period_start;
+	dword period_start;  /* network time in milliseconds, zero until the first update */
 	s_network_traffic current;
 	long interval;
-	long period;
+	long period;  /* milliseconds in one sample */
 	real rate_scale;
-	long sample_index;
+	long sample_index;  /* next sample to replace */
 	s_network_traffic samples[NUMBER_OF_STATISTICS_SAMPLES];
 	s_network_traffic total;
 	long unknownd4;
 };
 
-/* A window over the last packets: how many of them were lost, or late. The total counts the ones among them,
-   and elapsed is the time from the oldest to the newest in milliseconds. */
+/* The observer keeps two windows. A loss counts in both, a late delivery only in the congestion window. */
 struct s_network_samples
 {
-	long count;                     /* how many packets the window holds */
-	long index;
+	long count;  /* how many packets the window holds */
+	long index;  /* next entry to replace */
 	struct
 	{
-		dword time;
-		long value;
-	} entries[32];
+		dword time;  /* network time in milliseconds */
+		long value;  /* one if the packet counts toward this total, zero otherwise */
+	} entries[k_network_sample_capacity];
 	long total;
-	long elapsed;
+	long elapsed;  /* milliseconds since the entry just replaced */
 };
 CHECK_SIZE(s_network_samples, 0x110);
 
+static inline void network_traffic_clear(s_network_traffic *traffic)
+{
+	traffic->packets = 0;
+	traffic->bytes = 0;
+}
+
+/* Reset the counters. Allow at least one millisecond per sample in interval. */
 void network_statistics_initialize(s_network_statistics *statistics, long interval);
+
+/* Roll completed periods into the total. After more than 20 whole periods, keep only the current sample. */
 void network_statistics_update(s_network_statistics *statistics);
 
 /* A packet that arrives on a period boundary counts toward the new period. */

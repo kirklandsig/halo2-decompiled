@@ -5,9 +5,9 @@
 #include "havok_point_array_bounds.h"
 
 #define k_hull_vertices_per_block 4
-#define k_hull_block_lane_mask 3
-#define k_hull_block_index_shift 2
 
+// The description contains two growable arrays. field_10 holds the vertex capacity and flags.
+// Construction needs only the pointer and count from each array.
 struct s_havok_hull_creation_info
 {
 	long user_value;
@@ -20,7 +20,7 @@ struct s_havok_hull_creation_info
 
 // The stride is in bytes. Copies of the last vertex fill any unused lanes in the final block.
 // @retail 0x2fdaa0
-void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, long count)
+void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride_bytes, long count)
 {
 	long const padded_count = (count + k_hull_block_lane_mask) & ~k_hull_block_lane_mask;
 	s_havok_hull_vertex_array *const vertex_blocks = &blocks;
@@ -31,9 +31,9 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, l
 	for (vertex_index = 0; vertex_index < count; vertex_index++)
 	{
 		vertex_blocks->set_point(vertex_index, (float const *)point);
-		point += stride;
+		point += stride_bytes;
 	}
-	point -= stride;
+	point -= stride_bytes;
 	for (; vertex_index < padded_count; vertex_index++)
 	{
 		float const *last = (float const *)point;
@@ -41,8 +41,10 @@ void c_shape_arrays::havok_hull_set_vertices(float const *points, long stride, l
 		vertex_blocks->data[vertex_index >> k_hull_block_index_shift].y.m128_f32[vertex_index & k_hull_block_lane_mask] = last[1];
 		vertex_blocks->data[vertex_index >> k_hull_block_index_shift].z.m128_f32[vertex_index & k_hull_block_lane_mask] = last[2];
 	}
+
+	// The bounds use the original point count and stride_bytes.
 	s_havok_hull_bounds bounds;
-	havok_compute_strided_point_bounds(points, count, stride, &bounds);
+	havok_compute_strided_point_bounds(points, count, stride_bytes, &bounds);
 	centre.set_add(bounds.lower, bounds.upper);
 	centre.scale(0.5f);
 	half_extents.set_sub(bounds.upper, bounds.lower);
@@ -76,7 +78,8 @@ float c_allocated_convex_shape::reach(__m128 const &direction) const
 
 void c_allocated_convex_shape::collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const
 {
-	((c_convex_shape const *)this)->c_convex_shape::collect_hit(ray, (s_havok_hit_body_view const *)body, (c_havok_ray_hit_collector *)collector);
+	((c_convex_shape const *)this)->c_convex_shape::collect_hit(
+		ray, (s_havok_hit_body_view const *)body, (c_havok_ray_hit_collector *)collector);
 }
 
 void *c_shape_arrays::get_type_descriptor()
@@ -92,7 +95,8 @@ void c_shape_arrays::get_bounds(void const *transform, float tolerance, s_havok_
 c_havok_ray_test_result c_shape_arrays::cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 {
 	c_havok_ray_test_result result;
-	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray((s_havok_hull_ray const *)ray, (s_havok_hull_ray_hit *)hit).value;
+	result.value = ((c_shape_array_members const *)this)->c_shape_array_members::cast_ray(
+		(s_havok_hull_ray const *)ray, (s_havok_hull_ray_hit *)hit).value;
 	return result;
 }
 

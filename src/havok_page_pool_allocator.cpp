@@ -89,8 +89,9 @@ void c_havok_page_pool_allocator::deallocate_aligned(void *address)
 	release_block((char *)address - header[-1], header[-3] + k_pool_block_header_size, header[-2]);
 }
 
-/* Take one block and put the rest of the batch on the free list. Stop once the batch covers
-   256 bytes or the next block would reach the page limit. The last 64 bytes stay unused. */
+/* Return one block and put the rest of the batch on the free list. The returned block may end
+   exactly at the usable limit, 64 bytes before the page ends. Extra blocks must end before it.
+   Stop once the batch covers 256 bytes. */
 static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;
@@ -135,7 +136,7 @@ static __forceinline void *havok_pool_refill_small_class(c_havok_page_pool_alloc
 	return result;
 }
 
-/* Split a fresh page among blocks of one size and return the first block. */
+/* The large classes divide a full page evenly. Keep the first block and link all the others. */
 static __forceinline void *havok_pool_refill_large_class(c_havok_page_pool_allocator *pool, long size_class)
 {
 	long class_size;
@@ -189,7 +190,8 @@ void *c_havok_page_pool_allocator::allocate_block(long size, long memory_class)
 			free_block_counts[size_class]--;
 			return free_block;
 		}
-		return k_pool_small_block_limit >= size ? havok_pool_refill_small_class(this, size_class) : havok_pool_refill_large_class(this, size_class);
+		return k_pool_small_block_limit >= size ?
+			havok_pool_refill_small_class(this, size_class) : havok_pool_refill_large_class(this, size_class);
 	}
 	return 0;
 }

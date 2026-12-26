@@ -1,12 +1,12 @@
-/* The step of the release creature behavior (type 0x77) that creates the creature. */
+/* A creature leaves its dying host and can join a nearby swarm. */
 
 #ifndef ACTOR_BEHAVIOR_RELEASE_CREATURE_SPAWN_H
 #define ACTOR_BEHAVIOR_RELEASE_CREATURE_SPAWN_H
 
 struct s_slot;
 
-/* When the delay ends, tries to spawn the creature named by the unit's tag at the marker or, if missing,
-   at the actor's head. */
+/* Counts down on every call, regardless of active. At expiry tries to spawn at the release marker or the
+   head, then marks the host or swarm to die and finishes even if spawning failed. */
 short __stdcall actor_behavior_release_creature_evaluate(long actor_index, s_slot *slot, bool active);
 
 #endif

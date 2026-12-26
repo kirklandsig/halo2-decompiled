@@ -10,15 +10,15 @@
 
 // Fills an update with the state at the start of a game.
 // @retail 0x2bcdd0
-void c_game_engine_shared_updates::initialize_mode_state(long, s_stats *stats)
+void c_game_engine_shared_updates::initialize_mode_state(long state_size, s_stats *update)
 {
-	memset(stats, 0, sizeof(s_stats));
-	((c_game_engine_interface *)this)->initialize_shared_settings(stats);
+	memset(update, 0, sizeof(s_stats));
+	((c_game_engine_interface *)this)->initialize_shared_settings(update);
 }
 
 // Copy requested settings into the update and return just the flags for those that changed.
 // @retail 0x2bce00
-void c_game_engine_shared_updates::build_mode_update(dword *flags, long, long update)
+void c_game_engine_shared_updates::build_mode_update(dword *flags, long state_size, long update)
 {
 	long decoded_peer_bits = 0;
 	dword shared_flags = *flags & k_match_update_mask;
@@ -30,7 +30,7 @@ void c_game_engine_shared_updates::build_mode_update(dword *flags, long, long up
 
 // The client accepts an empty update without consulting the engine.
 // @retail 0x2bce40
-bool c_game_engine_shared_updates::apply_mode_update(dword flags, long, long update)
+bool c_game_engine_shared_updates::apply_mode_update(dword flags, long state_size, long update)
 {
 	dword shared_flags = flags & k_match_update_mask;
 	bool result = true;

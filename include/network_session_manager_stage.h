@@ -3,7 +3,8 @@
 #ifndef NETWORK_SESSION_MANAGER_STAGE_H
 #define NETWORK_SESSION_MANAGER_STAGE_H
 
-/* The menu shows one last matchmaking step while the match starts. */
+/* Return the current matchmaking step, _matchmaking_step_starting during match startup and
+   _matchmaking_step_none outside those states. */
 long __fastcall network_session_manager_matchmaking_stage(void);
 
 #endif

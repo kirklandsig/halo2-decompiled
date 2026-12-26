@@ -417,8 +417,8 @@ static inline short motion_sensor_clamp_size_class(short size_class)
 {
 	if (size_class < _sensor_blip_normal)
 		size_class = _sensor_blip_normal;
-	else if (size_class > k_sensor_blip_size_count)
-		size_class = k_sensor_blip_size_count;
+	else if (size_class > 3)
+		size_class = 3;
 	return size_class;
 }
 

@@ -1,8 +1,10 @@
-"""Execute both conservative casts with synthetic closest-point providers.
+"""Compare both linear casts with retail. One selects a closest-point routine
+by shape type. The other calls the pair agent's virtual method.
 
-The cast loops, placement copy, SIMD/x87 arithmetic and collector lifetimes
-execute normally. Shape type, closest-query and final-result callbacks are
-explicit boundaries; this does not validate a complete collision dispatcher.
+Run pytest tests/test_conservative_casts.py with Unicorn, the retail XBE and
+a full checker build. test_solver_rows supplies the solver_images fixture.
+The hooks supply shape types and closest points and record the final hits.
+The cast loops, placement copy and closest-hit collector run in each image.
 """
 import math
 import struct
@@ -26,6 +28,11 @@ def symbol(mapping, name):
 
 
 def initial(seed, difficult, alias):
+    """Return the initial heap for one cast. A and B are bodies, SA and SB
+    their shapes, and PA and PB their placements. With alias set, B shares
+    A's shape and placement. With difficult set, seed selects a floating-point
+    input to replace with an extreme value, signed zero, infinity or NaN.
+    """
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
@@ -39,6 +46,9 @@ def initial(seed, difficult, alias):
     put(QUERY, 'I', TABLES + 0x80)
     for at in (MAIN, SECOND):
         put(at, 'If', TABLES + 0x40, [0, 0.125, 0.5, 1, 2, math.nan][seed // 3 % 6])
+    # The 16-byte query header includes the starting-contact tolerance.
+    # The sweep direction follows, then minimum approach and extra tolerance.
+    # CONFIG holds the stopping tolerance at +24 and iteration limit at +28.
     put(INPUT, 'IIfI', DISPATCH, 0x12345678, [0, 0.125, 1, 4][seed // 5 % 4], CONFIG)
     put(INPUT + 16, '4f', -4, 0.25 if seed % 7 == 0 else 0, 0, 7)
     put(INPUT + 32, '2f', [0, 1, 4, -1][seed // 7 % 4], [0, 0.125, -0.125][seed % 3])
@@ -49,12 +59,19 @@ def initial(seed, difficult, alias):
     for placement in (PA, PB):
         for row in range(6):
             put(placement + row * 16, '4f', row + 0.25, seed * 0.125, -row - 0.5, row * 0.75)
+    # The handler table at +0x218c has 32 rows of 32 shape types.
+    # Give each pair a distinct hook address so the hook can check the lookup.
     for index in range(1024):
         put(DISPATCH + 0x218c + index * 4, 'I', STOP + 0x100 + index * 2)
     return data
 
 
 class Run:
+    """One cast in one image. entry, copy and accept are the addresses of
+    the cast, placement copy constructor and closest-hit add_hit method.
+    method selects the pair-agent cast. mutate lets callbacks change inputs
+    while the cast runs. precision is the x87 control word.
+    """
     def __init__(self, machine, entry, copy, accept, seed, precision, method, difficult, alias, mutate):
         self.uc, self.entry, self.copy, self.accept = machine, entry, copy, accept
         self.seed, self.precision, self.method = seed, precision, method
@@ -77,6 +94,9 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, value=0xabcdef01):
+        """Simulate a callback return with value in EAX. Pop the return address
+        at sp and cleanup bytes of arguments, and overwrite the volatile registers.
+        """
         for reg, val in [(r.UC_X86_REG_EAX, value), (r.UC_X86_REG_ECX, 0xdead1234),
                          (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(reg, val)
@@ -84,16 +104,20 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def hook(self, uc, pc, size, unused):
+        """Handle synthetic callbacks and count calls to the real copy and hit routines.
+        A query with a hit stays pending while add_hit runs. ACCEPT_RETURN
+        brings control back here to check the collector before the query returns.
+        """
         if pc == self.copy:
             self.copy_count += 1
         if pc == self.accept:
             self.accept_calls += 1
         if pc == ACCEPT_RETURN:
-            sp, cleanup, collector, expected, second = self.pending
+            sp, cleanup, collector, expected, try_second_hit = self.pending
             assert uc.reg_read(r.UC_X86_REG_ESP) == sp
             assert bytes(uc.mem_read(collector + 8, 1)) == b'\x01'
             assert bytes(uc.mem_read(collector + 16, 32)) == expected
-            if second:
+            if try_second_hit:
                 # A farther candidate (or a tie/nonfinite value) must leave the
                 # first hit intact, including all its payload lanes.
                 distance = struct.unpack('<f', expected[12:16])[0]
@@ -135,6 +159,8 @@ class Run:
             # Compare actual temporary-body content without comparing stack addresses.
             body = (shape, key, parent, bytes(uc.mem_read(placement, 96)))
             self.events.append(('query', self.query_count, body, bytes(uc.mem_read(header, 16))))
+            # Each query starts with has_hit clear and both early_out (+4)
+            # and the stored distance (+28) set to the largest finite float.
             assert bytes(uc.mem_read(collector + 8, 1)) == b'\0'
             assert self.words(collector + 4)[0] == self.words(collector + 28)[0] == 0x7f7fffff
             iteration = self.query_count
@@ -151,6 +177,9 @@ class Run:
                     distance = [math.nan, math.inf, -math.inf][pattern - 6]
                 self.put(HIT, '4f', iteration + 0.25, self.seed * 0.5, -iteration - 0.75, distance)
                 self.put(HIT + 16, '4f', nx, 0, 0, 3.5)
+            # Change A's key, translation and iteration limit before the cast
+            # builds the moving body. On the next query change the stopping
+            # tolerance and the main collector's maximum fraction.
             if self.mutate and iteration == 0:
                 self.put(A + 4, 'I', 0xabcd0000 + self.seed)
                 self.put(PA + 0x50, '4f', 11, 12, 13, 14)
@@ -161,8 +190,9 @@ class Run:
             if missing:
                 self.done(sp, 16 if self.method else 0)
             else:
-                # Invoke the temporary collector's actual virtual operation.
-                # It must call the existing closest-hit implementation, not a stub.
+                # Call add_hit through vtable slot 1 with HIT as its argument.
+                # The agent method pops four query arguments. The standalone
+                # handler leaves its arguments for the caller.
                 self.pending = (sp, 16 if self.method else 0, collector,
                                 bytes(uc.mem_read(HIT, 32)), True)
                 table = self.words(collector)[0]
@@ -181,9 +211,15 @@ class Run:
             self.done(sp, 4)
 
     def run(self):
+        """Execute the cast and check the calling convention and floating-point state.
+        Return the final heap, callback trace and counts of queries, placement
+        copies and calls to add_hit.
+        """
         uc = self.uc
         sp = STACK + 0x8000 + self.seed % 4 * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
+        # With Unicorn's flat segments, fs:[0] holds the exception chain at
+        # address zero. The cast must restore its end marker on return.
         self.put(0, 'I', 0xffffffff)
         self.put(sp, '6I', STOP, A, B, INPUT, MAIN, SECOND if self.seed % 3 else 0)
         saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: 0x22334455,
@@ -197,6 +233,7 @@ class Run:
         try:
             uc.emu_start(self.entry, STOP, count=50000)
             assert uc.reg_read(r.UC_X86_REG_EIP) == STOP
+            # Both casts pop the return address. The method also pops five arguments.
             assert uc.reg_read(r.UC_X86_REG_ESP) == sp + (24 if self.method else 4)
             assert all(uc.reg_read(reg) == value for reg, value in saved.items())
             assert self.words(0)[0] == 0xffffffff

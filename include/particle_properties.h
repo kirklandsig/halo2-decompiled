@@ -1,24 +1,17 @@
+/* Particle tags describe changing colors, sizes and emission rates with curves. A curve can use
+   one input for its value, another to blend two ranges and a third to modify the result. */
+
 #ifndef PARTICLE_PROPERTIES_H
 #define PARTICLE_PROPERTIES_H
-// A property of a particle that changes with one of the 17 particle inputs, such as the particle's age or a
-// random number: a curve from the particle's tags and which inputs to use with it.
 
 #include "base_definitions.h"
 
-/* a block of data in a tag, here the curve */
-struct s_tag_data
-{
-	long size;
-	byte *address;
-};
-
-/* The numbers that a property can change with. particle_evaluate_input (src/particle_property_inputs.cpp) works them
-   out. */
+/* Inputs to particle properties, also used as bit positions in the cache masks. */
 enum e_particle_input
 {
 	_particle_input_age = 0,  /* 0 at birth, 1 at the end */
 	_particle_input_system_age_at_birth = 1,
-	_particle_input_random_0 = 2,  /* of the particle; so are 1 to 3 */
+	_particle_input_random_0 = 2,  /* All four random inputs belong to the particle. */
 	_particle_input_random_1 = 3,
 	_particle_input_system_age = 4,
 	_particle_input_system_random_0 = 5,
@@ -28,16 +21,16 @@ enum e_particle_input
 	_particle_input_effect_scale_a = 9,
 	_particle_input_effect_scale_b = 10,
 	_particle_input_rotation = 11,  /* turns, 0 to 1 */
-	_particle_input_rotation_along_view = 12,  /* less, the further the particle is from the middle of the view */
-	_particle_input_rotation_across_view = 13,  /* more, the further it is to the side */
+	_particle_input_rotation_along_view = 12,  /* Turns scaled by the forward projection, then wrapped. */
+	_particle_input_rotation_across_view = 13,  /* Turns scaled by the left projection, then wrapped. */
 	_particle_input_random_2 = 14,
 	_particle_input_random_3 = 15,
 	_particle_input_location_random = 16,
 	k_particle_input_count = 17,
 };
 
-/* Sets of inputs, bit n for input n. The first two make up all. A change of the system or of the location makes
-   some of the others wrong, and also some of the particle's. */
+/* The first two masks split per-particle inputs from those shared at a location. The last
+   two flag inputs to recompute when switching systems or locations. */
 enum
 {
 	k_particle_inputs_of_particle = 0xf80f,
@@ -54,24 +47,31 @@ enum
 	_particle_modifier_multiply = 2,
 };
 
-/* The function gives the property for one input, or for two if it has two ranges: range_index blends between them.
-   The modifier then changes the result by another input. A negative modifier_index switches it off. */
+/* A block of tag data. Particle properties use it for the curve. */
+struct s_tag_data
+{
+	long size; /* Bytes at address. */
+	byte *address;
+};
+
+/* input_index selects the input to the curve. For a curve with two ranges, range_index selects
+   the input that blends between them. A negative modifier_index disables the modifier. */
 struct s_particle_property
 {
-	short input_index;  /* e_particle_input, as the other two */
+	short input_index; /* All three indices select e_particle_input values. */
 	short range_index;
-	word modifier;
+	word modifier; /* Add or multiply after evaluating the curve. */
 	short modifier_index;
 	s_tag_data function;
 };
 
-/* Evaluates a property that is a number. values holds all inputs that the property needs. */
-real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
-
 struct color3f;
 struct s_particle_emitter_definition;
 
-/* Evaluates a property that is a color: the curve's value, changed by the modifier, picks the color. */
+/* Evaluates a property that is a number. values holds all inputs that the property needs. */
+real particle_evaluate_scalar_property(s_particle_property const *property, real const *values);
+
+/* Use the modified curve value to select a color. */
 void __fastcall particle_evaluate_color_property(
 	s_particle_property const *property, real const *values, color3f *color);
 

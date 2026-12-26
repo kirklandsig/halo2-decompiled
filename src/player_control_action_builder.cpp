@@ -32,7 +32,7 @@ enum
 	_profile_recenter_pitch_bit = 3,
 	k_session_kind_blocks_lowering = 3,
 	k_raise_weapon_on_melee_or_fire = (1 << _input_melee_bit) | (1 << _input_fire_bit),
-	// These two inputs also raise the weapon. The gamepad does not set them here.
+	// Bit 22 is secondary fire for the offhand weapon. The gamepad sets neither bit here.
 	k_raise_weapon_bits_9_and_22 = (1 << 9) | (1 << 22),
 	k_other_raise_weapon_buttons = k_raise_weapon_bits_9_and_22 |
 		(1 << _input_primary_fire_held_bit) | (1 << _input_secondary_fire_held_bit) |
@@ -70,7 +70,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 {
 	// The gamepad supplies one sample per frame, even while a menu has control.
 	s_player_datum *player_record = (s_player_datum *)g_player_records->data + (acting_player_index & 0xffff);
-	// Casting before indexing keeps the control table load in order.
+	// The player handle selects the player record. Its local user index selects the control state.
 	s_player_control_action_state *control_state =
 		(s_player_control_action_state *)g_player_control_globals->entries + player_record->user_index;
 	s_player_control_input_context input_context;
@@ -84,7 +84,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 	port_mouse_look(acting_player_index, &input_sample.yaw_delta, &input_sample.pitch_delta);
 #endif
 
-	// Blocking input still lets a new confirm press through.
+	// A new confirm press can still request a cutscene revert while input is blocked.
 	byte input_blocked = window_manager_is_input_captured(player_record->controller_index) | main_has_pending_request() |
 		g_camera_modes.entries[player_record->user_index].blocks_input;
 	if (input_blocked)
@@ -111,7 +111,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			*(long *)&control_state->weapon_set_identifier = unit->desired_weapon_set;
 		byte request_flags = input_sample.requests;
 
-		// A second weapon blocks a manual switch. An empty primary hand can still be filled.
+		// A second weapon blocks cycling. If the primary hand is empty, direction zero asks
+		// unit_find_next_weapon_slot for the most recently readied weapon.
 		bool cycle_weapon = (request_flags & (long)k_input_switch_weapon) != 0;
 		char search_slot = control_state->main_hand_slot;
 		if (unit->secondary_weapon_index != NONE)
@@ -122,7 +123,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			control_state->main_hand_slot = (char)unit_find_next_weapon_slot(control_state->unit_index, NONE,
 				search_slot, cycle_weapon);
 
-		// An unstowable weapon takes precedence and needs the offhand free.
+		// Switching to an unstowable weapon also clears the requested offhand slot.
 		short unstowable_slot = unit_find_unstowable_weapon_slot(control_state->unit_index);
 		if (unstowable_slot != NONE && unit->current_weapon_index != unstowable_slot)
 		{
@@ -132,7 +133,8 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		if (control_state->main_hand_slot == control_state->offhand_slot && control_state->main_hand_slot != NONE)
 			control_state->offhand_slot = NONE;
 
-		// Keep the current grenade type if it is the only one left.
+		// Fall back to the unit's selection if ours ran out. When cycling, remember the
+		// starting type as a fallback while looking for another type with grenades left.
 		if (!unit_grenades_left_of_type(control_state->unit_index, control_state->next_grenade_index))
 			control_state->next_grenade_index = unit->next_grenade_index;
 		if ((request_flags & (long)k_input_switch_grenade) || control_state->next_grenade_index == NONE ||
@@ -159,9 +161,11 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 			control_state->next_grenade_index = available_type;
 		}
 
-		// Holding a new magnification past the threshold makes it temporary.
+		// Zoom requires a first-person view with its transition finished. A tap keeps the new
+		// magnification. Release after a long hold restores the previous one.
 		if (!cutscene_is_playing() && !(g_player_control_globals->look_restrictions & k_restrict_look) &&
-			(!g_game_time_globals->active || !g_game_time_globals->is_paused) && !camera_get_view_type(player_record->user_index) &&
+			(!g_game_time_globals->active || !g_game_time_globals->is_paused) &&
+			!camera_get_view_type(player_record->user_index) &&
 			control_state->unit_index != NONE && unit_can_zoom(control_state->unit_index))
 		{
 			if (request_flags & (long)k_input_zoom_press)
@@ -225,7 +229,7 @@ void __stdcall player_control_build_action(long acting_player_index, real frame_
 		else
 			control_state->can_recenter_pitch = false;
 
-		/* The first test is always true. It stays here to match the original's code. */
+		// It stays here to match the original's code. Session kind 3 is online play, which blocks lowering.
 		if ((byte *)g_current_game + offsetof(s_current_game, game_type) &&
 			g_current_game->network_session_kind != k_session_kind_blocks_lowering)
 		{

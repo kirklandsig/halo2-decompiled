@@ -43,7 +43,8 @@ void c_havok_box_edge_normals::havok_box_orient_edge_normal(s_havok_edge_axis_pa
 		_mm_mul_ps(_mm_shuffle_ps(first_axis, first_axis, 0xd2), _mm_shuffle_ps(second_axis, second_axis, 0xc9)));
 	__m128 const product = _mm_mul_ps(normal, direction);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	if (dot < 0.0f)
 	{
 		normal = _mm_xor_ps(normal, *(__m128 const *)g_havok_vector_sign_mask);

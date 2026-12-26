@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Strict and relaxed timers poll the island's entities to decide when the island can sleep. Every
-// entity must have a deactivator and vote in favor. If both timers are due, the strict test runs.
+// entity must have a deactivator and vote in favor. Timer A runs the strict test and timer B
+// runs the relaxed test. If both are due, only A consumes a period.
 
 enum
 {
@@ -61,14 +62,16 @@ public:
 // Starting at zero, the strict timer counts five unanimous votes and allows sleep on the sixth. A
 // failed vote leaves the count intact. The relaxed timer needs only one unanimous vote.
 // @retail 0x316b30
-s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step)
+s_havok_deactivation_vote c_havok_island_deactivation_timers::havok_island_can_deactivate(float const *step_seconds)
 {
-	timer_a += *step;
-	float const relaxed_timer = timer_b + *step;
+	timer_a += *step_seconds;
+	float const relaxed_timer = timer_b + *step_seconds;
 	timer_b = relaxed_timer;
 	s_havok_deactivation_periods const *world_periods = settings;
 	bool const strict_check_due = timer_a > world_periods->period_a;
 	bool const relaxed_check_due = relaxed_timer > world_periods->period_b;
+
+	// Poll every deactivator even after a failed vote so each can update its reference pose.
 	if (strict_check_due)
 	{
 		timer_a -= world_periods->period_a;

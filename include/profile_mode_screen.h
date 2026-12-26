@@ -1,4 +1,4 @@
-/* The screen on which a controller signs in with one of the saved profiles, four of which show at a time. */
+/* The four visible rows of the profile picker for local or online sign-in. */
 
 #ifndef PROFILE_MODE_SCREEN_H
 #define PROFILE_MODE_SCREEN_H
@@ -6,10 +6,10 @@
 class c_ui_screen;
 struct s_screen_parameters;
 
-/* Opens the screen for local sign-in. */
+/* Queues the picker for local sign-in in the requested window and returns the screen. */
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters);
 
-/* Opens the screen for online sign-in. */
+/* Queues and returns the picker that also asks for an online account when needed. */
 c_ui_screen *__stdcall profile_mode_screen_load_online(s_screen_parameters *parameters);
 
 #endif

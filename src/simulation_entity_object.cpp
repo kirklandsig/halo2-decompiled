@@ -8,8 +8,7 @@
 #include "simulation_entity_object.h"
 #include "simulation_entity_identifier.h"
 
-/* Returns null if the slot holds a different identifier, even if only the salt differs.
-   This is simulation_entity_try_get, repeated here to match the original's code. */
+// This is simulation_entity_try_get, repeated here to match the original's code. The slot and salt must both match.
 static __forceinline s_simulation_entity *entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;

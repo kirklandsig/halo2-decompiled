@@ -5,7 +5,9 @@
 
 struct s_path_node_position;
 
-/* The throw starts at the actor's head. */
+/* Test a low arc from the head, allowing for target_vehicle_index. On success save the throw
+   and give it one second to start. With tracks_target the actor can aim again at the prop before
+   release. Missing grenade settings or a blocked or impossible throw leave the plan unchanged. */
 bool __stdcall actor_prepare_grenade_throw(
 	s_path_node_position const *target_point, long actor_index, long prop_ref_index, long target_vehicle_index,
 	bool tracks_target);

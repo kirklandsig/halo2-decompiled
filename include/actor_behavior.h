@@ -1,4 +1,5 @@
-// Behavior types, priorities and the state each behavior keeps after its slot header.
+/* An actor runs a stack of behaviors. Groups choose children, triggers suggest new behaviors and each running
+   behavior keeps its own state in one slot. */
 
 #ifndef ACTOR_BEHAVIOR_H
 #define ACTOR_BEHAVIOR_H
@@ -23,7 +24,7 @@ enum
 	k_actor_result_abort = -3
 };
 
-// The melee request selects the strike animation before airborne overrides.
+/* The melee request selects the strike animation before airborne overrides. */
 enum
 {
 	_actor_strike_normal = 0,
@@ -50,31 +51,31 @@ enum
 	_actor_aim_to_fire = 4
 };
 
-// The start timer limits a child to the tick when its group began.
+/* The start timer limits a child to the tick when its group began. */
 enum
 {
 	k_reconsider_child_flag = 1,
 	_group_start_timer = -2
 };
 
-// The group start check compares ticks directly and ignores the child's delay in seconds.
+/* The group start check compares ticks directly and ignores the child's delay in seconds. */
 #define k_group_start_unused_delay -1.0f
 
-// Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding.
+/* Handler masks use bits 0 to 9 for alertness, 10 for walking, 11 for driving and 12 for riding. */
 enum
 {
 	k_any_alert_on_foot_or_driver_mask = 0xfff,
-	k_target_search_states = 0xffc, // Alert states 2 through 9 on foot or driving.
+	k_target_search_states = 0xffc, /* Alert states 2 through 9 on foot or driving. */
 	k_any_alert_driver_mask = 0xbff,
 	k_any_alert_on_foot_mask = 0x7ff,
 	k_retreat_wait_states = 0x1ffc,
-	k_behavior_alert_states = 0x1ff8, // Alert states 3 through 9 in any movement mode.
+	k_behavior_alert_states = 0x1ff8, /* Alert states 3 through 9 in any movement mode. */
 	k_alert_on_foot_mask = 0x7fe,
-	k_grenade_probe_or_vehicle_states = 0x7f0, // Alert states 4 through 9 on foot.
+	k_grenade_probe_or_vehicle_states = 0x7f0, /* Alert states 4 through 9 on foot. */
 	k_vehicle_seat_capacity = 0x40
 };
 
-// Indices in g_actor_behavior_handler_table.
+/* Indices in g_actor_behavior_handler_table. */
 enum
 {
 	_behavior_top = 0x1,
@@ -192,84 +193,90 @@ enum
 	k_flee_request_priority = 3
 };
 
-// Members of a joint search compare their targets before sharing sightings.
+enum
+{
+	k_joint_invitation_priority = 3,
+	k_joint_pair_size = 2,
+	k_joint_behavior_flag = k_behavior_is_joint,
+	_joint_running = 1
+};
+
+/* The retreat triggers supply a threat and may override the group's usual line. */
+enum { _dialogue_retreat_default = 0x3d };
+
+/* The target search group times the search and remembers which target its children are pursuing. */
 struct s_target_search_slot
 {
 	s_slot_header header;
 	bool unknown0c;
 	byte unknown0d;
 	short duration_ticks;
-	short callout_delay_ticks;
+	short callout_delay_ticks; /* Ticks from the start, or NONE if the actor never saw the target. */
 	byte unknown12[2];
-	long start_time;
+	long start_time; /* Game tick when the search began. */
 	long prop_ref_index;
 	byte unknown1c[sizeof(s_slot) - 0x1c];
 };
 CHECK_SIZE(s_target_search_slot, sizeof(s_slot));
 CHECK_OFFSET(s_target_search_slot, prop_ref_index, 0x18);
 
-enum
-{
-	k_joint_invitation_priority = 3,
-	k_joint_pair_size = 2,
-	k_joint_behavior_flag = 1,
-	_joint_running = 1
-};
-
-/* In behavior 4 the actor runs the script named by its active_command_script_index. */
+/* The command script tracks its thread and any behavior it starts in the next slot. */
 struct s_command_script_behavior_state
 {
 	s_slot_header header;
 	byte unknown0c[5];
 	bool finished;          /* the script ended or lost its thread */
 	bool child_active;      /* the script started the behavior one level down */
-	byte unknown13[0x40 - 0x13];
+	byte unknown13[sizeof(s_slot) - 0x13];
 };
-CHECK_SIZE(s_command_script_behavior_state, 0x40);
+CHECK_SIZE(s_command_script_behavior_state, sizeof(s_slot));
 
-// The retreat triggers supply a threat and may override the group's usual line.
-enum { _dialogue_retreat_default = 0x3d };
-
+/* The retreat group saves the requested threat or, without a request, the current target. */
 struct s_retreat_group_slot
 {
 	s_slot_header header;
 	bool has_retreat_request;
 	byte unknown0d[3];
 	long threat_prop_ref_index;
-	short callout_type;
-	byte unknown16[0x40 - 0x16];
+	short callout_type; /* NONE selects the usual retreat line. */
+	byte unknown16[sizeof(s_slot) - 0x16];
 };
 
 CHECK_SIZE(s_retreat_group_slot, sizeof(s_slot));
 CHECK_OFFSET(s_retreat_group_slot, threat_prop_ref_index, 0x10);
 CHECK_OFFSET(s_retreat_group_slot, callout_type, 0x14);
 
-// Entry can inherit a minimum duration and a threat from the behavior that requested retreat.
+/* Entry can inherit a minimum duration and a threat from the behavior that requested retreat. */
 struct s_actor_retreat_route
 {
 	short forced_retreat_ticks;
-	union { byte search_flag_byte; bool search_flag; };
+	union
+	{
+		byte search_flag_byte;
+		bool search_flag;
+	};
 	bool needs_new_position;
-	s_reference destination_reference;
+	s_reference destination_reference; /* g_firing_position_none until the search succeeds. */
 	bool can_reuse_position;
 	bool has_given_up;
 	bool has_reached_safety;
 	byte unknown0b;
 	long elapsed_ticks;
-	long threat_actor_index;
+	long threat_actor_index; /* Fallback when the threat prop is lost, or NONE. */
 	bool is_initialized;
 	byte unknown15;
 	short dialogue_delay_ticks;
-	byte unknown18[0x34 - 0x18];
+	byte unknown18[sizeof(s_slot) - sizeof(s_slot_header) - 0x18];
 };
 CHECK_SIZE(s_actor_retreat_route, 0x34);
 
+/* The retreat behavior keeps its route across movement and control updates. */
 struct s_retreat_slot_state
 {
 	s_slot_header header;
 	s_actor_retreat_route route;
 };
-CHECK_SIZE(s_retreat_slot_state, 0x40);
+CHECK_SIZE(s_retreat_slot_state, sizeof(s_slot));
 CHECK_OFFSET(s_retreat_slot_state, route.forced_retreat_ticks, 0xc);
 CHECK_OFFSET(s_retreat_slot_state, route.needs_new_position, 0xf);
 CHECK_OFFSET(s_retreat_slot_state, route.destination_reference, 0x10);
@@ -298,25 +305,24 @@ struct s_visit_ally_body_slot_state
 	s_path_node_position destination;
 	long sector_index;
 	real radius;            /* movement stops inside it */
-	byte unknown34[0x40 - 0x34];
+	byte unknown34[sizeof(s_slot) - 0x34];
 };
-CHECK_SIZE(s_visit_ally_body_slot_state, 0x40);
+CHECK_SIZE(s_visit_ally_body_slot_state, sizeof(s_slot));
 CHECK_OFFSET(s_visit_ally_body_slot_state, has_move_goal, 0x17);
 CHECK_OFFSET(s_visit_ally_body_slot_state, sector_index, 0x2c);
 CHECK_OFFSET(s_visit_ally_body_slot_state, destination, 0x1c);
 CHECK_OFFSET(s_visit_ally_body_slot_state, radius, 0x30);
 
-/* behavior type 0x6c moves the actor from point to point; type 7 waits a random time. Both keep one counter:
-   the index of the next point, or the ticks left. */
+/* The point circuit keeps the next point index here. The wait behavior counts down ticks instead. */
 struct s_counter_behavior_state
 {
 	s_slot_header header;
 	short counter;
-	byte unknown0e[0x40 - 0xe];
+	byte unknown0e[sizeof(s_slot) - 0xe];
 };
-CHECK_SIZE(s_counter_behavior_state, 0x40);
+CHECK_SIZE(s_counter_behavior_state, sizeof(s_slot));
 
-/* Behavior 0x50 directs the actor while boarding a vehicle. */
+/* The boarding behavior tracks the approach seat and the seat the actor wants to take. */
 struct s_vehicle_board_slot_state
 {
 	s_slot_header header;
@@ -329,56 +335,68 @@ struct s_vehicle_board_slot_state
 	bool can_approach_vertically;
 	bool has_aim_direction;
 	point3f aim_direction;
-	byte unknown28[0x40 - 0x28];
+	byte unknown28[sizeof(s_slot) - 0x28];
 };
-CHECK_SIZE(s_vehicle_board_slot_state, 0x40);
+CHECK_SIZE(s_vehicle_board_slot_state, sizeof(s_slot));
 CHECK_OFFSET(s_vehicle_board_slot_state, target_seat_index, 0x14);
 CHECK_OFFSET(s_vehicle_board_slot_state, entry_complete, 0x18);
 CHECK_OFFSET(s_vehicle_board_slot_state, aim_direction, 0x1c);
 
-/* behavior type 0x15: the actor keeps its distance from its target */
+/* After a search, the actor settles when the target comes within 1.25 units. A new target or
+   a distance over 3.75 units clears both flags. */
 struct s_keep_distance_slot_state
 {
 	s_slot_header header;
-	long prop_ref_index;        /* the actor's target when the behavior took it */
-	bool repositioned;      /* it searched for a new position */
-	bool settled;           /* Stays set once a search is followed by a target distance below 1.25. */
-	byte unknown12[0x40 - 0x12];
+	long prop_ref_index; /* Target at the last evaluation. */
+	bool repositioned; /* The actor searched for a new position. */
+	bool settled;
+	byte unknown12[sizeof(s_slot) - 0x12];
 };
-CHECK_SIZE(s_keep_distance_slot_state, 0x40);
+CHECK_SIZE(s_keep_distance_slot_state, sizeof(s_slot));
 
-/* The weapon deployed by behavior 0x82. */
+/* The deployment callback records the weapon here so the actor can take its seat. */
 struct s_deploy_weapon_slot_state
 {
 	s_slot_header header;
-	byte unknown0c[4];
-	long deployed_weapon_index;
+	byte deployment_status[0x10 - 0xc]; /* First byte records whether the unit accepted deployment. */
+	long deployed_weapon_index; /* NONE until the deployment callback supplies it. */
 };
 
-/* the range of seconds a character waits, which actor_get_character_wait_range returns */
+/* The wait behavior draws its delay in seconds from this range in the character tag. */
 struct s_character_wait_range
 {
 	real lower;
 	real upper;
 };
 
+/* Returns the level below the nearest required group or command script, falling back to level 1. Without a
+   required group, uses level + 1. Returns NONE if there is no room. */
 short __fastcall actor_behavior_get_insert_level(short type, s_slot_owner_entry *owner, short level);
 
-/* Tries the new behavior's start callback before stopping anything on the stack. */
+/* Tries to start the behavior with the supplied state, which may be null. On success, stops the stack from
+   the deepest slot through level and installs the new behavior there. Failure leaves the stack in place. */
 bool __fastcall actor_behavior_start_at_level(long actor_index, short type, s_slot *state, short level);
 
-/* Offers an extra child to a behavior group for a limited time. */
+/* Offers type as an extra child of group_type for duration_ticks. insertion_mode can place it relative to
+   reference_type. Returns true if it fills the first free entry or replaces the lowest priority request.
+   A full queue refuses a priority no higher than its lowest. */
 bool __fastcall actor_behavior_queue_request(
-	long actor_index, short type, short duration_ticks, long priority, short group_type, short reference_type, short insertion_mode);
+	long actor_index, short type, short duration_ticks, long priority,
+	short group_type, short reference_type, short insertion_mode);
 
-/* Runs the callback that the current behavior has for every tick, if any. */
+/* Runs the deepest behavior's tick callback if it has one. */
 void __fastcall actor_behavior_current_tick(long actor_index);
 
-/* Runs the callback with which the current behavior sets the actor's controls, if any. */
+/* Lets the deepest behavior set the actor's controls if it has a control callback. */
 void __fastcall actor_behavior_current_update_controls(long actor_index);
 
+/* Weaves toward the retreat position, aiming along the path. Holds still without a destination. */
 void __stdcall actor_behavior_retreat_update_controls(long actor_index, s_slot *slot);
+
+/* Stops within the arrival radius. Near the body, calls out once, crouches and looks at the ally. */
 void __stdcall actor_behavior_visit_ally_body_control(long actor_index, s_slot *slot);
+
+/* Aims along the approach direction when the boarding behavior supplies one. */
 void __stdcall actor_behavior_vehicle_board_control(long actor_index, s_slot *slot);
 
 /* Forgets the slot's prop when that prop goes away. Shared by the behaviors that keep a prop index right

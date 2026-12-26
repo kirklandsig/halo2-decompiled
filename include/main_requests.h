@@ -1,9 +1,18 @@
-/* Requests made during play can stop the current frame's game ticks. */
+/* The main loop handles map changes, restarts, checkpoint and profile saves, and the opening movie. Pending
+   requests can cut a frame's game ticks short. */
 
 #ifndef MAIN_REQUESTS_H
 #define MAIN_REQUESTS_H
 
 #include "base_definitions.h"
+
+enum { k_launch_argument_capacity = 8 };
+
+extern bool g_main_map_change_pending;
+extern bool g_main_map_unload_requested;
+extern dword g_main_map_change_request_time;  /* System time in milliseconds. */
+extern long g_texture_cache_wait_frame_count;
+extern char g_launch_argument_string[k_launch_argument_capacity];
 
 /* The tick loop checks this before each tick. Pending game requests and frames reserved for loading
    textures or geometry stop the remaining ticks for this frame. */
@@ -12,15 +21,15 @@ bool __fastcall main_has_pending_request(void);
 /* A restart stays pending while the game is paused or no game is running. */
 void __fastcall main_perform_level_restart(void);
 
-/* A required map check rejects the revert if the next map is missing, queued or still copying. */
+/* Consumes the player request. Returns true and schedules a revert if the cutscene allows it and any required
+   wait for the next map is over. */
 bool __fastcall main_start_player_revert(void);
 
-/* A load error requests an unload with no replacement map. The session manager resets if a game (state 3)
-   or a match (state 8) is in progress. */
+/* Records a load error and requests an unload without a replacement map. Resets the session manager during a
+   game or match. */
 void __fastcall main_request_map_unload(void);
 
-/* Before another program starts, the game cancels any active map copy and waits for storage to go idle.
-   Result 2 marks cancellation and state 0x11 starts cleanup. */
+/* Cancels any active map copy and waits for saved game storage to go idle before launching another program. */
 void __fastcall main_finish_background_work(void);
 
 /* In a campaign, the save sound and the message for every local player precede the checkpoint write. The
@@ -41,13 +50,8 @@ void __fastcall main_perform_checkpoint_save(void);
 /* Only changed profiles are written. The first local campaign player gets the completion message. */
 void __fastcall main_perform_profile_save(void);
 
-/* The menu tries the intro only if the loading screen has left the request pending. */
+/* Consumes a pending intro request and returns true if a movie is playing for the menu to wait on. The launch
+   argument "xdemo" skips it. Case is ignored but a trailing space counts. */
 bool __fastcall main_play_intro_movie(void);
-
-extern bool g_main_map_change_pending;
-extern bool g_main_map_unload_requested;
-extern dword g_main_map_change_request_time;
-extern long g_texture_cache_wait_frame_count;
-extern char g_launch_argument_string[8];
 
 #endif

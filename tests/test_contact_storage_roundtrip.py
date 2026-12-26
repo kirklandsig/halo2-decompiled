@@ -1,4 +1,9 @@
-"""Exercise constructed contact storage through real growth and ID reuse."""
+"""Compare contact array growth, ID reuse and destruction with the retail XBE.
+
+Pytest supplies both images through the solver_images fixture from
+test_solver_rows. Unicorn runs the storage routines. Hooks record block
+allocation, release and changes to the owner's solver space.
+"""
 import random
 import struct
 
@@ -27,6 +32,7 @@ def test_contact_storage_growth_and_reuse(solver_images):
         put(data, OWNER_TABLE + 8, 'II', ADD, REMOVE)
         put(data, ALLOCATOR, 'I', MEMORY_TABLE)
         put(data, MEMORY_TABLE + 0x10, 'II', ALLOCATE, RELEASE)
+        # The constraint has inline space for four properties and eight IDs.
         count = [0, 1, 4, 8, 9, 12, 17, 24][seed % 8]
         results = []
         for uc, original in [(retail, True), (compiled, False)]:
@@ -62,6 +68,10 @@ def test_contact_storage_growth_and_reuse(solver_images):
             hooks = [(ALLOCATE, allocate), (RELEASE, release), (ADD, accounting), (REMOVE, accounting)]
 
             def run(va, args):
+                """Call the routine identified by its retail address and keep the resulting heap.
+
+                Normalize vtables only in the snapshot saved for comparison.
+                """
                 nonlocal heap
                 heap = bytearray(execute(uc, va if original else address(symbols, names[va]), heap, args, OBJECT, hooks))
                 normalized = bytearray(heap)

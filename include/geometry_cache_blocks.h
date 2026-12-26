@@ -3,22 +3,27 @@
 #ifndef GEOMETRY_CACHE_BLOCKS_H
 #define GEOMETRY_CACHE_BLOCKS_H
 
-struct s_geometry_block_info;
-
 /* What the geometry and texture caches wait for (g_geometry_cache_wait_mode, g_texture_cache_wait_mode). */
 enum e_cache_wait_mode
 {
 	_cache_wait_for_everything,
-	_cache_wait_for_structure
+	_cache_wait_for_structure  /* Level geometry and its lightmap. */
 };
 
-/* Returns true only for a block already linked and still in the cache. */
+struct s_geometry_block_info;
+
+extern long g_geometry_cache_wait_mode;  /* e_cache_wait_mode */
+extern long g_geometry_cache_last_recovery_time;  /* Milliseconds, zero before the first recovery on this map. */
+
+/* Marks a resident block as used and returns true. For an unlinked block, queues a prediction if
+   possible and returns false, even when a profile load prompts an immediate read instead. */
 bool __fastcall geometry_block_touch_or_request(s_geometry_block_info *block);
 
 /* The cache holds 512 entries and 350 pending requests. The allocator gets its 4096-byte pages when
    geometry_cache_memory_initialize runs. */
 void __fastcall geometry_cache_initialize(void);
 
+/* Releases the tables and page allocator if present. */
 void __fastcall geometry_cache_dispose(void);
 
 /* Empties the entries and the request list and opens both for use in a new map. */
@@ -28,14 +33,11 @@ void __fastcall geometry_cache_initialize_for_new_map(void);
 void __fastcall geometry_cache_dispose_from_old_map(void);
 
 /* Unloads one tag's cached blocks, including reads in progress. The second pass removes remaining requests
-   for the tag without clearing bit 2 on those blocks. */
+   for the tag without clearing their prediction flags. */
 void __fastcall geometry_cache_unload_tag_blocks(long tag_index);
 
 /* Each frame advances the cache clock and resets allocation limits before predicted reads and recovery
    from failed loads. */
 void __fastcall geometry_cache_update(void);
-
-extern long g_geometry_cache_wait_mode;
-extern long g_geometry_cache_last_recovery_time;
 
 #endif

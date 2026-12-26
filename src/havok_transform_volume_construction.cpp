@@ -29,7 +29,7 @@ void c_contact_query_transform_volume::add_referenced_object(unsigned long unuse
 	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(unused);
 }
 
-// The two output vectors hold the minimum and maximum corners, expanded by the world's tolerance.
+// The volume must belong to a world. Its collision tolerance expands the minimum and maximum corners.
 void c_contact_query_transform_volume::get_bounds(__m128 *out) const
 {
 	c_havok_placed_query_shape::havok_query_shape_get_bounds((s_havok_query_volume_bounds *)out);

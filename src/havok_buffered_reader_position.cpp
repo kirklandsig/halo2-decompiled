@@ -65,9 +65,9 @@ long c_havok_buffered_reader::seek(long offset, long origin)
 // @retail 0x2d9b20
 long c_havok_buffered_reader::tell()
 {
-	int buffered = end - position;
-	int offset = source->tell();
-	if (offset >= 0)
-		return offset - buffered;
+	int unread_bytes = end - position;
+	int source_position = source->tell();
+	if (source_position >= 0)
+		return source_position - unread_bytes;
 	return -1;
 }

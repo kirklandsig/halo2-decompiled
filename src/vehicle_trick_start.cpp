@@ -8,7 +8,8 @@
 #include "vehicle_trick_start.h"
 #include "simulation_event_senders.h"
 
-// Restart the roll or loop at its first tick. The event sender decides whether to transmit it.
+// Reset the trick timer. Values 1 and 2 roll left and right, 3 loops and 0 selects no trick.
+// The event sender decides whether to transmit it.
 // @retail 0xf47d0
 bool vehicle_start_trick(long vehicle_index, long trick)
 {

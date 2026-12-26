@@ -44,6 +44,7 @@ enum
 	_geometry_read_priority_wait = 7
 };
 
+#define k_geometry_acquire_raised_priority_bit 3
 #define k_geometry_block_predicted_flag 4
 #define k_geometry_cache_requests_full_cooldown_ms 30000
 #define k_geometry_cache_recovery_used_fraction 0.85f
@@ -59,7 +60,7 @@ union u_fixup_address
 	byte *base;
 };
 
-// The read job and the physical block share a pool index and salt.
+// The cache entry and the physical block share a pool index and salt. job is a separate async task ID.
 struct s_cache_block
 {
 	short salt;
@@ -104,9 +105,9 @@ static inline s_physical_block *physical_block_get(long index)
 // @retail 0x12e3a0
 bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bool urgent, long priority)
 {
-	bool immediate = wait || urgent;
+	bool use_short_protection = wait || urgent;
 	long allocation_size = block->block_size;
-	long protected_frames = immediate ?
+	long protected_frames = use_short_protection ?
 		k_geometry_cache_urgent_protected_frames : k_geometry_cache_normal_protected_frames;
 	long physical_index = physical_memory_allocator_reserve(g_geometry_cache_physical_memory,
 		allocation_size, protected_frames);
@@ -138,8 +139,9 @@ bool geometry_cache_block_start_read(bool wait, s_geometry_block_info *block, bo
 	return false;
 }
 
-// A block is ready only after the read and its pointer fixups. A required read
-// that cannot reserve space triggers a recovery attempt at the next cache update.
+// Returns true once the block is linked. Bit 0 requests a wait, bit 1 starts a read if needed,
+// bit 2 makes the block optional and bit 3 raises the read priority. Higher priorities run first.
+// If a required load gets no space, g_geometry_cache_load_failed signals the need for recovery.
 // @retail 0x12de70
 bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 {
@@ -156,7 +158,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 		bool wait = flags & k_geometry_block_wait_flag;
 		bool optional = (flags >> _geometry_block_optional_bit) & 1;
 		bool load = (flags >> _geometry_block_read_bit) & 1;
-		bool raised_priority = (flags >> _geometry_block_in_background_bit) & 1;
+		bool raised_priority = (flags >> k_geometry_acquire_raised_priority_bit) & 1;
 		bool urgent = false;
 		bool structure = false;
 		dword group_tag = *(dword *)g_tag_instances[block->owner_tag_index].group_and_index;
@@ -185,7 +187,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			}
 		}
 
-		// Urgent reads keep required priority even on the last wait frame.
+		// Urgency shortens eviction protection. Even on the last wait frame, an urgent read starts at required priority.
 		if (urgent)
 		{
 			priority = _geometry_read_priority_required;
@@ -203,7 +205,7 @@ bool geometry_cache_block_acquire(s_geometry_block_info *block, dword flags)
 			priority = !optional + (long)_geometry_read_priority_optional;
 		}
 
-		// Join an existing read when another caller already requested the block.
+		// Start a read only if requested and absent. Even a caller checking availability can join an existing read.
 		if (block->cache_block_index == NONE && load)
 		{
 			geometry_cache_block_start_read(wait, block, urgent, priority);
@@ -437,7 +439,8 @@ void geometry_cache_load_predicted_blocks(void)
 		request_cursor.pool_iterator.data = pending_blocks;
 		request_cursor.pool_iterator.index = NONE;
 		request_cursor.pool_iterator.datum_index = NONE;
-		while ((request_cursor.pending_block = (s_pending_block *)data_iterator_next_calling(&request_cursor.pool_iterator)) != NULL &&
+		while ((request_cursor.pending_block =
+			(s_pending_block *)data_iterator_next_calling(&request_cursor.pool_iterator)) != NULL &&
 			reads_and_attempts < k_geometry_cache_prediction_load_limit)
 		{
 			geometry_cache_block_acquire(request_cursor.pending_block->block,
@@ -556,7 +559,7 @@ static inline s_cache_block *geometry_cache_block_get(long index)
 
 /* Blocks used this frame or still loading stay in the cache. For linked blocks under 5 frames old,
    the cache also checks whether the graphics device still uses their resources.
-   The repeated lookup matches the original's code. */
+   Keep the second cache entry lookup when checking the graphics device. */
 // @retail 0x12e210
 bool __stdcall geometry_cache_block_busy(long block_index)
 {
@@ -646,13 +649,14 @@ void geometry_cache_recover_from_failed_loads(void)
 			{
 				long page_count = g_geometry_cache_physical_memory->page_count;
 
-				if ((real)physical_memory_used_pages(g_geometry_cache_physical_memory, k_geometry_cache_normal_protected_frames) /
+				if ((real)physical_memory_used_pages(g_geometry_cache_physical_memory,
+					k_geometry_cache_normal_protected_frames) /
 					(real)page_count < k_geometry_cache_recovery_used_fraction)
 				{
 					if (g_current_game->game_type == _game_state_campaign)
 					{
 						hud_messages_clear_all();
-						main_print_message(local_player_first_index(), _hud_string_bsp_switch_finished);
+						main_print_message(local_player_first_index(), 0xf0006a3);
 					}
 					geometry_cache_free_all_blocks();
 					g_geometry_cache_wait_mode = _cache_wait_for_everything;
@@ -674,7 +678,7 @@ void geometry_cache_update(void)
 
 	if (physical)
 	{
-		// This inlined version of physical_memory_new_frame resets the limits in a loop.
+		// Advance the cache clock and forget the smallest failed allocation for each age before trying predictions.
 		if (physical->time == k_page_cache_maximum_time)
 		{
 			physical_memory_reset_time(physical);

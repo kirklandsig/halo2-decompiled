@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // A reference-counted owner manages the shared buffer for Havok timing marks.
-// The write limit sits 16 bytes before the end of the allocation.
+// The 16 bytes beyond the write limit leave room for a complete timing mark when
+// havok_timer_try_append tests only the starting address.
 #include "havok_timing_buffer.h"
 
 char *g_havok_timing_buffer_start;

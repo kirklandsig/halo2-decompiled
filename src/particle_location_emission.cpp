@@ -10,11 +10,10 @@
 #include "record_pool.h"
 #include "particle_property_inputs.h"
 
+#define k_datum_salt_shift 16
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
-/* Moves the location, works out how visible it is at its distance, and updates its emitters. The fade is the greatest
-   of all local viewers, and always 1 on a first person model, in the sky and in a cutscene. The emitters are in the
-   order of the definitions, and those that are missing are made until the pool is full. */
+// Use the greatest visibility across local views. First person particles bypass the distance test.
 // @retail 0x248970
 void particle_location_update_emitters(s_particle_location_datum *location, bool for_first_person, real time_step,
 	s_particle_system_datum *particle_system, real *input_values, transform4x3f const *source_transform)
@@ -24,6 +23,9 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 	long emitter_count = definition->emitter_count;
 	location->position = source_transform->position;
 	location->uses_view_transform = for_first_person;
+
+	// Test the near and far fade ranges at each viewer's zoom level.
+	// During a cutscene or in the sky, each viewer contributes full visibility.
 	if (!for_first_person)
 	{
 		location->distance_fade = 0.f;
@@ -48,13 +50,15 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 				else
 					fade = 1.f;
 			}
-			location->distance_fade = MAX(location->distance_fade, MAX(fade, TEST_FIELD_BIT(particle_system->is_in_sky) ? 1.f : 0.f));
+			location->distance_fade = MAX(location->distance_fade,
+				MAX(fade, TEST_FIELD_BIT(particle_system->is_in_sky) ? 1.f : 0.f));
 		}
 	}
 	else
 		location->distance_fade = 1.f;
 	input_values[_particle_input_distance_fade] = location->distance_fade;
-	// The emitters
+
+	// Walk the list in definition order, appending missing emitters until the pool fills.
 	for (long emitter_definition_index = 0; emitter_definition_index < emitter_count; ++emitter_definition_index)
 	{
 		s_record_pool *emitter_pool = g_particle_emitter_pool;
@@ -72,10 +76,13 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 			emitter_index = new_index;
 			if (emitter_index == NONE)
 				break;
+
+			// Append in definition order. Keep the direct salt read here because
+			// particle_location_link_emitter reads it through a volatile pointer.
 			s_particle_emitter_datum *linked_emitter = DATUM(emitter_pool, s_particle_emitter_datum, emitter_index);
 			long const &salt = linked_emitter->salt;
 			long const &ordinal = linked_emitter - (s_particle_emitter_datum *)emitter_pool->data;
-			long linked_index = (salt << 16) | ordinal;
+			long linked_index = (salt << k_datum_salt_shift) | ordinal;
 			linked_emitter->next_index = NONE;
 			if (location->first_emitter_index == NONE)
 				location->first_emitter_index = linked_index;
@@ -83,6 +90,9 @@ void particle_location_update_emitters(s_particle_location_datum *location, bool
 				DATUM(emitter_pool, s_particle_emitter_datum, location->last_emitter_index)->next_index = linked_index;
 			location->last_emitter_index = linked_index;
 		}
+
+		// The caller passed cache.values, the first member of s_particle_input_cache.
+		// Each emitter also needs the mask and source pointers that follow it.
 		s_particle_emitter_datum *emitter = DATUM(emitter_pool, s_particle_emitter_datum, emitter_index);
 		emitter->particle_emitter_update_emission(time_step, particle_system, &definition->emitters[emitter_definition_index],
 			(s_particle_input_cache *)input_values, source_transform, particle_system->color);

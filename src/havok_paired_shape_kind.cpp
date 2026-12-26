@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Collision dispatch identifies a shape with separate bounds and ray targets by kind 0x11.
+// Kind 0x11 selects the bounding volume agent. It tests the first shape before processing
+// contacts with the second.
 
 #include "paired_shape.h"
 

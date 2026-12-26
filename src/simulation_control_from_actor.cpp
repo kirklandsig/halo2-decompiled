@@ -56,5 +56,7 @@ void simulation_control_from_actor_state(const byte *input_data, s_simulation_co
 	if (input->weapon_set_identifier == output->weapons.identifier)
 		output->weapons.bits = input->weapons.bits;
 	output->zoom_level = input->magnification_step;
+
+	// Both hands share the aim target in the tail. A replicated fire request can send it with the triggers.
 	simulation_control_read_weapon_triggers(object_index, (s_object_relevance_source *)&input->tail, output);
 }

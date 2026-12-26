@@ -42,7 +42,8 @@ PRIVATE __forceinline real actor_flight_clamp_value(real value, real minimum, re
 
 // Turn strength starts at zero at the look-ahead distance and grows with the square root
 // of the fraction of that distance blocked by the obstacle.
-PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real hit_distance, real lookahead, real maximum_angle, real *strength_out)
+PRIVATE __forceinline real actor_flight_compute_avoidance_angle(real hit_distance, real lookahead,
+	real maximum_angle, real *strength_out)
 {
 	*strength_out = (real)sqrt((double)(0.0f > 1.0f - hit_distance / lookahead ? 0.0f : 1.0f - hit_distance / lookahead));
 	return actor_flight_clamp_value(maximum_angle * *strength_out, 0.0f, maximum_angle);
@@ -58,7 +59,8 @@ PRIVATE __forceinline void actor_flight_rotate_direction(vector3f *direction, ve
 
 // With uses_object_axes, the rays follow the object's facing and hits turn direction.
 // Otherwise the rays follow direction and leave it unchanged. Both modes give the push in object space.
-// The function returns false without turning if clearance falls below a tenth of the look-ahead distance.
+// Clearance below a tenth of the look-ahead distance returns false with no turn or push,
+// speed scale one and urgency zero. actor_update_flight_movement can then switch to hovering.
 // @retail 0x2922b0
 bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index, vector3f *direction,
 	vector3f *avoidance_out, real *speed_scale_out, real *urgency_out, bool uses_object_axes)
@@ -109,10 +111,14 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		point3f center = object->bounds_center;
 		*speed_scale_out = 1.0f;
 		// Sample the rim of the clearance circle.
-		vector3f_add_scaled((vector3f const *)&center, second_axis, settings->clearance_radius, (vector3f *)&ray_origins[_flight_ray_above]);
-		vector3f_add_scaled((vector3f const *)&center, &left_axis, settings->clearance_radius, (vector3f *)&ray_origins[_flight_ray_left]);
-		vector3f_add_scaled((vector3f const *)&center, second_axis, -settings->clearance_radius, (vector3f *)&ray_origins[_flight_ray_below]);
-		vector3f_add_scaled((vector3f const *)&center, &left_axis, -settings->clearance_radius, (vector3f *)&ray_origins[_flight_ray_right]);
+		vector3f_add_scaled((vector3f const *)&center, second_axis, settings->clearance_radius,
+			(vector3f *)&ray_origins[_flight_ray_above]);
+		vector3f_add_scaled((vector3f const *)&center, &left_axis, settings->clearance_radius,
+			(vector3f *)&ray_origins[_flight_ray_left]);
+		vector3f_add_scaled((vector3f const *)&center, second_axis, -settings->clearance_radius,
+			(vector3f *)&ray_origins[_flight_ray_below]);
+		vector3f_add_scaled((vector3f const *)&center, &left_axis, -settings->clearance_radius,
+			(vector3f *)&ray_origins[_flight_ray_right]);
 
 		// Trace past the front of the object and measure the remaining clearance.
 		real ray_length = settings->clearance_radius + lookahead;
@@ -127,7 +133,8 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		{
 			vector3f ray_vector;
 			vector3f_scale(first_axis, ray_lengths[ray_index], &ray_vector);
-			if (collision_trace_line(k_collision_path_clearance_mask, &ray_origins[ray_index], &ray_vector, object_index, NONE, &collision))
+			if (collision_trace_line(k_collision_path_clearance_mask, &ray_origins[ray_index],
+				&ray_vector, object_index, NONE, &collision))
 			{
 				hit_distance = ray_lengths[ray_index] * collision.t - settings->clearance_radius;
 				if (k_minimum_clearance_fraction > hit_distance / lookahead)
@@ -148,11 +155,12 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 		{
 			real yaw_turn = 0.0f;
 			real pitch_turn = 0.0f;
-			/* A nonpositive limit allows a quarter turn. */
+			// maximum_yaw is in degrees and limits both pitch and yaw. The default is a quarter turn.
 			real maximum_angle = settings->maximum_yaw > 0.0f ? settings->maximum_yaw * k_radians_per_degree : k_half_pi;
 			if (g_real_math_highest_float > nearest_distance)
 			{
-				// Closer hits fail the clearance test above and leave speed at one and urgency at zero.
+				/* At a tenth of the look-ahead distance, speed scales to 0.37 and urgency reaches 0.9.
+				   Closer hits skip this calculation and leave speed at 1 and urgency at 0. */
 				real clearance_fraction = nearest_distance / lookahead;
 				*speed_scale_out = (1.0f / lookahead) * nearest_distance * k_clearance_speed_scale + k_clearance_speed_base;
 				real clamped_fraction = actor_flight_clamp_value(clearance_fraction, 0.0f, 1.0f);
@@ -161,25 +169,30 @@ bool __stdcall actor_flight_avoid_obstacles(long actor_index, long object_index,
 
 			if (is_ray_blocked[_flight_ray_above])
 			{
-				/* The first two strengths reuse distance variables to match the original's code. */
-				pitch_turn = actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_above], lookahead, maximum_angle, &ray_length);
+				// The first two strengths reuse distance variables to match the original's code. They now hold push
+				// strengths.
+				pitch_turn = actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_above],
+					lookahead, maximum_angle, &ray_length);
 				avoidance_out->k -= ray_length;
 			}
 			if (is_ray_blocked[_flight_ray_left])
 			{
-				yaw_turn = -actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_left], lookahead, maximum_angle, &hit_distance);
+				yaw_turn = -actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_left],
+					lookahead, maximum_angle, &hit_distance);
 				avoidance_out->j -= hit_distance;
 			}
 			if (is_ray_blocked[_flight_ray_below])
 			{
 				real strength;
-				pitch_turn -= actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_below], lookahead, maximum_angle, &strength);
+				pitch_turn -= actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_below],
+					lookahead, maximum_angle, &strength);
 				avoidance_out->k += strength;
 			}
 			if (is_ray_blocked[_flight_ray_right])
 			{
 				real strength;
-				yaw_turn += actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_right], lookahead, maximum_angle, &strength);
+				yaw_turn += actor_flight_compute_avoidance_angle(hit_distances[_flight_ray_right],
+					lookahead, maximum_angle, &strength);
 				avoidance_out->j += strength;
 			}
 			actor_flight_rotate_direction(&steered_direction, &left_axis, pitch_turn);

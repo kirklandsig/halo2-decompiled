@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The node matrices a render model is drawn with: how many it needs, and how they are made from the places of
-   its nodes. render_model_build_matrix_set (render_model_matrix_set.cpp) puts the whole set together. */
+// Count the matrices to reserve for render_model_build_matrix_set and build the vertex shader
+// matrices for the model's nodes. The matrix set builder adds blends and section lists.
 
 #include "render_model_tag.h"
 #include "base_definitions.h"
@@ -12,13 +12,17 @@
 #include "structure_geometry.h"
 #include "matrix_products.h"
 
-// Counts the matrices that a model needs: one for each node and for each blend of the detail level, or a single one if
-// its sections have node lists of their own, and then those that the sections shown list. region_sections gives the
-// section for each region, or k_no_render_model_section.
+enum
+{
+	k_processor_cache_line_size = 0x20
+};
+
+// Reserve the base matrices first, then add the node list of each visible section.
+// Models with per-region nodes keep only the first base matrix.
 // @retail 0x137650
 long render_model_count_matrices(long model_index, long detail_level, byte const *region_sections)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 	long count;
 
 	if (model->flags & k_render_model_has_region_nodes_flag)
@@ -30,9 +34,9 @@ long render_model_count_matrices(long model_index, long detail_level, byte const
 		count = model->blend_groups[model->level_blend_groups[detail_level]].blend_count + model->node_count;
 	}
 
-	for (long i = 0; i < model->region_count; i++)
+	for (long region_index = 0; region_index < model->region_count; region_index++)
 	{
-		byte section_index = region_sections[i];
+		byte section_index = region_sections[region_index];
 		if (section_index != k_no_render_model_section)
 		{
 			count += model->sections[section_index].info.own_node_count;
@@ -42,22 +46,23 @@ long render_model_count_matrices(long model_index, long detail_level, byte const
 	return count;
 }
 
-// Builds the matrix of each node, relative to its default pose and with its scale multiplied in, in the form
-// that vertex shaders read. Returns the number of nodes.
+// Each shader matrix takes a vertex from the default pose to the current pose.
+// Fold scale into the three axes and put translation in the last column.
 // @retail 0x1376c0
 long render_model_build_vertex_matrices(long model_index, s_node_matrix *matrices, transform4x3f const *nodes)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 
 	for (long node_index = 0; node_index < model->node_count; node_index++)
 	{
 		s_render_model_node *definition = &model->nodes[node_index];
 		s_node_matrix *out = &matrices[node_index];
-		// The next node and its definition, two cache lines each
+
+		// Prefetch the next node's current and inverse default transforms at offsets 0 and 32.
 		_mm_prefetch((char const *)&nodes[node_index + 1], _MM_HINT_T0);
-		_mm_prefetch((char const *)&nodes[node_index + 1] + 0x20, _MM_HINT_T0);
+		_mm_prefetch((char const *)&nodes[node_index + 1] + k_processor_cache_line_size, _MM_HINT_T0);
 		_mm_prefetch((char const *)&definition[1].inverse, _MM_HINT_T0);
-		_mm_prefetch((char const *)&definition[1].inverse + 0x20, _MM_HINT_T0);
+		_mm_prefetch((char const *)&definition[1].inverse + k_processor_cache_line_size, _MM_HINT_T0);
 
 		transform4x3f matrix;
 		matrix4x3_concatenate(&nodes[node_index], &definition->inverse, &matrix);

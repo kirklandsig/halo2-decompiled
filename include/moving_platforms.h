@@ -5,16 +5,17 @@
 
 union vector3f;
 
-/* When the rider turns with the platform, delta gets the platform velocity at the new position and
-   velocity gets the rider's rotated relative velocity. */
+/* Move an unparented rider when its platform has a main body and two valid samples. Otherwise return false.
+   If rotate and the platform allow turning, delta gets the platform velocity at the new position and velocity
+   gets the rotated relative velocity. Otherwise delta gets displacement per second and velocity its original value. */
 bool __fastcall object_move_with_platform(long object_index, vector3f *delta, bool rotate, vector3f *velocity);
 
 /* The first platform to find a rider keeps it for this tick. Weapons, equipment, garbage and projectiles
-   (mask 0x3c) wait for the late update so they can use the platform's new motion. */
+   wait for the late update so they can use the platform's new motion. */
 void __fastcall platform_mark_carried_objects(long object_index);
 
-/* The first body marked with flag 0x10 takes precedence over the component's default body. One sample
-   makes the entry active. Two consecutive samples give a valid change in pose. */
+/* Sample the first body marked for carrier motion, falling back to the main body. Two consecutive samples
+   give the carrier list entry a change in pose. With no body the entry becomes inactive. */
 void __fastcall platform_update_motion(long object_index, long entry_index);
 
 #endif

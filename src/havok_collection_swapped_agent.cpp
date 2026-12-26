@@ -81,8 +81,8 @@ struct s_havok_collection_cast_header
 	long field_c;
 };
 
-// A cast along direction, whose length is the length of the path. The last two members are real numbers that
-// this file only copies.
+// direction is the full displacement. The last two words preserve the bits of the floats
+// minimum_approach and extra_tolerance that havok_pair_agent_linear_cast reads.
 struct s_havok_collection_cast_query
 {
 	s_havok_collection_cast_header head;
@@ -230,7 +230,8 @@ void c_havok_collection_agent_swapped::havok_collection_agent_collect_contacts(s
 // @retail 0x2ec9a0
 void c_havok_collection_agent_swapped::havok_collection_agent_update_filter(s_havok_list_parent_body const *other, c_havok_child_dispatch_shape **description, s_havok_list_agent_context const *context)
 {
-	c_havok_collection_agent::havok_collection_agent_update_filter((s_havok_list_parent_body const *)description, (c_havok_child_dispatch_shape **)other, context);
+	c_havok_collection_agent::havok_collection_agent_update_filter(
+		(s_havok_list_parent_body const *)description, (c_havok_child_dispatch_shape **)other, context);
 }
 
 // Creates the agent for a shape collection and another shape.
@@ -255,7 +256,8 @@ void c_havok_collection_agent_swapped::havok_collection_agent_linear_cast(s_havo
 	if (start_collector)
 	{
 		c_havok_collection_cast_flipper flipped_start_collector(query->direction, start_collector);
-		c_havok_collection_agent::havok_collection_agent_linear_cast(body, other, &flipped, &cast_collector, &flipped_start_collector);
+		c_havok_collection_agent::havok_collection_agent_linear_cast(
+			body, other, &flipped, &cast_collector, &flipped_start_collector);
 	}
 	else
 	{
@@ -272,8 +274,8 @@ c_havok_collection_agent_swapped *__cdecl havok_collection_agent_create_swapped(
 
 struct s_havok_collection_query_input;
 
-// Registers the collection type against any shape type in both orders. The four handlers create
-// the agent, look for penetrations, find closest points and cast.
+// The wildcard covers shape types 1 through 31. Both registrations cover a pair of collections,
+// so the second registration gives that pair the collection-first handlers.
 // @retail 0x2ecbf0
 void __cdecl havok_collection_agent_register(s_havok_collision_dispatcher *dispatcher)
 {

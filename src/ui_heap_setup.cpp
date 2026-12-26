@@ -19,7 +19,8 @@ c_physical_memory_source g_ui_physical_memory_source;
 s_loop_allocator *g_ui_heap;
 
 // game_memory_switch_stage creates the pool for the stage chosen by game_memory_select_stage.
-// An online campaign gets less than the shared stage, and a campaign without the online service least. The pool reuses gaps without moving allocated blocks.
+// Local campaigns get smaller pools than the shared stage, with extra space when connected to the online service.
+// The pool reuses gaps without moving allocated blocks.
 // @retail 0x1a474c
 void __stdcall user_interface_memory_pool_create(long stage)
 {
@@ -44,6 +45,7 @@ void __stdcall user_interface_memory_pool_create(long stage)
 	}
 }
 
+// Destroy the pool now. Its physical pages become available when the memory stage ends.
 // @retail 0x1a479a
 void user_interface_memory_pool_release(void)
 {

@@ -8,9 +8,10 @@ struct s_havok_capsule_query_triangle;
 class c_havok_transform_type_view;
 struct s_havok_transform_factory_table;
 
-/* The agent can track three contacts using IDs from the pair's contact manager. */
+/* The new agent measures the triangle once and can track three contact IDs.
+   The factory ignores capsule_body and dispatcher. */
 c_havok_triangle_capsule_agent *__cdecl havok_triangle_capsule_agent_create(
-	s_havok_capsule_query_triangle const **description, c_havok_transform_type_view **other,
-	s_havok_transform_factory_table **dispatcher, long manager);
+	s_havok_capsule_query_triangle const **triangle_body, c_havok_transform_type_view **capsule_body,
+	s_havok_transform_factory_table **dispatcher, long contact_manager);
 
 #endif

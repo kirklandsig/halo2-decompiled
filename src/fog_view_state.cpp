@@ -31,7 +31,8 @@ static __forceinline real fog_color_channel_pin(real channel)
 // Without sky or plane fog, an opaque layer sets the background and far clip. With first_layer_priority
 // at zero, a translucent second layer over an opaque first mixes their colors and uses the farther end.
 // @retail 0x12e5e0
-void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position, vector3f const *view_direction, byte has_sky, bool enabled)
+void fog_state_compute_for_view(long cluster_index, byte *output, point3f const *position,
+	vector3f const *view_direction, byte has_sky, bool enabled)
 {
 	s_fog_state *fog = (s_fog_state *)output;
 	memset(fog, 0, sizeof(*fog));
@@ -45,7 +46,7 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		fog_state_blend_clusters(cluster_index, position, view_direction, fog);
 		bool fills_cluster = fog_state_find_plane(fog, cluster_index, position, view_direction);
 
-		// The depth calculation uses the layer limits and can replace the sheet settings.
+		// The depth calculation uses the layer limits and can blend the sheet settings.
 		fog_state_validate_layers(fog);
 		fog_state_blend_by_plane_depth(position, cluster_index, fog, fills_cluster);
 		fog_state_validate_sheets(fog);
@@ -69,7 +70,8 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 		}
 		else if (fog->plane_amount == 0.0f)
 		{
-			// Without sky or plane fog, an opaque layer can set the far clip.
+			// first_layer_priority is still zero from the initial clear. An opaque second layer
+			// therefore wins even when both layers are opaque.
 			if (fog->first_layer_amount == 1.0f && (fog->second_layer_amount == 0.0f || fog->first_layer_priority == 1.0f))
 			{
 				fog->background_color = fog->first_layer_color;
@@ -96,13 +98,15 @@ void fog_state_compute_for_view(long cluster_index, byte *output, point3f const 
 				fog->background_color.red = fog_color_channel_pin(first_share * first.red + second.red * second_share);
 				fog->background_color.green = fog_color_channel_pin(first_share * first.green + second.green * second_share);
 				fog->background_color.blue = fog_color_channel_pin(first_share * first.blue + second.blue * second_share);
-				fog->far_clip_distance = fog->first_layer_end > fog->second_layer_end ? fog->first_layer_end : fog->second_layer_end;
+				fog->far_clip_distance = fog->first_layer_end > fog->second_layer_end ?
+					fog->first_layer_end : fog->second_layer_end;
 				fog->has_far_clip = true;
 			}
 		}
 
 		// Read the draw order from the tags selected for this view.
-		if (mode == _fog_mode_plane && fog->plane_tag_index != NONE && fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
+		if (mode == _fog_mode_plane && fog->plane_tag_index != NONE &&
+			fog->plane_viewer_depth == 0.0f && fog->layers_fraction == 0.0f)
 		{
 			if ((bool)((s_fog_tag_flags *)g_tag_instances[fog->plane_tag_index & 0xffff].bytes)->draws_layers_with_plane)
 				fog->draws_layers_with_plane = true;

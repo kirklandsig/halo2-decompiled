@@ -1,7 +1,9 @@
-"""List unwritten functions whose callees are available, smallest first.
+"""List unwritten functions ready to decompile, smallest first.
 
 Run python tools/matching/ready.py [N] [--claims FILE] [--owner third:havok].
-Prints addresses, sizes, names and calls, excluding disabled drafts.
+Print addresses, sizes, names and calls for up to N functions (default 20).
+Skip disabled drafts and, with --claims, addresses in the Active claims table.
+open_work.py also calls ready and filters the results by personal claims.
 """
 import argparse
 import bisect
@@ -28,34 +30,47 @@ _EXCEPT = re.compile(r'\(([^)]*\bexcept\b[^)]*)\)', re.IGNORECASE)
 
 
 def components(graph):
-    """Strongly connected components (Tarjan), iteratively."""
-    index, low, on, stack, out, counter = {}, {}, set(), [], [], [0]
+    """Return sets of mutually reachable nodes in the caller-to-callees graph.
+    Ignore edges to nodes outside the graph.
+
+    In Tarjan's algorithm, work holds the unfinished depth-first searches.
+    stack holds visited nodes that have yet to join a component. index gives
+    discovery order and low tracks the earliest reachable discovery index
+    through the search subtree and an edge back to the stack."""
+    index, low, on_stack, stack, out, counter = {}, {}, set(), [], [], [0]
     for root in graph:
         if root in index:
             continue
         work = [(root, iter(graph.get(root, ())))]
-        index[root] = low[root] = counter[0]; counter[0] += 1
-        stack.append(root); on.add(root)
+        index[root] = low[root] = counter[0]
+        counter[0] += 1
+        stack.append(root)
+        on_stack.add(root)
         while work:
             node, edges = work[-1]
             for nxt in edges:
                 if nxt not in graph:
                     continue
                 if nxt not in index:
-                    index[nxt] = low[nxt] = counter[0]; counter[0] += 1
-                    stack.append(nxt); on.add(nxt)
+                    index[nxt] = low[nxt] = counter[0]
+                    counter[0] += 1
+                    stack.append(nxt)
+                    on_stack.add(nxt)
                     work.append((nxt, iter(graph.get(nxt, ()))))
                     break
-                if nxt in on:
+                if nxt in on_stack:
                     low[node] = min(low[node], index[nxt])
             else:
                 work.pop()
                 if work:
                     low[work[-1][0]] = min(low[work[-1][0]], low[node])
+                # A component root closes the group from the top of the stack through node.
                 if low[node] == index[node]:
                     group = set()
                     while True:
-                        n = stack.pop(); on.discard(n); group.add(n)
+                        n = stack.pop()
+                        on_stack.discard(n)
+                        group.add(n)
                         if n == node:
                             break
                     out.append(group)
@@ -65,8 +80,8 @@ def components(graph):
 def _span_list(text, warn=None):
     """Inclusive spans from `0xa`–`0xb`, `0xa–0xb` and lone `0xa` code spans.
 
-    warn, if given, is called with each other code span that mentions 0x, so a
-    range in a form this does not read is reported rather than dropped."""
+    If supplied, warn receives a diagnostic for each unrecognized code span
+    containing 0x."""
     spans = []
     rest = text
     for pattern in (_RANGE, _SPAN_RANGE):
@@ -87,6 +102,8 @@ def _span_list(text, warn=None):
 
 
 def merge_spans(spans):
+    """Return sorted inclusive ranges, merging overlaps and adjacent ranges.
+    Discard ranges whose start exceeds their end."""
     spans = sorted(s for s in spans if s[0] <= s[1])
     out = []
     for a, b in spans:
@@ -98,6 +115,7 @@ def merge_spans(spans):
 
 
 def _subtract(claimed, holes):
+    """Return the pieces of the claimed ranges left after removing each inclusive hole."""
     parts = list(claimed)
     for hlo, hhi in holes:
         nxt = []
@@ -114,12 +132,12 @@ def _subtract(claimed, holes):
 
 
 def _active_section(lines):
-    """The lines of the Active claims section: after its heading, up to the
-    next heading of the same or a higher level (so a sub-heading inside it
-    does not end it, and `###` headings work as well as `##`). The last such
-    heading wins, so a saved issue title ("# Active claims: ...") above the
-    section does not swallow the Finished table. Without that heading, the
-    lines up to the first heading that follows a table row."""
+    """Return the lines after the last heading containing 'Active claims'.
+    Taking the last match skips a saved issue title above the actual section.
+    Keep subheadings and stop at the next heading of equal or higher rank.
+
+    Without a matching heading, start at the beginning and stop at the
+    first heading after a table row."""
     start, level, found = 0, 6, False
     for i, line in enumerate(lines):
         m = _HEADING.match(line)
@@ -136,6 +154,7 @@ def _active_section(lines):
 
 
 def read_claims_file(path):
+    """Read the saved Markdown as UTF-8 or, with a UTF-16 byte order mark, UTF-16."""
     with open(path, 'rb') as fh:
         data = fh.read()
     # Windows PowerShell 5 redirects gh output as UTF-16 with a BOM.
@@ -144,12 +163,11 @@ def read_claims_file(path):
 
 
 def claim_rows(text, warn=None):
-    """(who, spans) for each row of an issue #9 Active claims table: the row's
-    first cell and its inclusive address spans, holes removed.
+    """Return (who, spans) pairs from the Active claims table in issue #9.
+    Read the claimant from the first cell and inclusive address ranges from
+    the second. Remove parenthesized 'except' ranges from their own row.
 
-    Stops at the next heading of the same or a higher level, so the Finished
-    section is ignored. warn, if given, is called for each code span that
-    mentions 0x but is not read as an address or range."""
+    Pass warn to _span_list to report unrecognized address formats."""
     text = text.replace('\r\n', '\n').replace('\r', '\n')
     rows = []
     for line in _active_section(text.split('\n')):
@@ -180,11 +198,13 @@ def parse_claims(text, warn=None):
 
 def covers(claims, va):
     """True when va lies in one of the merged inclusive ranges."""
+    # The second key exceeds every retail address, so a range starting at va is included.
     i = bisect.bisect_right(claims, (va, 1 << 64)) - 1
     return i >= 0 and claims[i][0] <= va <= claims[i][1]
 
 
 def without_claims(rows, claims):
+    """Keep rows whose starting addresses fall outside the merged claims, in input order."""
     return [r for r in rows if not covers(claims, int(r['va'], 16))]
 
 
@@ -193,10 +213,13 @@ def _by_size(r):
 
 
 def ready(rows, owner='game', disabled=()):
-    """The functions of one owner (the game by default; 'third:havok' for
-    Havok) whose callees of that same owner are all decompiled. Calls to other
-    owners never block: for the game those are libraries; for Havok, the game's
-    callbacks. An address in disabled has a draft already, so it is left out."""
+    """Return unwritten rows for owner, sorted by size and then address.
+    rows maps integer retail addresses to inventory rows.
+
+    Treat mutually recursive functions as one group. Every known callee
+    outside the group with the same owner must match or have source.
+    Calls to other owners and unknown addresses do not block the group.
+    Exclude addresses in disabled from the result."""
     def calls(va):
         text = rows[va]['calls']
         return {int(c, 16) for c in text.split()} if text else set()

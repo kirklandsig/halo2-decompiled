@@ -66,7 +66,7 @@
 #include "screen_ids.h"
 #include "game_variant_settings.h"
 
-// Only the leader sees Start and Settings. They regain focus when the leader is also the host,
+// Only the leader sees Start and Settings. They regain focus when the party is in the lobby,
 // no local player is choosing a team and the game is not starting.
 // @retail 0x250dae
 void session_lobby_screen_update_leader_buttons(c_session_lobby_screen *screen)
@@ -2049,7 +2049,7 @@ enum
 	_lobby_button_settings
 };
 
-// The leader must also host the session to start a game or open settings.
+// The party must be in the lobby for the leader to start a game or open settings.
 // Opening settings interrupts the countdown and tells the other players the leader is editing.
 // @retail 0x250fb3
 void c_session_lobby_screen::handle_lobby_choice(s_controller_reference **controller, long *item)

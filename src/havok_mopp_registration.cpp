@@ -40,7 +40,8 @@ public:
 	c_havok_mopp_pair_agent(long contact_manager) : c_bounded_pair_queries(contact_manager) {}
 };
 
-// Search the larger tree. Equal code sizes select the first body's tree.
+// Compare command bytes after the 0x30-byte tree header. The ordinary agent searches
+// the second tree. The swapped agent searches the first, including on a tie.
 // @retail 0x2ebaf0
 c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_shape_view **first_body, s_havok_mopp_shape_view **second_body, long input, long contact_manager)
 {
@@ -63,7 +64,8 @@ class c_havok_reversed_bounded_agent;
 struct s_havok_mopp_shape_view;
 c_havok_bounded_pair_agent *__cdecl havok_mopp_pair_agent_create(s_havok_mopp_shape_view **first_body, s_havok_mopp_shape_view **second_body, long input, long contact_manager);
 
-// The specific pair overrides the wildcard registrations when both shapes are MOPPs.
+// For two MOPPs only the agent factory chooses by size. The three queries without an agent
+// always search the second tree.
 // @retail 0x2ebbb0
 void __cdecl havok_mopp_agent_register(s_havok_collision_dispatcher *dispatcher)
 {

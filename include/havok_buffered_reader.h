@@ -1,37 +1,58 @@
-// Havok (third-party physics library): a reader that takes its bytes from another reader in large pieces, and
-// that can go back to a marked position.
+/* The physics file reader buffers bytes from another stream and can rewind to a mark in the buffer. */
+
 #ifndef HAVOK_BUFFERED_READER_H
 #define HAVOK_BUFFERED_READER_H
+
 #include "havok_stream_reader.h"
 
-// The bytes from position to end of the buffer are still to be read. mark is the marked position in the
-// buffer, or -1. If more than mark_limit bytes were read since the mark when the buffer is filled again, the
-// mark is lost. The reader holds a reference to its source.
+/* The reader retains its source. All positions in the buffer and the mark limit count bytes. */
 class c_havok_buffered_reader : public c_havok_stream_reader
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x15, void, havok_stream_free_block)
+	enum { _havok_memory_tag_stream = 0x15 };
+	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_stream, void, havok_stream_free_block)
 	c_havok_stream_reader *source;
 	char *buffer;
-	int position;
-	int end;
+	int position;  /* Next unread byte. */
+	int end;  /* One past the last buffered byte. */
 	int capacity;
-	int mark;
+	int mark;  /* -1 if there is no mark. */
 	int mark_limit;
+
+	/* Allocates size_ bytes. The first read fills the buffer. */
 	c_havok_buffered_reader(c_havok_stream_reader *source_, long size_);
 	virtual ~c_havok_buffered_reader();
+
+	/* True while bytes remain in the buffer or the source is readable. */
 	virtual s_havok_stream_status status();
+
+	/* Returns the number of bytes copied, possibly short if a refill fails. */
 	virtual int read(void *destination, int count);
+
+	/* Counts buffered bytes before refilling. On failure the count can include bytes still readable. */
 	virtual long skip(long count);
+
+	/* Marking requires a nonzero capacity. */
 	virtual c_havok_reader_mark_support mark_supported();
+
+	/* Marks the current position even if limit exceeds capacity. Returns 1 in that case, otherwise 0. */
 	virtual long set_mark(long limit);
+
+	/* Returns 0 on rewind or 1 if the mark is absent. Only a refill checks the limit. */
 	virtual long rewind_mark();
 	virtual s_havok_stream_status seek_supported();
+
+	/* Discards the buffer and mark even on failure. A relative seek starts at the source position. */
 	virtual long seek(long offset, long origin);
+
+	/* Position of the next unread byte, or -1 if the source cannot tell. */
 	virtual long tell();
+
+	/* Drops a mark past its limit. Returns 1 for a failed source or an empty read, otherwise 0. */
 	int havok_buffered_reader_refill();
 };
 
 #include "havok_stream_services.h"
 typedef c_havok_file_stream_factory c_havok_file_reader_factory;
+
 #endif

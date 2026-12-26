@@ -5,6 +5,7 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "structure_geometry.h"
 
 enum { k_structure_cluster_limit = 0x200 };
 
@@ -24,10 +25,9 @@ struct s_cluster_marks_storage
 	bool is_instance_walk_active;
 	byte unknown_809[0x3];
 	long current_instance_stamp;
-	long instance_visit_stamps[0x400];
+	long instance_visit_stamps[k_structure_instance_limit];
 };
 
-extern s_cluster_marks_storage g_cluster_marks_storage;
 CHECK_OFFSET(s_cluster_marks_storage, is_cluster_walk_active, 0x1);
 CHECK_OFFSET(s_cluster_marks_storage, current_cluster_stamp, 0x4);
 CHECK_OFFSET(s_cluster_marks_storage, cluster_visit_stamps, 0x8);
@@ -36,5 +36,7 @@ CHECK_OFFSET(s_cluster_marks_storage, current_instance_stamp, 0x80c);
 CHECK_OFFSET(s_cluster_marks_storage, instance_visit_stamps, 0x810);
 
 CHECK_SIZE(s_cluster_marks_storage, 0x1810);
+
+extern s_cluster_marks_storage g_cluster_marks_storage;
 
 #endif

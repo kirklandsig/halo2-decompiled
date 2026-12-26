@@ -1,5 +1,5 @@
-/* The preset game variants of the game variant settings tag (s_game_variant_settings,
-   game_variant_settings.h), which game_variant_settings_add_presets adds to the built-in saved game files. */
+/* The variant menu builds its list of built-in games from presets in the game variant settings tag. */
+
 #ifndef GAME_VARIANT_PRESETS_H
 #define GAME_VARIANT_PRESETS_H
 
@@ -15,7 +15,7 @@ struct s_game_variant_preset
 	long defaults_index;
 	long setting_count;
 	s_game_variant_default_setting *settings;
-	char text_index;
+	char text_index;  /* Only 0 through 100 select a preset description. */
 	byte unknown11[3];
 };
 CHECK_SIZE(s_game_variant_preset, 0x14);
@@ -23,6 +23,8 @@ CHECK_OFFSET(s_game_variant_preset, text_index, 0x10);
 CHECK_OFFSET(s_game_variant_settings, presets, 0x2c);
 CHECK_OFFSET(s_game_variant_settings, preset_string_list_index, 0x24);
 
+/* Applies each preset to its game type defaults and adds it under its localized name.
+   Skips unknown defaults and variants that fail validation. */
 void __stdcall game_variant_settings_add_presets(void *settings_tag);
 
 #endif

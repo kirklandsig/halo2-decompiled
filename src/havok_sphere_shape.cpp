@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// An allocated sphere shares the layout of a sphere stored in a tag.
+// Collision queries can construct a temporary sphere with the layout of a sphere stored in a tag.
 // Both use the same collision queries and store the radius at the same offset.
 #include "physics_part_tables.h"
 #include "havok_swept_shape.h"
@@ -45,8 +45,14 @@ public:
 	{
 		((c_radius_part const *)this)->c_radius_part::collect_hit(query, body, collector);
 	}
-	virtual s_havok_sphere_vertex_layout get_descriptor() const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_descriptor(); }
-	virtual __m128 *get_vertices(__m128 *out) const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_vertices(out); }
+	virtual s_havok_sphere_vertex_layout get_descriptor() const
+	{
+		return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_descriptor();
+	}
+	virtual __m128 *get_vertices(__m128 *out) const
+	{
+		return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_vertices(out);
+	}
 	virtual void get_support(__m128 const *direction, __m128 *out) const
 	{
 		((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_support(direction, out);
@@ -55,7 +61,10 @@ public:
 	{
 		((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::gather(indices, count, out);
 	}
-	virtual void get_first_vertex(__m128 *out) const { ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_first_vertex(out); }
+	virtual void get_first_vertex(__m128 *out) const
+	{
+		((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::get_first_vertex(out);
+	}
 	virtual long vertex_count() const { return ((c_physics_sphere_shape const *)this)->c_physics_sphere_shape::vertex_count(); }
 };
 

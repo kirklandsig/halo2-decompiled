@@ -1,4 +1,4 @@
-/* Campaign alliances affect how actors treat members of the other team. */
+/* Campaign allies can turn hostile after repeated incidents and make peace as incidents expire. */
 
 #ifndef GAME_ALLEGIANCES_H
 #define GAME_ALLEGIANCES_H
@@ -16,14 +16,16 @@ void __fastcall game_allegiances_update(void);
    decides it in multiplayer. A team that is NONE is everyone's enemy. */
 bool __fastcall game_is_team_hostile(short team_a, short team_b);
 
-/* Tells whether two teams are allies, also while their alliance is broken. */
+/* Includes broken campaign alliances. In multiplayer returns true for teams that do not oppose
+   each other. NONE is never an ally. */
 bool __fastcall game_has_team_alliance(short team_a, short team_b);
 
 /* Tells whether two campaign teams are allies whose alliance is broken at the moment. */
 bool __fastcall game_allegiance_has_hostile_allies(short team_a, short team_b);
 
-/* Creates or renews one of up to eight campaign alliances. Resets the incident count and decay timer but
-   leaves the last incident time in the slot unchanged. */
+/* Makes peace between two campaign teams. A ninth distinct alliance is ignored. The provokes
+   flags select which teams can cause incidents. NONE disables the threshold or the decay timer.
+   Renewal clears the count and timer but keeps the slot's last incident time. */
 void __fastcall game_allegiance_set(
 	short team_a, short team_b, bool team_b_provokes, bool team_a_provokes, short incident_threshold,
 	short incident_decay_ticks);
@@ -31,11 +33,13 @@ void __fastcall game_allegiance_set(
 /* Ends a campaign alliance, so that the teams are enemies again. Returns false if they had none. */
 bool __fastcall game_allegiance_disband_team_alliance(short team_a, short team_b);
 
-/* Counts an act by team_a against team_b only after more than a fifth of a second in rounded ticks. */
+/* Counts permitted acts by team_a against team_b more than 0.2 seconds apart in rounded ticks.
+   Types 0, 1 and 2 add one, add three and subtract one. Returns true at or above an enabled
+   threshold, even if the alliance was already broken. */
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type);
 
-/* Starts the time until the next incident expires again, because a unit of team_a hurt one of its ally
-   team_b. */
+/* Postpones decay only for an alliance with incidents, enabled decay and permission for team_a
+   to provoke team_b. */
 void __fastcall game_allegiance_restart_decay(short team_a, short team_b);
 
 #endif

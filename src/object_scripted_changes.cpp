@@ -31,7 +31,7 @@ PRIVATE __forceinline s_object_common_datum *scripted_object_get(long object_ind
 	return OBJECT_DATUM_AT(object_index);
 }
 
-// A carried item must be dropped before the script can attach it to another object.
+// Attaches other_object_index to a marker of object_index unless it already has a parent or is a carried item.
 // @retail 0x10af20
 void object_attach_at_markers(long object_index, long marker_name, long other_object_index, long other_marker_name)
 {
@@ -64,7 +64,7 @@ void __stdcall object_scale_with_children(long object_index, real scale, short t
 	}
 }
 
-// Keep the component first in each product. vector3f_scale multiplies in reverse order.
+// Keep the component first in each product to match the original's code.
 PRIVATE __forceinline void scripted_vector_scale(vector3f const *vector, real scale, vector3f *result)
 {
 	result->i = vector->i * scale;

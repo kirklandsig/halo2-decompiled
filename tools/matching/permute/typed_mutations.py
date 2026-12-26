@@ -1,6 +1,12 @@
 """Generate type-aware rewrites and select mutations for the search.
 
-mutate returns the changed body, or None if no rewrite applied.
+search.py calls mutate with the C++ text between a function's braces and a
+random generator. The annealing search adds TYPED_MUTATIONS to the default
+mutations and passes the function's Context from context.py. batch.py tries
+each mutation separately to check that its results compile.
+
+Each mutation returns a rewritten body or None. A rewrite can change what
+the function does.
 """
 import re
 
@@ -20,9 +26,8 @@ from .mutations import (CHAR_TYPES, DECL, FIELD, INT_TYPES, MUTATIONS, TEMP_DECL
 
 
 def mut_reorder_fields(body, rng, context=None):
-    """Swaps two adjacent statements that share a name, which mut_reorder
-    leaves alone, when they are independent all the same: stores to two
-    fields through one pointer, or two locals set from one value."""
+    """Swap adjacent statements that share a name but pass _reorderable.
+    For example, two stores through the same pointer can set different fields."""
     lines = body.split('\n')
     pairs = []
     for i in range(len(lines) - 1):
@@ -30,7 +35,7 @@ def mut_reorder_fields(body, rng, context=None):
         if not (_is_simple_statement(a) and _is_simple_statement(b)) or _indent(a) != _indent(b):
             continue
         if not (_names(a) & _names(b)) and not (_has_call(a) and _has_call(b)):
-            continue  # mut_reorder's
+            continue  # mut_reorder already considers this pair
         if _reorderable(a, b) and not _controlled(body, _line_start(lines, i)):
             pairs.append(i)
     if not pairs:
@@ -41,10 +46,9 @@ def mut_reorder_fields(body, rng, context=None):
 
 
 def mut_move_statement(body, rng, context=None):
-    """Moves one statement two or more places up or down a run of simple
-    statements at one indent, past only statements it is independent of
-    (_reorderable): the order of a block of stores, which the adjacent swaps
-    of mut_reorder and mut_reorder_fields reach only in several steps."""
+    """Move a simple statement at least two places in either direction.
+    Every statement it passes must have the same indentation and pass
+    _reorderable with the moving statement."""
     lines = body.split('\n')
     moves = []
     for i, line in enumerate(lines):
@@ -111,14 +115,15 @@ def mut_hoist_argument(body, rng, context=None):
 
 
 def _writes_name(line, name):
+    """Look for assignments, increments, decrements or address-taking by name.
+    This also matches members with that name. _writes_variable excludes them."""
     return re.search(r'\b%s\b\s*(?:(?:<<|>>|[-+*/%%&|^])?=(?!=)|\+\+|--)|(?:\+\+|--)\s*%s\b|(?<!&)&\s*%s\b'
                      % (name, name, name), line) is not None
 
 
 def mut_inline_local(body, rng, context=None):
-    """Replaces a local used once by the expression it is set to, for the
-    types mut_inline_temp leaves alone (short, bool, char, real, ...); a cast
-    keeps the local's type when the expression's differs."""
+    """Inline the initializer of a local read once that mut_inline_temp skips.
+    Cast it to the local's type if its inferred type is known and differs."""
     lines = body.split('\n')
     types = declared_types(body, context)
     cands = []
@@ -172,22 +177,23 @@ def _writes_chain(line, key):
 
 
 def mut_cache_field(body, rng, context=None):
-    """Reads p->field (or a longer chain) into a new local before its first
-    read, and reads the local instead to the end of that block, or until the
-    field or p is written."""
+    """Save a member chain such as p->field in a local before an eligible read.
+    Replace reads until the block ends or _writes_chain detects a possible
+    change to the field or the root variable."""
     lines = body.split('\n')
     types = declared_types(body, context)
-    found = {}  # chain -> (the line of its first read, its type)
+    found = {}  # chain -> (first eligible line, inferred type)
     for i, line in enumerate(lines):
         s = line.strip()
         if s.startswith(('//', '#', 'else', '}', 'case', 'default')) or not s:
             continue
         d = DECLARATION.match(line)
-        whole = _squash(line[d.end():]).lstrip('=').rstrip(';') if d and _is_declaration(d) else None
+        initializer = _squash(line[d.end():]).lstrip('=').rstrip(';') if d and _is_declaration(d) else None
         for key, _, _ in _chain_reads(line):
-            if key not in found and key != whole:  # caching all of a local's value only renames it
+            if key not in found and key != initializer:  # a local already holds the whole expression
                 found[key] = i, expr_type(key, types, context)
-    braced = {i: _needs_braces(lines, i) for i, _ in found.values()}  # then the local lives in line i only
+    # If _insert_before adds braces, only the statement on line i can use the new local.
+    braced = {i: _needs_braces(lines, i) for i, _ in found.values()}
     cands = [k for k, (i, t) in found.items()
              if _scalar(t) and (not braced[i] or lines[i].rstrip().endswith(';')) and _opens_statement(lines, i)]
     if not cands:
@@ -214,9 +220,8 @@ def mut_cache_field(body, rng, context=None):
 
 
 def mut_uncache_field(body, rng, context=None):
-    """Replaces a local set from p->field and read more than once by p->field
-    itself at each read (mut_inline_temp and mut_inline_local take the locals
-    read once)."""
+    """Replace repeated reads of a local with the member chain that initialized it.
+    mut_inline_temp and mut_inline_local handle locals read once."""
     lines = body.split('\n')
     types = declared_types(body, context)
     cands = []
@@ -228,6 +233,7 @@ def mut_uncache_field(body, rng, context=None):
         if not e or not MEMBER_CHAIN.fullmatch(e.group('expr')):
             continue
         name, expr = m.group('name'), e.group('expr')
+        # Count the declaration and at least two uses.
         if len(re.findall(r'(?<![.>])\b%s\b' % name, body)) < 3 or any(_writes_name(l, name) for l in lines[i + 1:]):
             continue
         if expr_type(expr, types, context) not in (_var_type(m), None):
@@ -243,7 +249,7 @@ def mut_uncache_field(body, rng, context=None):
 
 
 def _boolean(expr):
-    """Whether an expression is a comparison, a negation or a logical and/or."""
+    """Whether expr_type can infer bool without looking up any declarations."""
     return expr_type(expr, {}) == 'bool'
 
 
@@ -309,12 +315,13 @@ def mut_zero_compare(body, rng, context=None):
             found = []
             _bool_operands(body, m.end(), end - 1, found)
             cands.extend((s, e, _zero_test(body[s:e], kind)) for s, e, kind in found)
-    sets = [m.span('rhs') for m in re.finditer(r'(?m)^[ \t]*(?P<lhs>(?:bool\s+)?' + LVALUE
-                                               + r')\s*=(?!=)\s*(?P<rhs>[^;]+?)\s*;', body)
-            if m.group('lhs').startswith('bool') or expr_type(m.group('lhs'), types, context) == 'bool']
+    bool_spans = [m.span('rhs') for m in re.finditer(
+        r'(?m)^[ \t]*(?P<lhs>(?:bool\s+)?' + LVALUE
+        + r')\s*=(?!=)\s*(?P<rhs>[^;]+?)\s*;', body)
+        if m.group('lhs').startswith('bool') or expr_type(m.group('lhs'), types, context) == 'bool']
     if context is not None and context.returns == 'bool':
-        sets += [m.span('rhs') for m in re.finditer(r'\breturn\s+(?P<rhs>[^;]+?)\s*;', body)]
-    for s, e in sets:
+        bool_spans += [m.span('rhs') for m in re.finditer(r'\breturn\s+(?P<rhs>[^;]+?)\s*;', body)]
+    for s, e in bool_spans:
         rhs = body[s:e]
         compared = _zero_compared(rhs)
         if compared and compared[1] == '!=':
@@ -329,10 +336,10 @@ def mut_zero_compare(body, rng, context=None):
 
 
 def _reaches_return(body, i, name, pairs):
-    """Whether control at i, between statements, goes straight to 'return
-    name;': through ends of blocks (past an if's else), labels, gotos and a
-    switch's break, and nothing else."""
-    for _ in range(64):
+    """Can control reach 'return name;' from offset i without doing other work?
+    Follow block exits, labels, gotos and breaks out of switches. Use the
+    matching brace offsets in pairs to skip an if's untaken else branch."""
+    for _ in range(64):  # bound the walk even if gotos form a cycle
         i = _skip_space(body, i)
         if i >= len(body):
             return False
@@ -344,6 +351,7 @@ def _reaches_return(body, i, name, pairs):
             i += 1
             if kind == 'if':
                 j = _skip_space(body, i)
+                # Include the character after 'else' so the word boundary can be checked.
                 if re.match(r'else\b', body[j:j + 5]):
                     j = _skip_space(body, j + 4)
                     if j >= len(body) or body[j] != '{':
@@ -374,10 +382,13 @@ def _reaches_return(body, i, name, pairs):
 
 
 def mut_early_return(body, rng, context=None):
-    """In a function that ends 'return r;' with r a local: 'r = x;' from where
-    control goes straight to that return -> 'return x;' (dropping a goto that
-    follows), and back: 'if (c) { ...; return x; }' followed by the rest of
-    its block -> 'if (c) { ...; r = x; } else { the rest }'."""
+    """Try either rewrite in a function that ends with 'return r;' for a local r.
+
+    Replace 'r = x;' with 'return x;' if control goes straight to the final
+    return. Drop a goto on the next line if present.
+
+    Or replace an early 'return x;' in an if with 'r = x;' and put the
+    remaining statements of the enclosing block in an else branch."""
     last = re.search(r'\breturn\s+([A-Za-z_]\w*)\s*;\s*$', body)
     declared = {m.group('name'): m.start() for m in DECLARATION.finditer(body) if _is_declaration(m)}
     if not last or last.group(1) not in declared:
@@ -401,10 +412,12 @@ def mut_early_return(body, rng, context=None):
 
 
 def _single_exit(body, r, name, declared_at, last, pairs, unit):
-    """For mut_early_return: (start, end, text) that turns the return r, the
-    last statement of 'if (c) { ...; return x; } rest' (rest: the rest of the
-    block), into 'if (c) { ...; name = x; } else { rest }'; None when that
-    does not keep the meaning."""
+    """Build the assignment and else branch for mut_early_return.
+
+    r matches the early return. declared_at and last are the offsets of
+    the result variable's declaration and the final return. pairs maps
+    matching braces and unit is one level of indentation.
+    Return (start, end, replacement) or None if the control flow rules fail."""
     o = _enclosing(body, r.start(), pairs)
     if o is not None and _block_kind(body, o) == 'if' and not body[r.end():pairs[o]].strip():
         then_end, (keyword, if_start) = pairs[o] + 1, _keyword_before(body, o)
@@ -441,9 +454,9 @@ def _single_exit(body, r, name, declared_at, last, pairs, unit):
 
 
 def mut_volatile_local(body, rng, context=None):
-    """Makes a local itself volatile, which keeps it in memory: 'volatile long
-    x', 's *volatile p'; or takes that away. (mut_volatile_pointer makes what
-    a pointer points to volatile, mut_volatile_read one access.)"""
+    """Toggle volatile on a local, as in 'volatile long x' or 's *volatile p'.
+    mut_volatile_pointer qualifies the pointed-to type. mut_volatile_read
+    qualifies a single access."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -469,7 +482,8 @@ def mut_volatile_local(body, rng, context=None):
 
 
 def _neighbours(t):
-    """Integer types one step from t: the other signedness, or the next width."""
+    """Return types with opposite signedness or the next smaller or larger width.
+    The one-byte integer types can also change to bool, and vice versa."""
     width, sign = WIDTHS[t]
     if sign == 'b':
         return ['char', 'byte']
@@ -576,22 +590,22 @@ def mut_do_while(body, rng, context=None):
 
 
 def mut_single_exit(body, rng, context=None):
-    """The first step to one exit, which mut_early_return cannot take: in a
-    function that returns a value from more than one place and ends 'return
-    x;' (x not a local), declare 'T result;' (T the function's return type)
-    and end 'result = x; return result;'. mut_early_return then turns the
-    earlier returns into stores to result one at a time. Not when that last
-    return is the unbraced body of a control statement."""
+    """Introduce a result local in a function with multiple value returns.
+
+    If the final return expression is not already a local, declare one of
+    the function's return type and end with 'result = x; return result;'.
+    mut_early_return can then replace earlier returns with assignments."""
     returns = (context.returns if context else '').strip()
     if not returns or returns == 'void' or '&' in returns:
         return None
     exits = list(re.finditer(r'\breturn\s+(?P<x>[^;]+);', body))
     last = ([None] + list(re.finditer(r'(?m)^(?P<ind>[ \t]*)return\s+(?P<x>[^;]+);[ \t]*$', body)))[-1]
+    # The last return found anywhere must also be the final statement on a line of its own.
     if len(exits) < 2 or not last or body[last.end():].strip() or exits[-1].start() != last.start() + len(last.group('ind')):
         return None
     declared = {m.group('name') for m in DECLARATION.finditer(body) if _is_declaration(m)}
     if last.group('x').strip() in declared or _controlled(body, last.start() + len(last.group('ind'))):
-        return None                     # the last return the whole body of an unbraced while/if: two statements there
+        return None  # An unbraced control statement would govern only the assignment.
     name, n = 'result', 0
     while re.search(r'\b%s\b' % name, body) or (context and re.search(r'\b%s\b' % name, context.params)):
         n += 1
@@ -616,7 +630,8 @@ def _writes_variable(line, name):
 
 
 def _writes_memory(line):
-    """Whether a line stores through memory (a dereference, an element or a field), not a plain local."""
+    """Look for a possible store through a pointer, array element or field.
+    For increments and decrements the test examines the whole line."""
     flat = _squash(line)
     m = re.search(r'([^=;{}]*?)(?<![=!<>])(?:=(?!=)|\+=|-=|\*=|/=|%=|&=|\|=|\^=|<<=|>>=)', flat)
     if m and re.search(r'[*\[>.]', m.group(1)):
@@ -630,11 +645,12 @@ def _lvalue_names(lv):
 
 
 def _lvalue_pointers(lv):
-    """The prefixes of an lvalue chain that are loaded from memory and then followed by '->'
-    (a->b in a->b->c), and a field indexed as a pointer (a->b[i], a.b[i]): pointers a call
-    or a store could change."""
+    """Return lvalue prefixes used to check for changes to an address.
+    For a->b->c the prefix is a->b. For an indexed field such as a->b[i]
+    or a.b[i] the prefix ends before the field access, giving a."""
     flat = _squash(lv)
-    out = [flat[:m.start()] for m in re.finditer(r'->', flat) if re.search(r'(?:->|\.|\])[A-Za-z_]\w*$|\]$', flat[:m.start()])]
+    out = [flat[:m.start()] for m in re.finditer(r'->', flat)
+           if re.search(r'(?:->|\.|\])[A-Za-z_]\w*$|\]$', flat[:m.start()])]
     out += [flat[:m.start()] for m in re.finditer(r'(?:->|\.)\s*[A-Za-z_]\w*\s*\[', flat)]
     return out
 
@@ -657,6 +673,7 @@ def _reads_memory(lv, types):
 
 
 def _line_offsets(lines):
+    """Return the character offset of each line in the body split on newline."""
     offsets = [0]
     for line in lines[:-1]:
         offsets.append(offsets[-1] + len(line) + 1)
@@ -670,6 +687,11 @@ def _scope_end(body, pos, pairs):
 
 
 def _stable_alias(lines, i, span, name, lv, amp, types):
+    """Check whether name can keep referring to the same lvalue lv.
+
+    Line i declares the alias. span runs from the next line to the end of
+    its scope. amp is the '&' in a pointer initializer, or None for a
+    reference. Check the rest of the body too for addresses that escape."""
     if amp and any(re.search(r'(?<!&)&\s*%s\b' % name, l) for l in span):
         return False                                            # the pointer's address (a reference's is lv's)
     if amp and any(_writes_variable(re.sub(r'\*\s*%s\b' % name, '', l), name) for l in span):
@@ -687,11 +709,9 @@ def _stable_alias(lines, i, span, name, lv, amp, types):
 
 
 def mut_remove_alias(body, rng, context=None):
-    """Replace uses of a local pointer or reference with its original lvalue.
-
-    Check the type, scope and lifetime first. A changed index or a write
-    through another pointer could otherwise make two reads disagree.
-    """
+    """Replace a local reference with its initializer or a pointer with the
+    address it holds. Check the types and look for changes to that address
+    within the declaration's scope."""
     lines = body.split('\n')
     types = declared_types(body, context)
     pairs = _brace_map(body)
@@ -703,6 +723,7 @@ def mut_remove_alias(body, rng, context=None):
         if not m or m.group('type').split()[0] in KEYWORDS or 'volatile' in m.group('type') + m.group('ptr'):
             continue
         ref, amp = m.group('ref'), m.group('amp')
+        # Accept either 'T &name = lv' or 'T *name = &lv'.
         if bool(ref) == bool(amp) or (amp and '*' not in m.group('ptr')):
             continue
         name, lv = m.group('name'), m.group('lv').strip()
@@ -738,6 +759,9 @@ def mut_remove_alias(body, rng, context=None):
 
 
 def _replace_alias(lines, i, uses, name, lv, pointer):
+    """Rewrite name on the line numbers in uses, delete declaration i and
+    return the joined body. For a pointer, '*name' becomes lv, 'name->'
+    becomes 'lv.' and a bare name becomes the address of lv."""
     def use(x):
         star, arrow = x.group('star'), x.group('arrow')
         nxt = x.string[x.end():x.end() + 1]
@@ -753,8 +777,8 @@ def _replace_alias(lines, i, uses, name, lv, pointer):
         return (star or '') + lv + (arrow or '')
 
     def untight(x):
-        # (x) -> x only where the parentheses are the operand's own: not after a name, a keyword, ')' or ']'
-        # (a call's, an if's or sizeof's, a cast's), and before a postfix operator or the operand's end
+        # Remove grouping parentheses left by substitution, as in (*r)->x.
+        # Keep parentheses that may belong to a call, condition, sizeof or cast.
         pre, post = x.string[:x.start()].rstrip(), x.string[x.end():].lstrip()
         own = not re.search(r'[\w)\]]$', pre) and (post[:1] in (')', ',', ';', ']') or post.startswith(('->', '.', '[')))
         return x.group(1) if own else x.group(0)
@@ -774,17 +798,18 @@ TESTED_FIELD = re.compile(r'(?:(?<=if \()|(?<=while \()|(?<=!)|(?<=&& )|(?<=\|\|
 
 
 def mut_test_field_bit(body, rng, context=None):
-    """A field or global read as a condition (in an if or while, after '!',
-    '&&' or '||') <-> TEST_FIELD_BIT(field), the repository's (bool) cast of
-    a bit field (base_definitions.h), when the function's file has the macro."""
+    """Wrap or unwrap a field, array element or global tested for truth.
+    TEST_FIELD_BIT casts its argument to bool in base_definitions.h.
+    Try this only if the source or its included headers mention the macro."""
     if not context or 'TEST_FIELD_BIT' not in context.text:
         return None
     cands = []
     for m in re.finditer(r'TEST_FIELD_BIT\(\s*(?P<f>' + FIELD + r')\s*\)', body):
         if body[:m.start()].endswith(('if (', 'while (', '!', '&& ', '|| ')) \
-                and re.match(r'\s*(?:\)|&&|\|\|)', body[m.end():]):   # only where it is tested, as the other way
+                and re.match(r'\s*(?:\)|&&|\|\|)', body[m.end():]):  # same condition boundaries as TESTED_FIELD
             cands.append((m.start(), m.end(), m.group('f')))
     for m in TESTED_FIELD.finditer(body):
+        # 'TEST_FIELD_BIT(' is 15 characters long.
         if body[max(0, m.start() - 15):m.start()].endswith('TEST_FIELD_BIT('):
             continue
         cands.append((m.start(), m.end(), f'TEST_FIELD_BIT({m.group("f")})'))
@@ -798,10 +823,9 @@ NAMED_TEST = re.compile(r'^(?P<indent>[ \t]*)bool\s+(?P<name>test\d+)\s*=\s*(?P<
 
 
 def mut_name_test(body, rng, context=None):
-    """'if (A || B) S' <-> 'bool test0 = A || B; if (test0) S': a whole test,
-    with && or || in it or a comparison, held in a named bool (a flag local:
-    kept only in a byte match). The way back takes a bool named so that is
-    read only by the if below it."""
+    """Store an if condition containing &&, || or a comparison in a local bool.
+    The reverse rewrite inlines a test0-style local used only by the next if.
+    steer_lint.py classifies a new flag local as 'match only'."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -836,11 +860,10 @@ NARROW_DECL = re.compile(r'^(?P<indent>[ \t]*)(?:const\s+)?(?:unsigned\s+|signed
 
 
 def mut_narrow_scope(body, rng, context=None):
-    """A local declared with a constant (or no) value moves into the innermost
-    block that holds every use of it, as its first statement: 'long i = 0;
-    if (p) { ... i ... }' -> 'if (p) { long i = 0; ... }'. Only when no
-    loop lies between (a loop's body would start the value again each time
-    round) and the block is not a switch's."""
+    """Move a local with a constant initializer or none into the innermost
+    block containing all its uses. Put its declaration first in that block.
+    Skip moves into or across switches, loops and unrecognized blocks.
+    A loop could repeat the initialization on every iteration."""
     lines = body.split('\n')
     starts = _line_offsets(lines)
     pairs = _brace_map(body)
@@ -886,14 +909,17 @@ TYPED_MUTATIONS = [mut_reorder_fields, mut_move_statement, mut_hoist_argument, m
                    mut_uncache_field, mut_zero_compare, mut_early_return, mut_volatile_local, mut_retype_wide, mut_recast,
                    mut_redundant_cast, mut_do_while, mut_single_exit, mut_inline_helper, mut_test_field_bit,
                    mut_remove_alias, mut_existing_helper, mut_name_test, mut_narrow_scope]
-PARSE_ERRORS = (ValueError, IndexError)  # unbalanced text (match_brace), a declaration with nowhere to go
+PARSE_ERRORS = (ValueError, IndexError)  # errors mutate treats as a failed typed rewrite
 
 
 def mutate(body, rng, count=None, mutations=None, context=None):
-    """Applies count random mutations (by default 1 or 2), each drawn from
-    mutations (by default MUTATIONS) by WEIGHTS; None when none applies.
-    context is what the typed mutations (TYPED_MUTATIONS) read; one that
-    cannot parse the body applies nowhere."""
+    """Try count rounds of rewriting. By default, choose one round twice as
+    often as two. Each round draws from mutations (default MUTATIONS) by
+    WEIGHTS, without replacement, until a rewrite changes the body.
+
+    Only TYPED_MUTATIONS receive context. If one raises a PARSE_ERRORS
+    exception, try the next mutation. Return the resulting body, or None
+    if no round changed it."""
     count = count or rng.choice([1, 1, 2])
     mutations = MUTATIONS if mutations is None else mutations
     changed = False

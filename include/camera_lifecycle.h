@@ -1,26 +1,41 @@
-/* Allocates the scripted camera state at startup. */
+/* Startup and map changes reset the local cameras. The scripted camera keeps its view in saved game state. */
 
 #ifndef CAMERA_LIFECYCLE_H
 #define CAMERA_LIFECYCLE_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "real_math_types.h"
 
-// The rest of the camera modes are laid out in cutscene_camera_motion.cpp.
+enum { k_camera_scripting_state_bytes = 0x78 };
+
+/* The director reads this saved view. The mode selects the point, pan or animation data at the end
+   of the record, as laid out in cutscene_camera_motion.cpp. */
 struct s_camera_scripting_storage
 {
-	byte unknown00[4];
+	bool is_enabled;
+	bool has_new_command; /* Cleared when the director takes the command. */
+	short mode; /* See camera_scripting_view.h. */
 	struct
 	{
-		real time;
-		real duration;
-		real start;
-		real target;
+		real time; /* Seconds since the change began. */
+		real duration; /* Seconds. */
+		real start; /* Radians. */
+		real target; /* Radians, or zero for the default field of view. */
 	} field_of_view;
-	byte unknown14[0x78 - 0x14];
+	long ticks; /* Time left for a point transition or animation. Pans use their own clock. */
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	long object_index; /* Object to follow or look through, or NONE. */
+	byte mode_state[k_camera_scripting_state_bytes - 0x40];
 };
 CHECK_SIZE(s_camera_scripting_storage, 0x78);
 CHECK_OFFSET(s_camera_scripting_storage, field_of_view, 4);
+CHECK_OFFSET(s_camera_scripting_storage, object_index, 0x3c);
+CHECK_OFFSET(s_camera_scripting_storage, mode_state, 0x40);
+
+extern s_camera_scripting_storage *g_camera_scripting_globals;
 
 /* Clears the local camera entries and allocates the scripted camera's state and its enable flag. Both lie
    in the game state, so they are saved and restored with the game. */
@@ -28,7 +43,5 @@ void camera_initialize(void);
 
 /* Resets the local camera entries and disables scripted camera control when leaving a map. */
 void camera_clear_map_state(void);
-
-extern s_camera_scripting_storage *g_camera_scripting_globals;
 
 #endif

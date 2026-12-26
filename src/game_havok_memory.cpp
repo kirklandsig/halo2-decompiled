@@ -9,8 +9,8 @@
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// The runtime allocator skips the reserved prefix of its page array. The startup buffer
-// follows the fixed allocator in the same allocation.
+// The runtime allocator starts its pages k_pool_pages_start_offset bytes into its page array.
+// The startup buffer follows the fixed allocator in the same allocation.
 enum
 {
 	_havok_memory_phase_startup = 1,
@@ -24,12 +24,12 @@ enum
 CHECK_LAYOUT(k_runtime_pool_start == 0x4340 && k_runtime_pool_end == 0xf0340);
 CHECK_LAYOUT(k_startup_pool_start == 0x30 && k_startup_pool_end == 0x15030);
 
-// Clamping leaves addresses at both endpoints inside the pool.
+// The address test includes both endpoints, even the address just past the storage.
 #define ADDRESS_IN_BLOCK(address, start, end) (PIN((long)(address), (long)(start), (long)(end)) == (long)(address))
 
 // @retail 0x1470f0 deleting c_game_havok_memory
 
-// The three allocation methods use the same pool order. During startup a failed request returns
+// The three allocation methods use the same pool order. In phase 1 a failed request returns
 // immediately, even if another pool has space.
 // @retail 0x147110
 void *c_game_havok_memory::allocate(long size, long memory_class)

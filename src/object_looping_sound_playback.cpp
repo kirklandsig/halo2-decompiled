@@ -8,8 +8,11 @@
 #include "x87_round.h"
 #include "globals.h"
 #include "bit_vector.h"
-#include <stddef.h>
-
+#include "layout_checks.h"
+#include "object_datum.h"
+#include "object_script_values.h"
+#include "sound_sources.h"
+#include "object_queries.h"
 #include "object_looping_sound_playback.h"
 #include "sound_permutations.h"
 #include "sound_playback.h"
@@ -26,10 +29,22 @@
 #include "object_attachment.h"
 #include "vector3d_compression.h"
 
-/* A looping sound.
-   source_index: the object, impact or effect it follows; the gain of an ambient sound; the game tick at which a
-   detached one ends, or NONE.
-   function_name: the object's function that switches it on and sets its scale, without explicit control. */
+#define k_seconds_per_millisecond 0.001f
+#define k_looping_sound_fast_fade_seconds 0.01f
+
+enum
+{
+	_object_looping_sound_detached_in_cutscene_bit = 6,
+	k_looping_sound_stop_requested_flag = 1 << _object_looping_sound_stop_requested_bit,
+	k_looping_sound_detached_in_cutscene_flag = 1 << _object_looping_sound_detached_in_cutscene_bit,
+	// The range test clears only the high byte's audibility bit.
+	k_clear_audible_mask = 0xff ^ (1 << (_object_looping_sound_was_audible_bit - 8)),
+	k_looping_sound_positional_types = (1 << _object_looping_sound_on_object) |
+		(1 << _object_looping_sound_on_impact) | (1 << _object_looping_sound_on_effect),
+	k_looping_sound_running_states = (1 << _object_looping_sound_started) | (1 << _object_looping_sound_playing)
+};
+
+// An object function controls the loop unless the caller takes explicit control.
 struct s_looping_sound
 {
 	short salt;
@@ -40,13 +55,18 @@ struct s_looping_sound
 		word flags;
 		struct
 		{
+			byte loop_flags;
+			byte audibility_flags;
+		};
+		struct
+		{
 			word uses_explicit_control : 1;
 			word is_stop_requested : 1;
 			word uses_timed_fade : 1;
 			word uses_fast_fade : 1;
 			word plays_alternate : 1;
 			word is_active_for_tag : 1;
-			word bit6 : 1;
+			word detached_in_cutscene : 1;
 			word suppresses_detail_sounds : 1;
 			word was_audible : 1;
 		} flag_bits;
@@ -54,24 +74,42 @@ struct s_looping_sound
 	short attachment_index;
 	real scale;
 	long tag_index;
-	long source_index;
+	union
+	{
+		long source_index;    /* object, impact or effect */
+		long ambient_gain_bits;    /* decibels */
+		long end_tick;    /* detached loops, or NONE for no time limit */
+	};
 	union
 	{
 		long function_name;
 		struct
 		{
 			char ambient_source_index;
-			char byte15;
+			char bsp_index;
 			short cluster_index;
 		};
 	};
 };
 
+CHECK_SIZE(s_looping_sound, 0x18);
+CHECK_OFFSET(s_looping_sound, audibility_flags, 5);
+CHECK_OFFSET(s_looping_sound, bsp_index, 0x15);
+
+// Starting a loop tests only the low byte. The per-frame update reads the entire flag word.
 struct s_looping_sound_definition
 {
-	byte unknown00[4];
+	union
+	{
+		dword flags;
+		byte low_flags;
+	};
 	real duration;
+	byte unknown08[4];
+	real minimum_distance;
+	real maximum_distance;
 };
+CHECK_OFFSET(s_looping_sound_definition, maximum_distance, 0x10);
 
 static inline s_looping_sound *looping_sound_get(long datum_index)
 {
@@ -93,12 +131,11 @@ static inline long sound_impulse_slot_find(long tag_index)
 	return NONE;
 }
 
-/* Reuses the slot for this tag, fading its source only if active is false. Otherwise it takes the
-   first empty or expired slot, or returns -1 if none is available. */
+// Prefer the same tag over the first free or expired slot. Return NONE if all slots are busy.
 // @retail 0x189ee0
 long sound_impulse_slot_acquire(long tag_index)
 {
-	long result = NONE;
+	long slot_index = NONE;
 	long free_index = NONE;
 
 	for (long i = 0; i < k_impulse_sound_slot_count; i++)
@@ -107,11 +144,12 @@ long sound_impulse_slot_acquire(long tag_index)
 
 		if (slot->tag_index == tag_index)
 		{
+			// An active animation slot holds a unit index here. An ordinary slot holds a sound to fade.
 			if (!slot->active)
 			{
 				sound_playback_fade_out(slot->source_index);
 			}
-			result = i;
+			slot_index = i;
 		}
 		else if (free_index == NONE)
 		{
@@ -132,31 +170,31 @@ long sound_impulse_slot_acquire(long tag_index)
 		}
 	}
 
-	if (result == NONE)
+	if (slot_index == NONE)
 	{
 		if (free_index == NONE)
 		{
 			goto done;
 		}
-		result = free_index;
+		slot_index = free_index;
 	}
 
 	{
-		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[result];
+		s_impulse_sound_slot *slot = &g_object_looping_sound_globals->slots[slot_index];
 		sound_choose_permutation(tag_index, &slot->permutation, NULL);
 		slot->start_time = g_game_time_globals->game_time;
 		slot->tag_index = tag_index;
 		slot->active = false;
 	}
 done:
-	return result;
+	return slot_index;
 }
 
 /* Returns the time left of the permutation a slot plays for this sound, in thirtieths of a second. */
 // @retail 0x18a240
 long sound_impulse_permutation_time_left(long tag_index)
 {
-	real result = 0.0f;
+	real remaining_seconds = 0.0f;
 
 	if (tag_index != NONE)
 	{
@@ -168,11 +206,11 @@ long sound_impulse_permutation_time_left(long tag_index)
 			s_game_time_globals *game_time = g_game_time_globals;
 			long ticks = real_to_long((real)game_time->ticks_per_second * duration);
 
-			result = (real)(slot->start_time - game_time->game_time + ticks) * game_time->seconds_per_tick;
-			result = result > 0.0f ? result : 0.0f;
+			remaining_seconds = (real)(slot->start_time - game_time->game_time + ticks) * game_time->seconds_per_tick;
+			remaining_seconds = remaining_seconds > 0.0f ? remaining_seconds : 0.0f;
 		}
 	}
-	return real_to_long(result * 30.0f);
+	return real_to_long(remaining_seconds * k_object_script_frames_per_second);
 }
 
 // Returns the game ticks left of an interval that began when the sound was started, or 0 when it is over. The
@@ -180,7 +218,7 @@ long sound_impulse_permutation_time_left(long tag_index)
 // @retail 0x18a2f0
 long sound_impulse_get_remaining_ticks(long tag_index, long duration_in_thirtieths)
 {
-	long result = 0;
+	long remaining_ticks = 0;
 
 	if (tag_index != NONE)
 	{
@@ -188,13 +226,13 @@ long sound_impulse_get_remaining_ticks(long tag_index, long duration_in_thirtiet
 		if (index != NONE)
 		{
 			s_game_time_globals *game_time = g_game_time_globals;
-			real scaled = (real)duration_in_thirtieths * (1.0f / 30.0f);
-			long ticks = real_to_long(scaled * (real)game_time->ticks_per_second);
+			real duration_seconds = (real)duration_in_thirtieths * (1.0f / k_object_script_frames_per_second);
+			long ticks = real_to_long(duration_seconds * (real)game_time->ticks_per_second);
 			long remaining = g_object_looping_sound_globals->slots[index].start_time - game_time->game_time + ticks;
-			result = remaining > 0 ? remaining : 0;
+			remaining_ticks = remaining > 0 ? remaining : 0;
 		}
 	}
-	return result;
+	return remaining_ticks;
 }
 
 /* Fades out the sound with this tag that a slot plays, and frees the slot. */
@@ -221,17 +259,17 @@ word *object_looping_sound_request_stop(long datum_index)
 {
 	word *flags = &looping_sound_get(datum_index)->flags;
 
-	*flags |= 2;
+	*flags |= (long)k_looping_sound_stop_requested_flag;
 	return flags;
 }
 
 // Selects normal or alternate playback for the tracks of a looping sound.
 // @retail 0x18a720
-void object_looping_sound_set_alternate(long datum_index, bool set)
+void object_looping_sound_set_alternate(long datum_index, bool use_alternate)
 {
 	word *flags = &looping_sound_get(datum_index)->flags;
 
-	if (set)
+	if (use_alternate)
 	{
 		*flags |= 1 << _object_looping_sound_alternate_bit;
 	}
@@ -243,19 +281,18 @@ void object_looping_sound_set_alternate(long datum_index, bool set)
 
 // Tells whether the first path is longer than the second, for sorting sound paths by distance.
 // @retail 0x18ae50
-long __stdcall sound_path_is_farther(long a, long b, real const *values)
+long __stdcall sound_path_is_farther(long first_path, long second_path, real const *distances)
 {
-	if (values[a] > values[b])
+	if (distances[first_path] > distances[second_path])
 	{
 		return 1;
 	}
 	return 0;
 }
 
-// Creates a silent looping sound that follows an object at one of its attachments, or an ambient one when no
-// object is given. The value is the name of the object's function that controls it.
+// An attached loop starts silent and follows a named object function. With no object it is ambient.
 // @retail 0x188f90
-long looping_sound_new_attached(long tag_index, long object_index, short marker_index, long value)
+long looping_sound_new_attached(long tag_index, long object_index, short attachment_index, long function_name)
 {
 	long datum_index = NONE;
 
@@ -264,6 +301,7 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 		datum_index = record_pool_allocate(g_object_looping_sounds);
 		if (datum_index != NONE)
 		{
+			// Keep the result of the pool lookup in a reference for the original compiler.
 			s_looping_sound *const &sound = looping_sound_get(datum_index);
 
 			sound->tag_index = tag_index;
@@ -273,15 +311,15 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 			if (object_index != NONE)
 			{
 				sound->type = _object_looping_sound_on_object;
-				sound->function_name = value;
+				sound->function_name = function_name;
 				sound->source_index = object_index;
-				sound->attachment_index = marker_index;
+				sound->attachment_index = attachment_index;
 			}
 			else
 			{
 				sound->attachment_index = NONE;
 				sound->type = _object_looping_sound_ambient;
-				sound->source_index = 0;
+				sound->ambient_gain_bits = 0;
 				sound->ambient_source_index = NONE;
 				sound->cluster_index = NONE;
 			}
@@ -290,10 +328,11 @@ long looping_sound_new_attached(long tag_index, long object_index, short marker_
 	return datum_index;
 }
 
+// Disable automatic inlining for this wrapper in the original compiler.
 #pragma auto_inline(off)
-// Creates a looping sound that plays at a given scale until it is told to stop, on an object or on none.
+// Explicit control lets the caller set the scale and decide when playback stops.
 // @retail 0x18a5a0
-long looping_sound_create(long tag_index, long object_index, real value)
+long looping_sound_create(long tag_index, long object_index, real scale)
 {
 	long datum_index = NONE;
 
@@ -304,7 +343,7 @@ long looping_sound_create(long tag_index, long object_index, real value)
 		{
 			s_looping_sound *sound = looping_sound_get(datum_index);
 			sound->flag_bits.uses_explicit_control = true;
-			sound->scale = value;
+			sound->scale = scale;
 		}
 	}
 	return datum_index;
@@ -314,7 +353,7 @@ long looping_sound_create(long tag_index, long object_index, real value)
 
 // A detached loop gets an end tick only if its definition gives a positive duration in seconds.
 // @retail 0x18a600
-long looping_sound_create_timed_source(long tag_index, real value)
+long looping_sound_create_timed_source(long tag_index, real scale)
 {
 	long datum_index = NONE;
 
@@ -323,14 +362,15 @@ long looping_sound_create_timed_source(long tag_index, real value)
 		datum_index = record_pool_allocate(g_object_looping_sounds);
 		if (datum_index != NONE)
 		{
-			s_looping_sound_definition *definition = (s_looping_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
+			s_looping_sound_definition *definition =
+				(s_looping_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 			s_looping_sound *sound = looping_sound_get(datum_index);
 
 			sound->type = _object_looping_sound_detached;
 			sound->playback_state = _object_looping_sound_silent;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, _object_looping_sound_was_audible_bit, true);
-			sound->scale = value;
+			sound->scale = scale;
 			sound->tag_index = tag_index;
 			sound->attachment_index = NONE;
 			word_flags_set(&sound->flags, _object_looping_sound_explicit_control_bit, true);
@@ -338,20 +378,21 @@ long looping_sound_create_timed_source(long tag_index, real value)
 			{
 				s_game_time_globals *time_globals = g_game_time_globals;
 				long current_time = time_globals->game_time;
-				sound->source_index = current_time + real_to_long((real)g_game_time_globals->ticks_per_second * definition->duration);
+				sound->end_tick = current_time +
+					real_to_long((real)g_game_time_globals->ticks_per_second * definition->duration);
 			}
 			else
 			{
-				sound->source_index = NONE;
+				sound->end_tick = NONE;
 			}
 		}
 	}
 	return datum_index;
 }
 
-// Creates a looping sound that follows an impact; value is the index of the impact.
+// An impact supplies the position and scale as it moves.
 // @retail 0x18a6c0
-long looping_sound_attach_to_impact(long tag_index, long value)
+long looping_sound_attach_to_impact(long tag_index, long impact_index)
 {
 	long datum_index = NONE;
 
@@ -364,7 +405,7 @@ long looping_sound_attach_to_impact(long tag_index, long value)
 
 			sound->type = _object_looping_sound_on_impact;
 			sound->playback_state = _object_looping_sound_silent;
-			sound->source_index = value;
+			sound->source_index = impact_index;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, _object_looping_sound_was_audible_bit, true);
 			sound->scale = 0.0f;
@@ -376,9 +417,9 @@ long looping_sound_attach_to_impact(long tag_index, long value)
 	return datum_index;
 }
 
-// Creates a looping sound that follows an effect; value is the index of the effect.
+// The effect supplies the position, facing and scale.
 // @retail 0x18a750
-long looping_sound_attach_to_effect(long tag_index, long value)
+long looping_sound_attach_to_effect(long tag_index, long effect_index)
 {
 	long datum_index = NONE;
 
@@ -391,7 +432,7 @@ long looping_sound_attach_to_effect(long tag_index, long value)
 
 			sound->type = _object_looping_sound_on_effect;
 			sound->playback_state = _object_looping_sound_silent;
-			sound->source_index = value;
+			sound->source_index = effect_index;
 			sound->flags = 0;
 			word_flags_set(&sound->flags, _object_looping_sound_was_audible_bit, true);
 			sound->scale = 0.0f;
@@ -403,7 +444,8 @@ long looping_sound_attach_to_effect(long tag_index, long value)
 	return datum_index;
 }
 
-/* Asks the active looping sound with a tag to end (e_looping_sound_ending). A copy of looping_sound_stop_with_mode, to match the original's code. */
+// Stop the first active instance of this tag. The second lookup clears a duplicate active mark without stopping that
+// instance. A copy of looping_sound_stop_with_mode, to match the original's code.
 static inline void looping_sounds_stop_tag(long tag_index, long mode)
 {
 	if (tag_index != NONE)
@@ -452,41 +494,36 @@ void looping_sound_stop_tag_quickly(long tag_index)
 	looping_sounds_stop_tag(tag_index, _looping_sound_stop_fast_fade);
 }
 
-// Returns the time left of a sound in thirtieths of a second, by the duration in milliseconds that its tag
-// holds.
+// Use the duration of the whole tag, in milliseconds, and return script frames remaining.
 // @retail 0x18a1c0
 long sound_impulse_tag_time_left(long tag_index)
 {
 	s_sound_definition *sound = (s_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
-	real duration = (real)sound->duration * 0.001f;
-	long duration_in_thirtieths = real_to_long(duration * 30.0f);
+	real duration = (real)sound->duration * k_seconds_per_millisecond;
+	long duration_in_thirtieths = real_to_long(duration * k_object_script_frames_per_second);
 	long ticks = sound_impulse_get_remaining_ticks(tag_index, duration_in_thirtieths);
 
-	return real_to_long((real)ticks * g_game_time_globals->seconds_per_tick * 30.0f);
+	return real_to_long((real)ticks * g_game_time_globals->seconds_per_tick * k_object_script_frames_per_second);
 }
 
-struct s_looping_sound_tag_flags
-{
-	byte flags;
-};
-
-// Ends the active loop with this tag and starts a new one at the given scale, detached if a track of the tag
-// asks for it, else on the object. The tag can ask that the detached loops that play now fade out first.
+// Replace the active loop for this tag. A detached track makes the entire loop independent
+// of the object. The tag can also ask other detached loops to fade out.
 // @retail 0x18a430
 void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, real scale)
 {
-	// The pointers to the arguments match the original's code.
+	// Taking the addresses keeps the original compiler's stack arguments in place.
 	long const *tag_index_pointer = &tag_index;
 	long const *object_reference = &object_index;
 	real const *scale_reference = &scale;
 	if (*tag_index_pointer != NONE)
 	{
-		s_looping_sound_tag_flags *sound = (s_looping_sound_tag_flags *)g_tag_instances[tag_index & 0xffff].bytes;
+		s_looping_sound_definition *definition =
+			(s_looping_sound_definition *)g_tag_instances[tag_index & 0xffff].bytes;
 		bool detached;
 		long datum_index;
 
 		looping_sound_stop_by_tag(tag_index);
-		if (sound->flags & _looping_sound_fades_others_flag)
+		if (definition->low_flags & _looping_sound_fades_others_flag)
 		{
 			looping_sound_fade_detached_sources();
 		}
@@ -504,49 +541,40 @@ void __stdcall looping_sound_start_by_tag(long tag_index, long object_index, rea
 			looping_sound_set_active_instance(tag_index, datum_index);
 			if (detached && g_cutscene_globals && g_cutscene_globals->is_playing)
 			{
-				looping_sound_get(datum_index)->flags |= 0x40;	/* nothing reads this flag */
+				// The load callback checks this mark when deciding whether to keep cinematic music.
+				looping_sound_get(datum_index)->flags |= (long)k_looping_sound_detached_in_cutscene_flag;
 			}
 		}
 	}
 }
-
-#include "sound_sources.h"
-#include "object_queries.h"
-
-struct s_loop_update_definition
-{
-	dword flags;	/* e_looping_sound_definition_flag */
-	byte unknown04[0xc];
-	real radius;	/* maximum_distance */
-};
-struct s_loop_update_object_header
-{
-	byte unknown00[3];
-	byte type;
-	byte unknown04[8];
-};
 
 PRIVATE inline long loop_update_owner(s_looping_sound const *sound)
 {
 	return sound->type == _object_looping_sound_on_object ? sound->source_index : NONE;
 }
 
-// Works out whether a loop should play now, passes its place and state on to the sound system, and keeps its
-// playback state. A loop under explicit control that was told to stop is released once it is silent.
+// Send the loop location and playback request to the sound system each update.
+// A stopped loop under explicit control is released when silent. An inaudible loop can skip its ending.
 // @retail 0x18a7b0
 void __stdcall object_looping_sound_update(long datum_index)
 {
 	s_looping_sound *sound = looping_sound_get(datum_index);
 	byte *sound_bytes = (byte *)sound;
-	s_loop_update_definition *definition = (s_loop_update_definition *)g_tag_instances[sound->tag_index & 0xffff].bytes;
+	s_looping_sound_definition *definition =
+		(s_looping_sound_definition *)g_tag_instances[sound->tag_index & 0xffff].bytes;
 	bool active;
 	real scale = sound->scale;
-	bool previous = TEST_FIELD_BIT(sound->flag_bits.was_audible);
+	bool was_audible = TEST_FIELD_BIT(sound->flag_bits.was_audible);
+
+	// This lookup decides whether to play. object_looping_sound_get_location reads the function
+	// again for the scale sent to the sound system.
 	if (!TEST_FIELD_BIT(sound->flag_bits.uses_explicit_control))
 		active = object_find_named_value(loop_update_owner(sound), sound->function_name, &scale);
 	else
 		active = !TEST_FIELD_BIT(sound->flag_bits.is_stop_requested);
-	/* the identifier and the controller by which the sound system knows the loop */
+
+	// Ambient loops tied to a background sound share a playback identifier by tag.
+	// Keep the second pool lookup separate for the original compiler.
 	long identifier = datum_index;
 	s_looping_sound *current = looping_sound_get(datum_index);
 	if (current->type == _object_looping_sound_ambient)
@@ -555,94 +583,113 @@ void __stdcall object_looping_sound_update(long datum_index)
 		if (ambient_source != NONE)
 			identifier = current->tag_index | _sound_owner_ambient_tag_mark;
 	}
+
+	// Synchronized tracks need a controller even without an owning object.
 	long controller = NONE;
-	if (((definition->flags & _looping_sound_object_controller_flag) && sound->type == _object_looping_sound_on_object) || (definition->flags & _looping_sound_synchronized_flag))
+	if (((definition->flags & _looping_sound_object_controller_flag) && sound->type == _object_looping_sound_on_object) ||
+		(definition->flags & _looping_sound_synchronized_flag))
 	{
 		long owner = loop_update_owner(sound);
 		controller = owner != NONE ? owner : datum_index | _sound_owner_looping_sound_mark;
 	}
-	if (!active && (sound->playback_state == _object_looping_sound_silent || !previous))
+
+	// An inactive loop that was out of range needs no ending.
+	if (!active && (sound->playback_state == _object_looping_sound_silent || !was_audible))
 	{
 		if (sound->playback_state != _object_looping_sound_silent)
 			sound->playback_state = _object_looping_sound_silent;
 	}
 	else
 	{
-		/* what the loop asks of the sound system, and where it is */
+		// Only objects, impacts and effects can place a loop in the world.
 		dword play_flags;
 		if (definition->flags & _looping_sound_stays_positioned_flag)
 			play_flags = 0;
 		else
 			play_flags = _sound_flag_common;
-		if (((1 << sound->type) & ((1 << _object_looping_sound_on_object) | (1 << _object_looping_sound_on_impact) |
-				(1 << _object_looping_sound_on_effect))) &&
+		if (((1 << sound->type) & k_looping_sound_positional_types) &&
 			!(definition->flags & _looping_sound_not_positional_flag))
 			play_flags |= _sound_flag_positional;
 		else
 			play_flags &= ~_sound_flag_positional;
+
+		// Sound scenery can override the listening distance from the tag.
 		s_sound_source_location location;
 		location.flags = 0;
 		object_looping_sound_get_location(datum_index, &location);
-		real radius = TEST_FIELD_BIT(location.override_maximum_distance) ? location.spatial_overrides.maximum_distance : definition->radius;
-		dword flags;
+		real radius = TEST_FIELD_BIT(location.override_maximum_distance) ?
+			location.spatial_overrides.maximum_distance : definition->maximum_distance;
+
+		// Choose tracks and detail sounds independently of the source position.
+		dword request_flags;
 		if (sound->flags & (1 << _object_looping_sound_alternate_bit))
-			flags = _looping_sound_request_alternate_flag;
+			request_flags = _looping_sound_request_alternate_flag;
 		else
-			flags = 0;
+			request_flags = 0;
 		if (TEST_FIELD_BIT(sound->flag_bits.suppresses_detail_sounds))
-			flags |= _looping_sound_request_no_details_flag;
+			request_flags |= _looping_sound_request_no_details_flag;
 		else
-			flags &= ~_looping_sound_request_no_details_flag;
+			request_flags &= ~_looping_sound_request_no_details_flag;
 		if (sound->type == _object_looping_sound_detached)
-			flags |= _looping_sound_request_detached_flag;
+			request_flags |= _looping_sound_request_detached_flag;
 		else
-			flags &= ~_looping_sound_request_detached_flag;
-		if ((play_flags & _sound_flag_positional) && !TEST_FIELD_BIT(location.has_no_position) && !sound_has_listener_in_range(&location.spatial.position, radius))
-			sound_bytes[offsetof(s_looping_sound, flags) + 1] &= 0xfe;	/* was_audible */
+			request_flags &= ~_looping_sound_request_detached_flag;
+
+		// Skip playback outside every listener's range and remember the missed update.
+		if ((play_flags & _sound_flag_positional) && !TEST_FIELD_BIT(location.has_no_position) &&
+			!sound_has_listener_in_range(&location.spatial.position, radius))
+			sound_bytes[offsetof(s_looping_sound, audibility_flags)] &= (long)k_clear_audible_mask;
 		else
 		{
-			/* Start it or keep it going, or let it end. */
 			if (active)
 			{
-				bool resume = g_cutscene_globals && g_cutscene_globals->is_playing && sound->type == _object_looping_sound_on_object &&
-					((1 << ((s_loop_update_object_header *)g_object_headers->data)[sound->source_index & 0xffff].type) & k_object_vehicle_flag);
-				long state;
-				if (resume || ((1 << sound->playback_state) & ((1 << _object_looping_sound_started) | (1 << _object_looping_sound_playing))))
+				// Vehicle sounds in a cutscene skip the start of the loop.
+				bool resume = g_cutscene_globals && g_cutscene_globals->is_playing &&
+					sound->type == _object_looping_sound_on_object &&
+					((1 << ((s_object_header_datum *)g_object_headers->data)[sound->source_index & 0xffff].type) &
+						k_object_vehicle_flag);
+				long request;
+				if (resume || ((1 << sound->playback_state) & k_looping_sound_running_states))
 				{
-					state = _looping_sound_request_go_on;
+					request = _looping_sound_request_go_on;
 					sound->playback_state = _object_looping_sound_playing;
 				}
 				else
 				{
-					state = _looping_sound_request_begin;
+					request = _looping_sound_request_begin;
 					sound->playback_state = _object_looping_sound_started;
 				}
-				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller, &location, state, flags, 0.0f))
+
+				// A completed loop needs no further requests. Otherwise update its controller.
+				if (looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller,
+					&location, request, request_flags, 0.0f))
 				{
-					sound->flags |= 1 << _object_looping_sound_stop_requested_bit;
+					sound->flags |= (long)k_looping_sound_stop_requested_flag;
 					sound->playback_state = _object_looping_sound_silent;
 				}
 				else if (controller != NONE)
 				{
-					s_sound_source_location fallback = location;
+					s_sound_source_location controller_source = location;
 					if (sound->type == _object_looping_sound_on_object)
 					{
 						long owner = sound->source_index;
 						vector3f forward;
-						object_get_world_position(owner, &fallback.spatial.position);
+						object_get_world_position(owner, &controller_source.spatial.position);
 						object_get_facing_in_world(owner, &forward, NULL);
-						// The original stores the direction in location, not in fallback.
+						// This write leaves the controller's copy with the direction it already had.
 						location.spatial.compressed_forward = vector3d_compress(&forward);
-						object_root_read_velocities(loop_update_owner(sound), &fallback.spatial.velocity, NULL);
+						object_root_read_velocities(loop_update_owner(sound), &controller_source.spatial.velocity, NULL);
 					}
-					looping_sound_controller_update_source(controller, &fallback);
+					looping_sound_controller_update_source(controller, &controller_source);
 				}
 			}
 			else
 			{
+				// The configured fade takes precedence over a quick stop.
 				real fade = TEST_FIELD_BIT(sound->flag_bits.uses_timed_fade) ? looping_sound_get_fade_duration() :
-					(TEST_FIELD_BIT(sound->flag_bits.uses_fast_fade) ? 0.01f : 0.0f);
-				if (!previous || looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller, &location, _looping_sound_request_end, flags, fade))
+					(TEST_FIELD_BIT(sound->flag_bits.uses_fast_fade) ? k_looping_sound_fast_fade_seconds : 0.0f);
+				if (!was_audible || looping_sound_start_or_continue(sound->tag_index, play_flags, identifier, controller,
+					&location, _looping_sound_request_end, request_flags, fade))
 					sound->playback_state = _object_looping_sound_silent;
 				else
 					sound->playback_state = _object_looping_sound_ending;
@@ -650,8 +697,10 @@ void __stdcall object_looping_sound_update(long datum_index)
 			sound->flag_bits.was_audible = true;
 		}
 	}
-	/* Release a loop that was told to stop and is silent. */
-	if (sound->playback_state == _object_looping_sound_silent && (sound->flags & k_object_looping_sound_stop_flags) && TEST_FIELD_BIT(sound->flag_bits.uses_explicit_control))
+
+	// Clear the script reference before releasing a silent, explicitly stopped loop.
+	if (sound->playback_state == _object_looping_sound_silent && (sound->flags & k_object_looping_sound_stop_flags) &&
+		TEST_FIELD_BIT(sound->flag_bits.uses_explicit_control))
 	{
 		if (looping_sound_find_by_tag(sound->tag_index) == datum_index)
 		{

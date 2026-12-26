@@ -104,7 +104,7 @@ inline long *havok_island_indices_end(s_havok_growable_array const &array)
 	return (long *)array.data + array.size;
 }
 
-// Path compression gives each body and each pair a direct reference to its final root.
+// Each nonroot body and each pair gets its final root index. Roots keep their negative sizes.
 // @retail 0x372180
 void c_havok_island_union_find::compress_paths()
 {
@@ -125,10 +125,10 @@ void c_havok_island_union_find::compress_paths()
 
 // Each body starts in a separate group. The scratch array records a root for each pair.
 // @retail 0x372200
-void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long count)
+void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growable_array const *pairs, long body_count)
 {
-	havok_island_indices_resize(parents, count);
-	for (long i = 0; i < count; ++i)
+	havok_island_indices_resize(parents, body_count);
+	for (long i = 0; i < body_count; ++i)
 		((long *)parents->data)[i] = -1;
 	scratch->size = 0;
 	havok_island_indices_reserve(scratch, pairs->size);
@@ -145,6 +145,7 @@ void c_havok_island_union_find::havok_island_group_linked_bodies(s_havok_growabl
 			*pair_root = join(second, first);
 	}
 	compress_paths();
+	// The splitter gets the number of groups from the exported array's size.
 	group_count = 0;
 }
 

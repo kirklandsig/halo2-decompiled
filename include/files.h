@@ -10,7 +10,7 @@
 /* the characters "filo" */
 #define FILE_REFERENCE_SIGNATURE 0x66696c6f
 
-enum { k_file_path_capacity = 256 }; // Includes the terminating zero.
+enum { k_file_path_capacity = 256 }; /* Includes the terminating zero. */
 
 enum e_file_reference_flags
 {
@@ -53,28 +53,55 @@ struct s_file_location
 		word flags; /* e_file_reference_flags */
 		byte low_flags; /* The path reader tests the file bit with a byte load. */
 	};
-	short location;
+	short location; /* NONE on creation. Search results inherit the directory's location. */
 	char path[k_file_path_capacity];
 	HANDLE handle;
-	dword position;
+	dword position; /* Cached byte offset, INVALID_SET_FILE_POINTER after a failed seek. */
 };
 CHECK_SIZE(s_file_location, 0x110);
 CHECK_OFFSET(s_file_location, handle, 0x108);
 
+/* Initializes and returns the supplied reference without touching the disk. */
 s_file_location *file_ref_create(s_file_location *file, bool directory, const char *name);
+
+/* Creates a directory or creates an empty file, replacing any existing file. Leaves it closed. */
 bool file_ref_create_on_disk(s_file_location *file);
+
+/* Resets file attributes before deleting a file. A directory must be empty. */
 bool file_ref_delete(s_file_location *file);
+
+/* Returns true if the path has readable attributes, regardless of the file bit. */
 bool file_ref_exists(s_file_location *file);
+
+/* Opens an existing file with e_file_open_flags. Always writes an e_file_open_error to error.
+   Append seeks to the end once. A failed seek closes the handle and returns false. */
 bool file_ref_open(s_file_location *file, dword flags, dword *error);
+
+/* Clears the handle and position only on success. */
 bool file_ref_close(s_file_location *file);
+
+/* Seeks from the start in bytes, skipping the system call at the cached position.
+   For seeks and reads, silent leaves the system error intact on failure. */
 bool file_ref_seek(s_file_location *file, dword position, bool silent);
+
+/* Sets the end of the file at the given byte offset after seeking there. */
 bool file_ref_truncate(s_file_location *file, dword position);
+
+/* Reads and writes return true only for a full transfer. Both advance by the actual byte count. */
 bool file_ref_read(s_file_location *file, dword size, void *buffer, bool silent);
 bool file_ref_write(s_file_location *file, dword size, const void *buffer);
+
+/* These calls seek first and leave the file positioned after the bytes transferred. */
 bool file_ref_read_at(s_file_location *file, dword position, dword size, bool silent, void *buffer);
 bool file_ref_write_at(s_file_location *file, dword position, dword size, const void *buffer);
+
+/* Looks up the last write time by path. On failure clears time and returns false. */
 bool file_ref_modified_time(s_file_location *file, FILETIME *time);
+
+/* Writes the current system time in the same units as file_ref_modified_time. */
 void file_ref_clock_time(FILETIME *time);
+
+/* Looks up the size by path. Writes the low 32 bits of the byte count only on success. */
 bool file_ref_size(s_file_location *file, dword *size);
 
 #endif

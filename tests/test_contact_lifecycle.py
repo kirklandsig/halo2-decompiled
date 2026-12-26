@@ -1,4 +1,7 @@
-"""Optional retail execution of contact construction, allocation and teardown.
+"""Compare contact construction, allocation and teardown with the retail XBE.
+
+Pytest supplies the retail and checker images through the solver_images
+fixture from test_solver_rows. Unicorn executes the routines in both images.
 
 Entity registration, world notification and allocation use synthetic callbacks.
 The shared constructor, setters and contact-array destructor execute normally.
@@ -20,12 +23,18 @@ ALLOCATE, RELEASE = STOP + 0x100, STOP + 0x110
 
 
 def member(symbols, prefix):
+    """Return the unique address matching a prefix of an MSVC-decorated name."""
     hits = {s.va for s in symbols.symbols if s.name.startswith(prefix)}
     assert len(hits) == 1, (prefix, hits)
     return hits.pop()
 
 
 def normalize_table(data, offset, original, symbols, class_name, retail_value):
+    """Check the vtable pointer at a byte offset in the heap snapshot.
+
+    For the checker image, verify the class and distinguish its two base
+    interfaces where necessary. Write the retail address for byte comparison.
+    """
     value, = struct.unpack_from('<I', data, offset)
     if original:
         assert value == retail_value
@@ -38,6 +47,7 @@ def normalize_table(data, offset, original, symbols, class_name, retail_value):
 
 
 def clobber(machine):
+    """Overwrite caller-saved ECX and EDX while preserving the return value in EAX."""
     machine.reg_write(UC_X86_REG_ECX, 0xcccccccc)
     machine.reg_write(UC_X86_REG_EDX, 0xdddddddd)
 
@@ -60,7 +70,8 @@ def test_contact_storage_constructor(solver_images):
 @pytest.mark.parametrize('factory', [False, True])
 def test_contact_manager_construction(solver_images, factory):
     retail, compiled, symbols = solver_images
-    target = address(symbols, 'c_havok_contact_constraint_factory::create') if factory else member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
+    target = address(symbols, 'c_havok_contact_constraint_factory::create') if factory else member(
+        symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
     register = address(symbols, 'c_havok_entity_listener_list::havok_entity_add_constraint_listener')
     for seed in range(96):
         data = bytearray(random.Random(seed + 1000).randbytes(65536))
@@ -80,7 +91,7 @@ def test_contact_manager_construction(solver_images, factory):
             def allocate(machine, va, size, user):
                 args = words(machine, machine.reg_read(UC_X86_REG_ESP) + 4, 2)
                 calls.append(('allocate', machine.reg_read(UC_X86_REG_ECX), args))
-                # Inputs are captured before allocation, but owner is read after it.
+                # The factory reads both entity pointers before allocation and its world afterward.
                 if seed & 1:
                     machine.mem_write(FIRST + 0x20, struct.pack('<I', B))
                     machine.mem_write(SECOND + 0x20, struct.pack('<I', A))
@@ -112,6 +123,11 @@ def test_contact_manager_construction(solver_images, factory):
 
 @pytest.mark.parametrize('routine', ['manager', 'delete_manager', 'delete_contact', 'adjust_contact'])
 def test_contact_teardown(solver_images, routine):
+    """Compare the manager destructor and the deleting destructors.
+
+    adjust_contact enters through the constraint interface at offset 8.
+    The adjustor recovers the start of the object before destruction.
+    """
     retail, compiled, symbols = solver_images
     retail_va = {'manager': 0x3190a0, 'delete_manager': 0x319190,
                  'delete_contact': 0x31c0d0, 'adjust_contact': 0x31c0c0}[routine]
@@ -131,6 +147,8 @@ def test_contact_teardown(solver_images, routine):
         put(data, OBJECT + 8, 'I', WORLD)
         put(data, ALLOCATOR, 'I', TABLE)
         put(data, TABLE + 0x14, 'I', RELEASE)
+        # The ID, point and property arrays each have a data pointer, size and
+        # capacity. Bit 31 of the capacity exempts that array from release.
         for i, offset in enumerate([0x20, 0x34, 0x90]):
             put(data, constraint + offset, 'III', HEAP + 0x8000 + 0x400 * i,
                 seed // 32, [0, 1, 5, 0x7fffffff][seed % 4] | (0x80000000 if seed & (1 << i) else 0))
@@ -171,6 +189,8 @@ def test_contact_teardown(solver_images, routine):
                 normalize_table(result, OBJECT - HEAP, original, symbols, 'c_havok_referenced_object', 0x452c30)
             results.append((result, calls))
         assert results[0] == results[1], (routine, seed)
+        # Count the base destructor and each owned array. A nonempty manager
+        # also leaves the world, and delete flag bit 0 releases the object.
         expected_calls = 1 + 3 - (seed & 7).bit_count()
         expected_calls += bool(is_manager and seed // 32)
         expected_calls += bool(routine != 'manager' and flags & 1)
@@ -178,7 +198,7 @@ def test_contact_teardown(solver_images, routine):
 
 
 def test_construct_destroy_roundtrip(solver_images):
-    """Run the real shared base teardown as well as both entity setters."""
+    """Check that destruction undoes both listener registrations and reference increments."""
     retail, compiled, symbols = solver_images
     constructor = member(symbols, '??0c_havok_contact_constraint_manager@@QAE@PAVc_havok_world_constraint_removal_view@@')
     destructor = address(symbols, 'c_havok_contact_constraint_manager::~c_havok_contact_constraint_manager')

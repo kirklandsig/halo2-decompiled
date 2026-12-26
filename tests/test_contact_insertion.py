@@ -1,4 +1,6 @@
-"""Optional retail comparisons for contact insertion and notification.
+"""Compare insertion through the constraint and through its manager.
+
+Pytest supplies both images through the solver_images fixture from test_solver_rows.
 
 Requires Unicorn, the local retail XBE and a checker image. Array allocation,
 world registration, motion queries and listeners use deterministic hooks;
@@ -47,10 +49,16 @@ def words(uc, address, count):
 
 
 def contact_case(seed):
+    """Build a seeded heap for both insertion methods.
+
+    Extra properties force insertion to shift the tail of the array.
+    The manager refuses insertion when the property count exceeds 250.
+    """
     rng = random.Random(seed)
     data = bytearray(b'\xcd' * 65536)
     count = [0, 1, 2, 3, 7, 250, 251][seed % 7]
     property_count = count + [0, 1, 3][seed % 3]
+    # Bit 31 of each capacity marks storage the array does not own.
     flag = (seed & 1) << 31
     put(data, MANAGER, 'I', MANAGER_TABLE)
     put(data, MANAGER_TABLE + 8, 'I', REMOVE)
@@ -65,6 +73,7 @@ def contact_case(seed):
     id_count = count + 2
     put(data, CONSTRAINT + 0x20, '3I', IDS, id_count, flag | (id_count + seed % 2))
     for i in range(id_count):
+        # A free ID contains 0xff. Allocation reuses the highest free ID first.
         put(data, IDS + i, 'B', 0xff if seed % 3 and i % 5 == 0 else i % 250)
     data[POINTS - HEAP:POINTS - HEAP + count * 32] = rng.randbytes(count * 32)
     data[PROPERTIES - HEAP:PROPERTIES - HEAP + property_count * 28] = rng.randbytes(property_count * 28)
@@ -100,6 +109,11 @@ def contact_case(seed):
 
 
 def run_contact(uc, addresses, va, data, seed, precision):
+    """Run add at the image address corresponding to retail address va.
+
+    seed controls the hooks and precision sets the x87 control word.
+    Return the final heap and a tuple containing the return value and call logs.
+    """
     uc.mem_write(HEAP, bytes(data))
     uc.mem_write(STACK, b'\xcd' * 65536)
     args = [OUTPUT, OUTPUT + 4] if va == 0x31be80 else [*BODIES, INPUT, POINT]
@@ -157,14 +171,16 @@ def run_contact(uc, addresses, va, data, seed, precision):
             cleanup = 12
         elif kind in (0x318320, 0x315d20):
             machine.mem_write(second + 0x10, struct.pack('<I', 0 if kind == 0x318320 else first))
-            # Bytes 2..3 are unused padding; the event's stack address is local.
+            # Skip the two padding bytes between the contact ID and manager pointer.
             event = bytes(machine.mem_read(second, 2)) + bytes(machine.mem_read(second + 4, 32))
             events.append((kind, first, event))
             property_address = words(machine, second + 0x18, 1)[0]
+            # The manager reads restitution, separation and inverse mass after notification.
             if seed % 4 == 0:
                 machine.mem_write(property_address + 12, struct.pack('<f', 0.25))
                 machine.mem_write(POINT + 12, struct.pack('<f', 0.125))
                 machine.mem_write(MOTIONS[0] + 0x2c, struct.pack('<f', 1.5))
+            # Only a rejection value of 1 removes the contact. Also try 2.
             if seed % 5 == 0:
                 machine.mem_write(second + 0x20, struct.pack('<I', 1))
             elif seed % 11 == 0:
@@ -208,6 +224,9 @@ def test_contact_insertion_against_retail(solver_images, va, precision):
         actual, actual_calls = run_contact(compiled, addresses, va, data, seed, precision)
         assert actual_calls == expected_calls, (hex(va), seed, precision, 'calls')
         allowed = set()
+        # Velocity queries show that the manager passed the contact limit check.
+        # Allow rounding differences only in the new property's impulse, bias,
+        # friction, restitution and biased separation, in that order.
         if va == 0x318c10 and expected_calls[3]:
             index, = struct.unpack_from('<I', data, CONSTRAINT - HEAP + 0x38)
             properties, = struct.unpack_from('<I', expected, CONSTRAINT - HEAP + 0x90)

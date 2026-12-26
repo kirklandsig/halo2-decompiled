@@ -1,6 +1,5 @@
-/* The values that matchmaking sends to the online service: the parameters of a search and the attributes of a
-   session, and what online_match_search_build_parameters and online_match_session_build_attributes build them
-   from. */
+/* Matchmaking compares the party's playlist, level range and size against the games listed by hosts.
+   A search result carries seven properties from the listing. */
 
 #ifndef ONLINE_ATTRIBUTES_H
 #define ONLINE_ATTRIBUTES_H
@@ -8,7 +7,7 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
-struct _XONLINE_ATTRIBUTE_SPEC;
+enum { k_online_match_size_flag_count = 8 };
 
 /* The attributes that a session is listed with (s_online_session_attribute::attribute_id). Number 4 is not used. */
 enum e_online_match_attribute
@@ -21,7 +20,8 @@ enum e_online_match_attribute
 	_online_match_attribute_session_age,
 	_online_match_attribute_party_size_mask,
 	_online_match_attribute_fits_party_of_1,       /* one for each size to 7, and one for 8 or more */
-	_online_match_attribute_fits_party_of_8 = _online_match_attribute_fits_party_of_1 + 7
+	_online_match_attribute_fits_party_of_8 =
+		_online_match_attribute_fits_party_of_1 + k_online_match_size_flag_count - 1
 };
 
 /* The parameters of a search, in their order. */
@@ -32,22 +32,21 @@ enum e_online_match_parameter
 	_online_match_parameter_minimum_level,
 	_online_match_parameter_maximum_level,
 	_online_match_parameter_party_of_1,            /* one for each size to 7, and one for 8 or more */
-	_online_match_parameter_party_of_8 = _online_match_parameter_party_of_1 + 7,
+	_online_match_parameter_party_of_8 = _online_match_parameter_party_of_1 + k_online_match_size_flag_count - 1,
 
 	k_online_match_parameter_count
 };
 
 enum
 {
-	k_online_match_attribute_count = 15,
 	k_online_match_property_count = 7,             /* of a found session (s_property_input) */
+	k_online_match_attribute_count = k_online_match_property_count + k_online_match_size_flag_count,
 	k_maximum_match_search_results = 50
 };
 
-/* the types of the attributes of a search result, all integers */
-extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[k_online_match_property_count];
+struct _XONLINE_ATTRIBUTE_SPEC;
 
-/* An omitted search parameter has the null data type. */
+/* The search builder clears changed and gives omitted parameters the null type and a zero value. */
 struct s_online_search_parameter
 {
 	long data_type;
@@ -70,7 +69,7 @@ struct s_range_input
 	long party_size;
 };
 
-/* one session attribute, as the online library expects it: its number and an integer */
+/* For each listing or update the host sets changed on every integer attribute. */
 struct s_online_session_attribute
 {
 	long attribute_id;
@@ -79,7 +78,7 @@ struct s_online_session_attribute
 };
 CHECK_SIZE(s_online_session_attribute, 0x10);
 
-/* The flags mask says which party sizes fit in the session. The service gets both the full mask and
+/* The host lists these properties. The service gets both the full party size mask and
    eight separate attributes to match the search, one per low bit through bit 6 and one for any higher bit. */
 struct s_property_input
 {
@@ -88,14 +87,17 @@ struct s_property_input
 	long available_slot_count;
 	long adjusted_minimum_level;
 	long maximum_level;
-	long session_age;
+	long session_age; /* Seconds since the session started. */
 	dword party_size_mask;
 };
 
-/* the seven properties of a found session */
+/* The search keeps the low 32 bits of each 64-bit value as a long, in s_property_input order. */
 struct s_long7
 {
-	long v[k_online_match_property_count];
+	long values[k_online_match_property_count];
 };
+
+/* Each property returned by the service is a 64-bit integer. */
+extern _XONLINE_ATTRIBUTE_SPEC const g_online_match_attribute_spec_table[k_online_match_property_count];
 
 #endif

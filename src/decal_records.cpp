@@ -24,7 +24,7 @@
 #define k_datum_salt_shift 16
 #define k_pixel32_alpha_shift 24
 #define k_pixel32_rgb_mask 0xffffff
-#define k_pixel32_channel_mask 0xff
+#define k_pixel32_alpha_opaque 0xff
 #define k_pixel32_channel_max 255.0f
 #define k_decal_alpha_steps 256.0f
 #define k_cache_time_maximum 0x7fffffff
@@ -96,8 +96,8 @@ void decals_initialize_for_new_map(void)
 	record_pool_release_all(decals);
 }
 
-// Unmarks all kept and permanent decals, empties the vertex cache, which deletes them, and closes the
-// records.
+// Clear both kinds of protection before flushing the vertex cache.
+// Each block's deletion callback frees its decal group. Then close the record pool.
 // @retail 0x17d330
 void decals_end_map(void)
 {
@@ -110,7 +110,8 @@ void decals_end_map(void)
 // @retail 0x17ce00
 void decal_link(short cluster_index, short layer, long decal_index)
 {
-	// The original compiler indexes the layer and cluster table as one flat array here and on removal.
+	// The original compiler indexes the layer and cluster table as one flat array here and on removal. Each layer
+	// occupies one row.
 	long *cell = &g_decal_globals->layer_cluster_heads[0][layer * k_decal_cluster_limit + cluster_index];
 	long next_index = *cell;
 	s_decal_datum *decal = DECAL(decal_index);
@@ -173,7 +174,7 @@ void decals_update_locations(void)
 				{
 					s_location cluster_location;
 					cluster_location.leaf_index = leaf_index;
-					// Keep the cluster in the local location so the compiler reloads it for decal_link.
+					// Keep the volatile reference. The leaf supplies the cluster for decal_link.
 					volatile short &cluster_index = cluster_location.cluster_index;
 					short leaf_cluster = g_loaded_level_section->leaves[leaf_index].cluster_index;
 					cluster_index = leaf_cluster;
@@ -269,13 +270,13 @@ void decals_clear_kept_marks(bool permanent)
 	}
 }
 
-// Places and deletes level decals as clusters become active or inactive.
+// Places and deletes level decals as clusters enter or leave the visible cluster mask.
 // @retail 0x17d5e0
-void __stdcall decals_update_clusters(long old_cluster_mask, long new_cluster_mask, long cluster_count)
+void __stdcall decals_update_clusters(long previous_mask_address, long current_mask_address, long cluster_count)
 {
 	// Taking these addresses keeps the callback arguments on the stack.
-	long const *old_mask_reference = &old_cluster_mask;
-	long const *new_mask_reference = &new_cluster_mask;
+	long const *old_mask_reference = &previous_mask_address;
+	long const *new_mask_reference = &current_mask_address;
 	long const *count_reference = &cluster_count;
 	decals_update_active_clusters(*old_mask_reference, *new_mask_reference, *count_reference);
 }
@@ -293,8 +294,9 @@ PRIVATE __forceinline s_decal_datum *decal_iterator_next(s_record_pool_iterator 
 	return datum;
 }
 
-// Takes away the protection of decals at random until k_decal_protected_target or fewer are left. Permanent groups keep
-// it, and a group whose first decal is in no cluster always loses it. Returns false if the count is still too high.
+// Try to reduce the protected count to k_decal_protected_target. Each protected temporary group
+// gets one roll per pass and loses protection regardless of the roll if its head has no cluster.
+// The count includes every copy. Return false if the last pass still leaves too many.
 // @retail 0x17ce60
 bool decals_reduce_kept_count(void)
 {
@@ -309,7 +311,7 @@ bool decals_reduce_kept_count(void)
 		if (globals->protected_count <= k_decal_protected_target)
 			return true;
 		s_decal_datum *decal = decal_iterator_next(&iterator);
-		// Keep the empty branch for the original compiler. Only a full pass counts as an attempt.
+		// Keep the empty branch for the original compiler. An attempt is a whole pass through the pool.
 		if (!(!decal))
 		{
 		}
@@ -388,12 +390,13 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 		}
 		decal->next_in_group_index = NONE;
 
-		// The block points back to its group head for eviction. Keep the second lookup for the compiler.
+		// Keep the second lookup. The cache's deletion callback finds the group head through this table.
 		s_decal_datum *head = DECAL(decal_index);
 		if (head->first_index == decal_index)
 			g_handles_storage.handles[head->vertex_block_index & k_datum_index_mask] = decal_index;
 
-		// Only a new temporary group can win protection. A temporary copy still consumes a random number.
+		// These assignments replace the whole flags byte, including any protection copied above.
+		// Every temporary decal consumes a roll, but only a new group can win protection.
 		if (permanent)
 		{
 			decal->flags = k_decal_is_permanent_flag;
@@ -430,7 +433,8 @@ long decal_create(long vertex_block_index, long first_index, short cluster_index
 	return decal_index;
 }
 
-// Fade during the final seconds. Deleting the expired vertex block releases the entire group.
+// A zero lifetime never expires. Otherwise fade during the last fade_time seconds.
+// Returns true when deleting the vertex block has released the entire group.
 // @retail 0x17ccd0
 bool decal_update_lifetime(long decal_index)
 {
@@ -438,7 +442,7 @@ bool decal_update_lifetime(long decal_index)
 	real age = (real)(g_game_time_globals->game_time - decal->creation_time) * g_game_time_globals->seconds_per_tick;
 	bool result = false;
 
-	decal->alpha = k_pixel32_channel_mask;
+	decal->alpha = k_pixel32_alpha_opaque;
 	if (!decal->is_permanent)
 	{
 		if (decal->lifetime != 0.0f && !(decal->lifetime > age))

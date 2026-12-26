@@ -1,7 +1,10 @@
 """Sweeps a source file's "// @flags" variants and reports each target's score.
 
 Run python tools/matching/flag_sweep.py VA [VA ...] [--full] [--dry-run].
-The sweep restores the clean source unless interrupted by a hard kill.
+Give hexadecimal retail addresses from one clean source file. The sweep
+runs check.py on a reduced image by default. With --full, each check also
+updates the inventory. The sweep restores only the source file, and a
+hard kill can prevent that.
 """
 import argparse
 import os
@@ -31,7 +34,8 @@ AXES = (
     ('convention', re.compile(r'^/G[rdsz]$'), ('/Gd', '/Gz')),
 )
 
-# combinations that change two decisions the ties usually follow together
+# Try /Ob1 with both size and speed optimisation. variants() discards
+# any flag set already tried on a single axis.
 COMBINATIONS = (
     ('/O1', '/Ob1'),
     ('/O2', '/Ob1'),
@@ -43,7 +47,8 @@ COMBINATIONS = (
 
 
 def parse_flags(text):
-    """The file's current "// @flags ..." tokens, or [] when it has none."""
+    """Return the first @flags tokens within FLAGS_LINES, or [].
+    This reads only the source. The build also has a files.json fallback."""
     for line in text.splitlines()[:FLAGS_LINES]:
         m = FLAGS_LINE.match(line)
         if m:
@@ -107,7 +112,11 @@ def results(output):
 
 
 def sweep(path, targets, flag_sets, full, timeout, dry, stream=sys.stdout):
-    """Score each flag set and restore the file when the sweep ends."""
+    """Run check.py for each flag set and restore path when the sweep ends.
+
+    Return (flags, results) pairs. Results map each target address to
+    (status, score), or are a failure message if any target lacks a result.
+    A dry run lists the flag sets on stream and returns an empty list."""
     original = probes.read_source(path)
     rows = []
     with probes.restore_source(path, original):
@@ -137,8 +146,8 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='print the flag sets without running them')
     args = ap.parse_args()
     wanted = [int(a, 16) for a in args.addresses]
-    rows = read_rows(FUNCTIONS_CSV)
-    paths = {rows[va].get('source') for va in wanted if va in rows}
+    inventory = read_rows(FUNCTIONS_CSV)
+    paths = {inventory[va].get('source') for va in wanted if va in inventory}
     if len(paths) != 1 or None in paths:
         raise SystemExit('the addresses must all be in one source file recorded in config/functions.csv')
     path = os.path.join(ROOT, paths.pop())
@@ -154,7 +163,10 @@ def main():
     if args.dry_run:
         return 0
     baseline = tuple(current)
+
     def key(row):
+        """Rank by the worst target score, favouring the baseline on ties.
+        Failures get a score of one million to put them last."""
         flags, found = row
         if isinstance(found, str):
             return (10**6, 0)

@@ -1,7 +1,5 @@
-/* The animation cache, which streams the resources of the animation graphs from the cache files into a memory
-   of its own (animation_cache.cpp). That memory is managed by g_animation_cache_physical_memory;
-   g_animation_cache_loads has one load for each of its blocks, and g_animation_cache_requests holds the
-   resources that wait to be loaded. */
+/* Animation graphs can request a clip in advance or wait for it on demand. The cache stores the
+   bytes in pages, tracks one read per block and queues requests that still need space. */
 
 #ifndef ANIMATION_CACHE_H
 #define ANIMATION_CACHE_H
@@ -9,15 +7,27 @@
 #include "base_definitions.h"
 #include "layout_checks.h"
 
+/* Urgency selects a row of g_animation_cache_priorities. */
+enum e_animation_cache_priority
+{
+	_animation_priority_now = 0,  /* the game waits for it */
+	_animation_priority_urgent = 1,
+	_animation_priority_predicted = 2,
+	k_animation_priority_count = 3,
+};
+
+struct s_page_cache_allocator;
+struct s_record_pool;
+
 /* The resource gives its byte size and location in the cache files. Its block index is NONE until
    allocation and can refer to a block whose read is still in progress. */
 struct s_cache_resource
 {
 	long unknown00; /* animation_cache_load_begin copies it but does not use it */
-	long size;
+	long size; /* bytes before rounding up to whole sectors */
 	dword location;
 	long block_index;
-	bool streamed;
+	bool streamed; /* the graph queues advance reads only for streamed resources */
 	byte unknown11[3];
 };
 CHECK_SIZE(s_cache_resource, 0x14);
@@ -41,23 +51,13 @@ struct s_animation_cache_request
 {
 	short salt;
 	short unknown02;
-	long priority;
+	long priority; /* e_animation_cache_priority */
 	s_cache_resource *resource;
 };
 CHECK_SIZE(s_animation_cache_request, 0xc);
 
-/* How soon a resource is needed: an index into g_animation_cache_priorities */
-enum e_animation_cache_priority
-{
-	_animation_priority_now = 0,  /* the game waits for it */
-	_animation_priority_urgent = 1,
-	_animation_priority_predicted = 2,
-	k_animation_priority_count = 3,
-};
-
-/* What a read costs others at each priority. The cache dates the new block's
-   last use back by age ticks. The physical_memory_allocator_reserve function protects existing blocks
-   whose age is at most allocation_limit ticks. */
+/* What a read costs other requests. The cache backdates the new block by age cache ticks and
+   protects existing blocks up to allocation_limit ticks old. */
 struct s_animation_cache_priority
 {
 	long read_priority;
@@ -71,12 +71,20 @@ CHECK_SIZE(s_animation_cache_priority, 0xc);
 extern bool g_animation_cache_initialized;
 extern bool g_animation_cache_active;
 
-long animation_cache_find_request(s_cache_resource *resource);
-void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
-void *animation_cache_get_resource(s_cache_resource *resource, long name);
+extern s_page_cache_allocator *g_animation_cache_physical_memory;
+extern s_record_pool *g_animation_cache_loads;
+extern s_record_pool *g_animation_cache_requests;
 
-struct s_page_cache_allocator;
-struct s_record_pool;
+/* Return the queued request handle, or NONE if absent or already assigned a block. */
+long animation_cache_find_request(s_cache_resource *resource);
+
+/* While active, queue an urgent or predicted read if space permits. Duplicates keep their priority.
+   For a block already allocated, limit its age even if the read is still pending. */
+void animation_cache_request_resource(s_cache_resource *resource, bool urgent);
+
+/* Remove any queued request and wait for the bytes. Return the start of the cache block.
+   The caller supplies the clip name, but the file queue never receives it. */
+void *animation_cache_get_resource(s_cache_resource *resource, long name);
 
 /* Allocates the cache's memory, 4 MB up to stage 1 and 3 MB from stage 2 on, and gives the allocator its
    pages of 2 KB. */
@@ -89,18 +97,16 @@ void __fastcall animation_cache_memory_dispose(void);
    animation_cache_memory_initialize. */
 void __fastcall animation_cache_initialize(void);
 
+/* Release the load and request pools and their page allocator if initialized. */
 void __fastcall animation_cache_dispose(void);
 
 /* Starts streaming, with no loads and no requests. */
 void __fastcall animation_cache_activate(void);
 
-/* Stops streaming: frees every block and marks the arrays as not valid. */
+/* Stops streaming, frees every block and marks the arrays as not valid. */
 void __fastcall animation_cache_deactivate(void);
 
+/* While active, advance the cache clock and retry queued reads, urgent ones first. */
 void __fastcall animation_cache_update(void);
-
-extern s_page_cache_allocator *g_animation_cache_physical_memory;
-extern s_record_pool *g_animation_cache_loads;
-extern s_record_pool *g_animation_cache_requests;
 
 #endif

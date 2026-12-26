@@ -1,4 +1,4 @@
-/* Havok treats type descriptors like other objects. */
+/* The descriptor callbacks build a type from its settings and export six of the eight settings fields. */
 
 #ifndef HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
 #define HAVOK_TYPE_DESCRIPTOR_CALLBACKS_H
@@ -12,6 +12,7 @@ struct s_havok_type_descriptor_settings;
 void __cdecl havok_type_descriptor_get_description(
 	c_havok_type_descriptor_values const *object, s_havok_type_description *out);
 
+/* Returns a new descriptor sharing the lists in values. */
 c_havok_type_descriptor *__cdecl havok_type_descriptor_create(s_havok_type_descriptor_settings const &values);
 
 #endif

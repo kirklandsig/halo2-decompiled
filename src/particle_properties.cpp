@@ -3,20 +3,20 @@
 
 #include "particle_properties.h"
 #include "base_definitions.h"
-#include "globals.h"
 #include "tag_function.h"
 #include "tag_function_data.h"
 #include "particle_records.h"
 
 // @flags /O2 /Ob1 /arch:SSE /Gr
 
-PRIVATE inline real particle_property_input(real const *values, short index)
+#define k_particle_rate_intervals_per_second 30.f
+
+PRIVATE inline real particle_property_input(real const *values, short input_index)
 {
-	return values[index];
+	return values[input_index];
 }
 
-// Evaluates the function of a property. One that gives a number has its result limited to 0 to 1 and mapped to its
-// range.
+// Map the curve to its numeric bounds. A color curve needs the fraction itself.
 PRIVATE __forceinline void particle_property_evaluate(s_tag_data const *function, real input, real range, real &result)
 {
 	result = tag_function_evaluate_fraction(function, input, range);
@@ -40,13 +40,17 @@ real particle_evaluate_scalar_property(s_particle_property const *property, real
 	real result;
 	particle_property_evaluate(&property->function,
 		particle_property_input(values, property->input_index), particle_property_input(values, property->range_index), result);
-	short index = property->modifier_index;
-	if (index != NONE && index >= 0)
+	short modifier_index = property->modifier_index;
+	if (modifier_index != NONE && modifier_index >= 0)
 	{
 		switch (property->modifier)
 		{
-		case _particle_modifier_add: result = values[index] + result; break;
-		case _particle_modifier_multiply: result = values[index] * result; break;
+		case _particle_modifier_add:
+			result = values[modifier_index] + result;
+			break;
+		case _particle_modifier_multiply:
+			result = values[modifier_index] * result;
+			break;
 		}
 	}
 	return result;
@@ -68,13 +72,17 @@ void particle_evaluate_color_property(s_particle_property const *property, real 
 	else
 		input = 0.f;
 	real result = tag_function_evaluate_fraction(&property->function, input, range);
-	short index = property->modifier_index;
-	if (index != NONE && index >= 0)
+	short modifier_index = property->modifier_index;
+	if (modifier_index != NONE && modifier_index >= 0)
 	{
 		switch (property->modifier)
 		{
-		case _particle_modifier_add: result = values[index] + result; break;
-		case _particle_modifier_multiply: result = values[index] * result; break;
+		case _particle_modifier_add:
+			result = values[modifier_index] + result;
+			break;
+		case _particle_modifier_multiply:
+			result = values[modifier_index] * result;
+			break;
 		}
 	}
 	tag_function_get_color(&property->function, result, color);
@@ -84,5 +92,5 @@ void particle_evaluate_color_property(s_particle_property const *property, real 
 // @retail 0x247100
 real particle_emitter_get_rate(s_particle_emitter_definition const *definition, real const *values)
 {
-	return particle_evaluate_scalar_property(&definition->rate, values) * 30.f;
+	return particle_evaluate_scalar_property(&definition->rate, values) * k_particle_rate_intervals_per_second;
 }

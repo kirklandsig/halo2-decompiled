@@ -80,12 +80,12 @@ long bitmap_level_count_pixels(s_bitmap_element const *bitmap, short mipmap_inde
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		width += -width & k_s3tc_block_coordinate_mask;
+		width += -width & 3;
 	}
 	short height = bitmap->height >> mipmap_index > 1 ? bitmap->height >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		height += -height & k_s3tc_block_coordinate_mask;
+		height += -height & 3;
 	}
 	depth = bitmap->depth >> mipmap_index > 1 ? bitmap->depth >> mipmap_index : 1;
 	long pixels = height * width * depth;
@@ -116,7 +116,7 @@ long bitmap_get_row_size(s_bitmap_element const *bitmap, short mipmap_index)
 	short width = bitmap->width >> mipmap_index > 1 ? bitmap->width >> mipmap_index : 1;
 	if (bitmap->flags & k_bitmap_is_compressed_flag)
 	{
-		width += -width & k_s3tc_block_coordinate_mask;
+		width += -width & 3;
 	}
 	short bits = bitmap_format_bit_count(bitmap->format);
 	return bits * width / k_bits_per_byte;
@@ -142,8 +142,8 @@ long bitmap_compute_mipmap_size(short width, short height, short mipmap_index, s
 	long format_index = format;
 	if (format_index >= _bitmap_format_dxt1 && format_index <= _bitmap_format_dxt5)
 	{
-		mipmap_width += -mipmap_width & k_s3tc_block_coordinate_mask;
-		mipmap_height += -mipmap_height & k_s3tc_block_coordinate_mask;
+		mipmap_width += -mipmap_width & 3;
+		mipmap_height += -mipmap_height & 3;
 	}
 	short row_size = bitmap_format_lookup_bits(format, format_index) * mipmap_width / k_bits_per_byte;
 	if (alignment > 0)
@@ -370,8 +370,6 @@ dword bitmap_decode_pixel(void const *pixels, short format, long index)
 			result = (result << 4) | blue;
 			return (result << 4) | blue;
 		}
-
-	// Keep packed colors intact and expand a gray value across all three channels.
 	case _bitmap_format_color_8:
 	case _bitmap_format_alpha_8_color_8:
 		return ((dword const *)pixels)[index];
@@ -532,10 +530,10 @@ dword bitmap_sample_color(s_bitmap_element const *bitmap, point2f const *uv, rea
 			mipmap = 0;
 		short width = bitmap->width >> mipmap > 1 ? bitmap->width >> mipmap : 1;
 		if (bitmap->flags & k_bitmap_is_compressed_flag)
-			width += -width & k_s3tc_block_coordinate_mask;
+			width += -width & 3;
 		short height = bitmap->height >> mipmap > 1 ? bitmap->height >> mipmap : 1;
 		if (bitmap->flags & k_bitmap_is_compressed_flag)
-			height += -height & k_s3tc_block_coordinate_mask;
+			height += -height & 3;
 
 		// Wrap about pixel centers, including negative coordinates.
 		short x;

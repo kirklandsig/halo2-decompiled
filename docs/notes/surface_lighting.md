@@ -14,12 +14,16 @@ selects a supplied direction.
 | 2 | No usable sample | Yes |
 | 3 | Lower resolution texture sampled | No |
 
-After a failed pass with multiple rays the game tries one direction. Even if that retry
-succeeds, `object_lighting_sample_environment` returns 0 unless sky sampling succeeds.
-A final ray status of 3 rules out sky sampling.
+Ray statuses 1, 2 and 3 all count as failure for `object_lighting_sample_environment`.
+If the five-ray pass fails, it retries with one ray 10 units down. Even a successful
+retry leaves the return value at 0 unless sky sampling succeeds.
 
-Sky sampling combines light directions and weights colours by power. It checks a 100 unit ray and
-can fall back to ambient light.
+Only flying bipeds, flying creatures and vehicle types 3 and 5 can try sky sampling.
+A final ray status of 3 rules it out.
+
+Sky sampling combines light directions and weights colours by power. It casts a 100-unit
+ray towards the light. Unless the ray hits a surface with no material, the game uses the
+sky's ambient colour. It also uses that colour when the sky has no lights.
 
 ## Reading a triangle
 
@@ -28,9 +32,9 @@ occupies four bytes in block type `0x2e` and three otherwise. Lightmap interpola
 looking at the fourth block. With fewer blocks it leaves the coordinates alone. Base texture
 coordinates clamp to the range from -1000 to 1000.
 
-Object triangles combine mesh colour with transferred light. A transfer sample has five values,
-each 16 bits for block type `0x39` and a float otherwise. Mesh colour alone can fill the query
-while its status stays 2.
+Object triangles combine mesh colour with transferred light. Each transfer sample holds
+a block index and four weights. All five values are 16 bits each for vertex layout
+`0x39` and floats otherwise. Mesh colour alone can fill the query while its status stays 2.
 
 `lightmap_sample_bitmap` uses a palette for format `0x12`. A missing bitmap tag leaves the
 output untouched. A failed sample with a tag gives black. Both can return 1. The separate

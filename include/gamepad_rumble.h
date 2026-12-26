@@ -5,6 +5,8 @@
 
 #include "base_definitions.h"
 
+extern bool g_main_loop_suspended;
+
 /* Allocates game state storage for all local players and shared rumble levels. */
 void rumble_allocate_player_states(void);
 
@@ -17,8 +19,9 @@ void rumble_stop_on_map_exit(void);
 /* Empties every effect slot, zeros all levels and stops both motors of every gamepad. */
 void __fastcall rumble_clear_all(void);
 
-/* The effect takes the slot with the longest running timer. Empty slots also accumulate time. If timers
-   tie, the first slot wins. */
+/* Adds a damage response to the local player's rumble unless either index is NONE.
+   The definition and effect select the response. Its motor levels are multiplied by scale.
+   The longest-running timer wins, including empty slots. Ties go to the first slot. */
 void __fastcall rumble_player_play_effect(
 	long local_player_index, long definition_index, long effect_index, real scale);
 
@@ -26,7 +29,5 @@ void __fastcall rumble_player_play_effect(
    While the main loop is suspended or the simulation waits to run, timers stand still and every gamepad
    is silent. */
 void __fastcall rumble_advance_gamepad_effects(real seconds);
-
-extern bool g_main_loop_suspended;
 
 #endif

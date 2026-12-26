@@ -1,4 +1,6 @@
-// Combat can supply a firing position request when its own search fails.
+/* Standby lets an actor patrol, take a squad position or hold its post. A failed ranged attack can send it to
+   hold a position until it arrives. */
+
 #ifndef ACTOR_BEHAVIOR_HOLD_POSITION_H
 #define ACTOR_BEHAVIOR_HOLD_POSITION_H
 
@@ -12,8 +14,7 @@ enum
 	k_hold_position_quiet_flags = 0xff
 };
 
-// Combat writes the request before the behavior starts. The behavior then
-// saves the claimed position for reuse when a search finds no path.
+/* Combat can supply the search settings. Otherwise the actor chooses them when it looks for a post. */
 struct s_hold_position_state
 {
 	union
@@ -26,17 +27,18 @@ struct s_hold_position_state
 	short position_mode;
 	bool ends_on_arrival;
 	byte unknown07;
-	s_reference reference;
-	byte unknown0c[0x34 - 0xc];
+	s_reference reference; /* Saved claim to try when the search finds no path, or g_firing_position_none. */
+	byte unknown0c[sizeof(s_slot) - sizeof(s_slot_header) - 0xc];
 };
 CHECK_SIZE(s_hold_position_state, 0x34);
 
+/* The hold position behavior receives its settings in the slot prepared by combat. */
 struct s_hold_position_slot
 {
 	s_slot_header header;
 	s_hold_position_state hold;
 };
-CHECK_SIZE(s_hold_position_slot, 0x40);
+CHECK_SIZE(s_hold_position_slot, sizeof(s_slot));
 CHECK_OFFSET(s_hold_position_slot, hold, 0xc);
 CHECK_OFFSET(s_hold_position_slot, hold.preferred_position_flags, 0xe);
 CHECK_OFFSET(s_hold_position_slot, hold.ends_on_arrival, 0x12);

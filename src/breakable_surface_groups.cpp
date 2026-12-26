@@ -249,7 +249,7 @@ void breakable_surface_build_groups()
 {
 	s_structure_bsp_tag *structure_bsp = g_loaded_level_section;
 	s_bsp3d *list = (s_bsp3d *)g_structure_collision_bsp;
-	long count = 0;
+	long slot_count = 0;
 	bool group_used[k_breakable_word_count] = { false };
 
 	// Reserve the first slots for the structure itself.
@@ -259,8 +259,8 @@ void breakable_surface_build_groups()
 		if ((surface->flags & k_collision_surface_breakable_flag) &&
 			slot_identifier(surface->breakable_index, NONE) == NONE)
 		{
-			slot_assign(NONE, surface->breakable_index, count, group_used);
-			++count;
+			slot_assign(NONE, surface->breakable_index, slot_count, group_used);
+			++slot_count;
 		}
 	}
 
@@ -281,8 +281,8 @@ void breakable_surface_build_groups()
 				if ((surface->flags & k_collision_surface_breakable_flag) &&
 					slot_identifier(surface->breakable_index, instance_index) == NONE)
 				{
-					slot_assign(instance_index, surface->breakable_index, count, group_used);
-					++count;
+					slot_assign(instance_index, surface->breakable_index, slot_count, group_used);
+					++slot_count;
 				}
 			}
 		}
@@ -297,5 +297,5 @@ void breakable_surface_build_groups()
 			g_breakable_surface_slot_tables.slot_identifiers[i] = NONE;
 		}
 	}
-	g_breakable_surface_slot_tables.assigned_entry_count = count;
+	g_breakable_surface_slot_tables.assigned_entry_count = slot_count;
 }

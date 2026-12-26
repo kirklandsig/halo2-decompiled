@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* More of the calls that object_dispatch_sse.cpp makes: each function here tells all types in an object's
-   type hierarchy about one event, such as a move, a sound, a destroyed parent or a finished animation pose.
-   The loops are written this way to match the original's code. */
+/* Calls each type in the object's hierarchy, base first, for movement, animation, sound,
+   physics detachment and destruction of the parent. Keep the separate index and entry
+   pointer in the loops that use both. */
 
 #include "object_dispatch.h"
 
@@ -122,6 +122,7 @@ void object_dispatch_sound_started(long object_index, long sound_tag_index, long
 // @retail 0x109290
 void object_dispatch_moved(long object_index, long position, long forward, long up)
 {
+	// The caller passes addresses of the proposed position and axes. A type can adjust them before the move.
 	s_object_type_definition **hierarchy = OBJECT_TYPE_DEFINITION_FOR(object_index)->type_hierarchy;
 
 	for (long i = 0; hierarchy[i]; i++)

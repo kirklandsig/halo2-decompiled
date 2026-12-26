@@ -1,4 +1,4 @@
-/* Scaling a vector and bringing it to unit length, as inline functions that several files use. */
+/* Scaling a direction or turning it into a unit vector while measuring its length. */
 
 #ifndef NORMALIZE3D_H
 #define NORMALIZE3D_H
@@ -6,26 +6,28 @@
 #include "real_math_types.h"
 #include <math.h>
 
-/* Scales v by s into result, which may be v itself. */
-static __inline vector3f *vector3f_scale(vector3f const *v, real s, vector3f *result)
+#define k_minimum_normalizable_length 0.0001f
+
+/* Returns result, which may be the input vector itself. */
+static __inline vector3f *vector3f_scale(vector3f const *vector, real scale, vector3f *result)
 {
-	result->i = s * v->i;
-	result->j = s * v->j;
-	result->k = s * v->k;
+	result->i = scale * vector->i;
+	result->j = scale * vector->j;
+	result->k = scale * vector->k;
 	return result;
 }
 
-/* Scales v to unit length and returns its old length. A vector shorter than 0.0001 is kept and gives 0. */
-static __inline real normalize3d(vector3f *v)
+/* Scales the vector to unit length and returns its old length. A vector shorter than 0.0001 is kept and gives 0. */
+static __inline real normalize3d(vector3f *vector)
 {
 #if GAME_BUILD
 	/* On the PC, dot3f would round the sum before the square root. */
-	real m = (real)sqrt(v->i * v->i + v->j * v->j + v->k * v->k);
+	real m = (real)sqrt(vector->i * vector->i + vector->j * vector->j + vector->k * vector->k);
 #else
-	real m = (real)sqrt(dot3f(v, v));
+	real m = (real)sqrt(dot3f(vector, vector));
 #endif
-	if (!(fabs(m) < 0.0001f))
-		vector3f_scale(v, 1.f / m, v);
+	if (!(fabs(m) < k_minimum_normalizable_length))
+		vector3f_scale(vector, 1.f / m, vector);
 	else
 		m = 0.f;
 	return m;

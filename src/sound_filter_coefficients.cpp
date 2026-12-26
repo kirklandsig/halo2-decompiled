@@ -8,8 +8,9 @@
 
 enum
 {
-	k_filter_minimum_frequency_bits = 0x8000,
-	k_filter_coefficient_mask = 0xffff
+	k_filter_minimum_frequency_coefficient = 0x8000,
+	k_filter_coefficient_mask = 0xffff,
+	k_filter_maximum_gain_coefficient = 0xffff
 };
 
 #define k_filter_minimum_hz 30.0f
@@ -28,7 +29,7 @@ long sound_filter_frequency_coefficient(real frequency)
 {
 	if (frequency < k_filter_minimum_hz)
 	{
-		return k_filter_minimum_frequency_bits;
+		return k_filter_minimum_frequency_coefficient;
 	}
 	if (frequency > k_filter_maximum_hz)
 	{
@@ -50,9 +51,9 @@ dword sound_filter_gain_coefficient(real decibels)
 	}
 
 	dword coefficient = (dword)(expf(decibels * k_filter_attenuation_exponent_per_db) * k_filter_unity_coefficient);
-	if (coefficient > k_filter_coefficient_mask)
+	if (coefficient > k_filter_maximum_gain_coefficient)
 	{
-		coefficient = k_filter_coefficient_mask;
+		coefficient = k_filter_maximum_gain_coefficient;
 	}
 	return coefficient;
 }

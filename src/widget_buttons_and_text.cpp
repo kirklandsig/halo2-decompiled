@@ -60,7 +60,7 @@ void c_menu_push_button::widget_text_set_from_screen(long string_handle)
 	{
 		struct s_string_buffer
 		{
-			word text[0x100];
+			word text[k_ui_text_capacity];
 			void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 		} buffer;
 
@@ -78,7 +78,7 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 	c_ui_screen *screen = widget->get_screen();
 	struct s_string_buffer
 	{
-		word text[0x100];
+		word text[k_ui_text_capacity];
 		void load(c_widget *screen, long handle) { screen->screen_get_string(handle, text); }
 	} buffer;
 	long justification;
@@ -124,13 +124,16 @@ void widget_text_apply_definition(c_label_widget_base *widget, short index, s_te
 		}
 		widget->widget_get_text_buffer()->cursor = 0;
 	}
+
+	// Request missing characters now. Drawing checks again that they are ready.
 	text_string_is_ready(widget->widget_get_text_buffer()->widget_get_text_buffer(), font);
 }
 
-/* Sets the look and the bounds of a text widget, without a string. The layer
-   is left uninitialized and copied to the widget, as in the original. */
+/* Applying the style clears the text and copies an uninitialized layer to the widget.
+   The title and subtitle builders restore their text and set the layer afterwards. */
 // @retail 0x2538a6
-void widget_text_set_style(c_label_widget_base *widget, short animation_index, short font, short flags, color4f const *color, s_widget_bounds const *bounds)
+void widget_text_set_style(c_label_widget_base *widget, short animation_index, short font, short flags,
+	color4f const *color, s_widget_bounds const *bounds)
 {
 	s_text_block definition;
 
@@ -149,7 +152,7 @@ void widget_text_set_subtitle(c_long_label_widget *widget, long subtitle_type)
 {
 	if (ui_definition_get())
 	{
-		word buffer[0x100];
+		word buffer[k_ui_text_capacity];
 
 		buffer[0] = 0;
 		ui_definition_get_subtitle_text(subtitle_type, buffer);
@@ -205,6 +208,8 @@ void c_menu_push_button::render(long screen_rect_address)
 		from.x0 = from.y0 = 0.0f;
 		from.x1 = (real)element->width;
 		from.y1 = (real)element->height;
+
+		// The bitmap starts at the button's top left and keeps its own size. Positive offsets move it right and down.
 		get_real_bounds((box2f *)&to);
 		to.x0 += definition->bitmap_offset_x;
 		to.y0 -= definition->bitmap_offset_y;
@@ -242,7 +247,7 @@ void widget_button_apply_definition(c_menu_push_button *button)
 	s_button_block *definition = widget_button_get_definition(button);
 	color3f color;
 	long text_flags = 0;
-	word buffer[0x100];
+	word buffer[k_ui_text_capacity];
 	long justification = _text_justification_center;
 	long font = 1;
 
@@ -427,7 +432,8 @@ long c_menu_push_button::get_image_frame()
 	return 0;
 }
 
-/* sets the text if the font cache has all its characters; until then the old text stays */
+/* A missing character keeps the old text in place. If the font itself is unavailable,
+   the readiness check succeeds without examining the characters. */
 // @retail 0x253af2
 void widget_text_set_cached_string(c_ui_widget *widget, word *string)
 {
@@ -456,7 +462,8 @@ s_text_block *widget_text_get_definition(c_ui_widget *text)
 	return result;
 }
 
-/* Shows the text whose handle is a value of the screen's definition. */
+/* Treats the selected entry in the screen's value block as a string handle.
+   A missing entry or a handle of NONE leaves the label unchanged. */
 // @retail 0x253c3a
 void widget_text_show_block_string(long block_index, long index, c_label_widget_base *widget)
 {

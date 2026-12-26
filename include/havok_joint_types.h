@@ -1,77 +1,119 @@
-// Component snapshots describe springs, ball and socket joints and sliders.
+/* The game builds ball and socket joints, springs and sliders from body-local pivots and axes.
+   Each joint keeps its solver results. Importing a description changes settings but keeps the two bodies. */
+
 #ifndef HAVOK_JOINT_TYPES_H
 #define HAVOK_JOINT_TYPES_H
 #include "havok_constraint_dependencies.h"
 
-// The aligned pivot vectors follow a twelve-byte description base.
+enum
+{
+	_havok_joint_kind_ball_socket = 0,
+	_havok_joint_kind_prismatic = 6,
+	_havok_joint_kind_spring = 8,
+
+	k_havok_ball_socket_results = 3,
+	k_havok_spring_results = 1,
+	k_havok_prismatic_results = 7
+};
+
+/* A spring description starts with zero pivots and zero rest length. */
 struct s_havok_spring_description : s_havok_rigid_constraint_description
 {
-	__m128 pivot_a, pivot_b;
-	float length;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	float length; /* Rest length in world units. */
 	s_havok_spring_description();
 };
+
+/* The component supplies one pivot in each body. Both default to the origin. */
 struct s_havok_ball_socket_description : s_havok_rigid_constraint_description
 {
-	__m128 pivot_a, pivot_b;
+	__m128 pivot_a;
+	__m128 pivot_b;
 	s_havok_ball_socket_description();
 };
+
+/* The slider starts with an identity relative rotation, zero axes, unrestricted travel and no friction. */
 struct s_havok_prismatic_description : s_havok_rigid_constraint_description
 {
-	__m128 pivot_a, pivot_b, axis_a, axis_b, perpendicular_b;
-	__m128 relative_rotation[3];
-	float minimum, maximum, friction;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axis_a;
+	__m128 axis_b; /* Direction of travel in body B. */
+	__m128 perpendicular_b;
+	__m128 relative_rotation[k_havok_matrix_columns]; /* Target orientation of B relative to A. */
+	float minimum; /* Lower travel limit along axis_b, in world units. */
+	float maximum; /* Upper travel limit in world units. */
+	float friction; /* Only positive values add a friction row. */
 	s_havok_prismatic_description();
 };
 
-// Each joint reserves one result per solver row. The ball and socket joint always passes its
-// validity check, regardless of the pivot positions.
+/* Each joint reserves one result per solver row. The ball and socket joint always passes its
+   validity check, regardless of the pivot positions. */
 class c_havok_ball_socket : public c_havok_rigid_constraint
 {
 public:
 	c_havok_ball_socket(s_havok_ball_socket_description const *description);
+	__m128 pivot_a;
+	__m128 pivot_b;
+	s_havok_solver_result results[k_havok_ball_socket_results];
+
 	virtual void *get_type_descriptor();
-	__m128 pivot_a, pivot_b;
-	s_havok_solver_result results[3];
 	virtual s_havok_solver_result *runtime();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
-	virtual long result_count() const { return 3; }
+	virtual long result_count() const { return k_havok_ball_socket_results; }
 	virtual s_havok_bool_result valid() const { return true; }
-	virtual long kind() const { return 0; }
+	virtual long kind() const { return _havok_joint_kind_ball_socket; }
 	void export_description(s_havok_ball_socket_description *description) const;
 	void import_description(s_havok_ball_socket_description const *description);
 	virtual void info(s_havok_constraint_info *output) const;
 };
+
+/* A spring uses one solver row along the line between the pivots. Validation requires positive rest length. */
 class c_havok_spring : public c_havok_rigid_constraint
 {
 public:
 	c_havok_spring(s_havok_spring_description const *description);
+	__m128 pivot_a;
+	__m128 pivot_b;
+	float length; /* Rest length in world units. */
+	s_havok_solver_result results[k_havok_spring_results];
+
 	virtual void *get_type_descriptor();
-	__m128 pivot_a, pivot_b;
-	float length;
-	s_havok_solver_result results[1];
 	virtual s_havok_solver_result *runtime();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
-	virtual long result_count() const { return 1; }
+	virtual long result_count() const { return k_havok_spring_results; }
 	virtual s_havok_bool_result valid() const;
-	virtual long kind() const { return 8; }
+	virtual long kind() const { return _havok_joint_kind_spring; }
 	void export_description(s_havok_spring_description *description) const;
 	void import_description(s_havok_spring_description const *description);
 	virtual void info(s_havok_constraint_info *output) const;
 };
+
+/* A slider holds orientation and corrects motion across the slide axis. Limits and friction act along it. */
 class c_havok_prismatic : public c_havok_rigid_constraint
 {
 public:
 	c_havok_prismatic(s_havok_prismatic_description const *description);
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axis_a;
+	__m128 axis_b; /* Direction of travel in body B. */
+	__m128 perpendicular_b;
+	__m128 relative_rotation[k_havok_matrix_columns]; /* Target orientation of B relative to A. */
+	float minimum; /* Lower travel limit along axis_b, in world units. */
+	float maximum; /* Upper travel limit in world units. */
+	float friction; /* Only positive values add a friction row. */
+	s_havok_solver_result results[k_havok_prismatic_results];
+
 	virtual void *get_type_descriptor();
-	__m128 pivot_a, pivot_b, axis_a, axis_b, perpendicular_b;
-	__m128 relative_rotation[3];
-	float minimum, maximum, friction;
-	s_havok_solver_result results[7];
 	virtual s_havok_solver_result *runtime();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
-	virtual long result_count() const { return 7; }
+	virtual long result_count() const { return k_havok_prismatic_results; }
+	/* Check the two unit axes on B for perpendicularity and require minimum <= maximum. */
 	virtual s_havok_bool_result valid() const;
-	virtual long kind() const { return 6; }
+	virtual long kind() const { return _havok_joint_kind_prismatic; }
+	/* Copy the slider settings and check them. The values stay in place even if validation fails. */
 	void import_fields(s_havok_prismatic_description const *description);
 	void export_description(s_havok_prismatic_description *description) const;
 	void import_description(s_havok_prismatic_description const *description);

@@ -10,7 +10,7 @@ For a particular part of the game, choose a note below. Each links to the files 
 - [Recompiling](RECOMPILING.md) explains the whole game build and its remaining gaps.
 - [Native port](../port/README.md) covers building and running the game on a computer.
 - [Decompiling](DECOMPILING.md) explains the byte comparison and how to check an edit.
-- [Matching with lanes](MATCHING_WITH_LANES.md) shows how to compare independent changes in a fork.
+- [Matching with lanes](MATCHING_WITH_LANES.md) shows how to divide near misses among agents, score variants and check for lost matches.
 - [ByteMatch](DECOMP_DEV.md) explains how the inventory becomes a progress report.
 - [Post-mortem](POSTMORTEM.md) describes how the last functions came to match.
 

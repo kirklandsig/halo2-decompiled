@@ -1,3 +1,5 @@
+/* What a collision query can hit, which surfaces it skips and how the game identifies the hit. */
+
 #ifndef COLLISION_FLAGS_H
 #define COLLISION_FLAGS_H
 
@@ -103,7 +105,8 @@ enum e_collision_query_flags
 		k_collision_skip_surface_mask_2_flag | k_collision_adjust_hit_point_flag,
 	k_collision_item_placement_mask =
 		k_collision_camera_obstruction_mask | k_collision_control_flag |
-		k_collision_skip_depleted_bipeds_flag | k_collision_skip_surface_mask_2_flag | k_collision_adjust_hit_point_flag,
+		k_collision_skip_depleted_bipeds_flag | k_collision_skip_surface_mask_2_flag |
+		k_collision_adjust_hit_point_flag,
 	k_collision_light_sphere_mask =
 		k_collision_level_flag | k_collision_entering_solid_flag |
 		k_collision_leaving_solid_flag | k_collision_skip_surface_mask_2_flag | k_collision_skip_breakable_flag,
@@ -122,9 +125,11 @@ enum e_collision_query_flags
 		k_collision_scenery_machines_crates_mask | k_collision_instances_and_objects_mask |
 		k_collision_level_flag | k_collision_vehicle_flag,
 	k_collision_units_both_directions_mask =
-		k_collision_with_objects_flag | k_collision_biped_flag | k_collision_vehicle_flag | k_collision_both_directions_mask,
+		k_collision_with_objects_flag | k_collision_biped_flag | k_collision_vehicle_flag |
+		k_collision_both_directions_mask,
 	k_collision_lightmap_objects_mask =
-		k_collision_geometry_and_objects_mask | k_collision_skip_surface_mask_2_flag | k_collision_require_lightmap_flag,
+		k_collision_geometry_and_objects_mask | k_collision_skip_surface_mask_2_flag |
+		k_collision_require_lightmap_flag,
 	k_collision_liquid_mask =
 		k_collision_geometry_and_objects_mask | k_collision_skip_two_sided_flag | k_collision_skip_surface_mask_2_flag,
 	k_collision_clear_position_mask =
@@ -155,9 +160,11 @@ enum
 	_surface_moves_things_bit = 5,
 
 	k_surface_two_sided_flag = 1,
+	k_surface_mask_2_flag = 2,
 	k_surface_breakable_flag = 1 << _surface_breakable_bit,
 	k_surface_moves_things_flag = 1 << _surface_moves_things_bit,  /* what lies on it */
-	k_surface_without_decals_mask = 0x2b,  /* these and 2 */
+	k_surface_without_decals_mask = k_surface_two_sided_flag | k_surface_mask_2_flag |
+		k_surface_breakable_flag | k_surface_moves_things_flag,
 };
 
 /* The places in s_collision_test_result.bsp_surface_reference */
@@ -166,6 +173,7 @@ enum
 	_bsp_link_to_leaf = 0,
 	_bsp_link_to_surface = 1,
 	_bsp_link_to_plane = 2,
+	k_bsp_link_count
 };
 
 #endif

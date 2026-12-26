@@ -35,6 +35,8 @@ void *c_motion_solver_view::write_state(s_havok_motion_step const *step, __m128 
 		angular_scale = 0.0f;
 	}
 	angular_velocity.scale(havok_sphere_solver_splat(angular_scale));
+
+	// The solver uses the sphere's world velocities directly because its inertia is the same on every axis.
 	out->kind = 2;
 	out->inverse_inertia = _mm_set1_ps(inverse_inertia);
 	out->inverse_inertia.m128_f32[3] = inverse_mass;

@@ -23,10 +23,11 @@ s_player_hint_globals *g_player_hint_globals;
 // @retail 0x1e6a40
 void player_hint_state_initialize(void)
 {
-	g_player_hint_globals = (s_player_hint_globals *)game_state_reserve_block("unknown", "unknown", sizeof(s_player_hint_globals));
+	g_player_hint_globals = (s_player_hint_globals *)game_state_reserve_block(
+		"unknown", "unknown", sizeof(s_player_hint_globals));
 }
 
-/* Clears the state for a new map, with the hints on. No player has a hint or a profile yet. */
+/* Enables hints for the new map. player_hint_state_load_profiles restores progress after player creation. */
 // @retail 0x1e6a80
 void player_hint_state_initialize_for_new_map(void)
 {
@@ -43,7 +44,7 @@ void player_hint_state_initialize_for_new_map(void)
 	state->is_hint_overridden = k_no_hint_override;
 }
 
-/* Saves the changed hint progress of the players to their profile files. */
+/* Flushes pending hint progress to disk if the same profile is still signed in. */
 // @retail 0x1e6ae0
 void player_hint_state_dispose_from_old_map(void)
 {

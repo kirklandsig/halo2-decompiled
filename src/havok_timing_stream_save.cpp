@@ -96,7 +96,8 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			mark += 8;
 			break;
 		case 'P':
-			// The P and p cases stay separate to match the original's code.
+			// The P and p cases stay separate to match the original's code. Each mark consists of the label pointer
+			// alone.
 			havok_timing_keep_label(label, 0);
 			mark += 4;
 			break;
@@ -108,10 +109,13 @@ void c_havok_timing_recorder::havok_timing_save_marks()
 			return;
 		}
 	}
+
+	// Save the four labels used by the block itself before measuring the space left for it.
 	havok_timing_keep_label(g_havok_timing_stream_close_label, 0);
 	havok_timing_keep_label(g_havok_timing_stream_open_label, 0);
 	havok_timing_keep_label(first_label, 0);
 	havok_timing_keep_label(second_label, 0);
+
 	long room = (bytes.capacity_and_flags & 0x7fffffff) - bytes.size;
 	if (room < 0x400)
 	{

@@ -102,12 +102,17 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 	if (g_first_person_light_cache.records.blocks[cache_index + 1].count > 0)
 	{
 		long first = g_material_records_storage.positions.current = g_material_records_storage.positions.previous;
-		memcpy(g_material_records_storage.visible_geometry_entries + g_material_records_storage.positions.current, g_first_person_light_cache.records.blocks[cache_index + 1].entries,
+		memcpy(g_material_records_storage.visible_geometry_entries + g_material_records_storage.positions.current,
+			g_first_person_light_cache.records.blocks[cache_index + 1].entries,
 			g_first_person_light_cache.records.blocks[cache_index + 1].count * sizeof(s_visible_geometry_entry));
 		g_material_records_storage.positions.current += g_first_person_light_cache.records.blocks[cache_index + 1].count;
-		dword selection = !mode ? ~0UL : mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) : VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit);
 
-		// The repeated loop test and the pointer beside the counter match the original's code.
+		dword selection = !mode ? ~0UL :
+			mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) :
+			VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit);
+
+		// Read the cached entries but queue their copies at first + n. The repeated loop test and the pointer beside
+		// the counter match the original's code.
 		long n = 0;
 		if (n < g_first_person_light_cache.records.blocks[cache_index + 1].count)
 		{
@@ -116,21 +121,24 @@ void first_person_geometry_queue_lit(long cache_index, long mode)
 			{
 				long index = first + n;
 				if (entry->render_flags & selection & k_visible_entry_flags_mask &&
-					entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit) && VISIBLE_ENTRY_OPACITY(entry) > 0 && (entry->flags & k_visible_entry_depth_group_mask) == k_visible_entry_depth_group_mask)
+					entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit) &&
+					VISIBLE_ENTRY_OPACITY(entry) > 0 &&
+					(entry->flags & k_visible_entry_depth_group_mask) == k_visible_entry_depth_group_mask)
 				{
 					byte weight = g_material_records_storage.positions.weights[index];
-					long shape = VISIBLE_ENTRY_REGION(entry->flags);
+					long region_index = VISIBLE_ENTRY_REGION(entry->flags);
 					byte material_index = g_material_records_storage.positions.material_indices[(short)index];
 					long material = NONE;
 					if (material_index != k_no_replacement_material)
 						material = g_material_records_storage.positions.materials[material_index];
-					s_draw_geometry *geometry = (s_draw_geometry *)visible_geometry_get_section_data((short)index, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), false);
+					s_draw_geometry *geometry = (s_draw_geometry *)visible_geometry_get_section_data(
+						(short)index, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), false);
 					if (geometry)
 					{
 						for (long part = 0; part < geometry->part_count; ++part)
 						{
 							s_visible_part_sort_context context;
-							if (visible_part_get_sort_info((short)index, &context, (short)part, (short)shape) &&
+							if (visible_part_get_sort_info((short)index, &context, (short)part, (short)region_index) &&
 								visible_geometry_part_is_visible(VISIBLE_ENTRY_SUBPARTS(entry), (short)index, part))
 							{
 								long chosen = context.material;
@@ -172,12 +180,15 @@ bool first_person_geometry_draw_lights(long mode)
 			(s_light_projection_definition *)definition, 1024.0f, false, 1.0f);
 		g_render_view_storage.is_rendering_light = true;
 		dword flags = (short)shape.kind == _light_kind_sphere ? 1 << _view_light_is_omnidirectional_bit : 0;
-		bit_vector_set(&flags, _view_light_has_second_color_bit, g_reset_storage.colors.second.i > 0.0f || g_reset_storage.colors.second.j > 0.0f || g_reset_storage.colors.second.k > 0.0f);
+		bit_vector_set(&flags, _view_light_has_second_color_bit,
+			g_reset_storage.colors.second.i > 0.0f || g_reset_storage.colors.second.j > 0.0f ||
+			g_reset_storage.colors.second.k > 0.0f);
 		g_render_view_storage.flags = flags & ~k_view_light_shadow_flags;
 		draw_render_mode(_render_mode_shadow_receivers);
 		draw_render_mode(_render_mode_light_offscreen);
 		draw_render_mode(_render_mode_light_color);
-		if ((g_render_view_storage.flags & (1 << _view_light_is_omnidirectional_bit)) && (bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1))
+		if ((g_render_view_storage.flags & (1 << _view_light_is_omnidirectional_bit)) &&
+			(bool)((g_render_view_storage.flags >> _view_light_has_second_color_bit) & 1))
 			draw_render_mode(_render_mode_light_second_color);
 		g_light_pass_active = false;
 		g_render_state_cache[_render_state_stencil_enabled] = 0;
@@ -197,7 +208,9 @@ bool first_person_geometry_draw_lights(long mode)
 bool first_person_geometry_draw(long mode, bool single_pass)
 {
 	g_transparent_queue.first_draw_index = g_transparent_queue.count;
-	dword selection = !mode ? ~0UL : mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) : VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit);
+	dword selection = !mode ? ~0UL :
+		mode == _depth_layer_near ? VISIBLE_ENTRY_FLAG(_visible_entry_is_behind_plane_bit) :
+		VISIBLE_ENTRY_FLAG(_visible_entry_is_in_front_of_plane_bit);
 	g_render_source_storage.groups[_render_queue_view].saved_flags = g_render_source_storage.groups[_render_queue_view].flags;
 	g_render_source_storage.groups[_render_queue_view].flags = 0;
 	g_render_source_storage.groups[_render_queue_view].first = g_render_source_storage.groups[_render_queue_view].count;
@@ -210,21 +223,26 @@ bool first_person_geometry_draw(long mode, bool single_pass)
 			continue;
 		long index = (short)index_bits;
 		s_visible_geometry_entry const *entry = &g_material_records_storage.visible_geometry_entries[index];
-		if (!((entry->render_flags & selection) & k_visible_entry_flags_mask) || !(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) ||
-			VISIBLE_ENTRY_OPACITY(entry) <= 0 || (entry->flags & k_visible_entry_depth_group_mask) != k_visible_entry_depth_group_mask) continue;
+		if (!((entry->render_flags & selection) & k_visible_entry_flags_mask) ||
+			!(entry->render_flags & VISIBLE_ENTRY_FLAG(_visible_entry_is_marked_bit)) ||
+			VISIBLE_ENTRY_OPACITY(entry) <= 0 ||
+			(entry->flags & k_visible_entry_depth_group_mask) != k_visible_entry_depth_group_mask)
+			continue;
+
 		byte weight = g_material_records_storage.positions.weights[index];
-		long transform_index = VISIBLE_ENTRY_REGION(entry->flags);
+		long region_index = VISIBLE_ENTRY_REGION(entry->flags);
 		byte material_index = g_material_records_storage.positions.material_indices[index];
 		long material = NONE;
 		if (material_index != k_no_replacement_material)
 			material = g_material_records_storage.positions.materials[material_index];
-		s_draw_geometry *geometry = (s_draw_geometry *)visible_geometry_get_section_data((short)index_bits, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), false);
+		s_draw_geometry *geometry = (s_draw_geometry *)visible_geometry_get_section_data(
+			(short)index_bits, (bool)((entry->render_flags >> _visible_entry_is_instance_bit) & 1), false);
 		if (!geometry)
 			continue;
 		for (long part = 0; part < geometry->part_count; ++part)
 		{
 			s_visible_part_sort_context context;
-			if (visible_part_get_sort_info((short)index_bits, &context, (short)part, (short)transform_index) &&
+			if (visible_part_get_sort_info((short)index_bits, &context, (short)part, (short)region_index) &&
 				visible_geometry_part_is_visible(VISIBLE_ENTRY_SUBPARTS(entry), index, part))
 			{
 				long chosen = context.material;

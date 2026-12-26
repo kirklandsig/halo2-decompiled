@@ -1,10 +1,15 @@
-// The allocator through which the physics library gets its memory from the game
-// (src/game_havok_memory.cpp). It owns the aligned storage for the first stack page of the library.
+/* Havok uses a fixed pool at startup. During play it tries the main pool, then AI scratch space,
+   then physical memory borrowed from the texture cache. */
+
 #ifndef GAME_HAVOK_MEMORY_H
 #define GAME_HAVOK_MEMORY_H
 
 #include "havok_memory_pools.h"
 
+enum { k_havok_initial_stack_bytes = 0x4000 };
+
+/* The game installs one allocator for all physics requests. Sizes and alignments are in bytes.
+   Each release finds the pool by address, even after startup, and ignores a null address. */
 class c_game_havok_memory : public c_havok_abstract_allocator
 {
 public:
@@ -20,7 +25,8 @@ public:
 	virtual void get_statistics(long statistics_out) {}
 
 private:
-	__declspec(align(16)) byte stack_storage[0x4000];
+	/* First page of the physics scratch stack. */
+	__declspec(align(16)) byte stack_storage[k_havok_initial_stack_bytes];
 };
 
 extern c_game_havok_memory g_havok_game_allocator;

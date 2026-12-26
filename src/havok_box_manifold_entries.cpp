@@ -15,12 +15,12 @@ struct s_havok_box_manifold_entry
 	unsigned short contact_id;
 };
 
-// The unknown bytes hold the shared normal in the frames of both boxes. face_contact_count is the number of
+// The manifold caches the shared normal in the frames of both boxes. face_contact_count is the number of
 // contacts that are a corner on a face, and is_full tells that the manifold needs no more contacts.
 class c_havok_box_contact_manifold
 {
 public:
-	char unknown0[0x20];
+	char cached_normals[0x20];
 	s_havok_box_manifold_entry entries[k_havok_box_manifold_capacity];
 	long face_contact_count;
 	int count;

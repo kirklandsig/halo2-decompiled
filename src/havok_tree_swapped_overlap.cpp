@@ -10,25 +10,27 @@
 
 // The agent reuses the collision agents it keeps for nearby children.
 // @retail 0x2eb170
-void c_havok_reversed_bounded_agent::get_penetrations(void const *a, void const *b, void const *input, void *collector)
+void c_havok_reversed_bounded_agent::get_penetrations(
+	void const *tree_body, void const *other_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	havok_tree_agent_penetrations(b, a, input, &swapped);
+	havok_tree_agent_penetrations(other_body, tree_body, input, &swapped);
 }
 
 // A direct query tests candidates that pass the filter until the collector stops it or the keys run out.
 // It creates no child agents.
 // @retail 0x2eb1d0
-void __cdecl havok_tree_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_tree_query_penetrations_swapped(void const *tree_body, void const *other_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	havok_tree_query_penetrations(b, a, input, &swapped);
+	havok_tree_query_penetrations(other_body, tree_body, input, &swapped);
 }
 
 // The collector moves the point to the opposite surface and turns the normal towards the tree.
 // @retail 0x2eb230
-void c_havok_reversed_bounded_agent::get_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_reversed_bounded_agent::get_closest_points(
+	void const *tree_body, void const *other_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_tree_agent_closest_points(b, a, input, &flipped);
+	havok_tree_agent_closest_points(other_body, tree_body, input, &flipped);
 }

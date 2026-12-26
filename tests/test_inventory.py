@@ -1,65 +1,45 @@
+"""Test how inventory.py identifies functions, assigns owners and merges rows.
+
+Run pytest tests/test_inventory.py. The inventory checks read config/functions.csv
+and config/owners.json. The disassembly checks marked retail use RETAIL_XBE
+or orig/default.xbe and skip if the image is absent.
+"""
 import hashlib
 
-
-
 import pytest
-
 from capstone import CS_ARCH_X86, CS_MODE_32, Cs
 
-
-
-from inventory import COLUMNS, apply_owners, load_owners, check_retail, function_name, check_unique, fill_from_neighbours, is_eh_stub, library_hits, merge, owner, read_rows, write_rows
+from inventory import COLUMNS, apply_owners, load_owners, check_retail, function_name, check_unique, \
+    fill_from_neighbours, is_eh_stub, library_hits, merge, owner, read_rows, write_rows
 from inventory import DATA_RANGES, KNOWN_STARTS, NOT_STARTS, OWNERS_JSON, in_data
 from xbe import FUNCTIONS_CSV
 
 
-
-
-
 def test_inventory_rejects_wrong_xbe(tmp_path):
-
     fake = tmp_path / 'default.xbe'
-
     fake.write_bytes(b'XBEH' + bytes(100))
 
     with pytest.raises(SystemExit) as e:
-
         check_retail(str(fake))
 
     assert 'not the retail XBE this project matches' in str(e.value)
-
     assert hashlib.sha256(fake.read_bytes()).hexdigest() in str(e.value)
 
 
-
-
-
 def test_rows_keep_source_and_status(tmp_path):
-
     old = {0x163ba0: dict(va='00163ba0', size='84', owner='game', style='speed', evidence='a16 pad',
-
                           name='x', object='', calls='', source='src/a.cpp', status='matched')}
-
     new = [dict(va='00163ba0', size='84', owner='game', style='speed', evidence='a16 pad',
-
                 name='_strncmp', object='', calls='00163c00', source='', status='todo')]
 
     rows = merge(new, old)
-
     assert rows[0]['source'] == 'src/a.cpp' and rows[0]['status'] == 'matched'
-
     assert rows[0]['name'] == '_strncmp'
 
     path = tmp_path / 'f.csv'
-
     write_rows(str(path), rows)
-
     assert read_rows(str(path))[0x163ba0]['status'] == 'matched'
-
     assert path.read_text().splitlines()[0] == ','.join(COLUMNS)
-
-
-
 
 
 def test_owner_rules():
@@ -68,112 +48,71 @@ def test_owner_rules():
     assert owner('.text', 'libcmt') == 'xdk:libcmt'
     assert owner('.text', None) is None
 
+
 def _fill(*owners):
-
+    """Return the owners after filling gaps in a sequence of inventory rows."""
     rows = [dict(va=f'{0x1000 + i * 16:08x}', owner=o) for i, o in enumerate(owners)]
-
     fill_from_neighbours(rows)
-
     return [r['owner'] for r in rows]
 
 
-
-
-
 def test_fill_from_neighbours():
-
     assert _fill('third:havok', None, 'third:havok') == ['third:havok'] * 3
-
     assert _fill('xdk:xvoice', None, None, 'xdk:xvoice') == ['xdk:xvoice'] * 4
 
     assert _fill('third:havok', None, 'game') == ['third:havok', 'game', 'game']
-
     assert _fill(None, 'third:havok') == ['game', 'third:havok']
-
     assert _fill('xdk:xvoice', None) == ['xdk:xvoice', 'game']
-
     assert _fill('game', None, 'game') == ['game'] * 3
 
+    # Exception-handling stubs keep their owner and do not interrupt a run of library code.
     assert _fill('xdk:libcpmt', 'eh', None, 'xdk:libcpmt') == ['xdk:libcpmt', 'eh', 'xdk:libcpmt', 'xdk:libcpmt']
 
     assert _fill('xdk:libcpmt', 'eh', 'xdk:libcpmt') == ['xdk:libcpmt', 'eh', 'xdk:libcpmt']
 
 
-
-
-
 def _eh(code, handlers=()):
-
+    """Test for an exception-handling stub at 0x374000 given known frame handler addresses."""
     md = Cs(CS_ARCH_X86, CS_MODE_32)
-
     md.detail = True
-
     return is_eh_stub(list(md.disasm(code, 0x374000)), set(handlers))
 
 
-
-
-
 def _jmp_to(va, at):
-
-    """An e9 jmp placed at address `at` that lands on va."""
-
+    """Encode a jump from `at` to `va` relative to the end of the five-byte instruction."""
     return bytes([0xe9]) + (va - (at + 5)).to_bytes(4, 'little', signed=True)
 
 
-
-
-
 def test_is_eh_stub():
-
     jmp = bytes.fromhex('e910200000')
 
-    # __ehhandler thunk: only when the target is a known frame handler
-
+    # A five-byte mov eax, imm32 puts the jump at 0x374005.
+    # An __ehhandler thunk must jump to a known frame handler.
     thunk = bytes.fromhex('b848f94500')
-
     assert _eh(thunk + _jmp_to(0x322093, 0x374005), {0x322093})
-
     assert not _eh(thunk + _jmp_to(0x322093, 0x374005), {0x400000})
-
     assert not _eh(thunk + jmp)
 
-    # unwind funclets start with an ebp-relative read
-
+    # Unwind funclets start with an ebp-relative lea or mov.
     assert _eh(bytes.fromhex('8d4de8') + jmp)
-
     assert _eh(bytes.fromhex('8b4df083c110') + jmp)
 
-    # this-adjustors, atexit destructors and register moves are game code
-
+    # A this-adjustor, an atexit destructor and a register move can also end in a jump.
     assert not _eh(bytes.fromhex('83c130') + jmp)
-
     assert not _eh(bytes.fromhex('b900104000') + jmp)
-
     assert not _eh(bytes.fromhex('8bc1') + jmp)
 
     assert not _eh(bytes.fromhex('558bec33c05dc3'))
-
     assert not _eh(bytes.fromhex('33c0c3'))
-
     assert not _eh(bytes.fromhex('558bec') + jmp)
-
     assert not _eh(bytes.fromhex('33c0') + jmp)
 
 
-
-
-
 def test_check_unique():
-
     check_unique([dict(va='00001000'), dict(va='00001010')])
-
     with pytest.raises(SystemExit) as e:
-
         check_unique([dict(va='00001000'), dict(va='00001000')])
-
     assert '00001000' in str(e.value)
-
 
 
 def test_name_comes_from_the_library_signature():
@@ -183,9 +122,12 @@ def test_name_comes_from_the_library_signature():
     assert function_name(None) == ''
 
 def _rows(*pairs):
+    """Make inventory rows from (virtual address, owner) pairs."""
     return [dict(va=f'{va:08x}', owner=who) for va, who in pairs]
 
 
+# Synthetic .text bounds, with the end excluded. The owner tests below
+# use 0x2cb8c0 as a sample game_end. The retail boundary is 0x2cb510.
 TEXT = (0x10000, 0x400000)
 
 
@@ -220,7 +162,7 @@ def test_library_signature_below_the_game_code_end_is_game_code():
     # retail 0x22ec84 has CTcpSocket::HasConnectedChild's bytes, but the libraries link after the game
     hits = {0x22ec84: 'HasConnectedChild', 0x2cb8c0: 'deflate', 0x300000: 'memcpy'}
     assert library_hits(hits, 0x2cb8c0) == {0x2cb8c0: 'deflate', 0x300000: 'memcpy'}
-    assert library_hits(hits, 0) == hits  # no game_end in owners.json
+    assert library_hits(hits, 0) == hits  # zero is the default when game_end is absent
 
 def test_bungie_code_ends_where_zlibs_compress2_begins():
     # 0x2cb4e2 is the last game function; 0x2cb510, 0x2cb5b0, 0x2cb640 and 0x2cb850 are

@@ -5,12 +5,17 @@ carrier and state flags by slot. A missing slot ends the update. On a network cl
 only the local warnings run.
 
 Outside mode 4 the game records the carrier in the results. An uncarried objective away from
-home accumulates `unattended_ticks` while no eligible player is nearby. A nearby player resets
-the count. An arrival after more than four unattended seconds can send an event naming that
-player. The game skips this proximity check for a bomb at home.
+home accumulates `unattended_ticks` until an eligible player enters the pickup radius.
+For a flag the player must belong to another team. For a bomb the player must belong to the
+bomb's team. A neutral item accepts any team.
+
+An eligible player resets the count. An arrival after more than four unattended seconds can
+send an event naming that player. The game skips this proximity check for a bomb at home.
 
 Dropping an item away from home sets the countdown to `return_time`. Carrying it or bringing
-it home cancels the countdown. A nearby player pauses it unless the bomb is armed.
+it home cancels the countdown. A nearby eligible player pauses it unless the bomb is fully
+charged. Planting a bomb sets the countdown to the fuse time (`scale_b`), or 10 seconds if
+that setting is zero.
 
 A tick counter measures each second. When it runs out the game subtracts one second from the
 countdown. It caps the result at the larger of five seconds and the 32-bit value at offset

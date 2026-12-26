@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* A clear grenade trajectory gives actor_update_weapon_fire one second to request the throw. */
+/* A clear grenade trajectory starts a one-second countdown. Each successful recheck by
+   actor_update_weapon_fire resets it before the actor requests the throw. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -41,7 +42,8 @@ bool __stdcall actor_prepare_grenade_throw(s_path_node_position const *target_po
 		real gravity;
 		if (actor_solve_grenade_trajectory(grenade_settings->grenade_type, &origin, grenade_settings->throw_speed,
 			&target_position, NULL, false, &direction, &speed, &flight_time, &velocity, &gravity) &&
-			ai_projectile_path_is_clear(actor_index, &origin, &velocity, flight_time, gravity, target_vehicle_index, actor->vehicle_index != NONE))
+			ai_projectile_path_is_clear(actor_index, &origin, &velocity, flight_time, gravity,
+				target_vehicle_index, actor->vehicle_index != NONE))
 		{
 			actor->grenade_attempt_ticks = g_game_time_globals->ticks_per_second;
 			actor->planned_destination = *target_point;

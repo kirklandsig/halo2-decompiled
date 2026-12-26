@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* The size of the shadow map of a light and the nine rows of vertex shader constants with which geometry is
-   projected into the map and its depth along the light measured. */
+/* Choose a light's shadow map size and set nine rows of vertex shader constants.
+   The shader uses them to project geometry into the map and measure depth along the light. */
 
 #include "base_definitions.h"
 #include "reset_storage.h"
@@ -20,7 +20,7 @@
 #include "view_projection_and_weather.h"
 #include "depth_parameters_storage.h"
 
-/* The width and the height of the shadow map are multiples of this many pixels. */
+/* Clearing the low six bits rounds a dimension down to a multiple of 64 pixels. */
 #define ROUND_DOWN_TO_MAP_STEP(size) ((size) & ~63)
 
 /* The direction of a light, reached by its offset to match the original's code */
@@ -32,13 +32,12 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	s_light_projection_definition const *light_definition)
 {
 	real border = 0.0f;
-	real aspect = (real)sqrt(light_shape->aspect);
-	// The depth along the light, scaled by the far distance. Only projection mode 1 counts from the origin.
+	real sqrt_aspect = (real)sqrt(light_shape->aspect);
+	// Mode 1 measures depth from the near plane, border_mode 2 from the light. Both divide by the far distance.
 	real distance;
 	real offset;
 #if GAME_BUILD
-	/* Map lights use mode 1 or 2, but mode 0 occurs between levels. The PC version treats every mode except 1 as
-	   mode 2, as the console's code comes to do, so the distance is always set. */
+	/* Mode 0 can occur between levels. The PC build treats it as border_mode 2 so distance is always set. */
 	switch (light_definition->projection_mode == 1 ? 1 : 2)
 #else
 	switch (light_definition->projection_mode)
@@ -55,7 +54,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	default:
 		__assume(0);
 	}
-	real inverse = distance != 0.0f ? (1.0f / distance) : -3.4028234663852886e38f;  // the lowest real
+	real inverse = distance != 0.0f ? (1.0f / distance) : -k_real_max;
 	g_shadow_map_vertex_constants[k_shadow_row_depth] = LIGHT_FORWARD(light_frame)->i * inverse;
 	g_shadow_map_vertex_constants[k_shadow_row_depth + 1] = LIGHT_FORWARD(light_frame)->j * inverse;
 	g_shadow_map_vertex_constants[k_shadow_row_depth + 2] = LIGHT_FORWARD(light_frame)->k * inverse;
@@ -65,29 +64,33 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 2] = 0.0f - LIGHT_FORWARD(light_frame)->k;
 	g_shadow_map_vertex_constants[k_shadow_row_light_direction + 3] = 0.0f;
 	// Without a caster (2) or with filtered shadows (1) the map gets a border.
-	long mode;
+	long border_mode;
 	if ((bool)((~(g_render_source_storage.groups[_render_queue_shadow_casters].flags >> _render_mode_shadow_casters)) & 1))
-		mode = 2;
+		border_mode = 2;
 	else if (g_reset_storage.shadow_filter_fade > 0.0f && light_definition->shadow_filter_mode == 0)
-		mode = 1;
+		border_mode = 1;
 	else
-		mode = 0;
-	// The width of the light at its far distance determines the size of the map, from 128 pixels up. The shadow of an
-	// object has the small map, others have as many pixels as a map of 512 by 512.
+		border_mode = 0;
+	// The width at the far plane sets the size before sqrt_aspect correction. The pixel budget is
+	// 128 by 128 for an object shadow unless it requests the full 512 by 512 budget.
 	real extent = light_shape->cone_width;
 	if (light_shape->cone_angle > 0.0f)
 		extent += (real)tan(light_shape->cone_angle * 0.5f) * distance * 2.0f;
-	long max_width = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) && !(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ? k_object_shadow_map_size : k_shadow_map_size;
-	long max_height = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) && !(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ? k_object_shadow_map_size : k_shadow_map_size;
+	long max_width = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+		!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ?
+		k_object_shadow_map_size : k_shadow_map_size;
+	long max_height = (bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+		!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1) ?
+		k_object_shadow_map_size : k_shadow_map_size;
 	real maximum = (real)max_width;
 	real size = ((real)sqrt(extent * extent * light_shape->aspect) * 0.33333334f +
 		light_definition->shadow_size_bias * 0.125f) *
 		(maximum - 128.0f) * g_reset_storage.shadow_resolution_scale + 128.0f;
 	real clamped = size < 128.0f ? 128.0f : size > maximum ? maximum : size;
-	// Each side is rounded up to a multiple of 64 pixels after the aspect ratio is applied. If the map would have too
+	// Each side is rounded up to a multiple of 64 pixels after the sqrt_aspect ratio is applied. If the map would have too
 	// many pixels, the longer side shrinks.
-	long width = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped / aspect) + 63);
-	long height = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped * aspect) + 63);
+	long width = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped / sqrt_aspect) + 63);
+	long height = ROUND_DOWN_TO_MAP_STEP(real_ceiled_to_long(clamped * sqrt_aspect) + 63);
 	if (width * height > max_width * max_height)
 	{
 		if (width > height)
@@ -95,14 +98,15 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 		else
 			height = ROUND_DOWN_TO_MAP_STEP(max_width * max_height / width);
 	}
-	g_reset_storage.shadow_border_mode = (byte)mode;
+	g_reset_storage.shadow_border_mode = (byte)border_mode;
 	g_texture_stage_storage.textures[1][0] = 0;
 	g_texture_stage_storage.textures[1][1] = 0;
 	g_texture_stage_storage.textures[1][2] = 0;
 	g_texture_stage_storage.textures[1][3] = 0;
 	texture_stages_apply();
-	// Object shadows leave the size of the target unchanged.
-	if ((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) && !(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1))
+	// Only the small object shadow target stays at its fixed size.
+	if ((bool)((g_render_view_storage.flags >> _view_light_is_object_shadow_bit) & 1) &&
+		!(bool)((g_render_view_storage.flags >> _view_light_uses_full_shadow_map_bit) & 1))
 	{
 		g_shadow_map_vertex_constants[k_shadow_row_map_size] = maximum;
 		g_shadow_map_vertex_constants[k_shadow_row_map_size + 1] = (real)max_height;
@@ -122,7 +126,7 @@ void light_shadow_set_constants(s_light_frame_view const *light_frame, s_light_s
 	g_shadow_map_vertex_constants[k_shadow_row_window + 1] = 1.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 2] = 0.0f;
 	g_shadow_map_vertex_constants[k_shadow_row_window + 3] = 0.0f;
-	if (mode > 0)
+	if (border_mode > 0)
 		border = (0.75f * (real)width) / maximum;
 	g_shadow_map_vertex_constants[k_shadow_row_border] = border + 0.5f;
 	g_shadow_map_vertex_constants[k_shadow_row_border + 1] = 0.5f - border;

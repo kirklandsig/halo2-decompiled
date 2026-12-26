@@ -1,6 +1,6 @@
 // @flags /O2 /Ob0 /Gr
 /* Adds a creature to the chain controlled by a swarm's actor. This file also contains the renderer's
-   material sort rule and two network startup routines. Inlining is disabled to match the original's code. */
+   material sort rule and two network startup routines. Keep inlining disabled here. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -36,7 +36,8 @@ struct s_swarm_creature_links_view
 };
 
 // Puts a creature that has no swarm yet at the front of a swarm's chain and gives it the swarm's actor.
-// Returns false if the creature is in a swarm already or something else controls it.
+// For a creature, unit_flags holds the controller type. Zero selects the swarm controller.
+// Its AI data must exist and its swarm_handle must still be NONE.
 // @retail 0x28e320
 bool swarm_add_creature(long swarm_index, long object_index)
 {
@@ -46,7 +47,9 @@ bool swarm_add_creature(long swarm_index, long object_index)
 	s_swarm_chain_view *swarm = (s_swarm_chain_view *)(swarm_data + swarm_offset);
 	s_handler_object_view *object = handler_object_get(object_index);
 	s_swarm_creature_links_view *links;
-	if (!object->unit_flags && (links = (s_swarm_creature_links_view *)((byte *)object + object->ai_offset)) != NULL && links->swarm_handle == NONE)
+	if (!object->unit_flags &&
+		(links = (s_swarm_creature_links_view *)((byte *)object + object->ai_offset)) != NULL &&
+		links->swarm_handle == NONE)
 	{
 		links->next_creature_index = swarm->first_creature_index;
 		swarm->first_creature_index = object_index;
@@ -96,5 +99,6 @@ void network_configuration_initialize()
 // @retail 0xb2cc0
 void network_message_types_register_game_results(c_network_message_type_table *collection)
 {
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results", k_game_results_message_size, message_game_results_encode, message_game_results_decode);
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_game_results, "game-results",
+		k_game_results_message_size, message_game_results_encode, message_game_results_decode);
 }

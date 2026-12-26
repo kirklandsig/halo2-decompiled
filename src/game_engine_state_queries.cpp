@@ -38,7 +38,7 @@ bool game_engine_is_team_game()
 	return result;
 }
 
-// Keep the volatile byte so the compiler stores the team setting on the stack.
+// Read the same team bit as game_engine_is_team_game. Keep the volatile copy.
 PRIVATE __forceinline byte standings_use_teams()
 {
 	byte result = 0;
@@ -53,7 +53,7 @@ PRIVATE __forceinline byte standings_use_teams()
 // Returns the team, or in a game without teams the player, that leads the current round alone. NONE if the
 // first place is tied. The parameter is not used.
 // @retail 0x15b330
-long game_engine_get_sole_leader(bool teams)
+long game_engine_get_sole_leader(bool unused_teams)
 {
 	s_score_display display;
 	game_engine_build_standings(&display, _rank_current_round, false);

@@ -3,7 +3,9 @@
 #ifndef ACTOR_SWARM_CONVERSION_H
 #define ACTOR_SWARM_CONVERSION_H
 
-/* Revives the unit and returns its new actor index or NONE. */
+/* Revive the unit and try to give it a controller in squad_index. An allied unit can keep its
+   character, otherwise use the biped's reanimation character. Return the actor index or NONE.
+   A new actor without a squad activates immediately. */
 long __fastcall actor_initialize_parent(short team, long unit_index, short animation_variant, short squad_index);
 
 #endif

@@ -54,6 +54,7 @@ real __stdcall new_hud_function_evaluate(long context, long name)
 	case _hud_function_marker_fill_fraction:
 		result = g_interface_draw_inputs.marker_fill_fraction;
 		break;
+	// The emblem widget puts its bitmap index in the HUD quantity before drawing.
 	case _hud_function_quantity_fraction:
 		result = ((s_new_hud_globals *)g_new_hud_state)->quantity * (1.0f / k_hud_quantity_divisor);
 		break;

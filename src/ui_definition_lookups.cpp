@@ -19,8 +19,9 @@ struct s_subtitle_string
 
 enum { k_ui_subtitle_count = 23 };
 
-/* Copies the text of a subtitle type into a buffer of 256 UTF-16 code units. Type 0 has none. Other types, missing UI
-   globals, a missing string list or an unloaded language table leave the buffer unchanged. */
+/* Copies subtitle types 0 through 22 into a buffer of 256 UTF-16 code units. Type 0 looks up handle 0.
+   A missing handle gives empty text. An out-of-range type, missing UI globals, a missing string list
+   or an unloaded language table leaves the buffer unchanged. */
 // @retail 0x1496f6
 void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 {
@@ -62,7 +63,7 @@ void ui_definition_get_subtitle_text(long subtitle_type, word *buffer)
 /* Finds the first range that holds a player level, both ends included, or NONE. The index of the range picks
    the level's icon. The test compares the value with itself clamped into the range. */
 // @retail 0x149ead
-long ui_definition_find_range(long value)
+long ui_definition_find_range(long player_level)
 {
 	long result = NONE;
 	s_ui_globals_definition *ui_definition = ui_definition_get();
@@ -73,7 +74,7 @@ long ui_definition_find_range(long value)
 		{
 			s_ui_globals_definition::s_user_interface_globals_range *range = &ui_definition->ranges[index];
 
-			if ((value < range->lower ? range->lower : (value > range->upper ? range->upper : value)) == value)
+			if ((player_level < range->lower ? range->lower : (player_level > range->upper ? range->upper : player_level)) == player_level)
 			{
 				result = index;
 				break;

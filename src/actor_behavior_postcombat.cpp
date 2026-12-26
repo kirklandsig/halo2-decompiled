@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // After a fight, actors can visit an enemy body before checking on fallen allies or regrouping.
-// The inspection and grenade triggers below use the actor's observations of its target.
+// The joint search in actor_behavior_search_and_retreat.cpp also uses the inspection and grenade triggers here.
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -48,6 +48,7 @@ enum
 #define k_body_approach_seconds 15.0f
 #define k_body_wait_seconds 4.0f
 #define k_body_arrival_radius 1.0f
+#define k_ally_body_radius 1.0f
 #define k_enemy_body_radius 1.5f
 #define k_enemy_body_fire_distance_squared 2.25f
 #define k_ally_body_search_distance 3.5f
@@ -57,7 +58,7 @@ enum
 #define k_regroup_initial_distance 50.0f
 #define k_regroup_arrival_radius 1.5f
 
-/* The start callbacks clear only this part of the slot, through the radius. */
+/* The body-visit start callbacks clear only this part of the slot, through the radius. */
 struct s_actor_body_visit_state
 {
 	long prop_ref_index;
@@ -100,7 +101,7 @@ inline void actor_request_unit_vocalization(long actor_index, short callout_type
 		vocalization_request(callout_type, unit_index, NONE, NONE, NONE, NULL);
 }
 
-// Ends a visit if the body disappears, the approach takes too long or the wait on arrival expires.
+// Count down the approach timeout until arrival, then the wait. Losing the body reference ends either phase.
 // @retail 0x1b3590
 short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -123,7 +124,7 @@ short __stdcall actor_behavior_body_visit_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// The actor needs a known path sector to approach the recorded position of the body.
+// Sends the actor to the recorded location of the body; fails if its path sector is not known.
 // @retail 0x1b3600
 bool __stdcall actor_behavior_body_visit_move(long actor_index, s_slot *slot)
 {
@@ -206,7 +207,7 @@ short __stdcall actor_behavior_enemy_body_evaluate(long actor_index, s_slot *slo
 
 // Keeps the actor looking at the body. Within 1.5 units it requests a raised weapon and gunfire each
 // update, but requests the callout only once.
-// The slot parameter is volatile to match the original's code.
+
 // @retail 0x1b3880
 void __stdcall actor_behavior_enemy_body_control(long actor_index, s_slot *volatile slot)
 {
@@ -286,7 +287,8 @@ short __stdcall actor_behavior_ally_body_priority(long actor_index)
 	return (short)result;
 }
 
-// Claims the first nearby fallen ally, saves its position, sets the visit timers and requests a callout.
+// Claim the first eligible ally and request a line now. actor_behavior_visit_ally_body_control
+// can request a different line on arrival, so leave vocalized clear.
 // @retail 0x1b3a80
 bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 {
@@ -322,7 +324,7 @@ bool __stdcall actor_behavior_ally_body_start(long actor_index, s_slot *slot)
 		state->timeout_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_body_approach_seconds);
 		state->wait_ticks = (short)real_to_long(g_game_time_globals->ticks_per_second * k_body_wait_seconds);
 		state->prop_ref_index = body_prop_ref_index;
-		state->radius = k_body_arrival_radius;
+		state->radius = k_ally_body_radius;
 		prop_update_path_location(body_prop_ref_index);
 		state->unknown08 = 2;
 		state->destination = body_state->location;
@@ -391,7 +393,8 @@ short __stdcall actor_behavior_regroup_evaluate(long actor_index, s_slot *slot, 
 	if (actor_get(actor_index)->route_status == k_route_arrived)
 	{
 		if (state->partner_index != NONE)
-			ai_dialogue_request_actor_line(_dialogue_regroup, actor_index, NULL, actor_get(state->partner_index)->unit_index, NONE);
+			ai_dialogue_request_actor_line(_dialogue_regroup, actor_index, NULL,
+				actor_get(state->partner_index)->unit_index, NONE);
 		return g_actor_behavior_result_none;
 	}
 	return result;
@@ -428,7 +431,7 @@ short __stdcall actor_behavior_postcombat_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// Wait until the actor has reached its firing position and the clump has left combat.
+// Wait until the actor has reached its firing position and the clump is in its postcombat state.
 // @retail 0x1b4330
 short __stdcall actor_behavior_postcombat_priority(long actor_index)
 {
@@ -450,8 +453,8 @@ void __stdcall actor_behavior_postcombat_reset(long actor_index, s_slot *slot)
 	state->sector_index = NONE;
 }
 
-// Chooses a child and requests one callout after eight seconds. When the time is up and the actor only holds
-// its position, it lets the allies group follow. The volatile accesses match the original's code.
+// Here wait_ticks counts up to the casualty callout while timeout_ticks counts down to the allies phase.
+// Once the timeout expires, wait for hold position to become the current child.
 // @retail 0x1b4390
 short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short level, t_slot_choice_argument candidate_slot)
 {
@@ -470,7 +473,7 @@ short __stdcall actor_behavior_postcombat_choose_initial(long actor_index, short
 	if (state->wait_ticks >= g_game_time_globals->ticks_per_second * k_postcombat_callout_seconds &&
 		!state->vocalized && actor->clump_index != NONE)
 	{
-		/* The callout depends on casualties on the clump's side. */
+		/* Light losses are below a fifth of the clump's side, heavy four fifths or more, moderate between. */
 		short callout_type;
 		switch ((short)clump_classify_side_losses(actor->clump_index))
 		{
@@ -629,7 +632,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 			(s_character_movement_view *)character_movement_settings_get(actor->character_index);
 		actor_update_path_location(actor_index);
 
-		// Search outward once and compare all potential partners against the same path costs.
+		// Search outward once and compare all potential partners against the same path distances.
 		s_path_source source;
 		memset(&source, 0, sizeof(source));
 		source.radius = movement->radius;
@@ -672,7 +675,7 @@ bool __stdcall actor_behavior_regroup_move(long actor_index, s_slot *slot)
 				}
 			}
 
-			// Reserve the partner only if the actor can set a goal at its position.
+			// Once the goal is set, keep the partner from starting a regroup of its own.
 			if (nearest_partner_index != NONE)
 			{
 				s_actor_view *partner = actor_get(nearest_partner_index);
@@ -707,7 +710,7 @@ short __stdcall actor_behavior_grenade_probe_trigger(long actor_index, s_slot *s
 		g_ai_shared_state->grenades_enabled)
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
-		/* The call is kept out of line to match the original's code. */
+		// The tracking view holds the last sighting even after the target goes behind cover.
 #pragma inline_depth(0)
 		s_prop_view_fields *view = (s_prop_view_fields *)prop_view_get_from_node((s_prop_node *)node);
 #pragma inline_depth()

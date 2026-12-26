@@ -1,6 +1,7 @@
 // @flags /O2 /Gr
-// A character inherits settings from its parent. Simple lookups stop at the first
-// nonempty block. Weapon, grenade and vehicle lookups keep going until the key matches.
+// A character inherits settings from its parent. Simple lookups, including the boarding
+// settings in vehicle_settings, stop at the first nonempty block. Weapons, firing patterns,
+// grenades and vehicle_entries search the parent chain for a matching key.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -45,7 +46,6 @@ enum
 	_character_style_block_idle_animation = 9
 };
 
-// Only partial views or file-local definitions exist for these blocks.
 #define k_character_swarm_settings_size 0x28
 #define k_character_crouch_settings_size 0x10
 #define k_character_retreat_settings_size 0x4c
@@ -728,7 +728,8 @@ void *actor_get_character_perception_settings(long actor_index)
 	return result;
 }
 
-// The key is the vehicle definition, so all instances of that vehicle use the same entry.
+// Search this actor's character and its parents for the vehicle definition.
+// Different characters can supply different settings for the same vehicle.
 // @retail 0x1e5450
 s_tag_element *actor_get_character_vehicle_entry(long actor_index, long definition_index)
 {

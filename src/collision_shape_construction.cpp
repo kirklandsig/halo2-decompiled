@@ -40,9 +40,9 @@ PRIVATE inline void collision_project_prism_vertex(point3f const *point, short a
 	out->y = y;
 }
 
-/* Fills the next prism of the collection. With a height, a surface that looks down is lowered by it: its
-   plane, and in the flattened polygon the coordinate that comes from z. Nothing is added to a full
-   collection. local_points is there to match the original's code. */
+/* Lower a downward-facing surface by height so the capsule's lower center tests contact at its upper end.
+   If projection drops Z, only the plane needs moving. A full prism array gets no more faces.
+   Keep the extra indirection through local_points, to match the original's code. */
 PRIVATE __forceinline void collision_store_projected_face(real thickness, short count, point3f const *points, plane3f const *plane,
 	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
 	byte breakable_index, short material_index, s_collision_shape_collection *collection)
@@ -89,7 +89,8 @@ void collision_add_polygon_prism(real thickness, short count, point3f const *poi
 		surface_index, surface_flags, breakable_index, material_index, collection);
 }
 
-// Edge strips supply the plane as four scalars. Keep the separate stores for the original compiler.
+// The strip's corners already span the capsule height. Both sides pass zero for height and normal_k. Keep the
+// separate stores for the original compiler.
 PRIVATE __forceinline void collision_add_edge_prism(real thickness, short count, point3f const *points,
 	real normal_i, real normal_j, real normal_k, real plane_distance,
 	real height, long object_index, long bsp_key, long surface_index, byte surface_flags,
@@ -138,7 +139,7 @@ PRIVATE __forceinline void collision_edge_horizontal_normal(vector3f const *dire
 }
 
 /* Adds an edge as a cylinder. With a height, it also adds the edge lowered by it and a prism for each side of
-   the upright strip between the two. A vertical edge has no such strip. */
+   the upright strip between the two. An edge shorter than 0.0001 in the XY plane gets no strip. */
 // @retail 0x244de0
 void collision_add_extruded_edge(point3f const *start, vector3f const *edge_vector, real height,
 	real edge_radius, long owner_object_index, long bsp_key, long surface_index, byte surface_flags,
@@ -263,7 +264,9 @@ void collision_bsp_build_vertex_capsule(s_collision_bsp_geometry const *source, 
 		face->flags, face->breakable_index, point, face->material_index);
 }
 
-// Expand exposed edges using the forward face's material. Flat joins and concave folds need no extra shape.
+// Skips edges between faces with identical oriented plane indices.
+// For distinct planes, the triple product rejects concave corners with a tolerance of 0.0001.
+// The edge uses the forward surface's properties and the same world transform as a vertex.
 // @retail 0x245540
 void collision_bsp_add_edge(s_collision_bsp_geometry const *source, long edge_index,
 	transform4x3f const *matrix, real height, real radius,

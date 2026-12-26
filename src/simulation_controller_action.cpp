@@ -12,9 +12,9 @@
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
 
-// In modes 4 and 5, refreshes the remote player's action from the player's view on the host or the
-// authority's view on a client. Mode 2 always fails. The stored action must be valid, have a timestamp
-// and be strictly younger than g_network_configuration.control_expiry_time seconds.
+// The host takes remote controls from the player's machine. A client takes them from the host.
+// A send-only controller never supplies an action. Other controllers can reuse a valid action
+// until its age reaches g_network_configuration.control_expiry_time seconds.
 // @retail 0x84990
 bool __stdcall simulation_controller_get_action(s_simulation_controller *controller, s_player_action *output)
 {
@@ -47,7 +47,8 @@ bool __stdcall simulation_controller_get_action(s_simulation_controller *control
 
 	// A cached action expires even if the view no longer exists.
 	if (controller->control_mode != _control_send_only && controller->state_time != NONE &&
-		(g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->seconds_per_tick < g_network_configuration.control_expiry_time &&
+		(g_game_time_globals->game_time - controller->state_time) * g_game_time_globals->seconds_per_tick <
+			g_network_configuration.control_expiry_time &&
 		player_action_input_has_valid_values(&controller->action))
 	{
 		*output = controller->action;

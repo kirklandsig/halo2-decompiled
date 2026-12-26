@@ -14,7 +14,8 @@
 #include "matchmaking_hopper.h"
 #include "online_round_state.h"
 
-/* s_network_message_peer_properties with each of its properties. */
+/* This view names the fields of the 0xc8-byte properties block in s_network_message_peer_properties.
+   Both codecs walk the four rows of playlist statuses as one list of 16 values. */
 struct s_message_peer_properties
 {
 	s_message_header header;
@@ -51,7 +52,8 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 	}
 	stream_write_checked(stream, message->member_change_count, k_change_count_bits);
 	stream_write_checked(stream, message->player_change_count, k_change_count_bits);
-	// Each machine: its old and new index, its identity, and the groups of its properties that changed.
+
+	// An addition has no previous index. A removal has no new index. A move carries both.
 	for (i = 0; i < message->member_change_count; i++)
 	{
 		s_membership_member_change *member_change = &message->member_changes[i];
@@ -123,7 +125,9 @@ void __stdcall message_membership_update_encode(s_bitstream *stream, long size, 
 				stream_write_checked(stream, member_change->properties.online_round_status, k_online_round_status_bits);
 		}
 	}
-	// Each player: a new one with its place, and its settings unless the player left.
+
+	// Only additions carry the player's identity, machine and local slot. Additions and
+	// updates omit the settings when the player has no assigned controller.
 	for (i = 0; i < message->player_change_count; i++)
 	{
 		s_membership_player_change *player_change = &message->player_changes[i];
@@ -255,7 +259,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 						long k;
 						for (k = 0; k < 4; k++)
 						{
-							if (valid && member_change->properties.map_status[j][k] >= 0 && member_change->properties.map_status[j][k] < k_hopper_map_status_count)
+							if (valid && member_change->properties.map_status[j][k] >= 0 &&
+								member_change->properties.map_status[j][k] < k_hopper_map_status_count)
 								valid = true;
 							else
 								valid = false;
@@ -266,7 +271,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 				if (member_change->properties.has_round_status)
 				{
 					member_change->properties.online_round_status = bitstream_read_number(stream, k_online_round_status_bits);
-					if (valid && member_change->properties.online_round_status >= 0 && member_change->properties.online_round_status < k_online_round_status_count)
+					if (valid && member_change->properties.online_round_status >= 0 &&
+						member_change->properties.online_round_status < k_online_round_status_count)
 						valid = true;
 					else
 						valid = false;
@@ -300,7 +306,8 @@ bool __stdcall message_membership_update_decode(s_bitstream *stream, long size, 
 			if (player_change->has_property_update)
 			{
 				player_change->controller_index = bitstream_read_number(stream, k_controller_index_bits);
-				bool entry_valid = valid && player_change->controller_index >= 0 && player_change->controller_index < MAXIMUM_PLAYERS_PER_MACHINE;
+				bool entry_valid = valid && player_change->controller_index >= 0 &&
+					player_change->controller_index < MAXIMUM_PLAYERS_PER_MACHINE;
 				byte requested_valid = player_properties_decode(stream, player_change->requested_properties);
 				entry_valid = entry_valid && requested_valid;
 				byte assigned_valid = player_properties_decode(stream, player_change->assigned_properties);
@@ -514,9 +521,12 @@ void network_message_types_register_session_membership(c_network_message_type_ta
 {
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_membership_update, "membership-update", sizeof(s_membership_update),
 		message_membership_update_encode, message_membership_update_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_peer_properties, "peer-properties", sizeof(s_network_message_peer_properties),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_peer_properties, "peer-properties",
+		sizeof(s_network_message_peer_properties),
 		message_peer_properties_encode, message_peer_properties_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_delegate_leader, "delegate-leadership", sizeof(s_network_message_peer_identity),
+	// Delegating leadership and booting a machine both send just the session ID and machine identity.
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_delegate_leader, "delegate-leadership",
+		sizeof(s_network_message_peer_identity),
 		message_delegate_leadership_encode, message_delegate_leadership_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_boot_machine, "boot-machine", sizeof(s_network_message_peer_identity),
 		message_delegate_leadership_encode, message_delegate_leadership_decode);
@@ -526,6 +536,7 @@ void network_message_types_register_session_membership(c_network_message_type_ta
 		message_player_refuse_encode, message_player_refuse_decode);
 	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_remove, "player-remove", sizeof(s_network_message_player_remove),
 		message_player_remove_encode, message_player_remove_decode);
-	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_properties, "player-properties", sizeof(s_network_message_player_properties),
+	REGISTER_MESSAGE_TYPE(collection, _network_message_type_player_properties, "player-properties",
+		sizeof(s_network_message_player_properties),
 		message_player_properties_encode, message_player_properties_decode);
 }

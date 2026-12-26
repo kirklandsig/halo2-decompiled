@@ -1,6 +1,5 @@
-/* The online Y menu, the screen a press of Y opens on Xbox Live. It has three tabs (the friends, the
-   members of the user's clan and the recent players), each a screen with one list, and it holds the user's
-   pending online messages. */
+/* Pressing Y on Xbox Live opens the friends, clan and recent players tabs. They share the
+   signed-in player's pending messages. */
 
 #ifndef ONLINE_Y_MENU_H
 #define ONLINE_Y_MENU_H
@@ -12,15 +11,16 @@
 #include "menu_screens.h"
 #include "recent_player_records.h"
 #include "layout_checks.h"
-
-/* The friends list shows g_online_player_data.friends_list, the clan list its clan_members_list. */
 #include "friends_and_clan_lists.h"
 
-/* Outside the main menu, creating either list sets this texture cache preference. Destroying either
-   list clears it. */
-extern bool g_texture_cache_shared_data_preferred;
+enum
+{
+	k_y_menu_row_count = 8, /* Row widgets reused as the player scrolls. */
+	k_message_recipient_limit = 100
+};
 
-/* The base of the friends and players lists (vtable 0x45b440). */
+/* The friends and clan tabs borrow their lists from g_online_player_data. get_item_data
+   and get_item_count describe row widgets. get_items returns the menu's pending messages. */
 class c_y_menu_list : public c_list_widget_with_items
 {
 public:
@@ -29,18 +29,15 @@ public:
 
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
-	/* fills in the widgets of one item */
-	virtual void bind_item_row(c_ui_widget *item, long index) = 0;
-	/* the user's pending online messages and their number */
+	/* Fill a visible row using the record index stored in the widget. */
+	virtual void bind_item_row(c_ui_widget *item, long unused) = 0;
+	/* Write the number of pending messages to count. */
 	virtual void *get_items(long *count) = 0;
 
 	long controller_index;
 };
 
-/* The most players of a list that one message goes to */
-enum { k_message_recipient_limit = 100 };
-
-/* The friends list (vtable 0x45b3e0). */
+/* The friends tab reassigns rows when the number of friends changes. */
 class c_y_menu_friends_list : public c_y_menu_list
 {
 public:
@@ -48,23 +45,24 @@ public:
 
 	virtual void initialize();
 	virtual void update_tree();
-	virtual void bind_item_row(c_ui_widget *item, long index);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 	virtual void *get_item_data();
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	/* Select a friend or open the keyboard for a new friend request on the empty row. */
+	void handle_item(s_controller_reference **controller, long *datum_index);
 
 	/* the gamertag typed into the virtual keyboard */
-	word name[0x10];
-	c_ui_list_entry items[8];
-	long item_count;
+	word name[XONLINE_GAMERTAG_SIZE];
+	c_ui_list_entry items[k_y_menu_row_count];
+	long item_count; /* Last pool count used to assign rows, or NONE before the first update. */
 	/* the ids of the friends that a message goes to, filled in by the friends options screen */
-	byte entries[k_message_recipient_limit][0xc];
+	byte entries[k_message_recipient_limit][sizeof(XUID)];
 	c_list_item_handler handler;
 };
 
-/* The list of the members of the user's clan (vtable 0x45b510), laid out like the friends list. */
+/* The clan tab resolves sorted references to members in the shared roster. */
 class c_y_menu_clan_list : public c_y_menu_list
 {
 public:
@@ -72,51 +70,55 @@ public:
 
 	virtual void initialize();
 	virtual void update_tree();
-	virtual void bind_item_row(c_ui_widget *item, long index);
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 	/* Both lists share these three accessors in the original. */
 	virtual void *get_item_data() { return items; }
 	virtual long get_item_count() { return NUMBEROF(items); }
 	virtual void *get_items(long *count);
 
-	void handle_item(s_controller_reference **controller, long *item);
+	/* Select a member. The empty row offers an invitation or clan creation when allowed. */
+	void handle_item(s_controller_reference **controller, long *reference_index);
 
 	/* the gamertag typed into the virtual keyboard */
-	word name[0x10];
-	c_ui_list_entry items[8];
-	long item_count;
+	word name[XONLINE_GAMERTAG_SIZE];
+	c_ui_list_entry items[k_y_menu_row_count];
+	long item_count; /* Last pool count used to assign rows, or NONE before the first update. */
 	/* the ids of the members that a message goes to, filled in by the clan options screen */
-	byte entries[k_message_recipient_limit][0xc];
+	byte entries[k_message_recipient_limit][sizeof(XUID)];
 	c_list_item_handler handler;
 };
 
-/* The recent players list (vtable 0x45b4a0). */
+/* The recent players tab owns a copy of the players from the configuration cache, newest first. */
 class c_y_menu_recent_players_list : public c_ui_item_list
 {
 public:
 	c_y_menu_recent_players_list(word user_flags);
-	virtual void bind_item_row(c_ui_widget *item, long index);
+	/* Show cached appearance and current session and voice status only while this tab is open. */
+	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	/* the original shares the code of c_actions_list here */
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_y_menu_friends_list here */
 	virtual long get_item_count() { return NUMBEROF(items); }
 
-	void handle_item(s_controller_reference **controller, long *item);
+	/* Open messages or actions for a cached player with a nonzero account ID. */
+	void handle_item(s_controller_reference **controller, long *datum_index);
 
 	long controller_index;
-	c_ui_list_entry items[8];
+	c_ui_list_entry items[k_y_menu_row_count];
 	c_list_item_handler handler;
 };
 
-/* The base of the three tabs (vtable 0x458d78). */
+/* Each tab shows the local player above its list. B, Y and Back close the menu on all three.
+   The menu sets each tab's controller_index and its list's together when it loads. */
 class c_y_menu_tab_screen : public c_ui_screen
 {
 public:
 	c_y_menu_tab_screen(long channel, long window_slot, word user_flags);
 
-	/* shows the user: gamertag, clan and voice */
+	/* Refresh the gamertag, clan and voice indicators. */
 	virtual void update_tree();
-	/* lays out the tab's children */
+	/* Initialize the tab's widgets. */
 	virtual void load(void *parameters) = 0;
 	virtual screen_load_proc get_load_proc() = 0;
 
@@ -125,12 +127,13 @@ public:
 	s_ui_string_buffer text;
 };
 
-/* The friends tab (vtable 0x458c98). */
+/* The friends tab. */
 class c_y_menu_friends_screen : public c_y_menu_tab_screen
 {
 public:
 	c_y_menu_friends_screen(long channel, long window_slot, word user_flags);
 
+	/* X opens options and gives the submenu the recipient buffer. */
 	virtual bool handle_event(s_widget_event *event);
 	virtual void load(void *parameters);
 	/* the original shares the code of c_postgame_team_standings_tab here, for all three tabs */
@@ -140,12 +143,13 @@ public:
 	c_y_menu_friends_list list;
 };
 
-/* The clan members tab (vtable 0x458ec8). */
+/* The clan members tab. */
 class c_y_menu_clan_screen : public c_y_menu_tab_screen
 {
 public:
 	c_y_menu_clan_screen(long channel, long window_slot, word user_flags);
 
+	/* X opens clan options or plays the error sound if the player has no clan. */
 	virtual bool handle_event(s_widget_event *event);
 	/* the original shares the code of the friends tab here */
 	virtual void load(void *parameters) { c_ui_widget::initialize(); }
@@ -155,7 +159,7 @@ public:
 	c_y_menu_clan_list list;
 };
 
-/* The recent players tab (vtable 0x458f38). */
+/* The recent players tab. */
 class c_y_menu_recent_players_screen : public c_y_menu_tab_screen
 {
 public:
@@ -170,7 +174,7 @@ public:
 	c_y_menu_recent_players_list list;
 };
 
-/* The tab bar (vtable 0x45b570). The tab that shows is its first child until left or right picks another. */
+/* The tab bar. The tab that shows is its first child until left or right picks another. */
 class c_y_menu_tab_bar : public c_ui_widget
 {
 public:
@@ -178,25 +182,34 @@ public:
 
 	virtual c_ui_text_base *widget_get_text_buffer() { return 0; }
 	virtual void initialize();
+	/* Consume Left and Right, wrapping past hidden tabs. Forward other events to the widget. */
 	virtual bool handle_event(s_widget_event *event);
 
 	c_ui_widget *focused;
 };
 
-/* The online Y menu (vtable 0x458e58). */
+/* The menu owns all three tabs, the pending messages and, in voice mail mode, a voice pool. */
 class c_online_y_menu_screen : public c_ui_screen
 {
 public:
 	c_online_y_menu_screen(long channel, long window_slot, word user_flags);
 	~c_online_y_menu_screen();
 
+	/* Clear the menu user and release the shared lists. */
 	virtual void dispose();
+
+	/* Refresh messages and lists. Once both lists are ready, delete plain messages from strangers. */
 	virtual void update_tree();
+
+	/* Prepare each tab before building the menu. */
 	virtual void before_load();
+
+	/* Use the first controller in user_flags, defaulting to 0. Open on the friends tab and
+	   clear the user's new message indicator. */
 	virtual void load(void *parameters);
 	virtual screen_load_proc get_load_proc();
 
-	/* Tells whether the tab is the one that shows. The lists have functions of their own for it:
+	/* True for the visible tab. The three lists have their own checks in
 	   y_menu_friends_list_is_current, y_menu_clan_list_is_current and
 	   y_menu_recent_players_list_is_current. */
 	bool tab_is_current(c_ui_screen *tab)
@@ -213,11 +226,15 @@ public:
 	/* the user's pending online messages */
 	s_online_message_entry messages[k_maximum_messages];
 	long message_count;
-	bool strangers_messages_deleted;
+	bool strangers_messages_deleted; /* Limit the deletion pass to once per load. */
 };
 CHECK_OFFSET(c_online_y_menu_screen, tab_bar.focused, 0x684);
 CHECK_OFFSET(c_online_y_menu_screen, friends, 0x688);
 CHECK_OFFSET(c_online_y_menu_screen, clan, 0x1818);
 CHECK_OFFSET(c_online_y_menu_screen, recent_players, 0x29a8);
+
+/* Outside the main menu, creating the friends or clan list sets this texture cache preference.
+   Destroying either list clears it. */
+extern bool g_texture_cache_shared_data_preferred;
 
 #endif

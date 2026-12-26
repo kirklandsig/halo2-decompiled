@@ -17,7 +17,6 @@ extern const long g_unit_seat_entry_animation_table[k_seat_entry_animation_count
 	_animation_seat_entry_4
 };
 
-// The current set identifies an entry even when a pose uses the same animation.
 // @retail 0xc7070
 bool unit_animation_is_seat_entry(long object_index)
 {

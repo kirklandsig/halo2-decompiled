@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The sweep stores the position of each box endpoint in a sorted list for its axis.
 // Inserting or removing a box can shift each remaining endpoint by up to two slots.
+// Each true comparison contributes -1 to a slot's change. Insertion subtracts the sum and removal adds it.
 #include <mmintrin.h>
 
 // The first four words hold lower y, lower z, upper y and upper z. The second half holds both
@@ -43,7 +44,8 @@ void c_havok_sweep_index_updater::havok_sweep_shift_slots_up(s_havok_sweep_box_s
 		mask.m64_u16[3] = mask.m64_u16[2] = 0;
 		x_changes = _m_paddw(x_changes, _m_pcmpgtw(input->x_and_owner(), upper.x_and_owner()));
 		x_changes = _m_pand(x_changes, mask);
-		__m64 yz_changes = _m_paddw(_m_pcmpgtw(input->yz_slots(), lower.yz_slots()), _m_pcmpgtw(input->yz_slots(), upper.yz_slots()));
+		__m64 yz_changes = _m_paddw(_m_pcmpgtw(input->yz_slots(), lower.yz_slots()),
+			_m_pcmpgtw(input->yz_slots(), upper.yz_slots()));
 		output->yz_slots() = _m_psubw(input->yz_slots(), yz_changes);
 		output->x_and_owner() = _m_psubw(input->x_and_owner(), x_changes);
 	}
@@ -79,7 +81,8 @@ void c_havok_sweep_index_updater::havok_sweep_shift_slots_down(s_havok_sweep_box
 		mask.m64_u16[3] = mask.m64_u16[2] = 0;
 		x_changes = _m_paddw(x_changes, _m_pcmpgtw(input->x_and_owner(), upper.x_and_owner()));
 		x_changes = _m_pand(x_changes, mask);
-		__m64 yz_changes = _m_paddw(_m_pcmpgtw(input->yz_slots(), lower.yz_slots()), _m_pcmpgtw(input->yz_slots(), upper.yz_slots()));
+		__m64 yz_changes = _m_paddw(_m_pcmpgtw(input->yz_slots(), lower.yz_slots()),
+			_m_pcmpgtw(input->yz_slots(), upper.yz_slots()));
 		output->yz_slots() = _m_paddw(input->yz_slots(), yz_changes);
 		output->x_and_owner() = _m_paddw(input->x_and_owner(), x_changes);
 	}

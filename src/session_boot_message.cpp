@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
 // A boot notice ends a join or tells this machine it has been expelled.
-// Only the matching session can check whether the sender is one of its peers.
+// Only the matching session can check whether the sender is its host.
 
 #include "session_message_dispatch.h"
 #include "network_session_host_and_peers.h"

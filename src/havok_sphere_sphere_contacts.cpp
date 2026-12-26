@@ -67,27 +67,28 @@ void c_havok_sphere_pair_agent::process_contacts(s_havok_sphere_update_body cons
 	__m128 offset = _mm_sub_ps(a_position, b_position);
 	__m128 squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
-	float const radius = input->tolerance + b_shape->radius + a_shape->radius;
-	if (distance_squared < radius * radius)
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	float const reach = input->tolerance + b_shape->radius + a_shape->radius;
+	if (distance_squared < reach * reach)
 	{
 		s_havok_sphere_kept_contact &contact = results->contacts->next_slot();
-		float distance;
+		float gap;
 		if (distance_squared > 0.0f)
 		{
 			float inverse = 1.0f / (float)sqrt(distance_squared);
 			__m128 scale = _mm_set_ss(inverse);
 			contact.normal = _mm_mul_ps(_mm_shuffle_ps(scale, scale, 0), offset);
-			distance = distance_squared * inverse - (a_shape->radius + b_shape->radius);
+			gap = distance_squared * inverse - (a_shape->radius + b_shape->radius);
 		}
 		else
 		{
 			contact.normal = *(__m128 const *)g_havok_identity_transform;
-			distance = -(a_shape->radius + b_shape->radius);
+			gap = -(a_shape->radius + b_shape->radius);
 		}
-		__m128 along = _mm_set_ss(distance * 0.5f + b_shape->radius);
+		__m128 along = _mm_set_ss(gap * 0.5f + b_shape->radius);
 		contact.position = _mm_add_ps(b_position, _mm_mul_ps(_mm_shuffle_ps(along, along, 0), contact.normal));
-		contact.position_and_distance[3] = distance;
+		contact.position_and_distance[3] = gap;
 		if (id == 0xffff)
 		{
 			id = owner->add_contact(a, b, input, &contact);

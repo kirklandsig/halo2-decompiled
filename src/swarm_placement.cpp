@@ -1,10 +1,10 @@
 // @flags /O2 /Gr /arch:SSE
 // Creates the group of creatures that a single swarm actor controls at a spawn location.
 
-#include "ai_object_iterators.h"
 #include "globals.h"
 #include "swarm.h"
 #include "swarm_placement.h"
+#include "scenario_squads.h"
 #include "character_tag_accessors.h"
 #include "swarm_creature_spawn.h"
 #include "record_pool.h"
@@ -16,10 +16,10 @@ enum
 	k_default_swarm_creature_count = 10
 };
 
-struct s_swarm_placement
+// The spawn test uses only the low byte of the general flags.
+struct s_swarm_character_flags
 {
-	byte field_0[0x2e];
-	short creature_count;
+	byte flags;
 };
 
 // Requires the swarm flag in the character's general settings and a creature definition.
@@ -30,7 +30,8 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 {
 	long swarm_handle = NONE;
 	s_character_definition *character = character_definition_get(character_index);
-	if ((*(byte *)character_general_settings_get(character_index) & k_character_swarm_flag) && character->creature_definition_index != NONE)
+	if (((s_swarm_character_flags *)character_general_settings_get(character_index))->flags & k_character_swarm_flag &&
+		character->creature_definition_index != NONE)
 	{
 		swarm_handle = record_pool_allocate(g_swarms);
 		if (swarm_handle != NONE)
@@ -47,10 +48,14 @@ long __stdcall swarm_create_from_placement(long character_index, s_swarm_placeme
 			swarm->gather_position = *g_real_math_origin3d;
 			swarm->gather_position_valid = false;
 			swarm->spawn_slot_reference = true;
-			if (placement->creature_count > 0)
-				wanted_count = placement->creature_count;
+
+			// Effect placements use the same creature count as squad starting locations.
+			if (((s_squad_starting_location const *)placement)->creature_count > 0)
+				wanted_count = ((s_squad_starting_location const *)placement)->creature_count;
 			for (short i = 0; i < wanted_count; i++)
 				swarm_spawn_creature(swarm_handle, character_index, object_definition_index, placement, i == 0);
+
+			// Only successful spawns count toward the initial swarm size.
 			if (swarm->creature_count <= 0)
 			{
 				swarm_delete(swarm_handle);

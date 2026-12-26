@@ -141,7 +141,7 @@ public:
 };
 
 // The world stays locked through island assignment and broad phase insertion.
-// The previous lock state applies again on return.
+// Reinsertion keeps the entity's ID and the world's reference and skips the insertion event.
 // @retail 0x30f340
 void c_havok_entity_inserter::havok_world_reinsert_entity(s_havok_world_entity *member)
 {
@@ -159,6 +159,8 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 {
 	havok_world_reinsert_entity(member);
 	c_havok_constraint_owner *island = member->island;
+
+	// Restore the constraints taken from the fixed island and their solver storage totals.
 	for (int i = 0; i < added->size; i++)
 	{
 		island->constraints.append_copy(added->data[i]);
@@ -168,6 +170,8 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 		c_havok_entity_constraint *added_constraint = added->data[i];
 		added_constraint->owner = island;
 	}
+
+	// Check all the entity's constraints for merges, including those already fixed_island_actions by other islands.
 	for (int j = 0; j < member->link_total; j++)
 	{
 		if (member->constraints[j]->type() != _havok_constraint_kind_contact)
@@ -179,32 +183,37 @@ void c_havok_entity_inserter::havok_world_reinsert_constrained_entity(s_havok_wo
 			{
 				append_pair(member, second);
 			}
-			// If the second entity is fixed, this branch can pair the member with itself.
+			// When first is the member and second is fixed, this queues a self-pair.
+			// The world skips pairs already in the same island when it drains the queue.
 			else if (!first->fixed)
 			{
 				append_pair(member, first);
 			}
 		}
 	}
-	s_havok_stack_word_array others(k_havok_action_member_initial_capacity);
-	s_havok_owned_actions *owned = &fixed_island->owned;
+	s_havok_stack_word_array action_members(k_havok_action_member_initial_capacity);
+	s_havok_owned_actions *fixed_island_actions = &fixed_island->owned;
 	for (int k = 0; k < member->action_count; k++)
 	{
-		for (int m = 0; m < owned->size; m++)
+		for (int m = 0; m < fixed_island_actions->size; m++)
 		{
-			if (member->actions[k] == owned->data[m])
+			if (member->actions[k] == fixed_island_actions->data[m])
 			{
 				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)member->actions[k]);
-				((c_havok_island_action_remover *)fixed_island)->havok_island_remove_action((s_havok_detachable_island_action *)owned->data[m]);
+				((c_havok_island_action_remover *)fixed_island)->havok_island_remove_action(
+					(s_havok_detachable_island_action *)fixed_island_actions->data[m]);
+				// Removing the action clears the owner just set by havok_island_add_action.
 				c_havok_entity_action *moved_action = member->actions[k];
 				moved_action->owner = island;
 				break;
 			}
 		}
-		member->actions[k]->members(&others);
-		for (int n = 0; n < others.size; n++)
+
+		// Every action can connect islands, even if it stayed with its previous owner.
+		member->actions[k]->members(&action_members);
+		for (int n = 0; n < action_members.size; n++)
 		{
-			s_havok_world_entity *other = (s_havok_world_entity *)others.data[n];
+			s_havok_world_entity *other = (s_havok_world_entity *)action_members.data[n];
 			if (!other->fixed && other != member)
 			{
 				append_pair(other, member);

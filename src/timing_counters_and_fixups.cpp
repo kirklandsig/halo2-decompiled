@@ -8,6 +8,7 @@
 
 __int64 timing_counter_peek(timing_counter *counter);
 
+// rdtsc leaves the ticks where this function returns its 64-bit result.
 static inline __int64 read_tsc(void)
 {
 	volatile __int64 unused = 0;

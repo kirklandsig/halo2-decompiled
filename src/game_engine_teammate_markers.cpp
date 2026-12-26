@@ -21,11 +21,11 @@ PRIVATE __forceinline bool hud_marker_team_is_enemy(short first_team, short seco
 // While the local player has a unit, draws available markers for other players whose teams the
 // engine does not consider enemies.
 // @retail 0x24dc60
-void c_kill_scoring_engine::draw_player_hud(long local_player_index)
+void c_kill_scoring_engine::draw_player_hud(long local_user_index)
 {
-	if (local_player_index != NONE)
+	if (local_user_index != NONE)
 	{
-		long viewer_index = g_local_player_assignments->entries[local_player_index];
+		long viewer_index = g_local_player_assignments->entries[local_user_index];
 		if (viewer_index != NONE)
 		{
 			s_player_datum *viewer = PLAYER_DATUM_AT(viewer_index);

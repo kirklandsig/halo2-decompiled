@@ -9,12 +9,13 @@
 struct s_bitmap_screen_position;
 struct box2f;
 
-/* Black dividers are two pixels wide on a 640 by 480 screen. With three players, only the bottom half of
-   layout 1 or the right half of the other layout gets a second divider. */
+/* Draws two-pixel black lines between player views. With three players the second line divides only
+   the bottom half in a horizontal split or the right half in a vertical split. */
 void __fastcall split_screen_draw_dividers(void);
 
-/* Place the bitmap's registration point at screen_position and rotate about it by angle in radians.
-   The four corners run clockwise from the top left. */
+/* Scales the bitmap about its registration point and rotates it there by angle in radians.
+   screen_position places that point in pixels. Bounds are fractions of the bitmap, or NULL for all of it.
+   Alpha runs from 0 for transparent to 1 for opaque. */
 void __fastcall bitmap_draw_about_origin(
 	byte const *bitmap, s_bitmap_screen_position const *screen_position, box2f const *bounds, real scale,
 	real angle, real alpha);

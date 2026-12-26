@@ -1,6 +1,8 @@
-"""Search for lower scores with greedy or annealing workers.
+"""Search for a function body whose compiled code comes closer to retail.
 
-run and run_fast return the best full-build result and clean up scratch files.
+python tools/matching/permute.py VA calls run through cli.main, or run_fast
+with --fast. VA is the function's retail address. Lower scores are better.
+Both searches return a Result and remove scratch trees they create.
 """
 import bisect
 import os
@@ -28,6 +30,10 @@ from .typed_mutations import TYPED_MUTATIONS, mutate
 
 @dataclass
 class Result:
+    """The original and best full-build scores (baseline and best) and the
+    complete source files that produced them (original and text).
+    tries counts distinct bodies proposed, excluding the original.
+    """
     baseline: int
     best: int
     text: str
@@ -39,8 +45,8 @@ class Result:
     fast_baseline: int = None
     fast_best: int = None
     confirmations: int = 0
-    # --anneal: why the search ended, worse variants the walk took, restarts,
-    # and how many variants scored each reduced-image score
+    # --fast collects these statistics. The CLI prints them with --anneal.
+    # scores maps each reduced-image score to the number of variants that received it.
     end: str = ''
     uphill: int = 0
     restarts: int = 0
@@ -50,6 +56,10 @@ class Result:
 
 
 def run(va, tries=DEFAULT_TRIES, seed=0, time_limit=None, scratch=None, log=print):
+    """Score every variant of the function at va with a full build.
+    Keep ties so the next mutation can start from a different body.
+    The time limit in seconds includes the baseline build.
+    """
     rng = random.Random(seed)
     own = scratch is None
     scratch = scratch or new_scratch()
@@ -66,8 +76,10 @@ def run(va, tries=DEFAULT_TRIES, seed=0, time_limit=None, scratch=None, log=prin
         log(f'baseline: {best_score} differing instructions ({note})')
         seen = {body: best_score}
         done = 0
-        while done < tries and best_score > 0 and (time_limit is None or time.time() - t0 < time_limit):
+        while (done < tries and best_score > 0
+               and (time_limit is None or time.time() - t0 < time_limit)):
             candidate = None
+            # Allow 50 attempts to find an unseen body. Only scoring it costs a try.
             for _ in range(50):
                 candidate = mutate(best_body, rng)
                 if candidate is not None and candidate not in seen:
@@ -91,11 +103,9 @@ def run(va, tries=DEFAULT_TRIES, seed=0, time_limit=None, scratch=None, log=prin
 
 
 class Greedy:
-    """The default walk: a variant becomes the position when its reduced-image
-    score is no worse than the position's, and the search ends when the
-    position has no new variants."""
-    stall = None  # tries without a new best before a restart: never
-    rounds = 1  # rounds of 50 attempts at a new variant before the search gives up
+    """Accept a move if it leaves the reduced-image score unchanged or lowers it."""
+    stall = None  # Never restart after a run of unsuccessful tries.
+    rounds = 1  # Give up after one round of attempts to find an unseen body.
 
     def count(self, rng):
         return None  # mutate's own: one or two mutations
@@ -105,19 +115,23 @@ class Greedy:
 
 
 class Anneal:
-    """--anneal: simulated annealing on the reduced image's scores. A variant
-    that scores delta worse than the position still becomes the position with
-    probability p ** (delta / typical): typical is the median of the worse
-    deltas seen so far (a failed build aside, which is never taken), and p
-    falls from start to end as the run goes on (progress, 0 to 1). So a
-    typical worse variant is taken one time in ten at first and one in two
-    hundred at the end, whatever the scale of a function's scores: a near
-    miss's neighbours score 3 to 20 worse, where a fixed temperature takes
-    none or all. After stall tries without a new best the walk restarts,
-    from the best and from the original in turn; so it does when the position
-    has no new variants, with one more mutation each round, and the search
-    ends only when rounds of that find nothing new. A proposal applies one
-    mutation, or sometimes two to four."""
+    """--anneal lets the walk accept worse reduced-image scores to escape a local minimum.
+
+    delta is the candidate's score minus the current score. Accept a positive
+    delta with probability p ** (delta / typical). typical is the upper median
+    of the positive deltas recorded so far, including this one. This scales
+    the probability to the size of score changes for the function.
+    As progress goes from 0 to 1, p falls exponentially from start to end.
+    By default a typical increase has a 1 in 10 chance at the start and
+    a 1 in 200 chance at the end.
+
+    After stall tries without a new best, restart alternately from the best
+    and the original. Also restart between unsuccessful rounds of proposals.
+    Give up after rounds unsuccessful rounds.
+
+    Start with one mutation. Each additional mutation has probability more,
+    up to four in the first round. Each retry round adds one to that count.
+    """
 
     def __init__(self, start=0.1, end=0.005, stall=30, rounds=4, more=0.35):
         self.start, self.end, self.stall, self.rounds, self.more = start, end, stall, rounds, more
@@ -137,23 +151,30 @@ class Anneal:
     def accepts(self, delta, progress, rng):
         if delta <= 0:
             return True
-        if delta >= WORST // 2:  # a failed build
+        # A failed build scores WORST. Subtracting the current score makes
+        # its delta smaller, so use half of WORST as the failure threshold.
+        if delta >= WORST // 2:
             return False
         bisect.insort(self.deltas, delta)
         return rng.random() < self.probability(delta, progress)
 
 
 class FastSearch:
-    """The state of a --fast search, shared by its workers. The search walks on
-    scores from the reduced image: strategy (Greedy, the default, or Anneal)
-    says whether a variant becomes the walk's position. A variant that scores
-    better than the best's reduced-image score is first confirmed: confirm (a
-    full build) scores it, and it becomes the best, and the position, only
-    when that score beats the best's full score. The best is the only variant
-    ever written, so every written variant's score comes from a full build:
-    baseline, the original's full score, to start with. Variants come from
-    mutate with mutations and context; seen holds every variant proposed, so
-    none is scored twice. progress (0 to 1) is how far the run has gone."""
+    """Search state shared by all --fast workers.
+
+    walk is the body to mutate next. best is the body with the lowest
+    confirmed full-build score. Both start at the original body.
+    walk_score and best_fast are their respective reduced-image scores.
+
+    A candidate that beats best_fast needs a full build. confirm takes the
+    complete source file and returns its full score and a note. Only a lower
+    full score replaces best and moves the walk to it. For other candidates,
+    the strategy decides whether to move the walk.
+
+    mutate draws from mutations and uses context for type information.
+    seen prevents workers from proposing the same body twice. progress()
+    gives the fraction of the time or try budget spent.
+    """
 
     def __init__(self, prefix, body, suffix, confirm, baseline, log=print, strategy=None, mutations=None,
                  context=None, fast_baseline=None):
@@ -172,7 +193,7 @@ class FastSearch:
         self.seen = {body}
         self.tries = 0
         self.confirmations = 0
-        self.stalled = 0  # tries since the last new best or restart
+        self.stalled = 0  # scores offered since the last new best or restart
         self.scores = Counter()  # how many variants scored each reduced-image score
         self.uphill = 0  # worse variants the walk took
         self.restarts = 0
@@ -185,8 +206,8 @@ class FastSearch:
         return self.prefix + body + self.suffix
 
     def start(self, score, note):
-        """Records the original's reduced-image score (the caller may already
-        have scored it, so each worker does not)."""
+        """Set the reduced-image baseline on the first call. Warn if it
+        differs from the full baseline or another worker gets a different score."""
         with self.lock:
             if self.fast_baseline is None:
                 self.fast_baseline = self.walk_score = self.best_fast = score
@@ -206,8 +227,10 @@ class FastSearch:
         self.log(f'restart {self.restarts} from the {"best" if to_best else "original"} ({why})')
 
     def propose(self, rng, tries):
-        """(a new variant of the position, its try number), or (None, None) when
-        the search is over or no new variant turns up."""
+        """Return an unseen body and its try number, or (None, None) to stop.
+        tries is the limit shared by all workers. Each round allows 50
+        attempts to find an unseen body before a restart or the end of the search.
+        """
         with self.lock:
             if self.done or self.tries >= tries:
                 if not self.done:
@@ -220,7 +243,10 @@ class FastSearch:
                     self.restart('no new variants of the position')
                 for _ in range(50):
                     count = self.strategy.count(rng)
-                    candidate = mutate(self.walk, rng, count and count + round_, self.mutations, self.context)
+                    # Greedy leaves count at None for mutate to choose.
+                    # Anneal adds one mutation per retry round.
+                    candidate = mutate(self.walk, rng, count and count + round_,
+                                       self.mutations, self.context)
                     if candidate is not None and candidate not in self.seen:
                         self.seen.add(candidate)
                         self.tries += 1
@@ -229,15 +255,16 @@ class FastSearch:
             self.done, self.end = True, 'no new mutations'
             return None, None
 
-    def offer(self, candidate, score, note, n, rng=None, confirm=True):
-        """Takes a variant's reduced-image score: confirms it if it beats the
-        best's, else lets the strategy say whether the walk moves to it.
-        confirm False (a --batch repeat, whose code was already offered) never
-        confirms: the strategy alone says whether the walk moves to it, unless
-        it scores under the best's reduced-image score: its code's first
-        variant was then confirmed, and the full image rejected it (the best's
-        reduced-image score only falls), so it is skipped, as that variant
-        was; the walk never sits on a code the full image did not take."""
+    def offer(self, candidate, score, note, try_number, rng=None, confirm=True):
+        """Record a candidate's reduced-image score and decide whether to move.
+
+        With confirm=True, a score below best_fast needs a full build.
+        With confirm=False, the score comes from a batch repeat. Skip the
+        repeat if it beats best_fast so a cached score alone cannot move
+        the walk past the confirmed best.
+
+        In either case the strategy decides moves at or above best_fast.
+        """
         with self.lock:
             self.stalled += 1
             self.scores[score] += 1
@@ -257,7 +284,8 @@ class FastSearch:
             with self.lock:
                 self.confirmations += 1
                 better = full < self.best_score
-                self.log(f'try {n}: {score} on the reduced image ({note}), {full} in the full image ({full_note}): '
+                self.log(f'try {try_number}: {score} on the reduced image ({note}), '
+                         f'{full} in the full image ({full_note}): '
                          + ('new best' if better else 'rejected'))
                 if better:
                     self.best, self.best_score, self.best_fast = candidate, full, score
@@ -266,24 +294,26 @@ class FastSearch:
                     if full == 0:
                         self.done, self.end = True, 'match'
 
-    def remember(self, key, score, note, n):
-        """--batch: try n, the first variant with the code key, scored score."""
+    def remember(self, key, score, note, try_number):
+        """Cache the first reduced-image result recorded for this code key."""
         with self.lock:
             self.sieve.new += 1
-            self.codes.setdefault(key, (score, note, n))
+            self.codes.setdefault(key, (score, note, try_number))
 
     def known(self, key):
         """--batch: (score, note, try) of the first variant with the code key, or None."""
         with self.lock:
             return self.codes.get(key)
 
-    def audited(self, n, score, known):
-        """--batch: try n, whose code is known's, scored score anyway."""
+    def audited(self, try_number, score, known):
+        """Count a repeat scored independently and report any difference
+        from the cached result returned by known()."""
         with self.lock:
             self.sieve.audits += 1
             if score != known[0]:
                 self.sieve.hidden += 1
-                self.log(f'batch audit: try {n} has the code of try {known[2]} ({known[0]}) but scores {score} on '
+                self.log(f'batch audit: try {try_number} has the code of try {known[2]} '
+                         f'({known[0]}) but scores {score} on '
                          'the reduced image: a hidden change')
 
     def sieve_count(self, what):
@@ -293,44 +323,53 @@ class FastSearch:
 
 
 def _work(search, scorer, rng, tries, deadline):
-    """One worker of a --fast search."""
+    """Score proposals one at a time on this worker's reduced image.
+    Stop when the shared search ends or the deadline passes.
+    """
     if search.fast_baseline is None:
         search.start(*scorer.score_text(search.text(search.original)))
     while deadline is None or time.time() < deadline:
-        candidate, n = search.propose(rng, tries)
+        candidate, try_number = search.propose(rng, tries)
         if candidate is None:
             break
         score, note = scorer.score_text(search.text(candidate))
-        search.offer(candidate, score, note, n, rng)
+        search.offer(candidate, score, note, try_number, rng)
 
 
 def _score_batch(search, scorer, batch, keys, deadline, rng, audit):
-    for (candidate, n), key in zip(batch, keys):
+    """Pair each (body, try number) with its code key from BatchSieve.keys.
+    None means the copy failed to compile. False means it needs an individual
+    build. Reuse cached scores except for the fraction audit of repeats
+    selected for an independent build.
+    """
+    for (candidate, try_number), key in zip(batch, keys):
         if search.done or (deadline is not None and time.time() >= deadline):
-            break  # a match, or the time is up: the rest of the batch is not scored
+            break
         if key is None:
             search.sieve_count('failed')
-            search.offer(candidate, WORST, 'its copy does not compile', n, rng)
+            search.offer(candidate, WORST, 'its copy does not compile', try_number, rng)
             continue
         known = search.known(key) if key else None
         if known is not None and rng.random() >= audit:
             search.sieve_count('repeats')
-            search.offer(candidate, known[0], f'the code of try {known[2]}: {known[1]}', n, rng, confirm=False)
+            search.offer(candidate, known[0], f'the code of try {known[2]}: {known[1]}',
+                         try_number, rng, confirm=False)
             continue
         score, note = scorer.score_text(search.text(candidate))
         if known is not None:
-            search.audited(n, score, known)
+            search.audited(try_number, score, known)
         elif key:
-            search.remember(key, score, note, n)
+            search.remember(key, score, note, try_number)
         else:
             search.sieve_count('unkeyed')
-        search.offer(candidate, score, note, n, rng)
+        search.offer(candidate, score, note, try_number, rng)
 
 
 def _work_batch(search, scorer, sieve, rng, tries, deadline, audit=BATCH_AUDIT):
-    """One worker of a --fast --batch search: proposes sieve.k variants at a
-    time, keys them in one batch, gives each repeat the score of the code's
-    first variant, and scores the rest on the reduced image (scorer)."""
+    """Build up to sieve.k proposals together to identify repeated code.
+    Include the original in the first batch to seed the score cache.
+    If it yields no key, score proposals individually for the rest of this worker's run.
+    """
     if search.fast_baseline is None or not os.path.exists(
             os.path.join(scorer.root, 'build', f'link_{build.REDUCED_NAME}.rsp')):
         # the batch links with the objects of this scorer's reduced image, so it must have linked one
@@ -341,12 +380,13 @@ def _work_batch(search, scorer, sieve, rng, tries, deadline, audit=BATCH_AUDIT):
     while deadline is None or time.time() < deadline:
         batch = []
         while len(batch) < sieve.k:
-            candidate, n = search.propose(rng, tries)
+            candidate, try_number = search.propose(rng, tries)
             if candidate is None:
                 break
-            batch.append((candidate, n))
+            batch.append((candidate, try_number))
         if not batch:
             break
+        # Put the original last so keys.pop() leaves one key per proposal.
         bodies = [c for c, _ in batch] + ([] if original_keyed else [search.original])
         try:
             keys = sieve.keys(search.text(search.original), bodies)
@@ -359,10 +399,12 @@ def _work_batch(search, scorer, sieve, rng, tries, deadline, audit=BATCH_AUDIT):
             if not key:
                 search.log('batch: the batch image holds no code for the original\'s copy; scoring every variant '
                            'one by one')
-                for candidate, n in batch:
-                    search.offer(candidate, *scorer.score_text(search.text(candidate)), n, rng)
+                for candidate, try_number in batch:
+                    search.offer(candidate, *scorer.score_text(search.text(candidate)),
+                                 try_number, rng)
                 return _work(search, scorer, rng, tries, deadline)
             with search.lock:
+                # Try numbers start at 1. Reserve 0 for the original.
                 search.codes.setdefault(key, (search.fast_baseline, 'the original', 0))
         _score_batch(search, scorer, batch, keys, deadline, rng, audit)
         with search.lock:
@@ -372,10 +414,10 @@ def _work_batch(search, scorer, sieve, rng, tries, deadline, audit=BATCH_AUDIT):
 
 
 def _fast_baseline_check(va, fast_baseline, baseline, allow_mismatch=False, log=print):
-    """--fast may only search when its reduced image scores the original the
-    same as the full image; otherwise it would optimise the wrong score.
-    allow_mismatch searches anyway, for a draft too far from retail for a plain
-    full search; every improvement is still confirmed by a full build."""
+    """Stop if the two images score the original differently.
+    With allow_mismatch, warn and continue. A full build must still confirm
+    any improvement before it becomes the best.
+    """
     if fast_baseline != baseline:
         if not allow_mismatch:
             raise SystemExit(
@@ -386,9 +428,10 @@ def _fast_baseline_check(va, fast_baseline, baseline, allow_mismatch=False, log=
 
 
 def context_units(context, rows, marked, depth=None):
-    """The sources a reduced image adds for each context function: its own
-    units (reduced_units), so a search can reproduce a function that only
-    builds as retail does beside its callers or siblings."""
+    """Return the union of the source paths needed by the addresses in context.
+    Follow each function's callees to depth levels, or all levels if depth
+    is None. This lets the target build alongside its callers or siblings.
+    """
     units = set()
     for va in context:
         units |= reduced_units(va, rows, marked, depth)
@@ -396,6 +439,10 @@ def context_units(context, rows, marked, depth=None):
 
 
 def _prepare_scorers(va, scratch, images, jobs, depth, context):
+    """Return one full scorer and one reduced scorer per worker.
+    Each has its own tree under scratch and writes its image under images.
+    Add the sources for the --context addresses to every reduced build.
+    """
     names = ['full', *(f'fast{k}' for k in range(jobs))]
     roots = [os.path.join(scratch, name) for name in names]
     for root in roots:
@@ -413,6 +460,12 @@ def _prepare_scorers(va, scratch, images, jobs, depth, context):
 
 
 def _baselines(va, full, scorers, original, allow_mismatch, log):
+    """Return the original's full and reduced scores after checking agreement.
+
+    Use the full link map to include library objects and sources that
+    constrain the calling conventions of the target and its direct callees.
+    Configure every reduced scorer, then measure the baseline with the first.
+    """
     t0 = time.time()
     baseline, note = full.score_text(original)
     log(f'baseline: {baseline} differing instructions in the full image ({note}; {time.time() - t0:.0f}s)')
@@ -437,8 +490,10 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
              context=(), allow_mismatch=False, batch=None, audit=BATCH_AUDIT):
     """Score in parallel on reduced images, confirming improvements on the full one.
 
-    Each worker gets its own scratch root and seed. Time limits start after
-    both baseline builds, so the initial compile never consumes a search.
+    Each worker gets its own scratch root and seed. Workers share the try
+    limit. The time limit in seconds starts after both baseline builds.
+    With a time limit and no try limit, workers can make as many proposals
+    as time permits. Return the best confirmed result.
     """
     if tries is None:
         tries = DEFAULT_TRIES if time_limit is None else float('inf')
@@ -451,10 +506,12 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
             original = f.read()
         start, end = find_body(original, va)
         baseline, fast_baseline = _baselines(va, full, scorers, original, allow_mismatch, log)
-        walk = dict(strategy=Anneal(), mutations=MUTATIONS + TYPED_MUTATIONS,
-                    context=function_context(original, start, full.root)) if anneal else {}
+        # The mutation context describes C++ types. The --context addresses
+        # above determine which extra sources the reduced images build.
+        anneal_options = dict(strategy=Anneal(), mutations=MUTATIONS + TYPED_MUTATIONS,
+                              context=function_context(original, start, full.root)) if anneal else {}
         search = FastSearch(original[:start], original[start:end], original[end:], full.score_text, baseline, log,
-                            fast_baseline=fast_baseline, **walk)
+                            fast_baseline=fast_baseline, **anneal_options)
         t0 = time.time()
         deadline = None if time_limit is None else t0 + time_limit
         if time_limit is not None:
@@ -472,7 +529,7 @@ def run_fast(va, tries=None, seed=0, time_limit=None, scratch=None, log=print, j
             work = [pool.submit(f, *a) for f, a in work_items]
             try:
                 for w in work:
-                    w.result()  # a worker's exception, or Ctrl-C, stops the others after their current try
+                    w.result()  # Re-raise this worker's exception in the main thread.
             finally:
                 search.done = True
         return Result(search.baseline, search.best_score, search.text(search.best), original, search.tries,

@@ -49,11 +49,11 @@ void s_bitstream::bitstream_pop_saved_position(bool discard)
 			discarded_bit_count = bit_position - saved;
 			if (saved / k_stream_bits_per_byte < size_in_bytes)
 				data[saved / k_stream_bits_per_byte] &= (byte)((1 << (saved % k_stream_bits_per_byte)) - 1);
-			long count = size_in_bytes - saved / k_stream_bits_per_byte - 1;
-			if (count >= 0)
+			long bytes_to_clear = size_in_bytes - saved / k_stream_bits_per_byte - 1;
+			if (bytes_to_clear >= 0)
 			{
-				if (count > 0)
-					memset(data + saved / k_stream_bits_per_byte + 1, 0, count);
+				if (bytes_to_clear > 0)
+					memset(data + saved / k_stream_bits_per_byte + 1, 0, bytes_to_clear);
 			}
 		}
 		bit_position = saved;
@@ -91,12 +91,12 @@ void bitstream_write_number_checked(s_bitstream *stream, dword value, long bits)
 	bitstream_write_number(stream, value, bits);
 }
 
-// Keep this product order when constructing the two axes used to measure roll.
-PRIVATE __forceinline void vector_basis_cross(vector3f const *direction, vector3f const *axis, vector3f *out)
+/* Computes the cross product of v and axis. */
+PRIVATE __forceinline void vector_basis_cross(vector3f const *v, vector3f const *axis, vector3f *out)
 {
-	real k = axis->j * direction->i - direction->j * axis->i;
-	real j = direction->k * axis->i - direction->i * axis->k;
-	real i = direction->j * axis->k - axis->j * direction->k;
+	real k = axis->j * v->i - v->j * axis->i;
+	real j = v->k * axis->i - v->i * axis->k;
+	real i = v->j * axis->k - axis->j * v->k;
 	out->i = i;
 	out->j = j;
 	out->k = k;
@@ -282,7 +282,7 @@ void bitstream_write_buffer(s_bitstream *stream, void const *source, long bits)
 		{
 			// Copy whole bytes and clear any extra bits in the last one.
 			memcpy(stream->data + (position >> k_bits_per_byte_shift), source,
-				(copy_bits + k_stream_byte_offset_mask) >> k_bits_per_byte_shift);
+				(copy_bits + 7) >> k_bits_per_byte_shift);
 			if (((stream->bit_position + copy_bits) & k_stream_byte_offset_mask) != 0)
 				stream->data[(stream->bit_position + copy_bits) >> k_bits_per_byte_shift] &=
 					(byte)(k_stream_byte_mask >> (k_stream_bits_per_byte -
@@ -376,7 +376,7 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 		{
 			byte const *source = stream->data + (position >> k_bits_per_byte_shift);
 			memcpy(destination, source,
-				(copy_bits + k_stream_byte_offset_mask) >> k_bits_per_byte_shift);
+				(copy_bits + 7) >> k_bits_per_byte_shift);
 			long tail = copy_bits & k_stream_byte_offset_mask;
 			if (tail != 0)
 				((byte *)destination)[copy_bits >> k_bits_per_byte_shift] =
@@ -395,7 +395,7 @@ void bitstream_read_buffer(s_bitstream *stream, void *destination, long bits)
 			dword saved_bytes = 0;
 			if (tail > 0)
 			{
-				dword bytes = (tail + k_stream_byte_offset_mask) >> k_bits_per_byte_shift;
+				dword bytes = (tail + 7) >> k_bits_per_byte_shift;
 				if (bytes < (long)sizeof(dword))
 					saved_bytes = (k_stream_dword_mask << (bytes * k_stream_bits_per_byte)) &
 						destination_word[copy_bits >> k_bits_per_dword_shift];

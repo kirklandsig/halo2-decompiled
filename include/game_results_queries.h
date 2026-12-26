@@ -1,4 +1,5 @@
-/* Player statistics, medals and results against other players. */
+/* The postgame report reads scores, standings, medals and statistics by player, team, opponent and damage type.
+   Player numbers here are result slots from 0 through 15. */
 
 #ifndef GAME_RESULTS_QUERIES_H
 #define GAME_RESULTS_QUERIES_H
@@ -14,9 +15,6 @@ enum e_game_category_statistic
 	_game_category_statistic_shots_hit,
 	_game_category_statistic_headshots
 };
-
-/* Gets a player's count of an e_game_category_statistic for one category of damage, or -1. */
-long __fastcall game_results_get_player_category_statistic(long player, long statistic, long category);
 
 /* The statistics of a player or team that the match report shows. The results keep more than these. */
 enum e_game_statistic
@@ -82,15 +80,22 @@ enum e_game_medal
 	k_last_kill_streak_medal = _medal_streak_25
 };
 
+/* The three counts return NONE until the results are valid and final. The caller supplies valid indices. */
+long __fastcall game_results_get_player_category_statistic(long player, long statistic, long category);
 long __fastcall game_results_get_player_medal_count(long player, long medal);
+
+/* Statistic 0 counts kills against this opponent and 1 counts deaths. */
 long __fastcall game_results_get_player_versus_statistic(long player, long opponent, long statistic);
+
+/* Returns the match engine, or the inactive engine until results are final. */
 long __fastcall game_results_get_game_type();
 
-/* Stores a player's score and standing, 0 for first place. The score is cut to 16 bits, not clamped as
-   that of a team is. */
+/* Both setters require an active slot and recording still in progress. First place is 0.
+   Player scores keep the low 16 bits. Team scores are clamped to the signed 16-bit range. */
 void __fastcall game_results_set_player_score(long player, long score, short standing);
-
 void __fastcall game_results_set_team_score(long team, long score, char standing);
+
+/* Scores default to zero for missing or inactive entries and before the results are final. */
 long __fastcall game_results_get_player_score(long player);
 long __fastcall game_results_get_team_score(long team);
 
@@ -98,7 +103,11 @@ long __fastcall game_results_get_team_score(long team);
    any of the 16 slots, although game_results_get_team_standing accepts only teams 0 through 7. */
 long __fastcall game_results_get_player_standing(long player);
 
+/* Reads teams 0 through 7. Zero can mean first place or an unavailable standing. */
 long __fastcall game_results_get_team_standing(long team);
+
+/* Returns a wide name and a pointer to the identity in the final results. Missing players yield
+   an empty string for the name and null for the identifier. */
 void *__fastcall game_results_get_player_name(long player);
 void *__fastcall game_results_get_player_identifier(long player);
 

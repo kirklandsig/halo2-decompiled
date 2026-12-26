@@ -11,10 +11,10 @@
 // coordinate divided by the larger, with a small addition to the denominator so (0, 0) gives zero.
 // For vectors of about unit length the error stays below 0.006 radians.
 // @retail 0x3725e0
-float __cdecl havok_approximate_atan2(float y, float x)
+float __cdecl havok_approximate_atan2(float sine, float cosine)
 {
-	float abs_y = (float)fabs(y);
-	float abs_x = (float)fabs(x);
+	float abs_y = (float)fabs(sine);
+	float abs_x = (float)fabs(cosine);
 	float ratio, angle;
 	if (abs_y <= abs_x)
 	{
@@ -28,9 +28,9 @@ float __cdecl havok_approximate_atan2(float y, float x)
 		angle = k_half_pi - ((ratio - 0.12107899785041809f * ratio * ratio)
 			- ratio * ratio * ratio * 0.0935228168964386f);
 	}
-	if (x < 0.0f)
+	if (cosine < 0.0f)
 		angle = k_pi - angle;
-	if (y < 0.0f)
+	if (sine < 0.0f)
 		angle = -angle;
 	return angle;
 }

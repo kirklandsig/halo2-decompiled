@@ -24,7 +24,7 @@ void *c_havok_abstract_allocator::allocate_stack_overflow(long size)
 void c_havok_abstract_allocator::release_stack_overflow(void *block, long size)
 {
 	char *page = (char *)scratch_stack_state[3] - 16;
-	long capacity = scratch_stack_state[1] + size + 16;
+	long page_bytes = scratch_stack_state[1] + size + 16;
 	memcpy(scratch_stack_state, page, sizeof(scratch_stack_state));
-	((c_havok_abstract_allocator *)g_havok_memory_allocator)->release_block(page, capacity, 0x12);
+	((c_havok_abstract_allocator *)g_havok_memory_allocator)->release_block(page, page_bytes, 0x12);
 }

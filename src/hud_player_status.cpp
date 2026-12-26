@@ -80,8 +80,8 @@ enum
 	_seat_allows_personal_weapons_bit = 5
 };
 
-/* A unit that is built into another as a part of it, such as a gun, has the first bit in its object flags and
-   the second in its tag. */
+/* Both tests use bit 26. The object flags identify a child created by the parent's variant.
+   The unit tag lets the parent act as the child's gunner. */
 enum
 {
 	_object_is_part_of_parent_bit = 26,
@@ -140,6 +140,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			status->grenade_count_0 = unit_grenades_left_of_type(player->unit_index, 0);
 			status->grenade_count_1 = unit_grenades_left_of_type(player->unit_index, 1);
 			status->signed_vitality_flags = unit_obj->signed_vitality_flags;
+
+			// This flag requires a primary weapon that cannot zoom at the moment.
 			status->zoom_without_weapon = false;
 			if (status->magnification_step != NONE && unit_inventory_weapon_index(player->unit_index,
 				(short)UNIT_RECORD_AT(player->unit_index)->weapon_slots[0]) != NONE)
@@ -152,8 +154,9 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 			status->has_shields = game_engine_player_has_shields(player_handle);
 			status->camouflage_spent_fraction = unit_camouflage_get_spent_fraction(player->unit_index);
 			status->unit_layout_index =
-				new_hud_get_unit_layout((s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
-				g_current_game->game_type == _game_state_multiplayer);
+				new_hud_get_unit_layout(
+					(s_new_hud_unit_definition const *)g_tag_instances[unit_obj->definition_index & 0xffff].bytes,
+					g_current_game->game_type == _game_state_multiplayer);
 
 			/* The seat it rides in, and the weapon mounted there. */
 			if (unit_obj->parent_index != NONE && unit_obj->parent_seat_index != NONE)
@@ -166,8 +169,9 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 					unit.seats.address)) + unit_obj->parent_seat_index * sizeof(s_unit_seat_definition);
 				status_data[offsetof(s_hud_player_status, in_seat)] = true;
 				status->seat_layout_index =
-					new_hud_get_seat_layout((s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
-					unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
+					new_hud_get_seat_layout(
+						(s_new_hud_seat_table const *)g_tag_instances[parent->definition_index & 0xffff].bytes,
+						unit_obj->parent_seat_index, g_current_game->game_type == _game_state_multiplayer);
 				if (!(bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_allows_personal_weapons_bit) & 1))
 					hide_personal_weapons = true;
 				if ((bool)((((s_unit_seat_definition const *)seat)->flag_bits >> _seat_controls_weapon_bit) & 1))
@@ -183,7 +187,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 							s_unit_record const *child = (s_unit_record const *)OBJECT_DATUM_AT(child_index);
 							if ((bool)((child->object_flags >> _object_is_part_of_parent_bit) & 1)
 								&& ((1 << child->object_type) & k_object_unit_mask)
-								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)->unit.flags >> _unit_lends_weapon_to_parent_bit) & 1))
+								&& (bool)((((s_unit_definition *)g_tag_instances[child->definition_index & 0xffff].bytes)
+									->unit.flags >> _unit_lends_weapon_to_parent_bit) & 1))
 							{
 								mounted_weapon = unit_inventory_weapon_index(child_index, child->weapon_slots[0]);
 								if (mounted_weapon != NONE)
@@ -225,8 +230,8 @@ void hud_player_status_build(byte *status_data, long local_player_index)
 				}
 			}
 
-			/* The weapon that it carries besides. If one weapon cannot be stowed, the HUD picks the last weapon
-			   readied in another slot. */
+			/* Normally the first weapon in neither hand fills the stowed slot. If a weapon cannot
+			   be stowed, choose the most recently readied weapon outside that weapon's slot instead. */
 			long unstowable_slot = unit_find_unstowable_weapon_slot(player->unit_index);
 			long spare_weapon = unit_find_unused_weapon(player->unit_index);
 			if (unstowable_slot != NONE)

@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The island takes ownership of bodies, constraints and actions. Only bodies and constraints
-// contribute to its solver storage totals. The island also queues pairs for the next broad phase.
+// contribute to its solver storage totals. An overlap with another island can wait here
+// until this island runs its broad phase.
 #include "havok_growable_array.h"
 
 struct s_havok_pending_island_pair
@@ -112,10 +113,10 @@ void c_havok_island_membership::havok_island_add_entity(s_havok_indexed_island_b
 // @retail 0x316cf0
 void c_havok_island_membership::havok_island_add_constraint(c_havok_owned_island_constraint *member)
 {
-	s_havok_constraint_usage description;
+	s_havok_constraint_usage solver_usage;
 	described_members.append_copy(member);
-	member->slot_10(&description);
-	slot_2(member, &description);
+	member->slot_10(&solver_usage);
+	slot_2(member, &solver_usage);
 	member->reference_count++;
 	member->owner = this;
 }

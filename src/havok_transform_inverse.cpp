@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok inverts rigid transforms and composes them in place.
+// Havok writes the inverse of a rigid transform to a separate destination.
+// Composition can replace the left operand.
 #include "havok_components.h"
 #include "havok_shape_extents.h"
 
@@ -16,10 +17,10 @@ public:
 // The transposed rotation takes the negated translation back into local space.
 // The input must be separate from the result because the transpose still reads the original columns.
 // @retail 0x2da3f0
-void hkTransform::transform_set_to_inverse(hkTransform const &t)
+void hkTransform::transform_set_to_inverse(hkTransform const &source)
 {
-	((c_havok_transposed_matrix *)this)->set_transpose(*(c_havok_transposed_matrix const *)&t);
-	__m128 p = _mm_xor_ps(t.m_translation.m_quad, *(const __m128 *)g_havok_vector_sign_mask);
+	((c_havok_transposed_matrix *)this)->set_transpose(*(c_havok_transposed_matrix const *)&source);
+	__m128 p = _mm_xor_ps(source.m_translation.m_quad, *(const __m128 *)g_havok_vector_sign_mask);
 	m_translation.m_quad = _mm_add_ps(_mm_add_ps(
 		_mm_mul_ps(m_rotation.m_col0.m_quad, _mm_shuffle_ps(p, p, 0x00)),
 		_mm_mul_ps(m_rotation.m_col1.m_quad, _mm_shuffle_ps(p, p, 0x55))),
@@ -28,9 +29,9 @@ void hkTransform::transform_set_to_inverse(hkTransform const &t)
 
 // The copy preserves the left operand while composition overwrites its columns.
 // @retail 0x2da5d0
-void hkTransform::transform_compose_in_place(hkTransform const &b)
+void hkTransform::transform_compose_in_place(hkTransform const &right)
 {
 	hkTransform a;
 	a.set(*this);
-	((s_extent_transform *)this)->compose((s_extent_transform const *)&a, (s_extent_transform const *)&b);
+	((s_extent_transform *)this)->compose((s_extent_transform const *)&a, (s_extent_transform const *)&right);
 }

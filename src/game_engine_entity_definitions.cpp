@@ -27,7 +27,7 @@
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
 
 // Each mode follows the five shared fields with its own presence bits.
-// Creation includes the defending team in CTF and Assault, but omits the timers and items.
+// Creation includes the defending team in CTF and Assault, but omits the timers, flags and planters.
 enum
 {
 	_ctf_defending_team_bit = k_match_update_field_count,
@@ -93,7 +93,7 @@ enum
 };
 
 // These slots follow the simulation entity interface in unit_player_and_surface_entities.h.
-// Game modes share creation and registration. The score table has its own lifetime.
+// Game modes share creation and authority takeover. The score table has its own lifetime.
 class c_game_engine_entity_definition
 {
 public:
@@ -121,7 +121,7 @@ public:
 	{
 		return 0;
 	}
-	virtual bool can_create_without_observers(long entity)
+	virtual bool required_for_join(long entity)
 	{
 		return true;
 	}
@@ -161,7 +161,6 @@ public:
 	{
 		return true;
 	}
-	// Like the object definition, this slot accepts every input.
 	virtual bool v17(long unused_first, long unused_second, long unused_third)
 	{
 		return true;
@@ -176,20 +175,21 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_entity(s_entity_slot *entity);
-	virtual bool register_entity(s_entity_slot *entity);
+	virtual bool is_valid(s_entity_slot *entity);
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer)
 	{
 	}
 };
 
-/* Slayer has no state of its own, only the fields that all game types share. */
+/* Slayer and Oddball use s_stats as storage for the shared match settings alone. */
 class c_slayer_globals_entity_definition : public c_game_engine_entity_definition
 {
 public:
 	virtual const char *get_name();
 	virtual long get_state_size()
 	{
-		return sizeof(s_stats);
+		// s_game_engine_globals_update plus two bytes of padding.
+		return 0x24;
 	}
 	virtual long get_update_field_count()
 	{
@@ -306,7 +306,7 @@ public:
 	virtual void describe_update(long request, dword *pending_update, long size, char *buffer);
 };
 
-/* the statistics of the players and teams, in all game types */
+/* The score table starts with zeroes. It inherits a creation mask of zero, so all scores arrive in updates. */
 class c_game_engine_statborg_entity_definition : public c_game_engine_entity_definition
 {
 public:
@@ -332,7 +332,7 @@ public:
 		long flags, long state_size, long state);
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, void *state);
 	virtual bool remove_entity(s_entity_slot *entity);
-	virtual bool register_entity(s_entity_slot *entity)
+	virtual bool is_valid(s_entity_slot *entity)
 	{
 		return true;
 	}
@@ -349,8 +349,9 @@ c_juggernaut_globals_entity_definition g_simulation_entity_juggernaut_globals;
 c_game_engine_statborg_entity_definition g_simulation_entity_statborg;
 
 // Each game mode starts with the shared settings. Flags and bombs have one slot per team
-// plus the neutral slot. Reset timers count seconds and arming timers count ticks.
-// NONE means no timer or no planter. Weapon flags use the bits of s_slot_flags.
+// plus the neutral slot. The reset timers count seconds until return or detonation.
+// The arming timers hold the bomb charge in ticks. NONE means no timer or no planter.
+// Weapon flags use the bits of s_slot_flags. Bomb placers are player slots without the salt.
 struct s_ctf_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -374,7 +375,8 @@ struct s_king_globals_update
 	word players_in_hill;
 };
 
-/* Each territory has an owner and each player has a territory and six bits of capture progress. */
+/* A territory's holder is a player slot even in a team game. Each player also has a current territory
+   and a HUD progress value from 0 to 63 for neutralizing or capturing it. */
 struct s_territories_globals_update
 {
 	s_game_engine_globals_update globals;
@@ -392,7 +394,7 @@ struct s_juggernaut_globals_update
 	word juggernaut_bitvector;
 };
 
-CHECK_SIZE(s_stats, 0x24);
+CHECK_SIZE(s_game_engine_globals_update, 0x22);
 CHECK_OFFSET(s_ctf_globals_update, defensive_team, 0x24);
 CHECK_OFFSET(s_ctf_globals_update, bomb_placers, 0x5c);
 CHECK_SIZE(s_ctf_globals_update, 0x84);
@@ -422,8 +424,7 @@ bool c_slayer_globals_entity_definition::write_update(long is_creation, long req
 		(s_game_engine_globals_update const *)state, (s_bitstream *)output_stream);
 }
 
-// Reads an update. The result is false if nothing arrived or a value is out of range; flags gets the parts
-// that arrived either way.
+// An empty update or an invalid team mapping fails. flags receives the fields read in either case.
 // @retail 0x9a230
 bool c_slayer_globals_entity_definition::read_update(long is_creation, dword *flags,
 	long state_size, void *state, s_bitstream *stream)
@@ -522,13 +523,12 @@ bool c_ctf_globals_entity_definition::write_update(long is_creation, long reques
 		(dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, k_match_update_field_count, k_ctf_extra_fields,
+		flags_writer_initialize(&writer, stream, _ctf_defending_team_bit, k_ctf_extra_fields,
 			requested_flags & k_ctf_extra_mask, reserved_bits);
 		if (writer.space)
 		{
 			long slot;
 
-			// Send the defending team and the shared swap timer first.
 			if (flags_writer_begin(&writer, _ctf_defending_team_bit, "defensive-team-exists"))
 				stream_write_checked(stream, update->defensive_team + 1, k_defensive_team_bits);
 			flags_writer_end(&writer);
@@ -736,7 +736,7 @@ bool c_king_globals_entity_definition::write_update(long is_creation, long reque
 		(dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, k_match_update_field_count, k_hill_extra_fields,
+		flags_writer_initialize(&writer, stream, _hill_index_bit, k_hill_extra_fields,
 			requested_flags & k_hill_extra_mask, reserved_bits);
 		if (writer.space)
 		{
@@ -843,7 +843,7 @@ bool c_territories_globals_entity_definition::write_update(long is_creation, lon
 		(dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, k_match_update_field_count, k_territory_extra_fields,
+		flags_writer_initialize(&writer, stream, _territory_holders_bit, k_territory_extra_fields,
 			requested_flags & k_territory_extra_mask, reserved_bits);
 		if (writer.space)
 		{
@@ -957,7 +957,7 @@ bool c_juggernaut_globals_entity_definition::write_update(long is_creation, long
 		(dword *)written_flags, &update->globals, stream))
 	{
 		s_flags_writer writer;
-		flags_writer_initialize(&writer, stream, k_match_update_field_count, k_juggernaut_extra_fields,
+		flags_writer_initialize(&writer, stream, _juggernaut_players_bit, k_juggernaut_extra_fields,
 			requested_flags & k_juggernaut_players_flag, reserved_bits);
 		if (writer.space)
 		{
@@ -1286,7 +1286,8 @@ void c_game_engine_entity_definition::on_identifier_changed(s_entity_slot *entit
 		active_type = engine->get_simulation_entity_type();
 	if (get_entity_type() == active_type)
 	{
-		if (g_game_engine_table[g_multiplayer_match_state->engine_index] && g_multiplayer_match_state->globals_entity_index != NONE)
+		if (g_game_engine_table[g_multiplayer_match_state->engine_index] &&
+			g_multiplayer_match_state->globals_entity_index != NONE)
 		{
 			if (((entity->id ^ g_multiplayer_match_state->globals_entity_index) & k_entity_index_mask) == 0)
 				g_multiplayer_match_state->globals_entity_index = entity->id;
@@ -1309,9 +1310,9 @@ bool c_game_engine_entity_definition::apply_update(s_entity_slot *entity, long f
 	return result;
 }
 
-// Register the entity only if the match still uses this game mode.
+// Keep and rebind the entity on authority transfer only if the match still uses this game mode.
 // @retail 0xa47a0
-bool c_game_engine_entity_definition::register_entity(s_entity_slot *entity)
+bool c_game_engine_entity_definition::is_valid(s_entity_slot *entity)
 {
 	bool result = false;
 	c_game_engine_interface *engine = g_game_engine_table[g_multiplayer_match_state->engine_index];
@@ -1353,7 +1354,7 @@ bool c_game_engine_entity_definition::apply_creation(s_entity_slot *entity, long
 	if (engine)
 		active_type = engine->get_simulation_entity_type();
 	bool result = false;
-	// Only the low half of the definition index identifies the type here.
+	// s_simulation_entity stores handler_index as a short at offset 4.
 	if (*(short *)entity->definition_index == active_type)
 	{
 		if (previous_id != NONE)

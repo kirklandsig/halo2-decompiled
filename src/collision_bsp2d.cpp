@@ -28,7 +28,8 @@ struct s_collision_bsp2d_tree
 	s_collision_bsp2d_node *nodes;
 };
 
-// Returns the surface that holds a point projected onto the tree's plane, or NONE.
+// Find the candidate surface for a projected point, taking the positive child on the dividing line.
+// collision_bsp_find_leaf_surface checks the surface outline separately when requested.
 // @retail 0x296520
 long collision_bsp2d_find_surface(s_collision_bsp2d_tree *tree, long node_index, point2f const *point)
 {

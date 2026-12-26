@@ -16,7 +16,8 @@ struct s_havok_world_class
 
 // The size field gives the length of a world settings record in bytes.
 s_havok_world_class g_havok_world_type = {
-	c_havok_type_descriptor((long)world_class_name, (long)&g_havok_base_type_descriptor, g_havok_world_callback_table, 0x90, 0, 0, 0, 0)
+	c_havok_type_descriptor((long)world_class_name, (long)&g_havok_base_type_descriptor,
+		g_havok_world_callback_table, 0x90, 0, 0, 0, 0)
 };
 
 // @retail 0x3111c0

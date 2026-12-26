@@ -1,11 +1,10 @@
-/* The languages of the game's texts. Wherever there is a text for each language, its number (e_language) finds
-   the text. language.h has the language in use. */
+/* The game's language indices select text and menu sounds. See language.h for the current language. */
 
 #ifndef LANGUAGES_H
 #define LANGUAGES_H
 
-/* Portuguese has no texts of its own: the English ones stand in its place, and the console's setting for it gives
-   English (language_from_console_setting). Only the letter codes and the menus' sounds know it. */
+/* Portuguese has a language code and a menu sound entry. The console setting selects English,
+   and saved game names use the English text for Portuguese. */
 enum e_language
 {
 	_language_english,

@@ -19,7 +19,8 @@ struct s_havok_empty_wrapper_info : s_havok_shape_description
 	s_havok_empty_wrapper_info() : child(0) {}
 };
 
-// Constructs a wrapper description in the memory given, with the user value 0 and no child.
+// The default description has user value 0 and no child. Supply a child before calling
+// havok_child_wrapper_create, which takes a reference to it.
 // @retail 0x2fbff0
 void __cdecl havok_child_wrapper_initialize_info(void *memory)
 {

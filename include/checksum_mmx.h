@@ -5,7 +5,8 @@
 
 #include "base_definitions.h"
 
-/* The exclusive-or of a buffer's 8-byte words, whose two halves are then combined to 32 bits. */
+/* XORs the complete eight-byte words in buffer_size bytes, mixing in a seed for an odd word count.
+   Returns the XOR of the two halves. Trailing bytes do not count. */
 dword __stdcall checksum_buffer_mmx(void const *buffer, dword buffer_size);
 
 #endif

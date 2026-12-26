@@ -62,11 +62,7 @@ enum
 	_text_lobby_loading_map = 0xa000208
 };
 
-enum
-{
-	k_party_player_limit = 16,
-	k_lobby_countdown_font = 4
-};
+enum { k_party_player_limit = 16 };
 
 /* An open team selector keeps the Start and Settings buttons from taking focus. */
 // @retail 0x24fa23
@@ -252,8 +248,7 @@ void c_session_lobby_screen::load(void *parameters)
 	{
 		session_lobby_screen_enter(this);
 	}
-	/* loads the digits of the countdown in advance */
-	text_string_is_ready((word const *)L"0123456789", k_lobby_countdown_font);
+	text_string_is_ready((word const *)L"0123456789", 4);
 	g_session_lobby_countdown_requested = false;
 }
 

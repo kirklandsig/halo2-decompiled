@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// An overlap query can stop at the first body pair. The flag at offset 4 records the hit.
+// The bounding volume agent tests early_out after the query. It shares this byte with can_stop_early.
 
 #include "havok_bounding_volume_agents.h"
 

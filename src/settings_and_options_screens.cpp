@@ -2569,7 +2569,7 @@ bool c_passcode_screen::handle_event(s_widget_event *event)
 	case _gamepad_button_pad_right:
 		if ((dword)entered_count < k_passcode_length)
 		{
-			byte buttons[k_all_gamepad_buttons_count + 2] =
+			byte buttons[18] =
 			{
 				k_not_a_passcode_button,
 				k_not_a_passcode_button,
@@ -5358,13 +5358,13 @@ c_y_menu_player_selected_list::c_y_menu_player_selected_list(word user_flags) :
 
 /* The player menu stays open under the feedback dialog. The other actions close it. */
 // @retail 0x2b5d3b
-void c_y_menu_player_selected_list::handle_item(s_controller_reference **controller, long *item)
+void c_y_menu_player_selected_list::handle_item(s_controller_reference **controller, long *datum_index)
 {
 	bool close = true;
 
-	if (*item != NONE)
+	if (*datum_index != NONE)
 	{
-		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*item & 0xffff];
+		s_list_item_datum *datum = &((s_list_item_datum *)data->data)[*datum_index & 0xffff];
 
 		switch (datum->item)
 		{

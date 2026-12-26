@@ -1,5 +1,4 @@
-/* Draws the contrails: turns the points of each contrail into a ribbon of two vertices per point and
-   queues it with the transparent geometry. */
+/* Queuing contrail ribbons for transparent drawing and building texture and color constants for projected lights. */
 
 #ifndef CONTRAIL_RENDERING_H
 #define CONTRAIL_RENDERING_H
@@ -13,11 +12,12 @@ struct s_light_projection_definition;
 union vector3f;
 struct vector4f;
 
-/* Builds the light's projection, falloff and colors from its shape and placement. unshifted_u_axis and
-   unshifted_v_axis receive the texture rows before the offset. The colors are limited to 0 to 1; halving_count tells how
-   often they were halved for it. */
+/* Writes the projection and falloff to result and returns both texture axes before applying the offsets.
+   Scales both colors, halves them once for a peak above 1 or twice above 2, then clamps to [0, 1].
+   halving_count receives 0, 1 or 2. */
 void __fastcall light_build_projection_constants(
-	s_light_shape_view *light_shape, s_light_projection_constants *result, s_light_frame_view *light_frame, s_light_projection_definition *light_definition,
+	s_light_shape_view *light_shape, s_light_projection_constants *result, s_light_frame_view *light_frame,
+	s_light_projection_definition *light_definition,
 	vector3f const *primary_color, vector3f const *secondary_color, real scale, long *halving_count,
 	vector4f *unshifted_u_axis, vector4f *unshifted_v_axis);
 

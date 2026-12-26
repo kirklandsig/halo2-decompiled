@@ -66,7 +66,9 @@ bool main_load_from_options(s_game_options const *options)
 		g_main_map_unload_requested = true;
 		g_main_map_change_pending = true;
 		g_main_map_change_request_time = GetTickCount();
-		if (g_session_lifecycle_state.initialized && (g_session_lifecycle_state.state == _session_manager_state_in_game || g_session_lifecycle_state.state == _session_manager_state_in_match))
+		if (g_session_lifecycle_state.initialized &&
+			(g_session_lifecycle_state.state == _session_manager_state_in_game ||
+				g_session_lifecycle_state.state == _session_manager_state_in_match))
 			network_session_manager_reset();
 		break;
 	default:

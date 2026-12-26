@@ -23,16 +23,15 @@ enum
 	k_order_target_player_flag = 0x10,
 	k_order_use_linked_squad_flag = 0x20,
 	_firing_position_search_search = 5,
-	_steering_mode_forward_flight = 4,
-	k_follow_on_foot_or_driving_mask = 0xfff
+	_steering_mode_forward_flight = 4
 };
 
 #define k_follow_vehicle_distance_squared 100.0f
 #define k_follow_on_foot_distance_squared 16.0f
 #define k_fall_behind_distance_scale_squared 2.25f
 
-// Chooses a firing position near the squad's leader, preferring those in its direction of travel, and sends
-// the actor there. The volatile accesses are written this way to match the original's code.
+// Send the actor to a firing position near the leader, preferably in the leader's direction of travel. The volatile
+// accesses are written this way to match the original's code.
 // @retail 0x1b0ab0
 bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 {
@@ -68,7 +67,8 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 			}
 			else
 			{
-				path_find_root_ground_point(((volatile s_squad_datum *)squad)->target_object_index, &location->sector_index, location);
+				path_find_root_ground_point(((volatile s_squad_datum *)squad)->target_object_index,
+					&location->sector_index, location);
 			}
 
 			byte *scratch = ai_scratch_buffer_get();
@@ -84,8 +84,8 @@ bool __stdcall actor_behavior_follow_move(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Gives two squared distances to the leader: the one to keep, 10 units or 4 when neither is in a vehicle, and
-// the one beyond which the actor has fallen behind, half as far again.
+// Return both radii squared. The leader proximity bonus starts falling at the inner radius,
+// 10 units or 4 when both are on foot. Catch-up starts beyond the outer radius, half as far again.
 // @retail 0x1b0710
 void actor_follow_squared_distances(long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared)
 {
@@ -112,7 +112,8 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 	{
 		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor->squad_index & 0xffff) * sizeof(s_squad_datum));
 
-		s_scenario_order_follow_view *order = squad->order_index != NONE ? &((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
+		s_scenario_order_follow_view *order = squad->order_index != NONE ?
+			&((s_scenario_follow_orders_view *)g_scenario)->orders[squad->order_index] : NULL;
 
 		if (order && ((order->flags & k_order_target_player_flag) ||
 			((order->flags & k_order_use_linked_squad_flag) && order->linked_squad_index != NONE)) &&
@@ -128,7 +129,9 @@ short __stdcall actor_behavior_follow_priority(long actor_index)
 			vector3d_from_points3d(&position, &actor->position, &offset);
 			if (length_sq3f(&offset) > maximum_distance_squared &&
 				(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor->is_moving ||
-				path_point_world_distance_squared((s_path_node_position *)firing_position_resolve_reference(actor->claimed_firing_position), &actor->position) > maximum_distance_squared))
+				path_point_world_distance_squared(
+					(s_path_node_position *)firing_position_resolve_reference(actor->claimed_firing_position),
+					&actor->position) > maximum_distance_squared))
 			{
 				s_firing_position_candidate_view entries[k_behavior_candidate_limit];
 				short count = firing_position_collect_candidates(actor_index, entries, (long)NUMBEROF(entries), NULL);
@@ -165,7 +168,8 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 
 	if (actor_get(actor_index)->route_status != k_route_arrived && actor_get(actor_index)->squad_index != NONE)
 	{
-		s_squad_datum *squad = (s_squad_datum *)(g_squads->data + (actor_get(actor_index)->squad_index & 0xffff) * sizeof(s_squad_datum));
+		s_squad_datum *squad = (s_squad_datum *)(g_squads->data +
+			(actor_get(actor_index)->squad_index & 0xffff) * sizeof(s_squad_datum));
 
 		if (squad->order_index != NONE)
 		{
@@ -182,7 +186,7 @@ short __stdcall actor_behavior_follow_evaluate(long actor_index, s_slot *slot, b
 	return result;
 }
 
-// In combat, fire while catching up. Forward flight handles its own aiming.
+// Aims the actor at its target, and allows it to fire at combat alertness or higher. Forward flight is left alone.
 // @retail 0x1b0c70
 void __stdcall actor_behavior_follow_update_controls(long actor_index, s_slot *slot)
 {
@@ -204,7 +208,7 @@ void __stdcall actor_behavior_follow_update_controls(long actor_index, s_slot *s
 	}
 }
 
-long g_actor_behavior_follow_mask = k_follow_on_foot_or_driving_mask;
+long g_actor_behavior_follow_mask = k_any_alert_on_foot_or_driver_mask;
 
 s_slot_handler_2 g_actor_behavior_follow_leader =
 {
@@ -216,4 +220,5 @@ s_slot_handler_2 g_actor_behavior_follow_leader =
 	},
 	(t_slot_proc)actor_behavior_follow_move, slot_proc_nothing, actor_behavior_follow_update_controls
 };
-static c_slot_mask_initializer actor_follow_leader_initialize_mask(g_actor_behavior_follow_leader.head.mask, g_actor_behavior_follow_mask);
+static c_slot_mask_initializer actor_follow_leader_initialize_mask(g_actor_behavior_follow_leader.head.mask,
+	g_actor_behavior_follow_mask);

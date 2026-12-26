@@ -38,7 +38,7 @@ enum
 	k_first_damage_range = k_results_statistic_count,
 	k_first_pair_range = k_first_damage_range + k_results_category_statistics,
 	k_first_medal_range = k_first_pair_range + k_results_pair_statistics,
-	k_result_time_bits = 32,
+	k_result_time_bits = k_stream_dword_bits,
 	k_result_standing_bits = 5,
 	k_result_score_bits = 16,
 	k_result_score_mask = 0xffff,
@@ -98,6 +98,7 @@ s_counter_bits g_game_results_statistic_table[k_results_range_count] =
 	{ "oddball-unused", 0, 0, 1023, 10 },
 	{ "oddball-kills-as-carrier", 0, 0, 32767, 15 },
 	{ "oddball-ball-carrier-kills", 0, 0, 1023, 10 },
+	// Despite their labels, the next two counters record kills from the hill and kills of hill occupants.
 	{ "king-time-on-hill", 0, 0, 32767, 15 },
 	{ "king-total-control-time", 0, 0, 32767, 15 },
 	{ "king-unused", 0, 0, 1023, 10 },
@@ -215,7 +216,7 @@ void game_results_set_statistic(long player_index, long team_index, long statist
 	}
 }
 
-// Read a running total. The team value takes precedence when both indices are supplied.
+// Unlike add, set and get, this takes the statistic before the team and returns the team's value if both are given.
 // @retail 0x00196960
 long game_results_peek_statistic(long player_index, long statistic_index, long team_index)
 {
@@ -282,7 +283,8 @@ bool game_results_counters_decode(s_bitstream *stream, s_game_results_counter *c
 	return result;
 }
 
-// Add one to each standing so zero can represent a missing standing.
+// Partial updates add one to the standing so zero can represent a missing standing.
+// Full updates copy the standing unchanged as part of the record.
 // The update functions walk each four-by-four player, team and machine array as one row of 16 slots.
 // @retail 0x197680
 void game_results_update_encode(s_bitstream *stream, void *results)
@@ -291,7 +293,6 @@ void game_results_update_encode(s_bitstream *stream, void *results)
 	long i;
 	long j;
 
-	// Send the times once for the whole game.
 	stream_write_bit(stream, update->has_start_time);
 	if (update->has_start_time)
 		bitstream_write_buffer(stream, &update->start_time, k_result_time_bits);
@@ -496,7 +497,8 @@ byte game_results_update_decode(s_bitstream *stream, void *results)
 		{
 			group->entries[j].flag = stream_read_bit(stream);
 			if (group->entries[j].flag)
-				success = success && game_results_counters_decode(stream, group->entries[j].counters, k_results_category_statistics,
+				success = success && game_results_counters_decode(stream, group->entries[j].counters,
+					k_results_category_statistics,
 					&g_game_results_statistic_table[k_first_damage_range]);
 		}
 	}
@@ -719,9 +721,8 @@ static inline void game_results_counters_apply_changes(
 	}
 }
 
-/* Applies an update to a record. An update does not carry has_end_time, so the record keeps its own. The
-   counters of a pair of players are copied twice, and every loop declares its own index, to match the
-   original's code. */
+// Apply the changes to the previous snapshot. The counters of a pair of players are copied twice, and every loop
+// declares its own index, to match the original's code.
 // @retail 0x001988e0
 void game_results_apply_update(s_game_results_snapshot *record, s_game_results_update *update)
 {
@@ -779,7 +780,6 @@ void game_results_apply_update(s_game_results_snapshot *record, s_game_results_u
 		}
 	}
 
-	// Apply both counters of each changed pair.
 	for (long i = 0; i < (long)k_results_slot_count; i++)
 	{
 		for (long j = 0; j < (long)k_results_slot_count; j++)
@@ -813,7 +813,7 @@ void game_results_apply_update(s_game_results_snapshot *record, s_game_results_u
 	}
 }
 
-// Sort by standing, then by descending score.
+// Tells whether first_player comes after second_player: by a worse standing, or by a lower score when those are equal.
 // @retail 0x00199010
 bool __stdcall game_results_player_is_ranked_below(long first_player, long second_player, const void *context)
 {
@@ -823,7 +823,7 @@ bool __stdcall game_results_player_is_ranked_below(long first_player, long secon
 	return result > 0;
 }
 
-// Sort by standing, then by descending score.
+// Tells whether first_team comes after second_team: by a worse standing, or by a lower score when those are equal.
 // @retail 0x00199060
 bool __stdcall game_results_team_is_ranked_below(long first_team, long second_team, const void *context)
 {
@@ -1086,8 +1086,8 @@ static __forceinline long game_results_read_running_team_score(long team)
 }
 
 /* Updates teams, player settings and machines each tick. The local machine is marked as host if listed.
-   A score change refreshes standings and clamps team scores to the nonnegative range of a short.
-   The while loop, short team number and two ways to read a team's score match the original's code. */
+   A score change refreshes whole-game standings, but the team score here is the current round's
+   score, clamped to the nonnegative range of a short. game_engine_record_final_scores stores the totals. */
 // @retail 0x195ed0
 void game_results_update(void)
 {
@@ -1170,7 +1170,7 @@ void game_results_update(void)
 			}
 		}
 
-		// Mark the local host and check remote connections through the simulation watcher.
+		// Mark the local machine as host and check remote connections through the simulation watcher.
 		game_results_update_player_machines(&g_game_results.valid);
 		for (long index = 0; index < (long)k_results_slot_count; index++)
 		{
@@ -1178,7 +1178,8 @@ void game_results_update(void)
 
 			if (address->used)
 			{
-				if (!memcmp(g_transport_and_bandwidth_globals.hardware_address, address->hardware_address, (long)sizeof(s_machine_address)))
+				if (!memcmp(g_transport_and_bandwidth_globals.hardware_address,
+					address->hardware_address, (long)sizeof(s_machine_address)))
 				{
 					address->is_host = true;
 					address->connected = true;
@@ -1188,7 +1189,7 @@ void game_results_update(void)
 					s_network_observer *observer;
 					bool connected;
 
-					// Keep this channel check inline, as in the original update loop.
+					// A remote machine needs both a watcher entry and an established simulation channel.
 					address->is_host = false;
 					observer = g_simulation_session_tracker->channel_monitor;
 					connected = false;
@@ -1211,7 +1212,9 @@ void game_results_update(void)
 	}
 }
 
-// Report a registered round and end any other pending round early. Only the host uploads a complete game.
+/* Closes the results at the end of a game. In a multiplayer game they are reported for the online
+   round if it is registered; any other round in progress is made to end early. The host also
+   uploads them, unless the game was cut short. The rows of the statistics screen are built last. */
 // @retail 0x196390
 void game_results_finish(void)
 {
@@ -1405,7 +1408,8 @@ void game_results_rearrange_players(void)
 		s_result_player_identity *current_players = (s_result_player_identity *)game_results_get_player_view(0);
 		s_counter_pair (*current_pairs)[k_results_slot_count] =
 			(s_counter_pair (*)[k_results_slot_count])g_game_results.counters.pairs;
-		s_record_sample *sample = (s_record_sample *)(*(s_game_results_event_words (*)[k_results_event_count])g_game_results.samples);
+		s_record_sample *sample =
+			(s_record_sample *)(*(s_game_results_event_words (*)[k_results_event_count])g_game_results.samples);
 		s_result_player_identity *player_record;
 		long player_index;
 		long slot;
@@ -1496,7 +1500,7 @@ void game_results_rearrange_players(void)
 			}
 		}
 
-		// Drop references to departed players from recorded events.
+		// Remap player indices in recorded events and clear departed players.
 		for (i = 0; i < (long)k_results_event_count; i++, sample++)
 		{
 			char *player = sample->players;
@@ -1655,9 +1659,11 @@ void game_results_start(void)
 			{
 				memcpy(record->identity, player->identity, sizeof(player->identity));
 				memcpy(&record->configuration, player->configuration, sizeof(record->configuration));
-				record->address_index = (byte)game_results_find_machine((s_address_table *)&g_game_results.valid, player->address);
+				record->address_index = (byte)game_results_find_machine(
+					(s_address_table *)&g_game_results.valid, player->address);
 				if (record->address_index == k_no_result_machine)
-					record->address_index = (byte)game_results_add_machine((s_address_table *)&g_game_results.valid, player->address);
+					record->address_index = (byte)game_results_add_machine(
+						(s_address_table *)&g_game_results.valid, player->address);
 			}
 		}
 
@@ -1681,12 +1687,13 @@ void game_results_start(void)
 						entry->standing = k_no_result_standing;
 						entry->score = 0;
 						memset(entry->identity, 0, sizeof(entry->identity));
-						// Write the level through a row of four shorts to match the original's code.
+						// The first of the team's three rows contains its matchmaking level.
 						long row = team * (long)k_rows_per_team;
 						entry->matchmaking_rating = NONE;
 						((short (*)[k_team_row_columns])g_game_results.teams)[row][k_team_level_column] = NONE;
 						if (g_game_results.uses_team_parties &&
-							memcmp(record->configuration.team_identity, g_network_empty_identifier, sizeof(g_network_empty_identifier)) != 0)
+							memcmp(record->configuration.team_identity, g_network_empty_identifier,
+								sizeof(g_network_empty_identifier)) != 0)
 						{
 							memcpy(entry->identity, record->configuration.team_identity, sizeof(entry->identity));
 							entry->matchmaking_rating = record->configuration.rating_points;
@@ -1725,7 +1732,6 @@ void game_results_start(void)
 		}
 		g_game_results.valid = true;
 
-		// Only the authority or a local game records results here.
 		if (g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			g_game_results.enabled = true;

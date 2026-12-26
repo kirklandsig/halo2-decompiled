@@ -1,6 +1,7 @@
-"""Prints a retail function's disassembly, with its inventory row and the
-names of what it calls. Jump tables inside the function print as data
-(``dd`` for a label table, ``db`` for a byte index table), not as instructions.
+"""Disassemble one function from the retail XBE. Give its hexadecimal
+start address from config/functions.csv. The listing identifies direct
+calls and jumps from the inventory and prints recognized switch tables
+as data (``dd`` for addresses, ``db`` for byte indices).
 
     python tools/disasm.py <va>
 """
@@ -39,7 +40,8 @@ class _Slice:
 
 
 def _remember(tables, found, after):
-    """Tables that start after the switch jump. A later jump may name one again."""
+    """Append newly found tables at or beyond after, the address just past
+    the jump. The listing has already decoded any earlier bytes."""
     known = {start for start, _, _ in tables}
     for start, width, count in found:
         if width > 0 and count > 0 and start >= after and start not in known:
@@ -47,7 +49,7 @@ def _remember(tables, found, after):
 
 
 def _cover(tables, addr):
-    """The table containing addr, else None."""
+    """Return (table start, entry width in bytes) for addr, or None."""
     for start, width, count in tables:
         if start <= addr < start + width * count:
             return start, width
@@ -62,6 +64,9 @@ def _note(rows, va):
 
 
 def _table_entry(data, addr, off, hit, rows):
+    """Return (listing line, bytes consumed) for the table found by _cover.
+    addr is the retail address and off is its offset in data. Print a single
+    byte if a four-byte entry is incomplete or the offset falls inside it."""
     start, width = hit
     note = '   ; jump table' if addr == start else ''
     if width == 4 and (addr - start) % 4 == 0 and off + 4 <= len(data):
@@ -92,6 +97,7 @@ def listing(data, va, rows):
             off += size
             block = []
             continue
+        # A 16-byte window holds even the longest x86 instruction (15 bytes).
         ins = next(md.disasm(data[off:off + 16], addr), None)
         if ins is None or ins.size <= 0:
             lines.append(f'  {addr:08x}  .byte 0x{data[off]:02x}')
@@ -104,8 +110,9 @@ def listing(data, va, rows):
         if ins.mnemonic in ('call', 'jmp') and op is not None and op.type == x86.X86_OP_IMM:
             note = _note(rows, op.imm)
         if ins.mnemonic == 'jmp' and op is not None and is_switch_jump(code, op):
-            # the same rule as functions._descend: the straight-line block
-            # still holds the cmp/ja bound check and a movzx of the index table
+            # Keep conditional branches in block, as functions._descend does.
+            # switch_tables needs the cmp/ja bound and any movzx index load
+            # that precede the jump.
             valid = lambda t, start=va: code.inside(t) and 0 <= t - start <= MAX_BODY
             _remember(tables, switch_tables(code, block, ins, valid), addr + ins.size)
             block = []

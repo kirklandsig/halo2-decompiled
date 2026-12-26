@@ -229,6 +229,7 @@ void first_person_geometry_reset(void)
 {
 	long j = 0;
 	g_first_person_geometry_count = j;
+	// The last light record's values hold the view's geometry indices, two per long.
 	for (long i = 0; i < k_first_person_geometry_limit / 2; ++i)
 		FIRST_PERSON_LIGHT_RECORDS[k_first_person_light_limit - 1].values[i] = NONE;
 	for (; j < k_first_person_light_limit; ++j)
@@ -239,20 +240,20 @@ void first_person_geometry_reset(void)
 	g_first_person_light_count = 0;
 }
 
-// Selects the queue for the view or, by the two flags, for lit geometry or for shadow casters. NONE skips the
-// entry.
+// The view always uses its own queue. For a light, lit geometry takes precedence over shadow casters.
+// render_queue_add_visible_part queues a lit caster separately for its shadow. NONE skips the entry.
 // @retail 0x40de0
-long render_queue_choose(long index, bool first, bool second)
+long render_queue_choose(long index, bool is_lit, bool casts_shadow)
 {
 	/* Both flags use stack addresses to match the original's code. */
-	bool const *first_reference = &first;
-	bool const *second_reference = &second;
+	bool const *is_lit_reference = &is_lit;
+	bool const *casts_shadow_reference = &casts_shadow;
 	long result = NONE;
 	if (!index)
 		result = _render_queue_view;
-	else if (*first_reference)
+	else if (*is_lit_reference)
 		result = _render_queue_lit;
-	else if (*second_reference)
+	else if (*casts_shadow_reference)
 		result = _render_queue_shadow_casters;
 	return result;
 }
@@ -274,9 +275,9 @@ void cluster_predict_visible_resources(long cluster_index)
 	}
 }
 
-// Asks for the resources, except bitmaps, of the given cluster and of clusters next to the ones seen now that
-// may be seen from it. After a request the loop goes on with the portals of the new cluster, but keeps the
-// running index and compares the sides with the first cluster, as the original does.
+// Request everything except bitmaps for cluster_index and for unseen neighbors of seen clusters that
+// cluster_index can potentially see. After a request, j continues in the neighbor's portal list,
+// but the test for which side of a portal to take still uses the seen cluster i.
 // @retail 0x3f500
 void cluster_predict_adjacent_resources(long cluster_index)
 {
@@ -551,7 +552,7 @@ void object_get_variant_sort_levels(long object_index, s_object_render_batch *ba
 extern double g_render_time;
 extern dword g_render_frame_number;
 long g_render_world_view_count, g_render_layer_identifier;
-long g_render_last_cluster_indices[4], g_render_last_leaf_indices[4];
+long g_render_last_cluster_indices[k_render_view_limit], g_render_last_leaf_indices[k_render_view_limit];
 
 // Resets frame counters and each view's last cluster and leaf.
 // Initializes draw lists and object render states.
@@ -572,7 +573,7 @@ void render_globals_setup(void)
 
 extern real g_placement_unpack_xy_scale, g_placement_unpack_z_scale;
 
-// Turns the packed whole-number position of a placed object into its place within an 8-unit cell.
+// Decode a position within an 8-unit cell. X and Y each use 10 bits, Z uses the remaining 12.
 // @retail 0x3f220
 point3f *placement_unpack_position(dword a, dword b, dword c, point3f *out)
 {
@@ -601,7 +602,9 @@ void visible_geometry_reset(void)
 		g_material_records_storage.positions.count = 0;
 		g_material_records_storage.positions.entries[0] = empty;
 		// The forward copy propagates the cleared first entry through the array.
-		memcpy(g_material_records_storage.positions.entries + 1, g_material_records_storage.positions.entries, sizeof(g_material_records_storage.positions.entries) - sizeof(g_material_records_storage.positions.entries[0]));
+		memcpy(g_material_records_storage.positions.entries + 1, g_material_records_storage.positions.entries,
+			sizeof(g_material_records_storage.positions.entries) -
+			sizeof(g_material_records_storage.positions.entries[0]));
 		g_material_records_storage.positions.entry_count = 0;
 	}
 	else
@@ -629,8 +632,8 @@ void *visible_geometry_get_section_info(short index, bool instance)
 
 __declspec(noinline) void *visible_geometry_get_section_data(short index, bool instance, bool load);
 
-// Returns the geometry, an s_draw_geometry. With load set, geometry that is not in memory is asked for and
-// NULL returned.
+// With load set, request the geometry and return NULL if the block is still unavailable after the wait.
+// Otherwise return the section's s_draw_geometry pointer directly.
 // @retail 0x449e0
 void *visible_geometry_get_section_data(short index, bool instance, bool load)
 {
@@ -748,13 +751,13 @@ struct s_planar_camera_source
 
 // Builds the visible geometry list from the visible clusters, instanced pieces and objects.
 // @retail 0x2cbc0
-void __stdcall visible_geometry_collect(bool enabled)
+void __stdcall visible_geometry_collect(bool includes_children)
 {
 	s_bit_vector_pool *current = g_material_records_storage.positions.state;
 	visible_geometry_reset();
 	visibility_submit_clusters(current);
 	visibility_submit_instances(current);
-	visibility_submit_objects(current, enabled);
+	visibility_submit_objects(current, includes_children);
 }
 
 void visible_clusters_mark_seen(void);
@@ -771,7 +774,8 @@ void render_view_build_visibility(long local_player_index)
 		object_index = PLAYER_DATUM_AT(player_index)->unit_index;
 	else
 		object_index = NONE;
-	visibility_build_for_camera((s_planar_camera_source const *)&g_render_view_storage.camera, (byte const *)&g_render_view_storage.projection, object_index, g_render_view_storage.view_context.cluster);
+	visibility_build_for_camera((s_planar_camera_source const *)&g_render_view_storage.camera,
+		(byte const *)&g_render_view_storage.projection, object_index, g_render_view_storage.view_context.cluster);
 	visible_clusters_mark_seen();
 	if (g_render_placements_enabled)
 		placement_octree_find_visible(tree, &g_render_view_storage.camera.position);
@@ -958,7 +962,7 @@ bool light_should_draw(long index, s_light_shape *shape)
 
 #include <math.h>
 
-/* Each index selects a permutation for one model region. */
+/* Each index is the section chosen for one model region at the requested detail level, or NONE. */
 struct s_model_permutations
 {
 	signed char indices[k_model_region_limit];
@@ -969,8 +973,8 @@ struct s_model_permutations
 #include "render_memory.h"
 #include "object_render_cache.h"
 
-/* Allocates space for the selected node matrices and any extra bytes requested by the caller.
-   Returns the render memory handle or NONE. The calling convention matches the original's code. */
+/* Builds the matrix set for the selected sections, reserving extra_bytes after it.
+   Returns the render memory handle or NONE. */
 // @retail 0x3e380 standard
 long s_model_permutations::build_node_matrices(long model_index, byte lod, transform4x3f const *nodes, long *node_count, long extra_bytes)
 {
@@ -1081,9 +1085,9 @@ struct s_scenery_lightmap_view
 };
 CHECK_OFFSET(s_scenery_lightmap_view, lightmap_entry_index, 0x134);
 
-/* Fills in the models to draw for an object: their sections, their matrices and their light. A model that cannot
-   be drawn yet takes no place. Matrices made for the same frame, view and detail level are used again, unless
-   other sections have to stand in for some that are not loaded. */
+/* Packs the drawable models into consecutive slots with their sections, matrices and lighting.
+   First-person models always get fresh matrices. Other models can reuse matrices from this frame and
+   view at the requested detail level if no region needed a fallback. */
 // @retail 0x4b5d0
 void object_render_batch_prepare(bool ignores_first_person, long query_mode, long object_index, real distance, real screen_size,
 	s_object_render_batch *record, point3f const *center, bool is_in_sky)
@@ -1123,10 +1127,11 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			batch->shader_inputs[slot]->node_matrices_stamp.value == view_stamp_get().value;
 		if (reuse)
 			batch->detail_level = previous;
-		// The sections to draw. All models of an object need the same detail level.
+		// Only the first model may fall back to a different detail level.
 		bool fallback;
 		signed char *sections = batch->sections[slot];
-		bool built = object_choose_loaded_detail_level(&batch->region_counts[slot], object_index, batch->uses_first_person_models, batch->render_model_indices[slot],
+		bool built = object_choose_loaded_detail_level(&batch->region_counts[slot], object_index,
+			batch->uses_first_person_models, batch->render_model_indices[slot],
 			&batch->detail_level, previous, sections, &fallback);
 		reuse &= !fallback;
 		bool level_changed = batch->detail_level != initial_level;
@@ -1151,8 +1156,9 @@ void object_render_batch_prepare(bool ignores_first_person, long query_mode, lon
 			{
 				if (batch->shader_inputs[slot] && !batch->uses_first_person_models && !fallback && !level_changed)
 				{
-					// The stamp of view_stamp_get, put together by hand to match the original's code
-					batch->shader_inputs[slot]->node_matrices_stamp.value = (g_render_frame_number & 0x3fffffff) | ((dword)g_render_cache_view_index << 30);
+					// Same layout as u_view_stamp in view_stamp_get. The high two bits identify the player view.
+					batch->shader_inputs[slot]->node_matrices_stamp.value =
+						(g_render_frame_number & 0x3fffffff) | ((dword)g_render_cache_view_index << 30);
 					batch->shader_inputs[slot]->node_matrices_index = batch->matrix_sets[slot];
 				}
 				if (is_in_sky)

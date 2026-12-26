@@ -50,7 +50,8 @@ struct s_swarm_pending_animation
 // faces along the approach projected onto the perpendicular plane. If that fails, only position is set.
 // Requests an animation for a swarm creature and always returns true.
 // @retail 0x28f0e0
-bool swarm_creature_attach_to_body(long creature_index, s_swarm_attachment_marker const *marker, vector3f const *approach_direction, long body_index)
+bool swarm_creature_attach_to_body(long creature_index, s_swarm_attachment_marker const *marker,
+	vector3f const *approach_direction, long body_index)
 {
 	s_swarm_attachment_object *creature = (s_swarm_attachment_object *)object_get(creature_index);
 	vector3f side;
@@ -72,6 +73,8 @@ attach:
 	s_object_header_view *header = &((s_object_header_view *)g_object_headers->data)[creature_index & 0xffff];
 	// Clear the newly attached flag so the creature can still update this tick.
 	header->flags &= ~k_object_header_attached_this_tick_flag;
+
+	// swarm_creature_apply_orientation passes this request to the creature once.
 	if (creature->controller_type == _creature_controller_swarm)
 	{
 		s_swarm_pending_animation *animation = (s_swarm_pending_animation *)((byte *)creature + creature->ai_offset);

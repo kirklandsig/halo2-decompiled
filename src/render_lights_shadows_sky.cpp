@@ -39,6 +39,7 @@
 #include "layout_checks.h"
 
 #include "base_definitions.h"
+#include "split_screen_detail.h"
 #include "particle_tag_views.h"
 #include "globals.h"
 #include "depth_groups_storage.h"
@@ -517,6 +518,18 @@ bool g_render_pass_before_lights_enabled, g_render_pass_after_lights_enabled, g_
 byte g_render_placements_enabled;
 real g_render_object_screen_size_scale, g_render_split_screen_share;
 
+#if GAME_BUILD
+/* the player's setting, or NONE before it is read */
+static long g_split_screen_full_detail = NONE;
+
+bool split_screen_has_full_detail()
+{
+	if (g_split_screen_full_detail == NONE)
+		g_split_screen_full_detail = port_split_screen_full_detail();
+	return g_render_split_screen_active && g_split_screen_full_detail;
+}
+#endif
+
 // Two to four views reduce detail and disable shadows, glow, placements and the two extra passes
 // around the lights.
 // @retail 0x2c490
@@ -559,6 +572,11 @@ void render_set_split_screen_detail(long view_count)
 		g_render_object_detail_level_limit = 4;
 		break;
 	}
+#if GAME_BUILD
+	/* The walls' cheaper forms are chosen by this scale: that of one view, if the player asks for it. */
+	if (split_screen_has_full_detail())
+		g_render_detail_scale = 0.85f;
+#endif
 	g_render_shadows_enabled = enabled;
 	g_render_pass_before_lights_enabled = enabled;
 	g_render_glow_pass_enabled = enabled;
@@ -624,17 +642,17 @@ void screen_transition_reset(void)
 void screen_transition_start(long index)
 {
 	memset(&g_screen_transition_progress_filter, 0, sizeof(g_screen_transition_progress_filter));
-	g_filter_storage.state.active = true;
-	g_filter_storage.state.changed = true;
-	g_filter_storage.state.index = index;
+	g_filter_storage.state.first_frame = true;
+	g_filter_storage.state.running = true;
+	g_filter_storage.state.progress_address = index;
 	real now;
 	if (g_game_time_globals && g_game_time_globals->active)
 		now = g_game_time_globals->game_time * g_game_time_globals->seconds_per_tick;
 	else
 		now = 0.0f;
 	g_filter_storage.state.start.value = now;
-	g_filter_storage.state.elapsed.value = 0.0f;
-	g_filter_storage.state.output.value = 0.0f;
+	g_filter_storage.state.threshold_time.value = 0.0f;
+	g_filter_storage.state.duration.value = 0.0f;
 }
 
 /* The part of g_sky_render_cache in which sky_model_build_nodes saves the node matrices for sky_model_render */
@@ -3956,8 +3974,8 @@ PRIVATE __forceinline real screen_transition_get_game_time()
 // @retail 0x289e0
 bool screen_transition_render()
 {
-	// The changed flag stays set throughout the transition. The active flag marks only the first frame.
-	bool active = g_filter_storage.state.changed;
+	// The running flag stays set throughout the transition. Drawing clears first_frame.
+	bool active = g_filter_storage.state.running;
 	if (active && g_render_globals_definition)
 	{
 		s_render_globals_definition *settings = render_globals_get();
@@ -3975,7 +3993,7 @@ bool screen_transition_render()
 		g_filter_buffer_storage.state.zoom_step_y = 0.05000000074505806f;
 		g_filter_buffer_storage.state.distortion_scale_x = 0.0f;
 		g_filter_buffer_storage.state.distortion_scale_y = 0.0f;
-		if (g_filter_storage.state.active)
+		if (g_filter_storage.state.first_frame)
 		{
 			// The first frame starts with empty targets.
 			g_filter_buffer_storage.state.primary_target_index = _render_target_offscreen;
@@ -3992,7 +4010,7 @@ bool screen_transition_render()
 		}
 		// The progress, from the value that the starter gave or from the time
 		real fraction = 0.0f;
-		real *override_value = (real *)g_filter_storage.state.index;
+		real *override_value = (real *)g_filter_storage.state.progress_address;
 		if (override_value)
 		{
 			if (*override_value < 0.0f)
@@ -4002,14 +4020,14 @@ bool screen_transition_render()
 			else
 				fraction = *override_value;
 		}
-		else if (g_filter_storage.state.output.value > 0.0f)
+		else if (g_filter_storage.state.duration.value > 0.0f)
 		{
 			real elapsed = screen_transition_get_game_time() - g_filter_storage.state.start.value;
 			if (elapsed < 0.0f)
 				elapsed = 0.0f;
 			else
 				elapsed = game_time_get_seconds() - g_filter_storage.state.start.value;
-			real ratio = elapsed / g_filter_storage.state.output.value;
+			real ratio = elapsed / g_filter_storage.state.duration.value;
 			if (ratio < 0.0f)
 				fraction = 0.0f;
 			else if (ratio > 1.0f)
@@ -4018,8 +4036,9 @@ bool screen_transition_render()
 				fraction = ratio;
 		}
 		g_filter_buffer_storage.state.progress = screen_transition_smooth_progress(fraction);
-		if (g_filter_buffer_storage.state.progress > 0.15000000596046448f && g_filter_storage.state.elapsed.value == 0.0f)
-			g_filter_storage.state.elapsed.value = screen_transition_get_game_time();
+		if (g_filter_buffer_storage.state.progress > 0.15000000596046448f &&
+			g_filter_storage.state.threshold_time.value == 0.0f)
+			g_filter_storage.state.threshold_time.value = screen_transition_get_game_time();
 		// Where the pictures are: the whole screen, and a screen that slides in from the right
 		real slide_x = (1.0f - g_filter_buffer_storage.state.progress) * 640.0f;
 		real fade_raw = 1.0f - g_filter_buffer_storage.state.progress * g_filter_buffer_storage.state.progress;
@@ -4050,7 +4069,7 @@ bool screen_transition_render()
 		for (long i = 0; i < 3; ++i)
 		{
 			real phase = 0.0f;
-			real started = g_filter_storage.state.elapsed.value;
+			real started = g_filter_storage.state.threshold_time.value;
 			if (started != 0.0f)
 			{
 				phase = screen_transition_get_game_time() - started < 0.0f ? 0.0f : screen_transition_get_game_time() - started;
@@ -4084,12 +4103,12 @@ bool screen_transition_render()
 		if (g_filter_buffer_storage.state.is_blur_enabled || g_filter_buffer_storage.state.is_distortion_enabled)
 		{
 			g_filter_buffer_storage.state.zoom_strength = 0.0f;
-			g_filter_buffer_storage.state.field_40 = 0;
+			g_filter_buffer_storage.state.is_blur_pass = 0;
 			g_filter_buffer_storage.state.uses_warp_coordinates = g_filter_buffer_storage.state.is_distortion_enabled;
 			g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
 			screen_quad_draw(screen_transition_distort_begin, 0, screen_transition_vertex, 0, 0);
 			g_filter_buffer_storage.state.zoom_strength = 0.0f;
-			g_filter_buffer_storage.state.field_40 = 0;
+			g_filter_buffer_storage.state.is_blur_pass = 0;
 			g_filter_buffer_storage.state.uses_warp_coordinates = 0;
 			g_filter_buffer_storage.state.output_target_index = _render_target_frame_buffer;
 			screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
@@ -4098,25 +4117,25 @@ bool screen_transition_render()
 			if (g_filter_buffer_storage.state.is_blur_enabled)
 			{
 				g_filter_buffer_storage.state.zoom_strength = 1.0f;
-				g_filter_buffer_storage.state.field_40 = 0;
+				g_filter_buffer_storage.state.is_blur_pass = 0;
 				g_filter_buffer_storage.state.uses_warp_coordinates = 0;
 				g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.alternate_target_index;
 				screen_quad_draw(screen_transition_copy_begin, 0, screen_transition_vertex, 0, 0);
 				g_filter_buffer_storage.state.zoom_strength = 2.0f;
-				g_filter_buffer_storage.state.field_40 = 1;
+				g_filter_buffer_storage.state.is_blur_pass = 1;
 				g_filter_buffer_storage.state.uses_warp_coordinates = 0;
 				g_filter_buffer_storage.state.output_target_index = g_filter_buffer_storage.state.primary_target_index;
 				screen_quad_draw(screen_transition_blur_begin, 0, screen_transition_vertex, 0, 0);
 			}
 		}
-		active = g_filter_storage.state.changed;
-		g_filter_storage.state.active = 0;
+		active = g_filter_storage.state.running;
+		g_filter_storage.state.first_frame = 0;
 	}
-	if (!g_filter_storage.state.index && g_filter_buffer_storage.state.progress == 1.0f)
+	if (!g_filter_storage.state.progress_address && g_filter_buffer_storage.state.progress == 1.0f)
 	{
 		memset(&g_filter_storage.state, 0, sizeof(g_filter_storage.state));
 		memset(g_filter_buffer_storage.data, 0, sizeof(g_filter_buffer_storage.data));
-		return g_filter_storage.state.changed;
+		return g_filter_storage.state.running;
 	}
 	return active;
 }

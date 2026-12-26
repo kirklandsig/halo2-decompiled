@@ -23,7 +23,8 @@ enum
 	_weapon_lookup_exact = 0
 };
 
-// Both marker searches start with the exact names. A weapon search tries the wildcard class first.
+// Both marker searches start with the exact names. The weapon fallbacks replace the class,
+// then the mode, then both with "any".
 enum
 {
 	_marker_pair_exact = 0,
@@ -141,7 +142,7 @@ s_graph_inheritance *animation_graph_resolve_node_mapping(s_graph_tag *graph, c_
 		}
 		else if (inheritance->graph_tag_index != NONE)
 		{
-			// The lookup still requests the clip when no mapping can be returned.
+			// The discarded lookup repeats the resource request when no mapping can be returned.
 			animation_graph_resolve_and_request(graph, animation_id);
 		}
 	}
@@ -375,12 +376,12 @@ CHECK_SIZE(s_graph_pair_iterator, 0x14);
 CHECK_OFFSET(s_graph_pair_iterator, index, 0x8);
 CHECK_OFFSET(s_graph_pair_iterator, step, 0xa);
 
-// The caller supplies the mode and class. Marker a is on the unit or arms, b on the target or weapon.
+// The caller supplies the mode and class. The target marker belongs to the target object or weapon.
 // @retail 0x1dd7a0
 void animation_marker_pair_iterator_reset(long *iterator)
 {
-	((s_graph_pair_iterator *)iterator)->a = NONE;
-	((s_graph_pair_iterator *)iterator)->b = NONE;
+	((s_graph_pair_iterator *)iterator)->marker_name = NONE;
+	((s_graph_pair_iterator *)iterator)->target_marker_name = NONE;
 	((s_graph_pair_iterator *)iterator)->index = NONE;
 	((s_graph_pair_iterator *)iterator)->step = _marker_pair_exact;
 	((s_graph_pair_iterator *)iterator)->mode = NONE;
@@ -426,7 +427,7 @@ void animation_graph_resolve_clip(s_graph_tag *graph, c_animation_in_graph anima
 	*animation = graph_animation_get(*clip_graph, animation_id.index);
 }
 
-// Queue only this graph's streamed resources at predicted priority.
+// Request only this graph's streamed resources at predicted priority.
 // @retail 0x1ddab0
 void animation_graph_request_local_resources(s_graph_tag *graph)
 {
@@ -481,9 +482,8 @@ void animation_graph_get_codec_input(s_animation_data *codec_input, s_graph_tag 
 	}
 }
 
-/* The two lists can be requested independently. The second uses predicted priority.
-   This helper is separate to match the original's code, which repeats it inside the lookups
-   through graph_resources_request. */
+/* Request either or both lists of streamed resources for an exact weapon type.
+   urgent_resources uses urgent priority and resources uses predicted priority. */
 PRIVATE __forceinline void graph_type_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted)
 {
@@ -560,13 +560,15 @@ void animation_graph_request_weapon_resources(s_graph_tag *graph, long mode, lon
 		animation_graph_request_weapon_fallbacks(graph, mode, weapon_class, weapon_type, urgent, predicted);
 		for (i = 0; i < graph->inheritance_count; i++)
 		{
-			animation_graph_request_weapon_fallbacks(graph_inherited_get(graph, i), mode, weapon_class, weapon_type, urgent, predicted);
+			animation_graph_request_weapon_fallbacks(graph_inherited_get(graph, i), mode, weapon_class,
+				weapon_type, urgent, predicted);
 		}
 	}
 }
 
 /* The next two do the same as animation_graph_request_weapon_fallbacks and
-   animation_graph_request_weapon_resources. They are repeated to match the original's code. */
+   animation_graph_request_weapon_resources. They are repeated to match the original's code. The animation lookups
+   use this path. */
 PRIVATE __forceinline void graph_kinds_resources_request(s_graph_tag *graph, long mode, long weapon_class, long weapon_type,
 	bool urgent, bool predicted)
 {
@@ -661,7 +663,7 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 	{
 		s_graph_transition_group *group = &transition_groups[group_index];
 
-		if (group->name == source_set && group->unknown0a == source_key_0 && group->unknown0b == source_key_1)
+		if (group->name == source_set && group->source_key_0 == source_key_0 && group->source_key_1 == source_key_1)
 		{
 			long transition_index;
 
@@ -670,7 +672,7 @@ c_animation_in_graph s_graph_weapon_type::find_transition(long source_set, char 
 				s_graph_transition *transition = &group->transitions[transition_index];
 
 				if (transition->destination_mode == destination_mode && transition->destination_set == destination_set &&
-					transition->unknown0e == destination_key_0 && transition->unknown0f == destination_key_1 &&
+					transition->destination_key_0 == destination_key_0 && transition->destination_key_1 == destination_key_1 &&
 					transition->event_kind == event_kind)
 				{
 					return transition->animation_id;
@@ -713,8 +715,8 @@ bool animation_graph_next_suspension(s_graph_suspension_iterator *iterator, s_gr
 	return false;
 }
 
-/* Searches this graph first, then inherited graphs in order, stopping at the first match or null
-   graph. The null check on this matches the original's code. */
+/* Search this graph first, then inherited graphs in order. Stop at the first match or null graph. A match requests
+   the clip's variants. The null check on this matches the original's code. */
 // @retail 0x1dd0b0
 c_animation_in_graph s_graph_tag::animation_by_name(long name)
 {
@@ -925,8 +927,8 @@ bool animation_graph_next_mode_pair(s_graph_tag *graph, s_graph_pair_iterator *i
 		{
 			s_graph_pair *pair = &entry->pairs[index];
 
-			iterator->a = pair->a;
-			iterator->b = pair->b;
+			iterator->marker_name = pair->marker_name;
+			iterator->target_marker_name = pair->target_marker_name;
 			iterator->index = (short)index;
 			is_found = true;
 			break;
@@ -949,7 +951,8 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 		// Find the list for this mode and weapon class, skipping absent combinations.
 		while (iterator->step < k_weapon_pair_step_count && !entry)
 		{
-			/* The lookup is repeated in each case to match the original's code. */
+			// The lookup is repeated in each case to match the original's code. The class search uses that mode's
+			// children.
 			short search_step = iterator->step;
 			s_graph_mode_entry *mode_entry;
 			switch (search_step)
@@ -1025,8 +1028,8 @@ bool animation_graph_next_weapon_pair(s_graph_tag *graph, s_graph_pair_iterator 
 			{
 				s_graph_pair *pair = &entry->pairs[index];
 
-				iterator->a = pair->a;
-				iterator->b = pair->b;
+				iterator->marker_name = pair->marker_name;
+				iterator->target_marker_name = pair->target_marker_name;
 				iterator->index = (short)index;
 				return true;
 			}
@@ -1080,7 +1083,7 @@ void animation_graph_build_mirrored_pose(s_graph_tag *graph, transform4x3f *matr
 			}
 			matrix4x3_from_orientation(&local_matrix, &orientations[node_index]);
 
-			// Reflect just the attachment node. Its children inherit the new pose.
+			// Reparent and mirror just the mirrored node. Its children inherit the new pose.
 			if (mirrored_node_index == node_index)
 			{
 				parent = &matrices[mirror_parent_index];
@@ -1257,7 +1260,7 @@ c_animation_in_graph s_graph_tag::animation_get(long mode, long weapon_class, lo
 			*found_weapon_type = iterator_weapon_type;
 		}
 
-		// Load urgent resources for both the requested names and the matching names.
+		// Request the clip and urgent resources for both the requested names and the matching names.
 		if (result.index != NONE)
 		{
 			animation_graph_request_variants(this, result);
@@ -1330,7 +1333,7 @@ c_animation_in_graph s_graph_tag::overlay_get(long mode, long weapon_class, long
 			*found_weapon_type = iterator_weapon_type;
 		}
 
-		// Load urgent resources for both the requested names and the matching names.
+		// Request the clip and urgent resources for both the requested names and the matching names.
 		if (result.index != NONE)
 		{
 			animation_graph_request_variants(this, result);
@@ -1358,7 +1361,7 @@ c_animation_in_graph s_graph_tag::transition_find(long mode, long weapon_class, 
 		long iterator_weapon_type = NONE;
 		s_graph_weapon_type *weapon_type_entry;
 
-		/* Written this way to match the original's code. */
+		// Written this way to match the original's code. The resource request below uses the destination mode.
 		long const *mode_reference = &mode;
 
 		iterator.graph = this;

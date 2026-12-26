@@ -3,8 +3,8 @@
 #ifndef GAME_MEMORY_STAGE_CALLBACKS_H
 #define GAME_MEMORY_STAGE_CALLBACKS_H
 
-/* The memory stages (game_memory_select_stage). The first is for everything but a campaign on this machine
-   alone. The others are for such a campaign, by whether the user is connected to the online service. */
+/* The shared heap serves multiplayer, the menus and distributed campaigns. Other campaigns use
+   separate heaps according to cooperative play and whether the player is signed in online. */
 enum e_game_memory_stage
 {
 	_game_memory_stage_none,
@@ -15,8 +15,12 @@ enum e_game_memory_stage
 	_game_memory_stage_cooperative_campaign
 };
 
+enum { k_game_memory_stage_callback_count = 8 };
+
 struct s_callback_pair;
 
-extern s_callback_pair g_game_memory_stage_callback_table[8];
+/* A stage change calls each disposal routine before freeing the heap and initializes each subsystem
+   after allocating the new heap. Both passes follow table order. */
+extern s_callback_pair g_game_memory_stage_callback_table[k_game_memory_stage_callback_count];
 
 #endif

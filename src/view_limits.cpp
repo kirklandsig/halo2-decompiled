@@ -50,16 +50,23 @@ long g_actor_behavior_share_sightings_mask = 0x7fc;
 long g_actor_behavior_wait_mask = 0x17fc;
 long g_actor_behavior_prop_spacing_mask = 0x780;
 long g_actor_behavior_smash_obstacle_mask = 0x7f8;
-static c_slot_mask_initializer actor_default_initialize_mask(g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);
-static c_slot_mask_initializer actor_formation_initialize_mask(g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask);
-static c_slot_mask_initializer actor_share_sightings_initialize_mask(g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask);
-static c_slot_mask_initializer actor_wait_initialize_mask(g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);
-static c_slot_mask_initializer actor_keep_distance_initialize_mask(g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);
-static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);
 
-/* The small models placed over the ground are drawn up to 8, 16 or 24 units away by their class and fade out
-   from 5 1/3, 10 2/3 and 16 units on. The scale is 1 / (far - near) and the bias far / (far - near), rounded
-   as in the original. */
+static c_slot_mask_initializer actor_default_initialize_mask(
+	g_actor_behavior_default.head.mask, g_actor_behavior_default_mask);
+static c_slot_mask_initializer actor_formation_initialize_mask(
+	g_actor_behavior_formation.base.head.mask, g_actor_behavior_formation_mask);
+static c_slot_mask_initializer actor_share_sightings_initialize_mask(
+	g_actor_behavior_share_sightings.base.head.mask, g_actor_behavior_share_sightings_mask);
+static c_slot_mask_initializer actor_wait_initialize_mask(
+	g_actor_behavior_wait.head.mask, g_actor_behavior_wait_mask);
+static c_slot_mask_initializer actor_keep_distance_initialize_mask(
+	g_actor_behavior_keep_distance.head.mask, g_actor_behavior_prop_spacing_mask);
+static c_slot_mask_initializer actor_smash_obstacle_initialize_mask(
+	g_actor_behavior_smash_obstacle.mask, g_actor_behavior_smash_obstacle_mask);
+
+/* The three classes of ground detail begin fading at 5 1/3, 10 2/3 and 16 units and finish at 8, 16 and
+   24 units respectively. A batch stays in the draw list while the near edge of its bounding sphere is
+   within the far distance. The fade scale is 1 / (far - near) and the bias is far / (far - near). */
 extern real g_placement_draw_distance_table[3], g_placement_fade_scale_table[3], g_placement_fade_bias_table[3];
 struct c_detail_distance_initializer
 {
@@ -78,8 +85,8 @@ struct c_detail_distance_initializer
 };
 static c_detail_distance_initializer initialize_detail_distances;
 
-/* The response of a projectile to a material that its definition does not list. Its three effect references
-   are empty: a group and no index each. Everything else in it is zero. */
+/* If neither the material nor any of its parents has a response, the projectile defaults to detonation.
+   The three effect references have an effect group and no tag index. Everything else is zero. */
 struct s_projectile_material_response;
 extern s_projectile_material_response g_projectile_impact_fallback;
 struct c_default_response_initializer

@@ -6,9 +6,9 @@
 
 // The broad phase reports a new pair, so the volume skips the duplicate check used during refiltering.
 // @retail 0x315e70
-void c_havok_volume_pair_notifier::slot_1(void const *value)
+void c_havok_volume_pair_notifier::slot_1(void const *overlap)
 {
-	s_havok_volume_overlap_pair const *pair = (s_havok_volume_overlap_pair const *)value;
+	s_havok_volume_overlap_pair const *pair = (s_havok_volume_overlap_pair const *)overlap;
 	if (pair->a->type == 2)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);
@@ -27,9 +27,9 @@ void c_havok_volume_pair_notifier::slot_1(void const *value)
 
 // The volume receives the removal even if a listener rejected the body when the overlap began.
 // @retail 0x315ef0
-void c_havok_volume_pair_notifier::slot_2(void const *value)
+void c_havok_volume_pair_notifier::slot_2(void const *overlap)
 {
-	s_havok_volume_overlap_pair const *pair = (s_havok_volume_overlap_pair const *)value;
+	s_havok_volume_overlap_pair const *pair = (s_havok_volume_overlap_pair const *)overlap;
 	if (pair->a->type == 2)
 	{
 		c_havok_volume_pair_body *a = static_cast<c_havok_volume_pair_body *>(pair->a);

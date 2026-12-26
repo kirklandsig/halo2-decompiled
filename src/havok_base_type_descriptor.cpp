@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): the type descriptor at the root of all described types. It has a name
-// only; other descriptors point to it as their parent.
+// Havok's hkSerializable descriptor has a name but no parent, callbacks or members.
+// World objects, shapes and constraints use it as their base descriptor.
 #include "havok_type_descriptor.h"
 #include "havok_base_type_descriptor.h"
 

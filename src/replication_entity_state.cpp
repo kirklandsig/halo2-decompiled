@@ -8,20 +8,21 @@
 // @retail 0x99690
 c_replication_entity_channel *replication_entity_set_state(c_replication_entity_channel *self, long handle, long new_state)
 {
-	long i = handle & k_entity_index_mask;
-	short old_state = (short)self->entries[i].state;
+	long index = handle & k_entity_index_mask;
+	short old_state = (short)self->entries[index].state;
 
 	if (new_state == old_state)
 		return self;
-	s_replication_entity_slot *slot = &self->table->slots[i];
+	s_replication_entity_slot *slot = &self->table->slots[index];
 
+	// Remove this entity from the old count before counting it in the new state.
 	if (old_state == _replication_entity_awaits_creation)
 		self->pending_creation_count--;
 	else if (old_state == _replication_entity_known)
 	{
 		if (slot->deletion_views & (1 << self->view_index))
 			self->pending_deletion_count--;
-		else if (self->entries[i].dirty_fields)
+		else if (self->entries[index].dirty_fields)
 			self->pending_update_count--;
 	}
 
@@ -31,42 +32,44 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 	{
 		if (slot->deletion_views & (1 << self->view_index))
 			self->pending_deletion_count++;
-		else if (self->entries[i].dirty_fields)
+		else if (self->entries[index].dirty_fields)
 			self->pending_update_count++;
 	}
 
+	// Unlink a departing slot, or put a newly active slot at the front.
 	if (new_state == _replication_entity_absent)
 	{
-		self->entries[i].handle = NONE;
-		if (self->first_active_index == i)
+		self->entries[index].handle = NONE;
+		if (self->first_active_index == index)
 		{
-			self->first_active_index = self->entries[i].next_active_index;
+			self->first_active_index = self->entries[index].next_active_index;
 		}
 		else
 		{
-			long j = 0;
+			// The list has no back links. Find the slot that points here.
+			long previous = 0;
 			do
 			{
-				if (self->entries[j].next_active_index == i)
+				if (self->entries[previous].next_active_index == index)
 				{
-					self->entries[j].next_active_index = self->entries[i].next_active_index;
+					self->entries[previous].next_active_index = self->entries[index].next_active_index;
 					break;
 				}
-				j++;
+				previous++;
 			}
-			while (j < k_entity_slot_count);
+			while (previous < k_entity_slot_count);
 		}
-		self->entries[i].next_active_index = (short)NONE;
-		self->entries[i].was_creation_sent = 0;
+		self->entries[index].next_active_index = (short)NONE;
+		self->entries[index].was_creation_sent = 0;
 	}
-	else if (self->entries[i].state == _replication_entity_absent)
+	else if (self->entries[index].state == _replication_entity_absent)
 	{
-		self->entries[i].handle = handle;
-		self->entries[i].dirty_fields = 0;
-		self->entries[i].last_send_time = 0;
-		self->entries[i].next_active_index = (short)self->first_active_index;
-		self->first_active_index = i;
+		self->entries[index].handle = handle;
+		self->entries[index].dirty_fields = 0;
+		self->entries[index].last_send_time = 0;
+		self->entries[index].next_active_index = (short)self->first_active_index;
+		self->first_active_index = index;
 	}
-	self->entries[i].state = (short)new_state;
+	self->entries[index].state = (short)new_state;
 	return self;
 }

@@ -44,8 +44,8 @@ enum
 	_marker_cover_3 = 0x0b0006c2,
 	k_ring_count = 2,
 	k_ring_spoke_count = 8,
-	k_marker_word_shift = 5,
-	k_marker_bit_mask = 31
+	k_bits_per_dword_shift = 5,
+	k_bits_per_dword_mask = 31
 };
 
 #define k_dynamic_firing_point_limit 32
@@ -79,8 +79,9 @@ struct s_cover_ai_property
 CHECK_SIZE(s_cover_ai_property, 0x10);
 
 // The ground point and axes stay as they were when the set was created.
-// A ring grows one slot at a time. Cover reserves a slot for every possible
-// marker and activates it only when an actor finds a way to it.
+// For rings, count is the number of points accepted so far. For cover it stays at 32 so each
+// marker keeps its slot number. The active bits mark slots that passed the trace from the
+// owner's ground point and the cluster check.
 struct s_dynamic_firing_set
 {
 	short salt;
@@ -135,8 +136,8 @@ void dynamic_firing_points_set_owner(long actor_index, long owner_index)
 	}
 }
 
-// Makes an empty set for an object and notes the object's place and axes. Returns NONE if there is no
-// pathfinding sector under the object or the pool is full.
+// Saves the root object's ground point and sector and the owner's own axes in world space.
+// Returns NONE if there is no ground sector or the pool is full.
 // @retail 0x26d3f0
 long dynamic_firing_points_allocate(long object_index, short type)
 {
@@ -240,11 +241,12 @@ CHECK_OFFSET(s_record_motion_view, matrix.left, 0x48);
 CHECK_OFFSET(s_record_motion_view, matrix.up, 0x54);
 CHECK_OFFSET(s_record_motion_view, matrix.position, 0x60);
 
-// Poses 1 and 2 step in opposite directions along the marker's horizontal left axis.
-// All poses step back along its projected up axis and keep the marker's height.
+// The firing position search calls poses 1, 2 and 3 right, left and center. Pose 1 steps along
+// the marker's horizontal left axis, pose 2 steps against it and pose 3 has no side offset.
+// All three step back along the marker's projected up axis and keep its height.
 // @retail 0x26e180
 bool dynamic_firing_points_project_marker(long record_index, s_record_motion_view const *marker, short pose,
-	point3f *reported_point, s_path_node_position *output, long *output_sector)
+	point3f *output_world_point, s_path_node_position *output, long *output_sector)
 {
 	bool result = false;
 	s_dynamic_firing_set *record = DYNAMIC_FIRING_SET_GET(record_index);
@@ -292,8 +294,8 @@ bool dynamic_firing_points_project_marker(long record_index, s_record_motion_vie
 					output->output_index = output_index;
 					if (path_find_reachable_sector(&record->point.point, &output->point, record->sector_index, output_sector))
 					{
-						if (reported_point)
-							*reported_point = point;
+						if (output_world_point)
+							*output_world_point = point;
 						result = true;
 					}
 					else
@@ -351,8 +353,8 @@ s_firing_position_definition_view *__stdcall dynamic_firing_points_get_entry(s_r
 	long index = reference.entry_index;
 	s_dynamic_firing_set *record =
 		&((s_dynamic_firing_set *)g_ai_dynamic_firing_points->data)[reference.block_or_type & k_dynamic_firing_set_index_mask];
-	if (index >= 0 && index < record->count && (record->active[index >> (long)k_marker_word_shift] &
-		(1 << (index & (long)k_marker_bit_mask))))
+	if (index >= 0 && index < record->count && (record->active[index >> (long)k_bits_per_dword_shift] &
+		(1 << (index & (long)k_bits_per_dword_mask))))
 		result = &record->entries[index];
 	return result;
 }
@@ -404,12 +406,12 @@ CHECK_OFFSET(s_dynamic_firing_position, facing_angles, 0x18);
 // These shifts use the unsigned high bit when the last marker is active.
 PRIVATE __forceinline bool location_entry_active(dword const *bits, long index)
 {
-	return (bits[index >> (long)k_marker_word_shift] & (1UL << (index & (long)k_marker_bit_mask))) != 0;
+	return (bits[index >> (long)k_bits_per_dword_shift] & (1UL << (index & (long)k_bits_per_dword_mask))) != 0;
 }
 
 PRIVATE __forceinline void location_entry_activate(dword *bits, long index)
 {
-	bits[index >> (long)k_marker_word_shift] |= 1UL << (index & (long)k_marker_bit_mask);
+	bits[index >> (long)k_bits_per_dword_shift] |= 1UL << (index & (long)k_bits_per_dword_mask);
 }
 
 // Puts a firing point into a slot. Returns false if the index is not valid or no cluster is found
@@ -433,7 +435,7 @@ bool dynamic_firing_points_add_marker(long record_index, s_path_node_position co
 			long leaf_index = bsp3d_find_leaf((s_bsp3d *)g_structure_collision_bsp, 0, &position);
 			if (leaf_index == NONE)
 				goto done;
-			// Both cluster lookups read the leaf as an unsigned word before testing the signed slot.
+			// Both cluster lookups read the leaf's cluster_index as an unsigned word before testing entry->cluster_index.
 			entry->cluster_index = *(word *)&g_loaded_level_section->leaves[leaf_index].cluster_index;
 			if (entry->cluster_index == NONE)
 				goto done;
@@ -497,8 +499,8 @@ short __stdcall dynamic_firing_points_collect_markers(long object_index, s_objec
 }
 
 // Traces eight spokes at 1.2 times the object's radius and eight more at 2.2 times, rotated 22.5 degrees.
-// Skips blocked traces and points without a cluster. If no BSP leaf is found, the slot keeps its old cluster.
-// The local order and unused saved_pathfinding match the original's code.
+// Only clear traces reach the ground probe. The set can be returned with no active points. The local order and unused
+// saved_pathfinding match the original's code.
 // @retail 0x26d570
 long dynamic_firing_points_generate_rings(long object_index)
 {
@@ -532,7 +534,8 @@ long dynamic_firing_points_generate_rings(long object_index)
 					(real)((double)radius * k_inner_ring_radius_scale + (real)ring * radius), NULL,
 					(s_path_trace_result *)&trace) && !trace.blocked)
 				{
-					// Start the ground probe above the end of the trace, in world space.
+					// Raise the trace endpoint half a unit before converting it to world space.
+					// path_probe_ground_along_axis starts another half unit above the supplied point.
 					real trace_distance = trace.distance;
 					point3f point;
 					real_point3d_set(&point, direction.i * trace_distance + origin->x,
@@ -552,7 +555,7 @@ long dynamic_firing_points_generate_rings(long object_index)
 					entry->sector_index = path_probe_ground_along_axis(g_real_math_up3d, &world,
 						(long *)&entry->location, &collision);
 
-					// Look up the cluster just above the ground contact.
+					// Look up the cluster just above the hit, or above the end of the probe on a miss.
 					point3f const &contact = collision.point;
 					vector3f const *up = g_real_math_up3d;
 					point.x = up->i * k_ring_cluster_probe_height + contact.x;
@@ -562,7 +565,8 @@ long dynamic_firing_points_generate_rings(long object_index)
 					if (leaf_index != NONE)
 						entry->cluster_index = *(word *)&g_loaded_level_section->leaves[leaf_index].cluster_index;
 
-					// Keep only positions with a cluster. Ring points have no cover pose.
+					// A missing leaf leaves cluster_index untouched. A fresh slot starts at zero,
+					// which passes this test. A previous rejection can have left NONE here.
 					if (entry->cluster_index != NONE)
 					{
 						entry->flags |= k_firing_position_standing_flag;
@@ -605,7 +609,8 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 			actor->location_record_update_count = 0;
 			if (record_index == NONE)
 			{
-				record_index = dynamic_firing_points_find(actor->location_record_owner_index, _dynamic_firing_set_rings);
+				record_index = dynamic_firing_points_find(actor->location_record_owner_index,
+					_dynamic_firing_set_rings);
 				// The original compiler reloads the owner after searching the pool.
 				if (record_index == NONE)
 					record_index = dynamic_firing_points_generate_rings(
@@ -628,7 +633,8 @@ void __stdcall dynamic_firing_points_update_actor(long actor_index)
 failure:
 		if (actor->location_record_index != NONE)
 			dynamic_firing_points_detach_actor(actor_index);
-		// Give up on this owner after five seconds of consecutive failed tests.
+		// A failed allocation or validity check starts the count at one. Only failed attachment
+		// tests let it grow past five seconds.
 		++actor->location_record_update_count;
 		if ((real)actor->location_record_update_count * g_game_time_globals->seconds_per_tick >
 			k_dynamic_attach_failure_timeout_seconds)

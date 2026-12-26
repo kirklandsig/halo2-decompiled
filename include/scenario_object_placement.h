@@ -21,7 +21,7 @@ struct s_scenario_block;
 struct s_object_placement_data;
 
 /* Creation on demand bypasses the automatic placement flag. An explicit BSP mask still applies. */
-bool __fastcall object_placement_can_spawn_here(s_scenario_object_placement const *datum, bool force);
+bool __fastcall object_placement_can_spawn_here(s_scenario_object_placement const *record, bool force);
 
 void __fastcall object_placement_restore_hidden(long object_index);
 
@@ -32,8 +32,8 @@ void __stdcall object_placement_on_bsp_change(short bsp_index);
 /* Build placement data from the palette tag and scenario overrides. For scenery, a multiplayer game type
    mask can override the usual creation flag. */
 bool __fastcall object_placement_build_from_scenario(
-	s_scenario_block *palette, long type, long unknown10, s_scenario_object_placement const *datum,
-	bool unknown, s_object_placement_data *data);
+	s_scenario_block *palette, long type, long placement_index, s_scenario_object_placement const *record,
+	bool start_at_rest, s_object_placement_data *placement);
 
 /* The caller can skip objects whose unique identifiers are already present. */
 void __fastcall object_placement_spawn_map_objects(bool skip_existing);
@@ -42,7 +42,7 @@ void __fastcall object_placement_spawn_map_objects(bool skip_existing);
    persistent objects belong to the map load. */
 void __fastcall object_placement_spawn_missing_bsp_objects();
 
-/* Skip placement only when both cutscene flags at offsets 5 and 7 are set. */
+/* A playing cutscene can suppress object placement. */
 void object_placement_on_bsp_load(void);
 
 #endif

@@ -81,14 +81,14 @@ bool __stdcall online_logon_finish(s_online_operation_record *task)
 				}
 			}
 
-			// Refresh per-user state even when only the signed-in players changed.
+			// Refresh user state and start voice even when only the signed-in players changed.
 			online_mutelists_refresh(users);
 			online_presence_clear(users);
 			voice_start_engine();
 			controller = player_slot_find_online_user(users);
 			bungienet_user_settings_request_all();
 
-			// Start the shared downloads and friends service once per connection.
+			// Start the shared downloads, friends service and new-content check once per connection.
 			if (task->type == _online_task_type_logon)
 			{
 				online_file_request_receive(&g_network_configuration_online_file, controller);

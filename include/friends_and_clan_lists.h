@@ -1,5 +1,5 @@
-/* The player data behind the online menus (src/friends_and_clan_lists.cpp): the friends list, the clan
-   members list and the tasks that fill them. */
+/* The online menus keep friends, clan members and invitations for one controller.
+   Background tasks refresh the lists and report changes to the wait screen. */
 
 #ifndef FRIENDS_AND_CLAN_LISTS_H
 #define FRIENDS_AND_CLAN_LISTS_H
@@ -9,8 +9,9 @@
 #include <xonline.h>
 
 #include "local_clan_info.h"
+#include "online_tasks.h"
 
-struct s_record_pool;
+enum { k_friend_name_length = 48 };
 
 /* When valid is set, info holds the user's clan. is_clan_list_ready marks a completed listing. */
 struct s_local_clan_cache
@@ -25,12 +26,13 @@ struct s_local_clan_cache
    but nothing puts entries into them. */
 struct s_online_player_data_globals
 {
-	long controller_index;
+	long controller_index; /* NONE after friends_list_reset */
 	s_record_pool *friends_list;
 	s_record_pool *clan_members_list;
 	s_record_pool *clan_member_reference_data;
 	s_record_pool *player_clan_map;
 	s_record_pool *clan_display_names;
+	/* Each task index is NONE when the task is absent. */
 	long presence_task_index;
 	long friends_task_index;
 	long clan_members_task_index;
@@ -51,33 +53,28 @@ struct s_online_player_data_globals
 	s_local_clan_cache local_clan;
 };
 
-extern s_online_player_data_globals g_online_player_data;
-
-/* An element of clan_member_reference_data: the datum index of an entry of the clan list, so that the menu can sort
-   the references. */
+/* The clan menu sorts these references instead of moving the members in the list. */
 struct s_friend_player_reference
 {
-	byte unknown0[4];
+	byte slot_header[4]; /* The first two bytes hold the record pool salt. */
 	long player_index;
 };
 
-/* the XUID of a player's clan, all zero if the clan is not known */
+/* The lists store a clan XUID as three 32-bit words. All zero means no known clan. */
 struct s_friend_clan_id
 {
-	dword unknown0;
-	dword unknown4;
-	dword unknown8;
+	dword user_id_low;
+	dword user_id_high;
+	dword user_flags;
 };
-
-enum { k_friend_name_length = 48 };
 
 /* Both lists end with an empty entry whose ID is zero. The menu shows the gamertag and may add a clan
    name or rank. status_flags combines the flags from online_friend_state_get_flags and online presence
    (e_friend_flag_bit). */
 struct s_friend
 {
-	byte unknown00[2];
-	short list_index;
+	byte salt[2];
+	short list_index; /* Order supplied by the list update, before the menu sorts it. */
 	union
 	{
 		XUID xuid;
@@ -85,7 +82,7 @@ struct s_friend
 		{
 			dword user_id_low;
 			dword user_id_high;
-			dword unknown0c;
+			dword user_flags;
 		};
 	};
 	union
@@ -109,12 +106,14 @@ struct s_friend
 	DWORD title_id;
 	s_friend_clan_id clan_id;
 	word name[k_friend_name_length];
-	byte state_data_size;
-	byte state_data[4];
+	byte state_data_size; /* Reported byte count. Only the first four bytes fit here. */
+	byte state_data[k_online_notification_state_size];
 	byte unknowna1[0xa4 - 0xa1];
 };
 
 class c_online_task_screen;
+
+extern s_online_player_data_globals g_online_player_data;
 
 /* Closes the screen's task and keeps the result it ended with for the error dialog. */
 void __fastcall online_task_screen_dispose_task(c_online_task_screen *screen);
@@ -122,9 +121,11 @@ void __fastcall online_task_screen_dispose_task(c_online_task_screen *screen);
 /* Closes the task and takes the callback off, which makes the screen close at its next update. */
 void __fastcall online_task_screen_finish(c_online_task_screen *screen);
 
+/* Waits while the task runs, then finishes the screen and shows a dialog on failure. */
 void __stdcall online_task_screen_end_with_error(c_online_task_screen *screen);
 
-/* Closes the wait screen after joining, making or leaving a clan, and forgets the user's old clan details. */
+/* Once the task ends, refreshes the controller's clan, clears the cache and sends the session
+   record even on failure. */
 void __stdcall online_task_screen_end_clan_change(c_online_task_screen *screen);
 
 /* Clears the cached clan record after a rank change, a member removal or a declined or blocked invitation.
@@ -140,19 +141,22 @@ bool __fastcall clan_members_list_is_ready();
 /* Copies the cached clan record if valid. Otherwise it clears the output and returns false. */
 bool __fastcall local_clan_get(s_local_clan_info *clan);
 
+/* Both membership tests reject a zero user ID and a missing list. */
 bool __fastcall friends_list_contains(XUID const *xuid);
 
 /* This lookup includes clan invitation senders as well as members. */
 bool __fastcall clan_members_list_contains(XUID const *xuid);
 
-/* Tells whether the user leads the clan and no other listed member of it has the leader's rank. xuid is
-   the id of the clan. */
-bool __fastcall clan_user_is_only_leader(long index, XUID const *xuid);
+/* Requires a controller with leader rank and a clan list. Returns false if the list contains
+   another leader for clan_xuid. The local user is omitted from that list. */
+bool __fastcall clan_user_is_only_leader(long controller_index, XUID const *clan_xuid);
 
+/* Writes the localized title, an empty string for a zero ID or "?" on failure.
+   name_length is the capacity in wide characters. */
 void __fastcall title_name_get(WCHAR *name, long name_length, DWORD title_id);
 
-/* Closes all tasks of the lists and forgets the user. dispose frees the lists; without it the friends and
-   the clan members are only emptied. */
+/* Closes tasks and forgets the user. dispose frees all five pools. Otherwise empties only
+   the friends, clan members and sorted references. */
 void __fastcall friends_list_reset(bool dispose);
 
 /* Gets the name of an e_clan_rank. */
@@ -161,9 +165,9 @@ void __fastcall clan_rank_get_name(long rank, word *buffer);
 /* Turns an entry of the friends or the clan members list back into a friend of the online service. */
 void __fastcall friend_get_online_friend(s_friend const *player, XONLINE_FRIEND *result);
 
-/* Collects what the two lists know of a user. on_clan_members_list tells that the user is on the clan members list,
-   whose flags are added unless the user is a friend already, without an open friend request.
-   in_session tells that the user is in a game session. friend_record may be NULL. */
+/* Reports membership in both lists. A friend supplies the title, session and optional service
+   record in preference to a clan entry. Adds clan flags unless the friendship has no open request.
+   Missing users leave all outputs clear. */
 void __fastcall friends_lists_get_user(
 	XUID const *xuid, bool *on_friends_list, bool *on_clan_members_list, dword *flags, DWORD *title_id,
 	bool *in_session, XONLINE_FRIEND *friend_record);

@@ -135,6 +135,8 @@ struct s_havok_timed_collision_pair
 	long search_step;
 };
 
+// The world's threshold listener. mode and tolerance are field_4 and threshold
+// in its contact event interface. Setting mode to 2 clears the previous rejection.
 struct s_havok_contact_search_state
 {
 	char unknown00[0xc];
@@ -185,7 +187,7 @@ public:
 // @retail 0x3163c0
 static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_output const *output)
 {
-	float smallest = 3.40282347e+38f;
+	float smallest = k_real_max;
 	for (long index = 0; index < output->contacts->size; index++)
 	{
 		if (output->contacts->data[index].distance < smallest)
@@ -197,8 +199,8 @@ static float __cdecl havok_contacts_minimum_distance(s_havok_contact_search_outp
 }
 
 // If the bodies have reached different times, first rewind the later body and search the gap if needed.
-// The search halves the step until it finds acceptable contacts or the step reaches or falls below
-// the minimum. Only a final classification of 0 marks the pair with -3 and retries at tolerance -1000.
+// Halve the time interval after each miss or excessive penetration. If the last sample
+// still penetrates too far, mark the pair -3 to bypass later searches and collect at -1000.
 // @retail 0x316460
 void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact_search_input *input, s_havok_timed_collision_pair *pair, s_havok_contact_search_output *output, float tolerance)
 {
@@ -215,7 +217,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		output->contacts->size = 0;
 		world->state->mode = 2;
 		world->state->tolerance = tolerance;
-		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
+		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
+			(char *)pair->second - k_havok_pair_member_offset, input, output);
 		switch (classify(output, tolerance))
 		{
 		case _contact_search_result_acceptable:
@@ -230,7 +233,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 					output->contacts->size = 0;
 					world->state->mode = 2;
 					world->state->tolerance = tolerance;
-					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
+					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
+						(char *)pair->second - k_havok_pair_member_offset, input, output);
 					switch (classify(output, tolerance))
 					{
 					case _contact_search_result_below_tolerance:
@@ -252,14 +256,17 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 					output->contacts->size = 0;
 					world->state->mode = 2;
 					world->state->tolerance = -1000.0f;
-					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
+					pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
+						(char *)pair->second - k_havok_pair_member_offset, input, output);
 					return;
 				}
 			}
 			break;
 		}
 	}
-	// Now move both bodies together. Search earlier for more separation and later for missing contacts.
+
+	// Search from the start of the step to the earlier body's time, moving both bodies together.
+	// A sample below tolerance moves the next trial earlier. An empty sample moves it later.
 	float time = (first->time < second->time ? first->time : second->time) * 0.5f;
 	float step = time;
 	while (step > world->smallest_step)
@@ -269,7 +276,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 		world->state->mode = 2;
 		world->state->tolerance = tolerance;
 		output->contacts->size = 0;
-		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
+		pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
+			(char *)pair->second - k_havok_pair_member_offset, input, output);
 		switch (classify(output, tolerance))
 		{
 		case _contact_search_result_below_tolerance:
@@ -293,7 +301,8 @@ void c_havok_contact_time_search::havok_pair_search_contact_time(s_havok_contact
 			second->move_to_time(reached_b, input->step_length);
 			world->state->tolerance = -1000.0f;
 			output->contacts->size = 0;
-			pair->collector->collect((char *)pair->first - k_havok_pair_member_offset, (char *)pair->second - k_havok_pair_member_offset, input, output);
+			pair->collector->collect((char *)pair->first - k_havok_pair_member_offset,
+				(char *)pair->second - k_havok_pair_member_offset, input, output);
 		}
 	}
 }
@@ -315,7 +324,9 @@ struct s_havok_contact_scratch_array
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry), k_havok_array_allocation_tag);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry),
+				k_havok_array_allocation_tag);
 		}
 	}
 };
@@ -339,9 +350,9 @@ public:
 	void havok_narrow_phase_search_pairs(void const *input);
 };
 
-// Each pair's result counts steps. A failed test advances the search by one step, while a pair that
-// also clears the previous threshold moves back one step. Negative results bypass the time search.
-// The pair's handler receives the contacts from the last collection.
+// search_step counts increments of the separation tolerance. A rejection advances it by one.
+// A sample strictly above the previous tolerance moves it back one. Negative values bypass
+// the time search. The handler receives the last sample, even when it is empty.
 // @retail 0x317950
 void c_havok_island_collision_detection::havok_narrow_phase_search_pairs(void const *input)
 {

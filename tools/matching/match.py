@@ -1,7 +1,11 @@
 """Build and compare a small group of functions in isolation.
 
-Run python tools/matching/match.py FLAGS SOURCE -- SYMBOL=VA. Prints match
-counts and differences and leaves objects, a map and an image in build/match/.
+Run python tools/matching/match.py "FLAGS" SOURCE -- SYMBOL=VA.
+Quote each group of compiler flags. SYMBOL is a decorated linker name
+and VA is a hexadecimal retail address. One source must define entry().
+
+Prints match counts and differences and leaves objects, a map and an
+image in build/match/. Use tools/check.py to check the project sources.
 """
 import itertools
 import os
@@ -46,15 +50,18 @@ Windows program.
 """
 
 OUT = os.path.join(ROOT, 'build', 'match')
-MAX_FUNCTION = 0x4000
+MAX_FUNCTION = 0x4000  # maximum bytes to disassemble from one function's entry
 
 md = Cs(CS_ARCH_X86, CS_MODE_32)
 md.detail = True
 
 
 def function(read, va):
-    """The function's instructions: up to the last ret or jmp that no branch
-    inside the function jumps past."""
+    """Estimate the function's extent from bytes supplied by read(va, size).
+
+    Return instructions up to and including the first ret or jmp that
+    reaches or passes every direct jump target seen within the scan window.
+    Stop before an int3 padding instruction."""
     out, reach = [], va
     for ins in md.disasm(read(va, MAX_FUNCTION), va):
         if ins.mnemonic == 'int3':
@@ -69,6 +76,7 @@ def function(read, va):
 
 
 def is_branch(ins):
+    """Whether ins is a call or jump with a direct target address."""
     return (ins.mnemonic.startswith('j') or ins.mnemonic == 'call') and ins.operands[0].type == x86.X86_OP_IMM
 
 
@@ -78,10 +86,12 @@ def leaves(ins, body):
 
 
 def same_bytes(x, y, ours, retail, fixups):
-    """Whether our instruction's bytes equal retail's, apart from the address
-    fields: where our image has a base relocation (the same field holds an
-    address in retail), and the displacement of a call or jump out of the
-    function."""
+    """Compare instruction x in ours with instruction y in retail.
+
+    Ignore four bytes on both sides at each base relocation in our image.
+    When both instructions branch outside their bodies, ignore the final
+    four bytes of a branch at least five bytes long. Short jumps keep
+    their displacement."""
     bx, by = bytearray(x.bytes), bytearray(y.bytes)
     if len(bx) != len(by):
         return False
@@ -102,6 +112,8 @@ def text(ins, body):
 
 
 def compare(name, ours, retail, fixups):
+    """Print the verdict for name and list both bodies side by side on a
+    difference. Return True if every instruction matches under same_bytes."""
     oks = [same_bytes(x, y, ours, retail, fixups) for x, y in zip(ours, retail)]
     same = len(ours) == len(retail) and all(oks)
     print(f'{"MATCH" if same else "DIFF "}  {name} ({len(ours)} instructions, retail {len(retail)})')

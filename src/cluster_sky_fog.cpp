@@ -53,8 +53,9 @@ struct s_palette_owner
 CHECK_OFFSET(s_palette_owner, fog_sky_index, 0x6c);
 CHECK_OFFSET(s_palette_owner, sky_index, 0x6e);
 
-// An in-range fog sky wins even if its tag is missing. Only NONE permits the
-// cluster's visible sky as a default. The structure supplies the last fallback.
+// Return the sky tag and write its scenario index to sky_index. An explicit fog sky
+// in range wins even if its tag is NONE. An out-of-range choice goes straight to
+// the structure fallback. Only NONE lets the cluster's visible sky try first.
 // @retail 0x130f60
 long cluster_choose_fog_sky(s_palette_owner const *cluster, long *sky_index)
 {
@@ -114,7 +115,7 @@ struct s_fog_direction_sample
 	color3f color;
 	real intensity;
 	real distance;
-	real end_distance_or_depth;
+	real end_distance;
 	real angle_start;
 	real angle_end;
 	real weights[k_sky_fog_layer_count];
@@ -152,7 +153,7 @@ struct s_fog_base_layer
 	color3f color;
 	real intensity;
 	real distance;
-	real end_distance_or_depth;
+	real end_distance;
 };
 
 // Each light in the sky tag also defines a direction for fog samples.
@@ -173,12 +174,10 @@ CHECK_SIZE(s_fog_base_layer, 0x18);
 CHECK_OFFSET(s_fog_direction_tag, first_count, 0x48);
 CHECK_OFFSET(s_fog_direction_tag, directions, 0x7c);
 
-// Keep the angle pair together for the original compiler. The port keeps the
-// cosine in double precision until after each multiplication.
 __forceinline void fog_direction_from_angles(vector3f *out, s_fog_angles const *angles)
 {
 #if GAME_BUILD
-	double pitch_cosine = cos(angles->pitch);
+	double pitch_cosine = cos(angles->pitch); /* not rounded to a real, as in the original */
 	out->i = (real)(cos(angles->yaw) * pitch_cosine);
 	out->j = (real)(sin(angles->yaw) * pitch_cosine);
 #else
@@ -203,15 +202,16 @@ __forceinline void fog_color_add_scaled(color3f const *base, color3f const *adde
 	result->blue = base->blue + added->blue * scale;
 }
 
-/* Each fog takes its clamped share of the remaining base fog but adds its full clamped weight to the sum. */
+// Add each sample at its full clamped weight. Only the base fog's remaining share
+// shrinks with each sample, so the total weight can exceed one.
 __forceinline void fog_accumulate(s_fog_accumulator *out, color3f const *color, real intensity,
-	real distance, real end_distance_or_depth, real weight)
+	real distance, real end_distance, real weight)
 {
 	weight = weight < 0.0f ? 0.0f : (weight > 1.0f ? 1.0f : weight);
 	fog_color_add_scaled(&out->color, color, weight, &out->color);
 	out->intensity += intensity * weight;
 	out->distance += distance * weight;
-	out->end_distance_or_depth += end_distance_or_depth * weight;
+	out->end_distance_or_depth += end_distance * weight;
 	out->weight += weight;
 	out->remaining *= 1.0f - weight;
 }
@@ -226,12 +226,12 @@ __forceinline void fog_accumulate_colored(s_fog_accumulator *out, s_fog_base_lay
 
 __forceinline void fog_accumulate_layer(s_fog_accumulator *out, s_fog_base_layer const *layer, real weight)
 {
-	fog_accumulate(out, &layer->color, layer->intensity, layer->distance, layer->end_distance_or_depth, weight);
+	fog_accumulate(out, &layer->color, layer->intensity, layer->distance, layer->end_distance, weight);
 }
 
 __forceinline void fog_accumulate_sample(s_fog_accumulator *out, s_fog_direction_sample const *sample, real weight)
 {
-	fog_accumulate(out, &sample->color, sample->intensity, sample->distance, sample->end_distance_or_depth, weight);
+	fog_accumulate(out, &sample->color, sample->intensity, sample->distance, sample->end_distance, weight);
 }
 
 // Blend directional samples with the sky's three base fogs. The caller divides
@@ -258,11 +258,11 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 		vector3f opposite;
 		if (direction.i == 0.0f && direction.j == 0.0f && direction.k == 0.0f)
 		{
-			s_fog_angles angles = source->angles;
-			angles.yaw += k_pi;
-			angles.pitch = 0.0f;
+			s_fog_angles opposite_angles = source->angles;
+			opposite_angles.yaw += k_pi;
+			opposite_angles.pitch = 0.0f;
 			fog_direction_from_angles(&direction, &source->angles);
-			fog_direction_from_angles(&opposite, &angles);
+			fog_direction_from_angles(&opposite, &opposite_angles);
 		}
 		else
 		{
@@ -270,7 +270,7 @@ void sky_get_fog_for_direction(long tag_index, vector3f const *view_direction,
 			normalize3d(&opposite);
 		}
 
-		// Each side uses only its first sample. Fade it between the two limiting angles.
+		// Each side uses only its first sample. Fade it between the two limiting opposite_angles.
 		if (length_sq3f(&direction) > 0.0f)
 		{
 			for (long side = 0; side < k_fog_direction_side_count; side++)

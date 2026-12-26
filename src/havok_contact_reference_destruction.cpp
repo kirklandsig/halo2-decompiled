@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Contact managers share a base that stores their allocation size and reference count.
+// The simple and null contact managers share a base that stores their allocation size and reference count.
 // The null contact factory destroys its embedded manager before its own base.
 
 #include "havok_null_contacts.h"

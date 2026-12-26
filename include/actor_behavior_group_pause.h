@@ -1,5 +1,5 @@
-/* Group pause (behavior 0x70) lets actors pause together once most members of their behavior class in the
-   group have joined a search. */
+/* When more than 60 percent of the actors of one class in a group join the search, they can pause together.
+   Late arrivals share the same end time. */
 
 #ifndef ACTOR_BEHAVIOR_GROUP_PAUSE_H
 #define ACTOR_BEHAVIOR_GROUP_PAUSE_H

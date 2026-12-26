@@ -41,7 +41,8 @@ __forceinline bool havok_spheres_overlap(s_havok_sphere_overlap_body const *a, s
 	__m128 const offset = _mm_sub_ps(b->motion->position, a->motion->position);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	float const radius = a->shape->radius + b->shape->radius;
 	return distance_squared < radius * radius;
 }

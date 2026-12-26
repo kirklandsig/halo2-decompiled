@@ -1,11 +1,11 @@
-/* Path planning and following use this view of each 0x888-byte actor in g_actors.
-   Each path node starts 12 bytes into the corresponding path_entries element in s_actor_view.
-   The trailing bytes of path[3] overlap blocking_object_index through saved_link_count.
-   firing_state occupies the upper half of weapon_status_flags. */
+/* An actor follows a route one waypoint at a time. A timed move along a direction can take
+   the place of the route until the actor gets stuck or passes a distance limit. */
+
 #ifndef ACTOR_PATH_MOVEMENT_H
 #define ACTOR_PATH_MOVEMENT_H
 
 #include "base_definitions.h"
+#include "actor_datum.h"
 #include "real_math_types.h"
 #include "globals.h"
 #include "path_point_positions.h"
@@ -38,13 +38,16 @@ enum
 	k_movement_flight_flag = 0x20
 };
 
-/* The path holds up to four points spaced 0x1c bytes apart. */
+/* Each node starts at the point in s_actor_point_entry. The bytes after it belong to
+   the next entry or, after the last node, to the obstacle and saved link fields. */
 struct s_actor_path_point
 {
 	s_path_node_position node;
 	byte unknown10[0x1c - 0x10];
 };
 
+/* Path following reads this view of the actor in g_actors. The firing state is the upper
+   half of s_actor_view::weapon_status_flags. */
 struct s_actor_moving
 {
 	byte unknown000[0x7];
@@ -54,23 +57,23 @@ struct s_actor_moving
 	byte unknown01c[0x40 - 0x1c];
 	bool can_update_path;
 	byte unknown041[0x54 - 0x41];
-	long tag_index;
+	long tag_index; /* Character tag. */
 	byte unknown058[0x86 - 0x58];
 	short alert_state;
 	byte unknown088[0x227 - 0x88];
 	bool has_reached_firing_position;
-	byte unknown228;
+	byte blind_flag;
 	bool is_flying;
 	byte unknown22a[0x238 - 0x22a];
 	point3f position;
 	byte unknown244[0x264 - 0x244];
 	bool is_airborne;
-	byte unknown265;
+	byte submerged_flag;
 	bool is_driver;
-	byte unknown267;
+	byte is_passenger;
 	bool is_gunner;
 	byte unknown269[0x26c - 0x269];
-	long vehicle_index;
+	long vehicle_index; /* NONE when moving on foot. */
 	byte unknown270[0x274 - 0x270];
 	long weapon_holder_index;
 	byte unknown278[0x27c - 0x278];
@@ -78,7 +81,7 @@ struct s_actor_moving
 	long sector_index;
 	vector3f forward;
 	byte unknown29c[0x300 - 0x29c];
-	long transition_object_index;
+	long transition_object_index; /* Last attempted obstacle, or NONE. */
 	short transition_memory_ticks;
 	byte unknown306[0x328 - 0x306];
 	short threat_level;
@@ -89,8 +92,8 @@ struct s_actor_moving
 	byte unknown354[0x3e4 - 0x354];
 	byte can_cross_broken_surfaces;
 	byte unknown3e5[0x484 - 0x3e5];
-	bool unknown484;
-	bool unknown485;
+	bool allows_idle_animation;
+	bool allows_moving_idle_animation;
 	byte unknown486[0x48b - 0x486];
 	bool is_fire_forced;
 	byte unknown48c[0x4ac - 0x48c];
@@ -103,50 +106,50 @@ struct s_actor_moving
 		s_reference firing_position_reference;
 	};
 	byte unknown4c8[0x4cc - 0x4c8];
-	real arrival_radius_override;
+	real arrival_radius_override; /* Zero selects the usual radius. */
 	byte unknown4d0[0x4e8 - 0x4d0];
 	bool is_cover_goal;
 	byte unknown4e9[0x4ec - 0x4e9];
 	s_path_node_position destination;
 	byte unknown4fc[0x504 - 0x4fc];
-	short route_status;
+	short route_status; /* k_route_none through k_route_incomplete. */
 	bool has_attempted_path_search;
 	byte unknown507[0x50c - 0x507];
 	bool has_valid_path;
 	byte unknown50d[0x528 - 0x50d];
 	s_path_node_position path_start;
-	bool is_path_complete;
+	bool is_path_complete; /* The last stored step reaches the destination. */
 	char path_count;
 	char path_index;
 	byte unknown53b[0x548 - 0x53b];
-	s_actor_path_point path[4];
+	s_actor_path_point path[k_actor_path_step_count];
 	byte unknown5b8[0x5d0 - 0x5b8];
 	bool is_moving;
-	byte unknown5d1;
+	byte movement_aiming_flag;
 	bool has_reached_waypoint;
 	byte unknown5d3[0x5d8 - 0x5d3];
 	bool is_stuck;
 	byte unknown5d9[0x5ec - 0x5d9];
-	vector3f steering_vector;
+	vector3f steering_vector; /* World offset to the current waypoint. */
 	byte unknown5f8[0x605 - 0x5f8];
 	bool has_movement_override;
 	byte unknown606[0x608 - 0x606];
 	plane3f movement_plane;
 	real movement_distance_limit;
-	short movement_override_ticks;
+	short movement_override_ticks; /* Negative for a move without a time limit. */
 	short movement_pause_ticks;
 	byte unknown620[0x622 - 0x620];
 	bool has_jump_velocity;
 	byte unknown623;
 	real jump_direction_x;
 	real jump_direction_y;
-	real horizontal_jump_speed;
+	real horizontal_jump_speed; /* Launch speeds are in world units per second. */
 	real vertical_jump_speed;
-	long perch_expiration_time;
+	long perch_expiration_time; /* Game tick, or NONE once the unit accepts the perch. */
 	s_path_node_position perch_target;
 	vector3f perch_normal;
 	byte unknown654[0x6c0 - 0x654];
-	bool unknown6c0;
+	bool idle_animation_allowed;
 	byte unknown6c1[0x6d1 - 0x6c1];
 	bool can_look_freely;
 	byte unknown6d2[0x6fe - 0x6d2];
@@ -160,11 +163,6 @@ struct s_actor_moving
 	byte unknown85c[0x888 - 0x85c];
 };
 
-inline s_actor_moving *actor_moving_get(long actor_index)
-{
-	return (s_actor_moving *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
-}
-
 /* Each entry in g_object_headers points to the object. */
 struct s_moving_object_header
 {
@@ -175,6 +173,7 @@ struct s_moving_object_header
 	byte *object;
 };
 
+/* The arrival test reads the unit or vehicle through its object header. */
 struct s_moving_object
 {
 	long tag_index;
@@ -182,26 +181,52 @@ struct s_moving_object
 	vector3f velocity;
 };
 
+inline s_actor_moving *actor_moving_get(long actor_index)
+{
+	return (s_actor_moving *)(g_actors->data + (actor_index & 0xffff) * sizeof(s_actor_moving));
+}
+
 inline s_moving_object *moving_object_get(long object_index)
 {
 	return (s_moving_object *)((s_moving_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 }
 
-/* The arrival radius can be overridden for a particular goal. */
+/* Return the goal override or the vehicle or character radius, with a minimum of 0.2 units. */
 real actor_get_arrival_radius(long actor_index);
 
-/* actor_path_following.cpp */
+/* Start moving toward the current waypoint, measuring from the vehicle or unit in flight. */
 void actor_path_update_direction(long actor_index);
+
+/* True only when advancing to another stored waypoint. At the last point, stop and
+   record arrival or mark the route incomplete. */
 bool actor_path_advance(long actor_index);
+
+/* Replan a following or failed route when due. Check arrival before steering toward the next point. */
 void actor_update_path_following(long actor_index);
+
+/* Test the destination radius in world units. For a pass-through goal on foot, test whether
+   the actor crossed the end of the last segment instead. A vehicle moving away gets half a unit of leeway. */
 bool actor_has_reached_destination(long actor_index, real radius);
+
+/* Return true if the actor reached the destination or ran out of steps on a route it was following.
+   The landing request can still fail. */
 bool actor_path_finish_on_arrival(long actor_index);
-bool actor_start_directional_move(long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
+
+/* Move along normal until the signed distance from the plane through point exceeds distance,
+   the timer expires or the actor gets stuck. Negative ticks disable the timer. Always returns true. */
+bool actor_start_directional_move(
+	long actor_index, point3f const *point, vector3f const *normal, real distance, short ticks);
+
+/* Write the active direction and count down one tick. Return false for an absent or finished move. */
 bool actor_get_movement_override(long actor_index, vector3f *normal);
 
-/* actor_path_planning.cpp */
 bool actor_is_following_path(long actor_index);
+
+/* Clear the goal, route status, blocking object and saved link exclusions. */
 void actor_reset_movement_goal(long actor_index);
+
+/* Mark the route as arrived and check the firing position. If allowed, ask a flying biped to land
+   or perch where appropriate. A missing target or rejected request changes arrival to failure. */
 void actor_on_path_arrival(long actor_index, bool allow_flight_landing);
 
 #endif

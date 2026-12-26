@@ -7,7 +7,8 @@ struct s_havok_shape_ray;
 struct s_havok_ray_body;
 class c_query_callback;
 
-// The cast returns the hit flag by value in a separate object to match the original's code.
+// The cast returns the hit flag by value in a separate object to match the original's code. The cast writes the hit
+// details to the output buffer.
 struct s_havok_tree_cast_answer
 {
 	s_havok_tree_cast_answer() {}

@@ -804,7 +804,7 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 	}
 
 	{
-		// Start the cubic band with products of the horizontal components of forward and left.
+		// Precompute square roots and degree-2 and degree-3 rotation products for band 3.
 		real s2 = sqrtf(2.0f);
 		real r3_r3 = r3 * r3;
 		real r3_r0 = r3 * r0;
@@ -816,16 +816,12 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r1_r4 = r1_r1 * r4;
 		real r4_r4 = r4 * r4;
 		real r4_r4_r4 = r4_r4 * r4;
-
-		// Compute the normalization factors shared by the cubic terms.
 		real s35 = sqrtf(35.0f);
 		real s35_s2 = s35 * s2;
 		real s105 = sqrtf(105.0f);
 		real s21 = sqrtf(21.0f);
 		real s21_s35 = s21 * s35;
 		real s105_s35_s2 = s105 * s35_s2;
-
-		// Include the horizontal components of up in the same products.
 		real r3_r1 = r3 * r1;
 		real r3_r1_r6 = r3_r1 * r6;
 		real r4_r1 = r4 * r1;
@@ -864,8 +860,6 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r4_r4_r1 = r4_r4 * r1;
 		real r0_r0_r1 = r0_r0 * r1;
 		real r3_r3_r1 = r3_r3 * r1;
-
-		// Form products with the vertical components of forward and left.
 		real r4_r2 = r4 * r2;
 		real r5_r0 = r5 * r0;
 		real r3_r2 = r3 * r2;
@@ -897,8 +891,6 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real s35_r4_r4_r5 = s35 * r4_r4 * r5;
 		real s35_r3_r3_r5 = s35 * r3_r3 * r5;
 		real s35_r5_r0_r0 = s35_r5 * r0_r0;
-
-		// Collect terms for the middle row, which rotates the coefficient along z.
 		real r3_r0_r8 = r3_r0 * r8;
 		real r3_r2_r6 = r3_r2 * r6;
 		real r5_r0_r6 = r5_r0 * r6;
@@ -926,8 +918,6 @@ real *spherical_harmonics_rotate(real *result, real const *rotation, real const 
 		real r1_r1_r8 = r1_r1 * r8;
 		real r2_r0_r6 = r2_r0 * r6;
 		real r5_r4_r7 = r5_r4 * r7;
-
-		// Reuse the same squares for the remaining rows.
 		real s35_r2 = s35 * r2;
 		real s35_r2_r3_r3 = s35_r2 * r3_r3;
 		real s35_r2_r4_r4 = s35_r2 * r4_r4;

@@ -1,5 +1,5 @@
-/* The roster a match host publishes: which machines and players belong to the match, also those that
-   have yet to join it. A party publishes one of its own before it looks for a match. */
+/* A party lists its players before searching for a match. The host publishes a roster that includes
+   parties still on their way into the game. */
 
 #ifndef NETWORK_SESSION_SUMMARY_H
 #define NETWORK_SESSION_SUMMARY_H
@@ -10,19 +10,21 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* c_network_game_session::roster_summary holds one. The arrays are packed, without gaps. */
+/* The host keeps machine and player entries together without gaps in c_network_game_session::roster_summary. */
 struct s_session_summary
 {
 	long machine_count;
-	s_session_id machine_ids[16];
-	XUID machine_group_ids[16];     /* the clan that all players of the machine share, or zero */
-	long machine_times[16];         /* when the host added the machine */
+	s_session_id machine_ids[MAXIMUM_PLAYERS_PER_SESSION];
+	XUID machine_group_ids[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan ID or zero */
+	long machine_times[MAXIMUM_PLAYERS_PER_SESSION];  /* network time in milliseconds when added */
 	long player_count;
-	XUID player_users[16];
-	long hopper_levels[16];
-	long hopper_ratings[16];
-	long machine_indices[16];
+	XUID player_users[MAXIMUM_PLAYERS_PER_SESSION];
+	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist level or NONE */
+	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];  /* playlist rating or NONE */
+	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];  /* one machine index per player */
 
+	/* Return false for an unknown ID. Removing a machine drops its players, compacts both lists and
+	   clears the clan IDs even for machines that remain. */
 	bool remove_machine(s_session_id *id);
 };
 CHECK_SIZE(s_session_summary, 0x308);

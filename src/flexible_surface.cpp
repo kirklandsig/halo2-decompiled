@@ -94,7 +94,7 @@ struct s_surface_attachment
 	short unknown04;
 };
 
-// The last owner position and speed determine how far the cloth can move on its own.
+// origin is the owner's last bounds center. speed is the linear speed of its root object.
 // A pinned vertex follows its attachment marker.
 struct s_surface_record
 {
@@ -278,7 +278,8 @@ bool cloth_is_visible(long index)
 }
 
 // Sorts up to six markers along one axis and pairs them with vertices in the first column.
-// The last two entries of order default to zero, so markers five and six follow the first marker.
+// order holds indices before sorting. Its last two zeros make the fifth and sixth markers
+// in the original list share the first marker's position when the pins are updated.
 // @retail 0x1171a0
 bool cloth_choose_attachments(long index)
 {
@@ -372,7 +373,7 @@ void cloth_update_normals(long index)
 		vector3d_from_points3d(&first->position, &second->position, &edge_ab);
 		vector3d_from_points3d(&first->position, &third->position, &edge_ac);
 		cross3f(&edge_ab, &edge_ac, &normal);
-		real length = normalize3d(&normal);   // Written this way to match the original's code.
+		real length = normalize3d(&normal);   // Keep the unused return value, to match the original's code.
 		vector3f_add(&first->normal, &normal, &first->normal);
 		vector3f_add(&second->normal, &normal, &second->normal);
 		vector3f_add(&third->normal, &normal, &third->normal);
@@ -418,6 +419,7 @@ void __stdcall cloth_solve_links(long index)
 				length = k_cloth_length_epsilon;
 			real inverse = 1.0f / length;
 			vector3f direction = { delta_i * inverse, delta_j * inverse, delta.k * inverse };
+			// From here on, length is the correction per free endpoint, negative for a stretched link.
 			length = (rest_squared / (length * length + rest_squared) - 0.5f) * length;
 			vector3f_scale(&direction, length, &direction);
 
@@ -502,7 +504,7 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 		output->i = 1.0f;
 		output->j = 0.0f;
 	}
-	// Keep the second normalization after the fallback for near-vertical inputs.
+	// Keep the redundant second normalization to match the original's code.
 	surface_normalize_horizontal(output);
 	real horizontal = (real)sqrt(1.0f - output->k * output->k);
 	output->i *= horizontal;
@@ -516,9 +518,9 @@ void vector3f_limit_steepness(vector3f const *input, vector3f *output, real angl
 void cloth_get_wind(long index, vector3f *wind)
 {
 	s_surface_definition *definition = surface_definition(surface_record(index));
-	real time = (real)game_time_clock_tick_count() * g_game_time_globals->ticks_per_second;
+	real scaled_ticks = (real)game_time_clock_tick_count() * g_game_time_globals->ticks_per_second;
 	real fraction = random_next_real(&g_random_seeds->seed, NULL, 0);
-	real angle = fraction * (real)cos(time * k_wind_turn_rate) * (real)cos(time * k_wind_turn_rate) * k_wind_maximum_turn;
+	real angle = fraction * (real)cos(scaled_ticks * k_wind_turn_rate) * (real)cos(scaled_ticks * k_wind_turn_rate) * k_wind_maximum_turn;
 	if (!g_cloth_wind_direction_initialized)
 	{
 		g_cloth_wind_direction = g_random_unit_vector_table[random_index(&g_random_seeds->seed, k_random_unit_vector_count)];
@@ -529,7 +531,8 @@ void cloth_get_wind(long index, vector3f *wind)
 	{
 		vector3f axis;
 		vector3f const *unit = random_unit_vector(&g_random_seeds->seed, &axis);
-		// The order of the rotation terms matches the original's code.
+		// Rotate the wind about axis. unit points to that same vector. The order of the rotation terms matches the
+		// original's code.
 		real cross_i = g_cloth_wind_direction.j * unit->k - g_cloth_wind_direction.k * unit->j;
 		real dot = dot3f(&g_cloth_wind_direction, &axis);
 		real cross_j = g_cloth_wind_direction.k * axis.i;
@@ -548,8 +551,8 @@ void cloth_get_wind(long index, vector3f *wind)
 	}
 
 	// Each cloth changes the shared strength, even if another cloth turned the wind this frame.
-	real wave = (real)((cos((real)(time * k_wind_wave_rate)) * cos(time * k_wind_wave_modulation_rate) +
-		(real)sin((real)(time * k_wind_sine_rate))) * cos(time * k_wind_envelope_rate)) * k_wind_wave_amplitude;
+	real wave = (real)((cos((real)(scaled_ticks * k_wind_wave_rate)) * cos(scaled_ticks * k_wind_wave_modulation_rate) +
+		(real)sin((real)(scaled_ticks * k_wind_sine_rate))) * cos(scaled_ticks * k_wind_envelope_rate)) * k_wind_wave_amplitude;
 	g_cloth_wind_strength += wave * k_wind_response;
 	if (g_cloth_wind_strength < -k_wind_strength_limit)
 		g_cloth_wind_strength = -k_wind_strength_limit;
@@ -655,13 +658,14 @@ static inline byte *surface_tag(long index)
 
 // Draw both sides of the cloth with one pass of its material or the default material.
 // @retail 0x116b00
-void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass, long index, void *sort_record)
+void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long stage, long pass,
+	long cloth_index, void *sort_record)
 {
-	if (!cloth_is_visible(index))
+	if (!cloth_is_visible(cloth_index))
 		return;
 
-	// Use the owner's lighting and the variant chosen when the cloth was queued.
-	s_surface_record *record = surface_record(index);
+	// Use the owner's shader inputs and the variant selected in the sort record.
+	s_surface_record *record = surface_record(cloth_index);
 	s_surface_definition *definition = surface_definition(record);
 	long object_index = record->object_index;
 	void *lighting = NULL;
@@ -711,7 +715,8 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 			D3DDevice_SetVertexData4f(tangent, g_real_math_left3d->i * sign, g_real_math_left3d->j * sign,
 				g_real_math_left3d->k * sign, 1.0f);
 		if (binormal != NONE)
-			D3DDevice_SetVertexData4f(binormal, g_real_math_forward3d->i, g_real_math_forward3d->j, g_real_math_forward3d->k, 1.0f);
+			D3DDevice_SetVertexData4f(binormal, g_real_math_forward3d->i, g_real_math_forward3d->j,
+				g_real_math_forward3d->k, 1.0f);
 		D3DDevice_Begin(D3DPT_TRIANGLESTRIP);
 		for (long i = 0; i < definition->strip_index_count; ++i)
 		{
@@ -719,10 +724,12 @@ void __stdcall cloth_draw_pass(long tag_index, long unused, long group, long sta
 			s_surface_rest_vertex *rest = &definition->vertices[vertex_index];
 			s_surface_vertex *vertex = &record->vertices[vertex_index];
 			if (normal != NONE)
-				D3DDevice_SetVertexData4f(normal, vertex->normal.i * sign, vertex->normal.j * sign, vertex->normal.k * sign, 1.0f);
+				D3DDevice_SetVertexData4f(normal, vertex->normal.i * sign, vertex->normal.j * sign,
+					vertex->normal.k * sign, 1.0f);
 			if (uv != NONE)
 				D3DDevice_SetVertexData2f(uv, rest->u, rest->v);
-			D3DDevice_SetVertexData4f(k_vertex_attribute_position, vertex->position.x, vertex->position.y, vertex->position.z, 1.0f);
+			D3DDevice_SetVertexData4f(k_vertex_attribute_position, vertex->position.x, vertex->position.y,
+				vertex->position.z, 1.0f);
 		}
 		D3DDevice_End();
 	}

@@ -5,14 +5,15 @@
 
 #include "base_definitions.h"
 
+extern bool g_disc_error_active;
+
 /* While the error is active, puts the image in the middle of the 640 by 480 screen, or clears the overlay
    if there is no image. screen_overlay_draw multiplies each pixel by 0x55 to get its brightness. */
 void __fastcall disc_error_set_overlay(void);
 
-/* Saves the language on the first active update. If the image is missing, retries the memory request until
-   it succeeds, then unpacks the image. A or Start on any gamepad opens the dashboard. */
+/* Only runs during a disc error. Keeps the language from the first active update. If that language
+   has an image, waits for texture memory and unpacks it. A or Start opens the dashboard even without
+   an image. */
 void __fastcall disc_error_update(void);
-
-extern bool g_disc_error_active;
 
 #endif

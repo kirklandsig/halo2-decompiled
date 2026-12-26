@@ -1,5 +1,5 @@
-/* The events of a multiplayer game, such as a captured flag or a new leader. The rules of the game types fill
-   one in and send it, and game_engine_event_responses.cpp shows and plays what belongs to it. */
+/* Multiplayer announcements such as a captured flag or a new leader. The game rules fill in an event
+   and send it. Each local player hears the response for their part in it. */
 
 #ifndef GAME_ENGINE_EVENTS_H
 #define GAME_ENGINE_EVENTS_H
@@ -9,9 +9,16 @@
 #include "data_array.h"
 #include "game_engine_event_responses.h"
 
-// Each group selects a block of responses in the multiplayer globals.
+enum
+{
+	k_event_player_name_length = 0x10,
+	k_event_player_index_mask = 0xffff
+};
+
+/* Each group selects a block of responses in the multiplayer globals. */
 enum e_game_event_group
 {
+	_game_event_group_general = 0,
 	_game_event_group_kill_bonus = 1,
 	_game_event_group_slayer = 2,
 	_game_event_group_ctf = 3,
@@ -23,33 +30,33 @@ enum e_game_event_group
 	k_game_event_group_count
 };
 
-/* An event has a cause and an effect, each a player and a team, or NONE. Group zero covers general events.
-   The subtype selects a response within the group. Field a selects one recipient or NONE for all players.
-   Field f supplies the count for plural messages and g identifies a territory. */
+/* The game rules give this record to the announcer and the simulation. A missing player or team
+   on either side is NONE. A team can act without a particular player. */
 struct s_event
 {
-	long type;
-	long subtype;
-	long a;
+	long type;  /* e_game_event_group */
+	long subtype;  /* event within the group */
+	long recipient_player_index;  /* NONE announces it to everyone */
 	long cause_player_index;
 	long cause_team;
 	long effect_player_index;
 	long effect_team;
-	long f;
-	short g;
+	long display_count;  /* selects the singular or plural HUD message */
+	short territory_index;  /* NONE unless the message names a territory */
 };
 
-/* The local index is NONE for a player on another machine. */
+/* The parts of s_player_datum the announcer reads from the player array. The name here covers
+   the first 16 characters of the name in the player settings. */
 struct s_event_player
 {
-	short unknown00;
+	short identifier;
 	word flags;
 	byte unknown04[0x28 - 0x4];
-	short local_index;
+	short local_index;  /* local user, or NONE on another machine */
 	byte unknown2a[0x44 - 0x2a];
-	word name[0x10];
+	word name[k_event_player_name_length];
 	byte unknown64[0xc0 - 0x64];
-	char team;
+	char team;  /* NONE for no team */
 	byte unknownc1[0x170 - 0xc1];
 	long respawn_seconds;
 	byte unknown174[0x1ac - 0x174];
@@ -57,13 +64,23 @@ struct s_event_player
 	byte unknown1ae[0x21c - 0x1ae];
 };
 
+/* Records the affected player and that player's current team. */
+void game_engine_event_set_effect_player(s_event *event, long player_index);
+
+/* Sends the event from the host with the player indices reduced to slot numbers. */
+void simulation_event_send_game_engine(s_event *event);
+
+/* For each intended recipient, tries the two players' responses, then their teams', then the
+   general response. Only local players see it. Once the finish countdown starts, only game over
+   gets through. */
+void game_engine_event_dispatch(s_event *event);
+
+/* Requires a valid player. The lookup uses the slot without checking its identifier. */
 static inline s_event_player *event_player_get(long player_index)
 {
-	return (s_event_player *)(g_player_records->data + (player_index & 0xffff) * sizeof(s_event_player));
+	return (s_event_player *)(g_player_records->data +
+		(player_index & k_event_player_index_mask) * sizeof(s_event_player));
 }
-
-void simulation_event_send_game_engine(s_event *event);
-void game_engine_event_dispatch(s_event *event);
 
 /* Inline copies of game_engine_event_initialize, game_engine_event_set_effect_player and
    game_engine_event_send, for the places where the original's code has no call. */
@@ -71,13 +88,13 @@ inline void game_engine_event_initialize_inline(s_event *event, long type, long 
 {
 	event->type = type;
 	event->subtype = subtype;
-	event->a = NONE;
+	event->recipient_player_index = NONE;
 	event->cause_player_index = NONE;
 	event->cause_team = NONE;
 	event->effect_player_index = NONE;
 	event->effect_team = NONE;
-	event->f = 0;
-	event->g = NONE;
+	event->display_count = 0;
+	event->territory_index = NONE;
 }
 
 inline void game_engine_event_set_effect_player_inline(s_event *event, long player_index)
@@ -86,16 +103,15 @@ inline void game_engine_event_set_effect_player_inline(s_event *event, long play
 	event->effect_team = event_player_get(player_index)->team;
 }
 
-/* A client (mode 4) sends nothing; it gets the events from the host. */
+/* A distributed client gets its announcements from the host. */
 inline void game_engine_event_send_inline(s_event *event)
 {
-	if (g_current_game->simulation_mode != 4)
+	enum { _simulation_distributed_client = 4 };
+	if (g_current_game->simulation_mode != _simulation_distributed_client)
 	{
 		simulation_event_send_game_engine(event);
 		game_engine_event_dispatch(event);
 	}
 }
-
-void game_engine_event_set_effect_player(s_event *event, long player_index);
 
 #endif

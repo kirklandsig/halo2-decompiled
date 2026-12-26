@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A hint can start as soon as its conditions hold. Its goal can be met before the text appears.
+/* The conditions of the 32 control hints: when each may be shown to a local player, and when the player has
+   done what it asks for. */
 
 #include "player_hint_conditions.h"
 #include "player_hint_state.h"
@@ -34,7 +35,6 @@ enum
 {
 	k_hint_exclude_multiplayer = 1,
 	k_hint_release_threshold = 3,
-	k_hint_zoom_holds_per_second = 2,
 	k_hint_switch_threshold = 3,
 	k_hint_second_hand_flags = k_interaction_second_hand_pickup_flag | k_interaction_second_hand_swap_flag
 };
@@ -66,7 +66,7 @@ struct s_unit_child_iterator
 	long next_index;
 };
 
-// Both lookups stay macros to preserve the original address calculations.
+// Read the signed inventory slot of the chosen hand, then resolve it to a weapon object index.
 #define player_hint_get_unit(object_index, headers) \
 	(*(byte **)((headers) + ((object_index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)))
@@ -75,7 +75,7 @@ struct s_unit_child_iterator
 	unit_inventory_weapon_index((player)->unit_index, *(signed char *)(player_hint_get_unit((player)->unit_index, (headers)) + \
 		(long)offsetof(s_unit_record, weapon_slots) + (secondary)))
 
-// Direct member access changes the generated code in both tests. Each read keeps its original width.
+// Each read keeps its original width. Some tests use only the low byte of a field.
 #define HINT_FIELD(type, member) (*(type *)(hint_bytes + (long)offsetof(s_player_hint_state, member)))
 
 // Looking, movement and zoom need a fresh starting point whenever they become current.
@@ -174,7 +174,8 @@ bool player_hint_can_start(long local_index, long type)
 								while (attached_unit_iterator_next(&iterator))
 								{
 									if (iterator.seat_index != NONE && iterator.unit_index != unit_index &&
-										((bool)((s_unit_seat_definition const *)definition->unit.seats.address)[iterator.seat_index].flags.can_steer))
+										((bool)((s_unit_seat_definition const *)definition->unit.seats.address)
+											[iterator.seat_index].flags.can_steer))
 									{
 										has_driver = true;
 										break;
@@ -229,7 +230,8 @@ bool player_hint_can_start(long local_index, long type)
 				}
 				break;
 
-			// A second weapon rules out zoom even if the main weapon has a scope.
+			// The zoom hint requires a free offhand and a weapon with zoom. Test the step
+			// after level zero, which is NONE for an idle weapon with just one zoom level.
 			case _hint_zoom:
 				if (!motion_sensor_enemy_nearby(local_index) &&
 					player_hint_get_weapon(player, false, g_object_headers->data) != NONE &&
@@ -285,7 +287,8 @@ bool player_hint_can_start(long local_index, long type)
 					result = true;
 				break;
 
-			// A recharge that starts low can continue to qualify above the threshold.
+			// Both start below a quarter shield. While current, _hint_low_shield needs _hint_shield_recharging
+			// complete, and _hint_shield_recharging stays eligible while the shield is still recharging.
 			case _hint_low_shield:
 				if (unit->shield_vitality < k_hint_low_shield ||
 					(HINT_FIELD(long, current_hint_index) == _hint_low_shield &&
@@ -294,7 +297,8 @@ bool player_hint_can_start(long local_index, long type)
 				break;
 			case _hint_shield_recharging:
 				if ((bool)(((dword)unit->vitality_flags_word >> (long)_damage_object_flag_shield_recharging_bit) & 1))
-					if (unit->shield_vitality < k_hint_low_shield || HINT_FIELD(long, current_hint_index) == _hint_shield_recharging)
+					if (unit->shield_vitality < k_hint_low_shield ||
+						HINT_FIELD(long, current_hint_index) == _hint_shield_recharging)
 						result = true;
 				break;
 
@@ -338,7 +342,7 @@ bool player_hint_can_start(long local_index, long type)
 	return result;
 }
 
-// A kill can satisfy its goal only once. A scripted action consumes just the matching request.
+// A kill can satisfy its goal only once. Meeting a scripted hint clears only its own pending request.
 // @retail 0x1e83c0
 bool player_hint_has_met_goal(long local_index, long type)
 {
@@ -378,7 +382,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 				}
 				break;
 
-			// Use world positions so the driver moves with the vehicle.
+			// Use world positions because a seated driver's unit position stays relative to the vehicle.
 			case _hint_drive:
 				if (HINT_FIELD(long, current_hint_index) == _hint_drive)
 				{
@@ -400,7 +404,6 @@ bool player_hint_has_met_goal(long local_index, long type)
 				}
 				break;
 
-			// On foot, measure movement from the unattached unit's position.
 			case _hint_look_on_foot:
 				if (HINT_FIELD(long, current_hint_index) == _hint_look_on_foot)
 				{
@@ -422,6 +425,10 @@ bool player_hint_has_met_goal(long local_index, long type)
 					}
 				}
 				break;
+
+			// Looking on foot uses the same yaw and pitch thresholds as looking while driving.
+
+			// On foot the unit has no parent, so its position already gives the world position.
 			case _hint_walk:
 				if (HINT_FIELD(long, current_hint_index) == _hint_walk)
 				{
@@ -548,7 +555,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 							++HINT_FIELD(long, zoom_ticks);
 						else
 							HINT_FIELD(long, zoom_ticks) = 0;
-						if (state->zoom_ticks > g_game_time_globals->ticks_per_second / k_hint_zoom_holds_per_second)
+						if (state->zoom_ticks > g_game_time_globals->ticks_per_second / 2)
 							result = true;
 					}
 				}
@@ -593,7 +600,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 			case _hint_vehicle_1_offhand_trigger:
-				if (HINT_FIELD(dword, action.buttons) & k_input_weapon_lowered)
+				if (HINT_FIELD(dword, action.buttons) & 0x4000)
 					result = true;
 				break;
 			case _hint_vehicle_4_boost:
@@ -615,7 +622,8 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 
-			// Device use and entry leave events. Weapon goals test the hold on the current target.
+			// Device use must have happened recently. A vehicle entry request alone counts.
+			// For weapons, check the appropriate hold bit against the tracked pickup or swap.
 			case _hint_use_device:
 				if (state->device_use_ticks > 0)
 					result = true;

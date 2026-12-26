@@ -1,5 +1,5 @@
-/* What the game state does when a map or a structure BSP begins: it fills in the header that every save
-   carries. */
+/* Each map starts with two empty checkpoint slots. The game records the map and current structure in every save
+   and falls back to the older checkpoint after repeated quick reverts. */
 
 #ifndef GAME_STATE_LIFECYCLE_H
 #define GAME_STATE_LIFECYCLE_H
@@ -11,8 +11,8 @@ void game_state_map_begin(void);
 /* Notes the loaded structure BSP in the header, so that loading the save can bring it back first. */
 void game_state_bsp_begin(void);
 
-/* Counts revert countdowns that start less than 8 seconds of game time after the last save while both
-   saves are available. */
+/* With both saves available, counts consecutive reverts less than eight game seconds after the save.
+   The fifth selects the older checkpoint and retires the newer one. Other reverts reset the count. */
 void __fastcall game_state_count_quick_reverts(void);
 
 #endif

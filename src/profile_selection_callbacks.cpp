@@ -86,7 +86,7 @@ extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
 
 // Deletes the profile that could not be read, once the player has agreed to it.
 // @retail 0x24aad1
-bool __stdcall dialog_callback_delete_unreadable_profile(long)
+bool __stdcall dialog_callback_delete_unreadable_profile(long unused)
 {
 	saved_game_delete_and_reindex(g_profile_pending_delete_index);
 	g_profile_pending_delete_index = NONE;

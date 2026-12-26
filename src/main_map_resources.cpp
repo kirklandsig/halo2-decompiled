@@ -53,10 +53,10 @@ long g_main_map_state;
 
 // A load that reuses the map heap also keeps its caches in main_map_activate_caches.
 // @retail 0x18ec20
-void main_map_enter_loading_state(bool keep)
+void main_map_enter_loading_state(bool reuse_heap)
 {
 	g_main_map_state = _main_map_loading;
-	if (!keep)
+	if (!reuse_heap)
 	{
 		physical_memory_begin_nested_heap();
 	}
@@ -73,7 +73,7 @@ void main_map_enter_unloaded_state(void)
 	g_main_map_state = _main_map_texture_cache_only;
 }
 
-// The language selects one table in the variable-length array in the globals tag.
+/* The globals tag has one 0x1c-byte string table per language. */
 struct s_main_game_string_table
 {
 	void *references;
@@ -247,7 +247,6 @@ void game_memory_switch_stage(s_game_options const *options)
 	{
 		long i;
 
-		// The outgoing subsystems still need their heap during disposal.
 		if (g_game_memory_stage > _game_memory_stage_none)
 		{
 			for (i = 0; i < NUMBEROF(g_game_memory_stage_callback_table); i++)
@@ -260,7 +259,6 @@ void game_memory_switch_stage(s_game_options const *options)
 			g_physical_memory_stages.heap_depth--;
 		}
 
-		// Give the new subsystems a common heap before the first allocation.
 		physical_memory_begin_nested_heap();
 		g_game_memory_stage = stage;
 		for (i = 0; i < NUMBEROF(g_game_memory_stage_callback_table); i++)
@@ -369,9 +367,9 @@ extern s_record_pool *g_sound_cache_entries;
 // A fresh map needs its own caches and the strings for the current language.
 // A reused map only needs its active state and path restored.
 // @retail 0x18ec60
-void main_map_activate_caches(bool keep, char const *map_name)
+void main_map_activate_caches(bool reuse_caches, char const *map_name)
 {
-	if (!keep)
+	if (!reuse_caches)
 	{
 		animation_cache_activate();
 		string_table_load((s_string_table *)&((s_main_game_string_tables *)g_globals_tag)->tables[current_language()]);

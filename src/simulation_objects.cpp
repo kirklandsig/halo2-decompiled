@@ -452,8 +452,8 @@ void simulation_unit_remove_player(long index)
 	players_update_dead_flags();
 }
 
-// Marks the state of a weapon as changed on the unit that carries it, so that the host sends its rounds. Only
-// the host (mode 5) gets past the tests, which are written this way to match the original's code.
+// The distributed host sends a carried weapon's rounds and battery use as part of its unit's update. Only the host
+// (mode 5) gets past the tests, which are written this way to match the original's code.
 // @retail 0xa7cd0
 void simulation_weapon_mark_ammunition_changed(long index)
 {
@@ -558,7 +558,9 @@ __declspec(noinline) bool simulation_unit_is_local_on_client(long index, long fa
 bool simulation_unit_is_local_on_client(long index, long fallback_seat)
 {
 	bool result = false;
-	if (g_current_game->simulation_mode == _simulation_distributed_client && simulation_unit_get_controlling_player(index, fallback_seat, &index))
+	// On success the player index replaces the unit index.
+	if (g_current_game->simulation_mode == _simulation_distributed_client &&
+		simulation_unit_get_controlling_player(index, fallback_seat, &index))
 	{
 		s_player_datum *player = PLAYER_DATUM_AT(index);
 		result = player->user_index != NONE;
@@ -600,7 +602,7 @@ void vehicle_discount_correction(long index, point3f const *incoming_position, v
 			vector3f displacement;
 
 			vector3d_from_points3d(incoming_position, &object->position, &displacement);
-			/* The place is written once as a pointer and once in full to match the original's code. */
+			// Shift the vehicle's previous ride position by the current position minus the incoming one.
 			vector3f *accumulated = (vector3f *)&((s_unit_record *)object)->previous_ride_position;
 			vector3f_add(accumulated, &displacement, (vector3f *)&((s_unit_record *)object)->previous_ride_position);
 		}
@@ -646,7 +648,7 @@ bool simulation_object_can_create_here(s_object_placement_data *placement)
 	return true;
 }
 
-// Ends the simulation entity of an object and clears the link between them.
+// Detach the object. Only a locally owned entity outside a chain or at its head queues deletion.
 // @retail 0xa7a60
 void simulation_object_release_entity(long index)
 {
@@ -715,7 +717,8 @@ void game_engine_globals_create_entity()
 void breakable_surface_group_create_entity(long slot)
 {
 	long mode = g_current_game->simulation_mode;
-	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && mode != _simulation_distributed_client)
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
+		mode != _simulation_distributed_client)
 	{
 		long identifier = simulation_entity_new(_simulation_entity_breakable_surface_group, slot);
 		if (identifier != NONE)
@@ -913,7 +916,7 @@ bool simulation_object_read_update(long flags_address, long state_address, s_bit
 		}
 		*flags |= k_object_constraints_flag;
 	}
-	if (result && stream->bit_position <= (stream->size_in_bytes << 3))
+	if (result && stream->bit_position <= (stream->size_in_bytes << k_bits_per_byte_shift))
 		return true;
 	return false;
 }
@@ -989,8 +992,8 @@ bool simulation_object_write_update(long is_creation, long requested_flags, long
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_object_position_field, "position-exists"))
 		{
-			bool absolute = (byte)is_creation != 0 || keep_inside_world;
-			simulation_write_position(stream, (real const *)&state->position, k_motion_position_bits, absolute);
+			bool try_keep_inside_world = (byte)is_creation != 0 || keep_inside_world;
+			simulation_write_position(stream, (real const *)&state->position, k_motion_position_bits, try_keep_inside_world);
 		}
 		flags_writer_end(&writer);
 		if (flags_writer_begin(&writer, k_object_orientation_field, "forward-and-up-exists"))
@@ -1073,7 +1076,8 @@ void simulation_object_blend_orientation(long index, s_object_smoothing_state *s
 	object_orientation_matrix(&state->forward, &state->up, &saved_matrix);
 	// Byte addressing preserves the order of the axis loads.
 	vector3f const *current_up = (vector3f const *)(object + (long)offsetof(s_object_common_datum, up));
-	object_orientation_matrix((vector3f const *)(object + (long)offsetof(s_object_common_datum, forward)), current_up, &current_matrix);
+	object_orientation_matrix((vector3f const *)(object + (long)offsetof(s_object_common_datum, forward)),
+		current_up, &current_matrix);
 	vector3f const *current_forward = (vector3f const *)(object + (long)offsetof(s_object_common_datum, forward));
 	quaternion_from_matrix3x3(&saved_matrix, &saved_rotation);
 	quaternion_from_matrix3x3(&current_matrix, &current_rotation);
@@ -1162,7 +1166,8 @@ bool simulation_unit_assign_actor_slot(long unit_index, long index)
 	return result;
 }
 
-// Gives the unit of a new actor a simulation actor slot and creates its entities, on the host only.
+// The host takes the first free actor slot. Even if all slots are taken, it activates the unit
+// and tries to create its entities.
 // @retail 0xa7b30
 void simulation_unit_begin_actor(long index)
 {
@@ -1227,7 +1232,7 @@ PRIVATE inline long creation_definition_lookup(s_object_name_scenario_view *scen
 }
 
 // Reads the common creation fields. Rejects a short stream, an unknown definition or a map item index
-// outside the scenario list. The value 0xff means no map item. The placement index is unchecked.
+// outside the scenario list. Zero on the wire becomes 0xff for no map item. The placement index is unchecked.
 // @retail 0xa6810
 bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c_object_type_definition const *definition)
 {
@@ -1254,7 +1259,7 @@ bool simulation_object_read_creation(s_entity_info *info, s_bitstream *stream, c
 		info->emblem_background = 0;
 		info->emblem_flags = 0;
 	}
-	bool valid = stream->bit_position <= stream->size_in_bytes * 8 && info->definition_index != NONE;
+	bool valid = stream->bit_position <= stream->size_in_bytes * k_stream_bits_per_byte && info->definition_index != NONE;
 	if (info->map_item_index != k_no_map_item)
 		valid = valid && (char)info->map_item_index >= 0 && (char)info->map_item_index < scenario->equipment_count;
 	return valid;

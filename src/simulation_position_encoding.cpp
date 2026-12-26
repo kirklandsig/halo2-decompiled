@@ -58,7 +58,7 @@ long g_simulation_position_nudge_table[][k_position_axis_count] =
 	{ 0, 0, -1 },
 };
 
-// Reject a nudge if any coordinate would overflow its field.
+/* Moves a quantized position by one step; false if it does not stay in the range of its bits. */
 static __forceinline bool quantized_step(long *candidate, long const *quantized, long const *step, long bits)
 {
 	for (long axis = 0; axis < k_position_axis_count; axis++)

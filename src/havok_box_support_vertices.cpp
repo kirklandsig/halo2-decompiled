@@ -28,7 +28,8 @@ static __declspec(align(16)) const float g_havok_box_vertex_sign_table[k_havok_b
 	{1.0f, 1.0f, -1.0f, 1.0f}, {-1.0f, 1.0f, -1.0f, 1.0f}, {1.0f, -1.0f, -1.0f, 1.0f}, {-1.0f, -1.0f, -1.0f, 1.0f},
 };
 
-// The first vertex is the corner on the positive side of every axis, which is the half extents themselves.
+// The first vertex is the all-positive corner. This copy preserves the fourth component of half_extents.
+// get_support and gather put a tag there, and get_vertices puts the rounding radius there.
 // @retail 0x2fe410
 void c_shape_first_vector::get_first_vertex(__m128 *out) const
 {
@@ -68,8 +69,8 @@ void c_box_shape::gather(const unsigned short *tags, int count, __m128 *out) con
 	}
 }
 
-// Gives all eight corners in the order of their tags, with the box's radius in the fourth component. They are
-// made two at a time to match the original's code.
+// Gives all eight corners in tag order with the radius in the fourth component. They are made two at a time to match
+// the original's code. Each pair differs only in the sign of x.
 // @retail 0x2fe4f0
 __m128 *c_box_shape::get_vertices(__m128 *out) const
 {

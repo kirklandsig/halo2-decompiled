@@ -1,16 +1,27 @@
+/* Hinges, ragdoll joints and contacts share a constraint between two bodies. A joint keeps its
+   pivots and axes in the local frames of the two bodies. */
+
 #ifndef HAVOK_CONSTRAINT_TYPES_H
 #define HAVOK_CONSTRAINT_TYPES_H
-// Havok (third-party physics library): the constraints between two bodies: their common base, and the ragdoll
-// joint, the hinge with limits and the plain hinge, each with the description that it is made from.
+
 #include "havok_object_base.h"
 #include "havok_named_reference.h"
 #include "havok_referenced_objects.h"
 #include <xmmintrin.h>
 #include "havok_matrix_compare.h"
+#include "havok_constraint_info.h"
+
+enum
+{
+	_havok_constraint_kind_hinge = 1,
+	_havok_constraint_kind_limited_hinge = 2,
+	_havok_constraint_kind_ragdoll = 7
+};
+
 struct s_havok_solver_input;
 struct s_havok_solver_output;
 
-// Constraint descriptions start with the two bodies and the priority.
+/* A fresh description starts with two null bodies and priority zero. */
 struct s_havok_constraint_description
 {
 	s_havok_constraint_description();
@@ -19,13 +30,13 @@ struct s_havok_constraint_description
 	long priority;
 };
 
-// Adds nothing. It is a type of its own to match the original's code.
+/* Adds nothing. It is a type of its own to match the original's code. */
 struct s_havok_rigid_constraint_description : s_havok_constraint_description
 {
 	s_havok_rigid_constraint_description();
 };
 
-#include "havok_constraint_info.h"
+/* Each row of a joint has a result that starts at zero. */
 struct s_havok_solver_result
 {
 	float impulse;
@@ -35,7 +46,7 @@ struct s_havok_solver_result
 
 class hkEntity;
 
-// What a constraint is told by the bodies that it listens to. A constraint has this interface at +8.
+/* Bodies notify their constraints through this interface. Its default handlers do nothing. */
 struct s_havok_constraint_interface
 {
 	virtual ~s_havok_constraint_interface() {}
@@ -45,10 +56,12 @@ struct s_havok_constraint_interface
 };
 
 typedef c_havok_named_reference c_havok_constraint_reference;
+
+/* Returns a partially constructed constraint to the allocator using its stored size. */
 void __cdecl havok_constraint_free_storage(void *object);
 
-// For joints, v3 returns the type record and runtime points to the solver results. Contacts return
-// null from both. The solver uses info to reserve space for the rows that build writes.
+/* For joints, get_type_descriptor returns the type record and runtime points to the solver results. Contacts return
+   null from both. The solver uses info to reserve space for the rows that build writes. */
 class c_havok_constraint : public c_havok_constraint_reference, public s_havok_constraint_interface
 {
 public:
@@ -57,10 +70,11 @@ public:
 	void *owner;
 	long priority;
 	enum allocation_category { block_category = 0x27 };
-	// size_and_flags keeps the size of the object for operator delete.
+	/* size_and_flags keeps the size of the object for operator delete. */
 	static void *operator new(unsigned int size, allocation_category category = block_category)
 	{
-		c_havok_constraint *object = (c_havok_constraint *)g_havok_block_allocator->allocate_block(size, category);
+		c_havok_constraint *object = (c_havok_constraint *)g_havok_block_allocator->allocate_block(size,
+			category);
 		object->size_and_flags = (unsigned short)size;
 		return object;
 	}
@@ -71,8 +85,10 @@ public:
 	static void __cdecl operator delete(void *object)
 	{
 		g_havok_block_allocator->release_block(object,
-			((c_havok_constraint *)object)->size_and_flags, 0x27);
+			((c_havok_constraint *)object)->size_and_flags, block_category);
 	}
+
+	/* Exports both bodies and priority. Import changes only priority. */
 	void export_base(s_havok_constraint_description *description) const;
 	void import_base(s_havok_constraint_description const *description);
 	__forceinline c_havok_constraint() {}
@@ -83,102 +99,174 @@ public:
 	virtual long result_count() const = 0;
 	virtual s_havok_bool_result valid() const = 0;
 	virtual long kind() const = 0;
+	/* Either body can ask the owner to remove this constraint. */
 	virtual void event_2(hkEntity *entity);
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;
 	virtual void info(s_havok_constraint_info *output) const = 0;
+
+	/* Each setter listens to and retains the new body before releasing the old one. Null detaches it. */
 	void set_entity_a(hkEntity *entity);
 	void set_entity_b(hkEntity *entity);
 };
 
-// The base of the joints. It adds nothing to a constraint and is a type of its own to match the original's
-// code.
+/* The base of the joints. It adds nothing to a constraint and is a type of its own to match the original's
+   code. */
 class __declspec(novtable) c_havok_rigid_constraint : public c_havok_constraint
 {
 public:
 	virtual ~c_havok_rigid_constraint();
-	virtual void build(s_havok_solver_input const *, s_havok_solver_output *) = 0;
+	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output) = 0;
 	c_havok_rigid_constraint(s_havok_constraint_description const *description)
 		: c_havok_constraint(description) {}
 };
 
-// cone_limit is the cosine of the largest swing, plane_low and plane_high are the sines of their angles, and
-// twist_low and twist_high are in radians.
+/* The ragdoll builder specifies the swing and twist axes in each body's local frame. */
 struct s_havok_ragdoll_description : s_havok_rigid_constraint_description
 {
-	__m128 pivot_a, pivot_b, plane_axis_a, plane_axis_b, twist_axis_a, twist_axis_b;
-	float cone_limit, plane_low, plane_high, twist_low, twist_high, friction;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 plane_axis_a;
+	__m128 plane_axis_b;
+	__m128 twist_axis_a;
+	__m128 twist_axis_b;
+	float cone_limit; // Cosine of the maximum swing
+	float plane_low; // Sine of the lower plane angle
+	float plane_high; // Sine of the upper plane angle
+	float twist_low; // Radians
+	float twist_high; // Radians
+	float friction;
 };
 
-// The two angles are in radians.
+/* A limited hinge measures its angle in radians from the two reference directions. */
 struct s_havok_limited_hinge_description : s_havok_rigid_constraint_description
 {
-	__m128 pivot_a, pivot_b, axle_a, axle_b, perp_a, reference_a, reference_b;
-	float angle_min, angle_max, friction;
-};
-struct s_havok_hinge_description : s_havok_rigid_constraint_description
-{
-	__m128 pivot_a, pivot_b, axle_b, axle_a, perpendicular_a;
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axle_a;
+	__m128 axle_b;
+	__m128 perp_a;
+	__m128 reference_a;
+	__m128 reference_b;
+	float angle_min;
+	float angle_max;
+	float friction;
 };
 
-// A joint for ragdolls: the two pivots stay together, and the swing and the twist have limits.
+/* A free hinge needs a pivot and axle on each body and a perpendicular on A. */
+struct s_havok_hinge_description : s_havok_rigid_constraint_description
+{
+	__m128 pivot_a;
+	__m128 pivot_b;
+	__m128 axle_b;
+	__m128 axle_a;
+	__m128 perpendicular_a;
+};
+
+/* A ragdoll joint keeps two pivots together and limits swing and twist. */
 class c_havok_ragdoll : public c_havok_rigid_constraint
 {
 public:
+	enum { k_result_count = 9 };
+
 	c_havok_ragdoll(s_havok_ragdoll_description const *description);
-	__m128 pivot_a, plane_axis_a, twist_axis_a, pivot_b, plane_axis_b, twist_axis_b;
-	float cone_limit, plane_low, plane_high, twist_low, twist_high, friction;
-	s_havok_solver_result results[9];
+	__m128 pivot_a;
+	__m128 plane_axis_a;
+	__m128 twist_axis_a;
+	__m128 pivot_b;
+	__m128 plane_axis_b;
+	__m128 twist_axis_b;
+	float cone_limit; // Cosine of the maximum swing
+	float plane_low; // Sine of the lower plane angle
+	float plane_high; // Sine of the upper plane angle
+	float twist_low; // Radians
+	float twist_high; // Radians
+	float friction;
+	s_havok_solver_result results[k_result_count];
+
 	virtual void *get_type_descriptor();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	void export_description(s_havok_ragdoll_description *description) const;
+	/* Sets friction and reports the change in solver space to the owner. */
 	void set_strength(float strength);
+	/* Copies pivots, axes, limits and friction. import_description also copies priority. */
 	void import_fields(s_havok_ragdoll_description const *description);
+	/* Skips limits whose axes are too close to parallel to give a stable rotation axis. */
 	void build_swing_limits(__m128 const &twist, __m128 const &cone, __m128 const &plane,
 		s_havok_solver_input const *input, s_havok_solver_output *output) const;
 	void import_description(s_havok_ragdoll_description const *description);
 	virtual s_havok_solver_result *runtime();
-	virtual long result_count() const { return 9; }
+	virtual long result_count() const { return k_result_count; }
+
+	/* Checks four unit axes, a cone cosine in [-1, 1] and ordered plane and twist limits. */
 	virtual s_havok_bool_result valid() const;
-	virtual long kind() const { return 7; }
+	virtual long kind() const { return _havok_constraint_kind_ragdoll; }
+
+	/* Nonzero friction reserves three extra results. Only positive friction uses them. */
 	virtual void info(s_havok_constraint_info *output) const;
 };
 
-// A hinge that turns about its axle between two angles.
+/* A hinge that turns about its axle between two angles. */
 class c_havok_limited_hinge : public c_havok_rigid_constraint
 {
 public:
+	enum { k_result_count = 7 };
+
 	c_havok_limited_hinge(s_havok_limited_hinge_description const *description);
-	__m128 pivot_a, axle_a, perp_a, reference_a, pivot_b, axle_b, reference_b;
-	s_havok_solver_result results[7];
-	float angle_min, angle_max, friction, previous_angle;
+	__m128 pivot_a;
+	__m128 axle_a;
+	__m128 perp_a;
+	__m128 reference_a;
+	__m128 pivot_b;
+	__m128 axle_b;
+	__m128 reference_b;
+	s_havok_solver_result results[k_result_count];
+
+	float angle_min; // Radians
+	float angle_max; // Radians
+	float friction;
+	float previous_angle; // Radians, reset to zero on import to track crossings of pi
 	virtual void *get_type_descriptor();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	void export_description(s_havok_limited_hinge_description *description) const;
 	virtual s_havok_solver_result *runtime();
-	virtual long result_count() const { return 7; }
+	virtual long result_count() const { return k_result_count; }
+
+	/* Checks the axes and rejects a range over one turn. Reversed limits can pass. */
 	virtual s_havok_bool_result valid() const;
-	virtual long kind() const { return 2; }
+	virtual long kind() const { return _havok_constraint_kind_limited_hinge; }
+	/* Resets the previous angle and keeps the new settings even if validation fails. */
 	void import_fields(s_havok_limited_hinge_description const *description);
 	void import_description(s_havok_limited_hinge_description const *description);
 	virtual void info(s_havok_constraint_info *output) const;
 };
 
-// A hinge that turns freely about its axle.
+/* A hinge that turns freely about its axle. */
 class c_havok_hinge : public c_havok_rigid_constraint
 {
 public:
+	enum { k_result_count = 5 };
+
 	c_havok_hinge(s_havok_hinge_description const *description);
-	__m128 pivot_a, axle_a, perpendicular_a, pivot_b, axle_b;
-	s_havok_solver_result results[5];
+	__m128 pivot_a;
+	__m128 axle_a;
+	__m128 perpendicular_a;
+	__m128 pivot_b;
+	__m128 axle_b;
+	s_havok_solver_result results[k_result_count];
+
 	virtual void *get_type_descriptor();
 	virtual void build(s_havok_solver_input const *input, s_havok_solver_output *output);
 	void export_description(s_havok_hinge_description *description) const;
+	/* Copies pivots and axes. import_description also copies priority. Both ignore validation failure. */
 	void import_fields(s_havok_hinge_description const *description);
 	virtual s_havok_solver_result *runtime();
-	virtual long result_count() const { return 5; }
+	virtual long result_count() const { return k_result_count; }
+
+	/* Checks three unit axes and perpendicular directions on body A. */
 	virtual s_havok_bool_result valid() const;
-	virtual long kind() const { return 1; }
+	virtual long kind() const { return _havok_constraint_kind_hinge; }
 	void import_description(s_havok_hinge_description const *description);
 	virtual void info(s_havok_constraint_info *output) const;
 };
+
 #endif

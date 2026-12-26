@@ -23,7 +23,8 @@ struct s_decal_block_request
 	long protected_frames;
 };
 
-/* The color of the decal, and after that the attributes of a vertex */
+/* The same storage holds the sampled lightmap color, then each vertex's texture coordinates and luminance,
+   then the decal's own color. */
 union s_decal_vertex_attributes
 {
 	color3f color;
@@ -81,7 +82,8 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 		s_decal_tag_settings const *definition = (s_decal_tag_settings const *)g_tag_instances[tag_index & 0xffff].bytes;
 		vector3f surface_offset = {0.0f, 0.0f, 0.0f};
 		long quad_total = 0;
-		// If the normals of its parts do not differ much, the whole decal is moved off the surface.
+		// If the rectangle normals are close enough, offset every vertex along their common direction.
+		// Clipping has already offset the surviving corners of the original rectangle.
 		if (preparation->projection.orientation_bounds[0].hi - preparation->projection.orientation_bounds[0].lo <= 0.5f &&
 			preparation->projection.orientation_bounds[1].hi - preparation->projection.orientation_bounds[1].lo <= 0.5f &&
 			preparation->projection.orientation_bounds[2].hi - preparation->projection.orientation_bounds[2].lo <= 0.5f)
@@ -91,11 +93,13 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 			vector3f_normalize_get_length(&surface_offset);
 			vector3f_scale(&surface_offset, k_decal_surface_offset, &surface_offset);
 		}
-		// Its block in the vertex cache and its record
-		for (short strip_index = 0; strip_index < polygons->polygon_count; strip_index++)
-			quad_total += (polygons->polygon_sizes[strip_index] - 1) / 2;
+
+		// Each quad covers two triangles of the fan, except for a possible last triangle on its own.
+		for (short polygon_to_count = 0; polygon_to_count < polygons->polygon_count; polygon_to_count++)
+			quad_total += (polygons->polygon_sizes[polygon_to_count] - 1) / 2;
 		s_decal_block_request const request = {(short)quad_total * sizeof(s_decal_quad_vertex[4]), 1};
-		long block_index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_decal_vertex_cache, request.bytes, request.protected_frames);
+		long block_index = physical_memory_allocator_reserve((s_page_cache_allocator *)g_decal_vertex_cache,
+			request.bytes, request.protected_frames);
 		if (block_index != NONE)
 		{
 			long decal_index = decal_create(block_index, NONE, placement->end_location.cluster_index, definition->layer, is_permanent);
@@ -128,8 +132,9 @@ long __stdcall decal_create_from_polygons(s_decal_preparation const *preparation
 							packed_vertices[point_index].position.x = source_vertex->position.x + surface_offset.i;
 							packed_vertices[point_index].position.y = source_vertex->position.y + surface_offset.j;
 							packed_vertices[point_index].position.z = source_vertex->position.z + surface_offset.k;
-							real offset_x = packed_vertices[point_index].position.x - placement->point.x;
+
 							// The cluster radius uses distances before the optional world transform.
+							real offset_x = packed_vertices[point_index].position.x - placement->point.x;
 							real offset_y = packed_vertices[point_index].position.y - placement->point.y;
 							real offset_z = packed_vertices[point_index].position.z - placement->point.z;
 							real distance_squared = offset_z * offset_z + offset_y * offset_y + offset_x * offset_x;

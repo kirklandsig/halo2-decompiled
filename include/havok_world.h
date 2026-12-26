@@ -1,5 +1,5 @@
-// The Havok world groups bodies into simulation islands and holds the collision and solver settings
-// for each step. While the world is locked, it queues requests to remove bodies and constraints.
+/* The Havok world groups bodies into simulation islands and holds the collision and solver settings for
+   each step. While the world is locked, it queues requests to remove bodies and constraints. */
 
 #ifndef HAVOK_WORLD_H
 #define HAVOK_WORLD_H
@@ -9,9 +9,23 @@
 #include "havok_components.h"
 #include "havok_object_base.h"
 
-struct s_havok_world_allocation;
-void __cdecl havok_world_free_storage(s_havok_world_allocation *block);
+enum
+{
+	k_havok_world_array_tag = 0x12,
+	k_havok_world_query_tag = 0x1a,
+	k_havok_world_allocation_tag = 0x2a,
+	k_havok_world_capacity_mask = 0x7fffffff,
+	k_havok_substep_time_bytes = 8
+};
 
+#define k_havok_world_unowned_flag 0x80000000
+
+enum s_havok_world_step_flag
+{
+	havok_world_step_flag_clear = 0
+};
+
+struct s_havok_world_allocation;
 class c_havok_rigid_body;
 class c_havok_simulation_island;
 class c_havok_axis_sweep;
@@ -31,32 +45,34 @@ struct s_havok_world_settings;
 struct s_havok_collision_step_settings;
 struct s_havok_collision_query_settings;
 
-// The world releases owned resources through the deleting destructor in slot 0.
+/* The world releases owned resources through the deleting destructor in slot 0. */
 class c_havok_world_resource_destructor
 {
 public:
 	virtual void destroy(unsigned int flags) = 0;
 };
 
-// The high bit marks borrowed storage. For owned storage the allocator needs the full capacity in bytes.
+/* The high bit marks borrowed storage. For owned storage the allocator needs the full capacity in bytes. */
 #define HAVOK_WORLD_ARRAY(name, type) \
 	struct name \
 	{ \
 		type *data; \
 		long size; \
 		unsigned long capacity_and_flags; \
-		name() : data(0), size(0), capacity_and_flags(0x80000000) {} \
+		name() : data(0), size(0), capacity_and_flags(k_havok_world_unowned_flag) {} \
 		~name() \
 		{ \
-			if ((capacity_and_flags & 0x80000000) == 0) \
+			if ((capacity_and_flags & k_havok_world_unowned_flag) == 0) \
 			{ \
 				type *block = data; \
-				g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(type), 0x12); \
+				g_havok_block_allocator->release_block(block, \
+					(capacity_and_flags & k_havok_world_capacity_mask) * sizeof(type), \
+					k_havok_world_array_tag); \
 			} \
 		} \
 	};
 
-// Each request stores two body pointers so the world can find their current islands at merge time.
+/* Each request stores two body pointers so the world can find their current islands at merge time. */
 struct s_havok_pending_island_merge
 {
 	long first;
@@ -68,84 +84,129 @@ HAVOK_WORLD_ARRAY(s_havok_merges, s_havok_pending_island_merge)
 HAVOK_WORLD_ARRAY(s_havok_pointers, void *)
 HAVOK_WORLD_ARRAY(s_havok_references, c_havok_referenced_object *)
 
-// Collision queries and the simulation step share the dispatcher, filter and contact settings.
+/* Collision queries and the simulation step share the dispatcher, filter and contact settings. */
 struct s_havok_collision_input_fields
 {
 	void *dispatcher;
 	c_havok_world_collection_filter *filter;
+
+	/* Contact margin in world units, stored as the bits of a float. */
 	long tolerance;
-	union { s_havok_collision_step_settings *values; void *block; };
+	union
+	{
+		s_havok_collision_step_settings *values;
+		void *block;
+	};
 };
 
+/* The world allocates one set of query settings and copies its fields into the step input. */
 struct s_havok_collision_query_settings : s_havok_collision_input_fields
 {
 	static void *operator new(unsigned int size)
 	{
-		return g_havok_block_allocator->allocate_block(size, 0x1a);
+		return g_havok_block_allocator->allocate_block(size, k_havok_world_query_tag);
 	}
+
 	static void operator delete(void *block, unsigned int size)
 	{
-		g_havok_block_allocator->release_block(block, size, 0x1a);
+		g_havok_block_allocator->release_block(block, size, k_havok_world_query_tag);
 	}
 };
 
 typedef s_havok_collision_query_settings s_havok_world_query_settings;
 
+/* The world sets the solver scales at creation and refreshes the timing for each simulation step. */
 struct s_havok_solver_step_parameters
 {
 	float field_0;
 	float error_scale;
 	float velocity_scale;
+
+	/* Half the error scale. */
 	float friction_scale;
-	char unknown10[8];
+
+	/* Substep duration in seconds followed by its reciprocal, both floats. */
+	char substep_times[k_havok_substep_time_bytes];
 	float coupling_scale;
+
+	/* Must be nonzero. Each iteration advances the same fraction of the step. */
 	long iteration_count;
 	float inverse_iteration_count;
 };
 
+/* The world copies these two solver parameters together when the settings change. */
 struct s_havok_solver_iteration_factors
 {
 	float coupling_scale;
 	float inverse_iteration_count;
 };
 
-enum s_havok_world_step_flag { havok_world_step_flag_clear = 0 };
+/* If construction fails, return the block using the size in its allocation header. */
+void __cdecl havok_world_free_storage(s_havok_world_allocation *object);
 
+/* The world owns the collision system, the fixed island and the lists of active and sleeping islands. */
 class c_havok_world : public c_havok_object_base
 {
 public:
 	s_havok_groups active_islands;
 	s_havok_groups inactive_islands;
 	s_havok_merges pending;
-	// The fixed island belongs to neither list and has index -1.
-	union { c_havok_simulation_island *fixed_island; c_havok_body_group *fixed_island_bodies; };
+
+	/* The fixed island belongs to neither list and has index -1. */
+	union
+	{
+		c_havok_simulation_island *fixed_island;
+		c_havok_body_group *fixed_island_bodies;
+	};
+
+	/* Intervals between the two sleep tests, in seconds. Both fields hold the bits of floats. */
 	long strict_sleep_check_time;
 	long relaxed_sleep_check_time;
+
+	/* Constraints anchored to the world use this body as one endpoint. */
 	hkEntity *fixed_body;
-	// The first four lists receive action, entity, volume and constraint events, in that order.
+
+	/* Listeners can remove themselves during a callback. The world closes the gaps after dispatch. */
 	s_havok_pointers action_listeners;
 	s_havok_pointers entity_listeners;
 	s_havok_pointers volume_listeners;
 	s_havok_pointers constraint_listeners;
-	// The next three lists receive world destruction, island activity and post-simulation events.
+
+	/* Destruction listeners run after the world removes the volumes and bodies. */
 	s_havok_pointers destruction_listeners;
 	s_havok_pointers island_activation_listeners;
 	s_havok_pointers post_simulation_listeners;
-	// After pending merges and removals, post-collision listeners receive the world and step timing.
+
+	/* After pending merges and removals, post-collision listeners receive the world and step timing. */
 	s_havok_pointers post_collision_listeners;
-	// The next two lists receive island events after integration and collision detection, respectively.
+
+	/* Each pass reports individual active islands to its own listeners. */
 	s_havok_pointers post_integration_island_listeners;
 	s_havok_pointers post_collision_island_listeners;
-	// Contact listeners receive point creation, removal and processing events.
+
+	/* Contact listeners receive point creation, removal and processing events. */
 	s_havok_pointers contact_listeners;
 	long final_post_simulation_listener;
-	union { c_havok_world_broadphase *broadphase; c_havok_referenced_object *broadphase_reference; };
-	union { s_havok_collision_dispatcher *dispatcher; c_havok_referenced_object *dispatcher_reference; };
+	union
+	{
+		c_havok_world_broadphase *broadphase;
+		c_havok_referenced_object *broadphase_reference;
+	};
+	union
+	{
+		s_havok_collision_dispatcher *dispatcher;
+		c_havok_referenced_object *dispatcher_reference;
+	};
 	s_havok_collision_query_settings *collision_input;
-	union { c_havok_world_default_filter *collision_filter; c_havok_referenced_object *collision_filter_reference; };
+	union
+	{
+		c_havok_world_default_filter *collision_filter;
+		c_havok_referenced_object *collision_filter_reference;
+	};
 	char unknownd4[0xe0 - 0xd4];
 	__m128 gravity;
-	// These queues defer body removal, constraint removal, island deactivation and list cleanup.
+
+	/* These queues defer body removal, constraint removal, island deactivation and list cleanup. */
 	s_havok_references waiting;
 	s_havok_pointers pending_constraint_removals;
 	s_havok_pointers pending_deactivations;
@@ -153,47 +214,95 @@ public:
 	s_havok_pointers volumes;
 	union
 	{
-		struct { s_havok_world_step_flag is_locked : 8; s_havok_world_step_flag is_detecting_collisions : 8; };
+		struct
+		{
+			s_havok_world_step_flag is_locked : 8;
+			s_havok_world_step_flag is_detecting_collisions : 8;
+		};
 		bool locked;
 	};
+
+	/* Moving bodies and volumes count up from 1. Fixed bodies count down from 0xfffffff. */
 	long next_id;
 	long next_fixed_id;
-	union { c_havok_pair_dispatch_table *slots; c_havok_pair_dispatch_table *helper; };
-	union { c_havok_volume_pair_notifier *volume_pair_listener; c_havok_world_resource_destructor *volume_pair_listener_destructor; };
+	union
+	{
+		c_havok_pair_dispatch_table *slots;
+		c_havok_pair_dispatch_table *helper;
+	};
+	union
+	{
+		c_havok_volume_pair_notifier *volume_pair_listener;
+		c_havok_world_resource_destructor *volume_pair_listener_destructor;
+	};
 	s_havok_collision_input_fields step_collision_input;
+
+	/* Step duration in seconds, stored as the bits of a float. Its reciprocal follows at 0x154. */
 	long step_time;
 	char unknown154[0x160 - 0x154];
 	s_havok_solver_step_parameters solver_parameters;
+
+	/* At 0x198 the stepper stores the substep and full step durations, each followed by its reciprocal. */
 	char unknown184[0x1a8 - 0x184];
 	s_havok_solver_iteration_factors iteration_factors;
 	char unknown1b0[0x210 - 0x1b0];
 	__m128 broadphase_minimum;
 	__m128 broadphase_maximum;
+
+	/* The subdivision count is stored as float bits. Zero selects a single cell along X. */
 	long sweep_division_count;
 	long pair_capacity;
+
+	/* Half the pair capacity at creation. */
 	long update_pair_capacity;
 	bool uses_separate_islands;
 	bool allows_island_deactivation;
 	bool is_contact_threshold_enabled;
-	char unknown23f;
+
+	/* The requested setting survives when disabling the threshold clears is_listener_registered. */
+	char uses_threshold_listener;
 	bool is_listener_registered;
 	char unknown241[3];
 	float penetration_limit;
-	float penetration_increment;
-	long minimum_time_fraction;
-	union { c_havok_immovable_body_filter *pair_filter; c_havok_referenced_object *pair_filter_reference; };
-	union { long contact_threshold_listener; c_havok_world_resource_destructor *contact_threshold_listener_destructor; };
 
-	REFERENCED_NEW_WITH_RELEASE(0x2a, s_havok_world_allocation, havok_world_free_storage)
+	/* Penetration limit multiplied by the step ratio in the world settings. */
+	float penetration_increment;
+
+	/* Minimum search step time, stored as the bits of a float. */
+	long minimum_time_fraction;
+	union
+	{
+		c_havok_immovable_body_filter *pair_filter;
+		c_havok_referenced_object *pair_filter_reference;
+	};
+	union
+	{
+		long contact_threshold_listener;
+		c_havok_world_resource_destructor *contact_threshold_listener_destructor;
+	};
+
+	REFERENCED_NEW_WITH_RELEASE(k_havok_world_allocation_tag, s_havok_world_allocation, havok_world_free_storage)
+
+	/* Report a version other than 0x4f4c and continue building the world from the settings. */
 	c_havok_world(s_havok_world_settings const &description, long version);
+
+	/* Finish pending merges and remove volumes and bodies before notifying destruction listeners. */
 	virtual ~c_havok_world();
-	// The type descriptor identifies the world and supplies its settings callbacks.
+
+	/* The type descriptor identifies the world and supplies its settings callbacks. */
 	virtual void *get_type_descriptor();
-	// The object's type decides how to add it to the world. A filter replaces the current one.
+
+	/* Insert a body, volume, constraint or action. A filter replaces the current one and refreshes pairs.
+	   Ignore other types. */
 	virtual void add_referenced_object(dword object);
-	// The mode option makes the new filter recheck existing pairs and volume overlaps.
-	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option mode);
-	void havok_world_enable_contact_threshold(s_havok_world_option register_listener);
+
+	/* A null filter restores the default that accepts all pairs and rays. Request a refresh to recheck
+	   existing pairs and volume overlaps. */
+	void havok_world_set_collision_filter(c_havok_collision_group_filter *filter, s_havok_world_option refresh);
+
+	/* Create the listener that flags new contacts below the separation threshold for rejection.
+	   Registration is optional. Ignore calls while enabled. */
+	void havok_world_enable_contact_threshold(s_havok_world_option registration);
 };
 
 #endif

@@ -215,12 +215,12 @@ public:
 	void havok_island_add_pair(s_havok_overlap_key_pair const *pair);
 };
 
-// Existing pairs with smaller IDs pass through unchanged. When duplicates are skipped, the cursor
-// stays on the matching record so a later copy preserves its agent.
+// Merge into a temporary array in order of the two IDs. Leave a matching record at the cursor
+// so the next insertion or the caller's final copy preserves its agent.
 // @retail 0x316dd0
 void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair const *pair)
 {
-	// Copy earlier existing records forward and skip a duplicate when requested.
+	// skip_existing is the old record count. An empty list needs no duplicate check.
 	while (cursor < end && havok_overlap_is_before_insertion(cursor, pair))
 	{
 		havok_overlap_record_copy(*out, *cursor);
@@ -232,7 +232,7 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		return;
 	}
 
-	// Write the pair's collidables into the next output slot.
+	// Recover the enclosing collidables for dispatch. The record itself stores their sort keys.
 	s_havok_sorted_pair_record *record = out;
 	s_havok_overlap_collidable *first_collidable = static_cast<s_havok_overlap_collidable *>(pair->a);
 	s_havok_overlap_collidable *second_collidable = static_cast<s_havok_overlap_collidable *>(pair->b);
@@ -241,7 +241,8 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	s_havok_overlap_pair_entity *first = first_collidable->entity;
 	s_havok_overlap_pair_entity *second = second_collidable->entity;
 
-	// When the two bodies belong to different islands, wake the other island and queue the pair or a merge.
+	// The listener starts 0x1c bytes into the current island. Check whether the other island
+	// has already processed its pairs this step.
 	if (first->island != second->island)
 	{
 		s_havok_overlap_island_state *const current_island = (s_havok_overlap_island_state *)((char *)this - k_island_merger_offset);
@@ -250,7 +251,8 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 		{
 			((hkWorld *)world)->havok_world_activate_island((c_havok_body_group *)island);
 		}
-		// A queued pair leaves the output slot available for the next insertion.
+		// Waking an island clears can_add_pairs_directly. Its next sweep takes the queued pair.
+		// Returning before out advances leaves this slot available for the next insertion.
 		if (!island->can_add_pairs_directly)
 		{
 			((c_havok_island_membership *)island)->havok_island_queue_pair((s_havok_pending_island_pair const *)pair);
@@ -263,15 +265,18 @@ void c_havok_overlap_pair_merger::havok_island_add_pair(s_havok_overlap_key_pair
 	}
 
 	// Create the contact manager and collision agent for the pair from the dispatch tables.
-	c_havok_pair_contact_manager *contact_manager = dispatcher->tables->creators[first->type][second->type]->create(first_collidable, second_collidable, dispatcher);
+	c_havok_pair_contact_manager *contact_manager = dispatcher->tables->creators[first->type][second->type]->create(
+		first_collidable, second_collidable, dispatcher);
 	s_havok_pair_dispatcher *dispatch = dispatcher;
 	s_havok_pair_dispatch_tables *tables = dispatch->tables;
 	long const first_shape = first_collidable->shape->type();
 	long const second_shape = second_collidable->shape->type();
-	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(first_collidable, second_collidable, dispatch, contact_manager);
+	s_havok_overlap_agent *agent = havok_dispatcher_get_agent_constructor(tables, first_shape, second_shape)(
+		first_collidable, second_collidable, dispatch, contact_manager);
 	record->agent = agent;
 
-	// Enable the first-contact time search (0) only if at least one body is movable and the pair filter accepts it.
+	// collision_rejected_mask holds the initial step of the first-contact time search.
+	// Zero starts at the base tolerance. -1 disables the search but still allows contact processing.
 	if (agent != 0 && agent->contact_manager != 0)
 	{
 		s_havok_overlap_pair_entity *first_entity = first_collidable->entity;

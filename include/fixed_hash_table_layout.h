@@ -1,10 +1,15 @@
-/* The bucket array and the nodes follow the header in the same allocation. */
+/* Storage for a fixed-size hash table. The buckets follow the header, then the nodes. */
 
 #ifndef FIXED_HASH_TABLE_LAYOUT_H
 #define FIXED_HASH_TABLE_LAYOUT_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+
+enum
+{
+	k_hash_table_name_length = 0x20
+};
 
 class c_data_allocator;
 
@@ -15,18 +20,14 @@ struct hash_node
 	void *key;
 	dword hash;
 	hash_node *next;
-	byte data[1];
+	byte data[1]; /* Start of data_size bytes. */
 };
 CHECK_OFFSET(hash_node, data, 0xc);
 
 typedef dword (__stdcall *hash_table_hash_proc)(const void *key);
 typedef bool (__stdcall *hash_table_compare_proc)(const void *key_a, const void *key_b);
 
-enum
-{
-	k_hash_table_name_length = 0x20
-};
-
+/* The allocator reserves maximum_count nodes. Each bucket heads a chain of entries. */
 struct hash_table
 {
 	char name[k_hash_table_name_length];
@@ -37,7 +38,7 @@ struct hash_table
 	hash_table_compare_proc compare_proc;
 	c_data_allocator *allocator;
 	hash_node *free_list;
-	hash_node *buckets[1];
+	hash_node *buckets[1]; /* Start of bucket_count pointers. */
 };
 CHECK_OFFSET(hash_table, buckets, 0x3c);
 CHECK_SIZE(hash_table, 0x40);

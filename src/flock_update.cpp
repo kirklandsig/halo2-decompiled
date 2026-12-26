@@ -1,5 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* The update of one flock: it adds members over time, steers them and removes the ones that are done. */
+/* Spawns and steers the members of one flock. Reaching a destination or staying inactive too long
+   marks a member for deletion on the next update. */
 
 #include "base_definitions.h"
 #include "x87_round.h"
@@ -84,13 +85,14 @@ bool flock_update_activity(long flock_index);
 void flock_update_nearby_players(long flock_index);
 s_flock_object *flock_member_iterator_next(s_flock_member_iterator *iterator);
 
-// A random number of ticks from minimum up to, but not including, maximum. It advances the game's
-// deterministic random seed.
+// Draw a delay in ticks from the deterministic seed. The upper bound is exclusive when the bounds
+// differ. Equal bounds give a fixed delay and still advance the seed.
 __forceinline short flock_random_spawn_delay(short minimum, short maximum)
 {
 	dword next_seed = g_random_seeds->deterministic_seed * k_random_seed_multiplier + k_random_seed_increment;
 	g_random_seeds->deterministic_seed = next_seed;
-	return minimum + (short)(((g_random_seeds->deterministic_seed >> 16) * (maximum - minimum)) >> 16);
+	return minimum + (short)(((g_random_seeds->deterministic_seed >> k_random_result_shift) *
+		(maximum - minimum)) >> k_random_result_shift);
 }
 
 // Active flocks in the loaded BSP can spawn below the population limit.
@@ -106,6 +108,7 @@ void flock_update(long flock_index)
 		s_flock_population_definition *definition = &scenario->flocks[flock->definition_index];
 		if (definition->level_section_index == g_scenario_loaded_structure)
 		{
+			// Refresh each member's can_steer flag and, if spawning is enabled, the active spawn mask.
 			// Only active flocks count down to their next spawn.
 			if (flock_update_activity(flock_index))
 			{
@@ -119,8 +122,8 @@ void flock_update(long flock_index)
 						members_per_second = definition->spawn_rate;
 					if (flock_spawn_member(flock_index) != NONE)
 					{
-						// The base interval defaults to one second. The upper bound of 1.5 intervals
-						// is truncated to ticks and excluded from the random draw.
+						// Round the base interval to ticks before adding up to half an interval of delay.
+						// At zero or one tick the two bounds coincide.
 						long minimum_delay = game_time_seconds_to_ticks(1.0f / members_per_second);
 						short maximum_delay = (short)((3 * minimum_delay) / 2);
 						flock->spawn_delay_ticks = flock_random_spawn_delay((short)minimum_delay, maximum_delay);
@@ -133,13 +136,14 @@ void flock_update(long flock_index)
 			{
 				flock_update_nearby_players(flock_index);
 				s_flock_member_iterator member_iterator;
-				// Reload the head from the pool after spawning. A new member goes first.
-				member_iterator.next_object_index = ((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
+				// Repeat the pool lookup to match the original's code.
+				member_iterator.next_object_index =
+					((s_flock_update_state *)g_ai_flock_pool->data)[flock_index & 0xffff].first_member_index;
 				member_iterator.object_index = NONE;
 				s_flock_object *member_object;
 				while ((member_object = flock_member_iterator_next(&member_iterator)) != NULL)
 				{
-					// Keep the conditional lookup here. The shared accessor branches on the controller.
+					// Keep the conditional lookup here to match the original's code.
 					s_flock_member_activity *member = member_object->controller_type == _creature_controller_flock ?
 						(s_flock_member_activity *)((byte *)member_object + member_object->flock_member_offset) : NULL;
 					if (member)

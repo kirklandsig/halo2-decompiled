@@ -4,7 +4,8 @@
 #include "unit_request_ticks.h"
 #include "unit_grenade_state.h"
 
-// The released state lasts until the animation ends, even if no grenade could be made.
+// An animated throw stays released until the animation ends or the throw is interrupted.
+// Failed creation also counts as released. An immediate throw skips the animation.
 // @retail 0xe70e0
 long unit_action_get_grenade_state(long unit_index)
 {

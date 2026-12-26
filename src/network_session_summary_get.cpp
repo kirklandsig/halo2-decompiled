@@ -5,7 +5,7 @@
 #include "base_definitions.h"
 #include "network_session_records.h"
 
-// The separate call from matchmaking_update_gathering matches the original's code.
+// Matchmaking calls this separately. Other callers use session_get_roster_summary in session_states.h.
 // @retail 0x5b080
 byte *c_network_game_session::get_roster_summary()
 {

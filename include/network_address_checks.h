@@ -25,18 +25,6 @@ enum
 	k_loopback_second_port = 1006
 };
 
-/* The length at offset 0x12 counts only the address bytes, four for IPv4 or sixteen for IPv6. */
-struct s_network_address_and_port
-{
-	union
-	{
-		dword ipv4_address;
-		word ipv6_address[k_ipv6_address_word_count];
-	};
-	word port;
-	short address_length;
-};
-
 /* How far the console's secure connection to an address is. The first four are the library's own. */
 enum e_transport_connect_status
 {
@@ -47,8 +35,26 @@ enum e_transport_connect_status
 	_transport_connect_status_invalid       /* the address cannot be converted, or no known status */
 };
 
+/* A transport endpoint as the packet link keeps it. Address and port are in host byte order. */
+struct s_network_address_and_port
+{
+	union
+	{
+		dword ipv4_address;
+		word ipv6_address[k_ipv6_address_word_count];
+	};
+	word port;
+	short address_length;  /* bytes of address only, 4 for IPv4 or 16 for IPv6 */
+};
+
+/* Write a nonzero IPv4 address in network byte order. The conversion succeeds only if its first octet
+   is zero. A different first octet still leaves the converted address in the output. */
 bool transport_address_to_secure_xnet_ip(s_network_address_and_port const *address, dword *ipv4_address);
+
+/* Require a nonzero address byte. Only this test accepts a length of NONE as IPv4. */
 bool transport_address_is_set(s_network_address_and_port const *address);
+
+/* Require equal positive lengths and matching bytes. Ignore the ports unless compare_ports is set. */
 bool transport_address_is_equal(s_network_address_and_port const *first, s_network_address_and_port const *second,
 	bool compare_ports);
 

@@ -109,7 +109,7 @@ enum
 	k_wait_request_ticks = 2,
 	k_wait_request_priority = 3,
 	k_wait_insertion_mode = 3,
-	k_alert_target_bonus = 5,
+	k_target_bonus_alert_threshold = 5,
 	k_style_alertness_count = 3,
 	k_notice_table_rows = 4,
 	k_notice_never = 0,
@@ -250,7 +250,8 @@ void actor_call_out_attacker(long actor_index)
 				s_prop_tracking_view *view = prop_view_get_from_node(node);
 				// Compare elapsed ticks directly with a multiple of seconds per tick.
 				if (view->first_seen_time != NONE && view->threat_level < _threat_off_axis_fire &&
-					(real)(g_game_time_globals->game_time - view->first_seen_time) > g_game_time_globals->seconds_per_tick * k_callout_time_factor &&
+					(real)(g_game_time_globals->game_time - view->first_seen_time) >
+						g_game_time_globals->seconds_per_tick * k_callout_time_factor &&
 					vocalization_get_player_weight(object_index) > 0.0f)
 				{
 					ai_dialogue_request_actor_line(_dialogue_call_out_attacker, *actor_reference, NULL, node->object_index, NONE);
@@ -281,8 +282,10 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 	}
 	if (prop->is_ignored || !prop->is_hostile || node->state <= _prop_unnoticed ||
 		(state->has_depleted_body && state->depleted_body_ticks * g_game_time_globals->seconds_per_tick >= k_dead_target_seconds) ||
-		object_get(node->object_index)->type == k_untargetable_object_type || (node->type != _prop_enemy && node->type != _prop_enemy_body))
+		object_get(node->object_index)->type == k_untargetable_object_type ||
+		(node->type != _prop_enemy && node->type != _prop_enemy_body))
 		return 0.0f;
+
 	// Swarms and unreachable targets get no range bonus.
 	short state_score = 0;
 	short range_score = 0;
@@ -348,7 +351,7 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 	{
 		if (actor->is_swarm)
 			state_score = k_low_awareness_score;
-		else if (view && (view->visibility == 0 || view->visibility == 1))
+		else if (view && (view->visibility == _perception_full || view->visibility == _perception_limited))
 			state_score = state->has_fired_recently && view->facing_category <= _facing_closely ?
 				k_firing_toward_actor_score : k_visible_target_score;
 		else if (node->state >= _prop_remembered)
@@ -357,7 +360,8 @@ real __stdcall actor_score_target(long actor_index, long prop_ref_index)
 		else
 			state_score = k_tracked_target_score;
 	}
-	if (*prop_reference == actor->prop_ref_index && actor->alert_state >= k_alert_target_bonus && !state->has_depleted_body)
+	if (*prop_reference == actor->prop_ref_index && actor->alert_state >= k_target_bonus_alert_threshold &&
+		!state->has_depleted_body)
 		current_bonus = actor->reduces_target_bonus ? k_current_target_bonus_reduced : k_current_target_bonus_full;
 	if (state->has_target_priority_bonus)
 		priority_bonus = k_target_priority_bonus;
@@ -406,14 +410,14 @@ struct s_perception_origin_view
 // Sounds behind the actor, activity modes 1 and 3, poor visibility and modes other than 0 or 1 cut range.
 // @retail 0x263ed0
 short actor_rate_audibility(long actor_index, s_perception_origin_view const *origin, point3f const *point,
-	s_location const *location, short type, short mode)
+	s_location const *location, short sound_type, short perception_mode)
 {
-	short const *type_reference = &type;
-	short const *mode_reference = &mode;
+	short const *type_reference = &sound_type;
+	short const *mode_reference = &perception_mode;
 	s_actor_view *actor = actor_get(actor_index);
 	s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	short result = 0;
-	if (settings && type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
+	if (settings && sound_type && origin->location.cluster_index != NONE && location->cluster_index != NONE)
 	{
 		vector3f delta;
 		vector3d_from_points3d(&origin->point, point, &delta);
@@ -546,10 +550,10 @@ void actor_get_directional_sight_ranges(long actor_index, vector3f const *direct
 // Mode 0 allows all ratings, mode 1 allows at most 1 and other modes give 0. Only a failed distance
 // test against the base or posture-adjusted range sets out_of_range. The caller must clear it.
 // @retail 0x263810
-short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short mode, bool use_facing, bool *out_of_range)
+short actor_rate_visual_detection(point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture, short perception_mode, bool use_facing, bool *out_of_range)
 {
 	long result = _detection_none;
-	if (mode == _perception_full || mode == _perception_limited)
+	if (perception_mode == _perception_full || perception_mode == _perception_limited)
 	{
 		s_actor_view *actor = actor_get(actor_index);
 		s_sight_range_settings *settings = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
@@ -625,7 +629,8 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 								if (occupant != NONE)
 								{
 									// The direct lookup matches the original's code.
-									s_slot_object_view *object = (s_slot_object_view *)((s_object_header_view *)g_object_headers->data)[occupant & 0xffff].object;
+									s_slot_object_view *object = (s_slot_object_view *)
+										((s_object_header_view *)g_object_headers->data)[occupant & 0xffff].object;
 									if (object->player_index != NONE)
 									{
 										vector3f side, up;
@@ -633,7 +638,8 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 										vector3f_normalize_get_length(&side);
 										cross3f(&object->look_direction, &side, &up);
 										real rider_secondary, rider_primary;
-										actor_get_directional_sight_ranges(actor_index, &delta, &object->look_direction, &side, &up, range, scale, &rider_secondary, &rider_primary);
+										actor_get_directional_sight_ranges(actor_index, &delta, &object->look_direction,
+											&side, &up, range, scale, &rider_secondary, &rider_primary);
 										if (rider_secondary > secondary)
 											secondary = rider_secondary;
 										if (rider_primary > primary)
@@ -648,7 +654,7 @@ short actor_rate_visual_detection(point3f const *origin, long actor_index, point
 						primary = scaled_range;
 						secondary = scaled_range * k_secondary_sight_scale;
 					}
-					if (mode == _perception_full && secondary * secondary > distance_squared)
+					if (perception_mode == _perception_full && secondary * secondary > distance_squared)
 					{
 						if (distance_squared < k_close_detection_range_squared)
 							result = _detection_high;
@@ -775,7 +781,7 @@ void actor_update_alert_state(long actor_index)
 	else
 		actor->alert_decay_ticks = 0;
 update:
-	// The timer counts consecutive ticks at the same alertness.
+	// The timer accumulates while a drop in alertness is pending. A change resets it.
 	if (actor->alert_state != desired)
 	{
 		if (desired >= k_alert_fast_notice && actor->alert_state < k_alert_hazard)
@@ -787,7 +793,7 @@ update:
 	else
 		++actor->alert_decay_ticks;
 	if (actor->alert_state >= k_actor_combat_alertness)
-		actor->unknown8c = true;
+		actor->has_reached_combat_alertness = true;
 }
 
 // Gives one of three tiers for how fast the actor notices props: 2 from alert state 3 on, else 1 from
@@ -908,7 +914,8 @@ short prop_update_threat_level(s_prop_datum *node)
 			result = _threat_search_complete;
 		else if (view->is_last_position_checked)
 			result = _threat_position_checked;
-		else if ((g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick < k_recent_sighting_seconds && view->threat_level >= _threat_recently_seen)
+		else if ((g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick <
+			k_recent_sighting_seconds && view->threat_level >= _threat_recently_seen)
 			result = _threat_recently_seen;
 		else
 			result = _threat_remembered;
@@ -1222,7 +1229,7 @@ short actor_get_target_threat_level(s_actor_view *actor)
 		if (view)
 			return view->threat_level;
 	}
-	return 0;
+	return _threat_none;
 }
 #pragma inline_depth(255)
 
@@ -1298,7 +1305,7 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 				target_direction = view->direction_to_object;
 		}
 		// At high alert, test both the ally's shot and the actor's own line to its target.
-		if (actor->alert_state > k_alert_target_bonus)
+		if (actor->alert_state > k_target_bonus_alert_threshold)
 		{
 			s_iterator iterator;
 			actor_prop_iterator_begin(actor_index, &iterator);
@@ -1363,7 +1370,8 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 							}
 						}
 					}
-					if (check_target && ai_rate_firing_line_proximity(&situation->position, &target_direction, &state->position, NULL, 0) >= k_line_direct)
+					if (check_target && ai_rate_firing_line_proximity(&situation->position, &target_direction,
+						&state->position, NULL, 0) >= k_line_direct)
 						situation->friend_blocks_target = true;
 				}
 			}
@@ -1410,9 +1418,9 @@ void actor_update_threat_and_friendly_fire(long actor_index)
 
 // Checks whether the actor behind a prop meets the global threshold for base strength.
 // @retail 0x2675b0
-bool prop_has_strong_actor(long node_index)
+bool prop_has_strong_actor(long prop_ref_index)
 {
-	s_prop_node_view *node = prop_node_get(node_index);
+	s_prop_node_view *node = prop_node_get(prop_ref_index);
 	s_ai_prop *prop = prop_get(node->prop_index);
 	bool result = false;
 	if (prop->actor_index != NONE)
@@ -1422,9 +1430,9 @@ bool prop_has_strong_actor(long node_index)
 
 // Keep the prop lookup separate from the header read that checks the object type.
 // @retail 0x267680
-bool prop_has_powerful_weapon(long node_index)
+bool prop_has_powerful_weapon(long prop_ref_index)
 {
-	s_prop_node_view volatile *node = prop_node_get(node_index);
+	s_prop_node_view volatile *node = prop_node_get(prop_ref_index);
 	long object_index = node->object_index;
 	long type = ((s_object_header_view *)g_object_headers->data)[object_index & 0xffff].type;
 	bool result = false;
@@ -1456,7 +1464,7 @@ void prop_update_enemy_attention(s_prop_tracking_view *view, s_prop_node_view co
 	real attention = 1.0f;
 	if (!view->is_recent_attacker)
 	{
-		if ((*node_reference)->visibility < 2 || view->facing_category == _facing_away)
+		if ((*node_reference)->visibility < _detection_clear || view->facing_category == _facing_away)
 			attention = 0.0f;
 		else if (view->facing_category == _facing_sideways)
 			attention = k_sideways_attention;
@@ -1619,8 +1627,8 @@ long prop_classify_facing(vector3f const *direction, vector3f const *facing, rea
 	return _facing_away;
 }
 
-/* How fast a prop is noticed, by detection tier and level of perception: 0 never, 1 to 3 in the time that the
-   character's situation settings give, 4 at once. */
+/* Rows are actor detection tiers, columns are prop detection levels. actor_get_detection_tier selects
+   only the first three rows. Entries mean 0 never, 1 to 3 use the character's notice durations, 4 at once. */
 short const g_actor_prop_notice_rate_table[k_notice_table_rows][k_detection_level_count] =
 {
 	{0, 0, 1, 3},
@@ -1633,13 +1641,13 @@ short const g_actor_prop_notice_rate_table[k_notice_table_rows][k_detection_leve
 // With situation settings, allies, projectiles, vehicle props (type 4), props of type 8 and enemies riding
 // in vehicles need just one tick. For other tracked types, perception level runs from 0 to 3.
 // @retail 0x2683f0
-real actor_get_prop_notice_increment(long actor_index, long node_index, short perception_level)
+real actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short detection_level)
 {
 	real result = 0.0f;
 	s_sight_range_settings *definition = (s_sight_range_settings *)actor_get_character_perception_settings(actor_index);
 	if (definition)
 	{
-		s_prop_datum *node = prop_ref_get(node_index);
+		s_prop_datum *node = prop_ref_get(prop_ref_index);
 		switch (node->type)
 		{
 		case _prop_ally:
@@ -1663,7 +1671,7 @@ real actor_get_prop_notice_increment(long actor_index, long node_index, short pe
 		case _prop_kind_5:
 		case _prop_enemy_body:
 		case _prop_ally_body:
-			switch (g_actor_prop_notice_rate_table[(short)actor_get_detection_tier(actor_index)][perception_level])
+			switch (g_actor_prop_notice_rate_table[(short)actor_get_detection_tier(actor_index)][detection_level])
 			{
 			case k_notice_never:
 				break;
@@ -1806,7 +1814,7 @@ void actor_assess_combat_situation(long actor_index)
 						actor->prop_ref_index != NONE && other->prop_ref_index != NONE &&
 						target_object(actor) == target_object(other))
 						close = true;
-					if (view->visibility == 0 || view->visibility == 1)
+					if (view->visibility == _perception_full || view->visibility == _perception_limited)
 						nearby = node->distance < k_nearby_ally_distance;
 					count_prop(&actor->close_ally_count, close);
 					count_prop(&actor->nearby_ally_count, nearby);
@@ -1835,7 +1843,8 @@ void actor_assess_combat_situation(long actor_index)
 		actor->watching_player_index < k_stare_player_slots && actor->alert_state < k_stare_alert_limit)
 	{
 		s_ai_player *player = &g_ai_player_records[actor->watching_player_index];
-		if (player->last_shot_time <= 0 || game_time_clock_tick_count() - player->last_shot_time > wait_in_ticks(k_stare_shot_grace_seconds))
+		if (player->last_shot_time <= 0 ||
+			game_time_clock_tick_count() - player->last_shot_time > wait_in_ticks(k_stare_shot_grace_seconds))
 		{
 			short first_delay = wait_in_ticks(k_first_stare_seconds);
 			short second_delay = wait_in_ticks(k_second_stare_seconds);

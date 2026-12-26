@@ -1,5 +1,4 @@
-/* What passes between the cameras and the camera observer: the input that a camera gets for each update, and
-   the command by which it says what the player should see. */
+/* Each frame the local cameras take movement and look input and tell the observer where to put the view. */
 
 #ifndef CAMERA_COMMAND_H
 #define CAMERA_COMMAND_H
@@ -8,36 +7,19 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* The input of one local player for one update. The free and the orbit camera turn and move by it. */
-struct s_camera_update_input
-{
-	long local_player_index;
-	byte is_active;
-	byte unknown05[3];
-	real elapsed_seconds;
-	real yaw;
-	real pitch;
-	real roll;
-	real move_forward;
-	real move_left;
-	real move_up;
-	real zoom;
-	byte unknown28[4];
-};
-CHECK_SIZE(s_camera_update_input, 0x2c);
-
 /* s_observer_command::flags */
 enum e_camera_command_flags
 {
 	_camera_command_sets_view_bit = 0,
 	_camera_command_cuts_bit = 3, /* shows the view at once, without a blend */
 	_camera_command_ignores_walls_bit = 4,
-	_camera_command_uses_object_matrix_bit = 6,
+	_camera_command_holds_blend_bit = 5,
+	_camera_command_uses_object_matrix_bit = 6, /* position and axes are relative to object_matrix */
 	k_camera_command_sets_view_flag = 1 << _camera_command_sets_view_bit,
 	k_camera_command_cuts_flag = 1 << _camera_command_cuts_bit,
 	k_camera_command_ignores_walls_flag = 1 << _camera_command_ignores_walls_bit,
-	k_camera_command_holds_blend_flag = 1 << 5,       /* the blend stands still */
-	k_camera_command_uses_object_matrix_flag = 1 << _camera_command_uses_object_matrix_bit /* position and axes are relative to object_matrix */
+	k_camera_command_holds_blend_flag = 1 << _camera_command_holds_blend_bit,
+	k_camera_command_uses_object_matrix_flag = 1 << _camera_command_uses_object_matrix_bit
 };
 
 /* The channels of a view. Each can take its own time for the blend. */
@@ -56,28 +38,47 @@ enum e_camera_channel
 enum
 {
 	k_camera_channel_has_own_timer_flag = 1 << 0,
-	k_camera_channel_cuts_flag = 1 << 1
+	k_camera_channel_cuts_flag = 1 << 1,
+	k_camera_channel_flag_bytes = 8 /* one per channel followed by two spare bytes */
 };
 
-/* The view that a camera asks for: it looks along forward at the position from a distance. timer is the blend
-   time in seconds. */
+/* The input of one local player for one update. The free and the orbit camera turn and move by it. */
+struct s_camera_update_input
+{
+	long local_player_index;
+	byte is_active; /* Look input controls the director. */
+	byte unknown05[3];
+	real elapsed_seconds;
+	real yaw; /* Changes in yaw, pitch and roll are in radians. */
+	real pitch;
+	real roll;
+	real move_forward; /* The free camera scales all three steps by its speed. */
+	real move_left;
+	real move_up;
+	real zoom; /* Positive input brings the orbit camera closer. */
+	byte unknown28[4];
+};
+CHECK_SIZE(s_camera_update_input, 0x2c);
+
+/* The observer adds the offset to the target position, then steps back along the line of sight.
+   Each local camera keeps its last command in s_camera_mode_state. */
 struct s_observer_command
 {
 	dword flags;
 	point3f position;
-	vector3f offset;
-	real screen_shift_x;
+	vector3f offset; /* Forward and right in the horizontal plane, then up. */
+	real screen_shift_x; /* Both shifts are fractions of half the view height. */
 	real screen_shift_y;
-	real distance;
-	real field_of_view;
+	real distance; /* World units back from the target. */
+	real field_of_view; /* Radians. */
 	vector3f forward;
 	vector3f up;
-	vector3f velocity;
+	vector3f velocity; /* World units per second. */
 	transform4x3f object_matrix;
-	long object_index;
-	real timer;
-	byte channel_flags[8];
-	real channel_timers[k_camera_channel_count];
+	long object_index; /* Object to follow, or NONE. */
+	real timer; /* Blend time in seconds unless the channel has its own timer. */
+	byte channel_flags[k_camera_channel_flag_bytes];
+	real channel_timers[k_camera_channel_count]; /* Seconds. */
 };
 CHECK_SIZE(s_observer_command, 0xac);
 CHECK_OFFSET(s_observer_command, distance, 0x24);

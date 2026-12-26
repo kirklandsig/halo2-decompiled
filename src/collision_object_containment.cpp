@@ -13,9 +13,9 @@ enum
 	k_bsp_root_node = 0
 };
 
-// Moves the point into the space of each BSP's node and looks for its leaf there; a point without a leaf is
-// in solid space. For a node of scale 0 the origin is tested instead. lookup_reference is there to match the
-// original's code.
+// Transform the world point into each selected BSP's node space. A point without a leaf is in solid space, so one
+// such BSP is enough. A zero scale uses the node's local origin. For a node of scale 0 the origin is tested instead.
+// lookup_reference is there to match the original's code.
 // @retail 0x1efdc0
 bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const point3f *point)
 {
@@ -35,10 +35,10 @@ bool collision_model_is_point_inside(s_collision_model_lookup *lookup, const poi
 			real z = point->z - matrix->position.z;
 			if (matrix->scale != 1.0f)
 			{
-				real inverse = 1.0f / matrix->scale;
-				x *= inverse;
-				y *= inverse;
-				z *= inverse;
+				real inverse_scale = 1.0f / matrix->scale;
+				x *= inverse_scale;
+				y *= inverse_scale;
+				z *= inverse_scale;
 			}
 			local_point.x = matrix->forward.k * z + matrix->forward.j * y + matrix->forward.i * x;
 			local_point.y = matrix->left.k * z + matrix->left.j * y + matrix->left.i * x;

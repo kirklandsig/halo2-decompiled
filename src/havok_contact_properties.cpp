@@ -152,7 +152,8 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 				properties = &globals->materials[material_index];
 			}
 		}
-		/* The lookup writes the second of two shorts to match the original's code. */
+		/* Repeat the surface lookup for the returned index. The lookup writes the second of two shorts to match the
+		   original's code. */
 		short material_indices[2];
 		*material = *havok_surface_get_material_index((s_lookup_source *)shape, &material_indices[1]);
 		*friction = properties->friction;
@@ -161,7 +162,9 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 	}
 
 	// Other shapes carry a material pointer when user data is neither zero nor a shape number.
-	if (shape->user_data().value && PIN(shape->user_data().value, k_shape_user_data_minimum_number, k_shape_user_data_maximum_number) != shape->user_data().value)
+	if (shape->user_data().value &&
+		PIN(shape->user_data().value, k_shape_user_data_minimum_number, k_shape_user_data_maximum_number) !=
+			shape->user_data().value)
 	{
 		s_shape_material *properties = shape->user_data().material;
 		*material = properties->material;
@@ -177,7 +180,8 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 		return;
 	}
 
-	// Fall back to the entity's biped or creature definition when the shape has no material.
+	// Bipeds and creatures supply friction and restitution from the entity.
+	// The body-depleted bit selects the dead or living material index in the definition.
 	long component_index = havok_entity_component_index_get(entity);
 	if (component_index != NONE)
 	{
@@ -190,7 +194,9 @@ void havok_get_contact_material(c_material_shape *shape, hkEntity const *entity,
 			bool is_body_depleted = (bool)((object->flags >> k_object_body_depleted_bit) & 1);
 			*friction = ((s_entity_material_view const *)entity)->friction;
 			*restitution = ((s_entity_material_view const *)entity)->restitution;
-			short *selected_material = is_body_depleted ? &definition->biped.physics.dead_global_material_index : &definition->biped.physics.living_global_material_index;
+			short *selected_material = is_body_depleted ?
+				&definition->biped.physics.dead_global_material_index :
+				&definition->biped.physics.living_global_material_index;
 			*material = *selected_material;
 			return;
 		}

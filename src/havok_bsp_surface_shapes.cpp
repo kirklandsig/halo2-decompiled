@@ -163,9 +163,9 @@ PRIVATE inline void shape_transform_point(const transform4x3f *matrix, const poi
 	result->z = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x + matrix->position.z;
 }
 
-/* Builds the shape of a surface by going once around its edges. matrix, if there is one, moves the vertices.
-   The fourth component of a vertex is 0.5 with the number of the vertex in its lowest bits. The radius is
-   read through its address to match the original's code. */
+/* Walks the surface's edges once, transforming the vertices if a matrix is supplied.
+   The low bits of the fourth component carry the vertex index for gather_vertices.
+   Keep the indirect read of the polygon margin, to match the original's code. */
 // @retail 0x1edd00
 c_vertex_shape::c_vertex_shape(s_shape_source *source, byte type, long data, long index,
 	long user_data, const transform4x3f *matrix) : c_havok_sweep_radius_base(*(real const *)&g_havok_bsp_polygon_margin)
@@ -336,7 +336,7 @@ void c_vertex_shape::gather_vertices(const word *indices, long count, __m128 *ou
 	}
 }
 
-/* The collision model tag supplies the material table. */
+/* This table matches s_model_tag_view::materials at offset 0x5c. */
 struct s_tag_block_owner
 {
 	byte unknown00[0x5c];
@@ -361,9 +361,9 @@ struct s_lookup_source
 
 short g_havok_default_material_index;
 
-// Returns the material of a surface's shape as an index into the materials of the globals tag. It is found
-// through the tag that the shape names, or else through the structure BSP. A shape without a material and
-// without a tag gets the default. The record and the comma expression are there to match the original's code.
+// Maps the surface's material to an index in the globals tag. A tag index selects the model's material table.
+// Otherwise the structure BSP supplies the material, or the default applies if the index is NONE. The record and the
+// comma expression are there to match the original's code.
 // @retail 0x1ee410
 short *havok_surface_get_material_index(const s_lookup_source *source, short *result)
 {
@@ -402,12 +402,12 @@ void bounded_shape_collection::get_bounds(const __m128 *matrix, real expansion, 
 long c_count_interface::child_count()
 {
 	long result = 0;
-	s_count_owner *o = owner;
-	result = o->count;
-	if (o->count > 0)
+	s_count_owner *collision_bsp = owner;
+	result = collision_bsp->count;
+	if (collision_bsp->count > 0)
 	{
 		const s_count_entry *last;
-		last = &o->entries[o->count - 1];
+		last = &collision_bsp->entries[collision_bsp->count - 1];
 		word flags = last->flags;
 		if ((flags & 0x10) != 0)
 		{
@@ -420,7 +420,7 @@ long c_count_interface::child_count()
 // @retail 0x1ee490
 long c_count_interface::first_key() const
 {
-	return get_count() > 0 ? 0 : -1;
+	return get_count() > 0 ? 0 : NONE;
 }
 
 // @retail 0x1ee4a0
@@ -793,8 +793,11 @@ c_child_transform *havok_scenery_make_shape(dword key, void *storage)
  s_object_common_datum *object = (s_object_common_datum *)(*(byte **)(g_object_headers->data + (object_index & 0xffff) * 12 + 8));
  s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
  s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
- s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings + (position & 31) * sizeof(s_model_region_mapping));
- s_model_permutation_mapping *choice = (s_model_permutation_mapping *)((byte *)region->permutations + ((position >> 5) & 255) * sizeof(s_model_permutation_mapping));
+ // The low five bits of position select the model region and the next eight select its permutation.
+ s_model_region_mapping *region = (s_model_region_mapping *)((byte *)model->region_mappings +
+  (position & 31) * sizeof(s_model_region_mapping));
+ s_model_permutation_mapping *choice = (s_model_permutation_mapping *)((byte *)region->permutations +
+  ((position >> 5) & 255) * sizeof(s_model_permutation_mapping));
  if ((key & 0xe0000000) == 0x80000000)
  {
   byte *collision = g_tag_instances[model->collision_model_index & 0xffff].bytes;
@@ -872,8 +875,8 @@ void const *c_havok_level_surface_collection::make_shape(dword key, void *storag
  return surface_empty_shape(storage);
 }
 
-// From here on, functions use the code of another class, to match the original's code. The objects of both
-// classes have the same layout as far as that code reads them.
+// The following shapes share implementations with other classes. Their layouts agree at the fields
+// each shared implementation reads.
 
 // For a capsule this is its second end, which lies where a surface's shape has its first vertex.
 void c_physics_capsule_shape::get_first_vertex(__m128 *out) const

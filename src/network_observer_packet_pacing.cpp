@@ -122,7 +122,7 @@ bool s_network_observer::build_packet(long connection_index,
 		long bits_per_second = NONE;
 		long burst_limit = NONE;
 
-		// Pad trial packets so the probe exercises the proposed rate.
+		// Active simulation channels pad packets; wanted channels also pad under the budget during a trial probe.
 		if (channel_active && !host_keepalive)
 		{
 			if (SEND_LIMITS(self, channel_index)->wanted &&

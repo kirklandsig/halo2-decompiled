@@ -77,9 +77,11 @@ public:
 	virtual void slot_27() {}
 	virtual void slot_28() {}
 	virtual void slot_29() {}
-	// Copies the pose and velocities into another motion.
+	// Copies the pose, sweep and transform into another motion, leaving its mass and damping intact.
+	// Fixed motion writes zero velocities. Other motions copy their velocities.
 	virtual void slot_30(c_havok_body_motion *other) {}
-	// Saves a dynamic motion on a keyframed or fixed motion. Passing zero clears it.
+	// Saves the dynamic motion and copies its sweep radius and centres, keeping inverse mass zero.
+	// Passing zero clears the saved pointer and leaves the copied values in place.
 	virtual void slot_31(c_havok_body_motion *other) {}
 
 	// Deletes the motion without a test for null. Written this way to match the original's code.
@@ -325,18 +327,22 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 	}
 	bool const target_is_dynamic = havok_motion_is_dynamic(kind);
 	bool const current_is_dynamic = havok_motion_is_dynamic(current);
-	if (target_is_dynamic && !current_is_dynamic && ((s_havok_saved_motion_slot *)body->part)->havok_get_saved_dynamic_motion() == 0)
+	if (target_is_dynamic && !current_is_dynamic &&
+		((s_havok_saved_motion_slot *)body->part)->havok_get_saved_dynamic_motion() == 0)
 	{
 		return;
 	}
-	// Detach world constraints or fixed connections when fixed status is changing.
+
+	// Leaving the fixed island saves the body's constraints for reinsertion. On the way in,
+	// the fixed island takes eligible constraints and actions directly.
 	void *const world = body->world;
 	s_havok_constraint_stack_array constraints(k_havok_detached_constraint_stack_capacity);
 	if (world)
 	{
 		if (current == _havok_motion_kind_fixed)
 		{
-			((c_havok_entity_remover *)world)->havok_entity_extract_world_constraints((c_havok_indexed_island_entity *)this, (s_havok_removable_constraint_list *)&constraints);
+			((c_havok_entity_remover *)world)->havok_entity_extract_world_constraints(
+				(c_havok_indexed_island_entity *)this, (s_havok_removable_constraint_list *)&constraints);
 		}
 		if (kind == _havok_motion_kind_fixed)
 		{
@@ -372,13 +378,15 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 				c_havok_body_motion *saved_motion = body->part;
 				saved_motion->slot_9(&inertia);
 				c_havok_body_motion *created = havok_body_create_motion(kind, saved_motion->position, saved_motion->rotation,
-					((s_mass_holder const *)saved_motion)->get_body_mass(), (s_havok_body_inertia_matrix const *)&inertia, saved_motion->local_center_of_mass);
+					((s_mass_holder const *)saved_motion)->get_body_mass(),
+					(s_havok_body_inertia_matrix const *)&inertia, saved_motion->local_center_of_mass);
 				created->linear_damping = saved_motion->linear_damping;
 				created->angular_damping = saved_motion->angular_damping;
 				body->part = created;
 				saved_motion->havok_body_motion_destroy();
 			}
-			// This local, previous and placed are written this way to match the original's code.
+			// The saved motion supplies mass, inertia and damping. Take the current pose and velocities
+			// from the motion being replaced, then clear its saved pointer before destroying it.
 			c_havok_body_motion *const replacement = body->part;
 			old->slot_30(replacement);
 			old->slot_31(0);
@@ -423,7 +431,8 @@ void c_havok_body_motion_view::havok_body_set_motion_type(int kind)
 	{
 		if (current == _havok_motion_kind_fixed)
 		{
-			((c_havok_entity_inserter *)world)->havok_world_reinsert_constrained_entity((s_havok_world_entity *)this, (s_havok_entity_constraints const *)&constraints);
+			((c_havok_entity_inserter *)world)->havok_world_reinsert_constrained_entity(
+				(s_havok_world_entity *)this, (s_havok_entity_constraints const *)&constraints);
 		}
 		if (kind == _havok_motion_kind_fixed)
 		{

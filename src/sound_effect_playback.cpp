@@ -72,10 +72,10 @@ struct s_sound_companion_event_block
 
 enum
 {
-	_platform_playback_forces_audibility_flag = 0x1	/* the sound starts even where it is too quiet to be heard */
+	_platform_playback_forces_audibility_flag = 0x1	/* bypasses the distance and loudness tests in sound_can_be_heard */
 };
 
-/* the same settings */
+/* The flags of the platform playback whose companion groups start at offset 0x2c. */
 struct s_sound_effect_playback_flags
 {
 	byte unknown00[8];
@@ -244,14 +244,17 @@ static inline long sound_start(s_sound_play_state *state, long tag_index)
 	return result;
 }
 
-// Finds companion sounds in the selected platform playback, which defaults to the sound tag settings.
+// Reads the first companion group from the selected playback. For NONE both lookups use the sound
+// tag's settings. The block pointer only gates the test below, which still reads playback.
 // @retail 0x21dd30
 bool sound_effect_get_definition(long tag_index, long platform_playback, s_sound_companion_event_group **definition)
 {
 	bool result = false;
 	long const *playback_handle = &platform_playback;
-	s_sound_companion_event_block *playback = (s_sound_companion_event_block *)sound_get_platform_playback(tag_index, *playback_handle);
-	s_sound_companion_event_block *default_playback = (s_sound_companion_event_block *)sound_get_default_platform_playback(tag_index);
+	s_sound_companion_event_block *playback =
+		(s_sound_companion_event_block *)sound_get_platform_playback(tag_index, *playback_handle);
+	s_sound_companion_event_block *default_playback =
+		(s_sound_companion_event_block *)sound_get_default_platform_playback(tag_index);
 	s_sound_companion_event_block *block = NULL;
 	if (playback && playback->count)
 	{
@@ -309,7 +312,8 @@ void sound_effect_attach(long effect_index, s_sound_play_state *state)
 	}
 }
 
-/* The inline_depth lines and the two copies of the release below match the original's code. */
+/* The inline_depth lines and the two copies of the release below match the original's code. The pool walks farther
+   down expand the release in place. */
 #pragma inline_depth(0)
 PRIVATE __forceinline void sound_effect_release_from_pool(long effect_index, s_record_pool *effects)
 {
@@ -349,7 +353,8 @@ long sound_play_with_effect(s_sound_play_state *state, long tag_index)
 	long sound_index;
 	if (effect_index != NONE)
 	{
-		s_sound_effect_playback_flags *platform_settings = (s_sound_effect_playback_flags *)sound_get_platform_playback(tag_index, platform_playback);
+		s_sound_effect_playback_flags *platform_settings =
+			(s_sound_effect_playback_flags *)sound_get_platform_playback(tag_index, platform_playback);
 		if (platform_settings && (platform_settings->flags & _platform_playback_forces_audibility_flag))
 		{
 			state->location.forces_effect_audibility = true;
@@ -390,7 +395,7 @@ PRIVATE __forceinline void sound_effect_release(long effect_index)
 	record_pool_release(effects, effect_index);
 }
 
-/* from here on sound_effect_delete is expanded in place, to match the original's code */
+/* From here on the pool walks use the inline release. */
 #define sound_effect_delete sound_effect_release
 
 /* the same as sound_effect_new, with one exit */
@@ -531,9 +536,9 @@ void sound_effects_delete_all(void)
 	}
 }
 
-// Fills in where the sounds of an effect play: without a position for an effect on its own, else where the
-// sound or looping sound is that it belongs to. With forces_effect_audibility, the entries use
-// the distance limits of the sound in place of their own.
+// Standalone effects have no position. Attached effects follow their sound or looping sound.
+// With forces_effect_audibility, a copy of the sound's location gives the entries its distance
+// limits and inverts their position gain. The original location keeps its own gain.
 // @retail 0x21db80
 void sound_effect_update_location(long effect_index, s_sound_source_location *location)
 {
@@ -559,9 +564,11 @@ void sound_effect_update_location(long effect_index, s_sound_source_location *lo
 				{
 					s_sound_location_overrides *distances = (s_sound_location_overrides *)location;
 
-					distances->minimum_distance = sound_get_minimum_distance((s_sound_location_overrides *)source_location, sound->definition_index);
+					distances->minimum_distance = sound_get_minimum_distance(
+						(s_sound_location_overrides *)source_location, sound->definition_index);
 					location->flags |= _sound_location_overrides_minimum_distance_flag;
-					distances->maximum_distance = sound_get_maximum_distance((s_sound_location_overrides *)source_location, sound->definition_index);
+					distances->maximum_distance = sound_get_maximum_distance(
+						(s_sound_location_overrides *)source_location, sound->definition_index);
 					location->flags |= _sound_location_overrides_maximum_distance_flag | (1 << _sound_location_inverts_gain_bit);
 				}
 			}
@@ -619,13 +626,13 @@ void __stdcall sound_effect_source_on_voice_start(long object_index, long tag_in
 }
 
 // @retail 0x21da50
-void __stdcall sound_effect_source_on_voice_update(long object_index, long marker, long tag_index, long set_index, long permutation, long scale)
+void __stdcall sound_effect_source_on_voice_update(long object_index, long marker, long tag_index, long pitch_range_index, long permutation_address, long playback_time_bits)
 {
 	s_sound_source_callbacks const *source = sound_effect_marker((void const *)marker)->link.source;
 
 	if (source && source->on_voice_update)
 	{
-		source->on_voice_update(object_index, marker, tag_index, set_index, permutation, scale);
+		source->on_voice_update(object_index, marker, tag_index, pitch_range_index, permutation_address, playback_time_bits);
 	}
 }
 
@@ -642,8 +649,8 @@ bool __stdcall sound_effect_source_spatialize(long object_index, long tag_index,
 	return result;
 }
 
-// Stops the effect with its sound, which has finished or was interrupted. When all sounds are dropped the
-// effect is left alone.
+// Stops the effect with its sound and remembers whether the sound was interrupted.
+// For _sound_stop_group_dropped, sound_playbacks_stop_one_shots has already deleted the effects.
 // @retail 0x21da90
 void __stdcall sound_effect_source_stop(long object_index, long sound_index, long reason)
 {
@@ -680,7 +687,7 @@ void __stdcall sound_effect_source_detach(long object_index, long sound_index)
 extern s_sound_source_callbacks const g_sound_effect_source_callback_table = { sound_effect_source_update, sound_effect_source_on_voice_start, sound_effect_source_on_voice_update, sound_effect_source_spatialize, sound_effect_source_stop, sound_effect_source_detach, NULL, NULL };
 extern s_sound_source_callbacks const g_sound_effect_entry_callback_table = { sound_effect_only_update, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
 
-/* the owner of a looping sound controller */
+/* A looping sound controller. definition_index holds its owner_handle (looping_sounds.cpp). */
 struct s_effect_controller_view
 {
 	long unknown00;
@@ -746,8 +753,8 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 				(mode == _sound_effect_ends && (entry->flags & _sound_effect_entry_at_end_flag)))
 			{
 				s_sound_play_state state;
-				/* controller_owner_key is not set when the effect ends, in spite of the flag; the original does
-				   the same. */
+				/* End entries leave controller_owner_key unset even though the flag tells
+				   sound_playback_new to read it. */
 				state.flags = k_sound_play_state_common_flags | _sound_play_state_has_controller_flag;
 				*(dword *)&state.sound_flags = (word)effect->sound_flags;
 				state.location = location;
@@ -775,14 +782,20 @@ void __stdcall sound_effect_play_entries(long effect_index, long mode)
 			break;
 		case _tag_code_looping_sound: /* 'lsnd' */
 			{
-				/* what to ask of the looping sound, and which version of it */
+				/* A following entry takes both the request and the track choice from its parent loop.
+				   Other entries take the request from the effect and the track choice from their flags. */
 				dword entry_flags = entry->flags;
 				dword *tag_flags = (dword *)g_tag_instances[tag_index & 0xffff].bytes;
-				bool use_loop_state = (entry_flags & _sound_effect_entry_follows_loop_flag) && effect->type == _sound_effect_of_looping_sound;
-				long state = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] : g_sound_effect_mode_state_table[mode];
-				bool alternate = use_loop_state ? loop_snapshot.alternate : (entry_flags & _sound_effect_entry_alternate_flag) ||
-					((bool)effect->is_stopped && (bool)effect->was_interrupted && (entry_flags & _sound_effect_entry_alternate_if_interrupted_flag));
-				/* how it is put out */
+				bool use_loop_state = (entry_flags & _sound_effect_entry_follows_loop_flag) &&
+					effect->type == _sound_effect_of_looping_sound;
+				long state = use_loop_state ? g_sound_effect_repeat_state_table[loop_snapshot.repeat_state] :
+					g_sound_effect_mode_state_table[mode];
+				bool alternate = use_loop_state ? loop_snapshot.alternate :
+					(entry_flags & _sound_effect_entry_alternate_flag) ||
+					((bool)effect->is_stopped && (bool)effect->was_interrupted &&
+						(entry_flags & _sound_effect_entry_alternate_if_interrupted_flag));
+
+				/* The loop's own positioning flags can override the flags inherited from the effect. */
 				dword sound_flags = (word)effect->sound_flags;
 				if (*tag_flags & _looping_sound_stays_positioned_flag)
 					sound_flags &= ~_sound_flag_common;

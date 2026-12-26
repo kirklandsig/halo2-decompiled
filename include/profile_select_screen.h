@@ -7,51 +7,61 @@
 #include "screen_widgets.h"
 #include <string.h>
 
+/* The lists cache only the rows on screen. */
+enum
+{
+	k_profile_display_name_length = 50,
+	k_profile_mode_row_count = 4,
+	k_profile_select_row_count = 6
+};
+
 /* Both profile lists use the same callbacks to focus the last profile, refresh visible
    entries after edits or deletions and handle the row that creates a profile. */
 class c_profile_selection_list_base : public c_list_widget_with_items
 {
 public:
 	c_profile_selection_list_base(word user_flags);
-	/* Both lists inherit slots 1 through 3 from this base. */
+	/* Rebuilds the list and selects the last profile used by this controller. */
 	virtual void initialize();
+	/* Drops the pending deletion when the list closes. */
 	virtual void dispose();
+	/* Waits for outstanding saves before refreshing the cache or rebuilding after an edit or deletion. */
 	virtual void update_tree();
+	/* Returns the row widgets. get_item_count gives their capacity, including unused rows. */
 	virtual void *get_item_data() = 0;
 	virtual long get_item_count() = 0;
+	/* Returns the cache of s_profile_list_entry records and writes its capacity to count. */
 	virtual void *get_items(long *count) = 0;
 	/* Each row shows a profile's name and appearance or the option to create a profile. */
-	virtual void bind_item_row(c_ui_widget *item, long);
-	virtual void *profile_list_get_appearance(long index);
-	/* Only visible profiles need a place in the cache. */
+	virtual void bind_item_row(c_ui_widget *item, long unused);
+	/* Looks up a file index and returns its cached colors, model and emblem, or null. */
+	virtual void *profile_list_get_appearance(long file_index);
+	/* Reuses entries for rows still visible. Shows pending edits in place of the saved settings.
+	   If a file cannot be read, uses its title with empty settings. */
 	virtual void refresh_cached_records();
-	virtual word const *profile_list_get_display_name(long index, bool append);
+	/* Returns an empty string for an uncached file. Otherwise append_gamertag adds the gamertag if present. */
+	virtual word const *profile_list_get_display_name(long file_index, bool append_gamertag);
+	/* Returns true if the keyboard opened with an available name. */
 	bool profile_list_prompt_new_name(long controller);
+	/* Creates, edits or signs in with the selected profile. Offers to delete an unreadable file. */
 	void profile_list_on_selection(s_controller_reference **controller, long *item);
+
 	byte requires_online_sign_in;
 	bool is_edit_mode;
 	bool is_delete_pending;
 	byte unknown8b;
-	long previous_edit_index;
+	long previous_edit_index;  /* A change to NONE ends the edit. */
 	c_list_item_handler selection_callback;
 };
 
-/* A saved profile as a list keeps it while an item shows it: the profile's file index, a copy of its settings and the
-   name as it is displayed. */
-enum { k_profile_display_name_length = 50 };
+/* Each visible row can keep one saved profile. NONE marks a free entry. The display name has
+   room for the gamertag in parentheses. */
 struct s_profile_list_entry
 {
 	s_profile_list_entry();
 	long profile_index;
 	s_player_profile_settings settings;
 	word display_name[k_profile_display_name_length];
-};
-
-/* The profiles that the two lists show at a time. */
-enum
-{
-	k_profile_mode_row_count = 4,
-	k_profile_select_row_count = 6
 };
 
 /* The list of the sign-in screen (profile_mode_screen.h). */
@@ -69,13 +79,11 @@ public:
 
 struct s_profile_list_cached_entry;
 
-/* The list of the profile selection screen. The original has one function for its count and for those of the lists
-   with as many rows: friends, player actions, profile editing, variants and controller settings. */
+/* The six visible rows of the profile editor and their cached settings. */
 class c_profile_select_list : public c_profile_selection_list_base
 {
 public:
 	c_profile_select_list(word user_flags);
-	/* Both profile lists use the same code to return their row widgets. */
 	virtual void *get_item_data() { return entries; }
 	virtual long get_item_count();
 	virtual void *get_items(long *count);
@@ -97,29 +105,38 @@ struct s_profile_list_entry_inline
 	word display_name[k_profile_display_name_length];
 };
 
-/* The screen keeps the last focused profile for times when no saved profile has focus.
-   The list starts at offset 0x614, the 0x248-byte copy at 0x176c and the focus flag at 0x19b4. */
+/* The editor previews the focused profile's controls, campaign progress and appearance.
+   The new profile row uses default text and hides both models. */
 class c_profile_select_screen : public c_screen_with_menu
 {
 public:
 	c_profile_select_screen(long channel, long window_slot, word user_flags);
+	/* Refreshes the model, settings and campaign progress beside the focused row. */
 	virtual void update_tree();
+	/* Restores screen focus, then selects the preferred profile if present. */
 	virtual void restore_focus(s_screen_focus *focus);
 	virtual screen_load_proc get_load_proc();
+	/* Returns the focused profile or the last copy kept by the screen. */
 	s_profile_list_cached_entry *profile_select_get_current_entry();
+	/* Keeps the previous answer while no row has focus. */
 	bool profile_select_is_new_entry();
+
 	c_profile_select_list profile_choices;
 	s_profile_list_entry_inline selected;
 	bool is_new_entry_focused;
 };
 
+/* The sign-in screen remembers which loader to use when the player returns to it. */
 class c_profile_mode_screen : public c_screen_with_menu
 {
 public:
 	c_profile_mode_screen(long channel, long window_slot, word user_flags);
+	/* Passes the sign-in mode to the list before it loads. */
 	virtual void before_load();
+	/* Selects the heading according to whether the player is in a party. */
 	virtual void on_loaded();
 	virtual screen_load_proc get_load_proc();
+
 	c_profile_mode_list menu;
 	/* When set, choosing a profile also signs it in online. */
 	bool sign_in_online;

@@ -1,5 +1,5 @@
-/* The physics world accepts rigid bodies, query volumes, constraints, actions and collision filters
-   through one entry point. */
+/* The physics world checks these base types to decide whether to add a query volume or install a
+   collision filter. Installing a filter also rechecks existing pairs and overlaps. */
 
 #ifndef HAVOK_WORLD_OBJECT_DISPATCH_H
 #define HAVOK_WORLD_OBJECT_DISPATCH_H

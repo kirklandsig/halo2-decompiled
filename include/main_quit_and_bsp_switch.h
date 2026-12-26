@@ -7,8 +7,8 @@
    failed switch queues the message before recovery tries the main menu. */
 void __fastcall main_perform_change_bsp(void);
 
-/* Quitting saves changed profiles and, for a solo campaign, the last checkpoint. The menu request can be
-   made immediately because a map load waits for outstanding saves. */
+/* Starts profile saves and, in solo campaign, a checkpoint save. Pauses play behind the progress screen and
+   requests the campaign lobby for cooperative play or the main menu otherwise. */
 void __fastcall main_perform_quit(void);
 
 #endif

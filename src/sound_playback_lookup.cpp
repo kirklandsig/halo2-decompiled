@@ -75,7 +75,7 @@ struct s_tag_header_view
 	long playback_tag_index;
 };
 
-/* The globals tag. The settings are used only where both pointers are set. */
+/* header is the sound globals count. header_alt points to the first entry. */
 struct s_tag_header_globals_view
 {
 	byte unknown00[0xc0];
@@ -93,7 +93,7 @@ static inline byte *tag_get_data(long tag_index)
 	return tag_instances()[tag_index & 0xffff].data;
 }
 
-/* The inline default playback lookup keeps the original compiler's code. */
+/* The sound tag indexes the platform playbacks in the sound globals. NONE means it has no default. */
 static __forceinline s_sound_platform_playback_settings *sound_lookup_default_platform_playback(long tag_index)
 {
 	s_sound_platform_playback_settings *result = NULL;
@@ -114,8 +114,8 @@ static __forceinline s_sound_platform_playback_settings *sound_lookup_default_pl
 	return result;
 }
 
-// Checks whether any track of a looping sound has a class whose sounds play detached from objects.
-// sounds_after_load can let sounds of these classes go on.
+// If the normal loop sound of any track is music or cinematic music, looping_sound_start_by_tag
+// detaches the whole loop from its object. sounds_after_load can preserve these classes.
 // @retail 0x18d360
 bool looping_sound_has_detached_track(long tag_index)
 {
@@ -196,7 +196,7 @@ long sound_platform_playback_from_label(long label)
 	return result;
 }
 
-// Finds the settings of a playback handle. For NONE and for a handle of the sound itself they are its own.
+// NONE and source zero select the sound's default settings. Source three falls through to NULL.
 // @retail 0x18d090
 void *sound_get_platform_playback(long tag_index, long handle)
 {

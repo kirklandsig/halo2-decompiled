@@ -5,7 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* The dispatcher accepts a phantom on either side of a pair with any shape type. */
+/* Register either order against any shape. Overlap queries report the pair without a shape test.
+   Closest point queries and linear casts report no hits. */
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

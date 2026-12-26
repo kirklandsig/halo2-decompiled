@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok creates this hook to run after the other services are in place.
+// Havok calls the startup hook after installing its services. This implementation does nothing.
 #include "havok_reference_base.h"
 
 #include "havok_stream_services.h"

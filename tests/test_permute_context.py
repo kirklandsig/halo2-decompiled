@@ -1,3 +1,8 @@
+"""Pytest checks for the C++ type information used by typed mutations.
+
+Use sample declarations to check expression types and a temporary header
+to check how function_context reads a marked function and its includes.
+"""
 import reduced
 from matching.permute import context
 from permute_samples import HEADER, sample_context
@@ -8,6 +13,7 @@ def test_expr_type_reads_declarations():
     types = context.declared_types('\n\tlong *arguments = 0;\n\ts_point *p = 0;\n', ctx)
     assert types == {'thing': 's_thing *', 'index': 'long', 'count': 'short', 'arguments': 'long *',
                      'p': 's_point *'}
+    # None covers both a void call, which yields no value, and an unknown expression type.
     for expr, t in [('arguments[1]', 'long'), ('*(short *)&arguments[2]', 'short'), ('thing->point->y', 'short'),
                     ('&thing->value', 'long *'), ('helper(1, 2)', 'long'), ('g_thing->flags', 'word'),
                     ('index != 0', 'bool'), ('(word)index', 'word'), ('index + 1', 'long'), ('store(1, 0)', None),

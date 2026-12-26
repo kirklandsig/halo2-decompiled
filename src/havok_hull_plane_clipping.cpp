@@ -28,14 +28,16 @@ public:
 	int havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const;
 };
 
-// A projection above the lower bound can lower the upper bound (result 1). Otherwise the lower
-// bound can rise to the projection plus 0.00001 (result 2). An empty interval always returns 4.
+// The horizon search follows faces above the lower bound (1) and takes boundary edges from
+// their neighbors at or below it (2). An empty interval (4) ends the search with failure.
 // @retail 0x30a770
 int c_havok_hull_clipping_plane::havok_hull_clip_projection_interval(__m128 const *point, float *low, float *high) const
 {
 	__m128 const dot_terms = _mm_mul_ps(direction, _mm_sub_ps(*point, *origin));
 	float projection;
-	_mm_store_ss(&projection, _mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz), _mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
+	_mm_store_ss(&projection, _mm_add_ss(
+		_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_zzzz),
+		_mm_add_ss(_mm_shuffle_ps(dot_terms, dot_terms, k_shuffle_yyyy), dot_terms)));
 	int result = _havok_hull_face_mark_above_low;
 	if (projection > *low)
 	{

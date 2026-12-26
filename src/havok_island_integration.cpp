@@ -89,15 +89,15 @@ void c_havok_island_integrator::havok_island_integrate(s_havok_island_step_input
 		havok_timer_try_append("TtIntegrate");
 		for (int i = body_count - 1; i >= 0; i--)
 		{
-			c_havok_integrated_motion *integrated = bodies[i]->integrated;
-			integrated->slot_2(step->step_timing, world->gravity);
-			integrated->slot_1(step->step_timing);
+			c_havok_integrated_motion *motion = bodies[i]->integrated;
+			motion->slot_2(step->step_timing, world->gravity);
+			motion->slot_1(step->step_timing);
 		}
 		havok_timer_try_append("Et");
 	}
 	else
 	{
-		havok_island_solve_constraints(step->step_timing, step->solver_parameters, step->constraint_input, world->gravity, this, bodies,
-			body_count, constraints, constraint_count);
+		havok_island_solve_constraints(step->step_timing, step->solver_parameters, step->constraint_input,
+			world->gravity, this, bodies, body_count, constraints, constraint_count);
 	}
 }

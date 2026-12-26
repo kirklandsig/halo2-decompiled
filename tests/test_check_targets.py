@@ -1,3 +1,8 @@
+"""Test how the checker resolves symbols and compares address fields with retail.
+
+Run pytest tests/test_check_targets.py from the repository root. The maps and
+code are synthetic. By default, Targets reads config/globals.csv.
+"""
 import pytest
 
 from check import check_function
@@ -25,6 +30,7 @@ def test_resolve_symbol():
 
 
 def test_resolve_vcall_thunk_by_its_vtable_offset():
+    # MSVC encodes the vtable offset 0x5c as FM@ in the thunk's name.
     linkmap = LinkMap(MAP + ' 0001:000000c0       ??_9@$BFM@AE               004010c0 f i a.obj\n')
     assert resolve(linkmap, Marked('src/a.cpp', 0x234c5f, "`vcall'{0x5c}", '', [], kind='vcall')).va == 0x4010c0
 
@@ -45,6 +51,7 @@ def test_extract_strips_fill_after_retail_length():
 
 
 def test_extract_keeps_real_cc_bytes():
+    # In eb cc the first cc is the displacement of a short jump. The rest is fill.
     assert extract(bytes.fromhex('ebcccccc'), bytes.fromhex('ebcc')) == bytes.fromhex('ebcc')
 
 
@@ -59,11 +66,17 @@ CALLEE = Marked('src/a.cpp', 0x2100, 'crc32_add_bytes', 'void', ['unsigned long 
 
 
 def call_to(base, target):
-    """A function at base that calls target, then returns."""
+    """Return the bytes of a call to target followed by a return.
+    The displacement is relative to the end of the five-byte call at base.
+    """
     return bytes.fromhex('e8') + ((target - (base + 5)) & 0xFFFFFFFF).to_bytes(4, 'little') + bytes.fromhex('c3')
 
 
 def run_call(retail_target, markers=(CALLEE,), rows=None, our_target=0x401100):
+    """Compare calls to our_target and retail_target using the supplied markers
+    and retail function rows. Return check_function's result. A wrong target
+    gives a first difference of 1, the offset of the call's displacement.
+    """
     identity = Identity(LinkMap(IDENT_MAP), rows or {}, list(markers))
     return check_function(call_to(CALL_START, our_target), CALL_START, call_to(0x1000, retail_target), 0x1000,
                           set(), {CALL_START + 1}, LO, HI, identity)
@@ -93,7 +106,7 @@ def test_call_to_a_library_function_with_another_name_differs():
 
 
 def test_call_to_an_aliased_library_function_matches():
-    # libcmt exports the stack probe as both _chkstk and __alloca_probe
+    # The checker strips leading underscores and treats chkstk and alloca_probe as aliases.
     alias_map = IDENT_MAP.replace('_strncmp                  ', '__chkstk                  ')
     identity = Identity(LinkMap(alias_map), {0x2200: {'name': '__alloca_probe'}}, [])
     result = check_function(call_to(CALL_START, 0x401200), CALL_START, call_to(0x1000, 0x2200), 0x1000,
@@ -223,7 +236,7 @@ CALLER = Marked('src/ui.cpp', 0x2baeb1, 'make_texts', 'void', [])
 
 
 class FakeImage:
-    """Our image: stand-in k is the k-th marker of src/ui.cpp, and calls that marker's overload."""
+    """Read code by its starting address and pad short or missing bodies with 0xcc."""
 
     def __init__(self, code):
         self.code = code
@@ -233,6 +246,9 @@ class FakeImage:
 
 
 def standin_calls():
+    """Return the calls that distinguish the two constructors. Stand-in 0
+    calls the wide overload and stand-in 1 calls the narrow one, in marker order.
+    """
     image = FakeImage({0x401200: call_to(0x401200, 0x401140), 0x401220: call_to(0x401220, 0x401100)})
     return StandinCalls(LinkMap(STANDIN_MAP), image, [WIDE, NARROW, CALLER])
 
@@ -281,7 +297,7 @@ FLOAT_ONE = (0x3f800000).to_bytes(4, 'little')
 
 
 class Memory:
-    """Bytes at given addresses; anywhere else is in no section, as Xbe.read says."""
+    """Serve reads that fit in one supplied chunk. Raise ValueError otherwise."""
 
     def __init__(self, chunks):
         self.chunks = chunks
@@ -299,6 +315,12 @@ RETAIL_DATA = Memory({0x450000: b'abc\0' b'abd\0' + FLOAT_ONE})
 
 
 def targets(text=TARGET_MAP, rows=None):
+    """Build a target checker from linker map text, retail function rows and the two data samples.
+
+    absolute(mine, value) compares our address with retail's. It returns the
+    verdict, category, symbol label, expected retail address and any offset
+    that settle_targets must check against other fields.
+    """
     return Targets(Identity(LinkMap(text), rows or {}, [CALLEE]), OUR_DATA, RETAIL_DATA)
 
 
@@ -362,8 +384,9 @@ def test_literal_sizes_come_from_their_names(decorated, size):
     (TARGET_MAP, None, 0x402014, None),                                                    # past "abc"
 ])
 def test_an_offset_past_a_symbols_known_size_is_unverified_unless_retail_agrees(text, rows, mine, same):
-    # the map's extent runs on over data it does not name, which may lie anywhere in retail; a field the same
-    # distance from the symbol's retail address on both sides is verified all the same
+    # The map extends a symbol to the next name, even across unrelated data.
+    # Beyond the known size, matching offsets still verify the field.
+    # A different offset alone cannot establish a mismatch.
     found = targets(text, rows).absolute
     assert found(mine, 0x450010)[:2] == ('unverified', "past a symbol's end")
     if same is not None:
@@ -375,10 +398,11 @@ def test_a_field_past_a_symbol_before_or_ahead_of_one_after_is_verified_by_it():
     found = targets().absolute
     assert found(0x402010, 0x4e0310)[:4] == ('verified', None, 'g_4e0300+0x10', 0x4e0310)
     assert found(0x402019, 0x4e0319)[0] == 'verified'  # a member of the element past the end, beyond "abc"
-    # an array's base less one element, ahead of the global after
+    # The field points one four-byte element before g_4e0340 in both images.
     found = targets(TARGET_MAP.replace('??_C@_03KLMEOHFB@abc?$AA@', '?g_4e0340@@3PAJA')).absolute
     assert found(0x40200c, 0x4e033c)[:3] == ('verified', None, 'g_4e0340-0x4')
-    # farther past g_4e0300's end than its own 16 bytes: our g_4e0300 would be smaller than the code needs
+    # The map gives g_4e0300 a 16-byte extent. At offset 0x28 the field is
+    # more than one whole extent past the end, outside the nearby-symbol rule.
     found = targets(TARGET_MAP.replace('?g_counter@@3JA', '?g_4e0360@@3PAJA')).absolute
     assert found(0x402028, 0x4e0328)[0] == 'differs'
     # a symbol no rule ties to retail stays unverified
@@ -414,7 +438,10 @@ def test_other_targets_are_unverified_by_category(mine, category):
 
 
 def caller(base, address, string, helper, callee):
-    """mov eax, [address]; push offset string; call helper; call callee; ret."""
+    """Return code at base that loads [address], pushes string, calls helper
+    and callee, then returns. The absolute fields start at offsets 1 and 6.
+    The call displacements start at 11 and 16 and span four bytes each.
+    """
     def rel(at, target):
         return ((target - (base + at + 4)) & 0xFFFFFFFF).to_bytes(4, 'little')
     return (b'\xa1' + address.to_bytes(4, 'little') + b'\x68' + string.to_bytes(4, 'little')
@@ -431,15 +458,17 @@ def test_targets_count_each_field_that_leaves_the_function():
     settle_targets([entry])
     assert entry['targets'] == dict(verified=2, differs=1, unverified=1, categories={'call': 1},
                                     differing=[dict(offset=1, ours='g_4e0300', expected='0x4e0300', retail='0x4e0304')])
-    # its bytes match; settle_statuses decides whether the function does
+    # check_function masks the relocated global address. settle_statuses
+    # counts the differing target when it assigns the final status.
     identity = Identity(LinkMap(TARGET_MAP), {}, [CALLEE])
     assert check_function(ours, 0x401000, theirs, 0x1000, absolute, relative, LO, HI, identity)[:2] == (
         'matched', None)
 
 
 def checked_caller(address, retail_address):
-    """caller's report entry as check_one makes it, before settling: ours
-    reads address, retail's retail_address; the rest is the same on both sides."""
+    """Return the part of check_one's report entry needed by settle_statuses.
+    Our caller loads from address and retail's loads from retail_address.
+    """
     ours = caller(0x401000, address, 0x402010, 0x401200, 0x401100)
     theirs = caller(0x1000, retail_address, 0x450000, 0x3000, 0x2100)
     absolute, relative = {0x401001, 0x401006}, {0x40100b, 0x401010}
@@ -470,8 +499,10 @@ def test_each_differing_field_counts_as_a_differing_instruction(differing, statu
 
 
 def test_unverified_fields_do_not_count_against_a_match(capsys):
-    # the call to the unmarked helper is unverified; 4 bytes into g_4e0300 where retail reads 16 in differs until
-    # settled, then may lie past its end (an aggregate offset), so that function's MATCH waits for settling
+    # Both callers have an unverified helper call. The second also reads at
+    # offset 4 in g_4e0300 where retail reads at 16. No verified field reaches
+    # offset 4, so settling changes this difference to an unverified aggregate
+    # offset. Only the second caller has to wait for its MATCH line.
     report = {'00001000': checked_caller(0x402000, 0x4e0300), '00002000': checked_caller(0x402004, 0x4e0310),
               '00003000': dict(name='missing', status='todo', size=4, ours=0, first_difference=0)}
     assert settle_statuses(report) == []

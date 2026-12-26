@@ -30,7 +30,7 @@ PRIVATE inline real ai_point_distance(point3f const *first_point, point3f const 
 	return (real)sqrt(distance_squared);
 }
 
-// Direct access to these two members changes register allocation in the player loop.
+// Keep byte accesses for the saved airborne count and the overturn request flag.
 #define AI_PLAYER_BYTE(member) ((byte *)ai_player)[(long)offsetof(s_ai_player, member)]
 
 // @retail 0x1c81c0
@@ -48,6 +48,7 @@ void ai_players_update_vehicles()
 			{
 				s_unit_record *unit = (s_unit_record *)havok_object_get(player->unit_index);
 
+				// player->unit_index is the player's body. ai_player->unit_index is the reserved vehicle.
 				// Pause the timer within three units of the vehicle's bounding sphere.
 				if (ai_player->seat_reservation_ticks > 0 && ai_player->unit_index != NONE)
 				{
@@ -90,7 +91,7 @@ void ai_players_update_vehicles()
 				}
 				else
 				{
-					// Leaving the vehicle allows another successful overturn request.
+					// A successful overturn request stays latched until the player leaves the vehicle.
 					AI_PLAYER_BYTE(previous_airborne_ticks) = 0;
 					AI_PLAYER_BYTE(overturn_line_requested) = 0;
 				}

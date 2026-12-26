@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The table of simulation entities, which keeps the objects and the match state of a distributed network
-   game the same on all machines, and what the replication code asks of it: to write, read, rate and apply
-   creations and updates. The setup and the reset of the simulation world are here too. */
+// Each simulation entity has creation data and a current state. The replication channels ask
+// this table to rate, write, read and apply creations and updates for a distributed game.
+// This file also initializes the simulation world and resets its replication state.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -55,8 +55,8 @@ void simulation_world_reset_replication(c_simulation_world_state *world)
 		simulation_world_update_queue_clear(world);
 }
 
-// Brings the state of every changed entity up to date with the game and marks what really changed to be
-// sent. The host does this once a frame.
+// Once a frame the host asks each entity definition which dirty fields to send.
+// A definition can request a repeat, as an empty weapon does for its ammunition.
 // @retail 0x8a090
 void entry_table_flush_updates(c_simulation_entity_database *table)
 {
@@ -92,6 +92,7 @@ bool c_simulation_entity_database::is_entity_valid(dword identifier)
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	bool result = false;
+	// When taking ownership, the new host queues an invalid entity or its whole chain for deletion.
 	if (handler->is_valid(entry))
 	{
 		result = true;
@@ -116,7 +117,8 @@ void c_simulation_entity_database::advance_identifiers()
 	}
 }
 
-// Gets the parts of the state of an entity that differ from what its creation data gives.
+// For a new sender, start with the state implied by creation and ask the definition
+// which fields to send as updates.
 // @retail 0x8add0
 dword c_simulation_entity_database::get_initial_update_mask(dword identifier)
 {
@@ -142,7 +144,7 @@ PRIVATE void free_block(void *block)
 	long allocation_size;
 	g_network_heap.allocator->allocator->get_info(block, &allocation_size);
 	s_allocator_globals *globals = g_network_heap.allocator;
-	g_network_heap.allocator->allocator->release(block, -1);
+	g_network_heap.allocator->allocator->release(block, NONE);
 	if (block)
 	{
 		globals->count--;
@@ -170,7 +172,7 @@ void c_simulation_entity_database::release_entity_blocks(dword identifier)
 			entry->state = 0;
 		}
 		entry->identifier = NONE;
-		entry->handler_index = -1;
+		entry->handler_index = NONE;
 	}
 	else
 	{
@@ -188,7 +190,7 @@ void c_simulation_entity_database::release_entity_blocks(dword identifier)
 			entry->state = 0;
 		}
 		entry->identifier = NONE;
-		entry->handler_index = -1;
+		entry->handler_index = NONE;
 	}
 }
 
@@ -348,7 +350,8 @@ bool c_simulation_entity_database::write_creation(dword identifier, dword flags,
 		stream_write_bit(stream, update_flags != 0);
 		if (update_flags)
 		{
-			if (!handler->write_update(true, update_flags, written_mask, entry->state_size, entry->state, observers, stream, reserved_bits) ||
+			if (!handler->write_update(true, update_flags, written_mask, entry->state_size, entry->state,
+				observers, stream, reserved_bits) ||
 				*written_mask != update_flags)
 			{
 				result = false;
@@ -448,8 +451,8 @@ void c_simulation_entity_database::create(dword identifier, long handler_index, 
 }
 
 // Returns zero priority and size if the definition rules out creation for this view.
-// Otherwise the bit estimate includes any initial update and the bit that signals its presence
-// when the type allows such updates.
+// If the type allows an initial update, budget for its presence bit and ask for an update
+// estimate even when none of the requested fields can accompany creation.
 // @retail 0x8a460
 void c_simulation_entity_database::creation_relevance(dword identifier, dword flags,
 	s_replication_observer_set const *observers, real *relevance, long *bits)
@@ -511,7 +514,8 @@ bool c_simulation_entity_database::write_update(dword identifier, dword flags, l
 	s_simulation_entity *entry = &entries[ENTRY_INDEX(identifier)];
 	c_simulation_entity_definition *handler = handlers->handlers[entry->handler_index];
 	*written_mask = 0;
-	if (handler->write_update(false, flags, written_mask, entry->state_size, entry->state, observers, stream, reserved_bits) && *written_mask != 0)
+	if (handler->write_update(false, flags, written_mask, entry->state_size, entry->state,
+		observers, stream, reserved_bits) && *written_mask != 0)
 		return true;
 	return false;
 }
@@ -542,7 +546,8 @@ long c_simulation_entity_database::read_update(dword identifier, long *updated_f
 			globals->count++;
 		if (state)
 		{
-			// A self-contained update starts from creation. Other updates build on the latest state.
+			// In bitstream skip mode, rebuild the starting state from creation data.
+			// An ordinary read starts from the latest state in the table.
 			bool success = false;
 			if (stream->mode == _read_update_from_creation)
 			{
@@ -666,7 +671,7 @@ void c_simulation_entity_database::reset_entries()
 		else
 		{
 			entry->identifier = NONE;
-			entry->handler_index = -1;
+			entry->handler_index = NONE;
 		}
 	}
 	busy = false;

@@ -1,3 +1,6 @@
+/* The rules saved with a multiplayer game variant, the defaults for each game type and the checks
+   applied to saved and network games. */
+
 #ifndef GAME_VARIANT_VALIDATION_H
 #define GAME_VARIANT_VALIDATION_H
 
@@ -64,137 +67,9 @@ enum e_variant_engine_bit
 	_variant_carrier_camouflage_bit = 7
 };
 
-/* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
-struct s_game_variant_flag_settings
-{
-	dword flags;          // 8 bits
-	long reset_time;       // 0..0x7fff
-	long carrier_speed;       // 0..2
-	long carrier_damage;       // 0..1
-	long marker_mode;      // 0..3
-	long objective_mode;      // 0..2
-	short bomb_arming_time;     // 0..15 (assault)
-	short bomb_fuse_time;     // 0..15 (assault)
-};
-
-/* The settings of oddball (engine type 3). */
-struct s_game_variant_ball_settings
-{
-	dword flags;          // 3 bits
-	short ball_count;      // 0..3
-	short carrier_damage;      // 0..1
-	short carrier_speed;      // 0..2
-	short marker_mode;      // 0..3
-};
-
-/* The settings of king of the hill (engine type 4) and juggernaut (7). mode_parameter is the number of
-   seconds between moves of the hill (0..0x7fff), or the speed of the juggernaut (0..2). */
-struct s_game_variant_king_settings
-{
-	dword flags;          // 5 bits (king), 7 bits (juggernaut)
-	short mode_parameter;
-};
-
-/* The settings of territories (engine type 8). */
-struct s_game_variant_territories_settings
-{
-	short territory_count;      // 1..8
-	short neutralization_time;      // 1..0x7fff
-	short capture_time;      // 1..0x7fff
-};
-
-/* A game variant (0x130 bytes): its name, its engine type, the settings that all game types share, and the
-   settings of its own game type in the union at the end. game_variant_fields.cpp tells what each setting is for. */
-struct s_game_variant
-{
-	word flags;
-	byte unknown02;
-	char preset_text_index;
-	wchar_t name[k_variant_name_capacity];
-	/* an e_match_engine */
-	long engine_type;
-	union
-	{
-		dword rule_flags;    // e_variant_rule_bit
-		struct
-		{
-			dword teams_enabled : 1;
-			dword motion_sensor_enabled : 1;
-			dword flags_bits2 : 3;
-			dword allows_no_team : 1;
-			dword flags_bits6 : 26;
-		};
-	};
-	long round_limit;
-	long score_limit;
-	long round_time_limit;
-	long unknown58;
-	byte unknown5c[0x74 - 0x5c];
-	long unknown74;
-	long living_player_limit;
-	long starting_lives;
-	long respawn_time;
-	long suicide_penalty_time;
-	long shield_mode;
-	byte unknown8c[0xa4 - 0x8c];
-	long team_scoring;
-	long team_respawn_mode;
-	long betrayal_penalty_time;
-	long unknownb0;
-	long team_limit;
-	byte unknownb8[0xcc - 0xb8];
-	char vehicle_respawn_rate;
-	char first_vehicle_choice;
-	char second_vehicle_choice;
-	char third_vehicle_choice;
-	char fourth_vehicle_choice;
-	char fifth_vehicle_choice;
-	char sixth_vehicle_choice;
-	char seventh_vehicle_choice;
-	char map_pickup_palette;
-	char weapon_respawn_rate;
-	char primary_starting_weapon;
-	char secondary_starting_weapon;
-	byte unknownd8[0xf0 - 0xd8];
-	union
-	{
-		dword engine_flags;
-		s_game_variant_flag_settings flag;
-		s_game_variant_ball_settings ball;
-		s_game_variant_king_settings king;
-		s_game_variant_territories_settings territories;
-		byte engine_settings[0x130 - 0xf0];
-	};
-};
-
-CHECK_SIZE(s_game_variant, k_game_variant_size);
-CHECK_OFFSET(s_game_variant, engine_type, k_game_variant_engine_offset);
-CHECK_OFFSET(s_game_variant, rule_flags, k_game_variant_rule_flags_offset);
-CHECK_OFFSET(s_game_variant, engine_settings, 0xf0);
-CHECK_OFFSET(s_game_variant, ball.ball_count, 0xf4);
-CHECK_OFFSET(s_game_variant, territories.capture_time, 0xf4);
-CHECK_OFFSET(s_game_variant, king.mode_parameter, 0xf4);
-
-s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
-bool game_variant_is_valid(s_game_variant *variant);
-
-/* The multiplayer globals tag that the globals tag refers to. Its first block element holds the string list
-   of the default variant names. */
-struct s_multiplayer_globals_element
-{
-	byte unknown00[0x1c];
-	long string_list_tag_index;
-};
-
-struct s_multiplayer_globals
-{
-	long count;
-	s_multiplayer_globals_element *elements;
-};
-
-// The default rules clear camouflage, optional teams, team switching, the damage modifiers
-// and respawn balancing. They enable the sensor, map reset, tiebreaker, friendly fire,
-// pickups and starting grenades. The team bit depends on the game type.
+/* The default rules clear camouflage, optional teams, team switching, the damage modifiers
+   and respawn balancing. They enable the sensor, map reset, tiebreaker, friendly fire,
+   pickups and starting grenades. The team bit depends on the game type. */
 #define k_variant_default_keep_mask 0xffff8f9b
 
 enum
@@ -251,7 +126,137 @@ enum
 	k_ctf_default_on = 2
 };
 
-// The defaults table, game engine and saved file each use a different order for game types.
+/* The settings of capture the flag (engine type 1) and assault (9). Times are in seconds. */
+struct s_game_variant_flag_settings
+{
+	dword flags;                /* 8 bits */
+	long reset_time;            /* 0..0x7fff */
+	long carrier_speed;         /* 0..2 */
+	long carrier_damage;        /* 0..1 */
+	long marker_mode;           /* 0..3 */
+	long objective_mode;        /* 0..2 */
+	short bomb_arming_time;     /* 0..15 (assault) */
+	short bomb_fuse_time;       /* 0..15 (assault) */
+};
+
+/* The settings of oddball (engine type 3). */
+struct s_game_variant_ball_settings
+{
+	dword flags;                /* 3 bits */
+	short ball_count;           /* 0..3 */
+	short carrier_damage;       /* 0..1 */
+	short carrier_speed;        /* 0..2 */
+	short marker_mode;          /* 0..3 */
+};
+
+/* The settings of king of the hill (engine type 4) and juggernaut (7). mode_parameter is the number of
+   seconds between moves of the hill (0..0x7fff), or the speed of the juggernaut (0..2). */
+struct s_game_variant_king_settings
+{
+	dword flags;                /* 5 bits (king), 7 bits (juggernaut) */
+	short mode_parameter;
+};
+
+/* Territories counts both neutralization and capture times in seconds. */
+struct s_game_variant_territories_settings
+{
+	short territory_count;      /* 1..8 */
+	short neutralization_time;  /* 1..0x7fff */
+	short capture_time;         /* 1..0x7fff */
+};
+
+/* Saved files and network sessions keep the same variant. Common rules precede the settings for
+   the selected engine. The vehicle and weapon choices use zero for the map's own equipment. */
+struct s_game_variant
+{
+	word flags;  /* only bit 0 can be set */
+	byte unknown02;
+	char preset_text_index;  /* NONE for no preset description */
+	wchar_t name[k_variant_name_capacity];
+	long engine_type;  /* e_match_engine */
+	union
+	{
+		dword rule_flags;  /* e_variant_rule_bit */
+		struct
+		{
+			dword teams_enabled : 1;
+			dword motion_sensor_enabled : 1;
+			dword flags_bits2 : 3;
+			dword allows_no_team : 1;
+			dword flags_bits6 : 26;
+		};
+	};
+	long round_limit;  /* 0 through 6, 0 selects a single round */
+	long score_limit;  /* 0 disables the score target */
+	long round_time_limit;  /* seconds, 0 for an untimed round */
+	long menu_setting_0e;  /* menu index 0x0e, 0 through 2, default 0 */
+	byte unknown5c[0x74 - 0x5c];
+	long menu_setting_0f;  /* menu index 0x0f, 0 through 16, default 16 */
+	long living_player_limit;  /* per side, 0 disables the limit */
+	long starting_lives;  /* per round, 0 for unlimited lives */
+	long respawn_time;  /* seconds */
+	long suicide_penalty_time;  /* extra seconds before respawn */
+	long shield_mode;  /* normal, none or triple */
+	byte unknown8c[0xa4 - 0x8c];
+	long team_scoring;
+	long team_respawn_mode;  /* with a teammate, in waves or individually */
+	long betrayal_penalty_time;  /* extra seconds before respawn */
+	long reserved_zero;  /* validation rejects any nonzero value */
+	long team_limit;  /* 0 through 8 */
+	byte unknownb8[0xcc - 0xb8];
+	char vehicle_respawn_rate;
+	char first_vehicle_choice;
+	char second_vehicle_choice;
+	char third_vehicle_choice;
+	char fourth_vehicle_choice;
+	char fifth_vehicle_choice;
+	char sixth_vehicle_choice;
+	char seventh_vehicle_choice;
+	char map_pickup_palette;
+	char weapon_respawn_rate;
+	char primary_starting_weapon;
+	char secondary_starting_weapon;
+	byte unknownd8[0xf0 - 0xd8];
+	union
+	{
+		dword engine_flags;
+		s_game_variant_flag_settings flag;
+		s_game_variant_ball_settings ball;
+		s_game_variant_king_settings king;
+		s_game_variant_territories_settings territories;
+		byte engine_settings[k_game_variant_size - 0xf0];
+	};
+};
+
+CHECK_SIZE(s_game_variant, k_game_variant_size);
+CHECK_OFFSET(s_game_variant, engine_type, k_game_variant_engine_offset);
+CHECK_OFFSET(s_game_variant, rule_flags, k_game_variant_rule_flags_offset);
+CHECK_OFFSET(s_game_variant, engine_settings, 0xf0);
+CHECK_OFFSET(s_game_variant, ball.ball_count, 0xf4);
+CHECK_OFFSET(s_game_variant, territories.capture_time, 0xf4);
+CHECK_OFFSET(s_game_variant, king.mode_parameter, 0xf4);
+
+/* The name lookup reads only the string list tag index from this multiplayer globals block. */
+struct s_multiplayer_globals_element
+{
+	byte unknown00[0x1c];
+	long string_list_tag_index;
+};
+
+/* The globals tag points here. The first element supplies the default name list. */
+struct s_multiplayer_globals
+{
+	long count;
+	s_multiplayer_globals_element *elements;
+};
+
+/* Fills and returns variant using an e_variant_defaults index, including the localized default name. */
+s_game_variant *__stdcall game_variant_initialize_defaults(s_game_variant *variant, long defaults_index);
+
+/* Checks a copy and leaves the supplied variant unchanged. */
+bool game_variant_is_valid(s_game_variant *variant);
+
+/* Fills and returns variant. Defaults, saved files and engines each number game types differently. */
 __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *variant, long defaults_index)
 {
 	s_game_variant result;
@@ -297,7 +302,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	name[0] = 0;
 	if (g_globals_tag && g_globals_tag->index != NONE)
 	{
-		s_multiplayer_globals_element *elements = ((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->elements;
+		s_multiplayer_globals_element *elements =
+			((s_multiplayer_globals *)g_tag_instances[g_globals_tag->index & 0xffff].bytes)->elements;
 
 		if (elements->string_list_tag_index != NONE)
 		{
@@ -307,10 +313,11 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	wcsncpy(result.name, name, k_variant_name_limit);
 	result.name[k_variant_name_limit] = 0;
 	result.engine_type = engine;
-	result.preset_text_index = -1;
+	result.preset_text_index = NONE;
 
 	// The last three defaults use teams. Other modes start with individual scoring.
-	bool teams_by_default = defaults_index >= _variant_defaults_capture_the_flag && defaults_index <= _variant_defaults_territories;
+	bool teams_by_default = defaults_index >= _variant_defaults_capture_the_flag &&
+		defaults_index <= _variant_defaults_territories;
 
 	if (teams_by_default)
 	{
@@ -351,19 +358,23 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 
 	// Team modes start with longer respawn and suicide delays.
 	result.round_time_limit = k_variant_default_round_seconds;
-	result.unknown58 = 0;
-	result.unknown74 = k_variant_setting_0f_limit;
+	result.menu_setting_0e = 0;
+	result.menu_setting_0f = k_variant_setting_0f_limit;
 	result.living_player_limit = k_variant_player_limit;
 	result.starting_lives = _variant_unlimited_lives;
-	result.respawn_time = defaults_index >= _variant_defaults_capture_the_flag && defaults_index <= _variant_defaults_territories ?
-		k_variant_default_team_respawn_seconds : k_variant_default_respawn_seconds;
-	result.suicide_penalty_time = defaults_index >= _variant_defaults_capture_the_flag && defaults_index <= _variant_defaults_territories ?
-		k_variant_default_team_respawn_seconds : k_variant_default_respawn_seconds;
+	result.respawn_time =
+		defaults_index >= _variant_defaults_capture_the_flag &&
+		defaults_index <= _variant_defaults_territories ?
+			k_variant_default_team_respawn_seconds : k_variant_default_respawn_seconds;
+	result.suicide_penalty_time =
+		defaults_index >= _variant_defaults_capture_the_flag &&
+		defaults_index <= _variant_defaults_territories ?
+			k_variant_default_team_respawn_seconds : k_variant_default_respawn_seconds;
 	result.shield_mode = _variant_normal_shields;
 	result.team_scoring = _variant_add_team_points;
 	result.team_respawn_mode = _variant_individual_respawn;
 	result.betrayal_penalty_time = k_variant_default_betrayal_seconds;
-	result.unknownb0 = 0;
+	result.reserved_zero = 0;
 
 	// Start with the map's vehicle and weapon choices.
 	result.vehicle_respawn_rate = _variant_normal_respawn_rate;
@@ -430,7 +441,8 @@ __forceinline s_game_variant *variant_defaults_initialize(s_game_variant *varian
 	return variant;
 }
 
-/* Checks the name terminator, flags and setting ranges. */
+/* Checks the name terminator, engine, flags and setting ranges. Capture the Flag and Assault require
+   teams and Juggernaut forbids them. If any byte needs correction, restores Slayer defaults and returns false. */
 bool __fastcall game_variant_validate_or_reset(s_game_variant *variant);
 
 #endif

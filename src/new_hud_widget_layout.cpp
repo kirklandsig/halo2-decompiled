@@ -53,9 +53,9 @@ long new_hud_font_from_selector(char selector)
 	return result;
 }
 
-// Gives the text of a widget and its font for the layout size. The text is a HUD function's value as a whole
-// number, clamped and padded to two or three digits if the widget asks for it, or the name of the player who
-// spoke last, or else a HUD message.
+// Selects the font for the layout size and formats a number, a talker's name or a HUD message.
+// Numbers can be clamped and padded to two or three digits. For the name, voice_get_recent_talker
+// selects the shortest qualifying run of speech still audible to this player.
 // @retail 0x22a871
 void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_status const *state,
 	color4f const *widget_inputs, word *text, long *font)
@@ -63,6 +63,7 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 	if (widget->text && widget->shader_tag_index != NONE)
 	{
 		long layout_size = new_hud_get_layout_size(widget->anchor);
+		// HUD functions read these four numbers by name through the shared draw inputs.
 		g_interface_draw_inputs.packed_widget_inputs = *widget_inputs;
 		if (widget->flags & k_hud_text_shows_number_flag)
 		{
@@ -144,11 +145,11 @@ void new_hud_prepare_widget_text(s_text_widget const *widget, s_hud_player_statu
 // Requests the characters of a text widget and reports whether all are ready. It asks for them in the font
 // that is set at the time, not in the one selected for the widget.
 // @retail 0x22a9bc
-bool new_hud_text_is_ready(s_text_widget const *widget, long unused,
+bool new_hud_text_is_ready(s_text_widget const *widget, long unused_user_index,
 	s_hud_player_status const *state, color4f const *widget_inputs)
 {
 	/* The original keeps this parameter on the stack; taking the address does that here. */
-	long const *unused_reference = &unused;
+	long const *unused_reference = &unused_user_index;
 	(void)unused_reference;
 	bool result = true;
 	if (widget->text && widget->shader_tag_index != NONE)

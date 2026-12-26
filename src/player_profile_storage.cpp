@@ -91,8 +91,8 @@ void player_profile_get_highest_key(s_player_profile *profile, long *best_map_id
 	}
 }
 
-/* Clears a profile to the defaults, without a name. The volatile stores are there to match the original's
-   code. */
+// The catalog supplies the built-in profile's localized name after this reset. The volatile stores are there to match
+// the original's code.
 // @retail 0x1a0750
 void player_profile_clear_to_defaults(s_player_profile *profile)
 {
@@ -110,7 +110,7 @@ void player_profile_clear_to_defaults(s_player_profile *profile)
 	profile->thumbstick_layout = k_default_thumbstick_layout;
 }
 
-// Both guest profiles use the same controls except for vertical look.
+// Initialize Guest with normal or inverted vertical look. New profile files also start here.
 // @retail 0x1a07b0
 void player_profile_initialize(s_player_profile *profile, long look_direction)
 {
@@ -192,12 +192,12 @@ bool player_profile_store(long file_index, s_player_profile *profile)
 	}
 }
 
-/* Finds the profile file with a name, ignoring case, and loads it if the caller wants the settings. An empty
-   name succeeds only when settings are requested and gives the guest's profile without a file. */
+// Search the hard disk and built-ins, skipping memory units. Stop at the first case-insensitive
+// name match, even if loading it fails. An empty name requires settings and gives Guest without a file.
 // @retail 0x1a0560
 bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings *settings, long *file_index)
 {
-	long match_count = k_saved_game_location_count;
+	long count = k_saved_game_location_count;
 	wchar_t file_name_buffer[k_saved_game_title_capacity];
 	long indices[k_saved_game_location_count];
 	bool result = false;
@@ -205,9 +205,9 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 		*file_index = NONE;
 	if (*name)
 	{
-		// The catalog writes the number of matches into the low word of the capacity.
-		saved_game_list_by_type(k_saved_game_no_controller, _saved_game_type_profile, (word *)&match_count, indices, true);
-		for (long index = 0; index < (word)match_count; index++)
+		// The low word holds the capacity on entry and the number of profiles listed on return.
+		saved_game_list_by_type(k_saved_game_no_controller, _saved_game_type_profile, (word *)&count, indices, true);
+		for (long index = 0; index < (word)count; index++)
 		{
 			wchar_t const *file_name = (wchar_t *)saved_game_copy_file_title(indices[index], (word *)file_name_buffer);
 			if (!_wcsicmp(file_name, name))
@@ -232,7 +232,7 @@ bool player_profile_find_by_name(wchar_t const *name, s_player_profile_settings 
 	return result;
 }
 
-// Each color and emblem choice advances the game random seed once.
+/* Returns a random number from 0 to below the range and steps the seed in g_random_seeds. */
 PRIVATE inline long player_profile_random(long range)
 {
 	g_random_seeds->seed = g_random_seeds->seed * k_random_multiplier + k_random_increment;

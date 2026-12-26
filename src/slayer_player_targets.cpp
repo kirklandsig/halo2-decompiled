@@ -16,7 +16,7 @@ enum
 	_slayer_opening_announcement = 0
 };
 
-// Slayer clears four words of the match state reserved for the current game type.
+// Slayer clears the first four longs of the match state reserved for the current game type.
 struct s_slayer_state
 {
 	long unknown00;
@@ -51,7 +51,8 @@ void c_kill_scoring_engine::on_player_joined(long player_index)
 	PLAYER_DATUM_AT(player_index)->slayer_target_player_index = NONE;
 }
 
-// The host sends the opening announcement only to the player who just became ready.
+// Field a selects the player who just became ready. In a distributed game the host also sends
+// the announcement to the clients for dispatch.
 // @retail 0x2bbfa0
 void c_kill_scoring_engine::on_player_ready(long player_index)
 {
@@ -65,15 +66,15 @@ void c_kill_scoring_engine::on_player_ready(long player_index)
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
-		event.f = 0;
-		event.g = NONE;
-		event.a = player_index;
+		event.display_count = 0;
+		event.territory_index = NONE;
+		event.recipient_player_index = player_index;
 		simulation_event_send_game_engine(&event);
 		game_engine_event_dispatch(&event);
 	}
 }
 
-// Keep the same target when a player changes slots.
+// When the target changes slots, update every player who was targeting the old slot.
 // @retail 0x2bc110
 void c_kill_scoring_engine::on_player_index_changed(long old_player_index, long new_player_index)
 {

@@ -30,8 +30,8 @@ struct s_havok_new_contact_flag
 	bool value;
 };
 
-// The part of a box pair's query with the second box's axes in the first box's frame. edges starts three
-// vectors before those axes, so that the indices 3 to 5 of the second box's faces reach them.
+// The second box's axes in the first box's frame start at +0x70 in the query. This view puts
+// edges at +0x40 so the face indices 3 to 5 address those axes directly, past the declared array.
 class c_havok_box_normal_builder
 {
 public:

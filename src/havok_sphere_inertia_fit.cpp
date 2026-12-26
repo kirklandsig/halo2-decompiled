@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
 // Sphere motion uses the largest diagonal entry of the inertia tensor for all three axes.
-// Each row of the 3 by 3 tensor occupies four floats.
+// Each column occupies four floats, placing the diagonal at indices 0, 5 and 10.
 #include "sphere_motion.h"
 
 inline float havok_sphere_inertia_maximum(float a, float b)
@@ -10,9 +10,9 @@ inline float havok_sphere_inertia_maximum(float a, float b)
 
 // A nonpositive maximum gives zero inverse inertia.
 // @retail 0x319a50
-void c_havok_sphere_motion::set_inertia(float const *rows)
+void c_havok_sphere_motion::set_inertia(float const *columns)
 {
-	float const largest = havok_sphere_inertia_maximum(havok_sphere_inertia_maximum(rows[0], rows[5]), rows[10]);
+	float const largest = havok_sphere_inertia_maximum(havok_sphere_inertia_maximum(columns[0], columns[5]), columns[10]);
 	if (largest > 0.0f)
 	{
 		inverse_inertia = 1.0f / largest;

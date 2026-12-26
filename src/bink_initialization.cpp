@@ -9,7 +9,7 @@
 
 int __stdcall BinkSetMemory(void *(__stdcall *allocate)(unsigned long), void (__stdcall *free)(void *));
 
-// Clears the playback state, has the movie library allocate through the game's functions and allows playback.
+// bink_playback_open_movie borrows the memory for these callbacks from the texture cache when a movie opens.
 // @retail 0x155ea0
 void bink_playback_register_memory_callbacks(void)
 {

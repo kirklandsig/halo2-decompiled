@@ -7,12 +7,13 @@ class c_widget;
 class c_ui_item_list;
 class c_ui_widget;
 
-/* The rows take occupied records in pool order. Extra rows stay empty. */
+/* Assigns occupied records to rows in pool order and sets extra rows to NONE. Without a data pool the rows keep
+   their assignments. */
 void __fastcall list_assign_initial_records(c_widget *widget);
 
-/* A negative direction moves up. Zero or a positive direction moves down. At the ends, can_wrap_focus lets
-   focus jump between widgets. The separate wraps flag lets records cycle through the widgets while
-   focus stays put. */
+/* Moves the focused row up for a negative direction and down otherwise. Without focus nothing moves. At the
+   ends, can_wrap_focus lets focus jump between rows. The separate wraps flag lets records cycle while focus
+   stays put. */
 void __fastcall list_move_selection(c_widget *widget, char direction);
 
 /* The list stacks rows using the height of each row's children. The low flag bit allows focus to wrap.

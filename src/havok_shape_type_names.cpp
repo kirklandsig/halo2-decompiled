@@ -3,7 +3,8 @@
 
 #include "havok_shape_type_names.h"
 
-// Type -1 matches all shapes. Unlisted values return "unknown".
+// Type -1 matches all shapes. Type 20, the wrapper used by the welding agents,
+// has no name here and returns "unknown" along with other unlisted values.
 // @retail 0x2e6220
 char const *__cdecl havok_shape_type_get_name(long type)
 {

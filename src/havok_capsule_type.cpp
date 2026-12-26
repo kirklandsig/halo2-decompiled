@@ -18,7 +18,8 @@ struct s_havok_capsule_type
 };
 
 s_havok_capsule_type g_havok_capsule_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_capsule_callback_table, k_capsule_description_size, 0, 0, 0, 0)
+	c_havok_type_descriptor(0, (long)&g_havok_rounded_shape_type, g_havok_capsule_callback_table,
+		k_capsule_description_size, 0, 0, 0, 0)
 };
 
 struct c_havok_capsule_type_source

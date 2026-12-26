@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// The host and client tolerate different position errors. Before moving a biped,
-// the game can test its collision capsule at the proposed position.
+/* How an object is brought to a position that came over the network: at once, by its physics, or not at all.
+   The file also has the destructor of the counted objects that the physics shapes are built on, one of which
+   is needed here for a single test. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -93,10 +94,10 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 	object_get_world_position(object_index, &current);
 	bool is_vehicle = (bool)(((dword)(1 << object->type) >> _object_kind_vehicle) & 1);
 
-	// Allow more drift while a biped moves freely after taking damage.
 	if (position)
 	{
 		real near_distance = k_small_error;
+		// Allow more drift for a dying or lethally hit biped.
 		if (biped_is_moving_freely(object_index))
 		{
 			s_unit_record *active = (s_unit_record *)OBJECT_DATUM_AT(object_index);
@@ -122,7 +123,7 @@ long __stdcall simulation_object_choose_correction(long object_index, long mode,
 		above_small_limit = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k > near_distance * near_distance;
 	}
 
-	// Attached objects follow their parents. Otherwise the sender determines which errors to accept.
+	// Attached objects follow their parents. Otherwise the motion mode determines which errors to accept.
 	long selection;
 	bool check_steering_support = false;
 	if (object->parent_index == NONE)

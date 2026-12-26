@@ -1,3 +1,8 @@
+"""Test how retail_inlines ranks functions the compiler may have inlined.
+
+Run pytest tests/test_retail_inlines.py. Capstone decodes sample x86
+instructions. The ranking tests supply feature counts directly.
+"""
 from collections import Counter
 
 import pytest
@@ -8,6 +13,7 @@ from matching import retail_inlines  # noqa: E402
 
 
 def features(code, va=0x1000):
+    """Count features in 32-bit x86 bytes starting at virtual address va."""
     md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
     return retail_inlines.features(md, bytes(code), va)
 
@@ -20,7 +26,7 @@ def test_features_name_fields_globals_constants_and_calls():
             0x83, 0xF8, 0x05,  # cmp eax, 5
             0x83, 0xC4, 0x10,  # add esp, 0x10: the stack, left out
             0x6A, 0x07,  # push 7
-            0x6A, 0x01,  # push 1: too small to say anything
+            0x6A, 0x01,  # push 1: the scanner skips pushed constants below 3
             0xE8, 0x00, 0x01, 0x00, 0x00,  # call 0x111f (the next instruction, + 0x100)
             0xC3]
     assert features(code) == Counter({'field 0x10': 1, 'global 0x12345678': 1, 'field 0x20': 1, 'constant 0x5': 1,
@@ -28,6 +34,7 @@ def test_features_name_fields_globals_constants_and_calls():
 
 
 def rows(**calls):
+    """Build four inventory rows. Each keyword maps a hex address to its calls column."""
     out = {}
     for va in (0x1000, 0x2000, 0x3000, 0x4000):
         out[va] = {'owner': 'game', 'size': '64', 'calls': calls.get(hex(va), ''), 'source': '', 'status': 'matched'}
@@ -41,9 +48,12 @@ def test_rank_puts_the_function_whose_features_the_target_holds_first():
         0x3000: Counter({'field 0x10': 1, 'field 0x88': 1, 'global 0x6000': 1, 'constant 0x99': 1}),  # one of four
         0x4000: Counter({'field 0xc0': 1, 'field 0xc4': 1, 'global 0x7000': 1, 'constant 0x55': 1}),  # none
     }
-    found.update({0x10000 + k: Counter({f'filler {k}': 1}) for k in range(80)})  # makes the features rare
+    # With 80 extra functions, even a feature shared by three stays below
+    # the 5% cutoff. Each filler has too few features to rank.
+    found.update({0x10000 + k: Counter({f'filler {k}': 1}) for k in range(80)})
     table = rows()
     table.update({0x10000 + k: {'owner': 'game', 'size': '64', 'calls': ''} for k in range(80)})
+    # Each result holds score, coverage, total weight, address, hits and misses.
     ranked = retail_inlines.rank(0x1000, table, found)
     assert [r[3] for r in ranked[:3]] == [0x2000, 0x3000, 0x4000]
     assert ranked[0][1] == pytest.approx(1.0) and ranked[2][1] == 0

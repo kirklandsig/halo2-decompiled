@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The world queues connected bodies in pairs so it can merge their simulation islands later.
+// Each request stores two body pointers. The world looks up their islands when it drains
+// the queue because an earlier merge may already have joined them.
 #include "havok_growable_array.h"
 
 struct s_havok_island_merge_pair

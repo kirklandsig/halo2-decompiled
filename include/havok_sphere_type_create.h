@@ -1,4 +1,4 @@
-/* The sphere type descriptor uses this factory to allocate a sphere from its radius settings. */
+/* The sphere factory allocates a shape with the user value and radius from its description. */
 
 #ifndef HAVOK_SPHERE_TYPE_CREATE_H
 #define HAVOK_SPHERE_TYPE_CREATE_H

@@ -56,12 +56,14 @@ enum
 	} \
 }
 
-void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords, t_compare_function compare, const void *context);
+void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords,
+	t_compare_function compare, const void *context);
 
 /* Sorts an array of elements of element_size bytes. compare(a, b, context) tells whether a goes after b. The
    order of equal elements is not kept. */
 // @retail 0x13da70
-void array_quicksort(void *elements, unsigned long count, unsigned long element_size, t_compare_function compare, const void *context)
+void array_quicksort(void *elements, unsigned long count, unsigned long element_size,
+	t_compare_function compare, const void *context)
 {
 	char *lo_stack[k_sort_stack_size];
 	char *hi_stack[k_sort_stack_size];
@@ -115,10 +117,10 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 				SWAP_ELEMENTS(lo_scan, hi_scan, element_size, swap_dwords);
 			}
 
-			// Place the pivot between the two partitions.
+			// Place the pivot at hi_scan. Any elements between the scans equal the pivot.
 			SWAP_ELEMENTS(lo, hi_scan, element_size, swap_dwords);
 
-			// Stack the larger sub-partition and continue with the smaller one.
+			// Compare byte spans to decide which partition to stack. The left ends just before the pivot.
 			if (hi_scan - 1 - lo >= hi - lo_scan)
 			{
 				if (lo + element_size < hi_scan)
@@ -161,7 +163,8 @@ void array_quicksort(void *elements, unsigned long count, unsigned long element_
 
 // Selection sort moves the largest remaining element to the end until only one is left.
 // @retail 0x13dcd0
-void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords, t_compare_function compare, const void *context)
+void sort_shortsort(char *lo, char *hi, unsigned int element_size, bool swap_dwords,
+	t_compare_function compare, const void *context)
 {
 	while (hi > lo)
 	{
@@ -203,6 +206,7 @@ long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte
 		if (result > 0)
 		{
 			start = middle + 1;
+			// With an even count the upper half has one fewer element after excluding middle.
 			count--;
 		}
 		count >>= 1;
@@ -212,7 +216,8 @@ long binary_search_4byte(long key, const long *base, long count, t_bsearch_4byte
 
 // Returns the matching index or NONE. The comparison takes pointers to the key and the array element.
 // @retail 0x13ddd0
-long binary_search_elements(const void *key, const void *base, long count, long element_size, t_bsearch_compare_function compare, const void *context)
+long binary_search_elements(const void *key, const void *base, long count, long element_size,
+	t_bsearch_compare_function compare, const void *context)
 {
 	const char *start = (const char *)base;
 	while (count != 0)
@@ -226,6 +231,7 @@ long binary_search_elements(const void *key, const void *base, long count, long 
 		if (result > 0)
 		{
 			start = middle + element_size;
+			// With an even count the upper half has one fewer element after excluding middle.
 			count--;
 		}
 		count >>= 1;

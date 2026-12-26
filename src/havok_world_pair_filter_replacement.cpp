@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// When an island wakes, the world consults its body pair filter to decide which pairs
-// need a search for the time of first contact.
+// The world replaces the filter that selects pairs for a first-contact time search.
+// It consults this filter when adding a pair or rebuilding its collision agent on waking.
 
 #include "havok_reference.h"
 
@@ -28,8 +28,8 @@ public:
 // @retail 0x30c1a0
 void c_havok_world::havok_world_set_pair_filter(unsigned char *filter)
 {
-	c_havok_counted_world_filter *object = (c_havok_counted_world_filter *)filter;
-	object->reference_count++;
+	c_havok_counted_world_filter *replacement = (c_havok_counted_world_filter *)filter;
+	replacement->reference_count++;
 	c_havok_counted_world_filter *old = held;
 	old->reference_count--;
 	if (old->reference_count == 0)
@@ -43,5 +43,5 @@ void c_havok_world::havok_world_set_pair_filter(unsigned char *filter)
 			old->destroy(1);
 		}
 	}
-	held = object;
+	held = replacement;
 }

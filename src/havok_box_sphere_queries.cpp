@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
-// Havok (third-party physics library): the overlap tests of a sphere and a box in either order, and the
-// closest points of a box and a sphere. With the box first, the two sides are swapped and the results turned
-// back.
+// Havok (third-party physics library): overlap tests of a sphere and a box in either order, and the
+// box-first agent's closest points. The overlap test requires penetration, so touching alone misses.
+// Box-first queries swap the bodies and the collector restores their order.
 #include "sphere_box_pair.h"
 #include "havok_reversed_collectors.h"
 #include "havok_reversed_cast.h"
@@ -37,7 +37,8 @@ void __cdecl havok_box_sphere_penetrations(s_havok_sphere_box_body const *box_bo
 	havok_sphere_box_penetrations(sphere_body, box_body, input, (c_havok_sphere_box_overlap_collector *)&collector);
 }
 
-// Passes the contact of the box and the sphere to the collector when they are within the tolerance.
+// Outside the box, separation may equal the tolerance. A sphere centre inside or on the box
+// gives a contact on the nearest face without a tolerance test.
 // @retail 0x2f25e0
 void c_havok_box_sphere_agent::get_closest_points(void const *box_body, void const *sphere_body, void const *input, void *collector)
 {

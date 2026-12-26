@@ -36,7 +36,7 @@ struct s_sound_label_play
 
 enum
 {
-	/* the two buttons that start a radio transmission, by their place in s_input_state::values */
+	/* Read White and D-pad up directly, independently of the player's button layout. */
 	k_talk_button = 5,
 	k_alternate_talk_button = 8,
 	k_local_camera_matrix_offset = 8,       /* s_local_camera_matrix_view in sound_script_playback.cpp */
@@ -99,8 +99,8 @@ static inline bool voice_available(void)
 	return g_voice_globals.initialized && g_voice_xhv.initialized;
 }
 
-// A local player needs voice permission and voice must not be turned off. The sound plays on the headset, by the
-// label of the controller, if the player can use voice and does not want it on the speakers.
+// Skip the sound if voice is off or the controller lacks permission. Use the controller's headset label
+// when the player's voice is enabled and the output is not set to speakers. Otherwise use the speakers.
 // @retail 0x57530
 void c_voice_observer::play_sound(long player_index, long tag_index)
 {
@@ -193,7 +193,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 	short const *controller_reference = &controller;
 	s_input_state *input = 0;
 	if (g_input_globals.gamepads[*controller_reference])
-		input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state : &g_input_globals.gamepad_states[*controller_reference];
+		input = g_input_globals.suppressed ? &g_input_globals.suppressed_gamepad_state :
+			&g_input_globals.gamepad_states[*controller_reference];
 	if (input)
 	{
 		bool unavailable = !voice_player_is_alive(player);
@@ -210,7 +211,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 				observer->last_talk_times[player] = now;
 			}
 		}
-		else if ((real)(now - start) * g_game_time_globals->seconds_per_tick >= g_network_configuration.maximum_radio_talk_time || unavailable)
+		else if ((real)(now - start) * g_game_time_globals->seconds_per_tick >=
+			g_network_configuration.maximum_radio_talk_time || unavailable)
 		{
 			if (observer->last_talk_times[player])
 			{
@@ -222,7 +224,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 		}
 		else if (pressed || voice_player_is_speaking(player))
 			observer->last_talk_times[player] = now;
-		else if ((real)(now - observer->last_talk_times[player]) * g_game_time_globals->seconds_per_tick >= g_network_configuration.radio_silence_time)
+		else if ((real)(now - observer->last_talk_times[player]) * g_game_time_globals->seconds_per_tick >=
+			g_network_configuration.radio_silence_time)
 		{
 			observer->play_radio_effect(player, _voice_radio_sound_end);
 			observer->talk_times[player] = 0;
@@ -232,8 +235,8 @@ void voice_observer_update_talk_button(c_voice_observer *observer, long player, 
 }
 
 // When voice chat considers a remote player dead, play the cutoff sound for local players on the
-// same side if the last radio request was a moment ago. A mute in either direction suppresses the sound. The
-// test also accepts a cleared timestamp in the first moment of play.
+// same side if the last radio request was less than 0.3 seconds ago. A mute in either direction suppresses
+// the sound. A cleared timestamp also passes during the first 0.3 seconds of play.
 // @retail 0x56f60
 void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 {
@@ -249,7 +252,8 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 	{
 		if ((mask & (1 << player)) && !(local_mask & (1 << player)) &&
 			voice_player_is_in_world(player) && !voice_player_is_alive(player) &&
-			k_radio_cutoff_seconds > (g_game_time_globals->game_time - observer->recent_times[player]) * g_game_time_globals->seconds_per_tick)
+			k_radio_cutoff_seconds > (g_game_time_globals->game_time - observer->recent_times[player]) *
+				g_game_time_globals->seconds_per_tick)
 		{
 			for (long local = 0; local < k_maximum_voice_players; local++)
 			{
@@ -265,8 +269,8 @@ void __stdcall voice_observer_play_death_cutoff(c_voice_observer *observer)
 
 #include <string.h>
 
-// Updates the radio talk of each local player and finds the remote players on the same side who receive it.
-// Nobody receives the talk of a player who is in the user interface, and the talk buttons are not read then.
+// Builds each local talker's mask of remote radio listeners on the same side. While the user interface
+// has focus, leave that mask empty and skip the buttons. Nearby chat has its own mask.
 // @retail 0x57360
 void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 {
@@ -326,7 +330,8 @@ void __stdcall voice_observer_update_local_talkers(c_voice_observer *observer)
 	}
 }
 
-// Gets how far voices carry in the world: the range of the motion sensor, or 8 units without its settings.
+// Voices fade much faster beyond the motion sensor range, which defaults to 8 world units.
+// voice_player_settings_update_proximity allows listeners another 1.5 units beyond that range.
 static __forceinline real voice_get_proximity_range(void)
 {
 	real result = 8.f;
@@ -349,9 +354,9 @@ static __forceinline real vector_length_from_components(real z, real y, real x)
 // Keeps the four strongest speaker gains and clamps volumes to -10000 through 0 hundredths of a decibel.
 // Without an active camera only the center speaker plays at full volume.
 // @retail 0x586f0
-void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, long *count, DSMIXBINVOLUMEPAIR *bins, const point3f *position)
+void voice_observer_compute_mix_bins(long listener_index, c_voice_observer *observer, long *count, DSMIXBINVOLUMEPAIR *bins, const point3f *talker_position)
 {
-	s_player_datum *world_player = (s_player_datum *)voice_get_world_player(player);
+	s_player_datum *world_player = (s_player_datum *)voice_get_world_player(listener_index);
 	if (world_player && world_player->user_index != NONE)
 	{
 		s_local_camera *camera = local_camera_get(world_player->user_index);
@@ -360,7 +365,7 @@ void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, lo
 			long smallest = 0;
 			long used = 0;
 			point3f local;
-			matrix4x3_unapply_point((const transform4x3f *)((const byte *)camera + k_local_camera_matrix_offset), position, &local);
+			matrix4x3_unapply_point((const transform4x3f *)((const byte *)camera + k_local_camera_matrix_offset), talker_position, &local);
 			point3f direction = point3f_duplicate(&local);
 			real distance = vector_length_from_components(direction.z, direction.y, direction.x);
 			real range = voice_get_proximity_range();
@@ -372,7 +377,8 @@ void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, lo
 				real beyond = distance - (voice_get_proximity_range());
 				real divisor = voice_get_proximity_range();
 				real extra_divisor = voice_get_proximity_range();
-				attenuation = ((real)observer->distance_volume * distance) / (divisor + 1.5f) + ((real)observer->distance_volume / extra_divisor) * beyond * 150.f;
+				attenuation = ((real)observer->distance_volume * distance) / (divisor + 1.5f) +
+					((real)observer->distance_volume / extra_divisor) * beyond * 150.f;
 			}
 			else
 				attenuation = ((real)observer->distance_volume * distance) / ((voice_get_proximity_range()) + 1.5f);
@@ -421,7 +427,7 @@ void voice_observer_compute_mix_bins(long player, c_voice_observer *observer, lo
 				if (volume < -10000)
 					volume = -10000;
 				else
-					volume &= (long)(volume > 0) - 1;       /* 0 if it is above that */
+					volume &= (long)(volume > 0) - 1;       /* Clamp positive volumes to zero. */
 				bins[j].lVolume = volume;
 			}
 			*count = k_sound_speaker_count - 1;

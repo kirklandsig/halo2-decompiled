@@ -34,7 +34,7 @@ struct s_havok_box_manifold_entry
 
 // The manifold keeps up to eight contacts and a shared normal in the first box's frame.
 // If has_normal is set, local_normal holds that normal in the second box's frame too.
-// Entries with point_slot up to 5 pair a corner with a face and contribute to face_contact_count.
+// point_slot is the first word of the feature key. Values 0 to 5 name face axes and count toward face_contact_count.
 // The others pair two edges. The is_full flag marks the manifold as complete.
 class c_havok_box_contact_manifold
 {
@@ -117,7 +117,8 @@ void c_havok_box_manifold_refresher::havok_box_prune_misaligned_contacts(c_havok
 	for (int i = 0; i < contacts->count;)
 	{
 		__m128 const product = _mm_mul_ps((*points)->data[point_index].normal.value, manifold_normal.value);
-		_mm_store_ss(&alignment, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+		_mm_store_ss(&alignment, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+			_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 		if (alignment < k_havok_box_normal_alignment_cosine)
 		{
 			(*points)->data[point_index] = (*points)->data[(*points)->size - 1];

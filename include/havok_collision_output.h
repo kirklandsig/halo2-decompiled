@@ -1,21 +1,28 @@
+/* Collision agents append contacts to a shared list. An agent that swaps the two shapes reverses
+   the normals of just the points it added. */
+
 #ifndef HAVOK_COLLISION_OUTPUT_H
 #define HAVOK_COLLISION_OUTPUT_H
 
 #include <xmmintrin.h>
 
+/* A point in the output list. The fourth lane of the position holds the signed separation. */
 struct s_havok_agent_contact_point
 {
 	__m128 position;
 	__m128 normal;
-	long unknown20[4];
+	unsigned short id; // Assigned by the contact manager when it accepts the point
+	unsigned char pad22[0xe];
 };
 
+/* The count on entry tells the agent where its own contacts start. */
 struct s_havok_agent_contact_points
 {
 	s_havok_agent_contact_point *data;
 	long count;
 };
 
+/* The caller passes the same list through each child query. */
 struct s_havok_collision_output
 {
 	s_havok_agent_contact_points *points;

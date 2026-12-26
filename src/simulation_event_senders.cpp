@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* Sends what happens in a distributed network game to its other machines as events. The host sends what it
-   decided to all or to one player, and a client asks the host to do what one of its players wants. Shots
-   and hits are in simulation_event_shots.cpp. */
+// Clients request actions from the host. The host sends events to all machines, to one player's
+// machine or to everyone except the controlling player's machine.
+// Weapon fire and projectile impacts are in simulation_event_shots.cpp.
 
 #include "object_kinds.h"
 #include "object_script_values.h"
@@ -65,8 +65,8 @@ void simulation_event_send_game_engine(s_event *event)
 		s_event copy = *event;
 
 		// The recipient, cause and effect are sent as player slots.
-		if (copy.a != NONE)
-			copy.a &= 0xffff;
+		if (copy.recipient_player_index != NONE)
+			copy.recipient_player_index &= 0xffff;
 		if (copy.cause_player_index != NONE)
 			copy.cause_player_index &= 0xffff;
 		if (copy.effect_player_index != NONE)
@@ -97,7 +97,8 @@ void __stdcall game_engine_player_mark_changed(short player_slot, dword mask)
 void breakable_surface_mark_changed(long breakable_index, long instance_index)
 {
 	long mode = g_current_game->simulation_mode;
-	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && mode != _simulation_distributed_client)
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
+		mode != _simulation_distributed_client)
 	{
 		long identifier = breakable_surface_get_group_entity(breakable_index, instance_index);
 		if (identifier != NONE)
@@ -171,8 +172,9 @@ void simulation_event_request_vehicle_entry(long unit_index, long vehicle_index,
 	}
 }
 
-// Sends that a vehicle does a trick (1 a roll to the left, 2 a roll to the right, 3 a loop), from the host
-// to all but the driver, or from the client of the driver.
+// The controlling client reports the trick to the host, which excludes that machine when forwarding.
+// Use the driver's player if the vehicle has no player of its own. Tricks 1 and 2 roll left and right,
+// and 3 loops.
 // @retail 0xa9120
 void __stdcall simulation_event_send_vehicle_trick(long vehicle_index, long trick)
 {
@@ -217,7 +219,8 @@ struct s_pickup_message : s_unit_pickup_event_data
 {
 	s_pickup_message()
 	{
-		memset(&item_definition_index, 0, sizeof(s_unit_pickup_event_data) - offsetof(s_unit_pickup_event_data, item_definition_index));
+		memset(&item_definition_index, 0,
+			sizeof(s_unit_pickup_event_data) - offsetof(s_unit_pickup_event_data, item_definition_index));
 	}
 };
 CHECK_SIZE(s_pickup_message, sizeof(s_unit_pickup_event_data));
@@ -330,7 +333,8 @@ struct s_section_damage_message : s_damage_section_response_event_data
 {
 	s_section_damage_message()
 	{
-		memset(&response_index, 0, sizeof(s_damage_section_response_event_data) - offsetof(s_damage_section_response_event_data, response_index));
+		memset(&response_index, 0,
+			sizeof(s_damage_section_response_event_data) - offsetof(s_damage_section_response_event_data, response_index));
 	}
 };
 CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data));
@@ -340,7 +344,8 @@ CHECK_SIZE(s_section_damage_message, sizeof(s_damage_section_response_event_data
 void simulation_event_send_section_damage(long object_index, long region_index, long permutation_index, long delay_effect_only)
 {
 	long mode = g_current_game->simulation_mode;
-	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode) && simulation_object_get_owned_entity(object_index) != NONE)
+	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority &&
+		event_mode_sends(mode) && simulation_object_get_owned_entity(object_index) != NONE)
 	{
 		long object = object_index;
 		s_section_damage_message message;
@@ -397,7 +402,7 @@ void __stdcall simulation_event_send_vehicle_board(long unit_index)
 	}
 }
 
-// Tells the host the type, origin and direction of the grenade a local player lets go of.
+// Check the unit's current grenade selection, but send the type saved when the throw began.
 // @retail 0xa91c0
 void simulation_event_request_grenade_release(long unit_index, short grenade_type, point3f const *origin, vector3f const *direction)
 {
@@ -485,7 +490,8 @@ void simulation_event_send_weapon_effect(long weapon_index, long effect_kind, po
 {
 	long mode = g_current_game->simulation_mode;
 	if (mode >= _simulation_distributed_client && mode <= _simulation_distributed_authority && event_mode_sends(mode) &&
-		OBJECT_DATUM_AT(weapon_index)->replication_entity_index != NONE && weapon_get_special_kind(weapon_index) == _weapon_objective_flag_or_bomb)
+		OBJECT_DATUM_AT(weapon_index)->replication_entity_index != NONE &&
+		weapon_get_special_kind(weapon_index) == _weapon_objective_flag_or_bomb)
 	{
 		long object = weapon_index;
 		s_weapon_effect_message message;
@@ -540,7 +546,7 @@ PRIVATE __forceinline long event_player(long unit_index)
 	return player;
 }
 
-// The controlling client reports a reload to the host. The host forwards it to the others.
+// Sends that a unit reloads its weapon: from the host to the others, or from the client of its player.
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long unit_index)
 {
@@ -565,8 +571,8 @@ void simulation_event_send_weapon_reload(long unit_index)
 	}
 }
 
-// Sends that a unit starts a melee attack on a target, from the host or from the client of its player.
-// strike_type is the kind of strike, 1 or 2.
+// Report a normal strike (1) or a lunge (2). The target can be NONE.
+// The receiving machine starts the attack with hit damage suppressed. Damage travels separately.
 // @retail 0xa8cf0
 void __stdcall simulation_event_send_melee_start(long unit_index, long target_index, long strike_type)
 {
@@ -683,8 +689,9 @@ struct s_projectile_attachment_message
 	}
 };
 
-// Sends from the host that a projectile sticks to an object (parent) or, for NONE, to the world, and at
-// which point. A missing location sends only the loaded structure.
+// A projectile sticks to a node of its parent or, for NONE, to the world.
+// The full location always travels. With no location, the sender sets leaf and cluster to NONE
+// and the receiver treats the location as absent.
 // @retail 0xa83e0
 void simulation_event_send_projectile_attached(long projectile_index, long parent_index, point3f const *point, short node, s_world_location const *location)
 {
@@ -742,7 +749,7 @@ void simulation_event_send_surface_damage(long instance_index, long intact_bit_i
 			message.direction = *direction;
 		else
 			message.no_direction = true;
-		// The event stream stores this point as a vector.
+		// s_surface_damage_event_data declares position as a vector3f.
 		*(point3f *)&message.position = ((s_collision_damage_entry const *)damage_event)->origin;
 		message.leaf_index = ((s_collision_damage_entry const *)damage_event)->leaf_index;
 		message.cluster_and_bsp = ((s_collision_damage_entry const *)damage_event)->cluster_and_bsp;
@@ -753,8 +760,9 @@ void simulation_event_send_surface_damage(long instance_index, long intact_bit_i
 
 #define PIN(x, lo, hi) ((x) < (lo) ? (lo) : (x) > (hi) ? (hi) : (x))
 
-// A strong impulse can move a unit or a crate. A living unit also reports damage without an
-// impulse, and hits between distinct players can qualify even without damage.
+// The host reports hits on units and crates with an owned entity when push strength exceeds
+// 0.0001. Units also qualify for positive body or shield damage while the body is not depleted, or
+// when the attacker and controller are distinct players. Damage amounts and scales are clamped.
 // @retail 0xa80f0
 void simulation_event_send_damage_aftermath(long object_index, s_damage_report const *report)
 {

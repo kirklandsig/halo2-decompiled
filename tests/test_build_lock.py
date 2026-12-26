@@ -1,3 +1,8 @@
+"""Test SDK process supervision, output capture and exclusive build locks.
+
+Run with pytest tests/test_build_lock.py. Python subprocesses stand in for
+the SDK tools and their descendants.
+"""
 import os
 import subprocess
 import sys
@@ -11,7 +16,9 @@ import sdk_tools
 
 
 def test_sdk_exit_while_descendant_still_has_both_output_handles(tmp_path):
-    # A service keeps both handles until the parent has collected the SDK exit.
+    # Model a Wine service that inherits both output handles. The SDK must
+    # return within four seconds even though the service can wait eight
+    # seconds for the release file.
     release = tmp_path / 'release'
     service = ("import pathlib,sys,time; p=pathlib.Path(sys.argv[1]); "
                "end=time.monotonic()+8\nwhile not p.exists() and time.monotonic()<end: time.sleep(.02)")
@@ -28,6 +35,8 @@ def test_sdk_exit_while_descendant_still_has_both_output_handles(tmp_path):
 @pytest.mark.skipif(os.name != 'posix', reason='POSIX process groups')
 @pytest.mark.parametrize('error', [PermissionError, ProcessLookupError])
 def test_group_signal_race_preserves_diagnostic_and_reaps_tool(monkeypatch, error):
+    # The tool outlives its 0.3-second deadline but exits on its own during
+    # the extra wait allowed when the process group cannot be killed.
     def failed_signal(pid, sig):
         raise error()
     monkeypatch.setattr(os, 'killpg', failed_signal)
@@ -65,8 +74,8 @@ def test_sdk_capture_files_close_on_every_exit(tmp_path, monkeypatch, mode):
 
 
 def test_supervisor_deadline_is_a_build_failure_without_retry(tmp_path, monkeypatch):
-    # A supervisor which cannot confirm termination keeps the lease. The caller
-    # must fail without starting another writer on the same object.
+    # The supervisor may still hold the image lock when its reply times out.
+    # Retrying the link could start a second writer on the same image.
     import io
 
     calls = []
@@ -91,6 +100,8 @@ def test_waiting_writer_reports_contention_once(tmp_path):
         waiter = subprocess.Popen([sys.executable, '-B', '-c', script, os.path.dirname(build.__file__), lock],
                                   stderr=subprocess.PIPE, text=True)
         lines = []
+        # Read in a separate thread so a missing diagnostic cannot leave the
+        # parent holding the lock indefinitely while the child waits for it.
         ready = threading.Event()
         def first_line():
             lines.append(waiter.stderr.readline())

@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// A flying actor closes on a vehicle or rider from above and strikes once within reach.
+// The Sentinel's replacement for ordinary melee. It approaches a vehicle or rider from above
+// and can request another strike each time its animation permits.
 
 #include "collision_flags.h"
 #include "unit_request_dispatch.h"
@@ -26,9 +27,8 @@ enum
 	_marker_vehicle_melee_first = 0x11000799,
 	_marker_vehicle_melee_second = 0x1100079a,
 	_melee_end_time = 3,
-	_unit_variant_0 = 0,
 	k_vehicle_melee_priority = 3,
-	k_vehicle_melee_in_range_flag = 0x2000
+	k_vehicle_phantom_power_button = 0x2000
 };
 
 #define k_maximum_vehicle_melee_seconds 4.0f
@@ -140,7 +140,7 @@ short __stdcall actor_behavior_vehicle_melee_priority(long actor_index)
 
 // Requires the same target and both markers. A blocking animation postpones the vehicle and limit checks.
 // Pursuit range and approach time apply only before the attack starts. The attack has a four-second limit.
-// Ending disables another selection this decision. The volatile read matches the original's code.
+// Ending rules out vehicle melee for the rest of this decision. The volatile read matches the original's code.
 // @retail 0x1c04f0
 short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -148,7 +148,8 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 	s_vehicle_melee_slot *state = (s_vehicle_melee_slot *)slot;
 	short result = g_actor_behavior_result_none;
 
-	if (actor->prop_ref_index == state->prop_ref_index && actor->prop_ref_index != NONE && actor_has_vehicle_melee_markers(actor_index))
+	if (actor->prop_ref_index == state->prop_ref_index && actor->prop_ref_index != NONE &&
+		actor_has_vehicle_melee_markers(actor_index))
 	{
 		s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 		s_prop_state_view *prop = prop_node_state(node);
@@ -162,7 +163,7 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 		{
 			s_character_melee_settings *entry = (s_character_melee_settings *)actor_get_character_melee_settings(actor_index);
 			bool started = *(volatile bool const *)&state->has_started_attack;
-			real distance = distance2d((point2f const *)&prop->position, (point2f *)&actor->position);
+			real horizontal_distance = distance2d((point2f const *)&prop->position, (point2f *)&actor->position);
 
 			result = g_actor_behavior_result_continue;
 			if (started)
@@ -174,14 +175,16 @@ short __stdcall actor_behavior_vehicle_melee_evaluate(long actor_index, s_slot *
 					result = g_actor_behavior_result_none;
 				}
 			}
-			else if (distance > entry->pursuit_range)
+			else if (horizontal_distance > entry->pursuit_range)
 			{
 				result = g_actor_behavior_result_none;
 			}
 			else
 			{
 				long current_time = g_game_time_globals->game_time;
-				if (current_time - state->approach_start_time > game_time_seconds_to_ticks(*(real const *)&entry->maximum_approach_time))
+				// The same seconds value is called maximum_pursuit_time in ordinary melee.
+				if (current_time - state->approach_start_time >
+					game_time_seconds_to_ticks(*(real const *)&entry->maximum_approach_time))
 				{
 					result = g_actor_behavior_result_none;
 				}
@@ -229,7 +232,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 				s_unit_request action;
 
 				action.type = _unit_request_melee;
-				action.melee_animation.animation_variant = _unit_variant_0;
+				action.melee_animation.animation_variant = _actor_strike_normal;
 				action.melee_animation.has_melee_facing = false;
 				unit_request_dispatch(actor->unit_index, &action);
 			}
@@ -252,7 +255,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 		if (collision_trace_line((k_collision_camera_obstruction_mask | k_collision_leaving_solid_flag),
 			&position, &probe, node->object_index, actor->unit_index, &collision))
 		{
-			long object_index = object_get_root(node->object_index);
+			long target_root_index = object_get_root(node->object_index);
 			s_actor_point_target target;
 
 			point3f point;
@@ -262,7 +265,7 @@ bool __stdcall actor_behavior_vehicle_melee_move(long actor_index, s_slot *slot)
 			point.z = g_real_math_up3d->k * k_vehicle_melee_approach_height + collision.point.z;
 			target.point = point;
 			target.output_index = NONE;
-			return actor_set_point_goal(actor_index, &target, NONE, object_index, true);
+			return actor_set_point_goal(actor_index, &target, NONE, target_root_index, true);
 		}
 		return false;
 	}
@@ -304,7 +307,7 @@ PRIVATE __forceinline void actor_vehicle_melee_offset2d(point2f const *first, po
 	out->y = second->y - first->y;
 }
 
-// Horizontal range alone sets the action flag. Farther away, boost only when facing the target.
+// Horizontal range alone sets the phantom power button. Farther away, boost only when facing the target.
 // @retail 0x1c0a30
 void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *slot)
 {
@@ -313,7 +316,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 	if (state->is_within_horizontal_range)
 	{
 		s_actor_view *striking_actor = actor_get(actor_index);
-		striking_actor->unit_action_requests = striking_actor->unit_action_requests | k_vehicle_melee_in_range_flag;
+		striking_actor->unit_action_requests = striking_actor->unit_action_requests | k_vehicle_phantom_power_button;
 	}
 	else
 	{
@@ -329,7 +332,8 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 			if (point2f_normalize_succeeds(&direction))
 			{
 				facing = *(point2f *)&actor->forward;
-				if (point2f_normalize_succeeds(&facing) && direction.y * facing.y + direction.x * facing.x > k_vehicle_melee_boost_cosine)
+				if (point2f_normalize_succeeds(&facing) &&
+					direction.y * facing.y + direction.x * facing.x > k_vehicle_melee_boost_cosine)
 				{
 					actor->can_flight_boost = true;
 				}
@@ -338,7 +342,7 @@ void __stdcall actor_behavior_vehicle_melee_control(long actor_index, s_slot *sl
 	}
 }
 
-// Clears the target when that prop is removed. Retreat uses the same slot for an actor reference.
+// Clears the target when that prop is removed. The retreat (0x3a) uses the same function for removed actors.
 // @retail 0x1c0b60
 void __stdcall actor_behavior_release_reference(long actor_index, s_slot *slot, long index)
 {
@@ -354,7 +358,8 @@ s_slot_handler_2 g_actor_behavior_vehicle_melee =
 {
 	{
 		_behavior_vehicle_melee, _slot_with_callbacks, NONE, k_initial_decision_stamp, 0,
-		actor_behavior_vehicle_melee_priority, actor_behavior_vehicle_melee_evaluate, actor_behavior_vehicle_melee_start, actor_behavior_melee_stop, NONE, {0},
+		actor_behavior_vehicle_melee_priority, actor_behavior_vehicle_melee_evaluate,
+		actor_behavior_vehicle_melee_start, actor_behavior_melee_stop, NONE, {0},
 		0, actor_behavior_release_reference, slot_release_nothing, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_vehicle_melee_move, 0, actor_behavior_vehicle_melee_control

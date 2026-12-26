@@ -5,9 +5,9 @@
 
 struct s_slot_handler_2;
 
-/* Returns priority one if the squad has at least two areas for the actor to visit. */
-short __stdcall actor_behavior_patrol_priority(long actor_index);
-
 extern s_slot_handler_2 g_actor_behavior_patrol;
+
+/* Returns 1 if at least two squad areas suit the actor on foot or in its vehicle, otherwise zero. */
+short __stdcall actor_behavior_patrol_priority(long actor_index);
 
 #endif

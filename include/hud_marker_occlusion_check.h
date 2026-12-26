@@ -6,7 +6,8 @@
 
 struct s_marker_list;
 
-/* Tells whether an icon of the marker has another sequence for a blocked line of sight, or none. */
+/* Return true if a valid icon's blocked sequence differs from its normal sequence.
+   A missing blocked sequence counts as a change when the normal sequence exists. */
 bool __fastcall hud_marker_has_occlusion_variant(s_marker_list const *list);
 
 #endif

@@ -1,5 +1,4 @@
-/* The cache of the clans that other users belong to, so that the menus can show a clan name beside a player.
-   clan_name_cache_update looks up one user at a time and clan_name_cache_find_team reads it. */
+/* The online menus share a cache of clan names to display beside players. The game looks up one player at a time. */
 
 #ifndef ONLINE_CLAN_NAME_CACHE_H
 #define ONLINE_CLAN_NAME_CACHE_H
@@ -34,11 +33,12 @@ struct s_clan_name_cache_entry
 	long state;                          /* an e_clan_name_cache_entry_state */
 };
 
+/* The menus share one lookup task. Only free and completed entries can be reused for another player. */
 struct s_clan_name_cache
 {
 	s_clan_name_cache_entry entries[k_clan_name_cache_size];
 	long task_index;  /* the running lookup, or NONE */
-	s_clan_name_cache_entry *pending;  /* the entry that the lookup is for */
+	s_clan_name_cache_entry *pending;  /* Entry being looked up, NULL between tasks. */
 };
 
 extern s_clan_name_cache g_online_clan_name_cache;

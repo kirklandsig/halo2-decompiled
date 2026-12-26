@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* The camera of the first local player, for code that needs a single viewer. */
+/* Sound uses the first local player's camera to place a door sound on that player's side of the portal. */
 
 #include "base_definitions.h"
 #include "main_messages.h"

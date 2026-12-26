@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok advances rigid bodies using the mean velocities from the solver.
+// This motion keeps the scaled mean velocities after the step. Ordinary diagonal inertia
+// motion takes the solver's next velocities once it has advanced the pose.
 #include "havok_diagonal_motion.h"
 #include "layout_checks.h"
 
@@ -9,7 +10,8 @@
 s_havok_solver_motion_result const *c_havok_mean_velocity_motion::havok_mean_velocity_motion_advance(float const *step, float scale, s_havok_solver_motion_result const *result)
 {
 	havok_motion_as_vector(world_linear_velocity).set_mul(havok_motion_broadcast_scalar(scale), result->linear_velocity);
-	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale), havok_motion_rotate_vector(transform_rotation, result->angular_velocity));
+	havok_motion_as_vector(world_angular_velocity).set_mul(havok_motion_broadcast_scalar(scale),
+		havok_motion_rotate_vector(transform_rotation, result->angular_velocity));
 	havok_motion_as_vector(world_linear_velocity).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	havok_motion_as_vector(world_angular_velocity).set_and(*(__m128 const *)g_havok_motion_xyz_mask);
 	havok_motion_step_with_quaternion(step);

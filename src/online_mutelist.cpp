@@ -35,7 +35,7 @@ void online_mutelist_reset(long controller_index)
 }
 
 // Starts the mute list service through a task, once for all controllers. If that fails, the
-// close uses startup_task, still NONE, so the new task stays allocated.
+// original closes startup_task, which is still NONE here, so the new task stays allocated.
 // @retail 0x58a90
 void online_mutelist_startup(long controller_index)
 {
@@ -86,8 +86,8 @@ void online_mutelist_dispose(long controller_index)
 	}
 }
 
-// Starts a task that reads a controller's mute list, unless its last one still exists.
-// Failure closes the previous index and leaves the newly allocated task open.
+// Starts a task that reads a controller's mute list, unless its last one still exists. As in online_mutelist_startup, a failure leaves the new
+// task allocated.
 // @retail 0x58b70
 void online_mutelist_get(long controller_index)
 {

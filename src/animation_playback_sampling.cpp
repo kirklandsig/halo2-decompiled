@@ -19,8 +19,6 @@
 
 enum
 {
-	k_channel_start_delay_ticks = 2,
-	k_channel_delay_shift = 14, /* move the late start bit to the two-tick place */
 	k_channel_normal_ticks_per_second = 30,
 };
 
@@ -119,7 +117,7 @@ bool c_animation_channel::set(long graph_tag_index, word flags, c_animation_in_g
 		this->frame_position = 0.0f;
 		this->rate = 1.0f;
 		this->source_kind = source_kind;
-		this->delay_ticks = (flags >> (long)k_channel_delay_shift) & k_channel_start_delay_ticks;
+		this->delay_ticks = (flags >> 14) & 2; /* two ticks with k_channel_starts_late_flag */
 		return true;
 	}
 	return false;
@@ -147,11 +145,11 @@ void c_animation_channel_data_get(c_animation_channel const *channel, s_animatio
 	animation_graph_get_codec_input(data, graph_tag_get(channel->graph_tag_index), animation_id);
 }
 
-// Decodes one node's position at a frame, cut to a whole one. node_index counts only the nodes that have an
-// animated position (s_animation_data::has_animated_position).
+// Decodes a node's position at a whole frame, dropping the fraction. position_index is the number
+// of set bits before this node in the animated position flags.
 // @retail 0x1c73a0
 void c_animation_channel_node_position_get(c_animation_channel const *channel, point3f *position, real frame,
-	short node_index)
+	short position_index)
 {
 	s_animation_data data;
 	real_quaternion_transform transform;
@@ -162,7 +160,7 @@ void c_animation_channel_node_position_get(c_animation_channel const *channel, p
 	animated_data = data.data + data.sizes->static_data_size;
 	frame_index = real_truncate(frame);
 	// Keep the channel index in its argument slot until the clip is ready.
-	long translation_channel_index = *(volatile short const *)&node_index;
+	long translation_channel_index = *(volatile short const *)&position_index;
 	g_sampling_settings.frame_index = frame_index;
 	g_sampling_settings.next_frame_index = frame_index;
 	g_sampling_settings.codec_data = (s_animation_frame_table *)animated_data;
@@ -198,8 +196,8 @@ void c_animation_channel_movement_get(c_animation_channel const *channel, vector
 	}
 }
 
-// Returns the change to the next key and the current position, or false without an animation.
-// The local struct preserves the original compiler's code.
+// Reads the position key at the whole frame and the change to the next key. Both outputs are zero
+// without position keys. Returns false if the channel lacks a graph or animation.
 // @retail 0x1c6c80
 bool c_animation_channel_frame_sample(c_animation_channel const *channel, real frame, vector3f *delta_out, vector3f *position_out)
 {
@@ -308,7 +306,8 @@ void c_animation_channel::set_frame_position(real frame)
 	frame_position = PIN(frame, 0.0f, (real)animation->frame_count - k_animation_epsilon);
 	if ((flags & k_channel_plays_flag) && !(status_flags & k_channel_stands_still_mask))
 	{
-		if (g_game_time_globals->seconds_per_tick * rate * k_animation_frames_per_second + frame_position >= (real)animation->frame_count - k_animation_epsilon)
+		if (g_game_time_globals->seconds_per_tick * rate * k_animation_frames_per_second + frame_position >=
+			(real)animation->frame_count - k_animation_epsilon)
 		{
 			status_flags |= k_channel_is_ending_flag;
 		}
@@ -344,7 +343,9 @@ void c_animation_channel::update(s_animation_state *state, animation_event_callb
 	}
 	else if ((flags & k_channel_plays_flag) && !(status_flags & k_channel_stands_still_mask))
 	{
-		c_animation_channel_advance(this, g_game_time_globals->seconds_per_tick * rate * k_animation_frames_per_second + frame_position, state, callback, user);
+		c_animation_channel_advance(this,
+			g_game_time_globals->seconds_per_tick * rate * k_animation_frames_per_second + frame_position,
+			state, callback, user);
 	}
 }
 
@@ -440,12 +441,13 @@ bool c_animation_channel::allows_transition_offset() const
 	return result;
 }
 
-// Applies the pose within node_mask and the mask of an arm that the channel is limited to. Playback at a nonzero
-// rate interpolates if the rate differs from 1 or the game runs at other than 30 ticks per second. An overlay whose
-// start is delayed only requests its data.
+// Applies the pose where node_mask and the channel's arm mask allow it. k_channel_interpolates_flag
+// requests interpolation even for a channel advanced by hand. Playback at a nonzero rate also requests
+// it if the rate differs from 1 or the game runs at other than 30 ticks per second.
+// A delayed overlay requests its variants and leaves the pose alone.
 // @retail 0x1c6f60
 void c_animation_channel::sample(void const *render_model, real weight, dword const *node_mask, long node_count,
-	real_quaternion_transform *transforms, long unused6, long unused7)
+	real_quaternion_transform *transforms, long unused, long object_index)
 {
 	s_animation *animation = animation_channel_get_clip();
 	bool interpolate;
@@ -463,7 +465,8 @@ void c_animation_channel::sample(void const *render_model, real weight, dword co
 	}
 	channel_flags = flags;
 	interpolate = (channel_flags >> (long)_channel_interpolates_bit) & 1;
-	if ((channel_flags & k_channel_plays_flag) && rate != 0.0f && (rate != 1.0f || g_game_time_globals->ticks_per_second != k_channel_normal_ticks_per_second))
+	if ((channel_flags & k_channel_plays_flag) && rate != 0.0f &&
+		(rate != 1.0f || g_game_time_globals->ticks_per_second != k_channel_normal_ticks_per_second))
 	{
 		interpolate = true;
 	}
@@ -678,15 +681,15 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	s_graph_tag *graph = c_animation_channel_get_graph(channel);
 	s_animation *animation = channel->animation_channel_get_clip();
 	real position = channel->frame_position;
-	real last_frame;
+	real playback_end;
 	real next_frame;
 	long events;
 
-	// Report the interval from the previous position before handling a loop.
+	// Report the interval from the previous position before handling the end of the clip.
 	channel->triggered_events = 0;
 	channel->remaining_events = 0;
 	next_frame = frame;
-	last_frame = (real)animation->frame_count - k_animation_epsilon;
+	playback_end = (real)animation->frame_count - k_animation_epsilon;
 	if (0.0f > next_frame)
 	{
 		next_frame = 0.0f;
@@ -696,7 +699,7 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 	if (animation_id == channel->animation_id)
 	{
 		channel->triggered_events |= events;
-		if (next_frame >= last_frame)
+		if (next_frame >= playback_end)
 		{
 			// Dispatching again from the old position can report the same event twice.
 			events = animation_events_dispatch(graph, animation, channel->flags, position, FLT_MAX, callback, user);
@@ -721,7 +724,7 @@ void __stdcall c_animation_channel_advance(c_animation_channel *channel, real fr
 
 					// Carry the part of the step beyond the end into the next loop.
 					position = (real)animation->loop_frame_index;
-					next_frame = next_frame - last_frame + position;
+					next_frame = next_frame - playback_end + position;
 					events = animation_events_dispatch(graph, animation, channel->flags, position, next_frame, callback, user);
 					if (animation_id == channel->animation_id)
 					{
@@ -783,8 +786,9 @@ void c_animation_channel::movement_rate_get(vector3f *velocity, real *turn_rate)
 	}
 }
 
-/* the samplers of an aiming screen and of a fraction of an animation (src/animation_node_sampling.cpp) */
-void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph, c_animation_in_graph animation_id, long node_count,
+/* the aiming screen sampler in src/animation_node_sampling.cpp */
+void animation_sample_aiming_screen(s_aiming_screen const *screen, s_graph_tag *graph,
+	c_animation_in_graph animation_id, long node_count,
 	real yaw, real pitch, real weight, s_graph_inheritance *inheritance, dword const *node_mask,
 	real_quaternion_transform *transforms);
 
@@ -808,7 +812,9 @@ void c_animation_channel::sample_aiming(real yaw, real pitch, real weight, dword
 	dword const *const *node_mask_address = &node_mask;
 	if (animation_id.index != NONE)
 	{
-		s_aiming_screen const *screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(graph_tag_get(graph_tag_index), animation_id);
+		// The lookup returns the address of the first yaw setting, just past the blend screen's name.
+		s_aiming_screen const *screen = (s_aiming_screen const *)animation_graph_get_aiming_screen(
+			graph_tag_get(graph_tag_index), animation_id);
 
 		if (screen)
 		{

@@ -1,5 +1,5 @@
-/* The two samples from which an actor's knowledge of a prop is updated: where the prop is and how it moves,
-   and where the actor perceives it from. */
+/* An actor compares a nearby object's position and motion with its own to judge distance,
+   approach and danger. A swarm can use one creature as the observer. */
 
 #ifndef PROP_TRACKING_SAMPLES_H
 #define PROP_TRACKING_SAMPLES_H
@@ -7,36 +7,46 @@
 #include "props.h"
 #include "object_queries.h"
 
-/* A prop's object as prop_sample_object_motion measures it: the point to look at (the head of a unit or a
-   creature) and the center, then the location and velocity of its outermost parent. */
+/* prop_sample_object_motion records the object's world position and the location and velocity
+   of its outermost parent. A unit or creature uses its head as the sight point. */
 struct s_prop_motion_sample
 {
 	point3f sight_point;
 	point3f position;
-	byte field_18[0xc];
+	byte unknown18[0xc];  /* prop_sample_object_motion leaves this space untouched. */
 	s_location location;
 	vector3f velocity;
 };
+CHECK_SIZE(s_prop_motion_sample, 0x38);
+CHECK_OFFSET(s_prop_motion_sample, location.cluster_index, 0x28);
 
-/* The place an actor perceives from: a copy of the actor's own state, or for a swarm a sample of one
-   creature. */
+/* The observer sample begins at head_position in the actor record. A swarm supplies the same
+   fields from a single creature. */
 struct s_actor_perception_origin
 {
 	point3f sight_point;
 	point3f position;
-	byte field_18[0xc];
+	byte forward[sizeof(vector3f)];  /* Facing copied by actor_sample_object_motion. */
 	s_location location;
 	vector3f velocity;
 };
 CHECK_SIZE(s_actor_perception_origin, 0x38);
 CHECK_OFFSET(s_actor_perception_origin, sight_point, 0);
 CHECK_OFFSET(s_actor_perception_origin, position, 0xc);
-CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
+CHECK_OFFSET(s_actor_perception_origin, forward, 0x18);
 CHECK_OFFSET(s_actor_perception_origin, location.cluster_index, 0x28);
-CHECK_OFFSET(s_prop_motion_sample, location.cluster_index, 0x28);
+CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
 
-/* point chooses the creature of a swarm: the one nearest to it. False if the swarm is empty. */
-bool __stdcall actor_get_perception_origin(long actor_index, s_actor_perception_origin *sample, point3f const *point);
-void __stdcall prop_ref_update_tracking(long actor_index, long prop_ref_index, s_actor_perception_origin *context, s_prop_motion_sample *motion, bool force);
+/* Copies the actor's own sample unless it has a swarm. Uses the creature nearest point in that
+   swarm and returns false without writing a sample if no creature is found. */
+bool __stdcall actor_get_perception_origin(
+	long actor_index, s_actor_perception_origin *sample, point3f const *point);
+
+/* For an awake actor, updates distance, hazards and target value from the known position.
+   Force allows an observation even without detection. With null motion, a fresh observation
+   samples the object itself. */
+void __stdcall prop_ref_update_tracking(
+	long actor_index, long prop_ref_index, s_actor_perception_origin *context,
+	s_prop_motion_sample *motion, bool force);
 
 #endif

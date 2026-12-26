@@ -1,6 +1,9 @@
-"""Run a source search with python tools/matching/permute.py VA [options].
+"""Search for source changes that bring a marked function closer to retail.
 
-Print the best diff and write it only when requested. See docs/DECOMPILING.md.
+Run python tools/matching/permute.py VA [options] with the hexadecimal
+address from its @retail marker. The search prints a diff when it improves
+the full-build score. Only --write and --write-only-match can update the
+source. See docs/DECOMPILING.md.
 """
 import sys
 from pathlib import Path

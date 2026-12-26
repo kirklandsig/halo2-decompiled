@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-// A timer starts an effect once. Later requests can add time or guarantee a minimum duration.
+// Pickups add ticks to a power-up. The multiplayer rules can guarantee a minimum time left.
 
 #include "globals.h"
 #include "game_loop.h"
@@ -21,8 +21,8 @@ static inline s_unit_record *effect_unit_get(long object_index)
 	return UNIT_RECORD_AT(object_index);
 }
 
-// Active camouflage blocks another pickup. Outside multiplayer a running timer can
-// restore camouflage if the unit has lost it.
+// A camouflaged unit cannot pick up more camouflage. Outside multiplayer, another
+// pickup can restore camouflage that wore off before the player's timer ran out.
 // @retail 0x152000
 bool player_powerup_add_time(long player_index, short effect, short ticks)
 {

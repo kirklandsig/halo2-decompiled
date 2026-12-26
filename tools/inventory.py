@@ -42,7 +42,7 @@ def function_name(signature):
 
 
 def owner(section, lib_hit):
-    """The owner the section or a library signature decides, else None."""
+    """Return the section's owner. In .text use the matching library name, or None if undecided."""
     if section.startswith('BINK'):
         return 'third:bink'
     if section != '.text':
@@ -51,9 +51,8 @@ def owner(section, lib_hit):
         return 'xdk:' + lib_hit
     return None
 
-# Addresses that look like function starts to discovery but are not, and that
-# its rules cannot tell apart from real ones; a row seeds discovery, so such a
-# start would otherwise stay. Each with its reason.
+# Reject these false function starts even when an existing inventory row
+# supplies the address as a seed. Each entry explains the false positive.
 NOT_STARTS = {
     # inside 0x231ae9, right after its rep stosd; 16-aligned, and a few dwords in
     # the DOLBY section happen to equal it. No rule can drop it: a real function
@@ -61,10 +60,9 @@ NOT_STARTS = {
     0x231c00,
 }
 
-# Function starts that discovery cannot find: nothing calls these functions,
-# and the function laid out just before each one reaches it only by a jmp, so
-# tracing takes it for part of that function. A row seeds discovery, so each
-# start stays once its row exists; the list keeps the retail evidence.
+# Seed these starts even with an empty inventory. No call identifies them,
+# and tracing follows a jump from the preceding function into each one,
+# treating both bodies as a single function.
 KNOWN_STARTS = {
     # 0x2382d6 jumps to it (at 0x23842b); it follows an unconditional jmp out
     # and opens by saving its own registers (push ebx ; push esi)
@@ -77,9 +75,9 @@ KNOWN_STARTS = {
     0x2b55ae: 'tail jump target of 0x2b557a',
 }
 
-# Data inside code sections: [start, end) ranges that hold no functions, each with
-# its evidence. Discovery takes their bytes for code (they are reached by nothing,
-# so the gaps pass fill them), so the rows it finds there are dropped.
+# These [start, end) ranges hold data inside code sections. Discovery tries
+# to decode gaps between functions, so exclude these addresses from both
+# the seeds and the resulting rows.
 DATA_RANGES = {
     # WMADEC's tables, from after 0x392447 (ends `ret 0x14` at 0x39250c) to the end
     # of the section. The decoder's code reads them as data, never as code: for
@@ -122,7 +120,11 @@ MIN_HANDLER_THUNKS = 8
 
 
 def _jmp_target(instructions):
-    """The immediate target of a trailing jmp in a stub of at most EH_MAX_SIZE bytes, else None."""
+    """Return the final direct jump target of a candidate exception stub, else None.
+
+    Accept two to six instructions within EH_MAX_SIZE bytes. A return or
+    a frame prologue (push ebp) rules out the stub.
+    """
     if not 2 <= len(instructions) <= 6 or sum(i.size for i in instructions) > EH_MAX_SIZE:
         return None
     last = instructions[-1]
@@ -159,9 +161,12 @@ def is_eh_stub(instructions, handlers):
 
 
 def fill_from_neighbours(rows):
-    """Settles rows whose owner is None (rows in address order): a gap between two
-    decided rows with the same non-game owner takes it, anything else is game.
-    'eh' rows are left alone and are transparent when looking for neighbours."""
+    """Fill missing owners in place, with rows in address order.
+
+    Use the nearest known owner on each side. If both agree, use that
+    owner. Otherwise use 'game'. Skip 'eh' rows in both directions and
+    leave their owners unchanged.
+    """
     decided = [None if r['owner'] == 'eh' else r['owner'] for r in rows]
     following = [None] * len(rows)
     nxt = None
@@ -209,8 +214,12 @@ def apply_owners(rows, owners, text_range):
 
 
 def style(before, start, first):
-    """('speed' | 'size' | 'unknown', evidence). before: the bytes just before
-    the function at start; first: its first two instructions."""
+    """Estimate the compiler's optimization goal and return (style, evidence).
+
+    A 16-byte-aligned start after int3 padding suggests speed. An unaligned
+    start without padding suggests size. The first two instructions supply
+    evidence of a frame pointer but do not decide the style.
+    """
     a16 = start % 16 == 0
     pad = before[-1:] == b'\xcc'
     ebp = (len(first) >= 2 and first[0].mnemonic == 'push' and first[0].op_str == 'ebp'
@@ -232,6 +241,7 @@ def in_scope_owner(owner):
 
 
 def read_rows(path):
+    """Read CSV rows keyed by integer virtual address. Return {} if the file is absent."""
     if not os.path.exists(path):
         return {}
     with open(path, newline='', encoding='utf-8') as f:
@@ -255,6 +265,7 @@ def check_unique(rows):
 
 
 def merge(new_rows, old_rows):
+    """Restore source and status by address from read_rows(). Modify and return new_rows."""
     for row in new_rows:
         old = old_rows.get(int(row['va'], 16))
         if old:
@@ -263,6 +274,12 @@ def merge(new_rows, old_rows):
 
 
 def discover_rows(args, image, old_rows):
+    """Return inventory rows in address order and the set of likely frame handler addresses.
+
+    Seed discovery with old_rows from read_rows(). Use the SDK libraries
+    under args.xdk and the owner overrides in args.owners. A jump target
+    needs at least MIN_HANDLER_THUNKS candidate thunks to qualify as a handler.
+    """
     libraries = [os.path.join(args.xdk, 'lib', name + '.lib') for name in libsig.COFF_LIBRARIES]
     if not any(os.path.exists(p) for p in libraries):
         raise SystemExit(f'no Xbox SDK libraries found (looked for {libraries[0]} and others); '

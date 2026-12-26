@@ -32,13 +32,13 @@ static __forceinline void havok_collection_agent_append_child(s_havok_keyed_agen
 // The constructor skips null results. For a rejected key, release any stored agent and move the last
 // entry into its slot.
 // @retail 0x2ec3d0
-void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list_parent_body const *description, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context)
+void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list_parent_body const *collection_body, c_havok_child_dispatch_shape **other, s_havok_list_agent_context const *context)
 {
 	s_havok_list_child_body child;
 	s_havok_collection_child_buffer buffer;
-	child.placement = description->placement;
-	child.parent = description;
-	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)description->shape;
+	child.placement = collection_body->placement;
+	child.parent = collection_body;
+	c_havok_keyed_shape_collection const *shape = (c_havok_keyed_shape_collection const *)collection_body->shape;
 	long count = shape->child_count();
 	long key = shape->first_key();
 	for (long child_index = 0; child_index < count; child_index++)
@@ -46,18 +46,18 @@ void c_havok_collection_agent::havok_collection_agent_update_filter(s_havok_list
 		child.shape = (long)shape->child(key, &buffer);
 		child.key = key;
 		long existing_index = index_of_key(key);
-		if (context->filter->accept(context, other, description, (c_havok_indexed_shape_list const *)shape, key).value)
+		if (context->filter->accept(context, other, collection_body, (c_havok_indexed_shape_list const *)shape, key).value)
 		{
 			if (existing_index == NONE)
 			{
 				havok_collection_agent_append_child(children);
 				children.last_slot().key = key;
-				long manager = contact_manager;
+				long shared_contact_manager = contact_manager;
 				s_havok_list_agent_dispatcher *table = context->dispatcher;
 				long child_shape_type = ((c_havok_child_dispatch_shape *)child.shape)->type();
 				long other_shape_type = (*other)->type();
 				s_havok_list_agent_factory handler = table->handlers[child_shape_type][other_shape_type];
-				children.last_slot().child = handler(&child, other, context, manager);
+				children.last_slot().child = handler(&child, other, context, shared_contact_manager);
 			}
 			else
 			{

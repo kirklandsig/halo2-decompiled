@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
 // The world class descriptor uses this factory to build a physics world from its settings.
-// Havok is the third-party physics library that runs the simulation.
+// The game also constructs a world directly in havok_world_creation.cpp.
 #include "havok_world.h"
 #include "havok_world_factory.h"
 #include "layout_checks.h"

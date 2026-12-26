@@ -15,13 +15,12 @@
 #include "shader_pass_parameters.h"
 #include "render_device.h"
 #include "depth_parameters_storage.h"
+#include "render_globals_definition.h"
+#include "vertex_inputs.h"
 
 enum
 {
-	k_widget_shader_stage = 1,
-	k_widget_vertex_shader = 20,
-	k_widget_texture_coordinate_input = 3,
-	k_widget_color_input = 9
+	k_widget_shader_stage = 1
 };
 
 #define k_widget_shader_scale 100.0f
@@ -34,7 +33,8 @@ struct s_widget_bitmap_corner
 	dword vertex_color;
 };
 
-// A linear bitmap (k_bitmap_linear_flag) takes its texture coordinates in pixels.
+// The caller supplies a region in fractions of the bitmap. Only a linear bitmap needs
+// those coordinates converted to pixels.
 // @retail 0x22a664
 void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect const *coordinates,
 	long bitmap_tag_index, long bitmap_index, long shader_tag_index)
@@ -44,7 +44,6 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 	s_bitmap_element *bitmap = &tag->bitmaps[bitmap_index];
 	if (bitmap_predict_texture((s_bitmap_data *)bitmap))
 	{
-		// The prediction view keeps the compiler from recomputing the bitmap address for the flag test.
 		real width = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->width : 1.0f;
 		real height = (((s_bitmap_predict_view *)bitmap)->flags & k_bitmap_linear_flag) ? (real)bitmap->height : 1.0f;
 		point2f const *points = (point2f const *)quad;
@@ -78,21 +77,22 @@ void interface_render_textured_widget(s_widget_quad const *quad, s_float_rect co
 		g_interface_draw_inputs.bitmap_tag = bitmap_tag_index;
 		g_interface_draw_inputs.bitmap_index = bitmap_index;
 		shader_inputs_mark_light_changed();
+		// Clearing the context forces a refresh even if the previous widget used the same HUD context.
 		shader_inputs_set_context(0);
 		shader_inputs_set_context(&g_new_hud_function_context);
 		shader_pass_set(shader_tag_index, 0, k_widget_shader_stage, 0, 0, k_widget_shader_scale);
 		texture_stages_apply();
-		vertex_shader_select_global(k_widget_vertex_shader);
+		vertex_shader_select_global(_global_vertex_shader_bitmap_quad);
 		vertex_shader_apply_current();
 
 		D3DDevice_Begin(D3DPT_TRIANGLEFAN);
-		D3DDevice_SetVertexDataColor(k_widget_color_input, k_opaque_white);
+		D3DDevice_SetVertexDataColor(k_vertex_attribute_color, k_opaque_white);
 		s_widget_bitmap_corner const *vertex = vertices;
 		// The tag index now counts down the four vertices.
 		bitmap_tag_index = k_quad_corner_count;
 		do
 		{
-			D3DDevice_SetVertexData2f(k_widget_texture_coordinate_input, vertex->texture_u, vertex->texture_v);
+			D3DDevice_SetVertexData2f(k_vertex_attribute_texture_coordinates, vertex->texture_u, vertex->texture_v);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, vertex->screen_x,
 				vertex->screen_y, vertex->depth, vertex->position_w);
 			++vertex;

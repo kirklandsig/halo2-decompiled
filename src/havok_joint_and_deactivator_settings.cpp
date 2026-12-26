@@ -41,7 +41,8 @@ enum
 #define k_shuffle_swap_halves 0x4e
 #define k_shuffle_swap_adjacent 0xb1
 
-// The aligned stores clear all vectors before setting the identity frame to match the original's code.
+// The aligned stores clear all vectors before setting the identity frame to match the original's code. The relative
+// rotation starts at identity. The caller must supply unit directions on body B before the joint can pass validation.
 // @retail 0x314bb0
 s_havok_prismatic_description::s_havok_prismatic_description()
 {
@@ -199,6 +200,7 @@ void c_havok_motion_deactivator::export_description(s_havok_deactivation_setting
 	description->strict_angle_limit = strict_angle_limit;
 	description->relaxed_distance_limit = relaxed_distance_limit;
 	description->relaxed_angle_limit = relaxed_angle_limit;
+	// The description carries the float's bits in a long, including the unset value.
 	description->radius_squared = *(long const *)&radius_squared;
 }
 
@@ -312,7 +314,8 @@ static __forceinline float havok_vector_length_squared(__m128 delta)
 	return length_squared;
 }
 
-// The strict test scales the squared rotation difference by the squared shape radius.
+// Both tests measure translation in three coordinates and rotation by the squared difference
+// of all four quaternion components, scaled by the squared shape radius.
 // It updates its reference pose only when the body fails the test.
 // @retail 0x3144b0
 s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_strict(void *body)
@@ -321,9 +324,9 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_stric
 	__m128 position_delta = _mm_sub_ps(strict_position, body_view->frame->position);
 	float distance_squared = havok_vector_dot_xyz(position_delta, position_delta);
 	__m128 rotation = body_view->frame->rotation;
-	float angle_squared = havok_vector_length_squared(_mm_sub_ps(strict_rotation, rotation));
+	float rotation_delta_squared = havok_vector_length_squared(_mm_sub_ps(strict_rotation, rotation));
 	if (distance_squared < strict_distance_limit * strict_distance_limit &&
-		angle_squared * radius_squared < strict_angle_limit * strict_angle_limit)
+		rotation_delta_squared * radius_squared < strict_angle_limit * strict_angle_limit)
 		return true;
 	strict_rotation = rotation;
 	strict_position = body_view->frame->position;
@@ -338,9 +341,9 @@ s_havok_sleep_test_result c_havok_motion_deactivator::havok_body_can_sleep_relax
 	__m128 position_delta = _mm_sub_ps(relaxed_position, body_view->frame->position);
 	float distance_squared = havok_vector_dot_xyz(position_delta, position_delta);
 	__m128 rotation = body_view->frame->rotation;
-	float angle_squared = havok_vector_length_squared(_mm_sub_ps(relaxed_rotation, rotation));
+	float rotation_delta_squared = havok_vector_length_squared(_mm_sub_ps(relaxed_rotation, rotation));
 	if (distance_squared < relaxed_distance_limit * relaxed_distance_limit &&
-		angle_squared * radius_squared < relaxed_angle_limit * relaxed_angle_limit)
+		rotation_delta_squared * radius_squared < relaxed_angle_limit * relaxed_angle_limit)
 		return true;
 	relaxed_rotation = rotation;
 	relaxed_position = body_view->frame->position;
@@ -379,8 +382,8 @@ float c_havok_motion_deactivator::update_radius_squared(c_havok_deactivation_sha
 		__m128 extent = _mm_sub_ps(box.maximum, box.minimum);
 		__m128 scale = _mm_set_ss(0.5f);
 		scale = _mm_shuffle_ps(scale, scale, k_shuffle_splat_x);
-		__m128 radius = _mm_mul_ps(scale, extent);
-		__m128 squared = _mm_mul_ps(radius, radius);
+		__m128 half_extents = _mm_mul_ps(scale, extent);
+		__m128 squared = _mm_mul_ps(half_extents, half_extents);
 		__m128 y = _mm_shuffle_ps(squared, squared, k_shuffle_splat_y);
 		__m128 z = _mm_shuffle_ps(squared, squared, k_shuffle_splat_z);
 		y = _mm_add_ss(y, squared);

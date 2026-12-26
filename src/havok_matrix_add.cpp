@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok adds all four values in each matrix row when summing inertia tensors.
+// The inertia tensors are stored by column. Each addition includes the fourth float of the column.
 #include <xmmintrin.h>
 
 class c_havok_matrix_sum

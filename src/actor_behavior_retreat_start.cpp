@@ -18,20 +18,20 @@ enum { k_retreat_start_callout = 0x42 };
 short __stdcall actor_behavior_retreat_priority(long actor_index)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	short result = 0;
+	short result = k_actor_priority_none;
 
 	if (actor->threat_prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->threat_prop_ref_index);
-		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visibility > 0)
+		if (prop_ref_can_be_remembered((s_prop_datum *)prop) && prop->visibility > _detection_none)
 			result = k_retreat_priority;
 	}
 	return result;
 }
 
-// Preserves a preset threat actor and minimum retreat time. Otherwise remembers the threat's actor
-// and sets no minimum. Clears the destination and dialogue delay and requests a callout.
-// Fails when there is neither a threat nor a remembered actor.
+// A retreat requested by provoke ally already has a threat actor and a minimum duration.
+// Otherwise take the actor from the current threat and set no minimum.
+// The first retreat line is due as soon as the unit's dialogue permits it.
 // @retail 0x1afe50
 bool __stdcall actor_behavior_retreat_start(long actor_index, s_slot *slot)
 {

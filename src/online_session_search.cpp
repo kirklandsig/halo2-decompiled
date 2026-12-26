@@ -26,9 +26,7 @@
 #include "session_search_results.h"
 #include <stddef.h>
 
-#define MAXIMUM_SEARCH_RESULTS k_maximum_match_search_results
-
-/* What a probe of the found sessions is for. The kinds of qos_lookup are the same. */
+// Both probes return a description. Only the eight-probe batch counts toward the latency score.
 enum e_search_probe
 {
 	_search_probe_quality = _qos_lookup_eight_probes,          /* the round trip time */
@@ -37,43 +35,17 @@ enum e_search_probe
 	k_search_probe_count = k_qos_lookup_kind_count
 };
 
-static inline s_online_operation_record *online_task_try_and_get(long task_index)
-{
-	s_online_operation_record *task = 0;
-	if (task_index != NONE)
-	{
-		s_record_pool *data = g_online_tasks;
-		long absolute_index = task_index & 0xffff;
-		if (absolute_index < data->high_water_index)
-		{
-			s_online_operation_record *candidate =
-				(s_online_operation_record *)(data->data + data->size * absolute_index);
-			if (candidate->salt != 0 && candidate->salt == (task_index >> 16))
-				task = candidate;
-		}
-	}
-	return task;
-}
-
-/* A decoded probe reply (s_session_description_payload) lies here from k_search_description_offset on. */
-enum { k_search_description_offset = 4 };
-
+// A probe can replace the listing's estimates with the host's current values.
 struct s_search_result_details
 {
 	bool valid;
-	byte unknown01[5];
-	short session_kind;
-	byte unknown08[0x18 - 0x8];
-	XNKID session_id;
-	XNKEY session_key;
-	XNADDR session_address;
-	byte unknown54[0x68 - 0x54];
-	long open_slot_count;
-	byte unknown6c[0x150 - 0x6c];
+	byte unknown01[3];
+	s_session_description_payload description;
 };
+CHECK_SIZE(s_search_result_details, 0x150);
+CHECK_OFFSET(s_search_result_details, description, 4);
 
-/* The online query supplies s_online_match_session_info in search_result. A seen session has already been
-   tried or rejected. Only candidates remain eligible for selection. */
+// Keep the listing even after a probe. Its session ID identifies results seen in earlier queries.
 struct s_search_result
 {
 	bool valid;
@@ -81,11 +53,19 @@ struct s_search_result
 	bool seen;
 	byte unknown03;
 	long original_index;
-	bool unknown08;
+	bool unknown08;                 /* set for each result and never tested here */
 	byte unknown09[3];
-	byte search_result[sizeof(s_online_match_session_info)];
-	bool has_latency_measurement;
-	bool has_initial_reply;
+	s_online_match_session_info listing;
+	union
+	{
+		struct
+		{
+			bool has_latency_measurement;
+			bool has_initial_reply;
+		};
+		bool received_probe[k_search_probe_count];
+		word probe_flags;
+	};
 	byte unknown76[2];
 	long probe_kind;                /* an e_search_probe */
 	long qos_target_index;
@@ -97,9 +77,11 @@ struct s_search_result
 	long rating_difference;
 	long capped_session_time;
 };
-
-/* an XUID: the id of a clan */
-enum { k_team_identity_size = 12 };
+CHECK_SIZE(s_search_result, 0x204);
+CHECK_OFFSET(s_search_result, listing, 0xc);
+CHECK_OFFSET(s_search_result, probe_flags, 0x74);
+CHECK_OFFSET(s_search_result, details, 0xa4);
+CHECK_OFFSET(s_search_result, probe_time, 0x1f4);
 
 /* rating_expansion counts levels added to each end of the range. NONE permits any level. */
 struct s_session_search
@@ -127,7 +109,7 @@ struct s_session_search
 	/* the party */
 	long party_size;
 	bool has_team_identity;
-	byte team_identity[k_team_identity_size];
+	byte team_identity[sizeof(s_message_identity)];
 	byte unknown49[3];
 	long average_level;
 	long party_maximum_level;
@@ -151,38 +133,37 @@ struct s_session_search
 	long seen_buffer_size;
 	XNKID *seen;
 };
+CHECK_SIZE(s_session_search, 0xa4);
+CHECK_OFFSET(s_session_search, task_index, 0x70);
+CHECK_OFFSET(s_session_search, results, 0x8c);
+CHECK_OFFSET(s_session_search, seen, 0xa0);
 
-/* The selected session. */
+// The party copies this session into its join destination.
 struct s_search_session
 {
-	long kind;
+	long uses_local_key;
 	XNKID id;
 	XNKEY key;
 	XNADDR address;
 	long median_round_trip_time;    /* milliseconds */
 };
+CHECK_SIZE(s_search_session, 0x44);
 
 #define FLOOR(n, floor) ((n) < (floor) ? (floor) : (n))
 #define CEILING(n, ceiling) ((n) > (ceiling) ? (ceiling) : (n))
-/* The fields of an s_session_search as the original reaches them, by their offsets. */
+
+// Keep byte addressing in the search and scoring loops for the original compiler.
 #define SEARCH_LONG(search, field) (*(long *)((byte *)(search) + offsetof(s_session_search, field)))
 #define SEARCH_FLAG(search, field) (*(bool *)((byte *)(search) + offsetof(s_session_search, field)))
 
-/* The place in an s_search_result of a field of what the online service told of the session
-   (s_online_match_session_info), and of the description that the session's host sent. */
-#define RESULT_LISTING_OFFSET(field) \
-	((long)(offsetof(s_search_result, search_result) + offsetof(s_online_match_session_info, field)))
-#define RESULT_DESCRIPTION_OFFSET(field) \
-	((long)(offsetof(s_search_result, details) + k_search_description_offset + \
-		offsetof(s_session_description_payload, field)))
-#define RESULT_HAS_DESCRIPTION(entry) (*(bool *)((byte *)(entry) + offsetof(s_search_result, details)))
+// Keep the signed reads of the listing and the host's reply, including the party size masks.
+#define RESULT_LISTING_OFFSET(field) ((long)offsetof(s_search_result, listing.field))
+#define RESULT_DESCRIPTION_OFFSET(field) ((long)offsetof(s_search_result, details.description.field))
+#define RESULT_HAS_DESCRIPTION(entry) (*(bool *)((byte *)(entry) + offsetof(s_search_result, details.valid)))
 #define RESULT_LISTING_LONG(entry, field) (*(long *)((byte *)(entry) + RESULT_LISTING_OFFSET(field)))
 #define RESULT_DESCRIPTION_LONG(entry, field) (*(long *)((byte *)(entry) + RESULT_DESCRIPTION_OFFSET(field)))
 #define DETAILS_LONG(details, field) \
-	(*(long *)((byte *)(details) + (long)(k_search_description_offset + \
-		offsetof(s_session_description_payload, field))))
-
-typedef bool (__stdcall *t_search_compare)(void const *, void const *, void const *);
+	(*(long *)((byte *)(details) + (long)offsetof(s_search_result_details, description.field)))
 
 // A lookup returns the first session and its slot counts even if the seven properties cannot be read.
 // @retail 0x90160
@@ -236,14 +217,14 @@ extern "C" void _ReadWriteBarrier(void);
 // @retail 0x90b30
 void session_search_start_query(s_session_search *search)
 {
-	long current = search->rating_expansion;
-	if (current != NONE)
+	long expansion = search->rating_expansion;
+	if (expansion != NONE)
 	{
-		SEARCH_LONG(search, minimum_level) = FLOOR(SEARCH_LONG(search, first_minimum_level) - current,
+		SEARCH_LONG(search, minimum_level) = FLOOR(SEARCH_LONG(search, first_minimum_level) - expansion,
 			SEARCH_LONG(search, lowest_level));
 		SEARCH_FLAG(search, has_minimum_level) = true;
 		SEARCH_FLAG(search, has_maximum_level) = true;
-		SEARCH_LONG(search, maximum_level) = CEILING(SEARCH_LONG(search, party_maximum_level) + current,
+		SEARCH_LONG(search, maximum_level) = CEILING(SEARCH_LONG(search, party_maximum_level) + expansion,
 			SEARCH_LONG(search, highest_level));
 	}
 	else
@@ -271,18 +252,14 @@ void session_search_start_query(s_session_search *search)
 		search->start_time = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-struct s_match_session_id_view
-{
-	byte unknown00[0x10];
-	XNKID session_id;
-};
-
+// The listing owner passes its s_online_match_session_info through the session parameter.
 // Returns the deletion task index or NONE. If the service does not know the
 // session, unavailable tells the caller to discard the listing immediately.
 // @retail 0x90020
 long online_match_session_delete(s_search_session const *session, bool *unavailable)
 {
 	bool service_unavailable = false;
+	// The game checks for another deletion but starts this one regardless.
 	online_task_exists(_online_task_type_match_session_delete, k_online_task_any_controller);
 	long task_index = online_task_new_if_logged_on();
 	if (task_index != NONE)
@@ -290,7 +267,7 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 		s_online_operation_record *task = online_task_try_and_get(task_index);
 		if (task)
 		{
-			HRESULT result = XOnlineMatchSessionDelete(((s_match_session_id_view const *)session)->session_id, NULL,
+			HRESULT result = XOnlineMatchSessionDelete(((s_online_match_session_info const *)session)->session_id, NULL,
 				(PXONLINETASK_HANDLE)&task->handle);
 			if (SUCCEEDED(result))
 			{
@@ -311,7 +288,10 @@ long online_match_session_delete(s_search_session const *session, bool *unavaila
 	return task_index;
 }
 
-enum { k_match_session_find_limit = 2 };
+enum
+{
+	k_match_session_find_limit = 2
+};
 
 // Starts looking up a listed session by its id. Returns the task index, or NONE. The limit on running lookups
 // never applies, because online_task_exists counts no further than 1.
@@ -338,10 +318,10 @@ long online_match_session_find(XNKID const *session_id)
 	return task_index;
 }
 
-/* The network heap reports the block size through info before releasing the block. */
-static inline void release_block(void *block, long *info)
+// Query the allocation size before releasing each search buffer.
+static inline void release_block(void *block, long *block_size)
 {
-	g_network_heap.allocator->allocator->get_info(block, info);
+	g_network_heap.allocator->allocator->get_info(block, block_size);
 	s_allocator_globals *globals = g_network_heap.allocator;
 	g_network_heap.allocator->allocator->release(block, NONE);
 	if (block != 0)
@@ -393,9 +373,9 @@ void __stdcall session_search_stop(byte *search_or_size)
 bool session_search_seen(s_session_search *search, XNKID const *id)
 {
 	bool seen = false;
-	for (long i = 0; i < search->seen_count && !seen; i++)
+	for (long seen_index = 0; seen_index < search->seen_count && !seen; seen_index++)
 	{
-		if (memcmp(&search->seen[i], id, sizeof(XNKID)) == 0)
+		if (memcmp(&search->seen[seen_index], id, sizeof(XNKID)) == 0)
 			seen = true;
 	}
 	return seen;
@@ -405,7 +385,7 @@ bool session_search_seen(s_session_search *search, XNKID const *id)
 // @retail 0x902b0
 void session_search_collect_results(s_session_search *search)
 {
-	s_online_match_session_info found_sessions[MAXIMUM_SEARCH_RESULTS];
+	s_online_match_session_info found_sessions[k_maximum_match_search_results];
 	long query_task = search->task_index;
 	if (query_task != NONE)
 	{
@@ -416,7 +396,7 @@ void session_search_collect_results(s_session_search *search)
 			return;
 		if (status == _online_task_finished)
 		{
-			word found_count = MAXIMUM_SEARCH_RESULTS;
+			word found_count = k_maximum_match_search_results;
 			online_match_search_get_results(query_task, (s_online_match_session_info *)found_sessions, &found_count);
 			search->result_count = found_count;
 			long result_index = 0;
@@ -428,12 +408,12 @@ void session_search_collect_results(s_session_search *search)
 				search->results[result_index].is_candidate = !search->results[result_index].seen;
 				search->results[result_index].unknown08 = true;
 				search->results[result_index].original_index = result_index;
-				memcpy(search->results[result_index].search_result, &found_sessions[result_index],
+				memcpy(&search->results[result_index].listing, &found_sessions[result_index],
 					sizeof(found_sessions[result_index]));
 				search->results[result_index].qos_target_index = NONE;
-				*(word *)&search->results[result_index].has_latency_measurement = 0;
+				search->results[result_index].probe_flags = 0;
 			}
-			for (; result_index < MAXIMUM_SEARCH_RESULTS; result_index++)
+			for (; result_index < k_maximum_match_search_results; result_index++)
 				search->results[result_index].valid = false;
 		}
 	close_query:
@@ -447,7 +427,7 @@ void session_search_collect_results(s_session_search *search)
 
 static inline XNKID const *search_result_id(s_search_result const *result)
 {
-	return (XNKID const *)(result->search_result + offsetof(s_online_match_session_info, session_id));
+	return &result->listing.session_id;
 }
 
 // The search drops this candidate and saves its ID for later queries if the list has room.
@@ -470,17 +450,19 @@ void session_search_mark_seen(s_session_search *search, s_search_result *result)
 // A failed probe or unreadable reply marks the session as seen. When the batch finishes,
 // the search clears any outstanding target indices so those candidates can be probed again.
 // @retail 0x905a0
-void __stdcall session_search_read_probes(s_session_search *search, long kind)
+void __stdcall session_search_read_probes(s_session_search *search, long probe_kind)
 {
-	if (search->qos_handles[kind] != NONE)
+	if (search->qos_handles[probe_kind] != NONE)
 	{
-		bool complete = qos_is_complete(search->qos_handles[kind]);
-		for (long i = 0; i < MAXIMUM_SEARCH_RESULTS; i++)
+		// A target may have answered since the previous update even if the batch is still running.
+		bool complete = qos_is_complete(search->qos_handles[probe_kind]);
+		for (long result_index = 0; result_index < k_maximum_match_search_results; result_index++)
 		{
-			s_search_result *entry = &search->results[i];
-			if (entry->valid && entry->is_candidate && entry->qos_target_index != NONE && entry->probe_kind == kind)
+			s_search_result *entry = &search->results[result_index];
+			if (entry->valid && entry->is_candidate && entry->qos_target_index != NONE &&
+				entry->probe_kind == probe_kind)
 			{
-				long state = qos_target_status(search->qos_handles[kind], entry->qos_target_index);
+				long state = qos_target_status(search->qos_handles[probe_kind], entry->qos_target_index);
 				if (state != entry->qos_status)
 				{
 					entry->qos_status = state;
@@ -498,8 +480,10 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 					case _qos_target_disabled:
 						session_search_mark_seen(search, entry);
 						break;
+
+					// Both kinds of probe must supply a readable session description.
 					case _qos_target_answered:
-						if (!qos_target_result(search->qos_handles[kind], entry->qos_target_index, &entry->qos))
+						if (!qos_target_result(search->qos_handles[probe_kind], entry->qos_target_index, &entry->qos))
 							session_search_mark_seen(search, entry);
 						else if (!entry->qos.data_size)
 							session_search_mark_seen(search, entry);
@@ -509,11 +493,11 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 							if (matchmaking_session_decode_buffer(entry->qos.data, entry->qos.data_size,
 								(s_session_description_payload *)description))
 							{
-								memcpy((byte *)entry + offsetof(s_search_result, details) + k_search_description_offset,
+								memcpy((byte *)entry + offsetof(s_search_result, details.description),
 									description, sizeof(description));
 								RESULT_HAS_DESCRIPTION(entry) = true;
 								*(long *)((byte *)entry + offsetof(s_search_result, probe_time)) = network_clock_now();
-								((bool *)&entry->has_latency_measurement)[kind] = true;
+								entry->received_probe[probe_kind] = true;
 								entry->qos_target_index = NONE;
 							}
 							else
@@ -528,18 +512,21 @@ void __stdcall session_search_read_probes(s_session_search *search, long kind)
 				}
 			}
 		}
+
+		// Detach any remaining candidates before releasing the batch.
 		if (complete)
 		{
-			for (long i = 0; i < MAXIMUM_SEARCH_RESULTS; i++)
+			for (long result_index = 0; result_index < k_maximum_match_search_results; result_index++)
 			{
-				s_search_result *entry = &search->results[i];
-				if (entry->valid && entry->is_candidate && entry->qos_target_index != NONE && entry->probe_kind == kind)
+				s_search_result *entry = &search->results[result_index];
+				if (entry->valid && entry->is_candidate && entry->qos_target_index != NONE &&
+					entry->probe_kind == probe_kind)
 					entry->qos_target_index = NONE;
 			}
-			if (search->qos_handles[kind] != NONE)
+			if (search->qos_handles[probe_kind] != NONE)
 			{
-				qos_release(search->qos_handles[kind]);
-				search->qos_handles[kind] = NONE;
+				qos_release(search->qos_handles[probe_kind]);
+				search->qos_handles[probe_kind] = NONE;
 			}
 		}
 	}
@@ -551,7 +538,8 @@ void session_search_mark_session(s_session_search *search, s_search_session cons
 {
 	if (search->active)
 	{
-		for (s_search_result *result = search->results; result < search->results + MAXIMUM_SEARCH_RESULTS; result++)
+		for (s_search_result *result = search->results;
+			result < search->results + k_maximum_match_search_results; result++)
 		{
 			if (result->valid && result->has_latency_measurement && memcmp(&session->id,
 				(byte *)result + RESULT_DESCRIPTION_OFFSET(session_id), sizeof(XNKID)) == 0)
@@ -581,17 +569,18 @@ void session_search_get_progress(
 		}
 		else
 		{
-			long maximum = search->maximum_rating_expansion;
-			long current = search->rating_expansion;
-			widest_step = maximum + 1;
-			if (current != NONE)
-				current_step = current;
+			long maximum_expansion = search->maximum_rating_expansion;
+			long expansion = search->rating_expansion;
+			widest_step = maximum_expansion + 1;
+			if (expansion != NONE)
+				current_step = expansion;
 			else
-				current_step = maximum;
+				current_step = maximum_expansion;
 		}
 		long valid_count = 0;
 		long filled_count = 0;
-		for (s_search_result *result = search->results; result < search->results + MAXIMUM_SEARCH_RESULTS; result++)
+		for (s_search_result *result = search->results;
+			result < search->results + k_maximum_match_search_results; result++)
 		{
 			if (result->valid)
 			{
@@ -609,10 +598,10 @@ void session_search_get_progress(
 /* Tells whether the first of two results belongs after the second. Higher scores come first. Ties favor shorter
    round trips when the first has a measurement, then closer average levels and fewer open slots. */
 // @retail 0x90f10
-bool __stdcall session_search_result_follows(void const *left, void const *right, void const *context)
+bool __stdcall session_search_result_follows(void const *first_result, void const *second_result, void const *context)
 {
-	s_search_result const *first = (s_search_result const *)left;
-	s_search_result const *second = (s_search_result const *)right;
+	s_search_result const *first = (s_search_result const *)first_result;
+	s_search_result const *second = (s_search_result const *)second_result;
 	if (first->match_score < second->match_score)
 		return true;
 	if (first->match_score > second->match_score)
@@ -628,9 +617,9 @@ bool __stdcall session_search_result_follows(void const *left, void const *right
 		return true;
 	if (first->rating_difference < second->rating_difference)
 		return false;
-	if (first->details.open_slot_count > second->details.open_slot_count)
+	if (first->details.description.available_slot_count > second->details.description.available_slot_count)
 		return true;
-	if (first->details.open_slot_count < second->details.open_slot_count)
+	if (first->details.description.available_slot_count < second->details.description.available_slot_count)
 		return false;
 	return false;
 }
@@ -666,32 +655,40 @@ bool __stdcall session_search_result_allowed(s_session_search *search, s_search_
 	if (RESULT_HAS_DESCRIPTION(entry))
 	{
 		long protocol = RESULT_DESCRIPTION_LONG(entry, protocol);
+		// Preserve the order of the two build reads for the original compiler.
 		long compatible_build = *(volatile long *)((byte *)entry + RESULT_DESCRIPTION_OFFSET(compatible_build));
 		dword build = *(volatile long *)((byte *)entry + RESULT_DESCRIPTION_OFFSET(build));
 		if (!session_search_version_allowed(protocol, build, compatible_build))
 			return false;
 	}
+
+	// Never send the party back to its own host.
 	if (g_transport_globals.initialized && g_transport_globals.started)
 		transport_title_address_update();
 	bool address_valid = g_transport_and_bandwidth_globals.has_own_address;
 	XNADDR address = (*(XNADDR *)g_transport_and_bandwidth_globals.title_xnet_address);
 	if (address_valid && memcmp(&address, (byte *)entry + RESULT_LISTING_OFFSET(address), sizeof(address)) == 0)
 		return false;
+
+	// Reject a host that already lists our team.
 	if (RESULT_HAS_DESCRIPTION(entry) && SEARCH_FLAG(search, matches_teams) != 0)
 	{
-		long count = RESULT_DESCRIPTION_LONG(entry, group_count);
-		if (count > 0)
+		long group_count = RESULT_DESCRIPTION_LONG(entry, group_count);
+		if (group_count > 0)
 		{
-			for (long i = 0; i < count; i++)
+			for (long group_index = 0; group_index < group_count; group_index++)
 			{
-				if (memcmp((byte *)entry + RESULT_DESCRIPTION_OFFSET(identities) + i * k_team_identity_size,
-					offsetof(s_session_search, team_identity) + (byte *)search, k_team_identity_size) == 0)
+				if (memcmp((byte *)entry + RESULT_DESCRIPTION_OFFSET(identities) +
+					group_index * (long)sizeof(s_message_identity),
+					offsetof(s_session_search, team_identity) + (byte *)search, sizeof(s_message_identity)) == 0)
 					result = false;
 			}
 			if (!result)
 				goto done;
 		}
 	}
+
+	// Check the party size and the host's advertised level range.
 	if (!(party_size_mask & (1 << (SEARCH_LONG(search, party_size) - 1))))
 		result = false;
 	if (SEARCH_FLAG(search, has_minimum_level) && minimum_level < SEARCH_LONG(search, minimum_level))
@@ -705,7 +702,11 @@ done:
 /* The latency scores are for round trip times of 0, 100, 200 and more milliseconds. */
 #define k_latency_score_steps_per_millisecond 0.01f
 #define k_last_latency_score_step 9.0f
-enum { k_last_latency_score = 9 };
+enum
+{
+	k_last_latency_score = (long)NUMBEROF(g_network_configuration.latency_scores) - 1,
+	k_partial_results_quarter_shift = 2
+};
 
 // A change anywhere in the results triggers a full rescore and sort. Scores use the level gap,
 // exact party fit, capped age in seconds, language pair and median round trip time.
@@ -715,8 +716,10 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 {
 	if (memcmp(search->previous_results, search->results, search->result_buffer_size) == 0)
 		return;
+
+	// Recheck eligibility as replies replace listing estimates.
 	s_search_result *entry = search->results;
-	s_search_result *results_end = entry + MAXIMUM_SEARCH_RESULTS;
+	s_search_result *results_end = entry + k_maximum_match_search_results;
 	for (; entry < results_end; entry++)
 	{
 		s_search_result_details *details = &entry->details;
@@ -732,7 +735,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			if (has_details)
 			{
 				average_level = DETAILS_LONG(details, average_level);
-				open_slots = details->open_slot_count;
+				open_slots = details->description.available_slot_count;
 				session_time = DETAILS_LONG(details, elapsed_time);
 			}
 			else
@@ -749,7 +752,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 					((g_network_configuration.equal_level_bonus - g_network_configuration.level_bonus_baseline) /
 						(g_network_configuration.rewarded_level_gap + 1)) * entry->rating_difference;
 
-			// A session that the party fills, and one that has waited long.
+			// Reward an exact fit and cap the bonus for time spent waiting.
 			if (open_slots == SEARCH_LONG(search, party_size))
 				entry->match_score += g_network_configuration.exact_fit_bonus;
 			long scored_time = session_time < 0 ? 0 :
@@ -758,11 +761,10 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			entry->capped_session_time = scored_time;
 			entry->match_score = (long)(entry->match_score + scored_time * g_network_configuration.session_age_weight);
 
-			// A host that this party could replace with a better one, and the language.
+			// Only a host reply supplies bandwidth and language.
 			if (has_details)
 			{
-				if ((DETAILS_LONG(details,
-					host_downstream_bandwidth) < g_network_configuration.search_download_threshold ||
+				if ((DETAILS_LONG(details, host_downstream_bandwidth) < g_network_configuration.search_download_threshold ||
 					DETAILS_LONG(details, host_upstream_bandwidth) < g_network_configuration.search_upload_threshold) &&
 					SEARCH_LONG(search, downstream_bandwidth) >= g_network_configuration.search_download_threshold &&
 					SEARCH_LONG(search, upstream_bandwidth) >= g_network_configuration.search_upload_threshold)
@@ -771,7 +773,7 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 					[DETAILS_LONG(details, language)];
 			}
 
-			// The round trip time, between two entries of the table.
+			// Interpolate between the two scores bracketing the measured latency.
 			if (entry->has_latency_measurement)
 			{
 				real step = entry->qos.rtt_median * k_latency_score_steps_per_millisecond;
@@ -790,10 +792,14 @@ void __stdcall session_search_score_and_sort(s_session_search *search)
 			}
 		}
 	}
-	array_quicksort(search->results, MAXIMUM_SEARCH_RESULTS, sizeof(s_search_result), session_search_result_follows, 0);
+
+	// Save the sorted order so an unchanged batch can skip scoring on the next update.
+	array_quicksort(search->results, k_maximum_match_search_results, sizeof(s_search_result),
+		session_search_result_follows, 0);
 	memcpy(search->previous_results, search->results, search->result_buffer_size);
 }
 
+// Milliseconds since a query started or a reply arrived, using the same clock as the network update.
 static inline long session_search_elapsed(dword start_time)
 {
 	return (long)((g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount()) - start_time);
@@ -811,7 +817,8 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 	long ready_count = 0;
 	if (search->active)
 	{
-		for (s_search_result *entry = search->results; entry < search->results + MAXIMUM_SEARCH_RESULTS; entry++)
+		for (s_search_result *entry = search->results;
+			entry < search->results + k_maximum_match_search_results; entry++)
 		{
 			if (entry->valid && entry->is_candidate)
 			{
@@ -825,17 +832,17 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 			}
 		}
 		bool ready = selected && (ready_count == candidate_count ||
-			(ready_count >= (candidate_count >> 2) &&
+			(ready_count >= (candidate_count >> k_partial_results_quarter_shift) &&
 				session_search_elapsed(search->start_time) > g_network_configuration.partial_results_wait_time));
 		if (ready)
 		{
 			if (session)
 			{
 				memset(session, 0, sizeof(*session));
-				session->kind = selected->details.session_kind;
-				session->id = selected->details.session_id;
-				session->key = selected->details.session_key;
-				session->address = selected->details.session_address;
+				session->uses_local_key = selected->details.description.uses_local_transport;
+				session->id = *(XNKID const *)selected->details.description.session_id;
+				session->key = *(XNKEY const *)selected->details.description.session_key;
+				session->address = *(XNADDR const *)selected->details.description.host_address;
 				session->median_round_trip_time = selected->qos.rtt_median;
 			}
 			result = true;
@@ -848,21 +855,21 @@ bool session_search_select(s_session_search *search, s_search_session *session)
 // again when the measurement is too old. The original tests for a zero handle here, although qos_lookup returns
 // NONE on failure.
 // @retail 0x90420
-void __stdcall session_search_start_probes(s_session_search *search, long kind)
+void __stdcall session_search_start_probes(s_session_search *search, long probe_kind)
 {
-	if (search->qos_handles[kind] == NONE)
+	if (search->qos_handles[probe_kind] == NONE)
 	{
 		long target_count = 0;
-		s_qos_target targets[MAXIMUM_SEARCH_RESULTS];
-		for (long i = 0; i < MAXIMUM_SEARCH_RESULTS; i++)
+		s_qos_target targets[k_maximum_match_search_results];
+		for (long result_index = 0; result_index < k_maximum_match_search_results; result_index++)
 		{
-			s_search_result *entry = &search->results[i];
+			s_search_result *entry = &search->results[result_index];
 			if (entry->valid && entry->is_candidate)
 			{
 				bool should_probe = false;
-				if (!((bool *)&entry->has_latency_measurement)[kind])
+				if (!entry->received_probe[probe_kind])
 					should_probe = true;
-				if (kind == _search_probe_quality)
+				if (probe_kind == _search_probe_quality)
 				{
 					if (entry->has_latency_measurement &&
 						session_search_elapsed(*(long *)((byte *)entry + offsetof(s_search_result, probe_time))) >
@@ -872,12 +879,10 @@ void __stdcall session_search_start_probes(s_session_search *search, long kind)
 				}
 				if (should_probe)
 				{
-					targets[target_count].session_id =
-						*(XNKID *)(entry->search_result + offsetof(s_online_match_session_info, session_id));
-					targets[target_count].key = *(XNKEY *)entry->search_result;
-					targets[target_count].address =
-						*(XNADDR *)(entry->search_result + offsetof(s_online_match_session_info, address));
-					entry->probe_kind = kind;
+					targets[target_count].session_id = entry->listing.session_id;
+					targets[target_count].key = entry->listing.key;
+					targets[target_count].address = entry->listing.address;
+					entry->probe_kind = probe_kind;
 					entry->qos_target_index = target_count;
 					target_count++;
 					entry->qos_status = _qos_target_waiting;
@@ -886,10 +891,10 @@ void __stdcall session_search_start_probes(s_session_search *search, long kind)
 		}
 		if (target_count > 0)
 		{
-			search->qos_handles[kind] =
-				qos_lookup(kind, target_count, g_network_configuration.search_probe_bandwidth, targets);
-			if (search->qos_handles[kind])
-				search->qos_counts[kind] = target_count;
+			search->qos_handles[probe_kind] =
+				qos_lookup(probe_kind, target_count, g_network_configuration.search_probe_bandwidth, targets);
+			if (search->qos_handles[probe_kind])
+				search->qos_counts[probe_kind] = target_count;
 			else
 				search->state = _session_search_state_probe_failed;
 		}
@@ -926,7 +931,7 @@ void session_search_advance(s_session_search *search)
 					has_widened = true;
 				}
 			}
-			if (found_count == MAXIMUM_SEARCH_RESULTS)
+			if (found_count == k_maximum_match_search_results)
 				goto start_query;
 			if (!has_widened)
 				goto end_search;
@@ -939,22 +944,14 @@ end_search:
 	search->state = _session_search_state_ended;
 }
 
-/* The search reads these fields of s_matchmaking_hopper from matchmaking_hopper.h. */
-struct s_matchmaking_hopper_view
-{
-	long type;                      /* an e_matchmaking_hopper_type */
-	byte unknown004[0x518];
-	char highest_matched_rating[k_matchmaking_hopper_rating_count];
-};
-
 struct s_search_team_identity
 {
-	dword words[3];
+	s_message_identity identity;
 };
 
-static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *description, long limit)
+static __forceinline long session_search_get_lowest_level(s_matchmaking_hopper *hopper, long maximum_level)
 {
-	return matchmaking_hopper_lowest_matched_rating(limit, description);
+	return matchmaking_hopper_lowest_matched_rating(maximum_level, hopper);
 }
 
 #pragma intrinsic(_ReadWriteBarrier)
@@ -970,47 +967,52 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 	// The three buffers. The original writes out the calls of the heap for each, and below it uses the place of
 	// hopper_index again for the sizes of the blocks that it gives back.
 	s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
+	// Keep the lookup ahead of the heap accesses in the original compiler.
 	_ReadWriteBarrier();
-	search->result_buffer_size = MAXIMUM_SEARCH_RESULTS * sizeof(s_search_result);
+	search->result_buffer_size = k_maximum_match_search_results * sizeof(s_search_result);
 	{
-		long size = search->result_buffer_size;
+		long buffer_size = search->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;
 		s_allocator_globals *globals = g_network_heap.allocator;
-		void *buffer = allocation_interface->allocate(size, 0, 0);
+		void *buffer = allocation_interface->allocate(buffer_size, 0, 0);
 		if (!buffer)
 		{
 			globals->allocator->compact(0);
-			buffer = globals->allocator->allocate(size, 0, 0);
+			buffer = globals->allocator->allocate(buffer_size, 0, 0);
 		}
 		if (buffer)
 			globals->count++;
 		search->results = (s_search_result *)buffer;
 	}
+
+	// Keep a second copy to detect changes between updates.
 	{
-		long size = search->result_buffer_size;
+		long buffer_size = search->result_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;
 		s_allocator_globals *globals = g_network_heap.allocator;
-		void *buffer = allocation_interface->allocate(size, 0, 0);
+		void *buffer = allocation_interface->allocate(buffer_size, 0, 0);
 		if (!buffer)
 		{
 			globals->allocator->compact(0);
-			buffer = globals->allocator->allocate(size, 0, 0);
+			buffer = globals->allocator->allocate(buffer_size, 0, 0);
 		}
 		if (buffer)
 			globals->count++;
 		search->previous_results = buffer;
 	}
+
+	// The list of rejected or tried sessions spans all queries.
 	search->seen_capacity = g_network_configuration.maximum_search_result_count;
 	search->seen_buffer_size = search->seen_capacity * sizeof(XNKID);
 	{
-		long size = search->seen_buffer_size;
+		long buffer_size = search->seen_buffer_size;
 		c_allocator *allocation_interface = g_network_heap.allocator->allocator;
 		s_allocator_globals *globals = g_network_heap.allocator;
-		void *buffer = allocation_interface->allocate(size, 0, 0);
+		void *buffer = allocation_interface->allocate(buffer_size, 0, 0);
 		if (!buffer)
 		{
 			globals->allocator->compact(0);
-			buffer = globals->allocator->allocate(size, 0, 0);
+			buffer = globals->allocator->allocate(buffer_size, 0, 0);
 		}
 		if (buffer)
 			globals->count++;
@@ -1025,14 +1027,15 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		SEARCH_LONG(search, party_maximum_level) = maximum_level;
 		SEARCH_LONG(search, party_minimum_level) = minimum_level;
 		SEARCH_LONG(search, hopper_index) = *(long volatile *)&hopper_index;
-		s_matchmaking_hopper_view *hopper_view = (s_matchmaking_hopper_view *)hopper;
+		// Keep a second pointer for the field reads between calls in the original compiler.
+		s_matchmaking_hopper *hopper_view = hopper;
 		search->is_party_limited = hopper_view->type == _matchmaking_hopper_type_teams_party_of_team ||
 			hopper_view->type == _matchmaking_hopper_type_players_alone ||
 			hopper_view->type == _matchmaking_hopper_type_teams_party_limits;
 		SEARCH_FLAG(search, matches_teams) = hopper_view->type == _matchmaking_hopper_type_teams_party_of_team;
 		SEARCH_LONG(search, maximum_party_size) = matchmaking_hopper_maximum_party_size(hopper);
 
-		// The levels to begin with, and how far they can widen.
+		// The higher and lower ends of the level range can run out of room at different steps.
 		long lowest = session_search_get_lowest_level(hopper, maximum_level);
 		long clamped_minimum = lowest;
 		if (minimum_level >= lowest)
@@ -1047,6 +1050,8 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 			span = steps_down;
 		SEARCH_LONG(search, highest_level) = highest;
 		search->maximum_rating_expansion = span;
+
+		// Start at the party's own levels and remember its identity for the team check.
 		SEARCH_LONG(search, party_size) = party_size;
 		search->rating_expansion = 0;
 		bool has_team_identity = team_identity != 0;
@@ -1064,7 +1069,7 @@ bool session_search_start(s_session_search *search, long hopper_index, long part
 		session_search_start_query(search);
 	}
 
-	// Without room for all three, give back those that there are.
+	// Release any successful allocations if one buffer failed.
 	else
 	{
 		if (search->results)

@@ -45,14 +45,21 @@ union s_online_presence
 		dword lobby_privacy : 2;
 		dword multiplayer_mode : 2;
 	};
+	// The friends list reads the time and activity one byte at a time.
+	struct
+	{
+		word signature;
+		byte time;
+		byte state;
+	} encoded;
 };
 
 void online_presence_build(s_online_presence *presence, const s_online_presence_source *source);
 
 struct s_clan_name_cache;
 
-/* Reads the first clan as soon as the task is running or has succeeded, then tries the next queued user. A
-   failed task or an empty list leaves a cached answer with an empty name and a clan id of zero. */
+/* Caches the first clan once results arrive, then tries the next queued user. A failed lookup or an
+   empty list gives an empty name and a clan ID of zero. */
 void __fastcall clan_name_cache_update(s_clan_name_cache *cache);
 
 /* Returns true for a cached answer, even one with no clan. */

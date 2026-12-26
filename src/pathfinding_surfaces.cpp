@@ -67,8 +67,9 @@ enum e_contact_surface_type
 	_contact_surface_object = 4
 };
 
-/* the movement input of a flying character (s_biped_movement_input in character_motion_and_contacts.cpp), as
-   read here: target is the wanted velocity along forward, left and up, and rate the acceleration */
+/* The flight fields of s_biped_movement_input in character_physics_records.h.
+   character_physics_set_flight_input writes target as velocity along forward, left and up,
+   and rate as the acceleration or deceleration in the field called speed. */
 struct s_motion_adjustment
 {
 	byte unknown00[0x20];
@@ -254,7 +255,8 @@ struct s_structure_pathfinding_view
 };
 
 // Checks whether the breakable surface that a sector lies on is broken. Only the first breakable surface
-// record in the sector's chain counts.
+// record in the sector's chain counts. Its object_index selects the instance's intact mask,
+// or the structure's mask for NONE.
 // @retail 0x1fa6b0
 bool pathfinding_sector_has_broken_surface(s_pathfinding_data const *pathfinding, s_pathfinding_node const *node)
 {
@@ -425,15 +427,15 @@ struct s_contact_surface_table
 
 struct s_bsp3d;
 
-// Finds the sector at a collision hit, or NONE. For an object part (node_index) or structure instance
-// (structure_index), the surface index is an offset from its first sector. For the structure itself,
+// Finds the sector at a collision hit, or NONE. The full BSP key selects an object's sector range.
+// For that range or a structure instance, surface_index counts from its first sector. For the structure itself,
 // the point projects along the plane's dominant axis for a search in the surface's 2D tree.
 // @retail 0x1fa3a0
 long pathfinding_find_contact_sector(long structure_index, long surface_index, long object_index,
-	long node_index, point3f const *point)
+	long bsp_key, point3f const *point)
 {
 	/* The references to node_index and the tree root match the original's code. */
-	long const *node_reference = &node_index;
+	long const *bsp_key_reference = &bsp_key;
 	long result = NONE;
 	long type = object_index != NONE ? _contact_surface_object :
 		(structure_index != NONE ? _contact_surface_structure_instance : _contact_surface_structure);
@@ -455,7 +457,7 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 				for (short i = 0; i < owner->range_count; i++)
 				{
 					s_contact_surface_range *range = &owner->ranges[i];
-					if (range->key == *node_reference)
+					if (range->key == *bsp_key_reference)
 					{
 						result = range->first;
 						if (result == NONE || surface_index < 0 || surface_index > range->last - result)
@@ -498,8 +500,8 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 			s_collision_surface_list *bsp = g_structure_collision_bsp;
 			if (bsp && surface_index != NONE)
 			{
-				long *leaf = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
-				if (leaf)
+				long *surface_root = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
+				if (surface_root)
 				{
 					byte *surfaces = *(byte **)((byte *)bsp + 0x2c);
 					plane3f plane;
@@ -508,7 +510,7 @@ long pathfinding_find_contact_sector(long structure_index, long surface_index, l
 					byte side = ((real *)&plane)[axis] > 0.0f;
 					point2f projected;
 					point3f_project_along_axis((real const *)point, axis, side, (real *)&projected);
-					long root_index = *leaf;
+					long root_index = *surface_root;
 					long const &root_reference = root_index;
 					result = pathfinding_find_sector_leaf(root_reference, &projected, (s_tree2d *)table);
 				}
@@ -525,7 +527,8 @@ real g_character_physics_flight_rest_turn_rate = g_character_flight_rest_thresho
 
 /* Turns a flying biped or creature toward the requested facing, adjusted for vertical input.
    At near rest with negligible input, it keeps its heading if the facing dot product exceeds threshold.
-   The bank angle in turn follows the turn and sidestep. Positive angles bank right. Always returns true. */
+   Forward input banks the flyer into the requested turn. Sidestepping also banks it.
+   The last parameter holds the bank angle in radians, positive to the right. Always returns true. */
 // @retail 0x1faf80
 bool character_physics_steer_flight(long object_index, void const *settings_pointer, vector3f *facing, vector3f const *control,
 	real threshold, real *turn)
@@ -568,6 +571,8 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	if (bank_scale > 1.5f)
 		bank_scale = 1.5f;
 	real target = settings->bank_angle * bank_scale;
+	/* A reversal uses the full apply time. As the bank approaches its target from the same
+	   side, the timing shifts toward the decay time. */
 	real fraction;
 	if (*turn * target <= 0.0f)
 		fraction = 1.0f;
@@ -578,9 +583,10 @@ bool character_physics_steer_flight(long object_index, void const *settings_poin
 	}
 	else
 		fraction = 0.0f;
-	real duration = ((1.0f - fraction) * settings->bank_decay_time + settings->bank_apply_time * fraction) * (real)g_game_time_globals->ticks_per_second;
-	if (duration > 0.0f)
-		target = (target - *turn) / duration + *turn;
+	real bank_duration_ticks = ((1.0f - fraction) * settings->bank_decay_time + settings->bank_apply_time * fraction) *
+		(real)g_game_time_globals->ticks_per_second;
+	if (bank_duration_ticks > 0.0f)
+		target = (target - *turn) / bank_duration_ticks + *turn;
 	*turn = target;
 	real limits[4] = { -k_pi, k_pi, -k_half_pi, k_half_pi };
 	/* Zero angular acceleration makes the turn immediate. */

@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Synchronous games send one tick of actions and membership changes at a time.
+/* Machines in a synchronous game exchange tick updates with player actions and changes to the lists of
+   machines and players. This code packs and checks the updates and compares actions at the precision
+   used to send them. */
 
 #include "simulation_update_encoding.h"
 #include "bitstream.h"
@@ -37,8 +39,7 @@ enum
 	k_target_score_bits = 4,
 	k_target_flag_bits = 2,
 	k_target_marker_bits = 5,
-	k_aim_requires_target = 1,
-	k_range_message_capacity = 256
+	k_range_message_capacity = k_stream_message_capacity
 };
 
 // Throttle stops one code short of the maximum so that zero lies exactly in the middle.
@@ -62,8 +63,9 @@ enum
 #define k_pressure_scale 31.0f
 #define k_target_score_scale 15.0f
 
-// Copy only the eight quantized fields, and only if each difference is smaller than
-// one step. Yaw can also match across the boundary between turns.
+// Compares the angles, movement, trigger pressures and targeting scores of two actions. If each differs by
+// less than one step of its encoding (see player_action_encode), action takes the values of new_action. The
+// yaw is also compared across the full turn. Other fields, such as the buttons, are not looked at.
 // @retail 0x87830
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action)
 {
@@ -97,8 +99,9 @@ bool player_action_copy_if_close(s_player_action *new_action, s_player_action *a
 	return result;
 }
 
-// Adding a player carries the configuration and, for a connected player, the machine
-// and controllers. A swap needs both identities.
+// Every update identifies the player by slot and key. Adding or reconfiguring a player carries
+// its configuration, adding one still in the game also carries its machine, user slot and
+// gamepad, and a swap identifies both players.
 // @retail 0x87930
 void simulation_player_update_encode(s_bitstream *stream, const s_simulation_player_update *update)
 {
@@ -193,7 +196,8 @@ static __forceinline void player_action_clear_before_decode(s_player_action *act
 }
 #pragma inline_depth(8)
 
-// Restore omitted fields from the action defaults before validating the decoded input.
+// Reads a player action from a bit stream and returns whether it is valid. The aimed player is sent as an
+// index, and the salt comes from this machine's own player records.
 // @retail 0x874c0
 byte player_action_decode(s_bitstream *stream, s_player_action *action)
 {
@@ -216,7 +220,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 	result->offhand_weapon_pressure = action_decode_real(bitstream_read_number(stream, k_pressure_bits),
 		k_pressure_max_code, 0.0f, 1.0f);
 
-	// Zero decodes to NONE. All other codes are one above the requested index.
+	// Zero decodes to NONE. All other codes are one above the requested value.
 	result->weapon_set_identifier = (short)(bitstream_read_number(stream, k_weapon_set_bits) - 1);
 	result->signed_weapon_index = (signed char)(bitstream_read_number(stream, k_weapon_index_bits) - 1);
 	result->signed_offhand_index = (signed char)(bitstream_read_number(stream, k_weapon_index_bits) - 1);
@@ -261,7 +265,8 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 			result->target_marker_index = bitstream_read_number(stream, k_target_marker_bits);
 	}
 
-	// Only the slot crosses the network. A direct field read widens the local identifier load.
+	// Only the slot crosses the network. Rebuild the player index with the local record's
+	// 16-bit identifier in the high half. Keep the short load.
 	if (bitstream_read_flag(stream))
 	{
 		long player_slot = bitstream_read_number(stream, k_session_index_bits);
@@ -284,7 +289,8 @@ static __forceinline long action_round(real value)
 	return result;
 }
 
-/* This separate copy of stream_write_checked matches the original's code. */
+/* This separate copy of stream_write_checked matches the original's code. An oversized value loses its high bits even
+   though the warning is discarded. */
 static __forceinline void stream_write_range_checked(s_bitstream *stream, dword value, long bits)
 {
 	if (bits < k_long_bits && value >= (dword)(1 << bits))
@@ -337,12 +343,12 @@ void player_action_encode(s_bitstream *stream, s_player_action *action)
 		}
 	}
 
-	// Melee and ranged targets are optional and independent.
+	// Melee and aim targets are optional and independent.
 	stream_write_bit(stream, input->target.melee_target_index != NONE);
 	if (input->target.melee_target_index != NONE)
 		bitstream_write_number(stream, input->target.melee_target_index, k_long_bits);
 	if (input->targeting_weights.primary_score > 0.0f || input->targeting_weights.secondary_score > 0.0f ||
-		(input->targeting_weights.signed_flags & k_aim_requires_target) || input->target_object_index != NONE)
+		(input->targeting_weights.signed_flags & 1) || input->target_object_index != NONE)
 	{
 		stream_write_bit(stream, true);
 		real primary_score = input->targeting_weights.primary_score > 0.0f ? input->targeting_weights.primary_score : 0.0f;
@@ -390,8 +396,8 @@ void simulation_update_encode(s_bitstream *stream, void *message)
 	stream_write_checked(stream, block->random_seed, k_long_bits);
 }
 
-// Reads the update of a tick from a bit stream. Returns false if a part is not valid or the stream ended
-// early.
+// After a failed action, machine list or player update, skip the remaining decoder calls.
+// The individual flags, counts and final tick fields are still read. Discard the tick on failure.
 // @retail 0x87e90
 bool simulation_update_decode(s_bitstream *stream, void *message)
 {

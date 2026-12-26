@@ -1,10 +1,9 @@
-/* Two questions about the multiplayer match: whether a team takes part, and where the scores are. */
+/* Teams that have taken part in the multiplayer match, including teams now empty. */
 
 #ifndef GAME_ENGINE_STATISTICS_ACCESS_H
 #define GAME_ENGINE_STATISTICS_ACCESS_H
 
-/* Tells whether a team has had a player in this match, also if all of them have left. False in a game
-   without teams. */
+/* Returns false without teams or for a team outside slots 0 through 7. */
 bool __fastcall game_engine_team_is_active(long team);
 
 #endif

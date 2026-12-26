@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// The sphere type descriptor uses this factory to allocate a sphere from its radius settings.
+// The sphere factory copies the user value and radius from the rounded primitive settings.
 #include "havok_shape_base.h"
 #include "havok_sphere_type_create.h"
 

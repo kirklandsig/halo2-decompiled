@@ -52,13 +52,15 @@ struct s_preferences_name_table
 	s_preferences_name_entry *entries;
 };
 
-// Looks up the last variant by name and returns its file index. If the lookup fails,
-// the buffer receives default Slayer settings and the function returns NONE.
+// Return the file index of the last variant. An empty name or a failed lookup gives default
+// Slayer settings and NONE. The lookup itself handles the empty name.
 // @retail 0x120e70
 long __stdcall global_preferences_get_game_variant(byte *buffer)
 {
 	long file_index = NONE;
-	if (!game_variant_find_by_name((word const *)global_preferences_globals.current.names[k_preferences_game_variant_name], (s_game_variant *)buffer, &file_index))
+	if (!game_variant_find_by_name(
+		(word const *)global_preferences_globals.current.names[k_preferences_game_variant_name],
+		(s_game_variant *)buffer, &file_index))
 	{
 		// The union aligns the default variant to match the original code.
 		union
@@ -80,14 +82,14 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		wcsncpy(result.name, name, k_variant_name_limit);
 		result.name[k_variant_name_limit] = 0;
 		result.engine_type = _match_engine_slayer;
-		result.preset_text_index = -1;
+		result.preset_text_index = NONE;
 		result.rule_flags &= ~k_variant_teams_flag;
 		result.rule_flags = (result.rule_flags & k_variant_default_keep_mask) | k_variant_default_rules;
 		result.round_limit = _variant_single_round;
 		result.score_limit = k_variant_default_slayer_score;
 		result.round_time_limit = k_variant_default_round_seconds;
-		result.unknown58 = 0;
-		result.unknown74 = k_variant_setting_0f_limit;
+		result.menu_setting_0e = 0;
+		result.menu_setting_0f = k_variant_setting_0f_limit;
 		result.living_player_limit = k_variant_player_limit;
 		result.starting_lives = _variant_unlimited_lives;
 		result.respawn_time = k_variant_default_respawn_seconds;
@@ -96,7 +98,7 @@ long __stdcall global_preferences_get_game_variant(byte *buffer)
 		result.team_scoring = _variant_add_team_points;
 		result.team_respawn_mode = _variant_individual_respawn;
 		result.betrayal_penalty_time = k_variant_default_betrayal_seconds;
-		result.unknownb0 = 0;
+		result.reserved_zero = 0;
 		result.vehicle_respawn_rate = _variant_normal_respawn_rate;
 		result.first_vehicle_choice = _variant_map_vehicle;
 		result.second_vehicle_choice = _variant_map_vehicle;
@@ -132,9 +134,9 @@ void global_preferences_flush(void)
 
 // Remembers the name of the profile a controller uses, to be saved with the preferences.
 // @retail 0x120df0
-void global_preferences_set_profile_name(long index, wchar_t const *name)
+void global_preferences_set_profile_name(long controller_index, wchar_t const *name)
 {
-	wchar_t *profile_name = global_preferences_globals.current.names[index];
+	wchar_t *profile_name = global_preferences_globals.current.names[controller_index];
 
 	wcsncpy(profile_name, name, k_preferences_name_length);
 	profile_name[k_preferences_name_length] = 0;
@@ -213,8 +215,8 @@ void global_preferences_get_lobby_difficulty(long *difficulty)
 			global_preferences_globals.current.lobby_difficulty);
 }
 
-// Only changed data needs a new signature. Once the previous write finishes, the dirty flag
-// clears even if signing fails or the file is unavailable.
+// The saved copy becomes the basis for the next comparison before signing or writing.
+// Even if signing fails or the file is unavailable, the dirty flag clears.
 // @retail 0x121120
 void global_preferences_write_if_changed(void)
 {
@@ -240,6 +242,7 @@ void global_preferences_write_if_changed(void)
 			}
 			if (global_preferences_globals.file.handle != INVALID_HANDLE_VALUE && signed_data)
 			{
+				// Flush the file when the write finishes.
 				s_file_write_flags flags(1);
 
 				global_preferences_globals.saved.signature = signature;
@@ -288,6 +291,8 @@ void global_preferences_verify(s_global_preferences *preferences)
 	preferences->lobby_difficulty = preferences->lobby_difficulty < _game_difficulty_easy ? _game_difficulty_easy :
 		(preferences->lobby_difficulty > _game_difficulty_legendary ? _game_difficulty_legendary :
 		preferences->lobby_difficulty);
+
+	// Each array starts with its sample count. A bad count discards both histories.
 	if (preferences->probe_samples[0] < 0 || (dword)preferences->probe_samples[0] > k_bandwidth_sample_limit ||
 		preferences->session_bandwidth_samples[0] < 0 ||
 			(dword)preferences->session_bandwidth_samples[0] > k_bandwidth_sample_limit)
@@ -331,8 +336,8 @@ void global_preferences_initialize(void)
 			valid = true;
 			valid &= preferences.version == k_preferences_version;
 			valid &= signed_data && memcmp(&signature, &preferences.signature, sizeof(signature)) == 0;
-			bool const &header_checked = valid;
-			valid = header_checked & (bytes_read == sizeof(preferences));
+			bool const &version_and_signature_valid = valid;
+			valid = version_and_signature_valid & (bytes_read == sizeof(preferences));
 			if (valid)
 			{
 				global_preferences_verify(&preferences);

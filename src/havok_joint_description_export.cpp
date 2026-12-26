@@ -9,7 +9,7 @@ enum
 	k_joint_class_record_size = 0x28
 };
 
-// Each joint type has a mutable, zero-initialized registration record. Records are 0x28 bytes apart.
+// At startup, havok_class_descriptors.cpp constructs each joint's type descriptor in this storage.
 struct s_havok_joint_class_record
 {
 	unsigned char opaque[k_joint_class_record_size];
@@ -41,7 +41,8 @@ void *c_havok_hinge::get_type_descriptor()
 // @retail 0x312900
 void __cdecl havok_constraint_free_storage(void *object)
 {
-	g_havok_block_allocator->release_block(object, ((c_havok_constraint *)object)->size_and_flags, c_havok_constraint::block_category);
+	g_havok_block_allocator->release_block(object,
+		((c_havok_constraint *)object)->size_and_flags, c_havok_constraint::block_category);
 }
 
 // @retail 0x312ab0
@@ -107,7 +108,8 @@ void __cdecl havok_hinge_export_description(c_havok_hinge const *object, s_havok
 	object->export_description(description);
 }
 
-// Changing friction can change the row count, so the owner needs both the old and new solver sizes.
+// Any nonzero friction reserves three extra solver results. Remove the old sizes from the
+// owner's totals before changing friction, then add the new sizes.
 // @retail 0x312b80
 void c_havok_ragdoll::set_strength(float strength)
 {

@@ -6,8 +6,8 @@
 #include "base_definitions.h"
 #include <xmmintrin.h>
 
-/* Finds the bounds of a box from its half extents and its center in the box's own frame, widened by the
-   expansion. */
+/* Transform the local center and half extents. Write the lower then upper world corner, expanding
+   each face outwards by expansion. */
 void __cdecl havok_box_compute_bounds(
 	const __m128 *matrix, const __m128 *extent, const __m128 *center, real expansion, __m128 *output);
 

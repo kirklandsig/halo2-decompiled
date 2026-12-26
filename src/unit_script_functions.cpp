@@ -58,13 +58,12 @@ enum
 	_seat_exit_eject_and_kill = 2,
 	_seat_exit_hurried = 3,
 	_script_melee_default_variant = 0,
-	_script_impulse_bit = 0,
 	_script_playback_bit = 4,
-	k_scripted_playback_flags = (1 << _script_impulse_bit) | (1 << _script_playback_bit),
+	k_scripted_playback_flags = k_playing_impulse | (1 << _script_playback_bit),
 	k_script_root_node = 0
 };
 
-#define k_script_frame_seconds (1.0f / k_animation_frames_per_second)
+#define k_script_frame_seconds (1.0f / 30.0f)
 #define k_script_blend_seconds 0.267f
 
 // Read the spawn request as a bit field in the second active word.
@@ -711,7 +710,7 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 			s_unit_record *object = UNIT_RECORD_AT(unit_index);
 			s_unit_scripted_animation *animation =
 				(s_unit_scripted_animation *)((byte *)unit + unit->animation_control_offset);
-			// The volatile read forces a fresh flag test after the graph change.
+			/* Written this way to match the original's code. */
 			if (!(bool)((*(dword volatile *)&object->object_flags >> _object_always_active_bit) & 1))
 			{
 				object->object_flags |= FLAG(_object_always_active_bit);
@@ -746,13 +745,11 @@ bool unit_start_scripted_animation(long unit_index, long animation_graph_index, 
 
 				// Make the newly detached unit visible again.
 				s_object_default_placement_view *placed = object_default_placement_get(unit_index);
-				placed->hidden = false;
+				placed->is_placement_hidden = false;
 				if (!TEST_FIELD_BIT(placed->is_in_clusters) && g_object_globals && g_object_globals->structure_loaded)
 					object_add_to_clusters(unit_index, 0);
 				object_make_active(unit_index);
 			}
-
-			// Let the animation drive the new pose.
 			object_set_physics_at_rest(unit_index, true);
 			object_refresh_nodes_and_bounds(unit_index);
 			result = true;

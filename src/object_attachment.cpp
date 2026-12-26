@@ -7,7 +7,6 @@
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
-#include "ai_clumps.h"
 #include "simulation_objects.h"
 #include "object_lifecycle.h"
 #include "player_datum.h"
@@ -290,7 +289,7 @@ short object_find_markers(long object_index, long marker_name, s_object_marker *
 		// Fall back to the requested object's first node even if a parent supplied the search.
 		s_attachment_object_view *object = OBJECT_GET(object_index);
 
-		markers->node_index = k_attachment_first_node;
+		markers->node_index = 0;
 		markers->node_matrix.scale = 1.0f;
 		markers->node_matrix.rotation.forward.i = 1.0f;
 		markers->node_matrix.rotation.forward.j = 0.0f;
@@ -431,7 +430,6 @@ bool object_root_is_in_clusters(long object_index)
 // @retail 0xb9c60
 void object_hide_or_show(long object_index, bool hide)
 {
-	// Keep the flag addressable across the light and cluster calls.
 	bool const *hide_reference = &hide;
 	s_attachment_object_view *object = OBJECT_GET(object_index);
 	if (*hide_reference)
@@ -564,8 +562,8 @@ void __stdcall object_detach_by_type(long object_index)
 
 extern void (__stdcall *g_object_deletion_callback_table[k_object_deletion_callback_count])(long object_index);
 
-// Marks an object and its children for deletion and tells the other systems about it. On a client, children
-// that the host replicates are detached instead and stay.
+// Marks the object and its children for deletion and notifies the other systems.
+// A distributed client detaches children with replication entities and leaves their deletion to the host.
 // @retail 0xb83b0
 void __stdcall object_prepare_for_freeing(long object_index, bool unused)
 {
@@ -614,8 +612,6 @@ void __stdcall object_free_with_children(long object_index, bool detach)
 	}
 	object_widgets_delete(object_index);
 	object_attachments_release(object_index);
-
-	// Save the next link before a child can leave the list.
 	long child = ((s_object_common_datum *)object)->first_child_index;
 	while (child != NONE)
 	{
@@ -1115,8 +1111,7 @@ void __stdcall object_add_to_clusters(long object_index, long supplied_location)
 	dword *bits = 0;
 	if ((bool)((object->object_flags >> _object_all_clusters_bit) & 1))
 	{
-		long word_count = (((s_game_cluster_bsp *)g_loaded_level_section)->cluster_count + (long)k_cluster_bit_mask) >>
-			(long)k_cluster_word_shift;
+		long word_count = (((s_game_cluster_bsp *)g_loaded_level_section)->cluster_count + 31) >> 5;
 		memset(cluster_bits, 0xff, word_count * sizeof(dword));
 		bits = cluster_bits;
 	}
@@ -1265,6 +1260,8 @@ void object_move_by_marker(long object_index, s_object_marker const *marker, tra
 	transform4x3f local, inverse;
 	matrix4x3_from_position_and_axes(&local, &object->position, &object->forward,
 		&object->up);
+
+	// Find the marker's transform relative to the object, then undo it at the target.
 	matrix4x3_invert(&local, &inverse);
 	matrix4x3_concatenate(&inverse, &marker->matrix, &inverse);
 	matrix4x3_invert(&inverse, &inverse);
@@ -1276,10 +1273,11 @@ void object_move_by_marker(long object_index, s_object_marker const *marker, tra
 
 void simulation_object_delete_keep_entity(long index);
 
-// Creates the object of a scenario placement, unless its name is in use, and replicates it.
+// An occupied scenario name prevents creation. A distributed client normally waits for the host
+// to create replicated objects. A creation received from the host skips that check.
 // @retail 0xbf0f0
 long object_create_from_scenario(s_scenario_object_placement const *datum, long type, long placement_index,
-	s_scenario_block *palette, bool test_placement, bool enabled)
+	s_scenario_block *palette, bool check_local_creation, bool start_at_rest)
 {
 	long result = NONE;
 	short name_index;
@@ -1291,9 +1289,10 @@ long object_create_from_scenario(s_scenario_object_placement const *datum, long 
 	if (name_index != NONE && name_index >= 0 && name_index < k_scenario_object_name_count &&
 		g_object_indices_by_name[name_index] != NONE)
 		goto done;
-	if (!object_placement_build_from_scenario(palette, type, placement_index, datum, enabled, (s_object_placement_data *)creation))
+	if (!object_placement_build_from_scenario(palette, type, placement_index, datum, start_at_rest,
+		(s_object_placement_data *)creation))
 		goto done;
-	if (test_placement && !simulation_object_can_create_here((s_object_placement_data *)creation))
+	if (check_local_creation && !simulation_object_can_create_here((s_object_placement_data *)creation))
 		goto done;
 	result = object_new_from_placement(creation);
 	if (result != NONE)
@@ -1309,7 +1308,7 @@ done:
 
 /* Creates the scenario object that a name refers to and returns its index, or NONE when the name has no
    placement or its object exists already. With force, an existing object first loses the name and gets a new
-   identifier, so that a second one can be made. The definition is read twice to match the original's code. */
+   identifier, so that a second one can be made. Keep the two reads of the type definition. */
 // @retail 0xbb670
 long __stdcall object_create_by_scenario_name(short name_index, bool force)
 {
@@ -1351,8 +1350,8 @@ long __stdcall object_create_by_scenario_name(short name_index, bool force)
 	return result;
 }
 
-// Deletes the object with the placement's identifier before checking the palette, keeping its entity.
-// Creates a replacement only if the palette entry matches the received definition.
+// Before checking the palette, request deletion of the old object if it has a replication entity.
+// The entity survives. A replacement requires the palette tag to match the received definition.
 // @retail 0xa73b0
 long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 {
@@ -1395,9 +1394,9 @@ long __stdcall simulation_object_create_from_scenario(s_entity_info *info)
 // Copies position, orientation and velocity from the rigid body of an object, and notes whether it rests. An
 // object without active physics inherits its parent's rest flag or rests if it has no parent.
 // @retail 0xbc5e0
-void __stdcall object_copy_physics_motion(long index)
+void __stdcall object_copy_physics_motion(long object_index)
 {
-	s_attachment_object_view *object = OBJECT_GET(index);
+	s_attachment_object_view *object = OBJECT_GET(object_index);
 	bool at_rest;
 	if (TEST_FIELD_BIT(object->physics_active))
 	{
@@ -1412,7 +1411,7 @@ void __stdcall object_copy_physics_motion(long index)
 		else
 			component->flags &= ~k_component_normalize_axes;
 
-		// Only movable bodies with free motion supply a new pose and velocity.
+		// A point-tracked or immovable object contributes no velocity here.
 		if (component->rigid_bodies.size > 0)
 		{
 			if (!TEST_FIELD_BIT(component->is_point_tracked) && havok_component_main_rigid_body_movable(component))
@@ -1423,25 +1422,28 @@ void __stdcall object_copy_physics_motion(long index)
 				if (TEST_FIELD_BIT(component->is_rotation_locked))
 					up = forward = 0;
 				else
-					object_fix_orientation_vectors(index, forward, up);
-				object_set_placement(index, &matrix.position, forward, up, 0, false, false, false, true);
+					object_fix_orientation_vectors(object_index, forward, up);
+				object_set_placement(object_index, &matrix.position, forward, up,
+					0, false, false, false, true);
 				if (active)
 				{
 					vector3f linear, angular;
 					vector3f *angular_pointer = 0;
-					havok_component_rigid_body_linear_velocity_get(component, k_motion_first_rigid_body, &linear);
+					havok_component_rigid_body_linear_velocity_get(component, 0, &linear);
 					if (!TEST_FIELD_BIT(component->is_rotation_locked))
 					{
-						havok_component_rigid_body_angular_velocity_get(component, k_motion_first_rigid_body, &angular);
+						havok_component_rigid_body_angular_velocity_get(component, 0, &angular);
 						angular_pointer = &angular;
 					}
-					object_store_velocities(index, &linear, angular_pointer, false);
+					object_store_velocities(object_index, &linear, angular_pointer, false);
 				}
 				else
-					object_store_velocities(index, g_real_math_zero_vector3d, g_real_math_zero_vector3d, false);
+					object_store_velocities(object_index, g_real_math_zero_vector3d,
+						g_real_math_zero_vector3d, false);
 			}
 			else
-				object_store_velocities(index, g_real_math_zero_vector3d, g_real_math_zero_vector3d, false);
+				object_store_velocities(object_index, g_real_math_zero_vector3d,
+					g_real_math_zero_vector3d, false);
 		}
 	motion_done:
 		at_rest = !active;
@@ -1455,7 +1457,6 @@ void __stdcall object_copy_physics_motion(long index)
 	}
 	else
 	{
-		// Without active physics, only the immediate parent can keep this object awake.
 		long parent = object->parent_index;
 		at_rest = parent != NONE ?
 			TEST_FIELD_BIT(OBJECT_GET(parent)->physics_at_rest) : true;
@@ -1485,7 +1486,8 @@ PRIVATE __forceinline void object_attachment_point(transform4x3f const *matrix, 
 	result->z = matrix->forward.k * x + matrix->left.k * y + matrix->up.k * z + matrix->position.z;
 }
 
-// Keep the child's world pose while moving its updates and cluster links to the root.
+// Attaches an object to a node of a parent, keeping its place in the world. It does nothing if the object has
+// a parent already, is held by another unit, or would become its own ancestor.
 // @retail 0xb93b0
 void __stdcall object_link_to_parent_node(long parent_index, long child_index, short node)
 {
@@ -1499,7 +1501,8 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		allowed = false;
 	else if (object->next_sibling_index != NONE)
 		allowed = false;
-	if (((1 << object->object_type) & k_object_item_mask) && (((s_attachment_object_view *)object)->item_flags_low & k_item_carried) &&
+	if (((1 << object->object_type) & k_object_item_mask) &&
+		(((s_attachment_object_view *)object)->item_flags_low & k_item_carried) &&
 		((s_attachment_object_view *)object)->carrier_unit_index != parent_index)
 		allowed = false;
 	for (long ancestor = parent_index; ancestor != NONE;
@@ -1511,8 +1514,6 @@ void __stdcall object_link_to_parent_node(long parent_index, long child_index, s
 		s_object_header_view *header = (s_object_header_view *)(pool->data + offset);
 		s_object_common_datum *parent = ((s_object_header_datum *)pool->data)[parent_index & 0xffff].object;
 		bool needs_late_update = (bool)((header->flags >> _object_header_late_update_bit) & 1);
-
-		// A hidden placement may have missed the first cluster and physics setup.
 		if ((bool)((object->object_flags >> _object_placement_hidden_bit) & 1))
 		{
 			dword_flag_set(&object->object_flags, _object_placement_hidden_bit, false);
@@ -1597,7 +1598,6 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
 	else
 	{
 		transform4x3f inverse;
-		// Remove the child marker's local transform before placing the origin.
 		matrix4x3_invert(&attachment_marker.node_matrix, &inverse);
 		point3f position;
 		vector3f forward, up;
@@ -1613,9 +1613,9 @@ void __stdcall object_attach_by_markers(long parent_index, long parent_marker_na
 // Creates the children listed by the model variant and attaches them at their markers.
 // Detaching a child clears its variant flag.
 // @retail 0xbe760
-void __stdcall object_create_variant_objects(long index)
+void __stdcall object_create_variant_objects(long object_index)
 {
-	s_object_common_datum *object = (s_object_common_datum *)OBJECT_GET(index);
+	s_object_common_datum *object = (s_object_common_datum *)OBJECT_GET(object_index);
 	signed char variant_index = (signed char)object->variant_index;
 	if (variant_index == NONE)
 		return;
@@ -1631,20 +1631,21 @@ void __stdcall object_create_variant_objects(long index)
 			continue;
 
 		// Keep the owner reads separate when reloading the parent for each child.
-		object = (s_object_common_datum *)OBJECT_GET(index);
+		object = (s_object_common_datum *)OBJECT_GET(object_index);
 		s_effect_owner owner;
 		owner.object_index = *(long *)((byte *)object + (long)offsetof(s_object_common_datum, owner_object_index));
 		owner.player_index = *(long *)((byte *)object + (long)offsetof(s_object_common_datum, credited_player_index));
 		owner.team = *(short *)((byte *)object + (long)offsetof(s_object_common_datum, owner_team));
 		byte creation[sizeof(s_object_placement_data)];
-		object_placement_set_defaults(creation, tag, index, &owner);
-		object_get_world_position(index, &((s_object_placement_data *)creation)->position);
+		object_placement_set_defaults(creation, tag, object_index, &owner);
+		object_get_world_position(object_index, &((s_object_placement_data *)creation)->position);
 		long child = object_new_from_placement(creation);
 		if (child != NONE)
 		{
 			s_object_common_datum *child_object = (s_object_common_datum *)OBJECT_GET(child);
 			// A damage stage can use this parent marker to find the child tag.
-			object_attach_by_markers(index, attachment->parent_marker_name, child, attachment->child_marker_name);
+			object_attach_by_markers(object_index, attachment->parent_marker_name, child,
+				attachment->child_marker_name);
 			child_object->object_flags |= k_object_variant_child_flag;
 		}
 	}

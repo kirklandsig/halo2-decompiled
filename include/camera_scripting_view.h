@@ -1,19 +1,11 @@
-/* The scripted camera can look through a unit's eyes and change its field of view over time. */
+/* The scripted camera can move between points, play an animation or look through a unit's eyes. */
 
 #ifndef CAMERA_SCRIPTING_VIEW_H
 #define CAMERA_SCRIPTING_VIEW_H
 
 #include "base_definitions.h"
-
-/* the start of the scripted camera's state (g_camera_scripting_globals) */
-struct s_camera_scripting_object_view
-{
-	bool is_enabled;
-	bool has_new_command;
-	short mode;
-	byte unknown04[0x3c - 0x4];
-	long object_index;
-};
+#include "layout_checks.h"
+#include "real_math_types.h"
 
 /* s_camera_scripting_object_view::mode. The last one looks through the eyes of a unit, object_index. */
 enum
@@ -25,9 +17,27 @@ enum
 	_camera_scripting_mode_first_person
 };
 
-struct transform4x3f;
+/* The director reads this part of g_camera_scripting_globals before the mode-specific settings. */
+struct s_camera_scripting_object_view
+{
+	bool is_enabled;
+	bool has_new_command; /* set until the director takes the command */
+	short mode;
+	real field_of_view_time; /* elapsed seconds */
+	real field_of_view_duration; /* seconds */
+	real field_of_view_start; /* radians */
+	real field_of_view_target; /* radians, zero disables the override */
+	long ticks; /* time left in a point transition or animation */
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	long object_index; /* unit in first person mode, NONE when cleared */
+};
+CHECK_OFFSET(s_camera_scripting_object_view, field_of_view_time, 0x4);
+CHECK_OFFSET(s_camera_scripting_object_view, ticks, 0x14);
+CHECK_OFFSET(s_camera_scripting_object_view, object_index, 0x3c);
 
-/* Returns the unit through whose eyes the scripted camera looks, or NONE. */
+/* Returns the unit only for an enabled first-person camera with a valid unit. Otherwise returns NONE. */
 long __fastcall camera_scripting_get_first_person_unit(void);
 
 /* Copies the matrix of an object's first node, or the identity if there is no such object. */

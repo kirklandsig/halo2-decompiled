@@ -101,7 +101,8 @@ struct s_havok_sphere_capsule_normal
 	__forceinline void scale_to_unit_length()
 	{
 		__m128 const squared = _mm_mul_ps(value, value);
-		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared));
+		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa),
+			_mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared));
 		value = _mm_mul_ps(havok_sphere_capsule_inverse_sqrt(length_squared), value);
 	}
 };
@@ -126,7 +127,8 @@ struct s_havok_sphere_capsule_results
 };
 
 // The agent keeps the contact ID while the separation stays below the tolerance and releases it on a miss.
-// If the sphere centre lies on the segment, the agent chooses a normal perpendicular to the segment.
+// If the centre lies on the segment, the normal comes from swapping the two largest
+// axis components in magnitude and negating one. This requires distinct capsule ends.
 // @retail 0x2f0100
 void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *b_, void const *input_, s_havok_collision_output *collector)
 {
@@ -156,7 +158,8 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *
 	float const limit = radius + input->tolerance;
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	if (!(distance_squared >= limit * limit))
 	{
 		float distance;
@@ -194,7 +197,8 @@ void c_havok_sphere_capsule_agent::process_contacts(void const *a_, void const *
 			normal[second] = negated;
 		}
 		contact->normal.scale_to_unit_length();
-		contact->position = _mm_add_ps(*centre, _mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact->normal.value));
+		contact->position = _mm_add_ps(*centre,
+			_mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact->normal.value));
 		contact->position_and_distance[3] = distance - radius;
 		if (id == 0xffff)
 		{
@@ -254,7 +258,8 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 	float const limit = radius + input->tolerance;
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	if (!(distance_squared >= limit * limit))
 	{
 		float distance;
@@ -293,7 +298,8 @@ __forceinline void havok_sphere_capsule_report_contact(void const *a_, void cons
 			direction = contact.normal;
 		}
 		__m128 const squared = _mm_mul_ps(direction, direction);
-		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa), _mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared));
+		__m128 const length_squared = _mm_add_ss(_mm_shuffle_ps(squared, squared, 0xaa),
+			_mm_add_ss(_mm_shuffle_ps(squared, squared, 0x55), squared));
 		contact.normal = _mm_mul_ps(havok_sphere_capsule_inverse_sqrt(length_squared), direction);
 		contact.point = _mm_add_ps(*centre, _mm_mul_ps(havok_sphere_capsule_splat(capsule->radius - distance), contact.normal));
 		contact.point.m128_f32[3] = distance - radius;
@@ -309,22 +315,22 @@ void c_havok_sphere_capsule_agent::get_closest_points(void const *a, void const 
 }
 
 // @retail 0x2f0700
-void __cdecl havok_sphere_capsule_closest_points(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_sphere_capsule_closest_points(void const *sphere_body, void const *capsule_body, void const *input, void *collector)
 {
-	havok_sphere_capsule_report_contact(a, b, input, collector);
+	havok_sphere_capsule_report_contact(sphere_body, capsule_body, input, collector);
 }
 
 // The centre must be closer to the segment than the sum of the radii. Touching alone does not count.
 // @retail 0x2f09b0
-void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b, void const *input, c_havok_capsule_overlap_collector *collector)
+void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const *sphere_body, s_havok_sphere_capsule_body const *capsule_body, void const *input, c_havok_capsule_overlap_collector *collector)
 {
 	havok_timer_try_append("TtSphereCapsule");
-	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)a->shape;
-	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)b->shape;
-	__m128 const *centre = &a->motion->transform.position;
+	s_havok_sphere_capsule_sphere const *sphere = (s_havok_sphere_capsule_sphere const *)sphere_body->shape;
+	s_havok_sphere_capsule_capsule const *capsule = (s_havok_sphere_capsule_capsule const *)capsule_body->shape;
+	__m128 const *centre = &sphere_body->motion->transform.position;
 	s_havok_sphere_capsule_world_point ends[2];
 	__m128 const *vertex = capsule->ends;
-	s_havok_sphere_capsule_transform const *transform = &b->motion->transform;
+	s_havok_sphere_capsule_transform const *transform = &capsule_body->motion->transform;
 	s_havok_sphere_capsule_world_point *end = ends;
 	for (int count = 2; count != 0; count--)
 	{
@@ -338,10 +344,11 @@ void __cdecl havok_sphere_capsule_penetrations(s_havok_sphere_capsule_body const
 	__m128 const offset = _mm_sub_ps(nearest, *centre);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	if (distance_squared < radius * radius)
 	{
-		collector->add_pair(a, b);
+		collector->add_pair(sphere_body, capsule_body);
 	}
 	havok_timer_try_append("Et");
 }

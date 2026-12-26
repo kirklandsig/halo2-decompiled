@@ -15,10 +15,11 @@
 enum
 {
 	_creature_physics_walking = 1,
-	// The latest contact result can change before the airborne flag clears.
+	// Updated immediately from the latest contact result, before the airborne flag changes.
 	k_creature_contact_airborne_flag = 0x80
 };
 
+// next_index links clump members. next_actor_index links squad members or unassigned actors.
 CHECK_OFFSET(s_actor_view, next_index, 0x80);
 CHECK_OFFSET(s_biped_record, ground_surface_index, 0x354);
 

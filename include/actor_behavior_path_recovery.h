@@ -1,5 +1,5 @@
-/* The path recovery behavior (type 0x81), requested for an actor whose searches for a position keep
-   finding nothing within reach. */
+/* After repeated searches find no way out, the actor tries a short move over clear ground toward a nearby
+   prop or along one of eight headings. */
 
 #ifndef ACTOR_BEHAVIOR_PATH_RECOVERY_H
 #define ACTOR_BEHAVIOR_PATH_RECOVERY_H

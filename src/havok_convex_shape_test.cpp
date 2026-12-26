@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // When building a swept shape, the game uses the shape kind to decide whether to sweep a child
-// directly or descend into its tree. Contact tests also use this check before reading material data.
+// directly or descend into its tree. The BSP contact filter excludes surfaces before using this
+// check to decide whether to read a material pointer.
 
 #include "base_definitions.h"
 #include "havok_convex_shape_test.h"

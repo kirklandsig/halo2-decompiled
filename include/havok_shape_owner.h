@@ -1,43 +1,58 @@
-// A world object stores broad-phase information and key-value properties.
-// If it has a collision shape, it holds a reference to that shape.
+/* A world object stores broad-phase information and key-value properties.
+   If it has a collision shape, it holds a reference to that shape. */
 
 #ifndef HAVOK_SHAPE_OWNER_H
 #define HAVOK_SHAPE_OWNER_H
+
 #include "counted_reference_objects.h"
 #include "havok_referenced_objects.h"
 #include "havok_world_object_descriptions.h"
 #include "havok_collidable_body.h"
 
+enum { k_havok_broadphase_volume_kind = 2 };
+
+/* Each property on a world object pairs a key with the setting copied from its description. */
 struct s_havok_world_object_property
 {
-	long field_0;
-	long field_4;
+	long key;
+	long stored_setting;
 };
 
-// The allocator takes back owned blocks of eight-byte properties under tag 0x12.
+/* The object counts properties in elements. The high capacity bit marks storage owned elsewhere. */
 class c_havok_object_property_array
 {
 public:
 	s_havok_world_object_property *data;
 	long size;
-	union { long capacity_and_flags; unsigned long capacity; };
+	union
+	{
+		long capacity_and_flags;
+		unsigned long capacity;
+	};
 
-	c_havok_object_property_array() : data(0), size(0), capacity(0x80000000) {}
+	c_havok_object_property_array() : data(0), size(0), capacity(k_havok_array_unowned_flag) {}
+
+	/* Return owned storage without clearing the array fields. */
 	void release();
 };
 
+/* A collidable releases its property storage on destruction. */
 struct s_havok_owned_property_array : public c_havok_object_property_array
 {
 	~s_havok_owned_property_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			s_havok_world_object_property *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_world_object_property), 0x12);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_havok_array_capacity_mask) *
+					sizeof(s_havok_world_object_property),
+				k_havok_array_block_tag);
 		}
 	}
 };
 
+/* The sweep uses the box index, the pair sorter uses the ID and the dispatcher uses the type. */
 struct s_havok_broadphase_filter_info
 {
 	long sweep_box_index;
@@ -45,15 +60,16 @@ struct s_havok_broadphase_filter_info
 	long type;
 	long filter;
 
-	__forceinline s_havok_broadphase_filter_info() : sweep_box_index(0), object_id(0), type(2), filter(0) {}
-	explicit s_havok_broadphase_filter_info(long value) : sweep_box_index(0), type(value)
+	__forceinline s_havok_broadphase_filter_info() : sweep_box_index(0), object_id(0),
+		type(k_havok_broadphase_volume_kind), filter(0) {}
+	explicit s_havok_broadphase_filter_info(long broadphase_type) : sweep_box_index(0), type(broadphase_type)
 	{
 		object_id = 0;
 		filter = 0;
 	}
 };
 
-// The owner pointer leads from the collision body back to the world object.
+/* The owner pointer leads from the collision body back to the world object. */
 struct s_havok_world_collidable
 {
 	s_havok_collidable_body body;
@@ -62,25 +78,27 @@ struct s_havok_world_collidable
 	s_havok_owned_property_array elements;
 
 	__forceinline s_havok_world_collidable() : body(0), owner(0) {}
-	s_havok_world_collidable(c_havok_referenced_object *shape, long value)
-		: body(shape), info(value), owner(0)
+	s_havok_world_collidable(c_havok_referenced_object *shape, long broadphase_type)
+		: body(shape), info(broadphase_type), owner(0)
 	{
 	}
 };
 
+/* World objects and query volumes keep their collision shape and properties together. */
 class c_havok_world_shape_owner : public c_reference_object
 {
 public:
-	// The constructor retains the shape if present and reads the broad-phase type as a signed byte.
-	// It then calls havok_world_object_apply_properties for the remaining settings.
+	/* The constructor retains the shape if present and reads the broad-phase type as a signed byte.
+	   It then calls havok_world_object_apply_properties for the remaining settings. */
 	c_havok_world_shape_owner(s_havok_world_object_description const *description);
 
-	// A query volume starts without a shape and uses broad-phase type 2.
+	/* A query volume starts without a shape and uses broad-phase type 2. */
 	__forceinline c_havok_world_shape_owner() : world(0) {}
 
-	long world;
+	long world; /* Zero until the object joins a world. */
 	s_havok_world_collidable collidable;
 
+	/* Drop the shape reference before the property array releases its storage. */
 	virtual ~c_havok_world_shape_owner();
 	virtual void *get_type_descriptor();
 };

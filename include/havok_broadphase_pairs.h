@@ -1,39 +1,43 @@
-// Havok (third-party physics library): what the lists of overlapping pairs from the broad phase are made of,
-// the order they are sorted in, and the filter that a new pair must pass.
+/* The broad phase sorts overlapping pairs by object ID. New pairs pass through a filter before
+   the dispatcher notifies the listener for their two kinds. */
+
 #ifndef HAVOK_BROADPHASE_PAIRS_H
 #define HAVOK_BROADPHASE_PAIRS_H
+
 #include "placed_query_shape.h"
 #include "pair_island_recorder.h"
 #include "havok_pair_dispatch.h"
 #include "havok_matrix_compare.h"
 
-// One end of a pair. It lies 0x10 bytes into the collidable that it stands for. The keys put the pairs in
-// order, and the kinds of both ends pick a listener from the dispatcher's table of 8 by 8.
+/* The world object keeps this handle immediately after its collision body. */
 struct s_havok_broadphase_endpoint
 {
-	unsigned long unknown0;
-	unsigned long key;
+	unsigned long sweep_box_index;
+	unsigned long key;  /* Object ID assigned by the world. */
 	unsigned long kind;
 };
 
-// Orders pairs by the key of the first end, then by the key of the second.
+/* Orders pairs by the key of the first end, then by the key of the second. */
 struct s_havok_pair_key_order
 {
-	bool operator()(s_havok_stack_pair_entry const &a, s_havok_stack_pair_entry const &b) const
+	bool operator()(s_havok_stack_pair_entry const &left, s_havok_stack_pair_entry const &right) const
 	{
-		unsigned long first = ((s_havok_broadphase_endpoint *)a.first)->key;
-		unsigned long second = ((s_havok_broadphase_endpoint *)b.first)->key;
+		unsigned long first = ((s_havok_broadphase_endpoint *)left.first)->key;
+		unsigned long second = ((s_havok_broadphase_endpoint *)right.first)->key;
 		if (first < second) return true;
 		if (first != second) return false;
-		return ((s_havok_broadphase_endpoint *)a.second)->key < ((s_havok_broadphase_endpoint *)b.second)->key;
+		return ((s_havok_broadphase_endpoint *)left.second)->key <
+			((s_havok_broadphase_endpoint *)right.second)->key;
 	}
 };
 
-// The dispatcher calls accept through the slot declared as slot_0 in c_havok_pair_filter_interface
-// in placed_query_shape.h. The filter returns a record containing a bool to match the original's code.
+/* Only new pairs go through this filter. The dispatcher passes the two collidables through slot_0
+   of c_havok_pair_filter_interface in placed_query_shape.h. The filter returns a record containing
+   a bool to match the original's code. */
 class c_havok_broadphase_pair_filter
 {
 public:
 	virtual s_havok_bool_result accept(void const *first, void const *second) = 0;
 };
+
 #endif

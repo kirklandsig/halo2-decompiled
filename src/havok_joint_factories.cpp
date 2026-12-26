@@ -8,8 +8,7 @@ enum
 	k_type_descriptor_size = 0x28
 };
 
-// Each registration record occupies 0x28 bytes. The motion deactivator's record lies between
-// the ball and socket record and the spring record.
+// havok_class_descriptors.cpp constructs a type descriptor in each of these records.
 struct s_havok_joint_factory_descriptor
 {
 	unsigned char opaque[k_type_descriptor_size];

@@ -35,7 +35,8 @@ void __cdecl havok_multisphere_query_linear_cast_swapped(s_havok_child_query_bod
 	if (start_collector)
 	{
 		c_havok_flip_cast_collector flipped_start(input->path, start_collector);
-		havok_multisphere_query_linear_cast(multisphere_body, other_body, &flipped_input.collision.dispatcher, &flipped, &flipped_start);
+		havok_multisphere_query_linear_cast(multisphere_body, other_body,
+			&flipped_input.collision.dispatcher, &flipped, &flipped_start);
 	}
 	else
 	{

@@ -225,7 +225,7 @@ static void __cdecl havok_phantom_ignore_linear_cast(void)
 {
 }
 
-// The dispatcher accepts a phantom on either side of a pair with any shape type.
+// Type 22 is the phantom callback shape tested as 0x16 above. The wildcard -1 covers types 1 through 31.
 // @retail 0x2ed9b0
 void __cdecl havok_phantom_agent_register(s_havok_collision_dispatcher *table)
 {

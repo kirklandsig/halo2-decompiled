@@ -32,5 +32,7 @@ s_havok_collision_dispatcher::s_havok_collision_dispatcher(void *default_agent_f
 	{
 		type_mask[shape_type] = 1 << shape_type;
 	}
+
+	// Give every shape pair the fallback factory and three empty query handlers.
 	((s_havok_agent_reset_view *)this)->reset();
 }

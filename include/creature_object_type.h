@@ -1,4 +1,4 @@
-/* The creature object type: small creatures that a swarm or a flock controls. */
+/* How swarms and flocks direct creatures, query their pose and respond to pushes. */
 
 #ifndef CREATURE_OBJECT_TYPE_H
 #define CREATURE_OBJECT_TYPE_H
@@ -10,28 +10,27 @@ union vector3f;
 union point3f;
 struct s_creature_type_definition_view;
 
-/* An animation request can remain active after its animation ends. */
+extern s_creature_type_definition_view g_object_type_creature;
+
+/* Returns 1 while a request is active, otherwise 0. A request can outlast its animation. */
 byte __fastcall creature_is_playing_request(long object_index);
 
 /* Walking physics treats a push as an external force until creature_update clears the flag. */
 void __fastcall creature_mark_pushed(long object_index);
 
-/* A dead creature cannot be put under control. */
+/* Enables or disables control requests. Always disables them on a dead creature. */
 void __fastcall creature_set_controlled(long object_index, bool enabled);
 
-/* Sets a control request to its defaults: the default mode and the idle animation, facing along x and
-   upright. */
+/* Clears the request and selects idle in the default mode, upright and facing along the forward axis. */
 void __fastcall creature_control_set_defaults(s_creature_control_request *request);
 
-/* Adds the impulse to the creature's velocity. */
+/* Adds the impulse to velocity. Dead and flying creatures can also spin, as can those set to spin on impact. */
 void __fastcall creature_apply_impulse(long object_index, vector3f const *impulse);
 
 /* Gets the position of the creature's head marker, or its center when it has none. */
 void __fastcall creature_get_head_position(long object_index, point3f *point);
 
-/* Returns the object's world facing, applying the parent node's rotation if attached. */
+/* Writes the world facing to forward if supplied, applying the parent node's rotation if attached. */
 void __fastcall object_get_facing_vector(long object_index, vector3f *forward);
-
-extern s_creature_type_definition_view g_object_type_creature;
 
 #endif

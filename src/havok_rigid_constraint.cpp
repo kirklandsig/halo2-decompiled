@@ -19,6 +19,7 @@ inline void havok_release_entity(void *entity)
 }
 
 // Virtual slot 3 returns the shared constraint type descriptor.
+// Virtual slot 3 returns the shared constraint type descriptor.
 // @retail 0x319290
 void *c_havok_constraint::get_type_descriptor() { return &g_havok_constraint_type; }
 
@@ -54,7 +55,7 @@ void c_havok_constraint::set_entity_b(hkEntity *entity)
 	body_b = entity;
 }
 
-// Either body can trigger this notification to the constraint owner.
+// When either body leaves the world, ask the owning island to remove the constraint.
 // @retail 0x31b990
 void c_havok_constraint::event_2(hkEntity *entity)
 {

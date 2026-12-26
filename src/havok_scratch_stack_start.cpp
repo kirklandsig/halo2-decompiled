@@ -2,8 +2,7 @@
 // Havok's shared allocator uses a caller-supplied buffer for the initial scratch stack.
 #include "game_havok_memory.h"
 
-/* havok_set_memory_allocator installs this allocator. The build settings let
-   physics_model_build_group_shape read it ahead of pointer stores, as in the original code. */
+/* havok_set_memory_allocator installs the allocator shared by physics objects and the scratch stack. */
 class c_havok_block_release_view;
 c_havok_block_release_view *g_havok_memory_allocator;
 

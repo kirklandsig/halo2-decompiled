@@ -151,7 +151,7 @@ void cache_files_open_slots(void)
 	/* whether each e_map_dependency is in its slot */
 	bool valid_types[k_map_dependency_count];
 	memset(valid_types, 1, sizeof(valid_types));
-	bool remove_later = true;
+	bool delete_remaining_slots_on_mismatch = true;
 	cache_files_delete_range(k_cache_file_slot_count, k_deleted_cache_file_slot_limit);
 	for (long index = 0; index < k_cache_file_slot_count; index++)
 	{
@@ -164,7 +164,9 @@ void cache_files_open_slots(void)
 		async_open_queue_task(path, _async_file_access_read | _async_file_access_write, _async_file_open_or_create,
 			_async_file_flag_no_buffering, _async_category_map_slots, k_async_priority_waited_for, handle, &done);
 		cache_wait_for_completion(&done);
-		bool valid = false;
+
+		/* A slot can be ready for another copy even when it holds no map_valid map. */
+		bool map_valid = false;
 		bool keep_open = false;
 		if (handle->handle != INVALID_HANDLE_VALUE)
 		{
@@ -173,10 +175,10 @@ void cache_files_open_slots(void)
 			cache_wait_for_completion(&done);
 			if (size != expected_size)
 			{
-				if (remove_later)
+				if (delete_remaining_slots_on_mismatch)
 				{
 					cache_files_delete_range(index + 1, k_cache_file_slot_count);
-					remove_later = false;
+					delete_remaining_slots_on_mismatch = false;
 				}
 				bool resized;
 				async_resize_queue_task(*handle, expected_size, _async_category_map_slots,
@@ -200,18 +202,19 @@ void cache_files_open_slots(void)
 				keep_open = true;
 				if (cache_file_header_read(index))
 				{
-					valid = true;
+					map_valid = true;
 					if (index >= _cache_file_slot_campaign_shared && index <= _cache_file_slot_campaign_shared)
 					{
 						s_cache_header header;
 						cache_header_initialize_strings(&header);
-						valid = cache_file_read_map_header((char const *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_file_path), &header);
-						if (valid)
-							valid = *(long *)((byte *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_value)) ==
+						map_valid = cache_file_read_map_header(
+							(char const *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_file_path), &header);
+						if (map_valid)
+							map_valid = *(long *)((byte *)file + CACHE_FILE_HEADER_OFFSET(s_cache_header, map_value)) ==
 								*(long *)((byte *)&header + offsetof(s_cache_header, map_value));
 						/* This is never true, because only the campaign shared map gets here. The test would compare the
 						   times of the maps that this map depends on with those that its header names. */
-						if (valid && index != _cache_file_slot_shared && index != _cache_file_slot_campaign_shared)
+						if (map_valid && index != _cache_file_slot_shared && index != _cache_file_slot_campaign_shared)
 						{
 							for (long type = 0; type < k_map_dependency_count; type++)
 							{
@@ -221,9 +224,9 @@ void cache_files_open_slots(void)
 										CACHE_FILE_HEADER_OFFSET(s_copy_header_view, source_time));
 									FILETIME const *stored = (FILETIME const *)((byte *)file +
 										CACHE_FILE_HEADER_OFFSET(s_copy_header_view, dependency_times) + type * sizeof(FILETIME));
-									valid = valid_types[type];
-									if (valid)
-										valid = CompareFileTime(current, stored) == 0;
+									map_valid = valid_types[type];
+									if (map_valid)
+										map_valid = CompareFileTime(current, stored) == 0;
 								}
 							}
 						}
@@ -237,7 +240,7 @@ void cache_files_open_slots(void)
 			cache_wait_for_completion(&done);
 			handle->handle = INVALID_HANDLE_VALUE;
 		}
-		if (!valid)
+		if (!map_valid)
 		{
 			memset(file->header, 0, sizeof(file->header));
 			switch (index)

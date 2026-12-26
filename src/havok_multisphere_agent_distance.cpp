@@ -11,7 +11,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_c
 	c_havok_sphere_shape sphere(0.0f);
 	s_havok_sphere_body child(multisphere_body, &placement);
 	s_havok_sphere_entry const *entry = agents.entries;
-	for (long i = agents.entry_count - 1; i >= 0; ++entry, --i)
+	for (long child_key = agents.entry_count - 1; child_key >= 0; ++entry, --child_key)
 	{
 		__m128 const &point = shape->spheres[entry->sphere_index];
 		__m128 rotated;
@@ -20,7 +20,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_closest_points(s_havok_c
 			((s_havok_transform_agent_placement const *)multisphere_body->placement)->transform.columns[3], rotated);
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;
-		child.key = i;
+		child.key = child_key;
 		entry->agent->slot_2(&child, other_body, input, collector);
 	}
 }

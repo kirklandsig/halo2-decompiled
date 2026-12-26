@@ -1,4 +1,5 @@
-/* Matchmaking probes and scores sessions from the online service. */
+/* Searches for games that fit a party, measures the connection to each host and selects a session to join.
+   A host can also remove its own listing. */
 
 #ifndef ONLINE_SESSION_SEARCH_H
 #define ONLINE_SESSION_SEARCH_H
@@ -18,24 +19,29 @@ struct s_search_session;
 struct s_session_search;
 struct s_search_team_identity;
 
-/* A lookup returns the first session and its slot counts even if the seven properties cannot be read. */
+/* Returns true for the first result of a completed lookup while connected. Missing or unreadable
+   properties stay zero. Returns false without changing result if no session is available. */
 bool __fastcall online_match_get_found_session(long task_index, s_online_match_session_info *result);
 
+/* The host passes its listing as session. Returns the deletion task or NONE. Sets unavailable only
+   if the service reports an unknown session, so the host can discard the listing immediately. */
 long __fastcall online_match_session_delete(s_search_session const *session, bool *unavailable);
 
-/* Marks as seen the result that belongs to a session, so that the search does not choose it again. */
+/* Marks the first measured result with this ID as seen during an active search. */
 void __fastcall session_search_mark_session(s_session_search *search, s_search_session const *session);
 
-/* The first measured candidate at or above the minimum score wins once all candidates have measurements. */
+/* Returns true for the first measured candidate meeting the minimum score. Waits for all candidates
+   or, after the partial results delay, a quarter rounded down. A null session tests readiness only. */
 bool __fastcall session_search_select(s_session_search *search, s_search_session *session);
 
-/* The first query uses the party's levels within the hopper's limits. */
+/* Starts with the party's levels within the playlist limits. The team identity is optional. Returns
+   the active flag, which stays set on query failure and stays unchanged on allocation failure. */
 bool __fastcall session_search_start(
 	s_session_search *search, long hopper_index, long party_size, long average_level, long maximum_level,
 	long minimum_level, long downstream_bandwidth, long upstream_bandwidth,
 	s_search_team_identity const *team_identity, long language);
 
-/* Each update scores the latest replies before starting more probes or widening the search. */
+/* For an active search, collects and scores replies before probing more hosts or widening the search. */
 void __fastcall session_search_update(s_session_search *search);
 
 #endif

@@ -1,3 +1,8 @@
+"""Pytest checks for the near-status report in tools/matching/near.py.
+
+Use sample inventory rows to check ordering and totals, then call main()
+with temporary CSV files to check the command's output and errors.
+"""
 import csv
 
 from inventory import read_rows
@@ -84,7 +89,7 @@ def test_main_rejects_an_empty_csv(tmp_path, capsys):
 
 def test_committed_csv_near_rows_are_the_report():
     rows = read_rows(FUNCTIONS_CSV)
-    # no near row at all is right too: few functions are left
+    # The inventory may contain no functions with status 'near'.
     found, groups = inventory(rows)
     assert len(found) == sum(1 for r in rows.values() if r['status'] == 'near')
     assert sum(int(r['size']) for r in found) == sum(size for _, size, _ in groups)

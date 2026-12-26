@@ -6,7 +6,9 @@
 
 class c_session_state_matchmaking;
 
-/* The host of a new match waits for its players and their registration before it assigns the teams. */
+/* The host waits for the roster, start delay and round registration before assigning teams. Returns true when
+   the party advances to match start, goes back to choosing a role or reports an error. Other machines follow
+   the leader. */
 bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state);
 
 #endif

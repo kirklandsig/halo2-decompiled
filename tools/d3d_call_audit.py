@@ -18,7 +18,7 @@ from reduced import Image, fields_within
 from xbe import ROOT, Xbe
 
 
-MIN_FIXED = 32
+MIN_FIXED = 32  # minimum number of unmasked bytes required to identify a linked body
 
 
 def candidates(image, sizes):
@@ -30,8 +30,9 @@ def candidates(image, sizes):
             continue
         start, end = image.linkmap.extent(sym)
         body = image.image.read(start, end - start)
-        # MSVC fills the space up to the next public with int3. A function
-        # may itself end in int3; consider each requested length in the span.
+        # The map extent includes trailing INT3 padding (0xCC). A function
+        # can also end in 0xCC, so try every requested length between the
+        # stripped and unstripped lengths, inclusive.
         for n in sizes[bisect_left(sizes, len(body.rstrip(b'\xcc'))):bisect_right(sizes, len(body))]:
             fixups = (fields_within(image.relative, start - 3, start + n) +
                       fields_within(image.absolute, start - 3, start + n))
@@ -42,7 +43,9 @@ def candidates(image, sizes):
 
 
 def unique_target(retail_body, bodies):
-    """Folded symbols at one address count once. Even a weak second match vetoes a hit."""
+    """Return the sole matching linked address, or None if the match is
+    ambiguous or has fewer than MIN_FIXED unmasked bytes. Folded symbols
+    share one address. Even a second match below the threshold rules it out."""
     found = None
     for address, (body, mask) in bodies.items():
         if check.compare(body, retail_body, mask) is None:
@@ -53,7 +56,9 @@ def unique_target(retail_body, bodies):
 
 
 def call_sites(image, retail, rows, markers, report):
-    """(caller, instruction offset, linked callee, retail callee) for direct calls."""
+    """Yield (retail caller address, opcode offset, linked callee address,
+    retail callee address) for direct D3D8 calls reachable in both versions
+    of a matched game function."""
     standins = check.StandinCalls(image.linkmap, image.image, markers)
     for marker in markers:
         va = marker.retail
@@ -97,6 +102,9 @@ def call_sites(image, retail, rows, markers, report):
 
 
 def audit(image, retail, rows, markers, report):
+    """Print calls whose linked callee differs from the unique body inferred
+    from retail. Count other source files that call the inferred body for
+    the same retail target. A suspect call needs no corroborating file."""
     sites = list(call_sites(image, retail, rows, markers, report))
     targets = {target for _, _, _, target in sites}
     bodies = candidates(image, {int(rows[t]['size']) for t in targets})

@@ -40,8 +40,8 @@ extern __declspec(align(16)) const float g_havok_sweep_quantization_bias[4] = {6
 extern __declspec(align(16)) const float g_havok_sweep_box_ceiling[4] = {k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling, k_havok_sweep_quantized_ceiling};
 extern __declspec(align(16)) const float g_havok_sweep_coordinate_floor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-// An array: its storage, its size and its capacity, whose top bit says that the array does not own the
-// storage. Written as a macro, like the next one, to match the original's code.
+// The high bit of capacity marks borrowed storage. The destructor releases only blocks the array owns. Written as a
+// macro, like the next one, to match the original's code.
 #define HAVOK_SWEEP_ARRAY(name, T) \
 	struct name \
 	{ \
@@ -100,7 +100,8 @@ s_havok_sweep_index_stack::s_havok_sweep_index_stack(long capacity)
 // @retail 0x2e18e0
 s_havok_sweep_index_stack::~s_havok_sweep_index_stack()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(short) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block,
+		(stack_capacity * sizeof(short) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
 HAVOK_SWEEP_ARRAY(s_havok_vector_array, __m128)
@@ -119,7 +120,8 @@ s_havok_stack_vector_array::s_havok_stack_vector_array(long capacity)
 // @retail 0x2e1a10
 s_havok_stack_vector_array::~s_havok_stack_vector_array()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(__m128) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block,
+		(stack_capacity * sizeof(__m128) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
 HAVOK_SWEEP_ARRAY(s_havok_long_array, long)
@@ -138,7 +140,8 @@ s_havok_stack_long_array::s_havok_stack_long_array(long capacity)
 // @retail 0x2e1b40
 s_havok_stack_long_array::~s_havok_stack_long_array()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(long) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block,
+		(stack_capacity * sizeof(long) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
 HAVOK_SWEEP_ARRAY(s_havok_byte_array, char)
@@ -157,7 +160,8 @@ s_havok_stack_byte_array::s_havok_stack_byte_array(long capacity)
 // @retail 0x2e1c70
 s_havok_stack_byte_array::~s_havok_stack_byte_array()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(char) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block,
+		(stack_capacity * sizeof(char) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
 }
 
 extern __declspec(align(16)) const unsigned long g_havok_vector_sign_mask[4];
@@ -170,9 +174,9 @@ inline void havok_sweep_axis_append_endpoint(s_havok_sweep_axis *axis, s_havok_s
 	axis->size++;
 }
 
-// Sets up a sweep over the space between two corners, given by the addresses of their vectors, with 2 to the
-// power `bits`, less one, grid cells along x. It holds the box that spans it all and one box for each cell,
-// which has endpoints of its own on x only.
+// The two addresses give the corners of the sweep. Dividing x into 2^bits parts gives 2^bits - 1
+// interior boundaries. Each boundary has a box with its own x endpoints and shares the sentinel
+// endpoints on y and z. Its grid cell lists the boxes that cross that boundary.
 // @retail 0x2e1d10
 c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum, int bits)
 {
@@ -180,7 +184,8 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	s_havok_sweep_axis *x_axis = sweep->axes;
 	sweep->elements.ensure_capacity(k_havok_sweep_initial_box_capacity);
 	// Find where the upper endpoint jumps from 11 to 13. Its low bit is always set.
-	// The difference between the input at that threshold and 12 gives the rounding bias for casts.
+	// The upper coordinate is middle + 1, so its offset from 12 is middle - 11.
+	// Casts subtract this bias from their scaled starting coordinates.
 	{
 		sweep->lower_offset = _mm_setzero_ps();
 		sweep->upper_offset = _mm_setzero_ps();
@@ -241,7 +246,8 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 	sweep->cells_used = (1 << bits) - 1;
 	if (sweep->cells_used != 0)
 	{
-		sweep->cells = (s_havok_sweep_grid_cell *)g_havok_block_allocator->allocate(sweep->cells_used * sizeof(s_havok_sweep_grid_cell), _havok_memory_tag_sweep);
+		sweep->cells = (s_havok_sweep_grid_cell *)g_havok_block_allocator->allocate(
+			sweep->cells_used * sizeof(s_havok_sweep_grid_cell), _havok_memory_tag_sweep);
 	}
 	for (long cell = 0; cell < sweep->cells_used; cell++)
 	{
@@ -257,6 +263,7 @@ c_havok_axis_sweep::c_havok_axis_sweep(long bounds_minimum, long bounds_maximum,
 		endpoint.value |= k_havok_sweep_upper_endpoint_flag;
 		cell_box.slots[_havok_sweep_slot_upper_x] = (unsigned short)sweep->axes[0].size;
 		havok_sweep_axis_append_endpoint(x_axis, endpoint);
+		// The low bit distinguishes a byte offset into cells from an ordinary owner's address.
 		cell_box.owner = (cell * sizeof(s_havok_sweep_grid_cell)) | k_havok_sweep_grid_cell_owner_flag;
 		cell_box.slots[_havok_sweep_slot_lower_y] = cell_box.slots[_havok_sweep_slot_lower_z] = 0;
 		cell_box.slots[_havok_sweep_slot_upper_y] = cell_box.slots[_havok_sweep_slot_upper_z] = 1;
@@ -283,6 +290,7 @@ void c_havok_axis_sweep::remove_boxes(s_havok_sweep_owner_array const *owners, s
 	((c_havok_sweep_batches *)this)->havok_sweep_remove_box_batch(owners, pairs);
 }
 
+// Returns the maximum buffer size in bytes for havok_sweep_collect_endpoints.
 long c_havok_axis_sweep::entry_total() const
 {
 	return ((c_havok_sweep_size_view const *)this)->entry_total();

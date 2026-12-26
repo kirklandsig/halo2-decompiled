@@ -40,8 +40,8 @@ struct s_packed_shader_range
 	__forceinline long index() const { return SHADER_RANGE_FIRST(packed); }
 };
 
-// What a shader input depends on, so that a change of one source marks just the inputs that use it.
-// A key can depend on several sources, such as both the material and the object's lighting.
+// Scalars, vectors and switches each number their keys from zero. Each dependency sets a bit
+// for that key in the corresponding change mask. The first row has key -1 and sets no bits.
 struct input_mapping_entry
 {
 	byte type;  /* e_shader_input_type */
@@ -201,8 +201,8 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	s_shader_pass_tables *tables = definition->tables;
 	s_shader_stage_group *entry = TABLE_ENTRY(s_shader_stage_group, tables->groups, group);
 	word packed = entry->stage_range;
-	word next = tables->stage_ranges[SHADER_RANGE_FIRST(packed) + stage];
-	s_shader_pass_entry *pass = TABLE_ENTRY(s_shader_pass_entry, tables->passes, SHADER_RANGE_FIRST(next) + pass_index);
+	word pass_range = tables->stage_ranges[SHADER_RANGE_FIRST(packed) + stage];
+	s_shader_pass_entry *pass = TABLE_ENTRY(s_shader_pass_entry, tables->passes, SHADER_RANGE_FIRST(pass_range) + pass_index);
 	s_shader_pass_tag *pass_tag = (s_shader_pass_tag *)g_tag_instances[pass->pass_tag & 0xffff].bytes;
 	s_shader_pass_definition *pass_definition = pass_tag->definition;
 	s_shader_pass_program_view *record = TABLE_ENTRY(s_shader_pass_program_view, pass_definition->variants, variant);
@@ -234,8 +234,8 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 		shader->tables = tables;
 		shader->stage_group = TABLE_ENTRY(s_shader_stage_group, shader->tables->groups, group);
 		packed = shader->stage_group->stage_range;
-		next = shader->tables->stage_ranges[SHADER_RANGE_FIRST(packed) + stage];
-		pass = TABLE_ENTRY(s_shader_pass_entry, shader->tables->passes, SHADER_RANGE_FIRST(next) + pass_index);
+		pass_range = shader->tables->stage_ranges[SHADER_RANGE_FIRST(packed) + stage];
+		pass = TABLE_ENTRY(s_shader_pass_entry, shader->tables->passes, SHADER_RANGE_FIRST(pass_range) + pass_index);
 		shader->pass = pass;
 		s_shader_fixed_value_ranges *&range = shader->fixed_values;
 		range = TABLE_ENTRY(s_shader_fixed_value_ranges, shader->tables->variants, SHADER_RANGE_FIRST(pass->variant_range) + variant);
@@ -281,7 +281,7 @@ void __stdcall shader_pass_apply(s_render_reset_state *shader, long tag, long gr
 	shader_pass_animate_textures(shader, group, stage, pass_index, variant);
 	s_shader_pass_program_view *const &shader_record = shader->variant;
 	shader_load_textures(shader, &shader_record->texture_range);
-	// The values from the inputs come next, then the animated ones, which can replace them.
+	// The values from the inputs come pass_range, then the animated ones, which can replace them.
 	shader_load_input_vertex_values(shader, &shader_record->input_vertex_value_range);
 	shader_load_input_pixel_colors(shader, &shader_record->input_pixel_color_range);
 	shader_apply_input_render_states(shader, (s_packed_shader_range const *)&shader_record->input_render_state_range);
@@ -527,6 +527,9 @@ long real_floored_to_long(real value)
 	}
 }
 
+// The five input_masks in g_reset_storage are the two dirty_scalar_mask words, the two
+// dirty_vector_mask words and pending_switches in s_render_reset_state.
+//
 // Before each view is drawn, its camera and fog inputs need fresh values.
 // @retail 0x1bdf0
 void shader_inputs_mark_view_changed(void)
@@ -787,8 +790,8 @@ PRIVATE __forceinline real shader_curve_remap(s_function_data const *curve, real
 	return value;
 }
 
-// Writes the color of a curve, or the number of a curve after a wave has bent it (e_shader_value_wave).
-// An empty color curve gives white.
+// A color curve fills RGB. A scalar curve fills one component after the selected wave is applied.
+// The color lookup defaults to white for missing data. A time input still needs a curve header.
 // @retail 0x1b580
 bool shader_animated_parameter_evaluate(long unused, s_shader_animated_parameter const *parameter, long component, long wave, real *out)
 {
@@ -831,8 +834,8 @@ bool shader_animated_parameter_evaluate(long unused, s_shader_animated_parameter
 	return true;
 }
 
-/* s_shader_value_target for an animated vertex value, with the packed place taken apart. For a component that
-   comes from a texture's transform, texture selects the texture and curve_range has no use. */
+/* An animated vertex target. Bits 10 to 12 select a material texture, counted from zero.
+   The loop looks up the curve even for a texture transform, but only samples it for x, y, z, w or color. */
 struct s_shader_value_entry
 {
 	word output : 4;
@@ -1099,8 +1102,10 @@ void shader_load_animated_pixel_colors(s_render_reset_state *shader, s_packed_sh
 			dword value = pack_color4f(&color);
 			word packed = target->destination;
 			long slot = SHADER_PIXEL_CONSTANT_PART(packed);
-			s_shader_combiner_part const *part = TABLE_ENTRY(s_shader_combiner_part, shader->pass_definition->combiner_parts, shader_remapping(shader)->index() + slot);
-			if (shader_remapping(shader)->count() == 0 || part->switch_index == NONE || SHADER_PIXEL_CONSTANT_SWITCH(packed) == shader->switches[part->switch_index])
+			s_shader_combiner_part const *part = TABLE_ENTRY(s_shader_combiner_part,
+				shader->pass_definition->combiner_parts, shader_remapping(shader)->index() + slot);
+			if (shader_remapping(shader)->count() == 0 || part->switch_index == NONE ||
+				SHADER_PIXEL_CONSTANT_SWITCH(packed) == shader->switches[part->switch_index])
 			{
 				dword mask = g_shader_color_channel_mask_table[SHADER_CHANNELS_COMPONENT(target->channels)];
 				if ((packed & k_shader_pixel_constant_stage_mask) != k_shader_pixel_constant_final_stage)
@@ -1474,10 +1479,11 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 		{
 			long component = SHADER_CHANNELS_COMPONENT(target->channels);
 			dword mask = g_shader_color_channel_mask_table[component];
-			shader_input_get_components(shader, values, target->source, SHADER_CHANNELS_COMPONENT(target->channels), 0, SHADER_CHANNELS_WAVE(target->channels));
+			shader_input_get_components(shader, values, target->source,
+				SHADER_CHANNELS_COMPONENT(target->channels), 0, SHADER_CHANNELS_WAVE(target->channels));
 			if (target->destination & k_shader_pixel_constant_signed_flag)
 			{
-				// Both loops use this form to keep the call to pack_color4f as in the original's code.
+				// Both loops remap all four channels. Only the masked channels reach the constant.
 				long j = 0;
 				while (j < 4)
 				{
@@ -1516,7 +1522,8 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 			}
 			long component = SHADER_CHANNELS_COMPONENT(target->channels);
 			dword mask = g_shader_color_channel_mask_table[component];
-			shader_input_get_components(shader, values, target->source, SHADER_CHANNELS_COMPONENT(target->channels), 0, SHADER_CHANNELS_WAVE(target->channels));
+			shader_input_get_components(shader, values, target->source,
+				SHADER_CHANNELS_COMPONENT(target->channels), 0, SHADER_CHANNELS_WAVE(target->channels));
 			if (target->destination & k_shader_pixel_constant_signed_flag)
 			{
 				long j = 0;
@@ -1539,7 +1546,9 @@ void shader_load_input_pixel_colors(s_render_reset_state *shader, word const *ra
 			packed = target->destination;
 			if ((packed & k_shader_pixel_constant_stage_mask) != k_shader_pixel_constant_final_stage)
 			{
-				store_shader_mask(shader, packed, shader->remapping[SHADER_PIXEL_CONSTANT_PART(packed)] + SHADER_PIXEL_CONSTANT_STAGE(packed), mask, value);
+				store_shader_mask(shader, packed,
+					shader->remapping[SHADER_PIXEL_CONSTANT_PART(packed)] + SHADER_PIXEL_CONSTANT_STAGE(packed),
+					mask, value);
 			}
 			else
 			{

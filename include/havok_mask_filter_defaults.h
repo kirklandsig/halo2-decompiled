@@ -1,4 +1,4 @@
-/* A new settings block enables every bit in the first group mask and clears the other 31 masks. */
+/* A new settings block starts with a zero setting, all bits set in the first mask and 31 empty masks. */
 
 #ifndef HAVOK_MASK_FILTER_DEFAULTS_H
 #define HAVOK_MASK_FILTER_DEFAULTS_H

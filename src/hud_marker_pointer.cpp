@@ -59,6 +59,7 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 			s_bitmap_tag *group = (s_bitmap_tag *)g_tag_instances[bitmap_tag_index & 0xffff].bytes;
 			short sequence_index = label->sequence_index;
 			box2f bounds;
+			// The sequence selects the bitmap. Its first sprite supplies only the bounds.
 			long first_bitmap = NONE;
 			bounds.x0 = 0.0f;
 			bounds.x1 = 1.0f;
@@ -82,19 +83,19 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 			{
 				s_bitmap_element *bitmap = &group->bitmaps[first_bitmap];
 
-				/* The size of the pointer and the direction across it. */
+				/* The width_multiplier of the pointer and the direction across it. */
 				real scale = placement->scale;
 				point2f across;
 				across.x = -placement->forward_j;
 				across.y = placement->forward_i;
-				// At the edge, size is one. This doubles only the width.
-				real size = placement->size + 1.0f;
-				planar_scale(&across, size, &across);
+				// placement->size is zero onscreen and one at the edge, where the width doubles.
+				real width_multiplier = placement->size + 1.0f;
+				planar_scale(&across, width_multiplier, &across);
 				long height = (long)((bounds.y1 - bounds.y0) * bitmap->height * scale);
 				long half_width = (long)((bounds.x1 - bounds.x0) * bitmap->width * scale) / 2;
 
-				/* Its corners: the tip's side of the bitmap lies on the marker's point and the other side a height
-				   away from it, against the forward direction. */
+				/* Corners 2 and 3 straddle the marker point at the tip of the pointer.
+				   Corners 0 and 1 lie one pointer height back from them. */
 				point2f points[4];
 				result = (real)height;
 				real offset_x, offset_y;
@@ -132,7 +133,8 @@ real hud_marker_draw_pointer(s_hud_marker_pointer_view const *marker, s_hud_mark
 				if (marker->never_fades)
 					alpha = g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else if (!placement->is_at_edge)
-					alpha = (1.0f - placement->fade) * g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
+					alpha = (1.0f - placement->fade) *
+						g_interface_draw_inputs.user_values[g_render_view_storage.view_context.local_user] * marker->alpha;
 				else
 					alpha = 0.0f;
 				g_interface_draw_inputs.marker_opacity = alpha;

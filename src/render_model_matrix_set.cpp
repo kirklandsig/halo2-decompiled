@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Puts together all the matrices a render model is drawn with: those of its nodes, the blends of several
-   nodes, and for each region the selection that its section uses. */
+// Build the node and blend matrices, then give each visible region a range of them.
+// A section with a node map gets copies in the order its vertices use to index the map.
 
 #include "base_definitions.h"
 #include "real_math_types.h"
@@ -18,20 +18,23 @@
 enum
 {
 	k_node_matrix_limit = 255,
-	k_default_section_node_count = 40,  /* of a section that does not say how many nodes it uses */
+	k_geometry_block_resident_only = 0,
+	_region_first_matrix = 0,
+	_region_matrix_count = 1,
+	k_default_section_node_limit = 40,  /* cap on the model's node count when the section gives no count */
 };
 
-/* The base matrices are those of the nodes and then the blended ones. A model whose sections have node lists of their
-   own keeps only the first, and the sections copy theirs from the full set. Other sections use the base matrices.
-   This helper stays separate from render_model_build_matrix_set to match the original's code. */
-PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections, s_render_model_matrix_set *matrix_set,
-	s_render_model_tag_view *model, long blend_group_index)
+/* Build the full set in scratch space when only the first matrix and the section lists will be kept.
+   Keep this as a separate helper. */
+PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f const *nodes, byte const *region_sections,
+	s_render_model_matrix_set *matrix_set, s_render_model_tag_view *model, long blend_group_index)
 {
 	__declspec(align(16)) s_node_matrix scratch_matrices[k_node_matrix_limit];
 	s_node_matrix *matrices = (model->flags & k_render_model_has_region_nodes_flag) ? scratch_matrices : matrix_set->transforms;
 	matrix_set->region_count = (short)model->region_count;
 	long matrix_count = render_model_build_vertex_matrices(model_index, matrices, nodes);
-	// The blended matrices of the detail level
+
+	// Append blends for this detail level. The fourth node gets the weight left by the first three.
 	s_model_blend_list *blend_group = TABLE_ENTRY(s_model_blend_list, model->blend_groups, blend_group_index);
 	for (long blend_index = 0; blend_index < blend_group->blend_count; blend_index++)
 	{
@@ -62,53 +65,60 @@ PRIVATE __forceinline void node_matrices_build(long model_index, transform4x3f c
 		}
 		matrices[matrix_count++] = blended_matrix;
 	}
+
+	// Sections with their own lists can still copy from the full set in scratch space.
 	if (model->flags & k_render_model_has_region_nodes_flag)
 	{
 		matrix_set->transforms[0] = matrices[0];
 		matrix_count = 1;
 	}
 	matrix_set->base_matrix_count = (short)matrix_count;
-	// The range of each region: copies of the matrices that its section lists, or the base matrices
+
+	// Record where each region starts and how many matrices its section uses.
 	for (long region_index = 0; region_index < model->region_count; region_index++)
 	{
 		byte section_index = region_sections[region_index];
 		if (section_index != k_no_render_model_section)
 		{
 			s_model_section_record *section = TABLE_ENTRY(s_model_section_record, model->sections, section_index);
+			// A visible section must already be in memory. This lookup starts no read.
 			s_render_model_section_geometry *geometry = NULL;
-			if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, 0))
+			if (!g_geometry_cache_memory || geometry_cache_block_acquire(&section->block, k_geometry_block_resident_only))
 				geometry = (s_render_model_section_geometry *)section->geometry;
+			// render_model_count_matrices reserved section->info.own_node_count copies for this map.
 			if (geometry->node_count > 0)
 			{
-				byte *nodes_of_section = geometry->nodes;
-				matrix_set->region_matrix_ranges[region_index][0] = (short)matrix_count;
-				matrix_set->region_matrix_ranges[region_index][1] = *(short *)&geometry->node_count;
+				byte *node_map = geometry->nodes;
+				matrix_set->region_matrix_ranges[region_index][_region_first_matrix] = (short)matrix_count;
+				// The range takes just the low word of the tag count.
+				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = *(short *)&geometry->node_count;
 				for (long map_index = 0; map_index < geometry->node_count; map_index++)
-					matrix_set->transforms[matrix_count++] = matrices[nodes_of_section[map_index]];
+					matrix_set->transforms[matrix_count++] = matrices[node_map[map_index]];
 			}
 			else
 			{
-				matrix_set->region_matrix_ranges[region_index][0] = 0;
-				matrix_set->region_matrix_ranges[region_index][1] = section->info.node_count;
-				if (!matrix_set->region_matrix_ranges[region_index][1])
-					matrix_set->region_matrix_ranges[region_index][1] = (short)(model->node_count < k_default_section_node_count ? model->node_count : k_default_section_node_count);
+				matrix_set->region_matrix_ranges[region_index][_region_first_matrix] = 0;
+				matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = section->info.node_count;
+				if (!matrix_set->region_matrix_ranges[region_index][_region_matrix_count])
+					matrix_set->region_matrix_ranges[region_index][_region_matrix_count] =
+						(short)(model->node_count < k_default_section_node_limit ?
+							model->node_count : k_default_section_node_limit);
 			}
 		}
 		else
 		{
-			matrix_set->region_matrix_ranges[region_index][0] = 0;
-			matrix_set->region_matrix_ranges[region_index][1] = 0;
+			matrix_set->region_matrix_ranges[region_index][_region_first_matrix] = 0;
+			matrix_set->region_matrix_ranges[region_index][_region_matrix_count] = 0;
 		}
 	}
 }
 
-// Builds the matrices of the nodes, blended nodes and shown sections of a model from the places of its nodes.
-// For an object, object_nodes_complete_for_rendering first fills in nodes that were left out, unless told to
-// skip that. region_sections holds the section drawn for each region, or k_no_render_model_section.
+// Fill in any deferred object nodes before building matrices for the selected sections.
 // @retail 0x137800
-void render_model_build_matrix_set(long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections, long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)
+void render_model_build_matrix_set(long object_index, long model_index, transform4x3f const *nodes, byte const *region_sections,
+	long detail_level, bool skip_node_completion, s_render_model_matrix_set *matrix_set)
 {
-	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 	long blend_group_index = model->level_blend_groups[detail_level];
 	if (!skip_node_completion && object_index != NONE)
 		nodes = object_nodes_complete_for_rendering(object_index, region_sections, nodes);

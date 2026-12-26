@@ -190,7 +190,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			}
 			below = range->lower[0] - range->upper[2] - range->upper[1];
 			above = range->upper[0] - range->lower[2] - range->lower[1];
-		// The first child ends at node[1] and the second starts at node[2] after projection.
+		// Each limit is the encoded byte times the number of axes, less 255 per subtracted coordinate.
 		split:
 			node += 4;
 			if (above <= second_minimum)
@@ -268,13 +268,13 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		{
 			long const low_2 = node[1];
 			long const high_2 = node[2];
-			long const below_2 = range->lower[op - 0x23];
+			long const axis_lower = range->lower[op - 0x23];
 			long const first_skip = havok_surface_tree_read_be16(node + 3);
-			long const above_2 = range->upper[op - 0x23];
+			long const axis_upper = range->upper[op - 0x23];
 			node += 7;
-			if (above_2 <= high_2)
+			if (axis_upper <= high_2)
 			{
-				if (below_2 >= low_2)
+				if (axis_lower >= low_2)
 				{
 					return;
 				}
@@ -283,7 +283,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 			}
 			long const second_skip = havok_surface_tree_read_be16(node - 2);
 			node += second_skip;
-			if (below_2 >= low_2)
+			if (axis_lower >= low_2)
 			{
 				continue;
 			}
@@ -332,6 +332,7 @@ void c_havok_tree_bounds_query::havok_tree_walk_bounds_cells(s_havok_cell_range 
 		case 0x03:
 		case 0x04:
 		{
+			// Move to the encoded corner and recover one to four more bits from the full grid.
 			long const step = op;
 			copy.corner[0] = (node[1] + range->corner[0]) << step;
 			copy.corner[1] = (node[2] + range->corner[1]) << step;
@@ -582,7 +583,8 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		long const op = code;
 		switch (op)
 		{
-		// Diagonal tests enlarge the radius to cover its projection onto two or three axes.
+		// Enlarge the radius for the diagonal test. Each subtracted coordinate adds 255
+		// to the projected centre, equivalent to subtracting 255 from both split limits.
 		case 0x13:
 			first_maximum = node[1] * 2;
 			second_minimum = node[2] * 2;
@@ -696,20 +698,20 @@ void c_havok_tree_sphere_query::havok_tree_walk_sphere_cells(s_havok_sphere_walk
 		case 0x24:
 		case 0x25:
 		{
-			long const second_low = node[1];
-			long const first_high = node[2];
+			long const first_end = node[1];
+			long const second_start = node[2];
 			long const along = sphere_state->centre[op - 0x23];
 			long const reach = sphere_state->radius;
 			long const first_skip = havok_surface_tree_read_be16(node + 3);
 			node += 7;
-			if (along + reach < first_high)
+			if (along + reach < second_start)
 			{
 				node += first_skip;
 				continue;
 			}
 			long const second_skip = havok_surface_tree_read_be16(node - 2);
 			node += second_skip;
-			if (along > reach + second_low)
+			if (along > reach + first_end)
 			{
 				continue;
 			}

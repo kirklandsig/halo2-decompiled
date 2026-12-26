@@ -55,7 +55,8 @@ s_havok_solver_linear_term *s_havok_solver_linear_term::offset(long index)
 	return this + index;
 }
 
-// Starts a contact modifier with both bodies and the current terms but no result destination.
+// A contact modifier uses the same six-word header as a joint.
+// Its result address and result stride are both zero.
 // @retail 0x31f5e0
 void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair const *pair, s_havok_contact_operation_cursors *output)
 {
@@ -73,22 +74,23 @@ void __cdecl havok_solver_begin_contact_modifier(s_havok_contact_modifier_pair c
 
 // The callback record includes an eight-byte header. The caller fills in the returned argument space.
 // @retail 0x320290
-void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long bytes,
+void *__cdecl havok_solver_append_callback(t_havok_solver_callback callback, long payload_bytes,
 	void const *input, s_havok_contact_operation_cursors *output)
 {
 	unsigned long *ops = output->ops;
-	ops[0] = ((bytes + 8) << 8) | 0x2000e;
+	ops[0] = ((payload_bytes + 8) << 8) | 0x2000e;
 	ops[1] = (unsigned long)callback;
 	unsigned char *payload = (unsigned char *)(ops + 2);
-	output->ops = (unsigned long *)(payload + bytes);
+	output->ops = (unsigned long *)(payload + payload_bytes);
 	return payload;
 }
 
-// Scales the spring length error and writes it into an earlier linear constraint row.
+// Each linear row occupies three vectors. Count back from the next free row and replace
+// its correction with (target length - measured distance) times the solver's error scale.
 // @retail 0x31e740
-void __cdecl havok_solver_set_spring_error(float factor, __m128 const *value, s_havok_joint_operation_cursors const *output, long index)
+void __cdecl havok_solver_set_spring_error(float length_error, __m128 const *solver_input, s_havok_joint_operation_cursors const *output, long rows_back)
 {
-	(output->term - index * 3)->m128_f32[3] = factor * value->m128_f32[3];
+	(output->term - rows_back * 3)->m128_f32[3] = length_error * solver_input->m128_f32[3];
 }
 
 // The last word of the joint header gives the solver the result stride in bytes.

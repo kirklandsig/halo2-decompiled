@@ -1,4 +1,5 @@
-// Collision agents for a multiray shape and a convex shape track one contact per ray in either body order.
+/* Collision agents for a multiray shape and a convex shape track one contact per ray in either body order. */
+
 #ifndef HAVOK_MULTIRAY_AGENTS_H
 #define HAVOK_MULTIRAY_AGENTS_H
 #include "pair_agent_allocation.h"
@@ -8,106 +9,145 @@
 #include "havok_agent_queries.h"
 #include "havok_pair_order.h"
 #include "layout_checks.h"
+#include "ray_part_queries.h"
+#include "havok_flip_collectors.h"
 
+#define k_havok_ray_contact_inline_capacity 0x80000004
+enum { k_havok_inline_ray_contacts = 4 };
+
+/* The agent constructor needs only the number of rays in the shape. */
 struct s_havok_multiray_shape
 {
 	char field_0[0x14];
-	long part_count;
+	long ray_count;
 };
 
+/* The first field of the body supplied by the dispatcher points to the multiray shape. */
 struct s_havok_multiray_body
 {
 	s_havok_multiray_shape const *shape;
 };
 
+/* The agent clears active for each ray. Updates use s_havok_multiray_contact_entry to store the contact ID. */
 struct s_havok_ray_contact_entry
 {
-	char flag;
-	char field_1[3];
+	char active;
+	char field_1[3]; /* The final two bytes hold the ID while active. */
 };
 
-// The first four entries fit inside the array. The high bit of the capacity marks storage
-// that the destructor must leave alone.
+/* The first four entries fit inside the array. The high bit of the capacity marks storage
+   that the destructor must leave alone. */
 struct s_havok_ray_contact_array
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_ray_contact_entry)
-	s_havok_ray_contact_entry embedded[4];
+	s_havok_ray_contact_entry embedded[k_havok_inline_ray_contacts];
 
 	s_havok_ray_contact_array()
 	{
 		data = embedded;
 		size = 0;
-		capacity_and_flags = 0x80000004;
+		capacity_and_flags = k_havok_ray_contact_inline_capacity;
 	}
 	~s_havok_ray_contact_array()
 	{
-		if ((capacity_and_flags & 0x80000000) == 0)
+		if ((capacity_and_flags & k_havok_growable_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_ray_contact_entry), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_growable_capacity_mask) * sizeof(s_havok_ray_contact_entry),
+				k_havok_growable_array_tag);
 		}
 	}
 };
 
-#include "ray_part_queries.h"
-
+/* Both body orders keep the contact manager that assigns IDs to ray hits. */
 class c_ray_pair_storage : public c_sized_reference_base
 {
 public:
-	REFERENCED_NEW_WITH_RELEASE(0x1a, s_havok_pair_agent_block, havok_pair_agent_free_block)
-	explicit c_ray_pair_storage(long value) : c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(value) {}
+	REFERENCED_NEW_WITH_RELEASE(k_havok_pair_agent_tag, s_havok_pair_agent_block, havok_pair_agent_free_block)
+	explicit c_ray_pair_storage(long manager)
+		: c_sized_reference_base(c_havok_referenced_object::preserve_reference()), contact_manager(manager) {}
 	long contact_manager;
 };
 
+/* The multiray agent keeps a contact slot for each ray, including rays that missed. */
 class c_havok_multiray_convex_agent : public c_ray_pair_storage
 {
 public:
 	s_havok_ray_contact_array parts;
 
-	c_havok_multiray_convex_agent(s_havok_multiray_body const *description, c_havok_transform_type_view **other, s_havok_transform_factory_table **dispatcher, long manager);
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector)
+	c_havok_multiray_convex_agent(
+		s_havok_multiray_body const *multiray_body, c_havok_transform_type_view **convex_body,
+		s_havok_transform_factory_table **dispatcher, long manager);
+
+	/* Neither order reports penetrations. */
+	virtual void get_penetrations(
+		void const *first_body, void const *second_body, void const *input, void *collector);
+	virtual void get_closest_points(
+		s_havok_multiray_agent_body const *multiray_body, s_havok_multiray_agent_body const *convex_body,
+		void const *input, c_havok_multiray_agent_collector *collector)
 	{
-		((c_havok_multiray_closest_view *)this)->havok_multiray_convex_agent_closest(a, b, input, collector);
+		((c_havok_multiray_closest_view *)this)->havok_multiray_convex_agent_closest(
+			multiray_body, convex_body, input, collector);
 	}
-	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
+	virtual void cast_pair(
+		void const *multiray_body, void const *convex_body, void const *input, void *collector,
+		void *start_collector)
 	{
-		((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(a, b, input, collector, start);
+		((c_havok_pair_cast_agent *)this)->havok_pair_agent_linear_cast(
+			multiray_body, convex_body, input, collector, start_collector);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+	virtual void process_contacts(
+		void const *multiray_body, void const *convex_body, void const *input, s_havok_collision_output *collector)
 	{
-		((c_havok_multiray_update_view *)this)->havok_multiray_convex_agent_update(a, b, input, collector);
+		((c_havok_multiray_update_view *)this)->havok_multiray_convex_agent_update(
+			multiray_body, convex_body, input, collector);
 	}
+
+	/* Return active contact IDs to the manager and delete the agent. */
 	virtual void cleanup() { ((c_havok_multiray_cleanup_view *)this)->havok_multiray_convex_agent_cleanup(); }
 	virtual void is_swapped(bool *result) { *result = false; }
-	virtual void update_filter(void const *a, void const *b, void const *input)
+
+	/* Changes to the collision filter leave the ray contacts alone. */
+	virtual void update_filter(void const *multiray_body, void const *convex_body, void const *input)
 	{
-		((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(a, b, input);
+		((c_havok_pair_cast_agent *)this)->callback_ignore_three_arguments(multiray_body, convex_body, input);
 	}
 
 protected:
-	void havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector)
+	void havok_multiray_convex_agent_closest(
+		s_havok_multiray_agent_body const *multiray_body, s_havok_multiray_agent_body const *convex_body,
+		void const *input, c_havok_multiray_agent_collector *collector)
 	{
-		c_havok_multiray_convex_agent::get_closest_points(a, b, input, collector);
+		c_havok_multiray_convex_agent::get_closest_points(multiray_body, convex_body, input, collector);
 	}
 };
 
-// The convex-first agent swaps the bodies before it calls the multiray agent.
+/* The convex-first agent swaps the bodies before it calls the multiray agent. */
 class c_havok_convex_multiray_agent : public c_havok_multiray_convex_agent
 {
 public:
-	c_havok_convex_multiray_agent(c_havok_transform_type_view **other, s_havok_multiray_body const *description, s_havok_transform_factory_table **dispatcher, long manager) :
-		c_havok_multiray_convex_agent(description, other, dispatcher, manager)
+	c_havok_convex_multiray_agent(
+		c_havok_transform_type_view **convex_body, s_havok_multiray_body const *multiray_body,
+		s_havok_transform_factory_table **dispatcher, long manager) :
+		c_havok_multiray_convex_agent(multiray_body, convex_body, dispatcher, manager)
 	{
 	}
 
-	virtual void get_closest_points(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector);
-	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start)
+	virtual void get_closest_points(
+		s_havok_multiray_agent_body const *convex_body, s_havok_multiray_agent_body const *multiray_body,
+		void const *input, c_havok_multiray_agent_collector *collector);
+	virtual void cast_pair(
+		void const *convex_body, void const *multiray_body, void const *input, void *collector,
+		void *start_collector)
 	{
-		((c_havok_pair_cast_agent *)this)->havok_convex_multiray_agent_cast(a, b, input, collector, start);
+		((c_havok_pair_cast_agent *)this)->havok_convex_multiray_agent_cast(
+			convex_body, multiray_body, input, collector, start_collector);
 	}
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector)
+	virtual void process_contacts(
+		void const *convex_body, void const *multiray_body, void const *input, s_havok_collision_output *collector)
 	{
-		((c_havok_multiray_update_view *)this)->havok_convex_multiray_agent_update(a, b, input, collector);
+		((c_havok_multiray_update_view *)this)->havok_convex_multiray_agent_update(
+			convex_body, multiray_body, input, collector);
 	}
 	virtual void is_swapped(bool *result) { c_havok_pair_order_query::havok_pair_agent_is_swapped(result); }
 };
@@ -115,4 +155,5 @@ public:
 CHECK_SIZE(c_havok_multiray_convex_agent, 0x28);
 CHECK_LAYOUT(offsetof(c_havok_multiray_convex_agent, parts) == offsetof(c_havok_multiray_update_view, entries));
 CHECK_SIZE(s_havok_ray_contact_entry, sizeof(s_havok_multiray_contact_entry));
+
 #endif

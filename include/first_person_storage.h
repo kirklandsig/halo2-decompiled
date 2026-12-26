@@ -1,4 +1,4 @@
-/* Each local user has two weapon slots and two poses per slot. */
+/* Each local user keeps two weapon slots. Each slot has a current pose and a saved pose for blending. */
 
 #ifndef FIRST_PERSON_STORAGE_H
 #define FIRST_PERSON_STORAGE_H
@@ -20,7 +20,7 @@ enum
 	k_first_person_orientation_alignment_bits = 4
 };
 
-// A slot can keep its node maps when the camera hides the weapon.
+/* A slot can keep its node maps when the camera hides the weapon. */
 enum
 {
 	_first_person_weapon_active_bit = 0,
@@ -28,7 +28,7 @@ enum
 	_first_person_weapon_has_arms_node_map_bit
 };
 
-// Both hands share the previous view angles and the camera adjustment.
+/* Both hands share the previous view angles and the camera adjustment. */
 enum
 {
 	_first_person_user_has_last_angles_bit = 0,
@@ -36,8 +36,8 @@ enum
 	_first_person_user_has_adjustment_bit
 };
 
-/* The ids of the aiming, sway and ammunition overlays, each a graph and an animation index, and the recoil:
-   its amount from 0 to 1 and how fast it changes. */
+/* Each weapon slot keeps graph and animation indices for its three overlays.
+   Primary fire adds to recoil velocity. The weight returns toward zero between shots. */
 struct s_first_person_indices
 {
 	short aiming_graph_index;
@@ -46,25 +46,24 @@ struct s_first_person_indices
 	short sway_animation_index;
 	short ammo_graph_index;
 	short ammo_animation_index;
-	real recoil_weight;
+	real recoil_weight; /* 0 to 1 */
 	real recoil_velocity;
 };
 
-// Each model maps its nodes into the weapon's animation graph. A mirrored weapon
-// hangs from mirrored_attachment_node_index. sound_animation holds the low half
-// of the name of the animation that started the last sound.
+/* One hand's weapon. Each model maps its nodes into the weapon's animation graph.
+   A mirrored weapon hangs from mirrored_attachment_node_index. */
 struct s_first_person_weapon
 {
 	dword flags;
-	long weapon_index;
+	long weapon_index; /* NONE for an empty slot */
 	s_animation_state animation;
 	c_animation_channel movement_overlay;
 	c_animation_channel charged_overlay;
 	s_first_person_indices indices;
 	short idle_ticks;
-	short idle_delay_ticks;
-	short resource_request_ticks;
-	short fire_hold_ticks;
+	short idle_delay_ticks; /* Zero picks a new random delay on the next idle check. */
+	short resource_request_ticks; /* Counts down to the next request for predicted resources. */
+	short fire_hold_ticks; /* Time left to hold the firing pose. */
 	long weapon_node_count;
 	long arms_node_count;
 	long weapon_node_map[MAXIMUM_FIRST_PERSON_NODES];
@@ -75,11 +74,11 @@ struct s_first_person_weapon
 	long node_count;
 	transform4x3f nodes[MAXIMUM_FIRST_PERSON_NODES];
 	long sound_index;
-	short sound_animation;
+	short sound_animation; /* Low half of the animation name that started the sound, or NONE. */
 	byte unknown100e[2];
 };
 
-// Movement follows the throttle. Turning follows the previous tick's change in view angles.
+/* Both weapons sway with the user's throttle and the previous tick's change in view angles. */
 struct s_first_person_sway
 {
 	real forward;
@@ -90,25 +89,25 @@ struct s_first_person_sway
 	real pitch;
 	real yaw_velocity;
 	real pitch_velocity;
-	point2f last_angles;
+	point2f last_angles; /* View yaw and pitch in radians. */
 	point2f angle_change;
 };
 CHECK_SIZE(s_first_person_sway, 0x30);
 CHECK_OFFSET(s_first_person_sway, yaw, 0x10);
 CHECK_OFFSET(s_first_person_sway, last_angles, 0x20);
 
-// matrix takes a weapon node into the world. adjustment is the first weapon's
-// adjustment node matrix with its first person offset removed.
+/* One local user's view. The camera uses the first weapon's adjustment node with its
+   first person offset removed. */
 struct s_first_person_user
 {
 	dword flags;
-	long unit_index;
-	long character_index;
+	long unit_index; /* NONE when detached */
+	long character_index; /* Player representation for the arms and body models. */
 	s_first_person_weapon weapons[MAXIMUM_FIRST_PERSON_WEAPONS];
 	s_animation_blend_counter overlay_blend;
 	s_first_person_sway sway;
-	transform4x3f matrix;
-	long adjustment_node_index;
+	transform4x3f matrix; /* From view space to world space. */
+	long adjustment_node_index; /* NONE if the graph has no adjustment node */
 	transform4x3f adjustment;
 };
 

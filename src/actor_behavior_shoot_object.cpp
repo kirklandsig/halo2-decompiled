@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// An actor can shoot its way past a path obstacle or through an object hiding its target.
+// Path planning queues a shot at a route obstacle. A joint search can instead select the object
+// blocking the actor's view of its target.
 
 #include "actor_behavior_shoot_object.h"
 #include "actor_behavior.h"
@@ -18,7 +19,7 @@ enum
 	k_object_shoot_blocker_flag = 1
 };
 
-// The path update writes the payload. The control callback receives the whole slot.
+// Both callbacks receive the slot; move accesses slot->local_variables while control casts the slot.
 struct s_shoot_obstacle_state
 {
 	bool has_clear_shot;
@@ -130,7 +131,8 @@ void __stdcall actor_behavior_shoot_obstacle_control(long actor_index, s_slot *s
 	}
 }
 
-// Ask a moving actor to hold position and fire at the blocker. In forward flight the hold is a pass-through goal.
+// Fire at the sight blocker's center even when stationary. A moving actor also gets a hold request,
+// which becomes a pass-through goal in forward flight.
 // @retail 0x1be370
 void __stdcall actor_behavior_shoot_blocker_control(long actor_index, s_slot *slot)
 {
@@ -181,7 +183,7 @@ short __stdcall actor_behavior_shoot_blocker_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Only actors on foot can shoot a path obstacle. A driver or passenger can shoot a sight blocker.
+// Alert states 1 to 9 on foot for a path obstacle; 3 to 9 on foot, driving or riding for a sight blocker.
 long g_actor_behavior_shoot_obstacle_mask = k_alert_on_foot_mask;
 
 s_slot_handler_2 g_actor_behavior_shoot_obstacle =

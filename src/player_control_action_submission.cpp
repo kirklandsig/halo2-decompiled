@@ -21,7 +21,8 @@ struct s_player_control_world_view
 };
 CHECK_OFFSET(s_player_control_world_view, state, 8);
 
-// Keep sampling while the simulation is halted. Only submit actions for occupied user slots.
+// Build one action per occupied local user slot. The mask tells the world which entries are valid.
+// Check for a halt or an unused world just before handing them over.
 // @retail 0x1870a0
 void __stdcall player_control_submit_local_actions(real frame_seconds, real elapsed_seconds)
 {

@@ -1,5 +1,5 @@
-/* The release creature behavior (type 0x77): the actor's biped moves on for two to four seconds, then it
-   tries to release a creature and the biped is marked to die. */
+/* A biped that can no longer shoot or strike walks on for two to four seconds before trying to release a
+   creature. */
 
 #ifndef ACTOR_BEHAVIOR_RELEASE_CREATURE_H
 #define ACTOR_BEHAVIOR_RELEASE_CREATURE_H

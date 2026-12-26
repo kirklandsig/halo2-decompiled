@@ -59,9 +59,12 @@ struct s_havok_hull_seed_face
 		} \
 	};
 
-HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_pointers, s_havok_penetration_hull_face *, k_havok_hull_embedded_face_pointer_count, _havok_allocation_tag_array)
-HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face, k_havok_hull_embedded_face_count, _havok_allocation_tag_array)
-HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex, k_havok_hull_embedded_vertex_count, _havok_allocation_tag_array)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_pointers, s_havok_penetration_hull_face *,
+	k_havok_hull_embedded_face_pointer_count, _havok_allocation_tag_array)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_face_array, s_havok_hull_seed_face,
+	k_havok_hull_embedded_face_count, _havok_allocation_tag_array)
+HAVOK_EMBEDDED_ARRAY(s_havok_hull_builder_vertices, s_havok_hull_seed_vertex,
+	k_havok_hull_embedded_vertex_count, _havok_allocation_tag_array)
 
 class c_havok_penetration_hull
 {
@@ -75,7 +78,7 @@ public:
 	void havok_hull_build_initial_tetrahedron();
 };
 
-// Store the four seed corners and build the starting tetrahedron.
+// Each corner is the difference between a pair of support points, one from each shape.
 // @retail 0x309a50
 c_havok_penetration_hull::c_havok_penetration_hull(__m128 const *corner_0, __m128 const *corner_1, __m128 const *corner_2, __m128 const *corner_3)
 {

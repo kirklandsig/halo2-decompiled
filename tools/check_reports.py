@@ -1,6 +1,8 @@
 """Compare the saved rows of two unfiltered check.py reports by retail address.
 
 check.py --compare-reports calls compare_reports to print changes and count losses.
+Use reports from runs without address filters. The JSON contains no record
+of which entries a particular run checked.
 """
 import json
 import re
@@ -31,12 +33,15 @@ def _check_number(row, field, location, *, nullable=False):
     value = row[field]
     if nullable and value is None:
         return
+    # JSON booleans become Python bools, which also pass isinstance(value, int).
     if type(value) is not int or value < 0:
         expected = 'a nonnegative integer or null' if nullable else 'a nonnegative integer'
         raise ValueError(f'{location}: {field} must be {expected}')
 
 
 def _report_rows(data):
+    """Validate the fields used for comparison and key the rows by integer
+    address. Different hex spellings of the same address count as duplicates."""
     if not isinstance(data, dict):
         raise ValueError('expected an object keyed by retail address')
     if 'measures' in data or 'units' in data:
@@ -58,7 +63,7 @@ def _report_rows(data):
         for field in ('ours', 'size'):
             _check_number(row, field, key)
         _check_number(row, 'first_difference', key, nullable=True)
-        if 'score' in row:  # older full checks did not record scores
+        if 'score' in row:  # an absent score is unrecorded, a null score is explicitly empty
             _check_number(row, 'score', key, nullable=True)
         if 'targets' in row:
             if not isinstance(row['targets'], dict):
@@ -110,7 +115,9 @@ def _changes(before, after):
 
 
 def compare_reports(before_path, after_path):
-    """Print a complete comparison and return the number of lost matches."""
+    """Print changes in address membership, saved status, FIELDS and target
+    counts. Return the number of previously matched addresses that disappeared
+    or no longer have status 'matched'."""
     before, after = _load_report(before_path), _load_report(after_path)
     counts = Counter()
     lines = []

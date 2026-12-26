@@ -12,7 +12,7 @@
 #include "breakable_surface_groups.h"
 #include "map_tags_and_load_progress.h"
 
-/* the collision bsp of the loaded structure; g_structure_collision_bsp points at the same one */
+// g_structure_collision_bsp and g_structure_bsp3d point at the same collision BSP.
 s_bsp3d *g_structure_bsp3d;
 
 extern long g_loaded_scenario_datum;
@@ -32,11 +32,12 @@ void scenario_release_and_structure(void)
 	g_structure_bsp3d = NULL;
 }
 
-// Fills in a location from a leaf of the structure: the leaf, its cluster and the current structure.
+// Keep the current BSP index even when the leaf is outside the level.
 // @retail 0x11be90
 void location_from_leaf(s_location *location, long leaf_index)
 {
 	location->leaf_index = leaf_index;
+	// The direct lookup keeps the leaf test inline here and in the position query.
 	location->cluster_index = leaf_index != NONE ? g_loaded_level_section->leaves[leaf_index].cluster_index : NONE;
 	location->bsp_index = g_scenario_loaded_structure;
 }

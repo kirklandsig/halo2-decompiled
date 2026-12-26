@@ -1,18 +1,17 @@
-/* The curves of the game as tables of 1024 samples, where the bytes 0 to 255 stand for 0 to 1: periodic
-   ones, such as waves and noise, and transitions from 0 to 1. */
+/* Waves, noise and transitions sampled from tables of 1024 bytes. Each byte maps from 0..255 to 0..1. */
 
 #ifndef CURVE_TABLES_H
 #define CURVE_TABLES_H
 
 #include "base_definitions.h"
 
-/* The periodic curves. A regular one has one cycle in a unit of input. */
+/* The regular waves repeat once per unit of input. The variable waves change period within the table. */
 enum e_periodic_curve
 {
 	_periodic_curve_one = 0,  /* always 1 */
 	_periodic_curve_zero,     /* always 0 */
 	_periodic_curve_cosine,
-	_periodic_curve_cosine_variable,  /* its period changes, as do those of the next two with this word */
+	_periodic_curve_cosine_variable,
 	_periodic_curve_triangle,
 	_periodic_curve_triangle_variable,
 	_periodic_curve_ramp,
@@ -24,7 +23,7 @@ enum e_periodic_curve
 	k_periodic_curve_count
 };
 
-/* The transitions from 0 to 1 */
+/* Transition curves for a fraction of the way through an effect. */
 enum e_transition_curve
 {
 	_transition_curve_linear = 0,
@@ -38,10 +37,11 @@ enum e_transition_curve
 	k_transition_curve_count
 };
 
-/* For nonnegative input the result lies between 0 and 1. */
+/* Interpolates the periodic table, wrapping every 28 units. Nonnegative input gives a value in [0, 1].
+   A negative fractional sample position can give a result outside that range. */
 real __fastcall curve_evaluate_periodic(short curve, real input);
 
-/* Clamps input to [0, 1]. */
+/* Clamps input to [0, 1] and returns the transition value in the same range. Linear returns the clamped input. */
 real __fastcall curve_evaluate_transition(real input, short curve);
 
 #endif

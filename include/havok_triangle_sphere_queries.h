@@ -1,10 +1,10 @@
-/* The sphere tests take the triangle second. */
+/* Havok reports overlaps in triangle-first order after testing the sphere first. */
 
 #ifndef HAVOK_TRIANGLE_SPHERE_QUERIES_H
 #define HAVOK_TRIANGLE_SPHERE_QUERIES_H
 
-/* Without an agent, the overlap test computes the triangle's terms on each call. */
+/* Reports the pair only if the centre is closer to the triangle than the sum of the radii. */
 void __cdecl havok_triangle_sphere_penetrations(
-	void const *a, void const *b, void const *input, void *collector);
+	void const *triangle_body, void const *sphere_body, void const *input, void *collector);
 
 #endif

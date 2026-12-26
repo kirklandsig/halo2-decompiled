@@ -1,4 +1,5 @@
-/* The behavior that keeps the actors of a squad near the object that leads it (6). */
+/* When an actor falls behind its squad leader, it looks for a firing position near the leader and along the
+   direction of travel. */
 
 #ifndef ACTOR_BEHAVIOR_FOLLOW_LEADER_H
 #define ACTOR_BEHAVIOR_FOLLOW_LEADER_H
@@ -8,30 +9,32 @@
 struct s_slot;
 struct s_slot_handler_2;
 
-/* A squad follows its leader when its order sets 0x10 or sets 0x20 and names a linked squad. */
+/* The squad order can name the player as leader or direct the squad to follow another squad.
+   See s_scenario_order in scenario_squads.h for the areas and transitions in the same order. */
 struct s_scenario_order_follow_view
 {
 	byte unknown00[0x24];
-	dword flags;
+	dword flags; /* Follow the player or use the linked squad. */
 	byte unknown28[0x4e - 0x28];
-	short linked_squad_index;
+	short linked_squad_index; /* NONE if the order names no squad. */
 	byte unknown50[0x7c - 0x50];
 };
 
+/* The scenario holds the orders indexed by each squad. */
 struct s_scenario_follow_orders_view
 {
 	byte unknown000[0x244];
 	s_scenario_order_follow_view *orders;
 };
 
-/* Gives two squared distances to the leader: the one to keep, 10 units or 4 when neither is in a vehicle,
-   and the one beyond which the actor has fallen behind, half as far again. */
+extern s_slot_handler_2 g_actor_behavior_follow_leader;
+
+/* Writes squared distances to the leader. Keep 4 units away on foot or 10 if either is riding. The actor
+   falls behind at one and a half times that distance. Either output may be null. */
 void __fastcall actor_follow_squared_distances(
 	long actor_index, long object_index, real *distance_squared, real *maximum_distance_squared);
 
-/* Resets movement and saved path state when the behavior starts. */
+/* Resets movement and saved path state and always returns true. Leaves the slot alone. */
 bool __stdcall actor_behavior_start_reset_movement(long actor_index, s_slot *slot);
-
-extern s_slot_handler_2 g_actor_behavior_follow_leader;
 
 #endif

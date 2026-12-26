@@ -11,10 +11,10 @@ enum
 {
 	k_pool_alignment_mask = sizeof(dword) - 1,
 	k_bitmap_word_shift = 5,
-	k_bitmap_word_mask = (1 << k_bitmap_word_shift) - 1
+	k_bitmap_word_round_up = (1 << k_bitmap_word_shift) - 1
 };
 
-// A new map can now use the static pool.
+// Sets the flag that says the static memory pool is initialized, when a new map begins.
 // @retail 0x11cc10
 void static_memory_pool_mark_initialized(void)
 {
@@ -30,7 +30,7 @@ s_record_pool *record_pool_new_in_static_memory(long maximum_count, const char *
 	byte *pool_start = (byte *)(((dword)unaligned_start + k_pool_alignment_mask) & ~k_pool_alignment_mask);
 	// The in-use bitmap follows the records and occupies whole words.
 	long aligned_size = (pool_start - unaligned_start) + sizeof(s_record_pool) + maximum_count * record_size +
-		((maximum_count + k_bitmap_word_mask) >> k_bitmap_word_shift) * (long)sizeof(dword);
+		((maximum_count + k_bitmap_word_round_up) >> k_bitmap_word_shift) * (long)sizeof(dword);
 
 	g_game_state_block.size += aligned_size;
 	crc32_add_bytes(&g_game_state_block.checksum, &aligned_size, sizeof(aligned_size));

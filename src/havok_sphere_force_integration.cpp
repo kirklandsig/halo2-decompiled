@@ -27,15 +27,15 @@ inline __m128 havok_sphere_force_cross(__m128 const &a, __m128 const &b)
 void c_havok_sphere_motion::push_at(const __m128 &applied_force, const __m128 &point)
 {
 	force = _mm_add_ps(force, applied_force);
-	__m128 const &here = position;
-	add(havok_sphere_force_cross(_mm_sub_ps(point, here), applied_force));
+	__m128 const &centre_of_mass = position;
+	add(havok_sphere_force_cross(_mm_sub_ps(point, centre_of_mass), applied_force));
 }
 
 // Adding torque sets the fourth component to one even when the torque is zero.
 // @retail 0x319ca0
-void c_havok_sphere_motion::add_torque(const __m128 &vector)
+void c_havok_sphere_motion::add_torque(const __m128 &added_torque)
 {
-	torque = _mm_add_ps(torque, vector);
+	torque = _mm_add_ps(torque, added_torque);
 	torque.components[3] = 1.0f;
 }
 
@@ -43,17 +43,17 @@ void c_havok_sphere_motion::add_torque(const __m128 &vector)
 // @retail 0x319cd0
 void c_havok_sphere_motion::apply_accumulated(float const *step, __m128 const *gravity)
 {
-	float const t = *step;
-	linear_velocity.add_product(havok_sphere_step_splat(t * inverse_mass), force);
-	linear_velocity.add_product(havok_sphere_step_splat(t), *gravity);
-	linear_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - t * linear_damping)));
+	float const delta_time = *step;
+	linear_velocity.add_product(havok_sphere_step_splat(delta_time * inverse_mass), force);
+	linear_velocity.add_product(havok_sphere_step_splat(delta_time), *gravity);
+	linear_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - delta_time * linear_damping)));
 	force = _mm_setzero_ps();
-	angular_velocity.add_product(havok_sphere_step_splat(t * inverse_inertia), torque);
+	angular_velocity.add_product(havok_sphere_step_splat(delta_time * inverse_inertia), torque);
 	torque = _mm_setzero_ps();
-	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - t * angular_damping)));
+	angular_velocity.scale(havok_sphere_step_splat(havok_sphere_damping_maximum(0.0f, 1.0f - delta_time * angular_damping)));
 }
 
-// Point forces use the same torque operation as virtual slot 28.
+// A point force adds its moment directly to the sphere's torque accumulator.
 inline void c_havok_sphere_motion::add(__m128 const &vector)
 {
 	c_havok_sphere_motion::add_torque(vector);

@@ -1,10 +1,13 @@
-// Each query volume (type 2) in a pair receives the other body in its overlap callbacks.
-// The broad phase filters new pairs but reports removals without checking the filter.
+/* Each query volume (type 2) in a pair receives the other body in its overlap callbacks. The broad phase
+   filters new pairs but reports removals without checking the filter. */
+
 #ifndef HAVOK_VOLUME_NOTIFICATIONS_H
 #define HAVOK_VOLUME_NOTIFICATIONS_H
+
 #include "pair_island_recorder.h"
 
-// This flag requests a duplicate check before a volume adds a body. The notifier passes false for new pairs.
+/* This flag requests a duplicate check before a volume adds a body. The notifier passes false for new
+   pairs. */
 struct s_havok_overlap_check_flag
 {
 	bool value;
@@ -22,6 +25,7 @@ struct s_havok_overlap_check_flag
 
 class c_havok_volume_pair_body;
 
+/* The volume receives the other body on entry and exit. */
 class c_havok_volume_overlap_receiver
 {
 public:
@@ -32,53 +36,59 @@ public:
 	virtual void slot_4() {}
 	virtual void slot_5() {}
 	virtual void slot_6() {}
-	virtual void pair_added(c_havok_volume_pair_body *other, s_havok_overlap_check_flag flag) {}
+	virtual void pair_added(c_havok_volume_pair_body *other, s_havok_overlap_check_flag check_duplicates) {}
 	virtual void pair_removed(c_havok_volume_pair_body *other) {}
 };
 
+/* The collidable starts with the shape, key, placement and parent before the sweep handle. */
 struct s_havok_overlap_body_header
 {
-	long field_0;
-	long field_4;
-	long field_8;
-	long field_c;
+	long shape;
+	long key; // -1 for a standalone shape.
+	long placement;
+	long parent; // Address of the enclosing body, or zero.
 };
 
+/* The broad phase stores a pointer to this handle in each pair. */
 struct s_havok_overlap_pair_endpoint
 {
-	long field_0;
-	long field_4;
-	long type;
-	long field_c;
+	long sweep_box_index;
+	long object_id;
+	long type; // Broad phase type 2 identifies a volume.
+	long filter;
 };
 
-// Each pair points to the endpoints embedded in the two bodies. The notifier uses these pointers
-// to recover the bodies and find the volume handlers.
+/* Each pair points to the endpoints embedded in the two bodies. The notifier uses these pointers to
+   recover the bodies and find the volume handlers. */
 class c_havok_volume_pair_body : public s_havok_overlap_body_header, public s_havok_overlap_pair_endpoint
 {
 public:
 	c_havok_volume_overlap_receiver *handler;
 };
 
+/* The sweep reports a pair of handles. Either or both can belong to volumes. */
 struct s_havok_volume_overlap_pair
 {
 	s_havok_overlap_pair_endpoint *a;
 	s_havok_overlap_pair_endpoint *b;
 };
 
+/* The world installs this listener for broad phase pairs involving query volumes. */
 class c_havok_volume_pair_notifier : public c_havok_broadphase_pair_listener
 {
 public:
-	// The world allocates this four-byte handler with tag 0x1c.
+	enum { k_pair_listener_tag = 0x1c };
+
 	static void *operator new(unsigned int size)
 	{
-		return g_havok_block_allocator->allocate_block(size, 0x1c);
+		return g_havok_block_allocator->allocate_block(size, k_pair_listener_tag);
 	}
 	virtual ~c_havok_volume_pair_notifier();
 
-	// The broad phase calls slot_1 when an overlap begins and slot_2 when it ends.
-	virtual void slot_1(void const *pair);
-	virtual void slot_2(void const *pair);
+	/* Tells each volume about the new pair without checking for a duplicate. */
+	virtual void slot_1(void const *overlap);
+	/* Reports removal even if a listener refused the body on entry. */
+	virtual void slot_2(void const *overlap);
 };
 
 #endif

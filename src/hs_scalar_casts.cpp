@@ -80,7 +80,8 @@ int __stdcall hs_cast_sign_extend_integer(script_value integer)
 	return integer.s;
 }
 
-// The volatile store to the low 16 bits matches the original's code.
+// The volatile store to the low 16 bits matches the original's code. Narrowing leaves the upper 16 bits of the script
+// value untouched.
 // @retail 0x20a110
 script_value __stdcall hs_cast_narrow_integer(script_value integer)
 {

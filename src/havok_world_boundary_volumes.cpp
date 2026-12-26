@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
 // Six volumes outside the physics world detect bodies that cross its bounds.
-// Their common listener marks the component and requests deletion of locally controlled objects.
+// Their common listener marks the component as outside the world and requests deletion
+// of its object unless the object is a client copy.
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -29,7 +30,8 @@ struct c_contact_query_bounds_info
     __forceinline ~c_contact_query_bounds_info()
     {
         if (!(properties.capacity_and_flags & 0x80000000))
-            g_havok_memory_allocator->release_block((long)properties.data, (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
+            g_havok_memory_allocator->release_block((long)properties.data,
+                (properties.capacity_and_flags & 0x7fffffff) * 8, 0x12);
     }
 };
 

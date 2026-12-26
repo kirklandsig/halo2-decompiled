@@ -16,15 +16,15 @@ enum
 	_xmem_allocator_voice_8a = 0x8a
 };
 
-// Appends "xdemo " to the launch string when the demo disc's menu started the game. The result is
-// always true.
+// A launch from the demo menu appends "xdemo " with a trailing space. main_play_intro_movie
+// compares against "xdemo" without the space. This check always returns true.
 // @retail 0x12200
 bool launch_data_check_demo(void)
 {
-	DWORD type;
+	DWORD launch_type;
 	LAUNCH_DATA launch_payload_blob;
 
-	if (XGetLaunchInfo(&type, &launch_payload_blob) == ERROR_SUCCESS && type == LDT_TITLE &&
+	if (XGetLaunchInfo(&launch_type, &launch_payload_blob) == ERROR_SUCCESS && launch_type == LDT_TITLE &&
 		strcmp((char const *)&launch_payload_blob, "XDEMOS") == 0)
 	{
 		char const *cursor = g_launch_argument_string;
@@ -53,8 +53,8 @@ bool g_sound_driver_static_block_used;
 __forceinline LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes);
 #endif
 
-// Voice allocators use the voice pools. Only type 1 objects from the sound driver allocator use the
-// static block. All other requests use the default allocator.
+// Both voice allocator IDs use whichever pool the voice engine currently selects.
+// Every type 1 sound driver request gets the same static block. Other requests use the default allocator.
 // @retail 0x12280
 LPVOID __stdcall XMemAlloc(SIZE_T dwSize, DWORD dwAllocAttributes)
 {

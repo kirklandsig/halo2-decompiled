@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The taunt (behavior 0x79), which an actor performs once enough damage has added up since its last one, and
-   the trigger that picks the weapon slot a unit uses against its target (0x7b). */
+// The Juggernaut taunts with a melee flurry after taking enough damage (0x79).
+// The Sentinel chooses a weapon for its target between bursts (0x7b).
 
 #include "unit_request_dispatch.h"
 #include "string_handles.h"
@@ -80,7 +80,7 @@ s_slot_handler_0 g_actor_behavior_choose_weapon =
 	actor_behavior_choose_weapon_trigger
 };
 
-// Between bursts, choose a weapon for the target and the nearby group.
+// When not firing a burst, choose a weapon slot for the target and the nearby group.
 // @retail 0x257320
 short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *slot)
 {
@@ -100,7 +100,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 		real y_offset = target_position->y - actor->position.y;
 		real horizontal_distance = (real)sqrt(y_offset * y_offset + x_offset * x_offset);
 
-		// The second and third markers both use the weapon in the second slot.
+		// The second and third markers both look up the weapon in the second slot, as in the original.
 		// Keep the separate unit lookups so the compiler reloads the slots between calls.
 		s_object_marker marker;
 		long weapon_index = ((s_unit_record *)object_get(actor->unit_index))->weapon_object_indices[_weapon_slot_first];
@@ -118,7 +118,8 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			second_settings = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index,
 				object_get(weapon_index)->tag_index);
 
-		// Keep the first slot longer against a strong target when it is already selected.
+		// Against a strong target, keep slot one out to 1.5 times slot two's minimum horizontal range.
+		// The fallback when slot three is unavailable uses the full distance to the target.
 		long chosen_slot;
 		if (first_settings && ((is_strong_target && (!second_settings || second_settings->minimum_range > horizontal_distance ||
 			(current_slot == _weapon_slot_first &&
@@ -150,7 +151,7 @@ short __stdcall actor_behavior_choose_weapon_trigger(long actor_index, s_slot *s
 			goto done;
 		}
 
-		// Request a single weapon. Write both slot numbers as unsigned bytes.
+		// Select the primary weapon and clear the request for a secondary weapon.
 		*(byte *)&unit->desired_primary_slot = (byte)chosen_slot;
 		*(byte *)&unit->desired_secondary_slot = k_no_weapon_slot;
 	}

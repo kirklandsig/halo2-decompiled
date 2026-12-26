@@ -1,37 +1,49 @@
-/* The session shares game rules and player profiles with other machines. */
+/* Machines exchange player profiles, probe one another and advertise openings for parties and teams.
+   The connection tests and matchmaking rules help the party choose a host. */
 
 #ifndef NETWORK_SESSION_CODECS_H
 #define NETWORK_SESSION_CODECS_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "network_session_records.h"
 
-struct s_network_address_and_port;
 struct s_bitstream;
 struct s_player_appearance;
 struct s_message_identities;
 struct s_member_quality_collection;
-class c_network_game_session;
 
+/* A player or clan ID in a matchmaking message. The last four bytes hold the user flags. */
 struct s_message_identity
 {
-	dword words[3];
+	dword words[sizeof(XUID) / sizeof(dword)];
 };
 CHECK_SIZE(s_message_identity, 0xc);
 CHECK_OFFSET(s_message_identity, words, 0x0);
 
-/* Each party has a machine index in the summary. The two masks advertise sizes that can
-   join the session and sizes that can form a team of their own. */
+/* Matchmaking rates the players in the host's roster. Guests take slots but do not contribute levels. */
 struct s_matchmaking_ratings
 {
-	long average, maximum, minimum, player_count, rated_count;
-	s_message_identity identities[16];
-	long hopper_levels[16], hopper_ratings[16], adjusted_levels[16], machine_indices[16];
+	long average;  /* level of the rated players, or NONE if there are none */
+	long maximum;
+	long minimum;
+	long player_count;
+	long rated_count;
+	s_message_identity identities[MAXIMUM_PLAYERS_PER_SESSION];
+	long hopper_levels[MAXIMUM_PLAYERS_PER_SESSION];
+	long hopper_ratings[MAXIMUM_PLAYERS_PER_SESSION];
+	long adjusted_levels[MAXIMUM_PLAYERS_PER_SESSION];
+	long machine_indices[MAXIMUM_PLAYERS_PER_SESSION];
+
+	/* The roster lists one group per party. */
 	long group_count;
-	long rated_counts[16], total_counts[16], averages[16];
-	s_message_identity group_identities[16];
+	long rated_counts[MAXIMUM_PLAYERS_PER_SESSION];
+	long total_counts[MAXIMUM_PLAYERS_PER_SESSION];
+	long averages[MAXIMUM_PLAYERS_PER_SESSION];
+	s_message_identity group_identities[MAXIMUM_PLAYERS_PER_SESSION];  /* shared clan IDs */
 	long imbalance;
-	dword add_mask, group_mask;
+	dword add_mask;    /* bit zero admits a party of one */
+	dword group_mask;  /* sizes that can join as a whole team, also starting at one */
 };
 CHECK_SIZE(s_matchmaking_ratings, 0x364);
 CHECK_OFFSET(s_matchmaking_ratings, average, 0x0);
@@ -44,28 +56,36 @@ struct s_session_description_payload
 	short version;
 	short uses_local_transport;
 	long protocol;
-	long build;
+	long build;  /* either build number can be NONE */
 	long compatible_build;
 	long language;
-	byte session_id[8];
-	byte session_key[16];
-	byte host_address[36];
-	long host_downstream_bandwidth;
+	byte session_id[sizeof(XNKID)];
+	byte session_key[sizeof(XNKEY)];
+	byte host_address[sizeof(XNADDR)];
+	long host_downstream_bandwidth;  /* both rates in bits per second */
 	long host_upstream_bandwidth;
 	long public_player_count;
 	long private_player_count;
 	long open_public_slot_count;
 	long available_slot_count;
-	union { dword party_size_mask; long signed_party_size_mask; };
-	union { dword team_size_mask; long signed_team_size_mask; };
+	union
+	{
+		dword party_size_mask;
+		long signed_party_size_mask;
+	};
+	union
+	{
+		dword team_size_mask;
+		long signed_team_size_mask;
+	};
 	long matchmaking_list_index;
-	long elapsed_time;
+	long elapsed_time;  /* seconds since the session started */
 	long average_level;
 	long maximum_level;
 	long minimum_level;
 	long adjusted_minimum_level;
 	long group_count;
-	dword identities[16][3];
+	dword identities[MAXIMUM_PLAYERS_PER_SESSION][sizeof(s_message_identity) / sizeof(dword)];  /* clan IDs */
 };
 CHECK_SIZE(s_session_description_payload, 0x14c);
 CHECK_OFFSET(s_session_description_payload, version, 0x0);
@@ -104,6 +124,7 @@ bool __fastcall transport_security_connect(const s_network_address_and_port *add
 /* Returns an e_transport_connect_status. */
 long __fastcall transport_security_get_connect_status(const s_network_address_and_port *address);
 
+/* Fill the eight bytes of a session ID, retrying until at least one byte is nonzero. */
 void __fastcall transport_get_random_identifier(byte *buffer);
 
 /* The transport keeps the console's six-byte Ethernet address separately from its network address. */
@@ -115,37 +136,37 @@ void __fastcall qos_attempts_initialize(void);
 /* Shutdown releases every outstanding lookup before marking the pool unavailable. */
 void __fastcall qos_attempts_release_all(void);
 
-/* A zero color or model code decodes to NONE. The emblem indices and flags use their stored values. */
-bool __fastcall player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance);
-
-/* An absent clan ID clears both the ID and the clan name. Missing playlist and rating values become NONE.
-   The enclosing message checks for stream overflow. */
-byte __fastcall player_properties_decode(s_bitstream *stream, void *destination);
-
-/* A probe supplies the reply size in bytes. An empty or truncated reply fails the search check. */
-bool __fastcall matchmaking_session_decode_buffer(
-	const byte *reply, long reply_size, s_session_description_payload *description);
-
-/* A party shares a clan only if it has players and every player has the same nonzero clan ID. The two
-   optional flags report missing IDs and conflicting IDs independently. */
-bool __fastcall session_players_share_group(
-	const s_message_identities *message, s_message_identity *common, bool *missing_out,
-	bool *different_out);
-
-void __fastcall player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance);
-
-/* The current host starts as the default. */
+/* Start with current_host or NONE. A replacement must reach every machine, meet the connection limits
+   and improve upload bandwidth by the configured margin. Each output is optional. Rates are bits per second. */
 void __fastcall network_session_choose_best_host(
 	long current_host, const s_member_quality_collection *collection, long *host_out, long *download_out,
 	long *upload_out, long *player_limit_out);
+
+/* Zero represents NONE for colors and model. The decoder returns whether the appearance is valid. */
+void __fastcall player_appearance_encode(s_bitstream *stream, const s_player_appearance *appearance);
+bool __fastcall player_appearance_decode(s_bitstream *stream, s_player_appearance *appearance);
+
+/* The clan name travels only with a clan ID. The rated playlist has its own presence bit, and its adjusted
+   level, original level and rating can each be absent. */
+void __fastcall player_properties_encode(s_bitstream *stream, const void *source);
+
+/* An absent clan ID clears both the ID and the clan name. Missing playlist and rating values become NONE.
+   Check the name, appearance, team and access level. The enclosing message checks for stream overflow. */
+byte __fastcall player_properties_decode(s_bitstream *stream, void *destination);
+
+/* A party shares a clan only if it has players and every player has the same nonzero clan ID. On success, copy
+   the ID to common if supplied. The optional flags report missing and conflicting IDs independently. */
+bool __fastcall session_players_share_group(
+	const s_message_identities *message, s_message_identity *common, bool *missing_out,
+	bool *different_out);
 
 /* The host advertises the party and team sizes it can accept. Bit zero in either mask represents one
    player. The session age is in seconds. */
 void __fastcall matchmaking_session_encode(s_bitstream *stream, const s_session_description_payload *message);
 
-/* The clan name travels only with a clan ID. The rated playlist has its own presence bit, and its adjusted
-   level, original level and rating can each be absent. */
-void __fastcall player_properties_encode(s_bitstream *stream, const void *source);
+/* A probe supplies the reply size in bytes. An empty or truncated reply fails the search check. */
+bool __fastcall matchmaking_session_decode_buffer(
+	const byte *reply, long reply_size, s_session_description_payload *description);
 
 /* Matchmaking checks whether the roster fits the playlist and whether open slots can make up for uneven
    teams. On success it reports player levels and the party sizes that can join. */

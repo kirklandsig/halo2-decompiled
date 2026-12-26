@@ -19,7 +19,7 @@ void __cdecl havok_child_transform_free(void *block)
 	g_havok_memory_allocator->release_block((long)block, sizeof(c_child_transform), _havok_memory_tag_shape);
 }
 
-// Each allocation stores its size in bytes after its virtual table pointer.
+// The sweep and variable-sized shapes store their allocation size in bytes after the virtual table pointer.
 struct s_havok_allocation_header
 {
 	long field_0;
@@ -30,14 +30,16 @@ struct s_havok_allocation_header
 // @retail 0x1c24d0
 void __cdecl havok_axis_sweep_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_broad_phase);
+	g_havok_memory_allocator->release_block((long)block,
+		((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_broad_phase);
 }
 
 // Frees a collision shape with the size it keeps.
 // @retail 0x1c2560
 void __cdecl havok_shape_block_free(void *block)
 {
-	g_havok_memory_allocator->release_block((long)block, ((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_shape);
+	g_havok_memory_allocator->release_block((long)block,
+		((s_havok_allocation_header *)block)->allocation_size, _havok_memory_tag_shape);
 }
 
 // The two interfaces of a collision filter that have destructors: the one for the children of a shape
@@ -68,8 +70,8 @@ public:
 	virtual void havok_ray_can_hit_child() = 0;
 };
 
-// Destroys the bases of a filter, the last one first. The original's destructors that do this are the ones
-// of pair_filter_base and c_havok_collision_group_filter in havok_filter_destructors.cpp.
+// Destroys the ray collection interface, the collection interface and the reference-counted base,
+// in the same order as the group filter destructors in havok_filter_destructors.cpp.
 void havok_filter_destroy_bases(c_havok_collision_filter_base *filter)
 {
 	static_cast<c_havok_ray_collection_filter *>(filter)->c_havok_ray_collection_filter::~c_havok_ray_collection_filter();

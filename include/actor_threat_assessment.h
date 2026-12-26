@@ -1,13 +1,12 @@
-/* How an actor judges its situation: how well it hears and sees, how threatening each prop is and which
-   one it targets, how alert it is, and whether it stands in a friend's line of fire. */
+/* Actors rate what they see and hear, weigh threats and choose a combat target.
+   They also check whether they or a friend are in the line of fire. */
 
 #ifndef ACTOR_THREAT_ASSESSMENT_H
 #define ACTOR_THREAT_ASSESSMENT_H
 
 #include "base_definitions.h"
 
-// In increasing order of danger. The same levels select the minimum alert state
-// and the weights for felt threat in the AI globals.
+/* In increasing order of danger. Each level selects a minimum alert state and a weight for felt threat. */
 enum e_prop_threat_level
 {
 	_threat_none = 0,
@@ -38,76 +37,86 @@ struct s_prop_datum;
    velocity of its outermost parent. */
 void __fastcall prop_sample_object_motion(long object_index, s_object_motion_view *result);
 
-/* Scores enemies and enemy bodies by distance, weapon range, awareness and strength
-   advantage. */
+/* Score enemies and enemy bodies by range, awareness and relative strength.
+   Ignored, unnoticed or nonhostile props score zero. */
 real __stdcall actor_score_target(long actor_index, long prop_ref_index);
 
-/* Returns 0 for an inaudible sound, 3 for an audible type of 3 or higher and 2 for other audible sounds. */
+/* Return 0 for silence, 2 for audible sounds of types 1 and 2, or 3 for higher audible types.
+   Type zero is silent. Both clusters must be known. Restricted perception reduces the hearing range. */
 short __fastcall actor_rate_audibility(
 	long actor_index, s_perception_origin_view const *origin, point3f const *point,
-	s_location const *location, short type, short mode);
+	s_location const *location, short sound_type, short perception_mode);
 
-/* Rates sight from 0 (unseen) to 1 (barely visible), 2 (clear) or 3 (clear and closer than 6 units). */
+/* Rate sight from 0 (unseen) to 1 (faint), 2 (clear) or 3 (clear within 6 units).
+   Mode 1 caps the result at 1 and modes other than 0 and 1 give 0. An optional endpoint allows
+   testing along a segment. Clear out_of_range before use. Only a failed range test sets it. */
 short __fastcall actor_rate_visual_detection(
 	point3f const *origin, long actor_index, point3f const *point, point3f const *endpoint, char posture,
-	short mode, bool use_facing, bool *out_of_range);
+	short perception_mode, bool use_facing, bool *out_of_range);
 
 /* Notes that the actor failed to reach the prop, or clears that note, and recalculates the target score. */
 void __fastcall prop_mark_unreachable(long prop_ref_index, long actor_index, bool active);
 
-/* Changes or clears the current target and recalculates the scores of both the old and new targets. */
+/* Set the target or clear it for NONE. Recalculate the scores of the old and new targets. */
 void __fastcall actor_change_combat_focus(long prop_ref_index, long actor_index);
 
 /* Clears the recent attacker flag and its timer for every prop the actor tracks. */
 void __fastcall actor_clear_recent_attacker_flags(long actor_index);
 
-/* The strength of a unit in combat, zero for a dead one: the base value of its character, or of a player
-   from the globals, plus the values of its vehicle seat and its two weapons, plus a bonus from the
-   globals while its actor pursues aggressively. */
+/* Return zero for a dead unit. Add the seat and weapon strengths and any aggressive pursuit
+   bonus to the character's base strength or the player strength from the AI globals. */
 real __fastcall unit_get_combat_strength(long object_index);
 
-/* Within 30 horizontal degrees of the firing direction, rates the offset from the line. */
+/* Rate position against a shot from point along direction. Return 2 in the line of fire,
+   1 nearby or 0 outside, including outside the 30 degree horizontal cone. Optional outputs give
+   horizontal distance from point and the offset toward the line inside the cone. */
 short __fastcall ai_rate_firing_line_proximity(
 	point3f const *point, vector3f const *direction, point3f const *position, real *distance,
 	vector3f *offset_to_line);
 
-/* Gives the direction in which the unit behind a prop fires, and whether it does or may do so soon. */
+/* Return whether the unit behind a prop is firing or may fire soon. For a player, count
+   recent shots or aim toward a known enemy. Swarms return false. */
 bool __fastcall prop_get_firing_direction(long actor_index, long prop_ref_index, vector3f *direction);
 
 /* Checks whether the base strength of the character meets the global actor threshold. */
 bool __fastcall actor_has_high_base_strength(long actor_index);
 
+/* Return the current target's threat level, or zero for a missing or untracked target. */
 short __fastcall actor_get_target_threat_level(s_actor_view *actor);
 
 /* Updates felt and smoothed threat, activity and the risk of friendly fire. */
 void __fastcall actor_update_threat_and_friendly_fire(long actor_index);
 
 /* Checks whether the actor behind a prop meets the global threshold for base strength. */
-bool __fastcall prop_has_strong_actor(long node_index);
+bool __fastcall prop_has_strong_actor(long prop_ref_index);
 
-bool __fastcall prop_has_powerful_weapon(long node_index);
+/* Compare the prop unit's selected weapon with the global weapon strength threshold. */
+bool __fastcall prop_has_powerful_weapon(long prop_ref_index);
+
+/* Apply the same weapon test to the actor's unit. Return false without a unit. */
 bool __fastcall actor_has_powerful_weapon(long actor_index);
 
-/* Advances the timers of a prop: the recent event, the time since death, the time since it hit the actor,
-   which counts as recent for 1.5 seconds, and the time in sight. */
+/* Advance the event, death, attacker and sight timers. A hit counts as recent for 1.5 seconds. */
 void __fastcall prop_ref_tick_timers(s_prop_datum *node);
 
-/* Reports the first pending region response and optionally its remaining ticks. */
+/* Check the first pending region response on a destroyed object. If supplied, remaining_ticks_out
+   receives its remaining ticks or NONE when there is no pending response. */
 bool __fastcall object_has_pending_region_damage(long object_index, short *remaining_ticks_out);
 
-/* Rates how directly a prop faces the actor: 0 within 7 degrees or with its line of aim passing within 0.5
-   units, 1 within 25 degrees or 1.5 units, 2 within 60 degrees, 3 within 90, 4 facing away. direction
-   points from the actor to the prop. */
+/* The direction points from the actor to the prop. Return 0 for aim within 7 degrees or
+   passing within 0.5 units, 1 within 25 degrees or 1.5 units, 2 within 60 degrees,
+   3 within 90 degrees and 4 facing away. */
 long __fastcall prop_classify_facing(vector3f const *direction, vector3f const *facing, real distance);
 
-/* Returns the increase in notice progress per tick. */
-real __fastcall actor_get_prop_notice_increment(long actor_index, long node_index, short perception_level);
+/* Return the increase in notice per tick for perception levels 0 to 3. The actor notices
+   the prop when progress reaches one. */
+real __fastcall actor_get_prop_notice_increment(long actor_index, long prop_ref_index, short perception_level);
 
 /* Counts enemies and nearby allies, records the greatest threat and picks the highest positive target
    score independently. */
 void __fastcall actor_assess_combat_situation(long actor_index);
 
-/* Updates one prop at once, as perceived from the place that suits its last known position. */
+/* Update one prop immediately. A swarm uses the creature nearest the last known position. */
 void __fastcall actor_force_prop_update(long actor_index, long prop_ref_index);
 
 #endif

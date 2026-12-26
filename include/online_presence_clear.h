@@ -1,6 +1,8 @@
+/* When sign-in changes, tell friends that each connected player is in the menus without a session. */
+
 #ifndef ONLINE_PRESENCE_CLEAR_H
 #define ONLINE_PRESENCE_CLEAR_H
-/* Helpers for walking over the users of the four controllers. */
+
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
@@ -14,7 +16,7 @@ static inline XUID *online_user_get_xuid(XONLINE_USER *user)
 	return xuid;
 }
 
-/* the controller after this one, or NONE after the last */
+/* Returns the next controller, or NONE after the last or for an invalid index. */
 static inline long controller_index_next(long index)
 {
 	long next = NONE;
@@ -23,7 +25,7 @@ static inline long controller_index_next(long index)
 	return next;
 }
 
-/* Publishes the presence "in a menu, without a session" for every signed-in user who is not a guest. */
+/* Reads one user per controller. Skips guests, empty slots and failed sign-ins. Sends only while connected. */
 void __fastcall online_presence_clear(XONLINE_USER *users);
 
 #endif

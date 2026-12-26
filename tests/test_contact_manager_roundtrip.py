@@ -1,7 +1,9 @@
-"""Construct a manager and exercise its eight-slot interface against retail.
+"""Compare a contact manager's virtual calls with the retail XBE.
 
-Allocation, entity ownership, motion queries and the final listener callbacks
-are synthetic. Contact storage and the world/entity listener dispatchers run.
+Pytest supplies both images through the solver_images fixture from
+test_solver_rows. Unicorn runs contact storage and listener dispatch.
+Hooks handle allocation, solver accounting, entity and world registration,
+motion queries and the individual listener callbacks.
 """
 import random
 import struct
@@ -125,17 +127,20 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                 return_from_hook(machine, 8)
 
             def event(machine, va, size, user):
+                """Record listener calls for creation (0), removal (1) and refresh (2)."""
                 kind = EVENTS.index(va)
                 listener = machine.reg_read(UC_X86_REG_ECX)
                 source_index, index = words(machine, listener + 4, 2)
                 event_, = words(machine, machine.reg_read(UC_X86_REG_ESP) + 4, 1)
                 payload = bytes(machine.mem_read(event_, 20 if kind else 36))
+                # Creation and removal leave two padding bytes after the ID.
+                # A refresh starts with a four-byte manager pointer.
                 if kind != 2:
                     payload = payload[:2] + payload[4:]
                 calls.append(('event', kind, source_index, index, payload))
-                expected_world = 0 if source_index == 0 else sources[source_index]
-                assert words(machine, event_ + 0x10, 1)[0] == expected_world
-                # Real dispatch must compact a listener that removes itself.
+                expected_receiving_entity = 0 if source_index == 0 else sources[source_index]
+                assert words(machine, event_ + 0x10, 1)[0] == expected_receiving_entity
+                # Clear this listener's slot during delivery. Dispatch closes the gap afterward.
                 if kind == 2 and index == 2 and seed & 1:
                     array = ARRAYS + source_index * 0x20
                     for j in range(3):
@@ -151,6 +156,7 @@ def test_constructed_contact_manager_interface(solver_images, precision):
                 hooks.append((va if original else address(symbols, names[va]), callback))
 
             def run(entry, args, destroyed=False):
+                """Run one call and return EAX. Normalize vtables only in the saved snapshot."""
                 nonlocal heap
                 heap = bytearray(execute(uc, entry, heap, args, MANAGER, hooks, precision))
                 normalized = bytearray(heap)

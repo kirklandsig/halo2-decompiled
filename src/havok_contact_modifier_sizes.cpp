@@ -3,6 +3,8 @@
 
 #include "havok_contact_constraints.h"
 
+// A callback has an 8-byte header. Velocity uses one 0x20-byte payload.
+// Mass scaling adds a 0x18-byte modifier header and two 0x30-byte payloads with their headers.
 #define k_velocity_bias_operation_bytes 0x28
 #define k_mass_scale_operation_bytes 0x88
 

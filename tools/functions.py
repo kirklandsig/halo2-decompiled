@@ -1,7 +1,9 @@
-"""Discover XBE function boundaries, calls, jump tables and compiler style.
+"""Discover function boundaries, calls and jump tables in XBE code.
 
-inventory.py uses discover(image). Run python tools/functions.py FILE to
-print the number of functions found.
+inventory.py calls discover for each code section. disasm.py uses the switch
+table decoder and d3d_call_audit.py uses body_calls to check direct calls.
+Run python tools/functions.py FILE to count functions, bytes and jump tables
+in the XBE's .text section.
 """
 import bisect
 import struct
@@ -13,12 +15,16 @@ from capstone import x86
 
 from xbe import Section, load
 
-MAX_TABLE = 512
-MAX_BODY = 0x4000   # a jump forward farther than this leaves the function
+MAX_TABLE = 512    # maximum entries to examine in one switch table
+MAX_BODY = 0x4000  # maximum distance in bytes from the function start to a local jump target
 
 
 @dataclass
 class Function:
+    """A traced function occupies [start, end), including its jump tables.
+    calls and tail_jumps hold target addresses. Each table is a tuple of
+    (start address, entry width in bytes, entry count)."""
+
     start: int
     end: int
     calls: set = field(default_factory=set)
@@ -60,7 +66,8 @@ class _Code:
         return self.lo <= va < self.hi
 
     def at(self, va):
-        """The instruction at va, or None."""
+        """Decode one instruction at va, or return None if decoding fails.
+        A 16-byte window holds even the longest x86 instruction (15 bytes)."""
         o = va - self.lo
         return next(self.md.disasm(self.bytes[o:o + 16], va), None)
 
@@ -73,8 +80,9 @@ class _Code:
         return self.bytes[o] if 0 <= o < len(self.bytes) else None
 
     def boundary(self, va):
-        """Whether va looks like a function start: the start of the code, after
-        int3 padding or a ret, or aligned to 16."""
+        """Recognize a possible start at the section beginning, a 16-byte
+        boundary, or just after int3 (CC), ret (C3) or ret imm16 (C2 plus
+        two bytes). These byte patterns can also occur inside instructions."""
         if va == self.lo or va % 16 == 0:
             return True
         o = va - self.lo
@@ -88,11 +96,12 @@ class _Code:
 
 
 def _bound_check(code, block):
-    """What the code before a switch jump says about its tables: (bound,
-    index) where bound is the entry count from the bound check `cmp r, imm`
-    whose flags go to a `ja` (None without one), and index is the displacement
-    of a `movzx r, byte ptr [r + table]` from the code after that check (None
-    without one: a one-level switch)."""
+    """Return (entry count, byte index table displacement) for a switch.
+    Either value can be None.
+
+    Scan backwards for a byte load by movzx and the nearest cmp with an
+    immediate. Treat the immediate as the largest allowed index only if
+    the first following jump, setcc or cmovcc is ja."""
     bound, index = 0, None
     for k in range(len(block) - 1, -1, -1):
         ins = block[k]
@@ -109,9 +118,10 @@ def _bound_check(code, block):
 
 
 def _entries(code, table, valid, limit=MAX_TABLE):
-    """How many dwords from table, at most limit, are case labels (valid) or
-    null. Retail-specific: switches without a bound check can have null
-    entries, for index values the code never takes."""
+    """Count up to limit consecutive four-byte case addresses at table.
+    Stop at an invalid address or a pointer into the table read so far.
+    Retail switches without a bound check can have null entries for unused
+    index values, so those entries count too."""
     n = 0
     while n < limit:
         t = code.dword(table + 4 * n)
@@ -121,27 +131,28 @@ def _entries(code, table, valid, limit=MAX_TABLE):
     return n
 
 
-def _index_table(code, va, n, bound):
-    """The byte index table of a two-level switch with n case labels, at va:
-    its length, or None if the bytes there are not one. With a bound the
-    length is known; without one the table runs while its bytes index the n
-    labels. Every label is used, so the largest index is n - 1."""
+def _index_table(code, va, label_count, bound):
+    """Return the length of a candidate byte index table at va, or None.
+    Read bound bytes if known. Otherwise read while the indices fit the
+    label table, up to MAX_TABLE entries. In either case the largest index
+    must select the last label."""
     if bound:
         indices = [code.byte(va + k) for k in range(bound)]
         if None in indices:
             return None
     else:
         indices = []
-        while len(indices) < MAX_TABLE and (b := code.byte(va + len(indices))) is not None and b < n:
+        while len(indices) < MAX_TABLE and (b := code.byte(va + len(indices))) is not None and b < label_count:
             indices.append(b)
-    return len(indices) if indices and max(indices) == n - 1 else None
+    return len(indices) if indices and max(indices) == label_count - 1 else None
 
 
 def switch_tables(code, block, jump, valid):
-    """The tables of the switch jump `jmp [r*4 + table]` that ends block, as
-    [(va, 4, labels), (va, 1, indices)] (the second only for a two-level
-    switch), or [] if they do not read as a switch. valid(t) says whether t can
-    be a case label of the function.
+    """Find the tables used by the `jmp [r*4 + table]` at the end of block.
+    Return a list of (address, entry width in bytes, entry count), or [] if
+    no table fits. A two-level switch has a table of four-byte case addresses
+    followed by a table of one-byte indices into it. valid(t) tests whether
+    address t can be a case label in this function.
 
     MSVC 7.1 places a switch's tables after the function's code: the label
     table, then a two-level switch's byte index table right after it. A
@@ -152,23 +163,26 @@ def switch_tables(code, block, jump, valid):
     bound, index = _bound_check(code, block)
     labels = _entries(code, table, valid)
     if index is not None:
-        # the index table follows the label table: the longest label table
-        # whose index table fits, checked with the bound first
-        for b in (bound, None):
-            for n in range(labels, 0, -1):
-                m = _index_table(code, table + 4 * n, n, b)
-                if m and index < table + 4 * n + m:
-                    return [(table, 4, n), (table + 4 * n, 1, m)]
+        # Try the longest label table first. If no split fits the bound,
+        # try again using the contents to find the end of the index table.
+        # The displacement can precede the table by the lowest case value.
+        for index_bound in (bound, None):
+            for label_count in range(labels, 0, -1):
+                index_count = _index_table(code, table + 4 * label_count, label_count, index_bound)
+                if index_count and index < table + 4 * label_count + index_count:
+                    return [(table, 4, label_count), (table + 4 * label_count, 1, index_count)]
     elif bound and _entries(code, table, valid, bound) == bound:
         return [(table, 4, bound)]
-    # no usable bound: as many labels as there are
+    # Fall back to the label scan. An all-null table gives no evidence of a switch.
     if any(code.dword(table + 4 * k) for k in range(labels)):
         return [(table, 4, labels)]
     return []
 
 
 def _trace(code, start, starts):
-    """Recursive descent from start. Returns the Function."""
+    """Trace reachable instructions from start and return a Function.
+    A jump to another address in starts is a tail call. A preceding int3
+    gives a tentative tail call that the trace can reconsider."""
     fn = Function(start, start)
     seen, work = fn.code, [start]
     padded = set()  # tail-jump targets taken for functions only for the int3 before them
@@ -207,7 +221,9 @@ def _trace(code, start, starts):
 
 
 def body_calls(data, va):
-    """Reachable direct rel32 CALLs as (opcode offset, target), within one known function."""
+    """Trace one function whose data begins at va. Return a set of
+    (offset in data, absolute target address) for reachable five-byte
+    calls encoded as E8 followed by a four-byte relative displacement."""
     section = Section('', va, len(data), 0, len(data), 0)
     fn = _trace(_Code(section, data), va, set())
     return {(site - va, target) for site, target, kind in fn.sites
@@ -221,6 +237,9 @@ def is_switch_jump(code, op):
 
 
 def _follow_jump(code, fn, work, near, tail, padded, block):
+    """Classify the jmp ending block. Queue local targets in work and record
+    tail calls, switch tables or an untraceable exit in fn. near tests case
+    labels and tail identifies direct jumps that leave the function."""
     ins = block[-1]
     va, op = ins.address, ins.operands[0]
     if op.type == x86.X86_OP_IMM:
@@ -249,7 +268,9 @@ def _follow_jump(code, fn, work, near, tail, padded, block):
 
 
 def _descend(code, fn, seen, work, near, tail, padded):
-    """The descent of _trace, until its work list is empty."""
+    """Trace each address in work until the path ends or reaches seen code.
+    Record instruction sizes in seen and queue further branch targets.
+    Keep the fall-through path in block so a switch can find its bound check."""
     while work:
         va = work.pop()
         block = []
@@ -261,23 +282,23 @@ def _descend(code, fn, seen, work, near, tail, padded):
             seen[va] = ins.size
             block.append(ins)
             fn.end = max(fn.end, va + ins.size)
-            m = ins.mnemonic
+            mnemonic = ins.mnemonic
             op = ins.operands[0] if ins.operands else None
-            if m == 'call' and op.type == x86.X86_OP_IMM:
+            if mnemonic == 'call' and op.type == x86.X86_OP_IMM:
                 fn.calls.add(op.imm)
                 fn.sites.append((va, op.imm, 'call'))
                 if op.imm in code.never:
                     _restores(code, va + ins.size, seen, fn)
                     break
-            elif m == 'jmp':
+            elif mnemonic == 'jmp':
                 _follow_jump(code, fn, work, near, tail, padded, block)
                 break
-            elif m.startswith('j') or m.startswith('loop'):
+            elif mnemonic.startswith('j') or mnemonic.startswith('loop'):
                 if op.type == x86.X86_OP_IMM and near(op.imm):
                     work.append(op.imm)
                 else:
                     fn.exits = True
-            elif m in ('ret', 'int3', 'hlt'):
+            elif mnemonic in ('ret', 'int3', 'hlt'):
                 fn.exits = True  # int3 and hlt too, to be safe
                 break
             va += ins.size
@@ -286,10 +307,9 @@ def _descend(code, fn, seen, work, near, tail, padded):
 
 
 def _restores(code, va, seen, fn):
-    """Takes into fn the pops at va, after a call that never returns. The
-    compiler emits no code after such a call, except the pops that restore
-    registers the call's set-up saved (retail 0x2305ef: call 0x2238f4 ; pop
-    esi, then the next function)."""
+    """Include consecutive register pops at va in fn after a call that never
+    returns. The compiler can still emit register restores there. At retail
+    0x2305ef the call to 0x2238f4 is followed by pop esi, then another function."""
     while (code.inside(va) and va not in seen and (ins := code.at(va)) is not None
            and ins.mnemonic == 'pop' and ins.operands[0].type == x86.X86_OP_REG):
         seen[va] = ins.size
@@ -298,7 +318,8 @@ def _restores(code, va, seen, fn):
 
 
 def _merge_tables(fn):
-    """A label table read without a bound runs on into the next switch's."""
+    """Remove duplicate tables and trim each label table at the next one's
+    start. A scan without a bound can mistake two adjacent tables for one."""
     label_tables = sorted({t for t, width, _ in fn.tables if width == 4})
     tables = set()
     for table, width, count in fn.tables:
@@ -309,7 +330,8 @@ def _merge_tables(fn):
 
 
 def _pointer_starts(image, code):
-    """Pointers into the code from data sections, at function boundaries."""
+    """Return possible function starts referenced by four-byte words in
+    every section except the one being traced."""
     found = set()
     for s in image.sections:
         if s is code.section:
@@ -323,8 +345,9 @@ def _pointer_starts(image, code):
 
 
 def _sweep_starts(code):
-    """Returns (direct call targets, code immediates (push/mov) at boundaries,
-    {push site: code address it pushes})."""
+    """Scan the section once. Return direct call targets, 16-byte-aligned
+    code addresses in push/mov immediates, and a map from push sites to
+    the code addresses they push. The map also includes unaligned addresses."""
     calls, immediates, pushes = set(), set(), {}
     lite = Cs(CS_ARCH_X86, CS_MODE_32)
     lite.skipdata = True
@@ -346,27 +369,28 @@ MAX_ARGUMENT_WALK = 24  # instructions from a push to the call that takes it
 
 
 def _argument_slot(code, site):
-    """(callee, n) when the push at site is argument n (0 is the first) of the
-    direct call it feeds: the pushes between them, following unconditional
-    jumps and falling through conditional ones. None when the stack is touched
-    otherwise first, or no direct call comes."""
-    va, n = site + code.at(site).size, 0
+    """Estimate which stack argument the push at site supplies.
+    Return (callee, zero-based argument position), counting later pushes
+    before the direct call. Follow direct jumps and take the fall-through
+    path at conditional branches. Return None if the walk loses track of
+    the stack or reaches its instruction limit without finding the call."""
+    va, position = site + code.at(site).size, 0
     for _ in range(MAX_ARGUMENT_WALK):
         ins = code.at(va) if code.inside(va) else None
         if ins is None:
             return None
-        m = ins.mnemonic
+        mnemonic = ins.mnemonic
         op = ins.operands[0] if ins.operands else None
-        if m == 'push':
-            n += 1
-        elif m == 'call':
-            return (op.imm, n) if op.type == x86.X86_OP_IMM else None
-        elif m == 'jmp':
+        if mnemonic == 'push':
+            position += 1
+        elif mnemonic == 'call':
+            return (op.imm, position) if op.type == x86.X86_OP_IMM else None
+        elif mnemonic == 'jmp':
             if op.type != x86.X86_OP_IMM:
                 return None
             va = op.imm
             continue
-        elif (m in ('pop', 'ret', 'leave', 'int3', 'hlt') or m.startswith(('push', 'pop'))
+        elif (mnemonic in ('pop', 'ret', 'leave', 'int3', 'hlt') or mnemonic.startswith(('push', 'pop'))
               or (ins.operands and op.type == x86.X86_OP_REG and op.reg == x86.X86_REG_ESP)):
             return None
         va += ins.size
@@ -374,9 +398,9 @@ def _argument_slot(code, site):
 
 
 def _argument_starts(code, pushes, slots, functions):
-    """Code addresses pushed as an argument of a call that, at the same
-    argument, also takes a known function start (a callback slot), where the
-    traces decoded an instruction. slots caches _argument_slot per site."""
+    """Find possible callbacks by grouping pushes by callee and argument position.
+    If a group contains a known function start, return its other addresses
+    where a trace decoded an instruction. slots caches _argument_slot by push site."""
     by_slot = {}
     for site, v in pushes.items():
         if site not in slots:
@@ -388,8 +412,8 @@ def _argument_starts(code, pushes, slots, functions):
 
 
 def _covering(functions, va):
-    """The functions whose traced extent holds va, other than one starting there
-    (functions is sorted by start)."""
+    """Find earlier traces that cover va in functions sorted by start.
+    Limit the backward search to four times MAX_BODY (64 KiB)."""
     starts = list(functions)
     i = bisect.bisect_left(starts, va)
     out = []
@@ -410,7 +434,9 @@ def _straddled(functions, addresses):
     """The addresses that lie inside an instruction another trace decoded."""
     ordered = dict(sorted(functions.items()))
     return {a for a in addresses
-            if any(f.code.get(b, 0) > a - b for f in _covering(ordered, a) for b in range(a - 15, a))}
+            if any(f.code.get(b, 0) > a - b
+                   for f in _covering(ordered, a)
+                   for b in range(a - 15, a))}  # x86 instructions occupy at most 15 bytes
 
 
 def _spans(functions):
@@ -451,11 +477,10 @@ def _gaps(code, functions, memo):
 
 
 def _clamp(functions):
-    """Cut each function at the next function's start, so extents never overlap
-    (descent can run on into the next function past a call not known never to
-    return, or where a tail jump to the next function is left out).
-    Jump tables sit before the next function, so they survive. Calls and tail
-    jumps whose site was cut off are dropped."""
+    """Cut overlapping traces at the next function's start, in address order.
+    A trace can run into another function if it misses a tail call or follows
+    a call that never returns. Drop calls and tail jumps at or beyond the cut,
+    and tables that start there or later. Keep the original sites and code."""
     starts = list(functions)
     for fn, nxt in zip(functions.values(), starts[1:]):
         if fn.end > nxt:
@@ -479,10 +504,12 @@ def _trace_all(code, queue, starts, functions, rejected=frozenset()):
 
 
 def _never_return(code, functions, starts):
-    """Adds to code.never the functions that never return: no path of theirs
-    leaves but by a tail jump to another such function (retail 0x2238f4 ends
-    in a jump to itself), and re-traces their callers, which then end at the
-    call (and its restores). Returns whether it re-traced any."""
+    """Find functions with no exit except tail calls to known non-returning
+    functions. An endless loop qualifies too, as at retail 0x2238f4.
+
+    Add their starts to code.never and retrace callers so each affected path
+    stops after the call and any register restores. Repeat until no more
+    functions qualify. Return whether any caller was retraced."""
     retraced = False
     while new := {s for s, f in functions.items() if not f.exits and f.tail_jumps <= code.never} - code.never:
         code.never |= new
@@ -496,6 +523,7 @@ def _inside_any(functions, addresses):
     """The addresses that lie strictly inside some function's traced extent."""
     spans = _spans(functions)
     firsts = [s for s, _ in spans]
+    # Traces can overlap. reach[i] is the furthest end among spans 0 through i.
     reach, farthest = [], 0
     for _, end in spans:
         farthest = max(farthest, end)
@@ -510,6 +538,9 @@ def _real(code, starts):
 
 
 def _trace_guesses(code, weak, pushes, starts, functions, rejected):
+    """Extend starts and functions with guesses from pointers, gaps and
+    callback arguments. Remove guesses that split instructions and record
+    them in rejected. Return the gap search cache for use after clamping."""
     weak = sorted(weak - functions.keys())
     inside_strong = _inside_any(functions, weak)
     live, groups = [], {}  # guessed start -> the starts its tracing turned up
@@ -537,10 +568,9 @@ def _trace_guesses(code, weak, pushes, starts, functions, rejected):
         # 0x2305f5 after 0x2305ef: call 0x2238f4 ; pop esi)
         while _never_return(code, functions, starts):
             fill_gaps()
-        # a guessed start (weak, or a gap's) inside an instruction that another
-        # trace decoded is not code: data that happens to point there (retail
-        # 0x232400), or the end of such a guess. Drop it and what its tracing
-        # turned up, and let the gaps take the rest.
+        # A data pointer can land inside an instruction (retail 0x232400).
+        # Remove that guess and the starts found by tracing it. The next
+        # gap search can recover any real functions in the uncovered bytes.
         bogus = _straddled(functions, groups.keys() & functions.keys())
         rejected |= bogus
         for w in bogus:
@@ -559,17 +589,17 @@ def _trace_guesses(code, weak, pushes, starts, functions, rejected):
 
 
 def discover(image, seeds=(), text='.text', not_starts=frozenset()):
-    """{start: Function} for the code section text (a name or a Section).
-    seeds are known starts; not_starts are addresses that are never taken
-    for starts, whatever points at them or seeds them."""
+    """Return {start: Function} for one code section, selected by name or Section.
+    seeds supplies known starts. not_starts excludes addresses from the initial
+    traces and guesses. The final gap search does not consult that exclusion."""
     section = text if isinstance(text, Section) else image.section(text)
     code = _Code(section, image.section_bytes(section))
-    # Strong starts are certain; weak ones are guesses (a 16-aligned value in
-    # data or an immediate), and are dropped when they fall inside a function
-    # traced from a strong start, which is how mid-instruction bytes show up.
+    # Trace the entry, seeds and direct call targets first (strong starts).
+    # Pointers from other sections and push/mov immediates give weak starts.
+    # Ignore a weak start already covered by an accepted trace.
     calls, immediates, pushes = _sweep_starts(code)
-    rejected = set(not_starts)  # guesses found not to be code, never guessed again
-    # padding is not code: no start may begin at filler, except the entry and the seeds
+    rejected = set(not_starts)  # _trace_guesses adds guesses that split instructions
+    # Filter filler from call targets and pointer candidates. Trust the entry and seeds.
     strong = ({s for s in {image.entry} | set(seeds) if code.inside(s)} | _real(code, calls)) - rejected
     weak = _real(code, immediates | _pointer_starts(image, code)) - rejected
     starts, functions = set(), {}
@@ -577,9 +607,9 @@ def discover(image, seeds=(), text='.text', not_starts=frozenset()):
     gap_memo = _trace_guesses(code, weak, pushes, starts, functions, rejected)
     functions = dict(sorted(functions.items()))
     _clamp(functions)
-    # a jump that a trace followed past the next function's start reaches code
-    # that clamping leaves to no function: another function's entry, jumped to
-    # from elsewhere (the dispatcher at retail 0x2382d6 jumps to 0x238acf)
+    # Clamping can uncover a jump target beyond the next function.
+    # Search the gaps again to recover such functions. At retail 0x2382d6,
+    # press_key jumps to toggle_accents at 0x238acf.
     while pending := _gaps(code, functions, gap_memo) - functions.keys():
         _trace_all(code, pending, starts, functions)
         functions = dict(sorted(functions.items()))

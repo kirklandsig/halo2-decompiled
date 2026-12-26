@@ -1,3 +1,5 @@
+/* The triangle type exports the settings needed to build another triangle. */
+
 #ifndef HAVOK_TRIANGLE_EXPORT_H
 #define HAVOK_TRIANGLE_EXPORT_H
 

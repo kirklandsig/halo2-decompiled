@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* What the multiplayer game engines do unless they have a rule of their own (c_game_engine), the points for
-   kills (c_kill_scoring_engine) and most rules of the ball game (c_ball_possession_engine), with the
-   markers of its balls. */
+/* Default multiplayer rules and updates to match and player state (c_game_engine).
+   Slayer scores kills here (c_kill_scoring_engine). Oddball handles carriers and HUD markers here
+   (c_ball_possession_engine) and scores possession in team_ball_scoring.cpp. */
 
 #include "simulation_types.h"
 #include "saved_game_variant_types.h"
@@ -46,7 +46,7 @@ enum
 	k_speed_changed = 2,
 	k_waypoint_changed = 4,
 	k_teleporter_block_changed = 8,
-	k_connection_changed = 0x10,
+	k_connection_statistics_changed = 0x10,
 	k_lives_changed = 0x20,
 	k_respawn_seconds_changed = 0x80,
 	k_vehicle_ban_changed = 0x100,
@@ -67,8 +67,7 @@ enum
 	k_slayer_suicide_penalty_flag = 2,
 	k_slayer_death_penalty_flag = 4,
 	k_slayer_point_penalty = -1,
-	k_last_bonus_award = 0xe,
-	k_kill_scoring_selector = 1
+	k_last_bonus_award = 0xe
 };
 
 enum
@@ -76,17 +75,14 @@ enum
 	k_maximum_balls = 3,
 	_weapon_objective_ball = 2,
 	_scenario_marker_oddball_spawn = 4,
-	_objective_slot_neutral = 8,
 	_oddball_event_player_ready = 0,
 	_oddball_event_picked_up = 2,
 	_oddball_event_dropped = 3,
 	_carrier_speed_normal = 1,
 	_carrier_speed_fast = 2,
-	_ball_marker_unclaimed_or_enemy = 0,
-	_ball_marker_unclaimed = 1,
 	_ball_marker_hidden = 3,
 	k_marker_icon_limit = 2,
-	k_player_marker_label = 1,
+	k_hud_marker_label_index = 1,
 	k_ball_marker_icon = 5,
 	k_first_alternate_style_model = 1,
 	k_second_alternate_style_model = 3,
@@ -96,6 +92,7 @@ enum
 #define k_invalid_death_height 500.0f
 #define k_death_position_epsilon 0.0001f
 #define k_ball_marker_height 0.1f
+#define k_marker_default_maximum_lift 0.1f
 #define k_ball_home_radius_squared 0.25f
 #define k_carrier_speed_fast_multiplier 1.25f
 #define k_carrier_speed_slow_multiplier 0.75f
@@ -214,10 +211,10 @@ bool marker_list_build_for_item(s_marker_list *list, s_color_bits const *color, 
 {
 	list->never_fades = true;
 	list->has_border = false;
-	list->label_index = k_player_marker_label;
+	list->label_index = k_hud_marker_label_index;
 	item_get_carried_position(item_index, &list->position);
 	list->base_height = k_ball_marker_height;
-	list->maximum_lift = k_ball_marker_height;
+	list->maximum_lift = k_marker_default_maximum_lift;
 	list->screen_height_offset = 0.0f;
 	list->ignored_object_index = item_index;
 	list->primary_color = *color;
@@ -262,7 +259,6 @@ void ball_marker_color(long ball_index, s_color_bits *color)
 
 				if (local_player_index != NONE)
 				{
-					// Keep the viewer lookup here to preserve the order of the HUD color loads.
 					s_player_datum *viewer = PLAYER_DATUM_AT(local_player_index);
 
 					if (viewer->settings.representation_byte == k_first_alternate_style_model ||
@@ -317,7 +313,7 @@ bool ball_is_away_from_home(long ball_index)
 }
 
 // @retail 0x72c70
-void c_game_engine::on_round_state_changed(long)
+void c_game_engine::on_round_state_changed(long round_state)
 {
 }
 
@@ -329,6 +325,7 @@ void __stdcall callback_ignore_argument(dword unused)
 // @retail 0x99810
 long c_game_engine::get_simulation_entity_type()
 {
+	// Slayer inherits this entity type. Oddball overrides it and inherits get_type() below.
 	return _simulation_entity_slayer_globals;
 }
 
@@ -344,7 +341,7 @@ void c_game_engine::on_authority_transfer()
 
 // Writes the text for a token in the message of an event and returns its length; the default knows no tokens.
 // @retail 0x241510
-long c_game_engine::get_event_token_text(long, long, long, long, long)
+long c_game_engine::get_event_token_text(long token, long token_length, long event, long destination, long remaining)
 {
 	return 0;
 }
@@ -356,19 +353,19 @@ bool c_game_engine::prepare_round()
 }
 
 // @retail 0x24dc50
-void c_game_engine::add_spawn_influences(long, long)
+void c_game_engine::add_spawn_influences(long player_index, long list_pointer)
 {
 }
 
 // A mode can extend the round here. The default keeps the original clock.
 // @retail 0x24dd40
-long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool, bool)
+long c_game_engine::get_round_ticks_remaining(long ticks_remaining, bool updates_overtime, bool allows_overtime)
 {
 	return ticks_remaining;
 }
 
 // @retail 0x24dd60
-long c_game_engine::get_objective_top_scorer(long)
+long c_game_engine::get_objective_top_scorer(long object_index)
 {
 	return NONE;
 }
@@ -381,14 +378,14 @@ bool c_game_engine::teams_are_hostile(short team, short other_team)
 
 // Gives the event to announce for a kill; the default has none.
 // @retail 0x24dd90
-long c_game_engine::get_kill_event(long, long, bool)
+long c_game_engine::get_kill_event(long attacker_index, long victim_index, bool betrayal)
 {
 	return NONE;
 }
 
 // The default bonuses apply to every player in the variant.
 // @retail 0x24dda0
-bool c_game_engine::player_has_bonus(long, long bonus_type)
+bool c_game_engine::player_has_bonus(long player_index, long bonus_type)
 {
 	bool result = false;
 	if (bonus_type == _player_bonus_extra_damage)
@@ -402,7 +399,7 @@ bool c_game_engine::player_has_bonus(long, long bonus_type)
 
 // Gives the engine's status message for a player; the default has none.
 // @retail 0x24de40
-long c_game_engine::get_player_status_message(long, byte *allow_override)
+long c_game_engine::get_player_status_message(long player_index, byte *allow_override)
 {
 	*allow_override = true;
 	return NONE;
@@ -410,7 +407,7 @@ long c_game_engine::get_player_status_message(long, byte *allow_override)
 
 // Sets the sent state of a player to its first values: a speed factor of 1, no last betrayer and all else 0.
 // @retail 0x24de50
-void c_game_engine::initialize_player_state(long, long, real *state)
+void c_game_engine::initialize_player_state(long player_slot, long state_size, real *state)
 {
 	memset(state, 0, sizeof(s_player_update));
 	((s_player_update *)state)->speed_scale = 1.0f;
@@ -518,9 +515,9 @@ bool c_game_engine::apply_shared_settings(byte mask, s_engine_settings *settings
 
 // Apply the fields sent by the host. An empty player slot rejects the update.
 // @retail 0x24e0e0
-bool c_game_engine::apply_player_update(short player_index, dword mask, long, s_player_update *update)
+bool c_game_engine::apply_player_update(short player_slot, dword mask, long state_size, s_player_update *update)
 {
-	long slot = player_index;
+	long slot = player_slot;
 	s_player_datum *player = player_try_get(slot);
 	bool result = false;
 
@@ -543,8 +540,6 @@ bool c_game_engine::apply_player_update(short player_index, dword mask, long, s_
 			else
 				g_multiplayer_match_state->players[slot].has_death_marker = 1;
 		}
-
-		// Apply movement and waypoint changes independently of the respawn timer.
 		if (mask & k_speed_changed)
 			*(long *)&player->speed_scale = update->speed_multiplier;
 		if (mask & k_waypoint_changed)
@@ -556,7 +551,7 @@ bool c_game_engine::apply_player_update(short player_index, dword mask, long, s_
 			else
 				player->flags_word &= ~(long)k_player_blocking_teleporter_flag;
 		}
-		if (mask & k_connection_changed)
+		if (mask & k_connection_statistics_changed)
 			memcpy(&g_multiplayer_match_state->connection_statistics[slot * (long)k_connection_statistics_longs],
 				update->connection_statistics, sizeof(update->connection_statistics));
 		if (mask & k_lives_changed)
@@ -571,15 +566,13 @@ bool c_game_engine::apply_player_update(short player_index, dword mask, long, s_
 			if (betrayer)
 			{
 				betrayer_index = NONE;
-				// Keep the second lookup so the identifier is read after validating the slot.
+				// Keep the second lookup to match the original's code.
 				if (betrayer_slot != NONE)
 					betrayer_index = (((s_player_datum *)(g_player_records->data +
 						g_player_records->size * betrayer_slot))->identifier << 16) | betrayer_slot;
 			}
 			player->betrayer_player_index = betrayer_index;
 		}
-
-		// The displayed countdown and the restrictions on play have separate flags.
 		if (mask & k_respawn_seconds_changed)
 			player->respawn_seconds = update->respawn_seconds;
 		if (mask & k_vehicle_ban_changed)
@@ -616,14 +609,14 @@ bool c_kill_scoring_engine::v4(long selector)
 
 	switch (selector)
 	{
-	case k_kill_scoring_selector:
+	case 1:
 		result = true;
 		break;
 	}
 	return result;
 }
 
-// Skip the base kill or betrayal score for a victim who left. The death penalty still applies.
+// Skip the base kill, betrayal or suicide score for a victim who left. The death penalty still applies.
 // Bonus points for an award and for killing a leader can stack.
 // @retail 0x2bc000
 void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool suicide_or_betrayal, long award)
@@ -652,7 +645,8 @@ void c_kill_scoring_engine::on_player_kill(long killer, long victim, bool suicid
 				else
 					excluded_team = NONE;
 				long victim_rank = game_engine_get_player_rank(victim, excluded_team, _rank_current_round);
-				// The low bit records a tie. Both ranks zero and one lead.
+				// Count players ahead of the victim, excluding the killer's team in team games.
+				// Dividing by two drops the tie bit, so a joint leader also earns the killer a bonus.
 				if (victim_rank / 2 == 0)
 					bonus_points++;
 			}
@@ -672,7 +666,7 @@ bool c_ball_possession_engine::initialize_for_map()
 	home_markers[0] = NONE;
 	home_markers[1] = NONE;
 	home_markers[2] = NONE;
-	marker_find_matching(0, 0.0f, _scenario_marker_oddball_spawn, _objective_slot_neutral, NONE,
+	marker_find_matching(0, 0.0f, _scenario_marker_oddball_spawn, 8, NONE,
 		k_maximum_balls, home_markers, 0.0f);
 	return true;
 }
@@ -686,13 +680,13 @@ void c_ball_possession_engine::on_player_ready(long player_index)
 		// Set the recipient directly so the opening message goes to just this player.
 		event.type = _game_event_group_oddball;
 		event.subtype = _oddball_event_player_ready;
-		event.a = player_index;
+		event.recipient_player_index = player_index;
 		event.cause_player_index = NONE;
 		event.cause_team = NONE;
 		event.effect_player_index = NONE;
 		event.effect_team = NONE;
-		event.f = 0;
-		event.g = NONE;
+		event.display_count = 0;
+		event.territory_index = NONE;
 		simulation_event_send_game_engine(&event);
 		game_engine_event_dispatch(&event);
 	}
@@ -797,8 +791,8 @@ void c_ball_possession_engine::update_player(long player_index)
 	}
 }
 
-// Updates each ball of the game in every tick, or makes the ball again if there is none. mode_setting is the
-// number of balls. Only the machine in charge does this.
+// Each tick, update or respawn each ball that has a home marker. mode_setting is the number of balls.
+// Distributed clients leave this to the host.
 // @retail 0x2bcbb0
 void c_ball_possession_engine::update()
 {
@@ -832,15 +826,17 @@ void c_oddball_hill_engine_base::format_score_column_label(long buffer)
 	}
 }
 
-// Show loose balls and enemy carriers separately from the icons on teammate markers.
+// Draws the markers of the balls and, in team games, of the teammates on the HUD of a local player. In marker
+// mode 0 a ball has a marker unless a teammate carries it, in mode 1 only while nobody does, and in the other
+// modes never. Except in mode 3, the marker of a teammate who carries a ball gets an icon for the ball.
 // @retail 0x2bc6e0
-void c_ball_possession_engine::draw_player_hud(long local_player)
+void c_ball_possession_engine::draw_player_hud(long local_user_index)
 {
 	long player_index = NONE;
 
-	if (local_player != NONE)
+	if (local_user_index != NONE)
 	{
-		player_index = g_local_player_assignments->entries[local_player];
+		player_index = g_local_player_assignments->entries[local_user_index];
 	}
 	s_player_datum *player = PLAYER_DATUM_AT(player_index);
 	long marker_mode = options()->ball_marker_mode;
@@ -848,7 +844,6 @@ void c_ball_possession_engine::draw_player_hud(long local_player)
 	s_color_bits color;
 	s_marker_list list;
 
-	// Decide which balls get a marker of their own.
 	for (long ball_index = 0; ball_index < ball_count; ball_index++)
 	{
 		s_game_engine_object_entry *entry = game_engine_find_objective_entry((short)ball_index);
@@ -858,14 +853,14 @@ void c_ball_possession_engine::draw_player_hud(long local_player)
 		{
 			switch (marker_mode)
 			{
-			case _ball_marker_unclaimed_or_enemy:
+			case 0:
 				if (entry->carrier_player_index != NONE &&
 					!game_engine_teams_are_hostile(PLAYER_DATUM_AT(entry->carrier_player_index)->team, player->team))
 				{
 					continue;
 				}
 				break;
-			case _ball_marker_unclaimed:
+			case 1:
 				if (entry->carrier_player_index != NONE)
 				{
 					continue;
@@ -880,8 +875,6 @@ void c_ball_possession_engine::draw_player_hud(long local_player)
 			}
 		}
 	}
-
-	// Add the ball icon to a teammate's marker unless the variant hides all balls.
 	if (player_index != NONE && game_engine_is_team_variant() && player->unit_index != NONE)
 	{
 		s_player_iterator iterator;
@@ -891,15 +884,15 @@ void c_ball_possession_engine::draw_player_hud(long local_player)
 		iterator.datum_index = NONE;
 		while (player_iterator_next((long *)&iterator))
 		{
-			long teammate_index = iterator.datum_index;
+			long other_player_index = iterator.datum_index;
 
-			if (teammate_index != player_index)
+			if (other_player_index != player_index)
 			{
 				if (!game_engine_teams_are_hostile(iterator.player->team, player->team))
 				{
-					if (player_marker_build(teammate_index, &list))
+					if (player_marker_build(other_player_index, &list))
 					{
-						long ball_object_index = player_find_unit_item_of_type(teammate_index, _weapon_objective_ball);
+						long ball_object_index = player_find_unit_item_of_type(other_player_index, _weapon_objective_ball);
 
 						if (ball_object_index != NONE && marker_mode != _ball_marker_hidden)
 						{

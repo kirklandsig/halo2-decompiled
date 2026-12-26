@@ -1,7 +1,6 @@
 // @flags /O1 /Oi /Gr /GL-
-/* The empty entry of a profile list: no profile and cleared settings. It has a file of its own to match the
-   original's code, which calls it with the standard convention when it builds the four entries of
-   c_profile_mode_list. */
+/* An empty cache entry for either profile list. The constructor clears the settings and leaves
+   display_name for profile_list_get_display_name to fill when it appends a gamertag. */
 #include "base_definitions.h"
 #include "profile_select_screen.h"
 #include <string.h>

@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// A placed shape exchanges its object settings, rotation and translation with a description.
+// Export includes the collision shape and broad phase type. Applying a description changes
+// only the filter, properties and pose. Shape replacement has its own entry point.
 #include "placed_query_shape.h"
 #include "havok_placed_shape_settings.h"
 

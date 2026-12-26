@@ -7,39 +7,38 @@
 #include <xonline.h>
 #include <string.h>
 #include "profile_selection_callbacks.h"
-
-DWORD online_get_users(XONLINE_USER *users);
-
-/* online_get_users fills at most this many. */
-enum { k_maximum_stored_users = 16 };
+#include "online_logon.h"
+#include "online_stored_users.h"
 
 // Copies the last account whose gamertag matches exactly and returns whether a match was found.
-// Once automatic sign-in is allowed, even an empty name uses the only attempt until the game restarts.
+// Once automatic sign-in is allowed, even an empty gamertag uses the only attempt until the game restarts.
 // @retail 0x24ab0c
-bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *name)
+bool __stdcall online_find_automatic_signin_user(long controller, XONLINE_USER *user, char const *gamertag)
 {
-	long const *local_controller = &controller;
-	bool result = false;
+	// All controllers share the one attempt. Keep the address of the unused controller argument.
+	long const *controller_reference = &controller;
+	bool found = false;
 	if (online_can_sign_in_automatically())
 	{
 		g_online_auto_signin_attempted = true;
-		if (*name)
+		if (*gamertag)
 		{
 			XONLINE_USER users[k_maximum_stored_users];
 			long count = (word)online_get_users(users);
-			for (long i = 0; i < count; ++i)
+			for (long index = 0; index < count; ++index)
 			{
-				XONLINE_USER *entry = &users[i];
+				XONLINE_USER *entry = &users[index];
 				char const *entry_name = "";
+				// Keep the byte address into the local account array for the original compiler.
 				if (entry)
 					entry_name = (char const *)entry + offsetof(XONLINE_USER, szGamertag);
-				if (strcmp(entry_name, name) == 0)
+				if (strcmp(entry_name, gamertag) == 0)
 				{
 					*user = *entry;
-					result = true;
+					found = true;
 				}
 			}
 		}
 	}
-	return result;
+	return found;
 }

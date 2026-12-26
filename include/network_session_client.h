@@ -1,4 +1,4 @@
-/* The session client queues incoming join requests and builds the roster for a game. */
+/* The session client queues join requests, checks map readiness and handles loss of the network link. */
 
 #ifndef NETWORK_SESSION_CLIENT_H
 #define NETWORK_SESSION_CLIENT_H
@@ -9,10 +9,11 @@ class c_session_client;
 struct s_session_request;
 class c_network_game_session;
 
+/* Unlink and free a queued request. Ignore requests outside this queue. */
 void __fastcall session_client_remove_request(c_session_client *client, s_session_request *request);
 
-/* Members with map status 2 or lower still hold up the start. Each set bit in the optional output mask
-   identifies one such member by index. */
+/* Return true once every member has the map ready or is in the game. In the optional mask, a set bit
+   names a member still missing, copying or unable to load the map. */
 bool __fastcall network_session_members_ready(c_network_game_session *session, dword *unready_mask);
 
 /* A lost link follows the online sign-out path when a logon task exists. During a system link multiplayer

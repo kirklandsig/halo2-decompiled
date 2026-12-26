@@ -54,7 +54,7 @@ bool c_weapon_fire_event::v11(
 		s_object_header_datum *header = (s_object_header_datum *)g_object_headers->data + (source_object & 0xffff);
 		long type = header->type;
 		s_weapon_fire_event_data const *event = (s_weapon_fire_event_data const *)payload;
-		long unit_index = NONE;
+		long aim_unit_index = NONE;
 		long weapon_index = NONE;
 
 		// A shot from a unit selects its weapon by slot. Apply the aim to the gunner if present.
@@ -68,7 +68,7 @@ bool c_weapon_fire_event::v11(
 			s_unit_record *unit = (s_unit_record *)header->object;
 
 			weapon_index = unit->weapon_object_indices[event->slot];
-			unit_index = unit->gunner_index != NONE ? unit->gunner_index : source_object;
+			aim_unit_index = unit->gunner_index != NONE ? unit->gunner_index : source_object;
 		}
 		if (weapon_index != NONE)
 		{
@@ -79,9 +79,9 @@ bool c_weapon_fire_event::v11(
 			if (event->definition_index == weapon->definition_index && event->barrel >= 0 &&
 				event->barrel < definition->barrel_count)
 			{
-				if (unit_index != NONE)
+				if (aim_unit_index != NONE)
 				{
-					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
+					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
 					s_object_relevance_source aim;
 
 					// Rebuild the local aim target from the transmitted entity and strengths.
@@ -95,7 +95,7 @@ bool c_weapon_fire_event::v11(
 					if ((aim.first > 0.0f || aim.second > 0.0f) && aim.object_index != NONE)
 						FIRE_EVENT_AIM(unit) = aim;
 
-					// The weapon may lock to a different marker from the unit's aim.
+					// The weapon's stored lock has its own entity and marker, independent of the unit's aim.
 					if ((bool)((s_fire_event_barrel *)definition->barrels)[event->barrel].uses_lock_on_target &&
 						event->has_lock_target)
 					{
@@ -126,18 +126,18 @@ bool c_weapon_fire_event::v11(
 							}
 						}
 					}
-					unit_set_aim_and_look(unit_index, (vector3f *)&event->direction);
+					unit_set_aim_and_look(aim_unit_index, (vector3f *)&event->direction);
 				}
 
-				// Consume the shot before recovery, then fire any barrels that are ready.
+				// A dry fire still starts recovery. Only barrels with pending shots create projectiles.
 				weapon_barrel_take_shot(weapon_index, (short)event->barrel);
 				weapon_barrel_begin_recovery(weapon_index, (short)event->barrel);
 				weapon_fire_pending_barrels(weapon_index);
 
-				// The supplied point applies to this shot alone.
-				if (unit_index != NONE && event->has_relative_aim_point)
+				// Clear the point flag even if the target or its node could not be resolved.
+				if (aim_unit_index != NONE && event->has_relative_aim_point)
 				{
-					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(unit_index);
+					s_unit_record *unit = (s_unit_record *)OBJECT_DATUM_AT(aim_unit_index);
 					s_object_relevance_source *relevance = &FIRE_EVENT_AIM(unit);
 
 					relevance->flags &= ~k_aim_point_valid;

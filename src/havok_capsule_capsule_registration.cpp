@@ -20,7 +20,8 @@ enum
 	_havok_agent_handler_linear_cast = 3
 };
 
-// Registers the collision handlers for a pair of capsules with the dispatcher.
+// The linear cast uses the shared pair routine, which calls the registered closest points handler
+// at each step of the sweep.
 // @retail 0x2f42b0
 void __cdecl havok_capsule_capsule_agent_register(s_havok_collision_dispatcher *table)
 {

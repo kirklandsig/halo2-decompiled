@@ -1,17 +1,17 @@
-/* Controls, the devices that a unit switches by touch: a toggle switch, an on button, an off button and a
-   call button, which asks for a set value. */
+/* Switches and buttons request a value from a device group when touched. The HUD shows their prompt. */
 
 #ifndef DEVICE_CONTROL_H
 #define DEVICE_CONTROL_H
 
 struct s_control_type_definition_view;
 
-/* Switches a control when a unit uses it, if its definition is triggered by touch (trigger 0). */
+extern s_control_type_definition_view g_object_type_control;
+
+/* Only touch controls with a target group respond. A refused change plays the denied effect.
+   The control ignores which unit touched it. */
 void __fastcall control_touched_by_unit(long control_index, long unit_index);
 
 /* Returns the prompt's string ID from the definition without consulting the placement override. */
 long __fastcall control_get_prompt_text(long control_index);
-
-extern s_control_type_definition_view g_object_type_control;
 
 #endif

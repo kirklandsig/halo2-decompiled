@@ -39,28 +39,28 @@ struct s_havok_saved_motion_slot
 // Listeners can clear their slots during a callback. The world closes the gaps before
 // looking up the final listener, preserving the order of the remaining entries.
 // @retail 0x318700
-void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *source, s_havok_post_simulation_event *event)
+void __cdecl havok_world_notify_post_simulation(s_havok_saved_motion_slot *world, s_havok_post_simulation_event *step_timing)
 {
 	int i;
-	for (i = source->listeners.size - 1; i >= 0; i--)
+	for (i = world->listeners.size - 1; i >= 0; i--)
 	{
-		c_havok_post_simulation_listener *listener = source->listeners.data[i];
+		c_havok_post_simulation_listener *listener = world->listeners.data[i];
 		if (listener)
 		{
-			listener->notify(source, event);
+			listener->notify(world, step_timing);
 		}
 	}
-	for (i = source->listeners.size - 1; i >= 0; i--)
+	for (i = world->listeners.size - 1; i >= 0; i--)
 	{
-		if (source->listeners.data[i] == 0)
+		if (world->listeners.data[i] == 0)
 		{
-			source->listeners.remove_at_ordered(i);
+			world->listeners.remove_at_ordered(i);
 		}
 	}
 	// The final listener shares offset 0xc0 with the saved dynamic motion in a motion object.
-	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)source->havok_get_saved_dynamic_motion();
+	c_havok_post_simulation_listener *last = (c_havok_post_simulation_listener *)world->havok_get_saved_dynamic_motion();
 	if (last)
 	{
-		last->notify(source, event);
+		last->notify(world, step_timing);
 	}
 }

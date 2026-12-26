@@ -29,9 +29,9 @@ enum
 /* Never inlined, to match the original's code. */
 __declspec(noinline) bool push_buffer_reserve(dword **out, long count);
 
-// Sets out to a place in the command buffer with room for count dwords, first having the device write its
-// pending state. When the current segment is nearly full, the device is asked for more space first. Returns
-// false and a null place when 2048 dwords or more are asked for.
+// After the device writes its pending state, give the caller room for count dwords.
+// The caller advances the pointer as it writes and passes the end to D3DDevice_EndPush.
+// A request for 2048 dwords or more returns false and sets *out to NULL.
 // @retail 0x15d00
 bool push_buffer_reserve(dword **out, long count)
 {
@@ -41,6 +41,7 @@ bool push_buffer_reserve(dword **out, long count)
 		((D3D::CDevice *)D3D__pDevice)->LazySetStateVB(0);
 		dword *const *push_pointers = (dword *const *)D3D__pDevice;
 		dword *push;
+		// The second pointer is the device's usual refill threshold. This test allows another 128 dwords.
 		if (push_pointers[_device_push_current] + count + 1 < push_pointers[1] + 0x80)
 			push = push_pointers[_device_push_current];
 		else

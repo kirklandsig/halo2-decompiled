@@ -1,5 +1,5 @@
-/* Writes a block of optional fields to a bitstream (src/flags_writer.cpp). A bit before each field tells
-   whether the field follows. One that no longer fits is taken back and only its bit, 0, is left. */
+/* Network updates put a presence bit before each optional field. A field that runs out of space
+   leaves only a zero bit in the packet. */
 
 #ifndef FLAGS_WRITER_H
 #define FLAGS_WRITER_H
@@ -7,10 +7,8 @@
 #include "base_definitions.h"
 #include "bitstream.h"
 
-/* The masks from requested through truncated track which fields the caller requests, starts, writes,
-   discards or loses for lack of space. The space flag says whether all presence bits and reserve_bits fit.
-   The reserve adds one bit per unfinished field to reserve_bits. This includes the current field.
-   The index and name identify the current field. */
+/* Each update tracks fields by their bit positions in requested, including blocks that start
+   partway through the mask. The caller checks space before starting the block. */
 struct s_flags_writer
 {
 	s_bitstream *stream;
@@ -19,14 +17,14 @@ struct s_flags_writer
 	dword requested;
 	dword started;
 	dword written;
-	dword discarded;
-	dword truncated;
-	bool space;
+	dword discarded; /* Fields the caller asked to take back. */
+	dword truncated; /* Fields taken back for lack of room. */
+	bool space; /* All presence bits and reserve_bits fit at the start. */
 	byte unknown21[3];
-	long index;
+	long index; /* Current field, or NONE between fields. */
 	char const *name;
-	long reserve_bits;
-	long reserve;
+	long reserve_bits; /* Space to leave after this block. */
+	long reserve; /* Includes one more bit per unfinished field, counting the current one. */
 };
 
 /* Prepares a block of flag_count fields. requested has the bits of those that the caller wants to write. */
@@ -45,10 +43,14 @@ inline void flags_writer_initialize(s_flags_writer *writer, s_bitstream *stream,
 	writer->truncated = 0;
 	writer->index = NONE;
 	writer->name = 0;
-	writer->space = (stream->size_in_bytes << 3) - stream->bit_position >= writer->reserve;
+	writer->space = (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= writer->reserve;
 }
 
+/* Saves the stream position. Returns true and writes a one if bit index (0 to 31) was requested.
+   Pair every call with flags_writer_end, even when this returns false. */
 bool flags_writer_begin(s_flags_writer *writer, long index, char const *name);
+
+/* Rewinds discarded or oversized fields and leaves a zero bit for each omitted field. */
 void flags_writer_end(s_flags_writer *writer);
 
 #endif

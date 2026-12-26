@@ -1,6 +1,6 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
 /* The session interface reports how far this machine has loaded the selected map.
-   It also uses the active matchmaking list to refresh local player ratings. */
+   The active session's playlist selects the level displayed for each local player. */
 
 #include "transport_and_player_cache.h"
 #include "base_definitions.h"
@@ -64,9 +64,8 @@ static __forceinline bool network_session_interface_get_active_session(c_network
 	return false;
 }
 
-/* Finds out how far this machine is with the map of the active session and keeps it for the members
-   of the session. A missing map is requested here and has no status until the next tick. A copy counts
-   as failed after three attempts. */
+/* The status describes the selected map alone. The percentage includes the maps it depends on.
+   A missing map stays at status NONE on the tick that requests it. Three failed copies end the wait. */
 // @retail 0x65340
 void network_session_interface_update_map_status(void)
 {
@@ -92,10 +91,10 @@ void network_session_interface_update_map_status(void)
 			}
 			else
 			{
-				long location = map_location_progress_get((char const *)scenario_path);
+				long copy_state = map_location_progress_get((char const *)scenario_path);
 				progress = map_load_get_progress(scenario_path, _map_load_progress_fraction,
 					campaign_id == NONE ? _map_type_multiplayer : _map_type_campaign);
-				switch (location)
+				switch (copy_state)
 				{
 				case _map_copy_pending:
 					status = _map_load_status_copying;
@@ -120,7 +119,7 @@ void network_session_interface_update_map_status(void)
 	g_network_session_interface_globals.map_load_status = status;
 	g_network_session_interface_globals.map_load_percent = (long)(progress * 100.0f);
 	g_network_session_interface_globals.matchmaking_list_index = hopper_index;
-	for (long i = 0; i < 4; i++)
+	for (long i = 0; i < MAXIMUM_PLAYERS_PER_MACHINE; i++)
 	{
 		if (g_network_session_interface_globals.users[i].valid)
 			network_session_interface_update_ratings(i);

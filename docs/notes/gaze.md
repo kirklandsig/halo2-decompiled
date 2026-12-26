@@ -1,8 +1,12 @@
 # Aim and gaze
 
-`actor_resolve_direction` answers different questions for the eyes and the weapon. For a look at
-a unit it finds the eyes or head. For a shot it solves for the active weapon's barrel. An unseen
-target can supply its last known position.
+`actor_resolve_direction` calculates where to look or aim. For a recent sighting of the
+current target, the actor looks at a player's eyes or another target's sight point. An
+explicit request to look at a unit uses its eyes or head.
+
+To aim at a point, the actor tries the active weapon's first barrel. If that fails, it aims
+straight at the point from the weapon origin. An unseen target can supply its last known
+position.
 
 Without character looking settings, `actor_update_looking` leaves both directions forward. For
 aim it considers cover, firing, an eligible override and the aiming mode in that order. A gaze
@@ -15,9 +19,10 @@ the path ahead is blocked within 1.25 units, `actor_find_open_direction` compare
 to 5 units long. It favours openings near the facing direction, but only reports a turn beyond
 about 45 degrees.
 
-The test for looking at a target can itself use aim. In looking mode 0 at alert state 3 or
-higher, `actor_is_looking_at_target` returns the aiming test. In mode 2 direction type 2
-qualifies, as does type 1 when the prop indices agree.
+In default looking mode (0) at alert state 3 or higher, `actor_is_looking_at_target` returns
+the result of `actor_is_aiming_at_target`. In requested looking mode (2), the actor must
+look at the current target (direction type 2) or name its prop reference explicitly
+(direction type 1 with `looking_prop_ref_index` equal to `prop_ref_index`).
 
 `actor_reset_idle_directions` gives both timers one second in ticks and sets both
 directions to forward with type 4. A driver can take the aiming limit from the character's

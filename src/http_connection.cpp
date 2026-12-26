@@ -23,7 +23,7 @@ enum
 	k_http_send_buffer_size = 0x518
 };
 
-/* with room for the zero at the end */
+/* The response buffer holds this many bytes of text plus the terminating zero. */
 #define k_http_response_max_length 0x1ff
 #define k_http_header_terminator_length 4
 
@@ -120,7 +120,8 @@ bool s_upload_text::copy_range(long start, long count, char *destination) const
 		long length = (long)upload_text_length(string);
 		if (start + count <= length)
 		{
-			// The size calculation is written this way to match the original's code.
+			// Include the terminator in the copy size. The size calculation is written this way to match the
+			// original's code.
 			count = count + 1 > k_http_response_buffer_size ? k_http_response_buffer_size : count + 1;
 			start += (long)string;
 			upload_copy_text(destination, (char const *)start, count);
@@ -217,7 +218,8 @@ void http_upload_build_headers(s_http_upload *upload)
 	}
 	upload->ending_length = length;
 	csprintf_256(upload->part,
-		"--BUNGIEr0x0rz\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n", upload->filename, upload->content_type);
+		"--BUNGIEr0x0rz\r\nContent-Disposition: form-data; name=\"upload\"; filename=\"%s\"\r\nContent-Type: %s\r\n\r\n",
+		upload->filename, upload->content_type);
 	upload->part_length = string_length_255(upload->part);
 	csprintf_1024(upload->header,
 		"POST %s HTTP/1.0\r\nContent-type: multipart/form-data; boundary=BUNGIEr0x0rz\r\nContent-Length: %d\r\n%s\r\n",
@@ -268,9 +270,9 @@ bool http_response_check_done(char const *response, bool *complete)
 	return result;
 }
 
-/* The caller supplies the IPv4 address and port in network byte order. The game counts the
-   attempt and saves the path as soon as the connection starts, even when it is still pending.
-   use_connect_option asks the transport to set an option of its own before it connects. */
+/* The caller supplies the IPv4 address and port in network byte order. The transport swaps
+   them back when it builds the socket address. A pending connection already counts as open
+   in attempt_count until close. use_connect_option sets the transport's connection data. */
 // @retail 0xb5d40
 bool s_http_connection::connect(long address, word port, char const *path, bool use_connect_option)
 {
@@ -375,27 +377,27 @@ bool s_http_connection::receive(bool *complete)
 	return result;
 }
 
-/* A short send leaves the position at the first unsent byte. If the send would block,
-   the sender restores the buffer's starting position and returns true so the next update retries it.
-   Only a complete request moves the connection on to the response. */
+/* Reading a chunk advances the request position before the socket sends it. A short send
+   backs up to the first unsent byte and retries in this loop. A send that would block backs
+   up to the start of the chunk and waits for the next update. */
 // @retail 0xb6000
 bool s_http_connection::send()
 {
 	bool result;
 	byte buffer[k_http_send_buffer_size];
-	long position;
+	long chunk_start;
 	do
 	{
-		position = upload.position;
-		long written = 0;
+		chunk_start = upload.position;
+		long buffered_bytes = 0;
 		result = false;
-		if (!http_upload_read_next(&upload, buffer, sizeof(buffer), &written))
+		if (!http_upload_read_next(&upload, buffer, sizeof(buffer), &buffered_bytes))
 			goto return_exit;
 		short sent;
-		if (!written)
+		if (!buffered_bytes)
 			sent = 0;
 		else
-			sent = transport_endpoint_send(endpoint, buffer, (short)written);
+			sent = transport_endpoint_send(endpoint, buffer, (short)buffered_bytes);
 		if (sent < 0)
 		{
 			if (sent != _transport_result_would_block)
@@ -403,8 +405,8 @@ bool s_http_connection::send()
 			break;
 		}
 		result = true;
-		if (sent < written)
-			upload.position = position + sent;
+		if (sent < buffered_bytes)
+			upload.position = chunk_start + sent;
 	} while (upload.position != upload.file_length + upload.ending_length + upload.part_length + upload.header_length);
 	if (result)
 	{
@@ -413,7 +415,7 @@ bool s_http_connection::send()
 	}
 	else
 	{
-		upload.position = position;
+		upload.position = chunk_start;
 		result = true;
 	}
 

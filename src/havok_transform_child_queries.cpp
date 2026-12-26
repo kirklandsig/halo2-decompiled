@@ -76,7 +76,8 @@ CHECK_OFFSET(c_havok_transform_distance_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_overlap_view, child_agent, 0xc);
 CHECK_OFFSET(c_havok_transform_filter_view, child_agent, 0xc);
 
-// Each query reloads the placement pointer after copying both centers to match the original's code.
+// Each query reloads the placement pointer after copying both centers to match the original's code. Only the
+// transform changes when the query descends to the child.
 // @retail 0x2ecc80
 void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havok_transform_query_side const *description, long b, long input, long hits)
 {
@@ -84,7 +85,9 @@ void c_havok_transform_agent_view::havok_transform_agent_collect_contacts(s_havo
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
-	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
+	placement.transform.compose(
+		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
+		&shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
 	target->slot4(&child, b, input, hits);
@@ -97,7 +100,9 @@ void c_havok_transform_agent_view::havok_transform_agent_linear_cast(s_havok_tra
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
-	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
+	placement.transform.compose(
+		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
+		&shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
 	target->slot3(&child, b, input, cast_collector, start);
@@ -127,25 +132,29 @@ CHECK_OFFSET(s_havok_transform_cast_table, handlers, 0x318c);
 CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers[0]) == 0x80);
 CHECK_LAYOUT(sizeof(((s_havok_transform_cast_table *)0)->handlers) == 0x1000);
 
-// Without a stored agent, the child and the other shape supply the two type indices for the cast handler.
+// Without a stored agent, the child and the other shape select the cast handler.
+// The first word of the cast input points to the dispatcher. The handler gets the whole input.
 // @retail 0x2ecd80
-void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *description, c_havok_typed_shape_view **other, s_havok_transform_cast_table **dispatcher, long cast_collector, long start)
+void __cdecl havok_transform_query_linear_cast(s_havok_transform_query_side const *wrapped_body, c_havok_typed_shape_view **other_body, s_havok_transform_cast_table **dispatcher, long cast_collector, long start_collector)
 {
-	s_havok_transform_shape const *shape = description->shape;
+	s_havok_transform_shape const *shape = wrapped_body->shape;
 	s_havok_transform_side_placement placement;
-	placement.previous_center = description->placement->previous_center;
-	placement.current_center = description->placement->current_center;
-	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
-	s_havok_transform_query_side child(description, &placement, shape);
+	placement.previous_center = wrapped_body->placement->previous_center;
+	placement.current_center = wrapped_body->placement->current_center;
+	placement.transform.compose(
+		&(*(s_havok_transform_side_placement const *const volatile *)&wrapped_body->placement)->transform,
+		&shape->transform);
+	s_havok_transform_query_side child(wrapped_body, &placement, shape);
 	long first = ((c_havok_typed_shape_view *)child.shape)->type();
-	long second = (*other)->type();
-	(*dispatcher)->handlers[first][second](&child, other, dispatcher, cast_collector, start);
+	long second = (*other_body)->type();
+	(*dispatcher)->handlers[first][second](&child, other_body, dispatcher, cast_collector, start_collector);
 }
 
 // @retail 0x2ece10
-void c_havok_transform_distance_view::havok_transform_agent_closest_points(void const *a, void const *b, void const *input, void *out)
+void c_havok_transform_distance_view::havok_transform_agent_closest_points(
+	void const *transform_body, void const *other_body, void const *input, void *collector)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
@@ -153,7 +162,7 @@ void c_havok_transform_distance_view::havok_transform_agent_closest_points(void 
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot2(&child, (long)b, (long)input, (long)out);
+	target->slot2(&child, (long)other_body, (long)input, (long)collector);
 }
 
 struct s_havok_transform_closest_table
@@ -169,26 +178,29 @@ CHECK_LAYOUT(sizeof(((s_havok_transform_closest_table *)0)->handlers) == 0x1000)
 
 // The closest-point handler depends on the child shape type and the other shape type.
 // @retail 0x2ece90
-void __cdecl havok_transform_query_closest_points(void const *a, void const *b, void const *input, void *out)
+void __cdecl havok_transform_query_closest_points(void const *wrapped_body, void const *other_body, void const *input, void *collector)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
-	c_havok_typed_shape_view **other = (c_havok_typed_shape_view **)b;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)wrapped_body;
+	c_havok_typed_shape_view **other = (c_havok_typed_shape_view **)other_body;
 	s_havok_transform_closest_table **dispatcher = (s_havok_transform_closest_table **)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
-	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
+	placement.transform.compose(
+		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
+		&shape->transform);
 	s_havok_transform_query_side child(description, &placement, shape);
 	long first = ((c_havok_typed_shape_view *)child.shape)->type();
 	long second = (*other)->type();
-	(*dispatcher)->handlers[first][second](&child, other, input, out);
+	(*dispatcher)->handlers[first][second](&child, other, input, collector);
 }
 
 // @retail 0x2ecf20
-void c_havok_transform_overlap_view::havok_transform_agent_penetrations(void const *a, void const *b, void const *input, void *out)
+void c_havok_transform_overlap_view::havok_transform_agent_penetrations(
+	void const *transform_body, void const *other_body, void const *input, void *collector)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
@@ -196,7 +208,7 @@ void c_havok_transform_overlap_view::havok_transform_agent_penetrations(void con
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot1(&child, (long)b, (long)input, (long)out);
+	target->slot1(&child, (long)other_body, (long)input, (long)collector);
 }
 
 struct s_havok_transform_penetration_table
@@ -212,26 +224,29 @@ CHECK_LAYOUT(sizeof(((s_havok_transform_penetration_table *)0)->handlers) == 0x1
 
 // The overlap test uses the child shape type in place of the wrapper type.
 // @retail 0x2ecfa0
-void __cdecl havok_transform_query_penetrations(void const *a, void const *b, void const *input, void *out)
+void __cdecl havok_transform_query_penetrations(void const *wrapped_body, void const *other_body, void const *input, void *collector)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
-	c_havok_typed_shape_view **other = (c_havok_typed_shape_view **)b;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)wrapped_body;
+	c_havok_typed_shape_view **other = (c_havok_typed_shape_view **)other_body;
 	s_havok_transform_penetration_table **dispatcher = (s_havok_transform_penetration_table **)input;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
 	placement.current_center = description->placement->current_center;
-	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
+	placement.transform.compose(
+		&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform,
+		&shape->transform);
 	s_havok_transform_query_side child(description, &placement, shape);
 	long first = ((c_havok_typed_shape_view *)child.shape)->type();
 	long second = (*other)->type();
-	(*dispatcher)->handlers[first][second](&child, other, input, out);
+	(*dispatcher)->handlers[first][second](&child, other, input, collector);
 }
 
 // @retail 0x2ed030
-void c_havok_transform_filter_view::havok_transform_agent_update_filter(void const *a, void const *b, void *input)
+void c_havok_transform_filter_view::havok_transform_agent_update_filter(
+	void const *transform_body, void const *other_body, void *input)
 {
-	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)a;
+	s_havok_transform_query_side const *description = (s_havok_transform_query_side const *)transform_body;
 	s_havok_transform_shape const *shape = description->shape;
 	s_havok_transform_side_placement placement;
 	placement.previous_center = description->placement->previous_center;
@@ -239,5 +254,5 @@ void c_havok_transform_filter_view::havok_transform_agent_update_filter(void con
 	placement.transform.compose(&(*(s_havok_transform_side_placement const *const volatile *)&description->placement)->transform, &shape->transform);
 	c_havok_transform_child_agent *target = child_agent;
 	s_havok_transform_query_side child(description, &placement, shape);
-	target->slot7(&child, (long)b, (long)input);
+	target->slot7(&child, (long)other_body, (long)input);
 }

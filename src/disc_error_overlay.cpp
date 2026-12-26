@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* The startup initializer clears the strings of the cache table. A disc error displays an image
-   in the console language when the fonts or a map cannot be loaded. */
+/* If copying the fonts or a map to the utility drive fails, the game displays a built-in image
+   in the game's text language. This file also initializes the strings in the map cache table. */
 
 #include "base_definitions.h"
 #include "languages.h"
@@ -43,8 +43,7 @@ enum
 
 s_cache_file_table g_cache_file_table;
 
-/* The strings of a cache file's header, which start empty. Each has its own constructor to match the
-   original's code. */
+/* Each has its own constructor to match the original's code. Only the first byte is cleared. */
 struct s_cleared_string_256
 {
 	char string[sizeof(((s_cache_header *)0)->map_file_path)];
@@ -130,13 +129,14 @@ static struct s_cache_initial_state_init
 } g_cache_initial_state_init;
 #endif
 
-// The pixel buffer belongs to the texture cache while the game displays the message.
+/* The unpacked image, in memory borrowed from the texture cache, or 0, and the language it is in. */
 long g_disc_error_image_buffer;
 long g_disc_error_language = NONE;
 
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Clear the overlay before the texture cache can reuse its pixels.
+// Called when the texture cache wants the memory of the image back, and by disc_error_update to drop the
+// image: takes it off the screen and returns the memory.
 // @retail 0x21357d
 void __stdcall disc_error_on_buffer_reclaim(long address, long unused)
 {
@@ -183,8 +183,9 @@ extern long const g_disc_error_compressed_size_table[k_language_count] =
 	k_disc_error_korean_bytes, k_disc_error_chinese_bytes, k_disc_error_english_bytes
 };
 
-/* The images, packed with zlib after their unpacked size (4 bytes, the highest first). A pixel is one byte
-   from 0 to 2. */
+/* Each image starts with its unpacked size (four bytes, high byte first), followed by zlib data.
+   An unpacked pixel is one byte from 0 to 2. The language table g_disc_error_images_table
+   follows the eight images. */
 extern byte const g_disc_error_english_image[k_disc_error_english_bytes] =
 {
 	0x00, 0x00, 0x87, 0x18, 0x78, 0xda, 0xed, 0x5b, 0x8b, 0xb6, 0xdb, 0x20, 0x0c, 0x43, 0xfe, 0xff,
@@ -1074,7 +1075,7 @@ struct s_disc_error_image
 
 #pragma optimize("s", on)
 // Gets the packed image for a language. Returns 0 and leaves image as it is if there is no such language.
-// The test is written twice to match the original's code.
+// The test is written twice to match the original's code. A valid language index is unchanged by clamping.
 // @retail 0x21350e
 long disc_error_get_image(long language, s_disc_error_image *image)
 {
@@ -1095,7 +1096,7 @@ long disc_error_get_image(long language, s_disc_error_image *image)
 }
 #pragma optimize("", on)
 
-// Font startup or a failed map copy can trigger the overlay.
+/* set by fonts_initialize and main_load_from_options when copying the fonts or a map fails */
 bool g_disc_error_active;
 
 #pragma optimize("s", on)
@@ -1133,8 +1134,8 @@ void disc_error_set_overlay(void)
 #pragma inline_depth(0)
 #pragma optimize("s", on)
 #pragma optimize("y", off)
-// Saves the language on the first active update. If the image is missing, retries the memory request
-// until it succeeds, then unpacks the image. Pressing A or Start on any gamepad opens the dashboard.
+// The first active update fixes the language. A memory request that times out is retried in the same
+// update. A failed unpack is retried on the next update. A or Start on any gamepad opens the dashboard.
 // @retail 0x2133a1
 void disc_error_update(void)
 {

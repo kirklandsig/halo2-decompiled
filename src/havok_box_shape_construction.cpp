@@ -4,8 +4,8 @@
 #include "allocated_primitive_shapes.h"
 
 // Takes the user value, the radius and the half extents from the description. The fourth component of the
-// half extents holds the smallest of the three, by which havok_box_box_agent_create tells a thin box. It is
-// written twice to match the original's code.
+// half extents holds the smallest of the three. havok_box_box_agent_create uses it to choose the general convex agent
+// for thin boxes. It is written twice to match the original's code.
 // @retail 0x2fe6d0
 c_havok_allocated_box::c_havok_allocated_box(s_havok_rounded_primitive_settings const &info) : c_havok_rounded_shape_base(info)
 {

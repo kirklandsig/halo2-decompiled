@@ -4,13 +4,7 @@
 
 #include "zlib_inflate_streams.h"
 
-enum
-{
-	k_deflate_memory_level = 8,
-	_deflate_default_strategy = 0
-};
-
-// The state owns the pending output, history window and two match tables.
+/* the state of a deflate stream, as far as it is read here */
 struct s_deflate_state
 {
 	void *stream;
@@ -51,7 +45,8 @@ struct s_deflate_stream
 };
 CHECK_SIZE(s_deflate_stream, 0x38);
 
-// A finish request succeeds only after the last byte of output has been written.
+/* With flush 4, zlib_deflate_stream_compress tries to finish the stream and returns 1 when all
+   output has been written. */
 long __stdcall zlib_deflate_stream_initialize(s_deflate_stream *stream, long level, long method, long window_bits,
 	long memory_level, long strategy, char const *version, long stream_size);
 long __stdcall zlib_deflate_stream_compress(s_deflate_stream *stream, long flush);
@@ -74,7 +69,7 @@ long __stdcall zlib_pack_buffer(byte *destination, long *destination_size, byte 
 	stream.release = release;
 	stream.opaque = opaque;
 	result = zlib_deflate_stream_initialize(&stream, level, _zlib_deflate_method, k_zlib_max_window_bits,
-		k_deflate_memory_level, _deflate_default_strategy, "1.1.4", sizeof(stream));
+		8, 0, "1.1.4", sizeof(stream));
 	if (result != _zlib_ok)
 		return result;
 	result = zlib_deflate_stream_compress(&stream, _zlib_finish);

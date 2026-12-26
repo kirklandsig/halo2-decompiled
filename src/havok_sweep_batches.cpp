@@ -108,7 +108,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 			{
 				s_havok_sweep_grid_cell const &cell = cells[k];
 				s_havok_sweep_box &cell_box = elements.data[cell.box];
-				// Keep grid cells spanning the full y and z axes.
+				// Cells share the y and z sentinels, so the merge never updates their upper slots.
 				cell_box.slots[2] += added;
 				cell_box.slots[3] += added;
 			}
@@ -126,6 +126,7 @@ void c_havok_sweep_batches::havok_sweep_add_box_batch(s_havok_sweep_owner_array 
 	}
 }
 
+// The batch must contain at least one box because each axis reads its first removed slot.
 // Report lost overlaps while the old slots are still valid. Fill gaps with boxes from
 // the end, then use the index map to update the axes and grid cell lists.
 // @retail 0x2e5590
@@ -208,9 +209,14 @@ void c_havok_sweep_batches::havok_sweep_remove_box_batch(s_havok_sweep_owner_arr
 		box_count = last + 1;
 	}
 	elements.resize(box_count);
-	((c_havok_sweep_axis_editor *)&axes[0])->havok_sweep_axis_remove_slots((char *)elements.data, (s_havok_removed_slots *)&x_slots, 0, (s_havok_box_renumbering const *)&new_index);
-	((c_havok_sweep_axis_editor *)&axes[1])->havok_sweep_axis_remove_slots((char *)elements.data, (s_havok_removed_slots *)&y_slots, 1, (s_havok_box_renumbering const *)&new_index);
-	((c_havok_sweep_axis_editor *)&axes[2])->havok_sweep_axis_remove_slots((char *)elements.data, (s_havok_removed_slots *)&z_slots, 2, (s_havok_box_renumbering const *)&new_index);
+
+	((c_havok_sweep_axis_editor *)&axes[0])->havok_sweep_axis_remove_slots(
+		(char *)elements.data, (s_havok_removed_slots *)&x_slots, 0, (s_havok_box_renumbering const *)&new_index);
+	((c_havok_sweep_axis_editor *)&axes[1])->havok_sweep_axis_remove_slots(
+		(char *)elements.data, (s_havok_removed_slots *)&y_slots, 1, (s_havok_box_renumbering const *)&new_index);
+	((c_havok_sweep_axis_editor *)&axes[2])->havok_sweep_axis_remove_slots(
+		(char *)elements.data, (s_havok_removed_slots *)&z_slots, 2, (s_havok_box_renumbering const *)&new_index);
+
 	if (cells_used)
 	{
 		for (int k = 0; k < cells_used; k++)

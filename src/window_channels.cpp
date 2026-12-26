@@ -936,7 +936,7 @@ void window_channel_show_online_prompt(c_online_notification_channel *channel)
 // @retail 0x23586f
 void window_channel_update_online_prompt(c_online_notification_channel *channel)
 {
-	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_filter_storage.state.changed &&
+	if (!window_channel_has_screen(channel) && online_is_logged_on() && !g_filter_storage.state.running &&
 		session_matchmaking_get_stage() != _matchmaking_stage_match_ready &&
 			session_matchmaking_get_stage() != _matchmaking_stage_starting)
 	{
@@ -1078,7 +1078,7 @@ int __cdecl screen_compare_widget_depth(void const *a, void const *b)
 // @retail 0x2353a5
 void window_channel_draw_screen(c_ui_screen *screen, long window)
 {
-	if (!g_filter_storage.state.changed)
+	if (!g_filter_storage.state.running)
 	{
 		s_screen_sort_entry entries[k_drawn_widget_limit];
 		long count = 0;

@@ -57,7 +57,7 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
 			s_hud_warning_icon_definition *icon = new_hud_get_warning_definition((byte *)g_hud_tag_settings,
 				icon_index);
 			long warning_sound = *(volatile long *)&icon->sound_index;
-			if (warning_sound != NONE && !pulse->is_fading)
+			if (warning_sound != NONE && !pulse->fade_ticks)
 				sound_play_nonspatial(1.0f, warning_sound);
 		}
 		pulse->flashes_left = (char)*flash_count_reference;
@@ -66,7 +66,7 @@ void new_hud_flash_warning_icon(long user_index, long icon_index, long flash_cou
 	if (*cancelled_icon_reference != NONE)
 	{
 		s_interface_pulse *cancelled_pulse = user_state->pulses + *cancelled_icon_reference;
-		cancelled_pulse->is_fading = false;
+		cancelled_pulse->fade_ticks = 0;
 		cancelled_pulse->flashes_left = 0;
 		cancelled_pulse->flash_ticks = 0;
 	}

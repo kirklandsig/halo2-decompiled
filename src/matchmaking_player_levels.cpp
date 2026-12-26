@@ -16,7 +16,7 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 	c_network_game_session *session = state->owner->party_session;
 	s_matchmaking_setup *setup = (s_matchmaking_setup *)state;
 
-	// Match the live roster to the saved order before accepting any new ratings.
+	// Check each live player against the saved summary and collect missing levels and ratings.
 	if (state->status == _matchmaking_status_running)
 	{
 		if (setup->player_count == session->player_count)
@@ -38,7 +38,6 @@ void matchmaking_update_player_levels(c_session_state_matchmaking *state)
 							if (level == NONE || setup->hopper_ratings[summary_index] == NONE)
 							{
 								s_player_properties *properties = (s_player_properties *)player->assigned_properties;
-								// A reply for a previous playlist leaves this player pending.
 								pending_players++;
 								if (properties->matchmaking_list_index == setup->hopper_index &&
 									properties->hopper_rating != NONE && properties->hopper_level != NONE)

@@ -1,8 +1,9 @@
+/* Collision agents that reverse the body order share this answer. */
+
 #ifndef HAVOK_PAIR_ORDER_H
 #define HAVOK_PAIR_ORDER_H
-// Agents that swap the bodies before a query share this answer.
 
-// The query always sets the result to true and uses no data of an object.
+/* The query always writes true and needs no agent state. */
 class c_havok_pair_order_query
 {
 public:

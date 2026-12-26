@@ -1,4 +1,9 @@
-"""Retail constructor/forwarding sequences with mutating shape callbacks."""
+"""Compare Havok wrapper-agent construction and five forwarded calls with retail.
+
+Run pytest tests/test_wrapper_agent_constructor.py with Unicorn and the
+solver_images fixture. Shape callbacks change the inputs during construction
+so the test can distinguish saved values from values read on later calls.
+"""
 import random
 import struct
 
@@ -23,6 +28,9 @@ TARGETS = {
 
 
 def entries(symbols):
+    """Map retail addresses to compiled addresses. Select the constructor
+    that takes pointers to child query bodies.
+    """
     result = {}
     for va, name in TARGETS.items():
         found = {s.va for s in symbols.find(name) if va != 0x2e63a0 or 'PBUs_havok_child_query_body@@' in s.name}
@@ -39,7 +47,9 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
     for seed in range(96):
         rng = random.Random(seed)
         data = bytearray(b'\xcd' * 65536)
+
         def put(at, fmt, *values):
+            """Pack little-endian values into the heap image at virtual address at."""
             struct.pack_into('<' + fmt, data, at - HEAP, *values)
         put(OBJECT + 4, 'HH', 16 + seed, 1 + seed * 13)
         key = rng.getrandbits(32)
@@ -47,6 +57,8 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
         put(B, '4I', OTHER, rng.getrandbits(32), HEAP + (0x1000 if seed % 2 else 0x1100), A)
         put(WRAPPER + 12, 'I', INNER)
         put(INPUT, 'I', DISPATCH)
+        # Shape type() occupies slot 5. The child agent's vtable starts
+        # 64 bytes after the shape vtable. QUERY numbers are its slot indices.
         put(TABLES + 20, 'I', TYPE)
         for i, shape in enumerate((WRAPPER, INNER, OTHER, INNER2)):
             put(shape, '2I', TABLES, (seed + i * 7) % 32)
@@ -54,6 +66,8 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
         for i, callback in [(1, QUERY1), (2, QUERY2), (3, QUERY3), (4, QUERY4), (7, QUERY7)]:
             put(TABLES + 64 + i * 4, 'I', callback)
         put(OUTPUT, 'I', 0)
+        # Each dispatcher has a 32-by-32 create table at offset 0x18c.
+        # Give every shape pair a distinct handler address in each 4096-byte block.
         for table_index, table in enumerate((DISPATCH, ALTERNATE)):
             for pair in range(1024):
                 put(table + 0x18c + pair * 4, 'I', HANDLERS + 4096 * table_index + 4 * pair)
@@ -62,6 +76,8 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
         results = []
         for uc, starts, vtable in [(retail, {v: v for v in TARGETS}, 0x412988),
                                     (compiled, compiled_entries, compiled_table)]:
+            # Page zero holds a sentinel checked after every call.
+            # The next two mappings may already exist from an earlier seed.
             for address, length in [(0, 4096), (HANDLERS, 8192)]:
                 try:
                     uc.mem_map(address, length)
@@ -70,9 +86,17 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
             uc.mem_write(HANDLERS, b'\xc3' * 8192)
             uc.mem_write(HEAP, bytes(data))
             trace = []
+
             def words(at, n=1):
+                """Read n unsigned 32-bit words from emulated memory."""
                 return struct.unpack('<' + 'I' * n, uc.mem_read(at, n * 4))
+
             def hook(machine, pc, size, unused):
+                """Emulate shape type queries, agent creation and child calls.
+
+                The creation handler uses __cdecl. Child methods pop their
+                own arguments, so cleanup counts the extra bytes to remove.
+                """
                 if pc not in (TYPE, QUERY1, QUERY2, QUERY3, QUERY4, QUERY7) and not HANDLERS <= pc < HANDLERS + 8192:
                     return
                 sp = machine.reg_read(r.UC_X86_REG_ESP)
@@ -82,7 +106,8 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
                     result = words(this + 4)[0]
                     trace.append(('type', this, result))
                     if seed % 2:
-                        # The constructor has already captured the child body and dispatcher.
+                        # Creation must use the original child body and dispatcher.
+                        # Forwarded calls must rebuild the body from the changed inputs.
                         machine.mem_write(A + 4, struct.pack('<2I', seed, HEAP + 0x1200))
                         machine.mem_write(WRAPPER + 12, struct.pack('<I', INNER2))
                         machine.mem_write(INPUT, struct.pack('<I', ALTERNATE))
@@ -97,17 +122,18 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
                     result = child_result
                 else:
                     assert this == CHILD
-                    n = 5 if pc == QUERY3 else 3 if pc == QUERY7 else 4
-                    args = words(sp + 4, n)
+                    # linear_cast takes a second collector. update_filter takes none.
+                    arg_count = 5 if pc == QUERY3 else 3 if pc == QUERY7 else 4
+                    args = words(sp + 4, arg_count)
                     assert args[1:3] == (other, INPUT)
                     assert words(args[0], 4) == (words(WRAPPER + 12)[0], words(A + 4)[0], words(A + 8)[0], A)
-                    if n >= 4:
+                    if arg_count >= 4:
                         assert args[3] == OUTPUT
-                    if n == 5:
+                    if arg_count == 5:
                         assert args[4] == (START_OUTPUT if seed % 3 else 0)
                     trace.append(('query', pc, words(args[0], 4), words(other, 4), args[3:]))
                     machine.mem_write(OUTPUT, struct.pack('<I', words(OUTPUT)[0] + 1))
-                    cleanup = n * 4
+                    cleanup = arg_count * 4
                 machine.reg_write(r.UC_X86_REG_EAX, result)
                 machine.reg_write(r.UC_X86_REG_ECX, 0x87654321)
                 machine.reg_write(r.UC_X86_REG_EDX, 0x10203040)
@@ -147,7 +173,9 @@ def test_wrapper_constructor_and_forwarding(solver_images, precision):
                         assert words(OBJECT + 8, 2) == (MANAGER, child_result)
                 assert words(OUTPUT)[0] == (5 if child_result else 0)
                 result = bytearray(uc.mem_read(HEAP, 65536))
-                struct.pack_into('<I', result, 0, 0)  # verified class-table identity above
+                # Each image has its own vtable address. Compare the remaining
+                # heap bytes after checking that address separately.
+                struct.pack_into('<I', result, 0, 0)
                 results.append((bytes(result), trace))
             finally:
                 uc.hook_del(handle)

@@ -6,6 +6,7 @@
 class c_havok_allocated_sphere_set;
 struct s_havok_sphere_set_info;
 
+/* The description must fit in the eight sphere slots. The constructor copies the count without checking it. */
 c_havok_allocated_sphere_set *__cdecl havok_multisphere_type_create(s_havok_sphere_set_info const &info);
 
 #endif

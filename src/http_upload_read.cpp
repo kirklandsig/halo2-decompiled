@@ -69,8 +69,10 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
 		if (!state.position)
 			http_upload_build_headers(&state);
 		result = true;
-		while (state.position != state.ending_length + state.file_length + state.part_length + state.header_length && remaining > 0)
+		while (state.position != state.ending_length + state.file_length + state.part_length + state.header_length &&
+			remaining > 0)
 		{
+			// Subtract each section's length until position is relative to the section being copied.
 			long position = state.position;
 			long count;
 			if (position < state.header_length)
@@ -92,6 +94,7 @@ bool http_upload_read_next(s_http_upload *upload, byte *buffer, long maximum, lo
 				{
 					s_upload_file *file = state.file;
 					bool success = true;
+					// A short send can move the request position back while the file stays ahead.
 					if (file->position != position)
 					{
 						file->position = SetFilePointer(file->handle, position, 0, FILE_BEGIN);

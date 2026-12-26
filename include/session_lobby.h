@@ -228,7 +228,7 @@ void __stdcall session_join_get_progress(long *string_handle, real *progress);
 void __fastcall session_lobby_set_hopper(long hopper_index);
 
 /* The probe updates the bandwidth estimate. The session also receives the kind of address translation. */
-void __fastcall session_record_connection_probe(const byte *data, long nat_type);
+void __fastcall session_record_connection_probe(const byte *probe, long nat_type);
 
 /* Both steps use the screen that had focus before the menu changed. */
 void __fastcall session_lobby_update_screen(void);
@@ -296,7 +296,7 @@ long __fastcall session_lobby_countdown_seconds(void);
 bool __fastcall session_lobby_is_starting(void);
 
 /* Other players see a different waiting message while the leader edits the game settings. */
-bool __fastcall session_leader_set_editing(byte value);
+bool __fastcall session_leader_set_editing(byte leader_edits);
 
 /* Any value but open and invite-only closes the party to new join requests. */
 bool __fastcall session_lobby_set_privacy(long privacy);

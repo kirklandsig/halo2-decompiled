@@ -94,7 +94,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  long body_level;
  dword visited_nodes[8];
  s_havok_model_build_context context;
- char motion_kinds[64];
+ char motion_kinds[k_maximum_model_rigid_bodies];
  s_havok_model_body_result built_bodies[32];
  s_havok_node_body_groups body_groups;
  byte *object_header = (byte *)g_object_headers->data + (component->object_index & 0xffff) * 12;
@@ -129,6 +129,9 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
     motion_kind = 6;
    motion_kinds[definition_index] = (char)motion_kind;
   }
+
+  // Start with the bodies without a node. Each build also visits the linked nodes
+  // whose bodies it combines into the same simulated body.
   body_level = 0;
   long built_count = 0;
   if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
@@ -148,6 +151,8 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
      highest_level = body_level;
    }
   }
+
+  // Reserve space for the simulated bodies and attach each one's list of model body indices.
   if (built_count > 0)
   {
    s_havok_component_rigid_body_array *body_array = &component->rigid_bodies;
@@ -155,7 +160,8 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
     havok_array_set_capacity(body_array, built_count, 0x60);
    for (long built_index = 0; built_index < built_count; ++built_index)
     havok_component_rigid_body_add((hkRigidBody *)built_bodies[built_index].rigid_body, component,
-     (byte const *)built_bodies[built_index].model_body_indices, built_bodies[built_index].model_body_count, built_bodies[built_index].can_record_impacts);
+     (byte const *)built_bodies[built_index].model_body_indices, built_bodies[built_index].model_body_count,
+     built_bodies[built_index].can_record_impacts);
   }
   havok_component_select_main_body(component, (s_physics_model_owner *)&context);
   component->flags |= 0x800;
@@ -165,7 +171,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
 
 /* Uses the first model body in each group to pick the main body. A group without a node wins,
    otherwise the lowest node index wins. A lone body without a node sets is_single_root_body.
-   The joints are built after the choice. */
+   Building the joints can clear the choice if the first world joint holds the chosen body. */
 // @retail 0x1d6ad0
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *model_owner)
 {
@@ -179,7 +185,9 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
 		s_havok_component_rigid_body const *body = &component->rigid_bodies.data[body_index];
 		if (body->node_count > 0)
 		{
-			s_havok_model_body_definition *model_body = &((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->nodes[0]];
+			// nodes[0] indexes a model body. That body's node_index is the candidate node.
+			s_havok_model_body_definition *model_body =
+				&((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->nodes[0]];
 			if (model_body->node_index == NONE)
 			{
 				component->main_rigid_body_index = (char)body_index;

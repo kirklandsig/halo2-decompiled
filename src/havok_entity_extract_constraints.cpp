@@ -84,6 +84,7 @@ void c_havok_entity_remover::havok_entity_extract_world_constraints(c_havok_inde
 			removed->append_copy(constraints->data[i]);
 			s_havok_removed_constraint_info info;
 			constraints->data[i]->get_info(&info);
+			// This subtracts the solver storage totals. The constraint still occupies its array slot.
 			fixed_island->remove_constraint(constraints->data[i], &info);
 			s_havok_removable_constraint_list *owned = &fixed_island->constraints;
 			owned->size--;

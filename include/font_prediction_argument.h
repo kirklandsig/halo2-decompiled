@@ -1,10 +1,11 @@
-/* The type of the arguments of font_cache_predict_character. It is a structure around a long to match the
-   original's code. */
+/* Text layout predicts characters by font table slot and character code. */
+
 #ifndef FONT_PREDICTION_ARGUMENT_H
 #define FONT_PREDICTION_ARGUMENT_H
 
 #include "layout_checks.h"
 
+/* Each argument wraps one part of the prediction key to match the original's code. */
 struct s_font_prediction_argument
 {
 	long key_component;

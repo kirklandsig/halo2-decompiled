@@ -174,10 +174,10 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 		do
 		{
 			s_collision_edge const *edge = &bsp->edges[edge_index];
-			bool side = edge->side_surfaces[1] == surface;
-			long adjacent = edge->side_surfaces[!side];
+			bool is_reversed = edge->side_surfaces[1] == surface;
+			long adjacent = edge->side_surfaces[!is_reversed];
 
-			points[point_count] = bsp->vertices[edge->end_vertices[side]].point;
+			points[point_count] = bsp->vertices[edge->end_vertices[is_reversed]].point;
 			if (matrix)
 				matrix_transform_point(matrix, &points[point_count], &points[point_count]);
 			decal_flatten_point(points[point_count].n, axis, positive, &projected_points[point_count]);
@@ -193,7 +193,7 @@ void __stdcall breakable_surface_play_effects(long instance_index, long breakabl
 			if (adjacent != NONE && bsp->surfaces[adjacent].breakable_number == breakable_index &&
 				bsp->surfaces[adjacent].material_index == material_index)
 				surfaces[surface_count++] = adjacent;
-			edge_index = edge->edge_indices[side];
+			edge_index = edge->edge_indices[is_reversed];
 		}
 		while (edge_index != collision_surface->first_edge_index);
 

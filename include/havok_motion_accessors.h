@@ -1,37 +1,50 @@
-// Keyframed bodies follow prescribed velocities and ignore forces and impulses.
-// Fixed bodies share that interface but keep their pose unchanged during a step.
+/* Keyframed bodies follow prescribed velocities and ignore forces and impulses.
+   Fixed bodies share that interface but keep their pose unchanged during a step. */
 
 #ifndef HAVOK_MOTION_ACCESSORS_H
 #define HAVOK_MOTION_ACCESSORS_H
 #include "motion_dispatch.h"
 
+enum
+{
+	k_havok_keyframed_motion_kind = 6,
+	k_havok_fixed_motion_kind = 7
+};
+
+/* A keyframed body can keep its previous dynamic motion so it can resume simulation later. */
 class c_havok_keyframed_motion : public c_motion_dispatch
 {
 public:
 	c_havok_keyframed_motion(void const *position, void const *orientation);
-	HAVOK_REFERENCED_NEW(0x29)
+	HAVOK_REFERENCED_NEW(k_havok_motion_tag)
 	c_havok_keyframed_motion *source;
 
 	virtual void integrate(s_havok_motion_step const *step);
-	virtual void apply_accumulated(float const *, __m128 const *) {}
-	virtual void *write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out);
-	virtual void const *read_state(s_havok_motion_step const *, float, s_havok_sphere_solver_result const *);
+	virtual void apply_accumulated(float const *step, __m128 const *gravity) {}
+	/* Supply prescribed velocities, identity axes and zero inverse mass and inertia. Return the next record. */
+	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
+
+	/* Advance using the prescribed velocities. Skip the result and ignore scale. */
+	virtual void const *read_state(
+		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
 	virtual long output_size() { return c_motion_dispatch::output_size(); }
-	virtual long kind() { return 6; }
-	virtual void inertia(__m128 *out) const;
-	virtual void inertia_in_world_space(__m128 *out) const;
-	virtual void set_inertia(float const *) {}
-	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *) {}
-	virtual void inverse_inertia_local(__m128 *out) const;
-	virtual void inverse_inertia_world(__m128 *out) const;
-	virtual void push_linear_change(__m128 const &) {}
-	virtual void apply_impulse_at(__m128 const &, __m128 const &) {}
-	virtual void push_angular_change(__m128 const &) {}
-	virtual void push_at(__m128 const &, __m128 const &) {}
-	virtual void add_force(__m128 const &) {}
-	virtual void add_torque(__m128 const &) {}
-	virtual void interpolate(float, float) {}
-	virtual void set_source(c_havok_keyframed_motion *value);
+	virtual long kind() { return k_havok_keyframed_motion_kind; }
+	/* All four inertia queries clear three rows. Inertia setters have no effect. */
+	virtual void inertia(__m128 *rows) const;
+	virtual void inertia_in_world_space(__m128 *rows) const;
+	virtual void set_inertia(float const *rows) {}
+	virtual void set_inverse_inertia(s_havok_inverse_inertia_diagonal const *matrix) {}
+	virtual void inverse_inertia_local(__m128 *rows) const;
+	virtual void inverse_inertia_world(__m128 *rows) const;
+	virtual void push_linear_change(__m128 const &impulse) {}
+	virtual void apply_impulse_at(__m128 const &impulse, __m128 const &point) {}
+	virtual void push_angular_change(__m128 const &impulse) {}
+	virtual void push_at(__m128 const &added_force, __m128 const &point) {}
+	virtual void add_force(__m128 const &added_force) {}
+	virtual void add_torque(__m128 const &added_torque) {}
+	virtual void interpolate(float fraction, float step_length) {}
+	/* Copy the centres and sweep radius with zero inverse mass. A null source leaves the copies intact. */
+	virtual void set_source(c_havok_keyframed_motion *new_source);
 
 	char *export_state(long step, long gravity, s_havok_motion_output *out)
 	{
@@ -43,16 +56,21 @@ public:
 	}
 };
 
+/* A fixed body writes seven zero rows and skips its solver result without moving. */
 class c_havok_fixed_motion : public c_havok_keyframed_motion
 {
 public:
 	c_havok_fixed_motion(void const *position, void const *orientation);
-	virtual void integrate(s_havok_motion_step const *) {}
-	virtual void *write_state(s_havok_motion_step const *, __m128 const *, s_havok_motion_output *out);
-	virtual void const *read_state(s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+	virtual void integrate(s_havok_motion_step const *step) {}
+	virtual void *write_state(s_havok_motion_step const *step, __m128 const *gravity, s_havok_motion_output *out);
+	virtual void const *read_state(
+		s_havok_motion_step const *step, float scale, s_havok_sphere_solver_result const *result);
+
+	/* Copy the pose, sweep and transform with both velocities set to zero. */
 	virtual void snapshot_into(c_motion_dispatch *out) const;
 
 	char const *next_result(s_havok_motion_step const *step, float scale, char const *base);
-	virtual long kind() { return 7; }
+	virtual long kind() { return k_havok_fixed_motion_kind; }
 };
+
 #endif

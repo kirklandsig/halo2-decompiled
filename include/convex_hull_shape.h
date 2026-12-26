@@ -1,5 +1,4 @@
-// The convex hull shape of the physics library: the points and planes of the hull, and the functions that
-// answer queries about its bounds, its support points and the rays that hit it.
+/* A convex hull uses its points to find the farthest vertex in a direction and its planes to test ray hits. */
 
 #ifndef CONVEX_HULL_SHAPE_H
 #define CONVEX_HULL_SHAPE_H
@@ -7,33 +6,39 @@
 #include "convex_shape_queries.h"
 #include "layout_checks.h"
 
+enum
+{
+	k_havok_hull_inline_blocks = 3,
+	k_havok_hull_rows_per_block = 3
+};
+
 struct s_havok_hull_ray;
 struct s_havok_hull_ray_hit;
 struct s_havok_hull_vertex_layout;
 struct s_havok_first_shape_vertex;
 struct s_havok_hull_coordinate_rows;
 
+/* A hull ray cast returns a one-byte hit flag. */
 class c_havok_hull_ray_result
 {
 public:
 	c_havok_hull_ray_result() {}
-	c_havok_hull_ray_result(bool value_) : value((char)value_) {}
+	c_havok_hull_ray_result(bool hit) : value((char)hit) {}
 
 	char value;
 };
 
-// The blocks of points. The constructor with a pointer leaves the count and the capacity as they are in
-// memory, because the shapes of a physics model are constructed on top of their saved data.
+/* The model stores four points per block. Loading replaces the pointer and preserves the saved counts. */
 struct s_shape_vertex_storage
 {
 	void *data;
-	long count;
-	dword capacity;
+	long count; /* blocks, including a partial last block */
+	dword capacity; /* high bit marks borrowed storage */
 	s_shape_vertex_storage() {}
 	s_shape_vertex_storage(void *storage) : data(storage) {}
 };
 
-// The planes of the hull; its constructors work in the same way.
+/* The model supplies one plane equation per face. Loading preserves the plane count. */
 struct s_shape_plane_storage
 {
 	void *data;
@@ -42,35 +47,49 @@ struct s_shape_plane_storage
 	s_shape_plane_storage(void *storage) : data(storage) {}
 };
 
-// The points lie in blocks of four: their x, their y and their z coordinates. inline_vertices has room for
-// three blocks in the shape itself. extent is half the size of the box around the points, and center its
-// middle.
+/* Each block has one row for x, one for y and one for z. Three blocks fit in the shape itself.
+   The descriptor reads the point count through the data member of the union. */
 struct c_shape_array_members : c_model_shape
 {
+	enum { _havok_shape_kind_convex_hull = 8 };
+
 	float radius;
-	__m128 extent;
+	__m128 extent; /* half the local bounding box size */
 	__m128 center;
 	s_shape_vertex_storage vertices;
 	byte unknown3c[4];
-	byte inline_vertices[0x90];
-	union { long point_count; void *data; };
+	byte inline_vertices[k_havok_hull_inline_blocks * k_havok_hull_rows_per_block * sizeof(__m128)];
+	union
+	{
+		long point_count;
+		void *data;
+	};
 	s_shape_plane_storage planes;
 
 	c_shape_array_members() {}
-	c_shape_array_members(void *owner, void *first, void *second)
-		: c_model_shape(owner), vertices(first), planes(second) {}
+	c_shape_array_members(void *owner, void *vertex_blocks, void *face_planes)
+		: c_model_shape(owner), vertices(vertex_blocks), planes(face_planes) {}
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return 8; }
+	virtual long shape_kind() const { return _havok_shape_kind_convex_hull; }
+	/* Writes transformed minimum and maximum corners expanded by tolerance plus the hull radius. */
 	virtual void get_bounds(__m128 const *matrix, float tolerance, __m128 *output) const;
+	/* Returns the maximum vertex projection plus the radius. */
 	virtual float reach(__m128 const *direction) const;
+	/* Tests entry up to the incoming hit fraction. A ray starting strictly inside misses. A hit writes
+	   the entry plane normal, fraction and key NONE. */
 	virtual c_havok_hull_ray_result cast_ray(s_havok_hull_ray const *ray, s_havok_hull_ray_hit *hit) const;
-	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body, c_havok_ray_hit_collector *collector) const;
+	virtual void collect_hit(void const *query, s_havok_hit_body_view const *body,
+		c_havok_ray_hit_collector *collector) const;
+	/* Reports the actual point count and the byte stride of unpacked vectors. */
 	virtual s_havok_hull_vertex_layout get_descriptor() const;
+	/* Unpacks point_count vertices with radius in the fourth lane and returns out. */
 	virtual __m128 *get_vertices(__m128 *out) const;
+	/* Writes the farthest vertex along direction. Both support and gather encode its index in lane four. */
 	virtual void get_support(__m128 const *direction, __m128 *out) const;
 	virtual void gather(unsigned short const *indices, int count, __m128 *out) const;
 	virtual void get_first_vertex(s_havok_first_shape_vertex *out) const;
+	/* The convex search treats -1 as no fixed vertex limit. */
 	virtual long vertex_count() const { return -1; }
 };
 

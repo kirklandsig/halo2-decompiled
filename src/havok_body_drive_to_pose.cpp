@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Havok moves a rigid body towards a target pose by setting its velocities for one step.
-// The rotation helpers stay in havok_quaternion_rotation.cpp to match the original's code.
+// The caller supplies the game tick rate in ticks per second. The quaternion operations are in
+// havok_quaternion_rotation.cpp.
 #include <xmmintrin.h>
 #include <math.h>
 #include "havok_components.h"
@@ -42,7 +43,7 @@ public:
 // havok_quaternion_normalize normalizes the quaternion in place.
 struct s_havok_rotation_quaternion
 {
-	__m128 field_0;
+	__m128 components;
 	void havok_quaternion_normalize();
 };
 
@@ -121,7 +122,9 @@ void __cdecl havok_body_set_velocities_to_reach(hkVector4 const *position, c_com
 	((c_havok_motion_velocity_control *)body->m_motion)->slot_20(&linear_velocity);
 	{
 		s_havok_quaternion rotation_change;
-		rotation_change.havok_quaternion_get_difference(*(s_havok_quaternion const *)rotation, ((c_havok_motion_velocity_control *)body->m_motion)->rotation);
+		// Target times the conjugate of the current rotation gives the turn in world coordinates.
+		rotation_change.havok_quaternion_get_difference(*(s_havok_quaternion const *)rotation,
+			((c_havok_motion_velocity_control *)body->m_motion)->rotation);
 		((s_havok_rotation_quaternion *)&rotation_change)->havok_quaternion_normalize();
 		// The scalar part is the cosine of half the angle. Its magnitude gives the shorter way round.
 		float const angle = havok_angle_from_cosine((float)fabs(rotation_change.v.m128_f32[3])) * 2.0f;

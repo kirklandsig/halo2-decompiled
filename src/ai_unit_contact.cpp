@@ -9,8 +9,8 @@
 #include "object_queries.h"
 #include "ai_event_dispatch.h"
 
-// When a biped stands on a unit, each actor can turn to look at the other unit.
-// For a vehicle with a driver, both reports use the driver in place of the vehicle.
+// Report contact to each unit's actor; an actor reacts only if it has a prop reference
+// for the other unit. When the contacted unit has a driver, both reports use the driver.
 // @retail 0x1c9c00
 void ai_on_unit_contact(long object_index, long biped_index)
 {

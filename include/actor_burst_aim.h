@@ -1,13 +1,13 @@
-/* The aim of a burst: how long an actor fires, how far beside its target the fire starts, and how the aim
-   then moves until the burst ends. */
+/* An actor can start a burst wide of the target and sweep the shots back toward it. */
 
 #ifndef ACTOR_BURST_AIM_H
 #define ACTOR_BURST_AIM_H
 
 #include "base_definitions.h"
 
-/* Picks a duration and a random side of the target, then stores the starting offset and aim step per tick.
-   A prop out of sight can shift the target point before these offsets apply. */
+/* Chooses the barrel, duration, spread and damage from the blended pattern and the character's weapon
+   settings. Saves the starting offset and aim step per tick. An unseen target can shift the starting point at
+   random. */
 void __fastcall actor_prepare_burst_aim(long actor_index, byte const *firing_pattern, byte const *weapon_settings);
 
 #endif

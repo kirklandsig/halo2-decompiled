@@ -72,7 +72,7 @@ bool __fastcall line_plane_intersection_parameter(
 bool __stdcall avoidance_trace_clearance(
 	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
 	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,
-	real distance, bool first, bool stop_at_goal, bool ignore_flagged, s_path_location const *location,
+	real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged, s_path_location const *location,
 	s_avoidance_trace *trace);
 
 /* Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector

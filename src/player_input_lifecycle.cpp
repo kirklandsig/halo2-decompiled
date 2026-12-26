@@ -26,8 +26,8 @@ extern dword g_input_gamepad_change_grace_start_time;
 /* Written this way to match the original's code: input_preferences_set_defaults is called, not expanded. */
 #pragma inline_depth(0)
 
-// Sets the four gamepads to their defaults and records which are connected. The grace period keeps
-// a gamepad change from immediately ending a movie.
+// Set defaults for all four gamepads and record which are connected. Start the two-second
+// grace timer that input_on_gamepad_change checks before ending a movie.
 // @retail 0x217bc0
 void input_gamepad_state_initialize(void)
 {

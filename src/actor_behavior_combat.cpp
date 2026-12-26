@@ -141,7 +141,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 	// Only stationary fighters on foot make room for their clump.
 	bool *crouch_for_clump = &((s_combat_slot *)((byte *)actor + (long)offsetof(s_actor_view, slots) +
 		level * sizeof(s_slot)))->should_crouch;
-	if (!actor->is_moving && actor->clump_index != NONE && !actor->is_flying && actor->vehicle_index == NONE && prop_ref_index != NONE)
+	if (!actor->is_moving && actor->clump_index != NONE && !actor->is_flying &&
+		actor->vehicle_index == NONE && prop_ref_index != NONE)
 	{
 		if (actor->can_update_path)
 		{
@@ -160,7 +161,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				s_actor_view *other = clump_advance_member_walk(&iterator);
 				while (other)
 				{
-					if (other != actor && other->vehicle_index == NONE && actor_behavior_find_level(iterator.index, _behavior_combat) != NONE)
+					if (other != actor && other->vehicle_index == NONE &&
+						actor_behavior_find_level(iterator.index, _behavior_combat) != NONE)
 					{
 						vector3f offset;
 						vector3d_from_points3d(&actor->position, &other->position, &offset);
@@ -180,7 +182,8 @@ short __stdcall actor_behavior_combat_choose(long actor_index, short level, t_sl
 				// Start crouching only if every nearby fighter is behind us.
 				if (has_nearby_fighter)
 				{
-					/* The redundant assignment keeps the flag set to match the original's code. */
+					// Once set, the flag stays set even if another fighter moves ahead. The redundant assignment
+					// keeps the flag set to match the original's code.
 					if (*crouch_for_clump)
 					{
 						if (furthest_forward >= k_crouch_forward_limit)
@@ -211,9 +214,10 @@ short __stdcall actor_behavior_ranged_attack_priority(long actor_index)
 	if (actor_can_fire(actor_index) && actor->prop_ref_index != NONE)
 	{
 		s_prop_node_view *prop = prop_node_get(actor->prop_ref_index);
-		// A direct field read lets the compiler load state and visibility together.
+		// Keep the two short reads of state separate from the visibility test.
 		if (*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) >= _prop_perceived &&
-			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost && prop->visibility >= _detection_faint)
+			*(short *)((byte *)prop + (long)offsetof(s_prop_node_view, state)) <= _prop_just_lost &&
+			prop->visibility >= _detection_faint)
 			result = k_combat_priority;
 	}
 	return result;
@@ -231,7 +235,8 @@ PRIVATE __forceinline void actor_round_timer_ticks(real tick_count, short *timer
 	*timer = (short)rounded_ticks;
 }
 
-// Give movement time to settle. An actor that starts standing stays up until it moves.
+// Sets a movement delay of 0.2 seconds and schedules a dialogue attempt in three to ten seconds.
+// Starts with crouching at rest suppressed if the actor is standing.
 // @retail 0x1aefc0
 bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot)
 {
@@ -239,8 +244,8 @@ bool __stdcall actor_behavior_ranged_attack_start(long actor_index, s_slot *slot
 	s_ranged_attack_slot *state = (s_ranged_attack_slot *)slot;
 	dword *seed = &g_random_seeds->deterministic_seed;
 
-	*seed = 1664525 * *seed + 1013904223;
-	real random_fraction = (real)(*seed >> 16) * (1.f / 65535.f);
+	*seed = k_random_multiplier * *seed + k_random_increment;
+	real random_fraction = (real)(*seed >> k_random_result_shift) * (1.f / 65535.f);
 	real callout_seconds = k_attack_callout_minimum_seconds + k_attack_callout_span_seconds * random_fraction;
 	real movement_ticks = (real)g_game_time_globals->ticks_per_second * k_ranged_movement_delay_seconds;
 	actor_round_timer_ticks(movement_ticks, &state->attack.movement_delay_ticks);
@@ -281,7 +286,8 @@ short __stdcall actor_behavior_ranged_attack_evaluate(long actor_index, s_slot *
 			result = _behavior_hold_position;
 		}
 		else if (prop->visibility < _detection_clear &&
-			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) || !actor_is_following_path(actor_index) || state->attack.needs_new_position))
+			(REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none) ||
+				!actor_is_following_path(actor_index) || state->attack.needs_new_position))
 		{
 			result = finished;
 		}
@@ -307,7 +313,7 @@ bool actor_lookup_engagement_limits(long actor_index, long *minimum_range, long 
 		*minimum_range = *(long *)&entry->default_minimum_range;
 		if (style)
 		{
-			// Keep the selection here so the compiler can load the range words directly.
+			// A nonpositive choice uses the style's default index. Only indices 1 and 2 override the ranges.
 			short range_index = style->block_indices[_style_weapon_range_block] <= 0 ?
 				style->default_index : style->block_indices[_style_weapon_range_block] - 1;
 
@@ -357,7 +363,8 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 			s_prop_node_view *node = prop_node_get(actor->prop_ref_index);
 			s_ai_prop *prop = prop_get(node->prop_index);
 			long now = g_game_time_globals->game_time;
-			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->seconds_per_tick > k_attack_callout_target_delay_seconds)
+			if ((real)(now - prop->last_attack_callout_time) * g_game_time_globals->seconds_per_tick >
+				k_attack_callout_target_delay_seconds)
 			{
 				ai_dialogue_request_actor_line(_dialogue_ranged_attack, actor_index, NULL, node->object_index, NONE);
 				prop->last_attack_callout_time = now;
@@ -372,13 +379,16 @@ void __stdcall actor_behavior_ranged_attack_tick(long actor_index, s_slot *slot)
 	{
 		if (unit_action_get_pose_mode(actor->unit_index).value != _unit_pose_peek)
 		{
-			actor_request_cover_pose(actor_index, state->attack.cover_pose_type, &state->attack.point, true, &state->attack.cover_facing);
+			// Try to peek only once, even if the unit refuses the request.
+			actor_request_cover_pose(actor_index, state->attack.cover_pose_type,
+				&state->attack.point, true, &state->attack.cover_facing);
 			state->attack.was_pose_requested = true;
 		}
 	}
 }
 
-// Keep aiming near the end of the path even if the actor loses sight of its target.
+// Requests fire at faint visibility or higher. Below that, still uses _actor_aim_to_fire without
+// an active path or within 2 units of its end. Moving clears crouch suppression.
 // @retail 0x1afcf0
 void __stdcall actor_behavior_ranged_attack_control(long actor_index, s_slot *slot)
 {
@@ -483,6 +493,7 @@ struct s_firing_target_motion
 CHECK_SIZE(s_firing_target_motion, 0x5c);
 
 // Trace to the last observed sight point, ignoring the target or its controlling parent.
+// The original samples the target's motion into target_motion without using the result.
 // @retail 0x1af5c0
 short actor_rate_line_of_fire(long actor_index, long prop_ref_index, point3f const *firing_position, long aim_mode)
 {

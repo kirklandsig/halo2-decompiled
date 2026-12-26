@@ -1,7 +1,5 @@
-/* The record pool (src/record_pool.cpp): a fixed number of records of one size, found by datum index.
-   Players, actors, props and object headers, among others, are kept in such pools.
-   A datum index has the record's 16-bit salt in the upper half and its index in the lower. Every record
-   starts with its salt, which is 0 while the record is free. */
+/* Players, actors and object headers live in fixed-size pools. A datum index combines a slot number
+   in the low 16 bits with the slot's salt in the high 16. The salt changes when a slot is reused. */
 
 #ifndef DATA_ARRAY_H
 #define DATA_ARRAY_H
@@ -11,7 +9,14 @@
 
 #define DATA_ARRAY_SIGNATURE 0x64407440
 
-/* where a pool gets its memory from and gives it back to */
+enum { k_record_pool_name_capacity = 0x20 };
+
+#define k_record_pool_index_mask 0xffff
+#define k_record_pool_salt_shift 16
+#define k_record_pool_word_shift 5
+#define k_record_pool_bit_mask 31
+
+/* The pool asks its allocator for a block in bytes and returns the block on disposal. */
 class c_data_allocator
 {
 public:
@@ -19,33 +24,29 @@ public:
 	virtual void deallocate(void *block) { }
 };
 
-/* The header of a pool. The records and the bitmap, with one bit per slot to mark use, follow it unless
-   uses_external_storage is set. The records start at a multiple of 1 << alignment_bits. valid is set once the
-   pool may be used. No record at or above high_water_index is in use, and the search for a free one starts at
-   first_free_index. The first salt comes from the first two bytes of the pool name with the high bit set.
-   next_salt wraps from 0xfffe to 0x8000. With initialize_to_bad set, free records contain 0xba
-   except for their zero salt. */
+/* An allocator can supply the header, aligned slots and occupancy bitmap in one block.
+   Every slot starts with its salt. Zero marks a free slot. */
 struct s_record_pool
 {
-	char name[0x20];
+	char name[k_record_pool_name_capacity]; /* includes the terminating zero */
 	long maximum_count;
-	long size;
-	byte alignment_bits;
-	byte valid;
-	word uses_external_storage : 1;
-	word is_disconnected : 1;
-	word allocated : 1;
-	word initialize_to_bad : 1;
+	long size; /* bytes per slot, including the salt */
+	byte alignment_bits; /* slot storage starts on a 2^alignment_bits byte boundary */
+	byte valid; /* set by activation or adoption */
+	word uses_external_storage : 1; /* caller supplies the records separately */
+	word is_disconnected : 1; /* waiting for records */
+	word allocated : 1; /* data_new allocated the block */
+	word initialize_to_bad : 1; /* fill free slots with 0xba except for the salt */
 	word unknown2a : 12;
 	dword signature;
 	c_data_allocator *allocator;
-	long first_free_index;
-	long high_water_index;
-	long actual_count;
-	short next_salt;
+	long first_free_index; /* start of the next free slot search */
+	long high_water_index; /* one past the last occupied slot, zero when empty */
+	long actual_count; /* occupied slots */
+	short next_salt; /* first two name bytes with the high bit set, wraps from 0xfffe to 0x8000 */
 	word unknown42;
 	byte *data;
-	dword *bitmap;
+	dword *bitmap; /* one set bit per occupied slot */
 };
 
 /* A walk over the records in use. The caller sets data, and index and datum_index to NONE, before the first
@@ -57,17 +58,6 @@ struct s_record_pool_iterator
 	long index;
 };
 
-void data_dispose(s_record_pool *data);
-void record_pool_initialize_in_place(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator);
-void data_array_construct(s_record_pool *data, const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator, dword *bitmap);
-void record_pool_adopt_records(s_record_pool *data, long maximum_count, byte *elements);
-void record_pool_activate(s_record_pool *data);
-long datum_new_at_index_with_salt(s_record_pool *data, long datum_index);
-void record_pool_clear_new_record(s_record_pool *data, byte *datum);
-byte *datum_get_absolute(s_record_pool *data, long index);
-long index_to_datum_index(s_record_pool *data, long index);
-byte *record_pool_iterator_step(s_record_pool_iterator *iterator);
-
 /* A walk over a pool that also keeps the address of the current record (src/data_iterator.cpp). From data on
    it has the same fields as s_record_pool_iterator. */
 struct s_data_datum_iterator
@@ -78,15 +68,56 @@ struct s_data_datum_iterator
 	long index;
 };
 
+/* Clears the header and returns its block to the allocator if one was supplied. */
+void data_dispose(s_record_pool *pool);
+
+/* Sets up an inactive pool with aligned records and a cleared bitmap following the header. */
+void record_pool_initialize_in_place(s_record_pool *pool, const char *name, long maximum_count,
+	long size, long alignment_bits, c_data_allocator *allocator);
+
+/* Sets up the header with the caller's bitmap but leaves the records disconnected.
+   In both constructors size is the slot stride in bytes. */
+void data_array_construct(s_record_pool *pool, const char *name, long maximum_count, long size,
+	long alignment_bits, c_data_allocator *allocator, dword *bitmap);
+
+/* Attaches maximum_count existing slots and marks the pool valid. Rebuilds occupancy from nonzero salts. */
+void record_pool_adopt_records(s_record_pool *pool, long maximum_count, byte *elements);
+
+/* Makes the pool valid, frees all slots and restarts the salt sequence. */
+void record_pool_activate(s_record_pool *pool);
+
+/* Claims a free slot with the supplied salt and returns its datum index. Also consumes the pool's next
+   salt. Returns NONE for an occupied or out-of-range slot. */
+long datum_new_at_index_with_salt(s_record_pool *pool, long datum_index);
+
+/* Clears one slot and assigns the next salt without changing the bitmap or counts. */
+void record_pool_clear_new_record(s_record_pool *pool, byte *datum);
+
+/* Returns the slot without comparing salts, or null for a free or out-of-range index. */
+byte *datum_get_absolute(s_record_pool *pool, long index);
+
+/* Combines an in-range slot number with its current salt, even if free. NONE passes through. */
+long index_to_datum_index(s_record_pool *pool, long index);
+
+/* Returns the next occupied record. At the end returns null, sets index to maximum_count and clears
+   datum_index to NONE. */
+byte *record_pool_iterator_step(s_record_pool_iterator *iterator);
+
+/* Takes the same step and saves the record pointer in datum. Returns false with datum null at the end. */
 inline __declspec(noinline) bool data_datum_iterator_next(s_data_datum_iterator *iterator);
-long record_pool_next_used(s_record_pool *data, long datum_index);
+
+/* Returns the next occupied datum index, or NONE at the end. Pass NONE to start at the first record. */
+long record_pool_next_used(s_record_pool *pool, long datum_index);
 
 /* The functions from here on repeat functions of record_pool.cpp, for callers in which the original's code
-   has them written out in place of a call. This one is data_new. */
-static inline s_record_pool *data_new_inlined(const char *name, long maximum_count, long size, long alignment_bits, c_data_allocator *allocator)
+   has them written out in place of a call.
+   Like data_new, this returns an inactive pool or null on allocation failure. */
+static inline s_record_pool *data_new_inlined(const char *name, long maximum_count, long size,
+	long alignment_bits, c_data_allocator *allocator)
 {
-	long bitmap_size = ((maximum_count + 31) >> 5) * 4;
-	s_record_pool *data = (s_record_pool *)allocator->allocate(sizeof(s_record_pool) + maximum_count * size + bitmap_size + (1 << alignment_bits) - 1);
+	long bitmap_size = ((maximum_count + k_record_pool_bit_mask) >> k_record_pool_word_shift) * (long)sizeof(dword);
+	s_record_pool *data = (s_record_pool *)allocator->allocate(
+		sizeof(s_record_pool) + maximum_count * size + bitmap_size + (1 << alignment_bits) - 1);
 
 	if (data)
 	{
@@ -96,7 +127,7 @@ static inline s_record_pool *data_new_inlined(const char *name, long maximum_cou
 	return data;
 }
 
-/* record_pool_get_next_used_index: the first index in use at or after the given one, or NONE */
+/* Returns the first occupied slot at or after index, or NONE for a negative start or no match. */
 static inline long data_next_absolute_index_inlined(s_record_pool *data, long index)
 {
 	long result = NONE;
@@ -105,7 +136,7 @@ static inline long data_next_absolute_index_inlined(s_record_pool *data, long in
 	{
 		for (; index < data->high_water_index; index++)
 		{
-			if (data->bitmap[index >> 5] & (1 << (index & 0x1f)))
+			if (data->bitmap[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 			{
 				result = index;
 				break;
@@ -116,7 +147,7 @@ static inline long data_next_absolute_index_inlined(s_record_pool *data, long in
 	return result;
 }
 
-/* record_pool_iterator_step with the search written out too */
+/* Takes one record_pool_iterator_step with the bitmap search written out. */
 static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -127,7 +158,7 @@ static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 	{
 		result = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << 16) | index;
+		iterator->datum_index = (*(short *)result << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -138,7 +169,7 @@ static inline byte *data_iterator_next_inlined(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* record_pool_iterator_step with a call for the search */
+/* Takes one record_pool_iterator_step with a call to search the bitmap. */
 static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 {
 	s_record_pool *data = iterator->data;
@@ -149,7 +180,7 @@ static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 	{
 		result = data->data + data->size * index;
 		iterator->index = index;
-		iterator->datum_index = (*(short *)result << 16) | index;
+		iterator->datum_index = (*(short *)result << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -160,21 +191,21 @@ static inline byte *data_iterator_next_calling(s_record_pool_iterator *iterator)
 	return result;
 }
 
-/* record_pool_lookup: the record of a datum index, or null if it is free or has another salt */
+/* Returns the record for a datum index, or null for NONE, an invalid slot or a stale salt. */
 static inline byte *datum_get_inlined(s_record_pool *data, long datum_index)
 {
 	byte *result = 0;
 
 	if (datum_index != NONE)
 	{
-		long index = datum_index & 0xffff;
+		long index = datum_index & k_record_pool_index_mask;
 
 		if (index < data->high_water_index)
 		{
 			byte *datum = data->data + data->size * index;
 			short salt = *(short *)datum;
 
-			if (salt != 0 && salt == (datum_index >> 16))
+			if (salt != 0 && salt == (datum_index >> k_record_pool_salt_shift))
 			{
 				result = datum;
 			}
@@ -184,7 +215,7 @@ static inline byte *datum_get_inlined(s_record_pool *data, long datum_index)
 	return result;
 }
 
-/* datum_get_absolute: the record at an index, or null if it is free */
+/* Like datum_get_absolute, returns null for free or out-of-range slots. */
 static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 {
 	byte *result = 0;
@@ -202,16 +233,17 @@ static inline byte *datum_get_absolute_inlined(s_record_pool *data, long index)
 	return result;
 }
 
-/* index_to_datum_index: the datum index of the record at an index, which is not checked to be in use */
+/* Like index_to_datum_index, reads the salt without checking occupancy. NONE passes through. */
 static inline long data_datum_index(s_record_pool *array, long index)
 {
 	long datum = NONE;
 	if (index != NONE)
-		datum = (((short *)(array->data + array->size * index))[0] << 16) | index;
+		datum = (((short *)(array->data + array->size * index))[0] << k_record_pool_salt_shift) | index;
 	return datum;
 }
 
-/* record_pool_get_next_used_index again, with the bound tested in another order to match the original */
+/* Finds the first occupied slot at or after index, or NONE. Tests the bound in a different order
+   from record_pool_get_next_used_index to match the original. */
 static inline long data_find_index(s_record_pool *array, long index)
 {
 	long result = NONE;
@@ -219,7 +251,7 @@ static inline long data_find_index(s_record_pool *array, long index)
 	{
 		do
 		{
-			if (array->bitmap[index >> 5] & (1 << (index & 0x1f)))
+			if (array->bitmap[index >> k_record_pool_word_shift] & (1 << (index & k_record_pool_bit_mask)))
 			{
 				result = index;
 				break;

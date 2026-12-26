@@ -172,9 +172,11 @@ bool object_is_in_clusters(long object_index, dword const *clusters)
 	bool result = false;
 	if ((bool)((object->object_flags >> _object_always_active_bit) & 1))
 		return true;
-	if (((1 << header->type) & k_object_machine_flag) && object_dispatch_test_cluster_visibility(object_index, (long)clusters, (long)&result))
+	if (((1 << header->type) & k_object_machine_flag) &&
+		object_dispatch_test_cluster_visibility(object_index, (long)clusters, (long)&result))
 		return result;
-	// Keep both reads of the cluster index in the original code.
+
+	// Fall back to the object's own cluster. Keep both reads of the cluster index in the original code.
 	if ((volatile short &)header->cluster_index != NONE)
 		return object_cluster_mask_test(clusters, (volatile short &)header->cluster_index);
 	return result;
@@ -198,10 +200,12 @@ void objects_system_begin_map(void)
 	pool->valid = true;
 	record_pool_release_all(pool);
 	memset(g_object_indices_by_name, k_empty_index_byte, k_scenario_object_name_count * sizeof(long));
-	memset(g_partition_colliding_storage.cluster_first_data_references, k_empty_index_byte, k_structure_cluster_limit * sizeof(long));
+	memset(g_partition_colliding_storage.cluster_first_data_references, k_empty_index_byte,
+		k_structure_cluster_limit * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_colliding_storage.data_references);
-	memset(g_partition_noncolliding_storage.cluster_first_data_references, k_empty_index_byte, k_structure_cluster_limit * sizeof(long));
+	memset(g_partition_noncolliding_storage.cluster_first_data_references, k_empty_index_byte,
+		k_structure_cluster_limit * sizeof(long));
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.cluster_references);
 	data_make_valid_inlined((s_record_pool *)g_partition_noncolliding_storage.data_references);
 
@@ -258,8 +262,7 @@ void objects_system_end_map(void)
 	invalidate_record_pool(g_partition_noncolliding_storage.data_references);
 }
 
-// Keep the forced inline walk here. The pool iterator in data_array.h uses a different
-// search for the next occupied slot.
+// Keep this walk inline. The slot number and the header's salt together form the object index.
 static __forceinline s_object_header_datum *step_to_next_object_header(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -395,8 +398,8 @@ void objects_finish_tick()
 	objects_collect_garbage();
 }
 
-// Activates registered objects in active clusters, including client copies. Outside those clusters,
-// active objects are deactivated or marked for deletion unless they are client copies.
+// Test every registered object against the current cluster mask, including clusters that stayed active.
+// Client copies can become active here, but only the authority can deactivate or delete them here.
 // @retail 0xb6df0
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count)
 {
@@ -484,9 +487,13 @@ void objects_system_create()
 	memset(state, 0, (long)sizeof(s_object_globals));
 	memset(&g_object_masks_storage, 0, sizeof(g_object_masks_storage));
 	g_object_globals = state;
-	g_object_indices_by_name = (long *)game_state_reserve_block(NULL, NULL, k_scenario_object_name_count * (long)sizeof(long));
-	cluster_partition_initialize(&g_partition_colliding_storage, "collideable object", (long)sizeof(s_object_cluster_record));
-	cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object", (long)sizeof(s_object_cluster_record));
+	g_object_indices_by_name = (long *)game_state_reserve_block(NULL, NULL,
+		k_scenario_object_name_count * (long)sizeof(long));
+
+	cluster_partition_initialize(&g_partition_colliding_storage, "collideable object",
+		(long)sizeof(s_object_cluster_record));
+	cluster_partition_initialize(&g_partition_noncolliding_storage, "noncollideable object",
+		(long)sizeof(s_object_cluster_record));
 }
 
 s_partition_noncolliding_storage g_partition_noncolliding_storage;

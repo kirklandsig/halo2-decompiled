@@ -25,8 +25,8 @@ enum
 	k_animation_cache_load_limit = 0x200,
 	k_animation_cache_request_limit = 0x80,
 
-	k_animation_load_limit = 8,  /* at a time */
-	k_pending_task_limit = 25,  /* pause advance reads above this many queued tasks */
+	k_animation_load_limit = 8,  /* unfinished loads plus requests removed across both passes */
+	k_async_tasks_added_limit = 25,  /* pause advance reads above this count */
 	k_allocation_retry_count = 3,
 
 	k_animation_read_priority_now = 8,
@@ -63,7 +63,8 @@ long g_animation_cache_page_count;
 // A load and the block it fills share a handle.
 s_record_pool *g_animation_cache_loads;
 s_record_pool *g_animation_cache_requests;
-// A failed request allocation advances this deadline at most once every 30 seconds.
+/* The system time in milliseconds from which a full request array is noted again, k_requests_full_interval_ms after the
+   last time. Nothing else comes of it. */
 dword g_animation_cache_request_full_time;
 bool g_animation_cache_initialized;
 bool g_animation_cache_active;
@@ -123,7 +124,7 @@ void animation_cache_memory_dispose(void)
 	}
 }
 
-// Only resources without a block can have a pending request.
+// Once a resource has a block, callers follow its load record and skip the request queue.
 // @retail 0x123680
 long animation_cache_find_request(s_cache_resource *resource)
 {
@@ -212,6 +213,7 @@ void *animation_cache_get_resource(s_cache_resource *resource, long name)
 	{
 		s_animation_cache_load *load;
 
+		// An immediate read assumes that allocation succeeds, if necessary after retries.
 		block_index = animation_cache_allocate_block(resource, k_animation_protect_current_tick, true);
 		load = &ANIMATION_CACHE_LOAD(datum_new_at_index_with_salt(g_animation_cache_loads, block_index));
 		load->handle = NONE;
@@ -242,7 +244,8 @@ void animation_cache_initialize(void)
 		g_animation_cache_requests = data_new("xbox predicted animations", k_animation_cache_request_limit,
 			sizeof(s_animation_cache_request), 0, g_memory_virtual_allocator);
 		g_animation_cache_physical_memory = physical_memory_new("xbox animation cache", 0, k_animation_cache_page_bits,
-			k_animation_cache_load_limit, animation_cache_block_delete, animation_cache_block_busy, NULL, g_memory_virtual_allocator);
+			k_animation_cache_load_limit, animation_cache_block_delete, animation_cache_block_busy,
+			NULL, g_memory_virtual_allocator);
 		g_animation_cache_page_count = 0;
 		g_animation_cache_memory_size = 0;
 		g_animation_cache_memory = 0;
@@ -319,7 +322,8 @@ void animation_cache_update(void)
 	if (g_animation_cache_initialized && g_animation_cache_active)
 	{
 		s_page_cache_allocator *physical = g_animation_cache_physical_memory;
-		// The state is cleared and the clock read through volatile to match the original's code.
+		// Restore the oldest-span eviction policy before advancing the clock. The state is cleared and the clock read
+		// through volatile to match the original's code.
 		*(long volatile *)&physical->state = _page_cache_frees_oldest;
 		long time = *(long volatile *)&physical->time;
 		if (time == k_page_cache_maximum_time)
@@ -432,7 +436,7 @@ void animation_cache_load_begin(s_animation_cache_load *load, long name, long pr
 	{
 		animation_cache_load_wait(load);
 	}
-	// Give advance reads an older timestamp so immediate reads stay in memory longer.
+	// Backdate advance reads by their priority's age. An immediate read starts at the current cache tick.
 	ANIMATION_CACHE_BLOCK(load->resource->block_index).time =
 		g_animation_cache_physical_memory->time - g_animation_cache_priorities[priority].age;
 }
@@ -525,7 +529,8 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 	return result;
 }
 
-/* Skips the queue when many reads are waiting. Urgent requests get the first pass.
+/* The task count includes all async work pending at the last recount plus submissions since then.
+   Above the limit, neither pass runs. Urgent requests get the first pass.
    Each request removed counts toward k_animation_load_limit along with unfinished loads, even if its
    resource already has a block. Requests that cannot get a block stay in the queue. */
 // @retail 0x1239d0
@@ -533,7 +538,7 @@ void animation_cache_process_requests(void)
 {
 	s_record_pool *requests = g_animation_cache_requests;
 
-	if (requests->valid && async_globals.tasks_added <= k_pending_task_limit)
+	if (requests->valid && async_globals.tasks_added <= k_async_tasks_added_limit)
 	{
 		long loads_used = animation_cache_count_pending_loads();
 		s_record_pool_iterator iterator;

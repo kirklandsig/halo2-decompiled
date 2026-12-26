@@ -23,10 +23,10 @@ enum
 	k_hs_builtin_function_count = 911,
 	k_hs_team_count = 16,
 	k_hs_actor_type_count = 20,
-	k_hs_hud_corner_count = 6,
+	k_hs_hud_corner_count = 6,	/* Five named positions and a trailing null pointer. */
 	k_hs_model_state_count = 5,
 	k_hs_network_event_count = 6,
-	k_hs_thread_awake = 0
+	k_hs_run_immediately = 0
 };
 
 struct s_hs_enum_names
@@ -152,7 +152,7 @@ typedef long (__stdcall *t_hs_type_cast_proc)(long value);
 s_record_pool *g_hs_threads;
 
 /* Compiled expressions select a function by position, so even the empty functions need slots.
-   Each signature supplies the evaluator and the type of its result. */
+   Each signature gives the return type. Slot 3 (conditional pairs) has a null evaluator. */
 s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 {
 	(s_hs_builtin_signature *)&g_hs_sequence_signature,
@@ -184,7 +184,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_real_clamp_signature,
 	(s_hs_builtin_signature *)&g_hs_discard_string_signature,
 
-	// Players, trigger volumes and object lists
+	// Players, trigger volumes, object lists, effects and damage
 	(s_hs_builtin_signature *)&g_hs_player_units_signature,
 	(s_hs_builtin_signature *)&g_hs_enable_kill_volume_signature,
 	(s_hs_builtin_signature *)&g_hs_disable_kill_volume_signature,
@@ -346,7 +346,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_182_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_183_signature,
 
-	// Scenery and unit animations
+	// Scenery animations, unit actions, unit animations and cutscene switches
 	(s_hs_builtin_signature *)&g_hs_scenery_play_animation_signature,
 	(s_hs_builtin_signature *)&g_hs_scenery_loop_animation_signature,
 	(s_hs_builtin_signature *)&g_hs_scenery_play_relative_signature,
@@ -566,7 +566,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_command_move_nearest_signature,
 	(s_hs_builtin_signature *)&g_hs_command_is_moving_signature,
 
-	// Looking, aiming and combat
+	// Looking, aiming, combat, sounds and animations
 	(s_hs_builtin_signature *)&g_hs_command_look_point_signature,
 	(s_hs_builtin_signature *)&g_hs_command_look_player_signature,
 	(s_hs_builtin_signature *)&g_hs_command_look_object_signature,
@@ -810,11 +810,13 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_no_operation_618_signature,
 	(s_hs_builtin_signature *)&g_hs_sound_effect_start_signature,
 	(s_hs_builtin_signature *)&g_hs_sound_effect_scale_signature,
+
+	// Vehicle motion and biped ragdoll death
 	(s_hs_builtin_signature *)&g_hs_vehicle_fixed_motion_signature,
 	(s_hs_builtin_signature *)&g_hs_command_622_signature,
 	(s_hs_builtin_signature *)&g_hs_biped_ragdoll_death_signature,
 
-	// HUD, map markers and camera shake
+	// HUD, waypoints and camera shake
 	(s_hs_builtin_signature *)&g_hs_hud_fade_signature,
 	(s_hs_builtin_signature *)&g_hs_hud_visibility_signature,
 	(s_hs_builtin_signature *)&g_hs_hud_enable_tutorials_signature,
@@ -1073,7 +1075,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_interpolator_toggle_last_signature,
 	(s_hs_builtin_signature *)&g_hs_no_operation_868_signature,
 
-	// Weather, attachments, messages and resources
+	// Weather, attachments, messages, sounds, cutscenes and resources
 	(s_hs_builtin_signature *)&g_hs_weather_fade_in_signature,
 	(s_hs_builtin_signature *)&g_hs_weather_fade_out_signature,
 	(s_hs_builtin_signature *)&g_hs_weather_set_strength_signature,
@@ -1095,7 +1097,7 @@ s_hs_builtin_signature *g_hs_functions_table[k_hs_builtin_function_count] =
 	(s_hs_builtin_signature *)&g_hs_bitmap_request_image_signature,
 	(s_hs_builtin_signature *)&g_hs_command_888_signature,
 
-	// Bloom and other rendering controls
+	// Bloom, resource wait, sound refresh, shadows and animation lookup
 	(s_hs_builtin_signature *)&g_hs_bloom_enable_overrides_signature,
 	(s_hs_builtin_signature *)&g_hs_bloom_request_reset_signature,
 	(s_hs_builtin_signature *)&g_hs_bloom_set_passes_signature,
@@ -1147,7 +1149,7 @@ void hs_thread_return_value(long thread_index, long value)
 	wanted_type = node->type;
 
 #if GAME_BUILD
-	/* The original leaves old stack bytes above narrow results. The PC version uses the same byte
+	/* Some console evaluators leave the upper bytes untouched. The PC version uses the same byte
 	   counts as script comparisons to zero-extend bytes and sign-extend shorts consistently.
 	   Script calls and passthrough functions forward values already handled by the producing function. */
 	if (!(node->flags & _hs_expression_node_flag_script_call))
@@ -1161,8 +1163,8 @@ void hs_thread_return_value(long thread_index, long value)
 
 	if (returned_type != wanted_type && returned_type != _hs_type_passthrough)
 	{
-		/* A name remains a scenario index until the caller requests an object.
-		   The repeated conversion branches match the original's code. */
+		/* The repeated conversion branches match the original's code. An object request resolves it here. The cast
+		   table handles object lists, including lists made from a single name. */
 		if (wanted_type < _hs_type_object_name)
 		{
 			if (wanted_type >= _hs_type_object && wanted_type <= _hs_type_scenery)
@@ -1175,7 +1177,7 @@ void hs_thread_return_value(long thread_index, long value)
 				value = g_hs_type_cast_table[wanted_type * k_hs_type_count + returned_type](value);
 			}
 		}
-		// No declared type follows the last scenery name. Keep the original upper branch.
+		// No declared type follows _hs_type_scenery_name. Keep the original upper branch.
 		else if (wanted_type > _hs_type_scenery_name)
 		{
 			if (wanted_type >= _hs_type_object && wanted_type <= _hs_type_scenery)
@@ -1190,8 +1192,9 @@ void hs_thread_return_value(long thread_index, long value)
 		}
 	}
 
+	// hs_thread_evaluate_expression saved the destination in the caller before pushing this frame.
 	*thread->frame->next->result = value;
-	// Reload the thread after writing through the caller's result pointer.
+
 	thread = &((s_hs_thread *)g_hs_threads->data)[absolute_index];
 	thread->frame = thread->frame->next;
 }
@@ -1204,15 +1207,15 @@ void hs_thread_frame_pop(long thread_index)
 }
 
 /* Finished threads ignore wake requests. Waking a thread restores an overridden wait if one exists.
-   Otherwise it clears the sleep timer and checks the top two frames for a condition wait.
-   If found, it pops the wait and any frame above it. */
+   Otherwise it clears the sleep timer and pops through the first condition wait in the top two frames.
+   The index test also matches a call to scenario script 21. */
 // @retail 0x209c80
 void __stdcall hs_thread_wake(long thread_index)
 {
 	s_hs_thread *thread = &((s_hs_thread *)g_hs_threads->data)[thread_index & 0xffff];
 	if (thread->sleep_until != k_hs_thread_finished)
 	{
-		thread->sleep_until = k_hs_thread_awake;
+		thread->sleep_until = k_hs_run_immediately;
 		if (thread->flags & _hs_thread_flag_sleep_overridden)
 		{
 			thread->sleep_until = thread->saved_sleep_until;
@@ -1222,21 +1225,22 @@ void __stdcall hs_thread_wake(long thread_index)
 		{
 			s_hs_frame *frame = thread->frame;
 			if (frame->expression_node_index != NONE &&
-				((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index ==
-					k_hs_function_sleep_until_condition)
+				((s_hs_expression_node *)g_hs_expression_nodes->data)[
+					frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
 			{
 				hs_thread_frame_pop(thread_index);
 			}
 			else
 			{
-				// The wait may still be evaluating its condition in the top frame.
+				// The wait may have pushed a call to evaluate its interval, timeout or condition.
 				frame = frame->next;
 				if (frame && frame->expression_node_index != NONE &&
-					((s_hs_expression_node *)g_hs_expression_nodes->data)[frame->expression_node_index & 0xffff].function_index ==
-						k_hs_function_sleep_until_condition)
+					((s_hs_expression_node *)g_hs_expression_nodes->data)[
+						frame->expression_node_index & 0xffff].function_index == k_hs_function_sleep_until_condition)
 				{
 					hs_thread_frame_pop(thread_index);
 					hs_thread_frame_pop(thread_index);
+					// A pending first visit belongs to the discarded child. The wait's caller must resume.
 					thread->flags &= ~_hs_thread_flag_initialize;
 				}
 			}

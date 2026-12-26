@@ -9,16 +9,15 @@
 #include "data_array.h"
 #include "data_iterator.h"
 #include "swarm_garbage_collection.h"
-#include "ai_object_iterators.h"
 #include "actor_lifecycle.h"
 #include "object_attachment.h"
 #include "swarm.h"
 
-// A walk over all swarms. It finds none while the ai is not active.
+// A walk over all swarms. It finds none while the AI is inactive.
 struct s_swarm_datum_walk
 {
 	s_data_datum_iterator iterator;
-	long walk_datum;
+	long swarm_handle;
 };
 
 static inline void swarm_datum_walk_new(s_swarm_datum_walk *walk)
@@ -32,22 +31,21 @@ static inline void swarm_datum_walk_new(s_swarm_datum_walk *walk)
 }
 
 // Returns the next swarm, or NULL at the end.
-PRIVATE __forceinline s_swarm *swarm_datum_walk_next(s_swarm_datum_walk *walk, bool active)
+PRIVATE __forceinline s_swarm *swarm_datum_walk_next(s_swarm_datum_walk *walk, bool ai_active)
 {
 	s_swarm *swarm = NULL;
 
-	if (active)
+	if (ai_active)
 	{
 		if (data_datum_iterator_next_inlined(&walk->iterator))
 			swarm = (s_swarm *)walk->iterator.datum;
-		walk->walk_datum = walk->iterator.datum_index;
+		walk->swarm_handle = walk->iterator.datum_index;
 	}
 	return swarm;
 }
 
-// In one pass, removes swarms without actors and those whose actors no longer receive updates and
-// have a recorded deactivation time. It removes those actors too. Returns the sum of the selected
-// swarms' creature counts.
+// Removes swarms without actors and those whose actors are asleep with a recorded deactivation time.
+// Removes those actors too. Returns the sum of the selected swarms' creature counts.
 // @retail 0x1c8560
 long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *again, void *unused, long unused_size)
 {
@@ -68,6 +66,8 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 		deleted_creature_count += swarm->creature_count;
 		if (swarm_actor_index != NONE)
 		{
+			// Read the actor again and save its links before removing it.
+			// Save both indices before removing the actor, which unlinks its unit or swarm.
 			s_actor_view *swarm_actor = actor_get(swarm_actor_index);
 			long own_unit_index = swarm_actor->unit_index;
 			long actor_swarm_handle = swarm_actor->swarm_index;
@@ -81,9 +81,8 @@ long __stdcall garbage_delete_swarms(long level, void *buffer, long size, bool *
 				swarm_delete(actor_swarm_handle);
 		}
 		else
-			swarm_delete(swarms.walk_datum);
+			swarm_delete(swarms.swarm_handle);
 	}
 	*again = false;
 	return deleted_creature_count;
 }
-

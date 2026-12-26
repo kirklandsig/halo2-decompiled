@@ -8,7 +8,7 @@
 
 enum
 {
-	k_object_shadowless_flag = 0x10000,
+	k_object_shadow_disabled = 0x10000,
 	k_scenario_sound_scenery_offset = 0xd8,
 	k_scenario_sound_scenery_palette_offset = 0xe0
 };
@@ -18,7 +18,7 @@ bool __stdcall sound_emitter_create(long object_index, long placement, long fail
 {
 	s_sound_emitter_datum *scenery = sound_emitter_get(object_index);
 	dword *flags = &scenery->object_flags;
-	*flags |= k_object_shadowless_flag;
+	*flags |= k_object_shadow_disabled;
 	return true;
 }
 

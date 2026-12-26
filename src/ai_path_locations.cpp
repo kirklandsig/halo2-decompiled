@@ -20,17 +20,17 @@
 #include "actor_object_lookup.h"
 
 // A biped or vehicle supplies its own ground contact. Other objects need a probe from
-// half a unit above the bounds center. Without pathfinding data that probe leaves the point untouched.
+// half a unit above the bounds center. Without pathfinding data the probe is skipped and the point stays untouched.
 // @retail 0x26bfa0
 void path_find_root_ground_point(long object_index, long *sector_out, s_location_view *location)
 {
 	long sector;
 	long root_index = NONE;
 	long ground_object_index;
-	long ground_node;
+	long ground_bsp_key;
 	point3f query_point;
 
-	// A rider takes its ground contact from the outermost parent.
+	// An attached object takes its ground contact from the outermost parent.
 	while (object_index != NONE)
 	{
 		root_index = object_index;
@@ -41,19 +41,19 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 
 	sector = NONE;
 	ground_object_index = NONE;
-	ground_node = NONE;
+	ground_bsp_key = NONE;
 
-	// Bind a known contact to its node. With no sector, keep the world point.
+	// Bipeds and vehicles bind their contact to a node only when a sector is known.
 	switch (object->type_code)
 	{
 	case _object_kind_biped:
 	{
-		biped_get_ground_location(root_index, 0, &sector, &query_point, &ground_object_index, &ground_node);
+		biped_get_ground_location(root_index, 0, &sector, &query_point, &ground_object_index, &ground_bsp_key);
 		if (location)
 		{
 			if (sector != NONE)
 			{
-				path_point_from_ground_contact(&query_point, ground_object_index, ground_node, &location->point);
+				path_point_from_ground_contact(&query_point, ground_object_index, ground_bsp_key, &location->point);
 			}
 			else
 			{
@@ -65,12 +65,12 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 	}
 	case _object_kind_vehicle:
 	{
-		vehicle_get_ground_location(root_index, 0, &sector, &query_point, &ground_object_index, &ground_node);
+		vehicle_get_ground_location(root_index, 0, &sector, &query_point, &ground_object_index, &ground_bsp_key);
 		if (location)
 		{
 			if (sector != NONE)
 			{
-				path_point_from_ground_contact(&query_point, ground_object_index, ground_node, &location->point);
+				path_point_from_ground_contact(&query_point, ground_object_index, ground_bsp_key, &location->point);
 			}
 			else
 			{
@@ -104,8 +104,9 @@ void path_find_root_ground_point(long object_index, long *sector_out, s_location
 		*sector_out = sector;
 }
 
-// Start with the actor's own position. Flyers use the unit or vehicle position without a
-// sector. A walker in midair keeps the fallback until its root can report ground again.
+// Caches the location until has_cached_location is cleared. Flyers use the vehicle or unit position
+// without a sector. On foot, the actor keeps its own position without a sector if the root is an
+// airborne walking biped or creature.
 // @retail 0x26c180
 void actor_update_path_location(long actor_index)
 {
@@ -158,6 +159,7 @@ bool actor_can_update_path_location(long actor_index)
 }
 
 // Prefer the controlling actor's cached location. Otherwise find the ground under the vehicle or object.
+// The casts below pass only the point part of s_location_view. The observation stores its sector separately.
 // @retail 0x26c240
 void path_get_target_location(long object_index, s_actor_object_observation *target)
 {
@@ -179,8 +181,8 @@ void path_get_target_location(long object_index, s_actor_object_observation *tar
 	}
 }
 
-// Perceived and just-lost props follow the object. Keep the last good contact in midair.
-// For older observations, probe the remembered position once.
+// Perceived and just-lost props refresh from the object unless a cached location exists and the
+// root cannot update ground contact. Other states probe the observed position when uncached.
 // @retail 0x26c2d0
 void __stdcall prop_update_path_location(long prop_ref_index)
 {

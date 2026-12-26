@@ -1,5 +1,7 @@
 // @flags /O2 /Gr /arch:SSE
 
+// A spoken line can prompt a reply, tell nearby actors about an object and make its target face the speaker.
+
 #include "object_kinds.h"
 #include "base_definitions.h"
 #include "globals.h"
@@ -20,7 +22,8 @@ enum
 	_dialogue_report_target = 2
 };
 
-// A line can still deliver its message after playback stops, even without a queue record.
+// A stopped or dropped line can still deliver its supplied message with both indices set to NONE.
+// Only a line with a queue record can prompt a reply.
 // @retail 0x20d570
 void __stdcall vocalization_notify_listeners(short line_type, long record_index, long speaker_index, void *context_data)
 {
@@ -42,7 +45,7 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 		if (line_type != NONE && dialogue)
 			definition = &dialogue->entries[line_type];
 
-		// Mark the line before scheduling replies so it cannot notify twice.
+		// The stop handler checks this flag before sending a pending message or discarding replies.
 		if (record_index != NONE)
 		{
 			record = vocalization_record_get(record_index);
@@ -50,7 +53,8 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 			vocalization_schedule_reply(speaker_index, record->context.target_index, record_index, NULL, NULL);
 		}
 
-		// Use the supplied message first. Report an actor target only if its team is hostile.
+		// A supplied message takes precedence over the tag's report. Reporting the speaker includes
+		// hostile listeners. Reporting a target with an actor requires hostility to the speaker.
 		message.message_type = _ai_message_none;
 		if (context->listener_event.message_type == _ai_message_none)
 		{
@@ -99,7 +103,8 @@ void __stdcall vocalization_notify_listeners(short line_type, long record_index,
 				dispatch_mode, k_apply_hearing_test, &event);
 		}
 
-		// Ask the addressee to look at the speaker through the end of the line.
+		// Ask the target to look at the speaker for the queued duration plus one second, or for
+		// 1.5 seconds without a record. A higher-priority gaze takes precedence.
 		if (context->target_index != NONE && context->target_index != speaker_index)
 		{
 			s_slot_object_view *target = (s_slot_object_view *)object_try_get(context->target_index, NONE);

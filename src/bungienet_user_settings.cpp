@@ -63,8 +63,8 @@ static inline bool bungienet_block_available(void)
 	return false;
 }
 
-/* The access level after a request that ended with an e_pending_message_result: the downloaded one if it succeeded
-   and the data is there, the default otherwise. The original tests for the service's error by itself. */
+/* Use the downloaded level only on success with data available. Service error 5 needs a separate
+   test even though it gives the same default as the other errors. */
 static inline long bungienet_user_access_level(short result)
 {
 	long level;
@@ -152,8 +152,8 @@ static __forceinline void user_settings_request(long controller_index, XUID *ide
 	}
 }
 
-// Requests the settings of each signed-in user who has no access level yet. A guest gets the default. There
-// is one request for all, so while it runs other users get none.
+// All controllers share one request. Once a download starts, the remaining account holders must
+// wait for another call. Guests receive the default even while a download is running.
 // @retail 0x8c660
 void bungienet_user_settings_request_all(void)
 {

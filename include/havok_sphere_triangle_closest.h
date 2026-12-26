@@ -3,8 +3,9 @@
 #ifndef HAVOK_SPHERE_TRIANGLE_CLOSEST_H
 #define HAVOK_SPHERE_TRIANGLE_CLOSEST_H
 
-/* Without an agent to cache the barycentric terms, each query computes them from the local corners. */
+/* Compute the projection terms from the local corners. For gaps below tolerance, report a world point
+   on the rounded triangle with the signed gap in w and the normal toward the sphere. */
 void __cdecl havok_sphere_triangle_closest_points(
-	void const *a_, void const *b_, void const *input_, void *collector);
+	void const *sphere_body, void const *triangle_body, void const *query, void *collector);
 
 #endif

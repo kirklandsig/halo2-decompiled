@@ -2,20 +2,18 @@
 /* The screen on which a controller signs in with one of the saved profiles, four of which show at a time. It
    opens either for a local sign-in or for one that also signs the profile in online. */
 
-#include "screen_widgets.h"
 #include "profile_select_screen.h"
 #include <new>
 #include "profile_mode_screen.h"
-#include "record_pool.h"
 #include "screen_ids.h"
 
+// The list binds these visible rows to the cached profiles returned by get_items.
 // @retail 0x18f3ba
 void *c_profile_mode_list::get_item_data()
 {
 	return entries;
 }
 
-/* Returns the four cached profiles in the sign-in list. */
 // @retail 0x18f3c1
 void *c_profile_mode_list::get_items(long *count)
 {
@@ -56,7 +54,7 @@ c_profile_mode_screen::c_profile_mode_screen(long channel, long window_slot, wor
 {
 }
 
-/* Opens the screen for local sign-in. */
+// Both loaders assume the screen allocation succeeds before setting its ownership flag.
 // @retail 0x18f42d
 c_ui_screen *__stdcall profile_mode_screen_load(s_screen_parameters *parameters)
 {

@@ -1,6 +1,9 @@
-"""Rewrite expressions and statements without consulting source declarations.
+"""Generate variants of a C++ function body without looking up types.
 
-Each mutation takes a body and a random generator and returns a new body or None.
+typed_mutations.mutate draws from MUTATIONS using WEIGHTS. Each mutation
+takes the text between the function's braces and a random generator.
+It returns the rewritten body or None if it finds no candidate.
+Some rewrites change what the function does. Review the diff before keeping one.
 """
 import re
 
@@ -33,6 +36,7 @@ def binary_spans(text):
 
 
 def mut_swap_operands(body, rng):
+    """Swap the operands of a commutative operator or reverse a comparison such as 'a < b' to 'b > a'."""
     spans = [m for m in binary_spans(body) if m.group('op') in COMMUTATIVE or m.group('op') in FLIPPED]
     if not spans:
         return None
@@ -57,6 +61,7 @@ def _is_simple_statement(line):
 
 
 def mut_reorder(body, rng):
+    """Swap adjacent statements at the same indentation if they share no names and at most one has a call."""
     lines = body.split('\n')
     pairs = []
     for i in range(len(lines) - 1):
@@ -79,6 +84,7 @@ DECL = re.compile(r'^(?P<indent>[ \t]*)(?P<type>unsigned long|long|int|short|dwo
 
 
 def mut_retype(body, rng):
+    """Change one local's declared type to another in CHAR_TYPES or INT_TYPES, whichever contains it."""
     lines = body.split('\n')
     idx = [i for i, l in enumerate(lines) if DECL.match(l)]
     if not idx:
@@ -92,7 +98,7 @@ def mut_retype(body, rng):
 
 
 def _paren_groups(line):
-    """(start, end) of balanced parenthesized groups that look like arithmetic."""
+    """Indices of the opening and closing parentheses of each group that looks like arithmetic."""
     out, stack = [], []
     for i, ch in enumerate(line):
         if ch == '(':
@@ -115,6 +121,7 @@ def _fresh_temp(body):
 
 
 def mut_introduce_temp(body, rng):
+    """Move a parenthesized or binary expression into a new integer local just above its statement."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -142,6 +149,7 @@ TEMP_DECL = re.compile(r'^[ \t]*(?P<type>long|int|dword|unsigned long|[\w ]+\*)[
 
 
 def mut_inline_temp(body, rng):
+    """Replace a local's sole use with its initializer and remove the declaration."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -154,12 +162,12 @@ def mut_inline_temp(body, rng):
         if len(uses) != 1 or uses[0] < i:
             continue
         j = uses[0]
-        # One declaration and one use, even if a line mentions the name twice.
+        # One line can contain several uses. Count the declaration and exactly one use.
         if len(word.findall(body)) != 2:
             continue
         if re.search(r'\b%s\b\s*(?:[-+*&|^]?=[^=]|\+\+|--)' % name, lines[j]):
             continue
-        # nothing between the two lines may touch what expr reads
+        # Inlining delays evaluation. Reject intervening calls or mentions of names in the initializer.
         deps = _names(expr)
         if any(deps & _names(l) for l in lines[i + 1:j]) or any(_has_call(l) for l in lines[i + 1:j]):
             continue
@@ -176,7 +184,8 @@ def mut_inline_temp(body, rng):
 
 
 def _split_top(text, start):
-    """Index just after the balanced '(...)' that starts at start."""
+    """Index after the ')' matching the '(' at start, or None.
+    Counts parentheses even in comments and quoted text."""
     depth = 0
     for i in range(start, len(text)):
         if text[i] == '(':
@@ -204,6 +213,7 @@ def _negate(cond):
 
 
 def mut_swap_if_else(body, rng):
+    """Negate the condition and exchange the contents of two braced if/else branches."""
     cands = []
     for m in re.finditer(r'\bif\s*\(', body):
         end = _split_top(body, m.end() - 1)
@@ -235,6 +245,8 @@ FOR = re.compile(r'^(?P<indent>[ \t]*)for\s*\((?P<init>[^;{}]*);(?P<cond>[^;{}]*
 
 
 def mut_for_while(body, rng):
+    """Move the initializer and increment out of a for header to make a while loop, or vice versa.
+    Skip loops with continue because it skips a trailing increment but runs a for header's increment."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -285,6 +297,7 @@ EXPANDED = re.compile(r'^(?P<indent>[ \t]*)(?P<lhs>[A-Za-z_][\w.\->\[\]]*)\s*=\s
 
 
 def mut_compound(body, rng):
+    """Expand a compound assignment such as 'x += y;' to 'x = x + y;', or fold it back."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -314,12 +327,14 @@ FOR_STEP = re.compile(r'(?<=;)(?P<pre>[ \t]*)(?:(?P<a>\+\+|--)(?P<n1>[A-Za-z_]\w
 
 
 def mut_increment(body, rng):
+    """Exchange prefix and postfix ++ or --, or turn += 1 and -= 1 into postfix steps.
+    When both rewrites apply, choose the assignment rewrite 30% of the time."""
     spans = list(STEP.finditer(body)) + list(FOR_STEP.finditer(body))
-    plus_one = list(re.finditer(r'(?m)^(?P<pre>[ \t]*)(?P<n>[A-Za-z_]\w*)\s*(?P<s>[-+])=\s*1;', body))
-    if not spans and not plus_one:
+    unit_assignments = list(re.finditer(r'(?m)^(?P<pre>[ \t]*)(?P<n>[A-Za-z_]\w*)\s*(?P<s>[-+])=\s*1;', body))
+    if not spans and not unit_assignments:
         return None
-    if plus_one and (not spans or rng.random() < 0.3):
-        m = rng.choice(plus_one)
+    if unit_assignments and (not spans or rng.random() < 0.3):
+        m = rng.choice(unit_assignments)
         return body[:m.start()] + f'{m.group("pre")}{m.group("n")}{m.group("s")}{m.group("s")};' + body[m.end():]
     m = rng.choice(spans)
     if m.group('a'):
@@ -358,14 +373,15 @@ def mut_split_decl(body, rng):
     return '\n'.join(lines)
 
 
-# Idiom mutations: the same behaviour spelled the way the original source may have spelled it.
+# Try other ways to express assignments and conditions that the original compiler may generate differently.
 
 LOOSER = {'&&': {'||', '?', ',', '='}, '||': {'?', ',', '='}}   # operators that bind more loosely than the key
 
 
 def _top_level(text):
-    """The operators of text outside brackets, strings and comments that matter for precedence:
-    '&&', '||', '?', ',' and assignments (plain or compound), as (operator, index) pairs."""
+    """Return (operator, index) pairs for top-level &&, ||, ?, commas and assignments.
+    Record every assignment as '=' at the index of its equals sign, including += and <<=.
+    Skip quoted text and comments."""
     found, depth, i = [], 0, 0
     while i < len(text):
         j = _skip_literal(text, i)
@@ -396,14 +412,15 @@ def _top_level(text):
 
 
 def _split_logical(cond, op):
-    """The operands of a top-level 'a op b op c' (op is '&&' or '||'), else None: also None
-    when cond has a looser operator at the top level (a conditional, an assignment, a comma)."""
+    """Split cond at top-level occurrences of op ('&&' or '||') and return the stripped operands.
+    Return None if op is absent, an operand is empty or a top-level operator binds more loosely."""
     ops = _top_level(cond)
     if any(o in LOOSER[op] for o, _ in ops):
         return None
     cuts = [i for o, i in ops if o == op]
     if not cuts:
         return None
+    # Each operand starts after the preceding two-character operator and ends before the next.
     parts = [cond[a:b].strip() for a, b in zip([0] + [i + 2 for i in cuts], cuts + [len(cond)])]
     return parts if all(parts) else None
 
@@ -414,7 +431,7 @@ def _wrap(text, op):
 
 
 def _plain_literal(text):
-    """True for a literal that every scalar type, bool included, holds unchanged."""
+    """True for the zero and one literals allowed in a chain of assignments through a bool or narrow integer."""
     return text in ('0', '1', 'true', 'false')
 
 
@@ -422,15 +439,18 @@ PLACE = r'[A-Za-z_]\w*(?:(?:\.|->)[A-Za-z_]\w*|\[\w+\])?'
 
 
 def _independent(x, y):
-    """True when storing to the place x cannot change where the place y is, nor the reverse."""
+    """Check for a direct dependency between two assignment targets, such as p and p->x.
+    Return True if both match PLACE and neither bare name occurs in the other target.
+    This check cannot detect aliases."""
     if not (re.fullmatch(PLACE, x) and re.fullmatch(PLACE, y)):
         return False
     return not any(re.fullmatch(r'[A-Za-z_]\w*', p) and p in _names(q) for p, q in ((x, y), (y, x)))
 
 
 def _starts_statement(lines, i, labels=True):
-    """True when line i begins a statement, not the one-statement body of an if, else, for or while;
-    a label before it counts as a start only with labels=True (a declaration cannot follow one)."""
+    """Use the preceding line to guess whether line i starts a separate statement.
+    Skip blank lines and // comments. Pass labels=False when inserting a declaration
+    to rule out a position immediately after a label."""
     before = next((l.strip() for l in reversed(lines[:i]) if l.strip() and not l.strip().startswith('//')), ';')
     if before.endswith(':') and labels:
         return re.fullmatch(r'(?:case\b[^:]*|default|\w+)\s*:', before) is not None
@@ -481,7 +501,8 @@ def _if_head(line):
 
 
 def mut_bool_flag(body, rng):
-    """'if (a && b) S' <-> 'bool flag0 = false; if (a) flag0 = b; if (flag0) S': a named bool gets a home."""
+    """'if (a && b) S' <-> 'bool flag0 = false; if (a) flag0 = b; if (flag0) S'.
+    The first if keeps b from being evaluated when a is false."""
     lines = body.split('\n')
     cands = []
     for i, line in enumerate(lines):
@@ -517,7 +538,8 @@ def mut_bool_flag(body, rng):
 
 
 def _braced_if(body, m):
-    """For the match m of 'if (': (condition, end of the condition, index of '{', index of '}'), else None."""
+    """Given a match ending in 'if (', return (condition, index after ')', index of '{', index of '}').
+    Return None if the condition has no closing ')' or the branch has no opening brace."""
     end = _split_top(body, m.end() - 1)
     if end is None:
         return None
@@ -576,6 +598,8 @@ def mut_or_split(body, rng):
             cands.append(('join_and', m, end, k, close, (cond, sub[0], inner[sub[1]:])))
     if not cands:
         return None
+    # ops holds two conditions. A join also needs the second branch's closing brace
+    # index for ||, or the inner block and its leading whitespace for &&.
     kind, m, end, k, close, ops = rng.choice(cands)
     head, gap, block = body[m.start():m.end()], body[end:k], body[k:close + 1]
     stop = close + 1
@@ -609,8 +633,8 @@ def _value(literal):
 
 
 def _arms_ok(a, b):
-    """Both arms are literals that give a ?: the same value as each store: a negative next to an
-    unsigned or 32-bit-wide literal would put them in unsigned arithmetic."""
+    """Reject unrecognized literals and pairs where ?: could convert a negative value to unsigned.
+    Treat a U suffix or a value above the signed 32-bit maximum as a warning."""
     va, vb = _value(a), _value(b)
     if va is None or vb is None:
         return False
@@ -693,7 +717,8 @@ CALLEE = re.compile(r'(?<![\w$])(?!(?:if|while|for|switch|return|sizeof)\b)[A-Za
 
 
 def _call_args(text, open_index):
-    """([(start, end) of each argument], index after the call) for the call whose '(' is at open_index."""
+    """Return (argument spans, index after the call) for the '(' at open_index, or None if unclosed.
+    Each text[start:end] includes the whitespace around the argument. Only top-level commas split it."""
     end = _split_top(text, open_index)
     if end is None:
         return None
@@ -738,8 +763,9 @@ def _literal_spans(text):
 
 
 def _arg_orders(texts):
-    """[(weight, order)] for each way to rearrange a call's arguments: a swap of two (neighbours and arguments of the
-    same kind are likelier) or one argument moved two or more places, which also covers a rotation of three."""
+    """Return (weight, list of original argument indices) for each distinct changed argument list.
+    A swap has weight 1, tripled for neighbours and doubled for arguments of the same kind.
+    Moving one argument two or more places has weight 1. Keep the first order for each result."""
     n, seen, found = len(texts), {tuple(texts)}, []
     for i in range(n):
         for j in range(i + 1, n):
@@ -785,8 +811,8 @@ def _calls(body):
 
 
 def mut_swap_args(body, rng):
-    """f(a, b, c) -> f(b, a, c) or f(b, c, a): two arguments of one call trade places, or one moves two or more
-    places. What the call means changes, so a variant is kept only when its code gets closer to retail."""
+    """Swap two arguments of one call or move one argument two or more places.
+    A byte match can still pass the wrong values to a callee whose code differs from retail."""
     calls = [(spans, texts, orders) for spans, texts in _calls(body) if (orders := _arg_orders(texts))]
     if not calls:
         return None
@@ -808,8 +834,10 @@ VOLATILE_STORE = re.compile(r'^(?P<indent>[ \t]*)\*\(volatile \w+ \*\)&(?P<place
 
 
 def mut_volatile_read(body, rng):
-    """'T x = p->f;' <-> 'T x = *(volatile T *)&p->f;' (a global too), and
-    'p->f = 0;' <-> '*(volatile T *)&p->f = 0;': the access goes to memory, at T's width."""
+    """Add or remove a volatile cast on a read or store of a field, array element or global.
+    A read uses the receiving local's type. A new store uses bool for true or false.
+    Otherwise it draws a type with relative weights of 3 for long, 1 for short and 1 for byte.
+    The chosen type can differ in width from the destination."""
     lines = body.split('\n')
     cands = [(i, 'wrap') for i, l in enumerate(lines) if PLAIN_READ.match(l)]
     cands += [(i, 'plain') for i, l in enumerate(lines) if VOLATILE_READ.match(l)]
@@ -826,9 +854,9 @@ def mut_volatile_read(body, rng):
         lines[i] = f'{m.group("head")}{m.group("field")};'
     elif kind == 'store':
         m = LITERAL_STORE.match(lines[i])
-        width = ('bool' if m.group('value') in ('true', 'false')
-                 else rng.choice(['long', 'long', 'long', 'short', 'byte']))
-        lines[i] = f'{m.group("indent")}*(volatile {width} *)&{m.group("place")} = {m.group("value")};'
+        store_type = ('bool' if m.group('value') in ('true', 'false')
+                      else rng.choice(['long', 'long', 'long', 'short', 'byte']))
+        lines[i] = f'{m.group("indent")}*(volatile {store_type} *)&{m.group("place")} = {m.group("value")};'
     else:
         m = VOLATILE_STORE.match(lines[i])
         lines[i] = f'{m.group("indent")}{m.group("place")} = {m.group("value")};'
@@ -857,12 +885,8 @@ def mut_volatile_pointer(body, rng):
     return '\n'.join(lines)
 
 
-# A repeated literal or constant, held in one named local. The scheduler places
-# the load of a shared constant (NONE, 0, 1.0f, ...) differently from the
-# repeated immediate stores, and that placement is often the last difference in
-# a near miss. Insert the declaration at the top of the body or immediately
-# before the first use in code (not in a comment, string, case label, array
-# bound or static initializer).
+# Sharing a constant such as NONE, 0 or 1.0f can change when the compiler loads
+# it into a register. That placement is often the last difference in a near miss.
 LITERAL = re.compile(r'(?<![A-Za-z0-9_.])(?:NONE|true|false|0x[0-9A-Fa-f]+|'
                      r'\d+(?:\.\d*)?(?:[eE][-+]?\d+)?[fF]?)(?![A-Za-z0-9_.])')
 
@@ -896,6 +920,9 @@ def _literal_type(literal):
 
 
 def _repeated_literals(body, code):
+    """Find literals with 2 to 16 eligible uses in code, the result of _code_only(body).
+    Return (literal, uses) pairs. Each use gives its start, exclusive end, line start
+    and original line from body."""
     found = {}
     for m in LITERAL.finditer(code):
         literal = m.group(0)
@@ -911,17 +938,15 @@ def _repeated_literals(body, code):
             continue
         if '[' in before and re.search(r'\b(?:char|byte|short|long|int|dword|word|real|float|double|bool|void|'
                                        r'[sc]_\w+)\s+\w+\s*\[', line):
-            continue                    # an array bound, not a value
+            continue                    # skip possible array bounds on declaration lines
         found.setdefault(literal, []).append((start, end, line_start, line))
     return [(literal, uses) for literal, uses in found.items() if 2 <= len(uses) <= 16]
 
 
 def mut_shared_constant(body, rng):
-    """Turns a literal repeated in code into one local, declared before its
-    first use or at the top of the body, and replaces the other uses with that
-    local. This changes when the constant reaches a register, which is what
-    some near misses need; the literals in comments, strings, case labels,
-    array bounds and static initializers are left alone."""
+    """Replace all eligible uses of one repeated literal with a new local.
+    Declare it at the top of the body or just before the first use if the
+    indentation and braces suggest that all uses share that scope."""
     code = _code_only(body)
     choices = _repeated_literals(body, code)
     if not choices:
@@ -935,6 +960,7 @@ def mut_shared_constant(body, rng):
     depth = code[:first_line_start].count('{') - code[:first_line_start].count('}')
 
     def stays_in_scope(start):
+        """Does the block containing the first use stay open up to the use at start?"""
         d = depth
         for ch in code[first_line_start:start]:
             if ch == '{':
@@ -970,5 +996,5 @@ MUTATIONS = [mut_swap_operands, mut_reorder, mut_retype, mut_introduce_temp, mut
              mut_volatile_read, mut_volatile_pointer, mut_shared_constant]
 
 
-# Favor argument swaps, reordering and shared constants. Other mutations have weight 1.
+# Relative weights for typed_mutations.mutate. Unlisted mutations have weight 1.
 WEIGHTS = {mut_swap_args: 6, mut_reorder: 2, mut_swap_operands: 2, mut_shared_constant: 3}

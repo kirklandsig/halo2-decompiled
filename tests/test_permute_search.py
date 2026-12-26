@@ -1,3 +1,13 @@
+"""Check how the permuter searches for a lower score. Zero means a retail match.
+
+Run with pytest tests/test_permute_search.py. Only the game_state_malloc_aligned
+test needs the Xbox SDK and retail XBE. The other tests simulate builds or
+exercise the search rules directly.
+
+The walk is the body from which the next variant is generated. A fast search
+moves the walk using reduced-image scores and records a new best only after
+a full build confirms the improvement.
+"""
 import random
 
 import pytest
@@ -17,23 +27,20 @@ def test_permute_runs_on_game_state_malloc_aligned(retail_xbe, xdk_dir):
 
 
 def test_fast_rejects_a_reduced_baseline_that_disagrees():
-    """A reduced image that scores the original differently would make --fast
-    search the wrong score; the tool stops and names the plain search."""
+    """By default, --fast stops if the original scores differently in the two images."""
     with pytest.raises(SystemExit, match='without --fast'):
         search._fast_baseline_check(0x1234, 5, 2)
     search._fast_baseline_check(0x1234, 2, 2)  # agrees: no exit
 
 
 def test_fast_can_search_a_mismatched_baseline_when_asked(capsys):
-    """--allow-mismatch searches the reduced score anyway (a draft too far from
-    retail for a full search), warning that only full builds confirm gains."""
+    """With --allow-mismatch, unequal baseline scores trigger a warning and the search continues."""
     search._fast_baseline_check(0x1234, 5, 2, allow_mismatch=True)
     assert '--allow-mismatch' in capsys.readouterr().out
 
 
 def test_context_units_add_each_context_functions_units():
-    """--context widens the reduced image with the units of other functions, so
-    one that only builds as retail beside its siblings can be searched."""
+    """--context adds the union of the source files needed by the specified functions."""
     assert search.context_units([], GRAPH_ROWS, MARKERS) == set()
     assert search.context_units([0x200], GRAPH_ROWS, MARKERS) == reduced.reduced_units(0x200, GRAPH_ROWS, MARKERS)
     assert search.context_units([0x200, 0x800], GRAPH_ROWS, MARKERS, depth=1) == (
@@ -119,16 +126,19 @@ class Draws:
 
 def test_anneal_accepts_worse_with_falling_probability():
     a = search.Anneal(start=0.1, end=0.005)
-    assert a.accepts(0, 0.0, None) and a.accepts(-2, 1.0, None)  # never draws for no worse
-    assert not a.accepts(scoring.WORST - 2, 0.0, Draws(0.0)) and a.deltas == []  # a failed build: never, not counted
-    # the first worse variant is the typical one: 0.1 at the start
+    # Equal or better scores need no random draw. A failed build is rejected and excluded from the median.
+    assert a.accepts(0, 0.0, None) and a.accepts(-2, 1.0, None)
+    assert not a.accepts(scoring.WORST - 2, 0.0, Draws(0.0)) and a.deltas == []
+    # The first increase sets the median to 6. Its initial acceptance probability is 0.1.
     assert a.accepts(6, 0.0, Draws(0.09)) and not a.accepts(6, 0.0, Draws(0.11))
     assert a.deltas == [6, 6]
-    # a variant half as bad as the typical one: 0.1 ** 0.5 = 0.32; twice as bad: 0.01
+    # An increase of 3 has probability sqrt(0.1), about 0.32. An increase of 12 has probability 0.1 ** 2.
     assert a.accepts(3, 0.0, Draws(0.3)) and not a.accepts(12, 0.0, Draws(0.02))
     assert a.deltas == [3, 6, 6, 12]
-    # at the end of the run a typical one: 0.005
-    assert abs(a.probability(6, 1.0) - 0.005) < 1e-12 and abs(a.probability(6, 0.5) - 0.1 * 0.05 ** 0.5) < 1e-12
+    # For the median increase, probability falls geometrically from 0.1 to 0.005.
+    # At halfway, the exponent is 0.5 and the end-to-start ratio is 0.05.
+    assert (abs(a.probability(6, 1.0) - 0.005) < 1e-12
+            and abs(a.probability(6, 0.5) - 0.1 * 0.05 ** 0.5) < 1e-12)
     assert not search.Greedy().accepts(1, 0.0, Draws(0.0))
 
 
@@ -141,7 +151,12 @@ def test_anneal_probability_does_not_depend_on_the_score_scale():
 
 
 def anneal_search(full, strategy=None, log=None):
-    """A FastSearch over body 'B' (full score 4, reduced 5) with Anneal; confirm scores with full (a dict)."""
+    """Return a FastSearch and the list of source texts sent for confirmation.
+
+    Body 'B' starts at 4 in the full image and 5 in the reduced image.
+    full maps complete source texts such as '<C>' to full-build scores.
+    The default strategy is Anneal. log receives the search messages.
+    """
     confirmed = []
 
     def confirm(text):
@@ -162,8 +177,11 @@ def test_anneal_walk_takes_a_worse_variant_without_a_full_build():
 
 
 def test_anneal_confirms_only_what_beats_the_best_not_the_walk():
-    """From a worse position, a variant better than the position but not than
-    the best moves the walk; only one that beats the best costs a full build."""
+    """Improving the walk alone costs no full build.
+
+    A variant earns a full build when its reduced score beats the reduced
+    score of the best confirmed body.
+    """
     s, confirmed = anneal_search({'<E>': 3})
     s.offer('C', 7, 'worse', 1, Draws(0.0))
     s.offer('D', 6, 'better than the walk', 2, Draws())
@@ -193,8 +211,11 @@ def test_anneal_restarts_from_the_best_then_the_original_when_it_stalls():
 
 
 def test_anneal_restarts_when_the_position_runs_dry_then_ends():
-    """When no new variant turns up, the walk restarts with more mutations at
-    a time, and the search ends only after its rounds of that."""
+    """Swapping the operands gives just one new body.
+
+    Each unsuccessful round adds a mutation per attempt in the next round.
+    The search stops when it exhausts the configured rounds.
+    """
     lines = []
     s = search.FastSearch('<', '\n\tx = a + b;\n', '>', lambda t: (9, 'full'), 9, lines.append, search.Anneal(),
                            [mutations.mut_swap_operands])
@@ -202,19 +223,22 @@ def test_anneal_restarts_when_the_position_runs_dry_then_ends():
     rng = random.Random(4)
     proposals = []
     while True:
-        c, n = s.propose(rng, 1000)
-        if c is None:
+        candidate, try_number = s.propose(rng, 1000)
+        if candidate is None:
             break
-        proposals.append(c)
-        s.offer(c, 9, '', n, rng)
+        proposals.append(candidate)
+        s.offer(candidate, 9, '', try_number, rng)
     assert proposals == ['\n\tx = b + a;\n']
     assert s.end == 'no new mutations' and s.restarts == search.Anneal().rounds - 1
     assert lines[-1] == 'no new mutations available'
 
 
 def test_anneal_stub_search_keeps_the_best_confirmed():
-    """With a random reduced score and a random full score, the best is always
-    the confirmed variant with the lowest full score, and the walk wanders."""
+    """Check that the walk accepts some worse scores while the best retains the lowest full score.
+
+    Each body gets a stable full score from 1 to 29. The original scores 40,
+    so the first confirmed variant always improves on it.
+    """
     rng = random.Random(9)
     full = {}
 
@@ -230,6 +254,8 @@ def test_anneal_stub_search_keeps_the_best_confirmed():
     s = search.FastSearch(SOURCE[:start], SOURCE[start:end], SOURCE[end:], confirm, 40, lambda *_: None,
                            search.Anneal(), mutations.MUTATIONS + typed_mutations.TYPED_MUTATIONS, sample_context())
     proposals, propose = [], s.propose
+    # Record each proposed body, including the final None. append returns None,
+    # so the expression after or supplies the body and its sequence number to the worker.
     s.propose = lambda *a: proposals.append(propose(*a)[0]) or (proposals[-1], len(proposals))
     search._work(s, Fast(), random.Random(3), 60, None)
     assert s.tries == 60 and s.uphill > 0

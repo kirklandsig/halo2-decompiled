@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Standby lets an actor patrol, take a squad position or wait at its post.
+// Hold position keeps or replaces a firing position. Standby can choose it as a post,
+// and a failed ranged attack can request it just for the move to a new position.
 
 #include "actor_behavior.h"
 #include "actor_movement.h"
@@ -53,8 +54,9 @@ short __stdcall actor_behavior_hold_position_evaluate(long actor_index, s_slot *
 	return result;
 }
 
-// Above baseline alertness, request fire at a perceived or just-lost target. Recent threats
-// and failed searches can still direct aim at other targets while the weapon is lowered.
+// Above baseline alertness, request fire at a perceived or just-lost target.
+// A recent threat or a failed search can keep the actor aiming at that same target
+// with its weapon lowered.
 // @retail 0x1b21f0
 void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *slot)
 {
@@ -95,13 +97,13 @@ void __stdcall actor_behavior_hold_position_control(long actor_index, s_slot *sl
 	actor->wants_weapon_lowered = true;
 }
 
-// With active set, forget only dynamic firing positions.
+// A release of dynamic positions leaves a saved scenario position intact.
 // @retail 0x1b22e0
-void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slot, bool active)
+void __stdcall actor_behavior_hold_position_forget(long actor_index, s_slot *slot, bool dynamic_only)
 {
 	s_hold_position_slot *waiting = (s_hold_position_slot *)slot;
 
-	if (!active || (waiting->hold.reference.block_or_type & k_dynamic_firing_position_flag))
+	if (!dynamic_only || (waiting->hold.reference.block_or_type & k_dynamic_firing_position_flag))
 		waiting->hold.reference = g_firing_position_none;
 }
 
@@ -163,7 +165,7 @@ static c_slot_mask_initializer actor_standby_initialize_mask(g_actor_behavior_st
 bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
-	// Keep the movement callback based at the payload, as in the original.
+	// local_variables starts at the hold member of s_hold_position_slot.
 	s_hold_position_state *state = (s_hold_position_state *)slot->local_variables;
 
 	// Swarms and passengers skip the position search.
@@ -179,7 +181,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 		if (!state->needs_new_position_flag && state->position_mode == _hold_position_default_mode)
 		{
 			if (!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
-				state->needs_new_position_flag = !squad_has_firing_position(actor_index, actor->claimed_firing_position, restrict_default_areas);
+				state->needs_new_position_flag = !squad_has_firing_position(actor_index,
+					actor->claimed_firing_position, restrict_default_areas);
 			else
 				state->needs_new_position_flag = true;
 		}
@@ -187,7 +190,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 		// A forward flyer without a path always needs another position.
 		if (actor->steering_mode == _actor_steer_forward_flight && !actor_is_following_path(actor_index))
 			state->needs_new_position_flag = true;
-		else if (!state->needs_new_position_flag && !actor_is_following_path(actor_index) && state->position_mode == _hold_position_default_mode &&
+		else if (!state->needs_new_position_flag && !actor_is_following_path(actor_index) &&
+			state->position_mode == _hold_position_default_mode &&
 			!REFERENCE_EQUAL(actor->claimed_firing_position, g_firing_position_none))
 		{
 			s_firing_position_definition_view *target = firing_position_resolve_reference(actor->claimed_firing_position);
@@ -224,7 +228,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 			// Keep the saved position only if it is permitted and outside the recent history.
 			if (state->needs_new_position_flag)
 			{
-				selected.reference = actor_find_firing_position(actor_index, &request, 0, &displaced_actor_index, scratch, &has_valid_search_path);
+				selected.reference = actor_find_firing_position(actor_index, &request, NULL,
+					&displaced_actor_index, scratch, &has_valid_search_path);
 				if (!has_valid_search_path)
 				{
 					if (!REFERENCE_EQUAL(state->reference, g_firing_position_none) &&
@@ -244,7 +249,8 @@ bool __stdcall actor_behavior_hold_position_move(long actor_index, s_slot *slot)
 			{
 				state->needs_new_position_flag = false;
 			}
-			else if (actor->path_exclusion_mask >= k_last_path_exclusion_mask && REFERENCE_EQUAL(selected.reference, state->reference))
+			else if (actor->path_exclusion_mask >= k_last_path_exclusion_mask &&
+				REFERENCE_EQUAL(selected.reference, state->reference))
 				state->reference = g_firing_position_none;
 			ai_scratch_buffer_release(scratch);
 		}

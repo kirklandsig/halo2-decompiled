@@ -1,15 +1,17 @@
-/* The outline of a view volume: the polygon in which it cuts the plane at distance 1 from the camera. The
-   cameras of planar_camera_from_view and the light projections of light_shape_build_projections have one. */
+/* The outline of a camera view or a light beam on the plane one unit in front of it. */
 
 #ifndef PROJECTION_OUTLINE_H
 #define PROJECTION_OUTLINE_H
 
 #include "real_math_types.h"
 
+enum { k_projection_outline_capacity = 4 };
+
+/* The visibility search and light projections keep these corners in order around the outline. */
 struct s_projection_outline
 {
 	long count;
-	point2f points[4];
+	point2f points[k_projection_outline_capacity];
 };
 
 /* The four corners of a rectangle, in order round it. */

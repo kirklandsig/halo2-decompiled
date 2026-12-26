@@ -35,7 +35,7 @@ void interface_initialize_for_new_map(void)
 	hud_reset_for_map();
 	text_style_reset();
 	first_person_users_reset_all();
-	memset(g_mission_objective_states, _mission_objective_state_hidden, k_mission_objective_count * sizeof(long));
+	memset(g_mission_objective_states, 0, k_mission_objective_count * sizeof(long));
 	text_set_style(k_interface_default_font, NONE, _text_justification_left, 0,
 		g_color_argb_white, (color4f const *)g_color_argb_black);
 }
@@ -46,7 +46,7 @@ void interface_dispose_from_old_map(void)
 	first_person_users_detach_all();
 }
 
-// The asset kind selects a tag reference within the first interface block.
+// The asset kind selects a tag reference within the first entry of the interface block.
 // @retail 0x13e615
 long interface_globals_tag_at(short asset_kind)
 {

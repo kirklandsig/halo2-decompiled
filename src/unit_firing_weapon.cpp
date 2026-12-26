@@ -3,8 +3,8 @@
 #include "unit_weapon_views.h"
 #include "unit_object_type.h"
 
-// A gunner uses the parent's weapon or one on an attached unit. Firing position
-// scoring falls back to the range of the weapon in the rider's first hand.
+// For a gunner, search the parent and its weapon-sharing children for a weapon.
+// If that fails, or the unit is no gunner, return its first-hand weapon index or NONE.
 // @retail 0xe5280
 long unit_find_controlled_weapon(long unit_index)
 {

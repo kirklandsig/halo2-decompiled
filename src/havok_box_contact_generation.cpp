@@ -1,7 +1,7 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): finds where two boxes touch. It picks the pair of features (a corner
-// on a face, or two edges) that separates the boxes most, and then looks around it for more contacts to fill
-// the manifold of the pair.
+// Havok tries box faces and edge pairs in order of decreasing separation, stopping at the first
+// usable or already recorded contact. A new contact can lead to more contacts on the facing
+// sides of the boxes.
 #include <xmmintrin.h>
 
 enum
@@ -209,7 +209,7 @@ void c_havok_box_contact_generator::havok_box_try_edge_contact(c_havok_box_featu
 	}
 }
 
-// Limits an axis to 0, 1 or 2. Written this way to match the original's code.
+// Written this way to match the original's code. Every other input selects z.
 inline int havok_box_neighbor_flip_axis(int axis)
 {
 	if (axis == 0)
@@ -255,10 +255,11 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		return;
 	}
 	s_havok_box_separation_list const *contacts = *this->contacts;
-	// Refresh appended this pair's surviving contacts at the end of the buffer.
+	// The last count entries belong to this pair, including the new contact if insertion succeeded.
 	long const first_index = contacts->size - count;
-	s_havok_box_contact_separation const *const newest = contacts->data + first_index;
-	// Transform the first contact normal into both local box frames.
+	s_havok_box_contact_separation const *const pair_contacts = contacts->data + first_index;
+	// The contact normal points from the second box to the first. Reverse it in the first
+	// box's frame so each local direction points toward the other box.
 	s_havok_box_coordinate_frame const *const first_frame = first_transform;
 	s_havok_box_coordinate_frame const *const second_frame = second_transform;
 	__m128 const first_x_axis = first_frame->axes[0];
@@ -318,11 +319,13 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 		second_axis = 2;
 		second_mask = k_havok_box_corner_z_mask;
 	}
-	if (first_size.m128_f32[first_axis] < k_havok_box_face_alignment_cosine || second_size.m128_f32[second_axis] < k_havok_box_face_alignment_cosine)
+	if (first_size.m128_f32[first_axis] < k_havok_box_face_alignment_cosine ||
+		second_size.m128_f32[second_axis] < k_havok_box_face_alignment_cosine)
 	{
 		return;
 	}
-	// Build face feature keys for both boxes.
+	// Each key combines one box's face axis and side with the opposing corner of the other box.
+	// The centre offset selects the side and the local normal signs select the corner.
 	float first_side = first_frame_center_offset[first_axis];
 	unsigned long const &first_bits = *(unsigned long const *)&first_side;
 	key.corner_or_edge = (unsigned short)(((_mm_movemask_ps(second_local_normal) & k_havok_box_xyz_mask) << k_havok_box_corner_bit_shift) | ((first_bits >> k_havok_box_face_sign_bit_shift) & k_havok_box_face_sign_bit_mask));
@@ -337,7 +340,7 @@ void c_havok_box_contact_generator::havok_box_expand_contact_manifold(c_havok_bo
 	float distance = k_havok_box_expand_distance_cap;
 	for (int i = 0; i < table->count; i++)
 	{
-		float const contact_distance = newest[i].distance;
+		float const contact_distance = pair_contacts[i].distance;
 		if (contact_distance < distance)
 		{
 			distance = contact_distance;
@@ -401,7 +404,9 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 					return _havok_box_contact_feature_existing;
 				}
 			}
-			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature->first_point, *(__m128 const *)g_havok_vector_absolute_value_mask), first_bounds)) & k_havok_box_xyz_mask) == k_havok_box_xyz_mask)
+			if ((_mm_movemask_ps(_mm_cmplt_ps(
+				_mm_and_ps(feature->first_point, *(__m128 const *)g_havok_vector_absolute_value_mask),
+				first_bounds)) & k_havok_box_xyz_mask) == k_havok_box_xyz_mask)
 			{
 				int const axis = feature->kind;
 				feature->separation = feature->first_point.m128_f32[axis] * feature->face_sign - first_extents[axis];
@@ -423,14 +428,18 @@ int c_havok_box_contact_generator::havok_box_select_contact_feature(c_havok_box_
 					return _havok_box_contact_feature_existing;
 				}
 			}
-			if ((_mm_movemask_ps(_mm_cmplt_ps(_mm_and_ps(feature->second_point, *(__m128 const *)g_havok_vector_absolute_value_mask), second_bounds)) & k_havok_box_xyz_mask) == k_havok_box_xyz_mask)
+			if ((_mm_movemask_ps(_mm_cmplt_ps(
+				_mm_and_ps(feature->second_point, *(__m128 const *)g_havok_vector_absolute_value_mask),
+				second_bounds)) & k_havok_box_xyz_mask) == k_havok_box_xyz_mask)
 			{
 				int const axis = feature->kind - k_havok_box_second_face_axis_base;
 				feature->separation = -(feature->second_point.m128_f32[axis] * feature->face_sign) - second_extents[axis];
 				return _havok_box_contact_feature_new;
 			}
 		}
-		// Axes 6 to 14: test a pair of edges from the two boxes.
+		// For axes 6 to 14, the candidate starts with two axis numbers. The normal routine
+		// writes directions into the point fields. Their signs select the two edge keys
+		// that replace the axis numbers before the closest-point test.
 		else
 		{
 			feature->kind = (unsigned short)g_havok_first_box_axis_table[best_axis - k_havok_box_edge_pair_axis_base];

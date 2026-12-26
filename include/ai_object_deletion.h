@@ -3,9 +3,9 @@
 #ifndef AI_OBJECT_DELETION_H
 #define AI_OBJECT_DELETION_H
 
-/* Bipeds (0), vehicles (1), creatures (12) and objects marked as props need clump and dialogue cleanup.
-   Only unmarked projectiles (5) skip actor and swarm notifications. Every deletion checks seat
-   reservations. */
+/* Clear clump and dialogue references for units, creatures and objects with props. Release unit actors,
+   squad links and paths tied to the object. Only projectiles without props skip actor and swarm
+   notifications. Always check player seat reservations. */
 void __stdcall ai_on_object_deleted(long object_index);
 
 #endif

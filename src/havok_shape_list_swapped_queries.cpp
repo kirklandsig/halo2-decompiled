@@ -113,11 +113,11 @@ void c_havok_shape_list_agent::havok_shape_list_agent_closest_points_swapped(lon
 // @retail 0x2edf90
 void c_havok_shape_list_agent::havok_shape_list_agent_collect_contacts_swapped(long other_body, s_havok_shape_list_side const *description, long input, s_havok_shape_list_contact_array **hits)
 {
-	long first = (*hits)->count;
+	long contact_index = (*hits)->count;
 	havok_shape_list_agent_collect_contacts(description, other_body, input, (long)hits);
-	for (; first < (*hits)->count; first++)
+	for (; contact_index < (*hits)->count; contact_index++)
 	{
-		__m128 &normal = (*hits)->data[first].normal;
+		__m128 &normal = (*hits)->data[contact_index].normal;
 		normal = _mm_xor_ps(normal, *(const __m128 *)g_havok_vector_sign_mask);
 	}
 }

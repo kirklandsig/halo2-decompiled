@@ -1,4 +1,5 @@
-/* The physics world sends contact and destruction events to listeners in reverse registration order. */
+/* The physics world notifies listeners in reverse registration order, skips cleared slots and closes the
+   gaps after each event. */
 
 #ifndef HAVOK_WORLD_CONTACT_EVENTS_H
 #define HAVOK_WORLD_CONTACT_EVENTS_H
@@ -6,8 +7,8 @@
 struct s_havok_contact_event_world;
 struct s_havok_contact_event_header;
 
-/* A null world field marks all three contact events as world notifications. When an entity sends the same
-   event to its own listeners, it puts itself in that field. */
+/* The world clears the receiving entity before reporting a contact. An entity puts itself in that
+   field when sending the event to its own listeners. */
 void __cdecl havok_world_notify_contact_created(
 	s_havok_contact_event_world *world, s_havok_contact_event_header *event);
 

@@ -1666,7 +1666,9 @@ void players_swap_slots(long first, long second)
 
 	// Move the scores with the players and repair references to their old indices.
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
-		game_engine_swap_player_statistics(*first_reference, (s_statborg_columns *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, score_view)), *second_reference);
+		game_engine_swap_player_statistics(*first_reference,
+			(s_statborg_columns *)((byte *)g_multiplayer_match_state + (long)offsetof(s_multiplayer_match_state, score_view)),
+			*second_reference);
 	if (first_old != NONE)
 	{
 		game_engine_on_player_index_changed(first_old, first_new);
@@ -1776,8 +1778,9 @@ void game_engine_kill_player_changing_team(long player_index, short old_team);
 void game_engine_on_player_team_changed(long player_index, short old_team);
 void game_engine_on_player_handicap_changed(short old_value, short new_value, long player_index);
 
-// Keeps the original settings and checks the new team before replacing the active settings.
-// The name comparison has no effect on the result and stays to match the original's code.
+// Keeps the original settings and checks the new team before replacing the active settings. The name comparison has
+// no effect on the result and stays to match the original's code. Both team calls receive the verified team, but only
+// the first sees the old team in the player record. The unused name comparison must stay.
 static __forceinline void player_configuration_apply(long player_index, dword const *configuration)
 {
 	s_player_datum *player = player_get(player_index);
@@ -1865,9 +1868,9 @@ void player_predict_spawn_resources(long player_index)
 }
 
 // Fills in the record of a new or returning player: its identity, machine and settings, and its local user
-// and controller if it plays on this machine. With reuse set, the player counts as not having spawned yet.
+// and controller if it plays on this machine. Creation marks the first spawn pending. Rejoining does not.
 // @retail 0x14c090
-void __stdcall player_initialize_from_record(long index, bool reuse, s_session_player const *record)
+void __stdcall player_initialize_from_record(long index, bool initial_spawn, s_session_player const *record)
 {
 	s_player_datum *player = (s_player_datum *)player_appearance_slot_get(index);
 	long machine_index = NONE;
@@ -1897,7 +1900,7 @@ void __stdcall player_initialize_from_record(long index, bool reuse, s_session_p
 	// Keep the identity and remote bindings. Clear the state of the last life.
 	player->flags_word = 0;
 	player->leave_time = NONE;
-	if (reuse)
+	if (initial_spawn)
 		player->flags_word = k_player_initial_spawn_flag;
 	else
 		player->flags_word = 0;
@@ -2113,7 +2116,9 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 		}
 
 		// Ignore exit requests during the first second of the entry animation.
-		if ((action->flags & k_use_pressed_or_held) && (!unit_animation_is_seat_entry(unit_index) || !(unit_animation_get_elapsed_time(unit_index, NULL) < k_seat_exit_delay_seconds)))
+		if ((action->flags & k_use_pressed_or_held) &&
+			(!unit_animation_is_seat_entry(unit_index) ||
+			 !(unit_animation_get_elapsed_time(unit_index, NULL) < k_seat_exit_delay_seconds)))
 		{
 			bool accepted = true;
 
@@ -2282,8 +2287,12 @@ void __stdcall player_apply_unit_action(long player_index, long unit_index, s_pl
 			(action->desired_zoom_level != unit->current_zoom_level) |
 			TEST_FIELD_BIT(action->button_bits.reload_requested) | TEST_FIELD_BIT(action->button_bits.crouch_requested);
 		bool cancel_sprint = unit_is_playing_hard_flinch(unit_index) |
-			TEST_FIELD_BIT(action->button_bits.grenade_requested) | TEST_FIELD_BIT(action->button_bits.secondary_fire_held) | TEST_FIELD_BIT(action->button_bits.primary_fire_held) |
-			TEST_FIELD_BIT(action->button_bits.melee_requested) | TEST_FIELD_BIT(action->button_bits.equipment_requested) | TEST_FIELD_BIT(action->button_bits.crouch_requested) | weapon_blocks_sprint;
+			TEST_FIELD_BIT(action->button_bits.grenade_requested) |
+			TEST_FIELD_BIT(action->button_bits.secondary_fire_held) |
+			TEST_FIELD_BIT(action->button_bits.primary_fire_held) |
+			TEST_FIELD_BIT(action->button_bits.melee_requested) |
+			TEST_FIELD_BIT(action->button_bits.equipment_requested) |
+			TEST_FIELD_BIT(action->button_bits.crouch_requested) | weapon_blocks_sprint;
 
 		if (limit_sprint || cancel_sprint)
 		{
@@ -2601,8 +2610,10 @@ void players_late_update(void)
 		if (unit != NONE && g_current_game->simulation_mode != _simulation_distributed_client)
 		{
 			long outside_ticks;
-			/* Check once every 16 ticks per player, then every tick while outside. */
-			if (((g_game_time_globals->game_time + (short)index) % k_world_check_interval_ticks == 0 || player->outside_world_ticks) && object_root_is_outside_world(unit))
+			// Stagger the checks by player slot. Once the root body's center is inside solid
+			// geometry, check it every tick until it is clear.
+			if (((g_game_time_globals->game_time + (short)index) % k_world_check_interval_ticks == 0 ||
+				player->outside_world_ticks) && object_root_is_outside_world(unit))
 			{
 				outside_ticks = player->outside_world_ticks + 1;
 				if (outside_ticks > k_maximum_outside_ticks)
@@ -2735,7 +2746,7 @@ void players_late_update(void)
 	}
 	s_players_globals *globals = (s_players_globals *)g_local_player_assignments;
 
-	// Release a stale switch request if the map has not changed.
+	// Forget who triggered the switch after the timeout. The BSP load clears the trigger index.
 	if (globals->bsp_switch_player_index != NONE && ++globals->bsp_switch_ticks > k_bsp_switch_timeout_ticks)
 	{
 		globals->bsp_switch_player_index = NONE;
@@ -2872,7 +2883,8 @@ void __stdcall players_update_spawns_and_actions(byte const *input)
 				}
 			}
 
-			// Actor control bypasses player input. When local input is suppressed, preserve the view.
+			// With control disabled, leave actors in control and give other units idle input.
+			// With look only enabled, keep just the local player's yaw and pitch.
 			s_players_globals *restrictions = (s_players_globals *)g_local_player_assignments;
 			if (!restrictions->control_disabled)
 			{

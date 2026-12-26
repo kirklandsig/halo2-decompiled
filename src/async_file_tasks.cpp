@@ -43,7 +43,7 @@ static inline void csstrncpy(char *destination, char const *source, long size)
 	destination[size - 1] = 0;
 }
 
-// Positioned copies check the seek here so the compiler can inline the failure test.
+// Positioned copies need only the success of the seek. Keep this test inline.
 static inline bool file_set_position_inline(HANDLE file, long offset, LONG high)
 {
 	return SetFilePointer(file, offset, &high, FILE_BEGIN) != INVALID_SET_FILE_POINTER;
@@ -188,8 +188,8 @@ long async_open_queue_task(
 	return async_task_submit(priority, &task, category, async_open_task_run, done);
 }
 
-/* Seeks both files to the start in separate steps, recording the source size. Alternates 64 KB reads
-   and writes, including a final write of the bytes from a short read. The destination is not truncated. */
+/* Seeks both files to the start, then alternates 64 KB reads and writes. The first short read ends
+   the copy after its bytes are written, even if it read zero bytes. Any old destination tail remains. */
 // @retail 0x1a0c90
 long __stdcall async_copy_file_callback(s_async_task *task)
 {
@@ -253,8 +253,8 @@ long __stdcall async_copy_file_callback(s_async_task *task)
 	return finished != false;
 }
 
-/* Copies a whole file into another and waits until it is done. False if it fails. The
-   pragmas are there to match the original's code. */
+/* Waits for the copy to finish because the worker uses the buffer and success flag on this stack. The pragmas are
+   there to match the original's code. */
 #pragma inline_depth(0)
 // @retail 0x1a0da0
 bool async_copy_file(s_file_handle source, s_file_handle destination, long category)
@@ -308,7 +308,7 @@ long __stdcall async_read_task_step(s_async_task *task)
 	return _async_callback_continue;
 }
 
-// The caller supplies the buffer and can track progress through bytes_read until done is set.
+// The caller supplies the buffer. bytes_read receives cumulative progress and stays untouched if the first seek fails.
 // @retail 0x1a0f10
 long async_read_queue_task(
 	s_file_handle file,
@@ -332,7 +332,8 @@ long async_read_queue_task(
 	return async_task_submit(priority, &task, category, async_read_task_step, done);
 }
 
-// Report the total only after the last write, including a short one. A failed seek still allows a flush.
+// Publish the total only on the last write, including a short one. A failed seek leaves the output at zero
+// even after earlier writes and still allows a flush.
 // @retail 0x1a0fb0
 long __stdcall async_write_task_step(s_async_task *task)
 {
@@ -540,7 +541,8 @@ long __stdcall async_read_entire_file_callback(s_async_task *task)
 	return finished || !success;
 }
 
-// The path and buffer must remain valid until completion. The size output gives the full file size.
+// Keep the path and buffer alive until done. A successful read can fill only a prefix of the file.
+// size receives the full file size as soon as it is known.
 // @retail 0x1a1480
 long async_load_whole_queue_task(
 	char const *path,
@@ -636,9 +638,9 @@ void async_flush_file_blocking(s_file_handle file, long category)
 	async_wait_until_done(&done, false);
 }
 
-/* Higher priority wins. At equal priority, positioned reads precede other tasks. The first such read
-   compared stays ahead of a new read. Later comparisons use unsigned differences in file handle and
-   then offset from the last read compared, so both differences wrap around. */
+/* Higher priority wins. On a tie, positioned reads precede other tasks. Between two reads, keep the
+   existing one first if no earlier read has been compared. Otherwise compare unsigned differences in
+   handle, then offset, from the last read compared, even if that read had a higher priority. */
 // @retail 0x1a1720
 bool async_task_should_run_before(
 	s_async_insert_state *state,

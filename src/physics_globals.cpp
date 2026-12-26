@@ -13,7 +13,7 @@
 
 s_physics_globals *g_physics_globals;
 
-// Allocates the settings in the game state and sets the default values.
+// Air and water start at rest. Scripts can set their shared velocity in globals->vector.
 // @retail 0x1eb550
 void physics_globals_initialize(void)
 {
@@ -27,14 +27,13 @@ void physics_globals_initialize(void)
 	globals->vector = *g_real_math_zero_vector3d;
 }
 
-// Forgets the settings at shutdown; their memory belongs to the game state.
+// The game state owns the memory and releases it at shutdown.
 // @retail 0x1eb5e0
 void physics_globals_dispose(void)
 {
 	g_physics_globals = NULL;
 }
 
-// Sets the default values again for a new map.
 // @retail 0x1eb5f0
 void physics_globals_reset_for_map(void)
 {

@@ -1,5 +1,6 @@
-// Havok (third-party physics library): the sphere set and the box as shapes made on the heap. They have the
-// layouts of c_sphere_set_shape and c_box_shape and answer their queries with the functions of those classes.
+/* Collision boxes and sets of spheres built from shape descriptions. They share layouts and
+   queries with c_box_shape and c_sphere_set_shape in physics models. */
+
 #ifndef ALLOCATED_PRIMITIVE_SHAPES_H
 #define ALLOCATED_PRIMITIVE_SHAPES_H
 
@@ -8,46 +9,69 @@
 #include "sphere_set_shape.h"
 #include "layout_checks.h"
 
+enum
+{
+	k_havok_sphere_set_capacity = 8,
+	_havok_shape_kind_box = 6,
+	_havok_shape_kind_sphere_set = 9
+};
+
+/* The constructor copies count spheres from points without checking the capacity. */
 struct s_havok_sphere_set_info : s_havok_shape_description_header
 {
 	__m128 const *points;
 	long count;
 };
 
-// Up to eight spheres, each a centre with the radius in the fourth component.
+/* Up to eight spheres, each a centre with the radius in the fourth component. */
 class c_havok_allocated_sphere_set : public c_shape_query_base
 {
 public:
 	typedef c_shape_query_base c_havok_shape_base;
-	REFERENCED_NEW_WITH_RELEASE(0x22, void, havok_shape_block_free)
+	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_shape, void, havok_shape_block_free)
 
 	long count;
-	__m128 points[8];
+	__m128 points[k_havok_sphere_set_capacity];
 	c_havok_allocated_sphere_set(s_havok_sphere_set_info const &info);
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return 9; }
+	virtual long shape_kind() const { return _havok_shape_kind_sphere_set; }
+
+	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
+
+	/* Return whether the ray hits sooner than the fraction in the hit record. */
+	virtual c_havok_ray_test_result cast_ray(
+		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
+
+	/* Report sphere hits to the collector with the body they belong to. */
 	virtual void collect_hit(void const *ray, s_shape_query_body const *body, void *collector) const;
+
+	/* The descriptor gives the sphere count and byte stride. Storage starts at the first sphere
+	   regardless of index. */
 	virtual s_havok_shape_vertex_layout get_descriptor() const;
 	virtual long *get_vertex_storage(long index);
 };
 
-// A box around the origin. The fourth component of half_extents holds the smallest of the three.
+/* A box around the origin. The fourth component of half_extents holds the smallest of the three. */
 class c_havok_allocated_box : public c_allocated_convex_shape
 {
 public:
 	typedef c_allocated_convex_shape c_havok_rounded_shape_base;
-	REFERENCED_NEW_WITH_RELEASE(0x22, void, havok_shape_block_free)
+	REFERENCED_NEW_WITH_RELEASE(_havok_memory_tag_shape, void, havok_shape_block_free)
 
-	__m128 half_extents;
+	__m128 half_extents; /* copied from info.first, with the minimum extent in w */
 	c_havok_allocated_box(s_havok_rounded_primitive_settings const &info);
 
 	virtual void *get_type_descriptor();
-	virtual long shape_kind() const { return 6; }
+	virtual long shape_kind() const { return _havok_shape_kind_box; }
+
+	/* Enclose the transformed shape with the given extra tolerance. */
 	virtual void get_bounds(void const *transform, float tolerance, s_havok_shape_collection_bounds *out) const;
-	virtual c_havok_ray_test_result cast_ray(s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
+
+	/* Return whether the ray hits sooner than the fraction in the hit record. */
+	virtual c_havok_ray_test_result cast_ray(
+		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *out) const;
 	virtual s_havok_hull_vertex_layout get_descriptor() const;
 	virtual __m128 *get_vertices(__m128 *out) const;
 	virtual void get_support(__m128 const *direction, __m128 *out) const;

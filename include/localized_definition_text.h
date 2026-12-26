@@ -1,4 +1,5 @@
-/* The names and descriptions of levels in the current language. */
+/* The level menu reads campaign names and descriptions and multiplayer map names in the current language. Each
+   lookup returns the text stored in the level entry. */
 
 #ifndef LOCALIZED_DEFINITION_TEXT_H
 #define LOCALIZED_DEFINITION_TEXT_H

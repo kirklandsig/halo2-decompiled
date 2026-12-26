@@ -1,7 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-/* The comparison of two blocks of memory: 0 if they are equal, else the sign tells which is greater. It has a
-   file of its own to match the original's code, which works out the sign even where a caller only asks
-   whether the blocks are equal. */
+/* Compares two blocks of memory. Zero means equal, negative means left is smaller, positive means left is greater. It
+   has a file of its own to match the original's code, which works out the sign even where a caller only asks whether
+   the blocks are equal. */
 
 #include <string.h>
 #include "cseries_memory.h"

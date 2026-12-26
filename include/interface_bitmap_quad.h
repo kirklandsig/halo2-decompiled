@@ -5,8 +5,6 @@
 
 #include "real_math_types.h"
 
-struct s_float_rect;
-
 /* The corners of a quad, clockwise. */
 enum e_quad_corner
 {
@@ -17,13 +15,16 @@ enum e_quad_corner
 	k_quad_corner_count
 };
 
+struct s_float_rect;
+
+/* Screen positions supplied by the widget after placement and rotation. */
 struct s_widget_quad
 {
-	/* e_quad_corner gives the index */
 	point2f corners[k_quad_corner_count];
 };
 
-/* A linear bitmap (k_bitmap_linear_flag) takes its texture coordinates in pixels. */
+/* Draws the selected bitmap region with the widget shader if the texture is available.
+   Coordinates are fractions of the bitmap. The draw converts them to pixels for linear bitmaps. */
 void __fastcall interface_render_textured_widget(
 	s_widget_quad const *quad, s_float_rect const *coordinates, long bitmap_tag_index, long bitmap_index,
 	long shader_tag_index);

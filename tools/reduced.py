@@ -65,14 +65,14 @@ def find_body(text, va):
 
 
 def reduced_units(va, rows, markers, depth=None):
-    """The sources of the reduced image that scores va (tools/build.py's
-    build(units=...)): the one that marks va and those that mark its callees in
-    retail (the calls column of config/functions.csv, with @retail or @stub
-    markers), followed through callees that are themselves marked @retail, to
-    depth levels (None: all the way). Link-time code generation fits a call to
-    its callee's code, and that code to the callee's own callees, so leaving a
-    callee out changes how the target calls it. A stub is a leaf: it is built
-    without LTCG. A callee that no source marks comes from the libraries."""
+    """Return the source paths to pass to build(units=...) when scoring va.
+    Start with va's source and follow the calls column of config/functions.csv.
+    Depth 0 keeps just the target, 1 adds its direct callees and None follows
+    every reachable marked callee. Include @stub sources but stop there.
+    Unmarked addresses contribute no source path.
+
+    Link-time code generation (LTCG) can change how a function calls a callee
+    when that callee's own callees change. Stubs compile without LTCG."""
     where = {m.retail: m.path for m in markers}
     decompiled = {m.retail for m in markers if not m.stub}
     seen, frontier, level = {va}, [va], 0
@@ -109,7 +109,9 @@ def library_symbols(linkmap):
 
 
 def rel_target(image, field):
-    """Where the relative (call or jump) field at field leads."""
+    """Return the 32-bit target address of a relative call or jump.
+    field is the address of its signed four-byte displacement, measured
+    from the first byte after that displacement."""
     return (field + 4 + int.from_bytes(image.read(field, 4), 'little', signed=True)) & 0xFFFFFFFF
 
 
@@ -119,10 +121,10 @@ def fields_within(fields, start, end):
 
 
 def callees(linkmap, image, relative, symbol):
-    """(the functions the code at symbol calls or jumps to, other than itself,
-    and how many of its calls reach no function: unresolved, in a reduced
-    image), in an image (its LinkMap and Pe) whose relative fields, sorted,
-    are relative."""
+    """Return (distinct target symbols, unresolved field count) for symbol.
+    relative holds the sorted addresses of call and jump displacements in
+    image. Exclude targets in symbol itself. Count each displacement whose
+    target linkmap cannot resolve."""
     found, unresolved = {}, 0
     for field in fields_within(relative, *linkmap.extent(symbol)):
         target = linkmap.symbol_at(rel_target(image, field))
@@ -134,13 +136,13 @@ def callees(linkmap, image, relative, symbol):
 
 
 def pinning_units(linkmap, image, symbols, sources):
-    """The sources that, in a full image (its LinkMap and Pe), pin the calling
-    convention of the functions at symbols or of a function one of them calls
-    directly: those that take such a function's address (link-time code
-    generation keeps the standard convention of a function whose address
-    escapes, such as a callback) and stubs, built without LTCG, that call one.
-    sources maps the map's object names to their sources
-    (build.source_objects)."""
+    """Find sources that keep the standard calling convention for symbols
+    and their direct callees in the full build.
+
+    An absolute relocation can expose a function's address, as for a callback.
+    A direct call from a stub also constrains the convention because stubs
+    compile without LTCG. Return the source paths for both kinds of reference.
+    sources maps linker object names to paths (build.source_objects)."""
     relative = sorted(linkmap.rel_fixups)
     pinned = {s.va for s in symbols}
     for symbol in symbols:
@@ -167,25 +169,29 @@ class Image:
 
     @classmethod
     def read(cls, map_path, image_path):
+        """Read the map and image under the same lock so they come from one
+        link. Stop if the linker left its incomplete-build marker."""
         with build.build_lock.writer(str(image_path) + '.lock'):
             if os.path.exists(str(image_path) + '.building'):
                 raise SystemExit('link incomplete; run the checker again')
             return cls(LinkMap.read(map_path), Pe(image_path))
 
     def callees(self, symbol):
-        """See callees."""
+        """Return the other symbols reached by calls or jumps from symbol
+        and the number of unresolved relative fields."""
         return callees(self.linkmap, self.image, self.relative, symbol)
 
     def unresolved_globals(self, symbol):
-        """How many address fields in symbol's code hold no address in the
-        image: a global left unresolved reads as the image base."""
+        """Count absolute fields in symbol whose values fall below the first
+        section. An unresolved global reads as the image base, below that section."""
         lowest = min(section.va for section in self.image.sections)
         return sum(int.from_bytes(self.image.read(field, 4), 'little') < lowest
                    for field in fields_within(self.absolute, *self.linkmap.extent(symbol)))
 
     def code(self, symbol):
-        """(the code of symbol's extent without trailing fill, the offsets its
-        address fields cover)."""
+        """Return (code without trailing 0xCC fill, byte offsets to mask).
+        Offsets are relative to the symbol's start. A four-byte address field
+        can overlap the code even if it starts up to three bytes earlier."""
         start, end = self.linkmap.extent(symbol)
         masked = {field - start + i for fields in (self.absolute, self.relative)
                   for field in fields_within(fields, start - 3, end) for i in range(4)}
@@ -193,8 +199,9 @@ class Image:
 
 
 class FullBuild(Image):
-    """The last full build of a tree (build/halo2.map and build/halo2.exe),
-    linked at time built from the objects in obj_dir."""
+    """The tree's last full build (build/halo2.map and build/halo2.exe).
+    built is the executable's modification time. obj_dir holds the object
+    files shared with reduced builds."""
 
     def __init__(self, linkmap, image, built, obj_dir):
         super().__init__(linkmap, image)
@@ -218,9 +225,9 @@ class FullBuild(Image):
         return self.by_name.get((symbol.name, symbol.object))
 
     def unchanged(self, symbol):
-        """Whether the object of a symbol (of a reduced image built from
-        obj_dir) went into this build unchanged: a library's always does, a
-        source's when it is older than the build."""
+        """Estimate whether a reduced build reused the full build's object
+        for symbol. Assume library objects are unchanged. Other objects must
+        exist in obj_dir and be older than the full executable."""
         obj = os.path.join(self.obj_dir, symbol.object)
         return library_object(symbol.object) or (os.path.exists(obj) and os.path.getmtime(obj) < self.built)
 
@@ -250,8 +257,8 @@ STATEMENTS = {'if', 'while', 'for', 'switch', 'catch', 'return', 'sizeof', 'do',
 
 
 def defined_bodies(text):
-    """The name of each function a source defines (marked or not) and the
-    text between its braces, by name."""
+    """Map each unqualified function name to a list of body texts, including
+    unmarked definitions. Overloads and methods with the same name share a list."""
     found = {}
     for m in DEFINITION.finditer(text):
         if m.group(1) in STATEMENTS:
@@ -265,13 +272,12 @@ def defined_bodies(text):
 
 
 def named_bodies(targets, markers, rows, root):
-    """The bodies whose names named_units reads for the targets: each target's
-    own body, the bodies of its callees in retail that a source marks, and,
-    for all of them, the bodies of the functions of the same source that they
-    call by name, followed through those functions in turn. Link-time code
-    generation fits a target's code to how its callees are built, and what a
-    callee or a static inline helper inlines from another source is named in
-    that callee's or helper's body, not in the target's."""
+    """Collect body texts for named_units. Start with the targets and their
+    direct retail callees marked @retail. From each body, follow calls by
+    name recursively within its source file.
+
+    A callee or inline helper can name a function in another source file
+    that LTCG needs when building the target."""
     where = {m.retail: m for m in markers if not m.stub}
     chosen = {m.retail: m for m in targets}
     for m in targets:
@@ -300,18 +306,17 @@ def named_bodies(targets, markers, rows, root):
 
 
 def named_units(bodies, linkmap, sources):
-    """The sources that define, in a full image (its LinkMap), a function or a
-    global the given function bodies use by name. Link-time code generation
-    can inline a function from another source, and retail's calls column, from
-    which reduced_units works, leaves out what retail inlined: without that
-    source the reduced image cannot inline it, and the call stays unresolved.
-    It also builds code differently around a global it sees defined. A called
-    name matches every public function with that last name component (a
-    method's too); any name matches the constructors and destructors of a
-    class with that name, and a global with that name. sources maps the map's
-    objects to their sources (build.source_objects); stubs, which are not
-    built with link-time code generation, never count, nor do the compiler's
-    own constants and strings."""
+    """Return source paths for public symbols named in bodies. Look up
+    symbols in the full build's linkmap and map objects to paths with
+    sources (build.source_objects).
+
+    The retail calls column misses functions that retail inlined. Including
+    their definitions lets LTCG inline them in the reduced build too. Seeing
+    a global's definition can also change the code LTCG emits.
+
+    A call matches every public function with that unqualified name, including
+    methods. Any identifier can name a global or the class of a constructor
+    or destructor. Skip stubs, static symbols and compiler-generated literals."""
     functions, others = {}, {}
     for s in linkmap.symbols:
         source = sources.get(s.object, '')

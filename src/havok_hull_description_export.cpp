@@ -113,8 +113,9 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 		{
 			g_havok_block_allocator->release_block(out->planes.data, capacity * sizeof(__m128), _havok_allocation_tag_array);
 		}
-		int const wanted = planes_wanted;
-		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(wanted * sizeof(__m128), _havok_allocation_tag_array);
+		int const plane_count = planes_wanted;
+		out->planes.data = (__m128 *)g_havok_block_allocator->allocate_block(
+			plane_count * sizeof(__m128), _havok_allocation_tag_array);
 		out->planes.capacity_and_flags = planes_wanted;
 	}
 	out->planes.size = planes_wanted;
@@ -123,7 +124,10 @@ void c_havok_hull_description_source::havok_hull_export_description(s_havok_conv
 	for (int i = 0; i < vertex_count; i++)
 	{
 		int lane = i & k_havok_hull_block_lane_mask;
-		s_havok_hull_export_point point(havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].x, lane), havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].y, lane), havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].z, lane));
+		s_havok_hull_export_point point(
+			havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].x, lane),
+			havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].y, lane),
+			havok_hull_extract_lane(blocks[i / k_havok_hull_block_vertex_count].z, lane));
 		out->vertices.data[i] = point.quad;
 	}
 }

@@ -51,7 +51,8 @@ void __stdcall render_interface_view(s_render_frame_view const *source)
 {
 	g_render_view_storage.view_context.player_index = NONE;
 	memcpy(&g_render_view_storage.camera, &source->camera, sizeof(g_render_view_storage.camera));
-	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0, (byte *)&g_render_view_storage.projection);
+	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0,
+		(byte *)&g_render_view_storage.projection);
 	s_saved_frame_view frame;
 	memset(&frame, 0, sizeof(frame));
 	memcpy(frame.view, &source->frame_camera, sizeof(frame.view));
@@ -68,7 +69,7 @@ void __stdcall render_interface_view(s_render_frame_view const *source)
 	frame.index = NONE;
 	g_saved_frames_storage.frames[saved_index] = frame;
 	view_stack_activate_frame(&g_saved_frames_storage.frames[saved_index]);
-	long volatile unused_is_interface_view = source->is_interface_view; /* read to match the original's code */
+	long volatile unused_is_interface_view = source->is_interface_view; /* Keep this read after frame activation, to match the original's code. */
 	cutscene_draw_overlay();
 	split_screen_draw_dividers();
 	window_manager_render(k_window_channel_shared_window, NONE, (c_render_window *)&g_render_view_storage.camera.top);
@@ -102,7 +103,8 @@ void render_frame_with_callback(point3f const *clear_color, t_aux_view_callback 
 	frame.clear_color = *source;
 	frame.clears_target = 1;
 	view_camera_from_placement((s_view_camera_fields *)frame.view, 0, 0, 0);
-	memcpy(&((s_camera_storage *)frame.view)->top, &g_render_display_setup.screen_rectangles, sizeof(g_render_display_setup.screen_rectangles));
+	memcpy(&((s_camera_storage *)frame.view)->top, &g_render_display_setup.screen_rectangles,
+		sizeof(g_render_display_setup.screen_rectangles));
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
 	long saved_index = ++g_render_view_stack_top;
 	g_render_view_storage.camera = *(s_camera_storage const *)frame.view;
@@ -127,7 +129,8 @@ void __stdcall render_interface_frame(s_render_frame_view const *source)
 	s_saved_frame_view frame;
 	memset(&frame, 0, sizeof(frame));
 	memcpy(&g_render_view_storage.camera, &source->camera, sizeof(g_render_view_storage.camera));
-	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0, (byte *)&g_render_view_storage.projection);
+	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, 0,
+		(byte *)&g_render_view_storage.projection);
 	memcpy(frame.view, &source->frame_camera, sizeof(frame.view));
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, 0, frame.projection);
 	frame.clear_color = *g_color_rgb_black;
@@ -140,7 +143,7 @@ void __stdcall render_interface_frame(s_render_frame_view const *source)
 		bink_playback_present_frame();
 	*(long *)g_window_manager.render_window_index = NONE;
 	window_manager_render(k_window_channel_shared_window, NONE, (c_render_window *)&source->frame_camera.top);
-	// Keeps the copy of a map that the player waits for going.
+	// Check the progress of the awaited map copy. This frame discards the returned fraction.
 	if (g_loading_awaited_map_name)
 	{
 		long location = map_location_get(g_loading_awaited_map_name);
@@ -152,10 +155,10 @@ void __stdcall render_interface_frame(s_render_frame_view const *source)
 	g_render_active_frame_mode = 0;
 }
 
-// Draws an interface model in a screen rectangle using the supplied camera and field of view.
+// Draws the objects and lights the menu has already collected, using the rectangle as the camera viewport.
 // @retail 0x2c560
 void render_scene_in_rectangle(short left, short top, short right, short bottom,
-	vector3f const *forward, real angle, vector3f const *up, point3f const *position)
+	vector3f const *forward, real vertical_fov_radians, vector3f const *up, point3f const *position)
 {
 	s_location location;
 	location_find_for_position(&location, position);
@@ -169,7 +172,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	/* The two clip distances hold reals, though they are declared as dwords. */
 	camera->near_distance = *(real const *)&g_render_default_near_clip;
 	camera->far_distance = *(real const *)&g_render_default_far_clip;
-	camera->angle = angle;
+	camera->angle = vertical_fov_radians;
 	camera->scale = 1.0f;
 	camera->left = left;
 	camera->top = top;
@@ -178,7 +181,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	memcpy(&camera->outer, &camera->top, sizeof(short_rectangle2d));
 	camera->has_crop = false;
 	camera->has_offset = false;
-	// Nothing over the picture, no fog, and what is there already stays
+	// Request no target clear, exposure or screen flash. Supply an empty fog state.
 	frame.effects.exposure = NULL;
 	frame.index = NONE;
 	frame.mode = _view_mode_screen;
@@ -198,7 +201,7 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	real clip[4];
 	render_camera_get_clip_bounds((s_render_camera_viewport const *)frame.view, clip);
 	view_compute_projection_matrices((s_view_camera_fields const *)frame.view, (box2f const *)clip, frame.projection);
-	// The current view, for all code that asks where the camera is
+	// Give the menu scene its own view number and camera, with higher detail and no player or sky.
 	g_render_view_storage.uses_detail_override = true;
 	++g_render_world_view_count;
 	g_render_view_storage.view_context.player_index = frame.index;
@@ -212,7 +215,8 @@ void render_scene_in_rectangle(short left, short top, short right, short bottom,
 	memcpy(g_render_view_storage.view_context.frame_records, frame.fog_state, sizeof(frame.fog_state));
 	g_render_view_storage.is_interface_scene = true;
 	memcpy(&g_render_view_storage.camera, frame.view, sizeof(g_render_view_storage.camera));
-	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera, (box2f const *)clip, (byte *)&g_render_view_storage.projection);
+	view_compute_projection_matrices((s_view_camera_fields const *)&g_render_view_storage.camera,
+		(box2f const *)clip, (byte *)&g_render_view_storage.projection);
 	first_person_render_models_update();
 	sky_model_build_nodes();
 	lights_update_distance_fades();

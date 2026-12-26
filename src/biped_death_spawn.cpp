@@ -14,7 +14,8 @@ enum
 	_biped_death_spawn_bit = 8
 };
 
-// A swarm with no positive count uses the default in actor_spawn_on_unit_death.
+// actor_spawn_on_unit_death reads the count as a signed short and defaults to three
+// creatures for a swarm if the count is zero or negative.
 // @retail 0xe6460
 void __stdcall biped_spawn_characters_on_death(long object_index)
 {

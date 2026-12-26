@@ -31,6 +31,7 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	payload.manager = this;
 	payload.a = first;
 	payload.b = second;
+	// Skip the unused short between the id and the three pointers.
 	memcpy(event.contact_payload, &payload.id, sizeof(payload.id));
 	memcpy(event.contact_payload + k_contact_removed_payload_pointers_offset, &payload.manager,
 		sizeof(payload) - k_contact_removed_payload_pointers_offset);
@@ -53,9 +54,9 @@ void c_havok_contact_constraint_manager::remove(unsigned short id)
 	}
 }
 
-// Makes the manager that reports the contacts of two entities to the listeners of the world and of the
-// entities. The input is not used. The entities are read before the allocation, to match the original's code,
-// and the manager's reference count is left unset, as in the original.
+// Makes a reporting manager with its reference count untouched. The entities are read before the allocation, to match
+// the original's code, and the manager's reference count is left unset, as in the original. The collision input is
+// unused.
 // @retail 0x318bb0
 c_havok_simple_contact_manager *c_havok_simple_contact_factory::havok_simple_contact_manager_create(
 	s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second, void const *input)

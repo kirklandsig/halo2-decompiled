@@ -1,4 +1,4 @@
-/* The physics type system builds a sphere set description in the supplied memory. */
+/* Construct a sphere set description in the supplied memory with a zero user value and an empty sphere array. */
 
 #ifndef HAVOK_MULTISPHERE_DEFAULTS_H
 #define HAVOK_MULTISPHERE_DEFAULTS_H

@@ -1,4 +1,5 @@
-/* A looping sound plays tracks and occasional detail sounds. */
+/* Looping sounds combine repeating tracks with occasional detail sounds. A controller lets tracks start
+   together and follow the same moving source. */
 
 #ifndef LOOPING_SOUNDS_H
 #define LOOPING_SOUNDS_H
@@ -35,7 +36,7 @@ enum e_looping_sound_definition_flag
 	k_looping_sound_needs_controller_flags = _looping_sound_object_controller_flag | _looping_sound_synchronized_flag
 };
 
-/* What a loop or a controller belongs to is given by an index: that of an object, or one that is marked. */
+/* Object owners use their index directly. These marks distinguish the other kinds of owner. */
 enum e_sound_owner_mark
 {
 	_sound_owner_looping_sound_mark = 0x2000,
@@ -53,24 +54,28 @@ struct s_looping_channel_properties;
 /* Sounds without a controller index use the shared fallback. */
 c_synchronized_sound_group *__fastcall looping_sound_controller_from_index(long index);
 
+/* Takes a reference to the existing controller for this owner. Returns its index, or NONE for no owner, no
+   match or unavailable sound. */
 long __fastcall looping_sound_controller_find_and_reference(long owner_handle);
+
+/* Drops a reference and frees the controller at zero. NONE leaves the shared fallback alone. */
 void __fastcall looping_sound_controller_release(long index);
 
-/* Advance the shared random sequence once per sound update for each controller in the pool. */
+/* Advances each pooled controller's random sequence by one step. */
 void __fastcall looping_sound_controllers_update(void);
 
-/* The playback pool holds up to 128 active loops across all sources. */
+/* Returns true if the shared pool of up to 128 playing loops was allocated. */
 bool __fastcall looping_sounds_initialize(void);
 
-/* Reserve a separate fallback in game state so loops can still play without a pooled controller. Include
-   its alignment padding in the size added to the game state checksum. */
+/* Allocates the controller pool and a separate fallback in game state. Returns true when both are available. */
 bool __fastcall looping_sound_controllers_initialize(void);
 
+/* Updates the Doppler shift for loops with this owner. Does nothing without sound or a matching controller. */
 void __fastcall looping_sound_controller_update_source(
 	long owner_handle, s_sound_source_location const *source);
 
-/* Resuming playback synchronizes groups that were playing before the pause. At the end of a frame, a new
-   group can start as soon as all its sounds are ready. */
+/* Starts ready groups together. initial_playback selects groups that were playing before a pause. Otherwise
+   only newly ready groups start. */
 void __fastcall looping_sound_controllers_synchronize(bool initial_playback);
 
 /* When the loaded structure changes, look up the new leaf and cluster for each spatial loop. */
@@ -90,9 +95,9 @@ void __fastcall sound_voice_build_channel_properties(
 void __fastcall looping_sound_feed_voice(
 	short voice_index, real gain, s_looping_channel_spatialization const *spatialization);
 
-/* state is an e_looping_sound_request and flags are e_looping_sound_request_flag. A stop can take several
-   updates while the tracks play their endings or fade out. A true result tells the source it can stop
-   updating this loop. */
+/* Starts, continues or ends the loop for this definition and source identifier. controller_owner_key groups
+   tracks for synchronization. sound_flags apply to playback and flags modify the request in state. A nonzero
+   fade_duration in seconds replaces the normal ending. True tells the source it can stop updating the loop. */
 bool __fastcall looping_sound_start_or_continue(
 	long definition_index, dword sound_flags, long identifier, long controller_owner_key,
 	s_sound_source_location *source, long state, dword flags, real fade_duration);

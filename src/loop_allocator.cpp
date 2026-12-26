@@ -279,8 +279,9 @@ void loop_free(s_loop_allocator *loop, void **pointer)
 	}
 }
 
-// The in-place size check starts at the regular header, even when the size includes a debug
-// header. For the last block this leaves an extra debug header's worth of space at the end.
+// With debug headers, both regular headers are displaced by the same amount, so the
+// distance between them still gives the available space. At the end of the pool only
+// the starting address is displaced, costing one debug header's worth of space.
 // If a move is necessary, the original block stays intact until the replacement succeeds.
 // @retail 0x18e340
 bool loop_reallocate(s_loop_allocator *loop, void **pointer, long size, char const *file, long line)
@@ -367,6 +368,8 @@ void loop_compact(s_loop_allocator *loop)
 					*block->owner = block + 1;
 				}
 			}
+
+			// Rebuild the links even if this block stayed put. Its predecessor may have moved.
 			block->previous = previous;
 			if (previous)
 			{

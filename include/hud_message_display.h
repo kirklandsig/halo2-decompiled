@@ -1,80 +1,94 @@
-/* Each local player has an action prompt, a queue of four messages and a timed event line. */
+/* Each local player has a prompt, four message slots and a timed event line. All players share
+   the tutorial, timed map message and countdown. Widget delegates pass input to registered listeners. */
 
 #ifndef HUD_MESSAGE_DISPLAY_H
 #define HUD_MESSAGE_DISPLAY_H
 
 #include "base_definitions.h"
 #include "layout_checks.h"
+#include "hud_status.h"
 
-struct s_item_list;
-struct s_widget_event;
-struct s_hud_element;
-
-/* A macro, since hud_draw_player_messages subtracts a condition from it. */
+/* Split screen shows one fewer message but keeps the whole queue.
+   A macro, since hud_draw_player_messages subtracts a condition from it. */
 #define k_hud_message_count 4
 
 enum
 {
 	k_hud_message_length = 0x3f,
-	k_hud_prompt_length = 0xff
+	k_hud_prompt_length = 0xff,
+	k_hud_prompt_capacity = 0x110
 };
 
-/* A counted message can stay visible after it stops accepting new pickups. */
+struct s_item_list;
+struct s_widget_event;
+struct s_hud_element;
+
+/* One entry in the local player's queue. Pickup totals can stay visible after counting stops. */
 struct s_hud_message
 {
-	long time;
+	long time; /* Last update in game ticks. Each draw during a blackout advances it by one. */
 	word text[k_hud_message_length];
 	bool active;
-	byte sequence;
+	byte sequence; /* Breaks ties between messages from the same tick. */
 	bool has_count;
-	bool expired;
+	bool expired; /* Stop adding pickups to this entry. */
 	short count;
 };
 
-/* What one local player reads: the queue of messages, the action prompt and the event line. Nothing sets
-   prompt_override to anything but 0. */
+/* The HUD keeps one queue, action prompt and event line per local player slot. */
 struct s_hud_player
 {
 	s_hud_message messages[k_hud_message_count];
-	word prompt_text[0x110];
-	long prompt_override;
+
+	word prompt_text[k_hud_prompt_capacity]; /* Copy at most k_hud_prompt_length words. */
+	long prompt_override; /* A nonzero value suppresses prompt text. The setters clear it. */
 	bool is_prompt_visible;
 	byte unknown445;
 	short prompt_age_ticks;
-	long prompt_key;
+	long prompt_key; /* Identifies the action and often the object. NONE allows a new sound. */
 	byte unknown44c[2];
 	bool prompt_visibility_changed;
 	bool last_prompt_visibility;
-	long event_set_time;
+
+	long event_set_time; /* Game tick when the line was set. */
 	word event_text[k_hud_message_length];
 	bool is_event_active;
 	byte event_sequence;
 	byte unknown4d4[4];
-	long event_start_time;
+	long event_start_time; /* First game tick of the fade. */
 	long event_duration_ticks;
 };
 
 /* The tutorial, the timed message and the countdown belong to all local players. */
 struct s_hud_state
 {
-	s_hud_player players[4];
-	byte unknown1380[4];
+	s_hud_player players[k_hud_user_count];
+
+	long highlight_start_time; /* Game tick when a script enabled or restarted the highlight. */
 	bool is_tutorial_highlighted;
-	byte next_sequence;
+	byte next_sequence; /* hud_tick_all_players resets this before updating the local slots. */
 	byte unknown1386[6];
 	s_hud_element *tutorial_message;
 	s_hud_element *timed_message;
 	short message_remaining_ticks;
 	byte unknown1396[2];
-	long timer_start_time;
-	short timer_ticks;
-	byte unknown139e[6];
-	short timer_corner;
+
+	long timer_start_time; /* Game tick when the countdown began. */
+	short timer_ticks; /* Duration, or ticks left while paused. Scripts preserve NONE. */
+	short secondary_ticks; /* A separate time set by script in game ticks. */
+	short offset_x;
+	short offset_y;
+	short timer_corner; /* The script positions the timer relative to a corner numbered 0 through 4. */
 	byte is_timer_paused;
 	byte is_timer_enabled;
 };
 CHECK_SIZE(s_hud_state, 0x13a8);
+CHECK_OFFSET(s_hud_state, highlight_start_time, 0x1380);
 CHECK_OFFSET(s_hud_state, next_sequence, 0x1385);
+CHECK_OFFSET(s_hud_state, timer_start_time, 0x1398);
+CHECK_OFFSET(s_hud_state, secondary_ticks, 0x139e);
+CHECK_OFFSET(s_hud_state, offset_x, 0x13a0);
+CHECK_OFFSET(s_hud_state, offset_y, 0x13a2);
 
 /* All local players share these flags. Scripts can change the tutorial and message flags independently. */
 struct s_hud_flags
@@ -84,6 +98,9 @@ struct s_hud_flags
 	bool draw_messages;
 };
 
+extern s_hud_state *g_hud_state;
+extern s_hud_flags *g_hud_visibility_flags;
+
 /* Calls each delegate in order with the same argument, such as a focused record or an input event. */
 void __fastcall delegate_broadcast_argument(s_item_list *list, long argument);
 
@@ -91,13 +108,13 @@ void __fastcall delegate_broadcast_argument(s_item_list *list, long argument);
 void __fastcall delegate_broadcast_widget_activation(void *list_pointer, s_widget_event **event, long *key);
 
 /* Selects a tutorial message by index when tutorials are enabled and the map has a message tag. */
-void __fastcall hud_set_tutorial_message(short index);
+void __fastcall hud_set_tutorial_message(short message_index);
 
-/* Only an element in state 1 with a clear flag can start a timed message. The countdown includes both the
+/* Only a map message of type 1 with a clear flag can start. The countdown includes both the
    display time and the fade. */
-void __fastcall hud_start_timed_message(short index);
+void __fastcall hud_start_timed_message(short message_index);
 
-/* Starts the countdown that all local players share. */
+/* Enable and unpause the shared countdown. Clamp the corner to the range 0 through 4. */
 void __fastcall hud_timer_start(short minutes, short seconds);
 
 /* Pausing subtracts elapsed ticks from timer_ticks. Resuming adds them back to keep the original start
@@ -106,35 +123,42 @@ void __fastcall hud_timer_set_paused(bool is_paused);
 
 /* Enabling a prompt clears its old text. Any change in visibility stays recorded until a message is added
    to the queue. */
-void __fastcall hud_prompt_set_visible(long player_index, bool is_visible);
+void __fastcall hud_prompt_set_visible(long local_player_index, bool is_visible);
 
-/* A new key restarts the flash and plays a sound if the prompt was absent for over a quarter second. */
-void __fastcall hud_prompt_set_text(long player_index, word const *text, long prompt_key, long sound_tag_index);
+/* Changing the key restarts the flash. Play the sound only when the old key was NONE for over
+   a quarter second and the sound tag is present. */
+void __fastcall hud_prompt_set_text(long local_player_index, word const *text, long prompt_key, long sound_tag_index);
 
-void __fastcall hud_prompt_set_from_string(long player_index, long string_handle, long prompt_key, long sound_tag_index);
+/* Look up the localized text and set the prompt even if the text is empty. */
+void __fastcall hud_prompt_set_from_string(
+	long local_player_index, long string_handle, long prompt_key, long sound_tag_index);
 
-/* Each pickup refreshes the message time. The accumulated total selects the singular or plural text. */
-void __fastcall hud_message_add_count(long player_index, word const *text, word const *plural_text, long count);
+/* Take the first free slot or matching unexpired count, otherwise replace the oldest entry.
+   Refresh its time and use the plural text for totals above one. Ignore NONE players. */
+void __fastcall hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count);
 
 /* Ends accumulation for active messages with the given singular or plural text without hiding them. */
-void __fastcall hud_message_expire_count(long player_index, word const *text, word const *plural_text);
+void __fastcall hud_message_expire_count(long local_player_index, word const *text, word const *plural_text);
 
-/* Passing no text to the slot search keeps ordinary messages separate even if their text matches. */
-void __fastcall hud_message_queue_text(long player_index, word const *text);
+/* Queue nonempty text separately even when it matches another message. Replace the oldest entry
+   when full. Ignore NONE players. */
+void __fastcall hud_message_queue_text(long local_player_index, word const *text);
 
-void __fastcall hud_message_queue_string_id(long player_index, long string_handle);
+/* Queue the localized message if it has text. */
+void __fastcall hud_message_queue_string_id(long local_player_index, long string_handle);
 
 /* Shows a line near the bottom of the view that fades over a number of ticks. */
-void __fastcall hud_set_timed_event_text(long player_index, word const *text, long duration_ticks);
+void __fastcall hud_set_timed_event_text(long local_player_index, word const *text, long duration_ticks);
 
+/* Deactivate queued messages for all local players. Prompts, events and the shared timer survive. */
 void __fastcall hud_messages_clear_all(void);
 
-/* Each of the four slots that passes the HUD checks uses one tick of the shared timed message. */
-void __fastcall hud_messages_update(long player_index);
+/* Outside cutscenes, age the prompt and retire faded messages if the HUD can draw.
+   Each eligible local slot uses one tick of the shared timed message, even without a player. */
+void __fastcall hud_messages_update(long local_player_index);
 
+/* Draw the prompt, newest messages first, then the event and game status lines. Skip cutscenes
+   and views without an eligible HUD. Timed and tutorial messages reserve space above the queue. */
 void __fastcall hud_draw_player_messages(long local_player_index);
-
-extern s_hud_state *g_hud_state;
-extern s_hud_flags *g_hud_visibility_flags;
 
 #endif

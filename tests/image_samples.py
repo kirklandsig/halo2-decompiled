@@ -4,16 +4,22 @@ from linkmap import LinkMap
 from xbe import Section
 
 
+# The checker accepts retail addresses outside the function in [LO, HI).
 LO, HI = 0x10000, 0x600000
 
 
 def _jump_table_function(base, order, case=b'\x90'):
-    """jmp [eax*4+table]; three case bodies (case, nop, ret); two bytes of fill; a table of three absolute
-    entries at offset 12, pointing at the case bodies in order."""
+    """Build an x86 jump through a table at base + 12.
+
+    The one-byte instruction case, a nop and a ret start at offsets 7, 8
+    and 9. Two bytes of fill follow. Each offset in order becomes an
+    absolute address in the table.
+    """
     body = bytes.fromhex('ff2485') + (base + 12).to_bytes(4, 'little') + case + bytes.fromhex('90' 'c3')
     return body + bytes.fromhex('9090') + b''.join((base + o).to_bytes(4, 'little') for o in order)
 
 
+# Absolute address fields in the jump instruction and the three table entries.
 JUMP_TABLE_FIELDS = {0x401000 + 3, 0x401000 + 12, 0x401000 + 16, 0x401000 + 20}
 
 
@@ -25,6 +31,7 @@ class FakeImage:
         self.sections = [Section('.text', 0x401000, 0x100, 0, 0x100, 0)]
 
     def read(self, va, size):
+        """Read size bytes at virtual address va, filling gaps with 0xcc."""
         out = bytearray(b'\xcc' * size)
         for start, data in self.code.items():
             for i, b in enumerate(data):
@@ -34,9 +41,14 @@ class FakeImage:
 
 
 def image(text, code, fixups=()):
-    """A reduced.Image over a map text and FakeImage code."""
+    """Build a reduced.Image from linker map text, code bytes keyed by
+    virtual address and the addresses of absolute fixups.
+    """
     return reduced.Image(LinkMap(text), FakeImage(code, fixups))
 
 
 def call(source, target):
+    """Encode an x86 call at source. Its displacement is relative to the
+    address just past the five-byte instruction.
+    """
     return bytes.fromhex('e8') + ((target - (source + 5)) & 0xFFFFFFFF).to_bytes(4, 'little')

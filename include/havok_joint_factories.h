@@ -11,6 +11,11 @@ class c_havok_prismatic;
 struct s_havok_prismatic_description;
 struct s_havok_joint_factory_descriptor;
 
+/* The type registry fills these records at startup. */
+extern s_havok_joint_factory_descriptor g_havok_ball_socket_type;
+extern s_havok_joint_factory_descriptor g_havok_spring_type;
+extern s_havok_joint_factory_descriptor g_havok_prismatic_type;
+
 c_havok_ball_socket *__cdecl havok_ball_socket_create(s_havok_ball_socket_description const *description);
 
 /* The spring uses the distance in the snapshot as its rest length. */
@@ -18,9 +23,5 @@ c_havok_spring *__cdecl havok_spring_create(s_havok_spring_description const *de
 
 /* The slider frame sets the direction of travel for the limits and friction. */
 c_havok_prismatic *__cdecl havok_prismatic_joint_create(s_havok_prismatic_description const *description);
-
-extern s_havok_joint_factory_descriptor g_havok_ball_socket_type;
-extern s_havok_joint_factory_descriptor g_havok_spring_type;
-extern s_havok_joint_factory_descriptor g_havok_prismatic_type;
 
 #endif

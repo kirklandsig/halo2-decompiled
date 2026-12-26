@@ -8,6 +8,21 @@
 #include "base_definitions.h"
 #include <new.h>
 
+enum
+{
+	k_havok_stack_state_words = 4,
+	k_havok_overflow_payload_index = 3,
+	k_havok_page_storage_bytes = 0xf0340 - 0x330,
+	k_havok_page_class_count = 17, /* Slot zero is unused. */
+	k_havok_small_request_limit = 0x200,
+	k_havok_large_class_count = 8,
+	k_havok_pool_statistics_count = 4,
+	k_havok_startup_buffer_bytes = 0x15000
+};
+
+#define k_havok_fixed_size_mask 0x0ffffffc
+
+/* An allocator starts with one reference. The game keeps an extra one across physics shutdown. */
 struct s_havok_refcount_header
 {
 	s_havok_refcount_header()
@@ -25,12 +40,13 @@ public:
 	/* The loop keeps the stores together to match the original's code. */
 	c_havok_abstract_allocator()
 	{
-		for (long i = 0; i < 4; i++)
+		for (long i = 0; i < (long)k_havok_stack_state_words; i++)
 		{
-			scratch_stack_state[i] = i == 3 ? NONE : 0;
+			scratch_stack_state[i] = i == (long)k_havok_overflow_payload_index ? NONE : 0;
 		}
 	}
 
+	/* Sizes and alignments are in bytes. Release a raw block with its original size and memory class. */
 	virtual void *allocate(long size, long memory_class) = 0;
 	virtual void deallocate(void *address) = 0;
 	virtual void *allocate_aligned(long alignment, long size, long memory_class) = 0;
@@ -55,9 +71,11 @@ public:
 	/* Set the next free address and the number of bytes left on the scratch stack. */
 	void havok_allocator_set_stack_buffer(void *buffer, long size);
 
-	long scratch_stack_state[4];
+	/* Next address, free bytes, overflow page and its first allocation (NONE before the first overflow). */
+	long scratch_stack_state[k_havok_stack_state_words];
 };
 
+/* The page pool keeps one count of blocks in use per size class. */
 struct s_havok_pool_list
 {
 	s_havok_pool_list()
@@ -78,34 +96,45 @@ public:
 	virtual void deallocate(void *address);
 	virtual void *allocate_aligned(long alignment, long size, long memory_class);
 	virtual void deallocate_aligned(void *address);
+
+	/* Return null above 8192 bytes or if the pool cannot refill the size class. */
 	virtual void *allocate_block(long size, long memory_class);
+
+	/* An oversized release invokes the pool's error handler. */
 	virtual void release_block(void *address, long size, long memory_class);
+
+	/* The text report says statistics are disabled. The four-word report still returns byte counts
+	   for pages and blocks in use, followed by the last two pool counters. */
 	virtual void print_statistics(long stream);
 	virtual void get_statistics(long statistics_out);
 
 	/* Return the bytes in use in size classes 1 through 16 as a fraction of 966656 bytes. */
 	real get_used_fraction(void);
 
-	long current_page;
-	long current_page_end;
-	long current_page_cursor;
-	long free_lists[17];
+	long current_page; /* Start of the page shared by small blocks. */
+	long current_page_end; /* Small blocks leave the last 64 bytes unused. */
+	long current_page_cursor; /* Address of the next small block. */
+	long free_lists[k_havok_page_class_count]; /* Each free block starts with the next address. */
 	/* Each entry gives the largest request in bytes that the class can serve. */
-	long class_sizes[17];
+	long class_sizes[k_havok_page_class_count];
+
 	/* Requests up to 0x200 bytes use the exact size to look up the class. */
-	byte small_classes[0x201];
+	byte small_classes[k_havok_small_request_limit + 1];
 	byte unknown2ad[3];
+
 	/* Larger requests up to 0x2000 bytes round up to the next multiple of 0x400 for lookup. */
-	long large_classes[8];
-	long pool_statistics[4];
-	long page_size;
-	long page_overhead;
-	s_havok_pool_list in_use_counts[17];
+	long large_classes[k_havok_large_class_count];
+	long pool_statistics[k_havok_pool_statistics_count]; /* Refills increment the page count in slot zero. */
+	long page_size; /* Bytes per page. */
+	long page_overhead; /* Extra bytes per page in the statistics report. */
+	s_havok_pool_list in_use_counts[k_havok_page_class_count];
 	long unknown32c;
-	byte pages[0xf0340 - 0x330];
+
+	/* The initial scratch stack occupies the first 16 KiB. The pool takes pages after it. */
+	byte pages[k_havok_page_storage_bytes];
 	long page_count;
-	long total_block_counts[17];
-	long free_block_counts[17];
+	long total_block_counts[k_havok_page_class_count];
+	long free_block_counts[k_havok_page_class_count];
 	byte unknownf03cc[4];
 };
 
@@ -114,7 +143,7 @@ struct s_havok_fixed_storage
 {
 	s_havok_fixed_storage() {}
 
-	byte bytes[0x15000];
+	byte bytes[k_havok_startup_buffer_bytes];
 };
 
 /* Allocations grow from the start of the buffer. Their eight-byte records grow from the end. */
@@ -124,25 +153,26 @@ public:
 	c_havok_fixed_memory_base(void *buffer, long size)
 	{
 		m_buffer = buffer;
-		m_size = size & 0x0ffffffc;
+		m_size = size & k_havok_fixed_size_mask;
 		m_count = 0;
 	}
 
 	c_havok_fixed_memory_base(long size)
 	{
 		m_buffer = new (this + 1) s_havok_fixed_storage;
-		m_size = size & 0x0ffffffc;
+		m_size = size & k_havok_fixed_size_mask;
 		m_count = 0;
 	}
 
 	void *m_buffer;
-	long m_size;
-	long m_count;
+	long m_size; /* Usable bytes, rounded down to a multiple of four. */
+	long m_count; /* Live blocks, one entry per block. */
 	byte unknown24[0x30 - 0x24];
 };
 
 struct s_fixed_memory_entry;
 
+/* The startup and overflow pools reuse gaps between live blocks without moving the blocks. */
 class c_havok_fixed_memory : public c_havok_fixed_memory_base
 {
 public:
@@ -156,7 +186,10 @@ public:
 	{
 	}
 
-	void *havok_fixed_memory_place_block(long alignment, long limit, long size, s_fixed_memory_entry *entry, long offset);
+	/* Try the byte range from offset to limit. Alignment 1 leaves the offset alone, 2, 4, 8 and 16 round
+	   it up to a 16-byte boundary. On failure return null and leave the entry untouched. */
+	void *havok_fixed_memory_place_block(
+		long alignment, long limit, long size, s_fixed_memory_entry *entry, long offset);
 
 	virtual void *allocate(long size, long memory_class);
 	virtual void deallocate(void *address);
@@ -164,9 +197,19 @@ public:
 	virtual void deallocate_aligned(void *address);
 	virtual void *allocate_block(long size, long memory_class);
 	virtual void release_block(void *address, long size, long memory_class);
+
+	/* Fixed pools use the separate reports in havok_fixed_memory.h. These methods do nothing. */
 	virtual void print_statistics(long stream) {}
 	virtual void get_statistics(long statistics_out) {}
 };
+
+/* Pool initialization sets startup (1), structure simulation sets runtime (2) and disposal sets inactive (0). */
+extern long g_havok_memory_phase;
+extern c_havok_abstract_allocator *g_havok_startup_pool;
+extern c_havok_abstract_allocator *g_havok_runtime_pool;
+extern c_havok_fixed_memory *g_havok_scratch_pool;
+extern bool g_havok_rebuilding_simulation;
+extern bool g_havok_cleanup_in_progress;
 
 /* The startup buffer begins immediately after its allocator in the shared block. Only this construction
    writes the abstract allocator's table pointer, as in the original. */
@@ -181,22 +224,16 @@ void __fastcall havok_memory_allocate_block(void);
 /* Reserves the AI scratch buffer and builds a fixed overflow pool on its aligned portion. */
 void __fastcall havok_scratch_pool_initialize(void);
 
-/* At pressure level 2 or 3, try fixed and inactive objects before active ones. During the first attempt, a
-   failed eviction triggers a rebuild unless the last was under ten ticks ago. */
+/* Skip nested cleanup. At high or critical pressure, try fixed and inactive objects before active ones.
+   Rebuild every eight evictions in an attempt, or on a failed eviction in the first attempt if the last
+   rebuild was at least ten ticks ago. */
 void __fastcall havok_memory_relieve_pressure(void);
 
 /* Destroys the overflow allocators and returns the AI scratch buffer and physical memory. */
 void __fastcall havok_overflow_pools_dispose(void);
 
-/* Borrow 8 MiB from the texture cache for overflow, halving the request on failure down to 1 MiB. If every
-   request fails, the loop still leaves a size of 512 KiB and the pool gets a null buffer. */
+/* Return the existing pool or borrow 8 MiB from the texture cache, halving on failure down to 1 MiB.
+   If all requests fail, the function still returns a pool with a null buffer and a size of 512 KiB. */
 c_havok_abstract_allocator *__fastcall havok_physical_pool_get(void);
-
-extern long g_havok_memory_phase;
-extern c_havok_abstract_allocator *g_havok_startup_pool;
-extern c_havok_abstract_allocator *g_havok_runtime_pool;
-extern c_havok_fixed_memory *g_havok_scratch_pool;
-extern bool g_havok_rebuilding_simulation;
-extern bool g_havok_cleanup_in_progress;
 
 #endif

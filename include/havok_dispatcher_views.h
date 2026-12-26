@@ -1,43 +1,59 @@
-// Two views of s_havok_collision_dispatcher share the same storage. One resets handlers and
-// priorities for shape pairs. The other manages contact factories and alternate type masks.
+/* Two views of the collision dispatcher set up shape pair handlers and contact factories. */
 
 #ifndef HAVOK_DISPATCHER_VIEWS_H
 #define HAVOK_DISPATCHER_VIEWS_H
 #include "havok_agent_table.h"
 #include "havok_referenced_objects.h"
 
+enum
+{
+	k_dispatch_reference_bytes = 8,
+	k_dispatch_base_bytes = 0xc,
+	k_dispatch_pair_size = 2,
+	k_dispatch_handler_offset = 0x18c,
+	k_dispatch_shape_count = 32,
+	k_dispatch_response_count = 8
+};
+
 typedef void (__cdecl *s_havok_dispatch_query_callback)(void);
 
+/* Reset touches only the priority in each s_havok_agent_pair_record. Lower weights mean more specific handlers. */
 struct s_havok_agent_priority_cell
 {
-    char unknown0[2];
-    char weight;
+	char registered_types[k_dispatch_pair_size]; /* First and second shape types from the registration. */
+	char weight;
 };
 
+/* The dispatcher keeps one creation function and three queries for each ordered pair of shape types. */
 struct s_havok_agent_reset_view
 {
-    char unknown0[8];
-    void *default_entry;
-    char unknown_c[0x18c - 0xc];
-    void *entry[32][32];
-    s_havok_dispatch_query_callback first[32][32];
-    s_havok_dispatch_query_callback second[32][32];
-    s_havok_dispatch_query_callback third[32][32];
-    s_havok_agent_priority_cell cell[32][32];
+	char reference_header[k_dispatch_reference_bytes];
+	void *default_entry; /* Creates the default agent. */
+	char factories_and_masks[k_dispatch_handler_offset - k_dispatch_base_bytes];
+	void *entry[k_dispatch_shape_count][k_dispatch_shape_count];
+	s_havok_dispatch_query_callback first[k_dispatch_shape_count][k_dispatch_shape_count]; /* Penetrations. */
+	s_havok_dispatch_query_callback second[k_dispatch_shape_count][k_dispatch_shape_count]; /* Closest points. */
+	s_havok_dispatch_query_callback third[k_dispatch_shape_count][k_dispatch_shape_count]; /* Linear casts. */
+	s_havok_agent_priority_cell cell[k_dispatch_shape_count][k_dispatch_shape_count];
 
-    void reset();
+	/* Restore the default creator, empty queries and lowest priority for every pair. */
+	void reset();
 };
 
+/* The dispatcher holds one reference per response pair. Each shape mask includes the type itself. */
 class c_havok_contact_factory_table
 {
 public:
-	char unknown0[0xc];
-	c_havok_referenced_object *entry[8][8];
-	unsigned long masks[32];
-	char unknown18c[0x4d90 - 0x18c];
+	char dispatcher_base[k_dispatch_base_bytes]; /* Reference header and default agent creator. */
+	c_havok_referenced_object *entry[k_dispatch_response_count][k_dispatch_response_count];
+	unsigned long masks[k_dispatch_shape_count];
+	char unknown18c[0x4d90 - k_dispatch_handler_offset]; /* Skip the pair tables and registration flags. */
 	s_havok_substitutions alternate_types;
 
-	void set_contact_factory_for_response_type(c_havok_referenced_object *object, long index);
+	/* Replace the row and column for response_type, retaining the factory in each slot. */
+	void set_contact_factory_for_response_type(c_havok_referenced_object *factory, long response_type);
+
+	/* Add the source mask to the target and recursively to types that use the target. Start at depth zero. */
 	void havok_agent_table_merge_masks(long target, long source, long depth);
 };
 

@@ -1,7 +1,7 @@
 // @flags /O1 /Oi /Gr
-/* The color and emblem lists use the numbered string ids in string_id_numbers.cpp.
-   Foregrounds and backgrounds have separate sets of names.
-   The range tests on the bytes are written the way they are to match the original's code. */
+/* The color and emblem lists look up numbered strings on their respective screens. The first 18
+   ids are shared. The appearance settings screen has separate names for emblem foregrounds and
+   backgrounds. Keep the byte range tests as written, to match the original's code. */
 
 #include "base_definitions.h"
 #include "player_appearance_names.h"
@@ -82,8 +82,7 @@ long player_emblem_foreground_get_string_id(byte index)
 	return result;
 }
 
-/* There are only 32 backgrounds, but the index is checked against 64 as in the original, so 32 to 63 read
-   past the table. */
+/* The foreground limit admits indices 32 through 63, past the end of this 32-entry table. */
 // @retail 0x149da5
 long player_emblem_background_get_string_id(byte index)
 {

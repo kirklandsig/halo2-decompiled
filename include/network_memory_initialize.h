@@ -4,8 +4,8 @@
 #ifndef NETWORK_MEMORY_INITIALIZE_H
 #define NETWORK_MEMORY_INITIALIZE_H
 
-/* Stage 1 supports 15 connections with simulation replication. Stages 2 through 5 reserve one connection
-   and one simulation view without the extra tables and views for replication. */
+/* Through _game_memory_stage_shared, reserve 15 connections and their replication views. The campaign
+   stages use one connection and one simulation view without replication. */
 void __stdcall network_memory_initialize(long stage);
 
 #endif

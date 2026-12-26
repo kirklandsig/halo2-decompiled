@@ -14,7 +14,7 @@ enum { k_projectile_event_wrap_mask = k_ai_projectile_event_count - 1 };
 
 #define k_projectile_event_alert_seconds 1.0f
 #define k_projectile_event_average_seconds 1.0f
-#define k_projectile_event_retention_seconds 3.0f
+#define k_projectile_event_retention_after_average_seconds 3.0f
 #define k_projectile_event_match_distance_squared 1.0f
 
 struct s_ai_projectile_event_search
@@ -42,7 +42,8 @@ CHECK_SIZE(s_ai_projectile_event_search, 0x34);
 // Repeats of the same kind less than one unit away are averaged through the first second. Later repeats
 // replace the position and dispatch again. The original sound type and four-second expiry stay fixed.
 // @retail 0x1ca690
-void __stdcall ai_report_projectile_event(long projectile_index, void const *event_position, short event_kind, short noise_type, long unused)
+void __stdcall ai_report_projectile_event(long projectile_index, void const *event_position,
+	short event_kind, short noise_type, long unused)
 {
 	s_ai_projectile_event_search search;
 	if (g_ai_shared_state->active)
@@ -65,12 +66,14 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 		{
 			search.alert_cutoff_time = search.current_time - game_time_seconds_to_ticks(k_projectile_event_alert_seconds);
 			search.averaging_cutoff_time = search.current_time - game_time_seconds_to_ticks(k_projectile_event_average_seconds);
-			search.expiration_cutoff_time = search.averaging_cutoff_time - game_time_seconds_to_ticks(k_projectile_event_retention_seconds);
+			search.expiration_cutoff_time = search.averaging_cutoff_time -
+				game_time_seconds_to_ticks(k_projectile_event_retention_after_average_seconds);
 			search.selected_entry = NULL;
 			search.can_notify = true;
 			search.reusable_slot_index = NONE;
 
-			// Search from the oldest event, keeping the last expired slot for reuse.
+			// Stop at the first live match. Expired entries at the head leave the ring.
+			// Remember the last expired slot encountered elsewhere for reuse.
 			search.slot_index = g_ai_shared_state->projectile_history.head_index;
 			for (; search.slot_index != g_ai_shared_state->projectile_history.tail_index;
 				search.slot_index = (search.slot_index + 1) & (long)k_projectile_event_wrap_mask)
@@ -139,9 +142,11 @@ void __stdcall ai_report_projectile_event(long projectile_index, void const *eve
 				search.selected_entry->creation_time = search.current_time;
 			}
 
-			// Let hearing and distance decide which actors receive the alert.
+			// The stored position groups repeats. Dispatch reads the kind and sound type from
+			// the first two shorts and gets the world position from the projectile itself.
 			if (search.can_notify)
-				ai_event_dispatch(NONE, projectile_index, _ai_dispatch_nearby_all, k_apply_hearing_test, (s_ai_unit_event *)search.selected_entry);
+				ai_event_dispatch(NONE, projectile_index, _ai_dispatch_nearby_all,
+					k_apply_hearing_test, (s_ai_unit_event *)search.selected_entry);
 		}
 	}
 }

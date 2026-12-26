@@ -26,7 +26,8 @@ struct s_havok_box_volume_class
 
 // The descriptor has no type name and inherits the fields of the base query volume.
 s_havok_box_volume_class g_havok_box_volume_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_query_volume_type, g_havok_box_volume_callback_table, sizeof(c_contact_query_bounds_info), 0, 0, (long)bounds_members, k_havok_box_volume_member_count)
+	c_havok_type_descriptor(0, (long)&g_havok_query_volume_type, g_havok_box_volume_callback_table,
+		sizeof(c_contact_query_bounds_info), 0, 0, (long)bounds_members, k_havok_box_volume_member_count)
 };
 
 // Returns the type descriptor of the volume.

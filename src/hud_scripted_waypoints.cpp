@@ -35,8 +35,8 @@ void hud_nav_points_initialize()
 		k_hud_user_count * sizeof(s_nav_points));
 }
 
-// Marks a target for a player. An existing target keeps its slot when its type or height changes. A new target
-// takes the last free slot and is ignored if all slots are full.
+// Target type and index together identify a slot. Changing the navpoint index or vertical
+// offset updates that slot. A new target takes the last free slot, if any.
 // @retail 0x24d6d7
 void hud_nav_set_player_waypoint(long player_index, short navpoint_index, short target_type, long target_index,
 	real vertical_offset)
@@ -201,7 +201,8 @@ void __stdcall hud_nav_refresh_waypoint_visibility(long local_player_index)
 	}
 }
 
-// The marker renderer checks visibility from the camera independently of the sight line from the unit.
+// Drawing ignores the stored occlusion. The marker renderer can trace again from the camera,
+// this time without excluding the target object.
 // @retail 0x24da7d
 void hud_nav_points_draw(long local_player_index)
 {

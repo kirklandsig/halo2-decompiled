@@ -1,36 +1,43 @@
-// Physics arrays grow on demand. The high bit of capacity_and_flags marks storage
-// owned by someone else. The remaining bits give the capacity in elements.
+/* Physics arrays grow on demand. The high bit of capacity_and_flags marks storage
+   owned by someone else. The remaining bits give the capacity in elements. */
+
 #ifndef HAVOK_GROWABLE_ARRAY_H
 #define HAVOK_GROWABLE_ARRAY_H
 #include "havok_referenced_objects.h"
 
+#define k_havok_growable_capacity_mask 0x7fffffff
+#define k_havok_growable_unowned_flag 0x80000000
+#define k_havok_growable_array_tag 0x12
+
+/* The allocator sees this common header at the start of each typed array. */
 struct s_havok_growable_array
 {
 	void *data;
-	long size;
+	long size; /* Number of live elements. */
 	long capacity_and_flags;
 };
 
-// Capacity counts elements and element_size counts bytes.
+/* Move the elements to a new owned block. Capacity must cover the live elements. Element size is in bytes.
+   Release the old block only if the array owned it. */
 void __cdecl havok_array_set_capacity(void *array, long capacity, long element_size);
 
-// The new capacity is twice the current element count, or one if the array is empty.
+/* The new capacity is twice the current element count, or one if the array is empty. */
 void __cdecl havok_array_double_capacity(void *array, long element_size);
 
-// Macros keep the typed operations inline to match the original code.
+/* Macros keep the typed operations inline to match the original code. */
 #define HAVOK_GROWABLE_ARRAY_MEMBERS(type) \
 	type *data; \
 	long size; \
 	long capacity_and_flags; \
 	HAVOK_GROWABLE_ARRAY_OPERATIONS(type)
 
-// Appending to a full array can invalidate references to its elements.
-// Removal fills the gap with the last element, so the order can change.
+/* Appending to a full array can invalidate references to its elements.
+   Removal fills the gap with the last element, so the order can change. */
 #define HAVOK_GROWABLE_ARRAY_OPERATIONS(type) \
 	/* Reserve the next slot and leave its value for the caller to set. */ \
 	__forceinline type &next_slot() \
 	{ \
-		if (size == (capacity_and_flags & 0x7fffffff)) \
+		if (size == (capacity_and_flags & k_havok_growable_capacity_mask)) \
 		{ \
 			havok_array_double_capacity(this, sizeof(type)); \
 		} \
@@ -39,7 +46,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	/* Growth happens before the copy, so the source must survive reallocation. */ \
 	__forceinline void append_copy(type const &value) \
 	{ \
-		if (size == (capacity_and_flags & 0x7fffffff)) \
+		if (size == (capacity_and_flags & k_havok_growable_capacity_mask)) \
 		{ \
 			havok_array_double_capacity(this, sizeof(type)); \
 		} \
@@ -49,13 +56,14 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 	/* When growth is needed, reserve at least twice the old capacity. */ \
 	__forceinline void ensure_capacity(long count) \
 	{ \
-		long capacity = capacity_and_flags & 0x7fffffff; \
+		long capacity = capacity_and_flags & k_havok_growable_capacity_mask; \
 		if (capacity < count) \
 		{ \
 			capacity *= 2; \
 			havok_array_set_capacity(this, count >= capacity ? count : capacity, sizeof(type)); \
 		} \
 	} \
+	/* Change the count without constructing or destroying elements. */ \
 	__forceinline void resize(long count) \
 	{ \
 		ensure_capacity(count); \
@@ -69,7 +77,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		(*this)[index] = (*this)[size]; \
 	}
 
-// This form also accepts an element by value.
+/* This form also accepts an element by value. */
 #define HAVOK_GROWABLE_ARRAY(name, type) \
 	struct name \
 	{ \
@@ -77,7 +85,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		/* The local copy survives reallocation of the array. */ \
 		__forceinline void append(type value) \
 		{ \
-			if (size == (capacity_and_flags & 0x7fffffff)) \
+			if (size == (capacity_and_flags & k_havok_growable_capacity_mask)) \
 			{ \
 				havok_array_double_capacity(this, sizeof(type)); \
 			} \
@@ -86,7 +94,7 @@ void __cdecl havok_array_double_capacity(void *array, long element_size);
 		} \
 	}
 
-// Elements with 16-byte alignment cannot be passed by value. Use append_copy for these arrays.
+/* Elements with 16-byte alignment cannot be passed by value. Use append_copy for these arrays. */
 #define HAVOK_GROWABLE_ARRAY_ALIGNED(name, type) \
 	struct name \
 	{ \

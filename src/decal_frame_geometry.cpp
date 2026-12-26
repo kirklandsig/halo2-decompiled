@@ -7,8 +7,9 @@
 #include "decal_records.h"
 #include "bitmap_sequences.h"
 
-// The sprite supplies texture bounds and a pivot. The pivot lands at the origin of the projected rectangle.
-// A missing bitmap tag or an index past the end of its table prevents placement.
+// Returns the frame's bitmap bounds and its rectangle around the decal center at scale / pixels_per_unit
+// per pixel. k_decal_keeps_proportions_flag scales the height by the frame's normalized width over height times the
+// bitmap's height over width. Returns false without a bitmap tag or for an index past the end.
 // @retail 0x17cb00
 bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, short sequence_index, short frame_index,
 	real scale, box2f *texture_bounds, box2f *position_bounds)
@@ -31,7 +32,6 @@ bool decal_compute_frame_rectangles(s_decal_tag_settings const *definition, shor
 					real height_scale = 1.0f;
 
 					*texture_bounds = frame->bounds;
-					// Compensate for the frame and bitmap having different proportions.
 					if (definition->flags & k_decal_keeps_proportions_flag)
 					{
 						height_scale = (frame->bounds.x1 - frame->bounds.x0) / (frame->bounds.y1 - frame->bounds.y0);

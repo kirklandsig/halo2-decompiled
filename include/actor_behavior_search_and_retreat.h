@@ -1,5 +1,5 @@
-/* The joint search group (type 0x1b), in which actors that lost the same target search for it together,
-   and the triggers that make an actor retreat (types 0x3c to 0x41, 0x43 and 0x44). */
+/* Actors searching together share the latest sighting and a time limit. Retreat triggers can name a threat,
+   request a callout, prompt a rally or plan a grenade throw. */
 
 #ifndef ACTOR_BEHAVIOR_SEARCH_AND_RETREAT_H
 #define ACTOR_BEHAVIOR_SEARCH_AND_RETREAT_H

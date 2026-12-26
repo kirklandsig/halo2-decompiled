@@ -1,42 +1,48 @@
 // @flags /O2 /arch:SSE /Gr
 /* The cache of the names, appearances and highest levels of up to 350 players who are local, were met recently
    or were asked for by a screen. It is saved in a file and exchanged with the online statistics. The entries
-   are sorted by the players' identifiers, and two chains order them by last use and by last meeting. */
+   are sorted by identifier. One chain tracks use for eviction. The other orders the recent-player list,
+   which filters out entries without the met flag. */
 
 #include "transport_and_player_cache.h"
-
 #include "base_definitions.h"
 #include <string.h>
 #include <xtl.h>
+#include <wchar.h>
 #include "recent_players_cache.h"
 #include "network_session_records.h"
 #include "recent_player_records.h"
 #include "file_search.h"
-#include "record_pool.h"
-#include "player_configuration_cache_written.h"
+#include "player_team_colors.h"
 #include "player_configuration_checks.h"
 #include "async_file_tasks.h"
+#include "files.h"
+#include "crc.h"
+#include "async.h"
+#include "async_write.h"
 
 enum
 {
 	k_recent_players_file_version = 8,
 
-	/* The cache is written at most every ten seconds, and a player is read again after 7.2 hours, counted in units of
-	   six minutes. */
-	k_cache_save_interval = 10000,
-	k_player_refresh_interval = 72,
-
+	k_cache_save_interval_ms = 10000,
+	k_player_refresh_interval = 72, // Six-minute units.
+	k_offline_account_mark_shift = 48,
 	k_unknown_player_level = 0xff,
 	k_unknown_player_color = 10,
 
-	/* the room for a player's name in the buffers of the statistics, in bytes */
-	k_statistic_text_size = 0x40
+	k_bits_per_dword_shift = 5,
+	k_bits_per_dword_mask = 31,
+	k_bits_per_dword = 32,
+	k_cache_visited_words = (k_recent_player_limit + k_bits_per_dword_mask) / k_bits_per_dword
 };
 
-/* six minutes in the units of the system's time, which are 100 nanoseconds */
+#define k_statistic_text_size (k_cached_player_name_length * (long)sizeof(word))
+
+// Six minutes in FILETIME units of 100 nanoseconds.
 #define k_refresh_time_unit 3600000000ULL
 
-/* The checksum covers the file from the number of entries on. */
+// Version and checksum precede the bytes covered by the checksum.
 #define k_recent_players_checksum_size ((long)(sizeof(s_recent_players_file) - offsetof(s_recent_players_file, entry_count)))
 
 /* The first and last entry of a chain, both -1 if it is empty. */
@@ -48,11 +54,11 @@ struct s_cache_chain_ends
 
 static inline bool xuid_is_offline(unsigned __int64 xuid)
 {
-	return (xuid >> 48) == k_offline_account_mark;
+	return (xuid >> k_offline_account_mark_shift) == k_offline_account_mark;
 }
 
-/* Gets the entry at the iterator and moves the iterator to the next player met. Returns false at the end of
-   the chain. */
+/* Steps through the meeting chain, including local players and entries known only by identifier.
+   The caller decides which entries to show. */
 static inline bool player_configuration_cache_iterate(long *iterator, s_player_configuration_cache_entry **entry)
 {
 	long index = *iterator;
@@ -63,8 +69,8 @@ static inline bool player_configuration_cache_iterate(long *iterator, s_player_c
 	return true;
 }
 
-/* Tells whether the player is a guest: the low two bits of the identifier's flags are the guest number. */
-static inline bool player_configuration_is_excluded(s_recent_player const *player)
+// This test reads only the low byte of the account flags.
+static inline bool cached_player_is_guest(s_recent_player const *player)
 {
 	return (*(byte const *)&player->xuid_flags & k_user_guest_number_mask) != 0;
 }
@@ -83,7 +89,7 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 		if (!(entry->flags & k_recent_player_local_flag) && (entry->flags & k_recent_player_met_flag) &&
 			*(unsigned __int64 *)entry->player.xuid != 0 &&
 			!xuid_is_offline(*(unsigned __int64 *)entry->player.xuid) &&
-			!player_configuration_is_excluded(&entry->player) &&
+			!cached_player_is_guest(&entry->player) &&
 			entry->player.name[0] != 0)
 		{
 			if (player)
@@ -95,8 +101,8 @@ bool player_configuration_cache_next_recent_player(s_recent_player *player, long
 	return result;
 }
 
-// Lists the players that are due for a refresh as statistics to read. Each takes one record, four properties
-// and a buffer for the name; the list ends early when one of the three runs out.
+// Each player due for refresh takes one record, four properties and one 64-byte name buffer.
+// buffer_capacity and buffer_count count names. The list stops when any space runs out.
 // @retail 0x80940
 void player_configuration_cache_build_read_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, long buffer_capacity,
@@ -119,6 +125,8 @@ void player_configuration_cache_build_read_requests(long record_capacity, s_cach
 			records[record_index].properties = first_property;
 			record_index++;
 			record_capacity--;
+
+			// Reserve one text buffer and three consecutive numeric properties.
 			*(short *)&first_property->id = k_recent_player_name_statistic;
 			properties[property_index].type = _cache_property_text;
 			properties[property_index].value = (long)&buffers[k_statistic_text_size * buffer_index];
@@ -174,8 +182,8 @@ void player_configuration_cache_unlink_from_met_order(long index)
 		g_recent_players_file.oldest_met_index = entry->previous_met;
 }
 
-// Finds the entry of a player by a binary search. Returns -1 if there is none; position is then the place
-// where the entry belongs.
+// Binary search compares all 12 identity bytes, including the account flags, in memory order.
+// Returns NONE on a miss. If supplied, position receives the matching index or the insertion point.
 // @retail 0x7fc80
 long __stdcall player_configuration_cache_find(const void *identity, long *position)
 {
@@ -183,10 +191,10 @@ long __stdcall player_configuration_cache_find(const void *identity, long *posit
 	long lower = 0;
 	long upper = g_recent_players_file.entry_count - 1;
 	long result = NONE;
-	bool last = false;
-	while (result == NONE && !last && lower <= upper)
+	bool last_candidate = false;
+	while (result == NONE && !last_candidate && lower <= upper)
 	{
-		last = lower == upper;
+		last_candidate = lower == upper;
 		middle = (lower + upper) >> 1;
 		long comparison = memcmp(identity, &RECENT_PLAYER_ENTRIES[middle].player, sizeof(s_cached_player_identity));
 		if (comparison == 0)
@@ -201,22 +209,27 @@ long __stdcall player_configuration_cache_find(const void *identity, long *posit
 	return result;
 }
 
-/* What a player looks like and is rated, as the players of a session have it (s_player_settings_block) */
+// The cache takes the name, appearance and highest level from s_player_properties.
 struct s_cached_player_source
 {
 	word name[k_cached_player_name_length];
-	dword colors;
+	union
+	{
+		dword colors;
+		byte color_indices[k_appearance_color_count];
+	};
 	byte model;
 	byte emblem_foreground;
 	byte emblem_background;
 	byte emblem_flags;
-	unsigned __int64 unknown48;
+	unsigned __int64 unknown48; // Keep the alignment of this view of the appearance.
 	byte unknown50[0x7f - 0x50];
 	byte highest_level;
 	byte unknown80[0x10];
 };
-CHECK_SIZE(s_cached_player_source, 0x90);
-CHECK_OFFSET(s_cached_player_source, highest_level, 0x7f);
+CHECK_SIZE(s_cached_player_source, sizeof(s_player_properties));
+CHECK_OFFSET(s_cached_player_source, colors, offsetof(s_player_properties, appearance));
+CHECK_OFFSET(s_cached_player_source, highest_level, offsetof(s_player_properties, highest_level));
 
 struct s_cached_player_record
 {
@@ -283,11 +296,14 @@ void player_configuration_cache_mark_met(long index)
 // @retail 0x80660
 bool player_configuration_cache_is_valid(void)
 {
+	// Check the file header before using the count as an array bound.
 	bool valid = true;
 	if (g_recent_players_file.format_version != k_recent_players_file_version)
 		valid = false;
 	if (g_recent_players_file.entry_count < 0 || g_recent_players_file.entry_count > k_recent_player_limit)
 		valid = false;
+
+	// Binary search requires distinct, sorted identities. Validate each saved appearance too.
 	for (long i = 0; valid && i < g_recent_players_file.entry_count; i++)
 	{
 		s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[i];
@@ -295,22 +311,23 @@ bool player_configuration_cache_is_valid(void)
 			valid = false;
 		if (valid)
 		{
-			byte appearance[16];
+			// The cache supplies the colors as one dword and the model as an unsigned byte.
+			byte appearance[sizeof(s_player_appearance)];
 			memset(appearance, 0, sizeof(appearance));
-			s_recent_player *view = &entry->player;
-			*(dword *)appearance = view->colors;
-			appearance[4] = view->model;
-			appearance[5] = view->emblem_foreground;
-			appearance[6] = view->emblem_background;
-			appearance[7] = view->emblem_flags;
+			s_recent_player *player = &entry->player;
+			*(dword *)(appearance + (long)offsetof(s_player_appearance, colors)) = player->colors;
+			appearance[offsetof(s_player_appearance, model)] = player->model;
+			appearance[offsetof(s_player_appearance, emblem_foreground)] = player->emblem_foreground;
+			appearance[offsetof(s_player_appearance, emblem_background)] = player->emblem_background;
+			appearance[offsetof(s_player_appearance, emblem_flags)] = player->emblem_flags;
 			valid = player_appearance_is_valid((s_player_appearance *)appearance);
 			if (valid)
-				valid = !(view->identity.values[2] & k_user_guest_number_mask) &&
-					view->identity.values[2] != k_local_user_signature;
+				valid = !(player->xuid_flags & k_user_guest_number_mask) &&
+					player->xuid_flags != k_local_user_signature;
 		}
 	}
 
-	/* the ends of the two chains */
+	// Each list has either two valid ends or two empty ends.
 	if ((g_recent_players_file.newest_used_index == NONE || g_recent_players_file.oldest_used_index == NONE) &&
 		g_recent_players_file.newest_used_index != g_recent_players_file.oldest_used_index)
 		valid = false;
@@ -330,19 +347,19 @@ bool player_configuration_cache_is_valid(void)
 		g_recent_players_file.oldest_met_index >= g_recent_players_file.entry_count))
 		valid = false;
 
-	/* the order of use: each entry once, and each link back to the one before */
+	// Follow the use list once, rejecting cycles and broken back links.
 	if (valid && g_recent_players_file.newest_used_index != NONE)
 	{
-		dword visited[(k_recent_player_limit + 31) / 32];
+		dword visited[k_cache_visited_words];
 		memset(visited, 0, sizeof(visited));
 		long index = g_recent_players_file.newest_used_index;
 		for (long j = 0; valid && j < g_recent_players_file.entry_count; j++)
 		{
-			if (visited[index >> 5] & (1 << (index & 31)))
+			if (visited[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
 				valid = false;
 			else
 			{
-				visited[index >> 5] |= 1 << (index & 31);
+				visited[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
 				s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
 				if (j == 0)
 				{
@@ -369,19 +386,19 @@ bool player_configuration_cache_is_valid(void)
 		}
 	}
 
-	/* the order of meeting, in the same way */
+	// Check the meeting list independently. It links the same players in a different order.
 	if (valid && g_recent_players_file.newest_met_index != NONE)
 	{
-		dword visited[(k_recent_player_limit + 31) / 32];
+		dword visited[k_cache_visited_words];
 		memset(visited, 0, sizeof(visited));
 		long index = g_recent_players_file.newest_met_index;
 		for (long j = 0; valid && j < g_recent_players_file.entry_count; j++)
 		{
-			if (visited[index >> 5] & (1 << (index & 31)))
+			if (visited[index >> k_bits_per_dword_shift] & (1 << (index & k_bits_per_dword_mask)))
 				valid = false;
 			else
 			{
-				visited[index >> 5] |= 1 << (index & 31);
+				visited[index >> k_bits_per_dword_shift] |= 1 << (index & k_bits_per_dword_mask);
 				s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
 				if (j == 0)
 				{
@@ -410,8 +427,7 @@ bool player_configuration_cache_is_valid(void)
 	return valid;
 }
 
-// Empties the cache and clears every entry. The local pair for the ends of the chains and the repeated index
-// into the entries are written this way to match the original's code.
+// Empties both chains and resets every slot to the default player properties, including an unknown level.
 // @retail 0x7f930
 void player_configuration_cache_reset(void)
 {
@@ -438,11 +454,6 @@ void player_configuration_cache_reset(void)
 	}
 }
 
-#include "files.h"
-#include "crc.h"
-#include "async.h"
-#include "async_write.h"
-
 char const g_player_configuration_cache_path[] = "z:\\player_configuration_cache.dat";
 bool g_player_configuration_cache_write_done = true;
 s_file_handle g_player_configuration_cache_file = { INVALID_HANDLE_VALUE };
@@ -457,10 +468,11 @@ bool player_configuration_cache_load(void)
 	memset(&file, 0, sizeof(file));
 	file.signature = FILE_REFERENCE_SIGNATURE;
 	file.location = NONE;
+	// This path starts empty. The file reference still goes through the usual path append steps.
 	if ((byte)file.flags & _file_reference_flag_is_file)
 		file_path_string_cut_last_part(file.path);
 	file_path_append_name(file.path, g_player_configuration_cache_path);
-	*(byte *)&file.flags |= (long)_file_reference_flag_is_file;
+	file.low_flags |= (long)_file_reference_flag_is_file;
 	if (file_ref_exists(&file))
 	{
 		dword file_size = 0;
@@ -486,8 +498,8 @@ bool player_configuration_cache_load(void)
 	return is_loaded;
 }
 
-/* Starts to write the cache to its file, after waiting for the write before it. The first call opens the
-   file. Returns false if the file cannot be opened. */
+/* Opens and truncates the file on first use. Waits for the resize or previous write before queuing
+   the whole cache. Returns true once the write is queued, before it finishes. */
 // @retail 0x7fb50
 bool player_configuration_cache_save(void)
 {
@@ -496,8 +508,10 @@ bool player_configuration_cache_save(void)
 	file_ref_create(&file, false, g_player_configuration_cache_path);
 	if (g_player_configuration_cache_file.handle == INVALID_HANDLE_VALUE)
 	{
-		async_create_file_blocking((s_file_location const *)&file, _async_file_access_write, _async_file_open_or_create_with_directories,
-			_async_file_flag_sequential_access, _async_category_map_tags, &g_player_configuration_cache_file);
+		async_create_file_blocking((s_file_location const *)&file, _async_file_access_write,
+			_async_file_open_or_create_with_directories,
+			_async_file_flag_sequential_access,
+			_async_category_map_tags, &g_player_configuration_cache_file);
 		g_player_configuration_cache_write_done = true;
 		if (g_player_configuration_cache_file.handle != INVALID_HANDLE_VALUE)
 			async_resize_queue_task(g_player_configuration_cache_file, 0, _async_category_map_tags,
@@ -511,15 +525,16 @@ bool player_configuration_cache_save(void)
 		g_recent_players_file.format_version = k_recent_players_file_version;
 		async_wait_until_done(&g_player_configuration_cache_write_done, false);
 		async_write_queue_task_no_flush(g_player_configuration_cache_file, &g_recent_players_file.format_version,
-			(long)sizeof(s_recent_players_file), 0, _async_category_map_tags, k_async_priority_waited_for, NULL,
+			(long)sizeof(s_recent_players_file), 0, _async_category_map_tags, k_async_priority_waited_for,
+			NULL,
 			&g_player_configuration_cache_write_done);
 		is_started = true;
 	}
 	return is_started;
 }
 
-// Lists the changed local players as statistics to write: the name, which is copied into a buffer, and
-// the three numbers.
+// Writes are selected by the changed flag, which a local update sets. Each record needs a 64-byte
+// name buffer and three numbers holding the colors, model and emblem, and highest level.
 // @retail 0x80bf0
 void player_configuration_cache_build_write_requests(long record_capacity, s_cache_property_record *records,
 	long property_capacity, s_cache_property *properties, byte *buffers,
@@ -535,8 +550,8 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 			if (record_capacity <= 0 || property_capacity < k_recent_player_statistic_count)
 				break;
 			s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[i];
-			long values[k_recent_player_number_count];
-			memcpy(values, &entry->player.colors, sizeof(values));
+			long packed_appearance_and_level[k_recent_player_number_count];
+			memcpy(packed_appearance_and_level, &entry->player.colors, sizeof(packed_appearance_and_level));
 			memcpy(records[record_index].identity, &entry->player, sizeof(records[record_index].identity));
 			records[record_index].board = k_recent_player_statistics_board;
 			records[record_index].count = k_recent_player_statistic_count;
@@ -544,6 +559,8 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 			records[record_index].properties = record_properties;
 			record_index++;
 			record_capacity--;
+
+			// The write owns a copy of the name while the request is pending.
 			memcpy(&buffers[k_statistic_text_size * buffer_index], entry->player.name, k_statistic_text_size);
 			*(short *)&record_properties->id = k_recent_player_name_statistic;
 			properties[property_index].type = _cache_property_text;
@@ -555,7 +572,7 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 			{
 				*(short *)&properties[property_index].id = (short)(j + k_recent_player_first_number_statistic);
 				properties[property_index].type = _cache_property_number;
-				properties[property_index].value = values[j];
+				properties[property_index].value = packed_appearance_and_level[j];
 				property_index++;
 				property_capacity--;
 			}
@@ -569,15 +586,13 @@ void player_configuration_cache_build_write_requests(long record_capacity, s_cac
 		*buffer_count = buffer_index;
 }
 
-#include <xtl.h>
-#include <wchar.h>
-
-/* the record whose field properties lies at an address */
-#define CACHE_PROPERTY_RECORD_OF(field) ((s_cache_property_record const *)((byte const *)(field) - (long)offsetof(s_cache_property_record, properties)))
+// Recover the statistics record from the address of its properties pointer.
+#define CACHE_PROPERTY_RECORD_OF(field) \
+	((s_cache_property_record const *)((byte const *)(field) - (long)offsetof(s_cache_property_record, properties)))
 
 // Stores the name and numbers only if all four values are present. A missing value preserves the old data but still
-// counts as a refresh. An unexpected type or a name without an address prevents the refresh. The walk goes from
-// one field properties to the next to match the original's code.
+// counts as a refresh. An unexpected type or a name without an address prevents the refresh.
+// record_properties points to the properties member of each successive record.
 // @retail 0x80aa0
 void player_configuration_cache_store_read_results(s_cache_property_record *records, long count)
 {
@@ -596,8 +611,9 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 			long index = player_configuration_cache_find(identity, &position);
 			if (index != NONE)
 			{
+				// Count explicit absences separately from malformed properties.
 				s_cache_property *properties = *record_properties;
-				long values[k_recent_player_number_count];
+				long packed_appearance_and_level[k_recent_player_number_count];
 				long present = 0;
 				long absent = 0;
 				if (properties[0].type == _cache_property_none)
@@ -610,10 +626,12 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 						absent++;
 					else if (properties[j + 1].type == _cache_property_number)
 					{
-						values[j] = properties[j + 1].value;
+						packed_appearance_and_level[j] = properties[j + 1].value;
 						present++;
 					}
 				}
+
+				// Only a complete reply replaces the cached appearance.
 				if (absent + present == k_recent_player_statistic_count)
 				{
 					s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
@@ -622,19 +640,20 @@ void player_configuration_cache_store_read_results(s_cache_property_record *reco
 						wchar_t *name = (wchar_t *)entry->player.name;
 						wcsncpy(name, (const wchar_t *)properties[0].value, k_cached_player_name_length - 1);
 						name[k_cached_player_name_length - 1] = 0;
-						memcpy(&entry->player.colors, values, sizeof(values));
+						memcpy(&entry->player.colors, packed_appearance_and_level, sizeof(packed_appearance_and_level));
 						entry->flags &= ~k_recent_player_unknown_flag;
 					}
-					unsigned __int64 time = 0;
-					GetSystemTimeAsFileTime((FILETIME *)&time);
-					entry->last_refresh_time = (dword)(time / k_refresh_time_unit);
+					unsigned __int64 file_time = 0;
+					GetSystemTimeAsFileTime((FILETIME *)&file_time);
+					entry->last_refresh_time = (dword)(file_time / k_refresh_time_unit);
 					entry->flags &= ~k_recent_player_due_flag;
 				}
 			}
 		}
 		record_properties =
 			(s_cache_property *const *)((byte const *)record_properties + (long)sizeof(s_cache_property_record));
-	} while (--remaining_count);
+	}
+	while (--remaining_count);
 }
 
 bool g_player_configuration_cache_dirty;
@@ -658,7 +677,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 	const s_cached_player_source *source,
 	bool local, bool recent)
 {
-	bool time_changed = false;
+	bool refresh_time_changed = false;
 	long position = 0;
 	long index = player_configuration_cache_find(identity, &position);
 	bool changed;
@@ -676,11 +695,11 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 		if (changed)
 			memcpy(&entry->player, &player, sizeof(entry->player));
 		entry->flags &= ~(k_recent_player_due_flag | k_recent_player_unknown_flag);
-		unsigned __int64 time = 0;
-		GetSystemTimeAsFileTime((FILETIME *)&time);
-		dword six_minute_ticks = (dword)(time / k_refresh_time_unit);
+		unsigned __int64 file_time = 0;
+		GetSystemTimeAsFileTime((FILETIME *)&file_time);
+		dword six_minute_ticks = (dword)(file_time / k_refresh_time_unit);
 		if (six_minute_ticks != entry->last_refresh_time)
-			time_changed = true;
+			refresh_time_changed = true;
 		entry->last_refresh_time = six_minute_ticks;
 	}
 	s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[index];
@@ -698,7 +717,7 @@ void player_configuration_cache_update_player(const s_cached_player_identity *id
 		entry->flags |= k_recent_player_met_flag;
 	}
 	player_configuration_cache_mark_updated_met(index);
-	if (changed || time_changed)
+	if (changed || refresh_time_changed)
 		g_player_configuration_cache_dirty = true;
 }
 
@@ -710,12 +729,12 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 {
 	s_cached_player_source source;
 	player_configuration_reset((s_player_properties *)&source);
-	((byte *)&source.colors)[2] = 0;
-	((byte *)&source.colors)[3] = 0;
+	source.color_indices[2] = 0;
+	source.color_indices[3] = 0;
 	source.emblem_foreground = 0;
 	source.emblem_background = 0;
-	((byte *)&source.colors)[0] = k_unknown_player_color;
-	((byte *)&source.colors)[1] = k_unknown_player_color;
+	source.color_indices[0] = k_unknown_player_color;
+	source.color_indices[1] = k_unknown_player_color;
 	long index = player_configuration_cache_insert(identity, position, &source);
 	if (index != NONE)
 	{
@@ -733,28 +752,28 @@ long __stdcall player_configuration_cache_insert_unknown(const s_cached_player_i
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position,
 	const s_cached_player_source *source)
 {
-	/* room for the player */
-	long removed = NONE;
+	// Evict the least recently used player from both lists when the cache is full.
+	long removed_index = NONE;
 	if (g_recent_players_file.entry_count == k_recent_player_limit)
 	{
-		removed = g_recent_players_file.oldest_used_index;
+		removed_index = g_recent_players_file.oldest_used_index;
 		player_configuration_cache_unlink_from_use_order(g_recent_players_file.oldest_used_index);
-		player_configuration_cache_unlink_from_met_order(removed);
+		player_configuration_cache_unlink_from_met_order(removed_index);
 	}
 
-	/* the entries that must move, and which way */
+	// Removing an earlier entry moves the insertion point down by one.
 	long lower = 0;
 	long upper = 0;
-	bool downward = false;
-	if (removed != NONE)
+	bool shift_to_lower_indices = false;
+	if (removed_index != NONE)
 	{
-		lower = removed > position ? position : removed;
-		upper = removed > position ? removed : position;
-		if (removed > position)
-			downward = false;
-		else if (removed < position)
+		lower = removed_index > position ? position : removed_index;
+		upper = removed_index > position ? removed_index : position;
+		if (removed_index > position)
+			shift_to_lower_indices = false;
+		else if (removed_index < position)
 		{
-			downward = true;
+			shift_to_lower_indices = true;
 			upper--;
 			position--;
 		}
@@ -763,11 +782,13 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	{
 		lower = position;
 		upper = g_recent_players_file.entry_count;
-		downward = false;
+		shift_to_lower_indices = false;
 	}
+
+	// Start at the free slot so overlapping copies preserve unread entries.
 	if (upper > lower)
 	{
-		if (downward)
+		if (shift_to_lower_indices)
 		{
 			for (long i = lower + 1; i <= upper; i++)
 				RECENT_PLAYER_ENTRIES[i - 1] = RECENT_PLAYER_ENTRIES[i];
@@ -778,31 +799,31 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 				RECENT_PLAYER_ENTRIES[i + 1] = RECENT_PLAYER_ENTRIES[i];
 		}
 
-		/* the chains and their ends follow the entries that moved */
-		long change = downward ? -1 : 1;
+		// Adjust all links into the shifted range, including the four list ends.
+		long index_change = shift_to_lower_indices ? -1 : 1;
 		for (long i = 0; i < k_recent_player_limit; i++)
 		{
 			s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[i];
 			if (entry->previous_used >= lower && entry->previous_used <= upper)
-				entry->previous_used += change;
+				entry->previous_used += index_change;
 			if (entry->next_used >= lower && entry->next_used <= upper)
-				entry->next_used += change;
+				entry->next_used += index_change;
 			if (entry->previous_met >= lower && entry->previous_met <= upper)
-				entry->previous_met += change;
+				entry->previous_met += index_change;
 			if (entry->next_met >= lower && entry->next_met <= upper)
-				entry->next_met += change;
+				entry->next_met += index_change;
 		}
 		if (g_recent_players_file.newest_used_index >= lower && g_recent_players_file.newest_used_index <= upper)
-			g_recent_players_file.newest_used_index += change;
+			g_recent_players_file.newest_used_index += index_change;
 		if (g_recent_players_file.oldest_used_index >= lower && g_recent_players_file.oldest_used_index <= upper)
-			g_recent_players_file.oldest_used_index += change;
+			g_recent_players_file.oldest_used_index += index_change;
 		if (g_recent_players_file.newest_met_index >= lower && g_recent_players_file.newest_met_index <= upper)
-			g_recent_players_file.newest_met_index += change;
+			g_recent_players_file.newest_met_index += index_change;
 		if (g_recent_players_file.oldest_met_index >= lower && g_recent_players_file.oldest_met_index <= upper)
-			g_recent_players_file.oldest_met_index += change;
+			g_recent_players_file.oldest_met_index += index_change;
 	}
 
-	/* the entry of the player */
+	// Fill the open slot from the session properties.
 	s_player_configuration_cache_entry *entry = &RECENT_PLAYER_ENTRIES[position];
 	entry->next_used = (short)g_recent_players_file.newest_used_index;
 	entry->previous_used = NONE;
@@ -823,7 +844,8 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	player->emblem_flags = source->emblem_flags;
 	player->highest_level_byte = source->highest_level;
 
-	/* its places in the chains */
+	// Insert at the head of the use chain and tail of the meeting chain. An update moves the player
+	// to the head of the meeting chain even when it leaves the met flag clear.
 	if (g_recent_players_file.newest_used_index != NONE && g_recent_players_file.newest_used_index != position)
 		RECENT_PLAYER_ENTRIES[g_recent_players_file.newest_used_index].previous_used = (short)position;
 	g_recent_players_file.newest_used_index = position;
@@ -835,7 +857,7 @@ long player_configuration_cache_insert(const s_cached_player_identity *identity,
 	if (g_recent_players_file.newest_met_index == NONE)
 		g_recent_players_file.newest_met_index = position;
 	g_player_configuration_cache_dirty = true;
-	if (removed == NONE)
+	if (removed_index == NONE)
 		g_recent_players_file.entry_count++;
 	return position;
 }
@@ -854,6 +876,7 @@ static __forceinline void player_configuration_cache_mark_shown_used(long index)
 	player_configuration_cache_mark_used(index);
 }
 #pragma inline_depth(8)
+
 // Copies the cached player with the given identifier. A player who is not in the cache is added, to be read
 // from the statistics later.
 // @retail 0x80440
@@ -869,7 +892,6 @@ void player_configuration_cache_get_player(const s_cached_player_identity *ident
 
 bool g_player_configuration_cache_save_enabled;
 dword g_player_configuration_cache_save_time;
-bool player_configuration_cache_save(void);
 
 // When saving is enabled, retries a dirty cache only after more than ten seconds since the last attempt.
 // Players are due for refresh when the six-minute counter advances by more than 72 (7.2 hours).
@@ -879,27 +901,30 @@ void player_configuration_cache_update(void)
 	if (g_player_configuration_cache_dirty && g_player_configuration_cache_save_enabled)
 	{
 		dword tick_count = GetTickCount();
-		if (tick_count - g_player_configuration_cache_save_time > k_cache_save_interval)
+		if (tick_count - g_player_configuration_cache_save_time > k_cache_save_interval_ms)
 		{
 			if (player_configuration_cache_save())
 				g_player_configuration_cache_dirty = false;
 			g_player_configuration_cache_save_time = tick_count;
 		}
 	}
+
+	// Mark stale entries for the next statistics request, even when disk saves are off.
 	unsigned __int64 file_time = 0;
 	GetSystemTimeAsFileTime((FILETIME *)&file_time);
-	dword current_time = (dword)(file_time / k_refresh_time_unit);
+	dword six_minute_ticks = (dword)(file_time / k_refresh_time_unit);
 	long index = 0;
 	s_player_configuration_cache_entry *entry = RECENT_PLAYER_ENTRIES;
 	if (g_recent_players_file.entry_count > 0)
 	{
 		do
 		{
-			if (current_time - entry->last_refresh_time > k_player_refresh_interval)
+			if (six_minute_ticks - entry->last_refresh_time > k_player_refresh_interval)
 				entry->flags |= k_recent_player_due_flag;
 			index++;
 			entry++;
-		} while (index < g_recent_players_file.entry_count);
+		}
+		while (index < g_recent_players_file.entry_count);
 	}
 }
 

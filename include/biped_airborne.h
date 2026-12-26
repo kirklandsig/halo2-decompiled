@@ -1,26 +1,27 @@
-/* Airborne bipeds, team allegiances and interpolation between two bounds. */
+/* When a biped counts as airborne, how to interpolate between bounds, and queries for particle tags and enemy teams. */
 
 #ifndef BIPED_AIRBORNE_H
 #define BIPED_AIRBORNE_H
 
 #include "base_definitions.h"
 
-class c_particle_tag_interface;
-
 #define k_airborne_delay_seconds 0.18f
 enum
 {
 	_biped_airborne_bit = 0,
 	k_biped_airborne_flag = 1 << _biped_airborne_bit,
-	// motion_state_flags is the high byte of the rigid body flags.
+	/* motion_state_flags is the high byte of the rigid body flags. */
 	k_biped_at_rest = 1
 };
 
-// Contact sets the flag immediately. An unattached walker or ragdoll must also
-// be awake and meet the delay, which biped_mark_airborne can skip.
+class c_particle_tag_interface;
+
+/* A walker or fallen body must be awake, unattached and without support for the airborne delay.
+   biped_mark_airborne skips the delay. */
 bool __fastcall biped_is_airborne(long object_index);
 
-// Return the fraction along the interval, clamped to [0, 1].
+/* Clamps the fraction from start to end to [0, 1]. For spans shorter than 0.0001, rising_step gives
+   1 at or above start and 0 below. A falling step reverses those values. */
 real __fastcall real_inverse_lerp_clamped(real start, real end, real sample, bool rising_step);
 
 /* Returns the interface for a particle or particle model tag, set to that tag, or null for a tag of

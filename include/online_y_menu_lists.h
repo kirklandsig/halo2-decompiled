@@ -1,5 +1,5 @@
-/* The data behind the online Y menu's friends and recent players lists, and the request that selects the
-   player the online screens act on. */
+/* The Y menu reads account IDs from the shared friends list and keeps a copy of recent players
+   for its own rows. */
 
 #ifndef ONLINE_Y_MENU_LISTS_H
 #define ONLINE_Y_MENU_LISTS_H
@@ -10,19 +10,19 @@
 #include "online_y_menu.h"
 #include "layout_checks.h"
 
-/* The start of a friend of the friends list (s_friend in friends_and_clan_lists.cpp). The list's empty
-   item, which asks for a gamertag to send a friend request to, has the id 0. */
+/* Prefix of s_friend in friends_and_clan_lists.h. An account ID of zero marks the row
+   that asks for a gamertag to send a friend request. */
 #pragma pack(push, 4)
 struct s_friend_list_entry
 {
 	word salt;
-	short unknown02;
+	short list_index; /* Position in the service results. */
 	unsigned __int64 xuid;
 };
 #pragma pack(pop)
 CHECK_OFFSET(s_friend_list_entry, xuid, 4);
 
-/* One entry of the recent players list's data. */
+/* The recent players list stores each cached player in a record pool slot. */
 struct s_recent_player_datum
 {
 	word salt;
@@ -31,8 +31,8 @@ struct s_recent_player_datum
 };
 CHECK_SIZE(s_recent_player_datum, 0x5c);
 
-/* Gets the game's flags of the friend with this id (see online_friend_state_get_flags), or 0 for anyone
-   else. */
+/* Match the account ID without the guest number. Return the friend's flags, or zero
+   when no matching friend is listed. */
 dword friend_get_flags(XUID const *xuid);
 
 #endif

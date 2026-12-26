@@ -1,5 +1,5 @@
-/* How the ai asks for a spoken line or sends an event: the event that ai_event_dispatch passes to other
-   actors, and the calls that request a line. */
+/* Actors and squads request spoken lines. Listeners can also receive reports, invitations
+   and news of a death, with or without speech. */
 
 #ifndef AI_DIALOGUE_REQUESTS_H
 #define AI_DIALOGUE_REQUESTS_H
@@ -28,8 +28,9 @@ enum
 
 enum { _ai_sound_dialogue = 1 };
 
-// An object report uses target_index. A joint invitation starts at the same word.
-// For a team incident, the attacker and victim each take half a word.
+/* The speaker can send this message to listeners with a line. In an object report,
+   target_index names the object. A joint invitation uses the last three words for
+   the behavior type, joint index and expiration tick. */
 struct s_ai_event_payload
 {
 	long message_type;
@@ -46,13 +47,14 @@ struct s_ai_event_payload
 	union
 	{
 		long joint_index;
-		short incident_type;
+		short incident_type; /* On a unit death, records whether the incident was outside combat. */
 	};
-	long unknown10;
+	long invitation_expiration_time; /* Game tick, only for a joint invitation. */
 };
 CHECK_SIZE(s_ai_event_payload, 0x14);
 
-// The stimulus selects the reaction. The sound type determines how far the event carries.
+/* The dispatcher uses stimulus_kind to choose a reaction and sound_type to test hearing.
+   Only messages use data as a dialogue payload. Projectile events keep their own history here. */
 struct s_ai_unit_event
 {
 	short stimulus_kind;
@@ -64,12 +66,14 @@ CHECK_OFFSET(s_ai_unit_event, data.attacker_team, 0xc);
 CHECK_OFFSET(s_ai_unit_event, data.victim_team, 0xe);
 CHECK_OFFSET(s_ai_unit_event, data.incident_type, 0x10);
 
-/* Requests a line for a unit or, if unit_index is NONE, for the squad or group named by ai_index.
-   The rules can test event_detail for details such as the damage type. */
+/* Return true if a line was queued. With unit_index set to NONE, choose a speaker for the
+   squad or group named by ai_index. Rules can test event_detail, such as the damage type.
+   Disabled or silenced voices cannot queue a line. */
 bool __stdcall vocalization_request(short event_type, long unit_index, long target_index, long ai_index,
 	short event_detail, s_ai_event_payload const *listener_event);
 
-/* An actor needs a unit to request a line. Type NONE sends the message to its clump without speech. */
+/* Return false without a unit. For an event type of NONE, send listener_event directly to
+   the clump without speech or a hearing test. Otherwise return whether a line was queued. */
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
 	long target_index, long event_detail);
 

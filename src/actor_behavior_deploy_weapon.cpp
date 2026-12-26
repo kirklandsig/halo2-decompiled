@@ -1,5 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// Carry a weapon to a marked point, plant it facing the target and take the gunner seat.
+/* The behavior of an actor that carries a deployable weapon (0x82): it goes to a firing position marked for
+   this, or to a point given by its command script, sets the weapon up there and takes the seat that controls
+   it. */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -25,7 +27,8 @@ enum
 };
 
 #define k_deployment_maximum_range 25.0f
-#define k_deployment_invalid_cost 3.4028235e38f
+#define k_deployment_invalid_cost k_real_max
+#define k_deployment_unreachable_distance 3.4028235e38f
 #define k_deployment_facing_threshold 0.9f
 #define k_deployment_base_cost_scale 2.0f
 
@@ -154,7 +157,7 @@ bool actor_choose_deployment_position(long actor_index, long const *excluded_pos
 
 						// For reachable points, add the distance from the weapon to the target.
 						path_estimate_distance(buffer, script_point->sector_index, position_target, &path_distance, 0, 0);
-						if (k_deployment_invalid_cost > path_distance)
+						if (k_deployment_unreachable_distance > path_distance)
 						{
 							real total_distance;
 							real cost;
@@ -238,7 +241,7 @@ void actor_deployment_set_script_point(s_slot_82 *state, long reference)
 	}
 }
 
-// Returns priority three when the actor has a deployable weapon and a target and is not in a close approach.
+// Automatic deployment needs a target and yields to close approach. A script can request deployment directly.
 // @retail 0x1c10a0
 short __stdcall actor_behavior_deploy_weapon_priority(long actor_index)
 {
@@ -288,7 +291,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 		long unit_index;
 
 		// Wait for a free animation and the requested facing before planting.
-		// The original compiler keeps the test in a local.
+		// The original compiler keeps the test in a local. The deployment callback clears has_deployable_weapon.
 		if (bool carries_weapon = actor->has_deployable_weapon)
 		{
 			unit_index = actor->unit_index;
@@ -319,7 +322,7 @@ short __stdcall actor_behavior_deploy_weapon_evaluate(long actor_index, s_slot *
 			unit_index = actor->unit_index;
 			if (!unit_animation_blocks_new_action(unit_index))
 			{
-				// The deployment callback records the new weapon as a vehicle.
+				// actor_behavior_record_deployed_weapon stores the placed weapon here.
 				long vehicle_index = state->deployed_weapon_index;
 
 				result = g_actor_behavior_result_none;
@@ -439,7 +442,7 @@ void __stdcall actor_behavior_deploy_weapon_control(long actor_index, s_slot *sl
 	}
 }
 
-// Deployment, blocker leaps and ally support store the watched index in the same place.
+// Clears a matching index at slot +0x10, such as a deployed weapon or an ally to collect.
 // @retail 0x1c1520
 void __stdcall actor_behavior_clear_matching_slot_index(long actor_index, s_slot *slot, long index)
 {

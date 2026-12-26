@@ -230,7 +230,8 @@ long sound_play_at_position(s_sound_position const *position, real scale, long t
 	return sound_play_request(&request, tag_index);
 }
 
-// The label selects platform playback settings. Only the node and marker paths use the optional variant.
+/* A sound to play. label is the name of its platform playback settings, and variant, which may be NULL, its
+   pitch range and permutation. */
 struct s_sound_label_play
 {
 	long label;

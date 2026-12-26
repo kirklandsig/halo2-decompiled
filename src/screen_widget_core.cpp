@@ -11,7 +11,7 @@
 #include "localized_string_tables.h"
 #include "screen_widget_builder.h"
 #include "ui_drawing_and_resources.h"
-#include "record_pool.h"
+#include "online_y_menu.h"
 #include "window_manager_events.h"
 
 /* Returns null if the interface has no definition tag for this screen ID. */
@@ -32,6 +32,7 @@ s_screen_definition *screen_get_definition(c_ui_screen *screen)
 // @retail 0x22f899
 s_screen_pane *c_ui_screen::get_current_pane()
 {
+	// Read the index through the same pointer on both sides of the definition lookup.
 	short *pane_index = &current_pane_index;
 	s_screen_pane *active_pane_ptr = 0;
 
@@ -60,12 +61,6 @@ s_screen_pane *c_ui_screen::get_first_pane()
 	return result;
 }
 
-struct s_screen_group_view
-{
-	byte unknown00[0x70];
-	c_ui_screen *current;
-};
-
 /* In a tab bar only the screen of the current tab is drawn. */
 // @retail 0x22f6ab
 bool c_ui_screen::can_render()
@@ -74,7 +69,7 @@ bool c_ui_screen::can_render()
 
 	if (result && parent && parent->type == _ui_widget_tab_bar)
 	{
-		result = this == ((s_screen_group_view *)parent)->current;
+		result = this == ((c_y_menu_tab_bar *)parent)->focused;
 	}
 	return result;
 }
@@ -100,28 +95,26 @@ void c_ui_screen::on_loaded()
 	}
 }
 
-/* A flag of the screen definition tells screen_has_underlying_window to ignore other windows. */
 // @retail 0x1473c9
 bool c_ui_screen::skips_underlying_windows()
 {
 	return ignores_underlying_windows;
 }
 
-/* The title and subtitle use the first pane's animation index, or zero if there is no pane. */
+// Both labels use the animation number from the first pane. Zero means no animation.
 // @retail 0x2300cf
 short c_ui_screen::get_first_pane_value()
 {
 	s_screen_definition *definition = screen_get_definition(this);
-	short result = 0;
+	short animation_index = 0;
 
 	if (definition && definition->pane_count > 0)
 	{
-		result = definition->panes->animation_index;
+		animation_index = definition->panes->animation_index;
 	}
-	return result;
+	return animation_index;
 }
 
-/* Returns the window channel. The window index comes from get_window_slot. */
 // @retail 0x23012c
 long c_ui_screen::get_channel()
 {
@@ -151,19 +144,21 @@ long screen_definition_get_block_value(s_screen_definition *definition, long blo
 
 	if (block_index >= 0 && block_index < definition->value_block_count)
 	{
+		// The original tests both entry addresses as well as the array bounds.
 		s_screen_value_block *block = &definition->value_blocks[block_index];
 		if (block && index >= 0 && index < block->count)
 		{
-			long *value = &block->values[index];
-			if (value)
+			long *entry = &block->values[index];
+			if (entry)
 			{
-				result = *value;
+				result = *entry;
 			}
 		}
 	}
 	return result;
 }
 
+// An absent screen definition yields the same zero as a missing block entry.
 // @retail 0x230172
 long c_ui_screen::get_definition_value(long block_index, long index)
 {
@@ -182,24 +177,25 @@ long c_ui_screen::get_definition_value(long block_index, long index)
 void c_ui_screen::save_focus(s_screen_focus *focus)
 {
 	c_ui_screen *focused_widget = find_focused_descendant();
-	long datum = NONE;
+	long focused_datum = NONE;
 	c_ui_widget *widget = child;
 	c_ui_widget *next = widget ? widget->next : 0;
 
-	while (widget && datum == NONE)
+	while (widget && focused_datum == NONE)
 	{
 		switch (widget->type)
 		{
 		case _ui_widget_list:
-			datum = ((c_ui_item_list *)widget)->get_focused_datum();
+			focused_datum = ((c_ui_item_list *)widget)->get_focused_datum();
 			break;
 		}
 		widget = next;
 		next = next ? next->next : 0;
 	}
+	// The first word of the saved ID is cleared and ignored on return.
 	focus->unknown00 = 0;
 	focus->widget_id = focused_widget ? focused_widget->unique_id : NONE;
-	focus->datum = datum;
+	focus->datum = focused_datum;
 }
 
 /* A list row can show a different record after a rebuild. On return, the screen selects the saved
@@ -226,9 +222,7 @@ void c_ui_screen::restore_focus(s_screen_focus *focus)
 	}
 }
 
-/* B and Back close a submenu and the keyboard. In a menu they
-   return to the previous screen if one is saved. With no history, the window closes the screen
-   only if closes_when_history_empty is set. */
+// B and Back close a submenu or keyboard. A menu can return to its previous screen.
 // @retail 0x2300ea
 bool c_ui_screen::handle_event(s_widget_event *event)
 {
@@ -262,17 +256,17 @@ void c_widget::screen_get_string(long string_handle, word *buffer)
 extern dword g_window_manager_time_ms;
 #endif
 
-/* Checks the same window index on lower channels in descending numerical order. */
+// Check the same window slot on lower channels in descending numerical order.
 // @retail 0x230265
 bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 {
-	long index = screen->get_window_slot();
+	long window_slot = screen->get_window_slot();
 	long channel = screen->get_channel();
 	bool result = false;
 
-	while (--channel >= 0)
+	while (--channel >= _window_channel_priority_dialog)
 	{
-		if (window_manager_channel_window_in_use(channel, index))
+		if (window_manager_channel_window_in_use(channel, window_slot))
 		{
 			result = true;
 			break;
@@ -281,12 +275,11 @@ bool screen_lower_channel_window_in_use(c_ui_screen *screen)
 	return result;
 }
 
-/* For the background tint, the window checks channels after its own in the order 0, 1, 3, 2, 4, 5.
-   Only windows with the same index count. */
+// For background tint, submenus sit in front of the keyboard. Only matching window slots count.
 // @retail 0x23029a
 bool screen_has_underlying_window(c_ui_screen *screen)
 {
-	long index = screen->get_window_slot();
+	long window_slot = screen->get_window_slot();
 	long channel = screen->get_channel();
 	bool result = false;
 
@@ -295,29 +288,29 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 		switch (channel)
 		{
 		case _window_channel_priority_dialog:
-			result = window_manager_channel_window_in_use(_window_channel_dialog, index) ||
-				window_manager_channel_window_in_use(_window_channel_submenu, index) ||
-				window_manager_channel_window_in_use(_window_channel_keyboard, index) ||
-					window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
-				window_manager_channel_window_in_use(_window_channel_menu, index);
+			result = window_manager_channel_window_in_use(_window_channel_dialog, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_submenu, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_keyboard, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_menu, window_slot);
 			break;
 		case _window_channel_dialog:
-			result = window_manager_channel_window_in_use(_window_channel_submenu, index) ||
-				window_manager_channel_window_in_use(_window_channel_keyboard, index) ||
-				window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
-					window_manager_channel_window_in_use(_window_channel_menu, index);
+			result = window_manager_channel_window_in_use(_window_channel_submenu, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_keyboard, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_menu, window_slot);
 			break;
 		case _window_channel_submenu:
-			result = window_manager_channel_window_in_use(_window_channel_keyboard, index) ||
-				window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
-				window_manager_channel_window_in_use(_window_channel_menu, index);
+			result = window_manager_channel_window_in_use(_window_channel_keyboard, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_online_menu, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_menu, window_slot);
 			break;
 		case _window_channel_keyboard:
-			result = window_manager_channel_window_in_use(_window_channel_online_menu, index) ||
-				window_manager_channel_window_in_use(_window_channel_menu, index);
+			result = window_manager_channel_window_in_use(_window_channel_online_menu, window_slot) ||
+				window_manager_channel_window_in_use(_window_channel_menu, window_slot);
 			break;
 		case _window_channel_online_menu:
-			result = window_manager_channel_window_in_use(_window_channel_menu, index);
+			result = window_manager_channel_window_in_use(_window_channel_menu, window_slot);
 			break;
 		default:
 			result = false;
@@ -327,9 +320,7 @@ bool screen_has_underlying_window(c_ui_screen *screen)
 	return result;
 }
 
-/* The background tint and blur vary from 0 to 1 over one animation cycle. Opening uses
-   the elapsed fraction of the cycle and closing uses the fraction left. Both the elapsed
-   time and cycle length are in milliseconds. */
+// Tint and blur follow the elapsed fraction when opening and the remaining fraction when closing.
 // @retail 0x230374
 real screen_get_fade(c_ui_screen *screen)
 {
@@ -337,11 +328,11 @@ real screen_get_fade(c_ui_screen *screen)
 
 	if (TEST_FIELD_BIT(screen->animation.flags.is_opening))
 	{
-		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
+		dword elapsed_ms = g_window_manager_time_ms - screen->animation.start_time;
 
-		if (elapsed)
+		if (elapsed_ms)
 		{
-			result = (real)elapsed / (real)(dword)screen->animation.cycle_time;
+			result = (real)elapsed_ms / (real)(dword)screen->animation.cycle_time;
 		}
 		else
 		{
@@ -350,12 +341,12 @@ real screen_get_fade(c_ui_screen *screen)
 	}
 	else if (ANIMATION_FLAG(screen->animation, _animation_closing_bit))
 	{
-		dword elapsed = g_window_manager_time_ms - screen->animation.start_time;
-		dword duration = screen->animation.cycle_time;
+		dword elapsed_ms = g_window_manager_time_ms - screen->animation.start_time;
+		dword duration_ms = screen->animation.cycle_time;
 
-		if (elapsed && duration > 0)
+		if (elapsed_ms && duration_ms > 0)
 		{
-			result = 1.0f - (real)elapsed / (real)duration;
+			result = 1.0f - (real)elapsed_ms / (real)duration_ms;
 		}
 		else
 		{
@@ -377,8 +368,7 @@ real screen_get_fade(c_ui_screen *screen)
 	return result;
 }
 
-/* The list passes the low 16 bits of the focused record ID as an offset from first_pane_index.
-   The screen rebuilds the selected pane's contents and keeps the list in place. */
+// List focus supplies the low half of the record ID as a pane offset. The list stays in place.
 // @retail 0x230427
 void c_ui_screen::select_pane(short *pane_offset)
 {
@@ -403,10 +393,10 @@ void c_screen_with_menu::load(void *parameters)
 	volatile long definition_index = ui_definition_get_screen_tag(screen_id);
 	s_screen_layout layout =
 	{
-		0,
+		NULL,
 		1,
 		{
-			{ 0, 0, (c_ui_item_list *)list, 0 }
+			{ 0, NULL, (c_ui_item_list *)list, 0 }
 		}
 	};
 

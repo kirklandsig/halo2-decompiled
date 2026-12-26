@@ -1,32 +1,39 @@
-// A manifold keeps up to four contacts for a pair of bodies.
-// The owner assigns each contact an ID and takes it back when the contact ends.
+/* A pair of bodies keeps up to four contacts between steps. The owner assigns an ID to each new
+   point and takes it back when the contact ends. */
 
 #ifndef HAVOK_CONTACT_MANIFOLD_H
 #define HAVOK_CONTACT_MANIFOLD_H
+
 #include <xmmintrin.h>
 
-// Point A carries the interpolation weight and point B carries the contact identifier.
+enum
+{
+	k_havok_contact_coordinates = 3,
+	k_havok_pair_manifold_capacity = 4
+};
+
+/* The pair stores each surface point in the local coordinates of its own body. */
 struct s_havok_contact_manifold_point
 {
-	__m128 local_point_a;
+	__m128 local_point_a; // The fourth lane weights the world point from B (0) to A (1)
 	union
 	{
 		__m128 local_point_b;
 		struct
 		{
-			float point_b_coordinates[3];
+			float point_b_coordinates[k_havok_contact_coordinates];
 			unsigned short id;
 		};
 		struct
 		{
-			float other_xyz[3];
-			unsigned long id_and_flags;
+			float other_xyz[k_havok_contact_coordinates];
+			unsigned long id_and_flags; // ID in the low half, high bits keep the float finite
 		};
 	};
-	__m128 normal_and_distance;
+	__m128 normal_and_distance; // World normal and signed separation
 };
 
-// The owner receives a world point with the separation in its fourth component.
+/* The owner receives a world point with the separation in its fourth component. */
 struct s_havok_manifold_contact_request
 {
 	__m128 position;
@@ -34,20 +41,25 @@ struct s_havok_manifold_contact_request
 	char unknown20[0x10];
 };
 
+/* The pair asks its contact manager for an ID. A return value of 0xffff rejects the point. */
 class c_havok_manifold_contact_owner
 {
 public:
 	virtual void slot_0() {}
-	virtual unsigned short add_contact(void const *a, void const *b, void const *input, s_havok_manifold_contact_request *contact) { return 0; }
+	virtual unsigned short add_contact(void const *body_a, void const *body_b,
+		void const *input, s_havok_manifold_contact_request *contact) { return 0; }
 	virtual void release_id(unsigned short id) {}
 };
 
 class c_havok_single_contact_owner;
 
-// Returns all IDs to the owner and empties the manifold.
-void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count, c_havok_single_contact_owner *owner);
+/* Returns all IDs to the owner and empties the manifold. */
+void __cdecl havok_contact_manifold_clear(s_havok_contact_manifold_point *entries, int *count,
+	c_havok_single_contact_owner *owner);
 
-// Returns the number of contacts left after reducing five points to at most four.
-int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b, c_havok_manifold_contact_owner *owner);
+/* Keeps up to four widely spaced points out of five and returns the new count. Releases discarded
+   IDs and fills gaps from the end. Neither body argument is used. */
+int __cdecl havok_contact_manifold_reduce(s_havok_contact_manifold_point **points, void *body_a, void *body_b,
+	c_havok_manifold_contact_owner *owner);
 
 #endif

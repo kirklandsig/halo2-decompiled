@@ -70,7 +70,7 @@ struct s_havok_multiray_query_cast_output
 	float fraction;
 };
 
-// The cast returns the hit flag through a hidden result pointer.
+// The return value reports whether the ray hit. The output record supplies the fraction and normal.
 class c_havok_multiray_query_ray_hit
 {
 public:
@@ -152,7 +152,9 @@ void __cdecl havok_multiray_convex_closest_points(void const *multiray_body_arg,
 		{
 			float const fraction = output.fraction;
 			__m128 const fraction_splat = _mm_set_ps1(fraction);
-			__m128 const local_hit_point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), input_ray.from), _mm_mul_ps(fraction_splat, input_ray.to));
+			__m128 const local_hit_point = _mm_add_ps(
+				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), input_ray.from),
+				_mm_mul_ps(fraction_splat, input_ray.to));
 			hit.point = convex_body->placement->transform.apply(local_hit_point);
 			hit.point.m128_f32[3] = (fraction - 1.0f) * ray->from.m128_f32[3];
 			hit.normal = convex_body->placement->transform.rotate(output.normal);

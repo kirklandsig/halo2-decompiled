@@ -24,26 +24,26 @@ class c_havok_rotation_quaternion
 public:
 	__m128 vector;
 
-	void havok_quaternion_multiply(c_havok_rotation_quaternion const &a, c_havok_rotation_quaternion const &b);
+	void havok_quaternion_multiply(c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right);
 };
 
 // The product a * b applies b first. The destination must be separate from both inputs
 // because the vector part is written before the scalar part is calculated.
 // @retail 0x319300
-void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &a, c_havok_rotation_quaternion const &b)
+void c_havok_rotation_quaternion::havok_quaternion_multiply(c_havok_rotation_quaternion const &left, c_havok_rotation_quaternion const &right)
 {
-	vector = havok_quaternion_vector_cross(a.vector, b.vector);
-	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(a.vector.m128_f32[3]), b.vector));
-	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(b.vector.m128_f32[3]), a.vector));
-	__m128 products = _mm_mul_ps(a.vector, b.vector);
+	vector = havok_quaternion_vector_cross(left.vector, right.vector);
+	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(left.vector.m128_f32[3]), right.vector));
+	vector = _mm_add_ps(vector, _mm_mul_ps(havok_quaternion_broadcast_scalar(right.vector.m128_f32[3]), left.vector));
+	__m128 products = _mm_mul_ps(left.vector, right.vector);
 	float dot;
 	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(products, products, 0xaa),
 		_mm_add_ss(_mm_shuffle_ps(products, products, 0x55), products)));
 #if GAME_BUILD
 	/* The PC version keeps the scalar product in double precision until it subtracts the
 	   vector dot product. This matches the original single rounding at the store. */
-	vector.m128_f32[3] = (float)((double)a.vector.m128_f32[3] * b.vector.m128_f32[3] - dot);
+	vector.m128_f32[3] = (float)((double)left.vector.m128_f32[3] * right.vector.m128_f32[3] - dot);
 #else
-	vector.m128_f32[3] = a.vector.m128_f32[3] * b.vector.m128_f32[3] - dot;
+	vector.m128_f32[3] = left.vector.m128_f32[3] * right.vector.m128_f32[3] - dot;
 #endif
 }

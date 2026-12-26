@@ -57,7 +57,9 @@ bool path_is_flight_segment_clear(point3f const *origin, point3f const *target, 
 		real offset_y = target->y - origin->y;
 		real offset_z = target->z - origin->z;
 		real remaining_fraction = 1.0f - hit.hit_fraction;
-		if (!(k_flight_segment_end_tolerance_squared > (offset_y * offset_y + (offset_x * offset_x + offset_z * offset_z)) * (remaining_fraction * remaining_fraction)))
+		if (!(k_flight_segment_end_tolerance_squared >
+			(offset_y * offset_y + (offset_x * offset_x + offset_z * offset_z)) *
+			(remaining_fraction * remaining_fraction)))
 			is_clear = false;
 	}
 	return is_clear;
@@ -103,8 +105,8 @@ struct s_structure_flight_navigation
 	s_pathfinding_flight_routes *pathfinding;
 };
 
-// Returns whether a flight point in the cache is clear or blocked, and tests the line to it if that
-// is not known yet. The point counts as blocked when the level has no flight points.
+// Test the line only on the first request for this point. Later requests reuse that result even if
+// the origin or ignored object changes. Without a flight group table the first test records blocked.
 // @retail 0x29de20
 short path_get_flight_point_access(short cached_index, point3f const *origin, s_flight_reachability_cache *reachability, long ignored_object_index)
 {
@@ -119,8 +121,10 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 		access = _flight_point_access_blocked;
 		if (flight_routes && flight_routes->group_table_count > 0)
 		{
-			point3f *waypoint_position = &flight_routes->group_tables->waypoint_groups[cached_point->group_index].points[cached_point->point_index];
-			access = path_is_flight_segment_clear(origin, waypoint_position, ignored_object_index, NONE) ? _flight_point_access_clear : _flight_point_access_blocked;
+			point3f *waypoint_position =
+				&flight_routes->group_tables->waypoint_groups[cached_point->group_index].points[cached_point->point_index];
+			access = path_is_flight_segment_clear(origin, waypoint_position, ignored_object_index, NONE) ?
+				_flight_point_access_clear : _flight_point_access_blocked;
 		}
 		cached_point->access_state = access;
 	}
@@ -132,7 +136,7 @@ short path_get_flight_point_access(short cached_index, point3f const *origin, s_
 // @retail 0x29de90
 bool __stdcall path_group_has_reachable_point(long group, point3f const *origin, long ignored_object_index, s_flight_reachability_cache *reachability)
 {
-	(void)&group; // Written this way to match the original's code.
+	(void)&group; // Keep the address of the parameter, to match the original's code.
 	bool is_reachable = false;
 	bool is_group_cached = false;
 	for (short cached_index = 0; cached_index < reachability->point_count; ++cached_index)
@@ -186,6 +190,7 @@ struct s_scenario_flight_access
 
 // Tells whether any flight group linked to the area of a firing position has a clear flight point. The
 // reference must name a position in a zone of the scenario; bit 15 of block_or_type marks dynamic sets.
+// Each link names a particular point, but any cached point in its group will do.
 // tested_groups has a bit for each of 64 groups, so that no group is tested twice.
 // @retail 0x29df30
 bool __stdcall firing_position_has_reachable_waypoint(point3f const *origin, long ignored_object_index, s_reference firing_position, s_flight_reachability_cache *reachability)
@@ -251,12 +256,15 @@ bool firing_position_has_flight_access(byte *origin, long ignored_object_index, 
 	bool has_access = false;
 	point3f target_position;
 	s_firing_position_path_point *path_point = (s_firing_position_path_point *)position_record;
-	if (path_point->output_index == NONE || !path_node_point_to_world(path_point->output_index, &path_point->point, &target_position))
+	if (path_point->output_index == NONE ||
+		!path_node_point_to_world(path_point->output_index, &path_point->point, &target_position))
 		target_position = path_point->point;
 	bool is_blocked = !path_is_flight_segment_clear((point3f *)origin, &target_position, ignored_object_index, NONE);
-	if (is_blocked && reachability && firing_position_reference_value(reference) != firing_position_reference_value(g_firing_position_none) &&
+	if (is_blocked && reachability &&
+		firing_position_reference_value(reference) != firing_position_reference_value(g_firing_position_none) &&
 		!(reference.block_or_type & k_firing_position_dynamic_flag))
-		is_blocked = !firing_position_has_reachable_waypoint((point3f *)origin, ignored_object_index, reference, (s_flight_reachability_cache *)reachability);
+		is_blocked = !firing_position_has_reachable_waypoint((point3f *)origin, ignored_object_index, reference,
+			(s_flight_reachability_cache *)reachability);
 	if (!is_blocked)
 		has_access = true;
 	return has_access;

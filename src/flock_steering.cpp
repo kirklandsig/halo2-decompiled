@@ -50,8 +50,8 @@ struct s_flock_destination
 	point3f position;
 	real arrival_radius;
 };
-/* The flock's definition in the scenario. The distances are in world units and neighbor_half_angle is in
-   radians. */
+/* The flock's definition in the scenario. Distances are in world units, neighbor_half_angle in radians
+   and the two wander times in seconds. The member's wander state counts ticks. */
 struct s_flock_steering_definition
 {
 	byte field_0[0x14];
@@ -97,7 +97,7 @@ struct s_flock_member_steering
 };
 
 inline void flock_add_direction(vector3f const *axis, real scale, vector3f *direction);
-// Drops the wander directions that point against a direction the member has to take.
+// Clear either end of the wander blend that opposes the correction. This tick's wander is already in the heading.
 PRIVATE __forceinline void flock_cancel_opposing_wander(s_flock_member_steering *member, vector3f const *direction)
 {
 	vector3f *current = &member->wander_state.current;
@@ -187,7 +187,9 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 						alignment_strength += neighbor_alignment;
 						if (definition->separation_radius * definition->separation_radius > neighbor_distance * neighbor_distance)
 						{
-							real neighbor_separation = (inverse_distance_squared - 1.0f / (definition->separation_radius * definition->separation_radius)) * definition->separation_weight;
+							real neighbor_separation = (inverse_distance_squared -
+								1.0f / (definition->separation_radius * definition->separation_radius)) *
+								definition->separation_weight;
 							flock_add_direction(&neighbor_offset, -neighbor_separation, &separation_direction);
 							separation_strength += neighbor_separation;
 						}
@@ -228,7 +230,8 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 	bool was_moved = false;
 	vector3f boundary_direction;
 	real boundary_strength;
-	flock_compute_boundary_steering((s_scenario_flock *)definition, &member_position, &boundary_strength, &boundary_direction, is_ground_creature, &was_moved);
+	flock_compute_boundary_steering((s_scenario_flock *)definition, &member_position, &boundary_strength,
+		&boundary_direction, is_ground_creature, &was_moved);
 	flock_add_direction(&boundary_direction, boundary_strength, &heading);
 	total_strength += boundary_strength;
 	if (was_moved)
@@ -244,6 +247,7 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 		&member_position, &threat_avoidance_direction, &threat_avoidance_strength, &avoidance_speed);
 	if (threat_avoidance_strength > 0.0f)
 	{
+		// flock_compute_avoidance has already scaled the direction by the avoidance weight and strongest force.
 		flock_add_direction(&threat_avoidance_direction, threat_avoidance_strength, &heading);
 		total_strength += threat_avoidance_strength;
 		flock_cancel_opposing_wander(member, &threat_avoidance_direction);
@@ -268,20 +272,22 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 					if (centre_distance > definition->cohesion_start_distance)
 					{
 						if (definition->full_cohesion_distance > centre_distance)
-							centre_weight *= (centre_distance - definition->cohesion_start_distance) / (definition->full_cohesion_distance - definition->cohesion_start_distance);
+							centre_weight *= (centre_distance - definition->cohesion_start_distance) /
+								(definition->full_cohesion_distance - definition->cohesion_start_distance);
 						flock_add_steering_force(&heading, &centre_offset, &total_strength, &centre_weight);
 					}
 					if (centre_distance > definition->neighbor_radius)
 						speed = definition->maximum_speed;
 					else if (centre_distance > half_neighbor_radius)
-						speed += (definition->maximum_speed - speed) * (centre_distance - half_neighbor_radius) / (definition->neighbor_radius - half_neighbor_radius);
+						speed += (definition->maximum_speed - speed) * (centre_distance - half_neighbor_radius) /
+							(definition->neighbor_radius - half_neighbor_radius);
 				}
 			}
 		}
 	}
 	else if (k_maximum_real > nearest_distance)
 	{
-		// With no neighbors, steer toward the nearest member in view at maximum speed.
+		// With no neighbors, aim for the nearest member in view. The movement test below can still stop us.
 		// This force bypasses the strength limit and does not count toward the movement threshold.
 		vector3f nearest_offset;
 		vector3d_from_points3d(&member_position, &nearest_position, &nearest_offset);
@@ -324,7 +330,9 @@ void flock_member_update_steering(long flock_index, long member_object_index)
 		heading.k = 0.0f;
 	}
 	// Once moving, a member needs only 70 percent of the usual strength to keep moving.
-	if (member->is_moving ? total_strength >= definition->movement_threshold * k_moving_threshold_scale : total_strength >= definition->movement_threshold)
+	if (member->is_moving ?
+		total_strength >= definition->movement_threshold * k_moving_threshold_scale :
+		total_strength >= definition->movement_threshold)
 	{
 		if (vector3f_normalize_get_length(&heading) == 0.0f)
 			object_get_facing_in_world(member_object_index, &heading, NULL);

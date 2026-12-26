@@ -5,7 +5,8 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Type 10 identifies a shape list. The dispatcher expands -1 to shape types 1 through 31. */
+/* Register list agents against shape types 1 through 31 in both orders. One-time queries use the
+   collection handlers for the same order. */
 void __cdecl havok_shape_list_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

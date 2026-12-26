@@ -1,10 +1,10 @@
-/* Loading what the first person view needs before it is drawn. */
+/* Geometry and texture requests for the arms, weapons and body in the first person view. */
 
 #ifndef FIRST_PERSON_MODEL_REQUEST_H
 #define FIRST_PERSON_MODEL_REQUEST_H
 
-/* Asks for the geometry of every section and for all textures of the materials of the first-person models
-   that first_person_render_models_update has collected. The geometry is read in the background. */
+/* Queues every section of the models collected by first_person_render_models_update for background
+   loading. Requests every image of each material texture at full size with raised priority. */
 void __fastcall first_person_models_request_resources(void);
 
 #endif

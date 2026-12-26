@@ -38,8 +38,12 @@ void axes_from_forward_and_up(
 	if (vector3f_normalize_get_length(left_out) == 0.f)
 	{
 		vector3f fallback_axis;
-		if ((fabs(forward_out->i - g_real_math_up3d->i) < k_real_epsilon && fabs(forward_out->j - g_real_math_up3d->j) < k_real_epsilon && fabs(forward_out->k - g_real_math_up3d->k) < k_real_epsilon)
-			|| (fabs(forward_out->i - g_real_math_down3d->i) < k_real_epsilon && fabs(forward_out->j - g_real_math_down3d->j) < k_real_epsilon && fabs(forward_out->k - g_real_math_down3d->k) < k_real_epsilon))
+		if ((fabs(forward_out->i - g_real_math_up3d->i) < k_real_epsilon &&
+			fabs(forward_out->j - g_real_math_up3d->j) < k_real_epsilon &&
+			fabs(forward_out->k - g_real_math_up3d->k) < k_real_epsilon)
+			|| (fabs(forward_out->i - g_real_math_down3d->i) < k_real_epsilon &&
+			fabs(forward_out->j - g_real_math_down3d->j) < k_real_epsilon &&
+			fabs(forward_out->k - g_real_math_down3d->k) < k_real_epsilon))
 			fallback_axis = *g_real_math_forward3d;
 		else
 			fallback_axis = *g_real_math_up3d;
@@ -75,6 +79,9 @@ bool vector3f_limit_to_cone(
 		vector3f_get_any_perpendicular(cone_axis, &rotation_axis);
 		vector3f_normalize_get_length(&rotation_axis);
 	}
+
+	// Rotate the cone axis toward the input by the half-angle. The cross product below
+	// takes the cone axis first, hence the minus sign on the sine term.
 	*out = *cone_axis;
 	{
 		real axis_scale = (out->k * rotation_axis.k + out->j * rotation_axis.j + out->i * rotation_axis.i) * (1.f - cosine);
@@ -116,7 +123,8 @@ void vector3f_split_along_direction(
 // @retail 0x11d610
 void quaternion_make_unit(quaternionf *quaternion)
 {
-	real length_squared = quaternion->i * quaternion->i + quaternion->j * quaternion->j + quaternion->k * quaternion->k + quaternion->w * quaternion->w;
+	real length_squared = quaternion->i * quaternion->i + quaternion->j * quaternion->j +
+		quaternion->k * quaternion->k + quaternion->w * quaternion->w;
 	if (length_squared > 0.f)
 	{
 		real inverse_length = 1.f / (real)sqrt(length_squared);

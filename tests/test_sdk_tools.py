@@ -1,3 +1,8 @@
+"""Test the checker and whole-game SDK launchers on Windows and under Wine.
+
+Run pytest tests/test_sdk_tools.py. Fake processes let the tests inspect
+commands, environment variables, retries and termination without an SDK.
+"""
 import os
 import signal
 import subprocess
@@ -72,8 +77,7 @@ def test_sdk_launchers_pass_paths_and_environment(tmp_path, monkeypatch, platfor
 
 
 def test_run_tool_retries_once_after_a_timeout(tmp_path, monkeypatch):
-    """A wedged Wine tool is killed after TOOL_TIMEOUT and tried once more,
-    rather than stalling the whole build."""
+    """After run_once reports a timeout, run_tool retries the same command once."""
     xdk = tmp_path / 'xdk'
     (xdk / 'bin' / 'vc71').mkdir(parents=True)
     calls = []
@@ -105,7 +109,7 @@ def test_run_tool_reports_a_failed_tool_without_retrying(tmp_path, monkeypatch):
 
 
 def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):
-    """On POSIX kill the Wine process group; on Windows kill the native tool."""
+    """On POSIX the launcher kills the process group. Elsewhere it kills the child."""
     started = {}
 
     class Hung:
@@ -115,6 +119,7 @@ def test_running_a_tool_kills_it_on_timeout(tmp_path, monkeypatch):
             killed.append(self.pid)
 
         def wait(self, timeout):
+            """Time out on the tool deadline and finish on the wait after the kill."""
             if timeout == sdk_tools.TOOL_TIMEOUT:
                 raise subprocess.TimeoutExpired('CL.Exe', timeout)
             assert timeout == build_lock.STOP_TIMEOUT

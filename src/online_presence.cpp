@@ -1,21 +1,25 @@
 // @flags /O2 /Gr
-/* Watches what other users are doing through an online task, and keeps a cache of the clan names of
-   users that the menus show. */
+/* The friends and clan lists share a presence task, with a separate group for each list.
+   The menus also look up players' clan names through a cache that handles one request at a time. */
 
 #include "base_definitions.h"
 #include <xtl.h>
 #include <xonline.h>
 #include <string.h>
+#include <wchar.h>
 #include "online_tasks.h"
 #include "globals.h"
 #include "network_configuration_records.h"
-#include <wchar.h>
 #include "online_clan_name_cache.h"
 #include "online_teams.h"
 #include "online_teams_enumerate.h"
 #include "player_slots.h"
 #include "online_player_status_texts.h"
-#include "network_session_records.h"
+#include "online_presence.h"
+
+enum { k_milliseconds_per_second = 1000 };
+
+void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
 
 /* Cache entries age in milliseconds on the network clock, which can be held fixed. */
 static inline dword presence_cache_time(void)
@@ -23,13 +27,12 @@ static inline dword presence_cache_time(void)
 	return g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();
 }
 
-void online_team_get_details(long task_index, XUID const *team, XONLINE_TEAM *details);
-
-// Reads the first clan as soon as the task is running or has succeeded, then tries the next queued user.
-// A failed task or an empty list leaves a cached answer with an empty name and a clan id of zero.
+// Cache the first clan as soon as results arrive.
+// A failed task or an empty list leaves a cached answer with an empty name and a clan ID of zero.
 // @retail 0x8bf70
 void clan_name_cache_update(s_clan_name_cache *cache)
 {
+	// Finish the outstanding lookup before starting another.
 	if (cache->task_index != NONE)
 	{
 		long state = online_task_poll(cache->task_index);
@@ -77,10 +80,12 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 		}
 		}
 	}
+
+	// Use the first signed-in non-guest slot to look up the next queued player.
 	if (cache->task_index == NONE)
 	{
 		long controller = player_slot_find_signed_in(_signed_in_player_not_guest);
-		if (controller >= 0 && controller < MAXIMUM_PLAYERS_PER_MACHINE)
+		if (controller >= 0 && controller < k_player_slot_count)
 		{
 			for (long i = 0; i < k_clan_name_cache_size; i++)
 			{
@@ -102,15 +107,19 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 // Returns true for a cached answer, even one with no clan. With allow_stale, any age is valid and no
 // lookup is queued. Otherwise an expired answer is queued for refresh, and a new user takes the oldest
 // free or completed entry if one is available. Queued and pending lookups return false.
+// The search compares only the 64-bit user ID, but queuing a user and returning a team copy full XUIDs.
+// On failure the name is empty and team_id is untouched.
 // @retail 0x8c150
 bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned __int64 *user_id,
 	void *name, unsigned __int64 *team_id)
 {
 	s_clan_name_cache_entry *entries = (s_clan_name_cache_entry *)cache;
-	bool found = false;
-	bool result = false;
+	bool user_in_cache = false;
+	bool answer_available = false;
 	s_clan_name_cache_entry *oldest = 0;
 	*(wchar_t *)name = 0;
+
+	// While searching, remember a slot that can be reused without losing a request.
 	long i = 0;
 	do
 	{
@@ -120,14 +129,14 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 			oldest = entry;
 		if (user_id && *user_id == entry->user.qwUserID)
 		{
-			found = true;
+			user_in_cache = true;
 			if (entry->state == _clan_name_cache_entry_known)
 			{
-				long duration = g_network_configuration.team_cache_expiry_time * 1000;
+				long expiry_ms = g_network_configuration.team_cache_expiry_time * k_milliseconds_per_second;
 				if (!allow_stale)
 				{
-					dword time = entry->time;
-					if ((long)(presence_cache_time() - time) > duration)
+					dword cached_at = entry->time;
+					if ((long)(presence_cache_time() - cached_at) > expiry_ms)
 					{
 						entry->state = _clan_name_cache_entry_queued;
 						break;
@@ -136,21 +145,23 @@ bool __stdcall clan_name_cache_find_team(void *cache, long allow_stale, unsigned
 				wcsncpy((wchar_t *)name, entry->name, k_clan_name_length - 1);
 				((wchar_t *)name)[k_clan_name_length - 1] = 0;
 				*(XUID *)team_id = entry->team;
-				result = true;
+				answer_available = true;
 			}
 			break;
 		}
 		i++;
 	} while (i < k_clan_name_cache_size);
-	if (!allow_stale && !found && oldest)
+
+	// A read that accepts stale answers never starts a lookup.
+	if (!allow_stale && !user_in_cache && oldest)
 	{
 		oldest->user = *(XUID *)user_id;
 		oldest->state = _clan_name_cache_entry_queued;
 	}
-	return result;
+	return answer_available;
 }
 
-/* The flags for the messages of a competition, beside those of e_friend_flag_bit. */
+// Competition notifications occupy the next two bits after the clan invitations.
 enum
 {
 	_friend_flag_competition_reminder_bit = 12,
@@ -231,12 +242,13 @@ long online_presence_task_new(DWORD controller_index)
 PRIVATE __forceinline s_online_operation_record *online_task_get_from_pool(long task_index, s_record_pool *pool)
 {
 	s_online_operation_record *task = 0;
-	long slot_index = task_index & 0xffff;
+	// The low half selects the slot. The high half must match its current salt.
+	long slot_index = task_index & k_online_task_slot_mask;
 	if (slot_index < pool->high_water_index)
 	{
 		byte *record = pool->data + pool->size * slot_index;
-		short record_salt = *(short *)record;
-		if (record_salt != 0 && record_salt == (task_index >> 16))
+		short record_salt = ((s_online_operation_record *)record)->salt;
+		if (record_salt != 0 && record_salt == (task_index >> k_online_task_salt_shift))
 			task = (s_online_operation_record *)record;
 	}
 	return task;

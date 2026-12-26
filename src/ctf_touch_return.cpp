@@ -36,10 +36,10 @@ static __forceinline long event_team(short team)
 	return team == _objective_slot_neutral ? NONE : team;
 }
 
-/* Touching an away flag of the player's team or an opposing bomb returns it if the touch-return option
-   is set. Otherwise the player gets a warning. Neutral items are ignored. Only the host or local game
-   returns items before the finish countdown. Both returns count toward statistics, but only flags earn a
-   medal. */
+/* A player can return a friendly flag or an opposing bomb that is away from home. Neutral items
+   are ignored. With touch return off, the game can warn the player instead. Distributed clients
+   and games in the finish countdown skip the return. Both returns count toward statistics, and
+   only flag returns earn a medal. */
 // @retail 0x241620 standard
 void c_game_engine_markers::on_player_at_objective(long player_index, long objective_object_index)
 {
@@ -50,11 +50,14 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 	if (team == NONE || team == _objective_slot_neutral)
 		return;
 	s_current_game *options = g_current_game;
-	if ((options->engine_index != _match_engine_assault && team == player->team) || (options->engine_index == _match_engine_assault && team != player->team))
+	if ((options->engine_index != _match_engine_assault && team == player->team) ||
+		(options->engine_index == _match_engine_assault && team != player->team))
 	{
 		if (options->engine_flags & k_ctf_touch_return_flag)
 		{
-			if (options->simulation_mode != _simulation_distributed_client && !options->finish_countdown_started && (g_ctf_objective_table->flags[team] & k_ctf_slot_away_from_home_flag))
+			if (options->simulation_mode != _simulation_distributed_client &&
+				!options->finish_countdown_started &&
+				(g_ctf_objective_table->flags[team] & k_ctf_slot_away_from_home_flag))
 			{
 				if (options->engine_index == _match_engine_assault)
 					game_results_add_statistic(absolute_index, player->team, _statistic_ctf_bomb_returns, 1);
@@ -64,7 +67,10 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 					game_results_add_medal(absolute_index, _medal_ctf_flag_returned, 1);
 				}
 				s_event event;
-				game_engine_event_set_cause_player(player_index, game_engine_event_initialize(options->engine_index == _match_engine_assault ? _event_type_assault : _event_type_capture_the_flag, _objective_event_returned_by_player, &event));
+				game_engine_event_set_cause_player(player_index,
+					game_engine_event_initialize(
+						options->engine_index == _match_engine_assault ? _event_type_assault : _event_type_capture_the_flag,
+						_objective_event_returned_by_player, &event));
 				event.effect_team = (short)event_team((short)team);
 				game_engine_event_send(&event);
 				ctf_return_objective_home(objective_object_index, false);
@@ -75,8 +81,8 @@ void c_game_engine_markers::on_player_at_objective(long player_index, long objec
 	}
 }
 
-/* With respect_engine set, dynamic lights are disabled in multiplayer games that started with at
-   least seven players. This function stays here to match the original's code. */
+/* With respect_engine set, reject lights in multiplayer games that started with at least seven
+   players. light_prepare_for_render skips this test for lights marked always enabled. */
 bool lights_engine_enabled(bool respect_engine)
 {
 	bool enabled = true;

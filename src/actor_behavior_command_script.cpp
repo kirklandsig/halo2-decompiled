@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
-/* The behavior that carries out a command script (4), the aim of the path recovery (0x81), and the lookup of a
-   running behavior on the actor's stack. These functions are built without SSE, unlike the functions
-   in actor_behavior.cpp. */
+// A command script chooses a child behavior for the actor to run.
+// This file also handles aiming during path recovery and finding a behavior on the actor's stack.
 
 #include "base_definitions.h"
 #include "ai_clumps.h"
@@ -21,8 +20,7 @@ enum
 	_swarm_target_type_none = 0
 };
 
-/* The level of the actor's behavior stack that runs the given type, or NONE. Kept out of line to match the
-   original's code. */
+// Return the first level of the given type, starting at the root, or NONE.
 __declspec(noinline) short actor_behavior_find_level(long actor_index, short type);
 
 // @retail 0x1a6fe0
@@ -45,15 +43,16 @@ short actor_behavior_find_level(long actor_index, short type)
 	return result;
 }
 
-/* Keep the behavior the script started until it stops running. The script can then
-   choose another behavior or leave the actor at rest while it waits or ends.
-   The volatile read of result matches the original's code. */
+// The volatile read of result matches the original's code. Otherwise let the script choose the next behavior, even if
+// the child proposed a replacement.
 // @retail 0x1b2e80
 short __stdcall actor_behavior_command_script_choose(long actor_index, short level, long candidate_slot)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	short result = _behavior_at_rest;
-	s_command_script_behavior_state *state = level < k_actor_behavior_depth ? (s_command_script_behavior_state *)&actor->slots[level] : NULL;
+	s_command_script_behavior_state *state = level < k_actor_behavior_depth ?
+		(s_command_script_behavior_state *)&actor->slots[level] : NULL;
+
 	if (state->child_active)
 	{
 		s_slot *child = level + 1 < k_actor_behavior_depth ? &actor->slots[level + 1] : NULL;
@@ -62,13 +61,16 @@ short __stdcall actor_behavior_command_script_choose(long actor_index, short lev
 		if (type >= 0 && type < k_slot_type_count &&
 			g_actor_behavior_handler_table[type]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 			(g_actor_behavior_handler_table[type]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
-			(g_actor_behavior_allowed_types[type >> 5] & (1 << (type & 31))) && child->state == _slot_state_running &&
+			(g_actor_behavior_allowed_types[type >> k_behavior_type_word_shift] &
+				(1 << (type & k_behavior_type_bit_mask))) && child->state == _slot_state_running &&
 #if GAME_BUILD
 			/* Some evaluators take the address of a slot to fill in here. The PC version passes the argument
 			   whole, because as a bool it could be cut to one byte. */
-			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, candidate_slot) == g_actor_behavior_result_continue)
+			g_actor_behavior_handler_table[type]->evaluate_argument(actor_index, child, candidate_slot) ==
+				g_actor_behavior_result_continue)
 #else
-			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&candidate_slot) == g_actor_behavior_result_continue)
+			g_actor_behavior_handler_table[type]->evaluate(actor_index, child, *(bool *)&candidate_slot) ==
+				g_actor_behavior_result_continue)
 #endif
 		{
 			result = g_actor_behavior_result_continue;
@@ -116,7 +118,7 @@ bool __stdcall actor_behavior_command_script_start(long actor_index, s_slot *slo
 	return true;
 }
 
-/* Suspends a script that has not finished. Inlining is off to match the original's code. */
+// Suspend an interrupted script so it can resume later.
 #pragma inline_depth(0)
 // @retail 0x1b2e00
 void __stdcall actor_behavior_command_script_stop(long actor_index, s_slot *slot)

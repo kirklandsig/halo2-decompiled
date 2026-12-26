@@ -7,9 +7,11 @@
 
 struct s_havok_component;
 
-/* Registers each body for wake and sleep events. */
-void __fastcall havok_component_add_to_world(s_havok_component *component);
-
 extern byte *g_havok_component_listener;
+
+/* Registers all bodies for wake and sleep events. When tracking contacts, registers only bodies
+   that are neither fixed nor keyframed for contact events. Bit 8 of the object's rigid body flags
+   requests sleep on insertion. Copying object velocities wakes nonfixed bodies. */
+void __fastcall havok_component_add_to_world(s_havok_component *component);
 
 #endif

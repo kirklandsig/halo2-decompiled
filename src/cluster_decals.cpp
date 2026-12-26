@@ -16,7 +16,7 @@
 // Signed angle bytes span half a turn in yaw and a quarter turn in pitch at 127.
 #define k_decal_yaw_radians_per_step 0.02473695f
 #define k_decal_pitch_radians_per_step 0.012368475f
-#define k_level_decal_radius 1.0f
+#define k_level_decal_radius_scale 1.0f
 #define k_level_decal_deterministic 1
 #define k_packed_position_half_step 0.000007629510946571827f
 #define k_bits_per_dword_shift 5
@@ -110,7 +110,7 @@ void __stdcall decals_update_active_clusters(long previous_mask_address, long cu
 						direction_from_angles(&direction, yaw, pitch);
 						// Seed the decal from its position so it looks the same on every visit.
 						decal_place_at_point(&entry->position, NULL, tag_index, &direction,
-							k_level_decal_radius, k_level_decal_deterministic, NONE, 0);
+							k_level_decal_radius_scale, k_level_decal_deterministic, NONE, 0);
 					}
 				}
 			}
@@ -200,7 +200,8 @@ void render_model_read_vertex_position(s_mesh_vertex_source const *source, long 
 		break;
 	case _vertex_layout_packed_position_and_node:
 		{
-			s_packed_vertex_position_node const *vertices = (s_packed_vertex_position_node const *)(buffer->data + buffer->offset);
+			s_packed_vertex_position_node const *vertices =
+				(s_packed_vertex_position_node const *)(buffer->data + buffer->offset);
 			render_model_decode_vertex_position(vertices[index].x, vertices[index].y, vertices[index].z, bounds, point);
 			if (node)
 				*node = vertices[index].node;

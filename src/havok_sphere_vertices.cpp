@@ -1,8 +1,10 @@
 // @flags /O2 /GL-
 // A sphere has one support vertex at its local origin, regardless of direction.
-// The radius enters separately when computing the bounding box.
+// Support queries return zero in all four components. The vertex returned by
+// havok_sphere_get_vertices carries the radius in its fourth component.
 #include <xmmintrin.h>
 
+// kind holds the vertex count and stride is the distance in bytes between vertices.
 struct s_havok_sphere_vertex_layout
 {
 	long kind;
@@ -45,13 +47,13 @@ s_havok_sphere_vertex_layout c_havok_centered_sphere::get_descriptor() const
 }
 
 // @retail 0x2decf0
-void c_havok_centered_sphere::havok_sphere_get_support_vertex(long a, __m128 *out) const
+void c_havok_centered_sphere::havok_sphere_get_support_vertex(long direction_address, __m128 *out) const
 {
 	*out = _mm_setzero_ps();
 }
 
 // @retail 0x2ded10
-void c_havok_centered_sphere::havok_sphere_gather_vertices(long a, int count, __m128 *out) const
+void c_havok_centered_sphere::havok_sphere_gather_vertices(long indices_address, int count, __m128 *out) const
 {
 	for (int i = count - 1; i >= 0; i--)
 	{

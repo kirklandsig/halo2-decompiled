@@ -22,7 +22,7 @@ public:
 	virtual void slot_2() {}
 	virtual void slot_3() {}
 	virtual void slot_4() {}
-	// The shape kind indexes the flags table.
+	// Slot 5 returns the shape kind used to index the dispatcher's type masks.
 	virtual long slot_5() const { return 0; }
 	virtual void slot_6() {}
 	virtual void slot_7() {}
@@ -32,6 +32,7 @@ public:
 	virtual void slot_11() {}
 	virtual void slot_12() {}
 	virtual void slot_13() {}
+	// Slot 14 returns the child's collision filter key. The argument is its shape key.
 	virtual long key(long index) const { return 0; }
 };
 
@@ -54,14 +55,15 @@ struct s_havok_filtered_shape_chain
 	long collision_filter;
 };
 
-// Shape kinds with the collection bit set supply filter keys for their children.
+// Bit 2 in the dispatcher's type mask means the shape can act as a collection.
 struct s_havok_shape_kind_flags
 {
 	char unknown0[0x10c];
 	unsigned long flags[1];
 };
 
-// The first ancestor that supplies keys looks up the original part index. The fallback key is zero.
+// A part has a parent. Walk up to the first collection, keeping the original part index
+// even across intermediate links. If no collection supplies a key, use zero.
 __forceinline long havok_mask_filter_part_key(s_havok_shape_kind_flags const *const *kinds, s_havok_filtered_shape_chain const *chain)
 {
 	s_havok_filtered_shape_chain const *link = chain->parent;
@@ -103,7 +105,7 @@ hkBool c_contact_rule_fallback::accepts(long first_key, long second_key)
 	return static_cast<c_havok_collision_group_filter &>(*this).test(first_key, second_key);
 }
 
-// A ray inside a collection uses its shape key to test a single child.
+// Test the ray's filter key against the collision filter key of the selected child.
 // @retail 0x2df8f0
 hkBool c_havok_collision_group_filter::havok_filter_test_ray_child(void const *ray, void const *collection, long child_index)
 {

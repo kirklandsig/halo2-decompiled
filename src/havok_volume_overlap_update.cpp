@@ -20,7 +20,9 @@ static void havok_volume_compact_overlap_listeners(s_havok_volume_pointer_array 
 	}
 }
 
-inline void __cdecl havok_volume_dispatch_pair_changes(c_havok_overlap_dispatcher *dispatcher, s_havok_stack_pair_array const &added, s_havok_stack_pair_array const &removed, c_havok_pair_filter_interface *listener)
+inline void __cdecl havok_volume_dispatch_pair_changes(c_havok_overlap_dispatcher *dispatcher,
+	s_havok_stack_pair_array const &added, s_havok_stack_pair_array const &removed,
+	c_havok_pair_filter_interface *listener)
 {
 	dispatcher->havok_broadphase_dispatch_pair_changes(added.data, added.size, removed.data, removed.size, listener);
 }

@@ -24,8 +24,9 @@ enum
 #define k_sideways_facing_limit 0.5f
 #define k_vertical_aim_threshold 0.9f
 
-// Snap the aim to a movement axis, allowing a wider sideways range
-// when the unit already faces sideways. Either output may be null.
+// Snaps direction to a movement axis of reference (0 forward, 1 back, 2 left, 3 right).
+// Without usable movement, axis 0 keeps direction in 3D. In planar mode it uses the normalized
+// horizontal direction or the current facing (fallback) if that fails. Either output may be null.
 // @retail 0xe64e0
 void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *direction, vector3f const *fallback,
 	bool three_dimensional, vector3f *result, short *axis_index)
@@ -42,7 +43,8 @@ void unit_snap_facing_to_axis(vector3f const *reference, vector3f const *directi
 			axes[_facing_axis_forward] = *fallback;
 			has_movement = false;
 		}
-		// In 3D both sideways axes are zero. A tie selects left.
+		/* In three dimensions both sideways axes are zero, so a sideways choice returns axis 2
+		   and a zero vector. */
 		axes[_facing_axis_left] = *g_real_math_zero_vector3d;
 	}
 	else

@@ -32,17 +32,18 @@ inline __m128 havok_rotate_by_rows(__m128 const &row0, __m128 const &row1, __m12
 // Express b in the frame of a. The loop rotates the three axes and the position together.
 // Only the position needs the extra subtraction of the rotated origin of a.
 // @retail 0x2da4d0
-void c_query_transform::inverse_product(const c_query_transform *a, const c_query_transform *b)
+void c_query_transform::inverse_product(const c_query_transform *reference, const c_query_transform *source)
 {
 	__m128 row0;
 	__m128 row1;
 	__m128 row2;
-	havok_transform_get_axis_rows(a, row0, row1, row2);
+	havok_transform_get_axis_rows(reference, row0, row1, row2);
 	for (long i = 0; i < 4; i++)
 	{
-		(&axes[0])[i] = havok_rotate_by_rows(row0, row1, row2, (&b->axes[0])[i]);
+		(&axes[0])[i] = havok_rotate_by_rows(row0, row1, row2, (&source->axes[0])[i]);
 	}
-	// The transpose is repeated here to match the original's code.
-	havok_transform_get_axis_rows(a, row0, row1, row2);
-	position = _mm_sub_ps(position, havok_rotate_by_rows(row0, row1, row2, a->position));
+	// The transpose is repeated here to match the original's code. Reading a again here requires the result to be
+	// separate from a.
+	havok_transform_get_axis_rows(reference, row0, row1, row2);
+	position = _mm_sub_ps(position, havok_rotate_by_rows(row0, row1, row2, reference->position));
 }

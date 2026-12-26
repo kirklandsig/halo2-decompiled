@@ -1,10 +1,12 @@
+/* Physics uses the live object's pose and region permutations to place the bodies in its model. */
+
 #ifndef OBJECT_MODEL_TRANSFORMS_H
 #define OBJECT_MODEL_TRANSFORMS_H
 
 struct s_physics_node_matrices;
 
-/* Gets the root transform, node matrices and model references of an object; false when it has no physics
-   model. */
+/* Stores the world transform and references to the model, physics model, node matrices and permutations.
+   Returns false without touching the output if either model is missing. */
 bool __fastcall object_model_bind_transforms(s_physics_node_matrices *matrices, long object_index);
 
 #endif

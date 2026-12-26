@@ -1,4 +1,4 @@
-/* Operations on boxes along the axes: growing one until it holds a set of points, and listing its edges. */
+/* Expands an axis-aligned box to include a list of points in space. */
 
 #ifndef BOX3F_POINTS_AND_EDGES_H
 #define BOX3F_POINTS_AND_EDGES_H

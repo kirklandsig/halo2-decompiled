@@ -43,7 +43,8 @@ void c_havok_placed_query_shape::havok_query_shape_get_description(s_havok_place
 	description->transform.translation = transform.translation;
 }
 
-// The new bounds include the collision tolerance of the world that owns the query shape.
+// Here the hkRigidBody pointer refers to a placed query shape. It must already belong to a world,
+// whose collision tolerance expands the bounds passed to the broad phase.
 // @retail 0x3126f0
 void hkRigidBody::query_shape_set_transform(hkTransform const &transform)
 {
@@ -51,7 +52,8 @@ void hkRigidBody::query_shape_set_transform(hkTransform const &transform)
 	s_havok_query_transform const &placement = (s_havok_query_transform const &)transform;
 	((hkTransform &)self->transform).set(transform);
 	s_havok_query_volume_bounds bounds;
-	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement, ((s_havok_volume_overlap_world *)self->world)->tolerance->value, &bounds);
+	((c_havok_query_volume_shape *)self->body.shape)->get_bounds(placement,
+		((s_havok_volume_overlap_world *)self->world)->tolerance->value, &bounds);
 	self->havok_volume_update_overlaps(&bounds);
 }
 
@@ -59,5 +61,6 @@ void hkRigidBody::query_shape_set_transform(hkTransform const &transform)
 // @retail 0x312760
 void c_havok_placed_query_shape::havok_query_shape_get_bounds(s_havok_query_volume_bounds *bounds_out) const
 {
-	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform, ((s_havok_volume_overlap_world *)world)->tolerance->value, bounds_out);
+	((c_havok_query_volume_shape *)body.shape)->get_bounds(transform,
+		((s_havok_volume_overlap_world *)world)->tolerance->value, bounds_out);
 }

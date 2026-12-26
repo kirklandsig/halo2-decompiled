@@ -19,8 +19,8 @@ struct s_bitmap_element *bitmap_tag_get_bitmap(long group_index, short bitmap_in
 }
 
 // A missing tag gives NONE and a tag without sequences gives image 0. Nonnegative sequence indices wrap.
-// A run of whole images takes priority over sprites. Only the run wraps the frame index.
-// If neither yields an image, the frame index itself selects the bitmap.
+// A run of whole images takes priority over sprites and wraps the frame index. For sprites the caller
+// must supply a valid frame index. If the selected index is NONE, the frame index selects the bitmap.
 // @retail 0x137590
 long bitmap_tag_get_sequence_bitmap_index(long group_index, short frame_index, short sequence_index)
 {

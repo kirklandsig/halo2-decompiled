@@ -24,8 +24,7 @@ enum
 	k_candidate_ring_size = 256,
 	k_block_slot_mask = 0xffff,
 	k_block_salt_shift = 16,
-	k_block_alignment_bits = 0,
-	k_block_pool_mark = 1
+	k_block_alignment_bits = 0
 };
 
 // Sets up an allocator without blocks. The data array of maximum_count blocks is built right behind manager,
@@ -39,7 +38,7 @@ void physical_memory_allocator_setup(s_page_cache_allocator *manager, const char
 
 	record_pool_initialize_in_place(block_pool, name, maximum_count, sizeof(s_physical_block),
 		k_block_alignment_bits, g_memory_noop_allocator);
-	block_pool->valid = k_block_pool_mark;
+	block_pool->valid = 1;
 	record_pool_release_all(block_pool);
 
 	memset(manager, 0, sizeof(s_page_cache_allocator));
@@ -125,7 +124,8 @@ void s_page_cache_allocator::block_delete(long handle)
 	record_pool_release(blocks, handle);
 }
 
-// The page-count change uses the bitmap search in data_find_index and forces this step inline.
+// When resizing the cache, visit occupied record slots in bitmap order. Deleting the current
+// block leaves the next slot to search unchanged.
 PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;
@@ -135,7 +135,7 @@ PRIVATE __forceinline byte *physical_memory_next_block(s_record_pool_iterator *i
 	{
 		record = pool->data + pool->size * next_index;
 		iterator->index = next_index;
-		// Reading block->salt directly turns this 16-bit load into a 32-bit load.
+		// Keep the 16-bit read. The salt forms the high half of the block handle.
 		iterator->datum_index = (*(short *)(record + (long)offsetof(s_physical_block, salt)) << k_block_salt_shift) | next_index;
 	}
 	else
@@ -180,7 +180,8 @@ long physical_memory_used_pages(s_page_cache_allocator *physical, long age)
 	iterator.datum_index = NONE;
 	while ((block = (s_physical_block *)data_iterator_next_inlined(&iterator)) != NULL)
 	{
-		if ((dword)(block->time + age) >= (dword)physical->time || physical->busy_proc && physical->busy_proc(iterator.datum_index))
+		if ((dword)(block->time + age) >= (dword)physical->time ||
+			physical->busy_proc && physical->busy_proc(iterator.datum_index))
 		{
 			used_pages += block->pages;
 		}
@@ -188,8 +189,9 @@ long physical_memory_used_pages(s_page_cache_allocator *physical, long age)
 	return used_pages;
 }
 
-/* A candidate starts at offset, just after previous (NONE at the start of the list).
-   Its time is the most recent use of any block in its pages, or zero for free space. */
+/* offset is the first page of the span. previous is the block to insert after, or NONE to insert
+   at the head. A gap can separate that block from offset. The span's time is the most recent use
+   of any block in it, or zero for free space. */
 struct s_block_candidate
 {
 	long previous;
@@ -368,6 +370,8 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 						best = *candidate;
 						have_best = true;
 					}
+					// Earlier starts have at least as many pages, so the spans that fit
+					// always come off the head of the ring.
 					head = (head + 1) % k_candidate_ring_size;
 				}
 			}

@@ -1,9 +1,9 @@
-/* The prismatic joint description table uses this initializer to build a description in supplied storage. */
+/* A sliding joint starts without friction or a practical limit on travel. */
 
 #ifndef HAVOK_PRISMATIC_DESCRIPTION_DEFAULTS_H
 #define HAVOK_PRISMATIC_DESCRIPTION_DEFAULTS_H
 
-/* The slide axes start at zero, with travel limits of -FLT_MAX and FLT_MAX and no friction. */
+/* Construct in the supplied storage with zero pivots and axes and travel from -FLT_MAX to FLT_MAX. */
 void __cdecl havok_prismatic_description_initialize(void *storage);
 
 #endif

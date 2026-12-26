@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
-// Squads choose seats by type. Scripts filter them by control and occupancy.
+/* Finds seats in vehicles: by kind when a squad is placed, and through the seat filters of the scenario for
+   scripts. The last two functions pass a creature's events on to its swarm. */
 
 #include "base_definitions.h"
 #include "unit_record.h"
@@ -61,8 +62,8 @@ struct s_scenario_seat_filters_view
 };
 CHECK_OFFSET(s_scenario_seat_filters_view, seat_filters, 0x22c);
 
-// The first free match wins. When asked for occupancy, keep counting all seated units
-// on the vehicle and its variant children even after finding a match.
+// The first free match wins. Add every occupied seat in the collected list to occupied_count
+// if supplied, including seats of other types and seats on variant children.
 // @retail 0x200ee0
 short squad_find_available_seat(long object_index, short mode, long *selected_object, short *occupied_count)
 {
@@ -89,8 +90,6 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 			s_unit_seat_definition *seat_definition = seat->definition;
 			if (seat_definition->squad_seat_type == _squad_seat_none)
 				continue;
-
-			// Transport seats are reserved for vehicles when actors board.
 			switch (mode)
 			{
 			case k_actor_seat:
@@ -142,6 +141,7 @@ short squad_find_available_seat(long object_index, short mode, long *selected_ob
 
 // Searches the squad's vehicle chain for the requested definition and a free seat for mode.
 // Return the seat owner on the least occupied vehicle. The first vehicle wins ties.
+// Seat type 5 and vehicle-only placement skip reuse so the caller can create a new vehicle.
 // @retail 0x201010
 long squad_choose_vehicle_for_seat(long object_index, short palette_index, short mode, short *seat_index)
 {
@@ -150,13 +150,13 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 	(void)&mode;
 	(void)&seat_index;
 	long result = NONE;
-	long selected = NONE;
+	long best_seat_owner = NONE;
 	short const *palette_reference = &palette_index;
 	short fewest_occupied = k_initial_occupancy_limit;
 	short best_seat;
 	if (mode != k_mode_for_seat_type_5 && mode != k_spawn_vehicle_only && object_index != NONE)
 	{
-		// Keep the byte stride. Indexing a typed palette changes the generated loop.
+		// Keep the byte stride when locating the requested vehicle definition.
 		byte *palette_entry = g_scenario->vehicle_palette + *palette_reference * (long)sizeof(s_scenario_palette_entry);
 		do
 		{
@@ -169,7 +169,7 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 				short seat = squad_find_available_seat(object_index, mode, &selected_object, (short *)&occupied);
 				if (seat != NONE && (short)occupied < fewest_occupied)
 				{
-					selected = selected_object;
+					best_seat_owner = selected_object;
 					fewest_occupied = (short)occupied;
 					best_seat = seat;
 					if (!(short)occupied)
@@ -178,10 +178,10 @@ long squad_choose_vehicle_for_seat(long object_index, short palette_index, short
 			}
 			object_index = vehicle->next_squad_vehicle_index;
 		} while (object_index != NONE);
-		if (selected != NONE)
+		if (best_seat_owner != NONE)
 		{
 			*seat_index = best_seat;
-			result = selected;
+			result = best_seat_owner;
 		}
 	}
 	return result;
@@ -246,7 +246,8 @@ long unit_collect_filtered_seats(long unit_index, long filter_range, long seat_t
 			valid = TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
 			break;
 		case _seat_filter_passenger:
-			valid = !TEST_FIELD_BIT(seat->definition->flags.can_steer) && !TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
+			valid = !TEST_FIELD_BIT(seat->definition->flags.can_steer) &&
+				!TEST_FIELD_BIT(seat->definition->flags.controls_weapon);
 			break;
 		case _seat_filter_steering:
 			valid = TEST_FIELD_BIT(seat->definition->flags.can_steer);
@@ -293,7 +294,8 @@ bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)
 	return result;
 }
 
-// At the end of a requested animation the swarm may turn the creature's parent into an actor.
+// When the animation ends, the swarm can revive the dead biped the creature rides
+// and try to give it an actor in the swarm leader's squad.
 // @retail 0x2116c0
 void creature_on_animation_end(long object_index, long active_stance, long current_set)
 {

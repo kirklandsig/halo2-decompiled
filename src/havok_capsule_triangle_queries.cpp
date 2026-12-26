@@ -296,6 +296,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 	{
 		return;
 	}
+
+	// Bits 0 to 2 mark the edges an end lies inside. Bit 3 marks an end below the face.
 	int signs[k_capsule_endpoint_count];
 	signs[0] = _mm_movemask_ps(heights[0]);
 	signs[1] = _mm_movemask_ps(heights[1]);
@@ -305,12 +307,14 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 		// three edges.
 		float const along = heights[0].m128_f32[3] / (heights[0].m128_f32[3] - heights[1].m128_f32[3]);
 		__m128 const along4 = havok_capsule_triangle_splat(along);
-		__m128 const crossing = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along4), heights[0]), _mm_mul_ps(along4, heights[1]));
+		__m128 const crossing = _mm_add_ps(
+			_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along4), heights[0]),
+			_mm_mul_ps(along4, heights[1]));
 		if ((_mm_movemask_ps(crossing) & k_inside_all_edges_mask) == k_inside_all_edges_mask)
 		{
-			// The segment passes through the triangle itself. The one contact, always the second of the
-			// three, is the shortest way out: the nearer to the plane of the ends that lie over the triangle,
-			// or an edge.
+			// The segment crosses the triangle itself. Keep just one contact in slot 1.
+			// First try escaping through a face using the end nearest the plane whose projection
+			// lies inside the triangle. Then try escaping past each edge.
 			s_havok_capsule_triangle_candidate *contact = &contacts[1];
 			contact->point(3) = -k_float_max;
 			for (int end = 0; end < k_capsule_endpoint_count; end++)
@@ -346,7 +350,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				float scale = change.m128_f32[3];
 				float slope = change.m128_f32[edge];
 				float const inverse = 1.0f / (slope * slope + rise_squared);
-				// Written this way to match the original's code.
+				// Find the squared distance to the edge's line using the height and signed edge distance. Written
+				// this way to match the original's code.
 				float const volatile &height_for_offset = heights[0].m128_f32[3];
 				float const offset = height_for_offset * slope - change.m128_f32[3] * heights[0].m128_f32[edge];
 				float const distance_squared = offset * offset * inverse;
@@ -356,7 +361,10 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					if (at > -0.0001f && at < 1.0001f)
 					{
 						__m128 plane;
-						havok_capsule_triangle_set_vector(plane, planes.rows[0].value.m128_f32[edge], planes.rows[1].value.m128_f32[edge], planes.rows[2].value.m128_f32[edge]);
+						havok_capsule_triangle_set_vector(plane,
+							planes.rows[0].value.m128_f32[edge],
+							planes.rows[1].value.m128_f32[edge],
+							planes.rows[2].value.m128_f32[edge]);
 						if (change.m128_f32[3] < 0.0f)
 						{
 							scale = -change.m128_f32[3];
@@ -369,7 +377,11 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						contact->normal = havok_capsule_triangle_normalized(_mm_add_ps(plane, _mm_mul_ps(slope4, normal)));
 						__m128 const at4 = havok_capsule_triangle_splat(at);
 						float const depth = -distance;
-						contact->point = _mm_add_ps(_mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, at4), ends[0]), _mm_mul_ps(at4, ends[1])), _mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - depth), contact->normal.value));
+						contact->point = _mm_add_ps(
+							_mm_add_ps(
+								_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, at4), ends[0]),
+								_mm_mul_ps(at4, ends[1])),
+							_mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - depth), contact->normal.value));
 						contact->point(3) = depth - radius;
 					}
 				}
@@ -395,8 +407,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 				contacts[0].point(3) = tolerance;
 				contacts[1].point(3) = tolerance;
 				contacts[2].point(3) = tolerance;
-				__m128 segment[2];
-				vector_constructor_iterator(segment, sizeof(__m128), 2, havok_noop_constructor);
+				__m128 segment[k_capsule_endpoint_count];
+				vector_constructor_iterator(segment, sizeof(__m128), k_capsule_endpoint_count, havok_noop_constructor);
 				int mask = signs[0] | signs[1];
 				int bit = 1;
 				for (int edge = 0; edge < k_triangle_edge_count; bit <<= 1, edge++)
@@ -407,11 +419,12 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					}
 					segment[0] = corners[g_havok_triangle_neighbor_table[edge + 2]];
 					segment[1] = corners[g_havok_triangle_neighbor_table[edge]];
-					havok_capsule_segment_get_contacts((s_havok_capsule_segment_body const *)capsule_body, segment, triangle->radius, (s_havok_capsule_segment_contact *)contacts);
+					havok_capsule_segment_get_contacts((s_havok_capsule_segment_body const *)capsule_body,
+						segment, triangle->radius, (s_havok_capsule_segment_contact *)contacts);
 				}
 				return;
 			}
-			// The jump into the loop is written this way to match the original's code.
+			// Jump straight to one edge search for both ends. The break below skips the second pass.
 			outside = true;
 			goto edges;
 		}
@@ -485,7 +498,10 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 					}
 					else
 					{
-						havok_capsule_triangle_set_vector(closest.offset, planes.rows[0].value.m128_f32[edge], planes.rows[1].value.m128_f32[edge], planes.rows[2].value.m128_f32[edge]);
+						havok_capsule_triangle_set_vector(closest.offset,
+							planes.rows[0].value.m128_f32[edge],
+							planes.rows[1].value.m128_f32[edge],
+							planes.rows[2].value.m128_f32[edge]);
 						across = havok_capsule_triangle_cross(direction, side);
 						float length_squared;
 						_mm_store_ss(&length_squared, havok_capsule_triangle_sum_xyz(_mm_mul_ps(across, across)));
@@ -503,7 +519,8 @@ __forceinline void havok_capsule_triangle_find_contacts(void const *capsule_body
 						across = _mm_xor_ps(across, *(__m128 const *)g_havok_vector_sign_mask);
 						distance = -dot;
 					}
-					contact->point = _mm_add_ps(closest.first_point, _mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - distance), across));
+					contact->point = _mm_add_ps(closest.first_point,
+						_mm_mul_ps(havok_capsule_triangle_splat(triangle->radius - distance), across));
 					contact->point(3) = distance - radius;
 					contact->normal = across;
 				}
@@ -646,7 +663,8 @@ void c_havok_capsule_triangle_distance::havok_capsule_triangle_agent_closest(voi
 	s_havok_capsule_triangle_contact contact;
 	contact.a = capsule_body;
 	contact.b = triangle_body;
-	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input, &((s_havok_capsule_triangle_weights_view const *)this)->measures, &contact))
+	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input,
+		&((s_havok_capsule_triangle_weights_view const *)this)->measures, &contact))
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&contact);
 	}
@@ -663,7 +681,8 @@ void __cdecl havok_capsule_triangle_closest_points(void const *capsule_body, voi
 	s_havok_capsule_triangle_contact contact;
 	contact.a = capsule_body;
 	contact.b = triangle_body;
-	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input, (s_havok_triangle_measures const *)&measures, &contact))
+	if (havok_capsule_triangle_get_closest(capsule_body, triangle_body, input,
+		(s_havok_triangle_measures const *)&measures, &contact))
 	{
 		((c_havok_capsule_triangle_collector *)collector)->add_contact(&contact);
 	}
@@ -685,7 +704,8 @@ void c_havok_capsule_triangle_overlap::havok_capsule_triangle_agent_penetrations
 {
 	havok_timer_try_append("TtCapsuleTriangle");
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)capsule_body;
-	havok_capsule_triangle_report_overlap(capsule_side, triangle_body, input, &((s_havok_capsule_triangle_weights_view const *)this)->measures, collector);
+	havok_capsule_triangle_report_overlap(capsule_side, triangle_body, input,
+		&((s_havok_capsule_triangle_weights_view const *)this)->measures, collector);
 	havok_timer_try_append("Et");
 }
 
@@ -697,6 +717,7 @@ void __cdecl havok_capsule_triangle_penetrations(void const *capsule_body, void 
 	s_havok_triangle_measures measures;
 	havok_triangle_get_normalization_factors(((s_havok_capsule_triangle_body const *)triangle_body)->shape->points, &measures);
 	s_havok_capsule_triangle_body const *capsule_side = (s_havok_capsule_triangle_body const *)capsule_body;
-	havok_capsule_triangle_report_overlap(capsule_side, triangle_body, input, (s_havok_triangle_measures const *)&measures, collector);
+	havok_capsule_triangle_report_overlap(capsule_side, triangle_body, input,
+		(s_havok_triangle_measures const *)&measures, collector);
 	havok_timer_try_append("Et");
 }

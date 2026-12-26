@@ -8,8 +8,8 @@
 struct s_hud_marker_pointer_view;
 struct s_hud_marker_pointer_placement;
 
-/* Draws the pointer of a marker. The result is its scaled height in pixels, or zero if no bitmap is available.
-   Even a fully transparent pointer reserves its height. */
+/* Return the scaled height in whole pixels or zero without a usable label, bitmap and shader.
+   At the edge only a marker marked never_fades stays visible. A transparent pointer still reserves space. */
 real __fastcall hud_marker_draw_pointer(
 	s_hud_marker_pointer_view const *marker, s_hud_marker_pointer_placement const *placement);
 

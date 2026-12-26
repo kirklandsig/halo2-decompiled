@@ -1,5 +1,8 @@
 // @flags /O2 /Gr
 
+/* Builds a collision BSP's surface collection, search tree and wrapper in the tag's own storage.
+   Collision models and instances of level geometry use the same construction. */
+
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "havok_reference.h"
@@ -49,9 +52,9 @@ CHECK_OFFSET(s_bsp_shape_storage, tree_code, 0x68);
 CHECK_SIZE(s_bsp_shape_storage, 0x70);
 
 // @retail 0x246c60
-void collision_bsp_construct_shapes(long shape_storage, void *block)
+void collision_bsp_construct_shapes(long shape_storage, void *collision_bsp)
 {
-	s_havok_bsp_shape_source *source = (s_havok_bsp_shape_source *)block;
+	s_havok_bsp_shape_source *source = (s_havok_bsp_shape_source *)collision_bsp;
 	s_bsp_shape_storage *storage = (s_bsp_shape_storage *)shape_storage;
 
 	if (source->count > 0)

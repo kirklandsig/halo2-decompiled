@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// These queries append surface keys from tree cells that overlap a sphere or box.
+// These queries append candidate child keys from tree cells that overlap a sphere or box.
+// In a level tree, a key can identify a whole geometry instance.
 // Each query keeps its search state on the stack.
 #include <xmmintrin.h>
 
@@ -65,10 +66,10 @@ void c_surface_query_library::query_sphere(const __m128 *sphere, s_surface_key_a
 
 // The search uses the transformed box's axis-aligned bounds, expanded on each side by the tolerance.
 // @retail 0x2df610
-void c_surface_query_library::query_box(const c_query_transform *matrix, const __m128 *extent, float tolerance, s_surface_key_array *keys)
+void c_surface_query_library::query_box(const c_query_transform *matrix, const __m128 *half_extents, float tolerance, s_surface_key_array *keys)
 {
 	c_havok_tree_box_query query;
-	query.havok_tree_query_transformed_box(tree, matrix, extent, tolerance, keys);
+	query.havok_tree_query_transformed_box(tree, matrix, half_extents, tolerance, keys);
 }
 
 // The search converts the two corners directly to the tree's fixed-point grid.

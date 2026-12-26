@@ -19,9 +19,10 @@ In `objects_search_by_radius`, bits 0 and 1 select the collidable and noncollida
 The other mask selects object types. Zero means all in either mask. A further hit beyond the
 output capacity ends the search.
 
-Movement does not always require a new cluster search. A shift of the bounds centre over 0.1
-units or any change of radius renews membership. Objects outside the clusters update without
-joining.
+`object_update_bounding_sphere` uses the object's bounding sphere or, if the definition
+requests it, its dynamic light sphere. It renews cluster membership if the chosen centre
+moves more than 0.1 units from its last recorded position or the radius changes. Objects
+outside the clusters update without joining.
 
 ## Regions and appearance
 
@@ -29,8 +30,8 @@ joining.
 change records. A zero region name in `object_set_permutation_by_name` selects all regions. A
 zero permutation name leaves nothing to show. A name missing from a region leaves that region alone.
 
-For damage, `object_region_change_damage_state` uses `NONE` to select all regions. A lower
-damage state needs force. Even a request with no matching variant choice updates effects and
-physics.
+In `object_region_change_damage_state`, `region_index` of `NONE` selects all regions.
+A `state` of `NONE` keeps each region's current damage state. Lowering the state requires
+`force`. Even a request with no matching variant choice updates effects and physics.
 
 [object_transforms.cpp](../../src/object_transforms.cpp) · [object_queries.cpp](../../src/object_queries.cpp) · [object_attachment.cpp](../../src/object_attachment.cpp) · [marker_accessors.cpp](../../src/marker_accessors.cpp) · [object_regions.cpp](../../src/object_regions.cpp)

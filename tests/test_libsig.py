@@ -1,3 +1,8 @@
+"""Pytest checks how libsig identifies library functions despite relocated addresses.
+
+The unit tests build COFF objects in memory. The two integration tests
+require the Xbox SDK and retail XBE.
+"""
 import os
 import struct
 
@@ -7,8 +12,12 @@ from libsig import Signature, find, library_signatures, object_signatures
 
 
 def coff(code, relocs, symbols):
-    """A minimal i386 COFF object: one .text section.
-    relocs: [(offset, type)], symbols: [(name, offset)] (external functions)."""
+    """Return an i386 COFF object with code in a single .text section.
+
+    relocs contains (offset, type) pairs for ten-byte relocation records.
+    symbols contains (name, offset) pairs for external functions. Both
+    offsets are relative to the start of code.
+    """
     nsyms = len(symbols)
     header_size, section_size = 20, 40
     raw = header_size + section_size
@@ -18,11 +27,13 @@ def coff(code, relocs, symbols):
     sect = struct.pack('<8sIIIIIIHHI', b'.text', 0, 0, len(code), raw, rel, 0, len(relocs), 0, 0x60000020)
     body = code + b''.join(struct.pack('<IIH', off, 0, kind) for off, kind in relocs)
     syms = b''.join(struct.pack('<8sIhHBB', n.encode().ljust(8, b'\0'), off, 1, 0x20, 2, 0) for n, off in symbols)
+    # The empty COFF string table contains only its four-byte length.
     return head + sect + body + syms + struct.pack('<I', 4)
 
 
 def test_object_signature_masks_relocations():
     code = bytes.fromhex('55 8bec a1 00000000 5d c3'.replace(' ', ''))
+    # The DIR32 relocation (0x06) covers the four-byte address after opcode A1.
     sigs = object_signatures(coff(code, [(4, 0x06)], [('_f', 0)]))
     assert len(sigs) == 1 and sigs[0].name == '_f'
     assert sigs[0].mask == bytes([1, 1, 1, 1, 0, 0, 0, 0, 1, 1])

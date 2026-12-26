@@ -6,8 +6,9 @@
 #include <xtl.h>
 #include <xonline.h>
 
-/* Starts the task and returns its index, or NONE. The results come from online_teams_enumerate_get_results
-   and online_team_get_details. */
+/* Use the signed-in controller to look up the clans of xuid, which can belong to another player.
+   Return the task index for online_teams_enumerate_get_results and online_team_get_details,
+   or NONE if the request could not start. */
 long __fastcall online_teams_enumerate(long controller_index, XUID const *xuid);
 
 #endif

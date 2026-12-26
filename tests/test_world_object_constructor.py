@@ -1,4 +1,10 @@
-"""Retail checks for shared world-object records and their bounds caller."""
+"""Compare the Havok world-object constructor and a placed shape's bounds
+query with their retail counterparts in Unicorn.
+
+Run pytest tests/test_world_object_constructor.py with the solver_images fixture.
+The test checks the constructed object, reference counts and the arguments
+passed to the shape's virtual get_bounds method.
+"""
 import random
 import struct
 
@@ -13,6 +19,9 @@ BOUNDS = STOP + 0x10
 
 
 def symbol(mapping, name):
+    """Return the compiled address, selecting the constructor that takes
+    a c_havok_referenced_object pointer and a long.
+    """
     found = {s.va for s in mapping.find(name)
              if name != 'c_havok_world_object::c_havok_world_object' or 'PAVc_havok_referenced_object@@J@Z' in s.name}
     assert len(found) == 1, (name, found)
@@ -20,9 +29,16 @@ def symbol(mapping, name):
 
 
 def execute(uc, ctor, bounds, table, seed, precision):
+    """Run both methods with the given x87 control word and expected vtable.
+
+    Return heap snapshots after construction and the bounds query, plus
+    the recorded calls to the shape's get_bounds method.
+    """
     rng = random.Random(seed)
     data = bytearray(rng.getrandbits(8) for _ in range(65536))
+
     def put(at, fmt, *values):
+        """Pack little-endian values into the heap image at virtual address at."""
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
     reference = [0, SHAPE, OBJECT][seed % 3]
     put(OBJECT + 4, '2H', rng.randrange(65536), rng.randrange(65536))
@@ -31,9 +47,15 @@ def execute(uc, ctor, bounds, table, seed, precision):
     uc.mem_write(HEAP, bytes(data))
     uc.mem_write(STOP, b'\xc3' * 4096)
     events = []
+
     def words(at, n=1):
+        """Read n unsigned 32-bit words from emulated memory."""
         return struct.unpack('<' + 'I' * n, uc.mem_read(at, n * 4))
+
     def hook(machine, pc, size, unused):
+        """Stand in for the shape's get_bounds method. Check its arguments
+        and copy 32 bytes of the transform into the two-corner output buffer.
+        """
         if pc != BOUNDS:
             return
         sp, this = machine.reg_read(r.UC_X86_REG_ESP), machine.reg_read(r.UC_X86_REG_ECX)
@@ -49,7 +71,9 @@ def execute(uc, ctor, bounds, table, seed, precision):
         machine.reg_write(r.UC_X86_REG_EIP, words(sp)[0])
         machine.reg_write(r.UC_X86_REG_ESP, sp + 16)
     hook_id = uc.hook_add(UC_HOOK_CODE, hook)
+
     def call(entry, args):
+        """Call a method on OBJECT, check the calling convention and return EAX."""
         sp = STACK + 0x8000 + (seed % 4) * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
         uc.mem_write(sp, struct.pack('<' + 'I' * (1 + len(args)), STOP, *args))
@@ -73,16 +97,23 @@ def execute(uc, ctor, bounds, table, seed, precision):
         assert call(ctor, (reference, value)) == OBJECT
         assert words(OBJECT)[0] == table
         constructed = bytearray(uc.mem_read(HEAP, 65536))
+        # The two images have different vtable addresses. Check each address
+        # above and clear it in both heap snapshots before comparing them.
         struct.pack_into('<I', constructed, 0, 0)
         assert constructed[4:6] == data[4:6]
-        assert words(OBJECT + 8, 13) == (0, reference, 0xffffffff, 0, 0, 0, 0, value,
-                                       0, OBJECT, 0, 0, 0x80000000)
+        # After the vtable, size and reference count come the world pointer,
+        # collidable body, broad-phase handle and property list.
+        assert words(OBJECT + 8, 13) == (0,
+                                        reference, 0xffffffff, 0, 0,
+                                        0, 0, value,
+                                        0, OBJECT, 0, 0, 0x80000000)
         expected_count = 2 if reference == OBJECT else 1
         assert struct.unpack('<H', uc.mem_read(OBJECT + 6, 2))[0] == expected_count
         if reference == SHAPE:
             old = struct.unpack_from('<H', data, SHAPE - HEAP + 6)[0]
             assert struct.unpack('<H', uc.mem_read(SHAPE + 6, 2))[0] == (old + 1) & 0xffff
-        # Run an existing exact descendant caller through the newly shared shape field.
+        # Give the placed shape a world and a collision shape. Its bounds
+        # query reads world->tolerance->value and calls get_bounds in slot 6.
         for at, val in [(OBJECT + 8, WORLD), (OBJECT + 12, SHAPE), (SHAPE, TABLE),
                         (TABLE + 24, BOUNDS), (WORLD + 0xcc, TOLERANCE)]:
             uc.mem_write(at, struct.pack('<I', val))

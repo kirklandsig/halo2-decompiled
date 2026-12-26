@@ -151,7 +151,7 @@ void c_replication_entity_channel::release_all_entities()
 	while (sent_packets != 0)
 		packet_retired(sent_packets->key, false);
 
-	long cleared = _replication_entity_absent;
+	long cleared = 0;
 	s_replication_channel_entity *entry = entries;
 	for (long slot = 0; slot < k_entity_slot_count; slot++, entry++)
 	{

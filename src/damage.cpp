@@ -954,7 +954,7 @@ void __stdcall object_mark_body_depleted(long object_index, s_damage_owner const
 			unit_rider_iterator_begin(&iterator, object->parent_object_index);
 			while (unit_rider_iterator_next(&iterator))
 			{
-				if (iterator.child_short != NONE && iterator.child_index != object_index)
+				if (iterator.parent_seat_index != NONE && iterator.child_index != object_index)
 					last = false;
 			}
 			if (last)
@@ -1138,7 +1138,8 @@ static inline real damage_distance_squared3d(point3f const *first, point3f const
 }
 
 /* Searches for up to 64 targets, including players in the wider feedback radius. Each gets a copy of
-   the event. Outside client mode the blast also hits breakable surfaces. Returns the last player unit
+   the event. ignore_object_index skips a target in this search. event->ignored_object_index excludes
+   an object from cover tests and damage passed to riders. Returns the last player unit
    tested, otherwise the first unit, the last object or NONE, even if cover blocked the blast. */
 // @retail 0xd6c80
 long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_index)
@@ -1226,7 +1227,7 @@ long __stdcall damage_apply_in_radius(s_damage_event *event, long ignore_object_
 		}
 	}
 
-	// Only the host can break surfaces.
+	// Only distributed clients skip the test for breakable surfaces around the blast origin.
 	if (g_current_game->simulation_mode != _simulation_distributed_client)
 		breakable_surface_apply_area_damage(event);
 
@@ -1679,7 +1680,7 @@ bool __stdcall damage_object_has_riders(long object_index, bool players_only, bo
 		{
 			do
 			{
-				if (iterator.child_short == NONE)
+				if (iterator.parent_seat_index == NONE)
 					continue;
 				if (players_only)
 				{
@@ -1857,10 +1858,11 @@ void damage_apply_to_shield(long object_index, s_damage_effect_definition const 
 		}
 
 		shield_damage = multiplier * shield_damage;
-		real absorbed = inverse_maximum_shield * shield_damage;
-		accumulator->shield_damage = absorbed;
-		object->shield_vitality -= absorbed;
-		if (object->shield_vitality > 0.0f && definition->side_effect == _damage_side_effect_drain_shield && event->in_shield_bypass_radius)
+		real shield_damage_fraction = inverse_maximum_shield * shield_damage;
+		accumulator->shield_damage = shield_damage_fraction;
+		object->shield_vitality -= shield_damage_fraction;
+		if (object->shield_vitality > 0.0f && definition->side_effect == _damage_side_effect_drain_shield &&
+			event->in_shield_bypass_radius)
 			object->shield_vitality = 0.0f;
 
 		// Undo the armor factor on overflow before passing it to the body.
@@ -2157,7 +2159,7 @@ void damage_apply_to_body(long object_index, s_damage_effect_definition const *d
 			}
 		}
 
-		// Let the region absorb its share before reducing body vitality.
+		// An absorbing region spares the body and leaves the damage for the next object in the chain.
 		damage = damage_route_hit_to_region(info, accumulator->hit_material, object_index, &event->owner, damage, inverse_maximum_body,
 			accumulator);
 
@@ -2267,7 +2269,7 @@ void damage_start_permutation_effect(long object_index, long marker_name, long e
 			marker_name = _marker_effect_node_zero_fallback;
 		object_find_markers(object_index, marker_name, &marker, 1, false);
 		object_root_read_velocities(object_index, &velocity, NULL);
-		// The first two markers point down and up. The third follows the model.
+		// The first two markers point down and up. The third uses the model marker's initial direction.
 		effect_markers_set_vertical(&marker.matrix.position, markers);
 		markers[_damage_effect_object_marker].name = marker_name;
 		markers[_damage_effect_object_marker].position = marker.matrix.position;
@@ -2837,7 +2839,6 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 	report->shield_damage = accumulator->shield_damage;
 	report->origin = event->origin;
 	report->owner = event->owner;
-	// The hit multiplier scales the damage independently of screen feedback.
 	report->scale = event->damage_multiplier * event->scale;
 	report->feedback_scale = event->feedback_scale;
 	report->reaction_animation_index = accumulator->reaction_animation_index;
@@ -2850,7 +2851,7 @@ void damage_build_object_report(s_damage_event const *event, s_damage_region_acc
 		report->direction = event->direction;
 	report->damage_kind = event->attack_category;
 
-	// Combine the hit rules and the outcome for this object. The network sends only some of these flags.
+	// Combine the event flags and the outcome for this object. The network sends only some of these flags.
 	if (accumulator->flags & k_damage_result_body_depleted)
 		report->flags |= k_damage_report_body_depleted;
 	if (accumulator->flags & k_damage_result_delete_object)
@@ -3406,7 +3407,7 @@ void __stdcall damage_apply_to_object(s_damage_event *event, long object_index, 
 					damage_apply_to_body(current_index, definition, event, &accumulator);
 				}
 
-				// Record vitality once. A later hit on the original target can still replace the material.
+				// Record vitality on the first damaging step. Reaching the original target still replaces the material, and a zero-damage pass on its shield replaces both.
 				if (!recorded_vitality &&
 					(accumulator.shield_damage > k_real_epsilon || accumulator.unknown24 > k_real_epsilon ||
 						accumulator.body_damage > k_real_epsilon))
@@ -3820,7 +3821,7 @@ bool damage_constraint_is_loosened(long object_index, long constraint_type, long
 }
 
 /* Clears an object's damage flags and restores those of its regions that can be. The vitality stays as it is,
-   and a network client does nothing. */
+   and a distributed client does nothing. */
 // @retail 0xdb5c0
 void object_restore_damage_state(long object_index)
 {
@@ -3924,8 +3925,8 @@ void new_hud_lower_shown_shield(long player_index, real amount);
 bool game_is_distributed_client();
 
 /* Advances delayed stages, kill requests, recharge and damage decay by one tick. Returns whether
-   updates should continue. Actor settings can override the recharge rates and damage decay
-   times in the model. */
+   updates should continue. Actor settings can override the model's recharge rates and the
+   default delays and fade times for recent and lingering damage. */
 // @retail 0xd5de0
 bool object_advance_timers(long object_index)
 {
@@ -4222,6 +4223,7 @@ bool object_advance_timers(long object_index)
 			(char *)&object->body_damage_ticks, (byte const *)settings);
 		if (TEST_FIELD_BIT(object->damage_flags.overrides_shield_damage_decay))
 		{
+			// During a scripted fade, lingering_shield_damage holds the change per tick set by object_fade_start.
 			if ((char)object->shield_damage_ticks > 0)
 			{
 				object->shield_damage_ticks--;
@@ -4468,7 +4470,8 @@ long damage_find_physics_root_region(long object_index)
 	return result;
 }
 
-/* Each bit in valid identifies a node with a saved transform and velocities. */
+/* Each simulated body's first rigid body index in the physics model selects its bit in valid
+   and its saved transform and velocities. */
 struct s_havok_node_states
 {
 	dword valid[k_maximum_saved_nodes / k_bits_per_dword];

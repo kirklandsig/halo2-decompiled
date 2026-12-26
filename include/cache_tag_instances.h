@@ -5,7 +5,8 @@
 
 struct s_cache_tag_instance;
 
-/* Returns the entry of a tag, or NULL if the index is out of range or belongs to another tag. */
+/* Uses the signed low word as a slot in the loaded map. Returns null for an out-of-range slot
+   or if the stored tag index differs from the full index supplied. */
 s_cache_tag_instance *__fastcall cache_tag_instance_get(long tag_index);
 
 #endif

@@ -10,7 +10,7 @@ int c_havok_shape_list::next(int index) const
 	index++;
 	if (index >= count)
 	{
-		index = -1;
+		index = NONE;
 	}
 	return index;
 }

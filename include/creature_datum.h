@@ -1,10 +1,14 @@
+/* Control requests, motion and damage timers kept on each creature in the object pool. */
+
 #ifndef CREATURE_DATUM_H
 #define CREATURE_DATUM_H
 
 #include "object_datum.h"
 #include "layout_checks.h"
 
-/* Bit 0 at +0x12c tells the creature to follow its control request. */
+enum { k_creature_physics_size = 0x204 - 0x17c };
+
+/* The controller enables requests. The creature update tracks animation and contact with the ground. */
 struct s_creature_flags
 {
 	union
@@ -13,9 +17,9 @@ struct s_creature_flags
 		byte low;
 		struct
 		{
-			word flag0 : 1;
+			word is_controlled : 1;
 			word is_playing_request : 1;
-			word keeps_request_active : 1;
+			word keeps_request_active : 1; /* keep the request when the animation ends */
 			word death_animation_finished : 1;
 			word has_animation_motion : 1;
 			word is_airborne : 1;
@@ -24,50 +28,28 @@ struct s_creature_flags
 		};
 	};
 };
+CHECK_SIZE(s_creature_flags, 0x2);
+CHECK_OFFSET(s_creature_flags, low, 0x0);
+CHECK_OFFSET(s_creature_flags, value, 0x0);
 
+/* The controller supplies movement and animation together. The animation update also uses the
+   first part of this record on its own to choose a movement animation. */
 struct s_creature_control_request
 {
-	long animation_mode;
+	long animation_mode; /* mode and name are string IDs. _string_id_current keeps the present choice. */
 	long animation_name;
-	union { bool enabled; word flags; byte flags_low; };
-	char speed_mode;
-	bool force;
+	union
+	{
+		bool enabled; /* allow the movement direction to choose the animation */
+		word flags;   /* controller requests for animation, attacks and velocity */
+		byte flags_low;
+	};
+	char speed_mode; /* 1 scales the turn limit and acceleration by the definition's speed scale */
+	bool force; /* restart even if the requested animation is already playing */
 	vector3f throttle;
 	vector3f forward;
 	vector3f up;
 };
-
-struct s_creature_datum : s_object_common_datum
-{
-	s_creature_flags flags;
-	short team;
-	byte airborne_ticks;
-	byte ground_ticks;
-	byte unknown132[2];
-	long controller_type;
-	short ai_size;
-	short ai_offset;
-	s_creature_control_request request;
-	vector3f turn_velocity;
-	real turn;
-	union
-	{
-		byte physics[0x204 - 0x17c];
-		struct
-		{
-			char mode;
-			byte unknown17d[0x1a8 - 0x17d];
-			long support_component_index;
-		};
-	};
-	union { byte damage_ticks; char signed_damage_ticks; };
-	byte unknown205;
-	short destruction_ticks;
-};
-
-CHECK_SIZE(s_creature_flags, 0x2);
-CHECK_OFFSET(s_creature_flags, low, 0x0);
-CHECK_OFFSET(s_creature_flags, value, 0x0);
 CHECK_SIZE(s_creature_control_request, 0x30);
 CHECK_OFFSET(s_creature_control_request, animation_mode, 0x0);
 CHECK_OFFSET(s_creature_control_request, animation_name, 0x4);
@@ -79,6 +61,41 @@ CHECK_OFFSET(s_creature_control_request, force, 0xb);
 CHECK_OFFSET(s_creature_control_request, throttle, 0xc);
 CHECK_OFFSET(s_creature_control_request, forward, 0x18);
 CHECK_OFFSET(s_creature_control_request, up, 0x24);
+
+/* The creature part follows the common object fields. Controller data lives at ai_offset. */
+struct s_creature_datum : s_object_common_datum
+{
+	s_creature_flags flags;
+	short team;
+	byte airborne_ticks;
+	byte ground_ticks;
+	byte unknown132[2];
+	long controller_type; /* 0 for a swarm, 1 for a flock, NONE without a controller */
+	short ai_size;   /* bytes of controller data */
+	short ai_offset; /* bytes from the start of this object */
+	s_creature_control_request request;
+	vector3f turn_velocity;
+	real turn; /* steering input for flight */
+	union
+	{
+		byte physics[k_creature_physics_size];
+		struct
+		{
+			char mode; /* walking, flying or ragdoll physics */
+			byte unknown17d[0x1a8 - 0x17d];
+			long support_component_index;
+		};
+	};
+	/* Ticks until the next bite. Detached creatures count as NONE in the signed view. */
+	union
+	{
+		byte damage_ticks;
+		char signed_damage_ticks;
+	};
+	byte unknown205;
+	short destruction_ticks; /* ticks until destruction, zero when no countdown is running */
+};
+
 CHECK_SIZE(s_creature_datum, 0x208);
 CHECK_OFFSET(s_creature_datum, flags, 0x12c);
 CHECK_OFFSET(s_creature_datum, team, 0x12e);

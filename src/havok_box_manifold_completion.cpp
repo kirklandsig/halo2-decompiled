@@ -167,6 +167,10 @@ void c_havok_box_manifold_completion::havok_box_check_manifold_completion(c_havo
 			havok_box_count_edge_contact(entry->key, &second_counters);
 		}
 	}
-	c_havok_box_completion_flag const reached_once = (first_counters & k_havok_box_single_edge_count_mask) > 0 || (second_counters & k_havok_box_single_edge_count_mask) > 0;
+
+	// Each counter stops at binary 10, so its low bit is set only for an edge counted once.
+	c_havok_box_completion_flag const reached_once =
+		(first_counters & k_havok_box_single_edge_count_mask) > 0 ||
+		(second_counters & k_havok_box_single_edge_count_mask) > 0;
 	manifold->set_done(!reached_once);
 }

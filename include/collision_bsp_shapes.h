@@ -12,10 +12,11 @@ struct transform4x3f;
 struct s_collision_shape_collection;
 
 /* Expands the sphere hits so the game can test just the center of an upright capsule's lower end. height
-   separates the end centers and thickness is the radius. */
+   separates the end centers and thickness is the radius. A NULL matrix means world space.
+   For level geometry object_index and the packed BSP key are both NONE. */
 void __fastcall collision_bsp_expand_sphere_hits(
 	s_bsp_sphere_hits const *hits, s_collision_bsp_geometry const *source,
-	transform4x3f const *matrix, real height, real thickness, long object_index, long position,
+	transform4x3f const *matrix, real height, real thickness, long object_index, long bsp_position,
 	s_collision_shape_collection *collection);
 
 #endif

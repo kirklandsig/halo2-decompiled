@@ -101,7 +101,7 @@ long __stdcall object_new_from_placement(void *creation)
 {
 	s_object_placement_data *placement = (s_object_placement_data *)creation;
 	long result = NONE;
-	bool failed = false;
+	bool out_of_memory = false;
 
 	// Give the type a chance to change or cancel the placement before allocating anything.
 	if (!(placement->flags & k_placement_skip_adjustment) && placement->tag_index != NONE)
@@ -164,9 +164,9 @@ long __stdcall object_new_from_placement(void *creation)
 			flags_set_bit(&object->object_flags, _object_is_collidable_bit,
 				model && model->collision_model_index != NONE);
 			long lightmap_render_index;
-			long lightmap_animation_index;
+			long lightmap_collision_index;
 			flags_set_bit(&object->object_flags, _object_has_lightmap_models_bit,
-				object_get_lightmap_models(result, &lightmap_render_index, &lightmap_animation_index));
+				object_get_lightmap_models(result, &lightmap_render_index, &lightmap_collision_index));
 
 			// Start outside the map and unattached to any other object.
 			header->cluster_index = NONE;
@@ -209,7 +209,7 @@ long __stdcall object_new_from_placement(void *creation)
 			else
 				object->awake_ticks = 0;
 
-			// Reserve at least one node and one permutation even when the model supplies neither.
+			// Reserve space for at least one node and one region, even without a model.
 			long node_count = k_minimum_node_count;
 			long region_count = k_minimum_region_count;
 			long damage_region_count = 0;
@@ -231,7 +231,8 @@ long __stdcall object_new_from_placement(void *creation)
 						has_animation_state = true;
 						needs_orientations = !((1 << DEFINITION_TYPE_LOW(definition)) & k_object_skip_orientations_mask);
 						if (((1 << definition->object_type_low) & k_object_device_mask) &&
-							(((s_device_orientation_definition *)g_tag_instances[placement->tag_index & 0xffff].bytes)->flags_low &
+							(((s_device_orientation_definition *)
+								g_tag_instances[placement->tag_index & 0xffff].bytes)->flags_low &
 								k_device_keep_orientations))
 							needs_orientations = true;
 					}
@@ -241,7 +242,7 @@ long __stdcall object_new_from_placement(void *creation)
 
 			// The common datum records a size and offset for each block. The tag counts
 			// here are read as unsigned low words. Both orientation arrays need 16-byte alignment.
-			bool blocks_allocated = object_memory_append(result, (long)offsetof(s_object_common_datum, attachments_size),
+			bool has_creation_capacity = object_memory_append(result, (long)offsetof(s_object_common_datum, attachments_size),
 				(word)(DEFINITION_COUNT_LOW(definition, attachments) * (long)sizeof(s_object_attachment_slot)),
 				k_object_byte_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, region_flags_size),
@@ -254,18 +255,22 @@ long __stdcall object_new_from_placement(void *creation)
 				object_memory_append(result, (long)offsetof(s_object_common_datum, region_permutations_size),
 					region_count * k_region_permutation_bytes, k_object_byte_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, orientations_size),
-					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0, k_object_orientation_alignment_bits) &&
+					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0,
+					k_object_orientation_alignment_bits) &&
+				// Save a second pose to blend from when the animation changes.
 				object_memory_append(result, (long)offsetof(s_object_common_datum, root_node_size),
-					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0, k_object_orientation_alignment_bits) &&
+					needs_orientations ? node_count * (long)sizeof(s_animation_node_orientation) : 0,
+					k_object_orientation_alignment_bits) &&
 				object_memory_append(result, (long)offsetof(s_object_common_datum, animation_state_size),
 					has_animation_state ? (long)sizeof(s_animation_state) : 0, k_object_byte_alignment_bits) &&
+				// Some types also need room in the physics component pool.
 				havok_object_type_can_have_component(placement->tag_index);
-			if (!blocks_allocated)
-				failed = true;
+			if (!has_creation_capacity)
+				out_of_memory = true;
 
 			// Appending blocks can move the object. Initialize the animation after the move.
 			object = OBJECT_DATUM_AT(result);
-			if (blocks_allocated)
+			if (has_creation_capacity)
 			{
 				if (has_animation_state)
 				{
@@ -281,7 +286,7 @@ long __stdcall object_new_from_placement(void *creation)
 						(object->attachments_size / sizeof(s_object_attachment_slot)) * (long)sizeof(s_object_attachment_slot));
 
 				// Type callbacks may grow the object again.
-				bool type_created = object_dispatch_create(result, (long)placement, (long)&failed) != 0;
+				bool type_created = object_dispatch_create(result, (long)placement, (long)&out_of_memory) != 0;
 				object = OBJECT_DATUM_AT(result);
 				if (type_created)
 				{

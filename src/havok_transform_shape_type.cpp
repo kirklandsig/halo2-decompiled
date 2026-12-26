@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The shared type descriptor links transform shapes to the base shape type and supplies their callbacks.
+// The transform shape descriptor exports the child and placement along with the base user value.
+// Its apply callback updates only the user value.
 
 #include "havok_type_descriptor.h"
 #include "havok_shape_user_value.h"

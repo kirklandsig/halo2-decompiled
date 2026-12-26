@@ -1,4 +1,4 @@
-/* Destroying a hull description releases its vertex and plane arrays. */
+/* Destroying a hull description releases only the vertex and plane arrays it owns. */
 
 #ifndef HAVOK_HULL_DESCRIPTION_CLEANUP_H
 #define HAVOK_HULL_DESCRIPTION_CLEANUP_H

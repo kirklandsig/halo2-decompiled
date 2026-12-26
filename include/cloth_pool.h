@@ -10,13 +10,16 @@ void __stdcall cloths_initialize();
 /* Makes the cloth pool valid and empties it. */
 void __stdcall cloths_activate();
 
+/* Marks the pool invalid without releasing its entries. */
 void __stdcall cloths_deactivate();
+
+/* Disposes of the pool if present and clears g_cloths. */
 void __stdcall cloths_dispose();
 
 /* Gives a cloth back to the pool. */
-void __stdcall cloth_delete(long index);
+void __stdcall cloth_delete(long cloth_index);
 
 /* Returns the tag index of the material that a cloth is drawn with. */
-long __stdcall cloth_get_material(long index);
+long __stdcall cloth_get_material(long cloth_index);
 
 #endif

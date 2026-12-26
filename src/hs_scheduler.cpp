@@ -37,7 +37,9 @@ void hs_scheduler_map_end(void)
 	g_hs_scheduler_active = false;
 }
 
-// Yielding to the AI lets the next command run immediately. A timed sleep still has to expire.
+/* A call from the AI resumes a thread waiting on a command, but respects a timed sleep.
+   The result is 0 if the script finishes, 1 if it yields to the AI again, or 2 if the
+   thread is not due or goes to sleep. */
 // @retail 0x209580
 short hs_thread_run_if_due(long thread_index)
 {
@@ -55,6 +57,7 @@ short hs_thread_run_if_due(long thread_index)
 		result = _hs_command_finished;
 		if (thread->sleep_until != k_hs_thread_finished)
 		{
+			// A yield gives the AI a new order (1). Any other unfinished wait gives it sleeping (2).
 			result = (thread->sleep_until != k_hs_thread_sleep_command_script) + (long)_hs_command_yielded;
 		}
 	}
@@ -96,7 +99,7 @@ void hs_scheduler_update(void)
 	}
 }
 
-// Find the first thread for this script, even if it is sleeping.
+/* Sleeping threads qualify. The search returns the first match or NONE. */
 // @retail 0x209e70
 long hs_thread_for_script(short script_index)
 {
@@ -231,7 +234,7 @@ void hs_scheduler_init(void)
 PRIVATE inline s_record_pool *hs_data_new_unattached(char const *name, long count, long record_size,
 	c_data_allocator *allocator)
 {
-	long bitmap_size = ((count + k_hs_word_bit_mask) >> k_hs_word_shift) * sizeof(dword);
+	long bitmap_size = ((count + 31) >> 5) * sizeof(dword);
 	s_record_pool *pool = (s_record_pool *)allocator->allocate(sizeof(s_record_pool) + bitmap_size);
 	if (pool)
 		data_array_construct(pool, name, count, record_size, 0, allocator, (dword *)(pool + 1));

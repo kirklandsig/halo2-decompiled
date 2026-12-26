@@ -1,4 +1,5 @@
-// The ring buffer wraps reads and writes at its end. The network heap finds aligned runs of pages.
+// The ring buffer holds game state waiting to go to a joining machine.
+// The network heap finds aligned runs of free pages.
 
 #include "base_definitions.h"
 #include "ring_buffer_and_page_heap.h"
@@ -105,8 +106,8 @@ void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 		goto return_result;
 	}
 	long pages = (size + k_page_heap_page_mask) / k_page_heap_page_size;
-	long step_mask = (1 << (page_alignment_shift + k_page_heap_page_shift)) - 1;
-	long index = ((((long)base + step_mask) & ~step_mask) - (long)base) / k_page_heap_page_size;
+	long byte_alignment_mask = (1 << (page_alignment_shift + k_page_heap_page_shift)) - 1;
+	long index = ((((long)base + byte_alignment_mask) & ~byte_alignment_mask) - (long)base) / k_page_heap_page_size;
 	long first_aligned_page = index;
 	long run_end = index + pages;
 	while (run_end <= page_count)
@@ -126,6 +127,8 @@ void *c_page_heap::allocate_pages(long alignment_mask, long size, long unused)
 			index = next_candidate;
 		else
 			index++;
+
+		// The failed scan stopped just past an occupied page. Round up in pages from the first aligned page.
 		alignment_mask = (1 << page_alignment_shift) - 1;
 		index = first_aligned_page + ((index - first_aligned_page + alignment_mask) & ~alignment_mask);
 		run_end = index + pages;

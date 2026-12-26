@@ -7,8 +7,8 @@
 struct s_collision_model_lookup;
 union point3f;
 
-/* Moves the point into the space of each BSP's node and looks for its leaf there; a point without a leaf
-   is in solid space. */
+/* Returns true if any selected BSP has no leaf at the point in its node's space.
+   For a node of zero scale the test uses the local origin. */
 bool __fastcall collision_model_is_point_inside(s_collision_model_lookup *lookup, const point3f *point);
 
 #endif

@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok registers convex welding queries for shape types 1 and 20 in both orders.
+// Havok registers welding queries between a convex shape and a wrapped tree in both orders.
 
 #include "havok_agent_table.h"
 #include "havok_convex_welder_registration.h"
@@ -39,6 +39,7 @@ void __cdecl havok_convex_welder_register(s_havok_collision_dispatcher *table)
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_welder_query_closest_points;
 	handlers.handler[_havok_agent_handler_linear_cast] = (s_havok_agent_callback)havok_welder_linear_cast;
 	table->havok_agent_table_register_pair(&handlers, _havok_shape_kind_convex, _havok_shape_kind_wrapper);
+
 	handlers.handler[_havok_agent_handler_create] = (s_havok_agent_callback)havok_reversed_convex_welder_create;
 	handlers.handler[_havok_agent_handler_penetrations] = (s_havok_agent_callback)havok_welder_reverse_penetrations;
 	handlers.handler[_havok_agent_handler_closest_points] = (s_havok_agent_callback)havok_welder_reverse_closest_points;

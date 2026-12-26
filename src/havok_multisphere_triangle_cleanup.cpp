@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// The multisphere agent returns its contact IDs to the contact manager before it deletes itself.
+// The multisphere-triangle agent checks all eight sphere slots before deleting itself.
+// An ID of 0xffff marks a slot with no contact to release.
 
 #include "havok_multisphere_triangle.h"
 

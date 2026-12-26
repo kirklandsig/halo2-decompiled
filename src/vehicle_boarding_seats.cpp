@@ -9,7 +9,7 @@
 
 #define k_untargeted_boarding_score_scale 0.5f
 
-/* actor_score_seat_approach records where to enter and how well the actor faces the seat. */
+/* actor_score_seat_approach scores distance and seat controls. Facing is a separate test. */
 struct s_seat_approach_result
 {
 	point3f point;
@@ -25,7 +25,7 @@ CHECK_SIZE(s_seat_approach_result, 0x20);
 // Score available seats with entry animations. A general boarding seat gets half its
 // score, including bonuses. Equal scores favor the first seat in the tag.
 // @retail 0x1bf890
-short vehicle_choose_boarding_seat(long actor_index, long object_index, short seat_index, bool vertical)
+short vehicle_choose_boarding_seat(long actor_index, long object_index, short target_seat_index, bool vertical)
 {
 	s_unit_definition *tag =
 		(s_unit_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
@@ -33,11 +33,11 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short se
 	short result = NONE;
 	for (short i = 0; i < tag->unit.seats.count; i++)
 	{
-		if (i != seat_index)
+		if (i != target_seat_index)
 		{
 			s_unit_seat_definition *seat = &((s_unit_seat_definition *)tag->unit.seats.address)[i];
 			if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) &&
-				(seat->boarding_target_seat == seat_index || seat->boarding_target_seat == NONE))
+				(seat->boarding_target_seat == target_seat_index || seat->boarding_target_seat == NONE))
 			{
 				s_seat_approach_result approach;
 				if (actor_score_seat_approach(actor_index, object_index, i, false, false, vertical, &approach))
@@ -58,7 +58,7 @@ short vehicle_choose_boarding_seat(long actor_index, long object_index, short se
 
 // The availability test skips the entry animation and score checks.
 // @retail 0x1bf7f0
-bool vehicle_has_boarding_seat(long actor_index, short seat_index, long object_index)
+bool vehicle_has_boarding_seat(long actor_index, short target_seat_index, long object_index)
 {
 	s_unit_definition *tag =
 		(s_unit_definition *)g_tag_instances[object_get(object_index)->tag_index & 0xffff].bytes;
@@ -66,12 +66,12 @@ bool vehicle_has_boarding_seat(long actor_index, short seat_index, long object_i
 
 	for (short i = 0; i < tag->unit.seats.count; i++)
 	{
-		if (i != seat_index)
+		if (i != target_seat_index)
 		{
 			s_unit_seat_definition *seat = &((s_unit_seat_definition *)tag->unit.seats.address)[i];
 
 			if (TEST_FIELD_BIT(seat->flags.is_boarding_seat) &&
-				(seat->boarding_target_seat == seat_index || seat->boarding_target_seat == NONE) &&
+				(seat->boarding_target_seat == target_seat_index || seat->boarding_target_seat == NONE) &&
 				actor_can_take_seat(actor_index, object_index, i, false))
 			{
 				result = true;

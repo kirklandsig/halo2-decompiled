@@ -1,6 +1,7 @@
 // @flags /O2 /arch:SSE /Gr
-// An actor with a projectile stuck to it looks for room to run. The grenade and obstacle
-// checks below decide whether a throw or a blow can reach its target safely.
+/* The panic of an actor with a projectile stuck to its unit, which runs about for a while (behavior 0xc).
+   Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
+   throw, which checks that no friend is near the point. */
 
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
@@ -130,7 +131,7 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 		goto done;
 	}
 
-	// Keep the current heading as a fallback when no trace improves on it.
+	// The horizontal heading is the fallback. The traces below start from the full forward vector.
 	state->remaining_ticks = g_game_time_globals->ticks_per_second * k_flee_seconds;
 	state->run_direction = actor->forward;
 	state->run_direction.k = 0.f;
@@ -170,12 +171,13 @@ bool __stdcall actor_behavior_flee_projectile_start(long actor_index, s_slot *sl
 
 				if (found)
 				{
+					// The winning direction goes through the same world-to-node conversion a second time.
 					path_node_vector_from_world(actor->path_location.point.output_index, &best_direction, &state->run_direction);
 				}
 			}
 		}
 
-		// Release any pose that would keep the unit in place.
+		// Start wandering and release any pose that would keep the unit in place.
 		unit_begin_wandering(actor->unit_index);
 		s_unit_record *unit = (s_unit_record *)object_get(actor->unit_index);
 		if (UNIT_ACTIONS_GET(unit)->pose_mode != _unit_pose_none)
@@ -290,7 +292,7 @@ static inline void clump_datum_walk_new(s_clump_datum_walk *iterator)
 	}
 }
 
-/* The next clump, or NULL. Forced inline to match the original's code. */
+/* Forced inline to match the original's code. It returns NULL at the end or while AI is inactive. */
 PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterator)
 {
 	s_clump *clump = NULL;
@@ -321,7 +323,9 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 	return clump;
 }
 
-// Count enemies in the blast radius. Check friends, including the thrower, against the larger radius.
+// Counts enemies inside enemy_radius and checks for nonhostile units inside the larger radius, including
+// the actor itself. Only clumps centered less than 6 units beyond that range qualify. If team 1 is not
+// an enemy, any player unit inside the larger radius also counts as a friend.
 // @retail 0x255d60
 bool actor_has_friend_near_point(
 	long actor_index, point3f const *point, real enemy_radius, real friend_radius, short *enemy_count)
@@ -380,7 +384,6 @@ bool actor_has_friend_near_point(
 		}
 	}
 
-	// Check player units separately when their team is friendly.
 	if (!is_friend_near && !team_is_enemy(actor->team, k_ai_player_team))
 	{
 		s_record_pool_iterator player_iterator;
@@ -428,7 +431,7 @@ bool actor_plan_grenade_throw(
 		world_point = target_point->point;
 	}
 
-	// Prefer a throw overlay for the current weapon, then try the unit's action.
+	// Require either a throw overlay for the stored animation state or a throw action.
 	long thrower_unit_index = actor->unit_index;
 	s_object_common_datum *unit = (s_object_common_datum *)object_get(thrower_unit_index);
 	s_animation_state *animation = (s_animation_state *)((byte *)unit + unit->animation_state_offset);
@@ -445,7 +448,7 @@ bool actor_plan_grenade_throw(
 		unit_animation_has_action(thrower_unit_index, _string_id_current, _animation_throw_grenade)) &&
 		actor->clump_index != NONE)
 	{
-		// A point directly to either side qualifies. Reject points behind or directly above or below.
+		// A point directly to either side qualifies. Reject points behind or at the same horizontal position.
 		point2f direction;
 		direction.x = world_point.x - actor->position.x;
 		direction.y = world_point.y - actor->position.y;
@@ -470,7 +473,7 @@ bool actor_plan_grenade_throw(
 	return result;
 }
 
-// Plans the actor's pending grenade throw again from its saved values, to see whether it is still possible.
+// Recheck the saved throw before requesting it. A successful plan renews the one-second attempt timer.
 // @retail 0x255ce0
 bool actor_refresh_grenade_throw(long actor_index)
 {
@@ -511,10 +514,10 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 			vector3f facing = actor->forward;
 			facing.k = 0.f;
 			real path_length = vector3f_normalize_get_length(&path_heading);
-			real heading_length = 0.f;
+			real facing_length = 0.f;
 			if (path_length > 0.f)
-				heading_length = vector3f_normalize_get_length(&facing);
-			if (heading_length > 0.f)
+				facing_length = vector3f_normalize_get_length(&facing);
+			if (facing_length > 0.f)
 			{
 				// The obstacle must lie ahead and close enough to the middle of the path.
 				real actor_radius =
@@ -534,7 +537,7 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 						real side_offset = dot3f(&obstacle_offset, &left_direction);
 						if (fabs(side_offset) < (obstacle_radius + actor_radius) * k_smash_side_offset_fraction)
 						{
-							// Measure the gap between the biped and the obstacle along the path.
+							// Subtract a biped's physics radius and the obstacle radius from the forward distance.
 							s_slot_object_view *unit = object_get(actor->unit_index);
 							if (unit->type == _object_kind_biped)
 								forward_distance -=
@@ -542,8 +545,8 @@ short __stdcall actor_behavior_smash_obstacle_trigger(long actor_index, s_slot *
 							forward_distance -= obstacle->bounds_radius;
 							if (dot3f(&facing, &path_heading) > k_smash_facing_cosine)
 							{
-								// Prefer a clear swing on the obstacle's side. Otherwise compare
-								// the available space on each side, breaking ties to the right.
+								// Prefer shoving to the obstacle's side if clear. Otherwise compare reaches adjusted
+								// for its offset when either exceeds k_smash_minimum_side_reach, favoring right on ties; else ahead.
 								short smash_side;
 								{
 									real left_reach = 0.f;

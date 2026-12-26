@@ -7,10 +7,9 @@
 #include "saved_game_storage.h"
 #include "player_profile_storage.h"
 #include <xtl.h>
-#include "screen_widgets.h"
+#include "game_variant_validation.h"
 #include "saved_game_storage_blocks.h"
 #include "string_format_and_virtual_memory.h"
-#include "record_pool.h"
 
 enum
 {
@@ -74,30 +73,30 @@ static inline void saved_game_drive_root(char *root, long maximum_count)
 
 /* The estimate adds six disk clusters to the file size before rounding up to whole 16 KB blocks. */
 // @retail 0x216c70
-long saved_game_file_size_in_blocks(long size)
+long saved_game_file_size_in_blocks(long size_bytes)
 {
 	char root[k_drive_root_capacity];
 
 	saved_game_drive_root(root, sizeof(root));
-	return (size + (long)XGetDiskClusterSize(root) * k_saved_game_overhead_clusters + k_saved_game_block_size - 1) / k_saved_game_block_size;
+	return (size_bytes + (long)XGetDiskClusterSize(root) * k_saved_game_overhead_clusters +
+		k_saved_game_block_size - 1) / k_saved_game_block_size;
 }
 
-/* Type zero selects the profile size, types 1 through 9 use the variant size and higher types
-   use the playlist size. */
+// Keep the size calculation here. The original compiler calls only the block conversion.
 // @retail 0x216c40
 long saved_game_file_type_size_in_blocks(long type)
 {
-	long size;
+	long size_bytes;
 
-	if (type)
+	if (type != _saved_game_type_profile)
 	{
-		size = type > k_saved_game_file_last_variant_type ? k_saved_playlist_size : sizeof(s_game_variant);
+		size_bytes = type > k_saved_game_file_last_variant_type ? k_saved_playlist_size : sizeof(s_game_variant);
 	}
 	else
 	{
-		size = sizeof(s_player_profile);
+		size_bytes = sizeof(s_player_profile);
 	}
-	return saved_game_file_size_in_blocks(size);
+	return saved_game_file_size_in_blocks(size_bytes);
 }
 
 /* The space check fails if the drive cannot report its available bytes. */

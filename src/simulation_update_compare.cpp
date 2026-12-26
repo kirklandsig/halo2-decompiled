@@ -7,7 +7,7 @@
 #include "simulation_event_dispatch_and_controls.h"
 
 // Tells whether two updates have actions for the same players that differ by less than one encoding step.
-// With matching masks, each close action in the destination takes the source values. The first mismatch
+// With matching masks, each close action in the destination takes the compared values from the source. The first mismatch
 // stops further comparisons and leaves earlier copies in place.
 // @retail 0x88060
 bool simulation_update_actions_are_close(void *source, void *destination)

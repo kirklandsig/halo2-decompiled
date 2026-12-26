@@ -33,7 +33,7 @@ CHECK_OFFSET(s_biped_definition, biped.lock_on_data.flags, 0x240);
 CHECK_OFFSET(s_weapon_definition, trigger_count, 0x2c8);
 CHECK_OFFSET(s_weapon_definition, triggers, 0x2cc);
 
-// Gets the object and target marker the unit aims at, if that marker allows a lock on.
+// A lock requires full primary aim strength and a model target marker that allows locking on.
 // @retail 0x1061c0
 bool unit_get_lock_on_target(long object_index, long *out_object_index, byte *out_marker_index)
 {
@@ -92,7 +92,7 @@ bool weapon_get_recent_target(long object_index, long *out_object_index, byte *o
 	return result;
 }
 
-// Tells whether a charged shot may home on the target, from the flags of the target and of its marker.
+// Either the biped or its model target marker can allow homing, unconditionally or while shields remain.
 // @retail 0x106320
 bool weapon_charged_shot_can_track(s_weapon_target_reference *target)
 {
@@ -156,7 +156,8 @@ bool weapon_has_charged_shot(long object_index, bool ignore_charge_state)
 	return result;
 }
 
-// Device groups in devices.cpp keep both the current and the requested setting.
+// This view supplies the pool's record size. devices.cpp calls the last field initial_value and
+// restores the group's value from it on reset.
 struct s_device_group_record
 {
 	short identifier;

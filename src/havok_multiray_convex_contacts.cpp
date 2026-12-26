@@ -139,7 +139,9 @@ public:
 
 inline __m128 havok_multiray_update_place_point(c_query_transform const *transform, __m128 const &point)
 {
-	__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))), transform->position);
+	__m128 z = _mm_add_ps(
+		_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(point, point, _MM_SHUFFLE(2, 2, 2, 2))),
+		transform->position);
 	__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(point, point, _MM_SHUFFLE(1, 1, 1, 1)));
 	__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(point, point, _MM_SHUFFLE(0, 0, 0, 0)));
 	return _mm_add_ps(_mm_add_ps(x, y), z);
@@ -156,15 +158,15 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 	s_havok_multiray_update_shape const *rays = (s_havok_multiray_update_shape const *)multiray_body->shape;
 	c_havok_multiray_update_convex const *convex = (c_havok_multiray_update_convex const *)convex_body->shape;
 	s_havok_multiray_update_cast_input cast_input;
-	c_query_transform transform;
-	transform.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
+	c_query_transform multiray_in_convex;
+	multiray_in_convex.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
 	int const count = rays->ray_count;
 	cast_input.filter = 0;
 	s_havok_multiray_update_ray const *current_ray = rays->rays;
 	for (int ray_index = 0; ray_index < count; ray_index++)
 	{
-		cast_input.from = havok_multiray_update_place_point(&transform, current_ray->start);
-		cast_input.to = havok_multiray_update_place_point(&transform, current_ray->end);
+		cast_input.from = havok_multiray_update_place_point(&multiray_in_convex, current_ray->start);
+		cast_input.to = havok_multiray_update_place_point(&multiray_in_convex, current_ray->end);
 		s_havok_multiray_update_cast_output output;
 		output.fraction = 1.0f;
 		s_havok_multiray_update_ray_hit hit = convex->cast_ray(&cast_input, &output);
@@ -185,10 +187,14 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 			}
 			s_havok_multiray_kept_contact *point = &points->points[points->count++];
 			__m128 fraction_splat = _mm_set1_ps(output.fraction);
-			__m128 local_hit_point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), cast_input.from), _mm_mul_ps(fraction_splat, cast_input.to));
+			__m128 local_hit_point = _mm_add_ps(
+				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), cast_input.from),
+				_mm_mul_ps(fraction_splat, cast_input.to));
 			point->position.transform(&convex_body->motion->transform, &local_hit_point);
 			point->normal.rotate(&convex_body->motion->transform, &output.normal);
 			point->position_and_distance[3] = (output.fraction - 1.0f) * current_ray->start.m128_f32[3];
+
+			// Each hit appends a point. Only the first hit after a miss needs a new contact ID.
 			if (entries[ray_index].valid == false)
 			{
 				entries[ray_index].id = manager->add_contact(multiray_body, convex_body, input, point);
@@ -202,7 +208,7 @@ void c_havok_multiray_update_view::havok_multiray_convex_agent_update(void const
 					(*(s_havok_multiray_kept_contacts **)collector)->pop_back();
 				}
 			}
-			// Even a rejected point receives the ID after it leaves the active array.
+			// After rejection, pop_back has reduced the count but this slot still receives 0xffff.
 			point->id = entries[ray_index].id;
 		}
 		current_ray++;

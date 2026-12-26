@@ -873,9 +873,9 @@ def log_file_checks(root, output, mode):
 def counter_reading_checks(root, output, mode):
     """the processor's counter in the whole of the game's source: each file
     that names the instruction is built. A reading calls port_time_stamp, or
-    port_time_stamp_in_place right behind the instruction. A
-    header that names it has to be in one of those files, or a new one would
-    pass unseen"""
+    port_time_stamp_in_place right behind the instruction. For a header that
+    names it and is in none of those files, the first file that includes it is
+    built too, so that no reading passes unseen"""
     naming = {}
     for base in ("src", "include"):
         for path in (tools.ROOT / base).rglob("*"):
@@ -885,8 +885,15 @@ def counter_reading_checks(root, output, mode):
                     naming[path] = set(re.findall(r'#include\s*[<"]([^">]+)[">]', text))
     files = sorted(path for path in naming if path.suffix == ".cpp")
     included = set().union(*(naming[path] for path in files))
-    wrong = ["%s is in no file built here" % path.name for path in naming
-             if path.suffix == ".h" and path.name not in included]
+    wrong = []
+    for header in sorted(path.name for path in naming if path.suffix == ".h" and path.name not in included):
+        line = re.compile(r'^\s*#include\s*"%s"' % re.escape(header), re.M)
+        user = next((path for path in sorted((tools.ROOT / "src").glob("*.cpp"))
+                     if line.search(path.read_text(errors="replace"))), None)
+        if user is None:
+            wrong.append("%s is in no file" % header)
+        elif user not in files:
+            files.append(user)
 
     command = tools.game_cxx()
 

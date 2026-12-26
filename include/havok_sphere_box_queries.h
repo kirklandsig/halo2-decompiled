@@ -6,11 +6,13 @@
 struct s_havok_sphere_box_body;
 class c_havok_sphere_box_overlap_collector;
 
-void __cdecl havok_sphere_box_closest_points(void const *a, void const *b, void const *input, void *collector);
+/* Outside the box, report gaps up to and including the tolerance. On or inside it, use the nearest face. */
+void __cdecl havok_sphere_box_closest_points(void const *sphere_body, void const *box_body, void const *input,
+	void *collector);
 
-/* The distance from the centre to the box must be less than the sum of the sphere and rounding radii. */
+/* Report the pair if the centre is closer to the box than the sum of both radii. Ignore the input tolerance. */
 void __cdecl havok_sphere_box_penetrations(
-	s_havok_sphere_box_body const *a, s_havok_sphere_box_body const *b, void const *input,
+	s_havok_sphere_box_body const *sphere_body, s_havok_sphere_box_body const *box_body, void const *input,
 	c_havok_sphere_box_overlap_collector *collector);
 
 #endif

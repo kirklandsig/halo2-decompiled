@@ -1,6 +1,7 @@
 // @flags /O1 /Gr
-/* Leaving the game for another program: the demos and the content downloader on the disc, and the pages of
-   the console's dashboard. A disc launch returns only if the program is missing. */
+/* Leaving the game for the disc's demos or content downloader, or for a dashboard page.
+   A failed disc check leaves the game running. If launching a disc program returns,
+   the game tries the dashboard and then waits forever. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -60,7 +61,7 @@ void xbox_start_disc_demo_menu(void)
 	{
 		LAUNCH_DATA launch_data = { 0 };
 
-		xbox_prepare_image_launch(0);
+		xbox_prepare_image_launch(_dashboard_page_main_menu);
 		XLaunchNewImage("d:\\XDemos\\XDemos.xbe", &launch_data);
 		XLaunchNewImage(NULL, &launch_data);
 		for (;;)
@@ -86,7 +87,7 @@ bool xbox_disc_has_downloader(void)
 	return g_xbox_disc_downloader_found;
 }
 
-// Starts the downloader if the disc has it and passes on the online logon, if there is one.
+// Save the logon for the downloader before launch preparation ends it. A failed save still allows the launch.
 // @retail 0x22387b
 void xbox_launch_content_downloader(void)
 {
@@ -99,7 +100,7 @@ void xbox_launch_content_downloader(void)
 		{
 			launch_data.LogonState = logon_state;
 		}
-		xbox_prepare_image_launch(0);
+		xbox_prepare_image_launch(_dashboard_page_main_menu);
 		XLaunchNewImage("d:\\Downloader.xbe", (PLAUNCH_DATA)&launch_data);
 		XLaunchNewImage(NULL, (PLAUNCH_DATA)&launch_data);
 		for (;;)

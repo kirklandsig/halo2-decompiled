@@ -25,7 +25,8 @@ void c_havok_placed_query_shape::havok_placed_shape_replace(c_havok_query_volume
 		}
 		else
 		{
-			// Calling the deleting destructor directly skips the null check to match the original code.
+			// Calling the deleting destructor directly skips the null check to match the original code. The old shape
+			// has already been dereferenced.
 			((c_havok_replaced_shape *)old)->destroy(1);
 		}
 	}

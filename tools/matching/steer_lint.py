@@ -1,7 +1,9 @@
 """Review edits to marked functions using docs/MATCHING_WITH_LANES.md.
 
-Run python tools/matching/steer_lint.py [--base REV] or --old OLD --new NEW
-to print a classification for each changed function and its hunks.
+Run python tools/matching/steer_lint.py [--base REV] to review the working
+tree, or pass --old OLD --new NEW to compare two files. The tool classifies
+each group of changed lines (a hunk) and gives the function its worst verdict.
+Exit status 0 means every verdict is content.
 """
 import argparse
 import difflib
@@ -47,7 +49,8 @@ NEW_LOCAL = re.compile(r'^\s*(?:const\s+)?([A-Za-z_][\w:]*)(?:\s*(\*+|&)\s*|\s+)
 ZERO_TEST_TOKENS = {'!', '<=', '==', '!=', '>', '<', '>=', '0'}
 MARKER = re.compile(r'^[ \t]*//[ \t]*@retail[ \t]+(0x[0-9a-fA-F]+)\b[^\n]*$', re.M)
 CONTENT = ('helper', 'type', 'control', 'include')
-GUARD_FREE = {'?', 'switch', 'case', '&&', '||', 'while', 'for', 'do', 'else', 'if', 'goto'}  # a test or jump made an if
+# Removing one of these tokens suggests that a new if replaces existing control flow.
+GUARD_FREE = {'?', 'switch', 'case', '&&', '||', 'while', 'for', 'do', 'else', 'if', 'goto'}
 CHECK = ('guard',)  # real source only when retail's listing has the test
 VERDICTS = ('content', 'control: check the listing', 'match only', 'banned')  # best first
 
@@ -57,7 +60,8 @@ def tokens(line):
 
 
 def normal(line):
-    """A line as its tokens: indentation, spacing and comments do not count."""
+    """Join the line's tokens with single spaces, dropping the // comment.
+    lint_text removes block comments before comparing lines."""
     return ' '.join(tokens(line))
 
 
@@ -77,8 +81,9 @@ def functions(text):
 
 
 def known_calls(text, root=ROOT):
-    """The names text and the headers in root's include/ call: the helpers,
-    accessors and macros that already exist."""
+    """Collect names followed by '(' in the old source and root/include/*.h.
+    Declarations and macro definitions count too. The linter uses these names
+    to recognize calls to existing helpers."""
     names = set(CALL.findall(text))
     folder = os.path.join(root, 'include')
     for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else ():
@@ -108,8 +113,8 @@ def _ifs(ts):
 
 
 def declared_names(body):
-    """The parameters and locals of the function whose text (marker to closing
-    brace) is body (lines); a static local is not one (it is a global)."""
+    """Find parameter and local names in lines from the marker to the closing
+    brace. Exclude static locals because the volatile rule treats them as globals."""
     text = '\n'.join(body)
     head, brace, rest = text.partition('{')
     names = set()
@@ -159,6 +164,8 @@ def volatile_target(line, names):
 
 
 def _screen_lines(old, new, old_text, new_text, new_body, moved):
+    """Check a hunk for banned forms, new volatile qualifiers and unchanged
+    lines that moved. Return (class, reason) or None to continue classifying."""
     if BANNED.search(new_text) and not BANNED.search(old_text):
         return 'banned', BANNED.search(new_text).group(0).strip()
     fresh = [line for line in new if VOLATILE.search(line) and normal(line) not in moved
@@ -182,6 +189,8 @@ def _screen_lines(old, new, old_text, new_text, new_body, moved):
 
 
 def _spelling(ts):
+    """Give equivalent assignment and increment spellings a common text form
+    for comparison. For example, x = x + 1, x += 1 and ++x all become INC_x."""
     text = re.sub(r'(?:^|(?<=; ))((?:\w+ (?:-> |\. ))*\w+) = \1 ([-+*/&|^]|<<|>>) ', r'\1 \2= ', ' '.join(ts))
     text = text.replace('+= 1', '++').replace('-= 1', '--')
     return re.sub(r'(\w+) \+\+|\+\+ (\w+)', r'INC_\1\2', re.sub(r'(\w+) --|-- (\w+)', r'DEC_\1\2', text))
@@ -224,8 +233,9 @@ def classify(old, new, old_body, new_body, known, moved):
 
     def control(ts):
         return sorted(t for t in ts if t in CONTROL_TOKENS)
-    # a new if, with no else, taking the place of no other test (a switch, ?:, && or || turned into ifs is
-    # control), in a function that has one if more than before (not one moved from another hunk)
+    # A guard adds an if without adding a call or increasing the else count.
+    # Check the whole function too, so moving an if between hunks does not count.
+    # Replacing another test or jump is a change in control flow.
     removed = Counter(old_tokens) - Counter(new_tokens)
     if _ifs(new_tokens) > _ifs(old_tokens) and new_tokens.count('else') <= old_tokens.count('else') \
             and not set(removed) & GUARD_FREE and not added \
@@ -240,6 +250,9 @@ def classify(old, new, old_body, new_body, known, moved):
 
 
 def _classify_additions(old, new, old_body, new_body, added, gone, known):
+    """Classify new locals by their uses in the whole function, then new
+    calls by whether known_calls recognizes them. added and gone count
+    calls gained and lost in this hunk. Return (class, reason)."""
     old_names = set(_plain_names(old_body))
     for line in new:
         m = NEW_LOCAL.match(line)
@@ -252,6 +265,7 @@ def _classify_additions(old, new, old_body, new_body, added, gone, known):
             return 'flag local', f'flag local {name}'
         if m.group(2) == '&':
             return 'reference local', f'reference local {name}'
+        # The declaration itself accounts for one occurrence.
         if _plain_uses(name, new_body) - 1 <= 1:
             return 'one-use local', f'one-use local {name}'
     if added:
@@ -284,10 +298,10 @@ def _block_end(lines, i):
 
 
 def _banned_spans(old_body, new_body):
-    """[(first, end, why)] of the line spans of new_body that hold a banned
-    form old_body does not: a dead store (a plain store to a local followed,
-    at the same indent, by another store to it that does not read it), and
-    if and else arms that are the same."""
+    """Return (first, end, reason) tuples for suspect spans in new_body.
+    The end index is exclusive. Flag consecutive assignments to the same
+    name at the same indent when the second does not read it, and identical
+    if and else arms. Skip spans whose lines all occur in old_body."""
     old_lines = {normal(line) for line in old_body}
     out = []
     for i, line in enumerate(new_body):
@@ -339,7 +353,8 @@ def lint_function(old_body, new_body, known):
                 hunk[0], hunk[1] = 'inlined local', f'{name} removed, {value} written where it was read'
             elif news and [normal(re.sub(r'\b%s\b' % re.escape(name), value, x)) for x in hunk[2] if normal(x)] == news:
                 hunk[0], hunk[1] = 'inlined local', f'{value} read in place of {name}'
-    # one control restructure spread over several hunks: what all of them remove and add differs only by control
+    # A single change in control flow can span several hunks. Cancel tokens
+    # removed in one place and added elsewhere before examining what remains.
     removed = Counter(t for i1, i2, _, _ in found for line in old_body[i1:i2] for t in tokens(line))
     put = Counter(t for _, _, j1, j2 in found for line in new_body[j1:j2] for t in tokens(line))
     left = (removed - put) + (put - removed)
@@ -356,7 +371,8 @@ def lint_function(old_body, new_body, known):
         for hunk in out:
             if hunk[0] == 'other' and {normal(x) for x in hunk[2] + hunk[3]} <= {'{', '}', ''}:
                 hunk[0], hunk[1] = 'guard', 'the braces of a new if'
-    # last: a banned form stays banned whatever else the hunk is
+    # A banned span overrides every hunk it overlaps. A deletion has no
+    # new lines, so test the line at its insertion point for overlap.
     for j1, j2, why in _banned_spans(old_body, new_body):
         for hunk, (_, _, k1, k2) in zip(out, found):
             if k1 < j2 and j1 < max(k2, k1 + 1):
@@ -375,10 +391,10 @@ def _uncommented(text):
 
 
 def lint_text(old, new, root=ROOT, addresses=None):
-    """{address: [(class, why, old lines, new lines)]} for each function marked
-    in new whose text differs from old's (all of them when old lacks it), and
-    under None the hunks outside every function. addresses, if given, limits
-    the functions."""
+    """Map each new or changed marked function's address to its lint_function
+    results. Compare the source texts after removing comments. A nonempty
+    addresses filter selects only those functions. Without a filter, None
+    holds changes outside the marked functions."""
     old, new = _uncommented(old), _uncommented(new)
     old_functions, new_functions = functions(old), functions(new)
     known = known_calls(old, root)
@@ -422,8 +438,9 @@ def verdict(hunks_):
 
 
 def report(path, results, out=print, counts=None):
-    """Prints results (lint_text's) for the source at path; True when all is
-    content. counts (a Counter), if given, counts each function's verdict."""
+    """Send the lint_text results for path to out and return True if every
+    verdict is content. If supplied, counts tallies one verdict per address
+    and one for all changes outside the marked functions."""
     clean = True
     for va, found in results.items():
         word = verdict(found)
@@ -442,7 +459,7 @@ def report(path, results, out=print, counts=None):
 
 
 def summary(counts):
-    """The last line: how many changed functions got each verdict."""
+    """Format the verdict counts collected by report for the last line."""
     return ', '.join(f'{counts[v]} {v}' for v in VERDICTS) + ' (changed functions; exit 0 only when all are content)'
 
 
@@ -471,7 +488,7 @@ def main():
                 texts.append(f.read())
         clean = report(args.new, lint_text(*texts, addresses=addresses), counts=counts)
     else:
-        # the point where this branch left the base: what the base changed since is not the branch's change
+        # Compare from the common ancestor to exclude changes made only on the base branch.
         try:
             base = _git('merge-base', args.base, 'HEAD').strip()
         except subprocess.CalledProcessError:

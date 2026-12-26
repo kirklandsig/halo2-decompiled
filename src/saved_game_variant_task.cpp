@@ -1,5 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-// Game variants pass through validation before the storage task writes the name and settings together.
+// If validation replaces the variant with default Slayer settings, queue that replacement for saving.
 
 #include "base_definitions.h"
 #include "game_variant_validation.h"

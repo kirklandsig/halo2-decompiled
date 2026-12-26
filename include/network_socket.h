@@ -17,10 +17,12 @@ enum e_transport_endpoint_protocol
 	_transport_endpoint_tcp
 };
 
+enum { _transport_endpoint_may_wait_bit = 4 };
+
 enum e_transport_endpoint_flags
 {
 	_transport_endpoint_has_connection_flag = 0x1,
-	_transport_endpoint_may_wait_flag = 0x10,       /* its calls wait for data (blocking below) */
+	_transport_endpoint_may_wait_flag = 1 << _transport_endpoint_may_wait_bit,
 	_transport_endpoint_connect_option_flag = 0x40, /* sets its option before it connects */
 
 	/* All that changes when a connection comes or ends. Nothing reads the bits besides the first. */
@@ -46,9 +48,10 @@ enum e_transport_result
 	_transport_result_host_unreachable
 };
 
+/* One socket owned by a packet link or a connection. */
 struct s_transport_endpoint
 {
-	long socket;
+	long socket;  /* NONE while closed */
 	union
 	{
 		word flags;
@@ -56,17 +59,30 @@ struct s_transport_endpoint
 		{
 			word connected : 1;
 			word unknown1 : 3;
-			word blocking : 1;
+			word blocking : 1;  /* cleared by transport_endpoint_set_nonblocking */
 		};
 	};
 	short type;                     /* an e_transport_endpoint_protocol */
 };
 
-bool transport_endpoint_open_at_local_address(s_transport_endpoint *endpoint, s_network_address_and_port const *address);
+/* Open and bind to the local port. An all-zero IPv4 address accepts traffic on any local address. */
+bool transport_endpoint_open_at_local_address(
+	s_transport_endpoint *endpoint, s_network_address_and_port const *address);
+
+/* Set an e_transport_endpoint_option. Only the connection data option takes an address in setting. */
 bool transport_endpoint_set_option(s_transport_endpoint *endpoint, short option, long setting);
+
+/* Shut down a connected socket before closing. Clear the handle and flags even if transport has stopped. */
 void transport_endpoint_close(s_transport_endpoint *endpoint);
-short transport_endpoint_receive_from(s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
-short transport_endpoint_send_to(s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
+
+/* Read a datagram and its sender. Return a byte count or an e_transport_result, including an error
+   when transport is stopped. */
+short transport_endpoint_receive_from(
+	s_transport_endpoint *endpoint, void *buffer, short length, s_network_address_and_port *address);
+
+/* Send length bytes to one address. Return a byte count or an e_transport_result. */
+short transport_endpoint_send_to(
+	s_transport_endpoint *endpoint, void const *buffer, short length, s_network_address_and_port const *address);
 
 /* The packet link and outgoing connections use nonblocking sockets to avoid waiting for data.
    This succeeds without changing the socket if the transport is stopped. */
@@ -77,7 +93,7 @@ __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endp
 	{
 		if (endpoint->socket == NONE)
 			result = false;
-		else if ((bool)(((dword)(short)endpoint->flags >> 4) & 1))
+		else if ((bool)(((dword)(short)endpoint->flags >> (long)_transport_endpoint_may_wait_bit) & 1))
 		{
 			dword argument = 1;
 			if (ioctlsocket(endpoint->socket, FIONBIO, &argument) == 0)
@@ -97,7 +113,8 @@ __forceinline bool transport_endpoint_set_nonblocking(s_transport_endpoint *endp
    flags alone. */
 short __fastcall transport_endpoint_receive(s_transport_endpoint *endpoint, void *buffer, short length);
 
-/* A send returns the byte count or an e_transport_result. A stopped transport or disconnected endpoint returns zero without sending. */
+/* A send returns the byte count or an e_transport_result. A stopped transport or disconnected endpoint returns zero
+   without sending. */
 short __fastcall transport_endpoint_send(s_transport_endpoint *endpoint, void const *buffer, short length);
 
 /* A nonblocking connection can still be pending when this returns true. The caller polls

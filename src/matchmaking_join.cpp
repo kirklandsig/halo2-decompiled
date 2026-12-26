@@ -44,7 +44,7 @@ void matchmaking_follow_leader(c_session_state *context)
 		long match_state = match->state;
 		memcpy(&destination, &party->join_destination, sizeof(party->join_destination));
 
-		// An open match must finish closing before this machine can switch destinations.
+		// Close any other match; skip joining if this machine is already in the target match.
 		if (match_state != _network_session_state_none)
 		{
 			const s_session_id *match_id = NULL;

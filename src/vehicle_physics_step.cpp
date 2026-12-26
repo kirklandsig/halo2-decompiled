@@ -23,8 +23,8 @@ enum
 	k_contact_flag_value_count = 0x10000
 };
 
-/* Shortens a vector to the given length when it is longer. The double scale is not kept in a local, which
-   matches the original's code. */
+/* Limit angular braking with a double scale. The double scale is not kept in a local, which matches the original's
+   code. */
 PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 {
 	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
@@ -34,7 +34,7 @@ PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 	}
 }
 
-/* The linear brake rounds the scale to a real first to match the original's code. */
+/* Linear braking rounds the scale to real before multiplying the components. */
 PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *vector, real maximum)
 {
 	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;
@@ -75,15 +75,15 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	s_vehicle_record *vehicle = (s_vehicle_record *)OBJECT_DATUM_AT(vehicle_index);
 	s_havok_component *component = havok_component_get(vehicle->havok_component_index);
 	vector3f linear_change;
-	vector3f angular_change;
+	vector3f net_torque;
 
 	// Combine the drive and ground forces. Only stable contacts allow the parking brake.
-	if (!vehicle_compute_ground_forces(state, &linear_change, &angular_change))
+	if (!vehicle_compute_ground_forces(state, &linear_change, &net_torque))
 		braking = 0.0f;
 	if (force)
 		vector3f_add(force, &linear_change, &linear_change);
 	if (torque)
-		vector3f_add(torque, &angular_change, &angular_change);
+		vector3f_add(torque, &net_torque, &net_torque);
 
 	// Convert the net force to acceleration using the main body's mass.
 	vector3f linear_velocity;
@@ -106,8 +106,8 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	long axis = 0;
 	while (axis < (long)NUMBEROF(angular_acceleration.n))
 	{
-		angular_acceleration.n[axis] = inverse_inertia.up.n[axis] * angular_change.k +
-			inverse_inertia.left.n[axis] * angular_change.j + inverse_inertia.forward.n[axis] * angular_change.i;
+		angular_acceleration.n[axis] = inverse_inertia.up.n[axis] * net_torque.k +
+			inverse_inertia.left.n[axis] * net_torque.j + inverse_inertia.forward.n[axis] * net_torque.i;
 		axis++;
 	}
 	vector3f_add_scaled(&linear_velocity, &linear_change, dt, &linear_velocity);
@@ -136,7 +136,7 @@ void __stdcall vehicle_apply_physics_step(long vehicle_index, s_vehicle_physics_
 	vehicle->contact_flags = 0;
 	for (long i = 0; i < state->definition->contact_count; i++)
 	{
-		/* With at most 16 contacts this test never succeeds. It matches the original's code. */
+		// The contact array holds only 16 entries, so this test never succeeds. It matches the original's code.
 		if (i >= k_contact_flag_value_count)
 			break;
 		if (!state->contacts[i].sliding && state->contacts[i].touching)

@@ -741,35 +741,35 @@ real curve_evaluate_periodic(short curve, real input)
 // starts interpolation one sample ahead for fractions above 0.6, using the original fraction.
 // At index 1023 the last sample is used alone.
 // @retail 0x17ca10
-real curve_evaluate_transition(real input, short curve)
+real curve_evaluate_transition(real value, short curve)
 {
-	if (0.0f > input)
-		input = 0.0f;
-	else if (input > 1.0f)
-		input = 1.0f;
+	if (0.0f > value)
+		value = 0.0f;
+	else if (value > 1.0f)
+		value = 1.0f;
 
 	if (curve != _transition_curve_linear)
 	{
 		byte const *table = g_curve_transition_sample_table[curve];
-		real scaled = input * k_curve_last_sample_real;
+		real scaled = value * k_curve_last_sample_real;
 		real fraction = fmod(scaled, 1.0f);
 		short index = (short)real_to_long(scaled - k_transition_index_bias);
 
 		if (index == k_curve_last_sample_index)
-			input = table[k_curve_last_sample_index] * (1.0f / k_curve_sample_maximum);
+			value = table[k_curve_last_sample_index] * (1.0f / k_curve_sample_maximum);
 		else
 		{
 			real first_sample = table[index] * (1.0f / k_curve_sample_maximum);
 			real next_sample = table[index + 1] * (1.0f / k_curve_sample_maximum);
 
-			input = first_sample * (1.0f - fraction) + next_sample * fraction;
+			value = first_sample * (1.0f - fraction) + next_sample * fraction;
 		}
 
-		if (0.0f > input)
-			input = 0.0f;
-		else if (input > 1.0f)
-			input = 1.0f;
+		if (0.0f > value)
+			value = 0.0f;
+		else if (value > 1.0f)
+			value = 1.0f;
 	}
 
-	return input;
+	return value;
 }

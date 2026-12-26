@@ -1,3 +1,5 @@
+/* The bounding sphere used to place waypoints and test the reach of lights. */
+
 #ifndef OBJECT_BOUNDS_H
 #define OBJECT_BOUNDS_H
 
@@ -5,7 +7,7 @@
 
 union point3f;
 
-// The caller receives the raw bits of the floating-point radius.
+/* Copies bounds_center and the raw bits of bounds_radius from the object. Both outputs are required. */
 void __fastcall object_center_and_radius(dword object_index, point3f *center, long *radius_bits);
 
 #endif

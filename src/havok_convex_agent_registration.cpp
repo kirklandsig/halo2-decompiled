@@ -36,18 +36,19 @@ void __cdecl havok_convex_agent_register(s_havok_collision_dispatcher *table)
 // The cached query skips the search while motion cannot close the gap. A miss can update the
 // separating direction for the next query. Contacts within tolerance go to the collector in world space.
 // @retail 0x2eeed0
-void c_havok_convex_pair_agent::havok_convex_cached_closest_points(s_havok_convex_query_body const *first_body, s_havok_convex_query_body const *second_body, void const *input, void *collector)
+void c_havok_convex_pair_agent::havok_convex_cached_closest_points(s_havok_convex_query_body const *first_body,
+	s_havok_convex_query_body const *second_body, void const *input, void *collector)
 {
 	havok_timer_try_append("LtGsk");
-	s_havok_convex_contact_candidate kept;
-	if (havok_convex_query_cached_contact(this, first_body, second_body, input, &kept).value)
+	s_havok_convex_contact_candidate candidate;
+	if (havok_convex_query_cached_contact(this, first_body, second_body, input, &candidate).value)
 	{
 		s_havok_convex_closest_contact contact;
-		contact.a = first_body;
-		contact.b = second_body;
-		contact.point = havok_convex_transform_point(&second_body->placement->transform, kept.local_point);
-		contact.point.m128_f32[3] = kept.found.distance;
-		contact.normal = kept.normal.value;
+		contact.first_body = first_body;
+		contact.second_body = second_body;
+		contact.point = havok_convex_transform_point(&second_body->placement->transform, candidate.local_point);
+		contact.point.m128_f32[3] = candidate.found.distance;
+		contact.normal = candidate.normal.value;
 		((c_havok_convex_contact_collector *)collector)->add_contact(&contact);
 	}
 	havok_timer_try_append("lt");

@@ -1,13 +1,17 @@
+/* When a body wakes up, the world cancels its pending requests to put the island to sleep. */
+
 #ifndef HAVOK_WORLD_ISLAND_TRANSITIONS_H
 #define HAVOK_WORLD_ISLAND_TRANSITIONS_H
 
 #include "havok_referenced_objects.h"
 
+/* Each queued request holds one reference to the body. */
 struct s_havok_pending_deactivation_list
 {
 	c_havok_referenced_object **data;
 	int size;
 
+	/* Return the first matching index or -1 if the body is absent. */
 	int index_of(c_havok_referenced_object *entry) const
 	{
 		for (int i = 0; i < size; i++)
@@ -20,6 +24,7 @@ struct s_havok_pending_deactivation_list
 		return -1;
 	}
 
+	/* Remove a valid entry by moving the last request into its slot. */
 	void fill_from_last(int index)
 	{
 		size--;
@@ -27,12 +32,15 @@ struct s_havok_pending_deactivation_list
 	}
 };
 
+/* The part of the world that holds deferred island deactivations. */
 class c_havok_island_deactivation_queue
 {
 public:
 	char unknown0[0x108];
 	s_havok_pending_deactivation_list entries;
 
+	/* Release one reference per request removed. A duplicate moved into the current slot can survive the
+	   scan. */
 	void havok_world_cancel_body_deactivation(c_havok_referenced_object *entry);
 };
 

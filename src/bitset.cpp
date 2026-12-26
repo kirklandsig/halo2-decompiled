@@ -48,7 +48,7 @@ long bit_count_for_index_range(dword count)
 // @retail 0x13e3e0
 void bitset_or(const dword *first_bits, const dword *second_bits, dword *destination, long bit_count)
 {
-	for (long i = ((bit_count + k_bits_per_dword_mask) >> k_bits_per_dword_shift) - 1; i >= 0; i--)
+	for (long i = ((bit_count + 31) >> k_bits_per_dword_shift) - 1; i >= 0; i--)
 	{
 		destination[i] = second_bits[i] | first_bits[i];
 	}
@@ -80,13 +80,13 @@ static dword popcount32(dword value)
 // @retail 0x13e420
 long bit_vector_count_bits(const dword *bits, long bit_count)
 {
-	long word_count = (bit_count + k_bits_per_dword_mask) >> k_bits_per_dword_shift;
+	long dword_count = (bit_count + 31) >> k_bits_per_dword_shift;
 	long total = 0;
-	for (long i = 0; i < word_count - 1; i++)
+	for (long i = 0; i < dword_count - 1; i++)
 	{
 		total += popcount32(bits[i]);
 	}
-	return total + popcount32(bits[word_count - 1] & bit_mask_for_count(bit_count));
+	return total + popcount32(bits[dword_count - 1] & bit_mask_for_count(bit_count));
 }
 
 /* Returns the index of the highest set bit of a value, or NONE for 0. */
@@ -105,15 +105,15 @@ static long highest_set_bit(dword value)
 // @retail 0x13e530
 long bit_vector_highest_set_bit(const dword *bits, long bit_count)
 {
-	long word_count = (bit_count + k_bits_per_dword_mask) >> k_bits_per_dword_shift;
-	long result = highest_set_bit(bits[word_count - 1] & bit_mask_for_count(bit_count));
+	long dword_count = (bit_count + 31) >> k_bits_per_dword_shift;
+	long result = highest_set_bit(bits[dword_count - 1] & bit_mask_for_count(bit_count));
 	if (result >= 0)
 	{
-		result += word_count * k_bits_per_dword - k_bits_per_dword;
+		result += dword_count * k_bits_per_dword - k_bits_per_dword;
 	}
 	if (result == NONE)
 	{
-		long i = word_count - 2;
+		long i = dword_count - 2;
 		do
 		{
 			if (i < 0)

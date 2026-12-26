@@ -60,12 +60,11 @@
 
 enum
 {
-	k_evasion_bsp_mask = 0x1808c2d,
+	k_evasion_bsp_mask = k_collision_path_clearance_mask,
 	k_transition_memory_seconds = 5,
 	k_first_unrestricted_jump_class = 7,
 	k_lowest_jump_flag = 1,
 	k_evasion_side_mask = _evade_left ^ _evade_right,
-	_obstacle_follow = 7,
 	_turn_at_destination = 0,
 	_turn_at_intermediate_point = 1
 };
@@ -99,7 +98,7 @@ enum
 #define k_cover_facing_cosine 0.70710677f
 #define k_perch_request_distance 0.5f
 #define k_default_vertical_exit_height 0.92f
-#define k_unmeasured_path_distance 3.402823466e38f
+#define k_unmeasured_path_distance k_real_max
 #define k_waypoint_radius_scale 1.2f
 #define k_turn_angle_scale 0.31830987334251404f
 #define k_climb_alignment 0.8660253882408142f
@@ -164,8 +163,10 @@ bool actor_can_evade_along_direction(long actor_index, point2f const *direction,
 				if (vertical_distance < FLT_MAX)
 				{
 					/* The volatile reads match the original's code. */
-					point3f end = { *(real volatile *)&horizontal.i + origin.x, *(real volatile *)&horizontal.j + origin.y, horizontal.k + origin.z };
-					vector3f down = { g_real_math_down3d->i * vertical_distance, g_real_math_down3d->j * vertical_distance, g_real_math_down3d->k * vertical_distance };
+					point3f end = { *(real volatile *)&horizontal.i + origin.x,
+						*(real volatile *)&horizontal.j + origin.y, horizontal.k + origin.z };
+					vector3f down = { g_real_math_down3d->i * vertical_distance,
+						g_real_math_down3d->j * vertical_distance, g_real_math_down3d->k * vertical_distance };
 					if (!collision_bsp_trace_segment(k_evasion_bsp_mask, bsp, &hit, FLT_MAX, 0, NULL, &end, &down))
 						result = false;
 				}
@@ -234,10 +235,9 @@ bool actor_choose_evasion_direction(point2f const *heading, long actor_index, re
 			}
 			else
 			{
-				// Advance the deterministic seed once for this choice.
 				dword random_bits;
 				dword *seed = &g_random_seeds->deterministic_seed;
-				random_bits = *seed * 0x19660d + 0x3c6ef35f;
+				random_bits = *seed * k_random_multiplier + k_random_increment;
 				*seed = random_bits;
 				if ((random_bits & k_random_side_bit) > 0)
 				{
@@ -273,7 +273,7 @@ done:
 }
 
 // Returns the launch speed for the jump height class of the character. A biped without a class uses the
-// speed in its definition, others use 1.5. Classes 7 and above use class 6 speed and bypass the reach test.
+// speed in its definition, others use 1.5. Classes 7 and above use class 6 speed and set unrestricted.
 // @retail 0x1f8050
 real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 {
@@ -297,19 +297,22 @@ real actor_get_jump_launch_speed(long actor_index, bool *unrestricted)
 	return result;
 }
 
-// Consume the pending jump, writing its velocity only when the actor is on foot.
+// Consume the launch velocity saved by biped steering. On foot it replaces the biped's own
+// takeoff velocity. Always allow takeoff, even when there is no saved velocity.
 // @retail 0x1f5560
-bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool unused)
+bool actor_apply_jump_velocity(long actor_index, vector3f *velocity_out, bool preparing_jump_or_rising)
 {
 	s_actor_moving *actor = actor_moving_get(actor_index);
 
 	if (actor->vehicle_index == NONE && actor->has_jump_velocity)
-		vector3f_assign(velocity_out, actor->jump_direction_x * actor->horizontal_jump_speed, actor->jump_direction_y * actor->horizontal_jump_speed, actor->vertical_jump_speed);
+		vector3f_assign(velocity_out, actor->jump_direction_x * actor->horizontal_jump_speed,
+			actor->jump_direction_y * actor->horizontal_jump_speed, actor->vertical_jump_speed);
 	actor->has_jump_velocity = false;
 	return true;
 }
 
-// Pass the last attempted obstacle to path searches for five seconds.
+// Remembers for five seconds the object at which the actor made or tried a special move; the path settings
+// pass it on to the path searches.
 // @retail 0x1f9450
 void actor_remember_transition_object(long actor_index, long object_index)
 {
@@ -396,8 +399,8 @@ static inline short heading_unit_get_state(s_heading_unit *unit)
 }
 
 /* Probe backward during vertical movement or perching, or toward an unexpired perch while airborne.
-   In cover or peek poses under animation control, the probe starts at the tracked position and
-   points down, but the function still returns false. */
+   In cover or peek poses under animation control, supply the tracked position but return false.
+   The biped then chooses its own direction and may replace the start with its last ground hit. */
 // @retail 0x1f55e0
 bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3f *direction)
 {
@@ -428,7 +431,8 @@ bool actor_get_support_probe_direction(long actor_index, point3f *point, vector3
 		else
 		{
 			unit_animation_get_current_names(actor->unit_index, &motion.mode_name, &motion.action_name);
-			if (unit->physics_mode == _biped_physics_vertical_animation || motion.pose_mode == _unit_pose_perch || motion.mode_name == _animation_mode_vertical)
+			if (unit->physics_mode == _biped_physics_vertical_animation || motion.pose_mode == _unit_pose_perch ||
+				motion.mode_name == _animation_mode_vertical)
 			{
 				direction->i = unit->forward.i * -1.0f;
 				direction->j = unit->forward.j * -1.0f;
@@ -740,7 +744,8 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	{
 		if (direction_valid)
 		{
-			s_path_node_position *previous = actor->path_index > 0 ? &actor->path_entries[actor->path_index - 1].point : (s_path_node_position *)actor->path_start;
+			s_path_node_position *previous = actor->path_index > 0 ?
+				&actor->path_entries[actor->path_index - 1].point : (s_path_node_position *)actor->path_start;
 			path_point_vector_between(previous, &actor->path_entries[actor->path_index].point, &approach);
 			if (vector3f_normalize_get_length(&approach) > 0.0f)
 				projection_direction = &approach;
@@ -751,7 +756,8 @@ bool actor_has_reached_waypoint(long actor_index, long object_index, point3f con
 	if (projection_direction)
 	{
 		vector3f const *origin = (vector3f const *)point;
-		real remaining = dot3f(projection_direction, (vector3f *)&actor->path_entries[actor->path_index].point.point) - dot3f(origin, projection_direction);
+		real remaining = dot3f(projection_direction, (vector3f *)&actor->path_entries[actor->path_index].point.point) -
+			dot3f(origin, projection_direction);
 		if (remaining < definition->cull_radius * k_waypoint_radius_scale)
 			reached = true;
 	}
@@ -793,7 +799,6 @@ static __forceinline bool actor_try_ballistic_launch(s_actor_view *actor, point3
 	bool result = projectile_solve_ballistic_arc(speed, 1.0f, &actor->position, target, minimum, NULL, NULL, true,
 		&direction, NULL, NULL, NULL, &vertical, &horizontal);
 
-	// Prefer a second arc when the target is within reach at nearly the minimum speed.
 	if (force || speed * k_jump_retry_ratio > *minimum)
 	{
 		real retry_speed = *minimum + k_jump_retry_margin;
@@ -887,18 +892,18 @@ bool actor_try_jump_to_point(long actor_index, signed char const *jump_mask, poi
 			}
 			else
 			{
-				for (short height = 0; height < k_jump_height_count; height++)
+				for (short i = 0; i < k_jump_height_count; i++)
 				{
-					if (*jump_mask & (1 << height))
+					if (*jump_mask & (1 << i))
 					{
-						if (height <= speed_index)
-							speed_index = height;
+						if (i <= speed_index)
+							speed_index = i;
 						real selected_speed = 0.0f;
 						s_tag_header_globals *globals = g_globals_tag;
 						if (speed_index >= 0 && speed_index < k_jump_height_count && globals && globals->ai_globals_count > 0)
 							selected_speed = globals->ai_globals->jump_speeds[speed_index];
 						speed = selected_speed;
-						uses_lowest_jump = height == 0;
+						uses_lowest_jump = i == 0;
 						valid = true;
 						break;
 					}
@@ -1045,8 +1050,8 @@ done:
    speed replaces the usual speed at the destination for a pass-through goal. */
 // @retail 0x1f9e70
 real actor_get_path_speed_scale(long actor_index, long object_index, point2f const *position,
-	vector2f const *path_direction, vector2f const *facing, vector2f const *desired,
-	vector2f const *next_direction, real distance, bool ignore_facing)
+	vector2f const *path_direction, vector2f const *requested_facing, vector2f const *current_facing,
+	vector2f const *next_direction, real waypoint_distance, bool ignore_facing)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	/* The two actor lookups match the original's code. */
@@ -1059,31 +1064,31 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	real velocity_scale = 1.0f;
 	real following_scale = 1.0f;
 
-	// Scale the requested speed by alignment with the desired direction.
+	// Scale the requested speed by alignment with the current_facing direction.
 	speed_scale = actor->speed_scale != 0.0f ? actor->speed_scale : 1.0f;
 	if (!ignore_facing)
 	{
 		real minimum = settings->minimum_facing_scale;
-		real dot = facing->j * desired->j + facing->i * desired->i;
+		real dot = requested_facing->j * current_facing->j + requested_facing->i * current_facing->i;
 		if (dot < 0.0f)
 			dot = 0.0f;
 		facing_scale = (1.0f - minimum) * dot + minimum;
 		vector2f velocity = *(vector2f const *)&object->velocity;
 		planar_normalize(&velocity);
 		// Opposing velocity gives one third speed, aligned velocity gives full speed.
-		velocity_scale = (dot_product2d_stepwise(desired, &velocity) + 2.0f) * 0.3333333432674408f;
+		velocity_scale = (dot_product2d_stepwise(current_facing, &velocity) + 2.0f) * 0.3333333432674408f;
 	}
 
 	// Start slowing for turns at twice the approach radius.
 	real radius = settings->slowdown_radius;
-	if (next_direction && radius * k_turn_slowdown_radii > distance)
+	if (next_direction && radius * k_turn_slowdown_radii > waypoint_distance)
 	{
 		real minimum = settings->minimum_turn_scale;
-		real angle = arccosine_clamped((real)CLAMP_TO_RANGE(desired->j * next_direction->j +
-			desired->i * next_direction->i, -1.0, 1.0)) * k_turn_angle_scale;
+		real angle = arccosine_clamped((real)CLAMP_TO_RANGE(current_facing->j * next_direction->j +
+			current_facing->i * next_direction->i, -1.0, 1.0)) * k_turn_angle_scale;
 		real fraction = 1.0f - (angle > 1.0f ? 1.0f : angle);
 		real scale = (1.0f - minimum) * fraction * fraction + minimum;
-		turning_scale = (1.0f - scale) * distance / (radius * k_turn_slowdown_radii) + scale;
+		turning_scale = (1.0f - scale) * waypoint_distance / (radius * k_turn_slowdown_radii) + scale;
 	}
 
 	// Ease toward the requested speed at the destination.
@@ -1112,7 +1117,7 @@ real actor_get_path_speed_scale(long actor_index, long object_index, point2f con
 	}
 
 	// Leave room for the object ahead, especially when closing on it.
-	if (moving->has_valid_path && moving->route_status == k_route_following && actor->obstacle_action == _obstacle_follow &&
+	if (moving->has_valid_path && moving->route_status == k_route_following && actor->obstacle_action == _obstacle_friendly_vehicle &&
 		actor->blocking_object_index != NONE)
 	{
 		s_slot_object_view *other = object_get(actor->blocking_object_index);
@@ -1242,7 +1247,8 @@ bool __stdcall actor_try_obstacle_transition(long actor_index, short obstacle_ac
 					}
 				}
 
-				// Try a jump if the positioned pose failed.
+				// A successful fallback jump clears the obstacle. The failed pose still takes the
+				// failure path below, stopping movement and remembering the obstacle.
 				if (allow_jump && actor_try_jump_to_point(actor_index, 0, &target, true))
 				{
 					actor->blocking_object_index = NONE;
@@ -1393,7 +1399,8 @@ real actor_get_turn_adjustment(long actor_index, long object_index, short turn_t
 		if (sector != NONE)
 		{
 			s_avoidance_trace trace;
-			if (avoidance_trace_obstacles((s_pathfinding_data *)pathfinding_get_current_block(), obstacles, NONE, (point2f *)&local_origin, sector, NONE,
+			if (avoidance_trace_obstacles((s_pathfinding_data *)pathfinding_get_current_block(),
+				obstacles, NONE, (point2f *)&local_origin, sector, NONE,
 				(point2f *)&local_direction, settings->clearance_radius, distance, false, false, false, &trace))
 				goto done;
 		}

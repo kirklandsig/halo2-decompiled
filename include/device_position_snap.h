@@ -1,13 +1,12 @@
-/* Puts a device at a position at once: for scripts, for values from the network, and for machines that a
-   melee hit opens. */
+/* Scripts, network updates and melee hits can move a device straight to a new position. */
 
 #ifndef DEVICE_POSITION_SNAP_H
 #define DEVICE_POSITION_SNAP_H
 
 #include "base_definitions.h"
 
-/* Snaps the position group to a value clamped to [0, 1]. Even without a group, the device wakes and gets
-   flag 0x80 so its next update can run without a change in position. */
+/* Ignores NONE. Snaps the position group to a value clamped to [0, 1]. Even without a group,
+   wakes the device and its parents and forces a device update. */
 void __fastcall device_snap_position(long device_index, real target_position);
 
 #endif

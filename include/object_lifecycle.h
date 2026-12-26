@@ -1,5 +1,5 @@
-/* The list of object type definitions whose callbacks run when the object system starts, stops or changes
-   map, and the table that tells which lights reach which clusters of the map. */
+/* Object storage, map changes and the order of a game tick. Moving platforms update before their riders.
+   Cluster membership determines which objects stay active. */
 
 #ifndef OBJECT_LIFECYCLE_H
 #define OBJECT_LIFECYCLE_H
@@ -8,9 +8,7 @@
 
 enum { k_object_capacity = 0x800 };
 
-struct s_object_type_definition;
-extern s_object_type_definition *g_object_type_list;
-
+/* Flags in s_object_header_datum. */
 enum
 {
 	k_object_header_active = 1,
@@ -23,9 +21,10 @@ enum
 	_object_header_in_clusters_bit = 6,
 	k_object_header_in_clusters = 1 << _object_header_in_clusters_bit,
 	k_object_header_has_parent = 0x80,
-	k_object_header_without_parent = 0x7f
+	k_object_header_without_parent = 0x7f  /* mask for clearing the parent bit */
 };
 
+/* Activation uses object_flags. The rest bit belongs to rigid_body_flags. */
 enum
 {
 	_object_always_active_bit = 1,
@@ -37,26 +36,27 @@ enum
 };
 
 struct s_record_pool;
+struct s_loop_allocator;
+struct s_object_type_definition;
 
-// Links clusters with the things in them, both ways: the first link of each cluster, and the pools that hold
-// the links from a cluster to its things and from a thing to its clusters.
+/* The object and light partitions keep links in both directions between clusters and their occupants. */
 struct s_cluster_partition
 {
-	long *cluster_first_data_references;
-	s_record_pool *data_references;
-	s_record_pool *cluster_references;
+	long *cluster_first_data_references;  /* head link for each cluster, NONE if empty */
+	s_record_pool *data_references;  /* links from clusters to occupants */
+	s_record_pool *cluster_references;  /* links from occupants to clusters */
 };
 
+extern s_object_type_definition *g_object_type_list;
 extern s_cluster_partition g_light_visibility_clusters;
-
-struct s_loop_allocator;
+extern s_loop_allocator *g_object_memory;
 
 /* Shuts down the widget types and object types, then lets go of the object headers, the object memory and
    the cluster partitions. */
 void objects_system_shut_down(void);
 
-/* Tells whether an object is in one of the given clusters. An object marked as always active counts as
-   inside, and a machine may decide for itself. */
+/* Tests the header's cluster against a bit vector. Always-active objects pass unconditionally.
+   A machine may supply its own answer before the cluster test. */
 bool __fastcall object_is_in_clusters(long object_index, dword const *clusters);
 
 /* Empties the objects, their names and their partitions and resets the object globals for a new map. */
@@ -77,8 +77,8 @@ void __fastcall objects_run_tick_updates();
    before marked objects and their children are freed. Garbage collection comes last. */
 void __fastcall objects_finish_tick();
 
-/* Activates registered objects in active clusters, including client copies. Outside those clusters, active
-   objects are deactivated or marked for deletion unless they are client copies. */
+/* Tests registered objects against the current cluster mask. Client copies can activate but never
+   deactivate or get marked for deletion here. The callback ignores previous and count. */
 void __stdcall objects_update_active_clusters(dword const *previous, dword const *current, long count);
 
 /* Lets the actors know of a shot by a biped or vehicle. The value is the loudness from the barrel's
@@ -89,7 +89,5 @@ void __fastcall unit_report_weapon_noise(long unit_index, long loudness, long pr
    object names, and the two cluster partitions, one for objects that collide and one for those that do
    not. */
 void objects_system_create();
-
-extern s_loop_allocator *g_object_memory;
 
 #endif

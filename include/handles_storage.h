@@ -1,20 +1,21 @@
-/* Which decals have their vertices in each of the 1024 blocks of the decal vertex cache
-   (g_decal_vertex_cache), so that they can be deleted when their block is thrown out. */
+/* When a block leaves the decal vertex cache, the game removes the group of decals that used it. */
+
 #ifndef HANDLES_STORAGE_H
 #define HANDLES_STORAGE_H
 
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-/* the index of the first decal of the group in each block, or NONE */
+enum { k_decal_vertex_cache_block_count = 1024 };
+
+/* The cache stores the first decal index for each block, or NONE for an empty slot. */
 struct s_handles_storage
 {
-    dword handles[1024];
+	dword handles[k_decal_vertex_cache_block_count];
 };
+CHECK_OFFSET(s_handles_storage, handles, 0x0);
+CHECK_SIZE(s_handles_storage, 0x1000);
 
 extern s_handles_storage g_handles_storage;
-CHECK_OFFSET(s_handles_storage, handles, 0x0);
-
-CHECK_SIZE(s_handles_storage, 0x1000);
 
 #endif

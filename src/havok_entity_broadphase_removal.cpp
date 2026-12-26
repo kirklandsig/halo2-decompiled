@@ -74,11 +74,14 @@ void c_havok_entity_remover::havok_broadphase_remove_entity(c_havok_indexed_isla
 			c_havok_overlap_dispatcher *const restored_dispatcher = dispatcher;
 			s_havok_pair_callback_interface *const default_handler = &restored_dispatcher->own_handler;
 			restored_dispatcher->handler = default_handler;
+
+			// The recorder lists each affected island once. Drain its removal queue as one batch.
 			for (int i = 0; i < recorder.values.size; i++)
 			{
 				s_havok_island_pending_removals *group = (s_havok_island_pending_removals *)recorder.values.data[i];
-				long const waiting = group->pending.size;
-				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(0, 0, (s_havok_stack_pair_entry *)group->pending.data, waiting);
+				long const pending_count = group->pending.size;
+				((c_havok_island_pair_collector *)group)->havok_island_update_pairs(
+					0, 0, (s_havok_stack_pair_entry *)group->pending.data, pending_count);
 				group->pending.resize(0);
 			}
 		}

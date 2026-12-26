@@ -120,7 +120,7 @@ void cutscene_draw_subtitle(void)
 
 #include "slot_handler.h"
 
-/* White titles are drawn no brighter than this. */
+/* First limit white titles to this value. text_set_color applies the general brightness limit afterward. */
 #define k_title_white_limit 0.8f
 
 // Draws the bars, fading titles and subtitle. A current or pending window screen suppresses the bars.
@@ -131,11 +131,12 @@ void cutscene_draw_overlay(void)
 	s_cutscene_globals *cutscene = g_cutscene_globals;
 	if (cutscene)
 	{
-		/* the letterbox bars, black with the fade as their opacity, unless a menu screen is open */
+		/* The bars are black. The fade supplies their alpha byte. */
 		if (cutscene->letterbox_fade > 0.0f && !window_manager_has_any_screen())
 		{
 			dword bar_color = (dword)(real_to_long(cutscene->letterbox_fade * 255.0f) < 0 ? 0 :
-				real_to_long(cutscene->letterbox_fade * 255.0f) > 255 ? 255 : real_to_long(cutscene->letterbox_fade * 255.0f)) << 24;
+				real_to_long(cutscene->letterbox_fade * 255.0f) > 255 ? 255 :
+				real_to_long(cutscene->letterbox_fade * 255.0f)) << 24;
 			short_rectangle2d screen;
 			short_rectangle2d top_bar;
 			short_rectangle2d bottom_bar;
@@ -159,6 +160,7 @@ void cutscene_draw_overlay(void)
 					word text[k_localized_text_capacity];
 					text[0] = 0;
 					localized_text_copy(string_list_index, title->text_id, text);
+					// Check glyphs in the current font. The title's own font is selected only after this check.
 					if (text_string_is_ready(text, g_text_draw_state.font))
 					{
 						real opacity = 1.0f;
@@ -192,7 +194,9 @@ void cutscene_draw_overlay(void)
 						color4f text_color;
 						color4f shadow_color;
 						unpack_color3f(title->foreground_tint, (color3f *)&text_color.red);
-						if (fabs(text_color.red - 1.0f) < 0.0001f && fabs(text_color.green - 1.0f) < 0.0001f && fabs(text_color.blue - 1.0f) < 0.0001f)
+						if (fabs(text_color.red - 1.0f) < 0.0001f &&
+							fabs(text_color.green - 1.0f) < 0.0001f &&
+							fabs(text_color.blue - 1.0f) < 0.0001f)
 						{
 							if (text_color.red > k_title_white_limit)
 							{

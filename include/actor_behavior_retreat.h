@@ -1,24 +1,25 @@
-/* In retreat (type 0x3a), the actor seeks firing positions away from its threat until it reaches safety or
-   the search fails. */
+/* An actor retreats from a threat by seeking firing positions where the threat is out of sight. */
 
 #ifndef ACTOR_BEHAVIOR_RETREAT_H
 #define ACTOR_BEHAVIOR_RETREAT_H
 
+enum { k_retreat_priority = 3 };
+
 struct s_actor_retreat_route;
 struct s_slot_handler_2;
 
-enum { k_retreat_priority = 3 };
+extern s_slot_handler_2 g_actor_behavior_retreat;
 
-/* Tells whether the actor has arrived at the firing position it claimed. */
+/* True on arrival at the claimed position. Being inside its arrival radius also counts unless the actor still
+   has clear or partial sight of the threat. */
 bool __fastcall actor_has_reached_retreat_position(long actor_index);
 
-/* Requests at least 4 units of travel and 4 units of separation from the threat or remembered actor. */
+/* Seeks a position at least four units away and four from the threat, preferably seven from the threat.
+   Stores the adopted position in the route or g_firing_position_none on failure. */
 void __fastcall actor_find_retreat_position(long actor_index, s_actor_retreat_route *route);
 
-/* Tells whether the actor would have a clear line to its threat from the chosen position, so that it would
-   not be safe there. A threat that the actor has not noticed yet (state 0) does not count. */
+/* Tests for a clear shot at the threat from the retreat position. Returns false without a valid position or
+   if the threat has yet to be perceived. */
 bool __fastcall actor_retreat_position_is_exposed(long actor_index, s_actor_retreat_route *route);
-
-extern s_slot_handler_2 g_actor_behavior_retreat;
 
 #endif

@@ -56,7 +56,8 @@ c_reference_name_registry::~c_reference_name_registry()
 	}
 }
 
-// The result is the full name length even if the copy is truncated. A missing name leaves the buffer alone.
+// Return the full name length. If it reaches size, the copy has no terminator.
+// A missing name leaves the buffer untouched and returns zero.
 // @retail 0x2d7120
 unsigned int c_reference_name_registry::copy_name(c_havok_object_base const *object, char *buffer, unsigned int size)
 {

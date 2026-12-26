@@ -56,7 +56,7 @@ PRIVATE __forceinline void direction_scale(vector3f const *vector, real scale, v
 
 /* Returns the index of a unit direction: the face in the bits from 12 up, then 6 bits for the second and
    6 bits for the first coordinate on it. The direction is stretched to meet the plane of the face, where
-   the coordinates run from 0 to 2. They are cut off to the grid and not rounded. */
+   the coordinates run from 0 to 2. Each is scaled to 0 to 63 and truncated to an integer. */
 // @retail 0x24f590
 long __fastcall direction_pack_unit_vector(vector3f const *direction)
 {
@@ -67,6 +67,7 @@ long __fastcall direction_pack_unit_vector(vector3f const *direction)
 	direction_scale(direction, scale, &point);
 	direction_face_inverse(&g_icosahedron_face_frames_table[face_index], &point, &point);
 	direction_scale(&point, k_direction_face_inverse_edge_length, &point);
-	return (((face_index << k_direction_coordinate_bits) | ((long)(point.j * k_direction_grid_max) & k_direction_coordinate_mask)) << k_direction_coordinate_bits) |
+	return (((face_index << k_direction_coordinate_bits) |
+		((long)(point.j * k_direction_grid_max) & k_direction_coordinate_mask)) << k_direction_coordinate_bits) |
 		((long)(point.i * k_direction_grid_max) & k_direction_coordinate_mask);
 }

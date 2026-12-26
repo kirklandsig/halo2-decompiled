@@ -1,4 +1,4 @@
-/* Freeing the memory of the listener that slows bodies down on contacts (c_Havok_contact_speed_limiter). */
+/* Returning the contact speed limiter to the physics allocator. */
 
 #ifndef HAVOK_CONTACT_LISTENER_FREE_H
 #define HAVOK_CONTACT_LISTENER_FREE_H

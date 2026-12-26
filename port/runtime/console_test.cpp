@@ -12,6 +12,7 @@
 #include "test.h"
 #include "test_root.h"
 #include "campaign_players.h"
+#include "split_screen_detail.h"
 
 /* setenv is test.h's */
 extern "C" int __cdecl atexit(void (__cdecl *function)(void));
@@ -622,6 +623,16 @@ static void test_campaign_players()
 	setenv("HALO2_PORT_CAMPAIGN_PLAYERS", "", 1);
 }
 
+/* what the game asks before its first picture of a level (include/split_screen_detail.h) */
+static void test_split_screen_detail()
+{
+	TEST_CHECK("port_split_screen_full_detail", "a split screen has the console's detail by default", !port_split_screen_full_detail());
+	setenv("HALO2_PORT_SPLIT_SCREEN_DETAIL", "1", 1);
+	TEST_CHECK("port_split_screen_full_detail", "HALO2_PORT_SPLIT_SCREEN_DETAIL=1 gives it one player's", port_split_screen_full_detail());
+	setenv("HALO2_PORT_SPLIT_SCREEN_DETAIL", "0", 1);
+	TEST_CHECK("port_split_screen_full_detail", "and 0 the console's", !port_split_screen_full_detail());
+}
+
 /* launch data (launch_data_check_demo) */
 static void test_launch_data()
 {
@@ -871,6 +882,7 @@ int main()
 	test_video();
 	test_region_and_logon();
 	test_campaign_players();
+	test_split_screen_detail();
 	test_launch_data();
 	test_sections();
 	test_float_state();

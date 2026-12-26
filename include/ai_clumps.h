@@ -32,32 +32,50 @@ enum e_clump_side_losses
 	_clump_heavy_losses = 2
 };
 
+/* One group in g_clumps. The group keeps a common alert state and remembers sightings
+   and losses even as its membership changes. */
 struct s_clump
 {
 	byte unknown0[4];
 	point3f center;
 	short member_count;
 	short team;
-	long first_prop;
-	long first_actor_index;
-	union { bool active; byte active_flag; };
+	long first_prop; /* Head in g_props, or NONE. */
+	long first_actor_index; /* Head in g_actors, or NONE. */
+	union
+	{
+		bool active;
+		byte active_flag;
+	};
 	byte unknown1d;
-	short update_wait_count;
-	long active_time;
+	short update_wait_count; /* Used to give the longest waiting clump the next update. */
+	long active_time; /* Game tick used to compare inactive clumps when reclaiming props. */
 	short minimum_prop_priority;
-	short state;
-	long state_time;
+	short state; /* e_clump_phase */
+	long state_time; /* Game tick when the phase began. */
 	real prop_priority_range;
-	union { byte has_seen_enemy; bool enemy_seen; };
+	union
+	{
+		byte has_seen_enemy;
+		bool enemy_seen;
+	};
 	byte unknown31[3];
-	long last_enemy_sighting_time;
-	long last_player_contact_time;
-	union { byte cleanup_pending; bool has_marked_actors; };
+	long last_enemy_sighting_time; /* Game tick, or NONE before the first sighting. */
+	long last_player_contact_time; /* Game tick used to postpone cleanup. */
+	union
+	{
+		byte cleanup_pending;
+		bool has_marked_actors;
+	};
 	byte unknown3d;
-	union { word casualty_count; short signed_casualty_count; };
-	long last_grenade_throw_time;
+	union
+	{
+		word casualty_count;
+		short signed_casualty_count;
+	};
+	long last_grenade_throw_time; /* Game tick recorded when a member starts a throw. */
 	byte unknown44[8];
-	long unknown4c;
+	long unknown4c; /* Set to NONE when the clump is created. */
 };
 CHECK_SIZE(s_clump, 0x50);
 CHECK_OFFSET(s_clump, unknown4c, 0x4c);
@@ -80,8 +98,8 @@ struct s_clump_prop
 	byte unknown0[8];
 	long object_index;
 	byte unknownc[8];
-	long next;
-	long first_node;
+	long next; /* Next prop in this clump. */
+	long first_node; /* First actor reference in g_prop_references. */
 	byte unknown1c[0x34 - 0x1c];
 	bool was_search_result_announced;
 	byte unknown35[0xc4 - 0x35];
@@ -93,9 +111,9 @@ struct s_clump_node
 	byte unknown00[4];
 	long actor_index;
 	byte unknown08[0x14 - 0x8];
-	long tracking_index;
+	long tracking_index; /* NONE while the actor has no private tracking record. */
 	byte unknown18[0x24 - 0x18];
-	short state;
+	short state; /* How well this actor perceives the prop. */
 	byte unknown26[0x34 - 0x26];
 	long next;
 	byte unknown38[0x3c - 0x38];
@@ -105,12 +123,19 @@ CHECK_OFFSET(s_clump_node, tracking_index, 0x14);
 /* The same iterator visits a clump's actors, a clump's props or the references of an actor or prop. */
 struct s_iterator
 {
-	long index;
-	long next;
+	long index; /* Most recent entry returned. */
+	long next; /* NONE at the end. */
 };
 
+/* Return the shared prop index for object_index in this clump, or NONE. */
 long clump_find_object_prop(long clump_index, long object_index);
+
+/* Start at the first member. clump_advance_member_walk returns each actor in turn. */
 void clump_actor_iterator_begin(long clump_index, s_iterator *iterator);
+
+/* A search result needs a live target and no earlier announcement. Enemies of the players
+   check for another observer on their side. Other clumps wait for a second without player gunfire
+   and for members to lose contact with their targets. */
 bool clump_can_announce_search(long prop_index, long actor_index, long clump_index);
 
 /* Active clumps drop invalid props each tick. Once a second all clumps regroup. On other tenth-second
@@ -122,10 +147,11 @@ void __fastcall clump_update_all();
    fits it best, then removes marked actors and empty clumps. */
 void __fastcall clump_regroup_all();
 
-/* Works out how many members are at each threat level and changes the clump's state. The highest state
-   whose test passes is entered; if no higher one can be, the update of the current state decides. */
+/* Count members at each threat level. Enter the highest state that qualifies.
+   If no higher state qualifies, let the current state decide whether to drop back. */
 void __fastcall clump_evaluate_alertness(long clump_index);
 
+/* Mark the clump active and restore the default minimum prop priority. */
 void __fastcall clump_wake(long clump_index);
 
 /* Records player contact for clump_cull_marked_actors, delaying cleanup for 10 seconds. A player less than
@@ -143,11 +169,13 @@ bool __fastcall clump_can_announce_reacquisition(long clump_index, long actor_in
    props of the clump. */
 void __fastcall clump_detach_member(long clump_index, long actor_index);
 
-/* Reports hostility and whether the clump can announce this enemy sighting. */
+/* Report hostility and whether this is the clump's first enemy. Only a new enemy sighting
+   can prompt a callout. Players and immediate sightings bypass the five-second gap and combat check. */
 void __fastcall clump_record_enemy_sighting(
 	long prop_index, long clump_index, bool immediate, bool *is_enemy, bool *first_enemy, bool *should_announce);
 
-/* Compares the casualties of all clumps on the clump's side with the number of their members. */
+/* Compare casualties with the current member count across the whole side.
+   Losses below 20 percent are light, below 80 percent moderate and the rest heavy. */
 long __fastcall clump_classify_side_losses(long clump_index);
 
 /* Returns the actor's reference to the object or its swarm, or NONE if no reference is available. If the

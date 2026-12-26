@@ -1,16 +1,26 @@
+/* Cloth and other queued surfaces use the material's transparent passes in layer order. */
+
 #ifndef FLEXIBLE_SURFACE_CALLS_H
 #define FLEXIBLE_SURFACE_CALLS_H
-/* What cloth and the render queue share to draw the transparent layers of a material: the callbacks for one
-   layer, and the calls that set up the shader's inputs, the material pass and the vertex streams. */
 
 #include "base_definitions.h"
 
-/* The callbacks for one layer. Both get the material's tag, two values that are 0 for a transparent layer,
-   the stage of the material (15), the layer's number, the index of the thing to draw and its sort record.
-   The first one fills the record and returns false if there is nothing to draw; the second one draws. */
-typedef bool (__stdcall *surface_render_test)(long, long, long, long, long, long, void *);
-typedef void (__stdcall *surface_render_draw)(long, long, long, long, long, long, void *);
-void material_draw_transparent_layers(void *, surface_render_test, surface_render_draw);
-bool __stdcall render_queue_fill_surface_record(long, long, long, long, long, long, void *);
-void material_pass_select(long, long, long, long, long);
+/* For each transparent layer the queue passes zero for context and group. The handle identifies
+   the surface to draw. The draw callback receives the record filled by the test. */
+typedef bool (__stdcall *surface_render_test)(
+	long tag, long context, long group, long stage, long entry, long handle, void *record);
+typedef void (__stdcall *surface_render_draw)(
+	long tag, long context, long group, long stage, long entry, long handle, void *record);
+
+/* Calls submit only for layers that pass fill. */
+void material_draw_transparent_layers(void *submission, surface_render_test fill, surface_render_draw submit);
+
+/* Selects a variant and fills the sort record. Returns false if the stage has no usable variant. */
+bool __stdcall render_queue_fill_surface_record(
+	long tag, long context, long pass, long stage, long entry, long handle, void *record);
+
+/* Applies the pass and loads its vertex program. With tag NONE the pass uses the default material,
+   but the program lookup still uses the supplied tag. */
+void material_pass_select(long tag, long group, long variant, long stage, long pass_index);
+
 #endif

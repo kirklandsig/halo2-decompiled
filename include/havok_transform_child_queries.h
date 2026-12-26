@@ -7,15 +7,17 @@ struct s_havok_transform_query_side;
 class c_havok_typed_shape_view;
 struct s_havok_transform_cast_table;
 
-/* Without a stored agent, the child and the other shape supply the two type indices for the cast handler. */
+/* The two shape types select the cast handler. Pass zero for start_collector to skip initial contacts. */
 void __cdecl havok_transform_query_linear_cast(
-	s_havok_transform_query_side const *description, c_havok_typed_shape_view **other,
-	s_havok_transform_cast_table **dispatcher, long cast_collector, long start);
+	s_havok_transform_query_side const *wrapped_body, c_havok_typed_shape_view **other_body,
+	s_havok_transform_cast_table **dispatcher, long cast_collector, long start_collector);
 
 /* The closest-point handler depends on the child shape type and the other shape type. */
-void __cdecl havok_transform_query_closest_points(void const *a, void const *b, void const *input, void *out);
+void __cdecl havok_transform_query_closest_points(
+	void const *wrapped_body, void const *other_body, void const *input, void *collector);
 
 /* The overlap test uses the child shape type in place of the wrapper type. */
-void __cdecl havok_transform_query_penetrations(void const *a, void const *b, void const *input, void *out);
+void __cdecl havok_transform_query_penetrations(
+	void const *wrapped_body, void const *other_body, void const *input, void *collector);
 
 #endif

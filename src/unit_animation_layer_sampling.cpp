@@ -19,18 +19,16 @@
 
 enum
 {
-	k_periodic_idle_frame = 17,
-	k_periodic_peak_ticks = 3
+	k_periodic_peak_countdown = 3
 };
 
-#define k_periodic_idle_frame_position 17.0f
 #define k_periodic_rise_step 0.25f
 #define k_periodic_fall_step (1.0f / 3.0f)
 #define k_lipsync_default_attack 0.95f
 #define k_frames_per_blend_channel 2.0f
 
-// Keep the layer start separate from the index and tag reads. Taking the address
-// of the whole member moves the address calculation across the scripted animation test.
+// layer_start is the start of periodic_layer in s_unit_animation_control.
+// Keep its address separate from the reads of periodic_animation.index and sound_tag_index.
 struct s_sound_animation_view
 {
 	byte unknown00[0x30];
@@ -71,7 +69,7 @@ void unit_animation_apply_sound_curves(long object_index, long sound_tag_index, 
 	}
 }
 
-// The pose reader uses plain char for both arrays. Keep its pointer into the middle of the layer.
+// This view starts at periodic_layer.frames. The twelve signed blend weights follow the twelve frame numbers.
 struct s_sound_animation_sample_tables
 {
 	char frames[k_lipsync_sample_count];
@@ -126,7 +124,7 @@ void unit_animation_channel_blend_sample(long object_index, s_animation_state *s
 	}
 }
 
-// Adds the base frame and up to twelve weighted frames to the pose and marks the nodes it changes.
+// Adds frame zero of triggered_animation and up to twelve weighted frames of periodic_animation.
 // A positive layer weight at or below 0.0001 only requests the animations. At zero weight, frame 17
 // fades in for countdown values 6 through 3 and out for 2 and 1.
 // @retail 0x10e530
@@ -190,13 +188,13 @@ void unit_animation_periodic_layer_sample(long object_index, s_animation_state *
 	{
 		c_animation_channel channel;
 		if (state->channel_play(&channel, control->periodic_layer.periodic_animation, 0) &&
-			channel.animation_channel_get_clip()->frame_count > k_periodic_idle_frame)
+			channel.animation_channel_get_clip()->frame_count > 17)
 		{
-			real weight = control->countdown >= k_periodic_peak_ticks ?
+			real weight = control->countdown >= k_periodic_peak_countdown ?
 				(k_periodic_frame_countdown_limit - control->countdown) * k_periodic_rise_step :
 				control->countdown * k_periodic_fall_step;
 			c_animation_channel *playing = &channel;
-			playing->set_frame_position(k_periodic_idle_frame_position);
+			playing->set_frame_position(17.0f);
 			playing->sample((void const *)render_model, weight, node_mask, node_count, transforms, 0, object_index);
 			s_animation_node_mark_view clip;
 			c_animation_channel_data_get(playing, &clip);

@@ -7,7 +7,9 @@
 
 struct s_havok_material_body;
 
-/* Each coefficient defaults to the geometric mean of the two material values. */
+/* Write both material IDs and the geometric mean of each pair of coefficients. When neither component
+   index is NONE and a vehicle hits a biped at a vehicle root speed above one world unit per second,
+   set friction to zero and restitution to one. */
 void __fastcall havok_combine_contact_materials(
 	real *friction, real *restitution, short *own_id, short *other_id, s_havok_material_body *own_body,
 	s_havok_material_body *other_body, long component_index, long other_index);

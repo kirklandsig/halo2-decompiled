@@ -30,7 +30,7 @@ enum
 // @retail 0x20b3c0
 real sound_permutation_choice_duration(long definition_index, s_sound_permutation_choice const *reference)
 {
-	real result = 0.0f;
+	real duration_ms = 0.0f;
 
 	if (definition_index != NONE)
 	{
@@ -40,19 +40,20 @@ real sound_permutation_choice_duration(long definition_index, s_sound_permutatio
 		{
 			if (game_is_cooperative())
 			{
-				result = sound_permutation_get_duration(definition_index, reference->pitch_range_index, reference->permutation_index);
+				duration_ms = sound_permutation_get_duration(definition_index, reference->pitch_range_index, reference->permutation_index);
 			}
 			else
 			{
-				result = sound_definition_permutation_duration(definition_index, reference->pitch_range_index, reference->permutation_index, 0.0f);
+				duration_ms = sound_definition_permutation_duration(definition_index,
+					reference->pitch_range_index, reference->permutation_index, 0.0f);
 			}
 		}
 		else
 		{
-			result = (real)definition->duration;
+			duration_ms = (real)definition->duration;
 		}
 	}
-	return result * 0.001f;
+	return duration_ms * 0.001f;
 }
 
 #define BIT_VECTOR_TEST(vector, bit) ((((dword *)(vector))[(bit) >> 5] & (1 << ((bit) & 31))) != 0)
@@ -65,13 +66,14 @@ long sound_random_range(short lower, short upper)
 {
 	dword *seed = &g_random_seeds->seed;
 
-	*seed = *seed * 0x19660d + 0x3c6ef35f;	/* the step of random_next */
-	return (short)(lower + (((dword)(upper - lower) * (*seed >> 16)) >> 16));
+	*seed = *seed * k_random_multiplier + k_random_increment;
+	return (short)(lower + (((dword)(upper - lower) * (*seed >> k_random_result_shift)) >> k_random_result_shift));
 }
 
-/* Chooses the permutation of a sound to play next and records it in the history. Without a history the
-   choice is plainly random. A sound that has not exactly one pitch range gives NONE for both indices.
-   If supplied, all_used reports whether a pick filled the mask or there was only one choice. */
+/* Requires exactly one pitch range, otherwise both indices are NONE. A single permutation always
+   wins and leaves the history untouched. With several choices and no separate history the pick is
+   uniform. Otherwise all draws, including rejected ones, update the used mask.
+   all_used reports whether any pick filled the mask or there was only one choice. */
 // @retail 0x20b140
 void sound_choose_permutation(long definition_index, s_sound_permutation_choice *reference, bool *all_used)
 {
@@ -104,7 +106,7 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 				dword previous = 0;
 				long previous_bits = (short)bit_count_for_index_range(count);
 				long i;
-				bool mirror;
+				bool mirror_skip_chance;
 
 				for (i = 0; i < count; i++)
 				{
@@ -115,8 +117,8 @@ void sound_choose_permutation(long definition_index, s_sound_permutation_choice 
 					SET_BIT(previous, i, BIT_VECTOR_TEST(g_sound_permutation_history, bit_index + count + i));
 				}
 
-				mirror = g_current_game->game_type == _game_state_campaign ? g_campaign_modifiers_active[_campaign_modifier_rare_sounds] : false;
-				reference->permutation_index = (char)sound_choose_unused_permutation(definition, 0, &used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror);
+				mirror_skip_chance = g_current_game->game_type == _game_state_campaign ? g_campaign_modifiers_active[_campaign_modifier_rare_sounds] : false;
+				reference->permutation_index = (char)sound_choose_unused_permutation(definition, 0, &used_mask, (short)previous, &g_random_seeds->seed, all_used, mirror_skip_chance);
 
 				for (i = 0; i < previous_bits; i++)
 				{
@@ -254,7 +256,7 @@ void sound_update_cooldowns(void)
 				if (bit_index != NONE)
 				{
 					long count = set->permutation_count;
-					// Written this way to match the original's code.
+					// Skip the used mask and the previous choice to reach the replay timer.
 					short const &width = (short)bit_count_for_index_range(count);
 					long offset = bit_index + count + width;
 					short timer = 0;

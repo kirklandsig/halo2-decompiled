@@ -5,7 +5,7 @@
 
 struct s_havok_collision_dispatcher;
 
-/* Boxes have no linear cast of their own; they use the general one that other pairs use too. */
+/* Registers the box tests and the general linear cast for this pair. */
 void __cdecl havok_box_box_agent_register(s_havok_collision_dispatcher *table);
 
 #endif

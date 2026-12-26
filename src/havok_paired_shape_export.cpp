@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
 
+// The type descriptor calls this wrapper to export a paired shape into caller-supplied storage.
 #include "havok_paired_shape_export.h"
 
 struct s_havok_paired_shape_description

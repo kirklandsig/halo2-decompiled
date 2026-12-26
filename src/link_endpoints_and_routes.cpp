@@ -60,7 +60,7 @@ struct s_link_packet
 	byte extra[k_packet_voice_buffer_bytes];
 };
 
-/* The message gateway reads packets that arrive without a connection. */
+/* The gateway installs itself as the consumer. This virtual slot calls s_network_message_gateway::read_packet. */
 class c_out_of_band_packet_consumer
 {
 public:
@@ -150,7 +150,7 @@ void network_samples_reset(s_network_samples *samples)
 	samples->elapsed = 0;
 }
 
-// A lost packet adds one to the loss window. A late or lost packet adds one to the congestion window.
+// The elapsed time is the age in milliseconds of the sample being replaced.
 // @retail 0x92a30
 void network_samples_add(s_network_samples *samples, long sample)
 {
@@ -216,10 +216,14 @@ void network_link_close(c_packet_link *link)
 // @retail 0x92bf0
 bool network_link_open(c_packet_link *link)
 {
-	if (network_link_open_endpoint(_transport_endpoint_vdp, k_connection_port, false, &link->m_endpoints[_link_endpoint_connection]) &&
-		network_link_open_endpoint(_transport_endpoint_udp, k_message_gateway_port, true, &link->m_endpoints[_link_endpoint_out_of_band]) &&
-		network_link_open_endpoint(_transport_endpoint_vdp, k_loopback_first_port, false, &link->m_endpoints[_link_endpoint_loopback_first]) &&
-		network_link_open_endpoint(_transport_endpoint_vdp, k_loopback_second_port, false, &link->m_endpoints[_link_endpoint_loopback_second]))
+	if (network_link_open_endpoint(_transport_endpoint_vdp, k_connection_port, false,
+			&link->m_endpoints[_link_endpoint_connection]) &&
+		network_link_open_endpoint(_transport_endpoint_udp, k_message_gateway_port, true,
+			&link->m_endpoints[_link_endpoint_out_of_band]) &&
+		network_link_open_endpoint(_transport_endpoint_vdp, k_loopback_first_port, false,
+			&link->m_endpoints[_link_endpoint_loopback_first]) &&
+		network_link_open_endpoint(_transport_endpoint_vdp, k_loopback_second_port, false,
+			&link->m_endpoints[_link_endpoint_loopback_second]))
 	{
 		link->m_open = true;
 	}
@@ -266,10 +270,12 @@ long network_link_find_route(c_packet_link *link, long endpoint_index, s_network
 			switch (endpoint_index)
 			{
 			case _link_endpoint_loopback_first:
-				found = connection->state > _link_connection_state_closed && (connection->flags & _link_connection_loopback_second_flag);
+				found = connection->state > _link_connection_state_closed &&
+					(connection->flags & _link_connection_loopback_second_flag);
 				break;
 			case _link_endpoint_loopback_second:
-				found = connection->state > _link_connection_state_closed && (connection->flags & _link_connection_loopback_first_flag);
+				found = connection->state > _link_connection_state_closed &&
+					(connection->flags & _link_connection_loopback_first_flag);
 				break;
 			default:
 				found = true;
@@ -299,7 +305,8 @@ inline long network_link_find_connection(c_packet_link *link, long endpoint_inde
 // Adding the same connection twice succeeds. A different connection can replace one at
 // the same address and loopback end only if its local sequence number differs.
 // @retail 0x92d10
-bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence, s_network_address_and_port const *address)
+bool network_link_add_route(c_packet_link *link, long connection_index, long local_sequence,
+	s_network_address_and_port const *address)
 {
 	bool result = true;
 	s_link_connection *connection = link_connection_get(connection_index);
@@ -350,9 +357,9 @@ void network_link_close_connections(c_packet_link *link)
 	link->m_route_count = 0;
 }
 
-/* After each update, a route to a machine that cannot be reached closes its open connection.
-   If the update itself closes the connection, the pending check reads the same slot,
-   which may now hold the last route. The loop then skips that replacement. */
+/* An unreachable host closes an open connection after its update. Closing can move the last
+   route into this slot. The connection pointer still names the old connection, so the loop
+   can clear the replacement's host_unreachable flag and then skip its update. */
 // @retail 0x93090
 void network_link_update_connections(c_packet_link *link)
 {
@@ -528,7 +535,8 @@ static inline bool network_link_packet_set_payload(s_link_packet *packet, s_bits
 // The optional size_out receives the estimated wire size even if the send fails.
 // A stream too large for the packet's payload buffer gives zero.
 // @retail 0x93100
-void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream, s_network_address_and_port const *address, long *size_out)
+void network_link_send_out_of_band(c_packet_link *link, s_bitstream const *stream,
+	s_network_address_and_port const *address, long *size_out)
 {
 	long result = 0;
 	s_link_packet packet;
@@ -559,9 +567,11 @@ void network_link_send_connection_packet(c_packet_link *link, long connection_in
 		packet.address = connection->address;
 		if (link_address_is_loopback(&packet.address))
 		{
-			if (connection->state > _link_connection_state_closed && (connection->flags & _link_connection_loopback_first_flag))
+			if (connection->state > _link_connection_state_closed &&
+				(connection->flags & _link_connection_loopback_first_flag))
 				packet.endpoint_index = _link_endpoint_loopback_first;
-			else if (connection->state > _link_connection_state_closed && (connection->flags & _link_connection_loopback_second_flag))
+			else if (connection->state > _link_connection_state_closed &&
+				(connection->flags & _link_connection_loopback_second_flag))
 				packet.endpoint_index = _link_endpoint_loopback_second;
 			else
 				goto done;

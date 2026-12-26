@@ -8,9 +8,10 @@
 
 // The tree updates its list of part agents for the swept bounds before the agents test the cast.
 // @retail 0x2f9740
-void c_havok_tree_linear_cast::havok_welder_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void c_havok_tree_linear_cast::havok_welder_agent_linear_cast(
+	void const *other_body, void const *wrapper_body, void const *input, void *collector, void *start_collector)
 {
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapper_body;
 	s_havok_child_shape_wrapper const *wrapper = (s_havok_child_shape_wrapper const *)side->shape;
 	void const *placement = side->placement;
 	s_havok_child_query_body child;
@@ -18,14 +19,14 @@ void c_havok_tree_linear_cast::havok_welder_agent_linear_cast(void const *a, voi
 	child.parent = side;
 	child.shape = wrapper->child;
 	child.key = side->key;
-	havok_tree_agent_linear_cast(a, &child, input, collector, second_collector);
+	havok_tree_agent_linear_cast(other_body, &child, input, collector, start_collector);
 }
 
 // The direct query filters parts along the path and selects a cast for each pair of shape kinds.
 // @retail 0x2f9790
-void __cdecl havok_welder_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector)
+void __cdecl havok_welder_linear_cast(void const *other_body, void const *wrapped_body, void const *input, void *collector, void *start_collector)
 {
-	s_havok_child_query_body const *side = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *side = (s_havok_child_query_body const *)wrapped_body;
 	s_havok_child_query_body child(side, side->placement, (s_havok_child_shape_wrapper const *)side->shape);
-	havok_tree_query_linear_cast(a, &child, input, collector, second_collector);
+	havok_tree_query_linear_cast(other_body, &child, input, collector, start_collector);
 }

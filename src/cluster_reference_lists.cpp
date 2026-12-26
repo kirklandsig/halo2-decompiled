@@ -24,7 +24,8 @@ struct s_cluster_reference
 	long next_reference_index;
 };
 
-// Unlink the item from every cluster it touches and release both links.
+// Walk the item's cluster links. Free each one and remove its counterpart if present.
+// Insertion can run out of space in either pool independently.
 // @retail 0x1cae40
 void cluster_partition_remove(s_cluster_partition *partition, long data_index, long *first_cluster_reference)
 {
@@ -32,7 +33,8 @@ void cluster_partition_remove(s_cluster_partition *partition, long data_index, l
 
 	while (reference_index != NONE)
 	{
-		s_cluster_reference *reference = (s_cluster_reference *)cluster_partition_datum(partition->cluster_references, reference_index);
+		s_cluster_reference *reference = (s_cluster_reference *)cluster_partition_datum(
+			partition->cluster_references, reference_index);
 		short cluster_index = reference->cluster_index;
 		long next_reference_index = reference->next_reference_index;
 		long *link;
@@ -68,9 +70,10 @@ void cluster_partition_update_payload(s_cluster_partition *partition, long refer
 {
 	while (reference_index != NONE)
 	{
-		s_cluster_reference *reference = (s_cluster_reference *)cluster_partition_datum(partition->cluster_references, reference_index);
-		reference_list_update_payload(partition->data_references, &partition->cluster_first_data_references[reference->cluster_index],
-			data_index, payload_size, payload);
+		s_cluster_reference *reference = (s_cluster_reference *)cluster_partition_datum(
+			partition->cluster_references, reference_index);
+		reference_list_update_payload(partition->data_references,
+			&partition->cluster_first_data_references[reference->cluster_index], data_index, payload_size, payload);
 		reference_index = reference->next_reference_index;
 	}
 }
@@ -92,7 +95,8 @@ void cluster_partition_initialize(s_cluster_partition *partition, char const *na
 	(void)&name;
 	(void)&payload_size;
 	char label[k_cluster_partition_label_size];
-	partition->cluster_first_data_references = (long *)game_state_reserve_block(NULL, NULL, k_structure_cluster_limit * (long)sizeof(long));
+	partition->cluster_first_data_references = (long *)game_state_reserve_block(
+		NULL, NULL, k_structure_cluster_limit * (long)sizeof(long));
 	partition->data_references = cluster_reference_pool_create(payload_size, k_cluster_partition_maximum_references,
 		label, "cluster %s", name);
 	partition->cluster_references = cluster_reference_pool_create(0, k_cluster_partition_maximum_references,

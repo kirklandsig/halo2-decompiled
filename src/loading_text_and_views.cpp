@@ -55,7 +55,6 @@ wchar_t *ustrnzcatf(
 {
 	wchar_t *line_start = buffer;
 	unsigned long length = 0;
-	// Scan two characters at a time, stopping at either terminator.
 	while (length < k_loading_line_length)
 	{
 		if (!buffer[length])
@@ -83,8 +82,9 @@ struct s_grid_pair
 	short x, y;
 };
 
-/* The frame camera includes the rectangles and clipping data. Keep its starting address
-   and the copy for visibility as byte arrays for the original compiler. */
+/* The first part of s_render_frame_view. view_camera is the visibility camera. The frame camera starts at camera and
+   extends through unknownc0. Keep its starting address and the copy for visibility as byte arrays for the original
+   compiler. */
 struct s_render_view_setup
 {
 	long is_interface_view, view_index, local_player_index;
@@ -137,7 +137,7 @@ void render_view_initialize(long for_interface, long view_number, long player_sl
 			placement = &menu_camera;
 		}
 
-		// A view can span several cells when the grid has more cells than players.
+		// With three players the first view takes two cells of the two-by-two grid.
 		split_screen_choose_grid(view_count, layout, &grid);
 		split_screen_place_view(view_number, &grid, &span, view_count, layout, &grid_position);
 		split_screen_get_view_bounds((s_view_grid_point *)&grid_position, (s_view_grid_point *)&grid,

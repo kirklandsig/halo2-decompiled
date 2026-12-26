@@ -32,8 +32,7 @@ void *scenario_order_get_style(s_scenario_order_style *order)
 	return result;
 }
 
-// A script override takes precedence over the squad's order.
-// The volatile read matches the original's code.
+// A script override takes precedence if its style tag resolves. The volatile read matches the original's code.
 // @retail 0x272a00
 void *actor_get_style(long actor_index)
 {

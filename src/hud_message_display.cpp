@@ -112,7 +112,8 @@ enum
 	k_message_measure_size = 1000
 };
 
-/* The curves of the fades: a message hides slowly at first, the event line quickly. */
+/* Both powers apply to the fraction of time left. A queued message fades fastest at the
+   start of its fade, the event line fastest at the end. */
 #define k_message_fade_power 1.9f
 #define k_event_fade_power 0.4f
 
@@ -161,7 +162,7 @@ s_hud_globals_definition *hud_get_globals_definition(void)
 
 // Selects a tutorial message by index when tutorials are enabled and the map has a message tag.
 // @retail 0x24c831
-void hud_set_tutorial_message(short index)
+void hud_set_tutorial_message(short message_index)
 {
 	s_loaded_scenario *scenario = g_scenario;
 
@@ -169,21 +170,21 @@ void hud_set_tutorial_message(short index)
 	{
 		long tag_index = scenario->hud_messages_tag_index;
 		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
-		g_hud_state->tutorial_message = data->elements + index;
+		g_hud_state->tutorial_message = data->elements + message_index;
 	}
 }
 
-// Shows a message of the map for a time, if it is of the kind for that and its flag in the tag is clear. The
-// countdown includes both the display time and the fade.
+// A timed element with a clear flag replaces the shared timed message. Its countdown
+// reserves the top of the display for the display and fade periods together.
 // @retail 0x24c878
-void hud_start_timed_message(short index)
+void hud_start_timed_message(short message_index)
 {
 	long tag_index = g_scenario->hud_messages_tag_index;
 
 	if (tag_index != NONE)
 	{
 		s_hud_tag_data *data = (s_hud_tag_data *)g_tag_instances[tag_index & 0xffff].bytes;
-		s_hud_element *element = data->elements + index;
+		s_hud_element *element = data->elements + message_index;
 
 		if (element->type == k_timed_hud_element_type && *(byte *)(data->flags + element->flag_index) == 0)
 		{
@@ -239,9 +240,9 @@ void hud_timer_set_paused(bool is_paused)
 // Enabling a prompt clears its old text. Any change in visibility stays recorded
 // until a message is added to the queue.
 // @retail 0x24c98c
-void hud_prompt_set_visible(long player_index, bool is_visible)
+void hud_prompt_set_visible(long local_player_index, bool is_visible)
 {
-	s_hud_player *player = (s_hud_player *)g_hud_state + player_index;
+	s_hud_player *player = (s_hud_player *)g_hud_state + local_player_index;
 
 	player->prompt_visibility_changed |= (player->is_prompt_visible != is_visible);
 	player->is_prompt_visible = is_visible;
@@ -262,11 +263,12 @@ static inline s_hud_player *hud_player_get(long player_index)
 	return &g_hud_state->players[player_index];
 }
 
-// A new key restarts the flash and plays a sound if the prompt was absent for over a quarter second.
+// A change of key restarts the flash. Sound requires the previous key to have been NONE
+// for over a quarter second. Hiding a prompt alone does not clear its key.
 // @retail 0x24ca1d
-void hud_prompt_set_text(long player_index, word const *text, long prompt_key, long sound_tag_index)
+void hud_prompt_set_text(long local_player_index, word const *text, long prompt_key, long sound_tag_index)
 {
-	s_hud_player *player = hud_player_get(player_index);
+	s_hud_player *player = hud_player_get(local_player_index);
 
 	unicode_string_copy(player->prompt_text, text, k_hud_prompt_length);
 	player->prompt_text[k_hud_prompt_length] = 0;
@@ -285,13 +287,13 @@ void hud_prompt_set_text(long player_index, word const *text, long prompt_key, l
 }
 
 // @retail 0x24c9e9
-void hud_prompt_set_from_string(long player_index, long string_handle, long prompt_key, long sound_tag_index)
+void hud_prompt_set_from_string(long local_player_index, long string_handle, long prompt_key, long sound_tag_index)
 {
 	word text[k_hud_message_text_length];
 
 	text[0] = 0;
 	hud_get_message_text(string_handle, text);
-	hud_prompt_set_text(player_index, text, prompt_key, sound_tag_index);
+	hud_prompt_set_text(local_player_index, text, prompt_key, sound_tag_index);
 }
 
 /* Takes the first free slot or matching pickup count encountered in the scan.
@@ -330,11 +332,11 @@ s_hud_message *hud_message_select_slot(s_hud_player *player, word const *text, w
 
 // Each pickup refreshes the message time. The accumulated total selects the singular or plural text.
 // @retail 0x24caac
-void hud_message_add_count(long player_index, word const *text, word const *plural_text, long count)
+void hud_message_add_count(long local_player_index, word const *text, word const *plural_text, long count)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
-		s_hud_player *player = hud_player_get(player_index);
+		s_hud_player *player = hud_player_get(local_player_index);
 		s_hud_message *message = hud_message_select_slot(player, text, plural_text);
 
 		if (!message->active)
@@ -352,11 +354,11 @@ void hud_message_add_count(long player_index, word const *text, word const *plur
 
 // Ends accumulation for active messages with the given singular or plural text without hiding them.
 // @retail 0x24cb54
-void hud_message_expire_count(long player_index, word const *text, word const *plural_text)
+void hud_message_expire_count(long local_player_index, word const *text, word const *plural_text)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
-		s_hud_player *player = hud_player_get(player_index);
+		s_hud_player *player = hud_player_get(local_player_index);
 
 		for (long i = 0; i < k_hud_message_count; i++)
 		{
@@ -372,11 +374,11 @@ void hud_message_expire_count(long player_index, word const *text, word const *p
 
 // Passing no text to the slot search keeps ordinary messages separate even if their text matches.
 // @retail 0x24cbee
-void hud_message_queue_text(long player_index, word const *text)
+void hud_message_queue_text(long local_player_index, word const *text)
 {
-	if (player_index != NONE && text && *text)
+	if (local_player_index != NONE && text && *text)
 	{
-		s_hud_player *player = hud_player_get(player_index);
+		s_hud_player *player = hud_player_get(local_player_index);
 		s_hud_message *message = hud_message_select_slot(player, NULL, NULL);
 
 		unicode_string_copy(message->text, text, k_hud_message_length);
@@ -390,25 +392,26 @@ void hud_message_queue_text(long player_index, word const *text)
 }
 
 // @retail 0x24cbbf
-void hud_message_queue_string_id(long player_index, long string_handle)
+void hud_message_queue_string_id(long local_player_index, long string_handle)
 {
 	word text[k_hud_message_text_length];
 
 	text[0] = 0;
 	hud_get_message_text(string_handle, text);
-	hud_message_queue_text(player_index, text);
+	hud_message_queue_text(local_player_index, text);
 }
 
 // Sets the event line, which sits above the status line, and lets it fade over a number of ticks.
 // @retail 0x24cc73
-void hud_set_timed_event_text(long player_index, word const *text, long duration_ticks)
+void hud_set_timed_event_text(long local_player_index, word const *text, long duration_ticks)
 {
-	if (player_index != NONE)
+	if (local_player_index != NONE)
 	{
-		s_hud_player *player = hud_player_get(player_index);
+		s_hud_player *player = hud_player_get(local_player_index);
 
 		unicode_string_copy(player->event_text, text, k_hud_message_length);
-		// The volatile pointer keeps the writes in the order of the original.
+		// The volatile pointer keeps the writes in the order of the original. The draw code times the fade from
+		// event_start_time.
 		s_hud_player volatile *event_state = player;
 		event_state->event_set_time = g_game_time_globals->game_time;
 		event_state->is_event_active = true;
@@ -451,15 +454,15 @@ void __fastcall hud_messages_clear_all(void)
 // The timed message is shared, yet each of the four slots that passes the HUD checks takes a tick off it. Even
 // a slot without a player can pass these checks.
 // @retail 0x24cdd8
-void hud_messages_update(long player_index)
+void hud_messages_update(long local_player_index)
 {
 	s_hud_globals_definition *settings = hud_get_globals_definition();
 
-	if (settings && player_index != NONE && !cutscene_is_playing() &&
-		game_engine_can_draw_hud(player_get_index(player_index)))
+	if (settings && local_player_index != NONE && !cutscene_is_playing() &&
+		game_engine_can_draw_hud(player_get_index(local_player_index)))
 	{
 		s_hud_state *hud = g_hud_state;
-		s_hud_player *player = &hud->players[player_index];
+		s_hud_player *player = &hud->players[local_player_index];
 		short *age_ticks;
 		long next_age_ticks;
 
@@ -477,7 +480,8 @@ void hud_messages_update(long player_index)
 			s_hud_message *message = &player->messages[i];
 
 			if (message->active &&
-				(real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >= settings->fade_time + settings->display_time)
+				(real)(g_game_time_globals->game_time - message->time) * g_game_time_globals->seconds_per_tick >=
+					settings->fade_time + settings->display_time)
 			{
 				message->time = NONE;
 				message->active = false;
@@ -562,16 +566,16 @@ void hud_draw_player_messages(long local_player_index)
 		s_hud_state *hud = g_hud_state;
 
 		/* The top area: the timed message, the tutorial or the prompt. */
-		bool timer_message = hud->timed_message && hud->message_remaining_ticks;
+		bool has_timed_message = hud->timed_message && hud->message_remaining_ticks;
 		bool tutorial_message = g_hud_visibility_flags->tutorials_enabled && hud->tutorial_message;
 		bool prompt_message = player->is_prompt_visible && (player->prompt_override || player->prompt_text[0]);
 		long height = 0;
 
-		if (timer_message || tutorial_message || prompt_message)
+		if (has_timed_message || tutorial_message || prompt_message)
 		{
 			color4f color;
 			color4f shadow_color;
-			if (timer_message)
+			if (has_timed_message)
 			{
 				s_hud_timed_message_definition const *timed = &g_hud_tag_settings->timed_message;
 				real fraction;
@@ -634,7 +638,8 @@ void hud_draw_player_messages(long local_player_index)
 			text_set_style(font, NONE, _text_justification_left, 0, &color, &shadow_color);
 			text_set_color_unlimited(&color);
 
-			// Timed and tutorial messages reserve space here. Only the prompt supplies text to draw.
+			// Only a prompt supplies text here, even when a timed or tutorial message is active.
+			// Without measured prompt text, the queue starts below the full five-line box.
 			if (prompt_message && !player->prompt_override)
 			{
 				unicode_string_copy(text, player->prompt_text, k_hud_message_text_length);

@@ -7,22 +7,25 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 #include "real_math_types.h"
+#include "animation_graph_lookups.h"
 
+/* One node of an object pose, before conversion to a matrix. */
 struct rigid_transform_scaled
 {
-    quaternionf rotation;
-    point3f position;
-    real scale;
+	quaternionf rotation;
+	point3f position;
+	real scale;
 };
 
+/* Scratch pose shared by the objects whose node matrices are being built. */
 struct s_orientations_storage
 {
-    rigid_transform_scaled orientations[255];
+	rigid_transform_scaled orientations[k_animation_node_limit];
 };
 
-extern __declspec(align(16)) s_orientations_storage g_orientations_storage;
 CHECK_OFFSET(s_orientations_storage, orientations, 0x0);
-
 CHECK_SIZE(s_orientations_storage, 0x1fe0);
+
+extern __declspec(align(16)) s_orientations_storage g_orientations_storage;
 
 #endif

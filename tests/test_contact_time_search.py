@@ -1,4 +1,7 @@
-"""Execute the contact-time search, its bisection, and stack-array lifetime.
+"""Compare contact-time bisection and temporary contact storage with the retail XBE.
+
+Pytest supplies both images through the solver_images fixture from
+test_solver_rows. Unicorn runs the narrow phase once per image and case.
 
 Only external collector, motion, handler and overflow-allocation callbacks are
 synthetic. Timer instructions receive deterministic counter values. All helper
@@ -27,12 +30,18 @@ def symbol(mapping, name):
 
 
 def initial(seed, overflow, mutate, difficult):
+    """Return the seeded heap and signed pair count.
+
+    overflow leaves no free allocator stack space. difficult substitutes
+    extreme separation tolerances. The allocation hook handles mutate.
+    """
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
     put(SEARCH + 0x20, 'I', WORLD)
     count = [-1, 0, 1, 2, 4, 6][seed % 6]
     put(SEARCH + 0x68, 'Ii', PAIRS, count)
+    # Base separation tolerance, increment per search step and minimum time step.
     put(WORLD + 0x244, '3f', [-0.25, 0, 0.125, 0.5][seed % 4],
         [0, 0.125, 0.25, -0.125][seed // 4 % 4], [0.03125, 0.125, 1][seed % 3])
     put(WORLD + 0x254, 'I', STATE)
@@ -49,6 +58,8 @@ def initial(seed, overflow, mutate, difficult):
     for index in range(6):
         member_a, member_b = MEMBERS + index * 0x80 + 0x10, MEMBERS + index * 0x80 + 0x50
         collector = COLLECTORS + index * 32
+        # A null collector skips the pair. Negative search steps bypass bisection.
+        # Of those, only -2 can restart the search after a zero-tolerance test.
         put(PAIRS + index * 16, '3Ii', member_a, member_b,
             0 if (seed + index) % 7 == 0 else collector, [-3, -2, -1, 0, 1, 3][(seed + index) % 6])
         put(collector, '3I', TABLES, index, HANDLERS + index * 16)
@@ -64,6 +75,7 @@ def initial(seed, overflow, mutate, difficult):
 
 
 class Run:
+    """One image's search with seeded callbacks and a log of helper calls and timer marks."""
     def __init__(self, machine, entry, globals_, helpers, seed, precision, overflow, mutate, difficult):
         self.uc, self.entry, self.globals = machine, entry, globals_
         self.seed, self.precision, self.overflow, self.mutate = seed, precision, overflow, mutate
@@ -78,6 +90,8 @@ class Run:
         except UcError:
             pass
         machine.mem_write(STOP, b'\xc3' * 4096)
+        # The timer cursor advances by 12 bytes per mark. Test limits exactly
+        # at a mark boundary and one byte beyond it.
         for at, value in zip(globals_, (MEMORY, TIMERS, TIMERS + [0, 1, 12, 13, 24, 48][seed % 6])):
             machine.mem_write(at, struct.pack('<I', value))
         self.hook_id = machine.hook_add(UC_HOOK_CODE, self.hook)
@@ -89,6 +103,7 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, value=0xabcdef01):
+        """Return from a hooked call with EAX set to value. cleanup counts argument bytes."""
         for register, val in [(r.UC_X86_REG_EAX, value), (r.UC_X86_REG_ECX, 0xdead1234),
                               (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(register, val)
@@ -98,6 +113,7 @@ class Run:
     def hook(self, uc, pc, size, unused):
         if pc in self.helpers:
             self.helper_calls[self.helpers[pc]] += 1
+        # Replace RDTSC with a repeatable counter that can wrap its low 32 bits.
         if size == 2 and bytes(uc.mem_read(pc, 2)) == b'\x0f\x31':
             mark = self.words(self.globals[1])[0]
             label = self.words(mark)[0]
@@ -112,9 +128,11 @@ class Run:
         if pc not in (COLLECT, HANDLE, MOVE, ALLOCATE, RELEASE):
             return
         sp, this = uc.reg_read(r.UC_X86_REG_ESP), uc.reg_read(r.UC_X86_REG_ECX)
+        # The initial array holds 64 contact samples of 48 bytes each.
         if pc == ALLOCATE:
             assert self.overflow and this == MEMORY and self.words(sp + 4)[0] == 3072
             self.events.append(('allocate', 3072))
+            # The search reads the pair count after allocating the contact array.
             if self.mutate:
                 self.count = (self.seed + 3) % 7
                 self.put(SEARCH + 0x6c, 'i', self.count)
@@ -125,12 +143,12 @@ class Run:
             self.events.append(('release', BLOCK, 3072))
             self.done(sp, 8)
         elif pc == MOVE:
-            bits, context = self.words(sp + 4, 2)
-            assert context == 0x12340000 + self.seed
+            time_bits, step_length_bits = self.words(sp + 4, 2)
+            assert step_length_bits == 0x12340000 + self.seed
             assert MOTIONS <= this < MOTIONS + 12 * 256 and (this - MOTIONS) % 256 == 0
-            self.put(this + 0x7c, 'I', bits)
+            self.put(this + 0x7c, 'I', time_bits)
             self.moves += 1
-            self.events.append(('move', this, bits, context))
+            self.events.append(('move', this, time_bits, step_length_bits))
             self.done(sp, 8)
         else:
             first, second, input_, output = self.words(sp + 4, 4)
@@ -157,7 +175,7 @@ class Run:
                     self.put(block + n * 48 + 12, 'f', distance)
                 if self.seed % 13 == 0:
                     self.put(STATE + 12, 'I', 0)
-                # Calls must continue over the captured count, even if a callback changes it.
+                # Clearing the count during collection must leave the current loop bound intact.
                 if self.seed % 11 == 0:
                     self.put(SEARCH + 0x6c, 'I', 0)
                 if self.seed % 17 == 0 and iteration == 0:
@@ -175,6 +193,11 @@ class Run:
             self.done(sp, 16)
 
     def run(self):
+        """Check the calling convention and allocator state after the search.
+
+        Return the heap, callback log, timer marks, final timer cursor,
+        motion count and helper call counts for comparison with the other image.
+        """
         uc = self.uc
         sp = STACK + 0x8000 + (self.seed % 4) * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
@@ -203,7 +226,7 @@ class Run:
             assert sum(event[0] == 'release' for event in self.events) == int(self.overflow)
             assert self.helper_calls['construct'] == self.helper_calls['destroy'] == 1
             data = bytearray(uc.mem_read(HEAP, 65536))
-            # The only differing addresses in output are verified timer-label pointers.
+            # Replace each image's timer-label pointers with common IDs after checking the labels.
             for mark, text, stamp in self.timers:
                 assert self.words(mark + 4)[0] == stamp
                 struct.pack_into('<I', data, mark - HEAP, 1 if text == b'TtNarrowPhase' else 2)

@@ -1,15 +1,16 @@
-/* The game state reserves one bit for each of 256 kill volumes. Each map starts with all bits clear.
-   The script handler hs_evaluate_kill_volume_disable sets a bit to disable the corresponding volume.
-   The script that enables it again calls kill_volume_clear_disable_flag. */
+/* Kill volumes start enabled on each map. Scripts can disable individual volumes and turn them back on. */
 
 #ifndef KILL_VOLUMES_H
 #define KILL_VOLUMES_H
 
 #include "base_definitions.h"
 
+enum { k_kill_volume_word_count = 8 };
+
+/* Game state holds one disable bit per kill volume, indexed by the trigger volume's kill_volume_index. */
 struct s_kill_volume_globals
 {
-	dword bits[8];
+	dword bits[k_kill_volume_word_count];
 	/* This flag stays set from kill_volumes_begin_map to kill_volumes_end_map. */
 	bool enabled;
 };

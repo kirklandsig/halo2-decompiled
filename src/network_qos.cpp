@@ -8,14 +8,10 @@
 #include "network_qos.h"
 #include <string.h>
 
-// Both machine and service lookups mark the slot when they acquire it.
-enum { k_qos_handle_initial_state = 1 };
-
 /* The probe count per target and the default bandwidth in bits per second of each kind of lookup. */
 static const long g_qos_lookup_probe_counts[k_qos_lookup_kind_count] = { 8, 0 };
 static const long g_qos_lookup_bits_per_second[k_qos_lookup_kind_count] = { 16384, 4096 };
 
-// Exposes the slot that holds the current probe pool.
 PRIVATE s_record_pool **qos_handle_array(void)
 {
 	return &g_transport_and_bandwidth_globals.qos_attempts;
@@ -78,11 +74,11 @@ long qos_lookup(long kind, long count, long bits_per_second, s_qos_target *targe
 			handle = record_pool_allocate(g_transport_and_bandwidth_globals.qos_attempts);
 			if (handle != NONE)
 			{
-				// Reload the pool after allocation to keep the original order of reads.
+				// The original reads the pool pointer again after record_pool_allocate assigns a handle.
 				s_qos_handle *lookup =
 					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
 
-				lookup->state = k_qos_handle_initial_state;
+				lookup->state = 1;
 				lookup->qos = qos;
 			}
 			else
@@ -110,11 +106,11 @@ long qos_service_lookup(void)
 			handle = record_pool_allocate(g_transport_and_bandwidth_globals.qos_attempts);
 			if (handle != NONE)
 			{
-				// Reload the pool after allocation to keep the original order of reads.
+				// The original reads the pool pointer again after record_pool_allocate assigns a handle.
 				s_qos_handle *lookup =
 					&((s_qos_handle *)g_transport_and_bandwidth_globals.qos_attempts->data)[handle & 0xffff];
 
-				lookup->state = k_qos_handle_initial_state;
+				lookup->state = 1;
 				lookup->qos = qos;
 			}
 			else

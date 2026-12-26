@@ -36,8 +36,8 @@ PRIVATE __forceinline real animation_blend_tick_fraction(real progress_ticks, re
 }
 #pragma optimize("", on)
 
-// The first tick has already elapsed when a blend starts. A duration of one tick or less
-// disables blending. Repeating the same duration and direction leaves the counter alone.
+// Round the duration in seconds to game ticks, cap it at 127 and count the first tick as elapsed.
+// One tick or less disables blending. The same stored duration and direction leave the counter alone.
 // @retail 0x1d9240
 void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real duration)
 {
@@ -71,12 +71,12 @@ void animation_blend_counter_set(s_blend_counter *counter, char counts_up, real 
 
 		if (counter->duration_ticks)
 		{
-			// Carry the old fraction into the new duration, truncating to a whole tick.
+			// Scale the old fraction by the new tick count minus one, truncating to a whole tick.
 			real denominator = (real)counter->duration_ticks;
 
 			if (!(denominator > 1.0f))
 				denominator = 1.0f;
-			// The parameter takes the new progress, to match the original's code.
+			// Reuse duration for progress in ticks. Even full progress maps to one tick short of the new end.
 			duration = animation_blend_tick_fraction((real)counter->progress_ticks, denominator) * (real)(tick_count - 1);
 			progress_after = real_truncate(duration);
 		}

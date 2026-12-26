@@ -207,8 +207,9 @@ void ai_event_deliver_to_actor(long actor_index, long source_index, long object_
 	}
 }
 
-// Team incidents go straight to the allegiance system. Other events go to the actors
-// tracking the source, or to the whole clump if the source has no prop.
+// Team incidents go straight to the allegiance system, before any hearing test.
+// For other events, visit the actors with a reference to the source prop, even if they
+// have yet to notice it. With no such prop, visit the whole clump.
 // @retail 0x1fbe00
 void __stdcall ai_event_notify_clump(long clump_index, long source_index, long object_index,
 	bool test_hearing, dword const *clusters, s_ai_unit_event const *event)
@@ -310,20 +311,20 @@ static inline s_clump *clump_walk_step(s_clump_walk *iterator)
 // Deliver to invitees, the sender's clump or nearby clumps. Only an actor sender
 // can exclude hostile clumps from a nearby broadcast.
 // @retail 0x1fbac0
-void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, bool test_hearing,
+void __stdcall ai_event_dispatch(long actor_index, long source_object_index, short dispatch_mode, bool test_hearing,
 	s_ai_unit_event *event)
 {
 	s_object_header_view *headers = (s_object_header_view *)g_object_headers->data;
-	s_slot_object_view *unit = (s_slot_object_view *)headers[unit_index & 0xffff].object;
+	s_slot_object_view *unit = (s_slot_object_view *)headers[source_object_index & 0xffff].object;
 	short team = NONE;
 	s_actor_view *actor = NULL;
 	point3f position;
 
 	// An attached source uses its own position and the root object's cluster.
-	object_get_world_position(unit_index, &position);
+	object_get_world_position(source_object_index, &position);
 	s_location const *location = &((s_object_common_datum *)unit)->location;
 	if (unit->parent_index != NONE)
-		location = &((s_object_common_datum *)headers[object_get_root(unit_index) & 0xffff].object)->location;
+		location = &((s_object_common_datum *)headers[object_get_root(source_object_index) & 0xffff].object)->location;
 
 	// Identify the sender and record a player shot before testing listeners.
 	if (actor_index != NONE)
@@ -352,7 +353,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 	real radius = event->stimulus_kind == _ai_stimulus_message ? k_message_radius : k_stimulus_radius;
 
 	// Invited actors and the sender's clump bypass the center distance test.
-	if (mode == _ai_dispatch_invited)
+	if (dispatch_mode == _ai_dispatch_invited)
 	{
 		s_slot_target_list *joint = (s_slot_target_list *)joint_state_get(event->data.joint_index);
 		for (long i = 0; i < k_maximum_joint_participants; i++)
@@ -361,16 +362,16 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 			long member_index = entry->actor_index;
 			if (member_index != NONE && entry->status == _participant_invited &&
 				(!test_hearing || ai_event_actor_can_hear(member_index, actor_index, location, event, clusters, &position)))
-				ai_event_deliver_to_actor(member_index, actor_index, unit_index, NONE, event);
+				ai_event_deliver_to_actor(member_index, actor_index, source_object_index, NONE, event);
 		}
 	}
-	else if (mode == _ai_dispatch_own_clump)
+	else if (dispatch_mode == _ai_dispatch_own_clump)
 	{
 		/* The clump is read a second time to match the original's code. */
 		if (actor && actor->clump_index != NONE)
-			ai_event_notify_clump(*(long volatile *)&actor->clump_index, actor_index, unit_index, test_hearing, clusters, event);
+			ai_event_notify_clump(*(long volatile *)&actor->clump_index, actor_index, source_object_index, test_hearing, clusters, event);
 	}
-	else if (mode >= _ai_dispatch_nearby_nonhostile)
+	else if (dispatch_mode >= _ai_dispatch_nearby_nonhostile)
 	{
 		// Allow for members up to one clump radius beyond the center.
 		s_clump_walk iterator;
@@ -379,7 +380,7 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 		clump_walk_begin(&iterator);
 		while ((clump = clump_walk_step(&iterator)) != NULL)
 		{
-			if (actor_index != NONE && mode < _ai_dispatch_nearby_all && team != clump->team &&
+			if (actor_index != NONE && dispatch_mode < _ai_dispatch_nearby_all && team != clump->team &&
 				game_is_team_hostile(team, clump->team))
 				continue;
 
@@ -388,13 +389,14 @@ void __stdcall ai_event_dispatch(long actor_index, long unit_index, short mode, 
 			real dy = position.y - center->y;
 			real dz = position.z - center->z;
 			if (sqrt(dx * dx + dy * dy + dz * dz) < radius + k_clump_outer_radius)
-				ai_event_notify_clump(iterator.clump_index, actor_index, unit_index, test_hearing, clusters, event);
+				ai_event_notify_clump(iterator.clump_index, actor_index, source_object_index, test_hearing, clusters, event);
 		}
 	}
 
 	// Explosions disturb flocks and player shots update the global shot time even if no actor heard them.
 	if (event->stimulus_kind == _ai_stimulus_detonation)
 		flock_on_nearby_event(&position);
-	else if (event->stimulus_kind == _ai_stimulus_gunfire && ((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
+	else if (event->stimulus_kind == _ai_stimulus_gunfire &&
+		((1 << unit->type) & k_object_unit_mask) && unit->player_index != NONE)
 		g_ai_shared_state->last_player_shot_time = g_game_time_globals->game_time;
 }

@@ -1,7 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
 /* The byte and word keyframe codecs share their decoders with their reverse forms. Each node channel
    pairs its keys with sorted byte or word frame numbers. A binary search finds the last key at or before
-   the requested frame for blending toward the next key.
+   the requested frame for blending toward the next key. Whole-frame rotation samples need a key at
+   or beyond the requested frame. The other samplers hold the last key when there is no next key.
    The rotation weights are distances in frames. Normalizing the quaternion removes their common scale.
    The byte decoders for positions between frames are in src/animation_channel_decoders.cpp. */
 
@@ -54,13 +55,13 @@ void animation_codec_byte_keyframe_rotation_sample()
 	}
 
 	frames += low;
-	dword frame = *frames;
+	dword key_frame = *frames;
 	_mm_prefetch((char const *)(keys + low), _MM_HINT_T0);
-	if (g_sampling_settings.frame_index != frame)
+	if (g_sampling_settings.frame_index != key_frame)
 	{
 		quaternionf *result = &g_animation_decode_output->rotation;
 		real current_weight = (real)(long)(frames[1] - g_sampling_settings.frame_index);
-		real next_weight = (real)(long)(g_sampling_settings.frame_index - frame);
+		real next_weight = (real)(long)(g_sampling_settings.frame_index - key_frame);
 		s_quantized_quaternion *next = keys + low + 1;
 		s_quantized_quaternion *current = keys + low;
 		QUANTIZED_ROTATION_BLEND(current, next, current_weight, next_weight, result);
@@ -108,11 +109,11 @@ void animation_codec_byte_keyframe_translation_sample()
 	*translation = *key;
 	if (low + 1 < count)
 	{
-		dword frame = *frames;
-		if (g_sampling_settings.frame_index != frame)
+		dword key_frame = *frames;
+		if (g_sampling_settings.frame_index != key_frame)
 		{
-			real offset = (real)(long)g_sampling_settings.frame_index - (real)(long)frame;
-			real frame_span = (real)(long)(frames[1] - frame);
+			real offset = (real)(long)g_sampling_settings.frame_index - (real)(long)key_frame;
+			real frame_span = (real)(long)(frames[1] - key_frame);
 			real reciprocal;
 			RECIPROCAL(reciprocal, frame_span);
 			real fraction = reciprocal * offset;
@@ -124,8 +125,8 @@ void animation_codec_byte_keyframe_translation_sample()
 	}
 }
 
-/* Byte keyframe codecs: the scale of the node at a whole frame, blended between the keys around it. The
-   pragma and the keys copied as whole dwords are there to match the original's code. */
+// Sample scale at a whole frame using byte frame numbers. The pragma and the keys copied as whole dwords are there to
+// match the original's code. An exact match or the last key needs no interpolation.
 #pragma optimize("p", on)
 // @retail 0x28d090
 void animation_codec_byte_keyframe_scale_sample()
@@ -159,12 +160,12 @@ void animation_codec_byte_keyframe_scale_sample()
 	*(dword *)&result->scale = *key;
 	if (low + 1 < count)
 	{
-		dword frame = *frames;
+		dword key_frame = *frames;
 		long frame_index = g_sampling_settings.frame_index;
-		if (frame_index != frame)
+		if (frame_index != key_frame)
 		{
-			real offset = (real)frame_index - (real)(long)frame;
-			real frame_span = (real)(long)(frames[1] - frame);
+			real offset = (real)frame_index - (real)(long)key_frame;
+			real frame_span = (real)(long)(frames[1] - key_frame);
 			real reciprocal;
 			RECIPROCAL(reciprocal, frame_span);
 			dword next_bits = key[1];
@@ -339,13 +340,13 @@ void animation_codec_word_keyframe_rotation_sample()
 		}
 	}
 
-	dword frame = frames[low];
+	dword key_frame = frames[low];
 	_mm_prefetch((char const *)(keys + low), _MM_HINT_T0);
-	if (g_sampling_settings.frame_index != frame)
+	if (g_sampling_settings.frame_index != key_frame)
 	{
 		quaternionf *result = &g_animation_decode_output->rotation;
 		real current_weight = (real)(long)(frames[low + 1] - g_sampling_settings.frame_index);
-		real next_weight = (real)(long)(g_sampling_settings.frame_index - frame);
+		real next_weight = (real)(long)(g_sampling_settings.frame_index - key_frame);
 		s_quantized_quaternion *next = keys + low + 1;
 		s_quantized_quaternion *current = keys + low;
 		QUANTIZED_ROTATION_BLEND(current, next, current_weight, next_weight, result);
@@ -390,11 +391,11 @@ void animation_codec_word_keyframe_translation_sample()
 	*translation = *key;
 	if (low + 1 < count)
 	{
-		dword frame = frames[low];
-		if (g_sampling_settings.frame_index != frame)
+		dword key_frame = frames[low];
+		if (g_sampling_settings.frame_index != key_frame)
 		{
-			real fraction = (real)(long)g_sampling_settings.frame_index - (real)(long)frame;
-			real frame_span = (real)(long)(frames[low + 1] - frame);
+			real fraction = (real)(long)g_sampling_settings.frame_index - (real)(long)key_frame;
+			real frame_span = (real)(long)(frames[low + 1] - key_frame);
 			real reciprocal;
 			RECIPROCAL(reciprocal, frame_span);
 			fraction = reciprocal * fraction;
@@ -406,8 +407,8 @@ void animation_codec_word_keyframe_translation_sample()
 	}
 }
 
-/* Word keyframe codecs: the scale of the node at a whole frame, blended between the keys around it. The
-   pragma and the keys copied as whole dwords are there to match the original's code. */
+// Sample scale at a whole frame using word frame numbers. The pragma and the keys copied as whole dwords are there to
+// match the original's code. An exact match or the last key needs no interpolation.
 #pragma optimize("p", on)
 // @retail 0x28d840
 void animation_codec_word_keyframe_scale_sample()
@@ -440,12 +441,12 @@ void animation_codec_word_keyframe_scale_sample()
 	*(dword *)scale = *key;
 	if (low + 1 < count)
 	{
-		dword frame = frames[low];
+		dword key_frame = frames[low];
 		long frame_index = g_sampling_settings.frame_index;
-		if (frame_index != frame)
+		if (frame_index != key_frame)
 		{
-			real offset = (real)frame_index - (real)(long)frame;
-			real frame_span = (real)(long)(frames[low + 1] - frame);
+			real offset = (real)frame_index - (real)(long)key_frame;
+			real frame_span = (real)(long)(frames[low + 1] - key_frame);
 			real reciprocal;
 			RECIPROCAL(reciprocal, frame_span);
 			dword next_bits = key[1];

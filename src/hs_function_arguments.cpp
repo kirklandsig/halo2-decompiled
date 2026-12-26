@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* A script function collects its arguments one at a time in the current stack frame.
-   A nested call can suspend evaluation, so the frame keeps both the results and the next argument. */
+/* Built-in evaluators collect one argument per visit to the call frame.
+   The frame keeps the values, the next parameter's position and the node that supplies it. */
 
 #include "hs_game_evaluators.h"
 #include "hs_script_execution.h"
@@ -28,35 +28,37 @@ static inline void hs_frame_reserve_bytes(long thread_index, short byte_count, v
 	frame->size += byte_count;
 }
 
-// Evaluates one matching argument and returns NULL. The caller gets the array on the visit
-// after the last argument or as soon as the next expression has a different type.
+// Start one matching argument and return NULL, even if its value is available immediately.
+// Return the array on the next visit after the last argument. A type mismatch returns it
+// early, with only the preceding slots filled by this call.
 // @retail 0x209d50
 long *__stdcall hs_evaluate_frame_collect_parameters(
 	long thread_index, short parameter_count, short const *parameter_types, bool initialize)
 {
-	s_hs_frame **current_frame = &hs_thread_get(thread_index)->frame;
-	void *slot;
+	s_hs_frame **frame_reference = &hs_thread_get(thread_index)->frame;
+	void *block;
 
-	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), slot);
-	long *result = (long *)slot;
-	/* The volatile pointer matches the original's code. */
+	hs_frame_reserve_bytes(thread_index, parameter_count * sizeof(long), block);
+	long *result = (long *)block;
+	/* The volatile pointer matches the original's code. It addresses the argument array even on visits that return
+	   NULL. */
 	long *volatile arguments = result;
 
-	hs_frame_reserve_bytes(thread_index, sizeof(short), slot);
-	short &argument_index = *(short *)slot;
+	hs_frame_reserve_bytes(thread_index, sizeof(short), block);
+	short &argument_index = *(short *)block;
 
-	hs_frame_reserve_bytes(thread_index, sizeof(long), slot);
-	long &argument_node_index = *(long *)slot;
+	hs_frame_reserve_bytes(thread_index, sizeof(long), block);
+	long &argument_node_index = *(long *)block;
 
 	if (initialize)
 	{
 		// The call points to the function name. Its next node is the first argument.
 		argument_index = 0;
 		argument_node_index = hs_expression_get(
-			hs_expression_get((*current_frame)->expression_node_index)->value)->next_node_index;
+			hs_expression_get((*frame_reference)->expression_node_index)->value)->next_node_index;
 	}
 
-	// A nested call writes into this frame's slot when it returns. Resume at the next argument.
+	// A nested call writes into this frame's block when it returns. Resume at the next argument.
 	if (argument_index < parameter_count &&
 		hs_expression_get(argument_node_index)->type == parameter_types[argument_index])
 	{

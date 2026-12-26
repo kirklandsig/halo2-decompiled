@@ -12,13 +12,13 @@
 CHECK_OFFSET(s_ui_globals_definition, main_menu_music.tag_index, 0x1bc);
 CHECK_OFFSET(s_ui_globals_definition, main_menu_music_silence_time, 0x1c0);
 
-/* This state starts at offset 0x1248 in g_window_manager. */
+/* The music state starts at g_window_manager.main_menu_music. The stop tick follows s_window_manager_music. */
 struct s_main_menu_music
 {
 	/* The last playback change can lag behind the current request. */
 	long playing;
-	long wanted;
-	/* The screen sets this before the attract timer can suppress the request. */
+	long wanted;  /* The attract timer can override the screen request here. */
+	/* The focused screen sets this preference. */
 	long enabled;
 	/* Playback changes use the window manager's clock in milliseconds. */
 	dword time;
@@ -30,15 +30,38 @@ struct s_main_menu_music
 CHECK_SIZE(s_main_menu_music, 0x18);
 CHECK_OFFSET(s_main_menu_music, sound_index, 0x10);
 
+/* Returns NONE when the interface globals are missing. */
 long main_menu_music_tag_index();
+
+/* Returns the silence interval in milliseconds, or zero without interface globals. */
 dword main_menu_music_silence_time();
+
+/* Creates the menu loop if the interface supplies a music tag. */
 void main_menu_music_start(s_main_menu_music *music);
+
+/* Requests a stop and starts the silence timer. Repeated stops leave the timer alone. */
 void main_menu_music_stop(s_main_menu_music *music);
+
+/* Applies a change immediately if the last timestamp is zero. Otherwise waits until more than six seconds have
+   passed since the last change. */
 void main_menu_music_update_playing(s_main_menu_music *music);
+
+/* Disables music when the map is ready or the estimated copy time fits within the silence interval. A longer
+   copy keeps the previous choice. A missing or failed map enables music. */
 void main_menu_music_check_campaign(s_main_menu_music *music);
+
+/* Press Start and the main menu enable music. The browser, lobby and Xbox Live menu disable it. Campaign
+   loading checks the map. Other menu screens keep the previous choice. Leaving the menu map turns music off. */
 void main_menu_music_check_screen(s_main_menu_music *music);
+
+/* Applies the attract timer to the current screen request before updating playback. */
 void main_menu_music_update(s_main_menu_music *music);
+
+/* True when the screen has disabled music, there is no loop and the silence exceeds the required interval. */
 bool main_menu_music_silence_done(s_main_menu_music *music);
+
+/* Returns elapsed silence as a fraction from 0 to 1 for the campaign loading bar. Returns zero while music is
+   enabled, while the loop exists or for intervals of one millisecond or less. */
 real main_menu_music_silence_fraction(s_main_menu_music const *music);
 
 #endif

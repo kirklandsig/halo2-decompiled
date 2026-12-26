@@ -15,18 +15,19 @@
 #include "saved_game_file_writes.h"
 #include "string_append.h"
 #include "file_search.h"
+#include "sound_playback.h"
 
-void sound_system_update_while_waiting(void);
-
-/* The generation that the first cache gets. The original gives no reason for the number. */
-enum { k_first_cache_generation = 123 };
+enum
+{
+	k_first_cache_generation = 123,
+	k_saved_game_image_size = 4096
+};
 
 s_saved_game_storage_globals g_saved_game_storage_globals;
 
 s_saved_game_initialization_state g_saved_game_storage_initialization;
 
-/* The startup callback ensures that n:\sgf exists and resets storage for the current language.
-   Entry 9 of g_game_subsystem_callback_table pairs it with saved_game_storage_dispose. */
+// Prepare the save directory and use the current language for new saves.
 // @retail 0x215690
 void saved_game_storage_initialize(void)
 {
@@ -46,13 +47,15 @@ void saved_game_storage_initialize(void)
 	g_saved_game_storage_globals.language = get_current_language();
 }
 
-/* A pending refresh waits until the cache is available. Device zero is the hard disk. */
+// A pending refresh waits until the cache is available.
 // @retail 0x215790
 void saved_game_storage_update(void)
 {
-	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache && (g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
+	if (g_saved_game_storage_globals.is_initialized && g_saved_game_storage_cache &&
+		(g_saved_game_storage_globals.refresh_flags & k_saved_game_refresh_disk_flag))
 	{
-		saved_game_storage_list_files(0, (s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
+		saved_game_storage_list_files(k_saved_game_hard_disk,
+			(s_saved_game_directory_list *)&saved_game_storage_get_cache()->locations);
 		g_saved_game_storage_globals.refresh_flags &= ~k_saved_game_refresh_disk_flag;
 	}
 }
@@ -142,7 +145,7 @@ long saved_game_type_get_name_id(long type)
 }
 
 /* The dashboard displays this XPR texture from SaveImage.xbx for saved game variants. */
-PRIVATE byte const g_saved_game_image[4096] =
+PRIVATE byte const g_saved_game_image[k_saved_game_image_size] =
 {
 	0x58, 0x50, 0x52, 0x30, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0x04, 0x00,
 	0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x29, 0x0c, 0x61, 0x06, 0x00, 0x00, 0x00, 0x00,
@@ -414,7 +417,7 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 	}
 	else
 	{
-		char path[256];
+		char path[k_saved_game_path_capacity];
 		path[0] = 0;
 		strncpy(path, location->name, sizeof(path));
 		path[sizeof(path) - 1] = 0;
@@ -423,6 +426,7 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 		memset(&file, 0, sizeof(file));
 		file.signature = FILE_REFERENCE_SIGNATURE;
 		file.location = NONE;
+		// This check always fails on a freshly cleared file reference.
 		if (file.flags & _file_reference_flag_is_file)
 			file_path_string_cut_last_part(file.path);
 		file_path_append_name(file.path, path);
@@ -734,14 +738,23 @@ wchar_t const *saved_game_storage_get_default_profile_name(long language)
 {
 	switch (language)
 	{
-	case _language_japanese: return L"Player";
-	case _language_german: return L"Standard";
-	case _language_french: return L"Par d\x00e9" L"faut";
-	case _language_spanish: return L"Predeterminada";
-	case _language_italian: return L"Predefinito";
-	case _language_chinese: return L"\x9810\x8a2d";
-	case _language_korean: return L"Default";
-	case _language_portuguese: return L"Default";
-	default: return L"Default";
+	case _language_japanese:
+		return L"Player";
+	case _language_german:
+		return L"Standard";
+	case _language_french:
+		return L"Par d\x00e9" L"faut";
+	case _language_spanish:
+		return L"Predeterminada";
+	case _language_italian:
+		return L"Predefinito";
+	case _language_chinese:
+		return L"\x9810\x8a2d";
+	case _language_korean:
+		return L"Default";
+	case _language_portuguese:
+		return L"Default";
+	default:
+		return L"Default";
 	}
 }

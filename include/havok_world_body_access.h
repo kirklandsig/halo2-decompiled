@@ -1,4 +1,5 @@
-/* Havok uses these accessors to anchor constraints, restore body motion and check collision pairs. */
+/* Physics entities return failed allocations to the game. Constraints use a fixed body to anchor one end
+   to the world. */
 
 #ifndef HAVOK_WORLD_BODY_ACCESS_H
 #define HAVOK_WORLD_BODY_ACCESS_H

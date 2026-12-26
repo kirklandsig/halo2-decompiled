@@ -36,8 +36,8 @@ enum e_reply_speaker
 	_reply_nearby_nonenemy_of_same_type = 4
 };
 
-// Immediate lines go straight to the unit and have no queue record.
-// Either route starts the cooldown for the speaker's side on success.
+// Immediate lines go straight to the unit and leave the record index at NONE. Either route starts the
+// side's cooldown for this line type at submission time, even if playback is scheduled for later.
 // @retail 0x20d0c0
 bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long start_time, short group_index,
 	s_vocalization_selection const *selection, s_ai_event_payload const *event, long parent_index, long *record_index_out)
@@ -101,7 +101,8 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 		s_vocalization_table *table = vocalization_get_definitions();
 		if (table)
 		{
-			// The compiler reloads the event type from the argument slot.
+			// The event type selects a rule group. In those rules unit_index is the target and
+			// target_index is the source. Keep the indirect read of the event type.
 			short const volatile *event_type_address = &event_type;
 			short group_index = *event_type_address;
 			vocalization_collect_event_candidates(group_index, table, unit_index, target_index, NONE, ai_index, event_detail,
@@ -120,7 +121,8 @@ bool __stdcall vocalization_request(short event_type, long unit_index, long targ
 	return submitted;
 }
 
-// Try the most specific line first. Only consult its parent if none of its replies fit.
+// Start with the spoken line's type and walk up its parent types. Draw from the first type that
+// yields candidates. A failed submission does not resume the search.
 // @retail 0x20cdc0
 bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index,
 	s_vocalization_selection *selection_out, long *reply_record_index_out)
@@ -148,7 +150,8 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 					(VOCALIZATION_FIELD(definition, byte *, replies) + reply_index * (int)sizeof(s_vocalization_reply));
 				short reply_type = reply->type;
 
-				// A direct reply supplies a line and a speaker without the usual event tests.
+				// A direct reply supplies a line type and a way to choose the speaker. Build a rule
+				// for it so the usual speaker, voice and sound checks still apply.
 				if (reply_type != NONE)
 				{
 					rule.unknown00 = NONE;
@@ -194,7 +197,8 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 				else if ((reply->flags & k_reply_uses_listener_event_flag) && reply->event_type != NONE &&
 					listener && ((1 << listener->object_type) & k_object_unit_mask))
 				{
-					// An event reply lets the listening unit run its own rules.
+					// An event reply reverses the roles above. The listener is the event target
+					// and the original speaker is its source.
 					vocalization_collect_event_candidates(reply->event_type, table, listener_index, speaker_index,
 						record_index, NONE, NONE, candidates, k_vocalization_candidate_limit, (short *)&candidate_count);
 				}
@@ -205,7 +209,8 @@ bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_ind
 		line_type = VOCALIZATION_FIELD(definition, short, parent_type);
 	}
 
-	// Leave a short gap after the original line, then apply the reply's own delay.
+	// A queued reply starts from the parent's scheduled end, including its playback pause, plus
+	// a gap and the reply's own delay. Immediate replies ignore this start time.
 	short selected_index = vocalization_choose_weighted_candidate(candidates, (short)candidate_count);
 	if (selected_index != NONE)
 	{

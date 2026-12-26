@@ -1,32 +1,37 @@
-// Havok (third-party physics library): the pair agent for two shapes that do not collide. It answers every
-// query with nothing.
+/* The shared Havok agent for pairs of shapes that do not collide. It reports no hits or contacts. */
 
 #ifndef EMPTY_PAIR_AGENT_H
 #define EMPTY_PAIR_AGENT_H
+
 #include "shape_pair_queries.h"
 
+/* The empty agent needs no contact manager. */
 class c_havok_empty_agent_base : public c_shape_pair_queries
 {
 public:
 	c_havok_empty_agent_base() : c_shape_pair_queries(0) {}
 };
 
-// The one shared empty agent (havok_get_empty_pair_agent). It accepts every query without adding a result,
-// and cleanup does nothing, so it stays alive when a list that holds it lets it go.
+/* Every pair list can hold the same agent. Dropping it leaves it alive for the other lists. */
 class c_havok_empty_pair_agent : public c_havok_empty_agent_base
 {
 public:
 	c_havok_empty_pair_agent();
-	virtual void get_penetrations(void const *a, void const *b, void const *input, void *collector);
-	virtual void get_closest_points(void const *a, void const *b, void const *input, void *collector);
-	virtual void cast_pair(void const *a, void const *b, void const *input, void *collector, void *start);
-	virtual void process_contacts(void const *a, void const *b, void const *input, s_havok_collision_output *collector);
+	virtual void get_penetrations(void const *first_body, void const *second_body,
+		void const *input, void *collector);
+	virtual void get_closest_points(void const *first_body, void const *second_body,
+		void const *input, void *collector);
+	virtual void cast_pair(void const *first_body, void const *second_body,
+		void const *input, void *collector, void *start_collector);
+	virtual void process_contacts(void const *first_body, void const *second_body,
+		void const *input, s_havok_collision_output *collector);
 	virtual void cleanup();
 };
 
-// The place of the shared agent in static memory.
+/* Static storage returned by havok_get_empty_pair_agent. */
 struct s_havok_empty_agent_storage
 {
 	c_havok_empty_pair_agent agent;
 };
+
 #endif

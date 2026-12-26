@@ -5,8 +5,6 @@
 
 #include "base_definitions.h"
 
-struct s_cache_file;
-
 /* Which map each slot is for (g_cache_file_table.files). */
 enum e_cache_file_slot
 {
@@ -30,6 +28,10 @@ enum e_map_dependency
 	k_map_dependency_count
 };
 
+struct s_cache_file;
+
+extern char const *g_map_slot_suffix;
+
 /* Returns the slot of an e_map_dependency, or NONE. */
 long __fastcall cache_file_slot_from_type(long dependency);
 
@@ -37,17 +39,17 @@ long __fastcall cache_file_slot_from_type(long dependency);
 s_cache_file *__fastcall cache_file_from_type(long dependency);
 
 /* Returns the slot capacity in bytes, or zero for an unknown slot. */
-long __fastcall cache_file_size_limit(long index);
+long __fastcall cache_file_size_limit(long slot_index);
 
-/* Writes the path of the file of a slot. The shared maps are on drive z, the others on drive n. */
-void __fastcall cache_file_path_from_slot(long index, char *path, long path_size);
+/* Supply a positive path_size in bytes including the terminator. Both shared maps use drive z and other slots
+   use drive n. An unknown slot gives an empty path. */
+void __fastcall cache_file_path_from_slot(long slot_index, char *path, long path_size);
 
 /* Reads the map header of a slot's file and waits for it. Returns false if the header is not valid. */
-bool __fastcall cache_file_header_read(long index);
+bool __fastcall cache_file_header_read(long slot_index);
 
-/* Chooses the slot that a new map of an e_map_type is copied to, or NONE. */
+/* Chooses a slot for map_type that holds at least map_size bytes, excluding the current map. Returns
+   NONE if none qualifies. Campaign maps normally replace the older of the two copies. */
 long __fastcall cache_file_choose_slot(short map_type, dword map_size);
-
-extern char const *g_map_slot_suffix;
 
 #endif

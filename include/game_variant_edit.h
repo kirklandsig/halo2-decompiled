@@ -5,4 +5,5 @@
 #define GAME_VARIANT_EDIT_H
 
 #include "game_variant_validation.h"
+
 #endif

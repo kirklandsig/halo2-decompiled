@@ -1,4 +1,9 @@
-"""Parser tests for tools/xbe.py. No retail XBE and no SDK."""
+"""Test the Xbox executable parser and summary command in tools/xbe.py.
+
+Run pytest tests/test_xbe.py. Most tests build small XBE files. The retail
+test reads RETAIL_XBE or orig/default.xbe and skips if the file is absent.
+No test needs the SDK.
+"""
 import struct
 import sys
 import time
@@ -17,6 +22,7 @@ OFF_RAW = 0x800
 
 
 def _cstr(buf, off, text):
+    """Write a null-terminated Latin-1 string at file offset off and return its virtual address."""
     raw = text.encode('latin-1') + b'\0'
     buf[off:off + len(raw)] = raw
     return BASE + off
@@ -27,7 +33,12 @@ def build_xbe(path, *, title='Halo 2', title_id=0x4D530064, region=0x7,
               debug_path=r'c:\halo2\bin\halo2ship.exe', debug_va=None,
               sections=None, libraries=None, nsec=None, nlib=None,
               tail=b''):
-    """A small XBE whose header pointers sit at file offset va - base."""
+    """Write a synthetic XBE and return its path.
+
+    Header pointers refer to bytes at file offset va - BASE. Each section
+    supplies a name, virtual address and size, raw offset and size, and data.
+    Override nsec or nlib to give the header a deliberately incorrect count.
+    """
     if sections is None:
         sections = [('.text', 0x11000, 0x20, OFF_RAW, 0x10, b'\x90' * 0x10)]
     if libraries is None:
@@ -36,26 +47,29 @@ def build_xbe(path, *, title='Halo 2', title_id=0x4D530064, region=0x7,
     buf[:4] = b'XBEH'
     struct.pack_into('<I', buf, 0x104, BASE)
     names_at = OFF_NAMES
-    parsed = []
+    section_headers = []
     for name, va, vsize, raw, rsize, data in sections:
         name_va = _cstr(buf, names_at, name)
         names_at += len(name) + 1
-        # only plant raw bytes that actually sit in this small image
+        # Allow an invalid raw offset in the header without allocating
+        # enough memory to reach it. Data starting inside the buffer may extend it.
         if data and raw <= len(buf):
             end = raw + len(data)
             if len(buf) < end:
                 buf.extend(b'\0' * (end - len(buf)))
             buf[raw:end] = data
-        parsed.append((0, va, vsize, raw, rsize, name_va))
+        section_headers.append((0, va, vsize, raw, rsize, name_va))
     if nsec is None:
-        nsec = len(parsed)
-    if nsec == len(parsed):
-        for i, fields in enumerate(parsed):
+        nsec = len(section_headers)
+    if nsec == len(section_headers):
+        # The parser reads the first six words of each 56-byte section header.
+        for i, fields in enumerate(section_headers):
             struct.pack_into('<IIIIII', buf, OFF_SECTIONS + i * 56, *fields)
     if nlib is None:
         nlib = len(libraries)
     if nlib == len(libraries):
         for i, (name, major, minor, build, flags) in enumerate(libraries):
+            # Each library record holds an eight-byte name and four 16-bit fields.
             o = OFF_LIBS + i * 16
             buf[o:o + 8] = name.encode('latin-1')[:8].ljust(8, b'\0')
             struct.pack_into('<HHHH', buf, o + 8, major, minor, build, flags)

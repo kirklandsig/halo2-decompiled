@@ -1,5 +1,4 @@
-/* The value of an object's function by its name: one of the values that the object's types give, or a
-   function of the object's definition. */
+/* Object functions drive tints, sounds and effects. A script can override a named value for one object. */
 
 #ifndef OBJECT_FUNCTION_LOOKUP_H
 #define OBJECT_FUNCTION_LOOKUP_H
@@ -16,10 +15,12 @@ enum
 	k_object_random_shift = 16
 };
 
-// Scale the high half of the seed to [0, 1] for both random values and periodic offsets.
+/* Scale the high half of the seed to [0, 1] for both random values and periodic offsets. */
 #define k_object_random_scale 0.000015259021893143654f
 
-/* Gets the value of an object's named function and returns whether it is on. */
+/* Writes the value and returns whether it is on. Script blends come first, then constants (an empty
+   name means one), type callbacks and the last matching definition. Variant children ask their parent
+   for missing names. An unresolved name gives zero and false. */
 bool __stdcall object_find_named_value(long object_index, long name, real *value);
 
 #endif

@@ -16,10 +16,10 @@
 enum
 {
 	k_stalk_priority = 3,
-	k_stalk_target_change_limit = 4,
+	k_stalk_target_change_alert_state = 4,
 	k_stalk_states = 0x780,
 	k_stalk_minimum_participants = 1,
-	k_stalk_joint_handler = 1
+	k_is_joint_behavior = 1
 };
 
 #define k_stalk_minimum_distance 1.6f
@@ -90,8 +90,9 @@ void __stdcall actor_behavior_stalk_release(long actor_index, s_slot *slot, long
 		joint->target.object_or_leader_index = NONE;
 }
 
-// A matching invitation supplies the priority. A less alert actor can switch to another known
-// target. Only an actor with no invitation can propose a stalk of its own.
+// An invitation supplies the priority. Switching targets requires alertness below 4,
+// though the stalk handler's mask admits only states 7 through 9 on foot.
+// Only an actor without an invitation can propose a stalk of its own.
 // @retail 0x1b7e40
 short __stdcall actor_behavior_stalk_priority(long actor_index)
 {
@@ -111,7 +112,8 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 		while (joint_next_unexpired_invitation(&iterator))
 		{
 			short invitation_index = iterator.reference.entry_index;
-			s_actor_joint_state *joint = joint_state_get(((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].joint_index);
+			s_actor_joint_state *joint = joint_state_get(
+				((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].joint_index);
 			if (node && joint->target.object_or_leader_index == node->object_index)
 			{
 				target = node;
@@ -120,13 +122,13 @@ short __stdcall actor_behavior_stalk_priority(long actor_index)
 			}
 			else
 			{
-				long new_prop;
-				if (actor->alert_state >= k_stalk_target_change_limit || (new_prop = actor_resolve_object_prop(joint->target.object_or_leader_index, actor_index, false)) == NONE)
+				long invited_prop_ref_index;
+				if (actor->alert_state >= k_stalk_target_change_alert_state || (invited_prop_ref_index = actor_resolve_object_prop(joint->target.object_or_leader_index, actor_index, false)) == NONE)
 				{
 					joint_decline(actor_index, iterator.reference.entry_index);
 					continue;
 				}
-				target = prop_node_get(new_prop);
+				target = prop_node_get(invited_prop_ref_index);
 				priority = ((joint_state *)joint)->participants[
 					((s_slot_owner_entry *)actor)->joint_invitations[invitation_index].participant_index].priority;
 			}
@@ -187,7 +189,8 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 				vector3f velocity;
 
 				object_root_read_velocities(node->object_index, &velocity, NULL);
-				if (view && sqrt(length_sq3f(&velocity)) < k_stalk_maximum_speed && view->enemy_attention < k_stalk_attention_limit && node->distance <= k_stalk_maximum_distance)
+				if (view && sqrt(length_sq3f(&velocity)) < k_stalk_maximum_speed &&
+					view->enemy_attention < k_stalk_attention_limit && node->distance <= k_stalk_maximum_distance)
 					result = g_actor_behavior_result_continue;
 			}
 		}
@@ -195,7 +198,8 @@ short __stdcall actor_behavior_stalk_evaluate(long actor_index, s_slot *slot, bo
 	return result;
 }
 
-// Followers stop short of the initiator's goal. A failed approach marks the target unreachable.
+// Everyone approaches the target. Followers use a larger stopping radius than the initiator.
+// A failed attempt to set the goal marks the target unreachable.
 // @retail 0x1b82d0
 bool __stdcall actor_behavior_stalk_move(long actor_index, s_slot *slot, long joint_address)
 {
@@ -266,11 +270,12 @@ s_slot_handler_2x g_actor_behavior_stalk =
 		{
 			_behavior_stalk, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
 			actor_behavior_stalk_priority, actor_behavior_stalk_evaluate, joint_initiate, joint_leave, NONE, {0},
-			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_stalk_joint_handler
+			0, 0, actor_behavior_stalk_release, 0, 0, 0, k_is_joint_behavior
 		},
 		(t_slot_proc)joint_update, joint_activate, joint_deactivate
 	},
-	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move, actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
+	(t_slot_proc)actor_behavior_stalk_join, 0, (t_slot_release)actor_behavior_stalk_move,
+	actor_behavior_stalk_tick, actor_behavior_stalk_sneak_up_crouch, (t_slot_proc4)actor_behavior_stalk_invite,
 	k_stalk_minimum_participants, k_maximum_joint_participants, k_stalk_invitation_seconds, 0
 };
 static c_slot_mask_initializer actor_stalk_initialize_mask(g_actor_behavior_stalk.base.head.mask, g_actor_behavior_stalk_mask);
@@ -287,7 +292,7 @@ long __stdcall actor_behavior_stalk_join(long actor_index, s_slot *slot)
 	iterator.reference.block_or_type = _behavior_stalk;
 	iterator.reference.entry_index = NONE;
 	s_slot_memory_entry *entry;
-	// Keep the slot pointer in a register across the invitation loop.
+	// Accept the first invitation that succeeds. Create a joint only if none does.
 	register s_stalk_slot *state = (s_stalk_slot *)slot;
 	long joint_index = NONE;
 	while ((entry = joint_next_unexpired_invitation(&iterator)) != NULL)

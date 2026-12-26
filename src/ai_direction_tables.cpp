@@ -37,8 +37,9 @@ extern real const g_ai_outer_radial_angle;
 real g_ai_central_cone_angle = g_ai_forward_cone_half_angle;
 // the angles between the forward axis and the two outer rings: 30 and 55 degrees
 real g_ai_outward_ring_angles[k_radial_ring_count] = { g_ai_inner_radial_angle, g_ai_outer_radial_angle };
-// The nine forward samples: the center, an inner ring of four and an outer ring of four. The tables give the
-// offset and the angle of each as a share of the largest one, and its place on the ring.
+// The first sample points straight ahead. The next four have half the maximum lateral offset
+// and 30 percent of the cone's half angle. The last four use both maxima at the same four angles
+// around the forward axis.
 real const g_ai_direction_offset_scale_table[k_forward_sample_count] = { 0.0f, 0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f };
 real const g_ai_direction_spread_scale_table[k_forward_sample_count] = { 0.0f, 0.3f, 0.3f, 0.3f, 0.3f, 1.0f, 1.0f, 1.0f, 1.0f };
 real const g_ai_cardinal_angle_table[k_forward_sample_count] =
@@ -86,8 +87,10 @@ void ai_initialize_direction_tables(void)
 #endif
 		g_ai_forward_direction_table[sample_index].unknown00 = 1.0f;
 		g_ai_forward_direction_table[sample_index].lateral_offset.i = 0.0f;
-		g_ai_forward_direction_table[sample_index].lateral_offset.j = sample_cosine * g_ai_direction_offset_scale_table[sample_index] * k_forward_sample_radius;
-		g_ai_forward_direction_table[sample_index].lateral_offset.k = sample_sine * g_ai_direction_offset_scale_table[sample_index] * k_forward_sample_radius;
+		g_ai_forward_direction_table[sample_index].lateral_offset.j =
+			sample_cosine * g_ai_direction_offset_scale_table[sample_index] * k_forward_sample_radius;
+		g_ai_forward_direction_table[sample_index].lateral_offset.k =
+			sample_sine * g_ai_direction_offset_scale_table[sample_index] * k_forward_sample_radius;
 		g_ai_forward_direction_table[sample_index].direction.i = (real)cos(cone_angle);
 		g_ai_forward_direction_table[sample_index].direction.j = cone_sine * sample_cosine;
 		g_ai_forward_direction_table[sample_index].direction.k = cone_sine * sample_sine;

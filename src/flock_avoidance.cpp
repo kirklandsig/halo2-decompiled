@@ -61,8 +61,9 @@ __forceinline void vector3f_accumulate_scaled(vector3f *sum, real scale, vector3
 	sum->k = vector->k * scale + sum->k;
 }
 
-// Steer away from players and the last disturbance. Only the strongest force sets the speed.
-// With no force the direction is zero and the caller keeps its strength and speed.
+// Combines directions away from players and a disturbance. The strongest force sets strength,
+// scales the combined direction by that force times avoidance_weight and sets speed up to maximum_speed.
+// Without a positive force, direction is zero and strength and speed stay unchanged.
 // @retail 0x294050
 void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
 	point3f const *member_position, vector3f *direction, real *strength, real *speed)
@@ -109,7 +110,7 @@ void flock_compute_avoidance(s_flock_avoidance_state const *flock, s_flock_avoid
 		}
 	}
 
-	// A stronger disturbance reaches farther and pushes harder.
+	// A member's death sets the scale to 1. An explosion doubles both the radius and the force.
 	if (flock->disturbance_ticks > 0)
 	{
 		vector3f disturbance_offset;

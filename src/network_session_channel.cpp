@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /Gr
 /* The session identifies the sender of a message by its observer channel.
-   The lookup returns the first matching initialized member index, or NONE if no channel matches. */
+   It checks all initialized slots, even before the host's first roster arrives. A local member
+   can have channel_index NONE, so NONE must never match. */
 
 #include "base_definitions.h"
 #include "network_session_records.h"

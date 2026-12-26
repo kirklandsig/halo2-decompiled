@@ -1,8 +1,9 @@
-"""Optional retail differential checks for constraint initialization and import.
+"""Compare motion deactivator construction, prismatic joint description
+construction and field import with retail.
 
-Uses the same local retail image, full build and Unicorn setup as the solver
-tests. Inputs and callback responses are synthetic; no executable bytes are
-stored here. Run on Windows with pytest -p no:faulthandler.
+On Windows run pytest -p no:faulthandler tests/test_constraint_initialization.py
+with Unicorn, the retail XBE and a full checker build. test_solver_rows supplies
+the images. test_motion_reference also uses the construction helpers here.
 """
 import random
 import struct
@@ -30,12 +31,19 @@ CASES = {
 
 
 def symbol_address(symbols, prefix):
+    """Return the unique address whose decorated symbol name starts with prefix.
+    The parameter codes distinguish the two motion deactivator constructors.
+    """
     hits = {s.va for s in symbols.symbols if s.name.startswith(prefix)}
     assert len(hits) == 1, ('rebuild the full image', prefix, hits)
     return hits.pop()
 
 
 def execute(uc, entry, kind, seed):
+    """Run one CASES entry with inputs selected by seed. Return the heap
+    bytes prepared for comparison and the arguments or object state recorded
+    by the callback. The constructed object remains in emulated memory.
+    """
     # The /GX constructor links its exception frame through fs:[0]. Unicorn's
     # flat segment base is zero; provide the thread's initial chain terminator.
     if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
@@ -43,9 +51,12 @@ def execute(uc, entry, kind, seed):
     uc.mem_write(0, struct.pack('<I', 0xffffffff))
     rng = random.Random(seed)
     data = bytearray(rng.getrandbits(8) for _ in range(4096))
+    # The largest source record is the 160-byte prismatic joint description.
     for offset in range(0, 160, 4):
         struct.pack_into('<f', data, SOURCE - HEAP + offset, rng.uniform(-20, 20))
     struct.pack_into('<I', data, SHAPE - HEAP, TABLE)
+    # The shape calls bounds through slot 6 (+0x18). The joint calls valid
+    # through slot 7 (+0x1c) after copying the description's fields.
     struct.pack_into('<I', data, TABLE - HEAP + 0x18, CALLBACK)
     struct.pack_into('<I', data, TABLE - HEAP + 0x1c, CALLBACK)
     if kind == 'entity':
@@ -70,6 +81,8 @@ def execute(uc, entry, kind, seed):
             consumed = 12
         else:
             assert kind == 'import'
+            # valid returns a one-byte result in caller-provided storage.
+            # Capture the joint at validation time, then alternate success and failure.
             result = struct.unpack('<I', machine.mem_read(sp + 4, 4))[0]
             observed.append((this, bytes(machine.mem_read(OBJECT, 0xe0))))
             machine.mem_write(result, bytes([seed % 2]))
@@ -105,8 +118,9 @@ def execute(uc, entry, kind, seed):
     assert len(observed) == (seed % 2 if kind == 'entity' else int(kind == 'import'))
     output = bytearray(uc.mem_read(HEAP, len(data)))
     if kind != 'import':
-        # Image-relative vtable addresses differ; validate the motion table
-        # separately below, then compare every other byte, including padding.
+        # Ignore the first word of each constructor's output in the heap comparison.
+        # The motion deactivator's vtable is checked separately after the seed loop.
+        # In the prismatic description this word is the first body pointer.
         output[OBJECT - HEAP:OBJECT - HEAP + 4] = b'\0' * 4
     return bytes(output), observed
 

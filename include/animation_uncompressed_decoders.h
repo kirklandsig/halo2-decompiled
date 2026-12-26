@@ -1,5 +1,5 @@
-/* These decoders read a node's rotation, translation and scale from uncompressed tracks at the current
-   frame. */
+/* Uncompressed tracks supply the current frame's rotation, translation and scale.
+   Even an interpolation request reads just that frame into g_animation_decode_output. */
 
 #ifndef ANIMATION_UNCOMPRESSED_DECODERS_H
 #define ANIMATION_UNCOMPRESSED_DECODERS_H

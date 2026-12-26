@@ -35,8 +35,9 @@ enum
 
 #define k_three_quarter_pi 2.356194496154785f
 
-/* The mixed layouts keep the weaker axis of a stick only this close to a diagonal, in radians: 35 degrees on
-   the left stick and 10 on the right. The slope brings the axis to zero at 35 degrees. */
+/* The mixed layouts fade the weaker axis with distance from the diagonal. The left stick
+   reaches zero at 35 degrees. The right uses the same slope but cuts off at 10 degrees.
+   The angles below are in radians. */
 #define k_left_stick_diagonal_angle 0.6108652353286743f
 #define k_right_stick_diagonal_angle 0.1745329201221466f
 #define k_diagonal_slope 1.6370222568511963f
@@ -126,7 +127,8 @@ void input_apply_layouts(void)
 			second_axes.y =
 				input_clamp_stick_axis(((real)sample->thumbsticks[_thumbstick_right_y] * axis_scale) * k_stick_step);
 
-			/* Each action takes its frame count and hold time from the same physical button. */
+			/* Both sets of hold times put the eight analog buttons first, then the eight digital
+			   buttons. A single button index works across each pair of arrays. */
 			for (long action_index = 0; action_index < k_gamepad_action_count; action_index++)
 			{
 				long button_index = (byte)settings->button_map[action_index];
@@ -138,8 +140,8 @@ void input_apply_layouts(void)
 			mapped->left_trigger = sample->analog_buttons[_gamepad_button_left_trigger] * k_trigger_step;
 			mapped->right_trigger = sample->analog_buttons[_gamepad_button_right_trigger] * k_trigger_step;
 
-			/* If the first weapon fires with the left trigger, the right one fires the other weapon. Find the
-			   action of that trigger, and the one of the B button. */
+			/* The trigger opposite the main weapon fires the offhand weapon. Save the first
+			   action mapped to that trigger and the first mapped to B. Both indices select actions. */
 			mapped->are_triggers_swapped = false;
 			long dual_fire_trigger = _gamepad_button_left_trigger;
 			if (settings->button_map[_gamepad_action_fire] == _gamepad_button_left_trigger)
@@ -241,7 +243,7 @@ void input_apply_layouts(void)
 				second_axes.y = input_clamp_stick_axis(second_axes.y);
 			}
 
-			/* What each axis does in the layout. */
+			/* Flight inversion can add inversion for a pilot. It never cancels general inversion. */
 			bool invert_pitch = settings->is_look_inverted;
 			if (!invert_pitch && settings->is_flight_look_inverted)
 				invert_pitch = input_is_using_flight_controls(pad_index);

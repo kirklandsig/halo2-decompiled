@@ -24,7 +24,6 @@ enum
 {
 	k_item_carried_flag = 1,
 	_barrel_tracks_stored_target_bit = 13,
-	_collision_result_object = 4,
 	k_shot_object_count = 2,
 	k_impact_object_count = 1
 };
@@ -63,7 +62,8 @@ PRIVATE __forceinline long event_player(s_object_header_datum const *headers, lo
 	return player;
 }
 
-/* The data of the event for a projectile that hits the world. */
+/* The common part of both impact events. The first scale comes from the angle of impact or
+   damage, the second from the target's remaining vitality. Both are clamped to 0 to 1. */
 struct s_collision_event_data
 {
 	long definition_index;
@@ -77,14 +77,14 @@ struct s_collision_event_data
 
 	s_collision_event_data()
 	{
-		// The sender supplies the definition and material. Clear only the scales and vectors.
 		memset(&first_effect_scale, 0,
 			offsetof(s_collision_event_data, material) - offsetof(s_collision_event_data, first_effect_scale));
 	}
 };
 CHECK_SIZE(s_collision_event_data, 0x34);
 
-/* The same for a hit on an object, with the node that was hit. */
+/* An object impact also names the hit node. A stopped projectile can play the attached effect
+   in place of the material effects and sounds. */
 struct s_collision_target_event_data : s_collision_event_data
 {
 	bool has_stopped;
@@ -110,7 +110,7 @@ void simulation_event_send_weapon_fire(
 		s_object_header_datum *headers = (s_object_header_datum *)g_object_headers->data;
 		s_weapon_firing_view *weapon = (s_weapon_firing_view *)headers[weapon_index & 0xffff].object;
 
-		// Local projectiles are fired from the trigger state in the control packet.
+		// Mode 1 uses the trigger state in the control packet. Mode 2 also fires locally but sends a shot event.
 		s_weapon_definition *definition = (s_weapon_definition *)g_tag_instances[weapon->definition_index & 0xffff].bytes;
 		// Keep the byte stride to preserve the original stack layout.
 		byte *barrel = (byte *)definition->barrels + barrel_index * (long)sizeof(s_control_barrel_definition);
@@ -135,7 +135,8 @@ void simulation_event_send_weapon_fire(
 			else if (slot == NONE)
 				object_indices[0] = weapon_index;
 
-			// If no player controls the gunner, check the outermost vehicle.
+			// Without a player controlling the gunner, use the outermost vehicle to find the controlling
+			// player. The shot still names the original carrier and uses the same aim unit.
 			long control_object_index = object_indices[0];
 			s_object_header_datum *header = &headers[control_object_index & 0xffff];
 			if (header->type == _object_kind_vehicle)
@@ -146,7 +147,7 @@ void simulation_event_send_weapon_fire(
 			}
 			if (control_object_index != NONE)
 			{
-				// A client sends only local shots. The host skips the firing player when forwarding.
+				// A client sends only local shots. The host excludes the firing player's machine.
 				long excluded_player;
 				bool send = true;
 				if (mode != _simulation_distributed_client)
@@ -158,7 +159,7 @@ void simulation_event_send_weapon_fire(
 				}
 				if (send)
 				{
-					// Start with no aim target or lock. A loose weapon uses the default forward direction.
+					// Start with no aim target or lock. For a loose weapon the receiver ignores the direction.
 					s_weapon_fire_event_data shot;
 					memset(&shot, 0, sizeof(shot));
 					shot.slot = slot;
@@ -179,7 +180,7 @@ void simulation_event_send_weapon_fire(
 						shot.has_relative_aim_point = true;
 					}
 
-					// Use the gunner's aim when the weapon belongs to a turret.
+					// Carried weapons take their aim target and direction from the gunner, or else the owner.
 					if (aim_unit_index != NONE)
 					{
 #if GAME_BUILD
@@ -220,8 +221,9 @@ void simulation_event_send_weapon_fire(
 	}
 }
 
-// Only a replicated projectile can report a hit. Without a replicated target,
-// send the world impact with no reference to the object that was struck.
+// The host reports impacts only for projectiles with an entity. A hit on an object with an entity
+// includes the hit node and has_stopped, which indicates whether the projectile stopped. Other hits use
+// the world impact event.
 // @retail 0xa85c0
 void simulation_event_send_projectile_impact(long projectile_index, vector3f const *direction,
 	s_collision_test_result const *collision, bool has_stopped, real first_effect_scale, real second_effect_scale)
@@ -233,7 +235,7 @@ void simulation_event_send_projectile_impact(long projectile_index, vector3f con
 		if (projectile->replication_entity_index != NONE)
 		{
 			long target_index;
-			if (collision->type == _collision_result_object && (target_index = collision->struck_object_index) != NONE &&
+			if (collision->type == _collision_hit_object && (target_index = collision->struck_object_index) != NONE &&
 				EVENT_OBJECT(target_index)->replication_entity_index != NONE)
 			{
 				struct

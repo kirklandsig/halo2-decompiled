@@ -108,7 +108,7 @@ real simulation_entities_get_relevance(long count, long const *entity_indices, r
 				if (minimum_distance_squared > distance_squared)
 					minimum_distance_squared = distance_squared;
 
-				// Zoom can raise the priority of a unit in the line of aim.
+				// Zoom can raise the relevance of a unit in the line of aim.
 				s_object_header_datum *header = &((s_object_header_datum *)g_object_headers->data)[object_index & 0xffff];
 				if (((1 << header->type) & k_object_unit_mask) && observer->desired_zoom_level != NONE)
 				{

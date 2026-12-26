@@ -29,7 +29,8 @@ struct s_havok_long_array
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -89,7 +90,9 @@ struct s_havok_action_body_list
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_member *), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_island_member *),
+				_havok_allocation_tag_array);
 		}
 	}
 };
@@ -206,7 +209,7 @@ public:
 	char unknown74[0xae - 0x74];
 	char needs_recovery;
 
-	bool taken_out_of_world() const
+	bool is_fixed_island() const
 	{
 		bool const taken = index == NONE;
 		return taken;
@@ -228,7 +231,8 @@ public:
 // The initial buffer allows four pairs per action and one per constraint or collision link.
 struct s_havok_island_body_pairs : s_havok_stack_pair_array
 {
-	s_havok_island_body_pairs(long links, long joins, long actions) : s_havok_stack_pair_array(actions * k_initial_pairs_per_action + joins + links) {}
+	s_havok_island_body_pairs(long links, long joins, long actions)
+		: s_havok_stack_pair_array(actions * k_initial_pairs_per_action + joins + links) {}
 };
 
 inline long havok_island_array_capacity(s_havok_island_pointer_array const &list)
@@ -353,9 +357,9 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						s_havok_island_member *body = island->bodies.data[groups.data[group_index].data[member_index]];
 						body->island = created;
 						body->index = member_index;
-						long weight = body->motion->slot_5();
-						island->weight -= weight;
-						created->weight += weight;
+						long motion_state_bytes = body->motion->slot_5();
+						island->weight -= motion_state_bytes;
+						created->weight += motion_state_bytes;
 						created->bodies.data[member_index] = body;
 					}
 				}
@@ -369,6 +373,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						s_havok_island_member *body = island->bodies.data[body_index];
 						if (body->island != island)
 						{
+							// The last body fills this slot. Check it before advancing.
 							island->bodies.remove_at(body_index);
 						}
 						else
@@ -378,7 +383,9 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						}
 					}
 				}
-				// Move each action to the island of its first listed body whose island index is not NONE, or the last listed body if all have index NONE.
+
+				// Each action must list at least one body. Use the first movable body's island,
+				// falling back to the last body's island if all are fixed.
 				for (int action_index = island->actions.size - 1; action_index >= 0; action_index--)
 				{
 					s_havok_inline_body_list listed;
@@ -390,7 +397,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 						for (; listed_index < listed.size; listed_index++)
 						{
 							owner = listed.data[listed_index]->island;
-							if (!owner->taken_out_of_world())
+							if (!owner->is_fixed_island())
 							{
 								break;
 							}
@@ -409,7 +416,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 				for (int constraint_index = havok_island_list_size(island->joins) - 1; constraint_index >= 0; constraint_index--)
 				{
 					c_havok_split_island *owner = havok_constraint_first_body(island->joins[constraint_index])->island;
-					if (owner->taken_out_of_world())
+					if (owner->is_fixed_island())
 					{
 						owner = havok_constraint_second_body(island->joins[constraint_index])->island;
 					}
@@ -436,7 +443,7 @@ void c_havok_world_stepper::havok_world_split_disconnected_islands()
 					{
 						s_havok_island_link &link = links.data[link_index];
 						c_havok_split_island *owner = havok_link_get_body(link.first)->island;
-						if (owner->taken_out_of_world())
+						if (owner->is_fixed_island())
 						{
 							owner = havok_link_get_body(links.data[link_index].second)->island;
 						}

@@ -5,7 +5,8 @@
 #include "unit_request_ticks.h"
 #include "unit_action_status.h"
 
-// An action stays active until it finishes, is interrupted or declines another tick.
+// A unit can have several active actions. Finishing, interruption or a false update result clears one bit.
+// unit_action_reset clears them all without calling the handlers.
 // @retail 0xe6fe0
 bool unit_action_active(long unit_index, long action_type)
 {

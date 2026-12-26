@@ -36,9 +36,12 @@ static __forceinline void world_vector_to_view(vector3f const *world_vector, vec
 		y = g_render_view_storage.projection.camera.scale * y;
 		z = g_render_view_storage.projection.camera.scale * z;
 	}
-	view_vector->i = g_render_view_storage.projection.camera.forward.i * z + g_render_view_storage.projection.camera.up.i * y + g_render_view_storage.projection.camera.right.i * x;
-	view_vector->j = g_render_view_storage.projection.camera.forward.j * z + g_render_view_storage.projection.camera.up.j * y + g_render_view_storage.projection.camera.right.j * x;
-	view_vector->k = g_render_view_storage.projection.camera.forward.k * z + g_render_view_storage.projection.camera.up.k * y + g_render_view_storage.projection.camera.right.k * x;
+	view_vector->i = g_render_view_storage.projection.camera.forward.i * z +
+		g_render_view_storage.projection.camera.up.i * y + g_render_view_storage.projection.camera.right.i * x;
+	view_vector->j = g_render_view_storage.projection.camera.forward.j * z +
+		g_render_view_storage.projection.camera.up.j * y + g_render_view_storage.projection.camera.right.j * x;
+	view_vector->k = g_render_view_storage.projection.camera.forward.k * z +
+		g_render_view_storage.projection.camera.up.k * y + g_render_view_storage.projection.camera.right.k * x;
 }
 
 // Whether the vector is less than twice as far to the side, and up or down, as it is deep.
@@ -81,6 +84,8 @@ void sprite_strip_get_segment_midpoint(s_sprite_strip_point const *points, bool 
 		out->half_width = (points[1].half_width + points[0].half_width) * 0.5f;
 		out->half_height = (points[1].half_height + points[0].half_height) * 0.5f;
 		out->color = points[0].color;
+
+		// Scale the width by the segment's apparent length at the midpoint's depth.
 		if (perspective)
 		{
 			real apparent_x = (end_in_view.i * start_depth - start_in_view.i * end_depth) * 2.f;

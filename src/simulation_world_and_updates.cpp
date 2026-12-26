@@ -79,7 +79,7 @@ enum
    received rate in tenths of a kibibit per second (1024 bits per second), and packet loss in percent. */
 struct s_player_connection_statistics
 {
-	byte unknown00[8];
+	byte unknown00[8];	/* The player update codec reads a presence flag and three optional samples here. */
 	word values[4];
 };
 
@@ -493,8 +493,9 @@ dword simulation_world_get_shared_players(c_simulation_world_state *world)
 	iterator.index = 0;
 	while (world_next_view(world, &iterator, &view))
 	{
-		bool established = view->type == _view_synchronous_client ? view->state >= _view_synchronized : view->state >= _view_start_transfer;
-		if (established)
+		bool use_player_mask = view->type == _view_synchronous_client ?
+			view->state >= _view_synchronized : view->state >= _view_start_transfer;
+		if (use_player_mask)
 			mask &= view->player_mask;
 	}
 	return mask;
@@ -824,7 +825,8 @@ void simulation_world_start_running(c_simulation_world_state *world)
 
 struct s_replication_world_player;
 
-// Finds the player of the world that sits at the given controller of the given machine, or null.
+// Finds a player by machine address and user slot, or returns null. The controller index here and in
+// the action masks is the user's slot on that machine. The gamepad has a separate index.
 // @retail 0x6a3b0
 s_replication_world_player *__stdcall simulation_world_find_player_by_controller(void *table,
 	s_machine_address *address, long controller_index)
@@ -1608,8 +1610,8 @@ void __stdcall simulation_view_connection_closed(c_simulation_view *view)
 	simulation_view_close_channel(view);
 }
 
-// Encodes a tick update into a buffer of capacity bytes and gets the size it takes there; always returns
-// true. The array that nothing uses is there to match the original's code.
+// Reports the number of bytes needed for the encoded tick, even if the buffer is too small. Always returns true. The
+// array that nothing uses is there to match the original's code.
 // @retail 0x685f0
 bool simulation_update_write_to_buffer(long capacity, byte *destination, void *block, long *size)
 {
@@ -1627,7 +1629,7 @@ bool simulation_update_write_to_buffer(long capacity, byte *destination, void *b
 	stream.byte_alignment = 1;
 	stream.mode = _bitstream_mode_writing;
 	simulation_update_encode(&stream, block);
-	*size = (stream.bit_position + 7) / 8;
+	*size = (stream.bit_position + 7) / k_stream_bits_per_byte;
 	return result;
 }
 
@@ -1646,7 +1648,7 @@ bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 	stream.bit_position = 0;
 	stream.checkpoint_count = 0;
 	stream.error = false;
-	if (bitstream_read_number(&stream, 32) == k_debug_marker)
+	if (bitstream_read_number(&stream, k_stream_dword_bits) == k_debug_marker)
 		stream.error = true;
 	else
 	{
@@ -1658,8 +1660,8 @@ bool simulation_update_read_from_buffer(void *block, byte *source, long size)
 	return result;
 }
 
-// Hands the actions of the players at this machine's controllers to the world, or on a synchronous client
-// sends them to the authority. mask has a bit for each of the four controllers.
+// Each bit of mask selects the action at the same local user slot. A synchronous client sends
+// the selected actions to the authority. Other machines give them to their simulation controllers.
 // @retail 0x69040
 void simulation_world_submit_local_actions(c_simulation_world_state *world, s_player_action *actions, dword mask)
 {
@@ -1883,7 +1885,8 @@ void simulation_world_authority_update_joining(c_simulation_world_state *world)
 		simulation_world_start_running(world);
 }
 
-// A synchronous view queues updates during a join and sends them once synchronized.
+// A joining view queues ticks behind the saved game and sends them as space opens up.
+// A synchronized view sends ticks directly. A view with neither a join buffer nor synchronization drops them.
 // @retail 0x69880
 void simulation_world_send_update_to_views(c_simulation_world_state *world, void *block)
 {
@@ -1936,9 +1939,9 @@ void simulation_world_update(c_simulation_world_state *world)
 		view->update_baseline();
 }
 
-// Passes a tick update on to the clients: the whole of it in a synchronous game, only the controls of the
-// players and actors in a distributed one. Then the world expects the update with the next number. The layout
-// of an update is in s_simulation_block_data.
+// A synchronous authority sends the tick through simulation_update_encode, which leaves the running
+// flag and actor controls local. A distributed authority sends player and actor controls.
+// Every machine advances its expected tick sequence.
 // @retail 0x684e0
 void simulation_distribute_tick_update(byte *block)
 {

@@ -4,9 +4,9 @@
 
 #include "havok_dispatcher_views.h"
 
-// After a reset, registering a pair with its saved flag moves it to the end of the list.
-// The loop can skip shifted entries and revisit others. The dispatcher then removes duplicate
-// alternatives, propagates the mask to dependent types and appends the alternate pair once.
+// If agents are installed, reset their tables and register pairs again before adding the new
+// alternative. Each registration removes its old entry and appends a replacement, so the loop
+// can skip shifted entries and revisit others.
 // @retail 0x2e5e70
 void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type, long alternate)
 {
@@ -22,6 +22,8 @@ void s_havok_collision_dispatcher::havok_dispatcher_add_alternate_type(long type
 		}
 		checks_overrides = saved_checks_overrides;
 	}
+
+	// Remove every previous occurrence of this ordered pair before propagating its mask.
 	for (long i = 0; i < alternate_types.size; ++i)
 	{
 		if (alternate_types[i].type == type && alternate_types[i].alternate == alternate)

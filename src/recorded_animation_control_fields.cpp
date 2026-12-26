@@ -1,7 +1,6 @@
 // @flags /O2 /Ob1 /Gr /arch:SSE
-/* The readers of the single fields in a recorded animation of the current format. Each copies one field into
-   the control state that drives the unit and moves the cursor past it. recorded_animation_event_decoder.cpp
-   calls them by event type. */
+/* Single-field events in version 4 recordings. recorded_animation_event_decoder.cpp advances past
+   the header and delay before calling these readers. Each reader consumes just its payload. */
 
 #include "base_definitions.h"
 #include "unit_control_input.h"
@@ -68,8 +67,8 @@ void __stdcall recorded_animation_on_movement(long controller, byte *control, lo
 	*cursor += k_movement_component_count;
 }
 
-// The readers by address. Written this way to match the original's code, in which they are called only
-// through a table (g_recorded_animation_event_handlers_table).
+// Addresses of the individual readers. The decoder dispatches by event type through
+// g_recorded_animation_event_handlers_table, where the secondary weapon is event 23.
 void *const g_recorded_animation_control_field_readers[] =
 {
 	(void *)recorded_animation_on_stance,
@@ -80,8 +79,8 @@ void *const g_recorded_animation_control_field_readers[] =
 	(void *)recorded_animation_on_movement,
 };
 
-// Adds two signed bytes to a yaw and a pitch. The unit is a thousandth of half a turn. A yaw that passes 1000
-// or -1000 is changed by 1000, which is half a turn and not a full one; the original does the same.
+// Adds signed yaw and pitch deltas in thousandths of a half turn. Outside [-1000, 1000],
+// yaw moves back by just half a turn. Pitch has no such adjustment.
 // @retail 0x29ed00
 void recorded_animation_add_byte_angles(const char *deltas, short *angles)
 {

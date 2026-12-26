@@ -15,7 +15,6 @@
 #include "sound_speaker_gains.h"
 #include "record_pool.h"
 
-/* network_voice.cpp */
 
 /* the sound driver (sound_driver_voices_and_fades.cpp) */
 short sound_driver_voice_new(dword flags, dword input_mixbin);
@@ -27,7 +26,8 @@ enum
 	k_speaker_settings_offset = 0x20	/* where the state of a speaker effect has its settings */
 };
 
-/* an effect, and which entry of its input_mixbins to use */
+/* The effect index and the slot in its input_mixbins array. The four entries after effect 1
+   start at the voice engine's first effect (k_first_voice_image_effect in network_voice.cpp). */
 struct s_effect_mixbin
 {
 	long effect;
@@ -129,14 +129,14 @@ long sound_effect_get_mixbin(long string_handle)
 	return result;
 }
 
-// Gets a mask of the processor effects that a named sound effect uses, bit n for effect n. index is a
-// speaker from 0 to 3, or NONE for all; only _sound_effect_component_speakers has effects for single speakers.
+// Bit n selects processor effect n. NONE requests the whole component. Only
+// _sound_effect_component_speakers accepts a single speaker (e_sound_speaker, excluding the center).
 // @retail 0x191660
-dword sound_effect_get_dsp_mask(long string_handle, long index)
+dword sound_effect_get_dsp_mask(long string_handle, long speaker)
 {
 	dword result = 0;
 
-	if (index == NONE)
+	if (speaker == NONE)
 	{
 		if (string_handle != _sound_effect_component_speakers)
 		{
@@ -158,7 +158,7 @@ dword sound_effect_get_dsp_mask(long string_handle, long index)
 	}
 	else if (string_handle == _sound_effect_component_speakers)
 	{
-		switch (index)
+		switch (speaker)
 		{
 		case _sound_speaker_front_left:
 			result = 1 << _image_effect_front_left;
@@ -180,17 +180,21 @@ dword sound_effect_get_dsp_mask(long string_handle, long index)
 
 s_voice_effects *g_sound_effects_image;
 
-// Puts the saved settings back into the four speaker effects and marks none of them as in use. The
-// original tests the image for NULL only after it has used it.
+// Restores all four speaker effects and clears both frames' use masks.
+// The image must already exist. The NULL check guards only the mask clears.
 // @retail 0x191270
 void sound_effects_restore_defaults(void)
 {
 	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
 
-	IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
-	IDirectSound_SetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
-	IDirectSound_SetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
-	IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
+		g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset,
+		g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset,
+		g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
+		g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
 	if (g_sound_effects_image)
 	{
 		g_sound_effects_image->previous_changed = 0;
@@ -198,22 +202,27 @@ void sound_effects_restore_defaults(void)
 	}
 }
 
-// Puts the saved settings back into the speaker effects that sounds changed in the last frame but not in this
-// one. sound_driver_end_frame calls it.
+// At the end of the frame, restore speaker effects used last frame and unused this frame.
+// sound_driver_apply_effect_blocks marks an effect as used even when its settings already match.
 // @retail 0x191550
 void sound_effects_restore_unused(void)
 {
-	dword changed = g_sound_effects_image->previous_changed & ~g_sound_effects_image->changed;
+	dword restore_mask = g_sound_effects_image->previous_changed & ~g_sound_effects_image->changed;
 	LPDIRECTSOUND direct_sound = (LPDIRECTSOUND)g_sound_driver_globals->direct_sound;
 
-	if (changed & (1 << _image_effect_front_left))
-		IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
-	if (changed & (1 << _image_effect_front_right))
-		IDirectSound_SetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
-	if (changed & (1 << _image_effect_rear_left))
-		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
-	if (changed & (1 << _image_effect_rear_right))
-		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	if (restore_mask & (1 << _image_effect_front_left))
+		IDirectSound_SetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
+			g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	if (restore_mask & (1 << _image_effect_front_right))
+		IDirectSound_SetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset,
+			g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	if (restore_mask & (1 << _image_effect_rear_left))
+		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset,
+			g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+	if (restore_mask & (1 << _image_effect_rear_right))
+		IDirectSound_SetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
+			g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]), DSFX_IMMEDIATE);
+
 	g_sound_effects_image->previous_changed = g_sound_effects_image->changed;
 	g_sound_effects_image->changed = 0;
 }
@@ -270,10 +279,14 @@ bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 
 		if (result)
 		{
-			IDirectSound_GetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]));
-			IDirectSound_GetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]));
-			IDirectSound_GetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]));
-			IDirectSound_GetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset, g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]));
+			IDirectSound_GetEffectData(direct_sound, _image_effect_front_left, k_speaker_settings_offset,
+				g_sound_effects_image->effects[_sound_speaker_front_left], sizeof(g_sound_effects_image->effects[0]));
+			IDirectSound_GetEffectData(direct_sound, _image_effect_front_right, k_speaker_settings_offset,
+				g_sound_effects_image->effects[_sound_speaker_front_right], sizeof(g_sound_effects_image->effects[0]));
+			IDirectSound_GetEffectData(direct_sound, _image_effect_rear_left, k_speaker_settings_offset,
+				g_sound_effects_image->effects[_sound_speaker_rear_left], sizeof(g_sound_effects_image->effects[0]));
+			IDirectSound_GetEffectData(direct_sound, _image_effect_rear_right, k_speaker_settings_offset,
+				g_sound_effects_image->effects[_sound_speaker_rear_right], sizeof(g_sound_effects_image->effects[0]));
 		}
 	}
 

@@ -59,7 +59,7 @@ struct s_havok_multiray_agent_cast_output
 	char unknown18[8];
 };
 
-// The cast returns the hit flag through a hidden result pointer.
+// The return value reports whether the ray hit. The output record supplies the fraction and normal.
 class c_havok_multiray_agent_ray_hit
 {
 public:
@@ -121,38 +121,40 @@ public:
 // The timer covers the whole set of rays. Each hit contributes a contact whose position stores
 // the signed distance from the ray end in its fourth component. Hits before the end are negative.
 // @retail 0x2f89b0
-void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *a, s_havok_multiray_agent_body const *b, void const *input, c_havok_multiray_agent_collector *collector)
+void c_havok_multiray_closest_view::havok_multiray_convex_agent_closest(s_havok_multiray_agent_body const *multiray_body, s_havok_multiray_agent_body const *convex_body, void const *input, c_havok_multiray_agent_collector *collector)
 {
 	havok_timer_try_append("TtmultiRay-cvx");
-	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)a->shape;
-	c_havok_multiray_agent_convex const *convex = (c_havok_multiray_agent_convex const *)b->shape;
-	c_query_transform a_in_b;
-	a_in_b.inverse_product(&b->motion->transform, &a->motion->transform);
+	s_havok_multiray_agent_shape const *rays = (s_havok_multiray_agent_shape const *)multiray_body->shape;
+	c_havok_multiray_agent_convex const *convex = (c_havok_multiray_agent_convex const *)convex_body->shape;
+	c_query_transform multiray_in_convex;
+	multiray_in_convex.inverse_product(&convex_body->motion->transform, &multiray_body->motion->transform);
 	int const count = rays->ray_count;
-	s_havok_multiray_agent_ray const *each = rays->rays;
+	s_havok_multiray_agent_ray const *current_ray = rays->rays;
 	s_havok_multiray_agent_contact touch;
-	touch.first = a;
-	touch.second = b;
+	touch.first = multiray_body;
+	touch.second = convex_body;
 	s_havok_multiray_agent_cast_input ray;
 	ray.filter = 0;
 	for (int i = count; i > 0; i--)
 	{
-		ray.from = a_in_b.apply(each->start);
-		ray.to = a_in_b.apply(each->end);
+		ray.from = multiray_in_convex.apply(current_ray->start);
+		ray.to = multiray_in_convex.apply(current_ray->end);
 		s_havok_multiray_agent_cast_output output;
 		output.fraction = 1.0f;
 		c_havok_multiray_agent_ray_hit hit = convex->cast_ray(&ray, &output);
 		if (hit.value)
 		{
 			float const fraction = output.fraction;
-			__m128 const along = _mm_set1_ps(fraction);
-			__m128 const point = _mm_add_ps(_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, along), ray.from), _mm_mul_ps(along, ray.to));
-			touch.position = b->motion->transform.apply(point);
-			touch.position.m128_f32[3] = (fraction - 1.0f) * each->start.m128_f32[3];
-			touch.normal = b->motion->transform.rotate(output.normal);
+			__m128 const fraction_splat = _mm_set1_ps(fraction);
+			__m128 const local_hit_point = _mm_add_ps(
+				_mm_mul_ps(_mm_sub_ps(*(__m128 const *)g_havok_interpolation_ones, fraction_splat), ray.from),
+				_mm_mul_ps(fraction_splat, ray.to));
+			touch.position = convex_body->motion->transform.apply(local_hit_point);
+			touch.position.m128_f32[3] = (fraction - 1.0f) * current_ray->start.m128_f32[3];
+			touch.normal = convex_body->motion->transform.rotate(output.normal);
 			collector->add_contact(&touch);
 		}
-		each++;
+		current_ray++;
 	}
 	havok_timer_try_append("Et");
 }

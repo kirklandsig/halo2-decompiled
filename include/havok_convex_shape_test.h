@@ -1,5 +1,4 @@
-/* When building a swept shape, the game uses the shape kind to decide whether to sweep a child directly or
-   descend into its tree. */
+/* The game checks the shape kind before sweeping a child directly or looking up its contact material. */
 
 #ifndef HAVOK_CONVEX_SHAPE_TEST_H
 #define HAVOK_CONVEX_SHAPE_TEST_H

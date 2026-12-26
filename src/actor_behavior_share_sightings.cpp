@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* The share sightings behavior (type 0x25): actors that search for the same target wait for each other in a
-   joint and leave it with the newest sighting and search direction that any of them had. */
+// Actors searching for one object exchange investigation points and search directions.
+// The latest detection supplies the point. An earlier detection can supply the last nonzero direction.
 
 #include "actor_behavior.h"
 #include "props.h"
@@ -13,6 +13,7 @@
 
 enum
 {
+	k_minimum_sighting_participants = 2,
 	k_invitation_wait_seconds = 10,
 	_dialogue_wait_for_sightings = 0x4d,
 	_dialogue_join_exchange = 0x4e,
@@ -104,6 +105,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 			iterator.reference.entry_index = NONE;
 			for (entry = joint_next_unexpired_invitation(&iterator); entry; entry = joint_next_unexpired_invitation(&iterator))
 			{
+				// Both invitation calls take a short, so only entry_index reaches them.
 				long invitation_reference = *(long *)&iterator.reference;
 				if (joint_index == NONE &&
 					joint_state_get(entry->joint_index)->target.partner_or_object_index == node->object_index &&
@@ -175,7 +177,7 @@ long __stdcall actor_behavior_share_sightings_join(long actor_index, s_slot *slo
 	return joint_index;
 }
 
-// Passing the index to an inline function keeps its load ahead of the pool lookup.
+// The report flag belongs to the shared prop, so it covers all actors searching for it.
 inline s_ai_prop *prop_get_search_callout_view(long prop_index)
 {
 	return prop_get(prop_index);
@@ -216,6 +218,7 @@ short __stdcall actor_behavior_share_sightings_evaluate(long actor_index, s_slot
 			{
 				s_actor_view *other = (s_actor_view *)record_pool_lookup(g_actors, participant->actor_index);
 
+				// The invitee must still be able to share. The actor checking for replies must be awake.
 				if (other && other->can_share_sightings && actor->is_awake)
 				{
 					waiting_for_reply = true;
@@ -355,6 +358,8 @@ void __stdcall actor_behavior_share_sightings_reset(long actor_index, s_slot *sl
 		joint->target.partner_or_object_index = NONE;
 }
 
+// The startup mask is in view_limits.cpp. Invitations last 150 seconds, but the exchange waits
+// for outstanding replies only until its own ten-second counter expires.
 s_slot_handler_2x g_actor_behavior_share_sightings =
 {
 	{
@@ -367,5 +372,5 @@ s_slot_handler_2x g_actor_behavior_share_sightings =
 	},
 	(t_slot_proc)actor_behavior_share_sightings_join, 0, 0, 0, actor_behavior_share_sightings_control,
 		(t_slot_proc4)actor_behavior_share_sightings_invite,
-	k_joint_pair_size, k_maximum_joint_participants, k_sighting_invitation_seconds, 0
+	k_minimum_sighting_participants, k_maximum_joint_participants, k_sighting_invitation_seconds, 0
 };

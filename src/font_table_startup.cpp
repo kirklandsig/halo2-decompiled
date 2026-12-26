@@ -52,9 +52,9 @@ static inline char *string_next_token(char *string, char const *delimiters, char
 	return token;
 }
 
-/* Reads the names in the font table and loads each file once. Nothing checks that there is room for as many files. If
-   the fonts cannot be copied, the game reports a disc error and leaves the map, as main_request_map_change does with
-   NULL. Loading still goes on from the utility drive. */
+/* The first 11 names fill the table slots. Identical names share a file index. Only 10 distinct files
+   fit in the header storage, and the loop assumes the table respects that limit.
+   A failed copy reports a disc error and requests a map unload. Loading still proceeds from the utility drive. */
 // @retail 0x121fc0
 void fonts_initialize(void)
 {
@@ -91,7 +91,7 @@ void fonts_initialize(void)
 		async_wait_until_done(&done, false);
 		if (is_loaded)
 		{
-			long font_count = 0;
+			long slot_count = 0;
 			long file_count = 0;
 			char *names[k_font_table_slot_count] = { 0 };
 			text_size = text_size > sizeof(text) - 1 ? sizeof(text) - 1 : text_size;
@@ -100,34 +100,34 @@ void fonts_initialize(void)
 			char *token = string_next_token(text, "\t\n\r ", &next);
 			while (token)
 			{
-				if (font_count < k_font_table_slot_count)
+				if (slot_count < k_font_table_slot_count)
 				{
-					long matching_index = NONE;
-					names[font_count] = token;
-					for (long previous_index = 0; previous_index < font_count; previous_index++)
+					long matching_slot = NONE;
+					names[slot_count] = token;
+					for (long previous_index = 0; previous_index < slot_count; previous_index++)
 					{
 						if (!strcmp(token, names[previous_index]))
 						{
-							matching_index = previous_index;
+							matching_slot = previous_index;
 							break;
 						}
 					}
-					if (matching_index != NONE)
-						g_font_index_table[font_count] = g_font_index_table[matching_index];
+					if (matching_slot != NONE)
+						g_font_index_table[slot_count] = g_font_index_table[matching_slot];
 					else
 					{
-						g_font_index_table[font_count] = file_count;
+						g_font_index_table[slot_count] = file_count;
 						font_header_load(file_count, token, true);
 						file_count++;
 					}
-					font_count++;
+					slot_count++;
 				}
 				token = string_next_token(next, "\t\n\r ", &next);
 			}
 		}
 		else
 		{
-			/* The original does nothing here, in a loop that runs once. */
+			/* Written this way to match the original's code. */
 			do {} while (false);
 		}
 		g_fonts_loaded = true;

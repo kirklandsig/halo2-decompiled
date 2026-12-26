@@ -286,10 +286,10 @@ real holiday_get_function_value()
 
 // Returns the object that has a scenario object name at present, or NONE. There are at most 640 names.
 // @retail 0xbb760
-long object_from_scenario_name(short index)
+long object_from_scenario_name(short name_index)
 {
-	if (index >= 0 && index < k_scenario_object_name_count)
-		return g_object_indices_by_name[index];
+	if (name_index >= 0 && name_index < k_scenario_object_name_count)
+		return g_object_indices_by_name[name_index];
 	return NONE;
 }
 
@@ -314,7 +314,7 @@ void object_detach_simulation_entity(long object_index)
 }
 
 // The same as object_detach_simulation_entity, repeated to match the original's code.
-PRIVATE __forceinline void object_clear_notification_inline(long object_index)
+PRIVATE __forceinline void object_detach_simulation_entity_inline(long object_index)
 {
 	s_object *object = ((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	object_dispatch_detach_simulation_entity(object_index);
@@ -335,7 +335,7 @@ void objects_detach_simulation_entities()
 	while ((state.object = object_advance_walk(&state.iterator)) != 0)
 	{
 		if (state.object->replication_entity_index != NONE)
-			object_clear_notification_inline(state.iterator.object_index);
+			object_detach_simulation_entity_inline(state.iterator.object_index);
 	}
 }
 
@@ -391,7 +391,8 @@ void object_garbage_update(long object_index, bool add, long delay_ticks)
 			if (TEST_FIELD_BIT(header->active))
 				list->active_garbage_count++;
 		}
-		object->garbage_time = (object->garbage_time > delay_ticks + g_game_time_globals->game_time) ? object->garbage_time : delay_ticks + g_game_time_globals->game_time;
+		object->garbage_time = (object->garbage_time > delay_ticks + g_game_time_globals->game_time) ?
+			object->garbage_time : delay_ticks + g_game_time_globals->game_time;
 	}
 	else if (TEST_FIELD_BIT(object->is_on_garbage_list))
 	{
@@ -414,7 +415,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 {
 	s_unit_record *object = (s_unit_record *)((s_object_header *)g_object_headers->data)[object_index & 0xffff].object;
 	bool forced_active = false;
-	bool result = true;
+	bool recognized = true;
 	real value = 0.0f;
 	switch (name)
 	{
@@ -533,7 +534,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 		forced_active = object_value_from(object_index, name, &value);
 		break;
 	default:
-		result = false;
+		recognized = false;
 		break;
 	}
 
@@ -547,7 +548,7 @@ bool __stdcall object_query_function_value(long object_index, long name, real *o
 		*active = true;
 	else
 		*active = value > 0.0f;
-	return result;
+	return recognized;
 }
 
 // Only finish_creation and query_function_value do work on the base type.
@@ -637,8 +638,8 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 			{
 				long last = NONE;
 				dword eligible = 0;
-				long variant = 0;
-				real weight = 0.0f;
+				long variant_name = 0;
+				real total_weight = 0.0f;
 				real index = (real)i;
 				// Position and tint index choose both a range and a point within that range.
 				real seed = (real)fabs((object->position.z * k_tint_seed_z + object->position.x * k_tint_seed_x +
@@ -651,26 +652,26 @@ void __stdcall object_choose_tint_colors(long object_index, dword color_mask, co
 				if (variant_index != NONE && definition->model_tag_index != NONE)
 				{
 					s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-					variant = model->variants[variant_index].name;
+					variant_name = model->variants[variant_index].name;
 				}
 
-				// Only choices for this model variant contribute to the total weight.
+				// Only choices for this model variant_name contribute to the total total_weight.
 				for (long j = 0; choice_count > j; ++j)
 				{
 					s_tint_choice *choice = &entry->choices[j];
-					if (!choice->required_model_variant || choice->required_model_variant == variant)
+					if (!choice->required_model_variant || choice->required_model_variant == variant_name)
 					{
 						last = j;
-						weight += choice->weight;
+						total_weight += choice->weight;
 						eligible |= 1 << j;
 					}
 				}
 
 				// The last eligible choice also absorbs any rounding error in the sum.
-				if (eligible && weight > 0.0f)
+				if (eligible && total_weight > 0.0f)
 				{
 					real cumulative = 0.0f;
-					real target = selection * weight;
+					real target = selection * total_weight;
 					long j = 0;
 					do
 					{
@@ -719,7 +720,7 @@ real object_attachment_get_scale(long object_index, long attachment_index)
 {
 	s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[object->definition_index & 0xffff].bytes;
-	// Keep the signed byte stride. Indexing a typed pointer changes the address calculation.
+	// Keep the signed offset in bytes.
 	byte *attachment = (byte *)definition->attachments.address + attachment_index * (long)sizeof(s_attachment_definition);
 	real value = 1.0f;
 	long name = ((s_attachment_definition *)attachment)->function_name;
@@ -767,7 +768,8 @@ bool __stdcall object_update_tint_colors(long object_index)
 				s_tint_function *function = &entry->functions[j];
 				if (function->blend_name)
 				{
-					color_interpolate(current, &function->lower, &function->upper, function->flags, object_get_function_value_or_zero(object_index, function->blend_name));
+					color_interpolate(current, &function->lower, &function->upper, function->flags,
+						object_get_function_value_or_zero(object_index, function->blend_name));
 				}
 			}
 			for (long j = 0; j < entry->function_count; ++j)

@@ -1,6 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* A campaign for three or four players on one screen. The levels, their scripts and the respawn rules are made for
-   two. Only the port has this file, and with one or two players nothing here takes part in the game. */
+/* The port lets three or four players share a campaign made for two. Extra players start beside teammates,
+   share the two roles known to level scripts and can wait offscreen for a place to return. */
 
 #if GAME_BUILD
 
@@ -52,7 +52,7 @@ static long next_player_unit(s_data_datum_iterator *iterator)
 	return NONE;
 }
 
-// Once both starts are taken, try the first teammate who has a unit.
+// Return the first other player's unit, or NONE if there is no teammate to start beside.
 long campaign_find_unit_to_start_beside(long player_index)
 {
 	if (!campaign_has_extra_players())
@@ -63,7 +63,8 @@ long campaign_find_unit_to_start_beside(long player_index)
 	return iterator.datum_index == player_index ? next_player_unit(&iterator) : unit_index;
 }
 
-// Try each live teammate before reserving the new unit for another attempt next tick.
+// Try placing the new unit beside each teammate in turn. If all attempts fail,
+// keep the unit for a later spawn and remember the last teammate tried.
 bool campaign_start_beside_teammate(long player_index)
 {
 	s_data_datum_iterator iterator;
@@ -109,7 +110,7 @@ static void campaign_script_units(long const units[MAXIMUM_CAMPAIGN_PLAYERS], lo
 		script_units[1] = units[0 + k_level_player_count];
 }
 
-// Add the script pair last. Prepending puts the second player at the head of the list.
+// Prepend the script pair last so slot 1 comes before slot 0 and both precede the extra units.
 bool campaign_list_player_units(long list_index)
 {
 	if (!campaign_has_extra_players())
@@ -163,7 +164,9 @@ void campaign_players_hide_with_unit(long unit_index, bool hidden)
 		object_hide_or_show(partner, hidden);
 }
 
-// A unit waiting for a clear spawn stays hidden and belongs to its player.
+/* ---- players kept back without their unit ----
+   The unit is out of sight and out of the player's hands, but it stays the player's own. */
+
 bool campaign_unit_is_kept(long unit_index)
 {
 	if (unit_index == NONE || !campaign_has_extra_players())
@@ -206,8 +209,9 @@ void campaign_retry_placement()
 	state->respawn_delay_ticks = 0;
 }
 
-// When a script seats a player, hold back extra riders until a teammate is on foot.
-// Players already without units wait too.
+/* A script has seated one of its two players in a machine, and has none for the others. Everybody without a unit now
+   waits until a teammate is on foot: those kept back here, one whom the script's last place had no room for, and one
+   who fell just before. The wait ends where the player has a unit again (player_spawn_unit). */
 void campaign_players_wait_for_rider(long rider_index)
 {
 	if (rider_index == NONE || !campaign_has_extra_players())

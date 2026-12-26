@@ -5,7 +5,8 @@
 
 struct transform4x3f;
 
-/* Returns the first of an object's node matrices and stores how many there are. */
+/* Writes the node count and returns a pointer into the object's storage. Check the count before use.
+   Growing the object can move the matrices. */
 transform4x3f *__fastcall object_nodes_get(long object_index, long *node_count);
 
 #endif

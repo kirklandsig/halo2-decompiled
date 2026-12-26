@@ -56,7 +56,8 @@ void c_havok_edge_contact_builder::havok_box_transform_edge_contact(s_havok_worl
 		_mm_mul_ps(first_transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00)),
 		_mm_mul_ps(first_transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55))),
 		_mm_add_ps(_mm_mul_ps(first_transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), first_transform->position));
-	// Reloaded to match the original's code.
+
+	// Reloaded to match the original's code. The normal uses the rotation alone.
 	first_transform = transform;
 	__m128 const local_normal = feature->normal;
 	out->normal = _mm_add_ps(_mm_add_ps(

@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* The state that the graphics device draws decals with. Decals are drawn in seven layers, and each layer
-   mixes them with the picture in its own way. */
+/* Sets up the graphics device for each of the seven decal layers. The layers before and after lighting
+   share a blend mode. The test layer draws solid red with depth testing disabled. */
 
 #include "base_definitions.h"
 #include "render_globals_definition.h"
@@ -113,6 +113,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 		break;
 	case _decal_layer_double_multiply:
 	case _decal_layer_multiply:
+		// Multiply the source and target colors. Double multiply adds the same product a second time.
 		memset(&g_render_pixel_shader_definition, 0, sizeof(g_render_pixel_shader_definition));
 		g_render_pixel_shader_definition.PSTextureModes = 1;
 		g_render_pixel_shader_definition.PSCombinerCount = 0x11002;
@@ -192,6 +193,7 @@ void __stdcall decal_layer_set_render_state(long layer)
 		device_state_write_cached(D3DRS_SOLIDOFFSETENABLE, 0);
 	}
 	vertex_shader_select_global(_global_vertex_shader_decal);
-	vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, (long)g_decal_vertex_buffer, sizeof(s_decal_quad_vertex), 0, g_vertex_stream_descriptor_table[_vertex_layout_decal]);
+	vertex_stream_add((s_shader_cache *)g_shader_storage.binding_cache, (long)g_decal_vertex_buffer,
+		sizeof(s_decal_quad_vertex), 0, g_vertex_stream_descriptor_table[_vertex_layout_decal]);
 	vertex_shader_apply(g_shader_storage.binding_cache);
 }

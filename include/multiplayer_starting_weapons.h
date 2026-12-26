@@ -1,4 +1,5 @@
-/* Scenario rules and game variants determine a player's starting weapons and grenade counts. */
+/* Scenario rules and game variants determine starting weapons, grenade counts and map pickups.
+   Hills and objective sites use the same drawing routine for their boundaries. */
 
 #ifndef MULTIPLAYER_STARTING_WEAPONS_H
 #define MULTIPLAYER_STARTING_WEAPONS_H
@@ -6,14 +7,7 @@
 #include "base_definitions.h"
 #include "tag_links.h"
 
-struct point2f;
-union point3f;
-
-struct s_multiplayer_equipment;
-struct s_map_item_constants;
-
-// Slots in the multiplayer globals. Unidentified weapons keep their list numbers.
-// The starting weapon settings and the map palettes use different numbers.
+/* Slots in the multiplayer globals. Starting weapon settings and map palettes use different numbers. */
 enum
 {
 	_listed_weapon_pistol = 0,
@@ -36,6 +30,12 @@ enum
 	_listed_weapon_slot_17 = 17
 };
 
+struct point2f;
+union point3f;
+
+struct s_multiplayer_equipment;
+struct s_map_item_constants;
+
 /* Starting weapons and the map's weapon set both index the same list of tag references. */
 struct s_multiplayer_globals_data
 {
@@ -43,7 +43,7 @@ struct s_multiplayer_globals_data
 	long weapon_count;
 	s_tag_reference *weapons;
 	byte unknown70[4];
-	s_multiplayer_equipment *equipment;
+	s_multiplayer_equipment *equipment;  /* vehicle choices for map placements */
 	byte unknown78[4];
 	s_tag_reference *paired_pickups;
 	byte unknown80[4];
@@ -56,6 +56,7 @@ CHECK_OFFSET(s_multiplayer_globals_data, weapon_count, 0x68);
 CHECK_OFFSET(s_multiplayer_globals_data, weapons, 0x6c);
 CHECK_OFFSET(s_multiplayer_globals_data, constants, 0x534);
 
+/* The multiplayer globals tag points to the lists used when placing items and equipping players. */
 struct s_multiplayer_globals_tag
 {
 	byte unknown00[0xc];
@@ -73,10 +74,11 @@ long __fastcall weighted_choice_random(long tag_index, long *model_variant);
 long __fastcall weighted_vehicle_choice_random(long tag_index, long *model_variant);
 
 /* The first scenario rule for this game type replaces the unit's weapons with up to two distinct choices.
-   The variant can override either slot. The caller applies grenade limits afterward. */
+   The variant can override either slot. A rule can remove grenades or move the first count to the second. */
 void __stdcall unit_give_starting_weapons(long unit_index, long *first_grenades, long *second_grenades);
 
-/* The ring is a vertical band. Horizontal distance from the camera to the center sets the fade range, and
+/* Draw a vertical band in world units. NONE selects the default material.
+   Horizontal distance from the camera to the center sets the fade range, and
    distance to each vertex controls the opacity there. */
 void __fastcall hill_ring_draw(
 	long tag, long group, long stage, long pass, void *sort_record, point2f const *vertices, long count,

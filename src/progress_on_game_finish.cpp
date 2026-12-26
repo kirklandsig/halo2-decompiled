@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr
-/* At the end of a campaign map, the game requests a profile save and advances the campaign.
+/* A finished campaign advances even without a map ID. Only a map with an ID requests a profile save.
    A multiplayer game starts its finish countdown instead. */
 
 #include "base_definitions.h"
@@ -20,7 +20,7 @@ static __forceinline bool game_loop_state_is(long state)
 }
 
 /* Returns the next player slot in the range 0 to 3, or NONE after the last. */
-static __forceinline long game_finish_progress_kind_next(long player_slot)
+static __forceinline long game_finish_next_player_slot(long player_slot)
 {
 	long next = NONE;
 	if (player_slot >= 0 && player_slot < k_player_slot_count - 1)
@@ -28,9 +28,9 @@ static __forceinline long game_finish_progress_kind_next(long player_slot)
 	return next;
 }
 
-/* For a running campaign with a map ID, checks all four player slots and updates each
-   profile only if the map advances its record for this difficulty. Requests the next map or the main
-   menu if no next map is available. */
+/* Check all four slots for profiles with a file index. Raise the furthest map reached
+   on this difficulty and request one save for all slots. The campaign then requests
+   the next map, or the main menu if there is none. */
 // @retail 0x1388e0
 void game_finish(void)
 {
@@ -39,14 +39,14 @@ void game_finish(void)
 	{
 		if (options->game_type == _game_state_campaign)
 		{
-			/* The campaign test repeats to match the original's code. */
+			/* The campaign test repeats to match the original's code. The map ID gates only the profile work. */
 			if (game_loop_state_is(_game_state_campaign) && options->map_id != NONE)
 			{
 				long player_slot = 0;
 				do
 				{
 					player_slot_raise_level_reached(player_slot, options->difficulty, options->map_id);
-					player_slot = game_finish_progress_kind_next(player_slot);
+					player_slot = game_finish_next_player_slot(player_slot);
 				}
 				while (player_slot != NONE);
 				main_request_profile_save();

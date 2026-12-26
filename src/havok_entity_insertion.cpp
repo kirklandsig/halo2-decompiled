@@ -18,11 +18,11 @@ void havok_recover_pending_islands();
 void havok_enforce_entity_limit(long component_index);
 
 // At 850 entities or more, eviction reduces the count to 846 or fewer and spares the incoming component.
-// Only a body alone in its island can start asleep.
+// A sleep request is queued only for a body alone in an active, non-fixed island.
 // @retail 0x1c39c0
 void __stdcall havok_world_add_entity(void *entity, bool starts_asleep)
 {
-	// Taking the parameter's address keeps it on the stack to match the original's code.
+	// The parameter must stay on the stack.
 	void *const *entity_address = &entity;
 	if (g_havok_world_entity_count >= k_havok_world_entity_limit)
 	{

@@ -116,8 +116,8 @@ struct s_structure_collision_pathfinding_view
 	s_collision_index_block *blocks;
 };
 
-// A section needs a collidable last surface and k_collision_require_pathfinding_flag also requires an
-// instance pathfinding entry.
+// The last surface must be collidable. If the level has pathfinding data, k_collision_require_pathfinding_flag
+// also requires an owner index for this instance in the first block.
 // @retail 0x1689b0
 bool collision_instance_passes_filter(s_structure_instance_definition const *section, long instance_index, dword flags)
 {
@@ -219,7 +219,8 @@ struct s_collision_object
 };
 
 // Hidden objects and objects pending deletion always fail. The other exclusions depend on the query.
-// Keep the volatile reads through observed to match the original's code.
+// A marked crate is excluded from damage traces. A marked biped has copied bit 1 of its definition's flags. Keep the
+// volatile reads through observed to match the original's code.
 // @retail 0x168a10
 bool collision_object_test(long object_index, s_collision_object_header const *header, s_collision_object const *object, dword flags,
 	long ignore_object_index, long other_ignored_object_index)
@@ -255,7 +256,7 @@ bool collision_object_test(long object_index, s_collision_object_header const *h
 	return result;
 }
 
-// Cache exclusion reasons in the cluster list so a query can reject objects before testing their bounds.
+// Returns the exclusion reasons cached in the cluster list so a query can reject objects before testing their bounds.
 // @retail 0x16b430
 word collision_object_flags(long object_index)
 {
@@ -517,10 +518,14 @@ bool __stdcall collision_trace_object_chain(long object_index, bool skip_test, d
 		s_collision_object *object = header->object;
 		s_collision_object *saved_object = object;
 		if (skip_test || (collision_object_test(object_index, header, object, flags, ignore_object_index, other_ignored_object_index) &&
-			segment_intersects_sphere(point, vector, &((s_object_common_datum *)object)->world_bounding_sphere_center, ((s_object_common_datum *)object)->world_bounding_sphere_radius)))
+			segment_intersects_sphere(point, vector,
+				&((s_object_common_datum *)object)->world_bounding_sphere_center,
+				((s_object_common_datum *)object)->world_bounding_sphere_radius)))
 		{
 			s_collision_model_lookup *lookup_pointer = &lookup;
-			if (lookup_pointer->initialize(object_index) && collision_model_trace_segment(lookup_pointer, test_flags, point, vector, &hit) && result->t > hit.hit.fraction)
+			if (lookup_pointer->initialize(object_index) &&
+				collision_model_trace_segment(lookup_pointer, test_flags, point, vector, &hit) &&
+				result->t > hit.hit.fraction)
 			{
 				result->type = _collision_hit_object;
 				short *material_type = (short *)&result->material_type;
@@ -616,10 +621,9 @@ static inline long collision_leaf_cluster(long leaf_index)
 	return result;
 }
 
-// Tells whether a point, the start of ray, lies in something solid: outside the level or, as the flags ask,
-// behind a fog plane that has a material, inside an instance or inside an object. A cluster can also lie in
-// fog as a whole. Unlike collision_trace_line, it finds no objects unless the flags name their types. The
-// inline is there to match the original's code.
+// Tests only ray->point. A point outside the level always counts as solid. The flags can also select fog with a
+// material (behind a plane or throughout a cluster), instances and objects. Unlike collision_trace_line, the object
+// test requires explicit object types. The inline is there to match the original's code.
 // @retail 0x168f40
 inline bool __stdcall collision_point_is_inside_solid(long flags, s_vehicle_ray const *ray,
 	long ignore_object_index, long other_ignored_object_index)
@@ -733,9 +737,12 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 	collision->struck_object_index = NONE;
 	test_flags = collision_flags_to_test_flags(flags);
 
-	// Even a query that ignores level surfaces needs the leaves crossed by the segment.
-	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, k_real_max, k_structure_breakable_surface_limit,
-		g_breakable_surface_state + g_scenario_loaded_structure * k_structure_breakable_surface_mask_bytes + k_breakable_surface_state_masks_offset,
+	// Even when level hits are ignored, the first accepted level surface ends the walk that supplies
+	// the leaves for the cluster tests below.
+	if (collision_bsp_trace_segment(test_flags, g_structure_collision_bsp, &bsp_result, k_real_max,
+		k_structure_breakable_surface_limit,
+		g_breakable_surface_state + g_scenario_loaded_structure * k_structure_breakable_surface_mask_bytes +
+			k_breakable_surface_state_masks_offset,
 		(*point_reference), (*vector_reference)) && (flags & k_collision_level_flag))
 	{
 		short material_index = bsp_result.material_index;
@@ -959,7 +966,6 @@ bool __stdcall collision_trace_line(long flags, point3f const *point, vector3f c
 			goto done;
 		}
 
-		// Try a small outward step first. If still in solid space, back up along the segment.
 		point_at_line_fraction(&collision->point, (vector3f const *)&collision->plane, k_collision_hit_point_nudge_distance, &collision->point);
 		location_find_for_position((s_location *)&collision->end_location, &collision->point);
 		if (collision->end_location.leaf_index == NONE ||
@@ -1057,7 +1063,8 @@ bool collision_move_point_until_blocked(point3f const *from, point3f const *to, 
 	collision.material_type = NONE;
 	moved = false;
 	vector.k = to->z - from->z;
-	if (collision_trace_line((k_collision_shot_mask | k_collision_skip_depleted_bipeds_flag), from, &vector, ignore_object_index, other_ignored_object_index, &collision))
+	if (collision_trace_line((k_collision_shot_mask | k_collision_skip_depleted_bipeds_flag),
+		from, &vector, ignore_object_index, other_ignored_object_index, &collision))
 	{
 		if (collision.end_location.cluster_index != NONE)
 		{
@@ -1114,9 +1121,11 @@ PRIVATE __forceinline void sweep_transform_vector(transform4x3f const *matrix, v
 	out->k = matrix->up.k * z + matrix->left.k * y + matrix->forward.k * x;
 }
 
-// Adds the shapes of the surfaces, edges and vertices of an instance that lie within a sphere (point and
-// radius). height and thickness are the length and the radius of the upright capsule that is to be tested
-// against them. query_radius is there to match the original's code.
+// The sphere at point with radius query_radius selects the instance's surfaces, edges and vertices. Expand them by
+// the upright capsule's dimensions. height separates its end centers and thickness is its radius. Adds the shapes of
+// the surfaces, edges and vertices of an instance that lie within a sphere (point and radius). height and thickness
+// are the length and the radius of the upright capsule that is to be tested against them. query_radius is there to
+// match the original's code.
 // @retail 0x16a0a0
 void collision_gather_instance_shapes(long instance_index, dword flags, point3f const *point, real radius,
 	real height, real thickness, s_collision_shape_collection *collection)
@@ -1173,7 +1182,7 @@ void collision_gather_instance_shapes(long instance_index, dword flags, point3f 
 }
 
 // Tests a line against one instance of the level's geometry and changes the result only for a hit nearer than
-// the one it holds. The instance's broken surfaces are left out.
+// the one it holds. The BSP checks the instance's intact mask on crossings between two two-sided leaves.
 // @retail 0x1691a0
 bool collision_trace_instance(long instance_index, dword flags, dword test_flags, point3f const *point,
 	vector3f const *vector, s_collision_test_result *collision)
@@ -1446,7 +1455,8 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 				}
 				else
 				{
-					// Keep the nearest candidate on an edge in case the projection misses the face.
+					// Only edges with the projection on their inside contribute candidates.
+					// The perpendicular keeps the edge's length, so the candidate need not lie on the edge.
 					vector3f perpendicular;
 					vector3f const *normal = &prism->plane.n;
 					cross3f(&edge, normal, &perpendicular);
@@ -1543,7 +1553,6 @@ bool __stdcall collision_fit_sphere_in_free_space(long flags, point3f const *poi
 				}
 			}
 		}
-		// Prefer the normal traces when at least one qualified.
 		if (normal_trace_count > 0)
 		{
 			vector3f_scale((vector3f const *)&normal_trace_sum, 1.0f / normal_trace_count, (vector3f *)out);

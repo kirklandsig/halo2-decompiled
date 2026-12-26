@@ -18,7 +18,8 @@ enum e_havok_agent_handler
 	_havok_agent_handler_linear_cast
 };
 
-// Registers the functions against every shape type, once for each order of the pair.
+// Install the swapped handlers first. Both registrations cover a pair of bounding volumes,
+// so the second registration leaves that pair using the ordinary handlers.
 // @retail 0x2e7d10
 void __cdecl havok_bounding_volume_agent_register(s_havok_collision_dispatcher *table)
 {

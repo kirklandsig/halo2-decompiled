@@ -31,15 +31,16 @@ struct s_sound_source_description
 };
 
 /* Plays the slot's permutation with scale limited to 0 through 1. An object supplies its head marker.
-   Without an object, only a class requesting listener-relative sound uses the marker path.
+   An angle in the sound's playback bounds requests listener-relative placement, even without an object.
    label selects platform playback or is NONE. A nonzero duration_address receives seconds or 0 on failure. */
 // @retail 0x189cd0
-void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale, long a, long b, long label, long duration_address)
+void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_index, real scale,
+	long first_decibels, long second_decibels, long label, long duration_address)
 {
-	/* The script supplies gains in decibels as a and b. Their values are ignored.
-       Their addresses are taken to match the original's code. */
-	long const *a_reference = &a;
-	long const *b_reference = &b;
+	/* Their addresses are taken to match the original's code. Playback ignores the two gains supplied by
+	   hs_sound_play_with_gains. */
+	long const *first_decibels_reference = &first_decibels;
+	long const *second_decibels_reference = &second_decibels;
 	real *duration = (real *)duration_address;
 
 	if (tag_index != NONE)
@@ -58,14 +59,14 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			s_sound_spatialization_settings *spatialization = NULL;
 			if (playback_bounds->spatialization.flags & k_sound_placement_flags)
 				spatialization = &playback_bounds->spatialization;
-			bool positioned = spatialization && (spatialization->flags & _sound_placement_angle_flag);
+			bool relative_to_listener = spatialization && (spatialization->flags & _sound_placement_angle_flag);
 
 			if (scale < 0.0f)
 				scale = 0.0f;
 			else if (scale > 1.0f)
 				scale = 1.0f;
 
-			if (object_index == NONE && !positioned)
+			if (object_index == NONE && !relative_to_listener)
 			{
 				/* The same for every listener, wherever they are. */
 				s_sound_request request;
@@ -84,7 +85,7 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 			}
 			else
 			{
-				/* At the head of the object, or in a direction that the sound itself gives. */
+				/* At the head of the object, or in first_decibels direction that the sound itself gives. */
 				s_sound_source_description description;
 				description.flags = 0;
 				if (object_index != NONE)
@@ -98,8 +99,10 @@ void __stdcall sound_impulse_slot_play_permutation(long tag_index, long object_i
 					description.flags |= _sound_marker_definition_placement_flag;
 				else
 					description.flags &= ~_sound_marker_definition_placement_flag;
-				sound_index = sound_play_from_object(object_index, tag_index, positioned ? _sound_spatialization_relative_to_listener : _sound_spatialization_in_world, (s_sound_marker *)&description,
-					&g_sound_source_impulse_callback_table, scale, sound_platform_playback_from_label(label), (char const *)&slot->permutation);
+				sound_index = sound_play_from_object(object_index, tag_index,
+					relative_to_listener ? _sound_spatialization_relative_to_listener : _sound_spatialization_in_world,
+					(s_sound_marker *)&description, &g_sound_source_impulse_callback_table, scale,
+					sound_platform_playback_from_label(label), (char const *)&slot->permutation);
 				if (sound_index != NONE && object_index != NONE)
 				{
 					object_dispatch_sound_started(object_index, tag_index, sound_index);

@@ -6,10 +6,10 @@
 class c_network_message_type_table;
 class c_session_message_dispatcher;
 
-/* The running flag guards the whole shutdown, including calls from an incomplete startup. */
-void network_shut_down_subsystems(void);
-
 extern c_network_message_type_table *g_network_message_registry;
 extern c_session_message_dispatcher *g_session_message_dispatcher;
+
+/* Do nothing unless the network is running. Disconnect the dispatcher and gateway before closing the link. */
+void network_shut_down_subsystems(void);
 
 #endif

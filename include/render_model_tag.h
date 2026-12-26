@@ -6,6 +6,8 @@
 #include "real_math_types.h"
 #include "geometry_cache.h"
 
+#define k_model_tag_index_mask 0xffff
+
 /* A node of a render model: its place in the tree of nodes and its default pose. */
 struct s_render_model_node
 {

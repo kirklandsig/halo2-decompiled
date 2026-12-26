@@ -151,7 +151,9 @@ __forceinline void hopper_string_get(long tag_index, long string_handle, word *b
    The upper rating limit starts five levels above the player's level. The gap grows in steps
    to ten levels, with a ceiling of 127. */
 // @retail 0x1936e0
-void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper_identifier identifier, long description_string, long maximum_start_delay_milliseconds, long const *start_delays, long gather_time_limit_milliseconds, long name_string)
+void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper_identifier identifier,
+	long description_string, long maximum_start_delay_milliseconds, long const *start_delays,
+	long gather_time_limit_milliseconds, long name_string)
 {
 	word text[k_localized_text_capacity];
 	s_hopper_strings_view *strings;
@@ -204,45 +206,63 @@ void matchmaking_hopper_build_common(s_built_hopper *hopper, long type, s_hopper
 
 /* Teams with limits for the size of a party */
 // @retail 0x193ac0
-void matchmaking_hopper_build_limited_teams(s_built_hopper *hopper, long name_string, long description_string, s_hopper_identifier identifier, long maximum_start_delay_milliseconds, s_hopper_limited_team_settings const *settings, long gather_time_limit_milliseconds)
+void matchmaking_hopper_build_limited_teams(s_built_hopper *hopper, long name_string, long description_string,
+	s_hopper_identifier identifier, long maximum_start_delay_milliseconds,
+	s_hopper_limited_team_settings const *settings, long gather_time_limit_milliseconds)
 {
 	long start_delays[k_matchmaking_hopper_maximum_players];
 
-	matchmaking_hopper_build_team_start_delays(start_delays, settings->team_count, settings->maximum_team_size, settings->minimum_team_size, maximum_start_delay_milliseconds);
-	matchmaking_hopper_build_common(hopper, _matchmaking_hopper_type_teams_party_limits, identifier, description_string, maximum_start_delay_milliseconds, start_delays, gather_time_limit_milliseconds, name_string);
+	matchmaking_hopper_build_team_start_delays(start_delays, settings->team_count,
+		settings->maximum_team_size, settings->minimum_team_size, maximum_start_delay_milliseconds);
+	matchmaking_hopper_build_common(hopper, _matchmaking_hopper_type_teams_party_limits, identifier,
+		description_string, maximum_start_delay_milliseconds, start_delays, gather_time_limit_milliseconds, name_string);
 	hopper->settings.party_limited_teams = *settings;
 }
 
 /* Teams that take any party that fits in the match, even if it must split across teams */
 // @retail 0x193b30
-void matchmaking_hopper_build_teams(s_built_hopper *hopper, long name_string, long description_string, s_hopper_identifier identifier, long maximum_start_delay_milliseconds, s_hopper_team_settings const *settings, long gather_time_limit_milliseconds)
+void matchmaking_hopper_build_teams(s_built_hopper *hopper, long name_string, long description_string,
+	s_hopper_identifier identifier, long maximum_start_delay_milliseconds,
+	s_hopper_team_settings const *settings, long gather_time_limit_milliseconds)
 {
 	long start_delays[k_matchmaking_hopper_maximum_players];
 
-	matchmaking_hopper_build_team_start_delays(start_delays, settings->team_count, settings->maximum_team_size, settings->minimum_team_size, maximum_start_delay_milliseconds);
-	matchmaking_hopper_build_common(hopper, _matchmaking_hopper_type_teams, identifier, description_string, maximum_start_delay_milliseconds, start_delays, gather_time_limit_milliseconds, name_string);
+	matchmaking_hopper_build_team_start_delays(start_delays, settings->team_count,
+		settings->maximum_team_size, settings->minimum_team_size, maximum_start_delay_milliseconds);
+	matchmaking_hopper_build_common(hopper, _matchmaking_hopper_type_teams, identifier,
+		description_string, maximum_start_delay_milliseconds, start_delays, gather_time_limit_milliseconds, name_string);
 	hopper->settings.team = *settings;
 }
 
 /* Games without teams, for single players only or for any party that fits */
 // @retail 0x193ba0
-void matchmaking_hopper_build_players(bool solo_only, s_built_hopper *hopper, long name_string, long description_string, s_hopper_identifier identifier, s_hopper_player_settings const *settings, long gather_time_limit_milliseconds, long maximum_start_delay_milliseconds)
+void matchmaking_hopper_build_players(bool solo_only, s_built_hopper *hopper, long name_string,
+	long description_string, s_hopper_identifier identifier, s_hopper_player_settings const *settings,
+	long gather_time_limit_milliseconds, long maximum_start_delay_milliseconds)
 {
 	long start_delays[k_matchmaking_hopper_maximum_players];
 
-	matchmaking_hopper_build_player_start_delays(maximum_start_delay_milliseconds, settings->minimum_count, settings->maximum_count, start_delays);
-	matchmaking_hopper_build_common(hopper, solo_only ? _matchmaking_hopper_type_players_alone : _matchmaking_hopper_type_players, identifier, description_string, maximum_start_delay_milliseconds, start_delays, gather_time_limit_milliseconds, name_string);
+	matchmaking_hopper_build_player_start_delays(maximum_start_delay_milliseconds,
+		settings->minimum_count, settings->maximum_count, start_delays);
+	matchmaking_hopper_build_common(hopper,
+		solo_only ? _matchmaking_hopper_type_players_alone : _matchmaking_hopper_type_players,
+		identifier, description_string, maximum_start_delay_milliseconds, start_delays,
+		gather_time_limit_milliseconds, name_string);
 	hopper->settings.place = *settings;
 }
 
 /* Teams that are one party each. They start without delay at any permitted player count. */
 // @retail 0x193c00
-void matchmaking_hopper_build_whole_teams(s_built_hopper *hopper, long name_string, long description_string, s_hopper_identifier identifier, s_hopper_whole_team_settings const *settings, long gather_time_limit_milliseconds)
+void matchmaking_hopper_build_whole_teams(s_built_hopper *hopper, long name_string, long description_string,
+	s_hopper_identifier identifier, s_hopper_whole_team_settings const *settings,
+	long gather_time_limit_milliseconds)
 {
 	long start_delays[k_matchmaking_hopper_maximum_players];
 
-	matchmaking_hopper_build_team_start_delays(start_delays, settings->team_count, settings->maximum_team_size, settings->minimum_team_size, 0);
-	matchmaking_hopper_build_common(hopper, _matchmaking_hopper_type_teams_party_of_team, identifier, description_string, 0, start_delays, gather_time_limit_milliseconds, name_string);
+	matchmaking_hopper_build_team_start_delays(start_delays, settings->team_count,
+		settings->maximum_team_size, settings->minimum_team_size, 0);
+	matchmaking_hopper_build_common(hopper, _matchmaking_hopper_type_teams_party_of_team, identifier,
+		description_string, 0, start_delays, gather_time_limit_milliseconds, name_string);
 	hopper->settings.whole_teams = *settings;
 }
 
@@ -263,7 +283,8 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 
 		settings.minimum_count = 4;
 		settings.maximum_count = 8;
-		matchmaking_hopper_build_players(true, hopper, _hopper_string_solo_name, _hopper_string_solo_description, identifier, &settings, k_gather_limit_150_seconds_ms, k_start_delay_30_seconds_ms);
+		matchmaking_hopper_build_players(true, hopper, _hopper_string_solo_name, _hopper_string_solo_description,
+			identifier, &settings, k_gather_limit_150_seconds_ms, k_start_delay_30_seconds_ms);
 		break;
 	}
 	case _default_hopper_small_team:
@@ -282,7 +303,9 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 		settings.party_team_minimum = 3;
 		settings.party_team_maximum = 4;
 		settings.party_team_spread = 0;
-		matchmaking_hopper_build_limited_teams(hopper, _hopper_string_small_team_name, _hopper_string_small_team_description, identifier, k_start_delay_30_seconds_ms, &settings, k_gather_limit_150_seconds_ms);
+		matchmaking_hopper_build_limited_teams(hopper, _hopper_string_small_team_name,
+			_hopper_string_small_team_description, identifier, k_start_delay_30_seconds_ms,
+			&settings, k_gather_limit_150_seconds_ms);
 		break;
 	}
 	case _default_hopper_duel:
@@ -292,7 +315,8 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 
 		settings.minimum_count = 2;
 		settings.maximum_count = 2;
-		matchmaking_hopper_build_players(true, hopper, _hopper_string_duel_name, _hopper_string_duel_description, identifier, &settings, k_gather_limit_120_seconds_ms, k_start_delay_30_seconds_ms);
+		matchmaking_hopper_build_players(true, hopper, _hopper_string_duel_name, _hopper_string_duel_description,
+			identifier, &settings, k_gather_limit_120_seconds_ms, k_start_delay_30_seconds_ms);
 		break;
 	}
 	case _default_hopper_large_team:
@@ -311,7 +335,9 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 		settings.party_team_minimum = 3;
 		settings.party_team_maximum = 5;
 		settings.party_team_spread = 2;
-		matchmaking_hopper_build_limited_teams(hopper, _hopper_string_large_team_name, _hopper_string_large_team_description, identifier, k_start_delay_45_seconds_ms, &settings, k_gather_limit_300_seconds_ms);
+		matchmaking_hopper_build_limited_teams(hopper, _hopper_string_large_team_name,
+			_hopper_string_large_team_description, identifier, k_start_delay_45_seconds_ms,
+			&settings, k_gather_limit_300_seconds_ms);
 		break;
 	}
 	case _default_hopper_small_whole_team:
@@ -322,7 +348,9 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 		whole_team_settings.minimum_team_size = 3;
 		whole_team_settings.maximum_team_size = 4;
 		whole_team_settings.maximum_imbalance = 0;
-		matchmaking_hopper_build_whole_teams(hopper, _hopper_string_small_whole_team_name, _hopper_string_small_whole_team_description, identifier, &whole_team_settings, k_gather_limit_120_seconds_ms);
+		matchmaking_hopper_build_whole_teams(hopper, _hopper_string_small_whole_team_name,
+			_hopper_string_small_whole_team_description, identifier, &whole_team_settings,
+			k_gather_limit_120_seconds_ms);
 		break;
 	}
 	case _default_hopper_large_whole_team:
@@ -333,7 +361,9 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 		whole_team_settings.minimum_team_size = 6;
 		whole_team_settings.maximum_team_size = 8;
 		whole_team_settings.maximum_imbalance = 2;
-		matchmaking_hopper_build_whole_teams(hopper, _hopper_string_large_whole_team_name, _hopper_string_large_whole_team_description, identifier, &whole_team_settings, k_gather_limit_120_seconds_ms);
+		matchmaking_hopper_build_whole_teams(hopper, _hopper_string_large_whole_team_name,
+			_hopper_string_large_whole_team_description, identifier, &whole_team_settings,
+			k_gather_limit_120_seconds_ms);
 		break;
 	}
 	case _default_hopper_unrestricted_team:
@@ -344,7 +374,9 @@ void matchmaking_hopper_build_default(s_built_hopper *hopper, long index)
 		team_settings.minimum_team_size = 2;
 		team_settings.maximum_team_size = 4;
 		team_settings.allows_uneven_teams = true;
-		matchmaking_hopper_build_teams(hopper, _hopper_string_unrestricted_team_name, _hopper_string_unrestricted_team_description, identifier, k_start_delay_30_seconds_ms, &team_settings, k_gather_limit_150_seconds_ms);
+		matchmaking_hopper_build_teams(hopper, _hopper_string_unrestricted_team_name,
+			_hopper_string_unrestricted_team_description, identifier, k_start_delay_30_seconds_ms,
+			&team_settings, k_gather_limit_150_seconds_ms);
 		break;
 	}
 	}

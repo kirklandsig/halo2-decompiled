@@ -19,7 +19,7 @@ struct s_havok_entity_observer_array
 				return i;
 			}
 		}
-		return -1;
+		return NONE;
 	}
 };
 
@@ -36,7 +36,7 @@ public:
 };
 
 // Detachment clears the slot in place. The caller must supply a registered observer.
-// A failed lookup returns -1, so the original code writes just before the array.
+// A failed lookup returns -1, which makes the write fall one slot before the array.
 // @retail 0x30bd50
 void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer *listener)
 {
@@ -45,7 +45,8 @@ void c_physics_body_island_view::entity_observer_detach(c_havok_entity_observer 
 	listeners.data[index] = 0;
 }
 
-// The entity adds its material kind and contact delay in ticks to the world object description.
+// Start with an empty property list. The world object appends its properties before
+// the entity supplies its material kind and contact delay in ticks.
 // @retail 0x30bd90
 void c_havok_entity_configuration::havok_entity_get_description(s_havok_entity_description *description) const
 {

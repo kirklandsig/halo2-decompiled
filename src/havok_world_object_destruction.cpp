@@ -55,7 +55,7 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 			}
 			else
 			{
-				// Slot 0 runs the deleting destructor without a null check to match the original's code.
+				// Call the deleting destructor directly to avoid a second null check.
 				((c_havok_releasable_shape *)object)->destroy(1);
 			}
 		}
@@ -65,8 +65,9 @@ c_havok_world_shape_owner::~c_havok_world_shape_owner()
 // The volume notifies its remaining listeners before it releases the shape.
 // @retail 0x30b450 deleting c_havok_observed_query_volume
 
-// Both constructors install the five-slot table. Both layouts place the shape pointer
-// at offset 0xc and the array of eight-byte properties at offset 0x30.
+// These two views of a world object place the shape pointer at offset 0xc and the
+// array of eight-byte properties at offset 0x30. The array's destructor runs after
+// the shape reference is released.
 CHECK_SIZE(c_havok_world_object, sizeof(c_havok_world_shape_owner));
 CHECK_LAYOUT(offsetof(c_havok_world_object, body) == offsetof(c_havok_world_shape_owner, collidable));
 CHECK_LAYOUT(offsetof(c_havok_world_object, list) + offsetof(s_havok_world_object_properties, elements) ==

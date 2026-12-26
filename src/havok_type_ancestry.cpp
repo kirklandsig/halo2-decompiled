@@ -11,6 +11,7 @@ struct s_havok_type_check_result
 	}
 };
 
+// A short view of c_havok_type_descriptor. The link at offset 0xc is its parent.
 class c_havok_type_chain_entry
 {
 public:

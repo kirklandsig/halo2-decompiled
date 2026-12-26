@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok tests whether any entry of a 3x3 matrix differs from its counterpart by more than the tolerance.
+// Two 3x3 matrices compare equal when no corresponding entries differ by more than the tolerance.
 #include "havok_matrix_compare.h"
 
 // The mask clears the sign bit of each difference to get its absolute value.

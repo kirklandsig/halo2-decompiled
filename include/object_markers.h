@@ -1,4 +1,4 @@
-/* Markers: named points on an object's model, with the node they belong to and their place in the world. */
+/* A model marker gives a named position and orientation on one of an object's nodes. */
 
 #ifndef OBJECT_MARKERS_H
 #define OBJECT_MARKERS_H
@@ -6,19 +6,21 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
+/* One result in the caller's marker array. */
 struct s_object_marker
 {
 	short node_index;
 	short unknown02;
-	transform4x3f node_matrix;
-	transform4x3f matrix;
-	real scale;
+	transform4x3f node_matrix;  /* marker relative to its node */
+	transform4x3f matrix;  /* marker in world space */
+	real scale;  /* copied from the model marker, zero for a fallback */
 };
 
-/* Finds up to count markers of a name on an object and returns how many. When there is none, the first
-   element gets the place of the object's first node; that counts as found only for the empty name. Unless
-   own_markers_only is set, the markers are taken from the object that object_get_marker_source gives. */
-short object_find_markers(long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only);
+/* Returns up to count matches. Unless own_markers_only is set, a parent or holder can supply markers.
+   Provide at least one slot. Even with no match the first slot gets the requested object's first node.
+   That fallback counts as one match only for a zero name. */
+short object_find_markers(
+	long object_index, long marker_name, s_object_marker *markers, short count, bool own_markers_only);
 
 /* If no marker matches, the first node supplies the transform. Only an empty name accepts this fallback. */
 static inline bool object_marker_get(long object_index, long marker_name, s_object_marker *marker)

@@ -15,18 +15,18 @@ struct c_havok_vertex_list_shape
     virtual void v7() = 0;
     virtual void v8() = 0;
     virtual void v9() = 0;
-    virtual long forwarded_a() = 0;
-    virtual long forwarded_b() = 0;
+    virtual long get_descriptor() = 0;
+    virtual long get_vertices() = 0;
 };
 
 // @retail 0x2dbef0
 long c_havok_swept_shape::get_descriptor()
 {
-    return ((c_havok_vertex_list_shape *)child)->forwarded_a();
+    return ((c_havok_vertex_list_shape *)child)->get_descriptor();
 }
 
 // @retail 0x2dbf00
 long c_havok_swept_shape::get_vertices()
 {
-    return ((c_havok_vertex_list_shape *)child)->forwarded_b();
+    return ((c_havok_vertex_list_shape *)child)->get_vertices();
 }

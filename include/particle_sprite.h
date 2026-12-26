@@ -1,4 +1,4 @@
-/* Draws one particle as a sprite: a quad with an animated bitmap. */
+/* Draw a particle as a quad with an animated bitmap. */
 
 #ifndef PARTICLE_SPRITE_H
 #define PARTICLE_SPRITE_H
@@ -13,16 +13,17 @@ struct s_particle_input_cache;
 union point3f;
 struct color4f;
 
-/* What particle_on_sprite_draw gets for each particle of a location */
+/* The sprite pass supplies the bitmap and starting sequence for a location. */
 struct s_draw_sprite_context
 {
 	s_particle_tag_view const *definition;
 	s_bitmap_tag const *bitmap;  /* or null */
 	s_bitmap_sequence const *sequence;  /* or null */
-	real aspect_ratio;  /* of the bitmap */
+	real aspect_ratio;  /* First image width divided by height, or 1 without a bitmap. */
 };
 
-/* Works out the color, size, angle and animation frame of a particle and submits its quad. */
+/* Draw a quad at the world position, using the world velocity as direction. The particle
+   can select a different sequence in context before the animation frame is sampled. */
 void __stdcall particle_on_sprite_draw(
 	s_particle_datum const *particle, s_particle_input_cache *inputs, point3f *position, point3f *direction,
 	real scale, color4f const *color, s_draw_sprite_context *context);

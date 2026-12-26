@@ -1,5 +1,5 @@
 // @flags /O2 /GL-
-// Havok composes two 3x4 transforms. Each element of columns holds one column.
+// Havok composes two 3x4 transforms stored as three rotation columns followed by a translation.
 #include "havok_shape_extents.h"
 
 static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *m, const __m128 &p)
@@ -13,11 +13,11 @@ static inline void havok_rotate_by_transform_columns(__m128 &out, const __m128 *
 // The result applies b first, then a. Only the last column receives the translation from a.
 // The result must be separate from a because each iteration uses all three of its rotation columns.
 // @retail 0x2da450
-void s_extent_transform::compose(s_extent_transform const *a, s_extent_transform const *b)
+void s_extent_transform::compose(s_extent_transform const *parent, s_extent_transform const *child)
 {
 	for (int i = 0; i < 4; i++)
 	{
-		havok_rotate_by_transform_columns(columns[i], a->columns, b->columns[i]);
+		havok_rotate_by_transform_columns(columns[i], parent->columns, child->columns[i]);
 	}
-	columns[3] = _mm_add_ps(columns[3], a->columns[3]);
+	columns[3] = _mm_add_ps(columns[3], parent->columns[3]);
 }

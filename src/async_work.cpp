@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Asynchronous tasks that run any function, with a copy of its parameters, on the worker thread of the
-   task queue (async.cpp). */
+/* Runs a callback on the worker thread in async.cpp. The queue copies up to 35 bytes of parameters.
+   The caller must keep anything those parameters point to alive until the task finishes. */
 
 #include "base_definitions.h"
 #include <string.h>
@@ -15,7 +15,8 @@ PRIVATE long __stdcall async_task_execute_work(s_async_task *task)
 
 // If the parameters do not fit, the task stays unqueued and the return value is undefined.
 // @retail 0x1a17d0
-long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority, bool volatile *done)
+long async_task_add_work(async_task_work_function callback, long parameters_size, void *parameters, long priority,
+	bool volatile *done)
 {
 	// Keep the extra word in the stack frame to match the original's code.
 	struct

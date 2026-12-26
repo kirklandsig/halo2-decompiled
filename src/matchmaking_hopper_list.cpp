@@ -848,7 +848,7 @@ void matchmaking_hopper_build_default_maps(s_matchmaking_hopper_map_block *block
 			game_variant_build_matchmaking_preset(presets[i].preset, (s_game_variant *)map->settings);
 			flags_set_bit(&((s_game_variant *)map->settings)->rule_flags, _variant_tiebreaker_bit, false);
 			flags_set_bit(&((s_game_variant *)map->settings)->rule_flags, _variant_optional_team_bit, false);
-			((s_game_variant *)map->settings)->unknown58 = 0;
+			((s_game_variant *)map->settings)->menu_setting_0e = 0;
 		}
 	}
 	else

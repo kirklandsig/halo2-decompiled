@@ -13,14 +13,18 @@ enum
 #define k_pi 3.1415927410125732f
 #define k_two_pi 6.2831854820251465f
 
-// Writes solver rows for axle alignment, angle limits, pivot position and optional friction.
+// The seven result slots cover two alignment rows, one angle limit, three pivot rows and friction.
 // @retail 0x313810
 void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_solver_output *output)
 {
-	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input, (s_havok_joint_operation_cursors *)output, (long)results, 8);
+	havok_solver_begin_joint((s_havok_joint_solver_pair const *)input,
+		(s_havok_joint_operation_cursors *)output, (long)results, 8);
 	s_havok_joint_body_view const *first_body = (s_havok_joint_body_view const *)body_a;
 	// The volatile reference preserves the original second read of body_b after rotation.
 	void * const volatile &second_body = body_b;
+
+	// The vectors follow the joint's field order. A has pivot, axle, perpendicular and reference.
+	// B has pivot, axle and reference. Only the pivots need translation.
 	__m128 world_a[k_body_a_vector_count];
 	__m128 world_b[k_body_b_vector_count];
 	rotate_joint_vectors(world_a, &pivot_a, first_body->transform(), k_body_a_vector_count);
@@ -32,17 +36,20 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		angular.axis = world_a[2];
 		angular.error_a = world_a[3];
 		angular.error_b = world_b[1];
-		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input,
+			(s_havok_solver_output_cursors *)output);
 		angular.axis = world_a[3];
 		angular.error_a = world_a[2];
 		angular.error_b = _mm_xor_ps(world_b[1], *(__m128 const *)joint_sign_bits);
-		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_correction(&angular, (s_havok_constraint_row_input const *)input,
+			(s_havok_solver_output_cursors *)output);
 	}
 	{
 		s_havok_angular_limit_input range;
 		range.axis = world_a[1];
 		range.minimum = angle_min;
 		range.maximum = angle_max;
+		// Measure the angle between the two reference directions around the hinge axle.
 		float sine = joint_dot(world_b[2], world_a[2]);
 		float cosine = joint_dot(joint_cross(world_b[2], world_b[1]), world_a[2]);
 		range.error = havok_approximate_atan2(sine, cosine);
@@ -56,9 +63,13 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 			range.error -= k_two_pi;
 		}
 		previous_angle = range.error;
-		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_limits(&range, (s_havok_constraint_row_input const *)input,
+			(s_havok_solver_output_cursors *)output);
 	}
-	havok_solver_constrain_world_pivots(&world_a[0], &world_b[0], (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+
+	havok_solver_constrain_world_pivots(&world_a[0], &world_b[0],
+		(s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+
 	if (friction != 0.0f)
 	{
 		s_havok_angular_friction_input friction_rows;
@@ -66,6 +77,7 @@ void c_havok_limited_hinge::build(s_havok_solver_input const *input, s_havok_sol
 		friction_rows.friction_limit = friction;
 		friction_rows.count = 1;
 		friction_rows.values = (s_havok_friction_axis_result const *)&results[k_friction_result_index];
-		havok_solver_add_angular_friction(&friction_rows, (s_havok_constraint_row_input const *)input, (s_havok_solver_output_cursors *)output);
+		havok_solver_add_angular_friction(&friction_rows, (s_havok_constraint_row_input const *)input,
+			(s_havok_solver_output_cursors *)output);
 	}
 }

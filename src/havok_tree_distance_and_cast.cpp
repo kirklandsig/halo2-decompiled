@@ -118,13 +118,18 @@ struct s_havok_distance_query_input;
 class c_havok_part_filter
 {
 public:
-	virtual c_havok_part_filter_answer accepts(s_havok_distance_query_input const *input, s_havok_child_query_body const *other, s_havok_child_query_body const *container_body, c_havok_distance_shape_view const *container, long key) const = 0;
+	virtual c_havok_part_filter_answer accepts(s_havok_distance_query_input const *input,
+		s_havok_child_query_body const *other, s_havok_child_query_body const *container_body,
+		c_havok_distance_shape_view const *container, long key) const = 0;
 };
 
-typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
+typedef void (__cdecl *t_havok_closest_points_query)(s_havok_child_query_body const *a,
+	s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector);
 
 // The optional second collector receives contacts at the start of the cast.
-typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector, void *second_collector);
+typedef void (__cdecl *t_havok_linear_cast_query)(s_havok_child_query_body const *a,
+	s_havok_child_query_body const *b, s_havok_distance_query_input const *input,
+	void *collector, void *second_collector);
 
 // The type flags and the tables for agent creation and penetration tests precede these tables.
 // The first shape's type selects the row and the child's type selects the column.
@@ -181,11 +186,11 @@ struct s_havok_nearest_part_side
 // The search box covers the first shape's entire path in the tree's frame.
 // Only children that pass the filter take part in the cast.
 // @retail 0x2ea640
-void __cdecl havok_tree_query_linear_cast(void const *a_, void const *b_, void const *input_, void *collector, void *second_collector)
+void __cdecl havok_tree_query_linear_cast(void const *other_body, void const *tree_body, void const *cast_input, void *collector, void *start_collector)
 {
-	s_havok_child_query_body const *a = (s_havok_child_query_body const *)a_;
-	s_havok_child_query_body const *b = (s_havok_child_query_body const *)b_;
-	s_havok_distance_query_input const *input = (s_havok_distance_query_input const *)input_;
+	s_havok_child_query_body const *a = (s_havok_child_query_body const *)other_body;
+	s_havok_child_query_body const *b = (s_havok_child_query_body const *)tree_body;
+	s_havok_distance_query_input const *input = (s_havok_distance_query_input const *)cast_input;
 	havok_timer_add_mark("LtBvTree");
 	s_havok_relative_bounds bounds;
 	havok_compute_swept_bounds(a, b, input, &bounds);
@@ -210,7 +215,7 @@ void __cdecl havok_tree_query_linear_cast(void const *a_, void const *b_, void c
 			static_cast<s_havok_child_shape_key &>(child) = geometry;
 			long const kind_b = shape->kind();
 			t_havok_linear_cast_query query = input->dispatcher->linear_cast_handlers[kind_a][kind_b];
-			query(a, &child, input, collector, second_collector);
+			query(a, &child, input, collector, start_collector);
 		}
 	}
 	havok_timer_add_mark("lt");
@@ -230,25 +235,28 @@ inline s_havok_part_agent_entry *havok_nearest_agents_end(s_havok_nearest_agent_
 // Each cached entry retains a key and an agent. The collection supplies the current child
 // shape for the distance test.
 // @retail 0x2ea830
-void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a, void const *b, void const *input, void *collector)
+void c_havok_tree_closest_points::havok_tree_agent_closest_points(
+	void const *other_body, void const *tree_body, void const *input, void *collector)
 {
 	havok_timer_try_append("LtBvTree");
-	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(a, b, input, havok_create_pair_agent);
+	((c_havok_tree_overlap_updater *)this)->havok_tree_agent_update_overlaps(other_body, tree_body, input,
+		havok_create_pair_agent);
 	havok_timer_try_append("StNarrowPhase");
 	s_havok_part_agent_entry const *entry = entries;
 	s_havok_part_agent_entry const *const end = havok_nearest_agents_end(*(s_havok_nearest_agent_array *)&entries);
-	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)b;
+	s_havok_child_query_body const *container_body = (s_havok_child_query_body const *)tree_body;
 	s_havok_child_query_body part;
 	part.parent = container_body;
 	part.placement = container_body->placement;
-	c_havok_nearest_part_container const *container = (c_havok_nearest_part_container const *)((c_havok_distance_tree_shape const *)container_body->shape)->container;
+	c_havok_nearest_part_container const *container =
+		(c_havok_nearest_part_container const *)((c_havok_distance_tree_shape const *)container_body->shape)->container;
 	__declspec(align(16)) char buffer[0x100];
 	for (; entry != end; entry++)
 	{
 		c_havok_nearest_part_container const *shape = container->part(entry->key, buffer);
 		s_havok_child_shape_key const geometry = { shape, entry->key };
 		static_cast<s_havok_child_shape_key &>(part) = geometry;
-		entry->agent->slot_2(a, &part, input, collector);
+		entry->agent->slot_2(other_body, &part, input, collector);
 	}
 	havok_timer_try_append("lt");
 }
@@ -256,38 +264,38 @@ void c_havok_tree_closest_points::havok_tree_agent_closest_points(void const *a,
 // A direct query expands the first shape's bounds by the query tolerance in the tree's frame.
 // It requests a child shape only after the key passes the filter.
 // @retail 0x2ea940
-void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *a, s_havok_child_query_body const *b, s_havok_distance_query_input const *input, void *collector)
+void __cdecl havok_tree_query_closest_points(s_havok_child_query_body const *other_body, s_havok_child_query_body const *tree_body, s_havok_distance_query_input const *input, void *collector)
 {
 	havok_timer_add_mark("LtBvTree");
 	c_query_transform a_in_b;
-	c_query_transform const *transform_b = &((s_havok_distance_side_placement const *)b->placement)->transform;
-	c_query_transform const *transform_a = &((s_havok_distance_side_placement const *)a->placement)->transform;
+	c_query_transform const *transform_b = &((s_havok_distance_side_placement const *)tree_body->placement)->transform;
+	c_query_transform const *transform_a = &((s_havok_distance_side_placement const *)other_body->placement)->transform;
 	a_in_b.inverse_product(transform_b, transform_a);
 	s_havok_part_search_box bounds;
-	((c_havok_distance_shape_view const *)a->shape)->bounds(&a_in_b, input->tolerance, &bounds);
-	c_havok_distance_tree_shape const *tree = (c_havok_distance_tree_shape const *)b->shape;
+	((c_havok_distance_shape_view const *)other_body->shape)->bounds(&a_in_b, input->tolerance, &bounds);
+	c_havok_distance_tree_shape const *tree = (c_havok_distance_tree_shape const *)tree_body->shape;
 	s_havok_key_array_with_buffer keys;
 	tree->overlapping_keys(&bounds, &keys);
 	havok_timer_add_mark("StNarrowPhase");
-	long const kind_a = ((c_havok_distance_shape_view const *)a->shape)->kind();
+	long const kind_a = ((c_havok_distance_shape_view const *)other_body->shape)->kind();
 	{
 		s_havok_child_query_body child;
 		long const *key = keys.data;
 		long const *const end = key + keys.size;
-		child.parent = b;
-		child.placement = b->placement;
+		child.parent = tree_body;
+		child.placement = tree_body->placement;
 		c_havok_distance_shape_view const *container = tree->container;
 		__declspec(align(16)) char buffer[0x100];
 		for (; key != end; ++key)
 		{
-			if (input->filter->accepts(input, a, b, container, *key).value)
+			if (input->filter->accepts(input, other_body, tree_body, container, *key).value)
 			{
 				c_havok_distance_shape_view const *shape = container->part(*key, buffer);
 				s_havok_child_shape_key const geometry = { shape, *key };
 				static_cast<s_havok_child_shape_key &>(child) = geometry;
 				long const kind_b = shape->kind();
 				t_havok_closest_points_query query = input->dispatcher->closest_point_handlers[kind_a][kind_b];
-				query(a, &child, input, collector);
+				query(other_body, &child, input, collector);
 			}
 		}
 	}

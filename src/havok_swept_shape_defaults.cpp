@@ -1,6 +1,6 @@
 // @flags /O2 /GL- /GX
-// The default sweep settings start without a wrapped target. The speed threshold is 20
-// and the speed reduction is 5.
+// The type descriptor initializes the same defaults as s_havok_sweep_settings in
+// havok_swept_shape_create.cpp. The caller must supply the child before creating the shape.
 #include <new>
 #include "havok_swept_shape_defaults.h"
 

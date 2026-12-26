@@ -11,7 +11,9 @@ struct s_flock_avoidance_settings;
 union point3f;
 union vector3f;
 
-/* Combines directions away from players and a disturbance. */
+/* Combines directions away from players and the last disturbance. The strongest force sets
+   strength and scales the direction. Speed reaches the configured maximum at strength 1.
+   With no force, clears direction and leaves strength and speed unchanged. */
 void __fastcall flock_compute_avoidance(
 	s_flock_avoidance_state const *flock, s_flock_avoidance_settings const *definition,
 	point3f const *member_position, vector3f *direction, real *strength, real *speed);

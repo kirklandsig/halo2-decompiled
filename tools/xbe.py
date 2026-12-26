@@ -2,9 +2,12 @@
 
     python tools/xbe.py <default.xbe>      print a summary
 
-A truncated file or a header pointer that falls outside it raises ValueError.
-Virtual addresses below the image base are rejected: they are not file
-offsets, and indexing the file with them would wrap to the end of the bytes.
+tools/check.py reads the retail image with Xbe(path). Command-line tools
+such as tools/disasm.py use load(path) to report file and format errors.
+
+Xbe raises ValueError for truncated fields and invalid header pointers.
+A header pointer below the image base would give a negative file offset,
+which Python would interpret relative to the end of the file.
 """
 import argparse
 import datetime
@@ -36,6 +39,9 @@ CERT_USED = 0xA4  # title id, title name, game region
 
 @dataclass
 class Section:
+    """A section in an XBE or PE image. va and vsize give its virtual
+    address and size in memory. raw and rsize give its file offset and
+    size on disk. All sizes and offsets are in bytes."""
     name: str
     va: int
     vsize: int
@@ -48,49 +54,57 @@ class Xbe:
     def __init__(self, path):
         self.path = path
         with open(path, 'rb') as f:
-            d = self.data = f.read()
-        if d[:4] != b'XBEH':
+            data = self.data = f.read()
+        if data[:4] != b'XBEH':
             raise ValueError(f'{path}: not an XBE')
         self._need(0, HEADER_SIZE, 'header')
-        self.base, = struct.unpack_from('<I', d, 0x104)
-        self.timestamp, cert_va, nsec, sec_va = struct.unpack_from('<IIII', d, 0x114)
-        debug_va, = struct.unpack_from('<I', d, 0x14C)
+        # The fixed header fields use byte offsets from the start of the file.
+        self.base, = struct.unpack_from('<I', data, 0x104)
+        self.timestamp, cert_va, nsec, sec_va = struct.unpack_from('<IIII', data, 0x114)
+        debug_va, = struct.unpack_from('<I', data, 0x14C)
         self.debug_path = self.cstr(debug_va, 'debug path')
         self.sections = []
         if nsec:
+            # Each section header occupies 56 bytes. We use its first six 32-bit fields.
             table = self._va_off(sec_va, nsec * 56, 'section table')
             for i in range(nsec):
-                fl, va, vs, ra, rs, na = struct.unpack_from('<IIIIII', d, table + i * 56)
-                name = self.cstr(na, 'section name')
-                if ra > len(d) or rs > len(d) - ra:
+                flags, va, vsize, raw, rsize, name_va = struct.unpack_from(
+                    '<IIIIII', data, table + i * 56)
+                name = self.cstr(name_va, 'section name')
+                if raw > len(data) or rsize > len(data) - raw:
                     raise ValueError(f'{path}: section {name} raw data is outside the file')
-                self.sections.append(Section(name, va, vs, ra, rs, fl))
-        # the key whose entry point lands in a section tells the kind of build
-        entry, = struct.unpack_from('<I', d, 0x128)
+                self.sections.append(Section(name, va, vsize, raw, rsize, flags))
+        # Accept the first key that decodes the entry point into a section.
+        # If neither works, keep the encoded value and report an unknown build.
+        entry, = struct.unpack_from('<I', data, 0x128)
         self.kind, self.entry = 'unknown', entry
         for kind, key in ENTRY_KEYS.items():
             decoded = entry ^ key
             if any(s.va <= decoded < s.va + s.vsize for s in self.sections):
                 self.kind, self.entry = kind, decoded
                 break
-        nlib, lib_va = struct.unpack_from('<II', d, 0x160)
+        nlib, lib_va = struct.unpack_from('<II', data, 0x160)
         self.libraries = []
         if nlib:
             lib_off = self._va_off(lib_va, nlib * 16, 'library table')
             for i in range(nlib):
-                o = lib_off + i * 16
-                name = d[o:o + 8].rstrip(b'\0').decode('latin-1')
-                major, minor, build, flags = struct.unpack_from('<HHHH', d, o + 8)
+                # Each 16-byte record has an 8-byte name and four 16-bit fields.
+                record = lib_off + i * 16
+                name = data[record:record + 8].rstrip(b'\0').decode('latin-1')
+                major, minor, build, flags = struct.unpack_from('<HHHH', data, record + 8)
                 self.libraries.append((name, f'{major}.{minor}.{build}', flags))
-        c = self._va_off(cert_va, CERT_USED, 'certificate')
-        self.title_id, = struct.unpack_from('<I', d, c + 8)
+        cert_off = self._va_off(cert_va, CERT_USED, 'certificate')
+        self.title_id, = struct.unpack_from('<I', data, cert_off + 8)
         try:
-            self.title = d[c + 0xC:c + 0xC + 80].decode('utf-16le').rstrip('\0')
+            # The title field holds 40 UTF-16 code units starting at certificate offset 0xC.
+            self.title = data[cert_off + 0xC:cert_off + 0xC + 80].decode('utf-16le').rstrip('\0')
         except UnicodeDecodeError as e:
             raise ValueError(f'{path}: certificate title is not UTF-16') from e
-        self.region, = struct.unpack_from('<I', d, c + 0xA0)
+        self.region, = struct.unpack_from('<I', data, cert_off + 0xA0)
 
     def _need(self, off, size, what):
+        """Return off if size bytes fit in the file there. Otherwise raise
+        ValueError with what identifying the truncated field or table."""
         if off < 0 or size < 0 or off > len(self.data) or size > len(self.data) - off:
             raise ValueError(f'{self.path}: truncated XBE ({what})')
         return off
@@ -103,6 +117,8 @@ class Xbe:
         return self._need(va - self.base, size, what)
 
     def cstr(self, va, what='string'):
+        """Read a null-terminated Latin-1 string at a header virtual address.
+        Use what to identify the field in error messages."""
         o = self._va_off(va, 1, what)
         end = self.data.find(b'\0', o)
         if end < 0:
@@ -117,10 +133,13 @@ class Xbe:
         raise ValueError(f'{self.path}: no {name!r} section')
 
     def section_bytes(self, s):
+        """Return the bytes stored on disk for section s, without zero padding."""
         return self.data[s.raw:s.raw + s.rsize]
 
     def read(self, va, size):
-        """Bytes at a virtual address (zeros past a section's raw data)."""
+        """Read size bytes from the section containing virtual address va.
+        Pad with zeros past its raw data. A read never continues into the
+        next section. tools/pe.py uses this method for linked images too."""
         for s in self.sections:
             if s.va <= va < s.va + s.vsize:
                 o = va - s.va

@@ -1,7 +1,8 @@
-"""Retail island pair merging and real island transfer, with virtual boundaries.
+"""Pytest compares collision-pair and whole-island merges in the retail and checker images.
 
-Array growth/copy and stack lifetimes execute normally. Only allocator,
-activation, agent, and island-deletion callbacks are synthetic.
+The solver_images fixture supplies both images for Unicorn. Hooks simulate
+allocation, island activation and deletion, and cleanup of duplicate pairs.
+Array growth, copying and temporary storage use the code in each image.
 """
 import struct
 
@@ -25,6 +26,10 @@ def symbol(mapping, name):
 
 
 def initial(seed, overflow, grow):
+    """Return heap bytes for two islands with seeded pair lists and members.
+
+    grow leaves the arrays full. overflow leaves no free stack storage.
+    """
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
@@ -40,7 +45,8 @@ def initial(seed, overflow, grow):
         put(island + 0x28, '2B', [0, 1, 127, 255][(seed + side) % 4], (seed >> side) & 1)
         put(island + 0xae, 'B', seed // 2 % 2)
         put(island + 0x68, '3I', pairs, count, 0x80000000 | (count if grow else 32))
-        # Sorted but independently allocated bodies allow equal IDs at different addresses.
+        # The two rank lists interleave, overlap or coincide. Equal ID pairs
+        # have distinct body addresses, so duplicate detection must compare IDs.
         ranks = [(i * 2 + side) if seed % 4 == 0 else i + (side * 6 if seed % 4 == 1 else 0) for i in range(16)]
         if seed % 8 >= 4:
             ranks = [31 - rank for rank in ranks]
@@ -52,6 +58,8 @@ def initial(seed, overflow, grow):
             put(agent, '3I', TABLE + 0x40, side * 16 + i, agent + 16)
             put(agent + 16, '2I', TABLE + 0x80, side * 16 + i)
             put(pairs + i * 16, '4I', body, body + 8, agent, 0x10000 * side + i)
+        # Bodies, actions and constraints point back to their island.
+        # The fourth array holds pending pairs of two words each.
         for n, offset in enumerate((0x3c, 0x4c, 0x58, 0x74)):
             backing = HEAP + 0x5000 + side * 0x400 + n * 0x100
             count = (seed + side + n) % 4
@@ -101,12 +109,21 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, result=0xabcdef01):
+        """Simulate a callback return with result in EAX and cleanup bytes of arguments popped.
+
+        Clobber ECX and EDX to expose callers that rely on their old values.
+        """
         for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234), (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(reg, value)
         self.uc.reg_write(r.UC_X86_REG_EIP, self.words(sp)[0])
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def hook(self, uc, pc, size, unused):
+        """Count calls to helpers and simulate the callbacks at their entry addresses.
+
+        With mutate set, callbacks change pointers and sizes to test which
+        values the merge saves across calls and which it reads again.
+        """
         if pc in self.helpers:
             self.calls[self.helpers[pc]] += 1
         if pc not in (self.activate, ALLOCATE, RELEASE, OVERFLOW, UNSTACK, AGENT_FIRST, AGENT_SECOND, DELETE):
@@ -124,9 +141,9 @@ class Run:
             self.put(this + 4, 'I', 0xdead0001)
             self.done(sp, 4)
         elif pc == AGENT_FIRST:
-            second = self.words(this + 8)[0]
-            self.expected_second.append(second)
-            self.events.append(('agent_first', this, second))
+            manager = self.words(this + 8)[0]
+            self.expected_second.append(manager)
+            self.events.append(('agent_first', this, manager))
             if self.mutate:
                 self.put(this + 8, 'I', AGENTS + 16)
                 if not self.changed:
@@ -172,9 +189,12 @@ class Run:
                 self.done(sp, 12)
 
     def run(self):
+        """Run one merge and return the heap, callback events and helper call counts."""
         uc, sp = self.uc, STACK + 0x8000
         uc.mem_write(STACK, b'\xcc' * 65536)
         same = self.mode == 'island' and self.seed % 13 == 0
+        # The pair merge takes DEST in ESI and SOURCE on the stack.
+        # The island merge takes WORLD in ECX and both islands on the stack.
         args = [SOURCE] if self.mode == 'pairs' else [FIRST, FIRST if same else SECOND]
         self.put(sp, 'I' * (len(args) + 1), STOP, *args)
         saved = {r.UC_X86_REG_EBX: 0x11223344, r.UC_X86_REG_ESI: DEST if self.mode == 'pairs' else 0x22334455,
@@ -197,7 +217,9 @@ class Run:
                 assert self.words(WORLD + 12)[0] == (3 if same else 2)
                 if not same:
                     assert self.words(ACTIVE, 2) == (FIRST, LAST) and self.words(LAST + 0x24)[0] == 1
-            # Persistent allocations belong exactly to the surviving destination arrays.
+            # A clear capacity high bit means the array owns its block.
+            # Convert capacity to bytes using 16 per collision pair, 8 per
+            # pending pair and 4 per body, action or constraint pointer.
             offsets = (0x68,) if self.mode == 'pairs' else (0x3c, 0x4c, 0x58, 0x68, 0x74)
             owned = {self.words(FIRST + off)[0]: (self.words(FIRST + off + 8)[0] & 0x7fffffff) * (16 if off == 0x68 else 8 if off == 0x74 else 4)
                      for off in offsets if not self.words(FIRST + off + 8)[0] & 0x80000000}

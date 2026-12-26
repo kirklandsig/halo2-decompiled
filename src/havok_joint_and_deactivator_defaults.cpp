@@ -28,7 +28,7 @@ s_havok_spring_description::s_havok_spring_description()
 	length = 0.0f;
 }
 
-// A squared radius of -1 means the shape radius is unset.
+// The description stores the bits of a float in a long. A squared radius of -1 means unset.
 // @retail 0x314320
 s_havok_deactivation_settings::s_havok_deactivation_settings()
 {

@@ -98,7 +98,7 @@ long g_lightmap_active_palette_index = NONE;
 long g_lightmap_palette_count;
 dword **g_407488;
 
-// For a flat texture, levels counts the mipmaps below the full size.
+// For all three texture shapes, levels counts the mipmaps below full size. The device counts full size too.
 // @retail 0x158f0
 bool texture_create_2d(
 	short format,
@@ -109,7 +109,9 @@ bool texture_create_2d(
 	long usage_index,
 	D3DTexture **out)
 {
-	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[is_linear][format], D3DRTYPE_TEXTURE);
+	D3DTexture *texture = D3DDevice_CreateTexture2(width, height, 1, levels + 1,
+		g_texture_usage_flags_table[usage_index],
+		(D3DFORMAT)g_texture_hardware_format_table[is_linear][format], D3DRTYPE_TEXTURE);
 	D3DTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -135,7 +137,9 @@ bool texture_build_cubemap(
 	long usage_index,
 	D3DCubeTexture **out)
 {
-	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_CUBETEXTURE);
+	D3DCubeTexture *texture = (D3DCubeTexture *)D3DDevice_CreateTexture2(edge, edge, 1, levels + 1,
+		g_texture_usage_flags_table[usage_index],
+		(D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_CUBETEXTURE);
 	D3DCubeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -163,7 +167,9 @@ bool texture_build_volume(
 	long levels,
 	D3DVolumeTexture **out)
 {
-	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1, g_texture_usage_flags_table[usage_index], (D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_VOLUMETEXTURE);
+	D3DVolumeTexture *texture = (D3DVolumeTexture *)D3DDevice_CreateTexture2(width, height, depth, levels + 1,
+		g_texture_usage_flags_table[usage_index],
+		(D3DFORMAT)g_texture_hardware_format_table[0][format], D3DRTYPE_VOLUMETEXTURE);
 	D3DVolumeTexture *result;
 	bool created;
 	if (texture == NULL)
@@ -236,7 +242,9 @@ void lightmap_palettes_load(void)
 			{
 				if (g_lightmap_palette_count >= 0 && g_lightmap_palette_count < k_lightmap_palette_limit)
 				{
-					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_lightmap_palette_count], (group->palettes + i * k_lightmap_palette_size) & 0x7fffffff);
+					/* lightmap_palette_get_color puts the high address bit back to read the colors. */
+					XGSetPaletteHeader(D3DPALETTE_256, &g_palette_cache_storage.palettes[g_lightmap_palette_count],
+						(group->palettes + i * k_lightmap_palette_size) & 0x7fffffff);
 					g_lightmap_palette_count++;
 				}
 			}
@@ -249,7 +257,8 @@ void lightmap_palettes_load(void)
 // @retail 0x15c90
 void lightmap_palette_select(long stage, long index)
 {
-	if (index != g_lightmap_active_palette_index && index >= 0 && index < g_lightmap_palette_count && index != g_lightmap_stage_palette_indices[stage])
+	if (index != g_lightmap_active_palette_index && index >= 0 && index < g_lightmap_palette_count &&
+		index != g_lightmap_stage_palette_indices[stage])
 	{
 		D3DDevice_SetPalette(stage, &g_palette_cache_storage.palettes[index]);
 		g_lightmap_stage_palette_indices[stage] = index;

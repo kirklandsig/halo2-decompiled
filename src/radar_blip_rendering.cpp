@@ -152,10 +152,10 @@ void motion_sensor_begin_blips(void)
 
 #undef motion_sensor_blip_shader_base
 
-// Draws one blip as a square around a point of the sensor's image. scale dims the color, the square's sides
-// are four times size long, and pulse selects the bitmap of a blip that pulses.
+// Draws a square centered on point in the sensor image, with sides of 4 * size pixels.
+// brightness scales the three color components. pulse selects the pulsing blip bitmap.
 // @retail 0x254490
-void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, real size, color3f const *color, bool pulse)
+void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real brightness, real size, color3f const *color, bool pulse)
 {
 	s_bitmap_view *normal_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_blip));
 	s_bitmap_view *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulsing_blip));
@@ -180,7 +180,7 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, re
 			device_state_write_cached(D3DRS_CULLMODE, _cull_mode_none);
 			device_state_write_cached(D3DRS_ZBIAS, 0);
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
-			vertex_color_set_scaled(scale, color);
+			vertex_color_set_scaled(brightness, color);
 			static short const uv[k_quad_corner_count][2] = { {0, 0}, {1, 0}, {1, 1}, {0, 1} };
 			D3DDevice::SetVertexData2s(_vertex_register_texcoord, uv[0][0], uv[0][1]);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, center.x - half_side, center.y + half_side, k_maximum_depth, k_maximum_depth);
@@ -195,11 +195,11 @@ void __stdcall motion_sensor_draw_blip_quad(point2f const *point, real scale, re
 	}
 }
 
-// Draws the pulse, in the player's marker color, and the mask over the blips, then the finished image on the
-// screen around center, with the opacity of the HUD. A larger scale makes the pulse smaller. The image is 84
-// pixels wide on the screen, or 64 when the screen is split.
+// Draws the pulse in the player's marker color and applies the mask. pulse_scale is the span of texture
+// coordinates across the image, so increasing it shrinks the pulse. The finished image is centered on
+// center with HUD opacity, 84 pixels wide for one view or 64 for multiple views.
 // @retail 0x2548f0
-void __stdcall motion_sensor_finish_and_composite(point2f const *center, real scale)
+void __stdcall motion_sensor_finish_and_composite(point2f const *center, real pulse_scale)
 {
 	s_bitmap_view *pulse_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_pulse));
 	s_bitmap_view *mask_bitmap = bitmap_tag_get_first_bitmap(interface_globals_tag_at(_interface_tag_motion_sensor_mask));
@@ -245,17 +245,23 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 			texture_stages_apply();
 			D3DDevice::Begin(D3DPT_TRIANGLEFAN);
 			D3DDevice_SetVertexData4f(_vertex_register_color, color->red, color->green, color->blue, 1.f);
-			static point2f const corners[k_quad_corner_count] = { { 0.f, 0.f }, { k_motion_sensor_target_size, 0.f }, { k_motion_sensor_target_size, k_motion_sensor_target_size }, { 0.f, k_motion_sensor_target_size } };
-			D3DDevice::SetVertexData2f(_vertex_register_texcoord, scale * 0.5f + 0.5f, 0.5f - scale * 0.5f);
+			static point2f const corners[k_quad_corner_count] =
+			{
+				{ 0.f, 0.f },
+				{ k_motion_sensor_target_size, 0.f },
+				{ k_motion_sensor_target_size, k_motion_sensor_target_size },
+				{ 0.f, k_motion_sensor_target_size }
+			};
+			D3DDevice::SetVertexData2f(_vertex_register_texcoord, pulse_scale * 0.5f + 0.5f, 0.5f - pulse_scale * 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[0].x, corners[0].y, k_maximum_depth, k_maximum_depth);
-			D3DDevice::SetVertexData2f(_vertex_register_texcoord, 0.5f - scale * 0.5f, 0.5f - scale * 0.5f);
+			D3DDevice::SetVertexData2f(_vertex_register_texcoord, 0.5f - pulse_scale * 0.5f, 0.5f - pulse_scale * 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[1].x, corners[1].y, k_maximum_depth, k_maximum_depth);
 			// The inline_depth lines select which device calls are expanded in place, to match the original's
 			// code.
 			#pragma inline_depth(0)
-			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 0.5f - scale * 0.5f, scale * 0.5f + 0.5f);
+			D3DDevice_SetVertexData2f(_vertex_register_texcoord, 0.5f - pulse_scale * 0.5f, pulse_scale * 0.5f + 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[2].x, corners[2].y, k_maximum_depth, k_maximum_depth);
-			D3DDevice_SetVertexData2f(_vertex_register_texcoord, scale * 0.5f + 0.5f, scale * 0.5f + 0.5f);
+			D3DDevice_SetVertexData2f(_vertex_register_texcoord, pulse_scale * 0.5f + 0.5f, pulse_scale * 0.5f + 0.5f);
 			D3DDevice_SetVertexData4f(D3DVSDE_VERTEX, corners[3].x, corners[3].y, k_maximum_depth, k_maximum_depth);
 			D3DDevice_End();
 
@@ -315,7 +321,8 @@ void __stdcall motion_sensor_finish_and_composite(point2f const *center, real sc
 			g_render_pixel_shader_definition.PSFinalCombinerInputsABCD = 8;
 			g_render_pixel_shader_definition.PSFinalCombinerInputsEFG = 0x1800;
 			combiner_program_set(&g_render_pixel_shader_definition);
-			real half_size = g_render_player_view_count > 1 ? k_motion_sensor_split_screen_half_size : k_motion_sensor_full_screen_half_size;
+			real half_size = g_render_player_view_count > 1 ?
+				k_motion_sensor_split_screen_half_size : k_motion_sensor_full_screen_half_size;
 			real const *point_x = &center->x;
 			real const *point_y = &center->y;
 			texture_stages_apply();

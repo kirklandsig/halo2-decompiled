@@ -34,7 +34,7 @@
 enum
 {
 	k_liquid_noise_level_count = 9,
-	k_liquid_maximum_arc_points = 257,
+	k_liquid_maximum_arc_points = 257, // 256 segments, one sprite per segment
 	k_liquid_maximum_arc_copies = 8,
 	k_material_effect_tag_pair_count = 3,
 	k_liquid_quadratic_term_count = 3,
@@ -86,7 +86,7 @@ struct s_random_draw
 {
 	dword seeds[k_liquid_noise_level_count];
 	real phases[k_liquid_noise_level_count];
-	real time_offsets[k_liquid_noise_offset_count];
+	real time_offsets[k_liquid_noise_offset_count]; // Rotation in turns, opacity in seconds.
 };
 CHECK_SIZE(s_random_draw, 0x50);
 
@@ -219,7 +219,7 @@ struct s_liquid_draw_payload
 };
 CHECK_SIZE(s_liquid_draw_payload, 0x40);
 
-// Each strip along the same arc has its own bitmap and curves.
+// The strips share the arc's bitmap tag. Each selects a bitmap within it and supplies its own curves.
 struct s_liquid_strip
 {
 	byte unknown00[0xc];
@@ -349,11 +349,12 @@ void __stdcall liquid_draw(void *payload_data)
 				draw = &g_liquid_shared_noise;
 			long copies = arc->copies > k_liquid_maximum_arc_copies ? k_liquid_maximum_arc_copies : arc->copies;
 
-			// Arcs without an instance advance the shared noise by 1/30 of a second.
+			// Object attachments without a liquid instance advance the shared clock once per arc drawn.
 			if (payload->liquid_index == NONE)
 				liquid_noise_advance(NULL, (const s_random_draw_definition *)arc, k_liquid_shared_noise_step_seconds);
 
-			// The local up axis runs along the arc. Forward and left carry the noise.
+			// Local up follows the marker's forward axis. Forward and left carry the horizontal
+			// and vertical noise even when the endpoint moves off that axis.
 			bases[_liquid_arc_start].position = payload->position;
 			bases[_liquid_arc_start].scale = 1.0f;
 			vector3f *up = &bases[_liquid_arc_start].up;
@@ -392,7 +393,7 @@ void __stdcall liquid_draw(void *payload_data)
 					if (arc->period != 0.0f)
 						angle = draw->time_offsets[_liquid_noise_rotation_offset] * k_two_pi + angle;
 					double radius = tan(arc->cone_angle) * arc->length;
-					// This order of operations matches the original's code.
+					// Start each copy at the cone's base center, then offset along forward and negative left in this order.
 					point_offset_along_vector(&bases[_liquid_arc_start].position, marker_forward, arc->length,
 						&bases[_liquid_arc_end].position);
 					bases[_liquid_arc_end].position.x = forward->i * (real)(cos(angle) * radius) +
@@ -422,20 +423,20 @@ void __stdcall liquid_draw(void *payload_data)
 				}
 				else if (arc->flags & k_liquid_arc_collide_flag)
 				{
-					// Stop at the first hit, ignoring the object that carries the arc.
+					// Ignore the source object for a liquid instance. With no instance, liquid_get_object returns NONE.
 					vector3f ray;
 					collision.material_type = NONE;
 					vector3d_from_points3d(&bases[_liquid_arc_start].position, &bases[_liquid_arc_end].position, &ray);
 					if (collision_trace_line(k_collision_liquid_mask, &bases[_liquid_arc_start].position, &ray,
 						liquid_get_object(payload->liquid_index), NONE, (s_collision_test_result *)&collision))
 					{
-						long effect_tag = arc->effect_tag_index;
+						long material_effects_tag = arc->effect_tag_index;
 						fraction = collision.t;
 						bases[_liquid_arc_end].position = collision.point;
 						// A surface can supply primary, material and secondary responses.
-						if (effect_tag != NONE && vector3f_normalize_get_length(&ray) > k_real_epsilon)
+						if (material_effects_tag != NONE && vector3f_normalize_get_length(&ray) > k_real_epsilon)
 						{
-							material_effects_select_tags(effect_tag, false, &collision.point,
+							material_effects_select_tags(material_effects_tag, false, &collision.point,
 								c_surface_material_index(g_surface_material_none),
 								c_surface_material_index(collision.material_type), _material_effect_detonate,
 								_material_effect_first_variant, &sound_tags[0], &effect_tags[0],
@@ -463,7 +464,7 @@ void __stdcall liquid_draw(void *payload_data)
 				else if (fraction > 1.0f)
 					fraction = 1.0f;
 
-				// The length fraction controls the arc's amplitude and opacity.
+				// A distant target can extend the arc beyond its specified length. Only the curve input is clamped.
 				real amplitude = tag_function_evaluate(&arc->amplitude_curve, fraction, 0.0f);
 				real alpha_scale = tag_function_evaluate(&arc->alpha_curve, fraction, 0.0f);
 				long count = liquid_build_noise_arc(payload->is_weapon_view, copy_index << k_liquid_copy_seed_shift,
@@ -657,6 +658,7 @@ long __stdcall liquid_build_noise_arc(bool reduced, dword seed,
 		s_noise_pair const *sum = &sums[i];
 		real horizontal = sum->x;
 		real vertical = sum->y;
+		// The quadratic keeps +1 fixed and maps -1 to the negative of the bias. A bias of 1 leaves the noise alone.
 		if (definition->vertical_bias != 1.0f)
 		{
 			vertical = ((definition->vertical_bias + 1.0f) * 0.5f + vertical * ((1.0f - definition->vertical_bias) *

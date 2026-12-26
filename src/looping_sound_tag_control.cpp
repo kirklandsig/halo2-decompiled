@@ -20,11 +20,11 @@ static inline s_looping_sound_datum *looping_sound_get(long index)
 // @retail 0x18d290
 void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 {
-	long index = looping_sound_find_by_tag(tag_index);
+	long previous_active_index = looping_sound_find_by_tag(tag_index);
 
-	if (index != NONE)
+	if (previous_active_index != NONE)
 	{
-		s_looping_sound_datum *looping_sound = looping_sound_get(index);
+		s_looping_sound_datum *looping_sound = looping_sound_get(previous_active_index);
 		if (looping_sound->tag_index == tag_index)
 		{
 			looping_sound->is_active_for_tag = false;
@@ -40,20 +40,21 @@ void looping_sound_set_active_instance(long tag_index, long looping_sound_index)
 	}
 }
 
-// Tells the active loop of a tag to stop (e_looping_sound_ending). The configured fade takes precedence over
-// the fast one, of 0.01 seconds. The second lookup clears any second active mark without stopping that loop.
+// Request the ending given by e_looping_sound_ending. If both fade bits are set,
+// object_looping_sound_update uses the configured duration before considering the 0.01-second fade.
+// A second search by tag clears one more active mark without stopping that loop.
 // @retail 0x18d2e0
 void looping_sound_stop_with_mode(long tag_index, long mode)
 {
 	if (tag_index != NONE)
 	{
-		long index = looping_sound_find_by_tag(tag_index);
-		if (index != NONE)
+		long active_index = looping_sound_find_by_tag(tag_index);
+		if (active_index != NONE)
 		{
-			s_looping_sound_datum *looping_sound = looping_sound_get(index);
+			s_looping_sound_datum *looping_sound = looping_sound_get(active_index);
 			looping_sound->is_active_for_tag = false;
 			// Keep the second pool lookup for the stop bit, as in the original.
-			looping_sound_get(index)->is_stop_requested = true;
+			looping_sound_get(active_index)->is_stop_requested = true;
 
 			long second_active_index = looping_sound_find_by_tag(tag_index);
 			if (second_active_index != NONE)
@@ -78,8 +79,8 @@ void looping_sound_stop_with_mode(long tag_index, long mode)
 	}
 }
 
-// Fades out the active instance of the tag of each ambient or detached sound, if a track of it calls for
-// detached playback.
+// For each ambient or detached loop with a music or cinematic music track, fade the
+// instance marked active for its tag. That can be a different instance from the one visited.
 // @retail 0x18d3d0
 void looping_sound_fade_detached_sources(void)
 {
@@ -110,21 +111,21 @@ struct s_loop_fade_settings
 	real loop_fade_time;
 };
 
-struct s_loop_sound_globals_reference
+struct s_loop_sound_mix_reference
 {
 	byte unknown00[0x14];
-	long sound_globals_tag_index;
+	long sound_mix_index;
 };
 
-// The sound globals block must exist. Its tag reference can be NONE, which gives the default fade.
+// The sound globals block must exist. Its sound mix reference can be NONE, which gives the default fade.
 // @retail 0x18d6e0
 real looping_sound_get_fade_duration(void)
 {
 	real result = k_looping_sound_default_fade_seconds;
 	s_tag_header_globals *globals = g_globals_tag;
-	s_loop_sound_globals_reference *header =
-		globals->header ? (s_loop_sound_globals_reference *)globals->header_alt : NULL;
-	long tag_index = header->sound_globals_tag_index;
+	s_loop_sound_mix_reference *header =
+		globals->header ? (s_loop_sound_mix_reference *)globals->header_alt : NULL;
+	long tag_index = header->sound_mix_index;
 
 	if (tag_index != NONE)
 	{

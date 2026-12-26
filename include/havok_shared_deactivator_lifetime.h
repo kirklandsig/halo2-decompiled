@@ -6,7 +6,7 @@
 
 class c_havok_shared_deactivator;
 
-/* The factory records the allocation size so deletion can return the block under tag 0x26. */
+/* Return a newly allocated deactivator that always keeps its body awake. */
 c_havok_shared_deactivator *__cdecl havok_deactivator_create_no_sleep();
 
 #endif

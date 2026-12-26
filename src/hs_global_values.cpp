@@ -10,7 +10,8 @@
 #include "hs_scheduler.h"
 #include "hs_script_execution.h"
 
-// Bit 15 of the global index selects an external global. Each read refreshes its slot from the engine.
+// Bit 15 selects an external global. Refresh only the bytes its type uses, then return the full slot value.
+// Scenario globals already hold their current value in the pool.
 // @retail 0x209bc0
 long hs_global_get_value(short global_index)
 {
@@ -30,7 +31,8 @@ void hs_global_refresh_external(short global_index)
 		long index = global_index;
 		long slot = index & k_hs_global_index_mask;
 
-		// The repeated test matches the original's code.
+		// The repeated test matches the original's code. The outer test already excludes scenario globals, which need
+		// the offset.
 		if (!(index & k_hs_external_global_flag))
 		{
 			slot += k_hs_engine_global_count;
@@ -66,8 +68,6 @@ void hs_global_refresh_external(short global_index)
 		case _hs_type_unit_seat_mapping:
 			slot_value->value.d = global->address ? *(dword *)global->address : NONE;
 			goto done;
-
-		// Scenario references
 		case _hs_type_trigger_volume:
 			slot_value->value.s = global->address ? *(short *)global->address : (short)NONE;
 			goto done;
@@ -212,12 +212,15 @@ done:
 	}
 }
 
-// The typed header lookup changes the loads in the list walk. Keep both displacements in bytes.
+// The low 16 bits select the object header. Follow its object pointer to the flags.
+// Keep both offsets in bytes.
 #define HS_OBJECT_FLAGS(index) \
 	((dword *)(*(byte **)(g_object_headers->data + ((index) & 0xffff) * (long)sizeof(s_object_header_datum) + \
 		(long)offsetof(s_object_header_datum, object)) + (long)offsetof(s_object_common_datum, object_flags)))
 
-// Copy the value to its engine address, then mark any objects that need cleanup on deletion.
+/* A write updates the engine if the global has external storage. For object types 50 through 55
+   and object lists, the runtime sets bit 28 on each referenced object. This tells hs_on_object_deleted
+   to check the globals for references to the object. */
 // @retail 0x20a490
 void hs_global_commit_value(short global_index)
 {
@@ -226,8 +229,8 @@ void hs_global_commit_value(short global_index)
 		? g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask]->type
 		: g_scenario->globals[global_index & k_hs_global_index_mask].type;
 	long index = global_index;
-	long runtime_index = HS_GLOBAL_SLOT(index);
-	s_hs_global_value *slot_value = &((s_hs_global_value *)g_hs_global_values->data)[runtime_index];
+	long slot = HS_GLOBAL_SLOT(index);
+	s_hs_global_value *slot_value = &((s_hs_global_value *)g_hs_global_values->data)[slot];
 	if (external)
 	{
 		s_hs_external_global *global = g_hs_builtin_global_lookup_table[global_index & k_hs_global_index_mask];
@@ -266,8 +269,6 @@ void hs_global_commit_value(short global_index)
 			if (global->address)
 				*(dword *)global->address = slot_value->value.d;
 			break;
-
-		// Scenario references
 		case _hs_type_trigger_volume:
 			if (global->address)
 				*(word *)global->address = slot_value->value.w;
@@ -453,7 +454,7 @@ void hs_global_commit_value(short global_index)
 		}
 	}
 
-	// Both scenario and external globals can keep references to deleted objects.
+	// Mark objects referenced by either scenario or external globals.
 	if (type >= _hs_type_object && type <= _hs_type_scenery)
 	{
 		long object_index = slot_value->value.d;
@@ -466,7 +467,9 @@ void hs_global_commit_value(short global_index)
 	else if (type == _hs_type_object_list)
 	{
 		long reference_index;
-		for (long object_index = object_list_get_first_inlined(slot_value->value.d, &reference_index); object_index != NONE; object_index = script_list_advance_reference(&reference_index))
+		for (long object_index = object_list_get_first_inlined(slot_value->value.d, &reference_index);
+			object_index != NONE;
+			object_index = script_list_advance_reference(&reference_index))
 		{
 			dword *flags = HS_OBJECT_FLAGS(object_index);
 			*flags |= k_hs_object_referenced_flag;

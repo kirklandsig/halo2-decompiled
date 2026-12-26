@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-// Retreat to a perch when a target gets too close, or help an ally with suppressive fire.
+/* Two behaviors of an actor with a target: withdrawing to a perch from a target that is too close, and
+   waiting there (0xa), and supporting an ally who works against the same target (0xb). */
 
 #include "unit_request_dispatch.h"
 #include "base_definitions.h"
@@ -83,8 +84,9 @@ struct s_unit_action_state
 	}
 };
 
-// Give up a perch under fire once the initial delay expires. Otherwise wait
-// out the hold and bar both cover choices for the rest of this decision.
+// Arrival outside pose mode 5 ends the wait. In that pose, after a delay of up to half a second, threat
+// level 10 or higher makes the actor give up the perch and redraw both timers. Otherwise the 3 to 5 second
+// hold counts down. Expiry bars cover (0x2b) and this behavior for the rest of the decision.
 // @retail 0x1bf0f0
 short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -129,7 +131,7 @@ short __stdcall actor_behavior_cover_wait_evaluate(long actor_index, s_slot *slo
 	return result;
 }
 
-// A nearby target still counts briefly after the actor loses sight of it.
+// A perceived or just-lost target qualifies within twice the character's usual proximity distance.
 // @retail 0x1bef40
 short __stdcall actor_behavior_cover_wait_priority(long actor_index)
 {
@@ -170,8 +172,8 @@ bool __stdcall actor_behavior_cover_wait_start(long actor_index, s_slot *slot)
 	return true;
 }
 
-// Chooses a perch to wait at, when there is none yet, and moves the actor there. The perch must be at least 5
-// units from the actor and from the target, and 10 units from the target is preferred.
+// Choose a perch if needed and move there. Travel and target distance earn no bonus below 5 units.
+// The travel bonus peaks at 10 units. The target distance bonus stays at its maximum from 10 units on.
 // @retail 0x1bf230
 bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 {
@@ -206,7 +208,9 @@ bool __stdcall actor_behavior_cover_wait_move(long actor_index, s_slot *slot)
 			if (REFERENCE_EQUAL(state->wait.reference, g_firing_position_none))
 				goto done;
 		}
-		state->wait.reference = actor_adopt_firing_position(actor_index, state->wait.reference, displaced_actor_index, NULL, false, true);
+		// The search buffer has been released, so start movement without reusing its path.
+		state->wait.reference = actor_adopt_firing_position(actor_index, state->wait.reference,
+			displaced_actor_index, NULL, false, true);
 		result = !REFERENCE_EQUAL(state->wait.reference, g_firing_position_none);
 	}
 done:
@@ -242,7 +246,7 @@ void __stdcall actor_behavior_cover_wait_forget(long actor_index, s_slot *slot, 
 		state->wait.reference = g_firing_position_none;
 }
 
-// Tells whether the other actor still runs the given behavior against the same target.
+// Each actor has its own prop reference. Compare the underlying prop and check the ally's behavior stack.
 // @retail 0x1bf3f0
 bool actor_ally_shares_target_behavior(long actor_index, long other_index, short type)
 {
@@ -263,7 +267,8 @@ bool actor_ally_shares_target_behavior(long actor_index, long other_index, short
 	return result;
 }
 
-// Back the ally only while the target still qualifies for suppressive fire.
+// Starting support requires a target suitable for suppression. Once started, support can continue
+// after the target comes back into view.
 // @retail 0x1bf480
 short __stdcall actor_behavior_support_ally_priority(long actor_index)
 {
@@ -349,23 +354,23 @@ void __stdcall actor_behavior_support_ally_control(long actor_index, s_slot *slo
 	else if (view)
 	{
 		s_path_node_position point = view->last_seen_position;
-		point3f position;
+		point3f world_aim_point;
 
 		point.point.z += prop_state->sight_point_z - prop_state->position.z;
-		path_point_get_world_position(&point, &position);
+		path_point_get_world_position(&point, &world_aim_point);
 		actor->aiming_mode = _actor_aim_while_moving;
 		actor->aiming_direction_type = _actor_direction_point;
-		actor->aiming_target.point = position;
+		actor->aiming_target.point = world_aim_point;
 		actor->looking_mode = k_behavior_look_requested;
 		actor->looking_direction_type = _actor_direction_point;
-		actor->looking_target.point = position;
+		actor->looking_target.point = world_aim_point;
 		actor->unknown444 = NONE;
 		actor->wants_to_fire = true;
 		actor->ignores_visibility = true;
 		actor->has_point_target = true;
 		actor->requested_target_position = point;
 
-		// Use the firing pattern for this weapon and difficulty.
+		// Use the firing pattern blend for this weapon and difficulty.
 		if (weapon_index != NONE)
 		{
 			s_support_weapon_settings *weapon =
@@ -406,6 +411,7 @@ s_slot_handler_2 g_actor_behavior_cover_wait =
 	(t_slot_proc)actor_behavior_cover_wait_move, 0, actor_behavior_cover_wait_control
 };
 
+// The handler gets this mask at startup, as in the original.
 long g_actor_behavior_support_ally_mask = k_support_ally_states;
 
 s_slot_handler_2 g_actor_behavior_support_ally =
@@ -418,4 +424,5 @@ s_slot_handler_2 g_actor_behavior_support_ally =
 	},
 	0, 0, actor_behavior_support_ally_control
 };
-static c_slot_mask_initializer actor_support_ally_initialize_mask(g_actor_behavior_support_ally.head.mask, g_actor_behavior_support_ally_mask);
+static c_slot_mask_initializer actor_support_ally_initialize_mask(
+	g_actor_behavior_support_ally.head.mask, g_actor_behavior_support_ally_mask);

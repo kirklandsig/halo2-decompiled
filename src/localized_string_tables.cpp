@@ -99,7 +99,8 @@ void localized_text_copy(long tag_index, long string_handle, word *buffer)
 	}
 }
 
-/* Read the references and text into fixed physical memory in whole 512-byte sectors.
+/* The allocator rounds up to 4 KB pages, so each buffer also holds the last partial
+   sector when the read size is rounded up to 512 bytes.
    The game marks the table as loaded without checking either read result. */
 // @retail 0x1a01e0
 bool string_table_load(s_string_table *table)

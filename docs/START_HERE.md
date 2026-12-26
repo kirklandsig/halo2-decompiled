@@ -12,10 +12,10 @@ the [post-mortem](POSTMORTEM.md).
 
 No decompilation experience is needed. Some C helps.
 
-This is a community project. You'll be working alongside other contributors,
-many of them with AI agents of their own, and alongside the maintainer's
-automated Claude and Codex lanes. A draft pull request that says what you are
-working on keeps everyone out of each other's way, and everyone whose work is merged is credited in the
+This is a community project. Many contributors use AI agents. The maintainer
+also runs Claude and Codex agents in parallel, each on a separate task.
+These agents are called lanes. A draft pull request tells everyone which
+files you are working on. Everyone whose work is merged gets credit in the
 README's [community list](../README.md#the-community).
 
 ## 1. Set up (once)
@@ -27,8 +27,8 @@ The full check should match all 11,326 game functions and all 1,436 Havok functi
 
 ## 2. Choose something and say so
 
-Every function matches, so there is nothing left to claim. What is open is
-below: cleaner source, the whole-game build and the port.
+All game and Havok functions match. You can still improve the source,
+work on the whole-game build or contribute to the port.
 
 1. Look through the [open pull
    requests](https://github.com/kirklandsig/halo2-decompiled/pulls), so that
@@ -41,10 +41,10 @@ below: cleaner source, the whole-game build and the port.
 
 **Cleaner source.** Some functions match only through a workaround: inline
 assembly where C would do, a compiler barrier, a `volatile` or a pragma that
-retail's code does not call for. Others read fields by their raw offsets. Taking
-such a thing out is a real improvement, as long as every function still matches
-in the full check. Read a function's source notes before you start; they record
-what earlier attempts measured, and a form already tried is listed there.
+the original Xbox executable does not call for. Others read fields by their raw
+offsets. Remove a workaround or name a field if the full check keeps every
+match. First read the comments around the function for any changes others
+have tried and how they affected the compiled code.
 
 **The whole-game build.** Retail's tables, starting values and shared objects
 are open work too.
@@ -63,7 +63,7 @@ paste this prompt in your clone. Replace "none yet" with a task such as
 agent looks for one with you first.
 
 ```text
-You are helping with a matching decompilation of Halo 2 for the original Xbox, in this repository. A function counts as done only when the original compiler turns our C/C++ back into the retail executable's exact bytes; `python tools/check.py` decides that.
+You are helping with a matching decompilation of Halo 2 for the original Xbox. A function counts as done when `python tools/check.py` reports `matched`. It compares the original compiler's output with the retail executable, checking address fields separately from the other bytes.
 
 My task: none yet.
 
@@ -72,19 +72,21 @@ First read docs/START_HERE.md, README.md (Build and check), CONTRIBUTING.md, PRO
 Setup check. Stop and tell me if any step fails:
 1. `orig/default.xbe` exists (or `RETAIL_XBE` points to it) and its SHA-256 is 03215919bb7163259257d361f4c7bf802a7ab12aa85e2689436369b5c427935d.
 2. `sdk/xbox/bin/vc71/CL.Exe` exists (or `XDK_DIR` points to the `xbox` folder).
-3. If `build/report.json` exists, move it to an unused backup name. Run `python tools/check.py` with no addresses. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Expect exit 1 for library function 0x2cb510. Record its "matched N of M game functions" line, copy `config/functions.csv` to `build/baseline.csv`, and copy the new report to `build/baseline-report.json`.
+3. If `build/report.json` exists, move it to an unused backup name. Run `python tools/check.py` with no addresses. Expect exit 1 because library function 0x2cb510 differs.
+4. Confirm this run printed its final `address targets in ...` summary and created a new `build/report.json`. Record the `matched` lines for both game and Havok functions.
+5. Copy `config/functions.csv` to `build/baseline.csv` and the new report to `build/baseline-report.json`.
 
 Finding work, if my task above is "none yet":
 1. List the open pull requests with `gh pr list -R kirklandsig/halo2-decompiled`, or ask me to look at them on GitHub, and leave the files they name alone.
 2. Look through `src/` for files that read worse than the others: inline assembly or a `volatile` that a source note calls a workaround, a pragma around one function, or many raw offsets such as `*(long *)(x + 0x13c)`. Show me the three best options, small ones first, and say briefly why each is a good start.
 3. When I pick one, give me one line that says which files we take and what we do. I'll open a draft pull request with that line, or you open it with `gh pr create --draft` if I ask you to.
 
-Work only on the files my task covers.
 
 Work loop:
 1. List the `@retail` functions in my files. Start with the smallest that fits the task.
-2. Read its source notes and `python tools/disasm.py <va>`. Make one small change and keep the `// @retail` line.
-3. After each change, run `python tools/check.py --fast <va> ...` for the function and its matched callers and callees, in one command. It takes seconds, but only the plain check counts: before you keep a change and before you finish a function, run `python tools/check.py <va> ...` for them, and if a `CAVEAT` line appeared, trust the plain check (docs/DECOMPILING.md, "The fast check").
+2. Read the comments around the function. Run `python tools/disasm.py <va>` with the hexadecimal address from its `// @retail` line. Make one small change and keep that line.
+3. After each change, run `python tools/check.py --fast <va> ...` with the addresses of the function and its matched callers and callees in one command. After a header edit or branch switch, run the plain check first.
+   Before keeping a change or finishing a function, run `python tools/check.py <va> ...` for the same addresses. Trust the plain check if the results differ or the fast check prints `CAVEAT` (docs/DECOMPILING.md, "The fast check").
 4. Undo any change that loses a match.
 
 Rules:
@@ -113,11 +115,12 @@ the command and exit codes.
 
 ## 4. Open the pull request
 
-- Push your branch and mark the draft pull request ready.
-- Fill in the template's provenance checklist, and say what matched, what is
-  near, and any change outside your claim.
 - Commit with your GitHub no-reply email address
   (`<id>+<username>@users.noreply.github.com`).
+- Push your branch.
+- Fill in the template's provenance checklist. Say what matched, what is
+  near and what you changed outside the files named in your draft.
+- Mark the draft pull request ready.
 - You don't need to commit `config/functions.csv`; it is regenerated when your
   pull request is merged.
 

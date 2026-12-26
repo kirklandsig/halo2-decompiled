@@ -1,5 +1,5 @@
 // @flags /O2 /arch:SSE /Gr /GL-
-/* The constructor of a collision damage entry, called for each element of an array of them. */
+/* Initializes the entries in which the physics code collects damage to breakable surfaces. */
 
 #include "collision_damage_entry.h"
 

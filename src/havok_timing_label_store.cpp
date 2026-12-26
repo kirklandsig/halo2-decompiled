@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // The timing recorder stores one copy of each label per source address.
-// A three-word header precedes each copy in a growable byte array.
+// Each copy follows a three-word header containing zero, the original label address
+// and the padded byte count. Saved marks still contain the original addresses.
 #include "havok_growable_array.h"
 #include "havok_string_operations.h"
 #include "havok_memory_copy.h"
@@ -60,10 +61,11 @@ void c_havok_timing_label_store::havok_timing_keep_label(char const *text, unsig
 	{
 		length = havok_string_get_length(text) + 1;
 	}
-	unsigned int size = ((length - 1) & ~3) + 4;
-	s_havok_label_record *copy = (s_havok_label_record *)havok_byte_array_append_space(bytes, size + sizeof(s_havok_label_record));
+	unsigned int padded_size = ((length - 1) & ~3) + 4;
+	s_havok_label_record *copy = (s_havok_label_record *)havok_byte_array_append_space(
+		bytes, padded_size + sizeof(s_havok_label_record));
 	copy->field_0 = 0;
 	copy->text = text;
-	copy->size = size;
-	havok_memory_copy_bytes(copy + 1, text, size);
+	copy->size = padded_size;
+	havok_memory_copy_bytes(copy + 1, text, padded_size);
 }

@@ -32,7 +32,8 @@ bool __stdcall animation_blend_by_input(s_animation_state *state, long object_in
 	(void)&object_index;
 	(void)&control;
 	bool is_blended = false;
-	if ((object_index == NONE || !(((s_object_common_datum *)havok_object_get(object_index))->awake_ticks > 0)) && !(state->transition_flags & k_transition_waits_for_event_flag))
+	if ((object_index == NONE || !(((s_object_common_datum *)havok_object_get(object_index))->awake_ticks > 0)) &&
+		!(state->transition_flags & k_transition_waits_for_event_flag))
 	{
 		c_animation_channel *primary = &state->channels[_animation_channel_base];
 		c_animation_channel *secondary;

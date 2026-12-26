@@ -1,4 +1,6 @@
-/* The script interpreter runs scenario scripts and individual expressions. */
+/* The interpreter runs scenario scripts and individual expressions on threads. The signatures
+   below follow g_hs_functions_table. The numbers in brackets are function indices, with the
+   remaining entries in hs_game_evaluators.h. */
 
 #ifndef HS_SCRIPT_EXECUTION_H
 #define HS_SCRIPT_EXECUTION_H
@@ -9,63 +11,53 @@ struct s_hs_external_global;
 struct s_hs_builtin_signature;
 struct s_hs_three_parameter_function;
 
-/* The AI resumes the root expression through hs_thread_run_if_due. This function returns the new thread
-   index, or NONE if the script is not a command script or the thread pool is full. */
-long __fastcall hs_thread_start_command_script(short script_index);
-
-/* Constants and globals fill the result slot immediately. A call saves the destination in the current
-   frame and marks the thread so hs_thread_run initializes the new frame on its first visit. */
-void __fastcall hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
-
-/* The interpreter resumes the top frame until the thread sleeps, finishes or the scheduler stops. Outside
-   a running game it ignores waits for a future tick, but still honors negative sleep states. */
-void __fastcall hs_thread_run(long thread_index);
-
-/* The caller gets NONE if evaluation cannot start. Otherwise it gets the result slot even if the
-   expression sleeps before writing a result. The temporary thread is always released. */
-long __fastcall hs_evaluate_expression_immediately(long expression_index);
-
-/* The scheduler starts empty on a distributed client or when no scenario is loaded. Otherwise one
-   thread evaluates the globals in order before startup, dormant and continuous scripts get threads. */
-void __fastcall hs_scheduler_map_begin(void);
-
-/* A constant or global returns its value immediately. A call can sleep and returns NONE here even if it
-   finishes on its first run. Verbose evaluation also formats supported values. */
-long __stdcall hs_start_expression_thread(long expression_index, bool verbose);
-
-/* Check script globals only for objects marked by hs_global_commit_value. */
-void __stdcall hs_on_object_deleted(long object_index);
-
+/* External global indices select engine bindings here. Unbound strings use the empty string. */
 extern s_hs_external_global *g_hs_builtin_global_lookup_table[k_hs_engine_global_count];
 extern char const *g_hs_empty_string_default;
-extern s_hs_builtin_signature const g_hs_wake_script_signature;
-extern s_hs_builtin_signature const g_hs_script_suspend_signature;
-extern s_hs_builtin_signature const g_hs_greater_than_signature;
-extern s_hs_builtin_signature const g_hs_less_than_signature;
-extern s_hs_builtin_signature const g_hs_greater_or_equal_signature;
-extern s_hs_builtin_signature const g_hs_less_or_equal_signature;
-extern s_hs_builtin_signature const g_hs_equality_signature;
-extern s_hs_builtin_signature const g_hs_inequality_signature;
+
+/* [0 to 4] Sequencing, conditions and assignment */
+extern s_hs_builtin_signature const g_hs_sequence_signature;
+extern s_hs_builtin_signature const g_hs_random_sequence_signature;
 extern s_hs_builtin_signature const g_hs_conditional_branch_signature;
+/* This signature describes the clauses but has no evaluator. */
+extern s_hs_builtin_signature const g_hs_conditional_pairs_signature;
+extern s_hs_builtin_signature const g_hs_assignment_signature;
+
+/* [5 to 18] Logic, arithmetic and comparisons */
+extern s_hs_builtin_signature const g_hs_logical_and_signature;
+extern s_hs_builtin_signature const g_hs_logical_or_signature;
 extern s_hs_builtin_signature const g_hs_addition_signature;
 extern s_hs_builtin_signature const g_hs_subtraction_signature;
 extern s_hs_builtin_signature const g_hs_multiplication_signature;
 extern s_hs_builtin_signature const g_hs_division_signature;
 extern s_hs_builtin_signature const g_hs_minimum_signature;
 extern s_hs_builtin_signature const g_hs_maximum_signature;
-extern s_hs_builtin_signature const g_hs_logical_and_signature;
-extern s_hs_builtin_signature const g_hs_logical_or_signature;
+extern s_hs_builtin_signature const g_hs_equality_signature;
+extern s_hs_builtin_signature const g_hs_inequality_signature;
+extern s_hs_builtin_signature const g_hs_greater_than_signature;
+extern s_hs_builtin_signature const g_hs_less_than_signature;
+extern s_hs_builtin_signature const g_hs_greater_or_equal_signature;
+extern s_hs_builtin_signature const g_hs_less_or_equal_signature;
+
+/* [19 to 24] Sleep, wake, verbose evaluation and unit selection */
 extern s_hs_builtin_signature const g_hs_script_delay_signature;
+extern s_hs_builtin_signature const g_hs_script_suspend_signature;
 extern s_hs_builtin_signature const g_hs_condition_wait_signature;
-extern s_hs_builtin_signature const g_hs_random_sequence_signature;
-extern s_hs_builtin_signature const g_hs_sequence_signature;
-extern s_hs_builtin_signature const g_hs_unit_filter_signature;
-extern s_hs_builtin_signature const g_hs_assignment_signature;
+extern s_hs_builtin_signature const g_hs_wake_script_signature;
 extern s_hs_builtin_signature const g_hs_verbose_expression_signature;
-extern s_hs_builtin_signature const g_hs_conditional_pairs_signature;
+extern s_hs_builtin_signature const g_hs_unit_filter_signature;
+
+/* A discard call evaluates its arguments for their side effects. A no-operation call skips them.
+   Both return zero. The numbered entries retain their places in compiled scripts. */
+
+/* [81] Discard an object and an integer */
 extern s_hs_builtin_signature const g_hs_discard_object_integer_signature;
+
+/* [104] Alternate call to preload an object definition */
 extern s_hs_builtin_signature const g_hs_preload_definition_alias_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_116_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_120_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_121_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_122_signature;
@@ -75,6 +67,7 @@ extern s_hs_builtin_signature const g_hs_no_operation_132_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_133_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_134_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_135_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_147_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_148_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_149_signature;
@@ -112,8 +105,11 @@ extern s_hs_builtin_signature const g_hs_no_operation_180_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_181_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_182_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_183_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_191_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_246_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_270_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_271_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_272_signature;
@@ -122,15 +118,27 @@ extern s_hs_builtin_signature const g_hs_no_operation_274_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_275_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_276_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_277_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_282_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_283_signature;
+
+/* Evaluate and discard an AI selection. */
 extern s_hs_builtin_signature const g_hs_discard_inputs_300_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_301_signature;
+
+/* Evaluate and discard an AI selection and a boolean. */
 extern s_hs_builtin_signature const g_hs_discard_inputs_319_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_320_signature;
+
+/* Evaluate and discard an AI selection and a boolean. */
 extern s_hs_builtin_signature const g_hs_discard_inputs_323_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_338_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_357_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_457_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_458_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_463_signature;
@@ -138,8 +146,10 @@ extern s_hs_builtin_signature const g_hs_no_operation_464_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_465_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_466_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_467_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_506_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_507_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_511_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_512_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_513_signature;
@@ -180,6 +190,7 @@ extern s_hs_builtin_signature const g_hs_no_operation_548_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_549_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_550_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_551_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_564_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_565_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_572_signature;
@@ -187,18 +198,24 @@ extern s_hs_builtin_signature const g_hs_no_operation_573_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_574_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_575_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_578_signature;
+
+/* Evaluate and discard a string. */
 extern s_hs_builtin_signature const g_hs_discard_inputs_579_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_580_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_581_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_582_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_583_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_584_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_594_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_611_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_612_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_613_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_614_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_618_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_644_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_645_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_646_signature;
@@ -214,6 +231,7 @@ extern s_hs_builtin_signature const g_hs_no_operation_660_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_661_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_662_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_663_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_673_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_674_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_675_signature;
@@ -245,9 +263,11 @@ extern s_hs_builtin_signature const g_hs_no_operation_700_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_701_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_702_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_703_signature;
+
 extern s_hs_builtin_signature const g_hs_discard_three_reals_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_720_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_721_signature;
+
 extern s_hs_builtin_signature const g_hs_discard_long_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_724_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_725_signature;
@@ -297,6 +317,7 @@ extern s_hs_builtin_signature const g_hs_no_operation_775_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_776_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_777_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_778_signature;
+
 extern s_hs_builtin_signature const g_hs_discard_real_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_783_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_784_signature;
@@ -351,6 +372,7 @@ extern s_hs_builtin_signature const g_hs_no_operation_832_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_833_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_834_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_835_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_837_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_838_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_839_signature;
@@ -361,12 +383,44 @@ extern s_hs_builtin_signature const g_hs_no_operation_843_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_844_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_845_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_846_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_868_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_872_signature;
+
 extern s_hs_builtin_signature const g_hs_no_operation_903_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_904_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_905_signature;
 extern s_hs_builtin_signature const g_hs_no_operation_909_signature;
+/* This entry stores just its three parameter types after the common signature fields. */
 extern s_hs_three_parameter_function const g_hs_no_operation_910_signature;
+
+/* The AI resumes the root expression through hs_thread_run_if_due. This function returns the new thread
+   index, or NONE if the script is not a command script or the thread pool is full. */
+long __fastcall hs_thread_start_command_script(short script_index);
+
+/* Constants and globals fill the result slot immediately. A call saves the destination in the current
+   frame and marks the thread so hs_thread_run initializes the new frame on its first visit. */
+void __fastcall hs_thread_evaluate_expression(long thread_index, long *result, long expression_index);
+
+/* The interpreter resumes the top frame until the thread sleeps, finishes or the scheduler stops. Outside
+   a running game it ignores waits for a future tick, but still honors negative sleep states. */
+void __fastcall hs_thread_run(long thread_index);
+
+/* The caller gets NONE if evaluation cannot start. Otherwise it gets the result slot even if the
+   expression sleeps before writing a result. The temporary thread is always released. */
+long __fastcall hs_evaluate_expression_immediately(long expression_index);
+
+/* The scheduler starts empty on a distributed client or when no scenario is loaded. Otherwise one
+   thread evaluates the globals in order before startup, dormant and continuous scripts get threads. */
+void __fastcall hs_scheduler_map_begin(void);
+
+/* Return a constant or global immediately. Return NONE on failure or for a call, even when it
+   finishes on its first run. If this starts the scheduler, it also stops it before returning. */
+long __stdcall hs_start_expression_thread(long expression_index, bool verbose);
+
+/* For objects marked by hs_global_commit_value, clear direct references and remove the object
+   from lists held by script globals. Free a list when its last member goes away. */
+void __stdcall hs_on_object_deleted(long object_index);
 
 #endif

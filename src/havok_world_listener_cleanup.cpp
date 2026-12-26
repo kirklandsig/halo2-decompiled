@@ -27,7 +27,7 @@ class c_havok_world
 public:
 	char unknown0[0x23e];
 	char is_contact_threshold_enabled;
-	char unknown23f;
+	char uses_threshold_listener;
 	bool is_listener_registered;
 	char unknown241[0x13];
 	c_havok_owned_contact_listener *contact_threshold_listener;

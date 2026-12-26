@@ -7,7 +7,7 @@
 long c_havok_shape_collection::child_count()
 {
 	int count = 0;
-	for (int item = first(); item != -1; item = next(item))
+	for (int key = first(); key != NONE; key = next(key))
 	{
 		count++;
 	}

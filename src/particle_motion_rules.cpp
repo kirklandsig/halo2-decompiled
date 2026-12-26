@@ -30,7 +30,7 @@
 #include "globals.h"
 #include "structure_geometry.h"
 
-// Fills in an impact. The direction is made unit length first; one with no length becomes straight down.
+// Fills in an impact. A direction shorter than 0.0001 becomes straight down. Otherwise it is normalized.
 // @retail 0x2ba3e0
 void particle_impact_set(s_particle_impact *impact, point3f const *position, vector3f const *direction, vector3f const *normal,
 	c_particle_surface_material material)
@@ -59,7 +59,7 @@ s_particle_datum *particle_find_nearest_neighbor(s_particle_datum *particle, lon
 		velocity.j *= inverse;
 		velocity.k *= inverse;
 	}
-	real closest = 0.0f;
+	real closest_distance_squared = 0.0f;
 	while (index != NONE)
 	{
 		s_particle_datum *other = &((s_particle_datum *)g_particle_pool->data)[index & 0xffff];
@@ -70,20 +70,21 @@ s_particle_datum *particle_find_nearest_neighbor(s_particle_datum *particle, lon
 			delta.i = particle->position.x - other->position.x;
 			delta.j = particle->position.y - other->position.y;
 			delta.k = particle->position.z - other->position.z;
-			real distance = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k;
-			if (distance < closest || !result)
+			real distance_squared = delta.i * delta.i + delta.j * delta.j + delta.k * delta.k;
+			if (distance_squared < closest_distance_squared || !result)
 			{
 				result = other;
-				closest = distance;
+				closest_distance_squared = distance_squared;
 			}
 		}
 	}
 	return result;
 }
 
-// The difference between the two unit headings steers the particle toward its neighbor.
+// Steers the particle toward its neighbor's heading, regardless of where the neighbor is.
 // @retail 0x2b98b0
-void particle_add_alignment_force(s_particle_datum const *particle, s_particle_datum const *neighbor, real strength, vector3f *result)
+void particle_add_alignment_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
+	real strength, vector3f *result)
 {
 	vector3f a = particle->velocity;
 	vector3f b = neighbor->velocity;
@@ -105,7 +106,8 @@ PRIVATE __forceinline real particle_estimate_distance(real squared)
 
 // The neighbor attracts the particle outside the radius and repels it inside, with less force as the gap closes.
 // @retail 0x2b9750
-void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor, real radius, real strength, vector3f *result)
+void particle_add_spacing_force(s_particle_datum const *particle, s_particle_datum const *neighbor,
+	real radius, real strength, vector3f *result)
 {
 	if (fabs(strength) < 0.0001f)
 		return;
@@ -149,7 +151,7 @@ enum
 
 	_flocking_property_spacing = 0,  /* the distance to the nearest particle that it aims at */
 	_flocking_property_spacing_strength = 1,
-	_flocking_property_attraction_radius = 2,  /* the pull of the location grows with the distance and has its full strength here */
+	_flocking_property_attraction_radius = 2,  /* the pull equals the given strength here and keeps growing beyond it */
 	_flocking_property_attraction_strength = 3,
 	_flocking_property_alignment_strength = 4,  /* how much it turns to the heading of the nearest particle */
 	_flocking_property_look_ahead_distance = 5,
@@ -210,12 +212,13 @@ void particle_apply_motion_rule(s_particle_motion_rule const *definition, s_part
 
 // Applies each rule to the particle chain for one simulation step.
 // @retail 0x2ba3a0
-void particle_apply_motion_rules(s_particle_motion_rules const *rules, long first,
+void particle_apply_motion_rules(s_particle_motion_rules const *rules, long first_particle_index,
 	s_particle_system_datum *system, s_particle_location_datum const *location, real step_seconds)
 {
 	for (long i = 0; i < rules->count; ++i)
 	{
-		particle_apply_motion_rule(&rules->entries[i], system, first, location, step_seconds, rules->collision_mode);
+		particle_apply_motion_rule(&rules->entries[i], system, first_particle_index, location,
+			step_seconds, rules->collision_mode);
 	}
 }
 
@@ -384,9 +387,13 @@ void s_particle_motion_rule::particle_apply_flocking(
 		cache.mask |= requested;
 		next = particle->next_index;
 		s_particle_datum *nearest = particle_find_nearest_neighbor(particle, first);
-		real minimum_speed = particle_evaluate_scalar_property(&properties[_flocking_property_minimum_speed].property, cache.values);
-		real maximum_speed = particle_evaluate_scalar_property(&properties[_flocking_property_maximum_speed].property, cache.values);
-		real maximum_change = particle_evaluate_scalar_property(&properties[_flocking_property_maximum_change].property, cache.values);
+		real minimum_speed = particle_evaluate_scalar_property(
+			&properties[_flocking_property_minimum_speed].property, cache.values);
+		real maximum_speed = particle_evaluate_scalar_property(
+			&properties[_flocking_property_maximum_speed].property, cache.values);
+		real maximum_change = particle_evaluate_scalar_property(
+			&properties[_flocking_property_maximum_change].property, cache.values);
+
 		vector3f change;
 		change.k = change.j = change.i = 0.0f;
 		if (nearest)
@@ -397,9 +404,12 @@ void s_particle_motion_rule::particle_apply_flocking(
 			particle_add_alignment_force(particle, nearest,
 				particle_evaluate_scalar_property(&properties[_flocking_property_alignment_strength].property, cache.values), &change);
 		}
-		// The pull of the location
-		real attraction_strength = particle_evaluate_scalar_property(&properties[_flocking_property_attraction_strength].property, cache.values);
-		real attraction_radius = particle_evaluate_scalar_property(&properties[_flocking_property_attraction_radius].property, cache.values);
+
+		// A positive radius enables the pull toward the emitting location.
+		real attraction_strength = particle_evaluate_scalar_property(
+			&properties[_flocking_property_attraction_strength].property, cache.values);
+		real attraction_radius = particle_evaluate_scalar_property(
+			&properties[_flocking_property_attraction_radius].property, cache.values);
 		if (attraction_radius > 0.0f)
 		{
 			point3f const *center = &location->position;
@@ -522,9 +532,9 @@ real g_particle_collision_sweep_fraction = g_particle_immediate_impact_fraction;
 /* The collision test looks as many steps ahead as this, from one step behind the particle. */
 #define k_particle_collision_sweep_steps 12.0f
 
-// Lets particles bounce off what they hit, or die there, and starts their impact effects. A hit within the first sixth of
-// the sweep happens now. After a later one the test is due again at the next update, and after none only
-// k_particle_collision_test_interval updates on.
+// A hit before the first sixth of the sweep causes a bounce or death now and can start an impact effect.
+// A later hit is tested again next update. A miss skips the next k_particle_collision_test_interval
+// updates before testing again.
 // @retail 0x2b9060
 void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definition, s_particle_system_datum *system,
 	long first, real step_seconds, long collision_mode)
@@ -624,8 +634,10 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 			start.z -= displacement.k;
 			if (collision_trace_line(collision_flags, &start, &sweep, NONE, NONE, &collision))
 			{
-				// Two fields of the result are read by their offsets, here and in the bounce, to match the original's code.
-				if (g_particle_collision_sweep_fraction > *(real const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, t)))
+				// The sweep starts one step behind the particle. Its first sixth spans two steps. Two fields of the
+				// result are read by their offsets, here and in the bounce, to match the original's code.
+				if (g_particle_collision_sweep_fraction >
+					*(real const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, t)))
 				{
 					for (dword j = 0; j < 2 && remaining; ++j)
 					{
@@ -636,9 +648,11 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 							remaining &= ~bit;
 						}
 					}
-					// The bounce. The repeated sums are written this way to match the original's code.
+					// Friction reduces the tangential velocity and spin. Bounce reverses the normal component. The
+					// repeated sums are written this way to match the original's code.
 					vector3f *velocity = &particle->velocity;
-					vector3f const *normal = (vector3f const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, plane.n));
+					vector3f const *normal =
+						(vector3f const *)((byte const *)&collision + (long)offsetof(s_collision_test_result, plane.n));
 					real keep = 1.0f - values[_collision_property_friction];
 					real const *velocity_j = &velocity->j;
 					real const *velocity_k = &velocity->k;
@@ -675,7 +689,9 @@ void __stdcall particle_resolve_collisions(s_particle_motion_rule const *definit
 								switch (group)
 								{
 								case _tag_code_sound: particle_play_sound(particle, tag_index); break;
-								case _tag_code_material_effects: particle_play_material_effects(particle, &impact, definition_index, tag_index); break;
+								case _tag_code_material_effects:
+									particle_play_material_effects(particle, &impact, definition_index, tag_index);
+									break;
 								case _tag_code_effect: particle_spawn_effect(particle, &impact, tag_index); break;
 								}
 							}

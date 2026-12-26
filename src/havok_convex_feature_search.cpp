@@ -165,6 +165,8 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 			distances[i] = FLT_MAX;
 		}
 	}
+
+	// Put the two highest scores in slots 2 and 1. Keep the winning face's original index.
 	int best_face = 1;
 	if (distances[0] > distances[1])
 	{
@@ -195,6 +197,7 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 	{
 		return best_face;
 	}
+	// The tie breaker needs the signed projections in their original face order.
 	scores = dots;
 	return havok_tetrahedron_break_face_ties(vertices, point, scores.m128_f32);
 }
@@ -204,8 +207,8 @@ static int __cdecl havok_tetrahedron_select_separating_face(__m128 const *point,
 // Comparisons with the second shape's third vertex use a separate magnitude mask.
 static __declspec(align(16)) const unsigned long vertex_difference_mask[4] = {k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask, k_float_magnitude_mask};
 
-// Only the three position coordinates count when checking for duplicate vertices.
-inline bool search_points_close(__m128 const &first, __m128 const &second, __m128 const &mask)
+// Compare x, y and z without a tolerance. The vertex ID in the fourth lane can differ.
+inline bool search_same_position(__m128 const &first, __m128 const &second, __m128 const &mask)
 {
 	__m128 difference = _mm_sub_ps(first, second);
 	difference = _mm_and_ps(difference, mask);
@@ -233,7 +236,8 @@ struct s_havok_convex_penetration_result
 // @retail 0x303dd0
 int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state)
 {
-	// Build the starting simplex from the current feature vertices.
+	// Keep each support point in its own shape's frame and form the differences in the first frame.
+	// Start with one pair unless at least one feature has three or more vertices.
 	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
 	s_havok_penetration_seed simplex;
 	__m128 differences[k_simplex_max_vertex_count];
@@ -297,8 +301,10 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 		simplex.count = 1;
 	}
 
-	// Copy the returned simplex back and handle the single point pair case.
-	int status = havok_shapes_compute_penetration((long)first_shape, (long)second_shape, (s_havok_penetration_transform const *)transform, (long)&simplex, (long)differences, (long)&penetration);
+	int status = havok_shapes_compute_penetration((long)first_shape, (long)second_shape,
+		(s_havok_penetration_transform const *)transform, (long)&simplex, (long)differences, (long)&penetration);
+
+	// Copy three pairs back even when the search returned only one.
 	int vertex_index;
 	for (vertex_index = 0; vertex_index < 3; ++vertex_index)
 	{
@@ -325,24 +331,25 @@ int c_havok_convex_feature_search::havok_convex_find_penetration_features(c_havo
 
 	// Remove duplicate vertices from both features and transform the other shape into common space.
 	s.first_vertex_count = s.second_vertex_count = 3;
-	if (search_points_close(s.a[1], s.a[2], search_magnitude_mask()) || search_points_close(s.a[0], s.a[2], search_magnitude_mask()))
+	if (search_same_position(s.a[1], s.a[2], search_magnitude_mask()) ||
+		search_same_position(s.a[0], s.a[2], search_magnitude_mask()))
 	{
 		s.first_vertex_count = 2;
 	}
-	if (search_points_close(s.a[0], s.a[1], search_magnitude_mask()))
+	if (search_same_position(s.a[0], s.a[1], search_magnitude_mask()))
 	{
 		__m128 const &last = s.a[--s.first_vertex_count];
 		_mm_store_ps(s.a[0].m128_f32, last);
 	}
-	if (search_points_close(s.source_b[1], s.source_b[2], *(__m128 const *)vertex_difference_mask))
+	if (search_same_position(s.source_b[1], s.source_b[2], *(__m128 const *)vertex_difference_mask))
 	{
 		--s.second_vertex_count;
 	}
-	else if (search_points_close(s.source_b[0], s.source_b[2], *(__m128 const *)vertex_difference_mask))
+	else if (search_same_position(s.source_b[0], s.source_b[2], *(__m128 const *)vertex_difference_mask))
 	{
 		--s.second_vertex_count;
 	}
-	if (s.second_vertex_count >= 2 && search_points_close(s.source_b[0], s.source_b[1], search_magnitude_mask()))
+	if (s.second_vertex_count >= 2 && search_same_position(s.source_b[0], s.source_b[1], search_magnitude_mask()))
 	{
 		__m128 const &last = s.source_b[--s.second_vertex_count];
 		s.source_b[0] = last;
@@ -436,7 +443,8 @@ __forceinline bool search_new_point(__m128 const &first_corner, __m128 const &se
 // @retail 0x3048a0
 int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pair_support_shape const *first_shape, c_havok_pair_support_shape const *second_shape, c_query_transform const *transform, s_havok_convex_search_state *state, s_havok_convex_search_result *closest)
 {
-	// Load cached vertices for both shapes and transform the second shape's vertices into the first shape's space.
+	// Four 16-bit IDs share the cache, first shape first. Bytes 8 and 9 give the two counts.
+	// Keep the second shape's vertices in both frames so their original IDs survive the transform.
 	s_havok_convex_search_features &s = *(s_havok_convex_search_features *)this;
 	signed char *counts = (signed char *)state;
 	unsigned short *vertex_ids = (unsigned short *)state;
@@ -446,7 +454,8 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	s.second_vertex_count = counts[9];
 	((c_havok_convex_vertex_provider const *)first_shape)->vertices(vertex_ids, s.first_vertex_count, s.a);
 	__m128 *source = s.source_b;
-	((c_havok_convex_vertex_provider const *)second_shape)->vertices(vertex_ids + s.first_vertex_count, s.second_vertex_count, source);
+	((c_havok_convex_vertex_provider const *)second_shape)->vertices(
+		vertex_ids + s.first_vertex_count, s.second_vertex_count, source);
 	{
 		__m128 *target = s.b;
 		source = s.source_b;
@@ -471,7 +480,8 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		__m128 const &normal = s.normal;
 		float separation = search_dot(_mm_sub_ps(s.b[0], s.a[0]), normal);
 
-		// Run or skip penetration handling when the features overlap or the gap vanishes.
+		// The normal still has its original length. A sufficiently small projection also triggers
+		// penetration handling, even when feature reduction found a separating direction.
 		if (overlap || separation * separation * separation <= (FLT_EPSILON * tolerance) * length_squared)
 		{
 			if (!s.skip_penetration)
@@ -497,6 +507,9 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 			}
 			break;
 		}
+
+		// Try the first shape before the second on odd iterations and after it on even ones.
+		// Adding a vertex restarts the reduction immediately.
 		float threshold = length_squared * tolerance;
 		if ((iteration & 1) && s.first_vertex_count != state->first_vertex_limit && s.restricted_side != _restricted_side_first)
 		{
@@ -511,7 +524,8 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 		{
 			direction = search_inverse_direction(transform, s.normal);
 			search_support(second_shape, &direction, &s.source_b[s.second_vertex_count]);
-			if (search_new_point(s.source_b[0], s.source_b[1], s.source_b[2], s.source_b[s.second_vertex_count], s.second_vertex_count, direction, threshold))
+			if (search_new_point(s.source_b[0], s.source_b[1], s.source_b[2],
+				s.source_b[s.second_vertex_count], s.second_vertex_count, direction, threshold))
 			{
 				s.b[s.second_vertex_count] = search_transform(transform, s.source_b[s.second_vertex_count]);
 				int &count = s.second_vertex_count;
@@ -536,7 +550,8 @@ int c_havok_convex_feature_search::havok_convex_find_closest_features(c_havok_pa
 	__m128 const projected = _mm_mul_ps(_mm_sub_ps(s.b[0], s.a[0]), normal);
 	__m128 normal_length_squared = search_sum(_mm_mul_ps(s.normal, s.normal));
 	__m128 inverse_length_estimate = _mm_rsqrt_ss(normal_length_squared);
-	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f), _mm_mul_ss(_mm_mul_ss(normal_length_squared, inverse_length_estimate), inverse_length_estimate));
+	__m128 correction = _mm_sub_ss(_mm_set_ss(3.0f),
+		_mm_mul_ss(_mm_mul_ss(normal_length_squared, inverse_length_estimate), inverse_length_estimate));
 	__m128 inverse_length = _mm_mul_ss(_mm_mul_ss(_mm_set_ss(0.5f), inverse_length_estimate), correction);
 	closest->normal_and_distance = _mm_mul_ps(_mm_shuffle_ps(inverse_length, inverse_length, k_shuffle_splat_x), normal);
 	float distance;

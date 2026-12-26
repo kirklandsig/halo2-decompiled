@@ -144,7 +144,8 @@ bool __stdcall actor_behavior_vehicle_ram_start(long actor_index, s_slot *slot)
 	return result;
 }
 
-// A lost target or an expired drive timer starts recovery. Zero recovery ends the ram immediately.
+// Recovery begins when the target reference is cleared or the drive timer runs out.
+// Losing sight alone leaves the committed heading in effect.
 // @retail 0x1ab690
 short __stdcall actor_behavior_vehicle_ram_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -203,7 +204,8 @@ void __stdcall actor_behavior_vehicle_ram_control(long actor_index, s_slot *slot
 	}
 }
 
-// Count down the gunner's special fire delay even if there is no target to charge.
+// The charge starts only with a target. A _special_fire_gunner special attack blocks another for
+// three charge starts. Each start with such a weapon counts one off, even without a target.
 // @retail 0x1abcf0
 bool __stdcall actor_behavior_vehicle_charge_start(long actor_index, s_slot *slot)
 {
@@ -271,8 +273,8 @@ void __stdcall actor_behavior_vehicle_charge_update_controls(long actor_index, s
 	}
 }
 
-// Subtracts the closing distance before testing range. The relaxed test scales the alignment
-// range and the required cosine. A missing tracking view always fails.
+// Require a tracking view at any distance. Test facing only inside the predicted alignment range.
+// Continuing a charge reduces both the range and the required cosine to 80% of their starting values.
 // @retail 0x1ab950
 bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag_element *settings,
 	real closing_distance, bool is_relaxed)
@@ -301,9 +303,9 @@ bool actor_vehicle_has_charge_angle(long actor_index, long prop_ref_index, s_tag
 	return result;
 }
 
-// Tells whether a gap is left between the vehicle and the target after both radii and the distance gained
-// at the closing speed are taken off. That distance is the closing speed times closing_speed_scale (1 when
-// the settings give none); closing_distance_out receives it and may be NULL.
+// Project both velocities onto the line to the target. The scaled difference is the closing
+// distance, negative when the gap is growing. Subtract the driver's vehicle radius and, for
+// a mounted target, its vehicle radius too. The optional output receives the closing distance alone.
 // @retail 0x1aba50
 bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real *closing_distance_out)
 {
@@ -337,7 +339,7 @@ bool actor_vehicle_has_closing_room(long actor_index, long prop_ref_index, real 
 	return result;
 }
 
-// A charge needs a clear view and room to close before the vehicles meet.
+// A charge needs a clear view and room to close before reaching the target.
 // @retail 0x1abbc0
 short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 {
@@ -372,8 +374,8 @@ short __stdcall actor_behavior_vehicle_charge_priority(long actor_index)
 	return result;
 }
 
-// When the gap closes, ram or turn away to reposition. Only players on foot get a
-// difficulty-dependent chance to avoid the ram.
+// Continue while aligned and still able to close. Once the gap runs out, ram if allowed,
+// otherwise seek another firing position. Only a player on foot requires a difficulty roll.
 // @retail 0x1abda0
 short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -403,13 +405,16 @@ short __stdcall actor_behavior_vehicle_charge_evaluate(long actor_index, s_slot 
 				{
 					result = g_actor_behavior_result_continue;
 				}
-				else if (g_actor_behavior_handler_table[_behavior_vehicle_ram]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
-					(g_actor_behavior_handler_table[_behavior_vehicle_ram]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
+				else if (g_actor_behavior_handler_table[_behavior_vehicle_ram]->disabled_decision_stamp !=
+						g_actor_behavior_decision_stamp &&
+					(g_actor_behavior_handler_table[_behavior_vehicle_ram]->mask & g_actor_behavior_state_mask) ==
+						g_actor_behavior_state_mask &&
 					TEST_FIELD_BIT(SLOT_TYPE_BITS->can_ram) &&
 					actor_behavior_vehicle_ram_priority(actor_index) > 0 &&
 					(prop_node_state(prop)->vehicle_index != NONE ||
-					!((s_ai_prop *)g_props->data)[prop->prop_index & 0xffff].is_player_controlled ||
-					(random = random_draw_fraction(&g_random_seeds->deterministic_seed), game_get_campaign_modifier(k_ram_player_on_foot_chance_row) > random)))
+						!((s_ai_prop *)g_props->data)[prop->prop_index & 0xffff].is_player_controlled ||
+						(random = random_draw_fraction(&g_random_seeds->deterministic_seed),
+							game_get_campaign_modifier(k_ram_player_on_foot_chance_row) > random)))
 				{
 					result = _behavior_vehicle_ram;
 				}
@@ -430,7 +435,7 @@ struct s_ram_pathfinding_view
 	s_pathfinding_data *pathfinding;
 };
 
-// Stop at a blocking edge. A jump edge only stops the ram inside the arrival radius.
+// Stop at a blocking edge marked with k_edge_stops_ram_flag, or a jump edge inside the arrival radius.
 // @retail 0x1ab770
 bool __stdcall actor_behavior_vehicle_ram_move(long actor_index, s_slot *slot)
 {
@@ -477,7 +482,8 @@ s_slot_handler_2 g_actor_behavior_vehicle_ram =
 	},
 	(t_slot_proc)actor_behavior_vehicle_ram_move, 0, actor_behavior_vehicle_ram_control
 };
-static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavior_vehicle_ram.head.mask, g_actor_behavior_vehicle_ram_mask);
+static c_slot_mask_initializer actor_vehicle_ram_initialize_mask(g_actor_behavior_vehicle_ram.head.mask,
+	g_actor_behavior_vehicle_ram_mask);
 
 /* The charge is open to drivers in alert states 6 to 9. */
 long g_actor_behavior_vehicle_charge_mask = k_charge_driver_mask;
@@ -486,9 +492,11 @@ s_slot_handler_2 g_actor_behavior_vehicle_charging =
 {
 	{
 		_behavior_vehicle_charging, _slot_with_callbacks, 0, k_initial_decision_stamp, 0,
-		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate, actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
+		actor_behavior_vehicle_charge_priority, actor_behavior_vehicle_charge_evaluate,
+		actor_behavior_vehicle_charge_start, actor_behavior_vehicle_charge_stop, NONE, {0},
 		0, 0, 0, 0, 0, 0, 0
 	},
 	(t_slot_proc)actor_behavior_vehicle_charge_move, 0, actor_behavior_vehicle_charge_update_controls
 };
-static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charging.head.mask, g_actor_behavior_vehicle_charge_mask);
+static c_slot_mask_initializer actor_vehicle_charge_initialize_mask(g_actor_behavior_vehicle_charging.head.mask,
+	g_actor_behavior_vehicle_charge_mask);

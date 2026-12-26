@@ -64,7 +64,8 @@ static inline void local_rigid_body_linear_velocity_get(long rigid_body_index, s
 	}
 }
 
-/* the animation that moves the character: the indices of its graph and of the animation in it */
+// As in c_animation_in_graph, graph_index is NONE for the character's own graph
+// or an index into its inheritance list. animation_index selects an animation in that graph.
 struct s_tracking_location
 {
 	short graph_index;
@@ -83,8 +84,8 @@ struct s_tracked_point
 	bool has_pending_offset;
 };
 
-// Starts moving a character by its animation from its present position. is_vertical tells whether the
-// movement is vertical. The stores through volatile pointers match the original's code.
+// Start tracking at the object's world position, with no previous animation. Mode 5 also takes the movement direction
+// from the vertical control. The stores through volatile pointers match the original's code.
 // @retail 0x1fc2f0
 void character_physics_begin_animation_tracking(s_tracked_point *tracked, point3f const *point, bool is_vertical)
 {
@@ -115,13 +116,12 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 
 	vector3f *velocity = &tracked->velocity;
 	vector3f linear_velocity;
-	real magnitude = vector3f_normalize_get_length(velocity);
+	real animation_speed = vector3f_normalize_get_length(velocity);
 
-	if (magnitude > k_animation_exit_speed_threshold)
+	if (animation_speed > k_animation_exit_speed_threshold)
 	{
 		local_rigid_body_linear_velocity_get(k_character_root_rigid_body_index, component, &linear_velocity);
 
-		// The compiler keeps these copies separate from the volatile direction reads.
 		real linear_i = linear_velocity.i;
 		real linear_j = linear_velocity.j;
 		real linear_k = linear_velocity.k;
@@ -133,9 +133,9 @@ void character_physics_end_animation_tracking(long object_index, s_tracked_point
 
 		if (speed_along_animation > k_animation_exit_speed_threshold)
 		{
-			magnitude -= k_animation_exit_speed_threshold;
-			if (speed_along_animation > magnitude)
-				speed_along_animation = magnitude;
+			animation_speed -= k_animation_exit_speed_threshold;
+			if (speed_along_animation > animation_speed)
+				speed_along_animation = animation_speed;
 
 			vector3f correction;
 			local_scale3d(velocity, speed_along_animation, &correction);
@@ -170,7 +170,7 @@ struct s_tracking_result
 	long direction;
 };
 
-// Vertical animations use the sign of the climb control to choose up, down or idle.
+// Vertical animations use the sign of the vertical control to choose up, down or idle.
 // @retail 0x1fc620
 void character_physics_choose_vertical_direction(s_tracking_result *result,
 	s_tracking_source const *source, s_tracking_target const *target)
@@ -211,7 +211,8 @@ struct s_tracking_output
 	point3f point;
 };
 
-// End tracking if the same animation has drifted too far from the body. Apply any queued offset once.
+// Request the end of the mode if the same animation has drifted too far from the body.
+// A queued offset still applies once, relative to the object's world position.
 // @retail 0x1fc660
 void character_physics_check_animation_alignment(s_tracked_point *tracked,
 	s_tracking_state const *state, s_tracking_output *output)
@@ -244,9 +245,9 @@ void character_physics_track_animation_motion(s_tracked_point *tracked,
 {
 	vector3f velocity;
 	vector3f delta;
-	real limit;
+	real correction_threshold;
 
-	// Taking the address keeps the tracking pointer on the stack for the alignment check.
+	// Check against the previous animation before recording this tick's animation below.
 	s_tracked_point *const *tracked_reference = &tracked;
 	character_physics_check_animation_alignment(*tracked_reference, state, output);
 
@@ -257,16 +258,16 @@ void character_physics_track_animation_motion(s_tracked_point *tracked,
 	vector3d_from_points3d(&state->physics_origin, (point3f const *)&velocity, &velocity);
 	local_scale3d(&velocity, (real)ticks_per_second, &velocity);
 
-	// Limit the correction while the same animation continues.
+	// For the same animation, a velocity error at or above the threshold gets a fixed correction.
 	vector3d_from_points3d((point3f const *)&state->velocity, (point3f const *)&velocity, &delta);
-	(void)delta.i; /* read without effect, to match the original's code */
+	(void)delta.i; /* Keep this otherwise unused read, to match the original's code. */
 	real length_squared = length_sq3f(&delta);
-	limit = g_game_time_globals->seconds_per_tick * k_animation_velocity_correction_speed;
-	if (!(limit * limit > length_squared) &&
+	correction_threshold = g_game_time_globals->seconds_per_tick * k_animation_velocity_correction_speed;
+	if (!(correction_threshold * correction_threshold > length_squared) &&
 		tracked->location.graph_index == state->location.graph_index &&
 		tracked->location.animation_index == state->location.animation_index)
 	{
-		real scale = limit / ((real)sqrt(length_squared) * g_game_time_globals->seconds_per_tick);
+		real scale = correction_threshold / ((real)sqrt(length_squared) * g_game_time_globals->seconds_per_tick);
 
 		vector3f correction;
 		local_scale3d(&delta, scale, &correction);

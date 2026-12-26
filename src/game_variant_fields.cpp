@@ -35,8 +35,8 @@ void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant
 void __stdcall game_variant_map_reset_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_tiebreaker_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_optional_team_field(long *type, long *offset, u_variant_field_parameter *parameter);
-void __stdcall function_236bbe(long *type, long *offset, u_variant_field_parameter *parameter);
-void __stdcall function_236be5(long *type, long *offset, u_variant_field_parameter *parameter);
+void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter);
+void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_living_players_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_lives_field(long *type, long *offset, u_variant_field_parameter *parameter);
 void __stdcall game_variant_respawn_time_field(long *type, long *offset, u_variant_field_parameter *parameter);
@@ -104,7 +104,7 @@ t_variant_field_info g_game_variant_fields_table[k_variant_setting_count] =
 	game_variant_score_limit_field, game_variant_score_limit_field,
 	game_variant_time_limit_field, game_variant_map_reset_field,
 	game_variant_tiebreaker_field, game_variant_optional_team_field,
-	function_236bbe, function_236be5,
+	game_variant_setting_0e_field, game_variant_setting_0f_field,
 	// 0x10 through 0x1f
 	game_variant_lives_field, game_variant_respawn_time_field,
 	game_variant_suicide_penalty_field, game_variant_shields_field,
@@ -183,7 +183,7 @@ void __stdcall game_variant_score_limit_field(long *type, long *offset, u_varian
 void __stdcall game_variant_time_limit_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_long;
-	*offset = offsetof(s_game_variant, round_time_limit);
+	*offset = offsetof(s_game_variant, round_time_limit);  // Seconds per round.
 	parameter->scale = 1.0f;
 }
 
@@ -216,19 +216,19 @@ void __stdcall game_variant_optional_team_field(long *type, long *offset, u_vari
 
 // Menu setting 0x0e accepts 0 through 2 and defaults to 0.
 // @retail 0x236bbe
-void __stdcall function_236bbe(long *type, long *offset, u_variant_field_parameter *parameter)
+void __stdcall game_variant_setting_0e_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_long;
-	*offset = offsetof(s_game_variant, unknown58);
+	*offset = offsetof(s_game_variant, menu_setting_0e);
 	parameter->scale = 1.0f;
 }
 
 // Menu setting 0x0f accepts 0 through 16 and defaults to 16.
 // @retail 0x236be5
-void __stdcall function_236be5(long *type, long *offset, u_variant_field_parameter *parameter)
+void __stdcall game_variant_setting_0f_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_long;
-	*offset = offsetof(s_game_variant, unknown74);
+	*offset = offsetof(s_game_variant, menu_setting_0f);
 	parameter->scale = 1.0f;
 }
 
@@ -462,7 +462,7 @@ void __stdcall game_variant_carrier_camouflage_field(long *type, long *offset, u
 void __stdcall game_variant_bomb_arming_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_short;
-	*offset = offsetof(s_game_variant, flag.bomb_arming_time);
+	*offset = offsetof(s_game_variant, flag.bomb_arming_time);  // Seconds to charge the bomb.
 	parameter->scale = 1.0f;
 }
 
@@ -470,6 +470,7 @@ void __stdcall game_variant_bomb_arming_field(long *type, long *offset, u_varian
 void __stdcall game_variant_bomb_fuse_field(long *type, long *offset, u_variant_field_parameter *parameter)
 {
 	*type = _variant_short;
+	// A zero fuse gives the planted bomb 10 seconds, but the HUD measures its remaining fraction against 5.
 	*offset = offsetof(s_game_variant, flag.bomb_fuse_time);
 	parameter->scale = 1.0f;
 }
@@ -715,7 +716,7 @@ void __stdcall game_variant_team_limit_field(long *type, long *offset, u_variant
 	parameter->scale = 1.0f;
 }
 
-// The callback selects the field at runtime. For integers, round the reciprocal before multiplying.
+// Every numeric setting in this table has scale 1. The integer cases round the reciprocal before multiplying.
 // @retail 0x2373be
 void game_variant_set_setting(long setting_index, void *variant, long field_store_amount)
 {

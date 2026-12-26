@@ -51,7 +51,7 @@ struct s_chain_node
 CHECK_SIZE(s_chain_node, 0x20);
 
 // Each segment starts at a node and the last ends at the tip. Only chains with at least two
-// segments swing. idle_ticks counts updates since antenna_catch_up last reset the chain.
+// segments swing. idle_ticks counts updates since antenna_catch_up last reset it.
 struct s_chain_record
 {
 	short salt;
@@ -130,7 +130,8 @@ void __stdcall antennas_pool_forget()
 }
 
 // Creates an antenna on an object, with its nodes in the rest shape of its definition. It starts at the
-// origin of the world, and antenna_follow_marker takes it to its object. Returns NONE if the pool is full.
+// origin of the world. Swinging chains follow the object's marker on their first simulation step.
+// Returns NONE if the pool is full.
 // @retail 0x115da0
 long __stdcall antenna_chain_create(long tag_index, long object_index)
 {
@@ -194,17 +195,18 @@ long __stdcall antenna_chain_create(long tag_index, long object_index)
 }
 
 // @retail 0x115ff0
-void __stdcall antenna_chain_release(long index)
+void __stdcall antenna_chain_release(long antenna_index)
 {
-	record_pool_release(g_antennas, index);
+	record_pool_release(g_antennas, antenna_index);
 }
 
 // Resets the idle counter of a swinging antenna. If more than five frame updates have passed since the last
 // reset, the antenna first catches up with three steps of a twentieth of a second each.
 // @retail 0x116010
-void __stdcall antenna_catch_up(long unused, long index)
+void __stdcall antenna_catch_up(long unused, long antenna_index)
 {
-	s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & k_datum_index_mask) * sizeof(s_chain_record));
+	s_chain_record *record = (s_chain_record *)
+		(g_antennas->data + (antenna_index & k_datum_index_mask) * sizeof(s_chain_record));
 	s_chain_definition *definition = (s_chain_definition *)g_tag_instances[record->tag_index & k_datum_index_mask].bytes;
 	if (!record->fixed)
 	{
@@ -225,12 +227,13 @@ PRIVATE void __stdcall chain_draw_empty(long, long)
 
 // Queues an antenna for sorted drawing at the place where it is attached, in the view render group only.
 // @retail 0x116080
-void __stdcall antenna_queue_draw(short render_group, long index)
+void __stdcall antenna_queue_draw(short render_group, long antenna_index)
 {
 	if (render_group == _render_queue_view)
 	{
-		s_chain_record *record = (s_chain_record *)(g_antennas->data + (index & k_datum_index_mask) * sizeof(s_chain_record));
-		transparent_queue_add_object_callback(record->object_index, index, &record->origin, chain_draw_empty);
+		s_chain_record *record = (s_chain_record *)
+			(g_antennas->data + (antenna_index & k_datum_index_mask) * sizeof(s_chain_record));
+		transparent_queue_add_object_callback(record->object_index, antenna_index, &record->origin, chain_draw_empty);
 	}
 }
 
@@ -275,7 +278,8 @@ void __stdcall antenna_simulate(s_chain_record *record, s_chain_definition *defi
 			real inverse_dt = 1.f / dt;
 			s_chain_node *node = &record->nodes[i];
 
-			// The tip uses the last segment a second time.
+			// Node i takes its length and stiffness from segment i, but its rest position
+			// comes from segment i - 1. The tip reuses the last segment for both.
 			s_chain_segment *segment = &definition->segments[i == definition->segment_count ? definition->segment_count - 1 : i];
 			real stiffness = definition->stiffness * segment->stiffness;
 			++node->ticks;

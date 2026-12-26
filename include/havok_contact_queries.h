@@ -11,38 +11,42 @@
 
 struct s_query_hit;
 
+/* A ray collector lowers the fraction as it accepts closer hits. */
 class c_query_callback
 {
 public:
 	virtual void query(s_node *node, s_query_hit const *hit) = 0;
 	virtual ~c_query_callback() {}
-	real fraction;
+	real fraction; // Starts at one. Hits at the far endpoint are excluded.
 };
 
+/* The vehicle keeps one result per ground sphere. Check found before using the point or normal. */
 struct s_query_batch_result
 {
 	bool found;
 	byte unknown01[3];
-	real fraction;
+	real fraction; // Distance from the sphere center in world units, FLT_MAX on a miss
 	c_surface_material_index material;
 	byte unknown0a[2];
 	point3f position;
 	vector3f normal;
-	long index;
-	long other_index;
+	long hit_component_index; // NONE for a structure surface or a miss
+	long hit_rigid_body_index; // Body within the hit component, or NONE
 	bool has_surface_velocity;
 	byte unknown2d[3];
-	vector3f surface_vector;
+	vector3f surface_vector; // World units per second when has_surface_velocity is set
 };
 
-/* Finds the nearest ground contact for each vehicle sphere. The upward component of the contact normal
-   must exceed the slope threshold in minimum_normal_z. */
+/* Initializes count results to misses, even without a query shape. Keeps the nearest eligible contact
+   per sphere whose upward normal component exceeds minimum_normal_z.
+   A closer candidate can supply material or surface motion even if it fails the slope test. */
 void __stdcall havok_component_query_ground_contacts(
 	long component_index, real minimum_normal_z, s_query_batch_result *results, long count);
 
-/* Tests every pair of bodies and keeps the smallest signed separation. The contact point lies on body B,
-   so moving along the normal by that separation gives the point on A. */
+/* Returns the points with the least signed separation in world units. Moving point_b along the normal
+   by that distance gives point_a. Returns false without writing for NONE or a component outside the
+   world. If no pair reports a point, returns false with distance set to FLT_MAX. */
 bool __stdcall havok_components_find_closest_points(
-	long component_a, long component_b, point3f *a, point3f *b, real *distance);
+	long component_a, long component_b, point3f *point_a, point3f *point_b, real *distance);
 
 #endif

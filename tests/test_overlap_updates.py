@@ -1,7 +1,8 @@
-"""Retail overlap filtering and notification through actual temporary arrays.
+"""Compare how the retail and rebuilt game update a query volume's overlaps.
 
-Broadphase, filter, listener and allocator virtuals are synthetic. Array
-construction, growth, copying and destruction execute from each real image.
+Pytest supplies both images through solver_images. Unicorn runs the overlap
+and array code in each image. The test supplies the broad phase, filter,
+listener and allocator callbacks and compares their order and arguments.
 """
 import struct
 
@@ -26,6 +27,11 @@ def symbol(mapping, name):
 
 
 def initial(seed, overflow):
+    """Build the initial heap with listener kinds selected by seed.
+
+    The world requests room for 16 pairs of eight bytes each. With overflow
+    set, the allocator has no free stack space and must supply a separate block.
+    """
     data = bytearray(b'\xcd' * 65536)
     def put(at, fmt, *values):
         struct.pack_into('<' + fmt, data, at - HEAP, *values)
@@ -42,6 +48,8 @@ def initial(seed, overflow):
         STACK_BLOCK if overflow else 0x12340000)
     put(MEMORY_TABLE + 16, '2I', ALLOCATE, RELEASE)
     put(MEMORY_TABLE + 36, '2I', OVERFLOW, FREE_OVERFLOW)
+    # The volume's collidable starts at +12. Within each collidable the
+    # broad-phase handle starts at +16, its kind is at +24 and its listener at +32.
     put(OBJECT + 12 + 24, 'I', 0)
     put(OBJECT + 12 + 32, 'I', OBJECT)
     for index, (other, listener) in enumerate(zip(OTHERS, LISTENERS)):
@@ -65,6 +73,7 @@ class Run:
             uc.mem_map(0, 4096)
         except Exception:
             pass
+        # Unicorn maps fs:[0] to address zero. Check that the exception chain is restored.
         self.put(0, 'I', 0x12345678)
         self.put(allocator, 'I', MEMORY)
         self.hook_id = uc.hook_add(UC_HOOK_CODE, self.hook)
@@ -76,6 +85,10 @@ class Run:
         self.uc.mem_write(at, struct.pack('<' + fmt, *values))
 
     def done(self, sp, cleanup, result=0xabcdef01):
+        """Return from a callback with result in EAX and pop cleanup bytes of arguments.
+
+        Overwrite ECX and EDX so the caller cannot rely on their previous values.
+        """
         for reg, value in [(r.UC_X86_REG_EAX, result), (r.UC_X86_REG_ECX, 0xdead1234),
                            (r.UC_X86_REG_EDX, 0xbeef5678)]:
             self.uc.reg_write(reg, value)
@@ -83,6 +96,7 @@ class Run:
         self.uc.reg_write(r.UC_X86_REG_ESP, sp + 4 + cleanup)
 
     def hook(self, uc, pc, size, unused):
+        """Count calls to the image's array helpers and simulate the virtual calls at STOP + 16*i."""
         if pc in self.helpers:
             self.calls[self.helpers[pc]] += 1
         if pc < ALLOCATE or pc > CHANGED or (pc - STOP) % 16:
@@ -91,7 +105,10 @@ class Run:
         if pc == BOX:
             assert receiver == OBJECT
             box = self.words(sp + 4)[0]
-            bits = [0x3f800000, 0xbf800000, 0, 0x80000000, 0x7f800000, 0xff800000, 0x7fc12345, self.seed]
+            # The query must receive both four-float bounds bit for bit,
+            # including signed zeros, infinities and the NaN payload.
+            bits = [0x3f800000, 0xbf800000, 0, 0x80000000,
+                    0x7f800000, 0xff800000, 0x7fc12345, self.seed]
             self.put(box, '8I', *bits)
             self.events.append(('box', tuple(bits)))
             self.done(sp, 4)
@@ -100,6 +117,7 @@ class Run:
             box, self.pairs = self.words(sp + 4, 2)
             assert tuple(self.words(box, 8)) == self.events[-1][1]
             data, count, flags, block, capacity = self.words(self.pairs, 5)
+            # The high bit marks borrowed storage. The low bits hold the capacity in pairs.
             assert (data, count, flags, block, capacity) == (STACK_BLOCK, 0, 0x80000010, STACK_BLOCK, 16)
             self.put(self.pairs + 4, 'i', self.count)
             for index in range(max(0, self.count)):
@@ -122,8 +140,8 @@ class Run:
                     uc.mem_write(replacement, bytes(uc.mem_read(data, 128)))
                     self.put(self.pairs, 'I', replacement)
                     data = replacement
-                # The candidate is loaded again after filtering; replace all
-                # remaining entries with a valid different handle.
+                # Rewrite every pair, including the one being filtered. The
+                # caller reads its handle again when appending the candidate.
                 for index in range(count):
                     self.put(data + index * 8 + 4, 'I', OTHERS[11] + 16)
                 if self.filters == 1 and count > 3:
@@ -138,8 +156,8 @@ class Run:
                 assert flag == 1
             self.events.append(('add' if pc == ADD else 'remove', receiver, other, flag))
             if self.mutate and receiver == OBJECT:
-                # Mirrored dispatch must observe listener-kind changes made
-                # by the object's own callback.
+                # Only kind 2 receives a matching callback on the other volume.
+                # Change the kind before the caller decides whether to send it.
                 self.put(other + 24, 'I', 0 if self.words(other + 24)[0] == 2 else 2)
                 self.put(other + 32, 'I', LISTENERS[11])
             self.done(sp, 8 if pc == ADD else 4)
@@ -158,6 +176,7 @@ class Run:
         elif pc == ALLOCATE:
             assert receiver == MEMORY
             size, tag = self.words(sp + 4, 2)
+            # Candidate arrays use tag 0x12 and double from one four-byte pointer.
             assert size in (4, 8, 16, 32, 64) and tag == 0x12
             block = self.next_block
             self.next_block += 128
@@ -172,6 +191,7 @@ class Run:
             self.done(sp, 12)
 
     def run(self):
+        """Run one refilter call and return the heap, callback events and helper call counts."""
         uc, sp = self.uc, STACK + 0x8000 + self.seed % 4 * 4
         uc.mem_write(STACK, b'\xcc' * 65536)
         self.put(sp, '3I', STOP, OBJECT, self.notify)
@@ -200,6 +220,7 @@ class Run:
             uc.hook_del(self.hook_id)
 
 
+# x87 control words for single, double and extended precision.
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 @pytest.mark.parametrize('overflow,mutate', [(False, False), (True, False), (False, True),
     (True, True), (False, 'relocate'), (True, 'relocate')])

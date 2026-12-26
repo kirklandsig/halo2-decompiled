@@ -1,11 +1,13 @@
 # Channel bandwidth
 
 A channel has three limits. Its budget is in bits per second, its burst in bytes and its packet
-rate in packets per second. Sent bits include unacknowledged packets. Delivered bits come from
-acknowledged bytes. Sending more can raise only the first measure.
+rate in packets per second. The send rate counts all bytes sent. The delivery rate counts
+only acknowledged bytes. Sending more packets can raise the send rate without improving
+delivery.
 
-`network_observer_update_channel_budgets` shares the budget among eligible channels. An
-inactive simulation callback has a lower packet rate cap. For a nonnegative budget the burst
+`network_observer_update_channel_budgets` divides the budget equally among established
+channels whose connections have a simulation callback. An inactive callback limits the
+rate to one packet every two frames. For a nonnegative budget the burst
 covers the average round trip plus twice its deviation. Multiply that time in milliseconds by
 the budget and divide by 8000 to get bytes. The configured minimum still applies. Probes and
 cuts use a separate set of limits for each channel.
@@ -23,9 +25,11 @@ none can rise.
 | 1 | Undo the trial, even if it was too short |
 | 2 | Cut the budget because delay has grown too far |
 
-A short trial does not count as a failure. For longer trials, result 1 counts as a failure if
-delay exceeds the baseline tolerance. Repeated failures can raise the baseline or cut the
-budget below its saved value.
+The observer measures elapsed time from the start of its measurement cycle. Before
+`probe_readiness_time` elapses, result 1 does not count as a failure. After that, result 1
+counts as a failure only if the smoothed round trip time minus the smoothed interval
+between acknowledgements exceeds the baseline plus the allowed tolerance. Repeated
+failures can raise the baseline or cut the budget below its saved value.
 
 A new low round trip time resets the baseline and failure count. A cut during backoff also
 lowers the saved limits, so restoring them cannot undo the cut. Only a sufficiently long sample

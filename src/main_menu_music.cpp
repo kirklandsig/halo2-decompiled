@@ -21,8 +21,6 @@ enum
 	k_music_change_milliseconds = 6000
 };
 
-#define k_minimum_silence_for_progress_ms 1.0f
-
 /* The idle timer clears this flag one silence interval before the attract movie is due. */
 extern bool g_attract_mode_music_allowed;
 
@@ -222,7 +220,7 @@ real main_menu_music_silence_fraction(s_main_menu_music const *music)
 		real silence_time = (real)(long)main_menu_music_silence_time();
 		real elapsed = (real)(GetTickCount() - music->stop_tick);
 
-		if (silence_time > k_minimum_silence_for_progress_ms)
+		if (silence_time > 1.0f)
 		{
 			result = elapsed / silence_time;
 			if (result < 0.0f)

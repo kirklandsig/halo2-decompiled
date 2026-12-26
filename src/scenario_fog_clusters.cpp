@@ -22,8 +22,9 @@ struct s_fog_structure_bsp
 
 struct s_structure_bsp_planes_view;
 
-/* Follow portals less than 10 world units from the point. Keep the smallest portal distance found for
-   each cluster. The starting distance is zero. */
+/* Treat each portal as a disk and follow those less than 10 world units from the point.
+   Each cluster keeps the shortest distance from the point to a portal leading into it.
+   The starting cluster keeps distance zero. */
 #pragma inline_depth(0)
 // @retail 0x12e960
 long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_cluster_distance *clusters)
@@ -40,6 +41,8 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 	long count = 1;
 	cluster_result_indices[cluster_index] = (short)current_index;
 	visited[cluster_index >> 5] |= 1 << (cluster_index & 31);
+
+	// The results double as a queue. Newly discovered clusters go at the end.
 	do
 	{
 		s_fog_cluster_distance *entry = &clusters[current_index];
@@ -55,7 +58,8 @@ long scenario_fog_clusters_find(long cluster_index, point3f const *point, s_fog_
 				other_cluster_index = portal->front_cluster_index;
 			if (other_cluster_index != NONE)
 			{
-				real distance = structure_portal_distance_to_point((s_structure_bsp_planes_view const *)level_section, (s_bsp3d_disk const *)portal, point);
+				real distance = structure_portal_distance_to_point(
+					(s_structure_bsp_planes_view const *)level_section, (s_bsp3d_disk const *)portal, point);
 
 				if (visited[other_cluster_index >> 5] & (1 << (other_cluster_index & 31)))
 				{

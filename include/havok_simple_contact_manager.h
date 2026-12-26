@@ -1,79 +1,122 @@
-// The simple contact manager sends events for a pair of entities. The shorter of their two
-// delays controls how often listeners receive updates while the contact persists.
+/* The simple contact manager sends events for a pair of entities. The shorter of their two
+   delays controls how often listeners receive updates while the contact persists. */
+
 #ifndef HAVOK_SIMPLE_CONTACT_MANAGER_H
 #define HAVOK_SIMPLE_CONTACT_MANAGER_H
+
 #include "havok_reference_base.h"
 #include "havok_event_listeners.h"
 #include <string.h>
+
+enum { k_havok_contact_delay_offset = 0x5c };
+
+struct s_havok_contact_point_plane;
 struct s_havok_contact_event_world;
-void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *, s_havok_contact_event_header *);
-void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *, s_havok_contact_event_header *);
-void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *, s_havok_contact_event_header *);
-void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *, s_havok_contact_event_header *);
 
-// The entity stores its contact delay at offset 0x5c. In the listener layout these two bytes
-// overlap the low half of the volume listener capacity.
+/* The manager reads the contact delay from the same bytes as the low half of the volume listener capacity. */
 typedef s_havok_event_listener_groups s_havok_contact_entity;
-static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
-{
-	unsigned short value;
-	memcpy(&value,(unsigned char const *)entity + 0x5c,sizeof(value));
-	return value;
-}
 
-// The first 16 bytes of the event header hold a different payload for each kind of notification.
+/* On removal the manager sends the contact ID and its two stored entities. */
 struct s_havok_contact_removed_payload
 {
 	unsigned short id;
 	unsigned short unused;
 	void *manager;
-	s_havok_contact_entity *a, *b;
+	s_havok_contact_entity *a;
+	s_havok_contact_entity *b;
 };
+
 struct s_havok_contact_entity_body;
+
+/* A processing report carries the two bodies and the collision input for that call. */
 struct s_havok_contact_processed_payload
 {
 	void *manager;
-	s_havok_contact_entity_body const *a, *b;
+	s_havok_contact_entity_body const *a;
+	s_havok_contact_entity_body const *b;
 	void const *input;
 };
+
+/* The manager finds entity listeners through each colliding body. */
 struct s_havok_contact_entity_body
 {
 	unsigned char unknown0[0x20];
 	s_havok_contact_entity *entity;
 };
-struct s_havok_contact_point_plane;
-void __cdecl havok_contact_manager_free(c_havok_reference_base *);
+
+/* The world clears receiving_entity. Each entity then sets it for its own listeners. */
+void __cdecl havok_world_notify_contact_removed(s_havok_contact_event_world *world,
+	s_havok_contact_event_header *event);
+void __cdecl havok_entity_notify_contact_removed(s_havok_event_listener_groups *entity,
+	s_havok_contact_event_header *event);
+void __cdecl havok_world_notify_contacts_processed(s_havok_contact_event_world *world,
+	s_havok_contact_event_header *event);
+void __cdecl havok_entity_notify_contacts_updated(s_havok_event_listener_groups *entity,
+	s_havok_contact_event_header *event);
+
+/* Return the number of processing calls to skip between reports. Zero reports every call. */
+static __forceinline unsigned short havok_contact_delay(s_havok_contact_entity const *entity)
+{
+	unsigned short value;
+	memcpy(&value, (unsigned char const *)entity + k_havok_contact_delay_offset, sizeof(value));
+	return value;
+}
+
+/* Return the manager block using the size saved at allocation. */
+void __cdecl havok_contact_manager_free(c_havok_reference_base *object);
+
+/* One manager per pair. Send each event to the world before either entity. */
 class c_havok_simple_contact_manager : public c_havok_reference_base
 {
 public:
 	static void *operator new(unsigned int size)
 	{
-		c_havok_reference_base *p = (c_havok_reference_base *)g_havok_block_allocator->allocate_block(size,0x1d);
-		p->memory_size = (unsigned short)size;
-		return p;
+		c_havok_reference_base *block = (c_havok_reference_base *)
+			g_havok_block_allocator->allocate_block(size, k_havok_contact_manager_memory_class);
+		block->memory_size = (unsigned short)size;
+		return block;
 	}
-	static void __cdecl operator delete(void *p) { havok_contact_manager_free((c_havok_reference_base *)p); }
-	c_havok_simple_contact_manager(s_havok_contact_event_world *owner, s_havok_contact_entity *first, s_havok_contact_entity *second)
+	static void __cdecl operator delete(void *block)
+	{
+		havok_contact_manager_free((c_havok_reference_base *)block);
+	}
+
+	c_havok_simple_contact_manager(s_havok_contact_event_world *owner,
+		s_havok_contact_entity *first, s_havok_contact_entity *second)
 		: c_havok_reference_base(count_untouched)
 	{
-		// The delay is read before the fields are set to match the original's code.
+		/* The delay is read before the fields are set to match the original's code. */
 		unsigned short delay = havok_contact_delay(second);
-		if (havok_contact_delay(first) < delay) delay = havok_contact_delay(first);
+		if (havok_contact_delay(first) < delay)
+			delay = havok_contact_delay(first);
 		world = owner;
 		a = first;
 		b = second;
 		remaining = delay + 1;
 	}
 	s_havok_contact_event_world *world;
-	s_havok_contact_entity *a, *b;
-	long remaining;
-	virtual unsigned short add(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *, s_havok_contact_point_plane const *);
+	s_havok_contact_entity *a;
+	s_havok_contact_entity *b;
+	long remaining; /* Calls until the next processing report, starting at the shorter delay plus one. */
+
+	/* Report a copy of the point and the speed of B relative to A along its normal. Return contact ID zero. */
+	virtual unsigned short add(s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second,
+		void const *, s_havok_contact_point_plane const *point);
+
+	/* Report removal immediately, regardless of the countdown. */
 	virtual void remove(unsigned short id);
-	virtual void processed(s_havok_contact_entity_body const *, s_havok_contact_entity_body const *, void const *, void const *);
+
+	/* When the countdown expires, report the pair and restart with the current delays. */
+	virtual void processed(s_havok_contact_entity_body const *first, s_havok_contact_entity_body const *second,
+		void const *, void const *input);
+
+	/* Destroy this manager. */
 	virtual void cleanup();
-	// Both reserve and has_toi share the code of callback_return_zero.
+
+	/* This manager only reports contacts. Both tests return zero and time of impact processing does nothing. */
 	virtual long reserve(void *) { return 0; }
 	virtual long has_toi(void *) { return 0; }
 	virtual void process_toi(void *) {}
 };
+
 #endif

@@ -58,10 +58,10 @@ struct s_havok_bounds_query_input
 // Rotate the path into B's frame. On each axis, extend only the end of the box that faces
 // the direction of travel.
 // @retail 0x2e9140
-void __cdecl havok_compute_swept_bounds(void const *a, void const *b, void const *input, s_havok_relative_bounds *bounds)
+void __cdecl havok_compute_swept_bounds(void const *first_body, void const *reference_body, void const *input, s_havok_relative_bounds *bounds)
 {
-	s_havok_bounds_query_side const *side_a = (s_havok_bounds_query_side const *)a;
-	s_havok_bounds_query_side const *side_b = (s_havok_bounds_query_side const *)b;
+	s_havok_bounds_query_side const *side_a = (s_havok_bounds_query_side const *)first_body;
+	s_havok_bounds_query_side const *side_b = (s_havok_bounds_query_side const *)reference_body;
 	s_havok_bounds_query_input const *query = (s_havok_bounds_query_input const *)input;
 	c_query_transform a_in_b;
 	a_in_b.inverse_product(&side_b->placement->transform, &side_a->placement->transform);
@@ -74,10 +74,10 @@ void __cdecl havok_compute_swept_bounds(void const *a, void const *b, void const
 }
 
 // @retail 0x2e91c0
-void __cdecl havok_compute_relative_bounds(void const *a, void const *b, void const *input, s_havok_relative_bounds *bounds)
+void __cdecl havok_compute_relative_bounds(void const *first_body, void const *reference_body, void const *input, s_havok_relative_bounds *bounds)
 {
-	s_havok_bounds_query_side const *side_a = (s_havok_bounds_query_side const *)a;
-	s_havok_bounds_query_side const *side_b = (s_havok_bounds_query_side const *)b;
+	s_havok_bounds_query_side const *side_a = (s_havok_bounds_query_side const *)first_body;
+	s_havok_bounds_query_side const *side_b = (s_havok_bounds_query_side const *)reference_body;
 	c_query_transform a_in_b;
 	a_in_b.inverse_product(&side_b->placement->transform, &side_a->placement->transform);
 	side_a->shape->bounds(&a_in_b, ((s_havok_bounds_query_input const *)input)->tolerance, bounds);

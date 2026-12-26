@@ -81,6 +81,7 @@ void havok_world_step()
   /* The indirect read follows the write to the collection flag to match the original's code. */
   if (*(c_havok_timing_recorder *const *)&g_havok_timing_recorder)
   {
+   /* The size is in bytes. An unchanged size leaves the previous marks in the buffer. */
    havok_timing_buffer_set_size(2000000);
    havok_timing_buffer_clear();
   }
@@ -95,11 +96,14 @@ void havok_world_step()
   _mm_setcsr(_mm_getcsr() & 0xffffffc0);
   _clearfp();
   _control87(0x9001f, 0xfffff);
+
+  /* Collision detection and island merges flag islands for recovery when overflow memory use changes. */
   havok_recover_pending_islands();
   havok_trim_crowded_islands();
   havok_memory_relieve_pressure();
   if (g_havok_timing_recorder)
    g_havok_timing_recorder->havok_timing_save_marks();
+
   s_havok_step_body_queue *queue = (s_havok_step_body_queue *)g_havok_component_listener;
   queue->is_collecting_deactivations = false;
   s_havok_island_entity_iterator walk;
@@ -113,10 +117,13 @@ void havok_world_step()
   ++g_havok_entity_iteration_depth;
   while (havok_island_entity_iterator_next(&walk))
   {
-   havok_entity_request_late_update(!walk.visiting_inactive_islands ? walk.groups->active_islands[walk.group]->entities[walk.index]
+   havok_entity_request_late_update(!walk.visiting_inactive_islands
+    ? walk.groups->active_islands[walk.group]->entities[walk.index]
     : walk.groups->inactive_islands[walk.group]->entities[walk.index]);
   }
   --g_havok_entity_iteration_depth;
+
+  /* A queued body that woke again was covered by the active walk. A body with no island counts as asleep. */
   while (queue->last_released_index + 1 < queue->retained_entity_count)
   {
    ++queue->last_released_index;

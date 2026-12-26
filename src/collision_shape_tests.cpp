@@ -18,7 +18,6 @@
 
 enum
 {
-	k_prism_axis_count = 3,
 	_emitter_yaw = 0,
 	_emitter_pitch = 1
 };
@@ -38,8 +37,8 @@ PRIVATE void prism_project(real const *point, short axis, byte side, point2f *ou
 	out->y = point[g_projection_axis_order_table[side + axis * (long)k_prism_projection_side_count][1]];
 }
 
-// Includes the flat ends but excludes the curved side. On a hit, depth measures the gap to the
-// curved side and plane is tangent to it. On the axis the fallback normal points straight up.
+// Includes the flat ends but excludes the curved side. Depth and the tangent plane refer to the curved
+// side. Within 0.0001 of the axis the normal defaults to straight up and depth is the full radius.
 // @retail 0x245bd0
 bool collision_point_is_in_cylinder(
 	point3f const *point,
@@ -109,7 +108,7 @@ bool collision_point_is_in_prism(
 	{
 		// Drop the point onto the base before testing the winding at each edge.
 		real offset = 0.f - height;
-		real plane_point[k_prism_axis_count];
+		real plane_point[3];
 		plane_point[0] = offset * prism->plane.i + point->x;
 		plane_point[1] = prism->plane.j * offset + point->y;
 		plane_point[2] = prism->plane.k * offset + point->z;
@@ -222,9 +221,12 @@ bool collision_find_deepest_penetration(s_collision_shape_collection const *shap
 		{
 			real depth;
 			plane3f plane;
-			if ((type == _collision_shape_sphere && shape_sphere_point(&shapes->spheres[index], point, &plane, &depth)) ||
-				(type == _collision_shape_cylinder && collision_point_is_in_cylinder(point, &shapes->cylinders[index], &plane, &depth)) ||
-				(type == _collision_shape_prism && collision_point_is_in_prism(&shapes->prisms[index], point, &depth, &plane)))
+			if ((type == _collision_shape_sphere &&
+					shape_sphere_point(&shapes->spheres[index], point, &plane, &depth)) ||
+				(type == _collision_shape_cylinder &&
+					collision_point_is_in_cylinder(point, &shapes->cylinders[index], &plane, &depth)) ||
+				(type == _collision_shape_prism &&
+					collision_point_is_in_prism(&shapes->prisms[index], point, &depth, &plane)))
 			{
 				if (depth > best_depth)
 				{
@@ -264,8 +266,8 @@ PRIVATE inline real shape_dot_reverse(vector3f const *first, vector3f const *sec
 	return first->k * second->k + first->j * second->j + first->i * second->i;
 }
 
-// A start inside or on the sphere counts immediately. The normal points toward the start in that case,
-// with straight up as the fallback at the center.
+// A start inside or on the sphere counts immediately. The normal points from the center toward the hit,
+// with straight up as the fallback when that distance is less than 0.0001.
 // @retail 0x2461a0
 bool collision_trace_sphere(
 	s_sphere_shape const *sphere,
@@ -288,7 +290,8 @@ bool collision_trace_sphere(
 	}
 	else
 	{
-		/* The order of the sums matches the original's code. */
+		/* From outside, only a segment heading toward the center can hit. The order of the sums matches the
+		   original's code. */
 		real direction_dot_to_center = direction->i * to_center.i + to_center.k * direction->k + to_center.j * direction->j;
 		if (direction_dot_to_center > 0.f)
 		{
@@ -296,7 +299,7 @@ bool collision_trace_sphere(
 			real discriminant = direction_dot_to_center * direction_dot_to_center - direction_length_squared * quadratic_c;
 			if (discriminant >= 0.f)
 			{
-				/* The order of the comparison and division matches the original's code. */
+				/* Test the nearer intersection against the segment end before dividing to get its fraction. */
 				real root = direction_dot_to_center - sqrt(discriminant);
 				if (direction_length_squared >= root)
 				{
@@ -324,8 +327,8 @@ bool collision_trace_sphere(
 	return result;
 }
 
-// A segment parallel to the axis always misses. Even for entry through an end, the plane touches
-// the curved side. A hit on the axis uses positive X as its normal.
+// A segment parallel to the axis always misses. Even for entry through an end, the normal points
+// radially outward. At less than 0.0001 from the axis it defaults to positive X.
 // @retail 0x246360
 bool collision_trace_cylinder(
 	vector3f const *direction,
@@ -418,7 +421,7 @@ bool collision_trace_cylinder(
 		}
 	}
 
-	// Build the radial tangent plane at the entry point.
+	// Use the entry point to choose the normal, then put the plane a full radius from the axis.
 	*hit_fraction = t_enter;
 	vector3f hit_offset;
 	hit_offset.i = direction->i * t_enter + origin_to_start.i;
@@ -494,7 +497,7 @@ bool collision_trace_prism(
 	vector3f plane_start;
 	vector3f_add_scaled((vector3f const *)start, &prism->plane.n, -start_height, &plane_start);
 	real negative_normal_speed = 0.f - normal_speed;
-	real plane_direction[k_prism_axis_count];
+	real plane_direction[3];
 	plane_direction[0] = negative_normal_speed * prism->plane.i + direction->i;
 	plane_direction[1] = prism->plane.j * negative_normal_speed + direction->j;
 	plane_direction[2] = prism->plane.k * negative_normal_speed + direction->k;
@@ -573,9 +576,12 @@ bool collision_trace_shapes(s_collision_shape_collection const *shapes, point3f 
 		{
 			real time;
 			plane3f plane;
-			if (((type == _collision_shape_sphere && collision_trace_sphere(&shapes->spheres[index], start, &plane, direction, &time)) ||
-				(type == _collision_shape_cylinder && collision_trace_cylinder(direction, &shapes->cylinders[index], start, &time, &plane)) ||
-				(type == _collision_shape_prism && collision_trace_prism(start, direction, &shapes->prisms[index], &time, &plane))) &&
+			if (((type == _collision_shape_sphere &&
+					collision_trace_sphere(&shapes->spheres[index], start, &plane, direction, &time)) ||
+				(type == _collision_shape_cylinder &&
+					collision_trace_cylinder(direction, &shapes->cylinders[index], start, &time, &plane)) ||
+				(type == _collision_shape_prism &&
+					collision_trace_prism(start, direction, &shapes->prisms[index], &time, &plane))) &&
 				best_time > time && dot3f(direction, &plane.n) < -k_real_epsilon)
 			{
 				best_time = time;
@@ -639,7 +645,8 @@ long particle_definition_can_interpolate(s_effect_particle_system_definition con
 	return definition->spreads_births;
 }
 
-/* The flags of a particle system on their own, to match the original's code */
+/* Bit 9 of the flags at offset 0xc. particle_system_advance_tree copies the previous step's
+   has_current_emission here before clearing it. */
 struct s_particle_system_flags_view
 {
 	byte unknown00[0xc];

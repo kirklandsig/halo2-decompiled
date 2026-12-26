@@ -20,7 +20,8 @@ struct s_havok_child_wrapper_descriptor
 };
 
 s_havok_child_wrapper_descriptor g_havok_child_wrapper_type = {
-	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_child_wrapper_callback_table, k_child_wrapper_description_size, 0, 0, 0, 0)
+	c_havok_type_descriptor(0, (long)&g_havok_shape_base_type, g_havok_child_wrapper_callback_table,
+		k_child_wrapper_description_size, 0, 0, 0, 0)
 };
 
 // Gives the type descriptor of the wrapper.

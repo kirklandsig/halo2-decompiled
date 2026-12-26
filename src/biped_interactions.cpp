@@ -24,8 +24,9 @@
 #define BIPED_INTERACTION_HEADER_GET(index) (&((s_object_header_datum *)g_object_headers->data)[(index) & 0xffff])
 #define BIPED_INTERACTION_OBJECT_GET(index) ((s_unit_record *)BIPED_INTERACTION_HEADER_GET(index)->object)
 
-// Only a vehicle attached to another object takes the downward push at the rider's position.
-// Boarding uses the same scale as entry. The rider's mass is relative to the body under the seat.
+// During the first 0.2 seconds of entry, boarding or exit, each call applies one tick of
+// the rider's weight at its world position. Only vehicles with a parent receive the push.
+// Boarding uses the entry scale.
 // @retail 0xe5300
 void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 {
@@ -49,7 +50,7 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 
 				object_get_world_position(biped_index, &position);
 
-				// Select the offset before loading the scale. Direct field reads split the load.
+				// Keep the downward_velocity_change lookup through the byte offset.
 				switch (impulse_type)
 				{
 				case _seat_impulse_exit:
@@ -64,7 +65,6 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 					__assume(0);
 				}
 
-				// The rider pushes on the body associated with the attachment node.
 				if (impulse_scale > 0.0f && vehicle->havok_component_index != NONE)
 				{
 					s_havok_component *component = havok_component_get(vehicle->havok_component_index);
@@ -74,13 +74,13 @@ void biped_apply_vehicle_seat_impulse(long biped_index, long impulse_type)
 					{
 						real body_mass = havok_component_rigid_body_mass_get(rigid_body_index, component);
 						real mass_ratio = rider_tag->biped.physics.mass / body_mass;
-						real scale = mass_ratio * g_game_time_globals->seconds_per_tick *
+						real downward_velocity_change = mass_ratio * g_game_time_globals->seconds_per_tick *
 							g_physics_globals->gravity * impulse_scale;
 						vector3f velocity;
 
-						velocity.i = g_real_math_down3d->i * scale;
-						velocity.j = g_real_math_down3d->j * scale;
-						velocity.k = g_real_math_down3d->k * scale;
+						velocity.i = g_real_math_down3d->i * downward_velocity_change;
+						velocity.j = g_real_math_down3d->j * downward_velocity_change;
+						velocity.k = g_real_math_down3d->k * downward_velocity_change;
 						havok_component_rigid_body_point_impulse_apply(rigid_body_index, component, &position,
 							&velocity);
 					}
@@ -99,8 +99,8 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 	return object;
 }
 
-/* This reads the held weapon as unit_get_current_weapon does. The repeated evaluation of the unit index
-   and unused local_header match the original's code. */
+// Read the primary hand's weapon as unit_get_current_weapon does. The repeated evaluation of the unit index and
+// unused local_header match the original's code.
 #define BIPED_INTERACTION_CURRENT_WEAPON(unit_index_expr, out_weapon) \
 	do \
 	{ \
@@ -109,7 +109,8 @@ PRIVATE inline s_unit_record *trading_unit_get(long object_index)
 		(out_weapon) = unit_weapon_in_slot(local_unit, local_unit->current_weapon_index); \
 	} while (0)
 
-// The player must aim within about 37 degrees of the other unit's head and stand in front of it.
+// The caller has ruled out hostile units. The two heads must be less than one world unit apart.
+// The player must stand in front of the other unit and aim within about 37 degrees of its head.
 // Each unit must be able to replace its primary weapon with the other's.
 // @retail 0xe5470
 bool __stdcall player_can_trade_weapons(long player_index, long unit_index)

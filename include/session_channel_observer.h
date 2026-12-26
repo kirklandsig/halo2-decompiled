@@ -53,7 +53,8 @@ enum e_network_observer_channel_flags
 {
 	_network_observer_channel_requested_flag = 0x1,      /* a session wants the connection */
 	_network_observer_channel_connected_flag = 0x2,      /* the owners know of the connection */
-	_network_observer_channel_was_connected_flag = 0x4,  /* later attempts use the delays of a reconnection */
+	_network_observer_channel_was_connected_bit = 2,   /* use the reconnection delays */
+	_network_observer_channel_was_connected_flag = 1 << _network_observer_channel_was_connected_bit,
 	_network_observer_channel_probed_flag = 0x8,         /* the quality probe has ended */
 	_network_observer_channel_probe_valid_flag = 0x10    /* with a result */
 };
@@ -193,7 +194,7 @@ struct s_network_observer : public c_connection_owner
 	void channel_advance_connection(long channel_index);
 	s_network_observer();
 	~s_network_observer();
-	void packet_sent(long connection_index, long size, bool wrote);
+	void packet_sent(long connection_index, long size, bool client_wrote);
 	void packet_arrived(long connection_index, long size);
 	void packet_acknowledged(long connection_index, long size, long delay);
 	void packet_retired(long connection_index, bool delivered, bool late);
@@ -224,7 +225,7 @@ struct s_network_observer : public c_connection_owner
 			long constrained_period_count;
 			long unconstrained_period_count;
 		};
-		long counts4e18[2];
+		long period_counts[2];
 	};
 	long budget_floor;
 	long budget_ceiling;
@@ -260,12 +261,12 @@ long network_clock_elapsed(long time);
 void network_observer_set_owner_key(s_network_observer *observer, long owner, long key_index, const byte *key, const s_session_id *id, long local);
 
 /* Looks up the owner's channel by connection index and returns NONE if there is no match. */
-long network_observer_find_channel(s_network_observer *observer, long owner, long remote_index);
+long network_observer_find_channel(s_network_observer *observer, long owner, long connection_index);
 void network_observer_close_channel(s_network_observer *observer, long channel_index);
 
 /* Both paths require a connection index. Out-of-band messages go to the remote address.
-   Only in connection states above 2 do other messages clear the mark for their type
-   and enter the unreliable stream. */
+   While the connection is opening or established, other messages clear the waiting mark
+   for their type and enter the message stream. */
 void network_observer_send_message(s_network_observer *observer, long owner, long channel_index, bool out_of_band, long message_type, long message_size, const void *message);
 
 /* A true result tells the sender to wait. On an established connection, the sender
@@ -284,7 +285,7 @@ bool __fastcall link_connection_owner_active(s_link_connection *connection);
 /* The bandwidth estimate needs both the peak and smoothed rates in bits per second. The ratio is the
    fraction of completed measurement periods that were unconstrained. */
 bool __fastcall network_observer_get_bandwidth(
-	s_network_observer *observer, long *peak_bandwidth, real *ratio, long *smoothed_bandwidth);
+	s_network_observer *observer, long *peak_bandwidth, real *unconstrained_fraction, long *smoothed_bandwidth);
 
 /* Returns an e_transport_connect_status. An unset address is idle. */
 long __fastcall network_observer_channel_connect_status(s_network_observer *observer, long channel_index);
@@ -307,7 +308,7 @@ long __fastcall network_observer_attach_channel(
 /* The observer clears all channel slots and starts with bandwidth control disabled. */
 bool __fastcall network_observer_initialize(
 	s_network_observer *observer, void *packet_link, s_network_observer_configuration *configuration,
-	void *protocol_registry, void *link);
+	void *protocol_registry, void *out_of_band_sender);
 
 /* The shared budget starts at the estimated rate less a reserve, in units of 1,024 bits per second. Active
    channels get fresh limits on the next bandwidth update. */

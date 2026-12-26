@@ -9,28 +9,28 @@
 // The tree agent creates agents for newly accepted children and refreshes those still accepted.
 // Each new agent shares the pair's contact manager. Rejected children use the shared empty agent.
 // @retail 0x2e9210
-void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *description, s_havok_tree_filter_context const *context)
+void c_havok_bounded_pair_agent::havok_tree_agent_update_filter(s_havok_tree_type_view **other, s_havok_tree_body_view const *tree_body, s_havok_tree_filter_context const *context)
 {
 	s_havok_tree_child_buffer buffer;
 	s_havok_tree_child_body child;
-	s_havok_tree_child_collection const *shape = (s_havok_tree_child_collection const *)description->shape->inner;
+	s_havok_tree_child_collection const *collection = (s_havok_tree_child_collection const *)tree_body->shape->inner;
 	for (long i = 0; i < elements.size; i++)
 	{
-		s_havok_tree_type_view const *element_part = shape->child(elements.data[i].key, &buffer);
-		child.parent = description;
-		child.placement = description->placement;
+		s_havok_tree_type_view const *child_shape = collection->child(elements.data[i].key, &buffer);
+		child.parent = tree_body;
+		child.placement = tree_body->placement;
 		child.key = elements.data[i].key;
-		child.shape = (long)element_part;
-		if (context->filter->accept(context, other, description, shape, elements.data[i].key).value)
+		child.shape = (long)child_shape;
+		if (context->filter->accept(context, other, tree_body, collection, elements.data[i].key).value)
 		{
 			s_havok_tree_child_agent *agent = (s_havok_tree_child_agent *)elements.data[i].agent;
 			if ((s_havok_empty_agent_storage *)agent == havok_get_empty_pair_agent())
 			{
 				long child_contact_manager = contact_manager;
 				s_havok_tree_agent_dispatcher *table = context->dispatcher;
-				long first = (*other)->type();
-				long second = ((s_havok_tree_type_view *)child.shape)->type();
-				s_havok_tree_child_factory handler = table->handlers[first][second];
+				long other_type = (*other)->type();
+				long child_type = ((s_havok_tree_type_view *)child.shape)->type();
+				s_havok_tree_child_factory handler = table->handlers[other_type][child_type];
 				s_havok_child_agent_entry *destination = &elements.data[i];
 				destination->agent = handler(other, &child, context, child_contact_manager);
 			}

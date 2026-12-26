@@ -4,7 +4,7 @@
 #include "globals.h"
 #include "game_map_end.h"
 
-// The compiler needs the reverse walk to start at the callback itself and step by whole rows.
+// Walk the map_end column backwards. The distance between callbacks is one complete subsystem row.
 struct s_map_end_cursor
 {
 	t_subsystem_callback map_end;

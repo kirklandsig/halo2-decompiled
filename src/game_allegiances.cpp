@@ -31,9 +31,10 @@ enum
 	k_maximum_game_allegiances = 8
 };
 
-/* incidents counts the acts of one ally against the other. At incident_threshold the alliance breaks, and
-   every incident_decay_ticks one incident is forgotten; NONE turns either off. The provokes flags tell
-   which of the two teams can cause incidents. */
+/* Both teams share one incident count. A provocation can add one or three, or subtract one.
+   At incident_threshold the teams become hostile but remain allies. Each incident_decay_ticks ticks
+   the count falls by one. NONE disables the corresponding threshold or timer.
+   The provokes flags tell which teams can cause incidents. */
 struct s_team_alliance
 {
 	short team_a;
@@ -259,12 +260,13 @@ bool game_allegiance_disband_team_alliance(short team_a, short team_b)
 	return result;
 }
 
-// Counts an act by team_a against team_b only after more than a fifth of a second in rounded ticks.
+// Both directions share the same last incident time. Count an act by team_a against team_b only when
+// more than a fifth of a second, rounded to ticks, has passed since then.
 // Returns true if the count reaches or exceeds the enabled threshold, even if peace was already broken.
 // @retail 0x1df820
 bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b, short incident_type)
 {
-	bool alliance_broken = false;
+	bool threshold_reached = false;
 	if (g_current_game->game_type == _game_state_campaign)
 	{
 		s_game_allegiance_globals *globals = g_game_allegiance_globals;
@@ -308,9 +310,9 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 					if (allegiance->incident_threshold != NONE && allegiance->incidents >= allegiance->incident_threshold)
 					{
 						game_allegiance_apply_change(allegiance, true, false);
-						// A new break also sends a notification inside game_allegiance_apply_change.
+						// Notify the AI every time the threshold is met, twice if peace just broke.
 						ai_on_allegiance_changed(allegiance->team_a, allegiance->team_b, true, false);
-						alliance_broken = true;
+						threshold_reached = true;
 						goto done;
 					}
 					goto done;
@@ -319,10 +321,11 @@ bool __stdcall game_allegiance_apply_team_provocation(short team_a, short team_b
 		}
 	}
 done:
-	return alliance_broken;
+	return threshold_reached;
 }
 
-// Further damage from an ally postpones forgiveness of the next incident.
+// Starts the time until the next incident expires again, because a unit of team_a hurt one of its ally
+// team_b.
 // @retail 0x1df950
 void game_allegiance_restart_decay(short team_a, short team_b)
 {
@@ -433,7 +436,6 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 	if (!g_ai_shared_state->active)
 		return;
 
-	// Only clumps on the two teams need to reconsider their targets.
 	s_indexed_clump_walk clumps;
 	clumps.pool.data = g_clumps;
 	clumps.pool.index = NONE;
@@ -449,7 +451,6 @@ void __stdcall ai_on_allegiance_changed(short team_a, short team_b, bool broken,
 		if (other_team == NONE)
 			continue;
 
-		// Revisit each known member of the other team, including former allies.
 		s_iterator props;
 		props.next = ((s_clump *)(g_clumps->data + (clumps.clump_index & 0xffff) * sizeof(s_clump)))->first_prop;
 		s_ai_prop *prop;

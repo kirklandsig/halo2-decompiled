@@ -27,7 +27,7 @@ void first_person_models_request_resources(void)
 	for (long model_index = 0; model_index < g_target_cache_storage.model_count; ++model_index)
 	{
 		s_render_model_tag_view *definition =
-			(s_render_model_tag_view *)g_tag_instances[g_target_cache_storage.models[model_index].tag & 0xffff].bytes;
+			(s_render_model_tag_view *)g_tag_instances[g_target_cache_storage.models[model_index].tag & k_model_tag_index_mask].bytes;
 
 		for (long section = 0; section < definition->section_count; ++section)
 		{
@@ -35,7 +35,7 @@ void first_person_models_request_resources(void)
 			geometry_cache_block_acquire(&sections[section].block, k_first_person_geometry_background_read);
 		}
 
-		// Each texture slot in a material can refer to a whole sequence of images.
+		// Request every image in each bitmap tag, regardless of how the tag groups them into sequences.
 		for (long material = 0; material < definition->material_count; ++material)
 		{
 			s_material_shader_reference *shader_reference = &definition->materials[material];

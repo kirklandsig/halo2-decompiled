@@ -1,6 +1,5 @@
-/* Melee attacks of actors: the melee behavior (type 0x10), which runs up to the target and strikes it, the
-   leap melee (0x11), which jumps at it, and three triggers that make an actor pursue its target
-   aggressively (0x42, 0x18 and 0x19). */
+/* Actors can rush a target or leap at it to strike. Aggressive pursuit favors melee and keeps the actor from
+   evading threats. */
 
 #ifndef ACTOR_BEHAVIOR_MELEE_H
 #define ACTOR_BEHAVIOR_MELEE_H

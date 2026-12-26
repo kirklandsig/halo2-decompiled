@@ -74,14 +74,16 @@ CHECK_OFFSET(s_actor_object_observation, has_depleted_body, 0x5e);
 CHECK_OFFSET(s_object_region_state, damage_level, 2);
 
 // For a falling shot, pass one minus the distance-dependent fraction as the time scale.
-// For other shots on foot, aim from the actor's position at the height of the muzzle.
+// For other shots on foot, use the actor's horizontal position and the supplied origin's height.
+// A barrel with a projectile reports success even if the solver falls back to the minimum-speed arc.
 // @retail 0x1ffbd0
 bool actor_aim_weapon_barrel(long actor_index, long weapon_index, short barrel_index,
 	point3f const *origin, point3f const *target, bool high_arc, vector3f *direction,
 	real *flight_time_out, real *distance_out, real *speed_out, bool *is_linear_out)
 {
 	long definition_index = moving_object_get(weapon_index)->tag_index;
-	s_character_weapon_settings *ranges = (s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, definition_index);
+	s_character_weapon_settings *ranges =
+		(s_character_weapon_settings *)actor_get_character_weapon_settings(actor_index, definition_index);
 	bool result = false;
 	if (ranges)
 	{
@@ -143,10 +145,10 @@ PRIVATE inline long projectile_choice_definition(s_unit_action_grenade const *ch
 }
 
 // If the first arc fails and the solver returns a lower minimum speed, try again just above it.
-// A straight shot has zero gravity.
+// Only the linear solver reports zero gravity here. The ballistic solver can also fall back to straight aim.
 // @retail 0x1ff200
 bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, real speed, point3f const *target,
-	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *time,
+	real const *time_scale, bool high_arc, vector3f *direction, real *speed_out, real *flight_time_out,
 	vector3f *velocity, real *gravity)
 {
 	bool result = false;
@@ -157,10 +159,10 @@ bool actor_solve_grenade_trajectory(short grenade_type, point3f const *origin, r
 		real minimum_speed;
 		bool linear = false;
 		if (projectile_solve_launch_trajectory(definition_index, &speed, origin, target, &minimum_speed, time_scale, NULL,
-			high_arc, direction, speed_out, time, NULL, &linear) ||
+			high_arc, direction, speed_out, flight_time_out, NULL, &linear) ||
 			(minimum_speed > 0.0f && speed > minimum_speed &&
 				projectile_solve_launch_trajectory(definition_index, &(minimum_speed += k_grenade_retry_speed_increment),
-					origin, target, NULL, time_scale, NULL, high_arc, direction, speed_out, time, NULL, &linear)))
+					origin, target, NULL, time_scale, NULL, high_arc, direction, speed_out, flight_time_out, NULL, &linear)))
 		{
 			result = true;
 			if (velocity)
@@ -249,7 +251,7 @@ bool actor_is_blast_area_safe(long actor_index, point3f const *point, real enemy
 	bool result = true;
 	short count = 0;
 
-	// Count each enemy creature and stop on the first friendly inside the blast radius.
+	// Test the swarm actor's position once for the whole swarm.
 	s_actor_point_request request;
 #pragma inline_depth(0)
 	actor_radius_iterator_initialize(&request, actor->team, point, _actor_radius_all, radius);
@@ -355,7 +357,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 							long name = entry->marker_name;
 							short region = entry->damage_region_index;
 
-							// A missing or fully damaged region rules out this marker.
+							// A marker without a region qualifies. A specified region must exist and be below full damage.
 							if (region >= 0)
 							{
 								s_object_common_datum *current = (s_object_common_datum *)object_get(object_index);
@@ -411,7 +413,7 @@ bool __stdcall actor_select_target_marker(long actor_index, long object_index)
 }
 
 // Recomputes the throw from the release point. Replaces the prepared direction and speed only if
-// the horizontal direction is within 30 degrees of the actor's facing and the path is clear.
+// the horizontal direction is within 30 degrees of the actor's facing and the first 90% of flight is clear.
 // @retail 0x1ff010
 bool __stdcall actor_adjust_throw_at_release(long actor_index, point3f const *origin)
 {
@@ -491,6 +493,8 @@ long actor_get_grenade_launch_velocity(long actor_index, point3f const *release_
 			actor_try_set_grenade_target(&point, actor_index);
 		}
 	}
+
+	// A rejected target update leaves the old destination. A failed adjustment leaves the prepared throw.
 	actor_adjust_throw_at_release(actor_index, release_origin);
 	vector3f direction = actor->throw_direction;
 	if (actor->vehicle_index == NONE)

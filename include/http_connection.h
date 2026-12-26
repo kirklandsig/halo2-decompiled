@@ -1,4 +1,5 @@
-/* The game uploads match results over HTTP. */
+/* The game sends match results as a multipart HTTP request. Each update advances the connection,
+   sends more of the request or checks for the server's DONE reply. */
 
 #ifndef HTTP_CONNECTION_H
 #define HTTP_CONNECTION_H
@@ -14,7 +15,7 @@ enum
 	k_http_hostname_size = 16
 };
 
-/* s_http_connection::state */
+/* The uploader returns to idle on completion or failure. */
 enum e_http_connection_state
 {
 	_http_connection_idle = 0,
@@ -23,32 +24,40 @@ enum e_http_connection_state
 	_http_connection_receiving
 };
 
-/* The connection that sends an upload and waits for the server's answer. */
+/* The results uploader keeps one connection across retries. */
 struct s_http_connection
 {
 	s_network_address_and_port address;
-	char hostname[k_http_hostname_size];
+	char hostname[k_http_hostname_size]; /* Dotted decimal IPv4 address. */
 	s_transport_endpoint internal_endpoint;
-	s_transport_endpoint *endpoint;
+	s_transport_endpoint *endpoint; /* Initially points to internal_endpoint. */
 	s_http_upload upload;
 	char response[k_http_response_buffer_size];
-	long response_length;
-	long attempt_count;
+	long response_length; /* Bytes received, excluding the terminator. */
+	long attempt_count; /* Starting a connection adds one and closing it subtracts one. */
 	long state;                     /* an e_http_connection_state */
 
+	/* Start idle and register a callback to close the connection on transport shutdown. */
 	s_http_connection();
+
+	/* Supply the IPv4 address and port in network byte order. The option sets the transport's
+	   connect flag. Return true and save the path if the connection starts, even if still pending. */
 	bool connect(long address, word port, char const *path, bool use_connect_option);
+
+	/* Set complete only for a DONE body. Return true while waiting for more data or on success.
+	   A different body, a full buffer without a complete reply or a closed socket fails the upload. */
 	bool receive(bool *complete);
+
+	/* Resume at the first unsent byte. Return true if blocked or ready to receive the reply. */
 	bool send();
 };
 CHECK_OFFSET(s_http_connection, upload, 0x30);
 
-/* The connection of the game results (online_storage.cpp). */
+/* Online storage supplies the results buffer and polls this connection until completion or timeout. */
 extern s_http_connection g_online_result_upload_connection;
 
-/* The fixed-size formatters reserve the last byte for a terminator even when the text is too long. */
+/* Return the supplied 1024 or 256 byte buffer. Both formatters reserve its last byte for a terminator. */
 char *__cdecl csprintf_1024(char *buffer, const char *format, ...);
-
 char *__cdecl csprintf_256(char *buffer, const char *format, ...);
 
 /* The request position resets even if the file fails to rewind. A failed seek returns false. */
@@ -58,8 +67,9 @@ bool __fastcall http_upload_rewind(s_http_upload *upload);
    counts only toward the total bytes to send. */
 void __fastcall http_upload_build_headers(s_http_upload *upload);
 
-/* Closing prepares the upload for a retry. The connection closes even if the rewind fails. */
-bool __stdcall http_connection_close(void *block);
+/* Close the connection passed as context and rewind for a retry. Return false only if the rewind
+   fails. An idle connection needs no work. */
+bool __stdcall http_connection_close(void *context);
 
 /* Each update handles one phase of the upload. A true return with complete still false means the caller
    should poll again. Failure and a DONE reply both close the connection. */

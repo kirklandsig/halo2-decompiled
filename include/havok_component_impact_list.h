@@ -1,5 +1,5 @@
-/* The list of impacts that a physics component owns, and the few fields of objects and impacts that the code
-   around these lists reads. An impact is a contact that can make a sound and an effect (src/impacts.cpp). */
+/* A component keeps a list of impacts for sounds and effects. A vehicle can release the impacts
+   of one friction point when it loses contact. */
 
 #ifndef HAVOK_COMPONENT_IMPACT_LIST_H
 #define HAVOK_COMPONENT_IMPACT_LIST_H
@@ -8,8 +8,7 @@
 #include "data_array.h"
 
 #define MAXIMUM_IMPACTS_PER_COMPONENT 15
-
-extern s_record_pool *g_impact_arrays;
+#define k_havok_datum_index_mask 0xffff
 
 /* Each record in g_impact_arrays lists the impacts of one component. */
 struct s_havok_impact_list
@@ -19,9 +18,38 @@ struct s_havok_impact_list
 	long impact_indices[MAXIMUM_IMPACTS_PER_COMPONENT];
 };
 
+/* The vehicle supplies the component whose impacts belong to its friction points. */
+struct s_impact_object_view
+{
+	byte unknown00[0xb4];
+	long component_index;
+};
+
+/* Entry in g_object_headers for the vehicle. */
+struct s_impact_object_header
+{
+	byte unknown00[8];
+	s_impact_object_view *object;
+};
+
+/* A record in g_impacts as the vehicle sees it. */
+struct s_component_impact_view
+{
+	byte unknown00[8];
+	short count; // Contacts still holding this impact
+	byte unknown0a[3];
+	char type; // Vehicle friction point index, or NONE
+	byte unknown0e[0xa0 - 0xe];
+};
+
+struct s_havok_component;
+
+extern s_record_pool *g_impact_arrays;
+
+/* Requires a list index other than NONE. */
 static inline s_havok_impact_list *havok_impact_list_get(long list_index)
 {
-	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & 0xffff];
+	return &((s_havok_impact_list *)g_impact_arrays->data)[list_index & k_havok_datum_index_mask];
 }
 
 /* A component without a list counts as having zero impacts. */
@@ -30,35 +58,11 @@ static inline long havok_impact_list_count(long list_index)
 	return list_index == NONE ? 0 : havok_impact_list_get(list_index)->count;
 }
 
-struct s_impact_object_view
-{
-	byte unknown00[0xb4];
-	long component_index;
-};
-
-struct s_impact_object_header
-{
-	byte unknown00[8];
-	s_impact_object_view *object;
-};
-
-/* An impact. count is the number of contacts that hold it, and type the friction point of a vehicle that it
-   belongs to, NONE for other contacts. */
-struct s_component_impact_view
-{
-	byte unknown00[8];
-	short count;
-	byte unknown0a[3];
-	char type;
-	byte unknown0e[0xa0 - 0xe];
-};
-
-struct s_havok_component;
-
-/* Adds an impact to the component's list, which is made with the first one. Nothing here checks for room
-   in the list: havok_component_impact_make_room must have been called before. */
+/* Allocates the list on first use and appends without checking capacity.
+   Call havok_component_impact_make_room first. */
 void __fastcall havok_component_impact_add(s_havok_component *component, long impact_index);
 
-void __fastcall vehicle_release_contact_impacts(long const *object_index, long type, bool preserve);
+/* Unless preserve is set, releases one reference to each active impact of this friction point. */
+void __fastcall vehicle_release_contact_impacts(long const *object_index, long friction_point_index, bool preserve);
 
 #endif

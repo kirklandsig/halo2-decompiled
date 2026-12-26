@@ -56,7 +56,7 @@ static __forceinline long marker_viewer_unit(void)
 // @retail 0x24e59f
 void __stdcall hud_marker_draw_list(s_marker_list *list)
 {
-	/* The whole of an s_collision_test_result. Only its material is set before the trace. */
+	/* This view reserves all of s_collision_test_result. The marker needs only the trace's return value. */
 	struct s_marker_collision_result
 	{
 		byte unknown00[8];
@@ -99,14 +99,16 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 
 	point2f offset;
 	point2f normalized;
-	bool on_screen = true;
+	bool projected_inside_view = true;
 	if (render_project_point_to_screen(&g_render_view_storage.projection.camera, 0, (vector3f const *)&transformed,
 		&offset, (s_view const *)&g_render_view_storage.camera))
 	{
 		normalized.x =
-			offset.x - (real)(g_render_view_storage.camera.left + (g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
+			offset.x - (real)(g_render_view_storage.camera.left +
+				(g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
 		normalized.y =
-			offset.y - (real)(g_render_view_storage.camera.top + (g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
+			offset.y - (real)(g_render_view_storage.camera.top +
+				(g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 		normalized.x /= (real)((g_render_view_storage.camera.right - g_render_view_storage.camera.left) / 2);
 		normalized.y /= (real)((g_render_view_storage.camera.bottom - g_render_view_storage.camera.top) / 2);
 	}
@@ -115,25 +117,25 @@ void __stdcall hud_marker_draw_list(s_marker_list *list)
 		// When projection fails, the camera axes still give the direction to the edge.
 		normalized.x = transformed.x;
 		normalized.y = 0.0f - transformed.y;
-		on_screen = false;
+		projected_inside_view = false;
 	}
 
-	/* The ellipse in the safe area of the view that markers stay inside. */
+	/* The edge ellipse takes its two radii from the camera's outer rectangle. */
 	real half_width = (real)(g_render_view_storage.camera.outer.right - g_render_view_storage.camera.outer.left) * 0.5f;
 	real half_height =
 		(real)(g_render_view_storage.camera.outer.bottom - g_render_view_storage.camera.outer.top) * 0.5f;
-	real half_extents = half_height * half_width;
+	real half_extent_product = half_height * half_width;
 	real ex = half_height * normalized.x;
 	real ey = half_width * normalized.y;
 
-	// The original compares normalized offsets with the outer rectangle's half sizes in pixels.
-	// A failed projection always takes the edge placement path.
-	if (!on_screen || half_extents * half_extents <= ey * ey + ex * ex)
+	// The ellipse test uses normalized offsets but radii in pixels. A failed projection
+	// always takes this path, which scales the direction out to the ellipse.
+	if (!projected_inside_view || half_extent_product * half_extent_product <= ey * ey + ex * ex)
 	{
 		placement.size = 1.0f;
 		placement.is_at_edge = true;
 		placement.is_offscreen = 1;
-		real scale = (real)sqrt((double)(half_extents * half_extents) / (ey * ey + ex * ex));
+		real scale = (real)sqrt((double)(half_extent_product * half_extent_product) / (ey * ey + ex * ex));
 		offset.x = scale * normalized.x;
 		offset.y = scale * normalized.y;
 		placement.forward_i = offset.x;

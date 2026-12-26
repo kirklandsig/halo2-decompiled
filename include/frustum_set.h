@@ -1,4 +1,4 @@
-/* Testing a sphere against a set of view frustums. */
+/* Testing a sphere against the view frustums for one visible cluster across all cameras. */
 
 #ifndef FRUSTUM_SET_H
 #define FRUSTUM_SET_H

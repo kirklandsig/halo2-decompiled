@@ -11,7 +11,8 @@ enum
 	k_matchmaking_hopper_maximum_identifier = 100
 };
 
-// Before checking player and team limits, make sure each rating can match itself.
+/* matchmaking_hopper_is_valid runs this check before the one for the hopper type.
+   Every rating must be able to match itself, and no rating can exceed 127. */
 // @retail 0x193560
 bool matchmaking_hopper_verify_common(s_matchmaking_hopper *hopper)
 {
@@ -102,7 +103,7 @@ byte matchmaking_hopper_verify_teams(s_matchmaking_hopper *hopper)
 	return false;
 }
 
-// Parties limited to one team use the same check. The original shares the two functions' code.
+/* Types 3 and 5 use the same team size check. They share one copy of this code in the original. */
 byte matchmaking_hopper_verify_teams_party_of_team(s_matchmaking_hopper *hopper)
 {
 	long team_count = hopper->teams.count;

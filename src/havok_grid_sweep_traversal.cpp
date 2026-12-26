@@ -454,7 +454,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			second_offset = commands[3];
 			commands += 4;
 			first_offset = 0;
-		// Test the segment against both children, visiting the nearer child first when both overlap.
+		// first_end is the upper limit of the first child and second_start the lower limit
+		// of the second. The widened intervals can overlap. Travel direction decides the visit order.
 		split:
 			// If both endpoints fall short of the second child, follow only the first.
 			if (end_projection < second_start && start_projection < second_start)
@@ -487,12 +488,15 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					havok_grid_walk_sweep_cells(walk, (char const *)(commands - second_offset + first_offset), &child_segment);
 					if (end_minus_low * start_minus_low < 0.0f)
 					{
-						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(segment->start, segment->end, start_minus_low / (start_minus_low - end_minus_low));
+						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(
+							segment->start, segment->end, start_minus_low / (start_minus_low - end_minus_low));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
+						// The hit fraction refers to the full input path. Convert its endpoint back to this cell.
+						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(
+							havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
 						havok_grid_scale_endpoint(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
 						havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
 						if (axis < k_havok_grid_axis_count && segment->end.m128_f32[axis] < second_start)
@@ -511,12 +515,14 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 					havok_grid_walk_sweep_cells(walk, (char const *)commands, &child_segment);
 					if (end_minus_high * start_minus_high < 0.0f)
 					{
-						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(segment->start, segment->end, start_minus_high / (start_minus_high - end_minus_high));
+						((s_havok_grid_sweep_segment *)segment)->start = havok_grid_sweep_lerp(
+							segment->start, segment->end, start_minus_high / (start_minus_high - end_minus_high));
 					}
 					if (fraction < last_fraction)
 					{
 						last_fraction = fraction;
-						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
+						((s_havok_grid_sweep_segment *)segment)->end = _mm_sub_ps(
+							havok_grid_sweep_lerp(input->start, input->end, fraction), grid->origin);
 						havok_grid_scale_endpoint(((s_havok_grid_sweep_segment *)segment)->end, walk->scale);
 						havok_grid_subtract_offset(((s_havok_grid_sweep_segment *)segment)->end, walk->offset.value);
 						if (axis < k_havok_grid_axis_count && segment->end.m128_f32[axis] > first_end)
@@ -535,9 +541,11 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 		{
 			axis = op - _havok_grid_command_clip_x_24;
 			unsigned char const *const low_bytes = commands + 1;
-			float const from_low = ((float)havok_grid_read_be24(low_bytes) * cell_scale()) * walk->scale - walk->offset.value.m128_f32[axis];
+			float const from_low = ((float)havok_grid_read_be24(low_bytes) * cell_scale()) * walk->scale
+				- walk->offset.value.m128_f32[axis];
 			low = from_low - walk->reach.value.m128_f32[axis];
-			high = ((float)havok_grid_read_be24(commands + 4) * inverse_cell_size) * walk->scale - walk->offset.value.m128_f32[axis] + walk->reach.value.m128_f32[axis];
+			high = ((float)havok_grid_read_be24(commands + 4) * inverse_cell_size) * walk->scale
+				- walk->offset.value.m128_f32[axis] + walk->reach.value.m128_f32[axis];
 			commands += 7;
 			goto bounds;
 		}
@@ -585,13 +593,16 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 				float const end_minus_high = end_projection - high;
 				if (start_minus_high * end_minus_high < 0.0f)
 				{
-					(&((s_havok_grid_sweep_segment *)segment)->start)[1 - flip] = havok_grid_sweep_lerp(start, end, start_minus_high / (start_minus_high - end_minus_high));
+					// The two adjacent vectors are start and end. flip selects the one at the low limit.
+					(&((s_havok_grid_sweep_segment *)segment)->start)[1 - flip] =
+						havok_grid_sweep_lerp(start, end, start_minus_high / (start_minus_high - end_minus_high));
 				}
 				float const start_minus_low = start_projection - low;
 				float const end_minus_low = end_projection - low;
 				if (start_minus_low * end_minus_low < 0.0f)
 				{
-					(&((s_havok_grid_sweep_segment *)segment)->start)[flip] = havok_grid_sweep_lerp(start, end, start_minus_low / (start_minus_low - end_minus_low));
+					(&((s_havok_grid_sweep_segment *)segment)->start)[flip] =
+						havok_grid_sweep_lerp(start, end, start_minus_low / (start_minus_low - end_minus_low));
 				}
 			}
 			continue;
@@ -656,7 +667,8 @@ void c_havok_grid_sweep_traversal::havok_grid_walk_sweep_cells(s_havok_grid_swee
 			continue;
 		}
 		// Commands select one of four slots, but the state holds only slot zero.
-		// As in the original code, selecting any other slot writes past the array.
+		// Selecting any other slot writes past the array. record_value saves slot zero
+		// before the first writable-state request can overwrite copy with the parent's state.
 		case _havok_grid_command_set_value_8_slot_0:
 		case _havok_grid_command_set_value_8_slot_1:
 		case _havok_grid_command_set_value_8_slot_2:
@@ -764,7 +776,8 @@ reached:
 		leaf_body.key = key;
 		long const leaf_type = leaf->leaf_kind();
 		s_havok_sweep_dispatch *dispatcher = input->dispatcher;
-		((s_havok_grid_leaf_cast *)&dispatcher->table->handler_tables[_havok_handler_table_linear_cast][0][0])[swept_type * k_havok_shape_type_count + leaf_type](input->swept, &leaf_body, dispatcher,
+		((s_havok_grid_leaf_cast *)&dispatcher->table->handler_tables[_havok_handler_table_linear_cast][0][0])
+			[swept_type * k_havok_shape_type_count + leaf_type](input->swept, &leaf_body, dispatcher,
 			collector, start_collector);
 		fraction = collector->fraction;
 	}

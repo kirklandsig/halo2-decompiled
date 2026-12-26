@@ -1,3 +1,8 @@
+"""Test how tools/matching/steer_lint.py classifies edits to marked C++ functions.
+
+Run pytest tests/test_steer_lint.py. Most tests compare source strings.
+The --base test creates a temporary Git repository.
+"""
 import subprocess
 
 import pytest
@@ -29,10 +34,12 @@ long g(void)
 
 
 def classes(before, after, address=0x1000):
+    """Return each changed hunk's class and reason for the function at address."""
     return [(c, why) for c, why, *_ in steer_lint.lint_text(before, after, addresses={address})[address]]
 
 
 def edit(old, new, text=BEFORE):
+    """Replace every occurrence of old in the sample and fail if none occurs."""
     assert old in text
     return text.replace(old, new)
 
@@ -55,6 +62,8 @@ def edit(old, new, text=BEFORE):
 ])
 def test_each_class(old, new, expected):
     text = edit(old, new) if old != '\tif (!thing->flags || thing->size < 4)\n' else edit(old, new)
+    # Declare thing_grow in both versions so the linter recognises an
+    # existing helper. invented_call has no declaration.
     found = classes(BEFORE.replace('#include "a.h"', '#include "a.h"\nvoid thing_grow(s_thing *thing);'),
                     text.replace('#include "a.h"', '#include "a.h"\nvoid thing_grow(s_thing *thing);'))
     assert found and found[0][0] == expected, found
@@ -86,6 +95,7 @@ def test_an_added_include_is_content_and_other_outside_changes_are_read():
 
 
 def test_verdicts():
+    """The worst hunk determines the verdict for the whole function."""
     assert steer_lint.verdict([('helper', '', [], []), ('type', '', [], [])]) == 'content'
     assert steer_lint.verdict([('helper', '', [], []), ('one-use local', '', [], [])]) == 'match only'
     assert steer_lint.verdict([('helper', '', [], []), ('order', '', [], [])]) == 'match only'
@@ -132,7 +142,8 @@ def test_report_and_exit_status(tmp_path, monkeypatch, capsys):
 def test_volatile_is_banned_only_on_a_global(old, new, expected):
     found = classes(BEFORE, edit(old, new))
     assert found == [expected]
-    assert steer_lint.verdict([(found[0][0], '', [], [])]) == ('banned' if expected[0] == 'banned' else 'match only')
+    assert steer_lint.verdict([(found[0][0], '', [], [])]) == (
+        'banned' if expected[0] == 'banned' else 'match only')
 
 
 def test_a_volatile_parameter_is_match_only_and_a_volatile_global_banned():
@@ -185,12 +196,15 @@ def test_a_guard_fails_the_exit_status_and_is_counted(tmp_path, monkeypatch, cap
 
 
 def _git(repo, *args):
+    """Run Git in the test repository with a temporary author identity."""
     subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *args], cwd=repo, check=True,
                    capture_output=True)
 
 
 def test_base_is_compared_from_where_the_branch_left_it(tmp_path, monkeypatch, capsys):
-    """main changes g after the branch left it; the branch changes only f: only f is the branch's change."""
+    """Compare against the merge base so the report includes the branch's
+    edit to f and excludes main's later edit to g.
+    """
     repo = tmp_path / 'repo'
     (repo / 'src').mkdir(parents=True)
     source = repo / 'src' / 'x.cpp'

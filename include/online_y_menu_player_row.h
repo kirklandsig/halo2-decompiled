@@ -8,8 +8,8 @@ class c_y_menu_list;
 class c_ui_widget;
 struct s_friend;
 
-/* Fills in one row of the friends list (friends is true) or the clan members list: the name, the status
-   text and the invitation, session and voice icons. */
+/* Show the name, status and icons. An empty row offers a friend request on the friends tab,
+   or an invitation or clan creation on the clan tab. A NULL datum leaves the row untouched. */
 void __stdcall y_menu_fill_player_row(
 	c_y_menu_list *list, bool friends, bool empty, c_ui_widget *item, s_friend *datum);
 

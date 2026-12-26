@@ -1,4 +1,4 @@
-/* The motion deactivator tracks position and rotation against strict and relaxed limits. */
+/* The physics type registry keeps a writable descriptor for the motion test that lets a body sleep. */
 
 #ifndef HAVOK_DEACTIVATOR_CONSTRUCTION_H
 #define HAVOK_DEACTIVATOR_CONSTRUCTION_H

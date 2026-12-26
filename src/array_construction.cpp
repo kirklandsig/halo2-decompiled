@@ -1,5 +1,6 @@
 // @flags /O2 /Gr
 
+// Construct array elements in order, advancing by the byte size supplied by the caller.
 #include "array_construction.h"
 
 // @retail 0x20670

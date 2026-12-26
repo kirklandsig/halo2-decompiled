@@ -71,14 +71,14 @@ bool c_profile_selection_list_base::profile_list_prompt_new_name(long controller
 
 // Gets the colors, model and emblem of a cached profile by its file index, or null if it is not cached.
 // @retail 0x24a64d
-void *c_profile_selection_list_base::profile_list_get_appearance(long index)
+void *c_profile_selection_list_base::profile_list_get_appearance(long file_index)
 {
 	long count;
 	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	void *result = 0;
 	for (long i = 0; i < count; ++i)
 	{
-		if (entries[i].index == index)
+		if (entries[i].index == file_index)
 		{
 			result = entries[i].settings.colors;
 			break;
@@ -156,7 +156,7 @@ s_profile_list_cached_entry *c_profile_select_screen::profile_select_get_current
 
 // Shows a profile's name, colors and emblem in its item, or the text of the row for a new profile.
 // @retail 0x24a09b
-void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long)
+void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long unused)
 {
 	long datum_index = ((c_ui_list_entry *)item)->datum_index;
 	if (datum_index != NONE)
@@ -191,18 +191,18 @@ void c_profile_selection_list_base::bind_item_row(c_ui_widget *item, long)
 	}
 }
 
-// Gets the name to show for a cached profile. With append, its gamertag follows in parentheses if it has one.
+// Gets the name to show for a cached profile. With append_gamertag, its gamertag follows in parentheses if it has one.
 // @retail 0x24a691
-word const *c_profile_selection_list_base::profile_list_get_display_name(long index, bool append)
+word const *c_profile_selection_list_base::profile_list_get_display_name(long file_index, bool append_gamertag)
 {
 	long count;
 	s_profile_list_cached_entry *entries = (s_profile_list_cached_entry *)get_items(&count);
 	word const *result = (word const *)L"";
 	for (long i = 0; i < count; ++i)
 	{
-		if (entries[i].index == index)
+		if (entries[i].index == file_index)
 		{
-			if (append && entries[i].settings.gamertag[0])
+			if (append_gamertag && entries[i].settings.gamertag[0])
 			{
 				word suffix[16] = { 0 };
 				ascii_string_to_unicode((char const *)entries[i].settings.gamertag, suffix, NUMBEROF(suffix) - 1);

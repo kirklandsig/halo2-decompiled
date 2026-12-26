@@ -1,4 +1,4 @@
-/* The collision dispatcher selects an agent by the two shape types. */
+/* The multisphere handlers provide a fallback against every other shape kind. */
 
 #ifndef HAVOK_MULTISPHERE_REGISTRATION_H
 #define HAVOK_MULTISPHERE_REGISTRATION_H

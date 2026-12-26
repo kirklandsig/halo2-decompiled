@@ -1,31 +1,37 @@
-// If either body has collision response type 3, the pair uses the world's shared manager
-// that discards all contacts.
+/* If either body has collision response type 3, the pair uses the world's shared manager
+   that discards all contacts. */
+
 #ifndef HAVOK_NULL_CONTACTS_H
 #define HAVOK_NULL_CONTACTS_H
 
 #include "havok_reference_base.h"
 
-// The embedded manager has a five-entry virtual table at 0x413894.
+/* The factory owns this manager for all pairs that ignore contacts. */
 class c_havok_null_contact_manager : public c_havok_reference_base
 {
 public:
-	HAVOK_REFERENCED_NEW(0x1d)
+	HAVOK_REFERENCED_NEW(k_havok_contact_manager_memory_class)
 
 	c_havok_null_contact_manager() : c_havok_reference_base(count_untouched) {}
-	virtual short havok_null_contact_manager_add(long a, long b, long input, long point);
+
+	/* Ignore the contact and return ID zero. */
+	virtual short havok_null_contact_manager_add(long body_a, long body_b, long input, long point);
 	virtual void slot_2(long) {}
 	virtual void slot_3(long, long, long, long) {}
 	virtual void slot_4() {}
 };
 
-// havok_world_register_contact_factories installs this factory with its manager at offset 8.
+/* The world installs this factory last so either body's request to ignore contacts wins. */
 class c_havok_null_contact_factory : public c_havok_referenced_object
 {
 public:
-	HAVOK_REFERENCED_NEW(4)
+	enum { k_null_factory_memory_class = 4 };
+	HAVOK_REFERENCED_NEW(k_null_factory_memory_class)
 
 	virtual ~c_havok_null_contact_factory();
-	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long a, long b, long dispatcher);
+
+	/* Return the embedded manager regardless of the pair or collision input. */
+	virtual c_havok_null_contact_manager *havok_get_null_contact_manager(long first, long second, long input);
 
 	c_havok_null_contact_manager manager;
 };

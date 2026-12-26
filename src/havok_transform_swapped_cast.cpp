@@ -1,5 +1,6 @@
 // @flags /O2 /GL- /GX
-// Linear casts with the transform shape second use the same handler as casts with it first.
+// When the transform shape comes second, this handler reverses the cast and delegates
+// to the handler for a transform shape in first position.
 
 #include "havok_reversed_cast.h"
 #include "havok_transform_swapped_cast.h"
@@ -12,18 +13,19 @@ struct s_havok_transform_cast_table;
 // Swapping shapes reverses the cast direction. Each collector shifts hits along the original
 // direction, reverses the normal and restores the caller's shape order. The second collector is optional.
 // @retail 0x2ed2a0
-void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector)
+void __cdecl havok_transform_query_linear_cast_swapped(c_havok_typed_shape_view **other_body, s_havok_transform_query_side const *wrapped_body, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector first(query->direction, collector);
-	if (second_collector)
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, second_collector);
-		havok_transform_query_linear_cast(description, other, (s_havok_transform_cast_table **)&swapped, (long)&first, (long)&second);
+		c_havok_reversed_cast_collector second(query->direction, start_collector);
+		havok_transform_query_linear_cast(wrapped_body, other_body, (s_havok_transform_cast_table **)&swapped,
+			(long)&first, (long)&second);
 	}
 	else
 	{
-		havok_transform_query_linear_cast(description, other, (s_havok_transform_cast_table **)&swapped, (long)&first, 0);
+		havok_transform_query_linear_cast(wrapped_body, other_body, (s_havok_transform_cast_table **)&swapped, (long)&first, 0);
 	}
 }

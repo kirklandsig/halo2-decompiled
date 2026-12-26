@@ -83,7 +83,8 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 		long slot_index = object_index & 0xffff;
 		if (slot_index < g_object_headers->high_water_index)
 		{
-			s_havok_overlap_object_header *header = (s_havok_overlap_object_header *)(g_object_headers->data + slot_index * g_object_headers->size);
+			s_havok_overlap_object_header *header =
+				(s_havok_overlap_object_header *)(g_object_headers->data + slot_index * g_object_headers->size);
 			if (header->identifier && header->identifier == object_index >> 16 && (1 << header->object_kind))
 				object = header->instance;
 		}
@@ -97,20 +98,26 @@ PRIVATE __forceinline byte *havok_object_get_if_valid(long object_index)
 void havok_component_remove_from_world(s_havok_component *component)
 {
 	for (long constraint_index = 0; constraint_index < component->constraints.size; ++constraint_index)
-		((c_havok_world_constraint_removal_view *)g_physics_simulation_world)->havok_world_remove_constraint(component->constraints.data[constraint_index].constraint);
+		((c_havok_world_constraint_removal_view *)g_physics_simulation_world)->havok_world_remove_constraint(
+			component->constraints.data[constraint_index].constraint);
+
 	for (long body_index = 0; body_index < component->rigid_bodies.size; ++body_index)
 	{
 		hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
 		((c_havok_body_activation_listeners *)body)->havok_body_remove_activation_listener(g_havok_component_listener);
-		if ((component->flags & k_component_tracks_contacts_flag) && !body->m_fixed && body->m_motion->kind_code() != _motion_kind_keyframed)
-			((c_physics_body_island_view *)body)->entity_observer_detach((c_havok_entity_observer *)(g_havok_component_listener ? g_havok_component_listener + k_contact_listener_offset : NULL));
+		if ((component->flags & k_component_tracks_contacts_flag) && !body->m_fixed &&
+			body->m_motion->kind_code() != _motion_kind_keyframed)
+			((c_physics_body_island_view *)body)->entity_observer_detach(
+				(c_havok_entity_observer *)(g_havok_component_listener ?
+					g_havok_component_listener + k_contact_listener_offset : NULL));
 		--g_havok_world_entity_count;
 		g_physics_simulation_world->entity_world_remove((hkEntity *)body);
 		havok_recover_pending_islands();
 	}
 	if (component->phantom_overlaps)
 	{
-		s_object_common_datum *owner_object = (s_object_common_datum *)((s_havok_overlap_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
+		s_object_common_datum *owner_object = (s_object_common_datum *)
+			((s_havok_overlap_object_header *)g_object_headers->data)[component->object_index & 0xffff].instance;
 		byte *tag_data = (byte *)g_tag_instances[owner_object->definition_index & 0xffff].data;
 		// Follow the object's model reference to the physics model that defines the phantoms.
 		tag_data = (byte *)g_tag_instances[((s_object_definition *)tag_data)->model_tag_index & 0xffff].data;
@@ -119,18 +126,20 @@ void havok_component_remove_from_world(s_havok_component *component)
 		{
 			s_havok_phantom_overlap *overlap = &((s_havok_phantom_overlap *)component->phantom_overlaps->data)[overlap_index];
 			byte *phantoms = ((s_shape_block_table *)tag_data)->materials.address;
-			short phantom_type_index = *(short *)(phantoms + overlap->volume_index * 0xc + 8);
-			byte *phantom_type = *(byte **)(tag_data + 0x2c) + phantom_type_index * 0x68;
+			short rule_index = *(short *)(phantoms + overlap->volume_index * 0xc + 8);
+			byte *rule = *(byte **)(tag_data + 0x2c) + rule_index * 0x68;
 			if (havok_object_get_if_valid(overlap->object_index))
 			{
 				object_set_physics_at_rest(overlap->object_index, false);
-				if (*(dword *)phantom_type & k_phantom_biped_carrier_flag)
+				if (*(dword *)rule & k_phantom_biped_carrier_flag)
 				{
-					s_havok_overlap_object_header *other_header = &((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];
+					s_havok_overlap_object_header *other_header =
+						&((s_havok_overlap_object_header *)g_object_headers->data)[overlap->object_index & 0xffff];
 					if ((1 << other_header->object_kind) & k_object_biped_flag)
 					{
 						s_biped_record *other_object = (s_biped_record *)other_header->instance;
-						if (other_object->physics_mode == _biped_physics_walking && other_object->carrier_object_index == component->object_index)
+						if (other_object->physics_mode == _biped_physics_walking &&
+							other_object->carrier_object_index == component->object_index)
 							other_object->carrier_object_index = NONE;
 					}
 				}
@@ -140,10 +149,17 @@ void havok_component_remove_from_world(s_havok_component *component)
 	}
 	if (component->flags & k_component_tracks_contacts_flag)
 	{
-		while ((component->impact_list_index == NONE ? 0 : ((s_havok_component_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].impact_count) != 0)
-			impact_delete(((s_havok_component_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].first_impact_index);
+		// impact_delete fills the gap with the last impact and frees the list when it empties.
+		while ((component->impact_list_index == NONE ? 0 :
+			((s_havok_component_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].impact_count) != 0)
+			impact_delete(
+				((s_havok_component_impact_list *)g_impact_arrays->data)[component->impact_list_index & 0xffff].first_impact_index);
+
 		if (!(component->contacts.capacity_and_flags & k_havok_array_unowned_flag))
-			g_havok_memory_allocator->release_block((long)component->contacts.data, (component->contacts.capacity_and_flags & k_havok_array_capacity_mask) * (long)sizeof(s_havok_component_contact), _allocation_category_array);
+			g_havok_memory_allocator->release_block((long)component->contacts.data,
+				(component->contacts.capacity_and_flags & k_havok_array_capacity_mask) *
+					(long)sizeof(s_havok_component_contact),
+				_allocation_category_array);
 		component->contacts.data = NULL;
 		component->contacts.size = 0;
 		component->contacts.capacity_and_flags = k_havok_array_unowned_flag;

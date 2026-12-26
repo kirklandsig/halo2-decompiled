@@ -7,13 +7,13 @@
 #include "base_definitions.h"
 #include "globals.h"
 
-static inline bool local_player_exists(long index)
+static inline bool local_player_exists(long local_player_index)
 {
 	bool result = false;
 
-	if (index != NONE)
+	if (local_player_index != NONE)
 	{
-		result = g_local_player_assignments->entries[index] != NONE;
+		result = g_local_player_assignments->entries[local_player_index] != NONE;
 	}
 	return result;
 }

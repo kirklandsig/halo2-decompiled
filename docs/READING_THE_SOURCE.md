@@ -2,28 +2,39 @@
 
 ## Where to start
 
-`src/` has one file for each subject, and the first words of a file's name are its
-subsystem: `actor_...`, `sound_...`, `network_...`, `object_...`, `simulation_...`.
-`havok_...` is the physics library. `include/` has the records and the declarations that
-several files share.
+Files in `src/` are grouped by subject. Their names often start with the subsystem,
+such as `actor_...`, `sound_...`, `network_...`, `object_...` or `simulation_...`.
+`havok_...` covers both the physics library and the game code that uses it.
+`include/` holds records and declarations shared by several files.
 
-What `src/weapons.cpp` offers to other files is declared in `include/weapons.h`, or in the
-header of its subject where there is one. The headers at the top of a file say what it
-depends on. A prototype in a `.cpp` file is for that file alone, or it stands there because
-the header's types would clash with a view of the file's own. Only
-`src/main_map_resources.cpp` declares all that it uses itself: with the headers in it, the
-original compiler makes other code in the network sessions.
+For functions that other files call, look in the corresponding header or the header
+for that subject. For example, `include/weapons.h` declares `weapon_has_ammunition`
+and `src/weapons.cpp` defines it.
 
-Most functions have a line above them that says what they do. Two files list everything:
+The `#include` lines show a file's dependencies. A `.cpp` file may declare a function
+it uses privately or avoid a header whose types conflict with its own partial
+description of a record.
+
+`src/main_map_resources.cpp` declares many dependencies by hand. Including their
+headers changes the order in which the compiler sees some functions. With whole-program
+optimisation, that changes the machine code of 23 network session functions.
+
+Most functions have a line above them that says what they do. Two indexes help you
+find functions and named global variables.
 
 | File | What it lists |
 | --- | --- |
 | [config/functions.csv](../config/functions.csv) | every function of the retail executable: its address, its size, the file it is in and the addresses it calls |
 | [config/globals.csv](../config/globals.csv) | the game's variables: address, name, and what each one holds |
 
-You know an address of the retail executable and look for its code? Search `src/` for
-`@retail 0x163ba0` (without leading zeroes): the line below it is the function, here
-`crc32_add_bytes`. A variable's address is in `config/globals.csv`.
+To find a function by its address in the original console executable (retail), run
+`rg -i '@retail\s+0x0*163ba0\b' src/` from the repository root. Replace `163ba0`
+with the address in hex. The `0*` allows for leading zeroes. This example finds
+`crc32_add_bytes` in `src/crc.cpp`. Some markers name compiler-generated functions
+and have no body below them.
+
+Look up a named global in `config/globals.csv`. For a name such as `g_4c1a14`,
+the name itself gives the address.
 
 You know a name from before December 2026, such as `function_163ba0`?
 [RENAMES.tsv](RENAMES.tsv) has the old names and the new ones.
@@ -41,8 +52,7 @@ developers' names.
 | `field_1c`, `unknown_48` | a member of a record at that offset (in hex) whose purpose is not known yet |
 | `pad_02`, `unknown24[...]` | room between the members that are known |
 
-A name says what the readers and the writers of a value show. Where one is unclear, look
-for where the value is set, compared or passed on.
+If a name is unclear, look for where the code sets the value, compares it or passes it on.
 
 ## Records
 
@@ -50,14 +60,15 @@ A record that several files use is in `include/`; one that a single file uses st
 the functions that use it. The same memory is sometimes declared twice, once whole and once
 as a short "view" with the few members a file needs.
 
-`CHECK_SIZE`, `CHECK_OFFSET` and `CHECK_LAYOUT` lines check, as the file is compiled, that a
-record lies in memory as it does in the console's program. A union gives the same bytes more than one meaning.
+`CHECK_SIZE` checks a record's size and `CHECK_OFFSET` checks a member's byte offset.
+Both use `CHECK_LAYOUT`, which stops compilation if its condition is false.
+A union gives the same bytes more than one meaning.
 
 ## Why the code looks the way it does
 
-The source is made to compile, with the compiler the console game was built with, to the
-same bytes as the retail executable. So the order of some statements, a cast or a second
-local variable can matter, though the meaning would be the same without it. In the renderer,
+The aim is for the original compiler to produce the same machine code as retail.
+Reordering statements, removing a cast or combining two locals can change the bytes
+even when the function does the same thing. In the renderer,
 repeated reads, unused addresses and limits on inlining can all serve this purpose.
 [DECOMPILING.md](DECOMPILING.md) explains how a match
 is measured and what the compiler does.
@@ -67,7 +78,8 @@ is measured and what the compiler does.
 | `// @retail 0x163ba0` | the function below is the one at this address of the retail executable |
 | `// @flags /O2 ...` | the compiler options of this file |
 
-`#if GAME_BUILD` marks the few places where the program for a PC needs something else than
-the build that is compared with retail, for example one shared array in place of several
-variables that only lay side by side on the console. The port itself is in
+`#if GAME_BUILD` selects code for the playable build. For example, in
+`include/render_state_cache.h` the PC build uses entries in one array for depth
+settings that the retail comparison build declares as separate variables.
+The port itself is in
 [port/](../port/README.md).

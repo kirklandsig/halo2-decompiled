@@ -1,5 +1,5 @@
-/* The camera that the renderer draws a view with: its placement, its lens, the rectangles of the view on the
-   screen and the zoom or shift of the picture. */
+/* The camera in each rendered view, the part of the screen it draws into and the area safe for text. */
+
 #ifndef CAMERA_STORAGE_H
 #define CAMERA_STORAGE_H
 
@@ -7,7 +7,14 @@
 #include "base_definitions.h"
 #include "real_math_types.h"
 
-struct short_rectangle2d { short top, left, bottom, right; };
+/* Screen edges in pixels, measured from the upper left. */
+struct short_rectangle2d
+{
+	short top;
+	short left;
+	short bottom;
+	short right;
+};
 
 /* The part of the picture that is drawn, and the safe area inside it that every television shows */
 struct s_screen_rectangles
@@ -23,31 +30,41 @@ struct s_display_setup
 	s_screen_rectangles screen_rectangles;
 };
 
-/* The field of view spans outer; the rectangle before it is the part of outer that is drawn. With has_crop
+/* The render view keeps the camera and its viewport. The field of view spans outer. With has_crop
    the picture shows only a part of itself, crop_scale of its size, around a centre given from -1 to 1.
    Without it, has_offset shifts the picture by pixels of a 640 by 480 screen. */
 struct s_camera_storage
 {
-    point3f position;
-    vector3f forward;
-    vector3f up;
-    bool unused24;  /* set to false and never read */
-    byte unknown25[3];
-    real angle; /* the vertical field of view in radians */
-    real scale;
-    short top, left, bottom, right;
-    short_rectangle2d outer;
-    real near_distance, far_distance;
-    dword near_clip_plane[4];
-    bool has_crop;
-    byte unknown59[3];
-    real center_x, center_y, crop_scale;
-    bool has_offset;
-    byte unknown69[3];
-    real offset_x, offset_y;
+	point3f position;
+	vector3f forward;
+	vector3f up;
+	bool unused24;  /* set to false and never read */
+	byte unknown25[3];
+	real angle; /* the vertical field of view in radians */
+	real scale; /* field of view ratio used to scale distances for rendering */
+	/* Viewport edges in pixels. */
+	short top;
+	short left;
+	short bottom;
+	short right;
+	short_rectangle2d outer;
+	real near_distance; /* world units, zero selects near_clip_plane instead */
+	real far_distance; /* world units */
+	dword near_clip_plane[sizeof(plane3f) / sizeof(dword)]; /* world space */
+	bool has_crop;
+	byte unknown59[3];
+	real center_x;
+	real center_y;
+	real crop_scale;
+	bool has_offset;
+	byte unknown69[3];
+	real offset_x;
+	real offset_y;
 };
 
+/* The render view embeds the camera, so its definition follows this one. */
 #include "render_view_storage.h"
+
 CHECK_OFFSET(s_camera_storage, position, 0x0);
 CHECK_OFFSET(s_camera_storage, forward, 0xc);
 CHECK_OFFSET(s_camera_storage, forward.k, 0x14);

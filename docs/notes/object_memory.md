@@ -8,7 +8,8 @@ again before using the new offset.
 
 `object_new_from_placement` takes a placement of `0xc4` bytes. It holds the position at `0x1c`,
 forward and up at `0x28` and `0x34`, the two velocities at `0x40` and `0x4c` and scale at
-`0x58`. The object's type supplies the initial allocation size. Several blocks follow.
+`0x58`. The object's type supplies the initial allocation size. The table gives the requested
+block sizes. Each nonempty orientation block also reserves 15 bytes for 16-byte alignment.
 
 | Size and offset pair in the object | Bytes requested |
 | --- | --- |
@@ -38,18 +39,20 @@ it awake. An awake object attached during this tick skips the ordinary work and 
 
 ## Temporary debris
 
-`garbage_create` requests garbage list membership. It sets mask `0x20000`, takes a deterministic
-random sample and schedules `expiration_tick` after `(sample + 1) * 10` seconds. It then sets
-mask `0x10000`. The expiry of one piece of debris and the pressure on the object pool are
-separate tests.
+`garbage_create` requests garbage list membership and sets the delete-on-deactivation flag
+(`0x20000`). It takes a deterministic random sample and schedules `expiration_tick` after
+`(sample + 1) * 10` seconds. It then disables shadows (`0x10000`).
+
+The collector checks a separate deadline, `garbage_time`, before deleting an object.
+Pressure on the object pool determines when automatic collection starts.
 
 Forced and ordinary script requests select levels 0 and 1 respectively. Otherwise level 3
 starts with at most `0xcccc` bytes left or at most `0x66` free headers, including gaps. If
-neither limit applies, 50 or more garbage objects trigger level 2.
+neither limit applies, 50 or more active objects on the garbage list trigger level 2.
 
-`garbage_collection_must_go_on` always continues at levels below 2. Level 2 checks whether the
-count exceeds 30. Higher levels compare space beyond the last allocation and header capacity
-above the high water mark. Either shortage suffices.
+`garbage_collection_must_go_on` always continues at levels below 2. Level 2 continues while
+the active count exceeds 30. Level 3 checks the space beyond the last allocation and the
+headers above the high water mark. Either shortage suffices.
 
 | Test | Remaining bytes below | Remaining headers below |
 | --- | --- | --- |

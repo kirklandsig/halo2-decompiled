@@ -1,39 +1,43 @@
-// Havok uses a common description for the collision settings and properties of entities
-// and query volumes. Entities add material and contact settings. Placed shapes add a transform.
+/* Havok uses a common description for the collision settings and properties of entities
+   and query volumes. Entities add material and contact settings. Placed shapes add a transform. */
 
 #ifndef HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
 #define HAVOK_WORLD_OBJECT_DESCRIPTIONS_H
 
 #include "havok_growable_array.h"
 #include "havok_matrix_compare.h"
+#include "layout_checks.h"
 #include <string.h>
 
+/* Each property pairs a key with one word, such as the link from a body to its game component. */
 struct s_havok_description_property
 {
 	long key;
 	long stored_setting;
 };
 
+/* A world object and its description each keep their own list of properties. */
 struct s_havok_description_property_array
 {
 	HAVOK_GROWABLE_ARRAY_MEMBERS(s_havok_description_property)
 	s_havok_description_property &operator[](int index) { return data[index]; }
 	s_havok_description_property const &operator[](int index) const { return data[index]; }
 
-	// The caller must reserve space before appending a property.
-	void append_unchecked(s_havok_description_property const *value)
+	/* The caller must reserve space before appending a property. */
+	void append_unchecked(s_havok_description_property const *property)
 	{
 		long index = size;
 		s_havok_description_property *items = data;
-		s_havok_description_property saved = *value;
+		s_havok_description_property saved = *property;
 		memcpy(&items[index], &saved, sizeof(saved));
 		size++;
 	}
 };
 
+/* Settings shared by entity and query volume descriptions. The object retains the shape on construction. */
 struct s_havok_world_object_description
 {
-	// A new description has no shape, a zero filter, broad phase type 1 and an empty property list.
+	/* A new description has no shape, a zero filter, broad phase type 1 and an empty property list. */
 	s_havok_world_object_description();
 
 	long collision_filter;
@@ -42,76 +46,96 @@ struct s_havok_world_object_description
 	s_havok_description_property_array pairs;
 };
 
-// These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties.
+/* These fields follow the layout of c_havok_world_shape_owner through its array of eight-byte properties. */
 class c_havok_object_property_view
 {
 public:
-	char unknown0[0xc];
+	void const *vtable;
+	unsigned short size_and_flags;
+	unsigned short reference_count;
+	long world; /* Zero until the object joins a world. */
 	void *collision_shape;
-	char unknown10[0x24 - 0x10];
-	unsigned char broadphase_type;
+	long key; /* A standalone shape has key -1 and no parent. */
+	long placement;
+	long parent;
+	long sweep_box_index;
+	long object_id;
+	unsigned char broadphase_type; /* Descriptions copy only the low byte of the type. */
 	long collision_filter;
-	char unknown2c[0x30 - 0x2c];
+	void *owner; /* The collidable points back to its world object. */
 	s_havok_description_property_array pairs;
 
-	// Export appends the object's properties, so the description must start with an empty list.
+	/* Copy the shape, broad phase type and filter. Appending the properties requires an empty list. */
 	void havok_world_object_get_description(s_havok_world_object_description *description) const;
 
-	// Applying a description replaces the filter and properties. The constructor sets the
-	// shape and broad phase type separately.
+	/* Applying a description replaces the filter and properties. The constructor sets the
+	   shape and broad phase type separately. */
 	void havok_world_object_apply_properties(s_havok_world_object_description const *description);
 };
+CHECK_OFFSET(c_havok_object_property_view, collision_shape, 0xc);
+CHECK_OFFSET(c_havok_object_property_view, broadphase_type, 0x24);
+CHECK_OFFSET(c_havok_object_property_view, pairs, 0x30);
 
-// havok_body_get_description reads the body's motion and asks its deactivator for its type.
+/* havok_body_get_description reads the body's motion and asks its deactivator for its type. */
 class c_havok_motion_export_view;
 class c_havok_deactivator_kind_query;
 
+/* Entity settings carried in a rigid body description. */
 struct s_havok_entity_description : s_havok_world_object_description
 {
-	// Material kind defaults to 1 and contact delay to -1. The contact manager reads -1 as
-	// 65,535 ticks and uses the shorter of the two bodies' delays.
+	/* Material kind defaults to 1 and contact delay to -1. The contact manager reads -1 as
+	   65,535 ticks and uses the shorter of the two bodies' delays. */
 	s_havok_entity_description();
 
 	unsigned char material_kind;
-	short contact_delay_ticks;
+	short contact_delay_ticks; /* The contact manager reads this as an unsigned tick count. */
 };
 
+/* The live entity also keeps its motion, island and deactivator. */
 class c_havok_entity_configuration : public c_havok_object_property_view
 {
 public:
 	c_havok_motion_export_view *motion;
-	char unknown40[0x44 - 0x40];
-	// The group points to the entity's simulation island or is null outside a world.
+	unsigned char is_immovable; /* Fixed bodies share the fixed island. */
+	char pad_41[3];
+	/* The group points to the entity's simulation island or is null outside a world. */
 	void *group;
 	unsigned char material_kind;
-	char unknown49[0x4c - 0x49];
+	char pad_49[3];
+	/* The description copies the bits of both material coefficients. */
 	long friction;
 	long restitution;
 	c_havok_deactivator_kind_query *query;
-	char unknown58[0x5c - 0x58];
-	short contact_delay_ticks;
+	long island_index; /* Position in the island's body list, initially NONE. */
+	short contact_delay_ticks; /* The contact manager reads this as an unsigned tick count. */
 
+	/* Add the material kind and delay to the world object settings. Start with an empty property list. */
 	void havok_entity_get_description(s_havok_entity_description *description) const;
+
+	/* Replace the filter, properties, material kind and delay. Motion and placement stay unchanged. */
 	void havok_entity_apply_description(s_havok_entity_description const *description);
 };
+CHECK_OFFSET(c_havok_entity_configuration, motion, 0x3c);
+CHECK_OFFSET(c_havok_entity_configuration, material_kind, 0x48);
+CHECK_OFFSET(c_havok_entity_configuration, contact_delay_ticks, 0x5c);
 
-// Query volumes inherit the world object defaults unchanged.
+/* Query volumes inherit the world object defaults unchanged. */
 struct s_havok_query_volume_description : s_havok_world_object_description
 {
 	s_havok_query_volume_description();
 };
 
-// Three rotation columns and a translation place the query shape in the world.
+/* Three rotation columns and a translation place the query shape in the world. */
 struct s_havok_query_transform
 {
 	s_havok_comparable_matrix rotation;
 	__m128 translation;
 
-	// The tolerance applies separately to the x, y and z components of each column and the translation.
+	/* Return true if no x, y or z component of any column or the translation differs by more than tolerance. */
 	s_havok_bool_result equal_within(s_havok_query_transform const &other, float tolerance) const;
 };
 
-// A placed shape starts with the identity transform.
+/* A placed shape starts with the identity transform. */
 struct s_havok_placed_shape_description : s_havok_query_volume_description
 {
 	s_havok_placed_shape_description();

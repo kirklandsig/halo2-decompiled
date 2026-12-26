@@ -1,4 +1,4 @@
-/* The table of the 32 object function values that scripts blend, as its setup sees it. */
+/* The game state reserves one table of scripted blends shared by all objects in the map. */
 
 #ifndef OBJECT_INTERPOLATED_VALUES_SETUP_H
 #define OBJECT_INTERPOLATED_VALUES_SETUP_H
@@ -6,7 +6,7 @@
 #include "base_definitions.h"
 #include "object_script_values.h"
 
-// A free entry has NONE in the corresponding slot of table.object_indices.
+/* The map callbacks own this table. NONE in table.object_indices marks a free entry. */
 struct s_object_interpolated_value_globals
 {
 	s_interpolated_values table;
@@ -20,9 +20,10 @@ extern s_object_interpolated_value_globals *g_object_interpolated_values;
 /* Allocates the table of 32 blended object values and marks it as not in use. */
 void object_interpolated_values_initialize(void);
 
+/* Drops the pointer to the table. The game state owns its storage. */
 void object_interpolated_values_dispose(void);
 
-/* Frees all 32 blended object values for a new map and marks the table as in use. */
+/* Marks every slot free and opens the table for the new map. */
 void object_interpolated_values_open(void);
 
 /* Marks the table of blended object values as not in use when a map ends. */

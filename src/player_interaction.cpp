@@ -98,7 +98,7 @@ enum
 #define k_percent_to_charge 0.01f
 
 // Changing the selection while the switch button is down consumes that press.
-// Keep the switch fields as bool here. The gamepad update reads the same bytes as flags.
+// Keep the switch fields as bool here. The gamepad state stores them as bytes.
 struct s_weapon_selection_view
 {
 	byte unknown00[0x28];
@@ -137,9 +137,9 @@ static inline s_object_common_datum *interaction_object_get(s_record_pool *pool,
 
 bool player_interaction_keep_better_target(long player_index, s_target_candidate *candidate, s_target_candidate *best);
 
-// Compares an enemy with the current melee target, whose index follows the candidate pointed to by best.
-// An ally who can trade weapons competes for the interaction instead. The pointers to parameters here
-// and below are written this way to match the original's code.
+// best points to the first member of s_player_action_target. Hostile bipeds compete for the separate melee target
+// that follows it. A nonhostile biped can offer a weapon trade instead. The pointers to parameters here and below are
+// written this way to match the original's code.
 // @retail 0x1515e0
 void player_interaction_consider_biped(long object_index, long player_index, s_target_candidate *best)
 {
@@ -921,7 +921,8 @@ void player_restrict_weapon_pickup_options(long player_index, long weapon_index,
 		}
 	}
 
-	// At the limit a swap may still free a slot.
+	// At the limit, a primary weapon that counts must replace one that also counts.
+	// The offhand can still take a weapon if empty or holding an exempt weapon.
 	if (weapons_toward_limit >= k_player_weapon_limit)
 	{
 		for (long hand = 0; hand < k_unit_hand_count; hand++)
@@ -988,7 +989,8 @@ bool player_drop_hand_weapon(long player_index, bool primary)
 		// The primary hand occupies slot zero in the hand pair.
 		long hand = !primary;
 		if (unit_weapon_in_slot(unit_weapon_view_get(player->unit_index),
-			((s_unit_record *)interaction_object_get(g_object_headers, player->unit_index))->current_weapon_indices[hand]) != NONE)
+			((s_unit_record *)interaction_object_get(g_object_headers,
+				player->unit_index))->current_weapon_indices[hand]) != NONE)
 		{
 			if (g_current_game->simulation_mode == _simulation_distributed_client)
 			{
@@ -1021,8 +1023,7 @@ void players_add_visible_clusters(dword *bits, bool local_only)
 		{
 			dword cluster_bits[k_game_cluster_mask_words];
 			cluster_get_visible_clusters(cluster, (s_cluster_visibility_bits_view const *)table, cluster_bits);
-			for (long word_index = ((table->cluster_count + (long)k_cluster_bit_mask) >> (long)k_cluster_word_shift) - 1;
-				word_index >= 0; --word_index)
+			for (long word_index = ((table->cluster_count + 31) >> 5) - 1; word_index >= 0; --word_index)
 				bits[word_index] |= cluster_bits[word_index];
 		}
 	}
@@ -1129,7 +1130,6 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 	case _interaction_boarding_seat:
 		if (player_interaction_target_has_type(candidate, k_object_unit_mask))
 		{
-			// The seat may have filled since the player saw the offer.
 			short seat = candidate->seat_index;
 			if (seat >= 0)
 			{
@@ -1139,8 +1139,8 @@ bool player_interaction_use_target(long player_index, s_target_candidate *candid
 				if (seat < tag->unit.seats.count)
 				{
 					long blocker = NONE;
-					bool grouped;
-					if (vehicle_seat_can_take_unit(player->unit_index, target, seat, &blocker, &grouped))
+					bool is_boarding_seat;
+					if (vehicle_seat_can_take_unit(player->unit_index, target, seat, &blocker, &is_boarding_seat))
 					{
 						if (game_is_distributed_client())
 							simulation_event_request_vehicle_entry(player->unit_index, candidate->object_index, seat);
@@ -1530,7 +1530,8 @@ void player_align_facing_to_movement(long player_index, vector3f const *forward,
 }
 
 // An invalid loadout leaves the unit unchanged and returns false. Otherwise replace its weapons and
-// grenades. If a weapon cannot be created or given, the unit keeps the rest and the call returns false.
+// grenades. A weapon failure returns false without undoing successful transfers. The spawn code then
+// replaces the partial loadout with the scenario's starting profile if one is available.
 // @retail 0x152bf0
 bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 {
@@ -1575,14 +1576,15 @@ bool unit_apply_loadout(s_player_loadout const *loadout, long unit_index)
 	return result;
 }
 
-// A seated player aims relative to the seat. Walking can change the facing without changing the aim.
+// Unless the seat disables the transform, seated aim uses the parent unit's up axis.
+// Walking can change the facing without changing the aim.
 // @retail 0x1505f0
 void player_apply_action_to_unit(long player_index, long unit_index, s_player_action const *input)
 {
 	s_player_datum *player = interaction_player_get(player_index);
 
 	// Keep the two reads separate for the original compiler.
-	long seat_unit_index = player->unit_index;
+	long controlled_unit_index = player->unit_index;
 	long player_unit_index = player->unit_index;
 
 #if GAME_BUILD
@@ -1596,7 +1598,7 @@ void player_apply_action_to_unit(long player_index, long unit_index, s_player_ac
 	facing.j = (real)(sin(input->facing_yaw) * cos_pitch);
 	facing.k = (real)sin(input->facing_pitch);
 	if (player_unit_index != NONE)
-		unit_seat_transform_look_vector(seat_unit_index, &facing);
+		unit_seat_transform_look_vector(controlled_unit_index, &facing);
 
 	// Only the two horizontal throttle components enter the projection.
 	vector3f desired_heading, projected_movement;
@@ -1667,7 +1669,7 @@ void __stdcall player_find_interaction_target(long player_index, void *output)
 		if (type_mask & k_interaction_skip_mask)
 			continue;
 
-		// A weapon or device must overlap the smaller interaction sphere.
+		// Weapons, machines and controls must overlap the smaller interaction sphere.
 		if (type_mask & k_interaction_check_distance_mask)
 		{
 			real reach = object->bounds_radius + region.radius;
@@ -1789,6 +1791,8 @@ void __stdcall player_touch_item(long player_index, long object_index)
 				unit_pickup_request(player->unit_index, object_index, _give_weapon_primary);
 		}
 	}
+
+	// Even without a pickup, touching a weapon restarts its cleanup timer or notifies the objective rules.
 	game_engine_on_player_at_weapon(object_index, player_index);
 }
 

@@ -1,5 +1,5 @@
-/* Reads what an animation stores beside its node transforms: how the whole object moves and turns in each
-   frame, its position keys, and the nodes that it moves. */
+/* Read an animation's movement, turn, position keys and affected nodes. The sound system also
+   keeps a history of which variations of each sound have played. */
 
 #ifndef ANIMATION_FRAME_MOTION_H
 #define ANIMATION_FRAME_MOTION_H
@@ -9,7 +9,7 @@
 union vector3f;
 struct s_animation_data_sizes;
 
-/* The movement readers use the layout of s_animation_data with an unsigned frame_info_type. */
+/* The motion readers view the clip's s_animation_data with an unsigned frame_info_type. */
 struct s_animation_motion_data
 {
 	byte *data;
@@ -18,8 +18,11 @@ struct s_animation_motion_data
 	byte frame_info_type; /* e_animation_movement */
 	short frame_count;
 
+	/* Read a zero-based frame. Missing translation components and turn are zero. */
 	void movement_get(vector3f *out, long frame, real *turn);
 };
+
+extern byte *g_sound_permutation_history;
 
 /* Averages the movement of all frames. The translation is divided by the frames less one,
    but the turn by all of them. The movement of a single frame stays as it is. */
@@ -27,9 +30,10 @@ void __fastcall animation_compute_average_movement(s_animation_motion_data *clip
 
 /* Reads the position of a frame and its change to the next frame. The change is zero at the
    last frame, and both are zero for an animation without position keys. */
-void __fastcall animation_sample_position_key(s_animation_motion_data *clip, vector3f *position_out, vector3f *delta_out, long index);
+void __fastcall animation_sample_position_key(
+	s_animation_motion_data *clip, vector3f *position_out, vector3f *delta_out, long index);
 
-/* Merges the rotation, translation and scale masks into dest so each affected node has one bit. Static
+/* OR the rotation, translation and scale masks into dest, preserving existing bits. Static
    masks contribute only when the animation also contains static data. */
 void __fastcall animation_merge_node_flags(s_animation_motion_data *clip, byte *dest);
 
@@ -42,7 +46,5 @@ void sound_permutation_history_dispose(void);
 
 /* Forgets the permutations that were played, the last choices and the sound timers, for a new map. */
 void sound_permutation_history_reset(void);
-
-extern byte *g_sound_permutation_history;
 
 #endif

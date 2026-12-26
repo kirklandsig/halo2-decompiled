@@ -214,8 +214,8 @@ void __cdecl havok_collection_query_closest_points(s_havok_collection_query_side
 	havok_timer_try_append("Et");
 }
 
-// As in the original, the entry pointer never advances. The first stored agent casts its child once
-// per stored entry. The optional start_collector receives closest points at the start of the path.
+// The cast leaves entry at the first child, so that child is cast once per stored entry.
+// The optional start_collector receives closest points at the start of the path.
 // @retail 0x2ebf50
 void c_havok_collection_agent::havok_collection_agent_linear_cast(s_havok_collection_query_side const *body, s_havok_collection_query_side const *other, s_havok_collection_cast_query const *query, void *collector, void *start_collector)
 {
@@ -253,7 +253,8 @@ void __cdecl havok_collection_query_linear_cast(s_havok_collection_query_side co
 		{
 			part.shape = container->part(key, buffer);
 			part.key = key;
-			input->dispatcher->linear_cast_queries[part.shape->kind()][other_shape_kind](&part, other_body, input, collector, start_collector);
+			input->dispatcher->linear_cast_queries[part.shape->kind()][other_shape_kind](
+				&part, other_body, input, collector, start_collector);
 		}
 	}
 	havok_timer_try_append("Et");
@@ -374,7 +375,7 @@ public:
 	void *target;
 };
 
-// Runs havok_collection_query_penetrations with the collection as the second side.
+// The caller supplies the collection second. Test it first and swap each reported pair back.
 // @retail 0x2ec310
 void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_collection_query_input const *input, s_havok_early_out_collector *collector)
 {
@@ -382,7 +383,7 @@ void __cdecl havok_collection_query_penetrations_swapped(s_havok_collection_quer
 	havok_collection_query_penetrations(collection_body, other_body, input, (s_havok_early_out_collector *)&swapped);
 }
 
-// Runs havok_collection_query_closest_points with the collection as the second side.
+// The caller supplies the collection second. Test it first and flip each hit back to the caller's order.
 // @retail 0x2ec370
 void __cdecl havok_collection_query_closest_points_swapped(s_havok_collection_query_side const *other_body, s_havok_collection_query_side const *collection_body, s_havok_collection_query_input const *input, void *collector)
 {

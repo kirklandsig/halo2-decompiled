@@ -6,8 +6,7 @@
 class c_havok_allocated_box;
 struct s_havok_rounded_primitive_settings;
 
-/* The create operation of the type descriptor g_havok_box_shape_type. The description gives the user
-   value, the radius and the half extents. */
+/* The description supplies the user value, rounding radius and half extents. */
 c_havok_allocated_box *__cdecl havok_box_type_create(s_havok_rounded_primitive_settings const &info);
 
 #endif

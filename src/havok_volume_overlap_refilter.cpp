@@ -130,6 +130,8 @@ public:
 	char unknownc8[0xd0 - 0xc8];
 	s_havok_volume_filter_owner *filter_owner;
 	char unknownd4[0x234 - 0xd4];
+	// The bounds query uses the world's full pair capacity at 0x234.
+	// Bounds updates use the smaller capacity at 0x238.
 	long pair_capacity;
 
 	void havok_world_refilter_volume_overlaps(c_havok_overlap_query_volume *object, s_havok_overlap_notify_flag notify);
@@ -150,32 +152,35 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overl
 	s_havok_overlap_query_bounds box;
 	object->bounding_box(&box);
 	broad_phase->query(&box, &pairs);
-	s_havok_overlap_candidate_array added;
-	s_havok_overlap_candidate_array removed;
+	s_havok_overlap_candidate_array accepted;
+	s_havok_overlap_candidate_array rejected;
 
+	// A bounds query leaves the first handle null. The second identifies the body found,
+	// which can be the volume itself. Finish filtering before calling any listeners.
 	for (int i = 0; i < pairs.size; i++)
 	{
 		c_havok_overlap_collidable *own = &object->collidable;
 		if (read_overlap_handle(pairs.data[i].second) != own)
 		{
-			if (filter_owner->filter.accept(own, static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second))).value)
+			if (filter_owner->filter.accept(own,
+				static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second))).value)
 			{
-				added.append(static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second)));
+				accepted.append(static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second)));
 			}
 			else
 			{
-				removed.append(static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second)));
+				rejected.append(static_cast<c_havok_overlap_collidable *>(read_overlap_handle(pairs.data[i].second)));
 			}
 		}
 	}
-	if (removed.size != 0)
+	if (rejected.size != 0)
 	{
-		for (int i = 0; i < removed.size; i++)
+		for (int i = 0; i < rejected.size; i++)
 		{
-			object->remove_overlap(removed[i]);
-			if (removed[i]->kind == 2)
+			object->remove_overlap(rejected[i]);
+			if (rejected[i]->kind == 2)
 			{
-				removed[i]->listener->remove_overlap(&object->collidable);
+				rejected[i]->listener->remove_overlap(&object->collidable);
 			}
 		}
 	}
@@ -183,14 +188,14 @@ void c_havok_volume_refilter::havok_world_refilter_volume_overlaps(c_havok_overl
 	{
 		object->overlaps_changed();
 	}
-	if (added.size != 0)
+	if (accepted.size != 0)
 	{
-		for (int i = 0; i < added.size; i++)
+		for (int i = 0; i < accepted.size; i++)
 		{
-			object->add_overlap(added[i], true);
-			if (added[i]->kind == 2)
+			object->add_overlap(accepted[i], true);
+			if (accepted[i]->kind == 2)
 			{
-				added[i]->listener->add_overlap(&object->collidable, true);
+				accepted[i]->listener->add_overlap(&object->collidable, true);
 			}
 		}
 	}

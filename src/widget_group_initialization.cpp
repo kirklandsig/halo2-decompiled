@@ -1,5 +1,6 @@
 // @flags /O1 /Oi /Gr
-// A widget group starts hidden. Initialization assigns fresh IDs to the group and its children.
+// Initialization assigns fresh IDs to the group and its children, then hides the group.
+// widget_populate_item_groups shows it when there is an item for it.
 
 #include "screen_widgets.h"
 

@@ -1,12 +1,13 @@
-// Havok (third-party physics library): the bases of the pair agents, the objects kept for two shapes that may
-// touch.
+/* Havok keeps an agent for each pair of shapes that may touch. Some agents can sweep one shape
+   past the other or keep a contact manager for the pair. */
 
 #ifndef PAIR_AGENT_BASE_H
 #define PAIR_AGENT_BASE_H
+
 #include "pair_agent_allocation.h"
 #include "havok_reference_base.h"
 
-// The base of every pair agent: a reference-counted object whose memory has the usage tag 0x1a.
+/* Every pair agent is reference counted and uses allocation tag 0x1a. */
 class c_havok_pair_agent_base : public c_havok_reference_base
 {
 public:
@@ -15,24 +16,37 @@ public:
 	explicit c_havok_pair_agent_base(e_havok_preserve_reference_count keep) : c_havok_reference_base(keep) {}
 };
 
-// Adds the queries that sweep one shape of the pair along a line. The constructor leaves the reference
-// count as it is. callback_ignore_three_arguments does nothing; agents without a filter to update use it.
+/* Agents that can sweep the first body along a line. Construction preserves the reference count. */
 class c_havok_pair_cast_agent : public c_havok_pair_agent_base
 {
 public:
 	c_havok_pair_cast_agent() : c_havok_pair_agent_base(count_untouched) {}
-	void callback_ignore_three_arguments(void const *a, void const *b, void const *input);
-	void havok_pair_agent_linear_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
-	void havok_convex_multiray_agent_cast(void const *a, void const *b, void const *input, void *collector, void *second_collector);
+
+	/* Empty callback for agents with no filter to update. */
+	void callback_ignore_three_arguments(void const *first_body, void const *second_body, void const *input);
+
+	/* Report the hit as a fraction of the sweep. The optional start collector receives contacts
+	   within the starting tolerance, with their separation distances. */
+	void havok_pair_agent_linear_cast(void const *first_body, void const *second_body,
+		void const *cast_input, void *hit_collector, void *start_collector);
+
+	/* Sweep the rays in the opposite direction and reverse the hits for both collectors. */
+	void havok_convex_multiray_agent_cast(void const *convex_body, void const *multiray_body,
+		void const *input, void *collector, void *start_collector);
 };
 
 class c_havok_single_contact_owner;
 
-// A pair agent that keeps the contact manager of its pair. contact_manager and owner are the same value.
+/* A pair agent that keeps the contact manager of its pair. contact_manager and owner are the same value. */
 class c_valued_pair_query : public c_havok_pair_cast_agent
 {
 public:
-	explicit c_valued_pair_query(long value) : contact_manager(value) {}
-	union { long contact_manager; c_havok_single_contact_owner *owner; };
+	explicit c_valued_pair_query(long manager) : contact_manager(manager) {}
+	union
+	{
+		long contact_manager;
+		c_havok_single_contact_owner *owner;
+	};
 };
+
 #endif

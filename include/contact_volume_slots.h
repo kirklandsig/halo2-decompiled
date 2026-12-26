@@ -1,5 +1,4 @@
-// The virtual functions of c_contact_query_transform_volume, a shape placed in the physics world that keeps
-// the bodies found in it.
+/* A placed query shape tracks overlapping bodies so it can test distances, penetrations and motion against them. */
 
 #ifndef CONTACT_VOLUME_SLOTS_H
 #define CONTACT_VOLUME_SLOTS_H
@@ -8,27 +7,36 @@
 #include <stddef.h>
 
 struct s_havok_volume_allocation_header;
-void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *block);
-
 struct s_havok_volume_cast_request;
 class c_havok_query_volume_shape;
 
-// The class is declared twice, in placed_query_shape.h and in havok_transform_query_volume.h, over different
-// bases. Both declarations take their functions from here, in the order of the table, and have the bodies
-// found at 0xc0.
+/* Returns the block to the physics allocator using the size stored in the object. */
+void __cdecl havok_query_volume_free_block(s_havok_volume_allocation_header *object);
+
+/* placed_query_shape.h and havok_transform_query_volume.h declare the same volume over different bases.
+   Both use this virtual table order and keep the overlapping bodies at 0xc0. */
 #define CONTACT_VOLUME_SLOTS \
-    virtual unsigned int copy_name(char *buffer, unsigned int size); \
-    virtual void set_name(char const *name); \
-    virtual void *get_type_descriptor(); \
-    virtual void add_referenced_object(unsigned long unused); \
-    virtual long kind() { return 1; } \
-    virtual void get_bounds(__m128 *out) const; \
-    virtual void add_body(void *item, bool check); \
-    virtual void remove_body(void *entry); \
-    virtual void slot_9(); \
-    virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, void *collector, void *start_collector); \
-    virtual void query_closest_points(long collector); \
-    virtual void query_penetrations(long collector); \
-    virtual void set_shape(c_havok_query_volume_shape *shape);
+	/* Returns the full name length even on truncation. An unnamed volume returns zero and leaves buffer alone. */ \
+	virtual unsigned int copy_name(char *buffer, unsigned int size); \
+	/* A null name removes the registry entry. */ \
+	virtual void set_name(char const *name); \
+	virtual void *get_type_descriptor(); \
+	virtual void add_referenced_object(unsigned long unused); \
+	enum { k_transform_volume_kind = 1 }; \
+	virtual long kind() { return k_transform_volume_kind; } \
+	/* Writes minimum and maximum corners expanded by the world tolerance. */ \
+	virtual void get_bounds(__m128 *out) const; \
+	/* Listeners may veto entry. With check set, a duplicate triggers notification without insertion. */ \
+	virtual void add_body(void *item, bool check); \
+	/* Notifies listeners and removes the last matching entry. Both operations ignore bodies without a shape. */ \
+	virtual void remove_body(void *entry); \
+	virtual void slot_9(); /* empty callback */ \
+	/* Casts from start. Reports path hits to collector and initial contacts to the optional start_collector. */ \
+	virtual void cast_bodies(__m128 const *start, s_havok_volume_cast_request const *cast, \
+		void *collector, void *start_collector); \
+	virtual void query_closest_points(long collector); \
+	virtual void query_penetrations(long collector); \
+	/* Refreshes overlaps if the volume already belongs to a world. */ \
+	virtual void set_shape(c_havok_query_volume_shape *shape);
 
 #endif

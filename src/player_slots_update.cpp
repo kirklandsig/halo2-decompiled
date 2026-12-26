@@ -86,7 +86,7 @@ PRIVATE inline bool slot_update_connected(short index)
 // @retail 0x18f62b
 void player_slots_update()
 {
-	/* the memory units in the two sockets of each gamepad, as bits of s_input_globals::memory_units */
+	/* Bit 0 is the built-in utility drive. Each gamepad has two successive socket bits. */
 	long memory_units[k_player_slot_count][2] = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 } };
 
 	/* the menus: the next event that waits, or what the players press now */
@@ -111,11 +111,11 @@ void player_slots_update()
 
 	do
 	{
-		bool changed = false;
+		bool clan_found = false;
 		s_slot_update_view *slot = slot_update_get(index);
 		bool connected = slot_update_connected((short)index);
 
-		/* what is plugged in */
+		/* A missing gamepad can require a reconnect dialog and loses both memory units and voice. */
 		if (!connected)
 		{
 			controller_flag_for_reconnect(index);
@@ -173,7 +173,7 @@ void player_slots_update()
 			player_slot_update_friends_status(index);
 		}
 
-		/* the user's clan */
+		/* The first batch of results is enough to choose a clan and close the lookup. */
 		if (slot->clan_task != NONE)
 		{
 			long status = online_task_poll(slot->clan_task);
@@ -188,7 +188,7 @@ void player_slots_update()
 				if ((long)count > 0)
 				{
 					online_team_get_details(slot->clan_task, teams, &slot->team);
-					changed = true;
+					clan_found = true;
 					slot->clan_member_task = online_team_members_enumerate(index, teams);
 				}
 			}
@@ -199,7 +199,7 @@ void player_slots_update()
 			}
 		}
 
-		/* the user among the members of the clan */
+		/* Wait for the complete roster before looking up this user's membership. */
 		if (slot->clan_member_task != NONE)
 		{
 			long status = online_task_poll(slot->clan_member_task);
@@ -231,7 +231,7 @@ void player_slots_update()
 				slot->clan_member_task = NONE;
 			}
 		}
-		if (changed)
+		if (clan_found)
 		{
 			player_slot_send_session_record(index);
 		}

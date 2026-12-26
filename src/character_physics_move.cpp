@@ -74,7 +74,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	s_character_motion_header *state = (s_character_motion_header *)physics;
 	byte const *input = (byte const *)movement_input;
 
-	// Start with the current axes and no motion or forced animation.
+	// Keep the current axes. Start with no motion, placement or permission to interrupt an animation.
 	move->signed_flags = 0;
 	move->up = movement_input->up;
 	move->forward = movement_input->forward;
@@ -82,7 +82,7 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	move->velocity = *zero;
 	vector3f &velocity = move->velocity;
 	move->direction = _movement_direction_none;
-	move->value = false;
+	move->may_interrupt = false;
 	move->placement_valid = false;
 	move->placement_vector = *(vector3f *)g_real_math_origin3d;
 	move->ground_velocity = *zero;
@@ -123,7 +123,8 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 	}
 	character_physics_select_animation_direction((byte *)state, (s_contact_dispatch_output *)output, input);
 
-	// A swept body also counts as a match when its child is the requested shape.
+	// A crouching biped requests its standing shape when the player releases crouch.
+	// If the body or its swept shape's child already has that shape, no clearance test is needed.
 	c_z_shape_view *requested = movement_input->requested_shape;
 	if (requested)
 	{
@@ -131,13 +132,13 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 		s_character_body_view *body = (s_character_body_view *)havok_component_rigid_body_get(
 			k_character_root_rigid_body_index, component);
 		c_z_shape_view *shape = body->shape;
-		bool same;
+		bool matches_requested_shape;
 		if (shape->v5() == _havok_shape_swept)
-			same = body->shape == requested ||
+			matches_requested_shape = body->shape == requested ||
 				(c_z_shape_view *)((c_havok_swept_shape *)body->shape)->child == requested;
 		else
-			same = body->shape == requested;
-		if (same)
+			matches_requested_shape = body->shape == requested;
+		if (matches_requested_shape)
 			move->flags |= k_move_can_stand;
 		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_capsule)
 		{
@@ -151,12 +152,13 @@ void __stdcall character_physics_compute_move(s_biped_physics_move *move, void *
 			transform4x3f matrix;
 			component->rigid_body_matrix_get(k_character_root_rigid_body_index, &matrix);
 			matrix.position.z += margin * 0.5f;
-			if (!havok_shape_has_contact(&matrix, &capsule, movement_input->component_index, movement_input->value))
+			if (!havok_shape_has_contact(
+				&matrix, &capsule, movement_input->component_index, movement_input->collision_layer))
 				move->flags |= k_move_can_stand;
 			else
 				move->flags &= ~k_move_can_stand;
 		}
-		// A sphere needs no clearance test, even under a transform.
+		// A sphere needs no clearance test. For a transform, owner points to the child shape.
 		else if ((shape = movement_input->requested_shape)->v5() == _havok_shape_sphere ||
 			((shape = movement_input->requested_shape)->v5() == _havok_shape_transform &&
 			(shape = (c_z_shape_view *)((c_physics_transform_shape *)movement_input->requested_shape)->owner)->v5() ==

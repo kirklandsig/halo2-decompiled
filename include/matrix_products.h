@@ -1,5 +1,5 @@
-/* These operations move points and displacements between local and world coordinates.
-   Only points pick up the translation. The inverse vector operation requires nonzero scale. */
+/* Rotations and transforms between local and world coordinates. Points take the translation and displacements
+   use only the rotation and scale. Each pointer result is the output passed in. */
 
 #ifndef MATRIX_PRODUCTS_H
 #define MATRIX_PRODUCTS_H
@@ -15,16 +15,28 @@ enum
 	k_matrix3x3_axis_count
 };
 
+/* Transposes the matrix, reversing a rotation. The result can replace the input. */
 matrix3x3 *matrix3x3_swap_rows_and_columns(matrix3x3 const *in, matrix3x3 *out);
-point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *result);
+
+/* Scales, rotates and translates a point, optionally in place. */
+point3f *transform4x3f_apply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
+
+/* Scales and rotates a displacement, optionally in place. */
 vector3f *matrix4x3_turn_and_scale_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
+
+/* Converts a world point to local coordinates. Zero scale gives the local origin. */
 point3f *matrix4x3_unapply_point(transform4x3f const *matrix, point3f const *point, point3f *out);
+
+/* Converts a world displacement to local coordinates. Requires nonzero scale. */
 vector3f *matrix4x3_unapply_vector(transform4x3f const *matrix, vector3f const *vector, vector3f *out);
 
 /* The caller supplies perpendicular unit vectors. The cross product of up and forward gives left. */
 matrix3x3 *__fastcall matrix3x3_from_axes(matrix3x3 *out, vector3f const *forward, vector3f const *up);
 
+/* Applies left first, then right. Either input can hold the combined rotation. */
 matrix3x3 *__fastcall matrix3x3_concatenate(matrix3x3 const *right, matrix3x3 const *left, matrix3x3 *out);
+
+/* Applies the rotation in place or to a separate output vector. */
 vector3f *__fastcall matrix3x3_apply_to_vector(matrix3x3 const *matrix, vector3f const *vector, vector3f *out);
 
 /* The angles are in radians. Roll turns the left and up axes around the chosen forward direction. */
@@ -33,12 +45,13 @@ matrix3x3 *__fastcall matrix3x3_from_euler_angles(real yaw, real pitch, real rol
 /* The caller supplies the nonzero determinant. The inverse can replace the input matrix. */
 matrix3x3 *__fastcall matrix3x3_adjugate_over_determinant(matrix3x3 const *in, real determinant, matrix3x3 *out);
 
-/* The same scaled axes and translation apply to every point. The source and destination can be the same
-   array, as when transforming the four corners of a decal. */
+/* Transforms count points in order. The arrays can coincide. A nonpositive count writes nothing. Callers use
+   the destination array and ignore the integer result. */
 int __stdcall matrix4x3_apply_to_point_array(
 	transform4x3f const *matrix, long count, point3f const *source, point3f *destination);
 
-/* Applies inner first, then outer. Either input can hold the result. */
+/* Applies inner first, then outer. Either input can hold the result. Callers use the output transform and
+   ignore the integer result. */
 int __fastcall matrix4x3_concatenate(transform4x3f const *outer, transform4x3f const *inner, transform4x3f *result);
 
 /* Decals and visibility tests convert a plane to local coordinates in place. Both the normal and distance

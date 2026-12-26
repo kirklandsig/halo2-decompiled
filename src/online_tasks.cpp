@@ -104,8 +104,8 @@ static inline void online_task_iterator_new(s_record_pool_iterator *iterator)
 	iterator->datum_index = NONE;
 }
 
-/* Finds the next used place of the pool from index on, or NONE. The volatile read makes the original
-   compiler read the count again for each place. */
+/* Finds the first occupied slot at or after index, or NONE. The volatile read checks the pool's
+   high water mark again at each slot. */
 PRIVATE __forceinline long online_tasks_next_used_index(s_record_pool *pool, long index)
 {
 	long result = NONE;
@@ -179,8 +179,8 @@ long online_task_exists(long type, long controller_index)
 	while ((task = (s_online_operation_record *)slot_walk_advance(&iterator)) != 0)
 	{
 		long task_type = task->type;
-		long const &kept = task_type;
-		if (kept == type && (task->controller_index == controller_index || controller_index == NONE ||
+		long const &task_type_reference = task_type;
+		if (task_type_reference == type && (task->controller_index == controller_index || controller_index == NONE ||
 			controller_index == k_online_task_any_controller))
 		{
 			result = 1;
@@ -190,8 +190,9 @@ long online_task_exists(long type, long controller_index)
 	return result;
 }
 
-/* A walk over the tasks. It keeps the pool a second time: the original's code reads one copy for the search
-   and the other for the task. */
+/* The disposal walk uses iterator.data to find occupied slots and data to read the tasks. Both pointers refer to the
+   same pool. It keeps the pool a second time: the original's code reads one copy for the search and the other for the
+   task. */
 struct s_online_task_iterator
 {
 	s_record_pool *data;
@@ -258,7 +259,7 @@ void online_tasks_dispose_all(void)
 			case _online_task_type_mutelist_startup:
 				dispose = !online_task_exists(_online_task_type_mutelist_get, k_online_task_any_controller);
 				break;
-			// So may the friends.
+			// The logon, change of users and friends tasks may still be running.
 			case _online_task_type_presence:
 				dispose = g_online_tasks->actual_count <= 4;
 				break;
@@ -332,9 +333,9 @@ s_online_operation_record *online_task_from_index(long task_index)
 	return online_task_try_get(task_index);
 }
 
-// Gets the string for the title of the wait screen, by the task's type; 0 if the task is gone and NONE for a
-// type without one. The strings are numbered in the order of the types: in their ids the titles count from
-// 0x61f and the descriptions from 0x64c, and the high byte is the length of the text.
+// Returns the wait screen's title string id, 0 for a missing task or NONE for a type without a title.
+// The title ids start at 0x61f and the description ids at 0x64c. Both sequences follow the task types
+// but skip _online_task_type_result_query. The high byte holds the string length.
 // @retail 0x6ba80
 long online_task_get_title(long task_index)
 {
@@ -774,7 +775,7 @@ HRESULT online_task_update(s_online_operation_record *task)
 			break;
 		case XONLINETASK_S_SUCCESS:
 			{}
-			// Falls through. The original's code has a case of its own for success.
+			// The original's code has a case of its own for success. Other successful results also finish the task.
 		default:
 			task->flags = (task->flags & ~_online_task_started_flag) | _online_task_finished_flag;
 			break;
@@ -1045,6 +1046,7 @@ bool online_change_logon_task_update(s_online_operation_record *task)
 	{
 		long status = online_task_get_change_logon_status(task);
 		task->result = _online_logon_failed;
+		// This user status has the same value as _online_logon_account_needs_attention.
 		if (status == _online_logon_users_need_management)
 			task->result = status;
 	}
@@ -1136,7 +1138,7 @@ bool online_task_update_by_type(s_online_operation_record *task, long task_index
 	return result;
 }
 
-/* Finds the first occupied slot at or after index. It keeps the count and the bits in locals, unlike
+/* Finds the first occupied slot at or after index, or NONE. It keeps the count and the bits in locals, unlike
    online_tasks_next_used_index: the original's code has both forms. */
 static __forceinline long online_task_next_absolute_index(s_record_pool *data, long index)
 {

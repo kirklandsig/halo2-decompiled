@@ -30,8 +30,8 @@ CHECK_SIZE(s_vehicle_approach_structure, 0xcc);
 CHECK_OFFSET(s_collision_test_result, surface_type_index, 0x24);
 CHECK_SIZE(s_collision_test_result, 0x5c);
 
-/* Planar helpers for the way around the vehicle. dot_product2d_j_first sums its j term first to match the
-   original's code. */
+/* Planar helpers for the way around the vehicle. Planar helpers for the way around the vehicle. dot_product2d_j_first
+   sums its j term first to match the original's code. */
 static inline void vehicle_approach_left_perpendicular(vector2f const *direction, vector2f *left)
 {
 	left->i = 0.0f - direction->j;
@@ -52,17 +52,17 @@ static inline real dot_product2d_j_first(vector2f const *first, vector2f const *
 }
 
 // Finds a way around the vehicle and returns false if the ground probe finds no path sector.
-// With uses_point_directly, skips the probe, leaves sector_index untouched and always returns true.
+// A vertical approach skips the probe, leaves sector_index untouched and always succeeds.
 // Both outputs sector_index and is_detour are optional. A detour is a sideways or upward offset.
 // @retail 0x1badc0
 bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, point3f const *target_point,
-	s_path_node_position *approach_point, long *sector_index, bool uses_point_directly, bool *is_detour)
+	s_path_node_position *approach_point, long *sector_index, bool can_approach_vertically, bool *is_detour)
 {
 	s_actor_view *actor = actor_get(actor_index);
 	bool result = false;
 	if (is_detour)
 		*is_detour = false;
-	if (!uses_point_directly)
+	if (!can_approach_vertically)
 	{
 		// Compare the horizontal route to the vehicle center before choosing a side.
 		point3f destination = *target_point;
@@ -70,7 +70,7 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 		point3f vehicle_center = vehicle->bounds_center;
 		real vehicle_radius = vehicle->bounds_radius;
 		point2f side_direction;
-		(void)side_direction.x; // Written this way to match the original's code.
+		(void)side_direction.x; // Keep this unused expression before computing the route, to match the original's code.
 		vector3f target_to_center = *(vector3f const *)target_point;
 		vector3f actor_to_center;
 		vector3f actor_to_target;
@@ -85,7 +85,8 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			real center_fraction = dot_product2d((vector2f const *)&actor_to_target,
 				(vector2f const *)&actor_to_center) / target_distance_squared;
 
-			// Allow a projection up to a fifth of the route length beyond the target.
+			// Project the center onto the route. If it falls ahead of the actor and less than
+			// a fifth of the route beyond the target, pass on the side away from the center.
 			if (center_fraction > 0.0f && center_fraction < k_approach_projection_limit)
 			{
 				vehicle_approach_left_perpendicular((vector2f const *)&actor_to_target, (vector2f *)&side_direction);
@@ -110,7 +111,8 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 						destination_distance = (real)sqrt(destination_distance);
 						vector3f push_direction;
 						vehicle_approach_left_perpendicular((vector2f const *)&target_to_center, (vector2f *)&push_direction);
-						if (0.0f > dot_product2d_j_first((vector2f const *)&actor_to_destination, (vector2f const *)&push_direction))
+						if (0.0f > dot_product2d_j_first((vector2f const *)&actor_to_destination,
+							(vector2f const *)&push_direction))
 							vehicle_approach_reverse_offset((vector2f *)&push_direction);
 						push_direction.k = 0.0f;
 						if (normalize2d((point2f *)&push_direction) > 0.0f)
@@ -127,9 +129,9 @@ bool __stdcall vehicle_find_approach_point(long actor_index, long object_index, 
 			}
 		}
 
-		// Project the detour onto the ground and report its sector if requested.
+		// Probe below the chosen destination even when the route needed no detour.
 		s_vehicle_approach_structure *level_section = (s_vehicle_approach_structure *)g_loaded_level_section;
-		volatile long saved_pathfinding = 0; // Written this way to match the original's code.
+		volatile long saved_pathfinding = 0; // Keep the volatile store, to match the original's code. The probe takes no pathfinding address.
 		if (level_section->pathfinding_count > 0)
 			saved_pathfinding = level_section->pathfinding_address;
 		s_collision_test_result ground_hit;

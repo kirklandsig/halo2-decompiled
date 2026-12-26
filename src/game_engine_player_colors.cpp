@@ -1,5 +1,5 @@
 // @flags /O2 /Gr
-/* The colors that a player's unit has in a multiplayer match. */
+/* Chooses a player's four colors for units and for flags in Territories. */
 
 #include "base_definitions.h"
 #include "globals.h"
@@ -13,7 +13,8 @@ enum
 };
 
 // Always fill the palette. The return value tells the caller whether to apply it to the unit.
-// A missing team gives the player two white colors even outside a team game.
+// An incoming team_index of NONE makes the first two colors white. With use_default false,
+// a color_team of NONE keeps all four colors from the player's appearance.
 // @retail 0x15f330
 bool game_engine_get_player_colors(s_player_appearance const *appearance, short team_index, color3f *colors)
 {

@@ -17,10 +17,12 @@ enum
 	_nonhostile_squad_event_78 = 0x78
 };
 
-__declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
+__declspec(noinline) bool ai_dialogue_request_actor_line(short event_type, long actor_index,
+	s_ai_event_payload const *listener_event,
 	long target_index, long event_detail);
 
-// With no line requested, deliver the message directly to the actor's clump.
+// Type NONE requires a listener_event. Send it to the actor's clump without a hearing test.
+// In that case true means the message was dispatched, even if nobody received it.
 // @retail 0x1fb7e0
 bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_event_payload const *listener_event,
 	long target_index, long event_detail)
@@ -46,7 +48,7 @@ bool ai_dialogue_request_actor_line(short event_type, long actor_index, s_ai_eve
 	return result;
 }
 
-// Let the dialogue rules choose which squad member speaks.
+// The low 16 bits of the squad index form a squad AI reference. The dialogue rules choose the speaker.
 // @retail 0x1fb8a0
 bool ai_dialogue_request_squad_line(long squad_index, short event_type)
 {

@@ -38,7 +38,7 @@ static inline long network_session_time_since(long time)
 // @retail 0x71730
 bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 {
-	bool result = false;
+	bool update_again = false;
 	s_session_owner *owner = state->owner;
 	c_network_game_session *party = owner->party_session;
 	c_network_game_session *match = owner->match_session;
@@ -51,14 +51,14 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 		else if (!match->is_session_host())
 		{
 			state->status = _matchmaking_status_match_host_lost;
-			result = true;
+			update_again = true;
 		}
 		else
 		{
 			long hopper_index = match->get_hopper_index();
 			s_matchmaking_hopper *hopper = matchmaking_hopper_get(hopper_index);
 			s_session_summary const *summary = (s_session_summary const *)match->get_roster_summary();
-			long elapsed = network_session_time_since(state->hosting_start_time);
+			long hosting_ms = network_session_time_since(state->hosting_start_time);
 			c_session_client *client = owner->client;
 			bool start_over = false;
 			bool ready = false;
@@ -79,17 +79,17 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				state->last_player_count = match->player_count;
 				state->last_player_time = time_now();
 			}
-			long waited = network_session_time_since(state->last_player_time);
+			long since_peak_ms = network_session_time_since(state->last_player_time);
 
 			if (!hopper)
 			{
 				state->status = _matchmaking_status_not_eligible;
-				result = true;
+				update_again = true;
 			}
 			else if (!summary)
 			{
 				state->status = _matchmaking_status_not_eligible;
-				result = true;
+				update_again = true;
 			}
 			else if (matchmaking_session_rate_players(match, &ratings) &&
 				(ratings.imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) ||
@@ -106,7 +106,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			else
 			{
 				/* Requests from other parties collect for a while, so the host can choose among them. */
-				if (!client->mode && (elapsed > g_network_configuration.admission_wait_time * k_milliseconds_per_second ||
+				if (!client->mode && (hosting_ms > g_network_configuration.admission_wait_time * k_milliseconds_per_second ||
 					client->request_count > g_network_configuration.pending_request_count))
 					client->mode = _session_client_mode_admit;
 
@@ -114,6 +114,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 				ready = true;
 				if (!network_session_players_match(party, match))
 					ready = false;
+				// A nonzero mask lists the party sizes that can fill a missing team.
 				else if (ratings.group_mask)
 					ready = false;
 				else if (match->player_count != summary->player_count)
@@ -131,14 +132,17 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 						ready = false;
 					else
 					{
-						long wait = matchmaking_hopper_get_start_delay(hopper, match->player_count);
+						long start_delay_ms = matchmaking_hopper_get_start_delay(hopper, match->player_count);
 
-						if (wait == k_matchmaking_hopper_no_start || wait > waited)
+						// A player count outside the hopper's limits has no start time.
+						// The progress display caps the resulting start_delay_ms at 1023 seconds.
+						if (start_delay_ms == k_matchmaking_hopper_no_start || start_delay_ms > since_peak_ms)
 						{
 							ready = false;
-							session_property_value_set_waiting_to_start(&property, (wait - waited) / k_milliseconds_per_second);
+							session_property_value_set_waiting_to_start(&property, (start_delay_ms - since_peak_ms) / k_milliseconds_per_second);
 						}
-						if (ready && matchmaking_hopper_has_teams(hopper) && ratings.imbalance > matchmaking_hopper_get_maximum_imbalance(hopper))
+						if (ready && matchmaking_hopper_has_teams(hopper) &&
+							ratings.imbalance > matchmaking_hopper_get_maximum_imbalance(hopper))
 							ready = false;
 						if (ready)
 						{
@@ -179,7 +183,7 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 					ready = matchmaking_is_round_registered(state);
 					if (ready)
 					{
-						long team_indices[16];
+						long team_indices[MAXIMUM_PLAYERS_PER_SESSION];
 						bool balanced = false;
 
 						if (matchmaking_hopper_has_teams(hopper))
@@ -190,21 +194,25 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 							   Only unrestricted hoppers allow a second
 							   attempt with individual players. */
 							if (balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
-									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
-									matchmaking_hopper_maximum_party_team(hopper), true, ratings.player_count, ratings.machine_indices, &imbalance) &&
+									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
+									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
+									true, ratings.player_count, ratings.machine_indices, &imbalance) &&
 								imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) &&
-								balance_teams(matchmaking_hopper_get_team_count(hopper), matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
-									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper), true, ratings.player_count,
-									ratings.machine_indices, ratings.hopper_levels, true, team_indices))
+								balance_teams(matchmaking_hopper_get_team_count(hopper),
+									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
+									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
+									true, ratings.player_count, ratings.machine_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 							else if (!matchmaking_hopper_is_party_limited(hopper) &&
 								balance_teams_by_count(matchmaking_hopper_get_team_count(hopper),
-									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper), matchmaking_hopper_minimum_party_team(hopper),
-									matchmaking_hopper_maximum_party_team(hopper), false, ratings.player_count, ratings.machine_indices, &imbalance) &&
+									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
+									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
+									false, ratings.player_count, ratings.machine_indices, &imbalance) &&
 								imbalance <= matchmaking_hopper_get_maximum_imbalance(hopper) &&
-								balance_teams(matchmaking_hopper_get_team_count(hopper), matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
-									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper), false, ratings.player_count,
-									ratings.machine_indices, ratings.hopper_levels, true, team_indices))
+								balance_teams(matchmaking_hopper_get_team_count(hopper),
+									matchmaking_hopper_maximum_team_size(hopper), matchmaking_hopper_has_party_teams(hopper),
+									matchmaking_hopper_minimum_party_team(hopper), matchmaking_hopper_maximum_party_team(hopper),
+									false, ratings.player_count, ratings.machine_indices, ratings.hopper_levels, true, team_indices))
 								balanced = true;
 						}
 						else
@@ -227,29 +235,29 @@ bool __stdcall matchmaking_update_gathering(c_session_state_matchmaking *state)
 			if (!ready)
 			{
 				/* The timeout still reads the hopper if the lookup returned NULL. */
-				if (hopper->gather_time_limit_milliseconds + state->extra_gather_time <= waited)
+				if (hopper->gather_time_limit_milliseconds + state->extra_gather_time <= since_peak_ms)
 					start_over = true;
 				else
 				{
 					if (!property.kind)
 						session_property_value_set_gathering(&property,
-							(hopper->gather_time_limit_milliseconds + state->extra_gather_time - waited) / k_milliseconds_per_second);
+							(hopper->gather_time_limit_milliseconds + state->extra_gather_time - since_peak_ms) / k_milliseconds_per_second);
 					network_session_host_set_matchmaking_progress(match, (dword const *)&property);
 				}
 			}
 			if (ready)
 			{
 				network_session_set_mode(party, _network_session_mode_matchmaking_match_start);
-				result = true;
+				update_again = true;
 			}
 			if (start_over)
 			{
 				if (client->mode != _session_client_mode_refuse)
 					client->mode = _session_client_mode_refuse;
 				network_session_set_mode(party, _network_session_mode_matchmaking_role_choice);
-				result = true;
+				update_again = true;
 			}
 		}
 	}
-	return result;
+	return update_again;
 }

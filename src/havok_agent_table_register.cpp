@@ -22,9 +22,12 @@ void s_havok_collision_dispatcher::havok_agent_table_register_pair(s_havok_agent
 			{
 				registrations.data[j] = registrations.data[j + 1];
 			}
+			// Check the entry that just shifted into this slot as well.
 			i--;
 		}
 	}
+
+	// Re-registering a pair moves it to the end of the list.
 	s_havok_agent_registration &registration = registrations.next_slot();
 	registration.first_type = first_type;
 	registration.second_type = second_type;

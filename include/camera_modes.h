@@ -1,10 +1,13 @@
-/* The camera mode of each local player: the update routine that moves the camera, its state, the running
-   transition and the last command for the camera observer. camera_modes.cpp works on them. */
+/* Each local player has a camera mode, an update routine and a last view. The mode controls how the
+   view changes when the player enters a vehicle, dies or hands the camera to a script. */
+
 #ifndef CAMERA_MODES_H
 #define CAMERA_MODES_H
+
 #include "base_definitions.h"
 #include "layout_checks.h"
 #include "local_players.h"
+#include "camera_command.h"
 
 /* Who moves the cameras (s_camera_mode_globals::mode). */
 enum e_camera_control_mode
@@ -26,7 +29,20 @@ enum e_camera_seat_phase
 	_camera_seat_phase_getting_out
 };
 
-/* The state of an input axis. Nothing reads it. */
+enum e_camera_view_type
+{
+	_camera_view_first_person = 0,
+	_camera_view_following,
+	_camera_view_scripted,
+	_camera_view_other
+};
+
+/* The views from the player's own unit, one bit for each kind. */
+enum { k_camera_own_unit_view_mask = (1 << _camera_view_first_person) | (1 << _camera_view_following) };
+
+enum { k_camera_axis_count = 4, k_camera_mode_header_words = 3 }; /* Time, mode and reset flag. */
+
+/* Reset copies the defaults for each local camera's axes. Nothing reads them afterwards. */
 struct s_camera_axis_state
 {
 	dword initial_value; /* a real, copied as a word */
@@ -34,19 +50,17 @@ struct s_camera_axis_state
 	real target;
 };
 
-enum { k_camera_axis_count = 4 };
-
-/* The camera of a local player */
+/* Each local slot keeps the active camera state and its last command for the observer. */
 struct s_camera_mode_state
 {
-	byte initialized[4];
+	byte initialized[4]; /* Reset sets the first byte. */
 	real transition_time_remaining; /* seconds left of the transition to this camera */
 	byte unknown08[4];
 	void *proc; /* the update routine */
 	/* The update routine's own state, which each routine lays out in its way. These are its first two words. */
 	real mode_state_data;
 	real second_state_word;
-	byte unknown18[0x50 - 0x18];
+	byte mode_state_tail[0x50 - 0x18]; /* Remainder of the update routine's state. */
 	long unknown50;
 	byte unknown54;
 	byte blocks_look;  /* the player's look input has no effect */
@@ -54,7 +68,7 @@ struct s_camera_mode_state
 	byte unknown57;
 	word seat_phase; /* an e_camera_seat_phase */
 	byte unknown5a[2];
-	byte command[0xac]; /* the last s_observer_command */
+	byte command[sizeof(s_observer_command)]; /* the last s_observer_command */
 	/* set with each new routine; nothing reads them */
 	byte unused108;
 	byte unknown109[3];
@@ -62,11 +76,14 @@ struct s_camera_mode_state
 	s_camera_axis_state axes[k_camera_axis_count];
 };
 
+/* The frame update shares the elapsed time across all local cameras. The first assigned camera
+   consumes reset_pending. Startup clears the whole table through data. */
 struct s_camera_mode_globals
 {
 	union
 	{
-		dword data[0x143];
+		dword data[k_camera_mode_header_words +
+			k_local_player_limit * sizeof(s_camera_mode_state) / sizeof(dword)];
 		struct
 		{
 			real elapsed_seconds;
@@ -77,7 +94,6 @@ struct s_camera_mode_globals
 		};
 	};
 };
-extern s_camera_mode_globals g_camera_modes;
 CHECK_SIZE(s_camera_mode_state, 0x140);
 CHECK_OFFSET(s_camera_mode_state, blocks_look, 0x55);
 CHECK_OFFSET(s_camera_mode_state, blocks_input, 0x56);
@@ -86,51 +102,38 @@ CHECK_OFFSET(s_camera_mode_state, command, 0x5c);
 CHECK_OFFSET(s_camera_mode_state, axes, 0x110);
 CHECK_SIZE(s_camera_mode_globals, 0x50c);
 
-union point3f;
-union vector3f;
+extern s_camera_mode_globals g_camera_modes;
+extern byte g_camera_director_scripting_enabled;
 
-/* Puts a local player back into first person view and forgets the seat phase. Does nothing unless the
-   players move their cameras. */
-void __fastcall camera_reset_player_view(long index);
+/* In _camera_control_player only, forgets the seat phase and returns the local player to first person. */
+void __fastcall camera_reset_player_view(long local_index);
 
-bool __fastcall camera_is_observer(long index);
-
-enum e_camera_view_type
-{
-	_camera_view_first_person = 0,
-	_camera_view_following,
-	_camera_view_scripted,
-	_camera_view_other
-};
+/* True while the spectator camera controls this local slot. */
+bool __fastcall camera_is_observer(long local_index);
 
 /* Returns the kind of view of a local player. A first person view counts as another kind until the transition
    to it is over. */
-long __fastcall camera_get_view_type(long index);
-
-/* The views from the player's own unit, one bit for each kind. */
-enum { k_camera_own_unit_view_mask = (1 << _camera_view_first_person) | (1 << _camera_view_following) };
+long __fastcall camera_get_view_type(long local_index);
 
 /* Gives all local cameras to the scripted camera, or gives each player the view that suits its unit again.
-   The second byte of the scripted camera's state marks a new command. */
+   Both changes mark a new command for the director. */
 void __stdcall camera_scripting_set_enabled(byte is_enabled);
 
-/* Lets the local player watch the unit fall to its death. The spectator tries to switch targets after two
-   seconds, even in multiplayer. */
+/* If the unit has a local controlling player, lets that player watch it fall. The spectator tries to
+   switch targets after two seconds, even in multiplayer. */
 void __fastcall camera_start_fall_observer(long unit_index);
 
 /* Sets up each local player's camera and input axes and clears the scripted camera's mode and object. Each
    camera starts in first person. */
 void camera_modes_reset(void);
 
-/* Submits a command for each assigned local player. Only the first assigned slot sees a pending reset or
-   runs the scripted callback directly. A camera that sets no view leaves the last command
-   without its flag for a view. */
+/* Advances each assigned camera by elapsed seconds and submits its view. Only the first assigned slot
+   runs the scripted callback directly. A camera that supplies no view resends its last command with
+   the sets_view flag cleared. */
 void __fastcall camera_modes_update(real elapsed);
 
-/* Gets where the camera of a unit is and which way it looks, for the view that suits the unit. Returns
-   that view as camera_choose_unit_view does. */
+/* Writes the unit's camera position and forward direction. Returns _camera_view_first_person or
+   _camera_view_following according to the unit's seat. */
 short __fastcall camera_compute_pose(long unit_index, point3f *position, vector3f *forward);
-
-extern byte g_camera_director_scripting_enabled;
 
 #endif

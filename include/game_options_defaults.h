@@ -5,11 +5,12 @@
 
 struct s_game_options;
 
-/* Copies the options, seeds the random numbers shared by all machines and resets flags and counters. */
+/* Copies the options, validates or resets the multiplayer variant and seeds the shared random sequence.
+   Clears pending reverts, the finish countdown, focus and the ragdoll count. */
 void __fastcall game_options_apply(s_game_options const *options);
 
-/* Fills in the options of a campaign game at difficulty 1, without a network session and with no campaign
-   or map chosen yet. */
+/* Starts with a local campaign on Normal, no map or campaign selected and a fresh random ID.
+   The tick rate is half the display refresh rate, or 30 ticks per second if the rate is unavailable. */
 void __fastcall game_options_set_defaults(s_game_options *options);
 
 #endif

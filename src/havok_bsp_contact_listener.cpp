@@ -66,8 +66,8 @@ public:
 
 void __cdecl havok_contact_set_velocity(void *manager, void *body, void const *velocity);
 
-// Follows the parents to the root and returns its entity, or NULL if that is not a rigid body. next is a
-// reference to match the original's code.
+// Only the root identifies the owning entity. Return NULL for a non-rigid owner. Follows the parents to the root and
+// returns its entity, or NULL if that is not a rigid body. next is a reference to match the original's code.
 __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 {
 	s_havok_bsp_collision_body *body = this;
@@ -81,9 +81,10 @@ __forceinline hkEntity *s_havok_bsp_collision_body::havok_bsp_get_root_entity()
 	return body->owner_kind == _havok_collidable_owner_rigid_body ? body->entity : NULL;
 }
 
-// A moving structure surface requests a velocity modifier when both rigid bodies have material kind 1
-// and the other component allows surface velocity. The solver reads the surface velocity from body A's
-// property HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the zero vector passed here.
+// Material kind 1 on both bodies selects a contact constraint. A moving structure surface can then
+// request a velocity modifier if the other component allows it. The receiving entity determines the sign.
+// The solver gets the velocity from body A's HAVOK_PROPERTY_SURFACE_VELOCITY_POINTER and ignores the
+// zero vector passed here.
 // @retail 0x278370
 void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_event *event)
 {
@@ -97,7 +98,8 @@ void c_havok_bsp_contact_listener::havok_bsp_on_contact(s_havok_bsp_contact_even
 			event->second_body->collision_shape->havok_bsp_get_shape_type() == _havok_shape_kind_surface))
 	{
 		bool surface_is_second = event->first_body->collision_shape->havok_bsp_get_shape_type() != _havok_shape_kind_surface;
-		c_havok_bsp_triangle_view *surface = surface_is_second ? event->second_body->collision_shape : event->first_body->collision_shape;
+		c_havok_bsp_triangle_view *surface = surface_is_second
+			? event->second_body->collision_shape : event->first_body->collision_shape;
 		hkEntity *other_entity = first_entity;
 		if (!surface_is_second)
 			other_entity = second_entity;

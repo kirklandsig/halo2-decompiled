@@ -85,12 +85,12 @@ enum
 #define k_roll_left_offset 1.0f
 #define k_roll_right_offset -1.0f
 #define k_cover_search_radius 4.0f
-#define k_initial_cover_distance_squared 3.402823466e38f
+#define k_initial_cover_distance_squared k_real_max
 #define k_cover_marker_upright_threshold 0.95f
 #define k_cover_pull_weight 10.0f
 #define k_cover_attractor_radius 3.0f
 
-// Taking cover and peeking copy the entire slot so the pose and timers survive the change.
+// Cover and peek share this state. Starting a peek replaces the remaining cover time.
 struct s_actor_cover_state
 {
 	bool is_initialized;
@@ -315,8 +315,8 @@ short __stdcall actor_behavior_cover_priority(long actor_index)
 	return result;
 }
 
-// Chooses how long to stay in cover and delays the first call on the way there by one to three
-// seconds. After a peek, reuse the timers carried over from cover.
+// Choose the cover duration and delay the first call by one to three seconds.
+// Returning after a hit keeps the remaining peek time plus the hit delay. Losing the pose starts fresh.
 // @retail 0x1ac430
 bool __stdcall actor_behavior_cover_start(long actor_index, s_slot *slot)
 {
@@ -499,7 +499,8 @@ void __stdcall actor_behavior_cover_face_and_take(long actor_index, s_slot *slot
 				actor->requests_precise_facing = true;
 			}
 			else if (node->visibility >= k_visible_target ||
-				k_fire_after_sighting_seconds > (g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick)
+				k_fire_after_sighting_seconds >
+					(g_game_time_globals->game_time - view->last_seen_time) * g_game_time_globals->seconds_per_tick)
 			{
 				actor->wants_to_fire = true;
 				actor->aiming_mode = _actor_aim_to_fire;
@@ -908,7 +909,8 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 			// Only the closest object contributes markers.
 			if (closest_object_index != NONE)
 			{
-				short marker_count = dynamic_firing_points_collect_markers(closest_object_index, markers, marker_types, k_cover_marker_capacity);
+				short marker_count = dynamic_firing_points_collect_markers(closest_object_index,
+					markers, marker_types, k_cover_marker_capacity);
 				if (marker_count > 0 && ((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding_count > 0 &&
 					((s_cover_pathfinding_view *)g_loaded_level_section)->pathfinding)
 				{
@@ -922,7 +924,7 @@ bool __stdcall actor_collect_object_cover_positions(long actor_index, point3f co
 						target_offset.j = target_position->y - marker->matrix.position.y;
 						target_offset.k = target_position->z - marker->matrix.position.z;
 
-						// Keep upright markers with the target behind the cover direction.
+						// The marker's forward axis must point up. Its up axis points away from the target.
 						if (dot3f(g_real_math_up3d, &marker->matrix.forward) > k_cover_marker_upright_threshold)
 						{
 							vector3f const *marker_direction = &marker->matrix.up;
@@ -1013,7 +1015,8 @@ bool actor_move_to_cover_position(long actor_index, s_reference reference, s_fir
 	}
 	{
 		// Without a usable pose, claim the firing position itself.
-		s_reference adopted_reference = actor_adopt_firing_position(actor_index, reference, previous_owner_index, scratch, path_found, true);
+		s_reference adopted_reference = actor_adopt_firing_position(actor_index, reference,
+			previous_owner_index, scratch, path_found, true);
 		destination->needs_position = false;
 		s_reference no_position = g_firing_position_none;
 		if (REFERENCE_EQUAL(adopted_reference, no_position))
@@ -1047,7 +1050,8 @@ done:
 	return result;
 }
 
-/* The two uses of the same memory, which match the original's stack. */
+// Once the object markers have been projected, the search can overwrite their types
+// with the winning candidate. The markers themselves are still needed for the pose.
 union s_cover_search_workspace
 {
 	short marker_types[k_cover_marker_capacity];
@@ -1078,7 +1082,9 @@ bool __stdcall actor_find_and_enter_cover(long actor_index, s_actor_cover_state 
 	s_object_marker markers[k_cover_marker_capacity];
 	s_cover_search_workspace workspace;
 	if (!actor->is_awaiting_squad)
-		has_object_markers = actor_collect_object_cover_positions(actor_index, &target_state->position, markers, workspace.marker_types);
+		has_object_markers = actor_collect_object_cover_positions(actor_index,
+			&target_state->position, markers, workspace.marker_types);
+
 	s_firing_position_request request;
 	memset(&request, 0, sizeof(request));
 	request.type = _firing_position_cover;
@@ -1150,7 +1156,8 @@ bool __stdcall actor_behavior_cover_move(long actor_index, s_slot *slot)
 		if (has_arrived)
 		{
 			if (!state->is_in_cover &&
-				(!state->has_pose || state->was_pose_accepted && (unit_index = actor->unit_index, !unit_animation_blocks_new_action(unit_index))))
+				(!state->has_pose || state->was_pose_accepted &&
+					(unit_index = actor->unit_index, !unit_animation_blocks_new_action(unit_index))))
 			{
 				if (node)
 					ai_dialogue_request_actor_line(_line_reached_cover, actor_index, NULL, node->object_index, NONE);

@@ -79,7 +79,8 @@ static __forceinline bool __cdecl havok_sphere_sphere_get_contact(s_havok_sphere
 	__m128 const offset = _mm_sub_ps(position_a, position_b);
 	__m128 const squares = _mm_mul_ps(offset, offset);
 	float distance_squared;
-	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa), _mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
+	_mm_store_ss(&distance_squared, _mm_add_ss(_mm_shuffle_ps(squares, squares, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(squares, squares, 0x55), squares)));
 	float const reach = input->tolerance + sphere_b->radius + sphere_a->radius;
 	if (distance_squared < reach * reach)
 	{
@@ -118,11 +119,11 @@ void c_havok_sphere_pair_agent::get_closest_points(s_havok_sphere_contact_body c
 }
 
 // @retail 0x2efb10
-void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *a, s_havok_sphere_contact_body const *b, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
+void __cdecl havok_sphere_sphere_closest_points(s_havok_sphere_contact_body const *first_body, s_havok_sphere_contact_body const *second_body, s_havok_sphere_contact_input const *input, c_havok_sphere_contact_collector *collector)
 {
 	havok_timer_try_append("TtSphereSphere");
-	s_havok_sphere_contact_point contact(a, b);
-	if (havok_sphere_sphere_get_contact(a, b, input, contact))
+	s_havok_sphere_contact_point contact(first_body, second_body);
+	if (havok_sphere_sphere_get_contact(first_body, second_body, input, contact))
 	{
 		collector->add_contact(&contact);
 	}

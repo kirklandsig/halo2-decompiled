@@ -25,7 +25,8 @@ void c_havok_simple_contact_manager::remove(unsigned short id)
 		havok_entity_notify_contact_removed((s_havok_event_listener_groups *)second,&event);
 }
 
-// A delay of zero reports every call. Each report restarts the countdown using the shorter current delay.
+// Report every delay + 1 calls, using the shorter of the two entities' delays at each restart.
+// A stored delay of -1 is read as 65535, so two such entities report every 65536 calls.
 // @retail 0x3189f0
 void c_havok_simple_contact_manager::processed(s_havok_contact_entity_body const *first,
 	s_havok_contact_entity_body const *second, void const *, void const *input)

@@ -7,14 +7,21 @@
 #include "layout_checks.h"
 #include "base_definitions.h"
 
-struct s_material_constants_storage
+enum
 {
-    real matrix[3][4];
+	k_water_transform_rows = 3,
+	k_water_transform_columns = 4
 };
 
-extern s_material_constants_storage g_material_constants_storage;
-CHECK_OFFSET(s_material_constants_storage, matrix, 0x0);
+/* The render queue uses one row per world coordinate. The last column holds the translation. */
+struct s_material_constants_storage
+{
+	real matrix[k_water_transform_rows][k_water_transform_columns];
+};
 
+CHECK_OFFSET(s_material_constants_storage, matrix, 0x0);
 CHECK_SIZE(s_material_constants_storage, 0x30);
+
+extern s_material_constants_storage g_material_constants_storage;
 
 #endif

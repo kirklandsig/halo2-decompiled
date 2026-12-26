@@ -568,7 +568,7 @@ bool unit_action_start_magazine_reload(long unit_index, long hand, long magazine
 		if (!(TEST_FIELD_BIT((unit->state_flags >> _unit_ride_acceleration_bit) & 1) ||
 			TEST_FIELD_BIT(UNIT_ACTION_ACTIVE(UNIT_ACTIONS_GET(unit), _unit_request_throw_grenade))))
 		{
-			// Finish a pending draw before looking up the weapon to reload.
+			// Finish a pending switch before looking up the weapon to reload.
 			if (unit_action_active(unit_index, switch_request) &&
 				unit_inventory_weapon_index(unit_index, unit->desired_slots[hand]) != NONE)
 			{
@@ -1092,7 +1092,7 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 
 			c_animation_channel *channel = NULL;
 
-			// The same local now selects the alternate throw while the weapon recovers.
+			// Now try the alternate throw if the weapon has overheated and recovery has yet to start.
 			warn_or_throw_alternate = unit_weapon_is_awaiting_recovery(unit_index, _unit_hand_primary);
 			unit_action_interrupt(unit_index, _unit_request_throw_grenade);
 			unit_action_interrupt(unit_index, _unit_request_weapon_switch);
@@ -1124,6 +1124,7 @@ bool __stdcall unit_grenade_begin_throw(long unit_index, s_unit_request *request
 			actions->grenade_state = _grenade_waiting;
 			actions->grenade_throw_count = 0;
 			actions->grenade_throw_maximum = 0;
+			// A network start event sets cancel to show the grenade in hand and leave the throw to the release event.
 			actions->grenade_cancelled = request->throw_grenade.cancel;
 
 			real event_time = channel->get_event_time();
@@ -1521,8 +1522,6 @@ bool __stdcall unit_action_drop_weapon(long unit_index, s_unit_request *request)
 		{
 			weapon_merge_ammunition(other_weapon_index, weapon_index);
 		}
-
-		// Cancel actions that could put the weapon back in hand before clearing its slot.
 		unit_action_interrupt(unit_index, _unit_request_weapon_switch);
 		unit_action_interrupt(unit_index, _unit_request_offhand_weapon_switch);
 		unit_action_interrupt(unit_index, _unit_request_reload_0);
@@ -1804,8 +1803,8 @@ bool __stdcall unit_action_play_impulse(long unit_index, s_unit_request *request
 __declspec(noinline) bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out);
 
-// Plays an animation without a blend. If it is a base animation and the unit is attached to nothing, the
-// unit turns to facing or, without one, to its aim. keep_blend continues the blend from an earlier pose.
+// Cancels the pose blend after starting the animation unless keep_blend is set.
+// For a base animation, an unattached unit turns to facing or, without one, to its aim.
 // @retail 0xe9780
 bool unit_action_play_facing_animation(long unit_index, long animation_name, bool keep_blend,
 	vector3f const *facing, c_animation_channel **channel_out)
@@ -2080,7 +2079,7 @@ bool __stdcall unit_action_start_melee_strike(long unit_index, long mode, long t
 				if (is_biped && target_index != NONE)
 					biped_set_melee_target(unit_index, target_index, false);
 
-				// The first event deals damage. The second permits another attack.
+				// The first primary event sets the damage tick. The first secondary event permits another attack.
 				long damage_frame = animation_primary_event_frame(animation);
 				long end_frame = animation_secondary_event_frame(animation);
 				long frame_count = animation->frame_count;
@@ -2237,7 +2236,6 @@ bool __stdcall unit_action_melee_attack_update(long unit_index, long request_typ
 	return result;
 }
 
-// Forget the strike so the next attack cannot continue its combo.
 // @retail 0xea1c0
 void __stdcall unit_action_melee_attack_interrupted(long unit_index, long request_type)
 {
@@ -2245,10 +2243,10 @@ void __stdcall unit_action_melee_attack_interrupted(long unit_index, long reques
 }
 
 /* Attaches an unparented unit to the seat marker and preserves its initial body position for entry.
-   keep_animation skips the entry animation. Without one, animation_reset reports that seating is complete.
+   If the entry animation is skipped or unavailable, animation_reset tells the caller to finish seating now.
    force bypasses the seat check and returns any other occupant's ejection result. */
 // @retail 0xea1f0
-bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_index, bool keep_animation, long request_type,
+bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_index, bool skips_entry_animation, long request_type,
 	bool *animation_reset, bool force)
 {
 	bool reset = false;
@@ -2285,7 +2283,7 @@ bool unit_action_attach_to_seat(long unit_index, long vehicle_index, short seat_
 			// Choose the entry clip before changing the parent.
 			long entry_animation = NONE;
 
-			if (!keep_animation)
+			if (!skips_entry_animation)
 				entry_animation = unit_choose_seat_entry_animation(unit_index, seat_index, vehicle_index, 0, 0);
 
 			bool is_vehicle = TEST_FIELD_BIT(((1u << UNIT_ACTION_HEADER_GET(unit_index)->type) >> _object_kind_vehicle) & 1);
@@ -2626,8 +2624,9 @@ void __stdcall unit_action_exit_with_velocity(long unit_index, bool hurried, boo
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-	s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[model->render_model_index & 0xffff].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *render_model =
+		(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
 	s_animation_state *state = UNIT_ANIMATION_STATE(unit);
 	vector3f velocity;
 	transform4x3f matrix_storage;
@@ -2802,8 +2801,6 @@ bool __stdcall unit_action_vehicle_board(long unit_index, s_unit_request *reques
 						unit_action_interrupt(unit_index, _unit_request_vehicle_entry);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_board);
 						unit_action_interrupt(unit_index, _unit_request_vehicle_ejection);
-
-						// Begin the transfer only if the boarding animation can play.
 						if (unit_animation_play_name(unit_index, _animation_board, 0.0f, NULL, _action_channel_default))
 						{
 							actions->active[0] |= k_unit_request_vehicle_board_flag;
@@ -3431,7 +3428,8 @@ void __stdcall unit_action_resume_flight_finished(long unit_index, long request_
 	}
 }
 
-// Schedules the blow at the animation event. With no animation the unit turns to its aim instead.
+// Schedules the blow at the animation event, or after 0.8 seconds if the clip has no event.
+// If the clip cannot play, the unit turns to its aim and strikes two ticks later.
 // @retail 0xec380
 bool __stdcall unit_action_smash_obstacle(long unit_index, s_unit_request *request)
 {
@@ -3607,11 +3605,12 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 							damage_apply_to_object(&damage, actions->point_target, NONE, NONE, NONE, NULL);
 						}
 
-						// Use the target root's main body node to look up a material in the biped's physics model.
+						// The target root's main body supplies the body index, but the striking biped supplies the physics model.
 						if (((1 << unit_tag->object.object_type_low) & k_object_biped_flag) && root->havok_component_index != NONE)
 						{
 							s_object_definition *biped_definition = (s_object_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes;
-							s_model_tag_view *biped_model = (s_model_tag_view *)g_tag_instances[biped_definition->model_tag_index & 0xffff].bytes;
+							s_model_tag_view *biped_model =
+								(s_model_tag_view *)g_tag_instances[biped_definition->model_tag_index & k_model_tag_index_mask].bytes;
 
 							if (biped_model->physics_model_index != NONE)
 							{
@@ -3623,20 +3622,20 @@ bool __stdcall unit_action_smash_obstacle_update(long unit_index, long request_t
 								{
 									if (component->rigid_bodies[rigid_body_index].node_count > 0)
 									{
-										long node_index = component->rigid_bodies[rigid_body_index].nodes[0];
+										long model_body_index = component->rigid_bodies[rigid_body_index].nodes[0];
 
-										if (node_index != NONE)
+										if (model_body_index != NONE)
 										{
-											vector3f impulse;
-											byte strength;
+											vector3f surface_normal;
+											byte material_variant;
 
-											vector3f_scale(&shove, -1.0f, &impulse);
-											physics_model_get_body_material(biped_model->physics_model_index, node_index, &material_index.m_index);
-											strength = target_definition->impact_sound_size;
-											if (strength > biped_definition->impact_sound_size)
-												strength = biped_definition->impact_sound_size;
-											material_effects_play(biped_definition->footstep_effects.tag_index, unit_index, _smash_material_effect, strength, material_index,
-												&unit_center, &impulse, (long)g_real_math_down3d, &unit->location, 1.0f);
+											vector3f_scale(&shove, -1.0f, &surface_normal);
+											physics_model_get_body_material(biped_model->physics_model_index, model_body_index, &material_index.m_index);
+											material_variant = target_definition->impact_sound_size;
+											if (material_variant > biped_definition->impact_sound_size)
+												material_variant = biped_definition->impact_sound_size;
+											material_effects_play(biped_definition->footstep_effects.tag_index, unit_index, _smash_material_effect, material_variant, material_index,
+												&unit_center, &surface_normal, (long)g_real_math_down3d, &unit->location, 1.0f);
 										}
 									}
 								}
@@ -4099,8 +4098,11 @@ bool __stdcall unit_action_squad_spawn_update(long unit_index, long request_type
 	unit_animation_get_current_names(unit_index, &mode_name, &action_name);
 
 	// A frozen, paused or finished opening no longer delays the spawn.
-	if (action_name != _animation_open || (*(byte *)&state->flags & k_animation_state_is_frozen_flag) || !TEST_FIELD_BIT(state->channels[_animation_channel_base].is_playing) ||
-		(state->channels[_animation_channel_base].status_flags & k_channel_is_paused_flag) || (state->channels[_animation_channel_base].status_flags & k_channel_has_ended_flag))
+	if (action_name != _animation_open ||
+		(*(byte *)&state->flags & k_animation_state_is_frozen_flag) ||
+		!TEST_FIELD_BIT(state->channels[_animation_channel_base].is_playing) ||
+		(state->channels[_animation_channel_base].status_flags & k_channel_is_paused_flag) ||
+		(state->channels[_animation_channel_base].status_flags & k_channel_has_ended_flag))
 	{
 		if (action_name != _animation_squad_spawn && actions->squad_spawn_ticks <= 0)
 		{
@@ -4523,8 +4525,9 @@ bool __stdcall unit_action_align_to_root(long unit_index, long state_name, long 
 {
 	s_unit_record *unit = UNIT_RECORD_AT(unit_index);
 	s_object_definition *definition = (s_object_definition *)g_tag_instances[UNIT_RECORD_AT(unit_index)->definition_index & 0xffff].bytes;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & 0xffff].bytes;
-	s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[model->render_model_index & 0xffff].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[definition->model_tag_index & k_model_tag_index_mask].bytes;
+	s_render_model_tag_view *render_model =
+		(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
 	s_render_model_node *root = render_model->nodes;
 	transform4x3f inverse_root = root->inverse;
 	point3f root_position = root->default_translation;

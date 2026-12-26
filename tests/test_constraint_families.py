@@ -1,8 +1,10 @@
-"""Optional differential execution of joint builders and contact modifiers.
+"""Compare joint builders, contact modifiers and contact destruction with retail.
 
-Requires the local retail XBE, a full checker build, and Unicorn. External
-owner/allocator callbacks use synthetic responses; joint solver callees run
-normally. No retail executable bytes are stored in the tests.
+Run pytest tests/test_constraint_families.py with Unicorn, the retail XBE
+and a full checker build. test_solver_rows supplies the images and solver data.
+Joint builders call the real solver routines. Contact tests use hooks for
+selected calls, including the default contact builder and velocity lookup.
+The contact and constraint reference tests also import the helpers below.
 """
 import random
 import struct
@@ -26,20 +28,26 @@ MANAGER, OWNER, TABLE, CALLBACK = HEAP + 0x6000, HEAP + 0x7000, HEAP + 0x7100, S
 
 
 def address(symbols, name):
+    """Return the unique address of a plain symbol name in the checker build."""
     hits = {s.va for s in symbols.find(name)}
     assert len(hits) == 1, ('rebuild the full checker image', name, hits)
     return hits.pop()
 
 
 def put(data, va, fmt, *values):
+    """Pack little-endian values into the heap buffer at virtual address va."""
     struct.pack_into('<' + fmt, data, va - HEAP, *values)
 
 
 def words(uc, va, count):
+    """Read count unsigned 32-bit words from emulated memory as a tuple."""
     return struct.unpack('<' + 'I' * count, uc.mem_read(va, 4 * count))
 
 
 def return_from_hook(uc, argument_bytes=0):
+    """Resume the caller after popping the return address and any arguments
+    the simulated callee removes from the stack.
+    """
     sp = uc.reg_read(UC_X86_REG_ESP)
     ret, = words(uc, sp, 1)
     uc.reg_write(UC_X86_REG_ESP, sp + 4 + argument_bytes)
@@ -47,6 +55,12 @@ def return_from_hook(uc, argument_bytes=0):
 
 
 def execute(uc, entry, data, args, this=None, hooks=(), precision=0x37f):
+    """Run entry with data as the initial heap and args as 32-bit stack words.
+    For a member call, pass this in ECX and expect the callee to pop the arguments.
+    hooks contains (address, callback) pairs. precision is the x87 control word.
+    Check the return state and return the resulting heap bytes.
+    """
+    # The exception chain at fs:[0] starts and ends with 0xffffffff.
     if not any(lo == 0 for lo, hi, permissions in uc.mem_regions()):
         uc.mem_map(0, 4096)
     uc.mem_write(0, b'\xff' * 4)
@@ -89,6 +103,8 @@ def test_joint_builders_against_retail(solver_images, va, name):
         data, _ = case(0x31f160, seed)
         rng = random.Random(seed)
         put(data, JOINT + 12, 'II', ENTITY_A, ENTITY_B)
+        # Each entity's motion pointer is at +0x3c. The solver finds the world
+        # transform 0x80 bytes into the motion, at HEAP + 2048 or HEAP + 2304.
         put(data, ENTITY_A + 0x3c, 'I', HEAP + 2048 - 0x80)
         put(data, ENTITY_B + 0x3c, 'I', HEAP + 2304 - 0x80)
         for offset in range(0x20, 0xa0, 16):
@@ -96,6 +112,8 @@ def test_joint_builders_against_retail(solver_images, va, name):
         if va == 0x3149e0:
             put(data, JOINT + 0x40, 'f', rng.uniform(0, 10))
         if va == 0x314fc0:
+            # Give the slider perpendicular unit axes, an identity relative
+            # rotation, travel limits of -2 and 3, and varying friction.
             put(data, JOINT + 0x50, '4f', 1, 0, 0, 0)
             put(data, JOINT + 0x60, '4f', 0, 1, 0, 0)
             for i in range(3):
@@ -135,7 +153,8 @@ def test_modifier_installation_against_retail(solver_images, va, name, precision
         put(data, OWNER, 'I', TABLE)
         put(data, TABLE + 8, 'I', CALLBACK)
         body = ENTITY_A if seed % 2 else ENTITY_B
-        # Include zeros, infinities and NaN payloads: scalar copies preserve bits.
+        # Supply raw float bits so the owner callback can check the sign of
+        # zero and the NaN payloads without converting them through Python floats.
         scale_a = [0, 0x80000000, 0x3e800000, 0x7f800000, 0x7fc12345, 0x7f812345][seed % 6]
         scale_b = 0x3f400000
         args = [MANAGER, body, ENTITY_B, scale_a, scale_b] if va == 0x315340 else [MANAGER, body, TERMS]
@@ -157,7 +176,8 @@ def test_modifier_installation_against_retail(solver_images, va, name, precision
                 assert words(machine, receiver + 0x40, 2) == expected_values
                 calls.append((machine.reg_read(UC_X86_REG_ECX), receiver,
                               bytes(machine.mem_read(sizes, 16)), bytes(machine.mem_read(receiver + 0x40, 8))))
-                # Publishing the replacement table must observe the owner callback.
+                # Change the global table pointer during owner->add. The installer
+                # must read it after the callback and store the new pointer in the contact.
                 if seed & 4:
                     global_va = (0x480770 if va == 0x315340 else 0x480880) if original else address(
                         symbols, 'g_havok_mass_scaled_contact_table' if va == 0x315340 else 'g_havok_velocity_bias_contact_table')
@@ -204,12 +224,18 @@ def test_contact_modifier_builders_against_retail(solver_images, va, name, preci
             calls = []
 
             def contact_build(machine, address_, size, user):
+                """Stand in for the default contact builder. Record both bodies'
+                inverse inertia and mass at +0x30 while the modifier is active,
+                then advance the solver's term pointer.
+                """
                 sp = machine.reg_read(UC_X86_REG_ESP)
                 pair, output = words(machine, sp + 4, 2)
                 a, b = words(machine, pair, 2)
                 calls.append((machine.reg_read(UC_X86_REG_ECX),
                               bytes(machine.mem_read(a + 0x30, 16)), bytes(machine.mem_read(b + 0x30, 16))))
                 start, = words(machine, output, 1)
+                # One 0x30-byte row per contact point, optionally followed by
+                # the two friction rows that receive the velocity bias.
                 count = (seed % 5) * 0x30 + (0x60 if seed % 3 else 0)
                 machine.mem_write(start, bytes([seed]) * count)
                 machine.mem_write(output, struct.pack('<I', start + count))
@@ -224,6 +250,8 @@ def test_contact_modifier_builders_against_retail(solver_images, va, name, preci
             result = bytearray(execute(uc, va if original else address(symbols, name), data,
                                        [PAIR, OUTPUT], JOINT, hooks, precision=precision))
             if not original:
+                # Solver operations contain callback addresses. Substitute their
+                # retail addresses in the compiled output before comparing heaps.
                 replacements = {address(symbols, n): r for r, n in [(0x315280, 'havok_scale_masses'),
                                (0x3152f0, 'havok_restore_masses'), (0x315440, 'havok_contact_apply_velocity_bias')]}
                 for offset in range(OPS - HEAP, OPS - HEAP + 4096, 4):
@@ -240,6 +268,9 @@ def test_contact_array_destruction_against_retail(solver_images):
         data = bytearray(b'\xcd' * 65536)
         put(data, OWNER, 'I', TABLE)
         put(data, TABLE + 0x14, 'I', CALLBACK)
+        # Each seed bit marks one array as borrowed by setting its capacity's
+        # high bit. The destructor frees only owned arrays, then destroys the base.
+        # The arrays are IDs, contact points and properties, in declaration order.
         for i, offset in enumerate([0x20, 0x34, 0x90]):
             put(data, JOINT + offset, 'III', TERMS + 0x100 * i, 0, 3 | (0x80000000 if seed & (1 << i) else 0))
         results = []

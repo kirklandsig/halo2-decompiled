@@ -8,11 +8,13 @@
 #include "bitstream.h"
 #include "globals.h"
 #include "simulation_entity_identifier.h"
+#include "simulation_entity_table.h"
 #include <stddef.h>
 
 enum
 {
 	k_replication_entity_channel_count = 15,       /* one for each other machine */
+	k_minimum_replication_chain_length = 2,
 	k_maximum_replication_chain_length = 4
 };
 
@@ -103,7 +105,7 @@ struct s_replication_sent_update
 /* What the entity channel put into a packet that is under way. key is the packet's sequence number. */
 struct s_replication_sent_packet
 {
-	long key;
+	long key;                    /* the packet sequence, shared by all its items */
 	s_replication_sent_operation *operations;
 	s_replication_sent_update *updates;
 	s_replication_sent_packet *next;
@@ -113,18 +115,18 @@ struct s_replication_sent_packet
 class c_replication_entity_owner
 {
 public:
-	virtual bool write_creation(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
-	virtual long read_creation(long handle, void *creation_size, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
-	virtual void create(long handle, long creation_size, long update_value, long item_count, void *items) = 0;
+	virtual bool write_creation(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *written_fields) = 0;
+	virtual long read_creation(long handle, void *handler_index, void *update_mask, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+	virtual void create(long handle, long handler_index, long update_mask, long item_count, void *items) = 0;
 	virtual void creation_relevance(long handle, dword mask, long context, real *priority, long *size) = 0;
 	virtual void describe_creation() = 0;
-	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *released) = 0;
-	virtual long read_update(long handle, void *update_value, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
-	virtual void apply_update(long handle, long update_value, long item_count, void *items) = 0;
+	virtual bool write_update(long handle, dword mask, long observers, s_bitstream *stream, long reserved_bits, long *written_fields) = 0;
+	virtual long read_update(long handle, void *update_mask, long max_items, long *produced, void *items, s_bitstream *stream) = 0;
+	virtual void apply_update(long handle, long update_mask, long item_count, void *items) = 0;
 	virtual void update_relevance(long handle, dword mask, dword time, long context, real *priority, long *size) = 0;
 	virtual void deletion_relevance(long handle, long context, real *priority) = 0;
 	virtual void remove_from_game(long handle) = 0;
-	virtual void on_entity_replaced(long old_handle, long new_handle, long size, void const *data) = 0;
+	virtual void on_entity_replaced(long old_handle, long new_handle, long handler_index, void const *payloads) = 0;
 	virtual void free_entry(long handle) = 0;
 };
 
@@ -190,23 +192,25 @@ struct s_replication_entity_block_info
 {
 	long count;
 	dword handles[k_maximum_replication_chain_length];
-	dword creation_sizes[k_maximum_replication_chain_length];
-	dword update_values[k_maximum_replication_chain_length];      /* what the owner keeps for the update */
+	dword handler_indices[k_maximum_replication_chain_length];
+	dword update_masks[k_maximum_replication_chain_length];
 };
 
 struct s_replication_entity_block_data
 {
-	void *v[2 * k_replication_payload_capacity];
+	s_update_block payloads[k_replication_payload_capacity];
 };
+CHECK_SIZE(s_replication_entity_block_data, 0x40);
 
 struct s_replication_entity_block
 {
 	long type;                      /* an e_replication_entity_message */
-	long index;
+	long first_handle;
 	s_replication_entity_block_info info;
 	long count;
 	s_replication_entity_block_data data;
 };
+CHECK_SIZE(s_replication_entity_block, 0x80);
 
 /* The channel of the entities. Its functions stand in the same order as those of c_view_replicator, through which the
    packet client calls them. pending counts what waits to be sent; completed and acknowledged what has arrived. */
@@ -254,7 +258,7 @@ c_replication_entity_channel *replication_entity_set_state(c_replication_entity_
 
 /* Subtracts the old four-bit sequence from the new one, adding 16 only for differences of -8 or less. */
 bool __fastcall replication_entity_replace_older(
-	c_replication_entity_channel *self, long handle, long size, void const *data);
+	c_replication_entity_channel *self, long handle, long handler_index, void const *payloads);
 
 /* Finds the next creation that is pending or awaiting acknowledgement. NONE starts the scan and also
    signals that no such handle remains. */

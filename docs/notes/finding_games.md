@@ -2,8 +2,8 @@
 
 The first caller of `session_search_open` chooses the capacity and allocator. It also chooses
 between online and system link. Successful opens share the list. A failed start can leave the
-allocated list for the next open. Stopping a search leaves the caller count alone. The last
-close releases the list and allocator reference.
+allocated list for the next open. `session_search_set_running(false)` frees the list but
+keeps the caller count and allocator. The last close also releases the allocator reference.
 
 A new system link search picks a random identifier. `system_link_search_update` broadcasts on
 port 1001 after more than 1500 milliseconds and removes hosts silent for more than 2000

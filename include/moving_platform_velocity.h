@@ -5,11 +5,13 @@
 
 union vector3f;
 
-/* The root parent identifies the platform for this tick or the last. */
+/* Use the root parent's platform this tick or last. An active platform supplies its velocity at the
+   object's position, including rotation. Optionally require that it turns riders. Failure leaves velocity alone. */
 bool __fastcall object_get_platform_velocity(
-	long object_index, vector3f *velocity, bool definition_flag_required);
+	long object_index, vector3f *velocity, bool require_rotates_riders);
 
-/* A listed platform supplies its last recorded linear velocity even when its entry is inactive. */
+/* A listed platform supplies its last linear velocity even when inactive. NONE or an unlisted platform
+   returns false and leaves velocity alone. */
 bool __fastcall platform_get_velocity(long object_index, vector3f *velocity);
 
 #endif

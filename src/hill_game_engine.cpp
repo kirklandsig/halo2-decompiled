@@ -142,7 +142,7 @@ void c_hill_game_engine::on_player_ready(long player_index)
 	s_event event;
 
 	game_engine_event_initialize_inline(&event, _game_event_group_king_of_the_hill, _hill_event_opening);
-	event.a = player_index;
+	event.recipient_player_index = player_index;
 	game_engine_event_send_inline(&event);
 }
 
@@ -350,7 +350,7 @@ void c_hill_game_engine::update()
 				occupants |= 1 << (byte)iterator.datum_index;
 		}
 
-		// Clients need the new occupants for marker colors even when the same team holds the hill.
+		// Record and replicate occupant changes; hill_color checks each bit against living units.
 		word previous = ((s_hill_move_state *)g_hill_game_state)->occupant_mask;
 		if (occupants != previous)
 		{

@@ -2,17 +2,16 @@
 /* The list of the campaign's pause screen: resume, revert to the last checkpoint, restart the level, open the
    controller settings, and quit. A dialog asks before the level is restarted or the game is quit. */
 
-#include "base_definitions.h"
 #include "main_globals.h"
-#include "ui_widget_base.h"
+#include "screen_parameters.h"
 #include "dialog_screens.h"
 #include "screen_widgets.h"
 #include "user_interface_lists.h"
 #include "pause_game.h"
 #include "menu_screens.h"
-#include "record_pool.h"
+#include "player_slots.h"
 
-short player_slot_count_active(void);
+#define k_datum_index_mask 0xffff
 
 /* The next two are called when the player confirms a dialog. The main loop acts on the flags they set. */
 // @retail 0x2323ab
@@ -29,7 +28,7 @@ bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 	return true;
 }
 
-/* asks the main loop to revert the game to its last checkpoint, and closes the screen */
+// Revert skips the confirmation dialog.
 // @retail 0x23216c
 void pause_game_list_choose_revert(c_ui_widget *screen)
 {
@@ -37,7 +36,6 @@ void pause_game_list_choose_revert(c_ui_widget *screen)
 	screen->start_animation(_widget_animation_close);
 }
 
-/* opens the dialog that asks whether to restart the level, and closes the screen */
 // @retail 0x23217b
 void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_reference **controller)
 {
@@ -46,7 +44,7 @@ void pause_game_list_choose_restart_level(c_ui_widget *screen, s_controller_refe
 	screen->start_animation(_widget_animation_close);
 }
 
-/* opens the controller settings for the controller that chose them, and closes this screen */
+// Keep the same window and give control to the player who chose Settings.
 // @retail 0x2321ab
 void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference **controller)
 {
@@ -58,7 +56,7 @@ void pause_game_list_choose_settings(c_ui_screen *screen, s_controller_reference
 	parameters.unused0c = 0;
 	window = screen->get_window_slot();
 	channel = screen->get_channel();
-	screen_parameters_initialize((s_screen_parameters *)&parameters, 0, 0, 1 << (*controller)->controller_index,
+	screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index,
 		channel, window, (long)mp_controller_settings_screen_load);
 	parameters.load(&parameters);
 }
@@ -85,7 +83,7 @@ void c_pause_game_list::handle_item(s_controller_reference **controller, long *i
 {
 	c_ui_screen *screen = get_screen();
 
-	switch (*item & 0xffff)
+	switch (*item & k_datum_index_mask)
 	{
 	case _pause_game_item_resume:
 		screen->start_animation(_widget_animation_close);

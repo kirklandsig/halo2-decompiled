@@ -32,27 +32,28 @@ static inline void sound_cache_page_touch(s_sound_cache_allocator *allocator, lo
 	((s_sound_cache_page *)allocator->pages->data)[index & 0xffff].last_used = allocator->time;
 }
 
-/* Loads, waits for and locks a chunk as flags ask (e_sound_chunk_access_flag); the owner is the tag index of
-   the sound. Returns e_sound_cache_result. */
+/* The owner is the sound's tag index. The access flags request loading, waiting and locking independently.
+   Any access refreshes an existing entry's age. A lock can be taken while the read is still in progress,
+   so the result can contain both _sound_cache_locked_flag and _sound_cache_loading_flag. */
 // @retail 0x218850 standard
-dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound, dword flags)
+dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *chunk, dword flags)
 {
 	dword result = 0;
-	bool block = (flags & _sound_cache_wait_flag) != 0;
+	bool wait_for_load = (flags & _sound_cache_wait_flag) != 0;
 	bool load = ((flags >> 1) & 1) != 0;	/* _sound_cache_load_flag */
 	bool lock = ((flags >> 2) & 1) != 0;	/* _sound_cache_lock_flag */
 
-	if (sound->cache_index == NONE && owner != NONE && load)
+	if (chunk->cache_index == NONE && owner != NONE && load)
 	{
-		sound_cache_load_chunk(sound, owner);
+		sound_cache_load_chunk(chunk, owner);
 	}
 
-	if (sound->cache_index != NONE)
+	if (chunk->cache_index != NONE)
 	{
-		sound_cache_page_touch(g_sound_cache_allocator, sound->cache_index);
-		s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(sound->cache_index);
+		sound_cache_page_touch(g_sound_cache_allocator, chunk->cache_index);
+		s_sound_cache_entry *entry = SOUND_CACHE_ENTRY(chunk->cache_index);
 
-		if (block)
+		if (wait_for_load)
 		{
 			if (!entry->loaded)
 			{
@@ -79,7 +80,7 @@ dword __stdcall sound_cache_chunk_acquire_page(long owner, s_sound_chunk *sound,
 		}
 	}
 
-	if (!(result & _sound_cache_in_memory_flag) && sound->cache_index != NONE)
+	if (!(result & _sound_cache_in_memory_flag) && chunk->cache_index != NONE)
 	{
 		result |= _sound_cache_loading_flag;
 	}
@@ -130,7 +131,9 @@ void sound_cache_load_chunk(s_sound_chunk *chunk, long owner)
 		{
 			size = (size | (k_cache_file_sector_size - 1)) + 1;
 		}
-		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded, 5, 4);
+		// The async queue clears loaded on submission and sets it when the read task finishes.
+		cache_file_queue_location_read(chunk->file_offset, size, buffer, NULL, (bool *)&entry->loaded,
+			5 /* _async_category_sounds */, 4 /* priority */);
 	}
 }
 
@@ -149,16 +152,18 @@ void sound_cache_initialize(void)
 {
 	s_page_cache_allocator *physical;
 
-	g_sound_cache_entries = data_new_inlined("xbox sound", k_maximum_sound_cache_entries, sizeof(s_sound_cache_entry), 0, g_memory_virtual_allocator);
-	physical = physical_memory_new("xbox sound cache", k_sound_cache_page_count, k_sound_cache_page_shift, k_maximum_sound_cache_entries,
+	g_sound_cache_entries = data_new_inlined("xbox sound", k_maximum_sound_cache_entries,
+		sizeof(s_sound_cache_entry), 0, g_memory_virtual_allocator);
+	physical = physical_memory_new("xbox sound cache", k_sound_cache_page_count, k_sound_cache_page_shift,
+		k_maximum_sound_cache_entries,
 		sound_cache_entry_delete, sound_cache_entry_busy, NULL, g_memory_virtual_allocator);
 	physical->state = _page_cache_frees_fewest_pages;
 	g_sound_cache_allocator = (s_sound_cache_allocator *)physical;
 	g_sound_cache_memory = (dword)physical_memory_malloc_fixed(k_sound_cache_page_count << k_sound_cache_page_shift, PAGE_READWRITE);
 }
 
-/* Moves an iterator on to the next cache entry and tells whether there is one. The volatile reads and the
-   second pointer to the pool are there to match the original's code. */
+/* Finds the next occupied slot through iterator->data and reads its entry through pool_reference. The volatile reads
+   and the second pointer to the pool are there to match the original's code. */
 PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s_record_pool *volatile *pool_reference)
 {
 	long absolute_index = *(long volatile *)&iterator->index + 1;

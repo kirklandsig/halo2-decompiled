@@ -9,26 +9,6 @@
 #include "texture_cache_bitmaps.h"
 #include "render_queue.h"
 
-struct s_bitmap_data;
-struct D3DTexture;
-
-/* the parts of a bitmap (0x74 bytes) that are read here */
-struct s_bitmap_predict_view
-{
-	byte unknown00[0xe];
-	word flags;
-	byte unknown10[0x28 - 0x10];
-	long data_offset;
-	long data_offset1;
-	long data_offset2;
-	byte unknown34[0x50 - 0x34];
-	D3DTexture *texture;
-	byte unknown54[0x70 - 0x54];
-	long last_frame; /* the last frame of the texture cache in which texture is valid */
-};
-
-extern long g_texture_cache_frame_index;
-
 enum
 {
 	k_bitmap_fetch_wait_flag = 1,
@@ -39,8 +19,28 @@ enum
 	k_bitmap_fetch_load_and_wait = k_bitmap_fetch_load_flag | k_bitmap_fetch_wait_flag,
 };
 
-/* The first looks up a resident texture or returns NULL. The second can request a load and return a
-   fallback while it waits. */
+struct s_bitmap_data;
+struct D3DTexture;
+
+/* The renderer prefetches these fields of s_bitmap_element before looking up a texture. */
+struct s_bitmap_predict_view
+{
+	byte unknown00[0xe];
+	word flags;
+	byte unknown10[0x28 - 0x10];
+	long block_index_0; /* Full, half and quarter size cache entries, or NONE. */
+	long block_index_1;
+	long block_index_2;
+	byte unknown34[0x50 - 0x34];
+	D3DTexture *texture;
+	byte unknown54[0x70 - 0x54];
+	long last_frame; /* the last frame of the texture cache in which texture is valid */
+};
+
+extern long g_texture_cache_frame_index;
+
+/* Returns a resident or shared texture, or null. A higher bias favors smaller levels. This lookup
+   starts no reads. texture_cache_bitmap_fetch_texture can request a load on a miss. */
 D3DTexture *texture_cache_bitmap_get_texture(s_bitmap_data *bitmap, dword flags, real bias);
 
 /* Does nothing if the bitmap has a texture that stays valid after the current frame. */
@@ -55,9 +55,9 @@ static __forceinline void bitmap_predict_inline(s_bitmap_predict_view *bitmap, d
 	if (!texture)
 	{
 		_mm_prefetch((char const *)&bitmap->flags, _MM_HINT_T0);
-		_mm_prefetch((char const *)&bitmap->data_offset, _MM_HINT_T0);
-		_mm_prefetch((char const *)&bitmap->data_offset1, _MM_HINT_T0);
-		_mm_prefetch((char const *)&bitmap->data_offset2, _MM_HINT_T0);
+		_mm_prefetch((char const *)&bitmap->block_index_0, _MM_HINT_T0);
+		_mm_prefetch((char const *)&bitmap->block_index_1, _MM_HINT_T0);
+		_mm_prefetch((char const *)&bitmap->block_index_2, _MM_HINT_T0);
 		_mm_prefetch((char const *)bitmap->texture, _MM_HINT_T0);
 		if (!texture_cache_bitmap_get_texture((s_bitmap_data *)bitmap, flags, 0.0f))
 		{

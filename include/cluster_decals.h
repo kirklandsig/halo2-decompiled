@@ -1,4 +1,5 @@
-/* The decals that a level places on its own structure. */
+/* Permanent decals appear and disappear as level clusters become active or inactive.
+   The renderer also reads vertex positions and their animation nodes here. */
 
 #ifndef CLUSTER_DECALS_H
 #define CLUSTER_DECALS_H
@@ -7,6 +8,7 @@ struct s_mesh_vertex_source;
 struct s_vertex_position_bounds;
 union point3f;
 
+/* Removes only the permanent decals placed by the level. */
 void __fastcall decals_clear_structure_clusters(void);
 
 /* Places the level's decals in the clusters that have become active and deletes them in those that no

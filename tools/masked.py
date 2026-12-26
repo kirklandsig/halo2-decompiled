@@ -1,7 +1,9 @@
 """Audit constants, strings and script definitions against retail.
 
-Run python tools/masked.py [VA ...] to list differences and return 1 if
-any are found. The audit reads source and the inventory without building.
+Run python tools/masked.py [VA ...] to compare source with the retail XBE
+without building. Hex function addresses limit the constant and string
+checks. The script check covers all definitions it can locate.
+Exit with 1 if the audit lists anything, otherwise 0.
 """
 import argparse
 import glob
@@ -64,7 +66,11 @@ def unescape(text):
 
 
 def defines(texts):
-    """Every #define in texts: name -> its replacement text (the first wins)."""
+    """Map macro names to the first replacement text matched by _DEFINE.
+
+    This scans individual lines without expanding arguments or joining
+    backslash continuations.
+    """
     found = {}
     for text in texts:
         for m in _DEFINE.finditer(text):
@@ -73,7 +79,11 @@ def defines(texts):
 
 
 def numbers(text, macros, depth=0):
-    """The numeric literals in text and in the macros it names."""
+    """Collect decimal float literals and small decimal integers as floats.
+
+    Follow up to three levels of macro references. The integer cutoff
+    of 2**24 keeps values in the range where float32 represents every integer.
+    """
     values = {float(m.group(1)) for m in _FLOAT.finditer(text)}
     values |= {float(m.group(1)) for m in _INT.finditer(text) if int(m.group(1)) < 1 << 24}
     if depth < 3:
@@ -84,13 +94,16 @@ def numbers(text, macros, depth=0):
 
 
 def strings(text):
-    """The string literals in text, adjacent literals joined."""
+    """Collect narrow and wide string contents, joining adjacent literals before decoding escapes."""
     return {unescape(m.group(1)) for m in _STRING.finditer(_ADJACENT.sub('', text))}
 
 
 def bodies(path, text):
-    """{retail va: (path, line, text)} for each @retail marker in a file: the
-    text from the marker to the first lone closing brace after it."""
+    """Map each retail address to its first (path, marker line, source text).
+
+    Start at the marker and stop at the first closing brace alone in
+    column one, the next @retail marker or the end of the file.
+    """
     found = {}
     markers = list(_MARKER.finditer(text))
     for k, m in enumerate(markers):
@@ -122,8 +135,10 @@ def float_loads(image, va, size, lo, hi):
 
 
 def near_miss(value, literals, tolerance=1e-5):
-    """The literal within tolerance of value (relative) when none equals it as
-    a float, else None."""
+    """Return the closest nonzero literal within the relative tolerance after float32 rounding.
+
+    Return None for zero, an exact float32 match or no close candidate.
+    """
     if value == 0.0:
         return None
     if any(f32(v) == value for v in literals):
@@ -133,10 +148,11 @@ def near_miss(value, literals, tolerance=1e-5):
 
 
 def explain(value, literals):
-    """A square (a * a) or a difference (a - b) of the source's literals that
-    gives value as a float, or None. These are the two ways retail's
-    constants were found to differ: a squared threshold written as its value,
-    and a range written as its width."""
+    """Return a source expression that reproduces the retail float bits, or None.
+
+    Try a squared threshold (a * a), then a range width (a - b).
+    Round both operands and the result to float32.
+    """
     bits = struct.pack('<f', value)
     # only short decimals (1.2, 0.05, 3.0), so that the pair is a plausible source
     small = sorted(v for v in literals if 0 < v < 1e6 and len(repr(v).strip('0.').replace('.', '')) <= 3)
@@ -151,7 +167,11 @@ def explain(value, literals):
 
 
 def cstring(image, va, limit=256):
-    """The C string at va when it is four or more printable characters."""
+    """Return a NUL-terminated string within limit bytes at va, or None.
+
+    Require at least four characters. Accept printable ASCII, tab,
+    newline and carriage return.
+    """
     data = image.read(va, limit)
     n = data.find(b'\0')
     if n < 4 or not all(c in (9, 10, 13) or 32 <= c < 127 for c in data[:n]):
@@ -213,7 +233,11 @@ def hs_types(header):
 
 
 def marked_functions(texts):
-    """name -> retail va for the function declared after each @retail or @stub marker."""
+    """Estimate function addresses from @retail and @stub markers.
+
+    Look for a name on the first nonblank, non-comment line among the
+    next four lines. Keep the first address found for each unqualified name.
+    """
     found = {}
     for text in texts:
         for m in re.finditer(r'//\s*@(?:retail|stub)\s+0x([0-9a-fA-F]+)[^\n]*\n((?:[^\n]*\n){1,4})', text):
@@ -225,8 +249,13 @@ def marked_functions(texts):
 
 
 def script_differences(fields, va, image, types, functions):
-    """(field, source, retail) for each field of a script function definition
-    initializer that differs from retail's s_hs_builtin_signature at va."""
+    """Compare split_top()'s initializer fields with the retail signature at va.
+
+    Return (field, source, retail) triples for differences. Resolve type
+    names through types and evaluator names through functions. Check flags
+    only when number() resolves them, and usage strings only for quoted
+    literals, NULL or 0.
+    """
     def number(token):
         token = token.strip()
         if token in types:
@@ -234,6 +263,8 @@ def script_differences(fields, va, image, types, functions):
         if re.fullmatch(r'-?(0x[0-9a-fA-F]+|\d+)', token):
             return int(token, 0)
         return None
+    # include/hs.h gives a 0x0e-byte header followed by up to eight
+    # two-byte parameter types. Retail stores only the types it needs.
     raw = image.read(va, 0x1e)
     ret, flags, evaluate, parse, count = struct.unpack_from('<hHIIh', raw)
     found = []
@@ -265,6 +296,7 @@ def script_differences(fields, va, image, types, functions):
 
 
 def list_constants(image, va, size, lo, hi, row, path, line, body, macros):
+    """Print and count float near misses once per constant address in this function."""
     listed = 0
     literals = numbers(body, macros)
     literals |= {-v for v in literals}
@@ -285,6 +317,7 @@ def list_constants(image, va, size, lo, hi, row, path, line, body, macros):
 
 
 def list_scripts(image, paths, texts, table):
+    """Print and count differing fields in script definitions with known retail addresses."""
     listed = 0
     types = hs_types(texts[os.path.join(ROOT, 'include', 'hs.h')])
     functions = marked_functions(texts.values())

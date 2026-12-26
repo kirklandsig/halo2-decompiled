@@ -1,4 +1,5 @@
-/* Online storage tasks transfer files between the service and memory or a local directory. */
+/* Transfers Xbox Live files to and from memory or a local directory. Campaign and multiplayer results
+   use a separate upload that holds compressed data while it tries servers. */
 
 #ifndef ONLINE_STORAGE_H
 #define ONLINE_STORAGE_H
@@ -6,23 +7,20 @@
 #include "base_definitions.h"
 #include <stddef.h>
 
-struct _XUID;
-struct s_packed_clc;
-
-/* How a transfer with online storage went. The errors of the service that the game knows are in four groups; what
-   they stand for does not show in the code. */
+/* For a transfer request, _online_storage_done means the task started. The completion callback
+   reports the final status separately. */
 enum e_online_storage_status
 {
 	_online_storage_done,
 	_online_storage_failed,                /* with any other error */
-	_online_storage_service_error_2,
+	_online_storage_service_error_2,       /* Includes running out of memory. */
 	_online_storage_service_error_3,
 	_online_storage_service_error_4,
 	_online_storage_service_error_5,
 	_online_storage_incomplete             /* nothing returns it */
 };
 
-/* Whose file it is (online_storage_build_server_path). */
+/* Selects the server folder. The owner ID identifies the player or clan for their files. */
 enum e_online_storage_owner
 {
 	_online_storage_owner_game,
@@ -30,45 +28,50 @@ enum e_online_storage_owner
 	_online_storage_owner_team
 };
 
-/* Allocates the upload buffer for a memory stage of the program (e_game_memory_stage): 40 KB up to the shared one,
-   1 KB for a campaign with the user online, none after that. */
+struct _XUID;
+struct s_packed_clc;
+
+/* Reserves 40 KB through the shared memory stage, 1 KB for either online campaign stage and nothing
+   for either offline campaign stage. */
 void __stdcall online_result_upload_memory_initialize(long stage);
 
-/* Closes the upload connection and forgets the upload buffer and what waits in it. */
+/* If a buffer exists, closes the connection and forgets the buffer and pending data. */
 void __fastcall online_result_upload_memory_dispose(void);
 
-/* Gets the total and received size of a finished download to memory, and marks the task as failed if that
-   is not possible. Always returns 0. */
+/* Reads the total and received byte counts for a completed memory download. Marks the task failed
+   if the counts are unavailable. Always returns zero. */
 long __fastcall online_storage_get_download_sizes(long task_index, dword *total_size, dword *received_size);
 
-/* Looks up servers and advances the pending upload. */
+/* Finds servers and advances the pending upload. A change in connectivity resets the connection,
+   server list and attempt count but keeps the pending data and deadline. */
 void __fastcall online_result_upload_update();
 
+/* Downloads to a local directory. All four transfer calls take an e_online_storage_owner and return
+   an e_online_storage_status. They set task_out to the new task index or NONE on failure. */
 long __fastcall online_storage_download_to_file(
-	long kind, long controller, struct _XUID owner, wchar_t const *filename, char const *directory,
+	long owner_kind, long controller, struct _XUID owner, wchar_t const *filename, char const *directory,
 	long *task_out);
 
-/* Starts the task that downloads a file from online storage to a buffer; returns an e_online_storage_status. */
+/* Downloads into the supplied buffer, up to size_in_bytes. */
 long __fastcall online_storage_download_to_memory(
-	long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size,
-	long *task_out);
+	long owner_kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer,
+	dword size_in_bytes, long *task_out);
 
-/* Starts the task that uploads a file from a directory to online storage; returns an e_online_storage_status. */
+/* Uploads from a local directory. This call takes the controller before the owner kind. */
 long __fastcall online_storage_upload_from_file(
-	long controller, long kind, struct _XUID owner, wchar_t const *filename, char const *directory,
+	long controller, long owner_kind, struct _XUID owner, wchar_t const *filename, char const *directory,
 	long *task_out);
 
-/* Starts the task that uploads a buffer to online storage; returns an e_online_storage_status. The errors that
-   are _online_storage_service_error_5 in the other functions are _online_storage_failed here. */
+/* Uploads size_in_bytes from the buffer. Treats service error group 5 as _online_storage_failed. */
 long __fastcall online_storage_upload_from_memory(
-	long kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer, dword size,
-	long *task_out);
+	long owner_kind, long controller, struct _XUID owner, wchar_t const *filename, byte *buffer,
+	dword size_in_bytes, long *task_out);
 
 /* Queues the packed game results for upload if possible and ignores a failed start. */
 void __stdcall online_result_upload_game_results(byte *results);
 
-/* Compresses a block into the upload buffer and marks it to be sent within two minutes, if no other upload
-   is waiting. */
+/* Returns true after compressing the data and queuing it with a two-minute deadline. Returns false
+   without a buffer, during another upload, while blocked or if compression fails. */
 bool __stdcall online_result_upload_start(s_packed_clc const *data, long size_in_bytes, char const *content_type);
 
 #endif

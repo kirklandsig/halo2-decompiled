@@ -6,6 +6,8 @@
 #include "base_definitions.h"
 #include "path.h"
 
+/* Combine the character's surfaces with the script or squad restrictions, always allowing the base
+   surface. Drivers use vehicle obstacle limits and the lowest jump class. Always returns true. */
 bool actor_build_path_settings(long actor_index, s_path_settings *settings);
 
 #endif

@@ -1,16 +1,19 @@
-// Collision queries report overlapping pairs or contact points to collectors.
-// When a query swaps the two bodies, a flip collector restores the caller's order.
+/* Collision queries report overlapping pairs or contact points to collectors.
+   When a query swaps the two bodies, a flip collector restores the caller's order. */
+
 #ifndef HAVOK_FLIP_COLLECTORS_H
 #define HAVOK_FLIP_COLLECTORS_H
 #include "havok_referenced_objects.h"
 #include <float.h>
 #include <xmmintrin.h>
 
+#define k_havok_pair_agent_tag 0x1a
+
 struct s_havok_child_query_body;
 struct s_havok_sphere_capsule_body;
 
-// The fourth position component holds the signed separation for closest points or the path fraction
-// for a cast hit. The normal points from body B to body A.
+/* The fourth position component holds the signed separation for closest points or the path fraction
+   for a cast hit. The normal points from body B to body A. */
 struct s_havok_collision_point
 {
 	__m128 position;
@@ -19,82 +22,98 @@ struct s_havok_collision_point
 	s_havok_child_query_body const *body_b;
 };
 
-// An overlap collector can stop the search after a pair. Its virtual table is at 0x455580.
+/* An overlap collector sets early_out to stop the search after a pair. */
 class c_havok_collision_body_pair_collector
 {
 public:
 	static void operator delete(void *block)
 	{
-		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_body_pair_collector), 0x1a);
+		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_body_pair_collector),
+			k_havok_pair_agent_tag);
 	}
 	c_havok_collision_body_pair_collector() : early_out(false) {}
 	virtual ~c_havok_collision_body_pair_collector() {}
-	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b) = 0;
-	void add_pair(s_havok_sphere_capsule_body const *a, s_havok_sphere_capsule_body const *b)
+
+	virtual void add(s_havok_child_query_body const *body_a, s_havok_child_query_body const *body_b) = 0;
+	void add_pair(s_havok_sphere_capsule_body const *body_a, s_havok_sphere_capsule_body const *body_b)
 	{
-		add((s_havok_child_query_body const *)a, (s_havok_child_query_body const *)b);
+		add((s_havok_child_query_body const *)body_a, (s_havok_child_query_body const *)body_b);
 	}
 
-	union { bool early_out; bool can_stop_early; };
+	union
+	{
+		bool early_out;
+		bool can_stop_early;
+	};
 };
 
-// A point collector can shorten the search by lowering its limit. Its virtual table is at 0x453b70.
+/* A point collector can shorten the search by lowering its distance or path fraction limit. */
 class c_havok_collision_point_collector
 {
 public:
 	static void operator delete(void *block)
 	{
-		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_point_collector), 0x1a);
+		g_havok_block_allocator->release_block(block, sizeof(c_havok_collision_point_collector),
+			k_havok_pair_agent_tag);
 	}
 	c_havok_collision_point_collector() : early_out(FLT_MAX) {}
 	virtual ~c_havok_collision_point_collector() {}
-	virtual void add(s_havok_collision_point const *point) = 0;
 
-	float early_out;
+	virtual void add(s_havok_collision_point const *hit) = 0;
+
+	float early_out; /* FLT_MAX until the collector sets a limit. */
 };
 
-// This collector reverses each pair before forwarding it. Its virtual table is at 0x412980.
+/* Reverse each pair before forwarding it. This collector does not copy back the caller's stop flag. */
 class c_havok_flip_body_pair_collector : public c_havok_collision_body_pair_collector
 {
 public:
-	c_havok_flip_body_pair_collector(c_havok_collision_body_pair_collector *collector_) : collector(collector_) {}
-	c_havok_flip_body_pair_collector(void *collector_) : collector((c_havok_collision_body_pair_collector *)collector_) {}
-	c_havok_flip_body_pair_collector(long collector_) : collector((c_havok_collision_body_pair_collector *)collector_) {}
-	virtual void add(s_havok_child_query_body const *a, s_havok_child_query_body const *b);
+	c_havok_flip_body_pair_collector(c_havok_collision_body_pair_collector *destination)
+		: collector(destination) {}
+	c_havok_flip_body_pair_collector(void *destination)
+		: collector((c_havok_collision_body_pair_collector *)destination) {}
+	c_havok_flip_body_pair_collector(long destination)
+		: collector((c_havok_collision_body_pair_collector *)destination) {}
+
+	virtual void add(s_havok_child_query_body const *body_a, s_havok_child_query_body const *body_b);
 
 	c_havok_collision_body_pair_collector *collector;
 };
 
-// This collector moves the point along the normal and reverses the normal. Its virtual table is at 0x412970.
+/* Move the point along the normal to the other body, reverse the normal and copy back the caller's limit. */
 class c_havok_flip_point_collector : public c_havok_collision_point_collector
 {
 public:
-	c_havok_flip_point_collector(c_havok_collision_point_collector *collector_) : collector(collector_) {}
-	c_havok_flip_point_collector(void *collector_) : collector((c_havok_collision_point_collector *)collector_) {}
-	virtual void add(s_havok_collision_point const *point);
+	c_havok_flip_point_collector(c_havok_collision_point_collector *destination)
+		: collector(destination) {}
+	c_havok_flip_point_collector(void *destination)
+		: collector((c_havok_collision_point_collector *)destination) {}
+
+	virtual void add(s_havok_collision_point const *hit);
 
 	c_havok_collision_point_collector *collector;
 };
 
-// For a cast, the point moves along the cast direction. The virtual table is at 0x412978.
+/* Move the hit by the cast displacement times its fraction, reverse the normal and copy back the limit. */
 class c_havok_flip_cast_collector : public c_havok_collision_point_collector
 {
 public:
-	c_havok_flip_cast_collector(__m128 const &direction_, c_havok_collision_point_collector *collector_)
-		: direction(direction_), collector(collector_)
+	c_havok_flip_cast_collector(__m128 const &displacement, c_havok_collision_point_collector *destination)
+		: direction(displacement), collector(destination)
 	{
 	}
-	c_havok_flip_cast_collector(__m128 const &direction_, void *collector_)
-		: direction(direction_), collector((c_havok_collision_point_collector *)collector_)
+	c_havok_flip_cast_collector(__m128 const &displacement, void *destination)
+		: direction(displacement), collector((c_havok_collision_point_collector *)destination)
 	{
 	}
-	c_havok_flip_cast_collector(__m128 const &direction_, long collector_)
-		: direction(direction_), collector((c_havok_collision_point_collector *)collector_)
+	c_havok_flip_cast_collector(__m128 const &displacement, long destination)
+		: direction(displacement), collector((c_havok_collision_point_collector *)destination)
 	{
 	}
-	virtual void add(s_havok_collision_point const *point);
+	virtual void add(s_havok_collision_point const *hit);
 
-	__m128 direction;
+	__m128 direction; /* Full displacement in the original query. */
 	c_havok_collision_point_collector *collector;
 };
+
 #endif

@@ -24,8 +24,8 @@ void c_havok_motion_force_view::add_force_at(__m128 const &added_force, __m128 c
 }
 
 // The body first rewinds the stored fraction, then advances from the start of the sweep.
-// The two passes use double precision for the time step and single precision for vector updates
-// to match the original's code.
+// The two passes use double precision for the time step and single precision for vector updates to match the
+// original's code. The vector updates take a float, while the sweep distance uses the double step directly.
 // @retail 0x31b700
 void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_time)
 {
@@ -46,11 +46,14 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 		transform_rotation.havok_rotation_from_quaternion(&rotation);
 		{
 			s_havok_quaternion_rotated_vector centre;
-			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
+			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation,
+				*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}
 	havok_motion_as_vector(world_centre_and_fraction)(3) = 1.0f;
+
+	// Advance from the rewound pose using the same saved velocities.
 	{
 		double step = fraction * delta_time;
 		previous_centre_and_sweep = world_centre_and_fraction;
@@ -68,7 +71,8 @@ void c_havok_motion_force_view::interpolate_sweep(float fraction, float delta_ti
 		transform_rotation.havok_rotation_from_quaternion(&rotation);
 		{
 			s_havok_quaternion_rotated_vector centre;
-			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation, *(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
+			centre.havok_quaternion_rotate_vector(*(s_havok_quaternion const *)&rotation,
+				*(s_havok_quaternion_rotated_vector const *)&local_centre_inverse_mass);
 			transform_translation = _mm_sub_ps(world_centre_and_fraction, centre.v);
 		}
 	}

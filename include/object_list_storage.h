@@ -1,4 +1,4 @@
-/* Script object lists share a pool of links to objects. */
+/* Script object lists share a pool of links to objects. A separate helper fits a sphere around points. */
 
 #ifndef OBJECT_LIST_STORAGE_H
 #define OBJECT_LIST_STORAGE_H
@@ -7,7 +7,7 @@
 
 union point3f;
 
-/* Counts the objects in the list that are still alive, that is, whose body vitality is not used up. */
+/* Counts entries whose objects have not depleted their body vitality. A list index of NONE gives zero. */
 short __fastcall object_list_get_survivor_count(long list_index);
 
 /* Allocates the pools for 48 script object lists and the 128 references they share. */

@@ -11,6 +11,9 @@
 #include "sound_playback.h"
 #include "sound_permutation_timing.h"
 
+/* Local listeners determine whether a sound keeps its world position and whether any camera
+   is within its hearing range. */
+
 /* a player, viewed for the unit */
 struct s_player_view
 {
@@ -34,11 +37,13 @@ void sound_adjust_local_player_spatialization(long object_index, char *spatializ
 		for (long i = 0; i < k_sound_listener_count; i++)
 		{
 			bool exists = local_player_is_active(i);
-			bool split = exists && ((1 << camera_get_view_type(i)) & k_camera_own_unit_view_mask) != 0;
-			if (split)
+			bool own_unit_view = exists && ((1 << camera_get_view_type(i)) & k_camera_own_unit_view_mask) != 0;
+			if (own_unit_view)
 			{
-				long unit_index = local_player_is_active(i) ? ((s_player_view *)g_player_records->data)[g_local_player_assignments->entries[i] & 0xffff].unit_index : NONE;
-				if (unit_index != NONE && (object_is_descendant_of(unit_index, object_index) || object_is_descendant_of(object_index, unit_index)))
+				long unit_index = local_player_is_active(i) ?
+					((s_player_view *)g_player_records->data)[g_local_player_assignments->entries[i] & 0xffff].unit_index : NONE;
+				if (unit_index != NONE && (object_is_descendant_of(unit_index, object_index) ||
+					object_is_descendant_of(object_index, unit_index)))
 				{
 					if (local_player_index)
 					{

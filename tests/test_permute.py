@@ -1,4 +1,4 @@
-"""Check the command that loads the permute package."""
+"""Have pytest run permute.py --help outside the repository to check package lookup."""
 import subprocess
 import sys
 from pathlib import Path

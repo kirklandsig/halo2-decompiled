@@ -1,4 +1,4 @@
-/* Moves an object: sets its position and orientation, and its physics, nodes and clusters follow. */
+/* Moves and turns an object, optionally updating its physics bodies, nodes, bounds and map clusters. */
 
 #ifndef OBJECT_SET_PLACEMENT_H
 #define OBJECT_SET_PLACEMENT_H
@@ -7,7 +7,10 @@ union point3f;
 union vector3f;
 struct s_location;
 
-/* A null position leaves the object in place. */
+/* A null position or forward leaves that part unchanged. A new forward requires up. Returns false only
+   for a position outside [-32768, 32768] on any axis of an unparented object. Other updates still run.
+   update refreshes nodes and bounds. physics moves the bodies, with force for bodies requiring it.
+   Unless keep_partition is set, an object in clusters rejoins them using the optional location. */
 bool __stdcall object_set_placement(
 	long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool update, bool physics, bool force, bool keep_partition);

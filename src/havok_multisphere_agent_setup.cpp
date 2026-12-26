@@ -1,7 +1,7 @@
 // @flags /O2 /GL- /GX
 // The multisphere agent asks the dispatcher for a collision agent for each sphere.
-// It saves each agent with the original sphere index. Later contact and overlap tests use
-// that index to select the sphere but assign child keys by counting down through the saved entries.
+// Only successful creations get an entry. Contact, distance and overlap tests use the saved
+// sphere index and count down separately for child keys. Casts use the countdown for both.
 
 #include "havok_multisphere_dispatch.h"
 #include "havok_growable_array.h"

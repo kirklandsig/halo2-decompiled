@@ -3,14 +3,13 @@
 #ifndef HAVOK_CAPSULE_SPHERE_CAST_H
 #define HAVOK_CAPSULE_SPHERE_CAST_H
 
-/* Passes the closest points of the pair to the collector, as seen from the capsule's side, without an
-   agent. */
+/* Reports the closest contact within tolerance in capsule-first order. */
 void __cdecl havok_capsule_sphere_closest_points(
-	void const *a, void const *b, void const *input, void *collector);
+	void const *capsule_body, void const *sphere_body, void const *input, void *collector);
 
-/* Moves the sphere against the capsule instead of the capsule against the sphere: the direction of the
-   path is turned around, and each collector is wrapped in one that turns its results back. */
+/* Casts the sphere along the reversed path and restores capsule-first results. The optional second
+   collector receives the contact at the start if it lies within tolerance. */
 void __cdecl havok_capsule_sphere_linear_cast(
-	void const *a, void const *b, void const *input, void *collector, void *second_collector);
+	void const *capsule_body, void const *sphere_body, void const *input, void *collector, void *second_collector);
 
 #endif

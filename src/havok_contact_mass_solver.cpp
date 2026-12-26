@@ -44,7 +44,10 @@ void c_havok_mass_scaled_contact::build(s_havok_solver_input const *input, s_hav
 	{
 		accumulator_b->inverse_mass[i] = second_scale * accumulator_b->inverse_mass[i];
 	}
+
 	c_havok_default_contact_constraint::build(input, output);
+
+	// Save the originals for the solver's restore callback and restore the builder's accumulators now.
 	record = (s_havok_mass_restore *)havok_solver_append_callback(
 		(t_havok_solver_callback)havok_restore_masses, sizeof(s_havok_mass_restore), input, cursors);
 	for (int i = 0; i < k_saved_inverse_mass_term_count; ++i)

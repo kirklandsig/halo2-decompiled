@@ -45,7 +45,8 @@ void c_havok_swept_shape::get_support(__m128 const *direction, __m128 *out) cons
 	}
 }
 
-// The child uses the batch input to look up vertices by ID. The sweep offset applies to every result.
+// The child interprets the input as vertex IDs. For example, a box uses corner tags and
+// a capsule uses byte offsets. Every vertex in the batch moves to the end of the sweep.
 // @retail 0x2dbdb0
 void c_havok_swept_shape::gather_vertices(__m128 const *vertex_indices, int count, __m128 *out) const
 {

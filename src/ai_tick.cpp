@@ -12,7 +12,7 @@
 #include "flock_iteration.h"
 #include "actor_unit_management.h"
 
-// Only the first tick after disabling AI clears the actors' controls.
+// Only the first tick after disabling AI stops the active actors.
 // @retail 0x1c83c0
 void ai_run_tick()
 {

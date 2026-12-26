@@ -22,7 +22,7 @@
 // A clump sets this when it creates a prop for the object.
 enum { k_object_has_prop_flag = 2 };
 
-// The unit list in g_ai_shared_state.
+// The unit count and list lie inside unknown341 of s_ai_globals.
 struct s_ai_unit_list
 {
 	byte unknown000[0x342];
@@ -44,7 +44,6 @@ void __stdcall ai_on_object_deleted(long object_index)
 			clump_on_object_deleted(object_index);
 			if (type_bit & k_object_unit_mask)
 			{
-				// Release the unit from the simulation and its squad.
 				s_unit_record *unit = (s_unit_record *)object_get(object_index);
 				if (unit->actor_slot_index != NONE)
 					simulation_unit_release_actor_slot(object_index);
@@ -53,7 +52,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 				if (unit->type_code == _object_kind_vehicle && ((s_vehicle_record *)unit)->squad_index != NONE)
 					squad_unlink_vehicle_member(((s_vehicle_record *)unit)->squad_index, object_index);
 
-				// Clear the remembered role of anyone seen riding in this vehicle.
+				// Clear any remaining tracked vehicle and role references to this unit.
 				s_data_datum_iterator trackings;
 				trackings.data = g_prop_trackings;
 				trackings.index = NONE;
@@ -88,7 +87,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 			vocalization_on_object_deleted(object_index);
 		}
 
-		// Discard paths and firing points attached to the object.
+		// Clear machine path node bindings and dynamic firing point owner references.
 		if (type_bit & k_object_units_scenery_machines_crates_mask)
 		{
 			path_on_machine_deleted(object_index);
@@ -105,7 +104,7 @@ void __stdcall ai_on_object_deleted(long object_index)
 			swarm_spawn_slots_clear_object(object_index);
 		}
 
-		// A player may have reserved a seat in this vehicle.
+		// Every deletion clears any matching player seat reservation.
 		ai_players_unit_deleted(object_index);
 	}
 }

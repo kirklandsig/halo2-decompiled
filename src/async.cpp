@@ -42,8 +42,8 @@ s_job_node *async_task_node_allocate(void)
 	return node;
 }
 
-/* Inserts a task into the work list, before the first task that it should run ahead of. It goes to the
-   head only if its priority is higher than the head's. The caller holds the list's mutex. */
+/* Only a higher priority can displace the head, which may already be running. Starting at the second
+   task, async_task_should_run_before also orders reads within a priority. The caller holds the list's mutex. */
 // @retail 0x120900
 void async_work_list_insert(s_job_node *node)
 {
@@ -183,7 +183,7 @@ inline long async_task_submit(long priority, s_async_task *task, long category, 
 	return async_task_queue(node);
 }
 
-// The count includes a running task because it stays on the list until its callback finishes.
+// Counts all linked tasks, including the running task and briefly a task whose done flag is already set.
 // @retail 0x120bf0
 inline long async_count_pending_tasks(void)
 {
@@ -251,6 +251,7 @@ bool async_task_set_priority(long task_id, long priority)
 	s_job_node *node;
 
 	WaitForSingleObject(async_globals.work_list_mutex, INFINITE);
+	// The low bits select the slot. Compare the whole ID in case the slot has been reused.
 	node = &async_globals.nodes[task_id & k_async_node_index_mask];
 	if (node->state == task_id)
 	{

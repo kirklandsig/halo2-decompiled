@@ -37,8 +37,10 @@ public:
 };
 
 // The query of a box pair (src/havok_box_box_query_setup.cpp). The first seven fields are the two bodies, the
-// collision input, the contact manager, the contact output and the transforms of the two boxes. from and to
-// are the boxes' half extents, and radius is the distance within which they count as touching.
+// collision input, the contact manager, the contact output and the transforms of the two boxes.
+// from and to include each box's rounding radius. grown_from and grown_to also include the
+// contact tolerance stored in radius. The field named tolerance is the minimum cross-product
+// length used when testing an edge pair.
 class c_havok_box_box_query
 {
 public:
@@ -88,8 +90,8 @@ void *__cdecl havok_box_box_agent_create(long first_side, long second_side, long
 	return havok_convex_agent_create(first_side, second_side, collision_input, contact_manager);
 }
 
-// Brings the manifold up to date and adds its contacts to the output. In this function and the queries below,
-// the inner block is there to match the original's code.
+// Refreshes saved contacts and searches for new ones if the manifold is incomplete or its normal is stale. In this
+// function and the queries below, the inner block is there to match the original's code.
 // @retail 0x2ef3b0
 void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_side const *first_side, s_havok_transform_agent_side const *second_side, s_havok_box_pair_input const *input, long contact_output)
 {
@@ -99,7 +101,8 @@ void c_havok_box_pair_agent::havok_box_box_agent_update(s_havok_transform_agent_
 	{
 		__m128 grown_first = _mm_add_ps(first_box->half_extents, _mm_set_ps1(first_box->radius));
 		__m128 grown_second = _mm_add_ps(second_box->half_extents, _mm_set_ps1(second_box->radius));
-		c_havok_box_box_query query((long)first_side, (long)second_side, (long)input, contact_manager, contact_output, (long)&first_side->placement->transform, grown_first,
+		c_havok_box_box_query query((long)first_side, (long)second_side, (long)input, contact_manager, contact_output,
+			(long)&first_side->placement->transform, grown_first,
 			(long)&second_side->placement->transform, grown_second, input->tolerance);
 		query.havok_box_update_contact_manifold(&manifold);
 	}

@@ -342,9 +342,9 @@ long cluster_first_noncollidable_object(long cluster_index, s_object_cluster_ref
 // Fills the data for creating an object with defaults. object_index is the object that creates it, or NONE: a
 // biped or vehicle passes on its team and player. Without an owner the owner fields are NONE.
 // @retail 0xb7930
-void object_placement_set_defaults(void *data, long tag_index, long object_index, s_effect_owner const *owner)
+void object_placement_set_defaults(void *placement_data, long tag_index, long object_index, s_effect_owner const *owner)
 {
-	s_object_placement_data *placement = (s_object_placement_data *)data;
+	s_object_placement_data *placement = (s_object_placement_data *)placement_data;
 	memset(placement, 0, sizeof(*placement));
 	placement->tag_index = tag_index;
 	placement->model_variant_override = 0;
@@ -353,7 +353,7 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	placement->up = *g_real_math_up3d;
 	placement->scale = 1.0f;
 	placement->change_color_mask = 0;
-	short *creature_ai_type = &placement->creature_ai_type; /* written this way to match the original's code */
+	short *creature_ai_type = &placement->creature_ai_type; /* Keep the indirect store, to match the original's code. */
 	*creature_ai_type = NONE;
 	placement->bsp_policy = 0;
 	s_unit_record *object = (s_unit_record *)object_try_get(object_index, NONE);
@@ -362,6 +362,7 @@ void object_placement_set_defaults(void *data, long tag_index, long object_index
 	if (object)
 	{
 		placement->object_index = object_index;
+		// A creator riding a platform gives the new object its initial was_carried_by_platform flag.
 		SET_FLAG(placement->flags, 5, (bool)((object->rigid_body_flags >> 2) & 1));
 		if ((1 << object->object_type) & k_object_unit_mask)
 		{
@@ -408,8 +409,8 @@ enum { k_scenario_object_identifier_offset = 0x28 };
 
 #define SCENARIO_TYPE_BLOCKS(type) ((s_scenario_type_blocks *)g_object_type_definition_table[type])
 
-// Finds the scenario's placement entry that an identifier names, and its index, or NULL. Only identifiers of
-// source 0 and 1 name a placement.
+// Finds a scenario placement and optionally writes its index. Source 0 includes the origin BSP in the key,
+// source 1 ignores it. Other sources and unmatched identifiers return NULL.
 // @retail 0xb7a40
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out)
 {
@@ -469,7 +470,7 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 	translation.position = *position;
 	rotation.scale = 1.0f;
 	rotation.forward = *forward;
-	vector3f const *f = forward; /* Written this way to match the original's code. */
+	vector3f const *f = forward; /* Keep the separate pointer for the first component, to match the original's code. */
 	rotation.left.i = up->j * f->k - f->j * up->k;
 	rotation.left.j = forward->i * up->k - up->i * forward->k;
 	rotation.left.k = forward->j * up->i - forward->i * up->j;
@@ -529,7 +530,7 @@ void object_build_root_matrix(point3f const *position, vector3f const *forward, 
 
 #include "cluster_marks_storage.h"
 
-enum { k_search_cluster_limit = 512 };
+enum { k_search_cluster_limit = k_structure_cluster_limit };
 
 // Lists the objects whose bounding spheres touch the search sphere, each once, and returns their number. The mask tells
 // which objects to look at (k_search_), and type_mask has a bit for each type; zero selects all for either. A match beyond
@@ -575,7 +576,8 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		{
 			s_object_cluster_reference *record = 0;
 			for (long object = cluster_first_collidable_object(cluster, &record, &colliding_iterator); object != NONE;
-				 object = object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references, &colliding_iterator, &record))
+				 object = object_cluster_walk_next((s_record_pool *)g_partition_colliding_storage.data_references,
+					 &colliding_iterator, &record))
 			{
 				if (!(type_mask & (1 << record->type)))
 					continue;
@@ -603,7 +605,8 @@ short __stdcall objects_search_by_radius(long mask, dword type_mask, void const 
 		{
 			s_object_cluster_reference *record = 0;
 			for (long object = cluster_first_noncollidable_object(cluster, &record, &noncolliding_iterator); object != NONE;
-				 object = object_cluster_walk_next((s_record_pool *)g_partition_noncolliding_storage.data_references, &noncolliding_iterator, &record))
+				 object = object_cluster_walk_next((s_record_pool *)g_partition_noncolliding_storage.data_references,
+					 &noncolliding_iterator, &record))
 			{
 				if (!(type_mask & (1 << record->type)))
 					continue;
@@ -687,13 +690,16 @@ void __stdcall object_apply_function_animations(long object_index, s_render_mode
 			if (iterator.kind == _function_animation_value_picks_frame)
 			{
 				channel.set_frame_position((animation->frame_count - 1) * value);
-				channel.sample(render_model, 1.0f, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations, 0, object_index);
+				channel.sample(render_model, 1.0f, (dword const *)node_mask, node_count,
+					(real_quaternion_transform *)orientations, 0, object_index);
 			}
 			else if (iterator.kind == _function_animation_value_is_weight)
 			{
-				real frame = fmod((real)(dword)(g_game_time_globals->game_time + object_index) * g_game_time_globals->seconds_per_tick * 0.03333333507180214f, (real)animation->frame_count);
+				real frame = fmod((real)(dword)(g_game_time_globals->game_time + object_index) *
+					g_game_time_globals->seconds_per_tick * 0.03333333507180214f, (real)animation->frame_count);
 				channel.set_frame_position(frame);
-				channel.sample(render_model, value, (dword const *)node_mask, node_count, (real_quaternion_transform *)orientations, 0, object_index);
+				channel.sample(render_model, value, (dword const *)node_mask, node_count,
+					(real_quaternion_transform *)orientations, 0, object_index);
 			}
 		}
 	}
@@ -712,7 +718,7 @@ void object_orientations_from_matrices(long object_index, long node_mask)
 	long model_index = definition->model_tag_index;
 	if (model_index == NONE)
 		return;
-	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+	s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 	if (model->render_model_index == NONE)
 		return;
 	transform4x3f *parent = 0;
@@ -767,7 +773,7 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 	}
 	if (node_count)
 	{
-		c_animation_channel *channel = &state->channels[0];
+		c_animation_channel *channel = &state->channels[_animation_channel_base];
 		if (state->graph_tag_index != NONE && channel->graph_tag_index != NONE && channel->animation_id.index != NONE)
 		{
 			animation_graph_resolve_and_request(graph_tag_get(channel->graph_tag_index), channel->animation_id);
@@ -779,9 +785,9 @@ void object_sample_animation_pose(long object_index, s_render_model_default_node
 		if (state->pose_blend.duration_ticks && !(state->pose_blend.blend_flags & k_animation_blend_has_finished_flag))
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			s_blend_orientation *targets = (s_blend_orientation *)((byte *)object + object->root_node_offset);
-			animation_blend_node_orientations((s_blend_counter const *)&state->pose_blend, (short)node_count, (dword const *)node_mask, targets,
-				(s_blend_orientation *)orientations);
+			s_blend_orientation *previous_orientations = (s_blend_orientation *)((byte *)object + object->root_node_offset);
+			animation_blend_node_orientations((s_blend_counter const *)&state->pose_blend,
+				(short)node_count, (dword const *)node_mask, previous_orientations, (s_blend_orientation *)orientations);
 		}
 	}
 }
@@ -810,7 +816,7 @@ void __stdcall object_apply_impulse(long object_index, long node_index, point3f 
 
 
 // Moves an object. A NULL point keeps the position. A NULL forward keeps both axes, otherwise up must also be supplied.
-// If it cannot be placed there, the object is deleted, unless it belongs to the host of a network game.
+// A rejected position marks the object for deletion, except on a distributed client with a replication entity.
 // @retail 0xb75a0
 inline void object_set_position_and_axes(long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool forces_physics_update)
@@ -836,15 +842,16 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 		up_copy = &saved_up;
 	}
 	object_dispatch_moved(object_index, (long)position_copy, (long)forward_copy, (long)up_copy);
-	if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location, true, true, forces_physics_update, false))
+	if (!object_set_placement(object_index, position_copy, forward_copy, up_copy, location,
+		true, true, forces_physics_update, false))
 	{
-		bool attached = false;
+		bool replicated_on_client = false;
 		if (g_current_game->simulation_mode == _simulation_distributed_client)
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			attached = object->replication_entity_index != NONE;
+			replicated_on_client = object->replication_entity_index != NONE;
 		}
-		if (!attached)
+		if (!replicated_on_client)
 			object_request_deletion(object_index);
 	}
 	object_wake_with_parents(object_index);
@@ -868,10 +875,11 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 		long model_index = definition->model_tag_index;
 		if (model_index != NONE)
 		{
-			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+			s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 			s_animation_state *state = (s_animation_state *)((byte *)object + object->animation_state_offset);
 			long node_count = object->orientations_size / sizeof(rigid_transform_scaled);
-			s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[model->render_model_index & 0xffff].bytes;
+			s_render_model_tag_view *render_model =
+				(s_render_model_tag_view *)g_tag_instances[model->render_model_index & k_model_tag_index_mask].bytes;
 			rigid_transform_scaled *object_orientations = (rigid_transform_scaled *)((byte *)object + object->orientations_offset);
 			bool sample = false;
 			dword mask[8];
@@ -879,15 +887,16 @@ transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_i
 			transform4x3f const *final_matrices = input_matrices;
 			transform4x3f *matrices = 0;
 			rigid_transform_scaled *orientations = 0;
-			// The object is read again through its header in places to match the original's code.
+			// The object is read again through its header in places to match the original's code. Test the section
+			// selected for each region against the deferred section mask before sampling any deferred nodes.
 			if ((bool)((object->object_flags >> _object_has_deferred_nodes_bit) & 1) &&
 				!((bool)((header->object->object_flags >> _object_keeps_node_orientations_bit) & 1)) &&
 				(!((1 << definition->object_type) & k_object_biped_flag) || !((s_biped_record *)header->object)->ragdoll_mode))
 			{
 				for (long node = 0; !sample && node < render_model->region_count; ++node)
 				{
-					byte index = region_sections[node];
-					if (index != k_no_render_model_section && bit_vector_has_bit(model->deferred_section_mask, index))
+					byte section_index = region_sections[node];
+					if (section_index != k_no_render_model_section && bit_vector_has_bit(model->deferred_section_mask, section_index))
 						sample = true;
 				}
 				if (sample)
@@ -1040,12 +1049,13 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 	long render_index = NONE;
 	if (model_index != NONE)
 	{
-		model = (s_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+		model = (s_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 		render_index = model->render_model_index;
 	}
 	if (render_index != NONE)
 	{
-		s_render_model_tag_view *render_model = (s_render_model_tag_view *)g_tag_instances[render_index & 0xffff].bytes;
+		s_render_model_tag_view *render_model =
+			(s_render_model_tag_view *)g_tag_instances[render_index & k_model_tag_index_mask].bytes;
 		transform4x3f const *parent = 0;
 		bool parent_mirrored = false;
 		bool root_absolute = false;
@@ -1081,7 +1091,8 @@ void __stdcall object_nodes_build_from_pose(long object_index)
 						(long)sample_mask, node_count, (byte *)orientations);
 					dword_flag_set(&object->object_flags, _object_has_deferred_nodes_bit, sample_mask != 0);
 					if (state->graph_tag_index != NONE && animation_state_has_animation((s_index_triple const *)state))
-						root_absolute = (bool)((state->channels[0].animation_channel_get_clip()->internal_flags >> 1) & 1);
+						root_absolute = (bool)((state->channels[_animation_channel_base].animation_channel_get_clip()->
+							internal_flags >> 1) & 1);
 				}
 			}
 		}

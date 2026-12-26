@@ -98,7 +98,6 @@ enum
 	k_first_effect_location = 0,
 	_effect_mode_force_creation = 1,
 	_impact_effect_mode_with_fallback = 1,
-	_particle_coordinates_world = 0,
 	_camera_distance_with_zoom = 1,
 	_tag_code_coln = 'coln',
 };
@@ -318,7 +317,7 @@ CHECK_SIZE(s_effect_damage_data, 0xc4);
 
 bool g_effect_unknown_part_type_seen;
 
-// Rotate in up, left, forward order to preserve rounding. The output may replace the input.
+// Sum the up, left and forward terms in that order to preserve rounding. The output may replace the input.
 static inline vector3f *effect_direction_to_world(transform4x3f const *matrix, vector3f const *vector, vector3f *out)
 {
 	real x = vector->i;
@@ -521,7 +520,8 @@ bool biped_is_long_dead(long object_index)
 
 	if (object && TEST_FIELD_BIT(object->body_depleted))
 	{
-		result = object->death_time != NONE && object->death_time + g_game_time_globals->ticks_per_second < g_game_time_globals->game_time;
+		result = object->death_time != NONE &&
+			object->death_time + g_game_time_globals->ticks_per_second < g_game_time_globals->game_time;
 	}
 	return result;
 }
@@ -614,9 +614,8 @@ void effect_parameters_set_markers(
 		parameters->flags = k_force_effect_creation;
 }
 
-// Stops an effect. One driven by object functions stays and starts again when they are active again, or, with
-// finishes_on_resume set, ends at that point. Any other effect ends now. The pointer to that parameter matches the
-// original's code.
+// Pause an effect driven by object functions. When active again it restarts at the first event or,
+// with finishes_on_resume set, begins finishing. Other effects begin finishing immediately.
 // @retail 0x177260
 void effect_pause_or_finish(long effect_index, bool finishes_on_resume)
 {
@@ -777,7 +776,7 @@ void effect_detach_from_object(long effect_index)
 	}
 }
 
-// Stop emission and wait for existing particles to die. Return true if the effect was freed immediately.
+// Stop emission. Return false only if the effect must stay until its last particle system is gone.
 // @retail 0x177610
 bool effect_finish(long effect_index)
 {
@@ -1077,12 +1076,12 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 
 		if (particle_system->event_index == effect->event_index)
 		{
-			real delay = effect->event_delay;
+			real phase_length_seconds = effect->event_delay;
 
 			particle_system->is_emitting = true;
 			particle_system->normalized_age = 0.0f;
-			if (delay > 0.0f)
-				particle_system->inverse_lifetime = 1.0f / delay;
+			if (phase_length_seconds > 0.0f)
+				particle_system->inverse_lifetime = 1.0f / phase_length_seconds;
 			else
 				particle_system->inverse_lifetime = k_effect_default_inverse_lifetime;
 		}
@@ -1094,7 +1093,7 @@ void effect_switch_particle_systems(s_effect_datum *effect)
 	}
 }
 
-// Advance the list head past the next matching marker. The mode selects first person weapon
+// Advance the cursor past the next matching marker. The mode selects first person weapon
 // markers, other markers or both.
 // @retail 0x17ae50
 s_effect_location_datum *__stdcall effect_location_next(s_effect_datum *effect, long *location_index, short location_mode)
@@ -1220,7 +1219,7 @@ bool effect_is_on_user_unit(long effect_index, long user_index)
 	return result;
 }
 
-// A part can require or exclude the alternate set for dead bipeds.
+// A particle system can require or exclude the alternate set for dead bipeds.
 PRIVATE __forceinline byte effect_particle_mode_is_allowed(s_effect_datum const *effect, short biped_mode)
 {
 	if (TEST_FIELD_BIT(effect->uses_dead_biped_parts))
@@ -1234,8 +1233,7 @@ enum
 	k_particle_location_mode_word = offsetof(s_effect_particle_system_definition, location_mode) / sizeof(short)
 };
 
-// Check the biped mode first. Only a single local player also has to meet the view requirement.
-// Read the definition as shorts to match the original's code.
+// Always check the biped mode. Check the camera view only when there is exactly one local user.
 // @retail 0x17b270
 bool effect_particle_system_is_allowed(s_effect_datum *effect, short const *definition_words, long in_first_person)
 {
@@ -1344,8 +1342,9 @@ long __stdcall effect_new_from_parameters(s_effect_parameters *parameters)
 				*(long *)&effect->spawn_half_height = spawn_extents[1];
 			}
 
-			// The collision is available to decals only during this initial update.
+			// Start the first event again now that its markers exist. A variable delay is drawn a second time.
 			effect_start(effect_index);
+			// The collision is available to decals only during this initial update.
 			g_effect_current_source = parameters->source;
 			if (TEST_FIELD_BIT(definition->advances_on_creation) &&
 				!TEST_FIELD_BIT(effect->uses_object_functions) && !TEST_FIELD_BIT(effect->is_sustained))
@@ -1964,12 +1963,12 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 				{
 					s_particle_system_datum *particle_system = DATUM(g_particle_system_pool,
 						s_particle_system_datum, particle_system_index);
-					real delay = effect->event_delay;
+					real phase_length_seconds = effect->event_delay;
 
 					particle_system->is_emitting = true;
 					particle_system->normalized_age = 0.0f;
-					if (delay > 0.0f)
-						particle_system->inverse_lifetime = 1.0f / delay;
+					if (phase_length_seconds > 0.0f)
+						particle_system->inverse_lifetime = 1.0f / phase_length_seconds;
 					else
 						particle_system->inverse_lifetime = k_effect_default_inverse_lifetime;
 
@@ -1978,7 +1977,7 @@ s_particle_system_datum *effect_create_particle_system(long effect_index, long d
 						&effect->last_particle_system_index);
 					particle_system->source_location_index = location_index;
 					effect_emit_particle_system(0.0f, effect, particle_system, definition, 0.0f,
-						definition->coordinate_system != _particle_coordinates_world);
+						definition->coordinate_system != _particle_world_space);
 					return particle_system;
 				}
 			}
@@ -2035,7 +2034,7 @@ void effect_emit_event_particles(long effect_index, real elapsed_seconds, real s
 	for (long i = 0; i < event->particle_system_count; i++)
 	{
 		s_effect_particle_system_definition *definition = &event->particle_systems[i];
-		bool uses_local_coordinates = definition->coordinate_system != _particle_coordinates_world;
+		bool uses_local_coordinates = definition->coordinate_system != _particle_world_space;
 
 		if (effect_event_placement_allowed(definition, effect, &in_first_person))
 		{
@@ -2221,7 +2220,7 @@ bool __stdcall effect_update_from_object(long effect_index)
 			effect->location.bsp_index = g_scenario_loaded_structure;
 		}
 
-		// The first scale function controls whether the effect runs.
+		// Object visibility and the first scale function control whether the effect runs.
 		if (TEST_FIELD_BIT(effect->uses_object_functions) || TEST_FIELD_BIT(effect->is_sustained))
 		{
 			bool active;
@@ -2521,7 +2520,7 @@ void effect_create_part(
 	switch (part->base_group_tag)
 	{
 	case _tag_code_character:
-		// A swarm needs a world marker and lasts for the active duration.
+		// Skip first person weapon markers; pass the active duration as the spawn slot's delay in ticks.
 		if (part->tag_index != NONE && !(location->node_index != NONE &&
 			(location->node_index & k_effect_node_is_first_person_flag)))
 		{
@@ -2620,7 +2619,7 @@ void effect_create_part(
 		}
 		break;
 	case _tag_code_sound:
-		// A detached sound starts at rest, even on a moving effect.
+		// Detached and unattached sounds start at rest, even on a moving effect.
 		if (effect->object_index != NONE && !detached)
 		{
 			short node_index = EFFECT_NODE_INDEX(location->node_index);
@@ -2757,7 +2756,8 @@ static inline s_effect_location_datum *effect_particle_system_location_next(
 }
 
 // Move emitters that follow the effect, refresh their tint and return the next system.
-// Only location_index of the spawn record is used. The whole record is there to match the original's code.
+// The whole record is there to match the original's code. Its location_index walks the particle locations in step
+// with the effect markers.
 // @retail 0x177040
 long __stdcall effect_move_particle_system(long particle_system_index, long effect_index)
 {
@@ -2768,7 +2768,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	s_effect_particle_system_definition *definition = particle_system->particle_system_lookup_source_block();
 	long location_index = effect->location_indices[definition->location_index];
 
-	if (definition->coordinate_system != _particle_coordinates_world)
+	if (definition->coordinate_system != _particle_world_space)
 	{
 		s_particle_system_spawn spawn;
 		dword color_a = effect->color_a;
@@ -2803,7 +2803,7 @@ long __stdcall effect_move_particle_system(long particle_system_index, long effe
 	return next_index;
 }
 
-// The danger test adds the horizontal components first for x and y. Keep that rounding order.
+// The danger test adds the left and forward terms first for x and y. Keep that rounding order.
 static inline point3f *effect_danger_point_to_world(transform4x3f const *matrix, point3f const *point, point3f *out)
 {
 	real x = point->x;
@@ -3352,9 +3352,9 @@ bool effect_restart_if_same_tag(long effect_index, long tag_index)
 	return result;
 }
 
-// Uses the supplied colors or the root object's cached lighting. If neither is available and search is
-// set, samples the impact surface or traces rays from the first marker list. Saves any colors found
-// in the caller's parameters.
+// Uses the supplied colors or the root object's cached lighting. With search set, falls back to the
+// impact surface, then to one ray down from the first marker. Both sampling calls return zero on success.
+// Saves any colors found in the caller's parameters.
 // @retail 0x17b5d0
 void effect_choose_colors(s_effect_datum *effect, long object_index, s_effect_parameters *parameters, bool search)
 {

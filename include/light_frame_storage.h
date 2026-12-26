@@ -1,4 +1,4 @@
-/* Object shadows reuse a frame that matches the one at offset 0x84 in each light record.
+/* Object shadows reuse the same frame layout as lights in the level.
    For each shadow map, object_shadow_render sets both points to the object's center, aligns the
    axes with its main light and sets the opacity. The other fields keep their initial values. */
 
@@ -7,60 +7,64 @@
 
 #include "layout_checks.h"
 #include "base_definitions.h"
+#include "light_datum.h"
+
+enum { k_shadow_light_components = 3 };
 
 /* The frame starts with s_light_frame. When both points coincide, light_shape_compute_extents
    uses the forward axis as the direction of the light. */
 struct s_light_frame_defaults
 {
-    real position[3];
-    real endpoint[3];
-    /* A positive distance makes light_compute_bounding_sphere center the bounding sphere at map_entry_point. */
-    real clip_distance;
-    real map_entry_point[3];
-    /* Both light_shape_build_projections and light_build_projection_constants use these axes.
-       light_shadow_set_constants measures depth along forward and offsets it in projection mode 1. */
-    real forward[3];
-    real up[3];
-    /* light_shape_compute_extents scales the near and far distances by this factor. */
-    real radius;
-    /* light_submit_lens_flare uses one minus camouflage_fade and the factor in fraction for flares and beams.
-       Newly placed and attached lights start with scale and fraction both set to one. */
-    real camouflage_fade;
-    real scale;
-    real fraction;
-    /* light_begin_rendering copies these into g_reset_storage.colors.first, g_reset_storage.colors.second
-       and g_reset_storage.intensity for light_build_projection_constants. */
-    real primary_color[3];
-    real secondary_color[3];
-    real intensity;
-    byte texture_offsets[8];
-    real shadow_opacity;
-    /* For lights in the pool, light_begin_rendering reads the shadow resolution scale, color fade,
-       secondary color fade and shadow filter fade from the last four fields. */
-    real shadow_resolution_scale;
-    real distance_fade;
-    real secondary_color_fade;
-    real shadow_filter_fade;
+	real position[k_shadow_light_components];
+	real endpoint[k_shadow_light_components];
+	/* A positive distance makes light_compute_bounding_sphere center the bounding sphere at map_entry_point. */
+	real clip_distance;
+	real map_entry_point[k_shadow_light_components];
+	/* Both light_shape_build_projections and light_build_projection_constants use these axes.
+	   light_shadow_set_constants measures depth along forward and offsets it in projection mode 1. */
+	real forward[k_shadow_light_components];
+	real up[k_shadow_light_components];
+	/* light_shape_compute_extents scales the near and far distances by this factor. */
+	real radius;
+	/* light_submit_lens_flare uses one minus camouflage_fade and the factor in fraction for flares and beams.
+	   Newly placed and attached lights start with scale and fraction both set to one. */
+	real camouflage_fade;
+	real scale;
+	real fraction;
+	/* light_begin_rendering copies these into g_reset_storage.colors.first, g_reset_storage.colors.second
+	   and g_reset_storage.intensity for light_build_projection_constants. */
+	real primary_color[k_shadow_light_components];
+	real secondary_color[k_shadow_light_components];
+	real intensity;
+	byte texture_offsets[k_light_texture_offset_count * sizeof(real)];  /* U and V */
+	real shadow_opacity;
+	/* For lights in the pool, light_begin_rendering reads the shadow resolution scale, distance fade,
+	   secondary color fade and shadow filter fade from the last four fields. */
+	real shadow_resolution_scale;
+	real distance_fade;
+	real secondary_color_fade;
+	real shadow_filter_fade;
 };
 
+/* The renderer initializes the defaults here and reads the same bytes through its shadow light views. */
 struct s_light_frame_storage
 {
-    union
-    {
-        s_light_frame_defaults defaults;
-        byte data[0x88];
-    };
+	union
+	{
+		s_light_frame_defaults defaults;
+		byte data[sizeof(s_light_frame_defaults)];
+	};
 };
 
 CHECK_LAYOUT(offsetof(s_light_frame_defaults, forward) == 0x28 &&
-    offsetof(s_light_frame_defaults, radius) == 0x40 &&
-    offsetof(s_light_frame_defaults, primary_color) == 0x50 &&
-    offsetof(s_light_frame_defaults, shadow_opacity) == 0x74 &&
-    sizeof(s_light_frame_defaults) == 0x88);
+	offsetof(s_light_frame_defaults, radius) == 0x40 &&
+	offsetof(s_light_frame_defaults, primary_color) == 0x50 &&
+	offsetof(s_light_frame_defaults, shadow_opacity) == 0x74 &&
+	sizeof(s_light_frame_defaults) == 0x88);
+
+CHECK_OFFSET(s_light_frame_storage, data, 0x0);
+CHECK_SIZE(s_light_frame_storage, 0x88);
 
 extern s_light_frame_storage g_light_frame_storage;
-CHECK_OFFSET(s_light_frame_storage, data, 0x0);
-
-CHECK_SIZE(s_light_frame_storage, 0x88);
 
 #endif

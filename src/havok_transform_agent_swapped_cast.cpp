@@ -1,6 +1,7 @@
 // @flags /O2 /GL- /GX
 // When the transform shape comes second, Havok reverses the cast direction to query the child first.
-// Both collectors return hits in the caller's frame of reference.
+// Both collectors return hits in the caller's frame. The optional second collector receives
+// contacts within tolerance at the start of the cast.
 #include "havok_reversed_cast.h"
 
 struct s_havok_transform_query_side;
@@ -19,14 +20,14 @@ public:
 };
 
 // @retail 0x2ed4e0
-void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *second_collector)
+void c_havok_transform_agent_swapped_view::havok_transform_agent_linear_cast_swapped(c_havok_typed_shape_view **other, s_havok_transform_query_side const *description, s_havok_swapped_cast_query const *query, void *collector, void *start_collector)
 {
 	s_havok_swapped_cast_query swapped;
 	havok_pair_reverse_cast_query(&swapped, query);
 	c_havok_reversed_cast_collector first(query->direction, collector);
-	if (second_collector)
+	if (start_collector)
 	{
-		c_havok_reversed_cast_collector second(query->direction, second_collector);
+		c_havok_reversed_cast_collector second(query->direction, start_collector);
 		havok_transform_agent_linear_cast(description, (long)other, (long)&swapped, (long)&first, (long)&second);
 	}
 	else

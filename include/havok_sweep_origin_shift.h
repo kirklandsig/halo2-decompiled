@@ -1,4 +1,4 @@
-/* The sweep shifts its origin in world units and keeps both corner offsets in step. */
+/* The sweep sorts slots for removal and orders the remaining boxes by their lower x coordinates. */
 
 #ifndef HAVOK_SWEEP_ORIGIN_SHIFT_H
 #define HAVOK_SWEEP_ORIGIN_SHIFT_H

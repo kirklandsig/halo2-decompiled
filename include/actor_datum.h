@@ -1,3 +1,6 @@
+/* Each actor remembers what it has seen and runs behaviors that choose where to move, look and fire.
+   The actor turns those choices into orders for its unit or swarm. */
+
 #ifndef ACTOR_DATUM_H
 #define ACTOR_DATUM_H
 
@@ -12,6 +15,10 @@ enum
 {
 	k_maximum_actors = 0x100,
 	k_actor_behavior_depth = 4,
+	k_actor_child_timer_count = 14,
+	k_actor_firing_line_flag_count = 4,
+	k_actor_animation_mode_flag_count = 2,
+	k_actor_firing_override_count = 3,
 	k_actor_path_step_count = 4,
 	k_actor_crouch_request_flag = 1,
 	k_firing_position_history_count = 4,
@@ -62,75 +69,12 @@ enum
 	k_alert_baseline = 1,
 	k_alert_hazard = 2,
 	k_alert_fast_notice = 3,
-	k_actor_combat_alertness = 7 // Combat for both the actor and its squad.
+	k_actor_combat_alertness = 7 /* Combat for both the actor and its squad. */
 };
-
-/* an invitation to a joint behavior (memory in s_actor_view, s_joint_invitation in slot_owner.h); time is the
-   game time at which it expires */
-struct s_slot_memory_entry
-{
-	short type;
-	short participant_index;
-	long joint_index;
-	long time;
-};
-
-/* a location in the world (path_find_root_ground_point fills one) */
-struct s_location_view
-{
-	s_path_node_position point;
-	long sector_index;
-};
-
-/* an entry of firing_position_history in s_actor_view */
-struct s_reference_entry
-{
-	bool is_marked;
-	byte unknown1;
-	s_reference reference;
-};
-
-/* a target of the actor: a point, a direction or an object */
-union u_actor_target
-{
-	point3f point;
-	vector3f vector;
-	long object_index;
-};
-
-/* a point the actor moves to or aims at (16 bytes) */
-typedef s_path_node_position s_actor_point_target;
-
-/* the actor's part in regrouping after combat (actor_behavior_postcombat.cpp) */
-struct s_actor_flags314
-{
-	dword has_started_regrouping : 1;
-	dword was_chosen_for_regrouping : 1;
-	dword unknown : 30;
-};
-
-/* a step of the actor's path (path_entries in s_actor_view) */
-struct s_actor_point_entry
-{
-	short type;
-	short unknown02;
-	long node_index;
-	short surface_index;
-	short unknown0a;
-	s_path_node_position point;
-};
-
-struct s_actor_jump_parameters
-{
-	point2f jump_direction;
-	real horizontal_jump_speed;
-	real vertical_jump_speed;
-};
-CHECK_SIZE(s_actor_jump_parameters, 0x10);
 
 #define k_hazard_prediction_seconds 1.5f
 
-// A higher type takes precedence. For equal types the nearer object wins.
+/* A higher type takes precedence. For equal types the nearer object wins. */
 enum
 {
 	_hazard_none = 0,
@@ -147,10 +91,72 @@ enum
 	_hazard_own = 2
 };
 
-/* The actor (an element of g_actors, 0x888 bytes), as the behaviors see it. slots holds its running
-   behaviors, one for each level, and current is the deepest level in use. memory holds its invitations to
-   joint behaviors. times are the game times at which its timers were last set, or NONE; a child of a group
-   can wait for one of the timers (s_slot_child). */
+/* The actor keeps an invitation to take part in a joint behavior until it expires.
+   The slot owner calls the same entry s_joint_invitation. */
+struct s_slot_memory_entry
+{
+	short type;
+	short participant_index; /* The actor's place in the joint behavior. */
+	long joint_index;
+	long time; /* Expiration tick. */
+};
+
+/* A ground point and its pathfinding sector, cached by the actor or used in a position search. */
+struct s_location_view
+{
+	s_path_node_position point;
+	long sector_index;
+};
+
+/* One entry in the actor's circular history of firing positions. An empty entry holds g_firing_position_none. */
+struct s_reference_entry
+{
+	bool is_marked;
+	byte unknown1;
+	s_reference reference;
+};
+
+/* The aiming or looking direction type tells the actor which target to use. */
+union u_actor_target
+{
+	point3f point;
+	vector3f vector;
+	long object_index;
+};
+
+/* A point the actor moves to or aims at, relative to its reference frame. */
+typedef s_path_node_position s_actor_point_target;
+
+/* The actor remembers whether it was chosen to regroup after combat and whether it has begun. */
+struct s_actor_flags314
+{
+	dword has_started_regrouping : 1;
+	dword was_chosen_for_regrouping : 1;
+	dword unknown : 30;
+};
+
+/* One step of the route the actor keeps from a path search. */
+struct s_actor_point_entry
+{
+	short type; /* NONE for a walking step. */
+	short unknown02;
+	long node_index;
+	short surface_index; /* The path search stores its link index here. */
+	short unknown0a;
+	s_path_node_position point;
+};
+
+/* The actor requests a jump in the horizontal direction with separate horizontal and vertical speeds. */
+struct s_actor_jump_parameters
+{
+	point2f jump_direction;
+	real horizontal_jump_speed;
+	real vertical_jump_speed;
+};
+CHECK_SIZE(s_actor_jump_parameters, 0x10);
+
+/* One entry in g_actors. Times are game ticks. An index of NONE means the actor has no such
+   unit, squad, target or other reference. */
 struct s_actor_view
 {
 	byte unknown000[0x4 - 0x0];
@@ -158,28 +164,56 @@ struct s_actor_view
 	byte can_update;
 	bool is_swarm;
 	byte needs_reactivation;
-	union { bool is_awake; byte awake_flag; };
-	union { bool is_unassigned; byte unassigned_flag; };
-	bool flag00b;
-	union { bool is_cleanup_eligible; byte cleanup_flag; };
+	union
+	{
+		bool is_awake;
+		byte awake_flag;
+	};
+	union
+	{
+		bool is_unassigned;
+		byte unassigned_flag;
+	};
+	bool flag00b; /* Scripts can set this while the actor is unassigned. */
+	union
+	{
+		bool is_cleanup_eligible;
+		byte cleanup_flag;
+	};
 	byte pending_deletion;
 	byte unknown00e[2];
 	long deactivation_time;
 	long last_active_cluster_time;
+
+	/* The unit or swarm under control and the squad this actor belongs to. */
 	long unit_index;
 	long swarm_index;
-	long next_actor_index;
+	long next_actor_index; /* Next in the squad or the unassigned list. */
 	short team;
 	byte unknown026[2];
-	union { long reassignment_squad_index; word reassignment_squad_index_low; };
-	short reassignment_ticks;
+	union
+	{
+		long reassignment_squad_index;
+		word reassignment_squad_index_low;
+	};
+	short reassignment_ticks; /* NONE if no reassignment is pending. */
 	byte unknown02e[2];
-	union { long squad_index; short squad_index_low; };
-	long previous_squad_index;
+	union
+	{
+		long squad_index;
+		short squad_index_low;
+	};
+	long previous_squad_index; /* Saved when a vehicle changes squads. */
 	long starting_location_name;
-	union { bool is_awaiting_squad; byte awaiting_squad_flag; };
+	union
+	{
+		bool is_awaiting_squad;
+		byte awaiting_squad_flag;
+	};
 	byte unknown03d;
 	short bsp_index;
+
+	/* The update schedule controls when the actor can plan a path, track props and check sight. */
 	bool can_update_path;
 	byte unknown041;
 	short path_update_ticks;
@@ -192,55 +226,122 @@ struct s_actor_view
 	short sight_check_threshold;
 	byte unknown052[2];
 	long character_index;
+
+	/* Each prop reference records what this actor knows about one object. */
 	long first_prop_ref_index;
-	byte tracked_prop_indices[0x7c - 0x5c];
+	byte tracked_prop_indices[0x7c - 0x5c]; /* Eight long indices, cleared to NONE. See props.h. */
 	long clump_index;
-	long next_index;
+	long next_index; /* Next actor in the clump. */
+
+	/* Alertness rises with danger. The decay timer counts consecutive ticks at the same alertness. */
 	short activity_mode;
 	union
 	{
 		short alert_state;
 		byte alert_state_low_byte;
 	};
-	union { long alert_decay_ticks; short alert_decay_ticks_low; };
-	bool unknown8c;
+	union
+	{
+		long alert_decay_ticks;
+		short alert_decay_ticks_low;
+	};
+	bool has_reached_combat_alertness;
 	byte unknown08d[3];
+
+	/* A group runs its chosen child one level deeper in the stack. */
 	s_slot slots[k_actor_behavior_depth];
-	short current;
+	short current; /* Deepest occupied level, or NONE. */
 	byte unknown192[0x194 - 0x192];
-	s_slot_memory_entry memory[4];
-	s_slot_entry behavior_requests[3];
-	/* Child cooldowns include melee [3], leap melee [4], cover pressure [9] and sideways evasion [10]. */
-	long times[14];
-	union { bool is_searching; byte searching_flag; };
-	union { bool can_share_sightings; byte share_sightings_flag; };
+	s_slot_memory_entry memory[NUMBEROF(((s_slot_owner_entry *)0)->joint_invitations)];
+	s_slot_entry behavior_requests[NUMBEROF(((s_slot_owner_entry *)0)->entries)];
+	/* Each child timer holds the tick when it was last set or NONE. Melee uses 3, leap melee 4,
+	   cover pressure 9 and sideways evasion 10. */
+	long times[k_actor_child_timer_count];
+
+	/* Conditions the behaviors consult when deciding what to do next. */
+	union
+	{
+		bool is_searching;
+		byte searching_flag;
+	};
+	union
+	{
+		bool can_share_sightings;
+		byte share_sightings_flag;
+	};
 	byte is_retreat_blocked;
-	union { bool is_close_approach_enabled; byte close_approach_flag; };
-	union { byte avoids_vehicles; bool should_avoid_vehicles; };
-	union { bool is_pursuing_aggressively; byte pursuit_flag; };
-	union { bool has_handled_pursuit_action; byte pursuit_action_flag; };
-	union { bool has_reached_firing_position; byte reached_firing_position_flag; };
-	union { bool is_blind; byte blind_flag; };
-	union { byte is_flying; bool flying; };
-	union { bool has_deployable_weapon; byte deployable_weapon_flag; };
+	union
+	{
+		bool is_close_approach_enabled;
+		byte close_approach_flag;
+	};
+	union
+	{
+		byte avoids_vehicles;
+		bool should_avoid_vehicles;
+	};
+	union
+	{
+		bool is_pursuing_aggressively;
+		byte pursuit_flag;
+	};
+	union
+	{
+		bool has_handled_pursuit_action;
+		byte pursuit_action_flag;
+	};
+	union
+	{
+		bool has_reached_firing_position;
+		byte reached_firing_position_flag;
+	};
+	union
+	{
+		bool is_blind;
+		byte blind_flag;
+	};
+	union
+	{
+		byte is_flying;
+		bool flying;
+	};
+	union
+	{
+		bool has_deployable_weapon;
+		byte deployable_weapon_flag;
+	};
 	byte unknown22b;
+
+	/* Position, vehicle seat, facing and health as of the last update from the unit. */
 	point3f head_position;
 	point3f position;
 	byte unknown244[0xc];
 	s_location object_location;
 	vector3f velocity;
 	bool is_airborne;
-	union { bool is_submerged; byte submerged_flag; };
+	union
+	{
+		bool is_submerged;
+		byte submerged_flag;
+	};
 	byte is_driver;
 	byte is_passenger;
 	byte is_gunner;
-	union { byte is_in_boarding_seat; bool in_boarding_seat; };
+	union
+	{
+		byte is_in_boarding_seat;
+		bool in_boarding_seat;
+	};
 	byte unknown26a[2];
-	long vehicle_index;
+	long vehicle_index; /* NONE on foot. */
 	short steering_mode;
 	byte unknown272[0x274 - 0x272];
 	long weapon_holder_index;
-	union { bool has_cached_location; byte cached_location_flag; };
+	union
+	{
+		bool has_cached_location;
+		byte cached_location_flag;
+	};
 	byte unknown279[3];
 	s_location_view path_location;
 	vector3f forward;
@@ -249,28 +350,56 @@ struct s_actor_view
 	vector3f look_left;
 	vector3f look_upward;
 	real combat_strength;
-	union { real body_vitality; long body_vitality_bits; };
-	union { real shield_vitality; long shield_vitality_bits; };
-	union { real recent_body_damage; long recent_body_damage_bits; };
-	union { real recent_shield_damage; long recent_shield_damage_bits; };
+	union
+	{
+		real body_vitality;
+		long body_vitality_bits;
+	};
+	union
+	{
+		real shield_vitality;
+		long shield_vitality_bits;
+	};
+	union
+	{
+		real recent_body_damage;
+		long recent_body_damage_bits;
+	};
+	union
+	{
+		real recent_shield_damage;
+		long recent_shield_damage_bits;
+	};
 	byte has_cached_player_weight;
 	byte unknown2e1[3];
 	real cached_player_weight;
+
+	/* The last vehicle and seat have a memory timer separate from the delay before reentry. */
 	long last_vehicle_index;
 	short last_seat_index;
 	short vehicle_memory_ticks;
-	union { bool was_vehicle_overturned; byte overturned_flag; };
+	union
+	{
+		bool was_vehicle_overturned;
+		byte overturned_flag;
+	};
 	byte unknown2f1;
 	short seat_reentry_delay_ticks;
 	short vehicle_exit_delay_ticks;
 	byte unknown2f6[2];
 	long vehicle_crouch_start_time;
+
+	/* Recent events, player attention and regrouping after combat. */
 	long last_casualty_time;
 	long transition_object_index;
 	short transition_memory_ticks;
 	short combat_inactivity_ticks;
 	long last_damage_callout_time;
-	union { bool watched_by_player; byte player_gaze_flag; };
+	union
+	{
+		bool watched_by_player;
+		byte player_gaze_flag;
+	};
 	byte unknown30d;
 	short player_gaze_ticks;
 	short watching_player_index;
@@ -281,6 +410,8 @@ struct s_actor_view
 	short player_attention_ticks;
 	short player_attention_loss_ticks;
 	byte unknown322[2];
+
+	/* Counts of nearby friends and threats, and the targets chosen from the prop references. */
 	char hostile_prop_count;
 	char detected_hostile_count;
 	char close_ally_count;
@@ -289,16 +420,26 @@ struct s_actor_view
 	byte unknown32a[2];
 	long highest_threat_prop_ref_index;
 	byte unknown330[8];
-	long prop_ref_index;
+	long prop_ref_index; /* Current target. */
 	long target_marker;
-	union { bool target_marker_valid; byte target_marker_flag; };
+	union
+	{
+		bool target_marker_valid;
+		byte target_marker_flag;
+	};
 	byte unknown341[3];
-	long threat_prop_ref_index;
+	long threat_prop_ref_index; /* Threat to retreat from. */
 	long sight_blocker_index;
-	byte unknown34c[4];
-	long low_threat_ticks;
-	union { bool reduces_target_bonus; byte reduce_target_bonus_flag; };
+	byte threat_detection_flags[0x350 - 0x34c]; /* A recent sighting sets the first byte. */
+	long low_threat_ticks; /* NONE at creation. Current contact resets the count. */
+	union
+	{
+		bool reduces_target_bonus;
+		byte reduce_target_bonus_flag;
+	};
 	byte unknown355[0x358 - 0x355];
+
+	/* The most pressing hazard. A sphere covers its path from here to the predicted position. */
 	short hazard_type;
 	short hazard_allegiance;
 	bool can_dive;
@@ -306,18 +447,28 @@ struct s_actor_view
 	bool is_hazard_attached;
 	byte unknown35f[0x360 - 0x35f];
 	long hazard_object_index;
-	long hazard_owner_index;
+	long hazard_owner_index; /* Owner or driver, or NONE. */
 	long hazard_prop_ref_index;
-	union { real hazard_radius; dword hazard_radius_bits; };
+	union
+	{
+		real hazard_radius;
+		dword hazard_radius_bits;
+	};
 	point3f hazard_position;
 	vector3f hazard_velocity;
 	point3f predicted_hazard_position;
 	real hazard_distance;
-	real hazard_midpoint_distance_squared;
+	real hazard_midpoint_distance_squared; /* Measured to the previous midpoint before the prediction changes. */
 	real hazard_bounds_radius;
-	union { point3f hazard_midpoint; long hazard_midpoint_bits[3]; };
-	short hazard_ticks;
+	union
+	{
+		point3f hazard_midpoint;
+		long hazard_midpoint_bits[sizeof(point3f) / sizeof(long)];
+	};
+	short hazard_ticks; /* Time remaining, or NONE if unknown. */
 	byte unknown3ae[2];
+
+	/* Events that can interrupt a behavior or bring the actor to an ally's aid. */
 	short surprise_level;
 	byte unknown3b2[0x3b4 - 0x3b2];
 	long surprise_prop_ref_index;
@@ -330,9 +481,11 @@ struct s_actor_view
 	short support_dialogue_type;
 	real felt_threat;
 	real smoothed_threat;
+
+	/* Crossing a friendly line of fire can make the actor crouch or wait. */
 	union
 	{
-		byte firing_line_flags[4];
+		byte firing_line_flags[k_actor_firing_line_flag_count];
 		struct
 		{
 			bool in_player_firing_line;
@@ -343,19 +496,27 @@ struct s_actor_view
 	};
 	short firing_line_crouch_ticks;
 	short firing_line_pause_ticks;
-	byte can_cross_broken_surfaces[4];
+	byte can_cross_broken_surfaces[0x3e8 - 0x3e4]; /* Pathfinding reads the first byte. */
 	long last_vehicle_charge_time;
 	byte unknown3ec[0x3f0 - 0x3ec];
+
+	/* The firing position search remembers previous choices and the position the actor currently claims. */
 	bool can_reuse_firing_position;
 	bool has_evaded;
-	union { bool uses_search_areas; byte search_areas_flag; };
+	union
+	{
+		bool uses_search_areas;
+		byte search_areas_flag;
+	};
 	byte unknown3f3;
 	long location_record_index;
 	long location_record_owner_index;
 	short location_record_update_count;
-	short position_history_index;
+	short position_history_index; /* Last entry written. The next write wraps to zero at the end. */
 	s_reference_entry firing_position_history[k_firing_position_history_count];
-	s_reference claimed_firing_position;
+	s_reference claimed_firing_position; /* g_firing_position_none until the actor claims one. */
+
+	/* Behaviors renew these requests for aim, gaze, posture and movement each tick. */
 	short aiming_mode;
 	byte unknown41e[0x420 - 0x41e];
 	short aiming_direction_type;
@@ -366,15 +527,15 @@ struct s_actor_view
 	short looking_direction_type;
 	byte unknown436[0x438 - 0x436];
 	u_actor_target looking_target;
-	short unknown444;
-	byte unknown446[0x449 - 0x446];
+	short unknown444; /* Cleared to NONE when setting a look target. */
+	byte unknown446[0x449 - 0x446]; /* Retreat sets the last byte. */
 	bool should_crouch_at_rest;
 	bool should_crouch_while_moving;
-	byte animation_mode_flags[0x44d - 0x44b];
+	byte animation_mode_flags[k_actor_animation_mode_flag_count]; /* Retreat, then skip idle turn. */
 	bool requests_precise_facing;
 	byte unknown44e[0x450 - 0x44e];
-	dword requested_animation_mode;
-	byte axis_override[0x456 - 0x454];
+	dword requested_animation_mode; /* NONE lets the actor choose from its activity and flags. */
+	byte axis_override[sizeof(short)]; /* Facing axis, or NONE for automatic selection. */
 	bool has_direct_movement;
 	byte unknown457[0x458 - 0x457];
 	vector3f direct_movement_vector;
@@ -385,22 +546,38 @@ struct s_actor_view
 	union
 	{
 		s_actor_jump_parameters jump_parameters;
-		struct { point2f jump_direction; real horizontal_jump_speed; real vertical_jump_speed; };
+		struct
+		{
+			point2f jump_direction;
+			real horizontal_jump_speed;
+			real vertical_jump_speed;
+		};
 	};
 	union
 	{
-		byte steering_overrides[8];
-		struct { bool ignores_obstacles; byte unknown479[3]; real turn_scale; };
+		byte steering_overrides[0x480 - 0x478];
+		struct
+		{
+			bool ignores_obstacles;
+			byte unknown479[3];
+			real turn_scale;
+		};
 	};
-	union { bool should_stop_moving; byte stop_moving_flag; };
+	union
+	{
+		bool should_stop_moving;
+		byte stop_moving_flag;
+	};
 	byte should_weave;
 	bool can_flight_boost;
 	bool uses_half_throttle;
 	bool allows_idle_animation;
 	bool allows_moving_idle_animation;
 	byte unknown486[0x488 - 0x486];
+
+	/* Fire at the current target or at a point supplied by the behavior. */
 	bool wants_to_fire;
-	byte firing_override_flags[0x48c - 0x489];
+	byte firing_override_flags[k_actor_firing_override_count]; /* Scatter, ignore firing direction, force fire. */
 	bool has_point_target;
 	byte unknown48d[0x490 - 0x48d];
 	union
@@ -408,7 +585,7 @@ struct s_actor_view
 		struct
 		{
 			point3f requested_target_point;
-			short target_output_index;
+			short target_output_index; /* NONE for a point in world space. */
 		};
 		s_path_node_position requested_target_position;
 	};
@@ -416,10 +593,14 @@ struct s_actor_view
 	bool wants_weapon_lowered;
 	bool wants_weapon_raised;
 	byte unknown4a3;
+
+	/* Orders for the swarm as a whole. */
 	byte swarm_order_type;
 	byte swarm_target_type;
 	byte unknown4a6[0x4a8 - 0x4a6];
 	long swarm_target_index;
+
+	/* A movement goal can name a point, a firing position or a prop to follow. */
 	short goal_type;
 	bool can_pass_through;
 	byte unknown4af[0x4b0 - 0x4af];
@@ -435,7 +616,11 @@ struct s_actor_view
 			byte is_final_perch_approach;
 		};
 		long goal_prop_ref_index;
-		struct { word unknown4b8; word goal_position_block_or_type; };
+		struct
+		{
+			word goal_position_entry_index;
+			word goal_position_block_or_type;
+		};
 	};
 	long goal_sector_index;
 	real arrival_radius_override;
@@ -447,37 +632,66 @@ struct s_actor_view
 	long target_object_index;
 	bool is_cover_goal;
 	byte unknown4e9[0x4ec - 0x4e9];
-	// The goal resolves to this destination before the search builds the path.
+
+	/* The goal resolves to this destination before the search builds the path. */
 	s_path_node_position destination;
 	long destination_node;
 	real destination_radius;
 	short route_status;
 	bool has_attempted_path_search;
-	byte unknown507[0x50c - 0x507];
+	byte path_failure_data[0x50c - 0x507]; /* s_slot_owner_entry counts failed attempts at 0x508. */
+
+	/* The current route and the links to exclude on a new search. */
 	bool has_valid_path;
 	byte unknown50d[0x510 - 0x50d];
 	s_path_node_position path_destination;
 	long path_destination_sector_index;
 	real path_destination_gap;
-	byte path_start[0x539 - 0x528];
-	union { char path_count; signed char signed_path_count; };
-	union { char path_index; signed char signed_path_index; };
+	byte path_start[0x539 - 0x528]; /* Path point followed by the route completion flag. */
+	union
+	{
+		char path_count;
+		signed char signed_path_count;
+	};
+	union
+	{
+		char path_index;
+		signed char signed_path_index;
+	};
 	byte unknown53b;
 	s_actor_point_entry path_entries[k_actor_path_step_count];
 	long blocking_object_index;
 	short obstacle_action;
-	byte is_goal_obstructed[0x5b4 - 0x5b2];
-	short path_exclusion_mask;
+	byte is_goal_obstructed[0x5b4 - 0x5b2]; /* The first byte records an obstruction at the goal. */
+	short path_exclusion_mask; /* One bit for each saved link to avoid. */
 	short saved_link_count;
-	byte unknown5b8[0x5d0 - 0x5b8];
-	union { bool is_moving; byte moving_flag; };
-	union { bool movement_aiming_valid; byte movement_aiming_flag; };
-	union { bool has_reached_waypoint; byte reached_waypoint_flag; };
+	byte saved_link_data[0x5d0 - 0x5b8];
+
+	/* Steering follows the route one waypoint at a time and checks for lack of progress. */
+	union
+	{
+		bool is_moving;
+		byte moving_flag;
+	};
+	union
+	{
+		bool movement_aiming_valid;
+		byte movement_aiming_flag;
+	};
+	union
+	{
+		bool has_reached_waypoint;
+		byte reached_waypoint_flag;
+	};
 	bool is_steering_blocked;
 	bool is_crouching;
 	byte unknown5d5;
 	short movement_axis;
-	union { bool is_stuck; byte stuck_flag; };
+	union
+	{
+		bool is_stuck;
+		byte stuck_flag;
+	};
 	byte unknown5d9;
 	short stuck_ticks;	/* ticks in which the actor has stayed within 0.03 of stuck_reference_position */
 	point3f stuck_reference_position;
@@ -485,11 +699,22 @@ struct s_actor_view
 	byte unknown5ea[0x5ec - 0x5ea];
 	vector3f path_direction;
 	vector3f movement_aiming_direction;
-	union { bool is_turning_in_place; byte turning_in_place_flag; };
-	union { bool has_movement_override; byte movement_override_flag; };
-	byte unknown606[0x61e - 0x606];
+	union
+	{
+		bool is_turning_in_place;
+		byte turning_in_place_flag;
+	};
+	union
+	{
+		bool has_movement_override;
+		byte movement_override_flag;
+	};
+	/* s_actor_moving keeps a plane, a distance limit and a timer here, starting at 0x608. */
+	byte movement_override_data[0x61e - 0x606];
 	short movement_pause_ticks;
 	short fire_inhibit_ticks;
+
+	/* Launch velocity for a jump and the last perch chosen in flight. */
 	bool has_jump_velocity;
 	byte unknown623;
 	real jump_direction_x;
@@ -499,6 +724,8 @@ struct s_actor_view
 	long perch_expiration_time;
 	s_path_node_position perch_target;
 	vector3f perch_normal;
+
+	/* Flying and driving share steering history. Yaw and pitch are in radians. */
 	union
 	{
 		struct
@@ -534,31 +761,51 @@ struct s_actor_view
 			bool has_previous_turn;
 		};
 	};
+
+	/* A temporary direction can override idle aim and gaze. Each index shares space with a direction vector. */
 	short override_priority;
 	short override_ticks;
 	short override_direction_type;
 	byte unknown68a[2];
 	long override_target_index;
-	byte unknown690[8];
-	long idle_aiming_timer;
-	long idle_looking_timer;
+	byte override_vector_tail[sizeof(vector3f) - sizeof(long)];
+	long idle_aiming_timer; /* Ticks until the actor can choose a new direction. */
+	long idle_looking_timer; /* Ticks until the actor can choose a new look direction. */
 	short idle_aiming_direction_type;
 	byte unknown6a2[2];
 	long idle_aiming_object_index;
-	byte unknown6a8[8];
+	byte idle_aiming_vector_tail[sizeof(vector3f) - sizeof(long)];
 	short idle_looking_direction_type;
 	byte unknown6b2[2];
 	long idle_looking_object_index;
-	byte unknown6b8[8];
-	union { byte can_play_idle_animation; bool idle_animation_allowed; };
+	byte idle_looking_vector_tail[sizeof(vector3f) - sizeof(long)];
+
+	/* Animation and facing after the actor has resolved the behavior requests. */
+	union
+	{
+		byte can_play_idle_animation;
+		bool idle_animation_allowed;
+	};
 	byte unknown6c1[3];
-	long idle_animation_timer;
+	long idle_animation_timer; /* Ticks, or NONE when unset. */
 	long pending_animation;
-	union { bool requires_facing_alignment; byte requires_facing_alignment_byte; };
+	union
+	{
+		bool requires_facing_alignment;
+		byte requires_facing_alignment_byte;
+	};
 	byte unknown6cd;
 	short dialogue_animation_ticks;
-	union { byte is_weapon_lowered; bool weapon_lowered; };
-	union { bool can_look_freely; byte can_look_freely_byte; };
+	union
+	{
+		byte is_weapon_lowered;
+		bool weapon_lowered;
+	};
+	union
+	{
+		bool can_look_freely;
+		byte can_look_freely_byte;
+	};
 	bool requires_precise_facing;
 	byte unknown6d3;
 	vector3f reference_facing;
@@ -567,32 +814,48 @@ struct s_actor_view
 	byte aiming;
 	byte unknown6f9;
 	short weave_ticks;
+
+	/* The firing update reads the low word as flags and the high word as the firing state. */
 	union
 	{
 		dword weapon_status_flags;
-		struct { short weapon_flags; short firing_state; };
+		struct
+		{
+			short weapon_flags;
+			short firing_state;
+		};
 	};
 	short firing_state_ticks;
 	short firing_delay_ticks;
-	short shot_delay;
+	short shot_delay; /* Ticks. */
 	short blocked_ticks;
-	byte unknown708[2];
+	byte special_cooldown_bytes[sizeof(short)]; /* Ticks until special fire is available. */
 	short remaining_charge_count;
-	byte unknown70c[0x710 - 0x70c];
-	union { long firing_pattern_blend; real firing_pattern_blend_fraction; };
-	union { bool has_moved_during_burst; byte moved_during_burst_flag; };
+	byte special_fire_flags[0x710 - 0x70c]; /* Pending special fire and barrel choices. */
+	union
+	{
+		long firing_pattern_blend;
+		real firing_pattern_blend_fraction;
+	};
+	union
+	{
+		bool has_moved_during_burst;
+		byte moved_during_burst_flag;
+	};
 	byte unknown715[3];
-	long burst_start_time;
+	long burst_start_time; /* Game tick, or NONE before the first burst. */
 	real burst_distance;
 	short short_impact_count;
+
+	/* The current shot can follow a prop or a point. s_actor_combat_view spells out the aim and burst fields. */
 	short target_type;
-	long target_prop_ref_index;
-	byte unknown728[0xc];
+	long target_prop_ref_index; /* Shares storage with the start of a point target. */
+	byte point_target_tail[sizeof(s_path_node_position) - sizeof(long)];
 	long target_ticks;
-	byte unknown738[0x20];
+	byte target_tracking_data[0x758 - 0x738]; /* Visibility, aim position and target distance. */
 	vector3f combat_direction;
 	real aim_distance;
-	byte unknown768[0x79c - 0x768];
+	byte burst_aim_data[0x79c - 0x768]; /* Aim bases, offset and offset per step. */
 	point3f aim_point;
 	byte ballistic_arc_flag;
 	byte unknown7a9[3];
@@ -600,20 +863,28 @@ struct s_actor_view
 	vector3f launch_direction;
 	real projectile_error;
 	real outgoing_damage_scale;
+
+	/* The grenade plan records a destination, any moving target and the velocity of the throw. */
 	short grenade_attempt_ticks;
 	bool uses_alternate_throw_arc;
 	byte unknown7c7;
-	long last_throw_time;
-	union { bool tracks_target; byte tracks_target_flag; };
+	long last_throw_time; /* NONE before the first throw. */
+	union
+	{
+		bool tracks_target;
+		byte tracks_target_flag;
+	};
 	byte unknown7cd[3];
 	s_path_node_position planned_destination;
 	long grenade_target_prop_ref_index;
 	long grenade_target_vehicle_index;
 	vector3f throw_direction;
 	real throw_speed;
+
+	/* Animation and controls sent to the unit. */
 	long last_jump_attempt_time;
 	long animation_mode;
-	long unknown800;
+	long unknown800; /* Reset to NONE with the unit controls. */
 	byte unknown804[8];
 	short output_aiming_mode;
 	byte unknown80e[2];
@@ -622,20 +893,22 @@ struct s_actor_view
 		struct
 		{
 			dword unknown0 : 13;
-			dword bit13 : 1;
+			dword bit13 : 1; /* Vehicle melee sets this when the target is in reach. */
 			dword unknown14 : 18;
-		} unknown810;
+		} unit_action_bits;
 		dword unit_action_requests;
 	};
-	vector3f movement;
+	vector3f movement; /* Movement throttle. */
 	real primary_weapon_trigger;
-	real secondary_weapon_trigger;
+	real secondary_weapon_trigger; /* Offhand weapon. */
 	vector3f output_reference;
 	vector3f output_aiming;
 	vector3f output_looking;
-	vector3f output_point;
+	vector3f output_point; /* World point for the unit to look at. */
+
+	/* Command scripts queued for this actor. */
 	long first_command_script_index;
-	long active_command_script_index;	/* the command script that the actor runs, or NONE */
+	long active_command_script_index;	/* Currently running script, or NONE. */
 	byte unknown860[8];
 	short script_result;
 	byte unknown86a[0x888 - 0x86a];
@@ -691,7 +964,7 @@ CHECK_OFFSET(s_actor_view, activity_mode, 0x84);
 CHECK_OFFSET(s_actor_view, alert_state, 0x86);
 CHECK_OFFSET(s_actor_view, alert_decay_ticks, 0x88);
 CHECK_OFFSET(s_actor_view, alert_decay_ticks_low, 0x88);
-CHECK_OFFSET(s_actor_view, unknown8c, 0x8c);
+CHECK_OFFSET(s_actor_view, has_reached_combat_alertness, 0x8c);
 CHECK_OFFSET(s_actor_view, current, 0x190);
 CHECK_OFFSET(s_actor_view, searching_flag, 0x220);
 CHECK_OFFSET(s_actor_view, share_sightings_flag, 0x221);

@@ -680,13 +680,13 @@ void new_hud_warning_icons_update(long user_index)
 
 // Fades the opacity of the whole HUD to a value over a number of seconds, or sets it at once for 0 seconds.
 // @retail 0x13b306
-void __stdcall new_hud_fade_start(real target, real seconds)
+void __stdcall new_hud_fade_start(real target_opacity, real seconds)
 {
 	if (seconds == 0.0f)
 	{
 		s_new_hud_globals *globals = (s_new_hud_globals *)g_new_hud_state;
-		globals->opacity = target;
-		globals->target_opacity = target;
+		globals->opacity = target_opacity;
+		globals->target_opacity = target_opacity;
 		globals->opacity_step = 0.0f;
 	}
 	else
@@ -695,8 +695,8 @@ void __stdcall new_hud_fade_start(real target, real seconds)
 		if (ticks <= 1)
 			ticks = 1;
 		s_new_hud_globals *globals = (s_new_hud_globals *)g_new_hud_state;
-		globals->target_opacity = target;
-		globals->opacity_step = (target - globals->opacity) / ticks;
+		globals->target_opacity = target_opacity;
+		globals->opacity_step = (target_opacity - globals->opacity) / ticks;
 	}
 }
 

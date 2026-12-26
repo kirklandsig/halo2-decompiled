@@ -3,9 +3,9 @@
 #ifndef AI_SQUAD_RELOCATION_H
 #define AI_SQUAD_RELOCATION_H
 
-/* Each unit moves to the nearest unused start in its squad. Once all starts are taken, they can be used
-   again. Actors that can activate after the move rejoin or stay in the squad. The others wait on the
-   unassigned list. */
+/* For a squad or group, include former members waiting to rejoin. Move each unit to the nearest
+   unused squad start, reusing starts once all are taken. Actors that can activate stay or rejoin.
+   While AI is active the others wait on the unassigned list. Refresh orders for each squad that moved. */
 void __fastcall ai_relocate_disabled_units(long ai_index);
 
 #endif

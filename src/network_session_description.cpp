@@ -16,9 +16,8 @@
 #include "session_states.h"
 #include "game_loop.h"
 
-/* How many bits the description uses for a value, besides those of network_session_messages.h and
-   network_session_description.h. The host
-   packs and the search unpacks with the same widths. */
+/* Field widths specific to the browser description. Its lobby mode takes three bits,
+   whereas a session settings message uses k_lobby_mode_bits. */
 enum
 {
 	k_session_kind_bits = 2,
@@ -53,7 +52,8 @@ bool session_description_valid(const s_session_description *description)
 		return false;
 	}
 	/* The original repeats the upper bound check on build, leaving compatible_build without one. */
-	if (description->compatible_build != NONE && (description->compatible_build <= 0 || description->build > k_session_description_maximum_build))
+	if (description->compatible_build != NONE &&
+		(description->compatible_build <= 0 || description->build > k_session_description_maximum_build))
 	{
 		return false;
 	}
@@ -109,7 +109,8 @@ bool session_description_valid(const s_session_description *description)
 	{
 		return false;
 	}
-	if (description->difficulty != NONE && (description->difficulty < 0 || description->difficulty >= _game_difficulty_legendary + 1))
+	if (description->difficulty != NONE &&
+		(description->difficulty < 0 || description->difficulty >= _game_difficulty_legendary + 1))
 	{
 		return false;
 	}
@@ -133,7 +134,7 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->session_kind = (short)bitstream_read_number(stream, k_session_kind_bits);
 	description->privacy = (short)bitstream_read_number(stream, k_privacy_bits);
 	char name[k_description_name_bytes];
-	bitstream_read_buffer(stream, name, k_description_name_bytes * 8);
+	bitstream_read_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
 	utf8_string_to_utf16_string(name, (word *)description->name, k_session_description_name_length);
 	bitstream_read_buffer(stream, &description->session_id, k_session_id_bits);
 	bitstream_read_buffer(stream, &description->key, k_session_key_bits);
@@ -153,19 +154,19 @@ bool __stdcall session_description_decode(s_bitstream *stream, void *session)
 	description->clock_seconds = bitstream_read_number(stream, k_long_bits);
 	description->player_count = (short)bitstream_read_number(stream, k_session_count_bits);
 	bool valid = description->player_count >= 0 && description->player_count <= k_session_description_maximum_players;
-	long count = bitstream_read_number(stream, k_session_count_bits);
-	valid = valid && count >= description->player_count && count <= k_session_description_maximum_players;
-	if (count < description->player_count)
-		count = description->player_count;
-	else if (count > k_session_description_maximum_players)
-		count = k_session_description_maximum_players;
-	for (long i = 0; valid && i < count; i++)
+	long sent_player_count = bitstream_read_number(stream, k_session_count_bits);
+	valid = valid && sent_player_count >= description->player_count && sent_player_count <= k_session_description_maximum_players;
+	if (sent_player_count < description->player_count)
+		sent_player_count = description->player_count;
+	else if (sent_player_count > k_session_description_maximum_players)
+		sent_player_count = k_session_description_maximum_players;
+	for (long i = 0; valid && i < sent_player_count; i++)
 	{
 		s_session_player_identifier identifier;
 		char name_buffer[k_description_name_bytes];
 		s_player_appearance appearance;
 		bitstream_read_buffer(stream, &identifier, k_user_id_bits);
-		bitstream_read_buffer(stream, name_buffer, k_description_name_bytes * 8);
+		bitstream_read_buffer(stream, name_buffer, k_description_name_bytes * k_stream_bits_per_byte);
 		long score = bitstream_read_number(stream, k_long_bits);
 		long team = bitstream_read_number(stream, k_description_team_bits);
 		player_appearance_decode(stream, &appearance);
@@ -207,8 +208,8 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 	const s_session_description *description = (const s_session_description *)session;
 	char name[k_description_name_bytes];
 #if GAME_BUILD
-	/* All 32 bytes are sent, to anybody on the network who looks for games. The original leaves behind the end of
-	   the name what the stack held, on a PC now and then addresses of the program. */
+	/* The reply sends all 32 bytes. The original leaves behind the end of the name what the stack held, on a PC now
+	   and then addresses of the program. */
 	memset(name, 0, sizeof(name));
 #endif
 	utf16_string_to_utf8_string((const word *)description->name, name, sizeof(name));
@@ -222,7 +223,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 	stream_write_checked(stream, description->network_type, k_network_type_bits);
 	stream_write_checked(stream, description->session_kind, k_session_kind_bits);
 	stream_write_checked(stream, description->privacy, k_privacy_bits);
-	bitstream_write_buffer(stream, name, k_description_name_bytes * 8);
+	bitstream_write_buffer(stream, name, k_description_name_bytes * k_stream_bits_per_byte);
 	bitstream_write_buffer(stream, &description->session_id, k_session_id_bits);
 	bitstream_write_buffer(stream, &description->key, k_session_key_bits);
 	bitstream_write_buffer(stream, &description->host_address, k_member_identity_bits);
@@ -273,7 +274,7 @@ void __stdcall session_description_encode(s_bitstream *stream, void *session)
 			memset(&appearance, 0, sizeof(appearance));
 		}
 		bitstream_write_buffer(stream, &identifier, k_user_id_bits);
-		bitstream_write_buffer(stream, name_buffer, k_description_name_bytes * 8);
+		bitstream_write_buffer(stream, name_buffer, k_description_name_bytes * k_stream_bits_per_byte);
 		bitstream_write_number(stream, score, k_long_bits);
 		stream_write_checked(stream, team + 1, k_description_team_bits);
 		player_appearance_encode(stream, &appearance);
@@ -309,7 +310,7 @@ bool session_description_decode_buffer(long size, const byte *data, void *descri
 		stream_set_buffer(&stream, data, size);
 		bitstream_begin_reading(&stream);
 		result = session_description_decode(&stream, description);
-		if (result && (stream.bit_position > (stream.size_in_bytes << 3) || stream.error))
+		if (result && (stream.bit_position > (stream.size_in_bytes << k_bits_per_byte_shift) || stream.error))
 			result = false;
 	}
 	return result;

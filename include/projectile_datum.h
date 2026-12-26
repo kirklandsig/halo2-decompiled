@@ -1,3 +1,6 @@
+/* Bullets, rockets and grenades in the object pool. A shot carries its target, flight and fuse timers,
+   while its tag sets the speeds, damage and responses to different surfaces. */
+
 #ifndef PROJECTILE_DATUM_H
 #define PROJECTILE_DATUM_H
 
@@ -5,19 +8,8 @@
 #include "object_tag_definitions.h"
 #include "layout_checks.h"
 
-/* What a guided projectile homes in on: an object, and its marker to aim at (NONE for the default one). */
-struct s_projectile_target
-{
-	long object_index;
-	union
-	{
-		short marker_index; // Guided shots index the model's targets.
-		short node_index;   // Stuck shots index the hit object's nodes.
-	};
-	byte unknown06[2];
-};
-
-// Field tests use the corresponding bits of the full projectile flags word.
+/* The projectile flags in s_projectile. A failed attempt to pass through a surface can set both
+   hit_floor and near_rest when the shot sticks instead. */
 enum e_projectile_flag_bit
 {
 	_projectile_rotating_bit = 0,
@@ -45,10 +37,33 @@ enum
 	k_projectile_speed_override = 1 << _projectile_speed_override_bit
 };
 
-// An attachment after failed penetration counts as both a floor hit and a stop.
+enum e_projectile_definition_flag_bit
+{
+	_projectile_align_to_velocity_bit = 0,
+	_projectile_scale_damage_by_distance_bit = 4,
+	_projectile_drifts_bit = 5,
+	_projectile_face_aim_point_bit = 6,
+	_projectile_guide_behind_bit = 8
+};
+
+/* Guidance uses a model target. A drifting shot also remembers the object and node of its first
+   replicated hit so the weapon can report it. */
+struct s_projectile_target
+{
+	long object_index;  /* NONE when there is no guidance target. */
+	union
+	{
+		short marker_index; /* Index into the model targets. NONE aims at the body marker. */
+		short node_index;   /* Node on the object struck. */
+	};
+	byte unknown06[2];
+};
+
+/* One live shot. The object fields up to the projectile flags also appear in s_object_common_datum.
+   Collision handling reads the same bytes through the named object and projectile views. */
 struct s_projectile
 {
-	long tag_index;
+	long tag_index;  /* Index of the s_projectile_definition. */
 	union
 	{
 		struct
@@ -61,7 +76,7 @@ struct s_projectile
 				dword : 28;
 			} object_flags;
 			byte unknown08[0x14 - 0x8];
-			long parent_object_index;
+			long parent_object_index;  /* NONE while unparented. */
 			byte unknown18[0x28 - 0x18];
 			s_location location;
 			point3f bounds_center;
@@ -69,19 +84,27 @@ struct s_projectile
 			point3f position;
 			vector3f forward;
 			vector3f up;
-			vector3f linear_velocity;
-			vector3f angular_velocity;
+			vector3f linear_velocity;  /* World units per second, including inherited motion. */
+			vector3f angular_velocity;  /* Radians per second about the spin axis. */
 			byte unknowna0[0xaa - 0xa0];
 			byte object_type;
 			byte unknownab[0xc0 - 0xab];
-			union { word rigid_body_flags; struct { byte unknownc0; byte motion_state_flags; }; };
-			byte unknownc2[0xc4 - 0xc2];
-			long firing_player_index;
+			union
+			{
+				word rigid_body_flags;
+				struct
+				{
+					byte rigid_body_flags_low;
+					byte motion_state_flags;
+				};
+			};
+			byte owner_team_bytes[sizeof(short)];
+			long firing_player_index;  /* NONE for a shot without a player. */
 			byte unknownc8[0xd4 - 0xc8];
-			long simulation_index;
+			long simulation_index;  /* NONE without a replicated object. */
 			byte unknownd8[0x11c - 0xd8];
-			short attachment_states_size;
-			short attachment_states_offset;
+			short attachment_states_size;  /* Size in bytes of the attachment slots. */
+			short attachment_states_offset;  /* Byte offset from the start of the object. */
 			byte unknown120[0x12c - 0x120];
 		};
 		struct
@@ -90,7 +113,7 @@ struct s_projectile
 			byte unknown08[0x64 - 0x8];
 			point3f position;
 			byte unknown70[0xb8 - 0x70];
-			long platform_index;
+			long platform_index;  /* Moving support, or NONE. */
 			byte unknownbc[0xc2 - 0xbc];
 			short owner_team;
 			long owner_player_index;
@@ -128,30 +151,31 @@ struct s_projectile
 				dword rotates_with_platform : 1;
 				dword : 16;
 			} flags;
-			short action;
-			short material_index;
+			short action;  /* Continue, detonate or remove, in increasing priority. */
+			short material_index;  /* Starts at g_surface_material_none. */
 			vector3f surface_normal;
+			/* Starts at the shooter's root. A hit clears it or sets it to the object pierced. */
 			long ignore_object_index;
 			s_projectile_target target;
-			long attachment_index;
-			byte unknown150[0x158 - 0x150];
-			real lifetime_fraction;
-			real lifetime_step;
-			real arming_fraction;
-			real arming_step;
-			real distance_traveled;
-			real speed_scale;
-			real damage_range;
-			vector3f rotation_axis;
+			long attachment_index;  /* First contrail slot, or NONE. */
+			byte stuck_target_bytes[sizeof(s_projectile_target)];
+			real lifetime_fraction;  /* At 1 the fuse requests detonation. */
+			real lifetime_step;  /* Fraction added per tick once the fuse starts. */
+			real arming_fraction;  /* A pending detonation waits for 1 unless arming_step is zero. */
+			real arming_step;  /* Fraction per tick. Zero arms immediately. */
+			real distance_traveled;  /* World units actually moved. */
+			real speed_scale;  /* Launch speed multiplier for the player or difficulty. */
+			real damage_range;  /* Selected for air or water. */
+			vector3f rotation_axis;  /* Sine and cosine below rotate about this axis for one tick. */
 			real rotation_sine;
 			real rotation_cosine;
 			real damage_scale;
-			real guidance_angular_speed;
-			real curve_speed;
-			real curve_distance;
+			real guidance_angular_speed;  /* Turn rate in radians per second. */
+			real curve_speed;  /* Speed along the acceleration curve before inherited motion. */
+			real curve_distance;  /* Distance accumulated from curve_speed alone. */
 			point3f initial_position;
-			long weapon_definition_index;
-			short shot_id;
+			long weapon_definition_index;  /* Set by the firing weapon, otherwise NONE. */
+			short shot_id;  /* Copied into damage reports. Starts at NONE. */
 			short age_ticks;
 		};
 		struct
@@ -163,30 +187,22 @@ struct s_projectile
 			long ignore_object_index;
 			s_projectile_target target;
 			long attachment_index;
-			s_projectile_target stuck_to;
-			byte unknown158[0x168 - 0x158];
+			s_projectile_target stuck_to;  /* Valid when has_stuck_target is set. */
+			byte fuse_and_arming[0x168 - 0x158];
 			real distance_traveled;
 			real speed_scale;
 			real damage_range;
-			byte unknown174[0x188 - 0x174];
+			byte rotation[0x188 - 0x174];
 			real damage_scale;
-			byte unknown18c[0x1a8 - 0x18c];
+			/* From guidance_angular_speed through weapon_definition_index above. */
+			byte guidance_through_weapon[0x1a8 - 0x18c];
 			short shot_id;
 		} projectile;
 	};
 };
 
-enum e_projectile_definition_flag_bit
-{
-	_projectile_align_to_velocity_bit = 0,
-	_projectile_scale_damage_by_distance_bit = 4,
-	_projectile_drifts_bit = 5,
-	_projectile_face_aim_point_bit = 6,
-	_projectile_guide_behind_bit = 8
-};
-
-// With an attachment timer, minimum_fuse_time applies in flight and maximum_fuse_time
-// after sticking. Otherwise they bound a single random duration.
+/* A projectile tag shared by all shots of this kind. Distances are in world units, speeds in units
+   per second and fuse times in seconds. Effect, damage and sound indices can be NONE. */
 struct s_projectile_definition
 {
 	s_object_definition object;
@@ -213,18 +229,20 @@ struct s_projectile_definition
 					dword : 21;
 				} flag_bits;
 			};
+			/* The fuse starts at once or waits for a floor hit, near rest or any hit.
+			   Attachment always starts it. */
 			short timer_start_condition;
-			word impact_noise;
+			word impact_noise;  /* Noise type reported to nearby actors. */
 			byte unknownc4[4];
 			real collision_radius;
 			real arming_seconds;
-			real hazard_radius;
-			real minimum_fuse_time;
-			real maximum_fuse_time;
-			real minimum_speed;
-			real maximum_range;
+			real hazard_radius;  /* Actors and spawn selection use this danger radius. */
+			real minimum_fuse_time;  /* Flight fuse when uses_attachment_timer is set. */
+			real maximum_fuse_time;  /* Fuse after sticking. Otherwise the two times bound a random fuse. */
+			real minimum_speed;  /* Slower shots request detonation after a non-sticking hit. */
+			real maximum_range;  /* Zero disables the range limit. */
 			word detonation_noise;
-			short maximum_attached_count;
+			short maximum_attached_count;  /* Zero disables the attachment limit. */
 			byte unknowne8[4];
 			long attached_effect_index;
 			byte unknownf0[4];
@@ -244,7 +262,7 @@ struct s_projectile_definition
 			byte damage_reporting_type;
 			byte unknown129[0x130 - 0x129];
 			long attached_direct_damage_index;
-			real airburst_probe_length;
+			real airburst_probe_length;  /* Zero skips the search for a nearby surface. */
 			byte unknown138[4];
 			long flyby_sound_index;
 			byte unknown140[4];
@@ -256,7 +274,7 @@ struct s_projectile_definition
 			long seat_grenade_area_damage_index;
 			byte unknown15c[4];
 			long seat_grenade_direct_damage_index;
-			real gravity_scale;
+			real gravity_scale;  /* Multiplier of gravity in air. */
 			byte unknown168[4];
 			real air_damage_range;
 			real underwater_gravity_scale;
@@ -264,14 +282,14 @@ struct s_projectile_definition
 			real water_damage_range;
 			real launch_speed;
 			real terminal_speed;
-			real minimum_guidance_angular_speed;
+			real minimum_guidance_angular_speed;  /* Turn rates are in radians per second. */
 			real maximum_guidance_angular_speed;
 			real acceleration_start_distance;
 			byte unknown190[4];
-			real inverse_acceleration_distance;
-			real target_lead_factor;
+			real inverse_acceleration_distance;  /* Converts distance along the curve to a fraction. */
+			real target_lead_factor;  /* Fraction of predicted travel to lead by when positive. */
 			long material_response_count;
-			byte *material_responses;
+			byte *material_responses;  /* Array of s_projectile_material_response. */
 		};
 		struct
 		{
@@ -295,6 +313,8 @@ CHECK_SIZE(s_projectile_target, 0x8);
 CHECK_OFFSET(s_projectile_target, object_index, 0x0);
 CHECK_OFFSET(s_projectile_target, marker_index, 4);
 CHECK_OFFSET(s_projectile_target, node_index, 0x4);
+
+CHECK_SIZE(s_projectile, 0x1ac);
 CHECK_OFFSET(s_projectile, tag_index, 0x0);
 CHECK_OFFSET(s_projectile, parent_object_index, 0x14);
 CHECK_OFFSET(s_projectile, location, 0x28);
@@ -302,19 +322,15 @@ CHECK_OFFSET(s_projectile, bounds_center, 0x30);
 CHECK_OFFSET(s_projectile, position, 0x64);
 CHECK_OFFSET(s_projectile, forward, 0x70);
 CHECK_OFFSET(s_projectile, rigid_body_flags, 0xc0);
-CHECK_OFFSET(s_projectile, target, 0x144);
-CHECK_OFFSET(s_projectile, projectile.stuck_to, 0x150);
-CHECK_OFFSET(s_projectile, lifetime_fraction, 0x158);
-CHECK_OFFSET(s_projectile, distance_traveled, 0x168);
-CHECK_OFFSET(s_projectile_definition, flags, 0xbc);
-CHECK_OFFSET(s_projectile_definition, arming_seconds, 0xcc);
-CHECK_OFFSET(s_projectile_definition, hazard_radius, 0xd0);
-CHECK_SIZE(s_projectile, 0x1ac);
 CHECK_OFFSET(s_projectile, material_index, 0x132);
 CHECK_OFFSET(s_projectile, surface_normal, 0x134);
 CHECK_OFFSET(s_projectile, ignore_object_index, 0x140);
+CHECK_OFFSET(s_projectile, target, 0x144);
+CHECK_OFFSET(s_projectile, projectile.stuck_to, 0x150);
+CHECK_OFFSET(s_projectile, lifetime_fraction, 0x158);
 CHECK_OFFSET(s_projectile, lifetime_step, 0x15c);
 CHECK_OFFSET(s_projectile, arming_step, 0x164);
+CHECK_OFFSET(s_projectile, distance_traveled, 0x168);
 CHECK_OFFSET(s_projectile, speed_scale, 0x16c);
 CHECK_OFFSET(s_projectile, projectile.speed_scale, 0x16c);
 CHECK_OFFSET(s_projectile, damage_scale, 0x188);
@@ -324,8 +340,12 @@ CHECK_OFFSET(s_projectile, initial_position, 0x198);
 CHECK_OFFSET(s_projectile, weapon_definition_index, 0x1a4);
 CHECK_OFFSET(s_projectile, shot_id, 0x1a8);
 CHECK_OFFSET(s_projectile, age_ticks, 0x1aa);
+
 CHECK_SIZE(s_projectile_definition, 0x1a4);
+CHECK_OFFSET(s_projectile_definition, flags, 0xbc);
 CHECK_OFFSET(s_projectile_definition, collision_radius, 0xc8);
+CHECK_OFFSET(s_projectile_definition, arming_seconds, 0xcc);
+CHECK_OFFSET(s_projectile_definition, hazard_radius, 0xd0);
 CHECK_OFFSET(s_projectile_definition, minimum_fuse_time, 0xd4);
 CHECK_OFFSET(s_projectile_definition, maximum_fuse_time, 0xd8);
 CHECK_OFFSET(s_projectile_definition, minimum_speed, 0xdc);

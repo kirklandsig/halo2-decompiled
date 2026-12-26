@@ -2,10 +2,9 @@
 // Fixed motion keeps a body stationary while reserving a full record in the physics solver.
 #include "havok_motion_accessors.h"
 
-// The virtual table at 0x4151b0 uses read_state to skip the 128-byte result.
-// Neither the time step nor the scale affects the next position.
+// read_state advances to the next 128-byte solver record without changing the body's pose.
 // @retail 0x31a6a0
-char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *, float, char const *base)
+char const *c_havok_fixed_motion::next_result(s_havok_motion_step const *step, float scale, char const *base)
 {
 	return base + (long)sizeof(s_havok_motion_output);
 }

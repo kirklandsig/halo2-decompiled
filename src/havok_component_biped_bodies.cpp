@@ -16,7 +16,7 @@
 enum
 {
 	_biped_ragdoll_mode_active = 1,
-	_biped_ragdoll_mode_resting = 2,
+	_biped_ragdoll_mode_frozen = 2,
 	_havok_collision_layer_biped_living = 9
 };
 
@@ -24,9 +24,9 @@ enum
 #define _havok_collision_layer_biped_fallen 10
 #define k_havok_component_ignores_surface_velocity_flag 0x40000
 
-// A fallen biped tries a ragdoll if it has a physics model and either the ragdoll is active or
-// definition bit 11 is set. If no bodies result, it falls back to a single body on the fallen
-// layer even if the ragdoll is at rest.
+// A fallen biped uses its physics model if the ragdoll is active or definition bit 11 is set.
+// Bit 11 also prevents biped_update_ragdoll from starting an active ragdoll.
+// If the model yields no bodies, the single-body fallback requests layer 10 even when frozen.
 // @retail 0x1d6b80
 void havok_component_build_biped_bodies(s_havok_component *component)
 {
@@ -48,7 +48,9 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 		if (!component->rigid_bodies.size)
 		{
 			havok_component_release_bodies(component);
-			havok_component_add_character_body(component, &definition->biped.physics, physics_state, _havok_collision_layer_biped_living, _havok_collision_layer_biped_fallen, is_crouched, is_fallen);
+			havok_component_add_character_body(component, &definition->biped.physics, physics_state,
+				_havok_collision_layer_biped_living, _havok_collision_layer_biped_fallen,
+				is_crouched, is_fallen);
 		}
 		else
 		{
@@ -57,7 +59,10 @@ void havok_component_build_biped_bodies(s_havok_component *component)
 	}
 	else
 	{
-		// Resting ragdolls move up by one from the fallen layer (10 to 11).
-		havok_component_add_character_body(component, &definition->biped.physics, physics_state, _havok_collision_layer_biped_living, _havok_collision_layer_biped_fallen + (biped->ragdoll_mode == _biped_ragdoll_mode_resting), is_crouched, is_fallen);
+		// A frozen ragdoll requests fallen layer 11 here. Physics flag bit 6 can still force layer 10.
+		havok_component_add_character_body(component, &definition->biped.physics, physics_state,
+			_havok_collision_layer_biped_living,
+			_havok_collision_layer_biped_fallen + (biped->ragdoll_mode == _biped_ragdoll_mode_frozen),
+			is_crouched, is_fallen);
 	}
 }

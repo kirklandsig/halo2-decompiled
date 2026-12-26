@@ -35,7 +35,7 @@ PRIVATE inline bool unit_request_revival_hold(long unit_index, short hold_ticks,
 // Keep an allied unit's character when possible. Otherwise the biped tag chooses the
 // character for the new actor. The unit can revive even if no actor is created.
 // @retail 0x1e0dc0
-long actor_initialize_parent(short team, long unit_index, short animation_variant, short squad_index)
+long actor_initialize_parent(short creature_team, long unit_index, short animation_variant, short squad_index)
 {
 	long actor_index = NONE;
 	// Keep these arguments on the stack across the revival calls.
@@ -44,11 +44,12 @@ long actor_initialize_parent(short team, long unit_index, short animation_varian
 	const short *squad_reference = &squad_index;
 	s_biped_record *unit = (s_biped_record *)ai_object_get(*unit_reference);
 	unit_revive(*unit_reference);
+	// Apply the old character's vitality limits before choosing the new actor's character.
 	actor_initialize_unit_loadout(NONE, unit->character_definition_index, *unit_reference, NONE, NONE);
 
 	long character_index;
 	if (unit->character_definition_index != NONE &&
-		(unit->team == team || game_has_team_alliance(unit->team, team)))
+		(unit->team == creature_team || game_has_team_alliance(unit->team, creature_team)))
 		character_index = unit->character_definition_index;
 	else
 		character_index = ((s_biped_definition *)g_tag_instances[unit->definition_index & 0xffff].bytes)->

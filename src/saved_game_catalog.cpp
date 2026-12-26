@@ -489,7 +489,7 @@ void game_variant_build_matchmaking_preset(long preset, s_game_variant *variant)
 	wcsncpy(name, source, k_variant_name_limit);
 	name[k_variant_name_limit] = 0;
 	variant->living_player_limit = k_variant_player_limit;
-	variant->unknown74 = k_variant_setting_0f_limit;
+	variant->menu_setting_0f = k_variant_setting_0f_limit;
 	switch (preset)
 	{
 	case _matchmaking_preset_slayer_duel:

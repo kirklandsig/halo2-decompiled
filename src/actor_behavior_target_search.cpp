@@ -34,7 +34,7 @@ enum
 short __stdcall actor_behavior_search_choose(long actor_index, short level, t_slot_choice_argument candidate_slot);
 bool __stdcall actor_behavior_after_search_move(long actor_index, s_slot *slot);
 
-// Priority 3 while the actor tracks a target that is out of sight and whose search is not over.
+// Priority 3 while the search is unfinished and the actor remembers the target or is reacquiring it.
 // @retail 0x1b5a20
 short __stdcall actor_behavior_search_priority(long actor_index)
 {
@@ -81,7 +81,7 @@ short __stdcall actor_behavior_search_evaluate(long actor_index, s_slot *slot, b
 					result = g_actor_behavior_result_continue;
 				}
 			}
-			// Keep the full handler test here for the original compiler. It assumes a tracking view.
+			// The timeout above can finish the search. This test assumes the target still has a tracking view.
 			if (view->is_search_finished &&
 				g_actor_behavior_handler_table[_behavior_after_search]->disabled_decision_stamp != g_actor_behavior_decision_stamp &&
 				(g_actor_behavior_handler_table[_behavior_after_search]->mask & g_actor_behavior_state_mask) == g_actor_behavior_state_mask &&
@@ -124,7 +124,7 @@ bool __stdcall actor_behavior_search_start(long actor_index, s_slot *slot)
 			real draw = random_next_real(&g_random_seeds->deterministic_seed, __FILE__, __LINE__);
 			state->callout_delay_ticks = (short)real_to_long((k_minimum_search_callout_seconds + (draw + draw)) *
 				g_game_time_globals->ticks_per_second);
-			// Check the clump now as well as on the scheduled tick. The first result is discarded.
+			// Check the clump now as well as on the scheduled tick. The first result is discarded, as in the original.
 			clump_can_announce_search(node->prop_index, actor_index, actor->clump_index);
 		}
 	}
@@ -140,7 +140,7 @@ void __stdcall actor_behavior_search_stop(long actor_index, s_slot *slot)
 	actor->can_share_sightings = false;
 }
 
-// Resume the search if the actor loses the target again before arrival.
+// Go back to target search if a target calls for one again before arrival.
 // @retail 0x1b5ee0
 short __stdcall actor_behavior_after_search_evaluate(long actor_index, s_slot *slot, bool active)
 {
@@ -198,7 +198,7 @@ bool prop_search_record_area(long prop_index)
 	return true;
 }
 
-// Checks the last five areas searched for this prop. The pointers match the original's code.
+// Check only completed areas. The current area enters the history when prop_search_record_area runs.
 // @retail 0x1b6070
 bool prop_search_has_visited_area(long prop_index, short zone_index, short area_index)
 {
@@ -324,7 +324,7 @@ short __stdcall actor_behavior_search_choose(long actor_index, short level, t_sl
 				view->search_flags[k_search_restart_index] = 0;
 				state->header.child_index = NONE;
 			}
-			// The original callback passes the whole slot address through this argument.
+			// Read the full address of the candidate slot even though the console callback declares a bool.
 			result = actor_behavior_choose_looping(actor_index, *(long *)&candidate_slot, level);
 			if (result == g_actor_behavior_result_none)
 				prop_search_finish(actor->prop_ref_index, _search_finish_silently, actor_index);

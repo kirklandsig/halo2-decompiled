@@ -15,6 +15,7 @@
 
 #define k_source_probe_spacing 0.25f
 #define k_target_probe_spacing 0.1f
+#define k_sight_short_line_distance 1.0f
 #define k_sight_near_source_distance 1.0f
 #define k_sight_near_target_distance 4.0f
 
@@ -22,19 +23,21 @@
 // Otherwise classify an obstruction by its distance from each end of the line.
 // @retail 0x1c8df0
 short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *source, point3f const *target, short target_cluster,
-	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles, bool accepts_any_hit, long *blocker_index)
+	long ignore_object_index, long probe_mode, bool ignores_breakable_surfaces, bool ignores_vehicles,
+	bool accepts_any_hit, long *blocker_index)
 {
 	short category;
-	real clear_fraction;
-	long blocking_index = NONE;
+	real hit_fraction;
+	long hit_object_index = NONE;
 	if (blocker_index)
 		*blocker_index = NONE;
 
 	// Skip all traces if the clusters cannot see each other.
-	if (source_cluster != NONE && target_cluster != NONE && !(char)structure_cluster_can_see_cluster(source_cluster, target_cluster))
+	if (source_cluster != NONE && target_cluster != NONE &&
+		!(char)structure_cluster_can_see_cluster(source_cluster, target_cluster))
 	{
 		category = _sight_blocked;
-		clear_fraction = 0.0f;
+		hit_fraction = 0.0f;
 	}
 	else
 	{
@@ -47,7 +50,7 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 		if (ignores_vehicles)
 			trace_flags &= ~k_collision_vehicle_flag;
 
-		// Save the center hit in case a side probe finds a gap.
+		// Save the center hit for distance classification and blocker reporting.
 		bool is_center_clear;
 		{
 			vector3f direction;
@@ -57,8 +60,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 			else
 			{
 				is_center_clear = false;
-				clear_fraction = collision.t;
-				blocking_index = collision.struck_object_index;
+				hit_fraction = collision.t;
+				hit_object_index = collision.struck_object_index;
 			}
 		}
 
@@ -95,8 +98,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 							ignore_object_index, NONE, &collision);
 					if (probes_disagree)
 					{
-						blocking_index = collision.struck_object_index;
-						clear_fraction = collision.t;
+						hit_object_index = collision.struck_object_index;
+						hit_fraction = collision.t;
 					}
 				}
 				else
@@ -108,7 +111,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 							ignore_object_index, NONE, &collision);
 				}
 			}
-			// Only a clear center needs the reverse probes beside and below the target.
+			// Mode 2 probes from beside and below the target back toward the source.
+			// A blocked center already settles the result in this mode.
 			else if (is_center_clear)
 			{
 				point3f left_point;
@@ -133,8 +137,8 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 						ignore_object_index, NONE, &collision);
 				if (probes_disagree)
 				{
-					blocking_index = collision.struck_object_index;
-					clear_fraction = collision.t;
+					hit_object_index = collision.struck_object_index;
+					hit_fraction = collision.t;
 				}
 			}
 			else
@@ -154,11 +158,11 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 			vector3f offset;
 			vector3d_from_points3d(source, target, &offset);
 			real distance = magnitude3d(&offset);
-			if (distance < k_sight_near_source_distance)
+			if (distance < k_sight_short_line_distance)
 				category = _sight_blocked;
-			else if (distance * clear_fraction < k_sight_near_source_distance)
+			else if (distance * hit_fraction < k_sight_near_source_distance)
 				category = _sight_blocked_near_source;
-			else if (!accepts_any_hit && (1.0f - clear_fraction) * distance < k_sight_near_target_distance)
+			else if (!accepts_any_hit && (1.0f - hit_fraction) * distance < k_sight_near_target_distance)
 				category = _sight_blocked_near_target;
 			else
 				category = _sight_blocked;
@@ -166,14 +170,15 @@ short __stdcall ai_rate_line_of_sight(short source_cluster, point3f const *sourc
 	}
 
 finish:
-	// Only nearest-hit mode reports a blocker. The last saved hit fraction scales the original
+	// Report a blocker only if the center trace requested the nearest hit. A side probe can
+	// supply the blocker even though it accepts any hit. The saved fraction scales the center
 	// line length, so the 4-unit test measures from the source for a reversed probe.
 	if (blocker_index && !accepts_any_hit && category >= _sight_partial)
 	{
 		vector3f line;
 		vector3d_from_points3d(source, target, &line);
-		if ((1.0f - clear_fraction) * magnitude3d(&line) < k_sight_near_target_distance)
-			*blocker_index = blocking_index;
+		if ((1.0f - hit_fraction) * magnitude3d(&line) < k_sight_near_target_distance)
+			*blocker_index = hit_object_index;
 	}
 	return category;
 }

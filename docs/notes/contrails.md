@@ -4,9 +4,10 @@
 bitmap at stage 0 and reads the blend mode at `0x2a`. For ribbons `contrail_set_draw_state`
 passes the shader at tag offset `0x3c` with all call flags clear.
 
-Byte `0x2e` controls sampling. Bits 1 and 2 choose addressing independently for U and V. Bit 0
-selects filter value 1 instead of 2 for magnification, minification and mip filtering. Mask 2 at
-`0x28` requests extra combiners.
+In `sampler_flags` at `0x2e`, bit 1 clamps U and bit 2 clamps V. Each coordinate wraps
+when its bit is clear. Bit 0 selects point filtering (1) instead of linear filtering (2)
+for magnification, minification and mip filtering. Mask 2 in `combiner_flags` at `0x28`
+requests extra combiners for a bright core.
 
 The transform starts as the identity. Call flag `0x20` fills its rows from the columns of the
 frame rotation and adds the camera position. The device receives three vertex shader constants

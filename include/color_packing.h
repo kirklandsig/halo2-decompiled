@@ -1,5 +1,5 @@
-/* Turns colors with components from 0 to 1 into 32 bit pixels: 8 bits each for alpha, red, green and blue,
-   with alpha on top. */
+/* Packing colors into pixels. Each channel is multiplied by 255 and rounded without clamping.
+   Inputs run from 0 to 1. The bytes from high to low are alpha, red, green and blue. */
 
 #ifndef COLOR_PACKING_H
 #define COLOR_PACKING_H

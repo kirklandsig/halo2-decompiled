@@ -48,22 +48,22 @@ struct s_mapping_scenario
 	s_mapping_definition *definitions;
 };
 
-// Only live scenery in a cluster contributes an object index. The placement check ignores
-// the automatic placement flag but still enforces any explicit BSP mask.
+// Skip scenery outside a cluster or pending deletion (header flag 0x10).
+// The placement check ignores the automatic placement flag but still enforces any explicit BSP mask.
 // Scenario mapping indices start at one. Zero leaves the object out of the table.
 // @retail 0x1edc10
 void havok_scenery_map_rebuild()
 {
 	s_record_pool *data = g_object_headers;
 	memset(g_havok_scenery_map, 0xff, 8000);
-	long previous = NONE;
+	long previous_slot = NONE;
 	for (;;)
 	{
-		long index = data_next_absolute_index_inlined(data, previous + 1);
+		long index = data_next_absolute_index_inlined(data, previous_slot + 1);
 		if (index == NONE) return;
 		s_mapping_header *header = (s_mapping_header *)(data->data + data->size * index);
 		long object_index = (header->salt << 16) | index;
-		previous = index;
+		previous_slot = index;
 		if (header->cluster != NONE && ((1 << header->type) & k_object_scenery_flag) && !(header->flags & 0x10))
 		{
 			s_mapping_object *object = ((s_mapping_header *)(*(byte *volatile *)&data->data))[object_index & 0xffff].object;

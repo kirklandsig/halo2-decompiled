@@ -9,16 +9,16 @@
 
 // The collector swaps each penetrating pair back before reporting it.
 // @retail 0x2ed0b0
-void __cdecl havok_transform_query_penetrations_swapped(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_transform_query_penetrations_swapped(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {
 	c_havok_reversed_pair_collector swapped(collector);
-	havok_transform_query_penetrations(b, a, input, &swapped);
+	havok_transform_query_penetrations(wrapped_body, other_body, input, &swapped);
 }
 
 // The collector reports each closest point from the opposite side of the pair.
 // @retail 0x2ed110
-void __cdecl havok_transform_query_closest_points_swapped(void const *a, void const *b, void const *input, void *collector)
+void __cdecl havok_transform_query_closest_points_swapped(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {
 	c_havok_reversed_point_collector flipped(collector);
-	havok_transform_query_closest_points(b, a, input, &flipped);
+	havok_transform_query_closest_points(wrapped_body, other_body, input, &flipped);
 }

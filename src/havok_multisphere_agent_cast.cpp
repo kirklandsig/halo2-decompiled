@@ -21,7 +21,7 @@ void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_chil
 	s_havok_transform_agent_placement placement(*(s_havok_transform_agent_placement const *)multisphere_body->placement);
 	c_havok_sphere_shape sphere(0.0f);
 	s_havok_sphere_body child(multisphere_body, &placement);
-	s_havok_sphere_entry const *entry = agents.entries;
+	s_havok_sphere_entry const *first_entry = agents.entries;
 	for (long i = agents.entry_count - 1; i >= 0; --i)
 	{
 		__m128 const &point = shape->spheres[i];
@@ -32,6 +32,6 @@ void c_havok_multisphere_agent::havok_multisphere_agent_linear_cast(s_havok_chil
 		sphere.radius = ((float const *)&point)[3];
 		child.shape = &sphere;
 		child.key = i;
-		entry->agent->slot_3(&child, other_body, input, collector, start_collector);
+		first_entry->agent->slot_3(&child, other_body, input, collector, start_collector);
 	}
 }

@@ -1,7 +1,6 @@
 // @flags /O2 /Gr
 /* The memory for decoded WMA sound, which the game has only in the shared memory stage. */
 
-#include "base_definitions.h"
 #include "sound_wma_memory.h"
 #include "game_memory_stage_callbacks.h"
 #include "sound_stream_codecs.h"

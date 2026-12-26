@@ -22,7 +22,8 @@
 #include "network_session_leave_query.h"
 #include "session_local_users.h"
 
-/* The limits of what the settings update sends of the matchmaking progress. */
+/* The session parameters message has 4 bits per search step, 6 for the result count and 10 each
+   for the public player count and remaining seconds. See network_session_messages.h. */
 enum
 {
 	k_maximum_search_step = 15,
@@ -63,7 +64,8 @@ bool __stdcall network_session_manager_player_counts(long players, long maximum,
 	{
 		long stage = network_session_manager_get_stage();
 		if (stage == _matchmaking_step_gathering || stage == _matchmaking_step_registering)
-			result = matchmaking_get_player_counts(&g_session_lifecycle_state.state_matchmaking, (long *)players, (long *)maximum, (long *)minimum);
+			result = matchmaking_get_player_counts(&g_session_lifecycle_state.state_matchmaking,
+				(long *)players, (long *)maximum, (long *)minimum);
 	}
 	return result;
 }
@@ -171,7 +173,9 @@ PRIVATE __forceinline void network_session_can_lead_join(const c_network_game_se
 // @retail 0x59280
 void network_session_manager_check_joining_leader(void)
 {
-	if (g_session_lifecycle_state.initialized && g_session_lifecycle_state.state == _session_manager_state_joining && !g_session_lifecycle_state.state_joining.join_result)
+	if (g_session_lifecycle_state.initialized &&
+		g_session_lifecycle_state.state == _session_manager_state_joining &&
+		!g_session_lifecycle_state.state_joining.join_result)
 	{
 		c_network_game_session *session = g_session_lifecycle_state.state_joining.owner->party_session;
 		bool can_lead = false;
@@ -222,7 +226,8 @@ void network_session_manager_update(void)
 		if (ONLINE_ROUND->state && !network_session_manager_find_session(
 			(s_network_session_list *)g_session_lifecycle_state.session_list, &ONLINE_ROUND->session_id))
 		{
-			// The original tests the round's state a second time.
+			// The original tests the round's state a second time. Losing the session here still allows the round's
+			// statistics.
 			if (ONLINE_ROUND->state)
 			{
 				ONLINE_ROUND->should_end_early = true;
@@ -377,7 +382,8 @@ void network_session_manager_request_matchmaking_stop(void)
 	}
 }
 
-/* On failure the flag is read and written back, which only the original compiler needs. */
+/* A failed request leaves the caller's flag unchanged. On failure the flag is read and written back, which only the
+   original compiler needs. */
 PRIVATE __forceinline void network_session_manager_request_lobby(c_network_game_session *session, bool *is_requested)
 {
 	if (network_session_parameters_set_mode(session, _network_session_mode_lobby))
@@ -545,6 +551,7 @@ void session_property_value_set_waiting_for_members(s_session_property_value *va
 	value->kind = _matchmaking_progress_waiting_for_members;
 }
 
+/* The owner begins at the manager's state field, just past the initialization flag and padding. */
 #define SESSION_OWNER ((s_session_owner *)&g_session_lifecycle_state.state)
 #define SESSION_STATE(state) ((s_session_state_view *)&(state))
 
@@ -562,19 +569,32 @@ bool network_session_manager_initialize(long out_of_band_sender, long channel_mo
 	SESSION_OWNER->session_owner_initialize(out_of_band_sender, channel_monitor, session_list, party_session, joining_session,
 		match_session, &g_session_lifecycle_state.client);
 	s_session_owner_view *owner = (s_session_owner_view *)SESSION_OWNER;
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_none), owner, _session_manager_state_none, false, false);
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_pre_game), owner, _session_manager_state_pre_game, true, false);
+
+	// The last two arguments say whether to exit on party loss and whether to keep the match session on entry.
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_none), owner,
+		_session_manager_state_none, false, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_pre_game), owner,
+		_session_manager_state_pre_game, true, false);
 	g_session_lifecycle_state.state_pre_game.matchmaking = &g_session_lifecycle_state.state_matchmaking;
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_game), owner, _session_manager_state_start_game, true, false);
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_game), owner, _session_manager_state_in_game, true, false);
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_game), owner, _session_manager_state_post_game, true, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_game), owner,
+		_session_manager_state_start_game, true, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_game), owner,
+		_session_manager_state_in_game, true, false);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_game), owner,
+		_session_manager_state_post_game, true, false);
+
 	session_state_joining_initialize(&g_session_lifecycle_state.state_joining, SESSION_OWNER);
 	g_session_lifecycle_state.state_matchmaking.session_state_matchmaking_initialize(SESSION_OWNER);
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_match), owner, _session_manager_state_start_match, true, true);
+
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_start_match), owner,
+		_session_manager_state_start_match, true, true);
 	g_session_lifecycle_state.state_start_match.status = _matchmaking_status_inactive;
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_match), owner, _session_manager_state_in_match, true, true);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_in_match), owner,
+		_session_manager_state_in_match, true, true);
 	g_session_lifecycle_state.state_in_match.leave_time = 0;
-	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_match), owner, _session_manager_state_post_match, true, true);
+	session_state_initialize(SESSION_STATE(g_session_lifecycle_state.state_post_match), owner,
+		_session_manager_state_post_match, true, true);
+
 	session_listings_initialize(SESSION_OWNER, &g_session_lifecycle_state.state_matchmaking);
 	g_session_lifecycle_state.initialized = true;
 	return true;

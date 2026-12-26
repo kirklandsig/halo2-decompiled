@@ -15,6 +15,7 @@ public:
 // @retail 0x2dffa0
 void c_havok_endpoint_array_view::remove_two(int first, int second)
 {
+	// Endpoints between the two gaps move down one slot. Those beyond both gaps move down two.
 	long *cursor = data + first;
 	long *end = data + second - 1;
 	for (; cursor < end; cursor++)

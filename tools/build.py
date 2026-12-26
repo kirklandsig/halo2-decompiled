@@ -1,7 +1,9 @@
 """Build the checker image with python tools/build.py and print its map path.
 
-The full build writes build/halo2.exe and build/halo2.map. Pass units to
-build() for a reduced image with unresolved references allowed.
+tools/check.py calls build() to compile the sources with generated stand-in
+callers and link build/halo2.exe and build/halo2.map. Its --fast mode and
+the permuter can pass selected source paths in units to build a reduced
+image with unresolved references allowed.
 """
 import contextlib
 import json
@@ -36,11 +38,13 @@ D3D_LIBRARY = 'd3d8ltcg.lib'
 D3D_OBJECTS = ['d3ddev', 'state', 'vshader', 'd3dbase', 'present', 'clear', 'pshader', 'pusher', 'drawprim',
                'resource', 'surface', 'dxgcreate', 'floatmath', 'math', 'pixeljar', 'mpcore', 'mpintr', 'mpdac',
                'mpmode', 'lazy', 'shadersnapshot', 'mphal', 'pushres', 'debug', 'combiner']
-# Two functions of d3d8ltcg.lib whose addresses the build holds in generated globals, as it does for a function whose
-# marker says "standard". Retail's link knew no alignment for them: neither realigns its stack, both take every argument
-# on the stack (`ret 4`, `ret 0x18`) from callers that are all LTCG code, and 0x289e0 enters 0x14ac0, which calls both,
-# at both stack parities (its own call at +0x11c, and through 0x14b60, its call at +0xed). With every caller known, the
-# link instead assumes an 8-byte aligned entry and pads 0x14ac0, 0x14b60 and their callers.
+# Hold these two d3d8ltcg.lib addresses in generated globals, as for a "standard"
+# marker. Otherwise LTCG sees every caller, assumes 8-byte stack alignment on
+# entry and adds padding to 0x14ac0, 0x14b60 and their callers.
+# In retail neither function realigns the stack. Both take all arguments on
+# the stack (`ret 4`, `ret 0x18`) even though all callers use LTCG.
+# 0x14ac0 calls both functions. 0x289e0 reaches it with two different stack
+# alignments, directly at +0x11c and through 0x14b60 at +0xed.
 LIBRARY_OUTSIDE = [
     ('D3DDevice_SetViewport', 'void const *'),
     ('D3DDevice_Clear', 'unsigned long, void const *, unsigned long, unsigned long, float, unsigned long'),
@@ -49,50 +53,57 @@ D3D_FOLDER = 'd3d8ltcg'  # build/d3d8ltcg: the D3D_OBJECTS, extracted from the S
 EXE_NAME = 'halo2.exe'
 MAP_NAME = 'halo2.map'
 REDUCED_NAME = 'reduced'  # build(units=...): build/reduced.img, build/reduced.map, build/gen/entry_reduced.cpp
-# Ballast keeps LTCG above the size where inlining decisions change.
+# /d2inlT sets the starting limit for the whole link. At this program size
+# the compiler subtracts 10, giving an inlining limit of 71 (docs/INLINE_LIMIT.md).
 INLINE_THRESHOLD = 81
 # LTCG walks from entry depth first. The first function it reaches in a
 # cycle keeps the declared convention. Visit these before file order so
 # each cycle closes at the same function as in retail.
 ENTRY_FIRST = [0x1fbac0, 0xbab40, 0xcbf60, 0x20d0c0, 0x25d020, 0x1d1260, 0xdbc80]
-BALLAST_FUNCTIONS = 9000  # comfortably past the size where inlining changed
+# Keep even reduced builds above the program size where the inlining limit drops by 10.
+BALLAST_FUNCTIONS = 9000
 
 
 def object_file_ok(path):
-    """Whether path holds a whole object of the kind the SDK's compiler and lib
-    tool write: an i386 COFF object, or the anonymous object /GL gives (LTCG).
-    It is judged by its headers, whose recorded end (the COFF string table's,
-    or the anonymous object's data size) must lie within the file, so an empty
-    or cut-short file is refused. File times play no part."""
+    """Check an SDK object for missing or truncated data, regardless of its age.
+    For an anonymous /GL object, check the data size in its header. For an
+    i386 COFF object, check the bounds of the sections and tables. Return
+    False if the file cannot be read or fails these checks."""
     try:
-        with open(path, 'rb') as f:
-            head, size = f.read(32), os.fstat(f.fileno()).st_size
+        with open(path, 'rb') as obj_file:
+            # The anonymous header is 32 bytes. The ordinary COFF header is 20.
+            head, size = obj_file.read(32), os.fstat(obj_file.fileno()).st_size
             if len(head) < 20:
                 return False
             signature, machine = struct.unpack_from('<I2xH', head)
-            if signature == 0xFFFF0000:  # anonymous object: Sig1 0, Sig2 0xffff, Version, Machine, ..., SizeOfData
+            if signature == 0xFFFF0000:  # anonymous object signatures 0 and 0xffff
+                # The SDK writes version 1 at offset 4, i386 (0x14C) at 6 and the data size at 28.
                 return (len(head) == 32 and machine == 0x14C and struct.unpack_from('<H', head, 4)[0] == 1
                         and 0 < struct.unpack_from('<I', head, 28)[0] <= size - 32)
+            # COFF has 40-byte section headers and 18-byte symbols. The string
+            # table follows the symbols and starts with its own four-byte size.
             machine, sections, _, symbols_at, symbols, optional = struct.unpack_from('<HHIIIH', head)
             strings_at = symbols_at + 18 * symbols
             if machine != 0x14C or not sections or optional or 20 + 40 * sections > symbols_at or strings_at + 4 > size:
                 return False
             table_end = 20 + 40 * sections
-            f.seek(20)
+            obj_file.seek(20)
             for _ in range(sections):
-                section = f.read(40)
+                section = obj_file.read(40)
                 if len(section) != 40:
                     return False
                 length, raw, reloc, line, nrel, nline, flags = struct.unpack_from('<IIIIHHI', section, 16)
                 # Uninitialized data has a logical size and no bytes on disk.
                 if raw == 0 and flags & 0x80:
                     length = 0
+                # Each relocation occupies 10 bytes and each line-number record occupies 6.
                 for start, count in ((raw, length), (reloc, 10 * nrel), (line, 6 * nline)):
                     if count and (start < table_end or start + count > symbols_at):
                         return False
-            f.seek(strings_at)
-            length = f.read(4)
-            return len(length) == 4 and 4 <= struct.unpack('<I', length)[0] <= os.fstat(f.fileno()).st_size - strings_at
+            obj_file.seek(strings_at)
+            size_bytes = obj_file.read(4)
+            return (len(size_bytes) == 4
+                    and 4 <= struct.unpack('<I', size_bytes)[0] <= os.fstat(obj_file.fileno()).st_size - strings_at)
     except OSError:
         return False
 
@@ -108,7 +119,7 @@ def compile_flags(flags):
     it = iter(flags)
     for flag in it:
         if flag.startswith(('/Fo', '-Fo')):
-            if len(flag) == 3:
+            if len(flag) == 3:  # A bare /Fo or -Fo takes the next argument as its path.
                 next(it, None)
         else:
             result.append(flag)
@@ -116,7 +127,9 @@ def compile_flags(flags):
 
 
 def compile_object(obj, args, cwd, xdk, lease):
-    # obj is constructed by the build, never inferred from source flags.
+    """Compile to the build's chosen object path under the writer lease.
+    Retry once on timeout or a successful exit with an incomplete object.
+    Leave the .building marker for BuildPlan.compile_pending to clear."""
     args = [*args, '/Fo' + obj]
     open(obj + '.building', 'a').close()
     try:
@@ -142,7 +155,9 @@ def compile_object(obj, args, cwd, xdk, lease):
 
 
 def parallel_compile(pending, jobs, compile_one):
-    # At most jobs outstanding. Observe all completed failures before refilling.
+    """Run compile_one(*request) for each request in pending, with at most
+    jobs outstanding. Check completed requests before submitting more.
+    On failure, cancel queued work and wait for running compilers to finish."""
     requests = iter(pending)
     pool = ThreadPoolExecutor(jobs)
     try:
@@ -163,10 +178,10 @@ def parallel_compile(pending, jobs, compile_one):
 
 
 def d3d_objects(root, xdk, **tool_options):
-    """The paths of the D3D_OBJECTS, in order, in build/d3d8ltcg. They are
-    extracted from the SDK's d3d8ltcg.lib with its lib tool, and extracted
-    again only when the library changes (its size and time, which a stamp
-    file in the folder records)."""
+    """Return the paths of the extracted D3D_OBJECTS in link order.
+    Reuse build/d3d8ltcg when every object passes object_file_ok and
+    extracted.txt matches the SDK library's name, size and modification time.
+    Otherwise extract all the members again with the SDK's lib tool."""
     library = os.path.join(xdk, 'lib', D3D_LIBRARY)
     if not os.path.isfile(library):
         raise SystemExit(f'{library} not found: the build links {len(D3D_OBJECTS)} of its members as objects '
@@ -181,7 +196,8 @@ def d3d_objects(root, xdk, **tool_options):
                 return paths
     os.makedirs(folder, exist_ok=True)
     members = {}  # a member's file name: its paths in the library
-    for line in filter(None, map(str.strip, run_tool('Lib.Exe', ['/LIST', library], folder, xdk, **tool_options).splitlines())):
+    for line in filter(None, map(str.strip, run_tool(
+            'Lib.Exe', ['/LIST', library], folder, xdk, **tool_options).splitlines())):
         members.setdefault(re.split(r'[\\/]', line)[-1].lower(), []).append(line)
     for stem, path in zip(D3D_OBJECTS, paths):
         found = members.get(f'{stem}.obj', [])
@@ -205,13 +221,14 @@ def stale(target, sources, newest_header):
 
 
 def _needs_compile(obj, sources, newest_header):
-    """stale, or the object is not whole (see object_file_ok)."""
+    """Recompile a stale or incomplete object, or one whose .building
+    marker shows that the build did not confirm a successful compile."""
     return os.path.exists(obj + '.building') or stale(obj, sources, newest_header) or not object_file_ok(obj)
 
 
 def source_flags(flags):
-    """What every source in src/ is compiled with, whatever files.json says:
-    LTCG, and the register calling convention retail's code uses."""
+    """Prepend the defaults for link-time code generation (/GL) and register
+    arguments (/Gr). A source can override them with later flags such as /GL-."""
     return ['/GL', '/Gr', *flags]
 
 
@@ -226,8 +243,8 @@ def file_flags(text, name, config):
 
 
 def source_names(root):
-    """The sources in the order the build takes them: config/source_order.txt's (which says why), then the files it does
-    not list, by name."""
+    """Return the .cpp names directly under src/ in link order.
+    Follow config/source_order.txt, then append unlisted files alphabetically."""
     src = os.path.join(root, 'src')
     if not os.path.isdir(src):
         return []
@@ -239,10 +256,10 @@ def source_names(root):
     return sorted((n for n in os.listdir(src) if n.endswith('.cpp')), key=lambda n: (place.get(n, len(place)), n))
 
 
-# path -> ((modification time, size), text or None until read, {what: derived
-# from the text}): a file is read and parsed again only when it changes (stale
-# trusts the same times), so repeated builds in one process (tools/matching/permute.py)
-# parse only the source that changed
+# path -> ((modification time, size), text or None, {what: parsed result})
+# The permuter builds repeatedly in one process. _read reuses each parsed
+# result until the file's modification time or size changes. A cache loaded
+# from disk contains the parsed results without the source text.
 _FILES = {}
 _derived = False  # whether this process derived anything (save_parse_cache)
 
@@ -268,7 +285,8 @@ def _read(path, what=None, derive=None):
 
 
 def _parse_version():
-    """Invalidate parsed markers when the scanner or the build changes."""
+    """Return the modification times and sizes of build.py and standins.py
+    so load_parse_cache can reject results from a different version."""
     return tuple((stat.st_mtime_ns, stat.st_size)
                  for stat in map(os.stat, (__file__, standins.__file__)))
 
@@ -348,6 +366,8 @@ def library_outside(functions=LIBRARY_OUTSIDE):
 
 
 def entry_source(decls, calls):
+    """Return C++ source for the checker entry point, with declarations
+    before entry() and calls to the stand-ins in the supplied order."""
     # no _fltused here: float code pulls __fltused from libcmt (fpinit.obj), and a second one clashes
     return ('/* generated by tools/build.py: the image entry point */\n' + '\n'.join(decls) +
             '\nextern "C" int entry(void)\n{\n' + '\n'.join(calls) + '\n\treturn 0;\n}\n')
@@ -383,28 +403,33 @@ def tu_inputs(root, headers=None):
 
 
 def link_arguments(exe, response, d3d, force=()):
-    """The linker's arguments for an image at exe (its map next to it) of the
-    objects listed in the response file response: the D3D members d3d after
-    them, then the libraries. force is ['/FORCE:UNRESOLVED'] for a reduced
-    image. tools/matching/permute.py --batch links its batch images with these too."""
+    """Return linker arguments for exe and its adjacent map. Link the
+    objects in the response file first, then the D3D members and libraries.
+    Reduced builds pass ['/FORCE:UNRESOLVED'] in force.
+    tools/matching/permute.py --batch also uses these arguments."""
     map_path = os.path.splitext(exe)[0] + '.map'
     return ['/LTCG', '/NODEFAULTLIB', '/ENTRY:entry', '/SUBSYSTEM:CONSOLE', '/MAP:' + map_path, '/MAPINFO:FIXUPS',
             '/FIXED:NO', *force, f'/OUT:{exe}', '@' + tool_arg(response), *d3d, *LIBRARIES]
 
 
 def build(root=ROOT, xdk=None, units=None, image=None, include=(), jobs=1, reuse=False, timings=None):
-    """Builds the image and returns its map's path. units, if given, is the set
-    of sources ('src/<name>.cpp', 'src/stubs/<name>.cpp') of a reduced image
-    (see the module docstring). image, if given, is the path to link the image
-    to, instead of build/halo2.exe or build/reduced.img; its map goes next to
-    it. include lists symbols the link must take in (/INCLUDE), with the
-    library objects that define them. jobs compiles that many stale sources
-    at once; the link takes the objects in the same order whatever it is.
-    reuse keeps the image of the last link when nothing it was
-    linked from has changed since (its objects, their times, the link's
-    arguments; <image>.inputs records them). timings, a dict if
-    given, gets the seconds spent compiling ('compile', of 'compiled' sources)
-    and linking ('link', None when the last image was kept)."""
+    """Build the checker image and return the path to its map.
+
+    root is the source tree and xdk is the SDK's xbox directory.
+    With units=None, build the full image. Otherwise units selects sources
+    by paths such as 'src/foo.cpp' and 'src/stubs/bar.cpp' for a reduced link.
+    image overrides build/halo2.exe or build/reduced.img. The map goes beside it.
+
+    include names symbols to pull in with /INCLUDE, along with the library
+    objects that define them. jobs limits parallel compiles. A value of 1
+    or less compiles sequentially. Link order is independent of jobs.
+
+    reuse allows a completed link to stand when <image>.inputs matches
+    the linker arguments, included symbols and ordered object paths, sizes
+    and modification times.
+    If supplied, the timings dict receives compilation seconds ('compile'),
+    the number of objects compiled ('compiled') and link seconds ('link',
+    None when the image is reused)."""
     image = image or os.path.join(root, 'build', EXE_NAME if units is None else REDUCED_NAME + '.img')
     root = os.path.abspath(root)
     xdk = os.path.abspath(xdk or xdk_dir())
@@ -464,7 +489,9 @@ def write_if_changed(path, text):
 
 
 class BuildPlan:
-    """Queue stale objects in link order. One writer lease covers the entire build."""
+    """Keep all objects in link order and queue only those needing compilation.
+    The build holds the tree's writer lease throughout. The link also takes
+    a lease on the output image, which may lie outside this tree."""
 
     def __init__(self, root, xdk, jobs, timings, lease):
         self.root, self.xdk, self.jobs, self.lease = root, xdk, jobs, lease
@@ -508,6 +535,9 @@ class BuildPlan:
         self.pending.clear()
 
     def add(self, name, depends, args, *, headers=True):
+        """Add an object to the link and compile it if any dependency is newer
+        or the object is incomplete. With headers=True, a change to any header
+        under include/ or src/ also triggers compilation."""
         obj = os.path.join(self.obj_dir, name)
         if _needs_compile(obj, depends, self.newest if headers else 0):
             self.pending.append((obj, args))
@@ -516,6 +546,9 @@ class BuildPlan:
         self.objects.append(obj)
 
     def sources(self, units):
+        """Add the selected src/*.cpp files. For a marked source, compile a
+        generated translation unit that includes it and its stand-in callers.
+        Keep both files as dependencies of the object."""
         for name in source_names(self.root):
             if units is not None and f'src/{name}' not in units:
                 continue
@@ -537,6 +570,8 @@ class BuildPlan:
             self.add(stem + '.obj', depends, ['/c', *compile_flags(source_flags(flags)), *self.includes, compiled])
 
     def add_callers(self, stem, marked):
+        """Record each stand-in's name and priority for entry(). The stable
+        sort in generated_objects preserves source order among equal priorities."""
         for index, marker in standins.callers(marked):
             order = ENTRY_FIRST.index(marker.retail) if marker.retail in ENTRY_FIRST else len(ENTRY_FIRST)
             self.entry.append((order, standins.caller_name(stem, index)))
@@ -544,7 +579,8 @@ class BuildPlan:
             self.entry.append((len(ENTRY_FIRST), standins.vtable_caller_name(stem, index)))
 
     def stubs(self, units):
-        # /O2 without /Gy keeps identical stub bodies from folding together.
+        # STUB_FLAGS spells out the optimizations without /Gy so the linker
+        # keeps identical stub bodies at distinct addresses.
         for name, path in stub_paths(self.root):
             if units is None or f'src/stubs/{name}' in units:
                 self.add(stub_object(name), [path], ['/c', *STUB_FLAGS, *self.includes, path])

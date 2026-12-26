@@ -1,12 +1,14 @@
-// A rigid body: a physics entity with a motion, which holds its pose, velocities and mass.
-// Havok is a third-party physics library.
+/* A rigid body keeps its collision shape and a motion that supplies its pose, velocity and mass. */
+
 #ifndef HAVOK_BODY_MOTION_ENTITY_H
 #define HAVOK_BODY_MOTION_ENTITY_H
+
 #include "havok_tagged_objects.h"
 
 class c_havok_body_motion;
 class c_havok_body_motion_type;
 
+/* The body owns its current motion. A fixed or keyframed motion can retain the dynamic one it replaced. */
 class c_havok_rigid_body : public c_havok_physics_entity
 {
 public:
@@ -15,24 +17,28 @@ public:
 	virtual void *get_type_descriptor();
 
 	char unknown4[8 - 4];
-	void *world;
+	void *world;  /* Null while detached. */
 	void *shape;
-	long unknown10;
-	// Collision queries use the block at motion offset 0x60, which includes the transform at 0x80.
+	long shape_key;  /* NONE for the root shape. */
+	/* Collision queries use the placement inside the current motion. */
 	char *collision_motion;
 	char unknown18[0x3c - 0x18];
-	union { c_havok_body_motion *part; c_havok_body_motion_type *active_motion_object; };
-	// This flag marks a fixed body (motion kind 7).
+	union
+	{
+		c_havok_body_motion *part;
+		c_havok_body_motion_type *active_motion_object;
+	};
+	/* Motion changes set this for fixed bodies. */
 	bool is_immovable;
 	char unknown41[3];
-	// A null pointer means the body belongs to no simulation island.
+	/* Null outside a simulation island. */
 	void *group;
 	char unknown48[4];
 	long friction;
 	long restitution;
 	char unknown54[0xa0 - 0x54];
 
-	// Requests activation if the body belongs to an inactive island.
+	/* Requests activation if the body belongs to an inactive island. */
 	void havok_body_activate_if_inactive();
 };
 

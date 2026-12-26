@@ -1,6 +1,5 @@
 // @flags /O2 /Ob1 /Gr
-/* Questions about the teams of the multiplayer match (g_multiplayer_match_state): the objective item of a
-   team, whether a team has players, and which team with players comes next. */
+/* Looks up objective items by slot and finds teams that still have players in the match. */
 
 #include "game_engine_shared_rules.h"
 #include "game_engine_team_lookup.h"
@@ -16,7 +15,8 @@ static inline bool game_has_teams()
 	return result;
 }
 
-// Finds the first item in this objective slot. Slot 8 holds neutral items.
+// Finds the first item in this slot. The slot identifies a ball in Oddball, a territory in Territories,
+// or a team in Capture the Flag and Assault, where slot 8 holds the neutral objective.
 // @retail 0x15e410
 s_game_engine_object_entry *game_engine_find_objective_entry(short objective_slot)
 {

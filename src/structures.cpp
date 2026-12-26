@@ -41,23 +41,23 @@ enum { k_lightmap_trace_limit = 3 };
 
 /* Whether there is a lightmap for the loaded structure bsp: it must have bitmaps and the checksum of the
    structure. */
-static __forceinline bool structure_bsp_collision_available()
+static __forceinline bool structure_lightmap_available()
 {
 	return g_level_baked_lighting && g_level_baked_lighting->count > 0 && g_loaded_level_section &&
 		g_level_baked_lighting->lighting->bitmap_tag_index != NONE &&
 		g_level_baked_lighting->lighting->checksum == g_loaded_level_section->checksum;
 }
 
-// Finds the triangle at a collision point. On an object with lightmap models it is one of the object's render
-// model. For any other object the level is searched up to 1 unit straight below the point. Scenery gives something
-// only with the lightmap policy for that.
+// Finds the triangle at a collision point. Scenery is eligible only if its lightmap policy is
+// _scenery_lightmap_policy_without_entry. For an eligible object, search its render model if it
+// has usable lightmap data. Otherwise trace one unit straight down for level geometry.
 // @retail 0x14b120
 bool lightmap_triangle_from_collision(s_collision_test_result const *collision, void *triangle_address)
 {
 	bool result = false;
 	byte local_collision[sizeof(s_collision_test_result)];
 	((s_collision_test_result *)local_collision)->material_type = NONE;
-	if (!structure_bsp_collision_available())
+	if (!structure_lightmap_available())
 		return false;
 	s_structure_lightmap_triangle *triangle = (s_structure_lightmap_triangle *)triangle_address;
 	triangle->cluster_index = NONE;
@@ -68,7 +68,8 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 	if (object_index != NONE)
 	{
 		s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-		bool excluded = object->object_type == _object_kind_scenery && scenery_get_lightmap_policy(object_index) != _scenery_lightmap_policy_without_entry;
+		bool excluded = object->object_type == _object_kind_scenery &&
+			scenery_get_lightmap_policy(object_index) != _scenery_lightmap_policy_without_entry;
 		hit = false;
 		bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,
 			&triangle->animation_index);
@@ -76,8 +77,8 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 		{
 			if (!(excluded | found))
 			{
-				hit = collision_trace_line(k_collision_level_geometry_skip_surface_mask_2_mask, &collision->point, g_real_math_down3d, NONE, NONE,
-					(s_collision_test_result *)local_collision);
+				hit = collision_trace_line(k_collision_level_geometry_skip_surface_mask_2_mask,
+					&collision->point, g_real_math_down3d, NONE, NONE, (s_collision_test_result *)local_collision);
 				collision = (s_collision_test_result const *)local_collision;
 			}
 		}
@@ -89,8 +90,9 @@ bool lightmap_triangle_from_collision(s_collision_test_result const *collision, 
 	return result;
 }
 
-/* s_level_cluster and s_structure_instance_definition without their nested records, which gives the code of the
-   original in structure_get_lightmap_triangle */
+/* Flat views of s_level_cluster and s_structure_instance_definition. Both expose the geometry block at 0x28 and the
+   draw geometry at 0x50. s_level_cluster and s_structure_instance_definition without their nested records, which
+   gives the code of the original in structure_get_lightmap_triangle. */
 struct s_flat_cluster
 {
 	byte unknown00[0x28];
@@ -183,7 +185,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 	}
 	else
 	{
-		/* An empty statement, written this way to match the original's code. */
+		/* An empty statement, written this way to match the original's code. Other hit types leave section null. */
 		do {} while (false);
 	}
 
@@ -198,7 +200,8 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 	// Each triangle at the leaf that lies in the plane of the hit
 	if (section)
 	{
-		for (long reference_index = leaf->first_triangle; reference_index < leaf->first_triangle + leaf->triangle_count; reference_index++)
+		for (long reference_index = leaf->first_triangle;
+			reference_index < leaf->first_triangle + leaf->triangle_count; reference_index++)
 		{
 			s_structure_triangle_reference *reference = instance_index == NONE ?
 				&bsp->triangle_references[reference_index] :
@@ -219,7 +222,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 			}
 
 			word *indices = &section->indices[reference->first_index];
-			long unknown;
+			long zero_out;
 			long part_index;
 			long part_offset;
 #if !GAME_BUILD
@@ -228,7 +231,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 			bool valid = true;
 
 			// Look up the triangle's part, load its vertices and test whether they contain the hit point.
-			geometry_part_list_find_index(reference->first_index, (s_geometry_part_list const *)section, &unknown, &part_index, &part_offset);
+			geometry_part_list_find_index(reference->first_index, (s_geometry_part_list const *)section, &zero_out, &part_index, &part_offset);
 			for (long vertex = 0; vertex < k_triangle_vertex_count; vertex++)
 			{
 #if GAME_BUILD
@@ -245,7 +248,7 @@ bool structure_get_lightmap_triangle(s_collision_test_result const *collision, s
 			{
 				triangle->first_index = part_offset;
 				triangle->triangle_index = reference->triangle_index;
-				triangle->unknown18 = unknown;
+				triangle->unknown18 = zero_out;
 				triangle->part_index = part_index;
 				triangle->cluster_index = leaf->cluster_index;
 				triangle->instance_index = collision->geometry_instance_index;
@@ -278,7 +281,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 		triangle->triangle_index = NONE;
 		triangle->render_model_index = NONE;
 		triangle->animation_index = NONE;
-		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & 0xffff].bytes;
+		s_render_model_tag_view *model = (s_render_model_tag_view *)g_tag_instances[model_index & k_model_tag_index_mask].bytes;
 		// The section: that of the permutation that the region shows, at the detail level for the light
 		byte *regions;
 		long region_count;
@@ -339,7 +342,8 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			goto done;
 		// Each triangle at the leaf that was hit, if it lies in the plane of the hit
 		s_structure_leaf *leaf = &node_triangles->leaves[collision->bsp_surface_reference[_bsp_link_to_leaf]];
-		for (long reference_index = leaf->first_triangle; reference_index < leaf->first_triangle + leaf->triangle_count; ++reference_index)
+		for (long reference_index = leaf->first_triangle;
+			reference_index < leaf->first_triangle + leaf->triangle_count; ++reference_index)
 		{
 			if (reference_index < 0 || reference_index >= node_triangles->triangle_count)
 				continue;
@@ -367,7 +371,7 @@ bool __stdcall render_model_get_lightmap_triangle(s_collision_test_result const 
 			{
 				triangle->unknown18 = NONE;
 				triangle->object_index = collision->struck_object_index;
-				// The original searches while part_offset is still NONE, so part_index stays 0.
+				// first_index is still NONE here. The search cannot match a part, so part_index stays 0.
 				triangle->part_index = 0;
 				result = true;
 				s_geometry_part_list const *parts = (s_geometry_part_list const *)section_mesh;
@@ -395,8 +399,9 @@ done:
 }
 
 /* Finds a lightmap triangle along the line. With include_objects, any object type with lightmap models
-   can be hit. Otherwise only scenery and machines can be hit besides level geometry. Scenery requires
-   the lightmap policy for that. The probe receives the starting point of the last attempt. */
+   can be hit. Otherwise only scenery and machines can be hit besides level geometry. Only scenery
+   with policy _scenery_lightmap_policy_without_entry can supply a triangle.
+   The probe receives the starting point of the last attempt. */
 // @retail 0x14af40
 bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3f const *direction,
 	long ignore_object_index, bool excluded, void *triangle_address, point3f *probe)
@@ -409,7 +414,7 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 	bool result = false;
 	*probe = *point;
 	flags = include_objects ? k_collision_lightmap_objects_mask : k_collision_lightmap_scenery_machines_mask;
-	if (!structure_bsp_collision_available())
+	if (!structure_lightmap_available())
 		return false;
 	triangle->cluster_index = NONE;
 	triangle->instance_index = NONE;
@@ -427,8 +432,10 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 		if (object_index != NONE)
 		{
 			s_object_common_datum *object = OBJECT_DATUM_AT(object_index);
-			// The original uses excluded as a local variable and ignores its incoming value.
-			excluded = object->object_type == _object_kind_scenery && ((s_scenery_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->lightmap_policy != _scenery_lightmap_policy_without_entry;
+			// The incoming value of excluded is ignored. Excluded scenery also skips the level trace.
+			excluded = object->object_type == _object_kind_scenery &&
+				((s_scenery_definition *)g_tag_instances[object->definition_index & 0xffff].bytes)->lightmap_policy !=
+					_scenery_lightmap_policy_without_entry;
 			hit = false;
 			bool found = !excluded && object_get_lightmap_models(object_index, &triangle->render_model_index,
 				&triangle->animation_index);
@@ -448,8 +455,10 @@ bool lightmap_trace_triangle(bool include_objects, point3f const *point, vector3
 		}
 		if (hit)
 			result = structure_get_lightmap_triangle((s_collision_test_result *)collision, triangle);
+
 		// A two-sided surface allows two retries, each starting a little farther along the line.
-		if (!result && (((s_collision_test_result *)collision)->bsp_surface_flags[0] & k_surface_two_sided_flag) && ++attempts < k_lightmap_trace_limit)
+		if (!result && (((s_collision_test_result *)collision)->bsp_surface_flags[0] & k_surface_two_sided_flag) &&
+			++attempts < k_lightmap_trace_limit)
 		{
 			probe->x += direction->i * k_lightmap_trace_step;
 			probe->y += direction->j * k_lightmap_trace_step;

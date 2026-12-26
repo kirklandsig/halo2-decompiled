@@ -1,4 +1,5 @@
-/* What actors know of the objects around them. */
+/* A prop is an object or swarm known to a group of actors. Each actor has its own reference
+   to the prop and can track it, remember its last position and search for it. */
 
 #ifndef ACTOR_PROPS_H
 #define ACTOR_PROPS_H
@@ -14,19 +15,24 @@ struct s_prop_node_view;
 struct s_location;
 struct s_prop_motion_sample;
 
-// Nearby loss of an actor of leader_type can prompt retreat. NONE means no such leader.
+/* One entry in g_actor_types_table for each behavior class. A nearby leader's death can prompt retreat. */
 struct s_actor_kind_definition
 {
 	char const *name;
-	short unknown4;
-	short leader_type;
+	short unknown4; /* One for infection, zero for the other classes. */
+	short leader_type; /* Behavior class to follow, or NONE. */
 };
+
+extern char const g_actor_kind_prophet_name[];
+extern s_actor_kind_definition *g_actor_types_table[];
 
 /* Requests a line (0xc2) about an alliance change. The unit has to be within 15 units if it is hostile
    now, 10 if it faces the actor, else 3. A hostile unit that has just attacked the actor counts at any
    distance. */
 void __fastcall prop_announce_allegiance_change(long prop_ref_index, long actor_index);
 
+/* A hostile hit ends close approach. An unidentified hit can still surprise the actor.
+   Without a tracking direction, reverse a damage vector longer than half a unit to locate the source. */
 void __fastcall actor_react_to_attacker(
 	long actor_index, long prop_ref_index, vector3f const *damage_direction);
 
@@ -39,13 +45,17 @@ void __fastcall actor_look_at_event_source(long actor_index, long object_index);
 /* Updates what the actor knows about an exploding projectile and ends its close approach. */
 void __fastcall actor_on_projectile_detonation(long actor_index, long projectile_object_index);
 
-/* Reacts to the death of another actor unless it was an enemy. */
+/* Ignore enemy deaths. Losing a leader or another actor of the same class within eight units
+   can prompt retreat. */
 void __fastcall actor_on_ally_death(long actor_index, long dead_actor_index, long prop_ref_index);
 
 /* Creates the pools for 256 shared props, 1024 references of single actors and 100 tracking records. */
 void __fastcall prop_pools_initialize(void);
 
+/* Start an observation without a sample time, vehicle or valid path location. */
 void __fastcall prop_state_initialize(s_actor_object_observation *state);
+
+/* Clear the tracking history, remembered position and search progress for one observer. */
 void __fastcall prop_view_initialize(s_prop_tracking_view *view);
 
 /* Starts the search for a prop over and allows its search callouts to be made again. */
@@ -61,8 +71,9 @@ void __fastcall actor_forget_prop(long prop_ref_index, long actor_index);
 /* Returns a detection level of three for a recent event of type 3 and zero for any other. */
 short __fastcall prop_ref_get_event_priority(long prop_ref_index);
 
-/* Ends the search. */
-void __fastcall prop_search_finish(long prop_ref_index, short type, long actor_index);
+/* Finish a tracked search. Reasons 1, 2 and 3 can prompt callouts for a timeout, no more
+   places to search or an unreachable position. Only the last marks failure. */
+void __fastcall prop_search_finish(long prop_ref_index, short reason, long actor_index);
 
 /* Marks the search complete for each remembered prop with a tracking view. */
 void __fastcall actor_end_prop_searches(long actor_index);
@@ -70,12 +81,14 @@ void __fastcall actor_end_prop_searches(long actor_index);
 /* Forgets all props the actor remembers without disturbing those it still perceives. */
 void __fastcall actor_forget_remembered_props(long actor_index);
 
+/* Return the observation for this actor's reference. Allies, projectiles and untracked props
+   use the shared observation. Other tracked props use the actor's private copy. */
 s_actor_object_observation *__fastcall prop_state_get_by_index(long prop_ref_index);
 
-/* Returns the tracking view for a prop reference index or null when there is no tracking record. */
-s_prop_tracking_view *__fastcall prop_view_get_by_index(long index);
+/* Return the tracking view for the actor's prop reference or NULL if untracked. */
+s_prop_tracking_view *__fastcall prop_view_get_by_index(long prop_ref_index);
 
-/* Returns the tracking view linked from a prop node or null when the node is untracked. */
+/* Returns the tracking view linked from a prop node or NULL when the node is untracked. */
 s_prop_tracking_view *__fastcall prop_view_get_from_node(s_prop_node *node);
 
 /* Checks whether a tracked prop is remembered and its last known position remains unchecked. */
@@ -91,40 +104,49 @@ bool __fastcall prop_is_last_position_checked(s_prop_node_view *node);
    not a gunner. An untracked prop must be a nonhostile player. */
 bool __fastcall prop_ref_can_be_remembered(s_prop_datum *datum);
 
-/* Frees tracking records of actors inactive for over 15 seconds and outside the loaded structure BSP. */
+/* Return true if any tracking records were freed. First try actors asleep for over 15 seconds
+   and outside the loaded BSP. If fewer than five records are freed, accept either condition,
+   then any sleeping actor. Do nothing until the next reclaim time passes. */
 bool __fastcall prop_tracking_reclaim_inactive();
 
-/* Has the actor call out something it heard while its clump has not spotted an enemy yet: line 0xd if it
-   did not know of the prop before, 0xf if it did. */
+/* Before the clump spots an enemy, request line 0xd for a first notice or 0xf
+   for a prop the actor already knew about. */
 void __fastcall actor_announce_heard_prop(long prop_ref_index, long actor_index, bool is_first_notice);
 
-/* On entering memory, a tracked prop saves its last known position and starts a 30-second timer. */
+/* On entering memory, save a tracked prop's last position and start a 30-second timer.
+   Repeated calls leave the timer running. */
 void __fastcall actor_remember_prop(long prop_ref_index);
 
+/* When the clump already perceives the prop, only certain enemies and player-controlled
+   props need an individual test. */
 bool __fastcall prop_ref_can_test_perception(s_prop_datum *datum);
 
 /* Returns the actor's reference to a prop it has noticed, for an object or for the swarm the object
    belongs to, or NONE. */
 long __fastcall actor_find_known_prop(long actor_index, long object_index);
 
-/* Looks up an object or its swarm even if unnoticed. */
+/* Look up the reference even for an unnoticed object or swarm. With create, an actor able
+   to update perception in its clump may add it. Return NONE for the actor's own objects or on failure. */
 long __fastcall actor_resolve_object_prop(long object_index, long actor_index, bool create);
 
-/* Notices an unknown prop or allocates tracking for a known one and returns the tracking index. The last
-   parameter is the priority. */
+/* Notice an unknown prop or try to allocate tracking at the requested priority.
+   Return the tracking index or NONE. */
 long __fastcall prop_tracking_ensure(long actor_index, long prop_ref_index, short priority);
 
-/* Requests a vehicle exit with line 0x6a for a driver, 0x6b for a gunner or 0x6c for a passenger. */
+/* Request an exit. If accepted, wait 15 seconds before reentry and reserve the seat
+   for five seconds if the player has an AI record. */
 void __fastcall actor_yield_vehicle_seat(long player_index, long actor_index);
 
-/* Deaf squads hear nothing. */
+/* Return 0 for silence, including a deaf squad, or 2 or 3 for an audible sound. Gunfire and
+   event 2 score 3 unless deaf. For other sounds an occupant uses the vehicle's sound level. */
 short __fastcall prop_rate_audibility(
 	long listener_index, long object_index, short event_type, void *origin, void *point,
-	s_location const *location, short sight_result);
+	s_location const *location, short perception_mode);
 
-/* Rates how well the actor sees a prop, from 0 (not at all) to 3. */
+/* Rate the prop from 0 (unseen) to 3 using its sight point and position. Blindness and low
+   activity suppress sight. The optional out_of_range is the address of a flag the caller clears. */
 short __fastcall prop_rate_visibility(
-	long actor_index, long prop_ref_index, bool is_player, short sight_result, void *origin, byte *motion,
+	long actor_index, long prop_ref_index, bool is_player, short perception_mode, void *origin, byte *motion,
 	long out_of_range);
 
 /* An attached hazard prevents a dive and prompts line 0xae. */
@@ -140,10 +162,8 @@ bool __fastcall prop_state_update_from_object(
    Always returns true. */
 bool __stdcall actor_notice_prop(long actor_index, long prop_ref_index, short priority);
 
-/* Hearing gunfire ends close approach. */
+/* End close approach. A hostile prop identifies the shooter. Otherwise the listener can
+   learn about the shooter's target. source_index is the firing actor or NONE. */
 void __fastcall actor_on_hearing_gunfire(long listener_index, long prop_ref_index, long source_index);
-
-extern char const g_actor_kind_prophet_name[];
-extern s_actor_kind_definition *g_actor_types_table[];
 
 #endif

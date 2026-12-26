@@ -16,7 +16,7 @@
 
 void sound_classes_fade_in_map(void);
 
-// The pool also holds ambient loops. Their last two fields have a different meaning.
+// For ambient loops the last two fields hold gain and cluster data; for detached loops source_index holds the end tick.
 struct s_object_looping_sound_slot
 {
 	short salt;
@@ -34,7 +34,6 @@ CHECK_SIZE(s_object_looping_sound_slot, 0x18);
 enum
 {
 	k_maximum_object_looping_sounds = 1024,
-	k_empty_index_byte = 0xff,
 	k_initial_filter_frequency = 8000,
 	k_full_portal_scale = 0xffff
 };
@@ -77,7 +76,7 @@ void object_looping_sounds_initialize_for_new_map(void)
 		data_make_valid_inlined(sounds);
 
 		s_looping_sound_globals *globals = g_object_looping_sound_globals;
-		memset(globals->indices, k_empty_index_byte, sizeof(globals->indices));
+		memset(globals->indices, 0xff, sizeof(globals->indices));
 		globals->latest_sound_end_time = 0;
 		globals->ducking_end_time = 0;
 
@@ -86,7 +85,7 @@ void object_looping_sounds_initialize_for_new_map(void)
 		{
 			globals->scales[j] = scale;
 		}
-		memset(globals->slots, k_empty_index_byte, sizeof(globals->slots));
+		memset(globals->slots, 0xff, sizeof(globals->slots));
 
 		for (long k = 0; k < (long)(sizeof(globals->gains) / sizeof(globals->gains[0])); k++)
 		{
@@ -128,7 +127,7 @@ void object_looping_sounds_initialize_for_new_structure_bsp(void)
 	}
 }
 
-// Each class reads the gain separately before converting it to decibels.
+// Volatile so sound_classes_fade_on_finish reloads and converts the gain for each ambient class.
 PRIVATE real const volatile g_sound_match_end_ambient_gain = 0.2f;
 
 // At the end of a multiplayer match, three ambient classes fade to 0.2 gain and the rest to silence.
@@ -184,9 +183,9 @@ inline short sound_pack_source_angle(real angle)
 
 // Returns the scale stored for a door portal, from 0 to 1, by which sound reaches the clusters behind it.
 // @retail 0x18cac0
-real sound_portal_get_obstruction(long index)
+real sound_portal_get_obstruction(long machine_index)
 {
-	long scale = g_object_looping_sound_globals->scales[index];
+	long scale = g_object_looping_sound_globals->scales[machine_index];
 
 	if (scale == 0)
 	{

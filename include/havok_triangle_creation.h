@@ -11,6 +11,7 @@ struct s_havok_triangle_creation_info;
    and the default convex radius of 0.05. */
 void __cdecl havok_triangle_type_init_description(void *memory);
 
+/* Returns a new triangle with the supplied user value, radius and three corners. */
 c_havok_allocated_triangle *__cdecl havok_triangle_type_create(s_havok_triangle_creation_info const &info);
 
 #endif

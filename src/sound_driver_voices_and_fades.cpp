@@ -59,7 +59,7 @@ struct s_sound_driver_volumes
 	real direct_gain;
 	real direct_hf_gain;
 	real reverb_gain;
-	real fourth_gain;
+	real volume_d;
 	long filter_cutoff;
 	real filter_gain;
 };
@@ -624,7 +624,7 @@ void sound_driver_set_volumes(s_sound_driver_volumes const *volumes)
 	(globals = SOUND_DRIVER_GLOBALS)->direct_gain = CLAMP_TO_RANGE(volumes->direct_gain, 0.0f, 1.0f);
 	globals->direct_hf_gain = CLAMP_TO_RANGE(volumes->direct_hf_gain, 0.0f, 1.0f);
 	globals->reverb_gain = CLAMP_TO_RANGE(volumes->reverb_gain, 0.0f, 1.0f);
-	globals->volume_d = CLAMP_TO_RANGE(volumes->fourth_gain, 0.0f, 1.0f);
+	globals->volume_d = CLAMP_TO_RANGE(volumes->volume_d, 0.0f, 1.0f);
 	globals->filter_cutoff = volumes->filter_cutoff;
 	globals->filter_gain = volumes->filter_gain;
 

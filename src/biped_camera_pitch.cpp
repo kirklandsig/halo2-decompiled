@@ -17,7 +17,7 @@
 
 enum
 {
-	_camera_pitch_curve = 5
+	_camera_pitch_curve = 5  // _transition_curve_cosine eases the movement at both ends.
 };
 
 #define k_camera_pitch_straight_down 1.5707964f
@@ -57,8 +57,8 @@ void biped_camera_get_horizontal_axes(vector3f const *forward, vector3f const *u
 	left2d->j = forward2d->i;
 }
 
-// Downward pitch controls how much of the saved offset to use. The exclusion distance
-// keeps the target in front of the root. Both axis checks discard their results.
+// Downward pitch in radians controls the blend toward the saved camera offset.
+// The exclusion distance sets the minimum forward component in the root's horizontal frame.
 // @retail 0xdf380
 void biped_camera_apply_pitch_offset(long unit_index, point3f *position, vector3f *forward, vector3f *up)
 {

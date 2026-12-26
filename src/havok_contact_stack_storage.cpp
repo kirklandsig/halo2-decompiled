@@ -44,7 +44,9 @@ struct s_havok_contact_scratch_array
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry), k_havok_array_allocation_tag);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_contact_buffer_entry),
+				k_havok_array_allocation_tag);
 		}
 	}
 };
@@ -62,7 +64,9 @@ struct s_havok_stack_contact_array : s_havok_contact_scratch_array
 // @retail 0x317060
 s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 {
-	void *block = havok_contact_stack_allocate((capacity * sizeof(s_havok_contact_buffer_entry) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	void *block = havok_contact_stack_allocate(
+		(capacity * sizeof(s_havok_contact_buffer_entry) + k_havok_stack_alignment_mask) &
+		~k_havok_stack_alignment_mask);
 	capacity_and_flags = capacity | k_havok_array_unowned_flag;
 	stack_capacity = capacity;
 	data = (s_havok_contact_buffer_entry *)block;
@@ -73,5 +77,7 @@ s_havok_stack_contact_array::s_havok_stack_contact_array(long capacity)
 // @retail 0x317100
 s_havok_stack_contact_array::~s_havok_stack_contact_array()
 {
-	g_havok_block_allocator->release_stack(stack_block, (stack_capacity * sizeof(s_havok_contact_buffer_entry) + k_havok_stack_alignment_mask) & ~k_havok_stack_alignment_mask);
+	g_havok_block_allocator->release_stack(stack_block,
+		(stack_capacity * sizeof(s_havok_contact_buffer_entry) + k_havok_stack_alignment_mask) &
+		~k_havok_stack_alignment_mask);
 }

@@ -156,7 +156,8 @@ void c_havok_tree_shape::query_sphere(const __m128 *sphere, s_surface_key_array 
 	((c_surface_query_library *)this)->query_sphere(sphere, keys);
 }
 
-void c_havok_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys)
+void c_havok_tree_shape::query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance,
+	s_surface_key_array *keys)
 {
 	((c_surface_query_library *)this)->query_box(matrix, extent, tolerance, keys);
 }
@@ -236,7 +237,7 @@ struct c_material_shape
 	virtual void v9() {}
 	virtual void v10() {}
 #if GAME_BUILD
- /* The PC declarations pass the buffer directly to get_child, as in c_havok_shape_collection. */
+ /* get_child occupies the slot of c_havok_shape_collection::make_shape, which takes the child buffer. */
  virtual long first_key() { return NONE; }
  virtual void v12() {}
  virtual c_material_shape *get_child(long key, void *buffer) { return NULL; }
@@ -259,8 +260,8 @@ long physics_model_get_body_material(long tag_index, long body_index, short *mat
 	c_material_shape *shape = (c_material_shape *)body->shape;
 	s_shape_block_table *volatile definition_home = definition;
 	long result = 0;
-	// Unwrap a tree, take the first child of a collection, then look through a pair
-	// and a transform shape in that order.
+	// Unwrap a tree and take the first child of a collection (kinds 2, 10 and 11).
+	// For a phantom pair, follow the bounds shape. Finally unwrap its transform, if any.
 	if (shape->kind() == _shape_kind_tree)
 	{
 		shape = shape->child;
@@ -326,7 +327,8 @@ void c_shape_contact_listener::added(s_contact_body const *phantom_body, s_conta
 		if (component_index != NONE)
 		{
 			long rigid_body_index = havok_entity_rigid_body_index_get(phantom_entity);
-			havok_component_add_phantom_overlap(component_index, havok_component_get(component_index), other_entity, rigid_body_index, phantom_material_index);
+			havok_component_add_phantom_overlap(component_index, havok_component_get(component_index), other_entity,
+				rigid_body_index, phantom_material_index);
 		}
 	}
 }
@@ -355,7 +357,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	// sphere sets, capsules, and triangles each occupy a single shape in their tag element.
 	for (long i = 0; i < definition->spheres.count; i++)
 	{
-		s_physics_transformed_sphere *sphere_element = (s_physics_transformed_sphere *)(definition->spheres.address + i * (long)sizeof(s_physics_transformed_sphere));
+		s_physics_transformed_sphere *sphere_element = (s_physics_transformed_sphere *)
+			(definition->spheres.address + i * (long)sizeof(s_physics_transformed_sphere));
 		if (restore)
 		{
 			new (&sphere_element->a) c_physics_sphere_shape;
@@ -381,7 +384,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	}
 	for (long i = 0; i < definition->capsules.count; i++)
 	{
-		s_physics_capsule_element *capsule_element = (s_physics_capsule_element *)(definition->capsules.address + i * (long)sizeof(s_physics_capsule_element));
+		s_physics_capsule_element *capsule_element = (s_physics_capsule_element *)
+			(definition->capsules.address + i * (long)sizeof(s_physics_capsule_element));
 		if (restore)
 		{
 			new (&capsule_element->c) c_physics_capsule_shape;
@@ -421,7 +425,7 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 
 	// Construct convex hulls. Hulls with room for up to three groups of four vertices store them inline;
 	// larger hulls consume the shared vertex array, and all hulls use the shared plane array.
-	long vertex_offset = 0;
+	long vertex_block_offset = 0;
 	long plane_offset = 0;
 	for (long i = 0; i < definition->convex_hulls.count; i++)
 	{
@@ -433,12 +437,13 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 		}
 		else
 		{
-			bool inline_vertices = (shape->vertices.capacity & k_havok_array_capacity_mask) <= k_convex_hull_inline_vertex_block_count;
+			bool inline_vertices = (shape->vertices.capacity & k_havok_array_capacity_mask) <=
+				k_convex_hull_inline_vertex_block_count;
 			void *vertices = inline_vertices ? shape->inline_vertices :
-				definition->hull_vertices.address + vertex_offset * k_convex_hull_vertex_block_size;
+				definition->hull_vertices.address + vertex_block_offset * k_convex_hull_vertex_block_size;
 			void *planes = definition->hull_planes.address + plane_offset * k_convex_hull_plane_size;
 			new (shape) c_physics_model_convex_hull(entry, vertices, planes);
-			vertex_offset += inline_vertices ? 0 : shape->vertices.count;
+			vertex_block_offset += inline_vertices ? 0 : shape->vertices.count;
 			plane_offset += shape->planes.count;
 		}
 	}
@@ -447,7 +452,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	long child_offset = 0;
 	for (long i = 0; i < definition->shape_lists.count; i++)
 	{
-		c_physics_model_shape_list *list = (c_physics_model_shape_list *)(definition->shape_lists.address + i * (long)sizeof(c_physics_model_shape_list));
+		c_physics_model_shape_list *list = (c_physics_model_shape_list *)
+			(definition->shape_lists.address + i * (long)sizeof(c_physics_model_shape_list));
 		if (restore)
 		{
 			new (list) c_physics_model_shape_list;
@@ -472,7 +478,8 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 	long code_offset = 0;
 	for (long i = 0; i < definition->shape_trees.count; i++)
 	{
-		c_physics_model_shape_tree *tree = (c_physics_model_shape_tree *)(definition->shape_trees.address + i * (long)sizeof(c_physics_model_shape_tree));
+		c_physics_model_shape_tree *tree = (c_physics_model_shape_tree *)
+			(definition->shape_trees.address + i * (long)sizeof(c_physics_model_shape_tree));
 		if (restore)
 		{
 			new (tree) c_physics_model_shape_tree;

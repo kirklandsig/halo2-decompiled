@@ -15,7 +15,9 @@ struct s_havok_rigid_body_class
 };
 
 s_havok_rigid_body_class g_havok_rigid_body_type = {
-	c_havok_type_descriptor((long)rigid_body_class_name, (long)&g_havok_entity_type, g_havok_rigid_body_callback_table, 0xc0, 0, 0, 0, 0)
+	// The 0xc0 bytes describe the creation record. The body itself occupies 0xa0 bytes.
+	c_havok_type_descriptor((long)rigid_body_class_name, (long)&g_havok_entity_type,
+		g_havok_rigid_body_callback_table, 0xc0, 0, 0, 0, 0)
 };
 
 // @retail 0x3112d0

@@ -7,14 +7,16 @@
 
 #include "ui_widget_base.h"
 #include "layout_checks.h"
+#include "game_results_snapshot.h"
 
 enum
 {
-	k_postgame_row_limit = 16, /* the most players and teams of a match */
+	k_postgame_row_limit = k_results_slot_count,
 	k_postgame_name_length = 0x20,
 	k_postgame_text_length = 0x10
 };
 
+/* One player in the report. The constructor clears only the three strings. */
 struct s_postgame_player
 {
 	s_postgame_player();
@@ -46,15 +48,17 @@ struct s_postgame_player
 	/* Each entry counts this player's kills against the player at that row in the sorted list. */
 	long kills_against_player[k_postgame_row_limit];
 	/* The row uses the player's emblem and colors. */
-	dword appearance[4];
+	dword appearance[sizeof(s_game_results_appearance) / sizeof(dword)];
 	word standing_text[k_postgame_text_length];
 	/* The low two bits of c in the online identity give the guest number. */
 	s_id_triplet id;
-	/* The game type selects the two extra columns on the player scores screen. */
+	/* The game type selects these columns. In Slayer they give average life in seconds
+	   and the longest kill streak. */
 	long primary_mode_statistic;
 	long secondary_mode_statistic;
 };
 
+/* One team in the report. The constructor clears only the three strings. */
 struct s_postgame_team
 {
 	s_postgame_team();

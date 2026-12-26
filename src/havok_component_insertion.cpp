@@ -70,23 +70,31 @@ byte *g_havok_component_listener;
 // @retail 0x1d1540
 void havok_component_add_to_world(s_havok_component *component)
 {
- if (component->query_bounds_volume) ((c_contact_query_world *)g_physics_simulation_world)->add((void *)component->query_bounds_volume);
- if (component->query_shape_volume) ((c_contact_query_world *)g_physics_simulation_world)->add(component->query_shape_volume);
+ if (component->query_bounds_volume)
+  ((c_contact_query_world *)g_physics_simulation_world)->add((void *)component->query_bounds_volume);
+ if (component->query_shape_volume)
+  ((c_contact_query_world *)g_physics_simulation_world)->add(component->query_shape_volume);
+
  s_object_common_datum *object = (s_object_common_datum *)havok_object_get(component->object_index);
  for (long body_index = 0; body_index < component->rigid_bodies.size; ++body_index)
  {
   __declspec(align(16)) hkRigidBody *body = component->rigid_bodies.data[body_index].rigid_body;
   ((s_havok_body_activation_listeners *)body)->havok_body_add_activation_listener(g_havok_component_listener);
+  // Fixed and keyframed bodies (kind 6 for keyframed) skip contact reports.
   // The contact listener starts four bytes into the shared listener. A zero delay reports every step.
   if (TEST_FIELD_BIT(component->tracks_contacts) && !body->m_fixed && body->m_motion->kind_code() != 6)
   {
-   ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener((long)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
+   ((s_havok_body_observer_list *)body)->havok_body_add_contact_listener(
+    (long)(g_havok_component_listener ? g_havok_component_listener + 4 : NULL));
    *(word *)((byte *)body + 0x5c) = 0;
   }
   havok_world_add_entity(body, TEST_FIELD_BIT((object->rigid_body_flags >> 8) & 1));
   havok_component_rigid_body_linear_velocity_set(body_index, component, &object->linear_velocity);
   havok_component_rigid_body_angular_velocity_set(body_index, component, &object->angular_velocity);
-  c_havok_object_deactivator *deactivator = (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x70, 0x26);
+
+  // Give each body its own sleep tests, scaled by the physics model when present.
+  c_havok_object_deactivator *deactivator =
+   (c_havok_object_deactivator *)((c_havok_block_allocator *)g_havok_memory_allocator)->allocate_block(0x70, 0x26);
   deactivator->size_and_flags = 0x70;
   long object_index = component->object_index;
   deactivator = ::new(deactivator) c_havok_object_deactivator((hkEntity *)body, object_index);
@@ -96,6 +104,7 @@ void havok_component_add_to_world(s_havok_component *component)
    s_object_definition *object_definition = (s_object_definition *)g_tag_instances[*(long *)model_object & 0xffff].bytes;
    s_model_tag_view *model = (s_model_tag_view *)g_tag_instances[object_definition->model_tag_index & 0xffff].bytes;
    s_shape_block_table *physics_model = (s_shape_block_table *)g_tag_instances[model->physics_model_index & 0xffff].bytes;
+   // The reads at +8 and +0xc are strict_sleep_scale and relaxed_sleep_scale.
    if (*(real *)((byte *)physics_model + 8) != 1.0f || physics_model->relaxed_sleep_scale != 1.0f)
    {
     s_havok_deactivation_settings sleep_limits;
@@ -107,6 +116,8 @@ void havok_component_add_to_world(s_havok_component *component)
     deactivator->import_description(&sleep_limits);
    }
   }
+
+  // Replace the body's reference at +0x54, then drop the constructor's reference.
   c_havok_reference_counted *new_deactivator = (c_havok_reference_counted *)deactivator;
   if (new_deactivator) ++new_deactivator->reference_count;
   c_havok_reference_counted *old_deactivator = *(c_havok_reference_counted **)((byte *)body + 0x54);
@@ -114,7 +125,11 @@ void havok_component_add_to_world(s_havok_component *component)
   *(c_havok_reference_counted **)((byte *)body + 0x54) = new_deactivator;
   havok_reference_remove(new_deactivator);
  }
+
  for (long constraint_index = 0; constraint_index < component->constraints.size; ++constraint_index)
-  ((s_havok_world_constraint_view *)g_physics_simulation_world)->havok_world_add_constraint(component->constraints.data[constraint_index].constraint);
+  ((s_havok_world_constraint_view *)g_physics_simulation_world)->havok_world_add_constraint(
+   component->constraints.data[constraint_index].constraint);
+
+ // Set is_in_world and clear the same bit that on_entity_activated clears when a body wakes.
  component->flags = (component->flags & ~8) | 0x20;
 }

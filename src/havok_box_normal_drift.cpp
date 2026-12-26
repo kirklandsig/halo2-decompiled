@@ -78,6 +78,7 @@ s_havok_normal_refresh_result c_havok_box_normal_test::havok_box_is_normal_stale
 	__m128 rotated_normal = _mm_add_ps(_mm_add_ps(x, y), z);
 	__m128 product = _mm_mul_ps(normal_cache->direction, rotated_normal);
 	float dot;
-	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa), _mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
+	_mm_store_ss(&dot, _mm_add_ss(_mm_shuffle_ps(product, product, 0xaa),
+		_mm_add_ss(_mm_shuffle_ps(product, product, 0x55), product)));
 	return s_havok_normal_refresh_result(dot < k_havok_box_normal_drift_cosine);
 }

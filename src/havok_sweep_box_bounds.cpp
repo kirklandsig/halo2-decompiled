@@ -21,7 +21,7 @@ void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *ele
 {
 	__m128 corner;
 #if GAME_BUILD
-	// The PC build uses double precision to match the x and y reciprocals held in FPU registers.
+	// Keep the x and y reciprocals at higher precision until each product is stored in corner.
 	typedef double s_havok_sweep_inverse_scale;
 #else
 	typedef float s_havok_sweep_inverse_scale;
@@ -31,7 +31,7 @@ void c_havok_axis_sweep::havok_sweep_get_box_bounds(s_havok_sweep_box const *ele
 	s_havok_sweep_inverse_scale inverse_y = (s_havok_sweep_inverse_scale)1.0f / scale.m128_f32[1];
 	corner.m128_f32[1] = axes[1].data[element->slots[0]].value * inverse_y;
 #if GAME_BUILD
-	/* The original stores the third reciprocal. */
+	// Round the z reciprocal to float before multiplying either endpoint.
 	float inverse_z = PORT_ROUNDED(1.0f / scale.m128_f32[2]);
 #else
 	float inverse_z = 1.0f / scale.m128_f32[2];

@@ -1,7 +1,12 @@
 """Probe register allocation by changing the stack frame of one function.
 
-Run python tools/matching/frame_probe.py VA [--widths] [--dry-run] to print
-scores. The probe restores the clean file unless interrupted by a hard kill.
+Run python tools/matching/frame_probe.py VA [--widths] [--dry-run] with
+a hexadecimal retail address. The probe adds unused locals and runs
+check.py on a reduced image. --widths also changes existing local types.
+--dry-run lists the probes without scoring them.
+
+The probe restores the clean source after each check unless interrupted
+by a hard kill. With --full, the checker also updates the inventory.
 """
 import argparse
 import os
@@ -28,7 +33,7 @@ DEFAULT_DECLS = (
     ('long', 'long probe;'),
 )
 
-# simple top-level declarations whose width a probe can change
+# Match a simple declaration at the start of a line, at any nesting depth.
 DECL = re.compile(r'(?m)^(?P<indent>[ \t]*)(?P<qual>(?:(?:const|volatile)[ \t]+)*)'
                   r'(?P<type>long|dword|int|short|word|bool|byte|char)'
                   r'(?P<rest>[ \t]+\w+[ \t]*(?:=[^;\n]*)?;)')
@@ -48,8 +53,9 @@ def dead_probes(text, va, decls=DEFAULT_DECLS):
 
 
 def width_probes(text, va, lines=30):
-    """[(label, text)] narrowing and widening the simple declarations near the
-    top of the body. These change types, so the body's meaning changes too."""
+    """Return (label, source text) pairs with one local narrowed or widened.
+    Consider declarations up to lines newlines after the opening brace.
+    Changing a type can change the function's behaviour."""
     start, end = find_body(text, va)
     body = text[start:end]
     out = []
@@ -67,7 +73,8 @@ def width_probes(text, va, lines=30):
 
 
 def probe(path, va, variants, full, timeout, stream=sys.stdout):
-    """Score each variant, restoring the source between probes."""
+    """Check each (label, source text) variant at va and restore path after each.
+    Return each label paired with (status, score) or a failure message."""
     original = probes.read_source(path)
     rows = []
     for label, text in variants:
@@ -94,8 +101,8 @@ def main():
     ap.add_argument('--dry-run', action='store_true', help='print the probes without running them')
     args = ap.parse_args()
     va = int(args.address, 16)
-    rows = read_rows(FUNCTIONS_CSV)
-    source = rows.get(va, {}).get('source')
+    inventory = read_rows(FUNCTIONS_CSV)
+    source = inventory.get(va, {}).get('source')
     if not source:
         raise SystemExit('no source file for that address in config/functions.csv')
     path = os.path.join(ROOT, source)
@@ -116,7 +123,10 @@ def main():
             print(f'  {label}')
         return 0
     rows = probe(path, va, variants, args.full, args.timeout)
+
     def key(row):
+        """Put the baseline first (-1) and failures last (one million).
+        Rank the rest by score, favouring MATCH on ties."""
         label, result = row
         if label == 'baseline':
             return (-1, 0)

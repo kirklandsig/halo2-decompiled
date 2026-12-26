@@ -15,7 +15,7 @@
 #define k_compressed_vector_k_maximum 0x3ff
 
 /* Uses the current floating point rounding mode. A cast always rounds toward zero. */
-static __forceinline long float_to_int_nearest(real value)
+static __forceinline long float_to_int_current_rounding_mode(real value)
 {
 	long result;
 
@@ -32,7 +32,7 @@ static __forceinline long float_to_int_nearest(real value)
 /* Maps the interval from minimum to maximum onto the integers from 0 to maximum_value. */
 static inline long quantize_real(real value, real minimum, real maximum, long maximum_value)
 {
-	return float_to_int_nearest((value - minimum) * ((real)maximum_value / (maximum - minimum)));
+	return float_to_int_current_rounding_mode((value - minimum) * ((real)maximum_value / (maximum - minimum)));
 }
 
 /* Reverses the mapping in quantize_real and recovers both endpoints exactly. */
@@ -81,9 +81,12 @@ __forceinline real vector3d_dequantize_component(long value, real minimum, real 
 // @retail 0x188ea0
 vector3f *vector3d_decompress(dword compressed, vector3f *vector)
 {
-	vector->i = vector3d_dequantize_component(compressed & k_compressed_vector_ij_mask, -1.0f, 1.0f, k_compressed_vector_ij_maximum);
-	vector->j = vector3d_dequantize_component((compressed >> k_compressed_vector_j_shift) & k_compressed_vector_ij_mask, -1.0f, 1.0f, k_compressed_vector_ij_maximum);
-	vector->k = vector3d_dequantize_component(compressed >> k_compressed_vector_k_shift, -1.0f, 1.0f, k_compressed_vector_k_maximum);
+	vector->i = vector3d_dequantize_component(compressed & k_compressed_vector_ij_mask,
+		-1.0f, 1.0f, k_compressed_vector_ij_maximum);
+	vector->j = vector3d_dequantize_component((compressed >> k_compressed_vector_j_shift) & k_compressed_vector_ij_mask,
+		-1.0f, 1.0f, k_compressed_vector_ij_maximum);
+	vector->k = vector3d_dequantize_component(compressed >> k_compressed_vector_k_shift,
+		-1.0f, 1.0f, k_compressed_vector_k_maximum);
 	vector3f_normalize_get_length(vector);
 	return vector;
 }

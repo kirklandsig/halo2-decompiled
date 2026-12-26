@@ -16,7 +16,9 @@ enum
 	k_maximum_result_score = 0x7fff
 };
 
-// Each damage category has seven counters, from kills through headshots.
+/* Gets a player's count for one category of damage, or -1. statistic is 0 kills, 1 deaths, 2 betrayals,
+   3 suicides, 4 shots fired, 5 shots that hit or 6 headshots. The record has 45 category slots.
+   game_results_category_from_damage_type returns indices 0 through 40. */
 // @retail 0x001969d0
 long game_results_get_player_category_statistic(long player, long statistic, long category)
 {
@@ -56,7 +58,8 @@ long game_results_get_player_versus_statistic(long player, long opponent, long s
 	return versus_count;
 }
 
-/* the game type (s_game_results), which decides the statistics that are shown, or 0 */
+// The variant's multiplayer engine (e_match_engine) selects the statistics to show.
+// Return _match_engine_inactive until the results are valid and final.
 // @retail 0x00196a90
 long game_results_get_game_type()
 {

@@ -10,6 +10,7 @@
 #include "dialog_screens.h"
 #include "ui_widget_base.h"
 #include "player_slot_online_status.h"
+#include "player_slots.h"
 #include "online_y_menu.h"
 
 #include "screen_parameters.h"
@@ -27,9 +28,7 @@
 #include "online_y_menu_player_row.h"
 #include "list_widget_navigation.h"
 
-bool player_slot_live_tasks_pending(long index);
-
-bool player_slot_get_clan(long index, s_local_clan_info *identity);
+enum { k_clan_submenu_open_flags = 0 };
 
 // @retail 0x2b3f15
 c_y_menu_clan_list::c_y_menu_clan_list(word user_flags) :
@@ -70,50 +69,57 @@ void c_y_menu_clan_list::update_tree()
 	((c_widget *)this)->c_widget::update_tree();
 }
 
-/* Selecting a member opens that player's screen. A zero player ID marks the empty row, where the user's
-   identity and clan rank determine whether to prompt for a gamertag. */
+// A player row opens the member menu. The empty row offers an invitation or a new clan.
 // @retail 0x2b4059
-void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *item)
+void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *reference_index)
 {
-	if (*item != NONE && online_is_logged_on())
+	if (*reference_index != NONE && online_is_logged_on())
 	{
 		s_screen_parameters parameters;
 		s_friend *player;
 		s_record_pool *players;
 
 		parameters.unused0c = 0;
-		player = 0;
+		player = NULL;
+
+		// The list sorts references so that each player keeps the same record.
 		players = data;
 		if (players && g_online_player_data.clan_member_reference_data)
 		{
-			s_friend_player_reference *reference = (s_friend_player_reference *)record_pool_lookup(g_online_player_data.clan_member_reference_data, *item);
+			s_friend_player_reference *reference = (s_friend_player_reference *)record_pool_lookup(
+				g_online_player_data.clan_member_reference_data, *reference_index);
 
 			if (reference)
 			{
 				player = (s_friend *)record_pool_lookup(players, reference->player_index);
 			}
 		}
-		screen_parameters_initialize(&parameters, 0, 0, 1 << (*controller)->controller_index, _window_channel_submenu, k_window_channel_shared_window, 0);
+		screen_parameters_initialize(&parameters, k_clan_submenu_open_flags, NULL, 1 << (*controller)->controller_index,
+			_window_channel_submenu, k_window_channel_shared_window, 0);
 		if (player)
 		{
+			// The empty row has no user ID. Only a member with invitation rights can enter a gamertag.
 			if (player->xuid.qwUserID == 0)
 			{
 				long controller_index = (*controller)->controller_index;
-				s_local_clan_info identity;
+				s_local_clan_info clan;
 
-				if (player_slot_get_clan(controller_index, &identity))
+				if (player_slot_get_clan(controller_index, &clan))
 				{
-					s_player_clan_roster_entry block;
+					s_player_clan_roster_entry membership;
 
-					if (player_slot_get_clan_roster_entry(controller_index, &block) && ((s_clan_membership *)&block)->rank >= _clan_rank_may_invite)
+					if (player_slot_get_clan_roster_entry(controller_index, &membership) &&
+						((s_clan_membership *)&membership)->rank >= _clan_rank_may_invite)
 					{
-						window_manager_set_target_player(0, _target_player_clan_forget);
+						window_manager_set_target_player(NULL, _target_player_clan_forget);
 						name[0] = 0;
-						virtual_keyboard_open((*controller)->controller_index, _virtual_keyboard_clan_invite_gamertag, name, XONLINE_GAMERTAG_SIZE);
+						virtual_keyboard_open((*controller)->controller_index,
+							_virtual_keyboard_clan_invite_gamertag, name, XONLINE_GAMERTAG_SIZE);
 					}
 					else
 					{
-						dialog_ok_show(_window_channel_dialog, _dialog_clan_rank_too_low, k_window_channel_shared_window, 1 << controller_index, 0, 0);
+						dialog_ok_show(_window_channel_dialog, _dialog_clan_rank_too_low,
+							k_window_channel_shared_window, 1 << controller_index, 0, 0);
 					}
 				}
 				else if (!player_slot_live_tasks_pending(controller_index))
@@ -123,6 +129,7 @@ void c_y_menu_clan_list::handle_item(s_controller_reference **controller, long *
 			}
 			else
 			{
+				// Clan members use the friend record format for the selected player.
 				s_target_player_selection request;
 
 				request.type = _target_player_friend;
@@ -153,7 +160,7 @@ void c_y_menu_tab_bar::initialize()
 	((c_widget *)this)->widget_assign_tree_ids();
 }
 
-/* Left and right skip hidden tabs and wrap at the ends. */
+// Left and right wrap past hidden tabs. Both play the sound even if focus stays put.
 // @retail 0x2b41ea
 bool c_y_menu_tab_bar::handle_event(s_widget_event *event)
 {
@@ -238,28 +245,29 @@ void c_y_menu_clan_list::bind_item_row(c_ui_widget *item, long unused)
 {
 	if ((byte)y_menu_clan_list_is_current((c_online_y_menu_screen *)parent->parent->parent))
 	{
-		long index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
-		s_friend *entry = 0;
+		long reference_index = online_is_logged_on() ? widget_item(item)->datum_index : NONE;
+		s_friend *player = NULL;
 		if (data && g_online_player_data.clan_member_reference_data)
 		{
-			s_friend_player_reference *reference = (s_friend_player_reference *)record_pool_lookup(g_online_player_data.clan_member_reference_data, index);
+			s_friend_player_reference *reference = (s_friend_player_reference *)record_pool_lookup(
+				g_online_player_data.clan_member_reference_data, reference_index);
 			if (reference)
 			{
-				entry = (s_friend *)record_pool_lookup(data, reference->player_index);
+				player = (s_friend *)record_pool_lookup(data, reference->player_index);
 			}
 		}
-		if (entry)
+		if (player)
 		{
 			bool empty = true;
-			if (entry->xuid.qwUserID != 0)
+			if (player->xuid.qwUserID != 0)
 			{
 				empty = false;
 			}
-			y_menu_fill_player_row(this, false, empty, item, entry);
+			y_menu_fill_player_row(this, false, empty, item, player);
 		}
 		else
 		{
-			widget_populate_item_groups(0, item, 0);
+			widget_populate_item_groups(NULL, item, 0);
 		}
 	}
 }

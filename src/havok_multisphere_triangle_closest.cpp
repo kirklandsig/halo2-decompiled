@@ -24,7 +24,9 @@ __forceinline void __cdecl havok_multisphere_closest_place_points(c_query_transf
 	while (--count >= 0)
 	{
 		__m128 local_point = *point;
-		__m128 z = _mm_add_ps(_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)), transform->position);
+		__m128 z = _mm_add_ps(
+			_mm_mul_ps(transform->axes[2], _mm_shuffle_ps(local_point, local_point, 0xaa)),
+			transform->position);
 		__m128 y = _mm_mul_ps(transform->axes[1], _mm_shuffle_ps(local_point, local_point, 0x55));
 		__m128 x = _mm_mul_ps(transform->axes[0], _mm_shuffle_ps(local_point, local_point, 0x00));
 		*out = _mm_add_ps(_mm_add_ps(x, y), z);
@@ -91,8 +93,8 @@ public:
 	virtual void add_contact(s_havok_multisphere_closest_contact const *contact) {}
 };
 
-// The query reports every sphere whose surface separation is below tolerance. The timer
-// covers both the transforms and the distance tests.
+// The cached terms depend on edge lengths, dot products and area, which survive the rigid transform.
+// The query reports every sphere whose surface separation is strictly below tolerance.
 // @retail 0x2f7f10
 void c_havok_multisphere_triangle_agent::get_closest_points(void const *multisphere_body, void const *triangle_body, void const *input, void *collector)
 {
@@ -102,7 +104,8 @@ void c_havok_multisphere_triangle_agent::get_closest_points(void const *multisph
 	s_havok_multisphere_closest_shape const *spheres = (s_havok_multisphere_closest_shape const *)multisphere_side->shape;
 	s_havok_multisphere_closest_triangle const *triangle = (s_havok_multisphere_closest_triangle const *)triangle_side->shape;
 	__m128 corners[k_triangle_corner_count];
-	havok_multisphere_closest_place_points(&triangle_side->placement->transform, corners, triangle->corners, k_triangle_corner_count);
+	havok_multisphere_closest_place_points(&triangle_side->placement->transform,
+		corners, triangle->corners, k_triangle_corner_count);
 	__m128 const *sphere_values = spheres->spheres;
 	long const sphere_count = spheres->count;
 	__m128 centres[k_multisphere_max_spheres];
@@ -122,8 +125,10 @@ void c_havok_multisphere_triangle_agent::get_closest_points(void const *multisph
 			havok_triangle_get_point_distance(centre, corners, triangle_terms, &closest);
 			if (radii + ((s_havok_multisphere_closest_input const *)input)->tolerance > closest.distance)
 			{
+				// The normal points towards the sphere centre. Step back to the triangle, then out by its radius.
 				__m128 const contact_offset = _mm_set_ss(triangle->radius - closest.distance);
-				contact.point = _mm_add_ps(*centre, _mm_mul_ps(_mm_shuffle_ps(contact_offset, contact_offset, 0), closest.normal));
+				contact.point = _mm_add_ps(*centre,
+					_mm_mul_ps(_mm_shuffle_ps(contact_offset, contact_offset, 0), closest.normal));
 				contact.point.m128_f32[3] = closest.distance - radii;
 				contact.normal = closest.normal;
 				((c_havok_multisphere_closest_collector *)collector)->add_contact(&contact);

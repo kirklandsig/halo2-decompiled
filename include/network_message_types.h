@@ -1,5 +1,5 @@
-/* Network startup registers each family of messages in a shared table. The gateway and
-   connection streams use it to check message sizes and select the encoder or decoder. */
+/* The gateway and connection streams use a shared table to check message sizes and select codecs.
+   Session settings, player actions and results can also travel as parts of larger messages. */
 
 #ifndef NETWORK_MESSAGE_TYPES_H
 #define NETWORK_MESSAGE_TYPES_H
@@ -60,13 +60,16 @@ enum e_network_message_type
 	k_network_message_type_count
 };
 
-/* Encoders and decoders take the stream, size and message on the stack. The size is the
-   number of bytes the message occupies in memory before the encoder packs its fields. */
+struct s_session_join_destination;
+struct s_session_id;
+struct s_session_summary;
+
+/* Size counts the bytes in the unpacked message. */
 typedef void (__stdcall *t_message_encode)(s_bitstream *stream, long size, void *message);
 typedef bool (__stdcall *t_message_decode)(s_bitstream *stream, long size, void *message);
-typedef bool (__stdcall *t_message_compare)(long size, void *a, void *b);
+typedef bool (__stdcall *t_message_compare)(long size, void *first, void *second);
 
-/* Each entry occupies 0x20 bytes. Only synchronous game state uses flag bit 0 for a variable size. */
+/* One registered message. Only synchronous game state sets bit zero of flags for a variable size. */
 struct s_message_type
 {
 	bool initialized;
@@ -81,10 +84,12 @@ struct s_message_type
 	t_message_compare compare;
 };
 
+/* Network startup fills one entry per message type before the link starts carrying traffic. */
 class c_network_message_type_table
 {
 public:
-	void network_message_set_definition(e_network_message_type type, char const *name, long flags, long minimum_size, long maximum_size,
+	void network_message_set_definition(
+		e_network_message_type type, char const *name, long flags, long minimum_size, long maximum_size,
 		t_message_encode encode, t_message_decode decode, t_message_compare compare)
 	{
 		s_message_type *definition = &m_types[type];
@@ -103,7 +108,8 @@ public:
 
 /* Fixed-size messages without a third callback use the same size for both limits. */
 #define REGISTER_MESSAGE_TYPE(collection, type, name, size, encode, decode) \
-	(collection)->network_message_set_definition(type, name, 0, size, size, (t_message_encode)(encode), (t_message_decode)(decode), NULL)
+	(collection)->network_message_set_definition(type, name, 0, size, size, (t_message_encode)(encode), \
+		(t_message_decode)(decode), NULL)
 
 void network_message_types_register_discovery(c_network_message_type_table *collection);
 void network_message_types_register_connection(c_network_message_type_table *collection);
@@ -115,34 +121,38 @@ void network_message_types_register_synchronous(c_network_message_type_table *co
 void network_message_types_register_game_results(c_network_message_type_table *collection);
 void network_message_types_register_test(c_network_message_type_table *collection);
 
-struct s_session_join_destination;
-
-void session_destination_encode(s_session_join_destination *part, s_bitstream *stream);
-bool session_destination_decode(s_bitstream *stream, s_session_join_destination *part);
-
-struct s_session_id;
-struct s_session_summary;
+/* A join destination gives the session ID, key, host address and network mode. The decoder checks
+   the local key flag and the mode. */
+void session_destination_encode(s_session_join_destination *destination, s_bitstream *stream);
+bool session_destination_decode(s_bitstream *stream, s_session_join_destination *destination);
 
 /* Time synchronization uses the host's session clock in milliseconds. A missing offset gives zero. */
 long network_session_time_since_start(const s_session_id *session_id);
 
+/* Pack the browser listing. Reject truncated descriptions and invalid settings on receipt. */
 void __stdcall session_description_encode(s_bitstream *stream, void *session);
 bool __stdcall session_description_decode(s_bitstream *stream, void *session);
 
-/* Membership messages carry 0x90-byte player properties. The decoder reports whether they are valid. */
-
-/* The session summary starts at offset 0x3c in a parameter request and 0x8c in an update.
-   The corresponding game variant offsets are 0x3dc and 0x444. */
+/* Pack the roster of machines and players. The decoder checks counts, machine indices, levels and ratings. */
 void __stdcall session_summary_encode(s_session_summary *summary, s_bitstream *stream);
 byte session_summary_decode(s_bitstream *stream, s_session_summary *summary);
+
+/* An inactive variant sends only the engine type. The decoder clears it and validates active rules on a copy. */
 void __stdcall game_variant_encode(s_bitstream *stream, void *variant_data);
 bool game_variant_decode(s_bitstream *stream, void *variant_data);
 
+/* Pack one tick of input. The receiver supplies its own player identifier and checks the decoded values. */
 void player_action_encode(s_bitstream *stream, s_player_action *action);
 byte player_action_decode(s_bitstream *stream, s_player_action *action);
+
+/* Copy facing, movement, trigger pressures and aim scores into action only if all differ by less than
+   one quantization step. Yaw wraps at a full turn. */
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action);
+
+/* Require matching player masks. Stop at the first mismatch, keeping earlier copies in destination. */
 bool simulation_update_actions_are_close(void *source, void *destination);
 
+/* Pack the selected standings and counters. Decoding checks counter ranges and stream overflow. */
 void game_results_update_encode(s_bitstream *stream, void *results);
 byte game_results_update_decode(s_bitstream *stream, void *results);
 

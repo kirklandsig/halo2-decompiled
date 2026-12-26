@@ -88,8 +88,8 @@ PRIVATE inline real havok_rigid_body_clamped_mass(hkRigidBody *body)
 	return MAX(1.0f, body->m_motion->getMass());
 }
 
-/* A contact's impulse times the share that its rigid body has in the mass of the component. A body counts as
-   at least 1. */
+/* havok_component_update_contact divided the impulse by the body's mass. Undo that division
+   and divide by the whole component's mass. Both calculations count each body as at least 1. */
 PRIVATE inline real contact_effective_impulse(s_havok_component const *component,
 	s_havok_component_contact const *contact, real total_mass)
 {
@@ -137,7 +137,8 @@ void havok_component_apply_collision_damage(long component_index)
 		s_collision_damage_entry surface_damage_entries[MAXIMUM_COLLISIONS];
 		s_world_collision world_collisions[MAXIMUM_COLLISIONS];
 
-		vector_constructor_iterator(surface_damage_entries, sizeof(s_collision_damage_entry), MAXIMUM_COLLISIONS, collision_damage_entry_initialize);
+		vector_constructor_iterator(surface_damage_entries, sizeof(s_collision_damage_entry),
+			MAXIMUM_COLLISIONS, collision_damage_entry_initialize);
 
 		s_collision_object_header *object_entry =
 			&((s_collision_object_header *)g_object_headers->data)[object_index & k_datum_index_mask];
@@ -147,8 +148,8 @@ void havok_component_apply_collision_damage(long component_index)
 		long definition_index = collision_object_get(object_index)->definition_index;
 		s_object_definition const *definition =
 			(s_object_definition const *)g_tag_instances[definition_index & k_datum_index_mask].bytes;
-		s_havok_component_rigid_body const *main_body = &component->rigid_bodies[0];
-		vector3f const *velocity = &main_body->linear_velocity;
+		s_havok_component_rigid_body const *first_body = &component->rigid_bodies[0];
+		vector3f const *velocity = &first_body->linear_velocity;
 		real speed = magnitude3d(velocity);
 		bool can_deal_collision_damage = !TEST_FIELD_BIT(definition->flags & (1 << OBJECT_NO_COLLISION_DAMAGE_BIT));
 		real total_mass = 0.0f;
@@ -206,7 +207,8 @@ void havok_component_apply_collision_damage(long component_index)
 					(1 << OBJECT_NO_COLLISION_DAMAGE_BIT));
 			}
 
-			bool is_strongest_object_contact = !is_world_contact && other_can_deal_collision_damage && (strongest_other_object_index == NONE || impulse > object_impulse);
+			bool is_strongest_object_contact = !is_world_contact && other_can_deal_collision_damage &&
+				(strongest_other_object_index == NONE || impulse > object_impulse);
 
 			if (is_strongest_object_contact)
 			{
@@ -214,15 +216,20 @@ void havok_component_apply_collision_damage(long component_index)
 				strongest_other_object_index = other_object_index;
 			}
 
-			/* Each list holds up to 16 hits. Repeated hits on a fixed or keyframed object
-			   each use the position of the strongest contact with that object. */
-			bool can_record_surface_damage = (contact->surface_flags & k_contact_surface_breakable_flag) && surface_damage_count < sizeof(surface_damage_entries) / sizeof(surface_damage_entries[0]);
+			/* Save breakable surface hits for the shatter tests after the contact scan. */
+			bool can_record_surface_damage = (contact->surface_flags & k_contact_surface_breakable_flag) &&
+				surface_damage_count < sizeof(surface_damage_entries) / sizeof(surface_damage_entries[0]);
 
-			if (can_record_surface_damage && havok_collision_build_surface_damage(havok_component_object_index_get(component), i, &surface_damage_entries[surface_damage_count]))
+			if (can_record_surface_damage &&
+				havok_collision_build_surface_damage(havok_component_object_index_get(component), i,
+					&surface_damage_entries[surface_damage_count]))
 			{
 				surface_damage_count++;
 			}
-			if (is_world_contact && can_deal_collision_damage && other_object_index != NONE && impulse >= k_minimum_collision_impulse &&
+
+			/* Save each qualifying hit on a fixed or keyframed object separately. */
+			if (is_world_contact && can_deal_collision_damage && other_object_index != NONE &&
+				impulse >= k_minimum_collision_impulse &&
 				world_collision_count < sizeof(world_collisions) / sizeof(world_collisions[0]))
 			{
 				real adjusted_world_impulse = world_impulse;
@@ -236,7 +243,11 @@ void havok_component_apply_collision_damage(long component_index)
 					adjusted_world_impulse += component->recent_impact_speed;
 					adjusted_contact_impulse += component->recent_impact_speed;
 				}
-				for (other_contact_index = 0, contact_count = component->contacts.size; other_contact_index < contact_count; other_contact_index++)
+
+				/* Take the position from the strongest contact with this object, keeping
+				   the current contact's impulse and the world maximum so far. */
+				for (other_contact_index = 0, contact_count = component->contacts.size;
+					other_contact_index < contact_count; other_contact_index++)
 				{
 					s_havok_component_contact *other_contact = &component->contacts.data[other_contact_index];
 					real contact_impulse = contact_effective_impulse(component, other_contact, total_mass);
@@ -282,7 +293,9 @@ void havok_component_apply_collision_damage(long component_index)
 				}
 			}
 		}
-		/* The original accepts even the initial zero object_impulse when the world impulse is small. */
+
+		/* Damage to this object requires model damage info (called material_count below).
+		   Even the initial zero object_impulse passes the impulse test. */
 		if ((world_impulse >= k_minimum_collision_impulse || object_impulse >= 0.0f) && !TEST_FIELD_BIT(object->body_depleted) &&
 			definition->model_tag_index != NONE &&
 			((s_model_materials_view *)g_tag_instances[definition->model_tag_index & k_datum_index_mask].bytes)->material_count > 0)
@@ -297,6 +310,9 @@ void havok_component_apply_collision_damage(long component_index)
 				world_impulse += component->recent_impact_speed;
 				object_impulse += component->recent_impact_speed;
 			}
+
+			/* Speed damage uses the strongest contact overall. The transfer call gets
+			   the strongest contact with the selected movable object. */
 			for (i = 0; i < component->contacts.size; i++)
 			{
 				s_havok_component_contact *contact = &component->contacts.data[i];
@@ -320,15 +336,18 @@ void havok_component_apply_collision_damage(long component_index)
 					havok_collision_apply_transferred_damage(&component->contacts.data[object_contact_index].position,
 						havok_component_object_index_get(component), speed, strongest_other_object_index, object_impulse, world_impulse);
 
-				havok_collision_apply_speed_damage(havok_component_object_index_get(component), &position, world_impulse, object_impulse, speed,
-					use_owner, strongest_other_object_index);
+				havok_collision_apply_speed_damage(havok_component_object_index_get(component), &position,
+					world_impulse, object_impulse, speed, use_owner, strongest_other_object_index);
 			}
 		}
 		for (i = 0; i < surface_damage_count; i++)
 		{
-			breakable_surface_try_shatter(surface_damage_entries[i].instance_index, surface_damage_entries[i].material_index, (s_damage_event *)&surface_damage_entries[i],
+			breakable_surface_try_shatter(surface_damage_entries[i].instance_index,
+				surface_damage_entries[i].breakable_index, (s_damage_event *)&surface_damage_entries[i],
 				surface_damage_entries[i].surface_index);
 		}
+
+		/* Now this object is the striker. The fixed or keyframed object takes the damage. */
 		for (i = 0; i < world_collision_count; i++)
 		{
 			havok_collision_apply_transferred_damage(&world_collisions[i].position, world_collisions[i].other_object_index,

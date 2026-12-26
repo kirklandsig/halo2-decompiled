@@ -427,7 +427,7 @@ static dword states_sum_object(dword sum, const s_object_header_datum *header)
 {
 	const byte *object = (const byte *)header->object;
 	const s_object_common_datum *common = header->object;
-	long size = *(const word *)header->unknown06, at = 0;
+	long size = *(const word *)&header->size, at = 0;
 	sum = states_sum_to(sum, object, &at, STATES_DRAWN, 4);
 	if (header->type == STATES_PROJECTILE)
 		sum = states_sum_to(sum, object, &at, STATES_HALF_SET, 4);

@@ -9,12 +9,19 @@ means one. A permanent decal skips the texture availability check. The nearby li
 to 24 recent attempts. Quad points bypass it only on the initial hit. A chain can reuse the
 previous random choices.
 
-For a neighbouring face the edge choice compares both endpoints against the decal plane. A
-replacement must be no farther at either the nearer or the farther end. `decal_place_chain`
+When folding a decal over neighbouring faces, the game picks one edge per group of faces
+that lie in roughly the same plane. For each edge it measures both endpoints' distances
+from the decal plane. A new edge replaces the current choice only if both its smaller
+and its larger distance are at most the corresponding distances of the current edge.
+
+`decal_place_chain`
 reports whether clipping produces polygons. It can return true even when creation fails.
 
-Only temporary decals wider than 0.2 units at their maximum unscaled diameter try nearby
-instances. After an instance hit, up to six axial rays also look for the level itself.
+After a level or instance hit, a temporary decal also tries nearby geometry instances
+if twice the tag's `maximum_radius` exceeds 0.2 units. This test ignores the radius
+multiplier. The search radius is one quarter of `maximum_radius` times the supplied
+multiplier. After an instance hit, up to six rays along the coordinate axes also look
+for the level itself.
 
 The nearby test counts live entries with the same tag and a positive radius. It scales the new
 maximum radius by `nearby_scale`, treating zero as one. It adds the old radius and compares

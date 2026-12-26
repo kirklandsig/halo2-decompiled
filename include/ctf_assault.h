@@ -5,7 +5,7 @@
 
 #include "base_definitions.h"
 
-/* What g_ctf_objective_table->flags says of a flag or bomb. The flags are macros to match the original's code. */
+/* Status of each flag or bomb in the objective table. The flags are macros to match the original's code. */
 enum
 {
 	k_ctf_slot_away_from_home_bit = 0,
@@ -21,32 +21,37 @@ struct s_line_list;
 union point3f;
 struct s_ctf_goal_query;
 
-/* Returns the part of the arming time that a bomb was charged, from 0 to 1. An armed bomb gives 1. */
+/* Returns nonnegative charge time divided by arming time, using one second for a zero setting.
+   A fully charged bomb gives 1 and a bomb without an objective slot gives 0. */
 real __fastcall assault_bomb_charge_fraction(long object_index);
 
+/* Adds a sphere at position. Positive height adds a second sphere that far below it and a joining cylinder.
+   Each part carries the same surface and object information. Parts that do not fit are skipped. */
 void __fastcall collision_add_vertical_capsule(
 	real height, real radius, s_line_list *list, long object_index, long bsp_key, long surface_index,
 	byte surface_flags, byte breakable_index, point3f const *position, short material_index);
 
-/* Resets the timer and charge and returns the item if it has a spawn marker. */
+/* Resets the objective timer and bomb charge, then returns the item if it has a spawn marker.
+   A planted bomb detonates first unless skips_detonation is set or the game is ending. Requires a slot. */
 void __fastcall ctf_return_objective_home(long object_index, bool skips_detonation);
 
-/* Returns a nearby marker where the team can capture a flag or plant a bomb, or -1. */
+/* Returns the first eligible goal marker less than one world unit from the carrier, or NONE.
+   Flags need a friendly goal. Bombs need an enemy goal, restricted to the defender in one-sided Assault. */
 long __fastcall ctf_find_nearby_goal(s_ctf_goal_query query, long team);
 
-/* Tells a player that a score (flag true) or a return was refused, at most once in four seconds. */
-void __fastcall ctf_warn_action_blocked(long player_index, bool flag);
+/* Warns the player of a refused score if true, a refused return otherwise. Both share a four-second delay.
+   A distributed client sends no warning. */
+void __fastcall ctf_warn_action_blocked(long player_index, bool is_score_refused);
 
-/* Tells whether a unit is inside a goal of another team that has players, by the sizes that
-   ctf_compute_goal_bounds found. There the unit's bomb can be armed. */
+/* Returns whether the unit is inside the arming cylinder of another base whose team has players. */
 bool __fastcall assault_is_in_arming_zone(long team, long unit_index);
 
-/* Gives a player a point for a captured flag or a bomb that exploded at the goal of team, and announces
-   it. The statistic counts only if the point did. */
+/* Announces the score against team even if the point is refused. Only an accepted point counts
+   toward the player's flag or bomb statistics. */
 void __fastcall ctf_award_objective_point(long player_index, long team);
 
-/* Puts a bomb on a goal marker, notes the player who planted it, starts the fuse (10 seconds if the
-   options have none) and announces it. The bomb then belongs to nobody. */
+/* A bomb with a slot earns its planter credit in Assault even if marker_index is NONE. With a marker,
+   places the bomb, records the planter, starts the fuse (default 10 seconds), announces it and clears ownership. */
 void __fastcall assault_plant_bomb(long marker_index, long object_index, long player_index);
 
 #endif

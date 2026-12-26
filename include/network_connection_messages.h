@@ -1,5 +1,5 @@
-/* The messages that find sessions on the local network and open or close a connection, as they lie in memory.
-   network_messages_connection.cpp packs them. Most of them travel outside a connection, to an address. */
+/* System Link searches and connection requests can reach a machine before a connection exists.
+   These are the messages the gateway passes to the browser, observer and packet link. */
 
 #ifndef NETWORK_CONNECTION_MESSAGES_H
 #define NETWORK_CONNECTION_MESSAGES_H
@@ -22,13 +22,30 @@ enum
 	k_close_reason_bits = 5
 };
 
+enum
+{
+	k_pong_state = 2,
+	k_pong_state_count
+};
+
+enum { k_session_query_version = 2 };
+
+enum e_connect_refusal
+{
+	_connect_refusal_invalid_request = 1,     /* from this machine itself, or with flags that do not fit */
+	_connect_refusal_unknown_machine = 3,     /* no channel waits for the sender */
+	_connect_refusal_address_not_ready = 4,
+
+	k_connect_refusal_count = 8
+};
+
 /* The game answers a ping but never sends one. */
 struct s_network_message_ping
 {
 	word identifier;
 	byte unknown02[2];
 	long timestamp;
-	bool unknown08;
+	bool unknown08;  /* sent after the timestamp, ignored when replying */
 };
 CHECK_SIZE(s_network_message_ping, 0xc);
 
@@ -38,15 +55,9 @@ struct s_network_message_pong
 	word identifier;
 	byte unknown02[2];
 	long timestamp;
-	long state;                     /* always k_pong_state */
+	long state;                     /* the game sends k_pong_state and accepts 0 through 2 */
 };
 CHECK_SIZE(s_network_message_pong, 0xc);
-
-enum
-{
-	k_pong_state = 2,
-	k_pong_state_count
-};
 
 /* A search for sessions on the local network. The ID is a random one that the replies repeat. A request to
    join starts with the same two fields and has the ID of the session. */
@@ -58,8 +69,7 @@ struct s_network_message_session_query
 };
 CHECK_SIZE(s_network_message_session_query, 0xc);
 
-enum { k_session_query_version = 2 };
-
+/* A host echoes the search ID so the browser can discard replies to earlier searches. */
 struct s_network_message_search_reply
 {
 	word version;                   /* k_session_query_version */
@@ -77,27 +87,21 @@ struct s_network_message_connect_request
 	dword flags;                    /* e_link_connection_flags of the sender */
 };
 
+/* A refusal echoes the sequence of the rejected request. */
 struct s_network_message_connect_refuse
 {
 	long receiver_sequence;
 	long reason;                    /* an e_connect_refusal */
 };
 
-enum e_connect_refusal
-{
-	_connect_refusal_invalid_request = 1,     /* from this machine itself, or with flags that do not fit */
-	_connect_refusal_unknown_machine = 3,     /* no channel waits for the sender */
-	_connect_refusal_address_not_ready = 4,
-
-	k_connect_refusal_count = 8
-};
-
+/* The accepting machine gives both ends their sequence numbers for this connection. */
 struct s_network_message_connect_establish
 {
 	long receiver_sequence;
 	long sender_sequence;
 };
 
+/* A closing machine identifies the connection and tells the other end why it closed. */
 struct s_network_message_connect_closed
 {
 	long receiver_sequence;

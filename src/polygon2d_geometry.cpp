@@ -38,7 +38,10 @@ enum e_polygon2d_affine_dimension
 	_affine_dimension_plane = 2
 };
 
-struct vector2f { real i, j; };
+struct vector2f
+{
+	real i, j;
+};
 
 /* a line in the plane: points p with dot(n, p) == d */
 struct plane2f
@@ -53,7 +56,7 @@ PRIVATE __forceinline bool polygon2d_write_clip_intersection(plane2f const *plan
 	point2f const *first, point2f const *second, long count, short capacity, point2f *output)
 {
 	real fraction = 0.0f;
-	real dx = (first->x - second->x);
+	real dx = (first->x - second->x);	// the brackets are there to match the original's code
 	real dy = first->y - second->y;
 	real denominator = plane->n.i * dx + plane->n.j * dy;
 	if ((denominator < -k_real_epsilon || denominator > k_real_epsilon) && count < capacity)
@@ -76,11 +79,15 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 {
 	point2f copy[k_maximum_clip_to_line_points];
 	long sides[k_maximum_clip_to_line_points];
+
+	// Protect edges that an in-place write could overwrite.
 	if (points == output)
 	{
 		memcpy(copy, points, count * sizeof(point2f));
 		points = copy;
 	}
+
+	// Classify the vertices before deciding whether any edges need cutting.
 	long original_count = count;
 	long positive_count = 0;
 	long negative_count = 0;
@@ -102,6 +109,7 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			sides[i] = _clip_side_on_line;
 		}
 	}
+
 	long output_count = 0;
 	if (!negative_count)
 	{
@@ -112,6 +120,8 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 	{
 		return 0;
 	}
+
+	// Start with the closing edge. Only crossings of the entire band add a vertex.
 	long previous = original_count - 1;
 	for (long current = 0; current < original_count; previous = current++)
 	{
@@ -121,7 +131,8 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			if (sides[previous] == _clip_side_positive)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point, output_count, capacity, &output[output_count]))
+				if (polygon2d_write_clip_intersection(plane, &points[current], previous_point,
+					output_count, capacity, &output[output_count]))
 				{
 					output_count++;
 				}
@@ -133,7 +144,8 @@ short polygon2d_clip_to_line(short count, point2f const *points, plane2f const *
 			if (side == _clip_side_positive && sides[previous] == _clip_side_negative)
 			{
 				point2f const *previous_point = &points[previous];
-				if (polygon2d_write_clip_intersection(plane, previous_point, current_point, output_count, capacity, &output[output_count]))
+				if (polygon2d_write_clip_intersection(plane, previous_point, current_point,
+					output_count, capacity, &output[output_count]))
 				{
 					output_count++;
 				}
@@ -161,13 +173,13 @@ static inline real normalize2d(vector2f *vector)
 	return length;
 }
 
-/* Whether the two points are at least the epsilon apart on either axis. */
+/* Whether the two points are at least epsilon apart on either axis. */
 static inline bool points2d_differ(point2f const *from, point2f const *to)
 {
 	return !(fabs(to->x - from->x) < k_real_epsilon && fabs(to->y - from->y) < k_real_epsilon);
 }
 
-/* Whether the two points lie within the epsilon of each other on both axes. */
+/* Whether the two points lie within epsilon of each other on both axes. */
 PRIVATE __forceinline bool polygon2d_is_same_point(point2f const *from, point2f const *to, real epsilon)
 {
 	return fabs(to->x - from->x) < epsilon && fabs(to->y - from->y) < epsilon;
@@ -200,19 +212,19 @@ short polygon2d_get_affine_dimension(short count, point2f const *points)
 			break;
 		case _affine_dimension_point:
 			{
-				bool valid = false;
+				bool has_direction = false;
 				line.n.i = first.y - points[i].y;
 				normal->j = points[i].x - first.x;
 				if (normalize2d(normal) != 0.f)
 				{
 					line.d = normal->i * points[i].x + normal->j * points[i].y;
-					valid = true;
+					has_direction = true;
 				}
 				else
 				{
 					line.d = 0.f;
 				}
-				if (valid)
+				if (has_direction)
 				{
 					dimension = _affine_dimension_line;
 				}
@@ -230,7 +242,7 @@ short polygon2d_get_affine_dimension(short count, point2f const *points)
 	return dimension;
 }
 
-// Builds the convex hull of the x and y coordinates of the points; points after the 48th are left out.
+// Builds the convex hull of the x and y coordinates. Only the first 48 points contribute.
 // @retail 0x239cb0
 long polygon2d_build_xy_hull(long count, point3f const *points, point2f *hull)
 {
@@ -298,9 +310,9 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 
 	if (polygon2d_get_affine_dimension(count, points) == _affine_dimension_plane)
 	{
-		// Find the starting vertex: lowest y, breaking ties within epsilon toward the leftmost x.
+		// Start near the lowest y, favoring the leftmost point within tolerance.
 		short current;
-		bool left_start = false;
+		bool has_left_start = false;
 		real previous_angle = 0.f;
 		real lowest_y = FLT_MAX;
 		real lowest_x = FLT_MAX;
@@ -328,6 +340,7 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 				real best_angle = FLT_MAX;
 				real best_delta = FLT_MAX;
 
+				// For turns within tolerance, favor the start and then the farther point.
 				for (short j = 0; j < count; j++)
 				{
 					real dx = points[current].x - points[j].x;
@@ -353,15 +366,16 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 					}
 				}
 
+				// Returning to the starting position can close the hull at a different index.
 				current = next;
 				previous_angle = best_angle;
 				if (current == NONE)
 				{
 					break;
 				}
-				if (!left_start)
+				if (!has_left_start)
 				{
-					left_start = points2d_differ(&points[indices[0]], &points[current]);
+					has_left_start = points2d_differ(&points[indices[0]], &points[current]);
 				}
 				if (current == indices[0])
 				{
@@ -391,7 +405,7 @@ short polygon2d_get_convex_hull_indices(short count, point2f const *points, shor
 				break;
 			}
 		}
-		while (!(left_start && polygon2d_is_same_point(&points[indices[0]], &points[current], k_real_epsilon)));
+		while (!(has_left_start && polygon2d_is_same_point(&points[indices[0]], &points[current], k_real_epsilon)));
 done_loop:;
 	}
 
@@ -420,9 +434,11 @@ bool polygon2d_is_point_within_margin(point2f const *point, real radius, short c
 		polygon2d_subtract_points(&points[next], current, &edge);
 		vector2f offset;
 		polygon2d_subtract_points(point, current, &offset);
-		real edge_j_value = edge.j;
-		real edge_i_value = edge.i;
-		real length_squared = edge_i_value * edge_i_value + edge_j_value * edge_j_value;
+		// Keep the component copies for the length calculation in the original compiler. Squaring the distance test
+		// below avoids dividing by the edge length.
+		real edge_y = edge.j;
+		real edge_x = edge.i;
+		real length_squared = edge_x * edge_x + edge_y * edge_y;
 		if (length_squared != 0.f)
 		{
 			real cross = offset.i * edge.j - offset.j * edge.i;
@@ -460,7 +476,8 @@ bool polygon2d_is_point_inside(point2f const *points, short count, point2f const
 }
 
 /* Clips a nonempty polygon to the side the normal points to. In place, the input limit is 512 points.
-   Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped.
+   Retained vertices carry their point_mask bits forward. Intersections set their bits and set clipped
+   even if the duplicate check drops them. The mask has room for only 32 vertex bits.
    Each new point is dropped if it matches the first or previous output point within epsilon. */
 // @retail 0x23a6f0
 short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f const *points,
@@ -475,14 +492,15 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 	{
 		*clipped = false;
 	}
-	// Copy the input into a stack buffer when clipping in place.
+
+	// In place, protect unread edges and keep the original points for either copy below.
 	if (points == output)
 	{
 		memcpy(copy, points, count * sizeof(point2f));
 		points = copy;
 	}
 
-	// Walk each edge, writing plane intersections and retained vertices while dropping near duplicates.
+	// Clip at zero. The epsilon band decides whether to keep the result after the walk.
 	short total = count;
 	point2f const *previous = &points[total - 1];
 	real previous_distance = (previous->y * plane->n.j) + (previous->x * plane->n.i) - plane->d;
@@ -500,6 +518,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 		{
 			has_negative = true;
 		}
+
+		// Mark the crossing before comparing it with the first and last output vertices.
 		if (inside != previous_inside)
 		{
 			if (output_count == capacity)
@@ -535,6 +555,8 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 				output_count--;
 			}
 		}
+
+		// Carry the original bit with each vertex on the retained side.
 		if (inside)
 		{
 			if (output_count == capacity)
@@ -591,6 +613,7 @@ short polygon2d_clip_with_vertex_mask(point2f *output, short count, point2f cons
 short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_count,
 	point2f const *clip, short capacity, point2f *output, real epsilon)
 {
+	// Alternate scratch buffers until the last edge writes to the caller.
 	point2f buffers[2][k_maximum_clip_polygon_points];
 	for (short i = 0; i < clip_count && count > 0; i++)
 	{
@@ -600,6 +623,7 @@ short polygon2d_clip_to_polygon(short count, point2f const *points, short clip_c
 		plane.n.i = clip[previous].y - clip[i].y;
 		plane.n.j = clip[i].x - clip[previous].x;
 		real length = (real)sqrt(plane.n.i * plane.n.i + plane.n.j * plane.n.j);
+		// Keep normalization here. normalize2d multiplies the first component in the opposite order.
 		if (!(fabs(length) < k_real_epsilon))
 		{
 			real inverse_length = 1.f / length;

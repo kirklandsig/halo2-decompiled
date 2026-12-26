@@ -1,5 +1,5 @@
-/* The path search of the AI (src/path.cpp, src/path_search_heap.cpp) and what an actor asks it with:
-   settings, from actor_build_path_settings, and a source, from actor_initialize_path_source. */
+/* How an actor searches for a route through sectors, saves links to avoid on a retry and turns
+   the route into steps it can follow. */
 
 #ifndef PATH_H
 #define PATH_H
@@ -7,13 +7,22 @@
 #include "base_definitions.h"
 #include <string.h>
 #include "real_math_types.h"
+#include "path_point_positions.h"
 
-/* what an actor may cross, jump over, smash or ignore on its way (0x1c bytes) */
+enum
+{
+	k_path_search_maximum_nodes = 1024,
+	k_path_heap_root = 1,
+	k_path_saved_link_count = 3,
+	k_path_saved_link_size = 8
+};
+
+/* actor_build_path_settings combines character, style and vehicle limits for one search. */
 struct s_path_settings
 {
-	long flags;
-	long marker_flags;
-	long jump_type_mask;
+	long flags; /* Allowed surface types, one bit per type. */
+	long marker_flags; /* Movement markers the character can use. */
+	long jump_type_mask; /* One bit per allowed jump height class. */
 	bool ignores_jump_mask;
 	byte unknown0d;
 	short max_ignore_priority;
@@ -21,25 +30,23 @@ struct s_path_settings
 	short min_jump_priority;
 	short max_jump_priority;
 	byte unknown16[2];
-	long transition_object_index;
+	long transition_object_index; /* Object the actor is moving over, or NONE. */
 };
 
-#include "path_point_positions.h"
-
-/* The path source occupies 0x50 bytes. A positive link_penalty adds to the cost of links of types
-   1, 2, 5 and 6. When distance_limit_valid is set, distance_limit caps the distance traveled to each
-   new node before any cost adjustments. */
+/* The actor supplies its starting point and clearance radius in world units. A positive link_penalty
+   adds to the cost of jumps, vertical moves, climbs and perch jumps. The optional distance limit
+   applies to distance traveled before cost adjustments. */
 struct s_path_source
 {
 	real radius;
 	byte can_cross_broken_surfaces;
 	byte unknown05[3];
 	long object_index;
-	long ignored_object_index;
-	bool has_point;
+	long ignored_object_index; /* Skip this object when collecting obstacles, or NONE. */
+	bool has_point; /* Set when the caller supplies an origin. */
 	byte unknown11[3];
 	s_path_node_position point;
-	long start_node_index;
+	long start_node_index; /* Sector containing point. */
 	union
 	{
 		byte attractor_settings[0x44 - 0x28];
@@ -68,37 +75,20 @@ struct s_path_radius_block
 	real radius;
 };
 
-/* Clears the path source and sets its common traversal parameters. */
-static inline void path_source_initialize(s_path_source *source, real radius, byte can_cross_broken_surfaces, long object_index, real link_penalty)
-{
-	memset(source, 0, sizeof(*source));
-	source->radius = radius;
-	source->can_cross_broken_surfaces = can_cross_broken_surfaces;
-	source->object_index = object_index;
-	source->ignored_object_index = NONE;
-	source->link_penalty = link_penalty;
-}
-
-/* Links that a search must not use (0x1c bytes): up to three entries of 8 bytes in unknown04. Entry i counts
-   only while bit i of exclusion_mask is set. */
+/* The actor saves up to three links for retries. Bit i excludes link i. The bit after the links
+   lets avoidance retry without destructible obstacles in the blocking group. */
 struct s_path_location
 {
 	short exclusion_mask;
 	short entry_count;
-	byte unknown04[0x18];
-};
-
-enum
-{
-	k_path_search_maximum_nodes = 1024,
-	k_path_heap_root = 1
+	byte saved_links[k_path_saved_link_count * k_path_saved_link_size]; /* s_path_location_entry_view in path.cpp */
 };
 
 /* A node of the search, seen from its place in the heap on. The whole node (0x44 bytes) starts 0x40 bytes
    earlier. */
 struct s_path_node_heap_view
 {
-	short heap_index;
+	short heap_index; /* NONE when the node is off the heap. */
 	byte unknown02[0x42];
 };
 
@@ -110,7 +100,8 @@ struct path_heap_entry
 	short cost;
 };
 
-/* all the memory of one search (0x1418c bytes); the heap starts at entry 1 */
+/* One sector search. The heap starts at entry 1. path.cpp reads the destination, closest
+   point and full nodes through s_path_destination_view, s_path_closest_view and s_path_lookup_view. */
 struct s_path_search_state
 {
 	s_path_source source;
@@ -121,32 +112,46 @@ struct s_path_search_state
 		struct s_avoidance_cache *cache;
 	};
 	byte destination_valid;
-	byte unknown55[0x6c - 0x55];
+	byte destination_storage[0x6c - 0x55];
 	real destination_radius;
 	s_path_location location;
-	void *pathfinding;
-	short closest_node_index;
-	byte unknown92[0xac - 0x92];
+	void *pathfinding; /* Current structure's sector data, or NULL. */
+	short closest_node_index; /* NONE until a candidate is found. */
+	byte closest_storage[0xac - 0x92];
 	bool forces_obstacle_avoidance;
 	byte unknownad;
 	short node_count;
-	byte unknownb0[0xf0 - 0xb0];
+	byte first_node_prefix[0xf0 - 0xb0];
 	s_path_node_heap_view nodes[k_path_search_maximum_nodes - 1];
 	byte unknown_pad[4];
 	short heap_count;
 	path_heap_entry heap[k_path_search_maximum_nodes];
-	byte unknown120b2[0x140b8 - 0x120b2];
+	byte heap_tail_and_hash[0x140b8 - 0x120b2];
 	s_path_settings settings;
-	byte flight_points[0x14188 - 0x140d4];
+	byte flight_points[0x14188 - 0x140d4]; /* Start of the flight reachability cache. */
 	short flight_point_count;
 };
 
-void path_search_initialize(s_path_search_state *state, s_path_location const *location, s_path_settings const *settings,
-	s_path_source const *source, long flags);
-
-struct s_path_node_position;
 struct s_path_result_view;
 
+/* Clears the path source and sets its common traversal parameters. */
+static inline void path_source_initialize(s_path_source *source, real radius,
+	byte can_cross_broken_surfaces, long object_index, real link_penalty)
+{
+	memset(source, 0, sizeof(*source));
+	source->radius = radius;
+	source->can_cross_broken_surfaces = can_cross_broken_surfaces;
+	source->object_index = object_index;
+	source->ignored_object_index = NONE;
+	source->link_penalty = link_penalty;
+}
+
+/* Reset the search. NULL location excludes no links and NULL settings allow ordinary edges only.
+   The flags word also carries the avoidance cache address, or zero for no cache. */
+void path_search_initialize(s_path_search_state *state, s_path_location const *location,
+	s_path_settings const *settings, s_path_source const *source, long flags);
+
+/* Set the start point and the index of its sector. */
 void __fastcall path_source_assign_origin(
 	s_path_source *source, s_path_node_position const *point, long node_index);
 
@@ -156,12 +161,18 @@ void __fastcall path_source_configure_influence(
 	s_path_source *source, point3f const *point, real radius, long object_index, real weight,
 	bool avoids_attractor);
 
+/* True for an ordinary edge whose saved link is excluded on this attempt. */
 bool __fastcall path_location_has_blocked_edge(long edge_index, s_path_location const *location);
+
+/* Walk back from this sector while the line to each parent is clear in the same frame.
+   Write the approach point and whether it is the start. An unseen sector leaves both untouched
+   and returns false. */
 bool __fastcall path_find_approach_point(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, bool *is_path_start,
 	s_path_node_position *out);
 
-/* Smooths the route to the goal or to the closest point strictly inside its radius. */
+/* Return whether the actor can use the resulting steps. A valid route can be partial.
+   With actor_index NONE, build the route without an actor. */
 bool __fastcall path_finalize_actor_route(
 	long actor_index, s_path_search_state *state, s_path_result_view *result);
 
@@ -170,8 +181,9 @@ bool __fastcall path_finalize_actor_route(
 void __fastcall path_set_destination(
 	s_path_search_state *state, s_path_node_position const *point, long node_index, real radius);
 
-/* Runs the search from the start. A failure moves the exclusion mask on: from 0 to 32, which leaves out
-   nothing, from 32 back to 0, and any other value to the next one. */
+/* Search the s_path_search_state in buffer. With a goal, success requires reaching its sector or
+   radius. Without one, a successful start leaves costs for later queries. Failure advances the
+   exclusion mask from 0 to 32, from 32 back to 0, or otherwise by one. */
 bool __fastcall path_search_run(byte *buffer);
 
 #endif

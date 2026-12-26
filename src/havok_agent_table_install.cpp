@@ -1,7 +1,6 @@
 // @flags /O2 /GL-
-// Havok (third-party physics library): filling the tables of the collision dispatcher: the contact factories
-// by response type, the handlers by pair of shape types, and the masks of the types that are handled as
-// others.
+// The Havok collision dispatcher selects contact factories by response type and handlers by pairs of
+// shape types. Each shape type has a mask of the other types whose handlers it can use, plus its own bit.
 #include "havok_dispatcher_views.h"
 #include "havok_agent_table.h"
 #include "havok_shape_type_names.h"
@@ -55,11 +54,15 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 		if (alternate.alternate == first_type || alternate.alternate == second_type)
 		{
 			if (alternate.alternate == first_type)
-				havok_agent_table_install_pair(handlers, alternate.type, second_type, registered_first_type, registered_second_type, level + 1);
+				havok_agent_table_install_pair(handlers, alternate.type, second_type,
+					registered_first_type, registered_second_type, level + 1);
 			else
-				havok_agent_table_install_pair(handlers, first_type, alternate.type, registered_first_type, registered_second_type, level + 1);
+				havok_agent_table_install_pair(handlers, first_type, alternate.type,
+					registered_first_type, registered_second_type, level + 1);
 		}
 	}
+
+	// Expand each wildcard into the range of shape types it covers.
 	long first_begin = first_type;
 	long second_begin = second_type;
 	long first_end = first_type + 1;
@@ -77,6 +80,8 @@ void s_havok_collision_dispatcher::havok_agent_table_install_pair(s_havok_agent_
 		second_end = k_havok_shape_type_count;
 		++registration_level;
 	}
+
+	// Install the four handlers for each concrete pair and record which registration supplied them.
 	for (long first = first_begin; first < first_end; ++first)
 	{
 		for (long second = second_begin; second < second_end; ++second)

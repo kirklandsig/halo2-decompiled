@@ -15,7 +15,7 @@
 enum
 {
 	k_no_history_bit_offset = 0xffff,
-	k_skip_attempts_per_permutation = 2,
+	k_rejections_per_permutation = 2,
 	k_history_byte_shift = 3,
 	k_history_byte_mask = (1 << k_history_byte_shift) - 1
 };
@@ -37,7 +37,7 @@ short sound_choose_unused_permutation(
 {
 	s_sound_pitch_range *set = &g_sound_globals_definition->pitch_ranges[definition->pitch_range_base + pitch_range_index];
 	long count = set->permutation_count;
-	long rejection_limit = count * k_skip_attempts_per_permutation;
+	long rejection_limit = count * k_rejections_per_permutation;
 	long rejections;
 	short index;
 

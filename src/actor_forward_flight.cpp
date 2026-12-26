@@ -1,6 +1,6 @@
 // @flags /O2 /Gr /arch:SSE
-/* Vehicles that cannot hover steer toward the next waypoint and adjust their throttle to follow the path.
-   actor_flight_movement.cpp handles vehicles that can hover. */
+/* Flying vehicles without strafing steer toward the next waypoint and keep flying on arrival.
+   actor_flight_movement.cpp handles flying vehicles that can strafe. */
 
 #include "base_definitions.h"
 #include "actor_datum.h"
@@ -39,7 +39,7 @@ PRIVATE inline real dot_product2d_components(vector2f const *direction, real for
 
 #define PIN(n,floor,ceiling) ((n)<(floor) ? (floor) : ((n)>(ceiling)?(ceiling):(n)))
 
-// When idle or at a waypoint, the vehicle replaces path_offset with a point two units straight ahead.
+// When idle or at a waypoint, the vehicle replaces path_offset with a vector two units straight ahead.
 // It turns harder for nearby points off to the side and adjusts throttle to the path speed.
 // Pass 0 saves the previous tick's turn angles and throttle for smoothing across all passes.
 // @retail 0x29ab90
@@ -67,13 +67,13 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 	real distance = vector3f_length_or_zero(*path_offset);
 	if (settings)
 	{
-		// A vehicle that cannot hover keeps flying straight at a stop.
 		if (!actor->is_moving || *reached_waypoint)
 			vector3f_scale(current_facing, k_forward_flight_lookahead, path_offset);
 		bool is_last_waypoint;
 		bool has_next_direction;
 		vector3f next_direction;
-		if (actor_has_reached_waypoint(actor_index, object_index, &position, distance, &is_last_waypoint, &has_next_direction, &next_direction))
+		if (actor_has_reached_waypoint(actor_index, object_index, &position, distance,
+			&is_last_waypoint, &has_next_direction, &next_direction))
 		{
 			*reached_waypoint = true;
 			vector3f_scale(current_facing, k_forward_flight_lookahead, path_offset);
@@ -88,6 +88,7 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 		facing = *path_offset;
 		real speed_limit = 1.0f;
 		real turn_urgency;
+		// A failed clearance test cannot switch this vehicle to hovering.
 		actor_flight_avoid_obstacles(actor_index, object_index, &facing, &avoidance, &speed_limit, &turn_urgency, true);
 		if (vector3f_normalize_get_length(&facing) == 0.0f)
 			facing = *current_facing;
@@ -138,7 +139,8 @@ void __stdcall actor_update_forward_flight(long actor_index, long object_index, 
 			vector3f const *object_velocity = &object->velocity;
 			/* Compare throttle with forward speed as a fraction of full speed. The correction uses
 			   the square root of the absolute error and keeps its sign. */
-			real forward_speed = object_velocity->k * current_facing->k + object_velocity->j * current_facing->j + object_velocity->i * current_facing->i;
+			real forward_speed = object_velocity->k * current_facing->k +
+				object_velocity->j * current_facing->j + object_velocity->i * current_facing->i;
 			real throttle_error = throttle.i - forward_speed / settings->full_throttle_speed;
 			long error_sign = throttle_error < 0.0f ? -1 : 1;
 			throttle.i = (real)(sqrt(fabs((double)throttle_error)) * settings->correction_gain * error_sign + throttle.i);

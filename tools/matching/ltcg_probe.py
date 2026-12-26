@@ -1,4 +1,4 @@
-"""Measures link-time code generation (LTCG) in an XBE's .text.
+"""Look for custom calling conventions that suggest link-time code generation (LTCG).
 
 Run python tools/matching/ltcg_probe.py FILE to count direct call targets
 that read nonstandard argument registers on entry.
@@ -21,13 +21,21 @@ PARTS = {'al': 'eax', 'ah': 'eax', 'ax': 'eax', 'bl': 'ebx', 'bh': 'ebx', 'bx': 
 
 
 def entry_register_args(md, code, va):
-    """The watched registers the function at va reads before writing."""
+    """Return the watched registers read before any write by the first
+    instruction that qualifies, or an empty set.
+
+    Use the Capstone disassembler md to inspect up to 40 instructions
+    from va. Stop at data, a return, a call or a jump. Ignore reads from
+    pushes and self-XORs so register saves and zeroing do not count as
+    evidence of incoming arguments."""
     written = set()
     for n, ins in enumerate(md.disasm(code, va)):
         if (n >= 40 or ins.id == 0  # data, not an instruction
                 or ins.mnemonic in ('ret', 'call') or ins.mnemonic.startswith('j')):
             break
-        read, write = ({PARTS.get(name, name) for name in map(md.reg_name, regs)} for regs in ins.regs_access())
+        # Count access to part of a register, such as al, as access to eax.
+        read, write = ({PARTS.get(name, name) for name in map(md.reg_name, regs)}
+                       for regs in ins.regs_access())
         ops = ins.operands
         zeroing = (ins.mnemonic == 'xor' and len(ops) == 2 and ops[0].type == ops[1].type == x86.X86_OP_REG
                    and ops[0].reg == ops[1].reg)
@@ -54,20 +62,21 @@ def main():
     targets = set()
     for _, _, mnemonic, op_str in md.disasm_lite(code, text.va):
         if mnemonic == 'call' and op_str.startswith('0x'):
-            t = int(op_str, 16)
-            if text.va <= t < text.va + text.vsize:
-                targets.add(t)
+            target = int(op_str, 16)
+            if text.va <= target < text.va + text.vsize:
+                targets.add(target)
 
     examples = collections.defaultdict(list)
     users = 0
-    for t in sorted(targets):
-        off = t - text.va
-        used = entry_register_args(md, code[off:off + 200], t)
+    for target in sorted(targets):
+        off = target - text.va
+        # Limit the entry scan to the first 200 bytes of each target.
+        used = entry_register_args(md, code[off:off + 200], target)
         users += bool(used)
         for r in used:
-            examples[r].append(t)
+            examples[r].append(target)
     print(f'direct call targets in .text: {len(targets)}')
-    # no direct calls (none, or only indirect) is 0%, not a divide by zero
+    # Each target counts once even if its first qualifying read uses several registers.
     pct = 100 * users / len(targets) if targets else 0
     print(f'reading eax/ebx/esi/edi at entry: {users} ({pct:.1f}%)')
     for r, ts in sorted(examples.items(), key=lambda item: len(item[1]), reverse=True):

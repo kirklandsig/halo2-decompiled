@@ -105,7 +105,8 @@ struct s_havok_action_entity_list
 	{
 		if ((capacity_and_flags & 0x80000000) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member_entity *), 0x12);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & 0x7fffffff) * sizeof(s_havok_island_member_entity *), 0x12);
 		}
 	}
 };
@@ -131,7 +132,7 @@ void c_havok_island_entity_remover::havok_entity_detach_from_island(c_havok_inde
 	c_havok_entity_island *island = ((s_havok_island_member_entity *)entity)->island;
 	((s_havok_island_member_entity *)entity)->world = 0;
 	island->havok_island_remove_entity(entity);
-	if (island->index != -1 && island->entity_count == 0)
+	if (island->index != NONE && island->entity_count == 0)
 	{
 		if (!island->active)
 		{
@@ -178,26 +179,26 @@ c_havok_world_action *c_havok_island_entity_remover::havok_world_add_action(c_ha
 	s_havok_action_entity_list entities;
 	action->entities(&entities);
 	action->world = this;
-	s_havok_island_member_entity *first = 0;
+	s_havok_island_member_entity *first_movable_entity = 0;
 	for (int i = 0; i < entities.size; i++)
 	{
 		s_havok_island_member_entity *entity = entities.data[i];
 		c_havok_entity_island *island = entity->island;
-		bool is_fixed_island = island->index == -1;
+		bool is_fixed_island = island->index == NONE;
 		if (!is_fixed_island)
 		{
-			if (first == 0)
+			if (first_movable_entity == 0)
 			{
-				first = entity;
+				first_movable_entity = entity;
 				((c_havok_island_membership *)island)->havok_island_add_action((s_havok_owned_island_action *)action);
 				if (!island->active)
 				{
 					((hkWorld *)this)->havok_world_activate_island((c_havok_body_group *)island);
 				}
 			}
-			else if (first->island != island)
+			else if (first_movable_entity->island != island)
 			{
-				((c_havok_island_merge_queue *)this)->havok_world_queue_island_merge((long)first, (long)entity);
+				((c_havok_island_merge_queue *)this)->havok_world_queue_island_merge((long)first_movable_entity, (long)entity);
 			}
 		}
 	}

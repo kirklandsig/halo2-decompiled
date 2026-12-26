@@ -52,23 +52,28 @@ CHECK_LAYOUT(offsetof(c_havok_transform_agent_swapped, child_agent) ==
 
 void c_havok_transform_agent_swapped::get_penetrations(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {
-	((c_havok_transform_overlap_view *)this)->havok_transform_agent_penetrations_swapped(other_body, wrapped_body, input, collector);
+	((c_havok_transform_overlap_view *)this)->havok_transform_agent_penetrations_swapped(
+		other_body, wrapped_body, input, collector);
 }
 
 void c_havok_transform_agent_swapped::get_closest_points(void const *other_body, void const *wrapped_body, void const *input, void *collector)
 {
-	((c_havok_transform_distance_view *)this)->havok_transform_agent_closest_points_swapped(other_body, wrapped_body, input, collector);
+	((c_havok_transform_distance_view *)this)->havok_transform_agent_closest_points_swapped(
+		other_body, wrapped_body, input, collector);
 }
 
 void c_havok_transform_agent_swapped::cast_pair(void const *other_body, void const *wrapped_body, void const *input, void *collector, void *start_collector)
 {
-	((c_havok_transform_agent_swapped_view *)this)->havok_transform_agent_linear_cast_swapped((c_havok_typed_shape_view **)other_body, (s_havok_transform_query_side const *)wrapped_body,
+	((c_havok_transform_agent_swapped_view *)this)->havok_transform_agent_linear_cast_swapped(
+		(c_havok_typed_shape_view **)other_body, (s_havok_transform_query_side const *)wrapped_body,
 		(s_havok_swapped_cast_query const *)input, collector, start_collector);
 }
 
 void c_havok_transform_agent_swapped::process_contacts(void const *other_body, void const *wrapped_body, void const *input, void *hits)
 {
-	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts_swapped((long)other_body, (s_havok_transform_query_side const *)wrapped_body, (long)input, (s_havok_transform_contact_array **)hits);
+	((c_havok_transform_agent_view *)this)->havok_transform_agent_collect_contacts_swapped(
+		(long)other_body, (s_havok_transform_query_side const *)wrapped_body,
+		(long)input, (s_havok_transform_contact_array **)hits);
 }
 
 void c_havok_transform_agent_swapped::cleanup()

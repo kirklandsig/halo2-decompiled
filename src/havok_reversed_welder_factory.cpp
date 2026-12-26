@@ -1,5 +1,5 @@
 // @flags /O2 /GL- /GX
-// The collision dispatcher uses this welding agent when the wrapped shape comes first in the pair.
+// The collision dispatcher uses this welding agent when a wrapped tree comes first and a convex shape second.
 
 #include "bounded_pair_queries.h"
 #include "havok_reversed_welder_factory.h"

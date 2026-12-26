@@ -133,7 +133,8 @@ void sound_play_at_camera_angle(long tag_index, real angle, real scale)
 	}
 }
 
-// Starts a sound count times at once, at the object's default marker or without a position for NONE.
+// Starts a sound count times at once, on the object's marker with the name 0, or without a position when
+// object_index is NONE.
 // @retail 0x189a50
 void sound_play_multiple(long tag_index, long object_index, real scale, long count)
 {

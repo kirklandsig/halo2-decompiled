@@ -27,7 +27,7 @@ struct s_havok_post_collision_world
 // The last listener in the list runs first. Listeners can clear their slots during a callback,
 // so the world closes the gaps only after all callbacks finish.
 // @retail 0x3187a0
-void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *value)
+void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *world, void *step_timing)
 {
 	s_havok_post_collision_listeners &array = world->post_collision_listeners;
 	for (int i = array.size - 1; i >= 0; i--)
@@ -35,7 +35,7 @@ void __cdecl havok_world_notify_post_collision(s_havok_post_collision_world *wor
 		c_havok_post_collision_listener *listener = array.data[i];
 		if (listener)
 		{
-			listener->slot1(world, value);
+			listener->slot1(world, step_timing);
 		}
 	}
 	for (int k = array.size - 1; k >= 0; k--)

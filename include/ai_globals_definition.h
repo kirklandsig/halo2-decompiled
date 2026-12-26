@@ -1,3 +1,6 @@
+/* The globals tag sets how actors judge danger and combat strength, how high they can jump,
+   how long an assault lasts and which dialogue to play. */
+
 #ifndef AI_GLOBALS_DEFINITION_H
 #define AI_GLOBALS_DEFINITION_H
 
@@ -6,7 +9,8 @@
 
 enum { k_jump_height_count = 6 };
 
-/* the ai's settings in the globals tag; the threats are the thresholds for lines of dialogue */
+/* g_globals_tag holds these AI settings. The threat values set thresholds for dialogue
+   and supply weights when actors assess danger. */
 struct s_ai_globals_definition
 {
 	real facing_enemy_threat;
@@ -25,18 +29,18 @@ struct s_ai_globals_definition
 	long dialogue_tag_index;
 	long default_playback_label;
 	byte unknown6c[0x80 - 0x6c];
-	real jump_speeds[k_jump_height_count];
-	real jump_heights[k_jump_height_count];
+	real jump_speeds[k_jump_height_count]; /* Launch speed in world units per second, lowest class first. */
+	real jump_heights[k_jump_height_count]; /* Height in world units, also the maximum drop for each class. */
 	byte unknownb0[0x120 - 0xb0];
 	/* The time_limits entries are in seconds. Entry 0 limits time out of sight when a target comes
 	   back into view. Entry 1 limits time out of sight on any tick. Entry 2 limits assault duration. */
 	long timing_block_count;
 	real *time_limits;
 	byte unknown128[0x158 - 0x128];
-	real actor_threshold;
-	real object_threshold;
+	real actor_threshold; /* Minimum base strength for a strong character. */
+	real object_threshold; /* Minimum combat strength for a powerful weapon. */
 	real player_combat_strength;
-	real aggressive_pursuit_bonus;
+	real aggressive_pursuit_bonus; /* Added to unit strength during an aggressive pursuit. */
 };
 CHECK_SIZE(s_ai_globals_definition, 0x168);
 CHECK_OFFSET(s_ai_globals_definition, facing_enemy_threat, 0x0);

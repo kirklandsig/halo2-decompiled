@@ -1,3 +1,9 @@
+"""Pytest checks for the permuter's --batch search.
+
+A code key identifies a variant by its machine code and the targets of its
+address fields. The worker tests use preset keys and scores. The compiler
+tests run BatchSieve with a replacement for CL.Exe.
+"""
 import os
 import random
 import re
@@ -81,7 +87,10 @@ class BatchImage:
 
 
 def _copy(at, callee, tail=0x90):
-    """call callee; one byte; ret, as linked at at."""
+    """Encode a relative x86 call at address at, followed by tail and a return.
+
+    The displacement is relative to the end of the five-byte call.
+    """
     return b'\xe8' + (callee - (at + 5)).to_bytes(4, 'little', signed=True) + bytes([tail, 0xc3])
 
 
@@ -92,12 +101,18 @@ def test_code_key_follows_the_code_not_where_it_was_linked():
         data[at - 0x401000:at - 0x401000 + 7] = _copy(at, callee, tail)
     img = reduced.Image(LinkMap(BATCH_MAP), BatchImage(data))
     keys = [batch.code_key(img, img.linkmap.find(f'f__batch{j}')[0]) for j in range(4)]
-    assert keys[0] == keys[1]  # the same call and bytes, at another address
-    assert len({keys[0], keys[2], keys[3]}) == 3  # another callee; another byte
+    # Moving the call changes its displacement but preserves its target.
+    assert keys[0] == keys[1]
+    # Copy 2 changes the target. Copy 3 changes the byte after the call.
+    assert len({keys[0], keys[2], keys[3]}) == 3
 
 
 class StubSieve:
-    """A BatchSieve stand-in: each body's key is keys[body] (None: it does not compile)."""
+    """Supply preset code keys for batches of up to k proposed bodies.
+
+    None means the copy fails to compile. A missing body gets False, which
+    tells the worker to score it individually.
+    """
 
     def __init__(self, keys, k=4):
         self.keys_of, self.k, self.seconds, self.calls = keys, k, 0.0, []
@@ -108,6 +123,7 @@ class StubSieve:
 
 
 class CountingScorer:
+    """Record which source texts the worker scores and return their preset scores."""
     root = '/nonexistent'
 
     def __init__(self, scores):
@@ -119,7 +135,9 @@ class CountingScorer:
 
 
 def test_batch_worker_scores_only_new_code(monkeypatch):
-    """C and D share a code (D is not built), E does not compile, F has no key (scored as without --batch)."""
+    """D reuses C's score because their code keys match. E fails to compile.
+    F has no key, so the worker scores it individually.
+    """
     monkeypatch.setattr(os.path, 'exists', lambda path: True)
     s, confirmed = make_search({})
     proposals = iter([('C', 1), ('D', 2), ('E', 3), ('F', 4)])
@@ -128,7 +146,8 @@ def test_batch_worker_scores_only_new_code(monkeypatch):
     scorer = CountingScorer({'<C>': 6, '<F>': 7})
     search._work_batch(s, scorer, sieve, random.Random(0), 100, None, audit=0)
     assert scorer.scored == ['<C>', '<F>']
-    assert sieve.calls[0] == ['C', 'D', 'E', 'F', 'B']  # the original keyed with the first batch
+    # The first batch includes the original body B so later copies can reuse its score.
+    assert sieve.calls[0] == ['C', 'D', 'E', 'F', 'B']
     assert dict(s.scores) == {6: 2, 7: 1, scoring.WORST: 1}
     assert (s.sieve.new, s.sieve.repeats, s.sieve.failed, s.sieve.unkeyed) == (1, 1, 1, 1)
     assert confirmed == []
@@ -145,6 +164,7 @@ def test_batch_worker_repeat_of_a_rejected_code_is_not_confirmed_again(monkeypat
 
 
 def test_batch_audit_counts_a_hidden_change(monkeypatch):
+    """Audit every repeat. C and D share a key but score differently when built separately."""
     monkeypatch.setattr(os.path, 'exists', lambda path: True)
     lines = []
     s, _ = make_search({}, lines.append)
@@ -177,13 +197,15 @@ def test_batch_worker_stops_scoring_a_batch_at_a_match(monkeypatch):
     assert s.done and scorer.scored == ['<C>']
 
 
-# ------------------------------------------- --batch: the real keys/_compile path, the compiler stood in for
+# Exercise BatchSieve.keys and _compile with a simulated compiler.
 
 LINE = re.compile(r'^#line (\d+) "([^"]*)"$')
 
 
 def _regions(source):
-    """[(#line name, line the region starts on, its text)] of a batch source, as the compiler numbers it."""
+    """Split the source at #line directives. Return each region's file name,
+    starting line number and text.
+    """
     out = [('batch source', 1, [])]
     for line in source.split('\n'):
         m = LINE.match(line)
@@ -195,7 +217,10 @@ def _regions(source):
 
 
 def _line_of(source, needle, occurrence):
-    """(#line name, line) the compiler gives the occurrence'th line holding needle."""
+    """Return the file name and line number assigned by #line to a line containing needle.
+
+    Count matching lines from zero.
+    """
     seen = 0
     for name, first, text in _regions(source):
         for k, line in enumerate(text.split('\n')):
@@ -207,10 +232,13 @@ def _line_of(source, needle, occurrence):
 
 
 class FakeCompiler:
-    """build.run_tool for CL.Exe: reads the batch source and fails like the compiler. A copy whose body says
-    BROKEN has an error of its own; one that says UNCLOSED leaves a brace open, so the errors fall on every
-    copy after it (and the end of the file) and none on itself; OUTSIDE breaks the source outside the copies.
-    write False exits 0 without writing the object."""
+    """Stand in for build.run_tool when BatchSieve invokes CL.Exe.
+
+    BROKEN reports an error in its own copy. UNCLOSED reports an error in
+    each following #line region, including the end marker when present.
+    OUTSIDE reports an error before the copies. With write=False, a successful
+    compile leaves no new object file.
+    """
 
     def __init__(self, folder, write=True):
         self.folder, self.write, self.sources, self.stale = folder, write, [], []
@@ -242,7 +270,7 @@ class FakeCompiler:
 
 @pytest.fixture
 def batch_sieve(tmp_path, monkeypatch):
-    """A BatchSieve over src/x.cpp (BATCH_SOURCE) in a scratch root, with the compiler stood in for."""
+    """Return a BatchSieve, its fake compiler and the path to the temporary src/x.cpp."""
     root = tmp_path / 'root'
     (root / 'src').mkdir(parents=True)
     (root / 'config').mkdir()
@@ -265,7 +293,7 @@ def batch_sieve(tmp_path, monkeypatch):
 
 
 def test_batch_copies_keep_the_function_lines(batch_sieve):
-    """Each copy starts with a #line naming the source, so __LINE__ in a copy is the function's own."""
+    """Check that #line gives each copy the original function's file name and line numbers."""
     sieve, compiler, path = batch_sieve
     same = '\n\treturn a + b + __LINE__;\n'
     keys = sieve.keys(BATCH_SOURCE, ['\n\treturn b + a;\n', same, same], link=False)
@@ -273,7 +301,7 @@ def test_batch_copies_keep_the_function_lines(batch_sieve):
     source = compiler.sources[0]
     assert f'#line 3 "{path}"\nstatic long f__batch0(long a, long b)\n{{\n\treturn b + a;\n}}\n' in source
     assert source.count(f'#line 3 "{path}"\n') == 3
-    # the function's return is line 5 of the source; each copy's is too, so both copies give __LINE__ alike
+    # The original return statement is on line 5 of BATCH_SOURCE.
     assert _line_of(source, '__LINE__', 0) == _line_of(source, '__LINE__', 1) == (path, 5)
 
 
@@ -288,7 +316,7 @@ def test_batch_copy_of_a_method_keeps_its_lines():
 
 
 def test_batch_removes_the_last_object_before_it_compiles(batch_sieve):
-    """A compiler that exits 0 without writing must not leave the last batch's object to be read as this one's."""
+    """Reject a successful compile that writes no object, even if the previous batch wrote one."""
     sieve, compiler, _ = batch_sieve
     assert sieve.keys(BATCH_SOURCE, ['\n\treturn b + a;\n'], link=False) == [True]
     obj = os.path.join(sieve.folder, 'x_batch.obj')
@@ -307,7 +335,7 @@ def test_batch_fails_only_the_copies_that_do_not_compile(batch_sieve):
     bodies = [ok, '\n\tif (a) { UNCLOSED;\n\treturn a;\n', ok, '\n\treturn BROKEN;\n', ok]
     assert sieve.keys(BATCH_SOURCE, bodies, link=False) == [True, None, True, None, True]
     assert sorted(sieve.errors) == [1, 3] and 'BROKEN' in sieve.errors[3]
-    # the batch, then named apart, then halves; the last compile is the survivors' with the source's #line
+    # The final compile restores the original #line file name for the surviving copies.
     last = compiler.sources[-1]
     assert batch.COPY_FILE not in last and 'f__batch1' not in last and 'f__batch3' not in last
 
@@ -316,7 +344,8 @@ def test_batch_errors_in_one_copy_only_need_no_split(batch_sieve):
     sieve, compiler, _ = batch_sieve
     ok = '\n\treturn b + a;\n'
     assert sieve.keys(BATCH_SOURCE, [ok, '\n\treturn BROKEN;\n', ok], link=False) == [True, None, True]
-    assert len(compiler.sources) == 3  # the batch, the batch with its copies named apart, the batch without copy 1
+    # Compile together, retry with distinct #line names, then omit copy 1.
+    assert len(compiler.sources) == 3
     assert f'{batch.COPY_FILE}1' in compiler.sources[1] and batch.END_FILE in compiler.sources[1]
 
 
@@ -328,13 +357,17 @@ def test_batch_errors_outside_the_copies_fail_the_batch(batch_sieve):
 
 
 def test_batch_repeat_under_the_best_does_not_move_the_walk():
-    """C scores 3 on the reduced image and the full image rejects it; D, a repeat of its code, is skipped."""
+    """The original scores 5 on the reduced image and 4 on the full image.
+    C improves the reduced score to 3 but scores 9 on the full image.
+    D repeats C's code, so the search stays at the original.
+    """
     s, confirmed = make_search({'<C>': 9})
     s.offer('C', 3, 'fast C', 1)
     assert confirmed == ['<C>'] and (s.walk, s.walk_score, s.best_fast) == ('B', 5, 5)
     s.offer('D', 3, 'the code of try 1', 2, random.Random(0), confirm=False)
     assert (s.walk, s.walk_score) == ('B', 5) and confirmed == ['<C>']
-    s.offer('E', 5, 'the code of the original', 3, random.Random(0), confirm=False)  # not under the best: walks
+    # The greedy search accepts a repeat that ties its current score.
+    s.offer('E', 5, 'the code of the original', 3, random.Random(0), confirm=False)
     assert (s.walk, s.walk_score) == ('E', 5)
 
 

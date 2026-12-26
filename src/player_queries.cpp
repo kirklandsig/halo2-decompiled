@@ -29,7 +29,7 @@ enum e_score_warning_event
 	_score_warning_team_ten = 0x30
 };
 
-// The first search calls the pool lookup. Skipping a departed player uses the inline search.
+// Skip players who have left the game. A player waiting for a unit still counts.
 // @retail 0x19f240
 bool player_iterator_next(long *iterator_storage)
 {
@@ -99,8 +99,8 @@ static inline void score_event_set_cause_player(s_event *event, long player_inde
 	event->cause_team = ((s_player_datum *)g_player_records->data)[player_index & 0xffff].team;
 }
 
-/* Announces that a player is exactly 10, 30 or 60 points away from the score to win. Team games have events
-   of their own. A network client (mode 4) leaves the announcement to the host. */
+/* Announces exactly 10, 30 or 60 points left to win. In a team game the caller supplies the team's
+   score and the event names the player who scored. A distributed client leaves the announcement to the host. */
 // @retail 0x19f470
 void player_announce_points_to_win(long player_index, long score)
 {

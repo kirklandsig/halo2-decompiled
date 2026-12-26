@@ -6,9 +6,10 @@
 class c_havok_sphere_capsule_agent;
 class c_havok_capsule_sphere_agent;
 
+/* Both factories keep the contact manager and start without a contact. They ignore the bodies and input. */
 c_havok_sphere_capsule_agent *__cdecl havok_sphere_capsule_agent_create(
-	long body_a, long body_b, long input, long value);
+	long body_a, long body_b, long input, long contact_manager);
 c_havok_capsule_sphere_agent *__cdecl havok_capsule_sphere_agent_create(
-	long body_a, long body_b, long input, long value);
+	long body_a, long body_b, long input, long contact_manager);
 
 #endif

@@ -1,4 +1,7 @@
-"""ltcg_probe on a synthetic XBE. No retail disc and no SDK."""
+"""Pytest runs ltcg_probe on synthetic XBEs and checks its printed call and register counts.
+
+These tests require neither the retail disc nor the SDK.
+"""
 import struct
 import sys
 
@@ -13,7 +16,7 @@ OFF_RAW = 0x400
 
 
 def write_xbe(path, code):
-    """A header both the current parser and a stricter one will accept."""
+    """Write an XBE with code in one .text section at address 0x11000 and return path."""
     buf = bytearray(OFF_RAW + len(code))
     buf[:4] = b'XBEH'
     struct.pack_into('<I', buf, 0x104, BASE)

@@ -105,7 +105,7 @@ void c_ui_widget::set_subtree_animation(s_widget_event *event)
 	}
 }
 
-/* The delay in milliseconds before the items of the list move when its screen opens (build_animation). */
+/* build_animation uses this delay in milliseconds for animation types 0 and 1. */
 // @retail 0x230130
 long c_ui_item_list::get_intro_delay()
 {

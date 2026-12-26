@@ -38,7 +38,8 @@ struct s_havok_hull_pointer_storage
 	{
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
-			g_havok_block_allocator->release_block(data, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(data,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(long), _havok_allocation_tag_array);
 		}
 	}
 };
@@ -54,7 +55,9 @@ struct s_havok_hull_face_allocation
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_hull_face_storage), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_hull_face_storage),
+				_havok_allocation_tag_array);
 		}
 	}
 };
@@ -72,7 +75,9 @@ struct s_havok_hull_vertex_allocation
 		if ((capacity_and_flags & k_havok_array_unowned_flag) == 0)
 		{
 			void *block = data;
-			g_havok_block_allocator->release_block(block, (capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_hull_vertex_storage), _havok_allocation_tag_array);
+			g_havok_block_allocator->release_block(block,
+				(capacity_and_flags & k_havok_array_capacity_mask) * sizeof(s_havok_hull_vertex_storage),
+				_havok_allocation_tag_array);
 		}
 	}
 };

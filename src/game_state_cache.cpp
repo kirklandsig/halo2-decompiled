@@ -18,6 +18,7 @@
 enum
 {
 	k_checkpoint_path_capacity = 200,
+	// Reserve this much on disk. Reads and writes transfer only the CPU and video blocks.
 	k_checkpoint_file_size = 0x40b000,
 	k_checkpoint_background_priority = 2,
 	k_checkpoint_direct_priority = 3

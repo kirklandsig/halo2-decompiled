@@ -1,6 +1,6 @@
 // @flags /O2 /Gr
-/* Two changes to what a visibility query found, made before it is drawn: the lists cut down for the shadow of
-   a single object, and the lists of a scene that is drawn inside the interface filled with its objects. */
+/* Restricts a shadow pass to one caster and its receivers. For a scene in the interface, supplies the
+   lights and objects to draw and removes the level geometry. */
 
 #include "base_definitions.h"
 #include "object_tag_definitions.h"
@@ -110,7 +110,8 @@ static inline void visibility_item_list_add(c_entry_list *list, long item_index)
 	}
 }
 
-/* Fills the light and object lists and clears the cluster and instance lists. */
+/* Append or replace each list for which the caller supplies lights or objects. A zero count leaves that
+   list alone even when append is false. Always clear the cluster and instance lists. */
 // @retail 0x165bc0
 void visibility_object_lists_add(long const *light_indices, long light_count, s_visibility_object_lists *lists,
 	long const *object_indices, long object_count, bool append)

@@ -1,6 +1,6 @@
 // @flags /O2 /GL-
-// The timed penetration search starts from a simplex of support points
-// and their pairwise differences in a common frame.
+// The penetration search updates the caller's simplex and point differences in place.
+// Each shape supplies points in its own frame. The differences are in the first shape's frame.
 
 #include <xmmintrin.h>
 #include "havok_timer_marks.h"
@@ -24,11 +24,14 @@ public:
 	long havok_convex_query_penetration(long penetration);
 };
 
-// The search writes the direction, point and distance to penetration. Status 0 means success,
-// including an early return when the first pair of support points is at most 0.001 units apart.
-// Status 1 means the hull ran out of room. Status 2 means simplex growth stalled or the hull failed 20 times.
+// Status 0 means success, including an early return when the first support pair is at most
+// 0.001 units apart. Status 1 means the hull filled up but still supplied a contact.
+// Status 2 means simplex growth stalled or the hull failed 20 times. A stalled simplex
+// can return without writing a direction, point or distance to penetration.
 // @retail 0x30a6b0
-long __cdecl havok_shapes_compute_penetration(long first_shape, long second_shape, s_havok_penetration_transform const *transform, long initial_simplex, long point_differences, long penetration)
+long __cdecl havok_shapes_compute_penetration(
+	long first_shape, long second_shape, s_havok_penetration_transform const *transform,
+	long initial_simplex, long point_differences, long penetration)
 {
 	havok_timer_try_append("TtPenetration");
 	c_havok_convex_penetration_query query;

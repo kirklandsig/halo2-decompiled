@@ -14,7 +14,6 @@
 
 s_network_configuration g_network_configuration;
 
-// The three tables are filled in place so the downloaded file can replace them together.
 #define EVENT_DEFAULTS g_network_configuration.simulation_event_settings
 #define ENTITY_DEFAULTS g_network_configuration.simulation_entity_settings
 #define OBSERVER_DEFAULTS g_network_configuration.observer
@@ -104,6 +103,8 @@ enum
 	k_session_transfer_and_departure_ms = 10000,
 	k_join_reservation_ms = 3000,
 	k_reservation_retry_ms = 100,
+	k_join_cancel_retry_ms = 100,
+	k_gather_extension_ms = 60000,
 	k_search_extension_ms = 60000,
 	k_base_search_ms = 240000,
 	k_admission_wait_seconds = 8,
@@ -137,6 +138,7 @@ enum
 	k_election_resend_ms = 1000,
 	k_clock_sync_refresh_ms = 120000,
 	k_clock_sync_retry_ms = 5000,
+	k_handshake_retry_ms = 500,
 	k_handshake_wait_ms = 2000,
 	k_establishment_wait_ms = 6000,
 	k_extra_message_retention_ms = 5000,
@@ -210,7 +212,6 @@ void network_configuration_set_event_defaults()
 	EVENT_DEFAULTS[_simulation_event_weapon_effect].maximum_priority = 0.7f;
 	EVENT_DEFAULTS[_simulation_event_weapon_effect].send_timeout = k_weapon_effect_timeout_ms;
 
-	// Boarding, attachments and damage have a higher priority ceiling than weapon fire.
 	EVENT_DEFAULTS[_simulation_event_vehicle_board].maximum_distance = k_simulation_priority_distance;
 	EVENT_DEFAULTS[_simulation_event_vehicle_board].minimum_priority = 0.2f;
 	EVENT_DEFAULTS[_simulation_event_vehicle_board].maximum_priority = 0.73f;
@@ -255,11 +256,11 @@ void network_configuration_set_event_defaults()
 	EVENT_DEFAULTS[_simulation_event_projectile_object_impact].send_timeout = k_default_event_timeout_ms;
 }
 
-// Rank new entities before sending their initial state.
+// Sets the default weights and distances that rank the creation of each of the 17 kinds of entity.
 // @retail 0x67090
 void network_configuration_set_entity_creation_defaults()
 {
-	// Game rules and statistics have no position to score.
+	// Game rules and statistics use a fixed creation priority.
 	ENTITY_DEFAULTS[_simulation_entity_slayer_globals].fixed_creation_priority = 0.7f;
 	ENTITY_DEFAULTS[_simulation_entity_ctf_globals].fixed_creation_priority = 0.7f;
 	ENTITY_DEFAULTS[_simulation_entity_oddball_globals].fixed_creation_priority = 0.7f;
@@ -268,7 +269,7 @@ void network_configuration_set_entity_creation_defaults()
 	ENTITY_DEFAULTS[_simulation_entity_juggernaut_globals].fixed_creation_priority = 0.7f;
 	ENTITY_DEFAULTS[_simulation_entity_statborg].fixed_creation_priority = 0.7f;
 
-	// For players and objects, distance can lower creation priority.
+	// The remaining entity types use a priority range and distance limit.
 	ENTITY_DEFAULTS[_simulation_entity_game_engine_player].minimum_creation_priority = 0.5f;
 	ENTITY_DEFAULTS[_simulation_entity_game_engine_player].maximum_creation_priority = 0.8f;
 	ENTITY_DEFAULTS[_simulation_entity_game_engine_player].creation_maximum_distance = k_simulation_priority_distance;
@@ -549,7 +550,7 @@ void network_configuration_set_simulation_defaults()
 	g_network_configuration.best_loss_percent = 0;
 	g_network_configuration.worst_loss_percent = 20;
 
-	// Limit the age of results and controls, and the time a joining player can take.
+	// Set the results update interval, control expiry and join or recovery limits.
 	g_network_configuration.results_update_time = k_results_update_ms;
 	g_network_configuration.control_expiry_time = k_control_expiry_seconds;
 	g_network_configuration.maximum_join_buffer_count = k_join_buffer_limit;
@@ -638,7 +639,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.budget_growth_step = 8;
 	OBSERVER_DEFAULTS.reads_rates_at_limit = true;
 
-	// Limit each channel until enough measurements are available.
+	// Set per-channel budget bounds, startup limits and the probe round interval.
 	OBSERVER_DEFAULTS.probe_round_time = k_probe_round_ms;
 	OBSERVER_DEFAULTS.minimum_channel_budget = 4096;
 	OBSERVER_DEFAULTS.maximum_probe_budget = 71680;
@@ -649,7 +650,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.startup_channel_floor = 8192;
 	OBSERVER_DEFAULTS.unused_1608 = 40;
 
-	// Use delay and packet loss to decide when to back off.
+	// Smooth delay, trigger backoff on packet loss and scale how long backoff lasts.
 	OBSERVER_DEFAULTS.initial_delay_floor_time = k_initial_delay_floor_ms;
 	OBSERVER_DEFAULTS.delay_smoothing_shift = 3;
 	OBSERVER_DEFAULTS.loss_window_count = k_loss_history_bits;
@@ -659,7 +660,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.loss_penalty_increment = 10;
 	OBSERVER_DEFAULTS.loss_penalty_threshold = 21;
 
-	// Bound the rate of growth and the reduction after a failed probe.
+	// Bound probe growth, bandwidth reductions and measurement cycle timings.
 	OBSERVER_DEFAULTS.maximum_probe_increment = 3072;
 	OBSERVER_DEFAULTS.probe_growth_fraction = 0.2f;
 	OBSERVER_DEFAULTS.maximum_channel_reduction = 5120;
@@ -671,7 +672,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.busiest_channel_margin = 6144;
 	OBSERVER_DEFAULTS.shared_reduction_wait_time = k_shared_reduction_wait_ms;
 
-	// Select probe candidates and decide how long to keep their measurements.
+	// Count sustained unconstrained periods and limit or rank bandwidth probes.
 	OBSERVER_DEFAULTS.qualifying_receive_rate = 30720;
 	OBSERVER_DEFAULTS.qualifying_channel_fraction = 0.75f;
 	OBSERVER_DEFAULTS.measurement_hold_time = k_measurement_hold_ms;
@@ -681,7 +682,7 @@ void network_configuration_set_observer_defaults()
 	OBSERVER_DEFAULTS.probe_priority_gain = 0;
 	OBSERVER_DEFAULTS.probe_budget_penalty = 0.000390625f;
 
-	// Set delay tolerances and the number of failures before the next probe.
+	// Set probe delay tolerances, failure thresholds and the wait before probing again.
 	OBSERVER_DEFAULTS.default_probe_tolerance_time = k_default_probe_tolerance_ms;
 	OBSERVER_DEFAULTS.callback_probe_tolerance_time = k_callback_probe_tolerance_ms;
 	OBSERVER_DEFAULTS.callback_reduction_tolerance_time = k_callback_reduction_tolerance_ms;
@@ -787,10 +788,10 @@ void network_configuration_set_defaults()
 	configuration->party_transfer_time = k_session_transfer_and_departure_ms;
 	configuration->join_reservation_time = k_join_reservation_ms;
 	configuration->join_target_retry_time = k_reservation_retry_ms;
-	configuration->join_cancel_retry_time = k_reservation_retry_ms;
+	configuration->join_cancel_retry_time = k_join_cancel_retry_ms;
 	configuration->join_probe_bandwidth = 65536;
 	configuration->match_transfer_time = k_session_transfer_and_departure_ms;
-	configuration->extra_gather_time = k_search_extension_ms;
+	configuration->extra_gather_time = k_gather_extension_ms;
 	configuration->base_search_time = k_base_search_ms;
 	configuration->extra_search_time = k_search_extension_ms;
 	configuration->pending_request_count = 6;
@@ -925,7 +926,7 @@ void network_configuration_set_defaults()
 	configuration->level_thresholds[6] = 1200;
 	configuration->level_thresholds[7] = 1600;
 
-	// The threshold climbs by 500 points per level until level 40.
+	// Levels 8 through 39 climb by 500 points per level.
 	{
 		long rating_points = 2000;
 		for (i = 8; i <= 39; i++)
@@ -1015,10 +1016,11 @@ void network_configuration_set_defaults()
 	configuration->party_reply_bandwidth = 32768;
 	configuration->gameplay_reply_bandwidth = 16384;
 
-	// Score control changes separately from the entity and event updates.
 	network_configuration_set_simulation_defaults();
 
 	configuration->irrelevant_event_expiry_time = k_irrelevant_event_expiry_ms;
+
+	// Score control changes separately from the entity and event updates.
 	configuration->motion_only_priority = 0.5f;
 	configuration->control_staleness_time = k_stale_update_ms;
 	configuration->stale_control_priority = 0.84f;
@@ -1053,7 +1055,7 @@ void network_configuration_set_defaults()
 	// Synchronize clocks and set deadlines for establishing a connection.
 	configuration->clock_sync_refresh_time = k_clock_sync_refresh_ms;
 	configuration->clock_sync_retry_time = k_clock_sync_retry_ms;
-	configuration->connection_retry_time = k_connection_retry_ms;
+	configuration->connection_retry_time = k_handshake_retry_ms;
 	configuration->connection_retry_count = 3;
 	configuration->handshake_wait_time = k_handshake_wait_ms;
 	configuration->establishment_wait_time = k_establishment_wait_ms;

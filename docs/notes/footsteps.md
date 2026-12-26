@@ -1,8 +1,9 @@
 # Footsteps
 
 `biped_on_footstep_event` needs an animation state. Every event starts at full strength. A
-valid second channel reduces it by the movement blend fraction. The biped stores the result in
-`footstep_scale` in units of 1/127.
+valid slow movement channel reduces it by the movement blend fraction. The current effect
+uses the unrounded strength. The biped saves the strength in `footstep_scale` in units of
+1/127 for the next pivot.
 
 Events 2 and 3 select markers 0 and 1. At 1.5 units per second or less, or below half
 strength, they select effect 0. Otherwise bit 4 of the biped flags at `0x348` selects boost

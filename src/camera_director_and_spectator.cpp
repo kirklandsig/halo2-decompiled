@@ -120,7 +120,7 @@ s_camera_saved_views g_camera_orbit_saved_views;
 
 /* the view that the director showed last */
 s_view_setup g_camera_director_last_view;
-/* the updates left in which the free camera jumps to its place instead of blending, and their number at a start */
+/* Free camera updates left before blending resumes. g_camera_director_snap_ticks supplies the initial count. */
 byte g_camera_free_snap_frames_remaining;
 byte g_camera_director_start_initialized;
 /* where the director starts, kept up to date with its last view */
@@ -173,7 +173,7 @@ s_camera_state_procs const g_camera_director_state_table[k_camera_director_mode_
 };
 
 // Starts the director at the place where it was last or, the first time, at the first start location of the
-// scenario and keeps the first local user's view relative to an object.
+// scenario. For local user zero it saves the state pointer that camera_free_set_reference_object uses.
 // @retail 0x23cea0
 void camera_director_initialize(s_camera_director_state *state, long local_user_index)
 {
@@ -213,9 +213,9 @@ void camera_director_initialize(s_camera_director_state *state, long local_user_
 /* the object the camera keeps its point relative to (camera_free_and_orbit.cpp) */
 extern long g_camera_free_reference_object;
 
-// Runs the director's camera. While a script has the camera and the player gives no input, the director copies
-// the first user's view after the script has run. It assumes that a level part is loaded and reads the view even if
-// there is none. Active input takes the view over from where the script left it, with a cut.
+// With scripting enabled and no active input, the script supplies the next command and the director remembers
+// the last view computed by the observer for user zero. This requires a loaded level part.
+// Active input takes over from the remembered view with a cut.
 // @retail 0x23d090
 void __stdcall camera_director_on_update(void *state, void *input, s_observer_command *command)
 {
@@ -418,11 +418,11 @@ long camera_spectator_find_scenery(void)
 #define k_spectator_seconds_per_target 3.f
 #define k_spectator_multiplayer_seconds_per_target 15.f
 
-/* The A button goes on at once, but not in the first second of a target. */
+/* A new press of A can skip once the time left is over a second below the usual time per target. */
 #define k_spectator_skip_wait_seconds 1.f
 
-/* A target that is never left by itself. */
-#define k_spectator_never 3.402823466e+38f
+/* This much time left prevents both automatic advance and a skip with A. */
+#define k_spectator_never k_real_max
 
 #define k_two_pi_radians 6.2831855f
 
@@ -430,10 +430,10 @@ long camera_spectator_find_scenery(void)
 #define k_spectator_blend_seconds 3.f
 #define k_spectator_start_distance 0.5f
 
-/* The camera follows a target that falls for this long, and then looks after it from where it is. */
+/* Converted to game ticks, but counted in camera updates from the first sign of a fatal fall. */
 #define k_spectator_fall_seconds 0.33f
 
-/* Where the spectator stands at first: 27 to 63 degrees above the target, in radians, and 2 to 6 units away. */
+/* The spectator aims 27 to 63 degrees down. Its chosen distance after the blend is 2 to 6 units. */
 #define k_spectator_least_pitch 0.47123894f
 #define k_spectator_greatest_pitch 1.0995574f
 #define k_spectator_least_distance 2.f
@@ -725,9 +725,9 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		vector3d_from_points3d(&spectator->fall_position, &command->position, &direction);
 		command->distance = vector3f_normalize_get_length(&direction);
 		command->forward = direction;
-		vector3f right;
-		cross3f(&previous_up, &command->forward, &right);
-		camera_spectator_cross_product(&command->forward, &right, &command->up);
+		vector3f left;
+		cross3f(&previous_up, &command->forward, &left);
+		camera_spectator_cross_product(&command->forward, &left, &command->up);
 		vector3f_normalize_get_length(&command->up);
 		command->field_of_view = spectator->field_of_view;
 		command->offset = *g_real_math_zero_vector3d;
@@ -751,7 +751,7 @@ void __stdcall camera_spectator_on_update(void *state, void *input, s_observer_c
 		command->timer = 0.f > spectator->blend_seconds ? 0.f : spectator->blend_seconds;
 	}
 
-	/* The view turns to a new target at once, and comes closer to it from a short distance. */
+	/* Cut to the target's position. Start close to a new target and blend back to the chosen distance. */
 	camera_spectator_set_channel(command, _camera_channel_position,
 		k_camera_channel_has_own_timer_flag | k_camera_channel_cuts_flag, 0.f);
 	if (spectator->blend_seconds == k_spectator_blend_seconds)
@@ -798,7 +798,7 @@ static inline long next_index(long index, long maximum)
 
 // Tells whether a button is held down on any of the four gamepads.
 // @retail 0x23e400
-bool input_is_button_down(long index)
+bool input_is_button_down(long button_index)
 {
 	bool result = false;
 
@@ -806,7 +806,7 @@ bool input_is_button_down(long index)
 	{
 		short slot = (short)i;
 		s_input_state *state = camera_get_gamepad_state(slot);
-		if (state && state->values[index])
+		if (state && state->values[button_index])
 			result = true;
 	}
 	return result;
@@ -852,7 +852,7 @@ void effect_sprite_upload_shader_constants(void)
 			{ (real)sin(5.0265484f), (real)cos(5.0265484f), 0.f, 0.f },
 			{ (real)sin(5.4454274f), (real)cos(5.4454274f), 0.f, 0.f },
 			{ (real)sin(5.8643064f), (real)cos(5.8643064f), 0.f, 0.f },
-			{ (real)sin(6.2831855f), (real)cos(6.2831855f), 0.f, 0.f },
+			{ (real)sin(k_two_pi_radians), (real)cos(k_two_pi_radians), 0.f, 0.f },
 			{ g_frame_storage.rotation[0], g_frame_storage.rotation[3], g_frame_storage.rotation[6], 0.f },
 			{ g_frame_storage.rotation[1], g_frame_storage.rotation[4], g_frame_storage.rotation[7], 0.f },
 			{ g_frame_storage.rotation[2], g_frame_storage.rotation[5], g_frame_storage.rotation[8], 0.f },

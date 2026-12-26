@@ -48,7 +48,7 @@ struct s_recent_globals
 	long count;
 };
 
-// Read the event fields as unsigned words for the shifts that form the hash.
+// Read the event fields as unsigned dwords for the shifts that form the hash.
 struct s_hash_key
 {
 	dword type;

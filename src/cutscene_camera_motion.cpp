@@ -146,7 +146,7 @@ static inline void camera_cross3f(vector3f const *a, vector3f const *b, vector3f
 
 // Start and end rates are multiples of the peak rate. A value of 1 needs no speed change at that end.
 // The peak rate scales the pan to cover the full distance. The function returns false and leaves the
-// profile invalid if rounded ticks are zero or negative or twice the unscaled distance is at most 0.001.
+// profile invalid if the rounded total duration is under one tick or twice the unscaled distance is at most 0.001.
 // @retail 0x16bd10
 bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_seconds, real acceleration_seconds,
 	real deceleration_seconds, real start_rate, real end_rate)
@@ -163,11 +163,11 @@ bool camera_velocity_profile_new(s_camera_velocity_profile *profile, real total_
 		real ramp_up_span = (real)acceleration_ticks;
 
 		end_rate -= 1.0f;
-		real distance = (start_rate - 1.0f) * ramp_up_span + (real)(total_ticks * 2) + ramp_down_span * end_rate;
+		real twice_unscaled_distance = (start_rate - 1.0f) * ramp_up_span + (real)(total_ticks * 2) + ramp_down_span * end_rate;
 
-		if (distance > 0.001f)
+		if (twice_unscaled_distance > 0.001f)
 		{
-			real peak_rate = 2.0f / distance;
+			real peak_rate = 2.0f / twice_unscaled_distance;
 
 			profile->peak_rate = peak_rate;
 			profile->start_rate = peak_rate * start_rate;
@@ -275,7 +275,8 @@ void camera_scripting_start_animation(long animation_graph_index, long animation
 				camera->animation.animation_name = animation_name;
 				camera->animation.start_time = g_game_time_globals->game_time;
 				camera->ticks = camera_seconds_to_ticks_round(((real)frame_count - 1.0f) * (1.0f / k_camera_frames_per_second));
-				if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
+				if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) &&
+					unit_is_playing_scripted_animation(unit_index))
 				{
 					camera->object_index = unit_index;
 				}
@@ -358,7 +359,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 				matrix4x3_turn_and_scale_vector(&matrix, &camera->up, &camera->up);
 				matrix4x3_turn_and_scale_vector(&matrix, (vector3f *)&camera->position, (vector3f *)&camera->position);
 			{
-				/* right directly follows offset in s_camera_point_state. Written this way to match the
+				/* Save the object's starting position and the camera's sideways axis. Written this way to match the
 				   original's code. */
 				vector3f *offset = &camera->point.offset;
 				vector3f *right;
@@ -382,7 +383,7 @@ void camera_scripting_set_point(short camera_point_index, short ticks, long obje
 }
 
 // Starts a pan at constant speed from the camera point that was set last to another, over a time in
-// thirtieths of a second. With a time of zero or less it cuts to the point.
+// thirtieths of a second. With zero or negative ticks it passes the duration straight to point mode.
 // @retail 0x16c4f0
 void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 {
@@ -414,7 +415,7 @@ void camera_scripting_pan_to_point(short camera_point_index, short ticks)
 
 // Cuts to the first point and pans to the second. Times are in thirtieths of a second and rates are
 // relative to peak speed. An invalid profile falls back to a constant speed for positive ticks.
-// With zero or negative ticks the camera goes straight to the second point.
+// With zero or negative ticks the fallback passes the duration to point mode at the second point.
 // @retail 0x16c5f0
 void camera_scripting_pan_between_points(short camera_point_index, short target_point_index, short ticks, short acceleration_ticks,
 	real start_rate, short deceleration_ticks, real end_rate)
@@ -427,7 +428,8 @@ void camera_scripting_pan_between_points(short camera_point_index, short target_
 	*(volatile short *)&camera->mode = _camera_scripting_mode_pan;
 	*(volatile bool *)&camera->active = true;
 	if (camera_velocity_profile_new(&camera->pan.profile, (real)ticks * (1.0f / k_camera_frames_per_second),
-		(real)acceleration_ticks * (1.0f / k_camera_frames_per_second), (real)deceleration_ticks * (1.0f / k_camera_frames_per_second), start_rate, end_rate))
+		(real)acceleration_ticks * (1.0f / k_camera_frames_per_second),
+		(real)deceleration_ticks * (1.0f / k_camera_frames_per_second), start_rate, end_rate))
 	{
 		s_cutscene_camera_point *point = &g_scenario->camera_points[target_point_index];
 		transform4x3f matrix;
@@ -504,8 +506,8 @@ void camera_scripting_frame_request_resources(long animation_graph_index, long a
 	}
 }
 
-/* The animation that a unit plays: the head of its animation state, which starts animation_state_offset bytes into the
-   unit. */
+/* The base channel at the start of the unit's s_animation_state. animation_index is the index
+   in the channel's animation_id, and frame is its frame_position. */
 struct s_camera_unit_animation
 {
 	long graph_tag_index;
@@ -547,7 +549,9 @@ bool camera_scripting_animation_matrix_get(transform4x3f *matrix, real *seconds_
 
 		animation_graph_resolve_and_request(graph_tag_get(state.graph_tag_index), animation_id);
 		unit_index = camera_scripting_state->object_index;
-		if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) && unit_is_playing_scripted_animation(unit_index))
+		// Follow the unit's animation clock only while it still plays a scripted animation.
+		if (unit_index != NONE && object_try_get(unit_index, k_object_unit_mask) &&
+			unit_is_playing_scripted_animation(unit_index))
 		{
 			s_object_common_datum *unit = OBJECT_DATUM_AT(unit_index);
 			s_camera_unit_animation *unit_animation = (s_camera_unit_animation *)((byte *)unit + unit->animation_state_offset);
@@ -671,13 +675,14 @@ PRIVATE inline real game_ticks_to_seconds(long ticks)
 // named animation leaves the view unset. Point transitions divide the blend time by game speed, using
 // zero time at zero speed. Only a playing cutscene can override the default field of view.
 // @retail 0x16c840
-void __stdcall camera_scripting_on_director_update(long user_index, long unused, s_observer_command *command)
+void __stdcall camera_scripting_on_director_update(long unused_camera_state, long unused, s_observer_command *command)
 {
 	real time_scale = g_game_time_globals->scale;
 	s_camera_scripting_state *camera;
 	real field_of_view;
 
-	/* The view changes at once, and stands still during a pause. */
+	/* Discard blend time left from the previous command. Point mode can still supply a new
+	   blend time below. A pause holds the blend and its timers. */
 	command->flags = k_camera_command_cuts_flag;
 	if (g_game_time_globals->active && g_game_time_globals->is_paused)
 	{
@@ -714,6 +719,7 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 						command->object_matrix.forward = *g_real_math_forward3d;
 						command->object_matrix.up = *g_real_math_up3d;
 						command->object_matrix.left = *g_real_math_left3d;
+						// Project the object's displacement since placement onto the saved sideways axis.
 						plane.n = camera->point.right;
 						plane.d = dot3f((vector3f *)&command->object_matrix.position, &plane.n);
 						length_squared = dot3f(&plane.n, &camera->point.right);
@@ -725,7 +731,8 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 						{
 							t = 0.0f;
 						}
-						vector3f_add_scaled(&camera->point.offset, &camera->point.right, t, (vector3f *)&command->object_matrix.position);
+						vector3f_add_scaled(&camera->point.offset, &camera->point.right, t,
+							(vector3f *)&command->object_matrix.position);
 					}
 					break;
 				case _camera_point_moves:
@@ -753,8 +760,8 @@ void __stdcall camera_scripting_on_director_update(long user_index, long unused,
 				}
 				command->position = *g_real_math_origin3d;
 				command->distance = 0.0f - distance;
-				/* The offset, turned by the yaw, and the distance cancel each other out, so that the
-				   camera stands at its position. The order of these lines matches the original's code. */
+				/* The observer adds the offset in the camera's yaw frame, then steps back by distance. The two cancel
+				   unless a wall shortens that step. The order of these lines matches the original's code. */
 				offset.i = 0.0f - command->forward.i * distance;
 				offset.j = 0.0f - command->forward.j * distance;
 				sine = (real)sin(yaw);

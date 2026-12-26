@@ -1226,7 +1226,7 @@ bool network_session_parameters_set_hopper_index(c_network_game_session *session
 	return result;
 }
 
-// This request always clears the status. The host alone can set a nonzero status.
+// The leader can clear the lobby status. The supplied value is ignored.
 // @retail 0x5b570
 bool network_session_parameters_clear_lobby_status_code(c_network_game_session *session, long unused_value)
 {
@@ -3041,7 +3041,7 @@ bool network_session_handle_player_properties(c_network_game_session *session,
 	return result;
 }
 
-// A machine already in the roster skips both capacity and reservation checks.
+// Returns an e_join_refusal. A machine already in the roster skips both capacity and reservation checks.
 // @retail 0x62fe0
 long network_session_evaluate_join_request(c_network_game_session *session, const s_session_join_request *request)
 {
@@ -3810,7 +3810,7 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 {
 	long first_bit = 1;
 	// The original shares this flag between the later host search and out-of-band delivery.
-	bool search_and_send = true;
+	bool yes = true;
 	s_network_session_election_data *election = &session->election;
 
 	// Allow one timeout from the start or from the last reply of each peer.
@@ -3863,7 +3863,7 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 			(network_session_time_since(election->start_time) >= g_network_configuration.election_peer_wait_time &&
 				network_session_time_since(election->selection_time) >= g_network_configuration.election_stability_time)) &&
 			!missing_votes)
-			network_session_become_host(session, search_and_send);
+			network_session_become_host(session, yes);
 	}
 	// Propose this machine again if the selected host dropped out.
 	else if (election->failed_member_mask & (first_bit << election->selected_host_index))
@@ -3888,7 +3888,7 @@ void __stdcall network_session_update_election(c_network_game_session *session)
 				s_network_session_member_state *member = &session->member_states[i];
 				if (member->has_channel)
 					network_observer_send_message(session->observer, session->owner_index, member->channel_index,
-						search_and_send, _network_message_type_election, sizeof(message), &message);
+						yes, _network_message_type_election, sizeof(message), &message);
 			}
 			election->send_time = network_session_time_now();
 		}
@@ -3943,7 +3943,7 @@ bool __stdcall network_session_merge_parameters_update(c_network_game_session *s
 	if (update->has_end_request_update_byte)
 		memcpy(&output->is_end_requested, &update->game_end_requested_byte, sizeof(output->is_end_requested));
 
-	// Restore the playlist and the party's progress through matchmaking.
+	// Apply the playlist and the party's progress through matchmaking.
 	if (update->has_hopper_update_byte)
 		memcpy(&output->matchmaking_list_index, &update->hopper_index, sizeof(output->matchmaking_list_index));
 	if (update->has_stop_request_update_byte)
@@ -3981,7 +3981,7 @@ bool __stdcall network_session_merge_parameters_update(c_network_game_session *s
 		}
 	}
 
-	// A roster summary must account for the players taking part in the search.
+	// Each player in a roster summary must belong to a listed machine, with levels and ratings in range.
 	if (update->has_summary_update_byte)
 	{
 		if (!update->has_summary_byte)
@@ -4007,7 +4007,7 @@ bool __stdcall network_session_merge_parameters_update(c_network_game_session *s
 			memcpy(output->round_id, update->round_id, sizeof(output->round_id));
 	}
 
-	// Keep the map, seed and rules the host chose for the game.
+	// Apply the map, game ID, seed, simulation kind, rules and name from the host.
 	if (update->has_map_update_byte)
 	{
 		output->campaign_id = update->campaign_id;
@@ -4065,7 +4065,7 @@ bool __stdcall network_session_merge_parameters_update(c_network_game_session *s
 		}
 	}
 
-	// Reject a request to move the party back into this same session.
+	// Reject a destination that points back to this same session.
 	if (update->has_destination_update_byte)
 	{
 		if (!update->has_destination_byte)
@@ -4824,7 +4824,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 					{
 						s_session_member *updated_member = &session->members[change->new_member_index];
 
-						// A new machine cannot claim a slot mapped to a returning member.
+						// A new machine cannot claim a slot mapped to an existing member.
 						bool occupied = false;
 						if (update->base_version != NONE)
 							for (long j = 0; j < previous.member_count; j++)
@@ -4899,7 +4899,7 @@ bool __stdcall network_session_handle_membership_update(c_network_game_session *
 				change_count = update->member_change_count;
 				if (added_mask == (dword)((1 << change_count) - 1))
 				{
-					// On a full update, match returning machines by identity to recover their channels.
+					// On a full update, match existing machines by identity to keep their channels.
 					session->member_count = change_count;
 					for (long previous_index = 0; previous_index < previous.member_count; previous_index++)
 					{

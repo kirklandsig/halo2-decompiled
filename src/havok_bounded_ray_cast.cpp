@@ -20,8 +20,8 @@ struct s_havok_ray_body_motion
 
 struct s_havok_bounded_ray_body;
 
-// the ray as a shape receives it: its two ends in the shape's frame, the collision filter value and, when
-// asked for, the world's filter data
+// The shape receives both endpoints in its own frame. A collection uses filter_data to decide
+// which children to test, with collision_filter as the ray's filter key.
 struct s_havok_shape_local_ray
 {
 	s_havok_shape_local_ray() : filter_data(0) {}
@@ -55,8 +55,8 @@ struct s_havok_bounded_ray_body
 	s_havok_ray_body_motion const *motion;
 };
 
-// The ray as the game passes it: its two ends, whether the shapes get the world's filter data, and the
-// collision filter value. havok_bounded_ray_find_nearest clears the flag and does not set the filter value.
+// The flag requests the world's filter for collection children. havok_bounded_ray_find_nearest
+// clears it and leaves collision_filter unset. The cast still copies that word into the local ray.
 struct s_bounded_ray
 {
 	__m128 from;
@@ -113,6 +113,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 	local.collision_filter = ray->collision_filter;
 	if (ray->flag && filter_owner->filter != 0)
 	{
+		// The world's collision filter has its ray-versus-child interface at offset 0x10.
 		local.filter_data = filter_owner->filter + 0x10;
 	}
 	else
@@ -120,7 +121,7 @@ void c_havok_bounds_volume_ray_query::cast_ray(s_bounded_ray const *ray, c_query
 		local.filter_data = 0;
 	}
 	s_havok_bounded_ray_body **body = bodies;
-	for (int index = body_count - 1; index >= 0; index--, body++)
+	for (int remaining_after_current = body_count - 1; remaining_after_current >= 0; remaining_after_current--, body++)
 	{
 		c_havok_bounded_ray_target const *shape = (*body)->shape;
 		if (shape != 0)

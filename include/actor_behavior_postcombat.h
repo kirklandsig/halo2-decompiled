@@ -1,4 +1,5 @@
-/* What actors do after a fight. */
+/* After combat, actors can visit the dead and regroup with allies. An actor that loses sight of a target can
+   also inspect its last known position or try a grenade. */
 
 #ifndef ACTOR_BEHAVIOR_POSTCOMBAT_H
 #define ACTOR_BEHAVIOR_POSTCOMBAT_H

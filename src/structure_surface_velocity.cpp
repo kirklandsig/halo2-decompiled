@@ -8,32 +8,33 @@
 #include "structure_surface_velocity.h"
 #include "structure_geometry.h"
 
-// The surface moves against the scroll of its shader along the two axes of its material. Returns false if the shader
-// does not scroll. index is that of the surface material in the structure bsp.
+// The surface moves opposite the shader's U and V scroll along the material axes. Try the second
+// bitmap only if the first has neither offset curve. A curve with zero speed still counts.
+ // Returns false without usable axes or curves and leaves result untouched.
 // @retail 0x181db0
-bool structure_get_surface_velocity(long index, vector3f *result)
+bool structure_get_surface_velocity(long material_index, vector3f *result)
 {
-	s_tag_block_entry *entry = &g_loaded_level_section->entries[index];
+	s_tag_block_entry *entry = &g_loaded_level_section->entries[material_index];
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	bool valid = false;
 	if (entry->scroll_axes_index != NONE && bsp->scroll_axes_count > entry->scroll_axes_index)
 	{
 		s_surface_scroll_axes *axes = &bsp->scroll_axes[entry->scroll_axes_index];
-		real first, second;
-		valid = shader_get_scroll_speeds(entry->shader_tag_index, 0, &first, &second);
+		real u_speed, v_speed;
+		valid = shader_get_scroll_speeds(entry->shader_tag_index, 0, &u_speed, &v_speed);
 		if (!valid)
-			valid = shader_get_scroll_speeds(entry->shader_tag_index, 1, &first, &second);
+			valid = shader_get_scroll_speeds(entry->shader_tag_index, 1, &u_speed, &v_speed);
 		if (valid)
 		{
-			first = 0.0f - first;
+			u_speed = 0.0f - u_speed;
 			vector3f a, b;
-			a.i = axes->first.i * first;
-			a.j = axes->first.j * first;
-			a.k = axes->first.k * first;
-			second = 0.0f - second;
-			b.i = axes->second.i * second;
-			b.j = axes->second.j * second;
-			b.k = axes->second.k * second;
+			a.i = axes->first.i * u_speed;
+			a.j = axes->first.j * u_speed;
+			a.k = axes->first.k * u_speed;
+			v_speed = 0.0f - v_speed;
+			b.i = axes->second.i * v_speed;
+			b.j = axes->second.j * v_speed;
+			b.k = axes->second.k * v_speed;
 			result->i = b.i + a.i;
 			result->j = b.j + a.j;
 			result->k = b.k + a.k;

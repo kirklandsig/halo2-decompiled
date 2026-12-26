@@ -22,7 +22,7 @@
 struct s_clc_source;
 struct s_packed_clc;
 
-/* room for the packed result of a level, which has this many bytes */
+/* The upload uses the 0x33b bytes of s_packed_clc, excluding the spare bytes in the buffer below. */
 enum { k_packed_level_result_size = 0x33b };
 
 struct s_campaign_result_buffer
@@ -43,9 +43,9 @@ char const g_campaign_upload_content_type[] = "application/x-halo2campaign";
 
 /* The pragma keeps the calls below as calls, as in the original. */
 #pragma inline_depth(0)
-// Uploads the result if the console is online. For the next map, saves the players and their loadouts
-// and sets a new random seed. Requests a local map change if session selection returns false.
-// Without a next map, the main menu comes up.
+// If connected, try to queue the result for upload. Continue even if the upload cannot be queued.
+// Carry the players and their loadouts to the next map with a new random seed, or request the
+// main menu if there is no next map.
 // @retail 0x18e960
 void campaign_advance_to_next_map(void)
 {
@@ -60,7 +60,8 @@ void campaign_advance_to_next_map(void)
 		{
 		case _online_logon_connected:
 			packed_clc_write((s_clc_source const *)&snapshot.options, (s_packed_clc *)&result_buffer);
-			online_result_upload_start((s_packed_clc const *)&result_buffer, k_packed_level_result_size, g_campaign_upload_content_type);
+			online_result_upload_start((s_packed_clc const *)&result_buffer, k_packed_level_result_size,
+				g_campaign_upload_content_type);
 			break;
 		}
 	}
@@ -87,7 +88,10 @@ void campaign_advance_to_next_map(void)
 					snapshot.options.initial_random_state = entropy;
 					game_options_store_players(&snapshot.options);
 					players_save_loadouts(&snapshot.options);
-					if (!network_session_interface_set_map_selection(snapshot.options.campaign_id, next_map_id, next_map_path))
+
+					/* A live session's nonleaders also get success and wait for the leader's choice. */
+					if (!network_session_interface_set_map_selection(snapshot.options.campaign_id,
+						next_map_id, next_map_path))
 						main_request_map_change(&snapshot.options);
 					return;
 				}

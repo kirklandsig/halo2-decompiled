@@ -1,5 +1,6 @@
 // @flags /O1 /Gr
 // A dialog can send the player to the dashboard, the main menu or local sign-in.
+// Returning true closes the dialog. Calls to xbox_open_system_menu never return.
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -95,7 +96,7 @@ bool __stdcall dialog_callback_dashboard_memory_for_minimum_storage(long control
 	return true;
 }
 
-// Both local modes end online play. With no active player, start at the initial screen.
+// Both local modes end the online logon. With no active player, start at the initial screen.
 // @retail 0x236877
 bool __stdcall dialog_callback_split_screen_sign_in(long controller)
 {

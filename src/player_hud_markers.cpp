@@ -37,7 +37,7 @@ color3f *g_color_rgb_yellow = (color3f *)&g_color_opaque_yellow.red;
 
 extern long g_render_player_view_count;
 
-// The full c_voice_xhv declaration changes the order of loads in player_marker_build.
+// Keep this short view of c_voice_xhv. The marker needs only the engine's initialized flag.
 class c_voice_xhv;
 extern c_voice_xhv g_voice_xhv;
 bool voice_player_is_speaking(long player_index);
@@ -102,6 +102,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		s_object_marker marker;
 
 		list->never_fades = info->waypoint_action != k_no_marker_activity;
+		// A missing head marker still gives us the position of the unit's first node.
 		object_find_markers(player->unit_index, _marker_head, &marker, 1, false);
 		list->position = marker.matrix.position;
 
@@ -122,7 +123,7 @@ bool player_marker_build(long player_index, s_marker_list *list)
 		}
 		list->primary_color = *color;
 
-		// Speech takes precedence over the activity border.
+		// Speech overrides the border color. Only activity keeps the marker from fading.
 		if (game_voice_is_active() && voice_player_is_speaking(absolute_index))
 		{
 			list->has_border = true;
@@ -164,11 +165,12 @@ bool player_marker_build(long player_index, s_marker_list *list)
 	}
 	else if (info->has_death_marker && info->death_marker_duration_ticks)
 	{
-		// The shrinking time left fills the marker from empty to solid red.
+		// The red fill shows how much of the respawn delay has elapsed.
 		list->position = info->death_position;
 		list->primary_color = *(s_color_bits *)g_color_rgb_red;
 		list->secondary_color = *(s_color_bits *)g_color_rgb_red;
-		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks / (real)(short)info->death_marker_duration_ticks;
+		list->fill_fraction = 1.0f - (real)(short)info->death_marker_remaining_ticks /
+			(real)(short)info->death_marker_duration_ticks;
 		list->items[0].kind = k_death_marker_icon;
 		list->items[0].primary_color = *(s_color_bits *)g_color_rgb_red;
 		list->items[0].secondary_color = *(s_color_bits *)g_color_rgb_red;

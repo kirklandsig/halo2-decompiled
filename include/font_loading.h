@@ -1,5 +1,5 @@
-/* The fonts that are loaded at startup (src/font_loading.cpp): the header of a font file, the entry of an
-   open font file, and the table of the game's fonts. */
+/* The font table maps text styles to files. Each file supplies line heights, kerning pairs
+   and the locations of its characters. */
 
 #ifndef FONT_LOADING_H
 #define FONT_LOADING_H
@@ -7,21 +7,25 @@
 #include "base_definitions.h"
 #include "job_queue.h"
 
+#define k_maximum_font_count 10
+
 enum
 {
-	/* the fonts that the font table names, and the room for its text; two slots may name the same file */
+	/* Several slots may name the same file. */
 	k_font_table_slot_count = 11,
 	k_font_table_text_size = 0x800,
 	k_unused_font_table_slot = -2,
 
-	/* A font file: the header, then the place of the header of each character, in units of 16 bytes from 0x40400 on,
-	   where the characters are. */
+	/* The offset table gives character header positions in 16-byte units from 0x40400. */
 	k_font_file_header_offset = 0x200,
 	k_font_file_characters_offset = 0x400,
 	k_font_file_unit_shift = 4,
 	k_font_file_first_character_unit = 0x40400 >> k_font_file_unit_shift,
 
-	/* the reads of the fonts in the asynchronous queue: the priority without and with somebody who waits */
+	k_font_kerning_pair_limit = 96,
+	k_font_kerning_mask_words = 8,
+
+	/* Waiting for a font read raises its priority. */
 	k_font_read_priority = 2,
 	k_font_waited_read_priority = 6
 };
@@ -42,17 +46,14 @@ struct s_font_header
 	short ascending_height;
 	short descending_height;
 	short leading_height;
-	byte horizontal_inset[0x16];
+	byte horizontal_inset[0x16]; /* Text layout reads a signed pixel inset from the first two bytes. */
 	long kerning_pair_count;
-	s_kerning_pair kerning_pairs[96];
-	dword kerning_characters[8];
+	s_kerning_pair kerning_pairs[k_font_kerning_pair_limit];
+	dword kerning_characters[k_font_kerning_mask_words];
 };
 
-#define k_maximum_font_count 10
-
-/* An open font file, from which src/font_character_loading.cpp reads the characters, and its header. done
-   turns true when the task that reads the header has finished. pending is set when that task is queued, and
-   cleared again if the file cannot be opened. */
+/* The loader keeps one entry per file. Queueing sets pending and a failed open clears it.
+   done marks task completion, even on failure. */
 struct s_font_cache_entry
 {
 	s_font_header header;
@@ -62,38 +63,39 @@ struct s_font_cache_entry
 	long task;
 };
 
+/* The storage array needs the complete entry type above. */
+#include "font_loading_storage.h"
+
+extern bool g_fonts_loaded;
+
 /* Each table slot holds a file index or -2 for an unused slot. Identical names share a file index. */
 extern long g_font_index_table[k_font_table_slot_count];
 
 /* Gets the header for a file index, waiting if needed. Returns NULL for an out-of-range index or an
    entry with neither pending nor done set. A completed task can still have failed to open the file. */
-s_font_header *font_get(long font_index);
+s_font_header *font_get(long file_index);
 
-#include "font_loading_storage.h"
-
-/* Gets the name of the font table: font_table_<language>.txt if the disc has it, or else font_table.txt.
-   The first call finds this out and sets g_font_active_locale to the language, or to 0 for
-   font_table.txt. */
+/* Returns buffer with font_table_<language>.txt, or font_table.txt for English or a missing
+   translation. The first call checks the disc and remembers the choice. buffer_size is in bytes. */
 char *__fastcall font_table_get_name(char *buffer, long buffer_size);
 
-/* Copies the font table and its fonts anew when the table's time or the language has changed. */
+/* Reuses a matching timestamp and language. Otherwise copies the table and its fonts.
+   Returns false on a missing timestamp, table read failure or failed font open or copy.
+   The table write itself is unchecked. */
 bool __fastcall fonts_copy_to_utility_drive(void);
 
-/* Queues the task that opens a font file and reads its header, and waits for it if asked. Only then does
-   it check the version of the header: a wrong one makes the next start copy the fonts from the disc
-   again. */
-void __fastcall font_header_load(long font_index, char const *name, bool wait);
+/* Queues the file open and header read. Only a waiting caller checks the version.
+   A mismatch forces a fresh copy from disc at the next start. */
+void __fastcall font_header_load(long file_index, char const *name, bool wait);
 
-/* Gets the height of a line of text in a font of the font table, or 10 without the font. */
-long __fastcall font_table_entry_line_spacing(long font);
+/* Returns ascent plus descent plus leading in pixels, or 10 without a font header. */
+long __fastcall font_table_entry_line_spacing(long font_slot);
 
 /* Finds how many pixels to move the second of two characters for their kerning pair, or 0. Only characters
-   up to 0xff have pairs. */
+   from 1 through 0xff have pairs. */
 short __fastcall font_get_kerning(s_font_header const *header, dword first_character, dword second_character);
 
-/* Decodes size bytes to 16-bit pixels and returns the pixel count. */
+/* Decodes size bytes to 16-bit pixels and returns the pixel count. A NULL destination only counts. */
 long __fastcall font_character_decode_pixels(long size, void const *pixels, void *destination);
-
-extern bool g_fonts_loaded;
 
 #endif

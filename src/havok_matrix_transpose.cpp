@@ -1,5 +1,6 @@
 // @flags /O2 /GL-
-// Havok transposes a 3x3 matrix and clears the fourth float in each destination row.
+// Havok transposes a 3x3 matrix and clears the fourth float of each destination column.
+// The arrays named rows here correspond to the three columns of hkRotation.
 class c_havok_transposed_matrix
 {
 public:

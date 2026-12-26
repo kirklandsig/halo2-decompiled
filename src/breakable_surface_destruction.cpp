@@ -242,7 +242,6 @@ void breakable_surface_try_shatter(long geometry_instance_index, long intact_bit
 		simulation_event_send_surface_damage(geometry_instance_index, bit_index, surface_index, (byte const *)damage_event);
 		breakable_surface_mark_changed(bit_index, geometry_instance_index);
 
-		// Wake bodies resting on this surface so they can fall through.
 		for (long i = 0; i < ((s_breakable_surface_bounds_view *)g_loaded_level_section)->bounds.count; ++i)
 		{
 			s_breakable_surface_bounds *bounds =

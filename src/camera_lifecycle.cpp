@@ -17,7 +17,7 @@ s_camera_scripting_storage *g_camera_scripting_globals;
 void camera_initialize(void)
 {
 	memset(g_camera_modes.data, 0, sizeof(g_camera_modes.data));
-	// The saved game reserves a whole word for the enable byte.
+	// The saved game reserves a whole dword for the enable byte.
 	byte *scripting_enabled = (byte *)game_state_reserve_block("unknown", "unknown", (long)sizeof(dword));
 	*scripting_enabled = 0;
 	g_camera_scripting_enabled = scripting_enabled;

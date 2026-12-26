@@ -1,6 +1,7 @@
 // @flags /O2 /GL-
 // Visibility queries test tree node boxes against a sphere or a volume bounded by planes.
-// Individual leaf indices and whole ranges of enclosed leaves go into separate lists.
+// One list receives individual leaf indices. The other receives pairs of first and last
+// leaf indices for branches wholly inside the query volume.
 #include <xmmintrin.h>
 #include "havok_tree_visibility.h"
 
@@ -67,8 +68,8 @@ public:
 	void havok_tree_collect_touching_sphere(s_havok_tree_walk_state *pending, void const *root, __m128 const *root_box);
 };
 
-// The normal points out of the volume. For an interior point, its dot product with the normal
-// plus the plane constant d is negative.
+// The normal points out of the volume. An interior point satisfies dot(normal, point) + d < 0.
+// The frustum query negates each plane's distance before passing it here as d.
 struct s_havok_visibility_plane
 {
 	float x;
@@ -174,9 +175,9 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 	walk.group_count = 0;
 	// The root box spans 2^24 fixed-point units along each axis.
 	root_box.upper = _mm_set_ps1(walk.scale * 16777216.0f);
-	long quads_done = 0;
+	long planes_packed = 0;
 	s_havok_visibility_plane const *plane = query->planes;
-	for (; quads_done < (count & ~3); quads_done += 4)
+	for (; planes_packed < (count & ~3); planes_packed += 4)
 	{
 		group->set(plane, plane + 1, plane + 2, plane + 3);
 		group++;
@@ -186,7 +187,7 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 	s_havok_visibility_plane const *second_plane = plane + 1;
 	s_havok_visibility_plane const *third_plane = plane + 2;
 	// The cases fall through to fill unused lanes with the first plane of the last group.
-	switch (count - quads_done)
+	switch (count - planes_packed)
 	{
 	case 1:
 		second_plane = plane;
@@ -205,10 +206,10 @@ void __cdecl havok_tree_collect_in_planes(void *data, s_visibility_plane_query c
 // The box test adds opposite corners to get twice the box centre. To use the same scale, the walk
 // takes the sphere's doubled centre relative to the tree origin and its diameter.
 // @retail 0x2ddbd0
-void __cdecl havok_tree_collect_in_sphere(void *data, s_visibility_sphere_query const *query,
+void __cdecl havok_tree_collect_in_sphere(void *visibility_tree, s_visibility_sphere_query const *query,
 	s_visibility_query_list *leaf_indices, s_visibility_query_list *enclosed_ranges)
 {
-	s_havok_tree_header const *tree = (s_havok_tree_header const *)data;
+	s_havok_tree_header const *tree = (s_havok_tree_header const *)visibility_tree;
 	c_havok_tree_sphere_collector walk;
 	walk.scale = 1.0f / tree->origin.m128_f32[3];
 	walk.root_lower = _mm_setzero_ps();

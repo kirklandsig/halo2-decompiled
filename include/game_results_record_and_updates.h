@@ -1,5 +1,5 @@
-/* The results of a multiplayer game: starting them, keeping them up to date and closing them, and the
-   updates in which the host sends the changes to the other machines. */
+/* The local game or host records players, teams, machines and statistics. Clients follow the host
+   through snapshots and updates until the game ends or the map is left. */
 
 #ifndef GAME_RESULTS_RECORD_AND_UPDATES_H
 #define GAME_RESULTS_RECORD_AND_UPDATES_H
@@ -11,15 +11,15 @@ struct s_game_results_update;
 struct s_address_table;
 union point3f;
 
-/* Adds to a statistic for a player, a team or both, held within the limits of that statistic. -1
-   leaves the player or the team out. */
+/* Adds delta to the player and team counters, clamping each to the statistic's range.
+   Both counter operations skip NONE slots and do nothing while recording is disabled or locked. */
 void __fastcall game_results_add_statistic(long player_index, long team_index, long statistic_index, long delta);
 
-/* Sets a statistic for a player, a team or both, held within the limits of that statistic. -1 leaves
-   the player or the team out. */
+/* Sets the selected counters to value clamped to the statistic's range. */
 void __fastcall game_results_set_statistic(long player_index, long team_index, long statistic_index, long value);
 
-/* Includes the start time whenever present and the end time when final, even if unchanged. */
+/* Compares the current snapshot with the previous one. Includes the start time whenever present
+   and the end time when final, even if unchanged. */
 void __stdcall game_results_build_update(
 	s_game_results_snapshot const *previous, s_game_results_snapshot const *current, s_game_results_update *update);
 
@@ -28,19 +28,23 @@ void __stdcall game_results_build_update(
 void __fastcall game_results_list_players_and_teams(
 	long *player_indices, long *player_count, long *team_count, long *team_indices);
 
-/* Finds the place of a machine in the results by its address, or -1. */
+/* Returns the first used slot with this hardware address or NONE. Both machine lookups take the
+   results block beginning at valid, after the recorder state. */
 long __fastcall game_results_find_machine(s_address_table *table, byte const *address);
 
-/* Gets a player or team statistic once the results are final, or -1. */
+/* Returns the final counter or NONE. Pass NONE for the team to read the player counter.
+   If both indices are supplied, the team takes precedence. */
 long __fastcall game_results_get_statistic(long player_index, long team_index, long statistic_index);
 
 /* Finds the machine in the results that is marked as the host of the game, or -1. */
 long __fastcall game_results_find_host_machine(byte *results);
 
-/* Updates teams, player settings and machines each tick. */
+/* While recording before the finish, refreshes teams, players and machine connections each tick.
+   A score change also refreshes standings. */
 void __fastcall game_results_update(void);
 
-/* Closes the results at the end of a game. */
+/* Marks results final and builds the postgame rows. Reports registered online rounds.
+   Only the host uploads a complete multiplayer game. */
 void __fastcall game_results_finish(void);
 
 /* Stops recording when the map is left. Results that are not final yet are marked as incomplete and
@@ -54,15 +58,18 @@ void __fastcall game_results_load_snapshot(s_game_results_snapshot *record);
 /* Stores the end time. If there is no host, the local machine becomes host if it is in the results. */
 void __fastcall game_results_set_end_time(void);
 
-/* When players change, matches them by identifier and moves their records and statistics to the new
-   indices. */
+/* Moves players and statistics by identifier while recording. New players start with empty statistics.
+   Recorded events follow the new slots and use NONE for departed players. */
 void __fastcall game_results_rearrange_players(void);
 
+/* Writes the world position of the current unit or the previous one. Returns false if neither exists. */
 bool __fastcall player_get_body_position(long player_index, point3f *position);
+
+/* Adds teams as they take part. A team stays in the results after its last player leaves. */
 void __fastcall game_results_mark_active_teams(void);
 
-/* Starts the results when a map begins: clears them and, in a multiplayer game, fills in the hopper, the
-   rules, the players, the teams and the machines from the options of the game. */
+/* Clears the results block and copies multiplayer rules, hopper, roster and machines from the options.
+   The local game and host start recording. Distributed clients receive results instead. */
 void __fastcall game_results_start(void);
 
 #endif

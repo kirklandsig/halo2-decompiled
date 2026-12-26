@@ -34,13 +34,13 @@ struct s_provoke_clump
 };
 CHECK_SIZE(s_provoke_clump, sizeof(s_clump));
 
-// The gesture occupies the first byte of the space other joints use for a prop reference.
+// The flinch flag occupies the first byte of the space other joints use for a prop reference.
 struct s_provoke_joint
 {
 	byte unknown00[0x88];
-	bool gesture_started;
+	bool flinch_started;
 };
-CHECK_OFFSET(s_provoke_joint, gesture_started, 0x88);
+CHECK_OFFSET(s_provoke_joint, flinch_started, 0x88);
 
 short g_actor_behavior_provoke_ally_done = NONE;
 short g_actor_behavior_provoke_ally_continue = k_actor_result_continue;
@@ -87,7 +87,7 @@ PRIVATE __forceinline s_provoke_clump *clump_get_joint_view(long clump_index)
 	return (s_provoke_clump *)(g_clumps->data + (clump_index & 0xffff) * sizeof(s_clump));
 }
 
-// The cooldown applies only to the initiator. Its partner needs an invitation.
+// All Grunts in a clump share the cooldown. An Elite can respond to an invitation during it.
 // @retail 0x257630
 short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 {
@@ -115,10 +115,10 @@ short __stdcall actor_behavior_provoke_ally_priority(long actor_index)
 	return result;
 }
 
-// The Grunt requests three seconds of retreat as soon as the Elite's gesture starts.
+// The Grunt requests three seconds of retreat as soon as the Elite's flinch starts.
 // The retreat can still end early if no position is found.
 // @retail 0x2576c0
-short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *next)
+short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *slot, s_slot *candidate_slot)
 {
 	short result = g_actor_behavior_provoke_ally_continue;
 	s_actor_view *actor = actor_get(actor_index);
@@ -131,8 +131,8 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		result = g_actor_behavior_provoke_ally_done;
 		goto done;
 	}
-	long target_index = joint->target.partner_or_object_index;
-	if (target_index == NONE)
+	long partner_index = joint->target.partner_or_object_index;
+	if (partner_index == NONE)
 	{
 		result = g_actor_behavior_provoke_ally_done;
 		goto done;
@@ -140,13 +140,13 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 
 	if (state->is_initiator)
 	{
-		if (((s_provoke_joint *)joint)->gesture_started)
+		if (((s_provoke_joint *)joint)->flinch_started)
 		{
-			s_retreat_slot_state *request = (s_retreat_slot_state *)next;
+			s_retreat_slot_state *request = (s_retreat_slot_state *)candidate_slot;
 			long retreat_ticks = g_game_time_globals->ticks_per_second * k_provoke_retreat_seconds;
 
 			request->route.is_initialized = true;
-			request->route.threat_actor_index = target_index;
+			request->route.threat_actor_index = partner_index;
 			request->route.forced_retreat_ticks = (short)retreat_ticks;
 			result = _behavior_retreat;
 			goto done;
@@ -163,7 +163,7 @@ short __stdcall actor_behavior_provoke_ally_evaluate(long actor_index, s_slot *s
 		if (direction.y * actor->forward.j + direction.x * actor->forward.i > k_provoke_facing_cosine &&
 			actor_request_animation(actor_index, _animation_flinch, (long const *)&direction))
 		{
-			((s_provoke_joint *)joint)->gesture_started = true;
+			((s_provoke_joint *)joint)->flinch_started = true;
 			result = g_actor_behavior_provoke_ally_done;
 			goto done;
 		}
@@ -172,7 +172,7 @@ done:
 	return result;
 }
 
-// This loop forces the advance inline and keeps the next index in a local.
+// Walk the initiator's clump, retaining the current index so the closest member can be invited.
 struct s_joint_partner_iterator
 {
 	long index;
@@ -271,7 +271,7 @@ long __stdcall actor_behavior_provoke_ally_create_joint(long actor_index, s_slot
 	return result;
 }
 
-// Notes in the clump when the joint ended.
+// Each departing participant restarts its clump's cooldown.
 // @retail 0x257a40
 void __stdcall actor_behavior_provoke_ally_leave_joint(long actor_index, s_slot *slot, long joint_address)
 {
@@ -348,7 +348,7 @@ void __stdcall actor_behavior_provoke_ally_face_partner(long actor_index, s_slot
 	}
 }
 
-// Invites the chosen partner to the joint and returns how many were invited.
+// Return 1 if the chosen Elite can be listed as a candidate. joint_initiate sends the invitation.
 // @retail 0x257c60
 short __stdcall actor_behavior_provoke_ally_invite_partner(long actor_index, long joint_index, s_slot *slot,
 	long invitation_request_address)

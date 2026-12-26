@@ -55,7 +55,7 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 	state[10] = k_initial_tangent_z_bits;
 	state[11] = k_initial_tangent_w_bits;
 	initialize_contact_array((s_havok_growable_array *)&properties, inline_properties, k_inline_contact_property_count);
-	// Only impulse and bias are cleared, one property at a time to match the original's code.
+	// Only impulse and bias are cleared in the four inline slots. Adding a point sets its pairing flag.
 	s_havok_contact_property *p = inline_properties;
 	p->impulse = 0;
 	p->bias = 0;
@@ -77,7 +77,8 @@ c_havok_default_contact_constraint::c_havok_default_contact_constraint()
 // The constraint joins the world only with its first contact point. A remaining count of 1 makes the first
 // update of the contacts reach the listeners.
 // @retail 0x319110
-c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(c_havok_world_constraint_removal_view *owner, hkEntity *first, hkEntity *second)
+c_havok_contact_constraint_manager::c_havok_contact_constraint_manager(
+	c_havok_world_constraint_removal_view *owner, hkEntity *first, hkEntity *second)
 	: c_havok_referenced_object(preserve_reference())
 {
 	world = owner;

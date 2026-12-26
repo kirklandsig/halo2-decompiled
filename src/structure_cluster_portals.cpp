@@ -8,12 +8,22 @@
 #include "globals.h"
 #include "scenario_skies.h"
 #include "structure_geometry.h"
+#include "layout_checks.h"
 #include <math.h>
 #include "structure_cluster_portals.h"
 #include "vector_dominant_axis.h"
 #include "polygon2d_geometry.h"
+#include "structure_location.h"
+#include "cluster_marks_storage.h"
+#include "ai_clumps.h"
 
-// Walks down the bsp from a node to the leaf that holds the point. Returns NONE when the point is outside.
+enum
+{
+	k_bsp3d_child_bytes = 3,
+	k_portal_vertex_limit = 128
+};
+
+// Walk the BSP to the leaf that contains the point. Return NONE outside the level.
 // The long read for a child starts one byte before it, and the shift drops that byte and extends the child's
 // sign.
 // @retail 0x14a280
@@ -26,7 +36,7 @@ long bsp3d_find_leaf(s_bsp3d *bsp, long index, point3f *point)
 		real distance = plane->normal.k * point->z + plane->normal.j * point->y + plane->normal.i * point->x - plane->distance;
 		bool side = distance >= 0.0f;
 
-		index = *(long *)&node->children[side * 3 - 1] >> 8;
+		index = *(long *)&node->children[side * (long)k_bsp3d_child_bytes - 1] >> 8;
 	}
 	while (!(index & k_bsp3d_child_is_leaf_flag));
 
@@ -55,19 +65,11 @@ plane3f *bsp3d_get_plane(s_bsp3d const *bsp, long plane_index, plane3f *plane)
 	return plane;
 }
 
-/* The loaded structure uses the collision BSP defined in structure_location.cpp. */
-extern s_bsp3d *g_structure_bsp3d;
-
-/* Visit stamps keep a walk from visiting a cluster twice. */
-#include "cluster_marks_storage.h"
-
 s_cluster_marks_storage g_cluster_marks_storage;
 
 /* The sphere must cross the portal plane and overlap the portal's bounding sphere. Dropping the
    dominant axis of the plane normal gives a 2D edge test with the cross-section radius as a margin.
    This can accept near misses at corners. The number of vertices is not checked against the limit. */
-enum { k_portal_vertex_limit = 128 };
-
 // @retail 0x14a370
 bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const *point, short portal_index, real radius)
 {
@@ -104,7 +106,8 @@ bool cluster_portal_touches_sphere(s_structure_bsp_tag const *bsp, point3f const
 				vertex2d->x = vertex->n[g_projection_axis_order_table[axis * 2 + positive][0]];
 				vertex2d->y = vertex->n[g_projection_axis_order_table[axis * 2 + positive][1]];
 			}
-			if (polygon2d_is_point_within_margin(&point2d, (real)sqrt(radius * radius - distance * distance), (short)portal->vertex_count, vertices))
+			if (polygon2d_is_point_within_margin(&point2d, (real)sqrt(radius * radius - distance * distance),
+				(short)portal->vertex_count, vertices))
 				return true;
 		}
 	}
@@ -123,7 +126,7 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
 	*count = cluster_count;
 	for (i = 0; i < bsp->cluster_count; i++)
 	{
-		if (bits[i >> 5] & (1 << (i & 0x1f)))
+		if (bits[i >> (long)k_cluster_word_shift] & (1 << (i & (long)k_cluster_bit_mask)))
 		{
 			if (cluster_count < maximum_count)
 			{
@@ -140,7 +143,8 @@ short structure_clusters_from_bit_vector(dword const *bits, short *count, short 
    walk by raising current_cluster_stamp in g_cluster_marks_storage. Returns the number of all clusters
    reached, which can be more than the maximum_count that are written. */
 // @retail 0x14a5b0
-short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius, short maximum_count, short *clusters)
+short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *point, real radius,
+	short maximum_count, short *clusters)
 {
 	s_structure_bsp_tag *bsp = g_loaded_level_section;
 	s_level_cluster *cluster = &bsp->clusters[cluster_index];
@@ -162,7 +166,8 @@ short __stdcall structure_flood_from_sphere(short cluster_index, point3f const *
 		s_structure_portal *portal = &bsp->portals[portal_index];
 		short other_cluster = portal->back_cluster_index == cluster_index ? portal->front_cluster_index : portal->back_cluster_index;
 
-		if (g_cluster_marks_storage.cluster_visit_stamps[other_cluster] != g_cluster_marks_storage.current_cluster_stamp && cluster_portal_touches_sphere(bsp, point, portal_index, radius))
+		if (g_cluster_marks_storage.cluster_visit_stamps[other_cluster] != g_cluster_marks_storage.current_cluster_stamp &&
+			cluster_portal_touches_sphere(bsp, point, portal_index, radius))
 		{
 			short added = structure_flood_from_sphere(other_cluster, point, radius, maximum_count, clusters);
 
@@ -185,6 +190,7 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 	short stack_count = 0;
 	short cluster_count = 0;
 
+	// Mark clusters as they go on the stack so two portals cannot queue the same cluster.
 	g_cluster_marks_storage.current_cluster_stamp++;
 	g_cluster_marks_storage.is_cluster_walk_active = true;
 	if (g_cluster_marks_storage.cluster_visit_stamps[cluster_index] != g_cluster_marks_storage.current_cluster_stamp)
@@ -198,11 +204,14 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 		short current = stack[--stack_count];
 		s_level_cluster *cluster = &bsp->clusters[current];
 
+		// Keep walking after the output fills so the caller can learn the full count.
 		if (cluster_count < maximum_count)
 		{
 			clusters[cluster_count] = current;
 		}
 		cluster_count++;
+
+		// Follow each portal to the cluster on its opposite side.
 		for (short i = 0; i < cluster->portal_count; i++)
 		{
 			short *portal_indices = cluster->portal_indices;
@@ -217,13 +226,14 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 			if (g_cluster_marks_storage.cluster_visit_stamps[other_cluster] != g_cluster_marks_storage.current_cluster_stamp)
 			{
 				vector3f offset;
-				real distance;
+				real axial_distance;
 				real radius = portal->radius;
 
+				// Test the sphere against the ends of the cone, then its sloping wall.
 				vector3d_from_points3d(point, &portal->center, &offset);
-				distance = direction->k * offset.k + direction->j * offset.j + direction->i * offset.i;
-				if (distance >= 0.0f - radius && radius + maximum_distance >= distance &&
-					(radius * sine * 2.0f + distance) * distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
+				axial_distance = direction->k * offset.k + direction->j * offset.j + direction->i * offset.i;
+				if (axial_distance >= 0.0f - radius && radius + maximum_distance >= axial_distance &&
+					(radius * sine * 2.0f + axial_distance) * axial_distance + radius * radius >= length_sq3f(&offset) * cosine * cosine)
 				{
 					g_cluster_marks_storage.cluster_visit_stamps[other_cluster] = g_cluster_marks_storage.current_cluster_stamp;
 					stack[stack_count++] = other_cluster;
@@ -232,6 +242,7 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 		}
 	}
 	while (stack_count > 0);
+
 	g_cluster_marks_storage.is_cluster_walk_active = false;
 	if (count)
 	{
@@ -247,7 +258,8 @@ short structure_flood_from_cone(short cluster_index, real cosine, point3f const 
 /* The distance test treats the portal as a disk around its center. */
 struct s_bsp3d_disk
 {
-	byte unknown00[4];
+	short back_cluster_index;
+	short front_cluster_index;
 	long plane_index;
 	point3f center;
 	real radius;
@@ -255,12 +267,12 @@ struct s_bsp3d_disk
 
 struct s_structure_bsp_planes_view
 {
-	byte unknown00[0x18];
+	byte unknown00[offsetof(s_structure_bsp_tag, bsp)];
 	s_bsp3d *bsp;
 };
 
-/* Returns the distance from a point to a portal, taking the portal as a disk. The parts of the dot product
-   are added one by one to match the original's code. */
+/* Returns the distance to the portal disk. A point projected inside the disk is as far away as its
+   height above the plane. Outside the disk, the nearest point is on the rim. */
 // @retail 0x14b240
 real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner, s_bsp3d_disk const *disk, point3f const *point)
 {
@@ -276,6 +288,8 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 	projection.i = plane->normal.i * distance;
 	projection.j = plane->normal.j * distance;
 	projection.k = plane->normal.k * distance;
+
+	// Removing the normal component leaves the offset from the center in the plane of the disk.
 	vector3f &planar = offset;
 	planar.i -= projection.i;
 	planar.j -= projection.j;
@@ -295,9 +309,8 @@ real structure_portal_distance_to_point(s_structure_bsp_planes_view const *owner
 	return result;
 }
 
-// Finds the sky of a cluster: its own or, if it has none and the scenario says so, the first one.
-// Returns whether that sky has a model to draw. Only if it does and has a color of its own, clear_color gets the
-// color and found is set.
+// Use the first sky as a fallback only when the scenario allows it.
+// The return value says whether there is a sky model. found says whether it supplies a clear color.
 // @retail 0x14b360
 bool cluster_get_sky(long cluster_index, long *sky_index, vector3f *clear_color, bool *found)
 {

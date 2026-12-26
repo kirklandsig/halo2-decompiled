@@ -16,7 +16,8 @@ PRIVATE __forceinline s_unit_record *ai_noise_source_get(long object_index)
 	return (s_unit_record *)havok_object_get(object_index);
 }
 
-// For one second after a report, only higher priority noises get through.
+// Priority also selects the stimulus. A firing barrel supplies _ai_stimulus_gunfire.
+// Equal or lower priorities must wait more than one second between reports.
 // Each attached biped reports a vehicle's noise, but the vehicle keeps the timer.
 // @retail 0x1ca130
 void ai_report_weapon_noise(long unit_index, long priority, long loudness)

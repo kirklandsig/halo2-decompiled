@@ -1,4 +1,5 @@
-/* Object memory, garbage collection and the two halves of an object tick. */
+/* Object headers stay in place while their data can move. Objects request resources, join the map,
+   update before and after physics and release their attachments on deletion. */
 
 #ifndef OBJECT_MEMORY_AND_UPDATE_H
 #define OBJECT_MEMORY_AND_UPDATE_H
@@ -12,31 +13,44 @@ enum
 	k_object_shadow_disabled = 1 << _object_shadow_disabled_bit
 };
 
-void object_set_shadow_disabled(long object_index, bool disabled);
-void object_set_never_fades(long object_index, bool never_fades);
-void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting);
-void object_set_in_all_clusters(long object_index, bool in_all_clusters);
+enum
+{
+	k_remove_attached_lights = 1,
+	k_add_attached_lights = 1
+};
 
 struct s_location;
 struct s_damage_owner;
+
+/* A definition that disables shadows overrides a request to turn them back on. */
+void object_set_shadow_disabled(long object_index, bool disabled);
+
+/* Disables distance fading. This and the next two setters ignore an index of NONE. */
+void object_set_never_fades(long object_index, bool never_fades);
+void object_set_uses_scripted_lighting(long object_index, bool use_scripted_lighting);
+
+/* Applies the next time the object connects to the map. */
+void object_set_in_all_clusters(long object_index, bool in_all_clusters);
 
 /* Tries the sphere center, then the first leaf touched by the sphere. Only if no leaf is touched does it
    try the object's position. Returns true if the location has a cluster. */
 bool __fastcall object_find_location(long object_index, s_location *location);
 
-/* Sets a flag by which collision tests that ask for it leave the object out. */
+/* Sets the exclusion flag and refreshes the collision record. Ignores an index of NONE. */
 void __fastcall object_set_collision_exclusion(long object_index, bool excluded);
 
-/* A script may request collection even when there is room for new objects. */
+/* A script request, low memory or too many active garbage objects can start collection.
+   Even forced collection waits for the cleanup tick, but it can remove visible objects. */
 void __fastcall objects_collect_garbage();
 
 /* Lets an object's type change its finished node matrices, when it has an animated model. */
 void __fastcall object_adjust_node_matrices(long object_index);
 
-/* Includes lightmap bitmaps in the readiness check. Ordinary textures are predicted without waiting. */
+/* Reports readiness including lightmaps. Ordinary textures are requested without waiting.
+   A definition of NONE is ready. */
 bool __fastcall object_definition_request_with_bitmaps(long definition_index);
 
-/* Requests the resources an object definition will need, but no bitmaps. Returns whether all are loaded. */
+/* Requests all resources except bitmaps. Returns true when ready or for a definition of NONE. */
 bool __fastcall object_definition_request_without_bitmaps(long definition_index);
 
 /* Reads the player, object and team that own an object. */
@@ -66,18 +80,19 @@ void __fastcall object_widgets_and_attachments_new(long object_index);
    is skipped along with its entire subtree. */
 void __stdcall object_refresh_nodes_and_bounds(long object_index);
 
-/* Finds the object placed in the scenario with the given identifier, the last one if several match, or -1. */
+/* Reads a whole s_placement_identifier starting at unique_id. Returns the last matching object index
+   or NONE if the source is unset or no object matches. */
 long __fastcall object_find_by_identifier(long const *unique_id);
 
-/* Allocates a header and zeroes the requested bytes. Failure releases any new header and returns -1. */
+/* Reserves a header and clears size bytes. Returns the object index or NONE, releasing the header on failure. */
 long __stdcall object_allocate(short size);
 
 /* Releases the memory and the header of an object. */
 void __stdcall object_free(long object_index);
 
-/* Adds a cleared block to the end of an object's memory and stores its size and offset in the object, at
-   block_offset. The object may move in memory. A block of size 0 takes no memory and gets the offset
-   -1. */
+/* Adds a cleared block aligned to 1 << alignment_bits bytes. Writes its byte size and offset at
+   block_offset bytes into the object. A zero size writes offset NONE and succeeds without allocating.
+   Returns false if growth fails. After growth read the object pointer again from the header. */
 bool __fastcall object_memory_append(long object_index, long block_offset, short size, long alignment_bits);
 
 /* Requests a post-physics update and wakes the root if it is active. The walk to wake attached units runs
@@ -88,17 +103,13 @@ void __fastcall object_request_late_update(long object_index);
    player. For ancestors, only player-controlled bipeds and vehicles count. */
 bool __stdcall object_is_tied_to_player(long object_index);
 
-enum
-{
-	k_remove_attached_lights = 1,
-	k_add_attached_lights = 1
-};
-
-/* Takes the lights attached to an object and its children out of the map, or puts them in, or both. */
+/* Removes or adds lights, or does both in that order, for this object and its children. A nonzero
+   siblings includes following siblings. parents_visible skips ancestor tests. A hidden object ends this walk. */
 void __stdcall object_relink_attached_lights(
 	long object_index, long remove, long add, long siblings, bool parents_visible);
 
-/* Copies motion from physics and updates the nodes, bounds, lights and children. */
+/* Copies motion from physics and updates nodes, bounds, lights and children. A machine with an active
+   movable body can take its node matrices directly from physics. */
 void __stdcall object_update_after_physics(long object_index);
 
 /* Ticks awake objects and their children. An object attached this tick skips the work and

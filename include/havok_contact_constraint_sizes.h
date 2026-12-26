@@ -1,82 +1,126 @@
+/* A contact constraint keeps a stable ID for each point even when its slot changes. The owning island
+   adjusts the space reserved for solver rows as the pair gains and loses points. */
+
 #ifndef HAVOK_CONTACT_CONSTRAINT_SIZES_H
 #define HAVOK_CONTACT_CONSTRAINT_SIZES_H
-// A Havok contact constraint stores the points where two bodies touch and the properties of each point.
-// Its owner tracks how much solver space those contacts need.
+
 #include "havok_growable_array.h"
 #include <xmmintrin.h>
 #include "havok_object_base.h"
 #include "havok_entity_listeners.h"
+#include "havok_constraint_types.h"
 
-struct s_havok_constraint_owner;
+enum
+{
+	k_havok_contact_id_slots = 8,
+	k_havok_contact_property_slots = 4,
+	k_havok_contact_vector_lanes = 4
+};
+
 struct s_havok_event_listener_groups;
 
-#include "havok_constraint_types.h"
 typedef s_havok_constraint_description s_havok_constraint_parameters;
 typedef c_havok_constraint s_havok_constraint_prefix;
 struct s_havok_constraint_class;
-extern s_havok_constraint_class g_havok_constraint_type;
 
-// Each contact id maps to a point index. An entry containing 0xff marks a free id.
+/* Each contact ID maps to a point index. An entry containing 0xff marks a free ID. */
 struct s_havok_contact_id_array
 {
 	unsigned char *data;
 	long size;
 	long capacity_and_flags;
-	long allocate(unsigned char value);
+
+	/* Returns the highest free ID for point_index, appending a new ID if none are free. */
+	long allocate(unsigned char point_index);
 };
+
 struct s_havok_contact_constraint_prefix;
 
-// The owner adjusts the solver's storage requirements as constraints or individual points come and go.
+/* The owner adjusts the solver's storage requirements as constraints or individual points come and go. */
 struct s_havok_constraint_owner
 {
 	virtual void slot0(void *) = 0;
 	virtual void slot1(void *) = 0;
-	virtual void add(s_havok_contact_constraint_prefix *, const s_havok_constraint_info *) = 0;
-	virtual void remove(s_havok_contact_constraint_prefix *, const s_havok_constraint_info *) = 0;
+	virtual void add(s_havok_contact_constraint_prefix *constraint,
+		const s_havok_constraint_info *sizes) = 0;
+	virtual void remove(s_havok_contact_constraint_prefix *constraint,
+		const s_havok_constraint_info *sizes) = 0;
 };
 
-// The fourth number of position is the distance between the surfaces.
+/* The solver reads the signed surface separation from the fourth lane of position. */
 struct s_havok_solver_contact_point
 {
 	__m128 position;
 	__m128 normal;
 };
+
+/* The constraint keeps one property record per point in the same order. */
 struct s_havok_contact_property
 {
 	float impulse;
 	float bias;
-	unsigned char unknown_08[16];
-	unsigned short flags;
+	float friction;
+	float restitution;
+	float unknown_10;
+	float distance; // Starts at separation plus bias. The solver clamps the adjusted distance to at most zero.
+	unsigned short flags; // One pairs this row with the preceding row
 	unsigned short unknown_1a;
 };
+
+/* Friction along two tangents and about the normal is shared by the pair. The solver stores
+   each impulse beside its bias. A single contact point has no spin row. */
 struct s_havok_contact_solver_data
 {
-	unsigned long flags;
-	unsigned char unknown_04[0x3c];
+	unsigned long flags; // Bit 2 asks the solver to recompute the turning radius
+	float tangent_impulse_a;
+	float tangent_bias_a;
+	float tangent_impulse_b;
+	float tangent_bias_b;
+	float spin_impulse;
+	float angular_bias;
+	float radius; // Mean distance from the contact center
+	float tangent_a[k_havok_contact_vector_lanes];
+	float tangent_b[k_havok_contact_vector_lanes];
 };
 
-// This view exposes the data of c_havok_contact_constraint without its virtual functions.
+/* This view exposes the data of c_havok_contact_constraint without its virtual functions. */
 struct s_havok_contact_constraint_prefix
 {
 	char unknown_00[0xc];
 	s_havok_event_listener_groups *first_body;
 	s_havok_event_listener_groups *second_body;
 	s_havok_constraint_owner *owner;
-	char unknown_18[8];
+	long priority;
+	unsigned long unknown_1c;
 	s_havok_contact_id_array ids;
-	char unknown_2c[8];
+	unsigned char inline_ids[k_havok_contact_id_slots];
+
+	/* Geometry is refreshed by ID after a removal. */
 	struct point_array
 	{
 		s_havok_solver_contact_point *data;
 		long size;
 		long capacity_and_flags;
 	} points;
-	char unknown_40[0x10];
+	union
+	{
+		float scale_a;
+		void const *velocity;
+	} modifier;
+	float scale_b; // Also the sign of a velocity bias
+	char unknown_48[8];
 	s_havok_contact_solver_data solver_data;
 	s_havok_contact_property *properties;
 	long property_count;
-	long property_capacity;
+	long property_capacity; // High bit marks storage inside the constraint
+
+	/* Frees the ID and shifts later properties down. Geometry waits for the next refresh. */
 	void remove(unsigned short id);
+
+	/* Appends a point and its properties, writes both addresses and returns the ID. */
 	long add(s_havok_solver_contact_point **point, s_havok_contact_property **property);
 };
+
+extern s_havok_constraint_class g_havok_constraint_type;
+
 #endif

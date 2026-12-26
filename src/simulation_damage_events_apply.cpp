@@ -94,7 +94,8 @@ bool c_damage_section_response_event_definition::v11(long entity_count, long con
 				if (model->damage_info_count > 0)
 				{
 					s_section_damage_region *region = &((s_section_damage_region *)model->damage_info->regions)[region_index];
-					/* From here on event_data holds the permutation index, to match the original's code. */
+					// From here on event_data holds the permutation index, to match the original's code. The
+					// event_data argument now holds the permutation index.
 					long permutation_index = event->response_index;
 					event_data = (void const *)permutation_index;
 					if (permutation_index >= 0 && permutation_index < region->permutation_count)
@@ -151,11 +152,12 @@ bool c_breakable_surface_damage_event_definition::v11(long entity_count, long co
 		damage.leaf_index = event->leaf_index;
 		damage.cluster_and_bsp = event->cluster_and_bsp;
 		damage.position = event->position;
-		damage.material_index = -1;
+		damage.material_index = NONE;
 		damage.definition_index = event->damage_definition_index;
 		damage.direction = event->direction;
 		if (*g_breakable_surface_state && damage.definition_index != NONE)
-			breakable_surface_play_effects(event->instance_index, event->intact_bit_index, (s_surface_shatter_event const *)&damage, event->collision_surface_index);
+			breakable_surface_play_effects(event->instance_index, event->intact_bit_index,
+				(s_surface_shatter_event const *)&damage, event->collision_surface_index);
 	}
 	return false;
 }
@@ -178,11 +180,13 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
 		instance_index = NONE;
 		surface_index = NONE;
 	}
-	// Byte addressing keeps this load ahead of the material lookup.
+
+	// Clear an unknown damage kind but keep the two modifier bits.
 	byte kind_and_modifier = ((byte const *)event)[offsetof(s_unit_melee_damage_event_data, kind_and_modifier)];
 	if ((kind_and_modifier & k_damage_reporting_mask) >= k_melee_damage_kind_limit)
 		kind_and_modifier &= (long)(k_damage_lethal_region | k_damage_from_behind_or_attachment);
-	/* Written this way to match the original's code. */
+
+	// Written this way to match the original's code. An invalid material falls back to g_surface_material_none.
 	struct s_melee_material_index
 	{
 		signed short material_index : 16;
@@ -190,7 +194,8 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
 	s_melee_material_index material;
 	material.material_index = event->material_index;
 	byte *material_definition = 0;
-	if (material.material_index != -1 && material.material_index >= 0 && material.material_index < g_globals_tag->material_count)
+	if (material.material_index != NONE && material.material_index >= 0 &&
+		material.material_index < g_globals_tag->material_count)
 		material_definition = g_globals_tag->materials + material.material_index * (long)k_global_material_size;
 	if (!material_definition)
 		material.material_index = g_surface_material_none;
@@ -198,7 +203,8 @@ bool c_unit_melee_damage_event_definition::v11(long entity_count, long const *en
 	{
 		s_object_common_datum *attacker = OBJECT_DATUM_AT(attacker_index);
 		if (attacker->object_type == _object_kind_biped && !TEST_FIELD_BIT(attacker->body_depleted) &&
-			(target_index != NONE || breakable_slot != NONE) && cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
+			(target_index != NONE || breakable_slot != NONE) &&
+			cache_tag_get_in_group(_tag_code_damage, event->damage_definition_index))
 		{
 			s_unit_melee_hit hit;
 			hit.object_index = target_index;
@@ -230,7 +236,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 		long player_index = NONE;
 		long team_index = NONE;
 		short attacker_slot = input->attacker_slot_index;
-		if (attacker_slot != -1)
+		if (attacker_slot != NONE)
 		{
 			long player_slot = attacker_slot;
 			if (player_slot != NONE && player_slot >= 0 && player_slot < g_player_records->high_water_index)
@@ -265,6 +271,7 @@ bool c_damage_aftermath_event_definition::v11(long entity_count, long const *ent
 			report.shield_damage = input->shield_damage;
 			report.damage_kind = input->damage_kind_and_modifier;
 			*(real *)report.unknown30 = 0.0f;
+			// The event omits the damage origin and distance. Use the target's position here.
 			object_get_world_position(object_index, &report.origin);
 			report.distance = 0.0f;
 			if (input->flags & k_damage_report_shield_depleted)

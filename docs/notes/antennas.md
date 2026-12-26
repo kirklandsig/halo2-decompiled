@@ -13,9 +13,11 @@ gives the rest position more weight. Displacement divided by the step time gives
 velocity.
 
 The ordinary step lasts at most 1/15 second. Each frame with positive elapsed game time adds
-one to a swinging chain's idle count. The chain stops on the fifth such frame.
-`antenna_catch_up` resets the count. For counts above five it first gives a swinging chain
-three steps of 1/20 second each. The draw queue accepts the antenna in group 0, but the queued
+one to a swinging chain's idle count. From the fifth frame onward, the count keeps rising
+but the simulation skips its ordinary step. `antenna_catch_up` resets the count. If the
+count exceeds five, it first runs three steps of 1/20 second each.
+
+The draw queue accepts the antenna in group 0, but the queued
 callback is empty.
 
 [game_loop.cpp](../../src/game_loop.cpp) · [object_widgets.cpp](../../src/object_widgets.cpp) · [flexible_chain.cpp](../../src/flexible_chain.cpp)

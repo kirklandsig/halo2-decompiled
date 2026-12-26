@@ -1,21 +1,22 @@
 # From trigger to projectile
 
 A weapon updates triggers, barrels, magazines, heat and animations. The trigger can request a
-shot during late recovery (state 3). A reset clears the request unless `keeps_fire_request` is
-set. The barrel decides whether the shot happens. When following a draw from the unit code,
-the arguments to `weapon_begin_draw` are the weapon index, then `silent` and `immediate`.
+shot during the barrel's late recovery (state 3). `weapon_barrel_reset` clears the request
+unless `keeps_fire_request` is set. The barrel decides whether the shot happens.
+
+The unit draws a weapon with `weapon_begin_draw(weapon_index, silent, immediate)`.
 
 ## Paying for the shot
 
-`weapon_barrel_take_shot` can account for several shots together. It starts with
-`rounds_minimum`. If the magazine cannot cover the larger burst but can cover the minimum, the
-request drops back to that minimum. A partial shot still faces a separate test against
-`rounds_per_shot`.
+`weapon_barrel_take_shot` starts with `rounds_minimum` for one shot. Each whole extra
+shot in `shots_due` adds another `rounds_minimum`. If the magazine can cover one shot
+but not the whole burst, the barrel requests just one. Even when `allows_partial_shots`
+is set, the magazine must contain at least `rounds_per_shot`.
 
-A player-held weapon deducts rounds on the magazine path. A later battery failure can prevent
-projectile creation without restoring them. A rejection can still produce a dry fire effect. A
-successful shot updates the burst count, heat and recoil. A barrel set to pulse on chambering
-waits for the animation event.
+A player-held weapon deducts rounds from its magazine before checking for battery failure.
+If the battery fails, the barrel still counts the shots, adds heat and can apply recoil.
+It keeps the spent rounds and queues no projectile. A rejected shot can still produce a
+dry fire effect. A barrel set to pulse on chambering waits for the animation event.
 
 ## Firing after movement
 

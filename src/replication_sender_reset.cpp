@@ -1,17 +1,17 @@
 // @flags /O2 /Ob1 /Gr
-// Clears outstanding packets and queued events for every attached event sender.
 
 #include "base_definitions.h"
 #include "replication_sender_reset.h"
 #include "replication_entity_channel.h"
 #include "simulation_event_dispatch_and_controls.h"
 
+// Clears queued and in-flight events for every sender, leaving the senders attached to the world's queue.
 // @retail 0x89dc0
 void replication_table_clear_senders(s_replication_event_queue *queue)
 {
-	for (long i = 0; i < k_event_channel_count; i++)
+	for (long view_index = 0; view_index < k_event_channel_count; view_index++)
 	{
-		if (queue->senders[i])
-			replication_event_channel_clear(queue->senders[i]);
+		if (queue->senders[view_index])
+			replication_event_channel_clear(queue->senders[view_index]);
 	}
 }

@@ -1,4 +1,8 @@
-"""Retail mass callbacks, including sequential aliasing and x87 special values."""
+"""Pytest compares Havok's mass scaling and restoration callbacks against retail.
+
+Unicorn runs both images from solver_images with overlapping memory layouts,
+special floating-point values and different rounding modes.
+"""
 import random
 import struct
 
@@ -22,6 +26,11 @@ def symbol(mapping, name):
 
 
 def initial(seed, layout):
+    """Return heap bytes for the accumulator layout selected by layout.
+
+    The first 72 seeds cycle through SPECIAL as raw single-precision bit
+    patterns. The remaining seeds supply random bits.
+    """
     rng = random.Random(0x315280 + seed)
     data = bytearray(b'\xcd' * 65536)
     def put(at, values):
@@ -29,8 +38,10 @@ def initial(seed, layout):
     def values(count, offset):
         return [SPECIAL[(seed + i * 7 + offset) % len(SPECIAL)]
                 if seed < 72 else rng.getrandbits(32) for i in range(count)]
-    # The last two layouts overlap saved values, then both scale factors;
-    # the record's accumulator pointers remain valid throughout the sequence.
+    # Each accumulator's four inverse inertia and mass terms start at +0x30.
+    # In layout 4 they overlap the record's saved values. In layout 5 the
+    # first accumulator overlaps the last two saved values and both scales.
+    # The accumulator pointers at RECORD + 0x28 and +0x2c stay intact.
     a, b = [(FIRST, SECOND), (FIRST, FIRST), (FIRST, FIRST + 4),
             (FIRST + 4, FIRST), (RECORD - 0x2c, RECORD - 0x20),
             (RECORD - 0x18, SECOND)][layout]
@@ -41,6 +52,11 @@ def initial(seed, layout):
 
 
 def run(uc, entries, memory, control, mxcsr):
+    """Run entries in order with the supplied x87 and SSE control registers.
+
+    Return a heap snapshot after each call. The next call sees the previous
+    call's writes, including any changes to the restore record.
+    """
     uc.mem_write(HEAP, memory)
     snapshots = []
     for entry in entries:
@@ -67,6 +83,7 @@ def run(uc, entries, memory, control, mxcsr):
     return tuple(snapshots)
 
 
+# x87 control words for 24-, 53- and 64-bit significands.
 @pytest.mark.parametrize('precision', [0x7f, 0x27f, 0x37f])
 @pytest.mark.parametrize('layout', range(6))
 @pytest.mark.parametrize('operation', ['scale', 'restore', 'sequence'])
@@ -78,6 +95,8 @@ def test_mass_callbacks(solver_images, precision, layout, operation):
                'sequence': [(0x315280, 0x3152f0), (scale, restore)]}[operation]
     for seed in range(128):
         memory = initial(seed, layout)
+        # Match the x87 and SSE rounding modes. On odd seeds, SSE also
+        # treats denormal inputs as zero and flushes tiny results to zero.
         control = precision | ((seed % 4) << 10)
         mxcsr = 0x1f80 | ((seed % 4) << 13) | (0x8040 if seed % 2 else 0)
         expected = run(retail, entries[0], memory, control, mxcsr)

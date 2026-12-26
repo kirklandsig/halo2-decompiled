@@ -80,7 +80,8 @@ void s_part_table::construct_shapes()
 	}
 }
 
-// Use a placed sphere only when the tag has no capsules.
+// The contact test indexes the capsule block if it exists, otherwise the sphere block.
+// It never selects a dead sphere.
 // @retail 0x1c2460
 c_part *s_part_table::get_shape(long index)
 {
@@ -157,12 +158,13 @@ void *c_physics_sphere_shape::get_type_descriptor()
 	return ((c_havok_sphere_type_source *)this)->havok_sphere_get_type();
 }
 
-void c_part_registry::add_referenced_object(dword object)
+void c_part_registry::add_referenced_object(dword value)
 {
-	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(object);
+	((c_havok_object_base *)this)->c_havok_object_base::add_referenced_object(value);
 }
 
-void c_physics_sphere_shape::get_bounds(s_havok_shape_transform const &transform, float tolerance, s_havok_shape_bounds &out) const
+void c_physics_sphere_shape::get_bounds(s_havok_shape_transform const &transform, float tolerance,
+	s_havok_shape_bounds &out) const
 {
 	((c_havok_centered_sphere const *)this)->get_bounds((s_havok_sphere_placement const *)&transform, tolerance, (__m128 *)&out);
 }
@@ -172,7 +174,8 @@ float c_radius_part::reach(__m128 const *direction) const
 	return ((c_convex_shape const *)this)->c_convex_shape::reach(direction);
 }
 
-s_havok_sphere_cast_answer c_physics_sphere_shape::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_physics_sphere_shape::cast_ray(s_havok_sphere_cast_segment const *segment,
+	s_havok_sphere_ray_hit *hit) const
 {
 	return ((c_havok_sphere_cast_view const *)this)->havok_sphere_cast_segment(segment, hit);
 }
@@ -233,7 +236,8 @@ void *c_physics_capsule_shape::get_type_descriptor()
 	return ((c_havok_capsule_type_source *)this)->havok_capsule_get_type();
 }
 
-s_havok_sphere_cast_answer c_physics_capsule_shape::cast_ray(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit) const
+s_havok_sphere_cast_answer c_physics_capsule_shape::cast_ray(s_havok_sphere_cast_segment const *segment,
+	s_havok_sphere_ray_hit *hit) const
 {
 	return ((c_havok_capsule_cast_view *)this)->havok_capsule_cast_segment(segment, hit);
 }
