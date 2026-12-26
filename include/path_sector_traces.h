@@ -1,4 +1,5 @@
-/* Traces along a straight line across the sectors of the pathfinding data (src/path_sector_traces.cpp). */
+/* How far an actor can go in a straight line across sectors, which edge or obstacle blocks
+   the way and which sector lies under a point. */
 
 #ifndef PATH_SECTOR_TRACES_H
 #define PATH_SECTOR_TRACES_H
@@ -8,14 +9,20 @@
 #include "pathfinding_surfaces.h"
 #include "path.h"
 
-/* The trace stores its stopping point and distance in this 0x24-byte result. */
+struct s_path_node_position;
+struct s_obstacle_list;
+struct s_avoidance_trace;
+struct s_collision_test_result;
+
+/* Callers provide this storage for a sector trace. Only the low byte of blocked is written.
+   s_sector_trace_result below shows how to read the indices and jump data. */
 struct s_path_trace_result
 {
 	long blocked;
 	point3f point;
-	byte sector_and_edge_indices[8];
+	byte sector_and_edge_indices[2 * sizeof(long)];
 	real distance;
-	byte unknown1c[8];
+	byte jump_transition_data[0x24 - 0x1c];
 };
 
 /* The trace writes only the first byte of blocked in s_path_trace_result. This view names the
@@ -38,13 +45,14 @@ struct s_sector_trace_result
 
 /* Traces from origin, which lies in sector_index, along direction up to distance or until it reaches
    target_sector_index (NONE for no target). Returns true for a blockage, including a target missed
-   at the distance limit. The trace is clear if pathfinding is null, the start sector is invalid
+   at the distance limit. An optional location can rule out individual edges.
+   The trace is clear if pathfinding is null, the start sector is invalid
    or the horizontal component of direction has length at most 0.00001. */
 bool path_trace_sectors(s_pathfinding_data const *pathfinding, point3f const *origin, long sector_index,
 	long target_sector_index, vector3f const *direction, real distance, s_path_location const *location,
 	s_path_trace_result *trace);
 
-/* The nine-argument overload takes the sector first, skips the second argument and writes the third. */
+/* The start and target nodes are sectors. location holds an optional s_path_location address. */
 inline bool path_trace_sectors(long node_index, point3f const *unused, s_path_trace_result *result,
 	s_pathfinding_data *pathfinding, point3f const *position, long target_node_index,
 	vector3f const *direction, real distance, long location)
@@ -53,35 +61,40 @@ inline bool path_trace_sectors(long node_index, point3f const *unused, s_path_tr
 		(s_path_location const *)location, result);
 }
 
-struct s_path_node_position;
-
-/* Traces from start (in sector_index) toward end (in target_sector_index) and ignores their heights.
+/* Traces from start (in sector_index) toward end (in target_sector_index) and returns true if blocked.
+   Uses the stored x and y coordinates directly, ignoring height and object bindings.
    location is an s_path_location pointer passed as an integer, or 0. */
-bool path_trace_horizontal_segment(s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
+bool path_trace_horizontal_segment(
+	s_pathfinding_data *pathfinding, s_path_node_position const *start, long sector_index,
 	s_path_node_position const *end, long target_sector_index, long location, s_path_trace_result *trace);
 
-struct s_obstacle_list;
-struct s_avoidance_trace;
-struct s_collision_test_result;
-
-/* Returns false if the absolute dot product with the plane normal is at most 0.01. */
+/* Writes the signed multiplier of direction that takes point to the plane. Returns false and leaves
+   distance alone if the absolute dot product with the plane normal is at most 0.01. */
 bool __fastcall line_plane_intersection_parameter(
 	point3f const *point, vector3f const *direction, plane3f const *plane, real *distance);
 
-/* Finds the nearest blocking edge or obstacle across the width of the route. */
+/* Returns true for a missing start sector or a blocked route. Tests the center and both sides at
+   radius unless skip_edge_checks is set. The optional obstacle list excludes ignored_obstacle and, if
+   requested, flagged obstacles. stop_at_goal discounts the last radius except for a blocked center
+   outside the requested sector. trace records the nearest obstruction and the sector on the center line. */
 bool __stdcall avoidance_trace_clearance(
 	s_pathfinding_data const *pathfinding, s_obstacle_list const *obstacles, short ignored_obstacle,
 	point2f const *origin, long sector, long target_sector, point2f const *direction, real radius,
 	real distance, bool skip_edge_checks, bool stop_at_goal, bool ignore_flagged, s_path_location const *location,
 	s_avoidance_trace *trace);
 
-/* Whether nothing is in the way to the target along the ground plane. output_sector then gets the sector
-   that the way ends in. */
+/* Returns true and writes the ending sector if the horizontal trace is clear.
+   A negligible horizontal distance leaves the actor in sector_index. */
 bool __fastcall path_find_reachable_sector(
 	point3f const *origin, point3f const *target, long sector_index, long *output_sector);
 
+/* Casts four units down from half a unit above point along the supplied axis. Returns the contact
+   sector or NONE. If supplied, point_out receives an s_path_node_position in object coordinates when
+   possible, otherwise in world space. On a miss it receives the original point. */
 long __fastcall path_probe_ground_along_axis(
 	vector3f const *up, point3f const *point, long *point_out, s_collision_test_result *collision);
+
+/* The same probe along world up, with optional output. The last argument is ignored. */
 long __stdcall path_find_sector_below(point3f const *point, s_path_node_position *output, long unused);
 
 #endif

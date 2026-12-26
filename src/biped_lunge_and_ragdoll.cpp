@@ -927,10 +927,10 @@ static __forceinline long biped_ragdoll_find_clear_sphere(byte const *input, s_b
 	{
 		s_physics_transformed_sphere const *shape =
 			&((s_physics_transformed_sphere const *)movement->definition->dead_sphere_shapes.address)[index];
-		real radius = MAX(g_havok_contact_margin, shape->a.radius - clearance);
+		real radius = MAX(g_havok_contact_margin, shape->sphere.radius - clearance);
 		c_havok_sphere_shape sphere(radius);
 		transform.m_translation.set(movement->position.x, movement->position.y, movement->position.z);
-		transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, shape->b.transform[3]);
+		transform.m_translation.m_quad = _mm_add_ps(transform.m_translation.m_quad, shape->placement.transform[3]);
 		transform4x3f matrix;
 		matrix.scale = 1.0f;
 		matrix.forward.i = 1.0f;

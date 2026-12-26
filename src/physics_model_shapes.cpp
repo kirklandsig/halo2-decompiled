@@ -24,7 +24,6 @@ enum
 	k_tag_shape_reference_count = 0x80,
 	k_shape_collection_child_buffer_vectors = 16,
 	k_convex_hull_inline_vertex_block_count = 3,
-	k_shape_list_inline_child_count = 4,
 	_contact_body_rigid_body = 1,
 	_shape_kind_collection = 2,
 	k_shape_kind_collection_last = 11,
@@ -34,7 +33,6 @@ enum
 };
 
 #define k_physics_model_material_size 12
-#define k_physics_model_shape_header_size 0x20
 #define k_physics_model_sphere_set_size 0xb0
 #define k_physics_model_box_size 0x90
 #define k_physics_model_box_transform_offset 0x40
@@ -361,13 +359,13 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			(definition->spheres.address + i * (long)sizeof(s_physics_transformed_sphere));
 		if (restore)
 		{
-			new (&sphere_element->a) c_physics_sphere_shape;
-			new (&sphere_element->b) c_physics_transform_shape;
+			new (&sphere_element->sphere) c_physics_sphere_shape;
+			new (&sphere_element->placement) c_physics_transform_shape;
 		}
 		else
 		{
-			new (&sphere_element->a) c_physics_sphere_shape(sphere_element);
-			new (&sphere_element->b) c_physics_transform_shape(&sphere_element->a);
+			new (&sphere_element->sphere) c_physics_sphere_shape(sphere_element);
+			new (&sphere_element->placement) c_physics_transform_shape(&sphere_element->sphere);
 		}
 	}
 	for (long i = 0; i < definition->sphere_sets.count; i++)
@@ -388,11 +386,11 @@ void physics_model_construct_shapes(long tag_index, bool restore)
 			(definition->capsules.address + i * (long)sizeof(s_physics_capsule_element));
 		if (restore)
 		{
-			new (&capsule_element->c) c_physics_capsule_shape;
+			new (&capsule_element->capsule) c_physics_capsule_shape;
 		}
 		else
 		{
-			new (&capsule_element->c) c_physics_capsule_shape(capsule_element);
+			new (&capsule_element->capsule) c_physics_capsule_shape(capsule_element);
 		}
 	}
 	for (long i = 0; i < definition->boxes.count; i++)

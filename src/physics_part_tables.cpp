@@ -10,11 +10,6 @@
 #include "layout_checks.h"
 #include "object_tag_definitions.h"
 
-enum
-{
-	k_capsule_endpoint_count = 2
-};
-
 /* The destructors never run, because the shapes lie in tag data. */
 
 // @retail 0x1c2370 deleting
@@ -36,7 +31,7 @@ c_physics_capsule_shape::~c_physics_capsule_shape()
 }
 
 // The biped tag calls the first block dead_sphere_shapes. Each sphere element
-// holds the sphere (a) and its placement (b). A capsule element holds just the capsule (c).
+// holds the sphere and its placement. A capsule element holds just the capsule.
 struct s_part_table
 {
 	byte unknown00[0x20];
@@ -65,18 +60,18 @@ void s_part_table::construct_shapes()
 	for (i = 0; i < dead_sphere_count; i++)
 	{
 		s_physics_transformed_sphere *sphere_element = &dead_spheres[i];
-		new (&sphere_element->a) c_physics_sphere_shape;
-		new (&sphere_element->b) c_physics_transform_shape(&sphere_element->a);
+		new (&sphere_element->sphere) c_physics_sphere_shape;
+		new (&sphere_element->placement) c_physics_transform_shape(&sphere_element->sphere);
 	}
 	for (i = 0; i < capsule_count; i++)
 	{
-		new (&capsules[i].c) c_physics_capsule_shape;
+		new (&capsules[i].capsule) c_physics_capsule_shape;
 	}
 	for (i = 0; i < sphere_count; i++)
 	{
 		s_physics_transformed_sphere *sphere_element = &spheres[i];
-		new (&sphere_element->a) c_physics_sphere_shape;
-		new (&sphere_element->b) c_physics_transform_shape(&sphere_element->a);
+		new (&sphere_element->sphere) c_physics_sphere_shape;
+		new (&sphere_element->placement) c_physics_transform_shape(&sphere_element->sphere);
 	}
 }
 
@@ -87,9 +82,9 @@ c_part *s_part_table::get_shape(long index)
 {
 	if (capsule_count)
 	{
-		return &capsules[index].c;
+		return &capsules[index].capsule;
 	}
-	return &spheres[index].b;
+	return &spheres[index].placement;
 }
 
 // These views let the library query a sphere directly in the tag.
@@ -222,7 +217,7 @@ class c_havok_capsule_cast_view
 public:
 	char unknown00[sizeof(c_part)];
 	float radius;
-	__m128 vertices[k_capsule_endpoint_count];
+	__m128 vertices[k_physics_capsule_endpoint_count];
 
 	s_havok_sphere_cast_answer havok_capsule_cast_segment(s_havok_sphere_cast_segment const *segment, s_havok_sphere_ray_hit *hit);
 };

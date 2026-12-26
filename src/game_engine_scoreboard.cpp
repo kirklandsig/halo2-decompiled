@@ -394,7 +394,8 @@ bool game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_in
 		{
 			s_player_datum *betrayer = (s_player_datum *)record_pool_lookup(g_player_records, betrayer_index);
 
-			if (betrayer && betrayer->active && betrayer->user_index == NONE && !(betrayer->flags_word & k_player_has_left_flag))
+			if (betrayer && betrayer->has_reached_betrayal_limit &&
+				betrayer->user_index == NONE && !(betrayer->flags_word & k_player_has_left_flag))
 			{
 				long ticks = g_game_time_globals->ticks_per_second * k_betrayal_prompt_seconds;
 

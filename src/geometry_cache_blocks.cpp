@@ -34,8 +34,6 @@ enum
 	k_geometry_cache_prediction_load_limit = 5,
 	k_geometry_cache_recovery_cooldown_ms = 60000,
 	k_geometry_cache_recovery_wait_frames = 3,
-	k_page_cache_maximum_time = 0x7fffffff,
-	k_page_cache_unbounded_limit = 0x7fffffff,
 	_tag_code_lightmap = 'ltmp',
 	_tag_code_structure_bsp = 'sbsp',
 	_geometry_read_priority_optional = 1,

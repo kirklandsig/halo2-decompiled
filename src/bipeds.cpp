@@ -1670,13 +1670,13 @@ void __stdcall biped_build_movement_input(long biped_object_index, s_biped_movem
 		{
 			long pill_shapes = (long)biped_record->physics.pill_shapes.address;
 
-			address = pill_shapes + (long)offsetof(s_physics_capsule_element, c);
+			address = pill_shapes + (long)offsetof(s_physics_capsule_element, capsule);
 		}
 		else
 		{
 			long sphere_shapes = (long)biped_record->physics.sphere_shapes.address;
 
-			address = sphere_shapes + (long)offsetof(s_physics_transformed_sphere, b);
+			address = sphere_shapes + (long)offsetof(s_physics_transformed_sphere, placement);
 		}
 		standing_shape = address;
 	}
@@ -2457,7 +2457,7 @@ void biped_restore_height_after_lunge(long biped_object_index)
 	}
 	if (rigid_body != NONE &&
 		component->havok_component_adjust_body_height(rigid_body, _collision_layer_biped,
-			(long)definition->biped.physics.pill_shapes.address + (long)offsetof(s_physics_capsule_element, c),
+			(long)definition->biped.physics.pill_shapes.address + (long)offsetof(s_physics_capsule_element, capsule),
 			biped_tick_length() * k_lunge_height_speed, biped->lunge_height_steps, &settled))
 	{
 		biped->lunge_height_steps = settled;
@@ -2641,7 +2641,7 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool fallen)
 	s_physics_transformed_sphere *sphere = (s_physics_transformed_sphere *)((byte *)definition->biped.physics.dead_sphere_shapes.address +
 		*((byte *)biped + (long)offsetof(s_biped, fallen.sphere_shape_index)) * (long)sizeof(s_physics_transformed_sphere));
 	s_havok_component *component = havok_component_get(biped->havok_component_index);
-	real radius = sphere->a.radius;
+	real radius = sphere->sphere.radius;
 	bool was_physics_active = (biped->havok_state_flags >> _unit_physics_active_bit) & 1;
 	bool result = false;
 	point3f point;
@@ -2651,9 +2651,9 @@ bool __stdcall biped_activate_ragdoll(long biped_object_index, bool fallen)
 		object_physics_remove_from_world(biped_object_index);
 	}
 	object_get_world_position(biped_object_index, &point);
-	point.x += ((point3f *)&sphere->b.transform[3])->x;
-	point.y += ((point3f *)&sphere->b.transform[3])->y;
-	point.z += ((point3f *)&sphere->b.transform[3])->z;
+	point.x += ((point3f *)&sphere->placement.transform[3])->x;
+	point.y += ((point3f *)&sphere->placement.transform[3])->y;
+	point.z += ((point3f *)&sphere->placement.transform[3])->z;
 	if (TEST_FIELD_BIT((biped->state_flags >> _biped_ragdoll_delayed_bit) & 1))
 	{
 		// Raise a delayed ragdoll and its pose together, keeping the original sphere center.

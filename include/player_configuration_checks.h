@@ -1,5 +1,4 @@
-/* Range checks for the appearance and the model of a player, the text form of a player's identity and the
-   reset of a player's profile record. */
+/* Checking a player's appearance, printing the player's identity and resetting profile settings. */
 
 #ifndef PLAYER_CONFIGURATION_CHECKS_H
 #define PLAYER_CONFIGURATION_CHECKS_H
@@ -9,16 +8,17 @@
 struct s_player_appearance;
 struct s_player_properties;
 
-/* Tells whether the colors, the model and the emblem of an appearance are all in range. A color or a model
-   of -1 passes. */
+/* Accepts colors 0 to 17 and models 0 to 3, or NONE for either. The emblem needs a foreground
+   below 64, a background below 32 and only the low four flag bits. */
 bool __fastcall player_appearance_is_valid(s_player_appearance *appearance);
 
-/* Writes the 12 bytes of an identity as hex pairs with colons between them. All calls share one buffer. */
+/* Returns the 12 identity bytes as lowercase hex pairs separated by colons. The next call reuses the buffer. */
 char *__stdcall player_identity_to_string(byte const *address);
 
+/* Clears the record and sets the levels, matchmaking list index and rating to NONE. */
 void __fastcall player_configuration_reset(s_player_properties *record);
 
-/* Tells whether a player model is -1 or one of the four models. */
+/* Accepts the byte for NONE or a model from 0 through 3. */
 bool __fastcall player_model_is_valid(byte *model);
 
 #endif

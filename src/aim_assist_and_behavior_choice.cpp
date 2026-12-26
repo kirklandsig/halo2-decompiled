@@ -2206,7 +2206,7 @@ struct s_aim_target
 	long object_index;
 	long marker_index;
 	long player_index;
-	byte field_c[0xc];
+	point3f point;
 	short flags;
 	byte field_1a[2];
 	real primary_score;

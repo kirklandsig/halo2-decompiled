@@ -49,8 +49,8 @@ enum
 	k_match_player_count = sizeof(((s_game_engine_globals *)0)->players) / sizeof(s_game_engine_player_state),
 	_model_variant_child_bit = 26,
 	k_spawn_contact_filter = 9,
-	k_capsule_shape_offset = offsetof(s_physics_capsule_element, c),
-	k_transformed_sphere_offset = offsetof(s_physics_transformed_sphere, b)
+	k_capsule_shape_offset = offsetof(s_physics_capsule_element, capsule),
+	k_transformed_sphere_offset = offsetof(s_physics_transformed_sphere, placement)
 };
 
 #define k_vehicle_outer_radius_scale 1.2f

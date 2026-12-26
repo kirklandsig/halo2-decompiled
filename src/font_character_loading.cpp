@@ -61,8 +61,6 @@ enum
 	k_character_hash_bucket_count = 0x400,
 	k_byte_alignment_bits = 0,
 	k_font_cache_protected_age = 1,
-	k_page_cache_maximum_time = 0x7fffffff,
-	k_page_cache_unbounded_limit = 0x7fffffff,
 	k_font_pixels_page_shift = 4,
 	k_font_pixels_page_count = 0x780,
 	k_font_pixels_allocator_size = sizeof(s_page_cache_allocator) + sizeof(s_record_pool) +

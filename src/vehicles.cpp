@@ -4181,7 +4181,7 @@ void __stdcall vehicle_update_flight_physics(long vehicle_index, s_vehicle_physi
 	vector3f linear_velocity;
 	vector3f angular_velocity;
 	object_root_read_velocities(vehicle_index, &linear_velocity, &angular_velocity);
-	vector3d_from_points3d((point3f const *)&g_physics_globals->vector, (point3f const *)&linear_velocity, &linear_velocity);
+	vector3d_from_points3d((point3f const *)&g_physics_globals->medium_velocity, (point3f const *)&linear_velocity, &linear_velocity);
 
 	// Approach the forward target relative to the surrounding medium.
 	vector3f target;

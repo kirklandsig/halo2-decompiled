@@ -13,7 +13,7 @@
 
 s_physics_globals *g_physics_globals;
 
-// Air and water start at rest. Scripts can set their shared velocity in globals->vector.
+// Air and water start at rest. Scripts can set their shared velocity in globals->medium_velocity.
 // @retail 0x1eb550
 void physics_globals_initialize(void)
 {
@@ -24,7 +24,7 @@ void physics_globals_initialize(void)
 	globals->air_density = k_default_air_density;
 	globals->ground_adhesion_resume_time = 0;
 	g_physics_globals = globals;
-	globals->vector = *g_real_math_zero_vector3d;
+	globals->medium_velocity = *g_real_math_zero_vector3d;
 }
 
 // The game state owns the memory and releases it at shutdown.
@@ -43,5 +43,5 @@ void physics_globals_reset_for_map(void)
 	reset_settings_block->water_density = k_default_water_density;
 	reset_settings_block->air_density = k_default_air_density;
 	reset_settings_block->ground_adhesion_resume_time = 0;
-	reset_settings_block->vector = *g_real_math_zero_vector3d;
+	reset_settings_block->medium_velocity = *g_real_math_zero_vector3d;
 }
