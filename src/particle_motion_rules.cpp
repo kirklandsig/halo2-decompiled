@@ -247,6 +247,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 		cache.system = system;
 		cache.mask = 0;
 	}
+	// The whole chain shares the rule's constant wind properties.
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
@@ -266,6 +267,7 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 		if (!(PARTICLE_FIELD(byte, particle, flags) & (k_particle_dead_flag | k_particle_at_rest_flag)) &&
 			PARTICLE_FIELD(real, particle, normalized_age) <= 1.0f)
 		{
+			// The remaining wind properties vary from particle to particle.
 			if (particle != cache.particle)
 			{
 				cache.particle = particle;
@@ -279,12 +281,14 @@ void particle_apply_wind(s_particle_motion_rule const *definition, s_particle_sy
 				if (!(definition->constant_mask & (1 << j)))
 					values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
 			}
+			// The system's cluster determines which weather supplies the wind.
 			long weather_index = NONE;
 			short cluster = system->location.cluster_index;
 			if (cluster != NONE)
 				weather_index = g_loaded_level_section->clusters[cluster].weather_index;
 			vector3f wind;
 			level_wind_sample_cell(weather_index, particle->position.n, 8, &wind);
+			// The same gust drives both spin and drift.
 			real time = (real)game_time_clock_tick_count() * device_tick_length();
 			real phase = curve_evaluate_periodic(_periodic_curve_noise_smooth, time + values[_wind_property_time_offset] * step_seconds);
 			real amount = (phase - 0.5f) * step_seconds;
@@ -478,6 +482,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 		cache.system = system;
 		cache.mask = 0;
 	}
+	// The whole chain shares constant gravity and drag properties.
 	dword requested = definition->input_mask & k_particle_inputs_shared;
 	particle_evaluate_inputs(requested, cache.system, cache.location, cache.particle, cache.values);
 	cache.mask |= requested;
@@ -497,6 +502,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 		if (!(PARTICLE_FIELD(byte, particle, flags) & (k_particle_dead_flag | k_particle_at_rest_flag)) &&
 			PARTICLE_FIELD(real, particle, normalized_age) <= 1.0f)
 		{
+			// The remaining properties vary from particle to particle.
 			if (particle != cache.particle)
 			{
 				cache.particle = particle;
@@ -510,6 +516,7 @@ PRIVATE void particle_apply_gravity_and_drag(s_particle_motion_rule const *defin
 				if (!(definition->constant_mask & (1 << j)))
 					values[j] = particle_evaluate_scalar_property(&properties[j].property, cache.values);
 			}
+			// Drag can stop motion or spin without reversing either.
 			real linear = values[_gravity_property_drag] * step_seconds;
 			real angular = values[_gravity_property_spin_drag] * step_seconds;
 			linear = linear < 0.0f ? 0.0f : (linear > 1.0f ? 1.0f : linear);

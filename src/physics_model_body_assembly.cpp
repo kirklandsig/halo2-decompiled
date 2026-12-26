@@ -373,6 +373,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
     *body_count = 0;
     *anchored_to_world = false;
     *can_record_impacts = false;
+    // Damage can separate bodies that normally move together.
     physics_model_build_link_mask(component, owner, entry_mask);
     static_cast<s_physics_component_walk *>(component)->physics_model_collect_linked_bodies(
         owner, motion_kinds, entry_mask, groups, (void *)node_index, NONE,
@@ -385,6 +386,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
         bool preserve_wrapper = motion_kinds[first_index] == _havok_motion_kind_fixed || motion_kinds[first_index] == _havok_motion_kind_keyframed;
         c_havok_reference_counted *result;
         long bodies_without_impacts;
+        // A lone body keeps its shape and mass properties.
         if (count == 1)
         {
             s_physics_rigid_body *first = (s_physics_rigid_body *)(
@@ -403,6 +405,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
         {
             s_physics_rigid_body *first = (s_physics_rigid_body *)(
                 (byte *)owner->physics_model_data->rigid_bodies + first_index * (long)sizeof(s_physics_rigid_body));
+            // The first body's node sets the frame for the group.
             s_model_tag_view *model = *(s_model_tag_view **)((byte *)owner + 0x44);
             byte *render = g_tag_instances[model->render_model_index & 0xffff].bytes;
             transform4x3f const *root = first->node_index != NONE ?
@@ -431,6 +434,7 @@ c_havok_reference_counted *__stdcall physics_model_build_group_shape(s_havok_com
             physics_mass_copy(first, &array, 0);
             *highest_level = first->level;
             bodies_without_impacts = ((dword)((byte *)first)[0x18] >> 2) & 1;
+            // Each remaining shape and its mass share the same transform.
             for (long i = 1; i < *body_count; i++)
             {
                 s_physics_rigid_body *body = (s_physics_rigid_body *)(

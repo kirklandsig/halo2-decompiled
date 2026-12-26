@@ -100,6 +100,7 @@ struct s_hint_interaction_state
 	byte unknown02[0x2];
 	long object_index;
 	short release_count;
+	/* Hint conditions never read this word. */
 	short unknown0a;  /* Cleared with release_count. */
 	short target_value;  /* Weapon flags or the low byte of the seat index. */
 	byte unknown0e[0x2];

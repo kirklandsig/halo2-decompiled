@@ -342,6 +342,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
     {
         straight = true;
     }
+    // Without a unit, a slightly raised point identifies the search location.
     s_location location;
     if (unit_index != NONE)
         *(__int64 *)&location = *(__int64 *)&obstacle_object_get(unit_index)->location;
@@ -373,6 +374,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             continue;
         if (object_or_parent_hidden(object_index))
             continue;
+        // The biped can ignore the object it stands on.
         if (self_unit && self_unit->physics_mode == 1 && object_index == self_unit->support_object_index)
             continue;
         long type = obstacle_object_get(object_index)->type;
@@ -391,6 +393,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             {
                 s_actor_view *other = actor_get(other_actor_index);
                 bool enemy = actor && game_is_team_hostile(other->team, actor->team);
+                // Actors on foot can ignore bipeds moving away from them.
                 if (other->is_moving && (!actor || actor->vehicle_index == NONE))
                 {
                     point3f center;
@@ -404,6 +407,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                             continue;
                     }
                 }
+                // Drivers give friendly bipeds extra room.
                 if (actor)
                 {
                     if (actor->vehicle_index != NONE && !enemy)
@@ -463,6 +467,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
         dword obstacle_flags = 0;
         dword sphere_flags = 0;
         bool enabled = true;
+        // The actor avoids repeating a maneuver at the same obstacle.
         if (settings->transition_object_index != object_index && !skip_classification)
         {
             short priority = 0;
@@ -474,6 +479,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 else
                     priority = motion->obstacle_priority;
             }
+            // The physics body supplies the priority when the tag gives none.
             if (priority == 0)
             {
                 long component_index = object->component_index;
@@ -519,6 +525,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     }
                 }
             }
+            // A leap needs room inside both ends of the marker.
             if (TEST_FIELD_BIT(flags & k_obstacle_collect_leap) && aligned)
             {
                 short count = path_collect_leap_markers(object_index, second_markers, k_maximum_transition_markers, (word)settings->marker_flags);
@@ -553,6 +560,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                     }
                 }
             }
+            // Drivers leave extra space behind friendly vehicles moving ahead.
             if (actor && actor->vehicle_index != NONE && ((1 << object->type) & k_object_unit_mask))
             {
                 point3f center;
@@ -601,6 +609,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
                 (restricted_spheres && !(physics->spheres[s].flags & 4)) ||
                 (!has_vehicle && (physics->spheres[s].flags & 2)))
                 continue;
+            // Each sphere follows its model node or the whole object.
             point3f center;
             real bounding_reach;
             if (physics->spheres[s].node != NONE)
@@ -624,6 +633,7 @@ void __stdcall obstacle_list_collect_nearby(long actor_index, byte flags, s_path
             real squared = difference.i * difference.i + difference.j * difference.j + difference.k * difference.k * 4.0f;
             if (!(squared <= (bounding_reach + radius) * (bounding_reach + radius)))
                 continue;
+            // A second attempt can ignore fast bipeds moving ahead.
             dword ordinary_obstacle_flags = 0;
             if (object->type == _object_kind_biped)
             {
@@ -694,6 +704,7 @@ bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, poi
 				real along;
 				real distance;
 
+				// The expanded circle leaves room for the actor.
 				vector2d_from_points2d(origin, &obstacle->center, &offset);
 				distance = obstacle->radius + radius;
 				along = dot_product2d(direction, &offset);
@@ -708,6 +719,7 @@ bool obstacle_list_cast_ray(s_obstacle_list const *list, short ignore_index, poi
 					}
 					else
 					{
+						// The nearer intersection marks where the actor first touches the obstacle.
 						real discriminant = along * along - outside;
 
 						if (discriminant >= 0.0f)
@@ -1351,6 +1363,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 						next = candidate;
 						stopped_before_end = true;
 					}
+					// A clear path to the destination needs no intermediate step.
 					if (!stopped_before_end)
 					{
 						result[emitted_count++] = points[count - 1];
@@ -1392,6 +1405,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 									{
 										center = right_corner;
 									}
+									// Tangents from both ends leave room to round the corner.
 									point2f tangents[2];
 									point2f candidate;
 									path_corner_get_tangent_point(&origin, &center, radius, side, &tangents[0]);
@@ -1399,6 +1413,7 @@ void __stdcall path_smooth_steps(s_path_search_state *query, short count, s_acto
 									path_corner_build_waypoint(tangents, &center, &origin, radius, &candidate);
 									target.x = candidate.x;
 									target.y = candidate.y;
+									// The path must be clear to and from the waypoint.
 									s_path_trace_result first_leg_trace;
 									s_path_trace_result second_leg_trace;
 									path_trace_horizontal_segment(data, (s_path_node_position *)&start, sector, (s_path_node_position *)&target,
@@ -1458,6 +1473,7 @@ emit:
 				{
 					break;
 				}
+				// The distance limit applies from the start of the route.
 				real distance_squared;
 				if (source->output_index == out_point->output_index)
 				{
@@ -1467,6 +1483,7 @@ emit:
 				}
 				else
 				{
+					// Different nodes call for a distance check in world space.
 					vector3f delta;
 					point3f start;
 					point3f end;

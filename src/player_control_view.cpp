@@ -490,6 +490,7 @@ void player_control_update_action_flags(s_player_input_sample_view *action, s_pl
 	{
 		g_player_control_globals->action_mask |= FLAG((long)_script_switch_grenade_bit);
 	}
+	// Scripts count any pressure on the main trigger as firing.
 	if (action->main_fire_pressure > 0.0f)
 	{
 		g_player_control_globals->action_mask |= FLAG((long)_script_fire_bit);

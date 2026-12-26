@@ -270,6 +270,7 @@ void pending_messages_start_transfers(void)
 {
 	for (long queue = 0; queue < k_pending_queue_count; queue++)
 	{
+		// Uploads and downloads have separate limits on simultaneous transfers.
 		long *indices = g_pending_message_queues[queue];
 		long maximum = g_pending_messages_transfer_limit_table[queue];
 		long active = 0;
@@ -294,6 +295,7 @@ void pending_messages_start_transfers(void)
 					const wchar_t *file_name = definition->file_name;
 					long task = NONE;
 					long status = 0;
+					// Each transfer uses either a file or a memory buffer.
 					switch (queue)
 					{
 					case _pending_queue_sending:
@@ -312,6 +314,7 @@ void pending_messages_start_transfers(void)
 							status = online_storage_download_to_file(owner_kind, controller, owner, file_name, current_definition->directory, &task);
 						else
 						{
+							// A download keeps its place if no memory is available.
 							if (request->kind == _pending_request_kind_borrowed_buffer && !pending_message_request_allocate(request, &message->data, &message->size))
 							{
 								failed = true;
@@ -329,6 +332,7 @@ void pending_messages_start_transfers(void)
 					}
 					else
 					{
+						// The message keeps the specific error when the service supplies one.
 						long result;
 						switch (status)
 						{

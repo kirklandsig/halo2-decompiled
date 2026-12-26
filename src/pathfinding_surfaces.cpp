@@ -412,6 +412,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 		{
 		case _contact_surface_object:
 		{
+			// The BSP key identifies which part of the object was hit.
 			short owner_index = path_get_object_owner_index(object_index);
 			if (owner_index >= 0 && owner_index < table->owner_count)
 			{
@@ -437,6 +438,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 		}
 		break;
 		case _contact_surface_structure_instance:
+			// An instance has one sector range for all its surfaces.
 			if (instance_index >= 0 && instance_index < table->mapping_count)
 			{
 				short owner_index = table->mapping[instance_index][0];
@@ -465,6 +467,7 @@ long pathfinding_find_contact_sector(long instance_index, long surface_index, lo
 				long *surface_root = pathfinding_get_surface_root((s_tree2d *)table, surface_index, object_index);
 				if (surface_root)
 				{
+					// The projected hit selects a sector within the structure surface.
 					byte *surfaces = *(byte **)((byte *)bsp + 0x2c);
 					plane3f plane;
 					short axis = vector3f_get_dominant_axis((vector3f *)bsp3d_get_plane((s_bsp3d *)bsp,
@@ -568,6 +571,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 {
 	if (*ticks > 0)
 	{
+		// Recovery turns the flyer's up direction toward world up.
 		*up = ((s_biped_movement_input const *)state)->up;
 		*forward = ((s_biped_movement_input const *)state)->forward;
 		vector3f const *global_up = g_real_math_up3d;
@@ -582,6 +586,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 		real cosine = (real)cos(angle);
 		real sine = (real)sin(angle);
 		rotate_direction(up, &axis, sine, cosine);
+		// The flyer keeps its heading perpendicular to its new up direction.
 		vector3f offset;
 		vector3f_scale(up, dot3f(up, forward), &offset);
 		forward->i -= offset.i;
@@ -597,6 +602,7 @@ void character_physics_orient_flyer(vector3f *forward, vector3f *up, byte const 
 	}
 	else
 	{
+		// The bank angle tilts the flyer about its forward axis.
 		vector3f axis;
 		cross3f(forward, g_real_math_up3d, &axis);
 		vector3f base;

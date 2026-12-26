@@ -98,6 +98,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		vector2f offset;
 		real denominator;
 
+		// The actor needs intact, walkable ground beyond the edge.
 		if (next_sector == NONE || next_sector == (word)NONE)
 		{
 			result->blocked = true;
@@ -111,6 +112,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		}
 		result->sector_index = sector_index;
 		result->edge_index = edge_index;
+		// The trace meets the edge in the horizontal plane.
 		vector2d_from_points3d(point1, point0, &edge_vector);
 		vector2d_from_points3d(point1, origin, &offset);
 		denominator = cross_product2d((vector2f const *)direction, &edge_vector);
@@ -124,6 +126,7 @@ inline bool path_trace_edge_crossing(s_pathfinding_data const *pathfinding, poin
 		}
 		else
 		{
+			// A parallel trace counts as crossing at its origin.
 			result->distance = 0.0f;
 			result->point = *origin;
 		}
