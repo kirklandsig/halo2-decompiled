@@ -123,7 +123,7 @@ struct s_session_owner
 	byte unknown4b;
 	long requested_state; /* e_session_manager_state, used only while a change is pending. */
 	long data_size; /* Bytes copied from the request for the next state. */
-	long data[1]; /* Start of the storage for the copy. */
+	long transition_data[1]; /* Cleared as a long, passed as bytes through s_session_owner_view. */
 };
 
 /* A request in the client's queue, with the reply address and admission score. */

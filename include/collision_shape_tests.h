@@ -123,6 +123,12 @@ bool __fastcall collision_trace_shapes(
 /* Returns the emitter's offset, in the space of its source. */
 vector3f *__fastcall particle_emitter_local_translation(s_particle_emitter_definition *definition);
 
+enum
+{
+	_emitter_yaw = 0,
+	_emitter_pitch = 1
+};
+
 /* Returns the two angles that turn the emitter from its source: yaw, then pitch, in radians. */
 real *__fastcall particle_emitter_get_angles(s_particle_emitter_definition *definition);
 

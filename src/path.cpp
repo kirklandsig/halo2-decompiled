@@ -37,7 +37,6 @@ enum
 	// This view includes the spare entry before the hash table.
 	k_path_search_heap_capacity = 1025,
 	k_path_hash_table_size = 4096,
-	k_path_location_maximum_entries = 3,
 	k_path_reconstructed_maximum_steps = 40,
 	k_path_maximum_collected_links = 10,
 	k_path_maximum_outgoing_links = 64,
@@ -161,6 +160,7 @@ struct s_path_lookup_view
 	short hash_table[k_path_hash_table_size];
 };
 
+CHECK_OFFSET(s_path_search_state, last_node_heap_index, 0x110ac);
 CHECK_OFFSET(s_path_lookup_view, heap_count, offsetof(s_path_search_state, heap_count));
 CHECK_OFFSET(s_path_lookup_view, hash_table, 0x120b6);
 
@@ -180,7 +180,7 @@ struct s_path_location_view
 {
 	short exclusion_mask;
 	short entry_count;
-	s_path_location_entry_view entries[k_path_location_maximum_entries];
+	s_path_location_entry_view entries[k_path_saved_link_count];
 };
 
 CHECK_SIZE(s_path_location_view, sizeof(s_path_location));
@@ -227,46 +227,7 @@ struct s_path_edge_view
 	word nodes[2];
 };
 
-// The four words after next depend on the move. For an ordinary edge the
-// first two form the single index in s_pathfinding_surface.
-struct s_path_surface_link_view
-{
-	short type;
-	short next;
-	union
-	{
-		word edge_index_words[2];
-		struct
-		{
-			word takeoff_start_vertex_index;
-			word takeoff_end_vertex_index;
-			word landing_start_vertex_index;
-			word landing_end_vertex_index;
-		};
-		struct
-		{
-			word destination_sector;
-			word first_vertex;
-			word second_vertex;
-			union
-			{
-				word vertical_mode;
-				word climb_direction_vertex;
-			};
-		};
-	};
-	byte transition_flags;
-	signed char jump_type_mask;
-	word destination_node_index;
-	short source_output_index;
-	short destination_output_index;
-};
-
-CHECK_OFFSET(s_path_surface_link_view, edge_index_words, offsetof(s_pathfinding_surface, index));
-CHECK_SIZE(s_path_surface_link_view, sizeof(s_pathfinding_surface));
-CHECK_OFFSET(s_path_surface_link_view, vertical_mode, offsetof(s_pathfinding_surface, vertical_mode));
-
-/* This view of s_pathfinding_data uses the edge and surface layouts above. */
+/* This view of s_pathfinding_data uses the edge above and the surface in path_transitions.h. */
 struct s_path_links_data_view
 {
 	long node_count;
@@ -758,7 +719,7 @@ bool path_finalize_actor_route(long actor_index, s_path_search_state *state, s_p
 				if (link_count > 2)
 					location->entries[2] = links[link_count / 2];
 				location->entry_count = link_count < 0 ? 0 :
-					link_count > k_path_location_maximum_entries ? k_path_location_maximum_entries : link_count;
+					link_count > k_path_saved_link_count ? k_path_saved_link_count : link_count;
 			}
 
 			// A partial route keeps its original goal. A complete one ends at its last step.
@@ -1293,6 +1254,7 @@ PRIVATE short path_collect_outgoing_links(s_pathfinding_data const *pathfinding,
 				case _path_surface_jump:
 				case _path_surface_perch_jump:
 				{
+					// As in the original, the unsigned vertex indices never compare equal to NONE.
 					if ((long)surface->takeoff_start_vertex_index == NONE || (long)surface->takeoff_end_vertex_index == NONE ||
 						(long)surface->landing_start_vertex_index == NONE || (long)surface->landing_end_vertex_index == NONE)
 					{

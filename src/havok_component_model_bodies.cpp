@@ -22,16 +22,14 @@ enum
 #define k_havok_component_single_root_body_flag 0x200
 
 struct s_physics_node_matrices;
-struct s_physics_node_body_lists;
 struct s_physics_model_owner;
-struct s_physics_body_groups;
 
 // What object_model_bind_transforms gathers about the object: field_4c is the permutation of each region and
 // field_50 the matrices of the nodes.
 struct s_havok_model_build_context
 {
 	byte field_0[0x48];
-	byte *physics_model;
+	byte *physics_model_data;
 	byte *field_4c;
 	transform4x3f *field_50;
 };
@@ -54,17 +52,6 @@ struct s_havok_model_body_tables
 	byte *nodes;
 };
 
-// The last group holds bodies without a node. Each other group belongs to one node.
-struct s_havok_node_body_groups
-{
-	long field_0;
-	struct
-	{
-		char field_0[k_maximum_model_rigid_bodies];
-		long field_40;
-	} field_4[k_maximum_physics_model_nodes + 1];
-};
-
 void havok_component_select_main_body(s_havok_component *component, s_physics_model_owner *owner);
 
 /* Lists bodies by node for the object's active region permutations only. */
@@ -85,7 +72,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  s_havok_model_build_context context;
  char motion_kinds[k_maximum_model_rigid_bodies];
  s_havok_model_body_result built_bodies[k_maximum_assembled_bodies];
- s_havok_node_body_groups body_groups;
+ s_physics_body_groups body_groups;
  byte *object_header = (byte *)g_object_headers->data + (component->object_index & 0xffff) * 12;
  // Outside the active set, only machines (type 7) can keep nonfixed bodies.
  if (!(object_header[2] & 1) && !((1 << object_header[3]) & k_object_machine_flag))
@@ -93,7 +80,7 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
  if (object_model_bind_transforms((s_physics_node_matrices *)&context, component->object_index))
  {
   havok_component_list_active_model_bodies((s_physics_node_body_lists *)&body_groups, component->object_index);
-  s_havok_model_body_tables *tables = (s_havok_model_body_tables *)context.physics_model;
+  s_havok_model_body_tables *tables = (s_havok_model_body_tables *)context.physics_model_data;
   memset(visited_nodes, 0, sizeof(visited_nodes));
   for (long definition_index = 0; definition_index < tables->rigid_body_count; ++definition_index)
   {
@@ -124,17 +111,17 @@ long __stdcall havok_component_build_from_model(s_havok_component *component, bo
   body_level = 0;
   long built_count = 0;
   if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
-       NONE, &body_level, visited_nodes, (s_physics_body_groups *)&body_groups, &built_bodies[built_count]))
+       NONE, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))
    built_count = 1;
   if (body_level >= 0)
    highest_level = body_level;
-  for (long current_node = 0; current_node < ((s_havok_model_body_tables *)context.physics_model)->node_count; ++current_node)
+  for (long current_node = 0; current_node < ((s_havok_model_body_tables *)context.physics_model_data)->node_count; ++current_node)
   {
    if (!bit_vector_test(visited_nodes, current_node))
    {
     body_level = 0;
     if (havok_component_build_model_body(component, (s_physics_model_owner *)&context, motion_kinds, uses_sweep,
-         current_node, &body_level, visited_nodes, (s_physics_body_groups *)&body_groups, &built_bodies[built_count]))
+         current_node, &body_level, visited_nodes, &body_groups, &built_bodies[built_count]))
      ++built_count;
     if (highest_level <= body_level)
      highest_level = body_level;
@@ -176,7 +163,7 @@ void havok_component_select_main_body(s_havok_component *component, s_physics_mo
 		{
 			// The first model body's node is the candidate.
 			s_havok_model_body_definition *model_body =
-				&((s_havok_model_body_tables *)owner->physics_model)->rigid_bodies[body->model_body_indices[0]];
+				&((s_havok_model_body_tables *)owner->physics_model_data)->rigid_bodies[body->model_body_indices[0]];
 			if (model_body->node_index == NONE)
 			{
 				component->main_rigid_body_index = (char)body_index;

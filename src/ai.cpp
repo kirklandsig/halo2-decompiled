@@ -85,7 +85,7 @@ enum e_dialogue_threat_level
 
 enum
 {
-	k_path_node_bindings_size = 0x640,
+	k_path_node_bindings_size = k_path_node_binding_count * (long)sizeof(s_output_entry),
 	k_firing_position_owner_buckets = 0x400,
 	k_ai_trigger_latched_flags_size = 0x20,
 	k_maximum_clumps = 20,

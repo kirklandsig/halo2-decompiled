@@ -55,7 +55,7 @@ struct s_pathfinding_node
    Types 1, 2, 5 and 6 describe a jump, vertical move, climb or jump onto a perch respectively.
    Type 7 names the breakable surface under the sector. object_index is the linked edge for a type 0
    portal and the structure instance for type 7 (NONE for the structure itself). For the move types,
-   see s_path_surface_link_view in path.cpp for the vertex indices and flags in these same bytes. */
+   see s_path_surface_link_view in path_transitions.h for the vertex indices and flags in these same bytes. */
 struct s_pathfinding_surface
 {
 	short type;

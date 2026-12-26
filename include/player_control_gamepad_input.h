@@ -8,6 +8,7 @@
 #include "input_gamepads.h"
 #include "vector_magnitudes.h"
 #include "player_action.h"
+#include "unit_control_input.h"
 
 /* The gamepad sets these requests before script restrictions and the camera filter them. */
 enum
@@ -53,16 +54,14 @@ enum
 	_input_fire_bit = 6,
 	_input_lean_left_bit = 7,
 	_input_lean_right_bit = 8,
-	_input_offhand_trigger_11_bit = 11,
-	_input_weapon_lowered_bit = 14,
+	_input_offhand_trigger_11_bit = 11, /* Unit boost. */
 	_input_primary_fire_held_bit = 16,
 	_input_secondary_fire_held_bit = 17,
 	_input_light_20_bit = 20,
 	_input_offhand_trigger_21_bit = 21,
 	_input_light_25_bit = 25,
 	_input_throw_grenade_bit = 26,
-	_input_non_multiplayer_b_button_bit = 29,
-	k_input_weapon_lowered = 1 << _input_weapon_lowered_bit
+	_input_non_multiplayer_b_button_bit = 29
 };
 
 /* Each stick axis in the look settings has a ramp to its final turn speed multiplier. */

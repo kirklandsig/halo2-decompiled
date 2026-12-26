@@ -21,7 +21,6 @@
 #include "game_time_and_random.h"
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_random_fraction_scale (1.f / 65535.f)
 
 // A contrail uses one attachment entry to find all markers of the same name.
@@ -118,7 +117,7 @@ PRIVATE __forceinline s_contrail_datum *contrail_iterator_next(s_record_pool_ite
 		return 0;
 	s_contrail_datum *result = (s_contrail_datum *)(pool->data + pool->size * index);
 	iterator->index = index;
-	iterator->datum_index = (result->salt << k_datum_salt_shift) | index;
+	iterator->datum_index = (result->salt << k_record_pool_salt_shift) | index;
 	return result;
 }
 

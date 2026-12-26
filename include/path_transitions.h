@@ -5,6 +5,50 @@
 #define PATH_TRANSITIONS_H
 
 #include "base_definitions.h"
+#include "pathfinding_surfaces.h"
+
+enum { k_maximum_transition_markers = 32 };
+
+// The four words after next depend on the move. For an ordinary edge the
+// first two form the single index in s_pathfinding_surface. Climbs use vertices 2 and 3 for
+// position and direction, vertical moves use 1 and 2. Both use vertex 0 for the destination sector.
+struct s_path_surface_link_view
+{
+	short type;
+	short next;
+	union
+	{
+		word edge_index_words[2];
+		word vertices[4]; /* Takeoff pair then landing pair for jumps. */
+		struct
+		{
+			word takeoff_start_vertex_index;
+			word takeoff_end_vertex_index;
+			word landing_start_vertex_index;
+			word landing_end_vertex_index;
+		};
+		struct
+		{
+			word destination_sector;
+			word first_vertex;
+			word second_vertex;
+			union
+			{
+				word vertical_mode;
+				word climb_direction_vertex;
+			};
+		};
+	};
+	byte transition_flags;
+	signed char jump_type_mask;
+	word destination_node_index;
+	short source_output_index;
+	short destination_output_index;
+};
+
+CHECK_OFFSET(s_path_surface_link_view, edge_index_words, offsetof(s_pathfinding_surface, index));
+CHECK_SIZE(s_path_surface_link_view, sizeof(s_pathfinding_surface));
+CHECK_OFFSET(s_path_surface_link_view, vertical_mode, offsetof(s_pathfinding_surface, vertical_mode));
 
 union point3f;
 struct s_path_settings;

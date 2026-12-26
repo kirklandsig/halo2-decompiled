@@ -549,7 +549,6 @@ bool vocalization_queue_insert(s_vocalization_queue *owner, long node_index)
 enum
 {
 	k_path_object_sector_flag = 4,
-	k_path_node_binding_count = 100,
 	k_path_placed_object_limit = 2000,
 	k_portal_starts_closed_flag = 8,
 	k_bsp_specific_mapping_source = 0
@@ -608,18 +607,6 @@ struct s_path_sector_tables_view
 	s_pair_table *table;
 };
 
-/* Each of the 100 entries in g_path_node_bindings identifies the object and node that path points follow. */
-struct s_output_entry
-{
-	long object_index;
-	short unknown04;
-	short node_index;
-	byte unknown08[2];
-	byte vertical_axis;
-	byte projection_side;
-	byte unknown0c[4];
-};
-
 s_output_entry *g_path_node_bindings;
 
 // Fills in the bindings of the nodes of a placed machine or scenery object. The result is always false.
@@ -674,10 +661,10 @@ bool path_bind_object_nodes(s_pair_table *table, long object_index)
 	return false;
 }
 
-// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless node_index is
+// Returns the index in g_path_node_bindings of an object's node, or -1 if the node has none. Unless bsp_key is
 // NONE, its low byte selects the node.
 // @retail 0x210310
-short path_get_object_node_index(long object_index, long node_index)
+short path_get_object_node_index(long object_index, long bsp_key)
 {
 	short result = NONE;
 	s_path_sector_tables_view *globals = (s_path_sector_tables_view *)g_loaded_level_section;
@@ -701,13 +688,13 @@ short path_get_object_node_index(long object_index, long node_index)
 		{
 			s_path_object_sectors *entry = &table->objects[pathfinding_index];
 
-			if (TEST_FIELD_BIT(entry->has_node_bindings) && node_index != NONE)
+			if (TEST_FIELD_BIT(entry->has_node_bindings) && bsp_key != NONE)
 			{
 				s_collision_model_lookup lookup;
 
 				if (lookup.initialize(object_index))
 				{
-					short i = (short)(node_index & 0xff);
+					short i = (short)(bsp_key & 0xff);
 
 					if (i >= 0 && i < entry->node_count)
 					{

@@ -106,7 +106,7 @@ void __stdcall particle_render_sprite_pass(s_interface_definition *definition, l
 				input_cache.particle, input_cache.values);
 			input_cache.mask |= input_mask;
 			particle_location_visit_particles(&input_cache, (s_particle_system_datum *)system_address,
-				(s_particle_location_datum *)location_address, (t_particle_draw_callback)particle_on_sprite_draw, &draw_context);
+				(s_particle_location_datum *)location_address, particle_on_sprite_draw, &draw_context);
 		finish_pass:
 			g_particle_sprite_pass_active = false;
 		}
@@ -153,7 +153,7 @@ void __stdcall particle_render_model_pass(s_interface_definition *definition, lo
 	else
 	{
 		lookup.render_tag = (s_particle_model_render_tag const *)g_tag_instances[render_tag_index & k_tag_index_mask].bytes;
-		lookup.material_reference = lookup.render_tag->shader_reference;
+		lookup.material_reference = lookup.render_tag->data;
 	}
 
 	// Find the requested stage and pass in the first group, its second variant, and the mesh vertex shader entry.

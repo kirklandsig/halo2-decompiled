@@ -70,7 +70,6 @@ bool g_animation_cache_active;
 long g_animation_cache_update_count;
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define ANIMATION_CACHE_BLOCK(index) \
 	(((s_physical_block *)g_animation_cache_physical_memory->blocks->data)[(index) & k_datum_index_mask])
 #define ANIMATION_CACHE_LOAD(index) \
@@ -516,7 +515,7 @@ static __forceinline byte *request_datum_iterator_next(s_data_datum_iterator *it
 		// The request salt is read as a short from the slot's byte address to match the original's code.
 		// A typed request changes the load order.
 		iterator->datum_index =
-			(*(short *)(result + (long)offsetof(s_animation_cache_request, salt)) << k_datum_salt_shift) | index;
+			(*(short *)(result + (long)offsetof(s_animation_cache_request, salt)) << k_record_pool_salt_shift) | index;
 	}
 	else
 	{

@@ -151,7 +151,8 @@ CHECK_OFFSET(s_material_shader_data, curve_ranges, 0x50);
 CHECK_OFFSET(s_material_shader_data, animated_targets, 0x58);
 CHECK_OFFSET(s_material_shader_data, bitmap_index_table, 0x60);
 
-/* The shader tag pairs its template with the material values and lighting settings. */
+/* The shader tag pairs its template with the material values and lighting settings.
+   s_particle_model_render_tag stops at data and reads only its first long. */
 struct s_material_shader
 {
 	byte unknown00[4];

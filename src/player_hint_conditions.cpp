@@ -592,7 +592,7 @@ bool player_hint_has_met_goal(long local_index, long type)
 					result = true;
 				break;
 			case _hint_vehicle_1_offhand_trigger:
-				if (HINT_FIELD(dword, action.buttons) & 0x4000)
+				if (HINT_FIELD(dword, action.buttons) & (1 << (long)_input_offhand_trigger_14_bit))
 					result = true;
 				break;
 			case _hint_vehicle_4_boost:

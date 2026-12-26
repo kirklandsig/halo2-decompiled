@@ -77,7 +77,7 @@ CHECK_OFFSET(s_function_header, flags, 1);
 CHECK_OFFSET(s_function_header, minimum, 4);
 CHECK_OFFSET(s_function_header, maximum, 8);
 
-/* A tag data block viewed as a curve. The particle system uses it to bound emitter scale. */
+/* An s_tag_data block with a typed pointer to the curve header. The particle system uses it to bound emitter scale. */
 struct s_function_data
 {
 	long size; // Bytes including the header.

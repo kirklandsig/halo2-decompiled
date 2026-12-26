@@ -3,6 +3,7 @@
    machines and players. This code packs and checks the updates and compares actions at the precision
    used to send them. */
 
+#include "data_array.h"
 #include "simulation_update_encoding.h"
 #include "bitstream.h"
 #include "globals.h"
@@ -23,7 +24,6 @@ enum
 {
 	k_tick_player_change_bits = 3,
 	k_tick_player_update_count_bits = 5,
-	k_player_identifier_shift = 16,
 	k_action_flag_bits = 9,
 	k_yaw_bits = 13,
 	k_pitch_bits = 12,
@@ -274,7 +274,7 @@ byte player_action_decode(s_bitstream *stream, s_player_action *action)
 		if (player_slot != NONE)
 			player_index = (*(short *)(g_player_records->data + g_player_records->size * player_slot +
 				(long)offsetof(s_player_datum, identifier))
-				<< k_player_identifier_shift) | player_slot;
+				<< k_record_pool_salt_shift) | player_slot;
 		result->aimed_player_index = player_index;
 	}
 	return player_action_input_has_valid_values(action) != false;

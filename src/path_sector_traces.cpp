@@ -442,13 +442,6 @@ bool path_is_segment_blocked(s_pathfinding_data const *pathfinding, point3f cons
 	return false;
 }
 
-struct s_obstacle_hit
-{
-	real distance;
-	short index;
-	short group;
-};
-
 // Finds the nearest blocking edge or obstacle across the width of the route. A missing start sector
 // always blocks. Unless skip_edge_checks is set, also require an upward-facing start and test the
 // center and both sides for edges. A side hit counts only if the center or the way from the hit to

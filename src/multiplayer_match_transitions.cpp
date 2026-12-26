@@ -2,6 +2,7 @@
 // Multiplayer rules run before physics each tick. After physics, the host applies round
 // changes and records the final standings when the match ends.
 
+#include "data_array.h"
 #include "base_definitions.h"
 #include "player_update_fields.h"
 #include "player_datum.h"

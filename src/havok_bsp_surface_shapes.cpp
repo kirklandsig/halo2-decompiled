@@ -18,6 +18,7 @@
 #include <float.h>
 #include <new>
 #include "havok_tree_shape.h"
+#include "havok_tree_shape_key_queries.h"
 #include "havok_reference.h"
 #include "havok_swept_shape.h"
 #include "tag_shape_tree.h"
@@ -462,14 +463,6 @@ struct c_query_point
 struct s_query_bounds
 {
  __m128 minimum, maximum;
-};
-
-/* The search tree of a shape. Each search adds the keys of the children that it finds to the list. */
-struct c_surface_query_library
-{
- void query_sphere(const __m128 *sphere, s_surface_key_array *keys);
- void query_box(const c_query_transform *matrix, const __m128 *extent, real tolerance, s_surface_key_array *keys);
- void query_bounds(const s_query_bounds *bounds, s_surface_key_array *keys);
 };
 
 #include "havok_bsp_shape_owner.h"

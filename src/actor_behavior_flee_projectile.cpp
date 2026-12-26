@@ -3,6 +3,7 @@
    Also here: the trigger that smashes an obstacle in the actor's path (8), and the planning of a grenade
    throw, which checks that no friend is near the point. */
 
+#include "data_array.h"
 #include "object_kinds.h"
 #include "unit_request_ticks.h"
 #include "unit_record.h"
@@ -46,8 +47,7 @@ enum
 	_smash_ahead = 0,
 	_smash_left = 1,
 	_smash_right = 2,
-	k_smash_passable_edge_high_flag = 4,
-	k_datum_salt_shift = 16
+	k_smash_passable_edge_high_flag = 4
 };
 
 #define k_flee_trace_distance 5.f
@@ -290,7 +290,7 @@ PRIVATE __forceinline s_clump *clump_datum_walk_next(s_clump_datum_walk *iterato
 		{
 			datum = pool->data + pool->size * index;
 			iterator->iterator.index = index;
-			iterator->iterator.datum_index = (*(short *)datum << k_datum_salt_shift) | index;
+			iterator->iterator.datum_index = (*(short *)datum << k_record_pool_salt_shift) | index;
 		}
 		else
 		{

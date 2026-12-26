@@ -415,7 +415,7 @@ void __stdcall player_control_read_gamepad(long controller_index, long user_inde
 			SET_FLAG(input_sample->action_buttons, _input_non_multiplayer_b_button_bit,
 				button_frames[mapped_input.b_button_action_index] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_11_bit, offhand_fire_frames != 0);
-		SET_FLAG(input_sample->action_buttons, _input_weapon_lowered_bit, offhand_fire_frames != 0);
+		SET_FLAG(input_sample->action_buttons, _input_offhand_trigger_14_bit, offhand_fire_frames != 0);
 		SET_FLAG(input_sample->action_buttons, _input_throw_grenade_bit,
 			button_frames[_gamepad_action_throw_grenade] != 0);
 		SET_FLAG(input_sample->action_buttons, _input_lean_left_bit, button_frames[_gamepad_action_lean_left] != 0);

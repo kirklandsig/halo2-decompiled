@@ -201,7 +201,7 @@ void __stdcall effect_beam_draw_pass(s_effect_beam *definition, point3f const *p
 	select_immediate_descriptor(_vertex_layout_effect_sprite);
 	effect_sprite_upload_shader_constants();
 	effect_sprite_set_attribute_slots();
-	effect_sprite_draw_quad((point3f *)position, (point3f *)forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,
+	effect_sprite_draw_quad(position, forward, 1.0f, 0.0f, pack_color4f(&color), 0.0f,
 		rectangles, rectangles, rectangles + 4);
 }
 

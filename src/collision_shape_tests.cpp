@@ -18,12 +18,6 @@
 
 enum
 {
-	_emitter_yaw = 0,
-	_emitter_pitch = 1
-};
-
-enum
-{
 	_collision_shape_sphere = 0,
 	_collision_shape_cylinder,
 	_collision_shape_prism,

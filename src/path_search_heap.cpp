@@ -38,7 +38,7 @@ void path_search_initialize(s_path_search_state *state, s_path_location const *l
 	}
 	state->pathfinding = pathfinding;
 	state->source = *source;
-	state->flags = avoidance_cache_address;
+	state->avoidance_cache_address = avoidance_cache_address;
 	state->forces_obstacle_avoidance = false;
 	if (settings)
 	{

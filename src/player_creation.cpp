@@ -91,7 +91,7 @@ static __forceinline void players_pending_creation_process(s_record_pool_iterato
 		byte *player = iterator_reference->data->data +
 			iterator_reference->data->size * absolute_index;
 		// The byte cursor keeps the compiler from widening the identifier load.
-		long index = (*(short *)player << 16) | absolute_index;
+		long index = (*(short *)player << k_record_pool_salt_shift) | absolute_index;
 		iterator_reference->index = absolute_index;
 		if (!(((s_player_datum *)player)->flags & k_player_has_left_flag))
 		{

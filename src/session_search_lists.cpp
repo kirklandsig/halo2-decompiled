@@ -31,7 +31,6 @@ enum
 };
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 
 // Entries in the shared search list are addressed by byte offset to match the original's code.
 #define SEARCH_RESULT(entries, index) TABLE_ENTRY(s_session_search_result, entries, index)
@@ -242,7 +241,7 @@ PRIVATE __forceinline s_qos_handle *search_qos_handle(long handle)
 		if (index < pool->high_water_index)
 		{
 			s_qos_handle *element = (s_qos_handle *)(pool->data + pool->size * index);
-			if (element->salt && element->salt == (handle >> k_datum_salt_shift))
+			if (element->salt && element->salt == (handle >> k_record_pool_salt_shift))
 				result = element;
 		}
 	}

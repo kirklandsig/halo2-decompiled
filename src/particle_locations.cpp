@@ -3,6 +3,7 @@
    them (g_particle_emitter_pool): creating, linking, counting and deleting them, where their particles are
    drawn, and how they fade with distance. */
 
+#include "data_array.h"
 #include "frame_storage.h"
 #include "vector_products.h"
 #include "particle_locations.h"
@@ -12,7 +13,6 @@
 #include "cutscene_state.h"
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_particle_location_initial_radius 0.5f
 
 enum
@@ -46,7 +46,7 @@ PRIVATE __forceinline void particle_emitter_list_append(s_particle_emitter_datum
 	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (emitter - (s_particle_emitter_datum *)pool->data);
-	long emitter_index = (salt << k_datum_salt_shift) | ordinal;
+	long emitter_index = (salt << k_record_pool_salt_shift) | ordinal;
 	emitter->next_index = NONE;
 	if (*first_index == NONE)
 		*first_index = emitter_index;
@@ -59,7 +59,7 @@ PRIVATE __forceinline void particle_location_list_append(s_particle_location_dat
 	long *first_index, long *last_index, s_record_pool *pool, long salt)
 {
 	long const &ordinal = (particle_location - (s_particle_location_datum *)pool->data);
-	long location_index = (salt << k_datum_salt_shift) | ordinal;
+	long location_index = (salt << k_record_pool_salt_shift) | ordinal;
 	particle_location->next_index = NONE;
 	if (*first_index == NONE)
 		*first_index = location_index;

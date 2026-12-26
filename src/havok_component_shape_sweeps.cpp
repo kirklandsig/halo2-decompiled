@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
 // The game wraps moving bodies in swept shapes whose bounds follow the motion of the body.
+#include "physics_model_shapes.h"
 #include "base_definitions.h"
 #include "havok_shape_type_names.h"
 #include "havok_shape_extents.h"

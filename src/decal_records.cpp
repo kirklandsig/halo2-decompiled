@@ -3,6 +3,7 @@
    deleting them. The vertices of a decal are a block of the decal vertex cache, which can evict old blocks to
    make room. Permanent and cache-protected decals keep their blocks. */
 
+#include "data_array.h"
 #include "handles_storage.h"
 #include "bitmap_pixels.h"
 #include "base_definitions.h"

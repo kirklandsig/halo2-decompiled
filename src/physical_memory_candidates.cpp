@@ -12,22 +12,14 @@ enum
 
 #define k_candidate_age_margin 150
 
-/* This view of s_block_candidate reads the most recent use of any block in the span and its page count. */
-struct s_block_candidate_view
-{
-	long previous;
-	dword time;
-	long offset;
-	long pages;
-};
-CHECK_SIZE(s_block_candidate_view, 0x10);
+CHECK_SIZE(s_block_candidate, 0x10);
 
 /* Caps each age at 300 ticks. If the ages differ by more than 150 ticks, the older span wins.
    Otherwise the span with fewer pages wins. A tie keeps best. Keep this function out of line. */
 #pragma auto_inline(off)
 // @retail 0x13d320
 bool physical_memory_candidate_is_better(s_page_cache_allocator const *physical,
-	s_block_candidate_view const *candidate, s_block_candidate_view const *best)
+	s_block_candidate const *candidate, s_block_candidate const *best)
 {
 	bool result = false;
 	dword candidate_age = physical->time - candidate->time;

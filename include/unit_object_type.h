@@ -27,6 +27,14 @@ enum
 
 enum
 {
+	_unit_input_main_primary_bit = 16,
+	_unit_input_main_secondary_bit = 17,
+	_unit_input_offhand_primary_bit = 21,
+	_unit_input_offhand_secondary_bit = 22
+};
+
+enum
+{
 	_unit_aim_default = 0,
 	_unit_aim_casual = 1,
 	k_unit_boost_button = 0x800,

@@ -3,6 +3,7 @@
    and plays each talker through headsets or speakers. Nearby voices can sound as if they come from
    the talker's position. */
 
+#include "data_array.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "unit_record.h"
@@ -72,7 +73,6 @@ enum
 	k_all_voice_port_modes = (1 << k_voice_port_mode_count) - 1,
 	k_first_voice_image_effect = 11,        /* of the sound processor's effects image */
 	k_voice_flags_shift = 16,
-	k_player_identifier_shift = 16,
 	k_voice_front_mixbin_count = 3,
 	k_voice_directional_volume = -1000,
 	k_voice_distance_volume = -80,
@@ -2174,7 +2174,7 @@ byte *voice_get_world_player(long player_index)
 		if (player_index != NONE)
 		{
 			s_player_datum *player = (s_player_datum *)(g_player_records->data + g_player_records->size * player_index);
-			datum_index = (player->identifier << k_player_identifier_shift) | player_index;
+			datum_index = (player->identifier << k_record_pool_salt_shift) | player_index;
 		}
 		result = (byte *)PLAYER_DATUM_AT(datum_index);
 	}

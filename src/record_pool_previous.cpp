@@ -7,7 +7,6 @@
 #include "record_pool_previous.h"
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 
 // Searches backwards from the preceding slot, or from the highest used slot for -1.
 // Returns the datum index or -1 if none is found. If the scan passes slot zero, the loop reads
@@ -34,7 +33,7 @@ long record_pool_previous_used(s_record_pool *pool, long datum_index)
 		{
 			if (((s_record_pool_slot *)datum)->salt)
 			{
-				result = (((s_record_pool_slot *)datum)->salt << k_datum_salt_shift) | index;
+				result = (((s_record_pool_slot *)datum)->salt << k_record_pool_salt_shift) | index;
 				break;
 			}
 			datum -= pool->size;

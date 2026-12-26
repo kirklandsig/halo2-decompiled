@@ -31,7 +31,7 @@ struct s_ai_globals_definition
 	long default_playback_label; /* Used for a scripted actor line when the line supplies no label. */
 	byte unknown6c[0x80 - 0x6c];
 	real jump_speeds[k_jump_height_count]; /* Launch speed in world units per second, lowest class first. */
-	/* Height in world units. A downward jump must drop less than this height.
+	/* Launch speed is computed from this height in world units. A downward jump must drop less than it.
 	   Zero skips the drop test. */
 	real jump_heights[k_jump_height_count];
 	real_bounds climb_height_bounds[k_climb_type_count];

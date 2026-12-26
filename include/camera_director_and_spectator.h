@@ -73,7 +73,7 @@ bool __fastcall particle_sprite_bind_shader_pass(
 /* Draws four corners with shared attributes and a blend between two texture frames. Each bounds array
    holds four reals. Skips the quad if drawing is disabled or the push buffer has no room. */
 void __fastcall effect_sprite_draw_quad(
-	point3f *position, point3f *direction, real size, real angle, dword color, real frame_blend,
+	point3f const *position, vector3f const *direction, real size, real angle, dword color, real frame_blend,
 	real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds);
 
 #endif

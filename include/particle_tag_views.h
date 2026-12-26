@@ -135,11 +135,11 @@ struct s_particle_model_definition : s_interface_definition
 	dword input_mask;  /* the inputs that the properties need */
 };
 
-/* The model pass looks up its material through the referenced render tag. */
+/* The model pass needs only the template index, the first long of s_material_shader::data. */
 struct s_particle_model_render_tag
 {
 	byte unknown00[0x24];
-	long const *shader_reference;
+	long const *data;
 };
 
 CHECK_SIZE(s_interface_definition, 4);
@@ -165,7 +165,7 @@ CHECK_OFFSET(s_particle_model_definition, vertex_stream, 0x9c);
 CHECK_OFFSET(s_particle_model_definition, geometry, 0xa0);
 CHECK_OFFSET(s_particle_model_definition, input_mask, 0xd8);
 CHECK_SIZE(s_particle_model_render_tag, 0x28);
-CHECK_OFFSET(s_particle_model_render_tag, shader_reference, 0x24);
+CHECK_OFFSET(s_particle_model_render_tag, data, 0x24);
 CHECK_OFFSET(s_particle_model_definition, render_tag_index, 0x1c);
 CHECK_OFFSET(s_particle_model_definition, system_entries, 0x7c);
 

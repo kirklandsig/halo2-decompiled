@@ -38,7 +38,7 @@
 #define PORT_ONLINE_FULL_HOUSE_TEST_HITS_H
 
 bool weapon_has_ammunition(long weapon_index);
-short player_control_current_magnification_index(long player_index);	/* how far a local player looks through a scope; NONE: not */
+short player_control_current_magnification_index(long user_index);	/* how far a local player looks through a scope; NONE: not */
 
 enum
 {

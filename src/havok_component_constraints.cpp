@@ -129,11 +129,13 @@ struct s_component_joint_model_link
 	long physics_model_index;
 };
 
+/* Joint tables in s_physics_node_matrices::physics_model_data. Body assembly uses the same
+   pointer at 0x48 to read the body and link tables. */
 struct s_physics_model_owner
 {
 	byte unknown00[0x44];
 	s_component_joint_model_link *model;
-	s_component_joint_physics *physics;
+	s_component_joint_physics *physics_model_data;
 };
 
 /* These functions fill the description of a constraint from the two bodies and the joint's frames in them. */
@@ -185,7 +187,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 	s_list_rigid_bodies *bodies, s_component_joint *joint, s_physics_constraint_iterator *iterator, long type, long index)
 {
 	/* Resolve the joint frames in both bodies and look up any friction override. */
-	s_component_joint_override_group *group = &owner->physics->overrides[joint->override_index];
+	s_component_joint_override_group *group = &owner->physics_model_data->overrides[joint->override_index];
 	hkTransform frame_a, frame_b;
 	hkRigidBody *rigid_body_a, *rigid_body_b;
 	real strength = 0.0f;
@@ -217,7 +219,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 		break;
 	case _physics_joint_limited_hinge:
 		{
-			s_component_joint_hinge *hinge = &owner->physics->hinges[index];
+			s_component_joint_hinge *hinge = &owner->physics_model_data->hinges[index];
 			s_havok_limited_hinge_defaults info;
 			((s_havok_limited_hinge_frames *)&info)->havok_limited_hinge_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
@@ -235,7 +237,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 		break;
 	case _physics_joint_ragdoll:
 		{
-			s_component_joint_angles *angles = &owner->physics->angles[index];
+			s_component_joint_angles *angles = &owner->physics_model_data->angles[index];
 			s_havok_ragdoll_defaults info;
 			((s_havok_ragdoll_frames *)&info)->havok_ragdoll_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,
@@ -259,7 +261,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 		break;
 	case _physics_joint_spring:
 		{
-			s_component_joint_kind3 *spring = &owner->physics->kind3[index];
+			s_component_joint_kind3 *spring = &owner->physics_model_data->kind3[index];
 			s_havok_spring_description info;
 			((s_havok_spring_anchors *)&info)->havok_spring_anchors_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad);
@@ -279,7 +281,7 @@ static __forceinline s_havok_constraint_entities *joint_constraint_create(s_havo
 		break;
 	case _physics_joint_slider:
 		{
-			s_component_joint_kind5 *slider = &owner->physics->kind5[index];
+			s_component_joint_kind5 *slider = &owner->physics_model_data->kind5[index];
 			s_havok_prismatic_description info;
 			((s_havok_prismatic_frames *)&info)->havok_prismatic_frames_initialize(rigid_body_a, rigid_body_b,
 				&frame_a.m_translation.m_quad, &frame_b.m_translation.m_quad,

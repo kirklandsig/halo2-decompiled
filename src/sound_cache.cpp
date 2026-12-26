@@ -14,7 +14,6 @@
 #include "globals.h"
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 
 enum
 {
@@ -184,7 +183,7 @@ PRIVATE inline bool sound_cache_iterator_next(s_data_datum_iterator *iterator, s
 			s_record_pool *element_pool = *pool_reference;
 			element = element_pool->data + element_pool->size * absolute_index;
 			*(long volatile *)&iterator->index = absolute_index;
-			iterator->datum_index = (*(short *)element << k_datum_salt_shift) | absolute_index;
+			iterator->datum_index = (*(short *)element << k_record_pool_salt_shift) | absolute_index;
 		}
 	}
 	iterator->datum = element;

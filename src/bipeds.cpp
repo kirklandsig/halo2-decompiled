@@ -2574,7 +2574,7 @@ bool __stdcall biped_ragdoll_place_bodies(long biped_object_index, point3f const
 	count = havok_component_get(BIPED_GET(biped_object_index)->havok_component_index)->rigid_bodies.size;
 	memset(visited, 0, sizeof(visited));
 	bool result = false;
-	if (PIN(count, 1, k_max_ragdoll_bodies) == count && list.count > 0)
+	if (PIN(count, 1, k_max_ragdoll_bodies) == count && list.node_count > 0)
 	{
 		long root = list.bodies[0];
 

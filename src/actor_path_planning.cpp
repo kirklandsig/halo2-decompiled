@@ -35,7 +35,7 @@ enum
 	_route_flight = 1,
 	_route_direct_perch = 2,
 	_unit_variant_0 = 0,
-	k_default_path_search_flags = 0,
+	k_no_avoidance_cache = 0,
 	k_no_biped_physics = 0
 };
 
@@ -544,7 +544,7 @@ bool __stdcall actor_plan_path(long actor_index, long existing_search)
 							byte *buffer = ai_scratch_buffer_get();
 							s_path_search_state *state = (s_path_search_state *)buffer;
 							path_search_initialize(state, (s_path_location *)&actor->path_exclusion_mask,
-								&settings, &source, k_default_path_search_flags);
+								&settings, &source, k_no_avoidance_cache);
 							path_set_destination(state, &actor->destination, actor->destination_node, actor->destination_radius);
 
 							// If the search succeeds but finalizing fails on an obstructed firing position, remember it.

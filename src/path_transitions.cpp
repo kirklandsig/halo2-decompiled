@@ -22,7 +22,6 @@
 /* Counts, animation lookup flags and surface transition types. */
 enum
 {
-	k_maximum_transition_markers = 32,
 	k_animation_start_lookup_flags = 3
 };
 
@@ -64,25 +63,12 @@ enum
 #define k_vertical_fallback_trace_distance 0.2f
 
 /* The character can use vault markers selected by bits 0 and 1, leap markers by bits 5 to 7 and climb
-   markers by bits 11 and 12. Bit 10 also allows a climb in path_collect_outgoing_links. */
+   markers by bits 11 and 12. Only the low word of s_path_movement_properties::marker_flags is needed here.
+   Bit 10 also allows a climb in path_collect_outgoing_links. */
 struct s_transition_character
 {
 	byte unknown00[0x1c];
 	word marker_flags;
-};
-
-/* For jumps, vertices names the two takeoff vertices followed by the two landing vertices.
-   For climbs and vertical moves, vertices[0] is the destination sector. The position and direction
-   use words 2 and 3 for climbs, 1 and 2 for vertical moves. See s_path_surface_link_view in path.cpp. */
-struct s_transition_surface
-{
-	short type;
-	short next;
-	word vertices[4];
-	byte unknown0c[2];
-	word destination_node;
-	short source_output;
-	short destination_output;
 };
 
 /* The animation helpers read this block before probing the ground but do not use the pointer. */
@@ -677,7 +663,7 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 {
 	/* The caller passes the entry point of its own search node, which is meant to be changed here. */
 	s_path_node_position *start_out = const_cast<s_path_node_position *>(entry);
-	s_transition_surface *surface = (s_transition_surface *)&pathfinding->surfaces[surface_index];
+	s_path_surface_link_view *surface = (s_path_surface_link_view *)&pathfinding->surfaces[surface_index];
 	// Volatile to match the original's code.
 	bool volatile result = false;
 	switch (surface->type)
@@ -732,9 +718,9 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 					point_along_vector(takeoff_start, &takeoff_direction, takeoff_distance, &start_out->point);
 					point_along_vector(landing_start, &landing_direction, landing_distance, &out->point);
 					start_out->output_index = parent_point->output_index;
-					out->output_index = surface->destination_output;
+					out->output_index = surface->destination_output_index;
 					*parent_node_index_out = parent_node_index;
-					*out_node_index = surface->destination_node;
+					*out_node_index = surface->destination_node_index;
 					result = true;
 					return result;
 				}
@@ -744,8 +730,8 @@ bool path_build_transition_endpoints(long actor_index, s_path_node_position cons
 			start_out->output_index = parent_point->output_index;
 			*parent_node_index_out = parent_node_index;
 			out->point = *landing_start;
-			out->output_index = surface->destination_output;
-			*out_node_index = surface->destination_node;
+			out->output_index = surface->destination_output_index;
+			*out_node_index = surface->destination_node_index;
 			result = true;
 		}
 		return result;

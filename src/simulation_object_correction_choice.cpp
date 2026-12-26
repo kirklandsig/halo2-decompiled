@@ -3,6 +3,7 @@
    The file also has the destructor of the counted objects that the physics shapes are built on, one of which
    is needed here for a single test. */
 
+#include "map_physics_shapes.h"
 #include "object_kinds.h"
 #include "havok_shape_type_names.h"
 #include "base_definitions.h"

@@ -1,5 +1,5 @@
 /* Local players steer their units and aim through a unit or seat camera. Scripts can watch and
-   restrict their input. Here player_index selects a local user slot in g_player_control_globals. */
+   restrict their input. Here user_index selects a local user slot in g_player_control_globals. */
 
 #ifndef PLAYER_CONTROL_VIEW_H
 #define PLAYER_CONTROL_VIEW_H
@@ -25,20 +25,20 @@ struct s_player_input_sample_view;
 struct s_player_menu_buttons;
 
 /* Faces forward, wrapping negative yaw into the range from zero to one full turn. */
-void __fastcall player_control_point_view(long player_index, vector3f const *forward);
+void __fastcall player_control_point_view(long user_index, vector3f const *forward);
 
 /* Assigns a unit or NONE. Resets targets and pitch limits and takes facing and equipment from the unit.
    Skips NONE users and, after initialization, unchanged assignments. */
-void __fastcall player_control_set_unit(long player_index, long unit_index);
+void __fastcall player_control_set_unit(long user_index, long unit_index);
 
 /* Returns the unit's camera and eye position. In a seat, unit_index becomes the vehicle and the
    camera comes from the seat. A driver's seat can use the vehicle's center of mass for the position.
    Without a unit both indices are NONE, the camera is NULL and the position is untouched. */
-void __fastcall player_control_get_camera(long player_index, s_player_control_camera *camera);
+void __fastcall player_control_get_camera(long user_index, s_player_control_camera *camera);
 
 /* Returns the field of view in radians. Uses the unit's base angle unless the angle divided by
    magnification lies strictly between 1.8 and 178.2 degrees. Without a unit returns the camera default. */
-real __fastcall player_control_zoomed_view_angle(long player_index);
+real __fastcall player_control_zoomed_view_angle(long user_index);
 
 /* Clears the script flags and the units of all local players, and marks the control state as set up. */
 void player_control_reset_users(void);
@@ -48,14 +48,14 @@ void player_control_reset_users(void);
 real __fastcall player_control_sample_response_curve(short count, real const *samples, real deflection);
 
 /* Returns the higher of the two scores of a local player's aim target. */
-real __fastcall player_control_get_aim_score(long player_index);
+real __fastcall player_control_get_aim_score(long user_index);
 
 /* Returns the handle of the player being aimed at, including the slot's identifier.
    Returns NONE for no target or if the player record is missing, reused or has no unit. */
-long __fastcall player_control_find_aimed_player(long player_index);
+long __fastcall player_control_find_aimed_player(long user_index);
 
 /* Returns the requested zoom level, or NONE for no zoom or a NONE user. */
-short __fastcall player_control_current_magnification_index(long player_index);
+short __fastcall player_control_current_magnification_index(long user_index);
 
 /* Makes the local players that aim at an object which is being deleted forget it. */
 void __fastcall player_control_on_object_deleted(long datum_index);
@@ -68,6 +68,6 @@ void __fastcall player_control_update_action_flags(
 
 /* Applies turns in radians. Limits yaw relative to the seat marker and moves each pitch limit by at
    most 1/512 turn per call. Movement can pull pitch toward the camera target or back to level. */
-void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta);
+void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta);
 
 #endif

@@ -3,6 +3,7 @@
    looks and aims, how far it may look up and down, and the flags by which scripts see and block the players'
    actions. */
 
+#include "data_array.h"
 #include "base_definitions.h"
 #include "player_datum.h"
 #include "globals.h"
@@ -32,8 +33,6 @@
 #define k_minimum_vehicle_up_z 0.2f
 #define k_camera_auto_level_rate 0.08f
 
-enum { k_player_identifier_shift = 16 };
-
 // Scripts see the actions recorded across all local players.
 enum
 {
@@ -62,7 +61,7 @@ enum
 	_script_stick_down_bit = 24
 };
 
-// The player_index parameters in this file select local user slots in entries.
+// The user_index parameters in this file select local user slots in entries.
 // A stored aim_target.player_index is a player handle and includes the slot's salt.
 struct s_player_control_globals
 {
@@ -97,7 +96,7 @@ static inline s_player_datum *player_control_lookup_player(s_record_pool *pool, 
 			s_player_datum *datum = (s_player_datum *)(pool->data + pool->size * index);
 			short salt = datum->identifier;
 
-			if (salt != 0 && salt == (datum_index >> k_player_identifier_shift))
+			if (salt != 0 && salt == (datum_index >> k_record_pool_salt_shift))
 			{
 				result = datum;
 			}
@@ -124,14 +123,14 @@ static __forceinline void player_control_entry_set_facing(s_player_control_actio
 
 // Turns the view of a local player to a direction. The yaw is kept from 0 to a full turn.
 // @retail 0x1874b0
-void player_control_point_view(long player_index, vector3f const *forward)
+void player_control_point_view(long user_index, vector3f const *forward)
 {
-	player_control_entry_set_facing(&player_control_globals()->entries[player_index], forward);
+	player_control_entry_set_facing(&player_control_globals()->entries[user_index], forward);
 }
 
-static inline s_player_control_action_state *player_control_local_state(long player_index)
+static inline s_player_control_action_state *player_control_local_state(long user_index)
 {
-	return &player_control_globals()->entries[player_index];
+	return &player_control_globals()->entries[user_index];
 }
 
 static inline void player_control_aim_reset(s_aim_target *aim)
@@ -161,11 +160,11 @@ static inline void player_control_target_new(s_player_action_target *target)
 // Gives a local player another unit to control, or none. The control state starts anew: no targets and pitch
 // limits of 85.5 degrees, with the view and the equipment choices taken from the unit.
 // @retail 0x1872d0
-void player_control_set_unit(long player_index, long unit_index)
+void player_control_set_unit(long user_index, long unit_index)
 {
-	if (player_index != NONE)
+	if (user_index != NONE)
 	{
-		s_player_control_action_state *entry = player_control_local_state(player_index);
+		s_player_control_action_state *entry = player_control_local_state(user_index);
 
 		if (!player_control_globals()->initialized || entry->unit_index != unit_index)
 		{
@@ -205,10 +204,10 @@ void player_control_set_unit(long player_index, long unit_index)
 // Finds what a local player looks from: its own unit's camera, or its seat's when it rides. The point is the
 // eye of its unit, or the vehicle's center of mass for a driver's seat with that flag.
 // @retail 0x1871e0
-void player_control_get_camera(long player_index, s_player_control_camera *camera)
+void player_control_get_camera(long user_index, s_player_control_camera *camera)
 {
 	camera->camera = NULL;
-	camera->unit_index = player_control_local_state(player_index)->unit_index;
+	camera->unit_index = player_control_local_state(user_index)->unit_index;
 	camera->seat_index = NONE;
 
 	if (camera->unit_index != NONE)
@@ -247,9 +246,9 @@ struct s_player_control_fov
 // Returns the field of view of a local player at its zoom level, in radians. A zoomed angle that is not
 // between 1.8 and 178.2 degrees is ignored. Without a unit the result is the camera's default.
 // @retail 0x187130
-real player_control_zoomed_view_angle(long player_index)
+real player_control_zoomed_view_angle(long user_index)
 {
-	s_player_control_action_state *entry = player_control_local_state(player_index);
+	s_player_control_action_state *entry = player_control_local_state(user_index);
 	s_player_control_fov view_angles;
 	view_angles.effective_angle = g_camera_default_fov;
 
@@ -324,19 +323,19 @@ real player_control_sample_response_curve(short count, real const *samples, real
 
 // Returns the higher of the two scores of a local player's aim target.
 // @retail 0x187420
-real player_control_get_aim_score(long player_index)
+real player_control_get_aim_score(long user_index)
 {
 	s_player_control_globals *globals = player_control_globals();
 
-	return globals->entries[player_index].aim_target.primary_score > globals->entries[player_index].aim_target.secondary_score ?
-		globals->entries[player_index].aim_target.primary_score : globals->entries[player_index].aim_target.secondary_score;
+	return globals->entries[user_index].aim_target.primary_score > globals->entries[user_index].aim_target.secondary_score ?
+		globals->entries[user_index].aim_target.primary_score : globals->entries[user_index].aim_target.secondary_score;
 }
 
 // Returns the player a local player aims at, or -1 if there is none or that player has no unit any more.
 // @retail 0x187450
-long player_control_find_aimed_player(long player_index)
+long player_control_find_aimed_player(long user_index)
 {
-	s_player_control_action_state *entry = &player_control_globals()->entries[player_index];
+	s_player_control_action_state *entry = &player_control_globals()->entries[user_index];
 	// The caller supplies a local slot. Keep the compiler from adding an empty-entry check.
 	__assume(entry != NULL);
 	long result = NONE;
@@ -355,13 +354,13 @@ long player_control_find_aimed_player(long player_index)
 
 // Returns the zoom level of a local player, or -1 when it is not zoomed or the index is -1.
 // @retail 0x187a40
-short player_control_current_magnification_index(long player_index)
+short player_control_current_magnification_index(long user_index)
 {
 	short result = NONE;
 
-	if (player_index != NONE)
+	if (user_index != NONE)
 	{
-		result = player_control_globals()->entries[player_index].desired_zoom_level;
+		result = player_control_globals()->entries[user_index].desired_zoom_level;
 	}
 	return result;
 }
@@ -645,15 +644,15 @@ PRIVATE inline void player_control_ease_pitch_limit(real target, real *limit)
 // Motion pulls pitch toward a nonzero camera target, or toward level if the target is zero and
 // recentering is enabled. The pull grows with speed and angular error.
 // @retail 0x187510
-void __stdcall player_control_apply_look_delta(long player_index, real yaw_delta, real pitch_delta)
+void __stdcall player_control_apply_look_delta(long user_index, real yaw_delta, real pitch_delta)
 {
-	s_player_control_action_state *entry = player_control_local_state(player_index);
+	s_player_control_action_state *entry = player_control_local_state(user_index);
 	real minimum = -k_view_pitch_limit;
 	s_player_look_settings const *settings = (s_player_look_settings const *)g_globals_tag->player_control;
 	real maximum = k_view_pitch_limit;
 	s_player_control_camera camera;
 	s_object_marker marker;
-	player_control_get_camera(player_index, &camera);
+	player_control_get_camera(user_index, &camera);
 	entry->facing.yaw += yaw_delta;
 
 	// Measure yaw from the seat marker so the allowed arc turns with the vehicle.

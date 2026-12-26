@@ -73,7 +73,6 @@ enum
 };
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_bits_per_dword_shift 5
 #define k_bits_per_dword_mask 31
 #define k_fog_nearly_zero 0.0001f
@@ -348,7 +347,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 
 		iterator.current = (s_particle_system_datum *)(iterator.cursor.data->data + iterator.cursor.data->size * index);
 		s_particle_system_datum *particle_system = iterator.current;
-		iterator.cursor.datum_index = (particle_system->salt << k_datum_salt_shift) | index;
+		iterator.cursor.datum_index = (particle_system->salt << k_record_pool_salt_shift) | index;
 		iterator.cursor.index = index;
 
 		if (particle_system->parent_particle_index == NONE && !particle_system_advance_tree(particle_system, dt))
@@ -368,7 +367,7 @@ void __stdcall particle_systems_advance_roots(real dt)
 void particle_system_link(s_particle_system_datum *particle_system, long *first_index, long *last_index)
 {
 	s_record_pool *system_pool = g_particle_system_pool;
-	long particle_system_index = ((dword)particle_system->salt << k_datum_salt_shift) |
+	long particle_system_index = ((dword)particle_system->salt << k_record_pool_salt_shift) |
 		(particle_system - (s_particle_system_datum *)system_pool->data);
 
 	particle_system->next_index = NONE;
@@ -379,7 +378,7 @@ void particle_system_link(s_particle_system_datum *particle_system, long *first_
 		s_particle_system_datum *last = DATUM(system_pool, s_particle_system_datum, *last_index);
 
 		last->next_index = particle_system_index;
-		particle_system->previous_index = ((dword)last->salt << k_datum_salt_shift) |
+		particle_system->previous_index = ((dword)last->salt << k_record_pool_salt_shift) |
 			(last - (s_particle_system_datum *)system_pool->data);
 		*last_index = particle_system_index;
 	}
@@ -395,7 +394,7 @@ void particle_system_unlink(s_particle_system_datum *particle_system, long *firs
 {
 	s_record_pool *system_pool = g_particle_system_pool;
 	s_particle_system_datum *elements = (s_particle_system_datum *)system_pool->data;
-	long particle_system_index = (particle_system - elements) | (particle_system->salt << k_datum_salt_shift);
+	long particle_system_index = (particle_system - elements) | (particle_system->salt << k_record_pool_salt_shift);
 
 	if (particle_system->next_index != NONE)
 		DATUM(system_pool, s_particle_system_datum, particle_system->next_index)->previous_index = particle_system->previous_index;

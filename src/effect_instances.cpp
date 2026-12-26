@@ -101,7 +101,6 @@ enum
 };
 
 #define k_datum_index_mask 0xffff
-#define k_datum_salt_shift 16
 #define k_effect_initial_step_seconds 1.0f
 #define k_effect_default_inverse_lifetime 1.0f
 #define k_effect_time_consumed -1.0f
@@ -204,7 +203,7 @@ static inline s_effect_datum *effect_try_and_get(long effect_index)
 		{
 			s_effect_datum *effect = (s_effect_datum *)(pool->data + pool->size * index);
 
-			if (effect->salt != 0 && effect->salt == (effect_index >> k_datum_salt_shift))
+			if (effect->salt != 0 && effect->salt == (effect_index >> k_record_pool_salt_shift))
 				result = effect;
 		}
 	}
@@ -404,7 +403,7 @@ PRIVATE __forceinline s_effect_datum *effect_pool_iterator_next(s_record_pool_it
 		return 0;
 	s_effect_datum *result = (s_effect_datum *)(pool->data + pool->size * index);
 	iterator->index = index;
-	iterator->datum_index = (result->salt << k_datum_salt_shift) | index;
+	iterator->datum_index = (result->salt << k_record_pool_salt_shift) | index;
 	return result;
 }
 
@@ -442,7 +441,7 @@ PRIVATE __declspec(noinline) s_object *effect_try_get_object(long object_index, 
 		if (index < g_object_headers->high_water_index)
 		{
 			s_object_header_datum *candidate = (s_object_header_datum *)(g_object_headers->data + g_object_headers->size * index);
-			if (candidate->identifier && candidate->identifier == (object_index >> k_datum_salt_shift))
+			if (candidate->identifier && candidate->identifier == (object_index >> k_record_pool_salt_shift))
 				header = candidate;
 		}
 	}
@@ -3433,7 +3432,7 @@ PRIVATE __forceinline long effect_pool_datum_index(s_record_pool *pool, long ind
 {
 	long datum_index = NONE;
 	if (index != NONE)
-		datum_index = (((short *)(pool->data + pool->size * index))[0] << k_datum_salt_shift) | index;
+		datum_index = (((short *)(pool->data + pool->size * index))[0] << k_record_pool_salt_shift) | index;
 	return datum_index;
 }
 

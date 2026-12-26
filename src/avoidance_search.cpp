@@ -25,7 +25,6 @@ CHECK_OFFSET(s_path_search_state, destination_radius, 0x6c);
 enum
 {
 	k_maximum_avoidance_nodes = 64,
-	k_maximum_avoidance_obstacles = 64,
 	k_maximum_avoidance_obstacle_words = 2,
 	k_avoidance_side_count = 2,
 	k_avoidance_no_edge = 0xffff
@@ -40,23 +39,6 @@ enum
 #define k_avoidance_foot_search_radius 4.0f
 #define k_avoidance_vehicle_search_radius 20.0f
 #define k_avoidance_final_segment_margin 0.25f
-
-#define k_obstacle_flag_ignore_on_retry 1
-#define k_obstacle_flag_overlaps_goal 2
-#define k_obstacle_flag_destructible 8
-#define k_obstacle_flag_smashable 0x10
-#define k_obstacle_flag_jumpable 0x20
-#define k_obstacle_flag_vaultable 0x40
-#define k_obstacle_flag_climbable 0x80
-#define k_obstacle_flag_leapable 0x100
-#define k_obstacle_flag_friendly_vehicle 0x200
-
-#define k_obstacle_collect_jump 2
-#define k_obstacle_collect_smash 4
-#define k_obstacle_collect_vault 8
-#define k_obstacle_collect_leap 0x10
-#define k_obstacle_collect_climb 0x20
-#define k_obstacle_collect_destructible 0x40
 
 #define k_path_setting_allow_vault 8
 #define k_path_setting_allow_leap 0x10
@@ -415,7 +397,7 @@ short __stdcall avoidance_expand_obstacle(s_pathfinding_data const *pathfinding,
 {
 	s_avoidance_node *node = &search->nodes[node_index];
 	dword visited[k_maximum_avoidance_obstacle_words];
-	short pending[k_maximum_avoidance_obstacles];
+	short pending[k_obstacle_list_capacity];
 	short pending_count;
 	short added;
 

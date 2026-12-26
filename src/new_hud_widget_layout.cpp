@@ -5,6 +5,7 @@
 #include "hud_status.h"
 #include "hud_widgets.h"
 #include "base_definitions.h"
+#include "tag_data.h"
 #include "interface_draw_inputs.h"
 #include "real_math_types.h"
 #include "vector2f_products.h"
@@ -20,7 +21,6 @@
 #include "user_interface_text_parser.h"
 #include "text_layout.h"
 #include "tag_function.h"
-#include "tag_data.h"
 
 /* The fonts of the HUD, as text_set_style numbers them. */
 enum

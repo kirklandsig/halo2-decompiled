@@ -222,7 +222,7 @@ inline void session_owner_request_state(s_session_owner *owner, long manager_sta
 	owner->state_change_pending = true;
 	owner->requested_state = manager_state;
 	owner->data_size = data_size;
-	long *data = owner->data;
+	long *data = owner->transition_data;
 	*data = 0;
 	if (owner->data_size > 0)
 		memcpy(data, (const void *)state_data, owner->data_size);

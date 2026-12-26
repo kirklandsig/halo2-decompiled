@@ -136,13 +136,9 @@
 // Each hand uses a different part of the input word to build the same weapon commands.
 enum
 {
-	_unit_input_main_primary_bit = 16,
-	_unit_input_main_secondary_bit = 17,
 	_unit_input_main_replicated_primary_bit = 18,
 	_unit_input_main_replicated_secondary_bit = 19,
 	_unit_input_main_switch_bit = 20,
-	_unit_input_offhand_primary_bit = 21,
-	_unit_input_offhand_secondary_bit = 22,
 	_unit_input_offhand_replicated_primary_bit = 23,
 	_unit_input_offhand_replicated_secondary_bit = 24,
 	_unit_input_offhand_switch_bit = 25,
@@ -347,7 +343,6 @@ enum
 	k_unit_hit_lethal_region = 0x8000000,
 	k_forced_primary_fire = 1 << _unit_input_main_primary_bit,
 	k_unit_lower_weapon = 0x8000000,
-	k_biped_lower_weapon = 0x4000,
 	k_unit_weapon_version_mask = 0xf,
 	k_unit_clearance_attempts = 3,
 	k_player_enemy_kill_limit = 5,

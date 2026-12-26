@@ -19,8 +19,7 @@
 enum
 {
 	k_player_machine_count = sizeof(((s_players_globals *)0)->machine_addresses) / sizeof(s_machine_address),
-	k_last_team_index = k_variant_team_limit - 1,
-	k_player_identifier_shift = 16
+	k_last_team_index = k_variant_team_limit - 1
 };
 
 /* the start of a player update: the slot of the player and its key */
@@ -88,7 +87,7 @@ static inline bool player_iterator_next(s_data_datum_iterator *iterator)
 	{
 		datum = pool->data + pool->size * index;
 		iterator->index = index;
-		iterator->datum_index = (((s_player_datum *)datum)->identifier << k_player_identifier_shift) | index;
+		iterator->datum_index = (((s_player_datum *)datum)->identifier << k_record_pool_salt_shift) | index;
 	}
 	else
 	{
@@ -322,20 +321,20 @@ bool __stdcall simulation_player_set_configuration(const s_simulation_player_upd
 	return result;
 }
 
-/* s_session_player with other names for its parts. It stays packed, because the alignment of the record on the
-   stack decides how it is cleared. */
+/* The simulation copies the properties of s_session_player as one configuration block.
+   Keep this view packed because the stack alignment decides how the record is cleared. */
 #pragma pack(push, 1)
 struct s_player_creation_record
 {
 	bool active;
-	bool has_left;
-	short user_index;
-	long controller_index;
+	bool has_left_game;
+	short index;
+	long controller;
 	s_machine_address machine;
-	t_player_key key;
+	t_player_key id;
 	byte unknown1a[2];
 	dword configuration[sizeof(s_player_settings_block) / sizeof(dword)];
-	byte unknownac[0xe4 - 0xac];
+	byte loadouts[k_loadout_representation_count * sizeof(s_player_loadout)];
 };
 #pragma pack(pop)
 
@@ -435,19 +434,19 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 	memset(&record, 0, sizeof(record));
 	bool has_left = update->has_left_game;
 	record.active = true;
-	record.has_left = has_left;
+	record.has_left_game = has_left;
 	if (!has_left)
 	{
 		record.machine = update->machine;
-		record.user_index = (short)update->controller_index;
-		record.controller_index = update->gamepad_index;
+		record.index = (short)update->controller_index;
+		record.controller = update->gamepad_index;
 	}
 	else
 	{
-		record.user_index = NONE;
-		record.controller_index = NONE;
+		record.index = NONE;
+		record.controller = NONE;
 	}
-	memcpy(record.key, update->key, sizeof(record.key));
+	memcpy(record.id, update->key, sizeof(record.id));
 	memcpy(record.configuration, update->configuration, sizeof(record.configuration));
 	creation_record_set_team(&((s_player_settings_block *)record.configuration)->team_index, update);
 
@@ -457,14 +456,14 @@ bool __stdcall simulation_player_add_or_rejoin(const s_simulation_player_update 
 		if (player_create(index, (s_session_player const *)&record) != NONE)
 			result = true;
 	}
-	else if (!memcmp(existing->key, record.key, sizeof(record.key)) && existing->connection.has_left)
+	else if (!memcmp(existing->key, record.id, sizeof(record.id)) && existing->connection.has_left)
 	{
 		long player_handle = NONE;
 		// The player identifier is read as a short to match the original's code.
 		// A direct field access widens it to four bytes.
 		if (index != NONE)
 			player_handle = (*(short *)(pool->data + pool->size * index +
-				(long)offsetof(s_player_datum, identifier)) << k_player_identifier_shift) | index;
+				(long)offsetof(s_player_datum, identifier)) << k_record_pool_salt_shift) | index;
 		player_rejoin(player_handle, (s_session_player const *)&record);
 		result = true;
 	}

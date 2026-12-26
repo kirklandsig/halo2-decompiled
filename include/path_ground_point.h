@@ -6,9 +6,9 @@
 union point3f;
 struct s_path_node_position;
 
-/* Uses the low byte of marker to select the object's node unless marker is NONE. Stores the point relative
+/* Uses the low byte of the BSP key to select the object's node unless the key is NONE. Stores the point relative
    to that node if the binding and conversion succeed, otherwise in world space. Always returns true. */
 bool __fastcall path_point_from_ground_contact(
-	point3f const *point, long object_index, long marker, s_path_node_position *node_point);
+	point3f const *point, long object_index, long bsp_key, s_path_node_position *node_point);
 
 #endif

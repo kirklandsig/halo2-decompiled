@@ -14,6 +14,7 @@
 #include "screen_widgets.h"
 #include "dialog_screens.h"
 #include "user_interface_lists.h"
+#include "player_color_screen.h"
 #include "ui_widget_base.h"
 #include "window_channels.h"
 #include "saved_preferences.h"
@@ -1738,22 +1739,6 @@ screen_load_proc c_variant_parameter_setting_screen::get_load_proc()
 
 /* ---- the player's appearance ---- */
 
-/* A screen that changes the profile being edited while the user moves through its list. It keeps a copy of
-   the settings from before, and B or back puts them back. */
-class c_profile_setting_screen : public c_screen_with_menu
-{
-public:
-	c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags, void *list);
-
-	virtual bool handle_event(s_widget_event *event);
-	virtual screen_load_proc get_load_proc() = 0;
-
-	bool changed;
-	byte unknown615[3];
-	/* a s_player_profile_settings */
-	dword settings[sizeof(s_player_profile_settings) / sizeof(dword)];
-};
-
 // @retail 0x2c87be abstract
 c_profile_setting_screen::c_profile_setting_screen(long screen_id, long channel, long window_slot, word user_flags,
 	void *list) :
@@ -1986,21 +1971,6 @@ screen_load_proc player_color_screen_get_loader(long index)
 	}
 	return result;
 }
-
-/* the choice of one of the four player colors; index tells which */
-class c_player_color_screen : public c_profile_setting_screen
-{
-public:
-	c_player_color_screen(long channel, long window_slot, word user_flags);
-	virtual void update_tree();
-
-	/* focuses the color the profile has */
-	virtual void on_loaded();
-	virtual screen_load_proc get_load_proc();
-
-	c_choose_player_color_list list;
-	long index;
-};
 
 // Creates the screen that chooses one of the four player colors, given by its index.
 // @retail 0x2c8954

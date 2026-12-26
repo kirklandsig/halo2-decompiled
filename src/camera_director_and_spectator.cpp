@@ -1038,14 +1038,14 @@ enum { k_sprite_quad_command_count = 5 * 5 + 2 * 3 + 2 + 13 };
 // Draws one sprite. Its four corners share all attributes, among them two sets of texture coordinates, one for
 // each of two frames, and frame_blend between them.
 // @retail 0x23ed30
-void effect_sprite_draw_quad(point3f *position, point3f *direction, real size, real angle, dword color,
+void effect_sprite_draw_quad(point3f const *position, vector3f const *direction, real size, real angle, dword color,
 	real frame_blend, real *primary_texture_bounds, real *secondary_texture_bounds, real *quad_bounds)
 {
 	dword *push;
 
 	if (g_effect_sprite_draw_enabled && push_buffer_reserve(&push, k_sprite_quad_command_count))
 	{
-		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->x, direction->y, direction->z, 1.f);
+		push_vertex_data4f(push, g_effect_sprite_direction_slot, direction->i, direction->j, direction->k, 1.f);
 		push_vertex_data2f(push, g_effect_sprite_blend_slot, frame_blend, 0.f);
 		push_vertex_data4f(push, g_effect_sprite_position_slot, position->x, position->y, position->z, 1.f);
 		push_vertex_data2f(push, g_effect_sprite_size_angle_slot, size, angle);

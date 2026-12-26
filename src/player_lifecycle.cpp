@@ -91,7 +91,6 @@
 enum
 {
 	k_player_machine_count = sizeof(((s_players_globals *)0)->machine_addresses) / sizeof(s_machine_address),
-	k_player_identifier_shift = 16,
 	k_campaign_team = 1,
 	k_rated_playlist_count = 16,
 	k_maximum_handicap = 3,
@@ -1645,14 +1644,14 @@ void players_swap_slots(long first, long second)
 		first_new = record_pool_allocate_at_index(g_player_records, *second_reference);
 		s_player_datum *player = player_get(first_new);
 		*player = first_copy;
-		player->identifier = (short)(first_new >> k_player_identifier_shift);
+		player->identifier = (short)(first_new >> k_record_pool_salt_shift);
 	}
 	if (second_old != NONE)
 	{
 		second_new = record_pool_allocate_at_index(g_player_records, *first_reference);
 		s_player_datum *player = player_get(second_new);
 		*player = second_copy;
-		player->identifier = (short)(second_new >> k_player_identifier_shift);
+		player->identifier = (short)(second_new >> k_record_pool_salt_shift);
 	}
 
 	// Move the scores with the players and repair references to their old indices.
@@ -2354,7 +2353,7 @@ static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 	{
 		byte *address = pool->data + pool->size * index;
 		iterator->index = index;
-		iterator->datum_index = (((s_player_datum *)address)->identifier << k_player_identifier_shift) | index;
+		iterator->datum_index = (((s_player_datum *)address)->identifier << k_record_pool_salt_shift) | index;
 		datum = address;
 	}
 	else

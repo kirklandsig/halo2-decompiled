@@ -8,6 +8,7 @@
 #include "view_context_storage.h"
 
 #include "base_definitions.h"
+#include "tag_data.h"
 #include "real_math_types.h"
 #include "vector_products.h"
 #include "normalize3d.h"
@@ -38,7 +39,6 @@
 #include "flexible_surface.h"
 #include "fullscreen_passes.h"
 #include "tag_function.h"
-#include "tag_data.h"
 #include "game_time_and_random.h"
 #include "bitmap_tag_lookups.h"
 #include "render_device.h"

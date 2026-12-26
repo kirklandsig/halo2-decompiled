@@ -503,7 +503,7 @@ void session_property_value_set_gathering(s_session_property_value *value, long 
 	value->remaining_gather_time = 0;
 	value->remaining_start_time = 0;
 	value->kind = _matchmaking_progress_gathering;
-	value->remaining_gather_time = PIN(remaining_gather_time, 0, 1023);
+	value->remaining_gather_time = PIN(remaining_gather_time, 0, k_maximum_progress_seconds);
 }
 
 // Sets matchmaking progress to waiting to start with the remaining seconds clamped to its range.
@@ -517,7 +517,7 @@ void session_property_value_set_waiting_to_start(s_session_property_value *value
 	value->remaining_gather_time = 0;
 	value->remaining_start_time = 0;
 	value->kind = _matchmaking_progress_waiting_to_start;
-	value->remaining_start_time = PIN(remaining_start_time, 0, 1023);
+	value->remaining_start_time = PIN(remaining_start_time, 0, k_maximum_progress_seconds);
 }
 
 // Sets matchmaking progress to searching with clamped search steps, result count and player count.
@@ -532,10 +532,10 @@ void session_property_value_set_searching(s_session_property_value *value, long 
 	value->remaining_gather_time = 0;
 	value->remaining_start_time = 0;
 	value->kind = _matchmaking_progress_searching;
-	value->search_step = PIN(search_step, 0, 15);
-	value->maximum_search_step = PIN(maximum_search_step, 0, 15);
-	value->valid_result_count = PIN(valid_result_count, 0, 63);
-	value->public_player_count = PIN(public_player_count, 0, 1023);
+	value->search_step = PIN(search_step, 0, k_maximum_search_step);
+	value->maximum_search_step = PIN(maximum_search_step, 0, k_maximum_search_step);
+	value->valid_result_count = PIN(valid_result_count, 0, k_maximum_valid_result_count);
+	value->public_player_count = PIN(public_player_count, 0, k_maximum_public_player_count);
 }
 
 // Sets matchmaking progress to waiting for members to be ready and clears all counts and timers.

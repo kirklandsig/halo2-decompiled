@@ -5,9 +5,7 @@
 #define PHYSICS_CONSTRAINT_ITERATOR_H
 
 #include "base_definitions.h"
-
-struct s_physics_model_shape_key;
-struct s_impact_tag_block;
+#include "impacts.h"
 
 /* The caller sets physics to the model tag data before beginning. The adjacent type and index
    form the key for the current joint. */
@@ -16,13 +14,6 @@ struct s_physics_constraint_iterator
 	byte *physics;
 	short type;
 	short index;
-};
-
-/* The iterator reads each joint block as a count and the address of its first element. */
-struct s_physics_constraint_block
-{
-	long count;
-	byte *elements;
 };
 
 /* Selects the first joint, or leaves the iterator at the end if all blocks are empty. */
@@ -41,12 +32,12 @@ s_impact_tag_block *physics_model_constraint_block_get(
 PRIVATE inline byte *physics_model_constraint_iterator_get_element(
 	s_physics_constraint_iterator *iterator, long *element_size)
 {
-	s_physics_constraint_block *block = (s_physics_constraint_block *)physics_model_constraint_block_get(
+	s_impact_tag_block *block = physics_model_constraint_block_get(
 		iterator->physics, (s_physics_model_shape_key const *)&iterator->type, element_size);
 
 	if (iterator->index >= block->count)
 		return NULL;
-	return block->elements + iterator->index * *element_size;
+	return block->address + iterator->index * *element_size;
 }
 
 #endif

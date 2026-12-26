@@ -93,6 +93,7 @@ long pending_message_add(long size, s_pending_request *request, void *data)
 		crc_new_inlined((dword *)data);
 		crc32_add_bytes((dword *)data, data, size);
 	}
+	// As in the original, a full table or queue leaves NONE as a write index.
 	g_pending_messages[index].size = size;
 	g_pending_messages[index].data = data;
 	g_pending_messages[index].request = request;
@@ -117,6 +118,7 @@ long pending_message_add_received(s_pending_request *request, void *data, long s
 		slot = g_pending_message_queues[_pending_queue_receiving][i] == NONE ? i : slot;
 		i++;
 	} while (slot == NONE);
+	// As in the original, a full table or queue leaves NONE as a write index.
 	g_pending_messages[index].task_index = NONE;
 	long message_size = *(long volatile *)&size;
 	g_pending_messages[index].request = request;
@@ -206,6 +208,7 @@ void pending_message_transfer_finished(long status, long task_index)
 			break;
 		}
 	}
+	// As in the original, an unmatched task reads the entry before the table.
 	s_pending_message *message = &g_pending_messages[index];
 	long type = online_task_get_unchecked(message->task_index)->type;
 	dword total_size = 0;

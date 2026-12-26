@@ -9,7 +9,23 @@
 
 enum { k_obstacle_list_capacity = 64 };
 
+#define k_obstacle_flag_ignore_on_retry 1
+#define k_obstacle_flag_overlaps_goal 2
+#define k_obstacle_flag_destructible 8
+#define k_obstacle_flag_smashable 0x10
+#define k_obstacle_flag_jumpable 0x20
+#define k_obstacle_flag_vaultable 0x40
+#define k_obstacle_flag_climbable 0x80
+#define k_obstacle_flag_leapable 0x100
+#define k_obstacle_flag_friendly_vehicle 0x200
+
 #define k_obstacle_collect_ignore 1 /* Apply the path's maximum ignore priority. */
+#define k_obstacle_collect_jump 2
+#define k_obstacle_collect_smash 4
+#define k_obstacle_collect_vault 8
+#define k_obstacle_collect_leap 0x10
+#define k_obstacle_collect_climb 0x20
+#define k_obstacle_collect_destructible 0x40
 
 /* One circle in the actor's obstacle list. Bit 0 lets a retry ignore a biped moving ahead or the attractor.
    A retry can reassign bit 0 to destructible objects (bit 3) in one group. Bit 1 marks overlap with
@@ -38,9 +54,16 @@ struct s_obstacle_list
 };
 
 struct s_path_settings;
-struct s_obstacle_hit;
 struct s_path_search_state;
 struct s_actor_point_entry;
+
+/* A ray hit identifies the nearest obstacle and its group. */
+struct s_obstacle_hit
+{
+	real distance;
+	short index;
+	short group;
+};
 
 /* Return the first circle containing point after expansion by radius, including the rim.
    Skip ignore_index and return NONE if no circle qualifies. */

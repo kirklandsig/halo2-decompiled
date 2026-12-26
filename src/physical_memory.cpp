@@ -186,17 +186,6 @@ long physical_memory_used_pages(s_page_cache_allocator *physical, long age)
 	return used_pages;
 }
 
-/* offset is the first page of the span. previous is the block to insert after, or NONE to insert
-   at the head. A gap can separate that block from offset. The span's time is the most recent use
-   of any block in it, or zero for free space. */
-struct s_block_candidate
-{
-	long previous;
-	dword time;
-	long offset;
-	long pages;
-};
-
 #define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 struct s_physical_block_iterator
@@ -354,8 +343,7 @@ long __stdcall physical_memory_allocator_reserve(s_page_cache_allocator *physica
 							}
 							break;
 						case _page_cache_weighs_age_and_size:
-							better = physical_memory_candidate_is_better(physical,
-								(s_block_candidate_view *)candidate, (s_block_candidate_view *)&best);
+							better = physical_memory_candidate_is_better(physical, candidate, &best);
 							break;
 						case _page_cache_frees_oldest:
 							better = earlier_candidate(candidate, &best);

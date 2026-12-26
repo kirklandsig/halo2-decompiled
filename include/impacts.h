@@ -8,7 +8,8 @@
 #include "real_math_types.h"
 #include "layout_checks.h"
 
-/* A 16-bit index selects a global material. NONE means no material is set. */
+/* A 16-bit index selects a global material. NONE means no material is set.
+   Particle births use c_particle_surface_material for implicit conversion from a short. */
 class c_surface_material_index
 {
 public:

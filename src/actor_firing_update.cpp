@@ -73,14 +73,6 @@ enum
 	k_minimum_shot_delay_ticks = 2
 };
 
-enum
-{
-	_unit_input_main_primary_bit = 16,
-	_unit_input_main_secondary_bit = 17,
-	_unit_input_offhand_primary_bit = 21,
-	_unit_input_offhand_secondary_bit = 22
-};
-
 #define k_target_change_distance_squared 0.25f
 #define k_special_delay_variation_seconds 1.5f
 #define k_fire_sight_check_seconds 0.33f

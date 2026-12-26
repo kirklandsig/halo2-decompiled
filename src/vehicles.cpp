@@ -467,7 +467,7 @@ struct s_vehicle
 	long ground_sector_index;
 	long unknown3c4;
 	long ground_object_index;
-	long ground_node_index;
+	long ground_bsp_key;
 	point3f support_position;
 	real root_speed;
 	real root_throttle;
@@ -695,7 +695,7 @@ void __stdcall vehicle_on_physics_detached(long vehicle_index)
 	vehicle->ground_surface_index = NONE;
 	vehicle->ground_object_index = NONE;
 	vehicle->ground_sector_index = NONE;
-	vehicle->ground_node_index = NONE;
+	vehicle->ground_bsp_key = NONE;
 
 	// Invalidate all overlays so the next graph lookup fills them again.
 	vehicle->animation_graph_index = NONE;
@@ -1488,7 +1488,7 @@ bool __stdcall vehicle_on_simulation_tick(long vehicle_index)
 	vehicle->ground_surface_index = NONE;
 	vehicle->unknown3c4 = NONE;
 	vehicle->ground_object_index = NONE;
-	vehicle->ground_node_index = NONE;
+	vehicle->ground_bsp_key = NONE;
 	object_get_center_of_mass(vehicle_index, &vehicle->support_position);
 	result |= changed;
 	return result;
@@ -1751,7 +1751,7 @@ void vehicle_set_fixed_motion(long vehicle_index, bool fixed_motion)
 	}
 }
 
-// node_index here holds the packed BSP key at 0x48. Its low byte selects the object's node.
+// The low byte of the BSP key selects the object's node.
 struct s_vehicle_ground_collision
 {
 	byte unknown00[8];
@@ -1762,14 +1762,14 @@ struct s_vehicle_ground_collision
 	long structure_index;
 	long object_index;
 	byte unknown44[4];
-	long node_index;
+	long bsp_key;
 	byte unknown4c[4];
 	long surface_index;
 	byte unknown54[0x5c - 0x54];
 };
 
 CHECK_SIZE(s_vehicle_ground_collision, sizeof(s_collision_test_result));
-CHECK_OFFSET(s_vehicle_ground_collision, node_index, 0x48);
+CHECK_OFFSET(s_vehicle_ground_collision, bsp_key, 0x48);
 
 // Cache one downward ray per tick for ground vehicles. A miss returns the vehicle position
 // but leaves the cached hit unchanged for later callers that tick.
@@ -1810,11 +1810,11 @@ void vehicle_get_ground_location(
 			vehicle->support_position = collision.point;
 			vehicle->ground_surface_index = collision.surface_index;
 			vehicle->ground_object_index = collision.object_index;
-			vehicle->ground_node_index = collision.node_index;
+			vehicle->ground_bsp_key = collision.bsp_key;
 			if (collision.surface_index != NONE)
 			{
 				vehicle->ground_sector_index = pathfinding_find_contact_sector(collision.structure_index, collision.surface_index,
-					collision.object_index, collision.node_index,
+					collision.object_index, collision.bsp_key,
 					&collision.point);
 			}
 			else
@@ -1838,7 +1838,7 @@ void vehicle_get_ground_location(
 		}
 		if (bsp_key)
 		{
-			*bsp_key = vehicle->ground_node_index;
+			*bsp_key = vehicle->ground_bsp_key;
 		}
 		if (sector_index)
 		{

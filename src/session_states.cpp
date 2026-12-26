@@ -132,7 +132,7 @@ bool c_session_state_none::update()
 		session_owner->data_size = 0;
 		session_owner->state_change_pending = true;
 		session_owner->requested_state = _session_manager_state_pre_game;
-		long *data = session_owner->data;
+		long *data = session_owner->transition_data;
 		*data = 0;
 		// Never true here. The original writes session_owner_request_state out with a size of zero.
 		if (session_owner->data_size > 0)
@@ -677,7 +677,7 @@ bool c_session_state_joining::update()
 		session_owner->state_change_pending = true;
 		session_owner->requested_state = _session_manager_state_pre_game;
 		session_owner->data_size = 0;
-		long *data = session_owner->data;
+		long *data = session_owner->transition_data;
 		*data = 0;
 		if (session_owner->data_size > 0)
 		{
