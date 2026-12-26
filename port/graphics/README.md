@@ -83,7 +83,7 @@ paths, and the tests compare the two pixel for pixel.
 | **Frames left out, measurements, notes** | |
 | `graphics_frames.c` | which presented frames are drawn |
 | `graphics_time.c`, `graphics_slow.c` | where a frame's time goes; the log's line for a slow frame |
-| `blank_wait.cpp` | the game's own wait for the display, with its time counted as such |
+| `blank_wait.cpp` | the game's own wait for the display. The console's is a loop that keeps the processor busy for most of a picture; here the thread sleeps until the same blank |
 | `graphics_record.c`, `graphics_passed.c` | a record of the words the game writes into the push buffer itself; the device's own list of what the game sets and it does not carry out |
 | **Headers** | |
 | `graphics.h` | the headers by subject, all of them, for tests and other folders; a file here includes those it uses. `graphics_core.h` is what every file needs. Those with `_internal.h`, `graphics_present.h` and `graphics_stages.h` are for the few files their first lines name. `graphics_test_calls.h` and `pixel_counts.h` have what the tests ask the device besides the game's calls: its counts and switches |
@@ -845,7 +845,7 @@ run that only turns a setting must leave the very same pictures and depth words.
 | names, settings | the screens in `test.py` | every name the device defines is one the game uses, with the symbol a game object refers to; the settings told here are those the files read |
 | calls | `device_test.cpp` | each of the 89 names does what its callers rely on; start-up, reset and shutdown in the game's order; memory level over forty resets |
 | push record | `record_test.cpp` | the recorder's table for each of the five writers |
-| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
+| host programs | `host/program_test.c`, `wide_test.c`, `stream_test.c`, `limits_test.c`, `shapes_test.c`, `slow_test.c`, `blank_test.c`, `decode_test.c`, `fraction_test.c` | random vertex programs, triangles, streams, lists and textures: every faster form gives the plain one's bits, not-a-number included; the device at its limits; a damaged file of shapes; the words of a slow frame's line; every depth word to a depth buffer's fraction and back; one over every fraction, and its square root, in the shaders' exact steps, and every whole number over a constant |
 | numbers C leaves open | the same and `code_test.c`, on a build that stops at them | no number too large for its whole number, no address past the end |
 | the frame's pixels | `frame_test.cpp`, about twenty ways | clears, viewports, locks, the flip, the window on its library's dummy driver, the frame file on its thread, no Vulkan device to be had |
 | geometry | `draw_test.cpp`, the same ways and the vertex settings | primitives of every kind the game gives, lines (48 anywhere against the console's rule), points, push words, streams, reused vertices |

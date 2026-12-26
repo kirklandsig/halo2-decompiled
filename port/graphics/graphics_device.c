@@ -40,6 +40,8 @@ static D3DVBLANKDATA port_vblank_data;
    at, for D3DDevice_Swap's pace */
 static pthread_mutex_t port_blank_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t port_blank_signal = PTHREAD_COND_INITIALIZER;
+/* the same lock's: the game has been told of a blank */
+static pthread_cond_t port_blank_told = PTHREAD_COND_INITIALIZER;
 /* (the tests start the count just below 2^32: PORT_BLANKS_FROM) */
 #ifndef PORT_BLANKS_FROM
 #define PORT_BLANKS_FROM 0
@@ -190,6 +192,9 @@ static void *port_vblank_main(void *unused)
 #else
 			callback(&port_vblank_data);
 #endif
+		pthread_mutex_lock(&port_blank_lock);
+		pthread_cond_broadcast(&port_blank_told);
+		pthread_mutex_unlock(&port_blank_lock);
 	}
 	return NULL;
 }
@@ -220,16 +225,19 @@ void port_vblank_stop(void)
 	port_vblank_running = 0;
 }
 
-/* around the game's own wait for a blank (blank_wait.cpp), once a turn of its
-   main loop: its time is the picture's pace, as D3DDevice_Swap's wait is */
-void port_blank_wait_begin(void)
+/* the game's own wait for a blank (blank_wait.cpp), once a turn of its main
+   loop: until COUNT, the game's count of the blanks it was told of, has come to
+   UNTIL. The thread sleeps; the console's stood in a loop, which here would keep
+   a processor busy for most of a picture, and a phone warm. Its time is the
+   picture's pace, as D3DDevice_Swap's wait is */
+void port_blank_wait(long long const volatile *count, long long until)
 {
 	port_time_blank_wait();
 	port_time_enter(PORT_TIME_PACE);
-}
-
-void port_blank_wait_end(void)
-{
+	pthread_mutex_lock(&port_blank_lock);
+	while (*count < until)
+		pthread_cond_wait(&port_blank_told, &port_blank_lock);
+	pthread_mutex_unlock(&port_blank_lock);
 	port_time_leave();
 }
 
