@@ -256,8 +256,8 @@ fail:
 	*estimated_bits = 0;
 }
 
-// When the event leaves the queue, releases its hold on each entity. Deletion can proceed once the last
-// event that needs the entity releases it.
+// Releases the event's hold on each entity as the event leaves the queue.
+// Deletion can proceed once the last event that needs the entity releases it.
 // @retail 0x8b450
 void c_simulation_event_dispatcher::release_entity_holds(s_simulation_event_header *event)
 {
@@ -403,7 +403,8 @@ void c_control_replicator::reset(c_control_relevance_source *new_source)
 		times[i] = 0;
 }
 
-// Takes the control received last for an index. False if none has come since the last time.
+// Returns true if it copies the latest received control for this slot and clears its received bit.
+// Returns false if no new control has arrived since the last call.
 // @retail 0x8b7f0
 bool c_control_replicator::take_received_control(long index, s_simulation_control_packet *packet)
 {
@@ -556,8 +557,8 @@ void simulation_aim_target_to_object(const s_aim_target_result *source, s_object
 	}
 }
 
-// Gets the actor's unit index and its latest cached controls. Caches new controls from the authority as they arrive.
-// Returns false if no controls are cached or the cached controls have expired.
+// Returns true if it supplies the actor's unit index and unexpired controls.
+// Caches new controls from the authority as they arrive. Returns false if the cache is empty or expired.
 // @retail 0x8b660
 bool __stdcall simulation_world_actor_get_control(s_simulation_world_actor *actor, long *object_index, s_unit_control_input *output)
 {

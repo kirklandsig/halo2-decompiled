@@ -225,7 +225,8 @@ done:
 	return result;
 }
 
-// The session_mode tests from here on take an e_lobby_mode. The session_lobby tests ask about the lobby's present one.
+// Returns true for a local, System Link or online custom game.
+// The session_mode tests take an e_lobby_mode. The session_lobby tests use the lobby's current mode.
 // @retail 0x199951
 bool session_mode_is_custom_game(long mode)
 {
@@ -1004,7 +1005,8 @@ bool session_party_can_boot_player(void)
 	return result;
 }
 
-// Asks to remove a remote player from the party, together with everyone on that machine.
+// Returns true if the leader requests removal of a remote player and everyone else on that machine.
+// The request can succeed even if the machine stays in the party.
 // @retail 0x19a1d4
 bool session_party_boot_player(long player_index)
 {
@@ -1018,7 +1020,8 @@ bool session_party_boot_player(long player_index)
 	return result;
 }
 
-// Passes the party's leadership from this machine to another player's. NONE selects the first remote player.
+// Returns true if this machine transfers party leadership to another player's machine or asks the host to do so.
+// NONE selects the first remote player.
 // @retail 0x19a179
 bool session_party_transfer_leadership(long player_index)
 {
@@ -1321,8 +1324,8 @@ void __stdcall session_join_get_progress(long *string_handle, real *progress)
 	*progress = 0.0f;
 }
 
-// Requests a playlist for the party. The lobby leader also saves the choice on this machine when the request succeeds,
-// without waiting for the host.
+// Requests a playlist for the party. When the request succeeds, the leader saves the choice on this machine
+// without waiting for the host. NONE clears the party's choice and leaves the saved playlist in place.
 // @retail 0x19a0af
 void session_lobby_set_hopper(long hopper_index)
 {
@@ -1788,9 +1791,10 @@ void session_lobby_update_screen(void)
 	session_lobby_on_state_change(focused_menu, session_menu, screen_id);
 }
 
-/* Sets the game variant, the rules of a custom game, as the lobby leader. The choice stops the countdown, clears
-   the campaign difficulty and saves the variant name. A null pointer clears the variant. A variant with no game type
-   skips validation and clears the rules. */
+/* Returns true if the lobby leader requests the custom game rules, the simulation settings and a countdown stop.
+   A remote host still has to apply the requests. A null pointer clears the variant. A variant with no game type
+   skips validation and clears the rules. On success a non-null choice also requests a reset of the campaign
+   difficulty and saves the variant name. */
 // @retail 0x19a728 standard
 bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 {
@@ -1808,8 +1812,9 @@ bool __stdcall session_lobby_set_variant(s_game_variant *variant)
 	return result;
 }
 
-// Sets the campaign difficulty as the lobby leader, which stops the countdown and clears the variant.
-// Passing NONE leaves the variant in place.
+// Returns true if the lobby leader requests the campaign difficulty and a countdown stop.
+// On success the leader also asks to clear the variant unless the difficulty is NONE.
+// The result of clearing the variant does not affect the return value.
 // @retail 0x19a76d
 bool session_lobby_set_difficulty(short difficulty)
 {
@@ -2153,9 +2158,9 @@ done:
 	return result;
 }
 
-/* Requests a countdown of the given number of seconds when the leader starts a ready game. While the timer runs
-   above minimum, each press requests one second less. True means that the request was made. Another machine that
-   hosts the party still has to apply it. */
+/* Returns true if a local user requests a start or a shorter countdown.
+   The leader starts a ready game with the given number of seconds. While the timer runs above minimum,
+   each press requests one second less. Another machine that hosts the party still has to apply the request. */
 // @retail 0x19a78e
 bool session_lobby_advance_countdown(long controller, long countdown, long minimum)
 {
@@ -2187,8 +2192,9 @@ bool session_lobby_advance_countdown(long controller, long countdown, long minim
 	return result;
 }
 
-/* Asks to stop or delay a running countdown. The leader stops it. Other players can delay it by requesting a new time
-   in seconds, and the lobby tells who did. True means that the request was made. */
+/* Returns true if a local user requests a stop or a delay to a running countdown.
+   The leader requests a stop. Other players can request a new time in seconds while the lobby shows the countdown.
+   The lobby identifies the player who delays the start. */
 // @retail 0x19a7e9
 bool session_lobby_interrupt_countdown(long controller, long seconds)
 {
@@ -2300,7 +2306,8 @@ long session_lobby_hopper_status(long eligibility)
 	return result;
 }
 
-// Tells the party whether its leader edits the game settings. Other players then see a different waiting message.
+// Returns true if the leader sets its editing flag or asks the host to set it.
+// Other players see a different waiting message while the leader edits the game settings.
 // @retail 0x199e7e
 bool session_leader_set_editing(byte leader_edits)
 {
@@ -2317,8 +2324,8 @@ bool session_leader_set_editing(byte leader_edits)
 	return result;
 }
 
-// Sets who may join the party, an e_lobby_privacy. Only the party leader can. Any value but open and invite-only
-// closes the party to new join requests.
+// Returns true if the party leader sets who may join or asks the host to do so.
+// The choice is an e_lobby_privacy. Any value except open or invite-only closes the party to new join requests.
 // @retail 0x19a148
 bool session_lobby_set_privacy(long privacy)
 {
@@ -2339,7 +2346,7 @@ bool session_lobby_set_privacy(long privacy)
 	return network_session_interface_set_privacy(session_privacy);
 }
 
-// Asks for an early end of the party's game as its leader.
+// Returns true if the party leader requests an early end to the current game.
 // @retail 0x19a1bd
 bool session_party_request_game_end(void)
 {
@@ -2350,8 +2357,8 @@ bool session_party_request_game_end(void)
 	return result;
 }
 
-// Requests a map for the party and a stop to the countdown. The lobby leader saves the map ID without waiting
-// for the host.
+// Returns true if the lobby leader requests both a map for the party and a stop to the countdown.
+// Only then does the leader save the map ID, without waiting for the host.
 // @retail 0x19a6f2
 bool session_lobby_set_map(long campaign_id, long map_id)
 {
@@ -2473,8 +2480,9 @@ void session_party_return_to_lobby(void)
 		network_session_manager_return_to_lobby();
 }
 
-// Selects the campaign level played last if it is still available, otherwise the first playable level.
-// The leader selects that map for the party and sets normal difficulty.
+// Selects the last chosen campaign level or the default if no choice is saved.
+// A level below the first playable level or missing from the catalog gives way to the first playable level.
+// If that level is available, the leader selects the map for the party and sets Normal difficulty.
 // @retail 0x199a92
 void session_lobby_select_campaign(void)
 {

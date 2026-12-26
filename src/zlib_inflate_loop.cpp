@@ -16,7 +16,9 @@ enum
 /* Takes the next input byte of a stream. The caller has checked that there is one. */
 #define INFLATE_NEXT_BYTE(stream) ((stream)->input_left--, (stream)->total_input++, *(stream)->input++)
 
-/* Decodes the stream's blocks into its output. Returns 1 after the last block, -3 if the data is damaged. */
+/* Decodes blocks into the stream's output until it finishes, runs out of input or output space, or fails.
+   The caller passes its current result in case the decoder makes no progress. Returns _zlib_stream_end
+   after the last block, _zlib_ok on a pause after progress, or _zlib_data_error for damaged data. */
 long __stdcall zlib_block_decoder_run(s_block_state *blocks, s_inflate_stream *stream, long result);
 
 // Resumes unpacking a stream until it finishes, needs more input or output space, needs a dictionary or fails.

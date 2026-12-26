@@ -1,5 +1,6 @@
-/* Points, directions, colors and transforms shared by the game and renderer.
-   The game also uses these helpers to draw random numbers and check incoming values. */
+/* Defines the points, directions, colors and transforms shared by the game and renderer.
+   Start with point2f and point3f for the types. The inline math starts at real_truncate.
+   The random draws start at random_next. real_value_is_finite checks incoming values. */
 
 #ifndef REAL_MATH_TYPES_H
 #define REAL_MATH_TYPES_H
@@ -218,8 +219,9 @@ extern short const g_projection_inverse_axis_table[k_real_projection_count][k_re
 /* Converts a real to an integer, dropping the fraction. The assembly block matches the original's code. */
 #if GAME_BUILD
 #include "float_rounding.h"
-/* The instruction reads a float from memory. On ARM the port also supplies
-   its result for a NaN or a number outside the range of a signed long. */
+/* Converts a real to a signed long by dropping the fraction. The console instruction
+   reads a float from memory. On ARM the port also supplies the instruction's result
+   for a NaN or a number outside the range of a signed long. */
 __forceinline long real_truncate(real number)
 {
 #ifdef PORT_TRUNCATE
@@ -350,13 +352,15 @@ static inline dword random_next(dword *seed)
 	return *seed >> k_random_result_shift;
 }
 
-/* Advances the seed even for range zero. A positive range gives an index from 0 to range - 1. */
+/* Returns a random index from 0 to range - 1 for a positive range.
+   A zero range returns 0 and still advances the seed. */
 static inline short random_index(dword *seed, short range)
 {
 	return (short)((random_next(seed) * range) >> k_random_result_shift);
 }
 
-/* The same step as random_next. file and line have no effect. */
+/* Advances the seed and returns its high 16 bits, just like random_next.
+   file and line have no effect. */
 static inline dword _random(dword *seed, char const *file, long line)
 {
 	*seed = k_random_multiplier * *seed + k_random_increment;

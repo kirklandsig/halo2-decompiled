@@ -64,7 +64,7 @@ public:
 	virtual long get_update_field_count();
 	virtual long get_creation_update_mask();
 
-	/* Allow 145 bits for creation. */
+	/* Write the estimated creation size of 145 bits through bits. */
 	virtual void estimate_creation_bits(long entity, long observers, long *bits);
 	virtual void describe_creation(s_creation_request *request, long observers, long buffer_size, char *buffer);
 
@@ -75,7 +75,9 @@ public:
 	virtual void write_creation_data(long data_size, s_entity_info *info, long observers, s_bitstream *stream);
 	virtual bool read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream);
 
-	/* Omits the vehicle and seat until the receiving machine knows the vehicle entity. */
+	/* Write as much of the requested update as fits and return true if the update can be written.
+	   Success can leave every requested group unwritten. With observers, defer the vehicle and seat
+	   until the receiving machine knows the vehicle entity. */
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
 		long state_size, long state, long observers, long output_stream, long reserved_bits);
 	/* Set bits through read_flags. Reject invalid fields, conflicting controllers or a truncated update. */
@@ -85,7 +87,9 @@ public:
 	   Clear these fields and the smoothing data in both states even on a mismatch. */
 	virtual bool compare_states(long first_state, long second_state, long unused);
 
-	/* Start on foot, unarmed, aiming forward, with the grenades from the unit definition. */
+	/* Build the initial unit state and return true if the common object state can be built.
+	   Start on foot, unarmed and aiming forward. Use the grenades from the unit definition
+	   if the type is valid and the count is nonnegative. */
 	virtual bool initialize_state(long data_size, long info, long state_size, s_entity_data *state);
 
 	/* Update the unit's identifier and advance the salt on its vehicle reference. */
@@ -132,7 +136,8 @@ public:
 	/* Replace the flags with the groups read. Return false for an empty update. */
 	virtual bool read_update(long is_creation, dword *flags, long state_size, void *state, s_bitstream *stream);
 
-	/* Compare only the speed multiplier and clear it in both states even on a mismatch. */
+	/* Return true if the speed multipliers differ by less than one network step.
+	   Compare no other fields. Clear the multiplier in both states even on a mismatch. */
 	virtual bool compare_states(s_game_engine_player_update *first, s_game_engine_player_update *second, long unused);
 	virtual bool always_succeeds(long first, long second, long unused) { return true; }
 
@@ -141,8 +146,9 @@ public:
 
 	/* Ask the current game engine for the player's initial state. */
 	virtual bool initialize_state(long data_size, short *creation, long state_size, long state);
-	/* flags is the address of the requested field mask. The game engine replaces it with the
-	   fields written. Return false without an owning player. */
+	/* Collect changes to the player's state and return true if a player owns the entity.
+	   flags points to the requested field mask. The game engine replaces that mask with
+	   the fields it writes. */
 	virtual bool collect_state_changes(s_entity_slot *entity, long flags, long state_size, long state);
 
 	/* Refresh the identifier only in the slot that still refers to this entity index. */
@@ -179,7 +185,7 @@ public:
 	virtual void estimate_update_bits(long entity, long pending_update, long *bits);
 
 	virtual void write_creation_data(long data_size, void const *creation, long observers, s_bitstream *stream);
-	/* Reject an incomplete group number or NONE. */
+	/* Read the group number and return true for a complete number other than NONE. */
 	virtual bool read_creation_data(long data_size, short *group_index, s_bitstream *stream);
 
 	virtual bool write_update(long is_creation, long requested_flags, dword *written_flags,
@@ -207,9 +213,10 @@ public:
 	virtual bool apply_update(s_entity_slot *entity, long flags, long state_size, long state);
 	/* Reset the entity's group number to NONE. */
 	virtual bool remove_from_game(s_entity_slot *entity);
-	/* A new host asks here whether it can keep the entity, as c_simulation_entity_definition::is_valid does for
-	   every type. A surface group always can. The answer also records the entity's identifier for groups
-	   0 to 7, and other numbers have no effect. */
+	/* Always return true so a new host can keep the surface group.
+	   The host calls c_simulation_entity_definition::is_valid for every entity type.
+	   This call also records the entity's identifier for groups 0 to 7.
+	   Other group numbers have no effect. */
 	virtual bool is_valid(s_entity_slot *entity);
 
 	/* Write update relevance and period to the caller's buffer. */

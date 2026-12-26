@@ -34,8 +34,9 @@ struct s_postgame_player
 	/* The row uses default colors when the results list no team for this player. */
 	bool has_no_team;
 	byte unknown75[3];
-	/* The player's level online. It is NONE unless the game came from a matchmaking playlist that limits
-	   who can join as a party, such as one for solo players (session_hopper_has_party_limits). */
+	/* The player's online level from the final results. It is NONE unless the live party's playlist
+	   limits party size when the report is built (session_hopper_has_party_limits).
+	   A playlist for solo players is one example. */
 	long level;
 	/* The total includes every medal earned, even those omitted from the display. */
 	long medal_count;

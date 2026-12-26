@@ -26,7 +26,8 @@ char *saved_game_storage_get_root(long memory_unit, char *buffer, short capacity
 	return buffer;
 }
 
-// Appends the filename for a save type to a directory that includes its trailing backslash.
+// Writes the directory and the save type's filename into path and always returns true.
+// The directory must include its trailing backslash.
 // @retail 0x216d70
 bool saved_game_compose_file_path(const char *directory, char *path, long type)
 {

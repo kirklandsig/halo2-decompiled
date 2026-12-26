@@ -2,6 +2,7 @@
 // Finds the clusters a camera, light or shadow reaches and collects their geometry instances,
 // objects and lights. The file also submits clusters and instances for drawing.
 // Start at visibility_query_run, at the end.
+// Two other helpers decode packed color components for bitmaps and smooth transitions between scenario values.
 
 #include "object_search_marks.h"
 #include "object_tag_definitions.h"
@@ -88,15 +89,16 @@ enum
 	k_light_query_overlap_limit = 256
 };
 
-// Returns whether the query found a cluster, given by its index in the level.
+// Returns true if the query recorded the cluster's level index in its visibility bits.
+// A query that skips geometry leaves these bits clear even for clusters it reaches.
 // @retail 0x1321f0
 bool visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query)
 {
 	return (query->flags[cluster_index >> k_visibility_word_shift] & (1 << (cluster_index & k_visibility_bit_mask))) != 0;
 }
 
-// Compares two positions in the query results for sorting. Returns true if the first cluster
-// has the higher level cluster index.
+// Returns true if the first cluster has the higher level index.
+// The two arguments are positions in the query results being sorted.
 // @retail 0x134950
 bool __stdcall visibility_cluster_sort_compare(long first, long second, void const *context)
 {
@@ -862,7 +864,8 @@ void __stdcall visibility_submit_instances(s_visibility_query *query)
 	}
 }
 
-// Appends an item with its flags and cluster mask index. Returns false if only the last slot is free, which stays so.
+// Returns true if it appends the item with its flags and cluster mask index.
+// The last slot stays free. If no other slot is available, the function returns false.
 // This is c_entry_list::add once more, for the one place where the original has it inline.
 __forceinline bool visibility_append(c_entry_list *list, long index, short flags, short cluster_mask_index)
 {
@@ -886,9 +889,10 @@ static inline c_entry_list *visibility_filter_instance_list(s_visibility_query c
 	return query->filter->lists[_visibility_list_instances];
 }
 
-// Fills in the lists of clusters and instances from the found clusters. All of those are marked in flags and
-// indices, but only clusters with geometry enter the list. If the filter's query has not found such a cluster, its
-// instances are skipped too.
+// Builds the cluster and instance lists from the clusters the search reaches.
+// A query that skips geometry leaves both lists empty and records no cluster bits or indices.
+// Otherwise it records every reached cluster in flags and indices. Only clusters with geometry enter
+// the cluster list. If the filter misses such a cluster, this pass also skips its instances there.
 // @retail 0x134390
 void __stdcall visibility_gather_clusters_and_instances(s_visibility_query *query)
 {
@@ -1132,9 +1136,9 @@ void __stdcall visibility_gather_objects_and_lights(s_visibility_query *query)
 #define CLUSTER_FIRST_VOLUME(cluster, camera) \
 	(((short const *)(cluster))[(camera) + (long)(offsetof(s_visible_cluster_volumes, heads) / sizeof(short))])
 
-// Records where the filter's view volumes overlap those of one query camera in a cluster that both queries found.
-// Returns whether any overlap. Running out of records returns false even if an earlier pair overlapped.
-// filter_camera must be zero.
+// Records overlaps in a shared cluster and returns true if it finds at least one and finishes testing all pairs.
+// It compares the filter's view volumes with those of one query camera. Running out of records returns false
+// even if an earlier pair overlapped. filter_camera must be zero.
 // @retail 0x132780
 bool visibility_volumes_clip_in_cluster(s_visible_cluster_collection const *filter_context,
 	s_visible_cluster_collection const *query_context,

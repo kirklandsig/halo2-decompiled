@@ -15,7 +15,8 @@
 
 #define k_swarm_death_reset_seconds 2.0f
 
-/* The inline form of swarm_creature_iterator_next. */
+/* Returns the next creature's object, saves its index and advances to the following creature.
+   Returns NULL at the end. This is the inline form of swarm_creature_iterator_next. */
 PRIVATE __forceinline s_handler_object_view *swarm_creature_iterator_advance(s_ai_object_iterator *iterator)
 {
 	s_handler_object_view *object = NULL;
@@ -66,8 +67,8 @@ void __stdcall swarm_update(long actor_index)
 /* Revives the dead biped that a creature rides and tries to give it an actor in the swarm leader's squad.
    Consumes the creature even if actor creation fails.
    If the leader belongs to a clump, a group of nearby actors of one team who share what they observe, the new
-   actor joins it and learns of the leader's target. With or without a clump, the new actor may be removed as
-   the leader may (is_cleanup_eligible). */
+   actor joins it and learns of the leader's target if known. With or without a clump, if the leader is eligible
+   for cleanup, the game may also remove the new actor when no player is near it or sees it. */
 // @retail 0x28fe50
 void __stdcall swarm_creature_convert_parent_unit(long object_index)
 {
@@ -125,7 +126,7 @@ enum
 	_creature_controller_swarm = 0
 };
 
-// Hands out the velocity of the creature's pending leap, once.
+// Returns true when it copies the creature's pending leap velocity and clears the pending request.
 // Returns false if a swarm does not control the creature or no velocity is waiting.
 // @retail 0x211680
 bool creature_get_pending_launch_velocity(long object_index, point3f *velocity)

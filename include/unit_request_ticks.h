@@ -71,7 +71,8 @@ struct s_unit_actions
 	long smash_target_index; /* Object index of the obstacle. NONE ends the action without a blow. */
 	short smash_ticks; /* Ticks until the blow. */
 	short revival_hold_ticks;
-	vector3f leap_target; /* Copied as a vector, then read as a destination point by both ballistic solves. */
+	vector3f leap_target; /* Copied as a vector. The leap uses this destination point to find the minimum launch speed
+	                       and then the launch direction. */
 
 	long melee_name; /* Strike animation or NONE. */
 	byte suppress_melee_hit_damage; /* A replicated strike still plays its impact. */

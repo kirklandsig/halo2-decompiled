@@ -145,9 +145,10 @@ bool __fastcall simulation_world_queue_block(
 void __stdcall simulation_world_create_view(
 	short type, const s_machine_address *address, long machine_index, long unused);
 
-/* Updates a player's connection statistics and returns whether the record changed. The authority uses the remote
-   player's view, or a trimmed mean of all views for a local player. Unavailable measurements become zero, as do all
-   on a client. Without a simulation the record is untouched. */
+/* Updates a player's connection statistics and returns true if the record changed.
+   The authority uses the remote player's view. For a local player it averages successful readings
+   after dropping the configured fraction at each end of the sorted values.
+   A player with no readings gets zeros. Clients clear the record. Without a simulation it stays untouched. */
 bool __fastcall simulation_update_player_connection_statistics(
 	long player_index, s_player_connection_statistics *entry);
 

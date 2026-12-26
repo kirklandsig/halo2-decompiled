@@ -1,5 +1,7 @@
-/* Draws a view. render_view_passes sets the order of the passes, and other functions here draw lights, object
-   shadows, sky, weather, lens flares, small placed models and the screen transition. */
+/* Draws a view. Start with render_view_passes for the order of the passes. Other functions draw lights,
+   object shadows, sky, weather, lens flares, small placed models and the screen transition.
+   This header also covers detail and fades by distance, shader inputs, vertex formats and projection
+   onto the screen. */
 
 #ifndef RENDER_LIGHTS_SHADOWS_SKY_H
 #define RENDER_LIGHTS_SHADOWS_SKY_H
@@ -64,7 +66,8 @@ extern byte g_lens_flare_depth_test_enabled;
 extern s_saved_lens_flare_list g_lens_flare_glow_list;
 extern s_octree_output g_placement_visible_cells[k_placement_visible_cell_limit];
 
-/* Two to four views reduce detail and disable shadows, glow, placements and the two extra
+/* Sets rendering detail and enables or disables passes according to the number of views.
+   Two to four views reduce object detail and disable shadows, glow, placements and the two extra
    passes around the lights. */
 void __fastcall render_set_split_screen_detail(long view_count);
 
@@ -100,13 +103,15 @@ void __fastcall sky_model_render(void);
 /* Gets the scale of the current sky's model, or 1 when there is none. */
 real __fastcall sky_get_scale(void);
 
-/* Moves matrices into the space of the current sky: adds offset to each position, then rotates, scales and
-   shifts them. Returns false without writing out if the view has no active sky. */
+/* Transforms the matrices into sky space and returns true if the view has an active sky.
+   Adds offset to each position, then rotates, scales and shifts it. Without an active sky,
+   returns false and leaves out untouched. */
 bool __stdcall sky_transform_matrices(
 	vector3f const *offset, transform4x3f const *matrices, transform4x3f *out, long count);
 
-/* Moves an object's node matrices, taken relative to its position, into the space of the current sky. Returns false
-   without writing out if the view has no active sky. */
+/* Transforms the object's node matrices into sky space and returns true if the view has an active sky.
+   Subtracts the object's position from each node position before applying the sky transform.
+   Without an active sky, returns false and leaves out untouched. */
 bool __fastcall sky_object_transform_nodes(
 	long object_index, long count, transform4x3f const *matrices, transform4x3f *out);
 
@@ -120,9 +125,9 @@ void __fastcall lens_flare_record_unpack(
 	s_lens_flare_record const *record, long *tag, point3f *position, vector3f *direction, color3f *color,
 	real *alpha, real *amount, real *scale);
 
-/* Queues a lens flare for the player's view. Returns true if the flare gets a visibility slot, which counts how
-   much of it can be seen. Skips missing tags, nonpositive alpha and flares excluded by strength, camera mode
-   or distance. */
+/* Queues a lens flare for the player's view and returns true if it gets a visibility slot.
+   The slot tracks how much of the flare can be seen. Skips missing tags, nonpositive alpha and flares
+   excluded by strength, camera mode or distance. */
 bool __fastcall lens_flare_queue_for_view(
 	long tag, bool for_first_person, long kind, long owner_index, long flare_index, point3f const *position,
 	vector3f const *direction, color3f const *color, real alpha, real amount, real scale);
@@ -210,14 +215,16 @@ long __fastcall vertex_element_get_size(long format);
    out[2] and distance relative to the far plane to out[3], both scaled and clamped to 0 through 16777215. */
 void __fastcall screen_quad_get_vertex_position(real const *rectangle, real const *fractions, real *out, real distance);
 
-/* Gives one attribute of a screen quad's corner, by its e_screen_quad_attribute: the position, the coordinates of
-   one of four textures or the plain coordinates. Those of a texture are shifted and scaled and can be pulled
-   toward the center. An unavailable coordinate returns false. */
+/* Returns true if it writes the requested attribute of a screen quad or grid vertex.
+   e_screen_quad_attribute selects the position, the coordinates of one of four textures or the plain
+   coordinates. Texture coordinates are shifted and scaled and can be pulled toward the center.
+   A missing texture or unknown attribute returns false. */
 bool __stdcall screen_quad_get_vertex_attribute(
 	long attribute, real const *rectangle, real const *coordinates, real *out, real const *parameters);
 
-/* Projects a sphere to the screen. Writes pixel x and y and two depths to screen, and pixel half-width and
-   half-height to extent. Returns false without writing either array unless radius and clip-space z are positive. */
+/* Projects a sphere to the screen and returns true if the radius and the center's clip-space z are positive.
+   Writes pixel x and y and two depths to screen, and pixel half-width and half-height to extent.
+   Otherwise returns false without writing either array. */
 bool __fastcall render_project_sphere_to_screen(point3f const *point, real radius, real *screen, real *extent);
 
 /* Gives the width and height scales of one sprite of a beam, which stretch it by the angle between the beam and the
@@ -231,10 +238,11 @@ void __fastcall beam_get_facing_stretch(
 /* Moves the red, green and blue of a packed color toward the target, each by at most step. */
 void __fastcall packed_color_approach(dword *current, dword const *target, real step);
 
-/* Moves current toward target: turns it by the fraction step of the angle between them and moves its length by at
-   most step. The angle comes from the dot product of the vectors divided by their lengths clamped to
-   [0.0001, 10], so it is the true angle only for lengths up to 10. If a vector is no longer than 0.0001 or
-   that product has a magnitude of 0.9999 or more, each component changes by at most step instead. */
+/* Turns current toward target and adjusts its length. Divides each vector by its length clamped to
+   [0.0001, 10]. The turn is step times the arccosine of the resulting dot product.
+   The clamped length changes by at most step. Above 10 the angle can differ from the true angle,
+   and the actual length can change by more than step. If either length is at most 0.0001 or the
+   dot product has magnitude 0.9999 or more, each component changes by at most step instead. */
 void __fastcall vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step);
 
 #endif

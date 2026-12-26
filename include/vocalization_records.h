@@ -27,7 +27,10 @@ enum
 #define k_dialogue_look_seconds 1.5f
 #define k_dialogue_look_extra_seconds 1.0f
 
-/* The speaker can be a bystander even when the subject is one of the participants. */
+/* The speaker can be a bystander even when the subject is one of the participants.
+   A joint partner is another actor taking part in the target's joint behavior. The joint leader type
+   restricts that choice to actors of the type that leads the target's type.
+   A clump is a group of nearby actors on the same team. The target can compete with its own clump for the line. */
 enum e_vocalization_speaker
 {
 	_speaker_target = 0,

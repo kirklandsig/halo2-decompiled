@@ -49,8 +49,9 @@ short __stdcall structure_flood_from_sphere(
 /* List the clusters that a cone reaches from cluster_index through the portals. Return the number
    written, at most maximum_count. Optional count receives the total reached, including cluster_index.
    The cone starts at point and opens along the unit direction, up to maximum_distance along that
-   axis. Supply the cosine and sine of the angle from axis to wall. A portal lets it through if the
-   portal's bounding sphere touches the cone. This search advances the cluster stamp itself. */
+   axis. Supply the cosine and sine of the angle from axis to wall. The search tests the portal's
+   bounding sphere separately against the ends of the cone and its sloping wall. It can accept a
+   sphere that misses the rim. This search advances the cluster stamp itself. */
 short __fastcall structure_flood_from_cone(
 	short cluster_index, real cosine, point3f const *point, vector3f const *direction,
 	real maximum_distance, real sine, short maximum_count, short *clusters, short *count);

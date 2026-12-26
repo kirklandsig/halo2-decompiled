@@ -25,7 +25,7 @@ public:
 class c_havok_multiray_cleanup_view
 {
 public:
-	/* The destructor. The cleanup passes 1 in flags, which also frees the memory. */
+	/* Destroys the agent. Cleanup passes 1 in flags to free its memory as well. */
 	virtual void destroy(int flags) = 0;
 
 	long size_and_reference_count; /* The two shorts of c_sized_reference_base. */

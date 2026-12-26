@@ -11,7 +11,7 @@
 #include "menu_screens.h"
 #include "player_slots.h"
 
-// Asks the main loop to quit the game. Called when a player confirms the dialog about quitting.
+// Asks the main loop to quit the game and returns true to close the dialog when a player confirms.
 // @retail 0x2323ab
 bool __stdcall pause_game_quit_confirmed(long controller_index)
 {
@@ -19,7 +19,7 @@ bool __stdcall pause_game_quit_confirmed(long controller_index)
 	return true;
 }
 
-// Asks the main loop to restart the level. Called when a player confirms the dialog about restarting.
+// Asks the main loop to restart the level and returns true to close the dialog when a player confirms.
 // @retail 0x2323b7
 bool __stdcall pause_game_restart_level_confirmed(long controller_index)
 {

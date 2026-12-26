@@ -12,7 +12,7 @@ struct s_unit_melee_hit
 	long object_index; /* NONE for a surface hit. */
 	long shatter_bit_slot; /* Bit in the structure's or instance's intact mask, or NONE. */
 	long level_instance_slot; /* Geometry instance, or NONE for the structure itself. */
-	long bsp_surface_index; /* Collision face in that BSP, or NONE without a breakable surface. */
+	long bsp_surface_index; /* Collision face in the structure or geometry instance, or NONE without a breakable surface. */
 	short material_index; /* Global material of the hit. */
 	byte unknown12[2];
 	real damage_scale; /* 0 gives minimum damage, 1 the full damage roll. */

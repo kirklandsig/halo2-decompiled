@@ -118,9 +118,10 @@ PRIVATE inline real read_aim_strength(s_bitstream *stream)
 	return result;
 }
 
-// Reads the optional aim target: two strengths, the entity aimed at and the marker on it. An absent target leaves both
-// strengths at zero and the entity and marker at NONE. For a present target the reader checks only for NONE. The 10 index
-// bits and 4 salt bits cannot form that all-ones value.
+// Reads the optional aim target and returns true if it is absent or its identifier differs from NONE.
+// An absent target leaves both strengths at zero and the entity and marker at NONE.
+// A present target supplies two strengths, an entity and an optional marker. The reader does not look up the entity.
+// The 10 index bits and 4 salt bits cannot form the all-ones value NONE.
 // @retail 0xab700
 bool simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state)
 {
@@ -244,8 +245,9 @@ PRIVATE inline real read_control_axis(s_bitstream *stream, long bits, long maxim
 	return result;
 }
 
-// Reads the controls and optional aim target. The input check rejects invalid facing, movement,
-// flags or slot choices, including the same weapon slot selected for both hands. It does not notice a stream that ran out.
+// Reads the controls and returns true if the input and any aim report pass their checks.
+// The input check rejects invalid facing, movement, flags or slot choices, including the same weapon slot
+// selected for both hands. It does not notice a stream that ran out.
 // @retail 0xab2f0
 bool simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state)
 {
@@ -345,10 +347,10 @@ PRIVATE inline void limit_motion_correction(vector3f *correction, real maximum)
 	}
 }
 
-// Changes an object's velocities so that they bring it closer to the desired placement, and gives the results without moving
-// the object. The corrections come from the transform that takes the current placement to the desired one.
-// The linear correction is 0.9 times its translation, capped at 0.05. The angular correction is
-// 5 times its rotation angle along the rotation axis, capped at length 1.
+// Computes velocities that steer an object toward the desired placement and writes them to the two results.
+// The object stays unchanged. The corrections come from the transform that takes the current placement to the desired
+// one. The linear correction is 0.9 times its translation, capped at 0.05. The angular correction is 5 times its
+// rotation angle along the rotation axis, capped at length 1.
 // @retail 0xaaca0
 void object_steer_towards_placement(long object_index, point3f const *position, vector3f const *forward, vector3f const *up,
 	vector3f const *linear_velocity, vector3f const *angular_velocity,

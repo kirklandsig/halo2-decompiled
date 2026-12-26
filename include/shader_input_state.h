@@ -34,8 +34,9 @@ struct s_light_projection_definition;
 /* light_begin_rendering fills the light fields. The shader passes share the state in data. */
 struct s_shader_input_state
 {
-	/* The light definition pointer and input masks occupy the same block. After shader_inputs_set_context
-	   changes the masks, light_apply_shader_constants reloads the pointer. */
+	/* The light definition pointer and input masks occupy the same block.
+	   light_apply_shader_constants reads the pointer again after shader_inputs_set_context
+	   changes the masks. The pointer still names the same light definition. */
 	s_light_projection_definition *light_definition;
 	/* An e_light_kind. A spherical light has no projected bitmap or cone. */
 	short light_kind;

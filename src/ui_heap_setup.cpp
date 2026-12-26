@@ -16,7 +16,8 @@ enum
 c_physical_memory_source g_ui_physical_memory_source;
 s_loop_allocator *g_ui_heap;
 
-// game_memory_switch_stage creates the pool for the stage chosen by game_memory_select_stage.
+// Creates the UI memory pool for the given stage.
+// game_memory_switch_stage calls this with the stage chosen by game_memory_select_stage.
 // Local campaigns get smaller pools than the shared stage, with extra space when connected to the online service.
 // The pool reuses gaps without moving allocated blocks.
 // @retail 0x1a474c

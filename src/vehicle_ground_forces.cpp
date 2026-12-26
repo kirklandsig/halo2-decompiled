@@ -167,7 +167,9 @@ static __inline real contact_normalize(vector3f *vector)
 	return length;
 }
 
-/* Does the same as contact_normalize, with the squares added in another order to match the original's code. */
+/* Scales the direction to unit length and returns its original length. A vector shorter than 0.0001
+   stays unchanged and gives zero. The squares are added in a different order from contact_normalize
+   to match the original's code. */
 static inline real contact_normalize_direction(vector3f *vector)
 {
 	real length = (real)sqrt(vector->j * vector->j + (vector->i * vector->i + vector->k * vector->k));

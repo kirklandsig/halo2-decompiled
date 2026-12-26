@@ -1,5 +1,6 @@
 /* The seven playable game types have separate numbers for the save file, the preset that supplies the default
-   rules and the engine that runs the match. */
+   rules and the engine that runs the match. This file also gives the size and field offsets of a game
+   variant stored as bytes by sessions and the lobby. */
 
 #ifndef SAVED_GAME_VARIANT_TYPES_H
 #define SAVED_GAME_VARIANT_TYPES_H

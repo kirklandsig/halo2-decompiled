@@ -91,11 +91,11 @@ long __fastcall sound_play_on_marker(long object_index, long marker_name, s_soun
 long __fastcall sound_play_at_marker_position(
 	long object_index, s_sound_label_play const *play, long marker_name);
 
-/* Plays the sound of a projectile that flies past a local player's camera. displacement is its movement this tick.
-   The nearest approach must lie on that segment (end excluded) and strictly inside the audible radius.
+/* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
+   displacement is the projectile's movement this tick. The nearest approach must lie on that segment
+   (end excluded) and strictly inside the audible radius.
    Skips inactive cameras and the shooter's own first-person or follow view.
-   The unnormalized offset places the sound at the square of the nearest distance from the camera.
-   Returns true if the sound was requested, even if it failed to play. */
+   The unnormalized offset places the sound at the square of the nearest distance from the camera. */
 bool __fastcall sound_play_projectile_flyby(
 	long local_player_index, long firing_player_index, long tag_index, s_location const *location,
 	point3f const *origin, vector3f const *displacement);

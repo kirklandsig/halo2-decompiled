@@ -73,9 +73,10 @@ long __fastcall cluster_next_collidable_object(
 void __fastcall object_placement_set_defaults(
 	void *placement_data, long tag_index, long object_index, s_effect_owner const *owner);
 
-/* Matches the unique ID, type and source of a scenario placement. Source 0 also requires the same
-   origin BSP. Source 1 ignores it. Returns NULL for any other source or no match. Writes the optional
-   index only on success. */
+/* Returns a pointer to the scenario placement with the given unique ID, type and source.
+   Source 0 also requires the same origin BSP, the section of the map where the object originates.
+   Source 1 ignores it. Returns NULL for any other source or no match. Writes the optional index
+   only on success. */
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out);
 
 /* Lists up to maximum_count distinct objects whose bounds touch the sphere. Returns the count written.
@@ -113,10 +114,11 @@ void __fastcall object_set_position_and_axes(
 	long object_index, point3f const *point, vector3f const *forward, vector3f const *up,
 	s_location const *location, bool forces_physics_update);
 
-/* Returns the node matrices for drawing an object. Each byte of region_sections selects the section (the mesh for
-   one look and detail level) that a model region draws, or 0xff for none. If a section needs deferred nodes, those
-   that the last pose left out, all of them are sampled into the input matrices. Unit overlays go into a shared
-   copy, which the next unit with overlays overwrites. */
+/* Returns the node matrices for drawing an object. Each byte of region_sections selects the section (the mesh
+   for one look and detail level) that a model region draws, or 0xff for none. Deferred nodes are those the
+   last pose left out. When sampling is enabled and a section needs one, the object samples the whole deferred
+   set into its stored orientations. Matrix updates can change input_matrices in place. With unit overlays
+   they go into a shared copy, which the next unit with overlays overwrites. */
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(
 	long object_index, byte const *region_sections, transform4x3f const *input_matrices);
 

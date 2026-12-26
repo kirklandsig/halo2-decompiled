@@ -72,8 +72,8 @@ enum
 	_friend_lobby_closed
 };
 
-/* The game sends zero outside multiplayer. In multiplayer the mode tells whether the friend used
-   matchmaking and whether the playlist limits party size. */
+/* The multiplayer mode tells whether the friend uses matchmaking and whether the playlist limits
+   party size. A hopper is a matchmaking playlist. The game sends zero outside multiplayer. */
 enum
 {
 	_friend_not_in_multiplayer = 0,

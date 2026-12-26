@@ -7,15 +7,15 @@
 /* the start of a particle or particle model tag (include/particle_tag_views.h) */
 struct s_interface_definition;
 
-/* Select the mesh variant for this shader stage and pass. Skip drawing if the geometry
-   cache cannot supply the model. */
+/* Draw the particles at one location as models. Select the mesh variant for this shader
+   stage and pass. Skip drawing if the geometry cache cannot supply the model. */
 void __stdcall particle_render_model_pass(
 	s_interface_definition *definition, long system_address, long location_address,
 	long stage, long pass);
 
-/* Bind the shader of the particle tag at tag_index. A missing bitmap leaves the aspect ratio
-   at 1. A fixed quad still uses the tag's geometry. A bitmap tag with no images, a missing
-   shader or a failed pass binding cancels the draw. */
+/* Draw the particles at one location as sprites using the shader of the particle tag at tag_index.
+   A missing bitmap leaves the aspect ratio at 1. A fixed quad still uses the tag's geometry.
+   A bitmap tag with no images, a missing shader or a failed pass binding cancels the draw. */
 void __stdcall particle_render_sprite_pass(
 	s_interface_definition *definition, long system_address, long location_address,
 	long tag_index, long stage, long pass);

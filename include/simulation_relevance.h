@@ -8,8 +8,9 @@
 struct s_relevance_observers;
 union point3f;
 
-/* An observer's own entity scores 1. Otherwise the nearest object and observer set a score that falls
-   linearly to zero at maximum_distance in world units. With no observers the score is zero.
+/* Returns a relevance score from 0 to 1 for the given entities. An observer's own entity scores 1.
+   Otherwise the nearest object and observer set a score that falls linearly to zero at
+   maximum_distance in world units. With no observers the score is zero.
    If any biped or vehicle passes a zoom test, the last zoom level checked supplies the minimum score,
    even beyond maximum_distance. If supplied, exact reports only an entity match. */
 real __fastcall simulation_entities_get_relevance(

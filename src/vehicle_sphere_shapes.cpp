@@ -19,8 +19,9 @@ enum
 CHECK_LAYOUT(sizeof(c_physics_model_shape_list) == offsetof(s_vehicle_contact_geometry, sphere_set_count));
 CHECK_OFFSET(c_havok_shape_list, inline_children, 0x18);
 
-// The vehicle definition owns the child array even though it occupies the list's inline storage. The high bit
-// prevents the list from taking ownership. The volatile stores match the order of the original's code.
+// Initializes a shape list that uses the vehicle definition's array of sphere sets.
+// The definition owns the array even though it occupies the list's inline storage.
+// The high bit prevents the list from taking ownership. The volatile stores match the order of the original's code.
 inline c_havok_shape_list::c_havok_shape_list(s_vehicle_sphere_set_child *list, long count)
 {
 	*(long volatile *)&user_value = 0;
@@ -35,9 +36,10 @@ inline c_physics_model_shape_list::c_physics_model_shape_list(s_vehicle_sphere_s
 	reference_count = k_model_shape_reference_count;
 }
 
-// At map load, builds the list in place in the physics part of the vehicle definition.
-// Sets are numbered from 1. For numbered hits, c_query_batch_collector::collect adds eight times
-// the number of preceding sets to the sphere index to find the friction point.
+// Builds the collision shape for the vehicle's friction points. Map loading builds the list
+// in place in the physics part of the vehicle definition and numbers its sphere sets from 1.
+// When the hit shape's user data is a number from 1 through 16, c_query_batch_collector::collect
+// adds eight times the number of preceding sets to the sphere index to find the friction point.
 // @retail 0x205550
 void vehicle_construct_sphere_shapes(void *vehicle_physics)
 {

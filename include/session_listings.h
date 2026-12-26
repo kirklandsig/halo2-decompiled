@@ -77,8 +77,9 @@ public:
 	virtual long write_probe_reply(long buffer_size, void *buffer);
 	virtual long get_probe_bandwidth();
 
-	/* Advertise while gathering online if this machine hosts both sessions and the match's
-	   maximum player count fits the playlist's capacity. */
+	/* Returns true when this machine is online and hosts both sessions, the party is gathering
+	   players in matchmaking, and the selected playlist exists and can hold the match's
+	   maximum player count. */
 	virtual bool should_advertise();
 };
 

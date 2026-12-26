@@ -57,8 +57,9 @@ static inline bool xuid_is_offline(unsigned __int64 xuid)
 	return (xuid >> k_offline_account_mark_shift) == k_offline_account_mark;
 }
 
-/* Steps through the meeting chain, including local players and entries known only by identifier.
-   The caller decides which entries to show. */
+/* Returns true when it supplies the current entry and advances the iterator along the meeting chain.
+   Returns false if the iterator is already NONE. The chain includes local players and entries
+   known only by identifier. The caller decides which entries to show. */
 static inline bool player_configuration_cache_iterate(long *iterator, s_player_configuration_cache_entry **entry)
 {
 	long index = *iterator;
@@ -75,9 +76,10 @@ static inline bool cached_player_is_guest(s_recent_player const *player)
 	return (player->xuid_flags & k_user_guest_number_mask) != 0;
 }
 
-/* Gets the next player met recently who is neither local nor a guest and has an online account and a name.
-   iterator starts as g_recent_players_file.newest_met_index and becomes -1 at the end. player may be
-   null. */
+/* Returns true when it finds the next recently met player who is neither local nor a guest and
+   has an online account and a name. Copies the player if player is not null.
+   Start iterator at g_recent_players_file.newest_met_index. A match at the last entry
+   still returns true and leaves iterator at -1. Returns false when no match remains. */
 // @retail 0x805e0
 bool player_configuration_cache_next_recent_player(s_recent_player *player, long *iterator)
 {
@@ -670,6 +672,7 @@ bool g_player_configuration_cache_dirty;
 long player_configuration_cache_insert(const s_cached_player_identity *identity, long position,
 	const s_cached_player_source *source);
 
+// Moves the updated player to the front of the meeting chain without changing the met flag.
 // The wrappers limit inline expansion to match the original's code.
 #pragma inline_depth(0)
 static __forceinline void player_configuration_cache_mark_updated_met(long index)

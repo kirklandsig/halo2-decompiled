@@ -8,9 +8,10 @@
 #include "structure_surface_velocity.h"
 #include "structure_geometry.h"
 
+// Writes the surface velocity to result and returns true if the material has usable axes and an offset curve.
 // The surface moves opposite the shader's U and V scroll along the material axes. Try the second
 // bitmap only if the first has neither offset curve. A curve with zero speed still counts.
- // Returns false without usable axes or curves and leaves result untouched.
+// Returns false without usable axes or curves and leaves result untouched.
 // @retail 0x181db0
 bool structure_get_surface_velocity(long material_index, vector3f *result)
 {

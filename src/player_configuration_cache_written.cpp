@@ -5,9 +5,10 @@
 #include "player_configuration_cache_written.h"
 #include "recent_players_cache.h"
 
-// After a successful write, clear the changed flag for cached players whose records match the format
-// from player_configuration_cache_build_write_requests: a name and three numbers.
-// Only the property types are checked, so changes made during the write also lose their flag.
+// Clears the changed flag for cached players whose records match the write request format.
+// Call this after a successful write. player_configuration_cache_build_write_requests supplies
+// a name and three numbers. Only the property types are checked, so changes made during the
+// write also lose their flag.
 // @retail 0x80d70
 void player_configuration_cache_finish_write(s_cache_property_record *records, long count)
 {

@@ -5,7 +5,10 @@
    voice directly, and congestion can force voice through a relay.
    Start at network_observer_update, near the end. It runs once per frame.
    A channel has three limits: its budget in bits per second, its burst in bytes awaiting acknowledgement and
-   its packet rate. A probe or trial raises one of them and keeps the higher limit only if delivery improves.
+   its packet rate. A probe or trial raises a limit that holds traffic back. A faster packet rate can
+   require a larger budget, and a larger budget can require a larger burst. A trial passes if delivery
+   improves at an acceptable delay. An unconstrained cycle ends the trial without judging it or
+   restoring the old limits.
    The quality probe is something else, a single measurement of a new connection (network_qos.h). A callback
    is what the simulation attaches to a connection, active on the machine that runs the simulation. */
 
@@ -119,6 +122,7 @@ bool link_connection_has_active_callback(s_link_connection *connection)
 	return callback && callback->active;
 }
 
+// Copies the connection's address and returns true if the slot has an address to give.
 // The observer and session message dispatcher call the address lookup out of line to match the original's code.
 inline __declspec(noinline) bool link_connection_get_address(s_link_connection *connection, s_network_address_and_port *address);
 
@@ -311,7 +315,8 @@ void network_observer_mark_message(s_network_observer *observer, long owner, lon
 	}
 }
 
-/* network_clock_now, for the places where the original has it written out. */
+/* Returns network time in milliseconds, just as network_clock_now does.
+   The original writes out the clock read in these callers. */
 static inline long observer_time_get(void)
 {
 	if (g_network_time_is_fixed)
@@ -557,7 +562,8 @@ void network_observer_channel_dispose(s_network_observer *observer, long channel
 	channel->qos_handle = NONE;
 }
 
-// Frees every channel and forgets the owners and services that network_observer_initialize registered.
+// Frees every channel and clears the owners, configuration, protocol registry and packet link.
+// The observer keeps its pointer to the message gateway.
 // @retail 0x75a40
 void network_observer_dispose_channels(s_network_observer *observer)
 {
@@ -910,7 +916,8 @@ void network_observer_update_connection(s_network_observer *observer, long chann
 			long refresh = g_video_refresh_rate;
 			if (refresh <= 0)
 				refresh = k_default_video_refresh_rate;
-			// Taking the address of the count matches the original's code here and in the other functions that read it.
+			// The cast reads the counter's 64-bit value member. Taking the address of the count
+			// matches the original's code here and in the other functions that read it.
 			CHANNEL_MEMBER(__int64, channel, send_clock_vblank_count) =
 				*(__int64 *)&g_main_time_last_frame_vblank_count - refresh;
 
@@ -1119,7 +1126,9 @@ PRIVATE __forceinline bool packet_rate_is_below_limits(real frame_rate, real rat
 	return below_limit;
 }
 
-// Does what packet_rate_is_below_limits does, at the current frame rate.
+// Returns true if the packet rate falls below either selected target at the current frame rate.
+// One target is the configured fraction of the frame rate. The other is the full frame rate,
+// or half of it when use_half_rate is set. The half-rate choice leaves the first target alone.
 // @retail 0x78190
 bool network_observer_rate_below(s_network_observer *observer, real rate, bool check_configured,
 	bool check_frame_rate, bool use_half_rate)
@@ -1153,8 +1162,8 @@ real network_observer_rate_above(s_network_observer *observer, real minimum, boo
 	return result;
 }
 
-// Prepares the observer for use: registers the link and message services, clears all owners and channel slots
-// and leaves bandwidth control disabled.
+// Initializes the observer and always returns true. It registers the link and message services,
+// clears all owners and channel slots and leaves bandwidth control disabled.
 // @retail 0x75970
 bool network_observer_initialize(s_network_observer *observer, void *packet_link,
 	s_network_observer_configuration *configuration, void *protocol_registry, void *out_of_band_sender)
@@ -1386,9 +1395,9 @@ static __forceinline long observer_channel_rate_plus_margin(s_observer_bandwidth
 	return margin + higher_rate;
 }
 
-// Cuts the budget of the busiest channel along with this channel's, if its rate exceeds this channel's by the
-// configured margin. A minimum wait separates such cuts. If the busiest channel has a simulation callback,
-// this channel must have one too.
+// Cuts the busiest channel's budget if its rate exceeds this channel's by the configured margin.
+// The caller cuts this channel's budget. A minimum wait separates cuts to the busiest channel.
+// If the busiest channel has a simulation callback, this channel must have one too.
 // @retail 0x79a10
 void network_observer_reduce_busiest_channel(s_network_observer *observer, long index)
 {
@@ -2303,8 +2312,8 @@ void network_observer_set_voice_restriction(s_network_observer *observer)
 		g_voice_globals.routing_restriction = restriction;
 }
 
-// Orders two channels by probe priority for the sorter. It moves lower priorities to the end, so the highest
-// priority gets the first chance to probe.
+// Returns true if the first channel has lower probe priority and goes after the second.
+// The highest priority gets the first chance to probe.
 // @retail 0x78a90
 bool __stdcall probe_priority_compare(long first, long second, const void *context)
 {
@@ -2312,8 +2321,10 @@ bool __stdcall probe_priority_compare(long first, long second, const void *conte
 	return priorities[first] < priorities[second];
 }
 
-/* The same lookups as network_session_manager_get_party and network_session_manager_get_match, written out
-   as the original has them in network_observer_control_bandwidth. */
+/* Each helper returns true and supplies the requested session if the manager is initialized
+   and that session has a nonzero state. Otherwise it leaves the output untouched.
+   These are the lookups in network_session_manager_get_party and network_session_manager_get_match,
+   written out as the original has them in network_observer_control_bandwidth. */
 static inline bool observer_party_get(c_network_game_session **session)
 {
 	bool result = false;
@@ -2492,7 +2503,7 @@ void network_observer_control_bandwidth(s_network_observer *observer)
 	network_observer_update_bandwidth_cycle(observer);
 }
 
-// Clears the services and the owners. network_observer_initialize sets up the rest.
+// Clears the packet link, protocol registry and owners. network_observer_initialize sets up the rest.
 // @retail 0x81440
 s_network_observer::s_network_observer()
 {

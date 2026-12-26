@@ -1,7 +1,7 @@
 // @flags /O2 /Gr
-/* What the renderer keeps of each object between frames: its lighting, its packed colors, and the
-   permutations and detail level last shown in each player's view. A new map clears the cache. Ending a map
-   marks it invalid. */
+/* Keeps each object's lighting and packed colors between frames. Each player's view also remembers the
+   last detail level and the permutation of each model region, the choice of how that region looks.
+   A new map clears the cache. Ending a map marks it invalid. */
 #include "first_person_render_models.h"
 #include "object_datum.h"
 

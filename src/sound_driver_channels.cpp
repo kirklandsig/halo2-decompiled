@@ -216,7 +216,8 @@ void sound_driver_get_stream_format(long type, XBOXADPCMWAVEFORMAT *format, c_so
 	}
 }
 
-// Creates the stream of a channel, which can hold two packets at a time.
+// Creates the channel's stream and returns true if the device creates it successfully.
+// The stream can hold two packets at a time.
 // @retail 0x21f4e0
 bool sound_driver_create_channel(long channel_index, long type)
 {
@@ -235,9 +236,10 @@ bool sound_driver_create_channel(long channel_index, long type)
 	return sound_stream_create(stream, codec, &description, (short)type);
 }
 
-// The device calls this when it is done with a packet. stream_context is the channel's index. The codec gets the
-// completed chunk back even on failure. Only a successful packet prompts another update, and only if the stream
-// is neither flushing nor marked as on its last chunk.
+// Gives the completed chunk back to the codec and requests another stream update when needed.
+// The device calls this when it finishes a packet. stream_context is the channel's index.
+// The codec gets the chunk even on failure. Only a successful packet prompts another update,
+// and only if the stream is neither flushing nor marked as on its last chunk.
 // @retail 0x220730
 void __stdcall sound_driver_stream_callback(LPVOID stream_context, LPVOID completed_chunk, DWORD status)
 {

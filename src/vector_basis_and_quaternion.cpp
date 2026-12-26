@@ -54,10 +54,11 @@ void axes_from_forward_and_up(
 	vector3f_normalize_get_length(up_out);
 }
 
-// Keeps a direction within a cone about cone_axis. A direction inside the cone or on its edge is copied to out
-// and gives false. For one outside, out receives the nearest direction on the edge and the result is true.
-// Both inputs are unit vectors. The sine and cosine describe the cone half-angle. If the cross product
-// is shorter than 0.0001, an arbitrary perpendicular to cone_axis supplies the rotation axis instead.
+// Limits a direction to a cone about cone_axis and returns true if the direction lies outside the cone.
+// Copies a direction inside the cone or on its edge to out and returns false.
+// For an outside direction, writes the nearest direction on the edge to out unless the cross product
+// is shorter than 0.0001. In that case an arbitrary perpendicular to cone_axis supplies the rotation axis.
+// Both inputs are unit vectors. The sine and cosine describe the cone half-angle.
 // @retail 0x11d3b0
 bool vector3f_limit_to_cone(
 	vector3f const *vector,

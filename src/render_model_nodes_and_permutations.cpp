@@ -458,9 +458,10 @@ void render_model_choose_permutations(long model_index, long variant_index, char
 
 __declspec(noinline) void effect_parameters_initialize(s_effect_parameters *parameters);
 
-// Changes the permutations of the selected regions to suit the requested damage state and flags.
-// Returns true if any region matches, even after dropping the flags. A region filter of NONE selects all regions.
-// A damage state of NONE keeps each region at its current damage level. Only force allows a lower level.
+// Changes the selected regions' permutations and returns true if any region finds a match.
+// The search tries the requested damage state and flags first, then the same damage state without flags.
+// A region filter of NONE selects all regions. A damage state of NONE keeps each region at its current
+// damage level. Only force allows a lower level.
 // @retail 0x16d660
 bool object_change_region_permutations(long object_index, long model_index, long variant_index, long region_filter,
 	long damage_state, bool force, long bit_index, short bit_mask, char *permutation_indices,

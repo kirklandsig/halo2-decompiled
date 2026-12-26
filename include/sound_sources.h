@@ -207,8 +207,9 @@ CHECK_OFFSET(s_sound_source_location, spatial_overrides, 0x30);
    and uses the marker storage for track links or a detail offset. Unused callbacks are NULL. */
 struct s_sound_source_callbacks
 {
-	/* Fill in the current location. False marks the source as lost during playback.
-	   A loop can also return false while its controller holds back playback. */
+	/* Update the location and return true if playback can use it. A successful update can leave it unchanged.
+	   False marks the source as lost during playback. A loop can also return false while its controller
+	   holds back playback. */
 	bool (__stdcall *update)(long object_index, long tag_index, s_sound_marker const *marker,
 		s_sound_source_location *location);
 
@@ -254,14 +255,14 @@ static inline s_sound_spatialization_settings *sound_bounds_get_spatialization(s
 		&playback_bounds->spatialization : NULL;
 }
 
-/* Updates the location of a sound that has an object, a placement angle or both. Follows the object if supplied, and
-   returns false if its update fails. A placement angle in radians from forward toward the left makes the sound
-   ambient and puts it one unit from the listener.
+/* Updates the sound's location and returns true if it has no object or the object update succeeds.
+   Follows the object first. If that fails, returns false without applying the placement angle.
+   An angle in radians from forward toward the left makes the sound ambient and puts it one unit from the listener.
    With neither an object nor an angle, returns true and leaves the location unchanged. */
 bool __stdcall sound_source_update_directional(long object_index, long tag_index,
 	s_sound_marker const *marker, s_sound_source_location *location);
 
-/* Places a sound at its marker on an object. Transforms the marker into world space and updates velocity, cluster and
+/* Returns true when it places the sound at its object marker in world space and updates velocity, cluster and
    spatialization.
    A scripted unit uses the marker's location. A door can use the cluster on the first player's side.
    Returns false if the object is missing, it or an ancestor is hidden or pending deletion, the root has no cluster, or

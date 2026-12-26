@@ -7,7 +7,8 @@
 struct s_list_head;
 struct s_widget_event;
 
-/* Calls each delegate in order with the same argument, such as a focused record or an input event. */
+/* Calls each delegate in order with the same argument. A list passes the address of a temporary
+   record index when focus changes. A list item passes the address of its event pointer on activation. */
 void __fastcall delegate_broadcast_argument(s_list_head *list, long argument);
 
 /* Passes the input event and selected list item or button key to each registered delegate. */

@@ -1,5 +1,7 @@
-/* When a fixed body enters or leaves the world, Havok queues each change of overlap on the other
-   body's simulation island. The dispatcher records the islands that need updating. */
+/* Records which simulation islands need updates when a fixed body enters or leaves the world.
+   An island groups bodies that the physics solver processes together. Havok skips other fixed
+   bodies and queues each overlap change on the other body's island. The recorder lists each
+   affected island once. */
 
 #ifndef PAIR_ISLAND_RECORDER_H
 #define PAIR_ISLAND_RECORDER_H

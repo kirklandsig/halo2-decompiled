@@ -38,8 +38,8 @@ enum e_reply_speaker
 	_reply_nearby_nonenemy_of_same_type = 4
 };
 
-// Hands a chosen line to its speaker. Immediate lines go straight to the unit and others into the queue of
-// the speaker's side. Returns true if the unit or the queue took the line.
+// Submits a chosen line and returns true if the unit or its side's queue accepts it.
+// Immediate lines go straight to the unit. Other lines go to the queue.
 // On success the side's cooldown for this line type starts at submission time, even for later playback.
 // record_index_out receives the queued record index or NONE for an immediate line or a failed submission.
 // @retail 0x20d0c0
@@ -91,8 +91,8 @@ bool __stdcall vocalization_submit_selection(s_vocalization_table *table, long s
 	return is_submitted;
 }
 
-// Chooses a line at random by weight from those that fit the event and submits it for its speaker.
-// Returns true if the unit or the queue took the line.
+// Chooses a line for the event and returns true if the unit or the queue accepts it.
+// The choice is random, weighted among the lines that fit the event.
 // A squad or group may supply the speaker when no unit is given. Immediate lines can succeed without queuing.
 // The copy of event_type and the volatile result are written this way to match the original's code.
 // @retail 0x20ba60
@@ -127,9 +127,9 @@ bool __stdcall vocalization_request(short event_type, long event_target_index, l
 	return submitted;
 }
 
-// Chooses and submits a reply to a spoken line. Searches the line's type and then its parent types,
-// drawing from the first type that yields candidates. A failed submission does not resume the search.
-// Returns true if the unit or the queue took the reply.
+// Chooses a reply to a spoken line and returns true if the unit or the queue accepts the reply.
+// Searches the line's type and then its parent types. Draws from the first type that yields candidates.
+// A failed submission does not resume the search.
 // @retail 0x20cdc0
 bool __stdcall vocalization_schedule_reply(long speaker_index, long listener_index, long record_index,
 	s_vocalization_selection *selection_out, long *reply_record_index_out)

@@ -220,8 +220,9 @@ void c_turret_entity_definition::estimate_creation_bits(long entity, long observ
 	*bits = k_turret_creation_bits;
 }
 
-// Writes the relevance of the creation to the receiving machine as text. It is -1 for a type whose weight is fixed in
-// g_network_configuration.creation_weights. The other types do the same.
+// Writes a score that tells how much the turret matters to the players on the receiving machine.
+// These players are the observers. A positive fixed weight in g_network_configuration.creation_weights
+// skips the distance test and gives a score of -1. The other types report relevance the same way.
 // @retail 0xa3b20
 void c_turret_entity_definition::describe_creation(s_creation_request *request, long observers, long size, char *buffer)
 {
@@ -260,8 +261,9 @@ void c_turret_entity_definition::write_creation_data(long data_size, s_entity_in
 	}
 }
 
-// Reads the creation data of a turret and the optional identifier of its mount. The 10-bit index selects an entity slot,
-// and the 4-bit salt distinguishes successive uses of that slot. NONE means no mount was sent.
+// Reads the turret and its optional mount identifier and returns true if the common data is valid and the whole read
+// fits. The 10-bit index selects an entity slot. The 4-bit salt distinguishes successive uses of that slot. NONE means
+// no mount was sent.
 // @retail 0xa3c00
 bool c_turret_entity_definition::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
@@ -332,8 +334,8 @@ void c_object_type_definition::capture_creation_data(s_simulation_entity *entity
 	fill_creation_data(entity->object_index, data_size, creation_data);
 }
 
-// Builds the state that an entity starts with from its creation data. Every machine starts from the same state, so that only
-// changes need to be sent.
+// Builds the initial state from the creation data and returns true if the definition is an object tag.
+// Every machine starts from the same state, so only changes need to be sent.
 // @retail 0xa07b0
 bool c_object_type_definition::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -346,7 +348,8 @@ bool c_object_type_definition::initialize_state(long data_size, long info, long 
 	return result;
 }
 
-// Updates the saved state from the object and replaces the requested flags with the fields selected for transmission.
+// Updates the saved state and returns true if the entity has an object, even if no fields change.
+// On success the fields selected for transmission replace the requested flags.
 // Vehicles use only the ten common object flags. Weapons can report unchanged ammunition and battery use.
 // @retail 0xa5a00
 bool c_object_type_definition::collect_state_changes(s_simulation_entity *entity, long *flags, long state_size, long state)
@@ -425,7 +428,8 @@ bool c_object_type_definition::apply_update(s_simulation_entity *entity, long fl
 	return result;
 }
 
-// Requests deletion of the object of an entity, unless keeps_object says that it stays.
+// Clears the entity's object index and returns true if it had an object.
+// Requests deletion unless keeps_object says the object stays in play.
 // @retail 0xa5b40
 bool c_object_type_definition::remove_from_game(s_simulation_entity *entity)
 {
@@ -558,7 +562,8 @@ bool c_object_type_definition::should_keep_position_inside_world()
 	return false;
 }
 
-// Copies the smoothed motion out of the state. It is what this machine shows while it hides a correction.
+// Copies the smoothed motion out of the state and always returns true.
+// This is the motion the machine shows while it hides a correction.
 // @retail 0xa0410
 bool c_object_type_definition::get_smoothing(long state_size, s_entity_data *source, long *block)
 {
@@ -826,7 +831,7 @@ void c_projectile_object_impact_effect_event::encode(long data_size, void const 
 	stream_write_bit(stream, event->use_attached_effect);
 }
 
-// Reads a hit on the world. apply checks the definition and scales.
+// Reads a hit on the world and always returns true. apply checks the definition and scales.
 // @retail 0xa1960
 bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -843,7 +848,8 @@ bool c_projectile_impact_effect_event::decode(long data_size, void *payload, s_b
 	return true;
 }
 
-// Reads the common fields of an impact, then the node and whether to use the attached effect if available.
+// Reads a hit on an object and always returns true.
+// The common impact fields come first, then the node and whether to use the attached effect if available.
 // @retail 0xa1cc0
 bool c_projectile_object_impact_effect_event::decode(long data_size, void *payload, s_bitstream *stream)
 {
@@ -980,7 +986,8 @@ long c_weapon_type::collect_object_changes(long object_index, long requested_fla
 // Weapons call the item reader out of line before reading their own fields to match the original's code.
 __declspec(noinline) bool item_type_read_update(c_object_type_definition *definition, long is_creation, dword *flags, long state, s_bitstream *stream);
 
-// Reads an item update from the stream, first the common object fields and then the optional rest state.
+// Reads an item update and returns true if the common fields are valid and the whole read fits.
+// The optional rest state follows the common object fields.
 // @retail 0xa0640
 bool item_type_read_update(c_object_type_definition *definition, long is_creation, dword *flags, long state, s_bitstream *stream)
 {
@@ -999,14 +1006,16 @@ bool item_type_read_update(c_object_type_definition *definition, long is_creatio
 	return false;
 }
 
-// Reads the common fields and the optional rest state.
+// Reads the common fields and optional rest state and returns true if the common fields are valid and the whole read
+// fits.
 // @retail 0xa0520
 bool c_item_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
 	return item_type_read_update(this, is_creation, read_flags, state, stream);
 }
 
-// Reads a projectile update: the common fields and the optional rest state, as for an item.
+// Reads a projectile update and returns true if the common fields are valid and the whole read fits.
+// The optional rest state follows the common fields, as for an item.
 // @retail 0xa1350
 bool c_projectile_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -1036,8 +1045,8 @@ PRIVATE inline real read_object_fraction(s_bitstream *stream, long bits, long ma
 	return result;
 }
 
-// Reads a device update: the common fields, then the device position and the group target, each optional and a 14-bit
-// fraction.
+// Reads a device update and returns true if the common fields are valid and the whole read fits.
+// The device position and group target follow the common fields. Each is an optional 14-bit fraction.
 // @retail 0xa4320
 bool c_device_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
 {
@@ -1058,7 +1067,8 @@ bool c_device_type::read_update(long is_creation, dword *read_flags, long state_
 	return false;
 }
 
-// Reads the item update and any weapon flags, objective slot, round counts and battery use that follow.
+// Reads a weapon update and returns true if the item update and slot are valid and the whole read fits.
+// The item update may be followed by weapon flags, an objective slot, round counts and battery use.
 // The slot is sent as its value plus one and must decode to NONE or 0 to 8.
 // @retail 0xa26d0
 bool c_weapon_type::read_update(long is_creation, dword *read_flags, long state_size, long state, s_bitstream *stream)
@@ -1089,8 +1099,9 @@ bool c_weapon_type::read_update(long is_creation, dword *read_flags, long state_
 	return false;
 }
 
-// Writes the update of an item: the common parts of an object, then whether it is at rest. The common parts
-// leave one bit more than reserve free, for the bit that tells whether the last part follows.
+// Writes an item update and returns true if all presence bits and the reserve fit.
+// The common fields leave one extra bit free to say whether the rest state follows.
+// A requested field can be omitted even on success.
 // @retail 0xa0540
 bool item_type_write_update(c_object_type_definition *definition, long is_creation, long requested, dword *written,
 	long state, s_bitstream *stream, long reserve)
@@ -1118,8 +1129,9 @@ bool item_type_write_update(c_object_type_definition *definition, long is_creati
 	return result;
 }
 
-// Writes a projectile update: the common fields, then whether the projectile is at rest. The common fields leave one bit
-// more than reserved_bits free, for the bit that tells whether the rest state follows.
+// Writes a projectile update and returns true if all presence bits and reserved_bits fit.
+// The common fields leave one extra bit free to say whether the rest state follows.
+// A requested field can be omitted even on success.
 // @retail 0xa1250
 bool c_projectile_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1153,8 +1165,9 @@ PRIVATE inline void write_device_fraction(s_bitstream *stream, real position)
 	bitstream_write_number(stream, real_to_long(position * k_device_fraction_scale), k_device_fraction_bits);
 }
 
-// Writes a device update: the common fields, then the device position and the group target. Each of the two has a presence
-// bit, so that they can be sent independently.
+// Writes a device update and returns true if all presence bits and reserved_bits fit.
+// The device position and group target follow the common fields. Each has its own presence bit,
+// so they can be sent independently. A requested field can be omitted even on success.
 // @retail 0xa41b0
 bool c_device_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1185,7 +1198,7 @@ bool c_device_type::write_update(long is_creation, long requested_flags, dword *
 	return result;
 }
 
-// Reads the creation data of an item, which has only the common fields.
+// Reads an item's common creation fields and returns true if they are valid and the read fits.
 // @retail 0xa4170
 bool c_item_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
 {
@@ -1195,7 +1208,7 @@ bool c_item_type::read_creation_data(long data_size, s_entity_info *info, s_bits
 	return false;
 }
 
-// Reads the common object creation data for a weapon.
+// Reads a weapon's common creation fields and returns true if they are valid and the read fits.
 // The item and weapon bounds checks are separate to match the original's code.
 // @retail 0xa23a0
 bool c_weapon_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
@@ -1207,7 +1220,8 @@ bool c_weapon_type::read_creation_data(long data_size, s_entity_info *info, s_bi
 	return false;
 }
 
-// Writes an item update and leaves reserved_bits free for the rest of the packet.
+// Writes an item update and returns true if all presence bits fit with reserved_bits left free for the rest of the
+// packet. A requested field can be omitted even on success.
 // @retail 0xa04f0
 bool c_item_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1216,8 +1230,10 @@ bool c_item_type::write_update(long is_creation, long requested_flags, dword *wr
 		state, (s_bitstream *)output_stream, reserved_bits);
 }
 
-// Writes a weapon update: the item's fields, then the multiplayer flags, the objective slot and the ammunition. Each of
-// these three parts has a presence bit, so that it can be sent alone. The two round counts and battery use travel together.
+// Writes a weapon update and returns true if all presence bits and reserved_bits fit.
+// The multiplayer flags, objective slot and ammunition follow the item's fields. Each has its own presence bit,
+// so each can be sent alone. The two round counts and battery use travel together.
+// A requested field can be omitted even on success.
 // @retail 0xa2470
 bool c_weapon_type::write_update(long is_creation, long requested_flags, dword *written_flags,
 	long state_size, long state, long observers, long output_stream, long reserved_bits)
@@ -1400,7 +1416,8 @@ void c_weapon_type::apply_fields_to_object(long object_index, long flags, long s
 	}
 }
 
-// Reads the optional firing player (0 to 15) and target entity after the common creation data.
+// Reads a projectile's creation data and returns true if the common data and firing player are valid and the read fits.
+// The optional firing player (0 to 15) and target entity follow the common data.
 // A target may include a guidance marker index. The tracer and speed override flags always follow.
 // @retail 0xa1120
 bool c_projectile_type::read_creation_data(long data_size, s_entity_info *info, s_bitstream *stream)
@@ -1436,7 +1453,8 @@ bool c_projectile_type::read_creation_data(long data_size, s_entity_info *info, 
 	return false;
 }
 
-// Builds the state that a device starts with. Both device positions start at zero.
+// Builds the initial device state and returns true if the definition is an object tag.
+// Both device positions start at zero.
 // @retail 0xa3db0
 bool c_device_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1447,7 +1465,8 @@ bool c_device_type::initialize_state(long data_size, long info, long state_size,
 	return result;
 }
 
-// Builds the state that an item starts with. New items start with the rest flag clear.
+// Builds the initial item state and returns true if the definition is an object tag.
+// New items start with the rest flag clear.
 // @retail 0xa02a0
 bool c_item_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {
@@ -1462,8 +1481,9 @@ bool c_item_type::initialize_state(long data_size, long info, long state_size, s
 	return result;
 }
 
-// Builds the initial state of a weapon with no objective slot.
-// Clears its item state separately after clearing the whole weapon state.
+// Builds the initial weapon state and returns true if the definition is an object tag.
+// Clears the item state separately after clearing the whole weapon state.
+// On success the weapon starts with no objective slot.
 // @retail 0xa1f10
 bool c_weapon_type::initialize_state(long data_size, long info, long state_size, s_entity_data *state)
 {

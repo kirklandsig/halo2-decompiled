@@ -1,5 +1,7 @@
 /* The session manager keeps the party together while players join another game, look for a match
-   and return to the lobby. It tracks the party, the session being joined and the match separately. */
+   and return to the lobby. It tracks the party, the session being joined and the match separately.
+   Start with s_session_states for the manager's records and network_session_manager_update for each update.
+   The session_property_value_set functions report matchmaking progress to the lobby. */
 
 #ifndef PARTY_AND_MATCH_SESSIONS_H
 #define PARTY_AND_MATCH_SESSIONS_H
@@ -145,18 +147,17 @@ inline void session_state_dispose(s_session_state_view *state)
 /* Register the joining state with no lookup or probe and a failed result until a join starts. */
 void session_state_joining_initialize(c_session_state_joining *joining, s_session_owner *owner);
 
-/* Writes the number of players in the match session, its maximum and its minimum to the three longs whose addresses
-   are given, or 0 for a count that is not wanted. Returns true only while a live match session gathers or registers
-   its players. Without a playlist, a request for the maximum writes the capacity of the session to both limits, so
-   both addresses must be valid. A request for the minimum alone then leaves it as it was, although the result is
-   true. */
+/* Returns true when player counts are available for a live match that is gathering or registering players.
+   Supply the addresses of three longs for the player count, maximum and minimum. Pass 0 for an unwanted count.
+   Without a playlist, asking for the maximum writes the session capacity to both limits, so both addresses
+   must be valid. Asking for the minimum alone then leaves it unchanged even though the result is true. */
 bool __stdcall network_session_manager_player_counts(long players, long maximum, long minimum);
 
 /* Return true if the manager has a party session. This and the other session lookups
    write through session only on success and accept NULL to test for existence. */
 bool __fastcall network_session_manager_get_party(c_network_game_session **session);
 
-/* Gets the match session that matchmaking joined or hosts, if there is one. */
+/* Returns true if a match session is in use, even while matchmaking is still joining it. */
 bool __fastcall network_session_manager_get_match(c_network_game_session **session);
 
 /* Returns whether the manager is in its joining state. */
@@ -172,14 +173,16 @@ bool __fastcall network_session_manager_has_active_party(void);
    this session. During a round the session must be in use and have a session key. */
 void __fastcall network_session_end_round_early(c_network_game_session *session);
 
-/* When initialized, advance the current state and both listings. If the tracked session
-   disappears, end the round early and keep its statistics. */
+/* Advance the current state and both listings once the manager is initialized.
+   If the tracked session disappears, end the round early and keep its statistics. */
 void __fastcall network_session_manager_update(void);
 
-/* If the party session is active, close it immediately when close is true or request to leave it. */
+/* Leave the party session if it is active. Close it immediately when close is true.
+   Otherwise request to leave it. */
 void __fastcall network_session_manager_leave_party(bool close);
 
-/* If the match session is active, close it immediately when close is true or request to leave it. */
+/* Leave the match session if it is active. Close it immediately when close is true.
+   Otherwise request to leave it. */
 void __fastcall network_session_manager_leave_match(bool close);
 
 /* Close both sessions and enter the no-session state immediately. */
@@ -201,25 +204,29 @@ void __fastcall network_session_manager_clear_lobby_status_code(long unused_valu
 /* Returns the seconds left before the match starts, or NONE when no countdown runs. */
 long __fastcall network_session_manager_get_countdown_seconds(void);
 
-/* During matchmaking, ask the party to stop the search and end the online round without statistics. */
+/* Ask the party to stop the search and end the online round without statistics.
+   This applies only during matchmaking. */
 void __fastcall network_session_manager_request_matchmaking_stop(void);
 
-/* Returns true for anyone already in the pre-game lobby. Otherwise only the leader of a live party can
-   ask for the lobby mode, and the request can succeed before the host applies it. */
+/* Returns true if the party is already in the pre-game lobby or a request to return there succeeds.
+   Anyone already there gets true. Otherwise only the leader of a live party can ask for lobby mode.
+   The request can succeed before the host applies it. */
 bool __fastcall network_session_manager_return_to_lobby(void);
 
-/* Gets the session that the game works with at the moment: the party's through joining, the match session from
-   start-match through post-match. During matchmaking it is still the party's, unless there is a match session and the
-   selected hopper (the matchmaking settings of a playlist) sets no limit to the size of a party. */
+/* Returns true if the session the game currently uses exists.
+   The game uses the party's session through joining and the match session from start-match through post-match.
+   During matchmaking it uses the party's session unless a match session exists and the selected hopper
+   (the matchmaking settings of a playlist) sets no limit on party size. */
 bool __fastcall network_session_manager_get_session(c_network_game_session **session);
 
-/* Gets the match session or, if there is none, the party's. */
+/* Returns true if either session is in use. Selects the match session if available, otherwise the party's. */
 bool __fastcall network_session_manager_get_any_session(c_network_game_session **session);
 
-/* Gets the party's session if this machine hosts it over System Link. */
+/* Returns true if this machine hosts the party's session over System Link. */
 bool __fastcall network_session_manager_get_hosted_session(c_network_game_session **session);
 
-/* Each progress update clears the other counts and timers. Both waits store 0 to 1023 seconds. */
+/* Report that matchmaking is gathering players or waiting to start.
+   Each update stores 0 to 1023 seconds and clears the other counts and timers. */
 void __fastcall session_property_value_set_gathering(s_session_property_value *value, long remaining_gather_time);
 void __fastcall session_property_value_set_waiting_to_start(s_session_property_value *value, long remaining_start_time);
 
@@ -231,8 +238,8 @@ void __fastcall session_property_value_set_searching(
 /* Clear all counts and timers while waiting for members. */
 void __fastcall session_property_value_set_waiting_for_members(s_session_property_value *value);
 
-/* Attach the client to the match, register the ten states and initialize the listings.
-   Always returns true. */
+/* Initializes the session manager and always returns true.
+   Attaches the client to the match, registers the ten states and initializes the listings. */
 bool __fastcall network_session_manager_initialize(
 	long out_of_band_sender, long channel_monitor, void *session_list, c_network_game_session *party_session,
 	c_network_game_session *joining_session, c_network_game_session *match_session);
@@ -251,18 +258,19 @@ void __fastcall network_session_manager_join(
 void __fastcall network_session_manager_join_description(
 	const s_session_description *description, long user_count, const void *users);
 
-/* Hosts a new party session of the given e_network_session_type. Returns false if a party already exists or hosting
-   fails. Networked sessions reuse the supplied ID and key when both are present and create new ones otherwise. The two
-   shortcuts below supply the type and ask for fresh settings. */
+/* Returns true if this machine successfully hosts a new party session of the given e_network_session_type.
+   Returns false if a party already exists or hosting fails. Networked sessions reuse the supplied ID and key
+   when both are present and create new ones otherwise. The two shortcuts below supply the type and ask
+   for fresh settings. */
 bool __stdcall network_session_manager_host_session(long network_type, const XNKID *kid, const XNKEY *key);
 
 bool __fastcall network_session_manager_host_offline(void);
 
 bool __fastcall network_session_manager_host_system_link(void);
 
-/* Gets the session that goes with the manager's state: the party's through matchmaking and the match session from
-   start-match through post-match. Returns false if that session is not in use. On success writes it to out if
-   supplied. */
+/* Returns true if the session selected by the manager's state is in use.
+   The party's session applies through matchmaking and the match session from start-match through post-match.
+   On success, writes the session to out if supplied. Otherwise returns false. */
 bool __fastcall network_session_manager_get_active(s_network_session_state_view **out);
 
 #endif

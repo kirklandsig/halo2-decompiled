@@ -1,7 +1,9 @@
 // @flags /O1 /Oi /Gr
-/* The online Y menu's friends list, the base it shares with the clan members list, and the list of the
-   players of the recent games, which is copied from the player configuration cache when the list is built.
-   The recent players' items are filled in by online_y_menu_recent_players_item.cpp. */
+/* Builds the online Y menu's friends and recent players lists and handles selections on both.
+   Start with c_y_menu_friends_list::initialize for the shared friends records. The clan members
+   list shares the same base class. The c_y_menu_recent_players_list constructor copies players
+   from the player configuration cache, newest first. Each list's handle_item opens the selected
+   player's message or actions. online_y_menu_recent_players_item.cpp fills the recent players' rows. */
 
 #include "transport_and_bandwidth.h"
 #include "recent_player_records.h"
@@ -48,7 +50,8 @@ c_y_menu_friends_list::c_y_menu_friends_list(word user_flags) :
 	delegate_register(&item_handlers, &handler);
 }
 
-/* Outside the main menu, tells the texture cache that a friends or clan members list exists. */
+/* Initializes the list shared by the friends and clan tabs with no controller assigned.
+   Outside the main menu, asks the texture cache to prefer shared data. */
 // @retail 0x2b2e6b abstract
 c_y_menu_list::c_y_menu_list(word user_flags) :
 	c_list_widget_with_items(user_flags),
@@ -223,7 +226,8 @@ c_y_menu_recent_players_list::c_y_menu_recent_players_list(word user_flags) :
 
 // @retail 0x2b3a0a deleting c_y_menu_recent_players_list
 
-/* Gets a recent player's id and gamertag as a name request holds them. */
+/* Copies the recent player's account ID and flags into the selection request
+   and converts the cached name to an ASCII gamertag. */
 // @retail 0x2b3e26
 void recent_player_get_name_request(s_recent_player const *player, s_player_name_request *request)
 {

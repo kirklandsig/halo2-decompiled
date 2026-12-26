@@ -157,7 +157,9 @@ void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, d
 
 /* Unpacks as much as the input and the output space allow. Another call goes on from there.
    Returns _zlib_stream_end on completion, _zlib_need_dictionary for a preset dictionary or a negative
-   error. Resuming without the requested dictionary returns _zlib_stream_error and marks the stream bad.
+   error. A preset dictionary supplies bytes the decoder can copy from before it has produced any output.
+   On a dictionary request, stream->checksum identifies the dictionary. Resuming without it returns
+   _zlib_stream_error and marks the stream bad.
    A pause returns _zlib_buffer_error if flush is _zlib_finish or no progress was made, otherwise _zlib_ok. */
 long zlib_inflate_stream_run(s_inflate_stream *stream, long flush);
 

@@ -42,8 +42,9 @@ void __fastcall scenario_definition_index_encode(long definition_index, s_bitstr
    or velocities, or axes that fail the unit length and perpendicularity checks. */
 bool __fastcall simulation_read_player_motion(s_bitstream *stream, s_player_object_motion *state);
 
-/* Reads an optional aim target. An absent target leaves both strengths at zero and the entity and marker at NONE. For a
-   present target the reader checks only for NONE. The 10 index bits and 4 salt bits cannot form that all-ones value. */
+/* Reads the optional aim target and returns true if it is absent or its identifier differs from NONE.
+   An absent target leaves both strengths at zero and the entity and marker at NONE.
+   The reader does not look up the entity. The 10 index bits and 4 salt bits cannot form the all-ones value NONE. */
 bool __fastcall simulation_read_aim_target(s_bitstream *stream, s_aim_target_result *state);
 
 /* Writes a bit for whether there is an aim target, then the target. It must have an entity. The console sends any positive
@@ -55,8 +56,9 @@ void __fastcall simulation_write_aim_target(s_aim_target_result const *state, s_
    at 30 radians per second. A speed below 0.03 in either range reads back as zero. */
 void __fastcall simulation_write_player_motion(s_bitstream *stream, s_player_object_motion const *state);
 
-/* Reads the controls and optional aim target. The input check rejects invalid facing, movement, flags or
-   slot choices, including the same weapon slot selected for both hands. */
+/* Reads the controls and returns true if the input and any aim report pass their checks.
+   The input check rejects invalid facing, movement, flags or slot choices, including the same weapon slot
+   selected for both hands. The reader does not check whether the stream ran out. */
 bool __fastcall simulation_read_player_control(s_bitstream *stream, s_simulation_control_packet *state);
 
 /* Writes a player's facing, movement, buttons, weapon choices and aim target to a bit stream, in the order

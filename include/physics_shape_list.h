@@ -102,7 +102,8 @@ public:
 	s_havok_inline_child_array children;
 
 	c_physics_shape_list(c_havok_reference_counted **shapes, long count);
-	/* Ignores all filters when their count differs from the shape count. */
+	/* Builds the list from the description's user value, child shapes and matching filters.
+	   Ignores all filters when their count differs from the shape count. */
 	c_physics_shape_list(s_havok_shape_list_info const *lists);
 	/* Releases every entry, so each must contain a child by destruction time. */
 	virtual ~c_physics_shape_list();
@@ -122,9 +123,9 @@ public:
 	{
 		return list().c_havok_shape_collection::havok_collection_get_maximum_projection(&direction);
 	}
-	/* Both ray queries visit every child the ray's filter accepts. cast_ray returns whether
-	   any child hit and records the last child key that reported a hit. collect_hit passes
-	   the collector to each accepted child. */
+	/* Returns a nonzero result if the ray hits any child that its filter accepts.
+	   cast_ray visits every accepted child and records the last key that reports a hit.
+	   collect_hit passes the collector to every accepted child. */
 	virtual c_havok_ray_test_result cast_ray(
 		s_havok_shape_ray_input const *ray, s_havok_collection_ray_hit *hit) const
 	{

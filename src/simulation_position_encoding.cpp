@@ -133,7 +133,8 @@ byte simulation_positions_close(long bits, real const *first, real const *second
 	return true;
 }
 
-/* Writes a position relative to a point that the reader knows; each axis is limited to -10 to 10. */
+/* Writes coordinates in a reference frame that the reader knows. Each axis is limited to -10 to 10.
+   A weapon shot uses the coordinates of a node on the target object. */
 // @retail 0x86f10
 void simulation_write_relative_position(s_bitstream *stream, long bits, real const *position)
 {

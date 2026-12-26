@@ -11,7 +11,8 @@
 /* Matches k_player_slot_count in player_slots.h: one local slot per controller. */
 #define k_player_slot_count 4
 
-/* The slot's profile keeps the furthest map reached on each difficulty. */
+/* Raises the furthest map reached on this difficulty if the map ID is higher than the
+   stored one. Requires a map ID and a profile with a file index. */
 void player_slot_raise_level_reached(long player_slot, long difficulty, long map_id);
 
 static __forceinline bool game_loop_state_is(long state)

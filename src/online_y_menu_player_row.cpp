@@ -1,6 +1,8 @@
 // @flags /O1 /Oi /arch:SSE /Gr
-/* Builds a friend or clan member's row from the player's online status, pending messages, session
-   membership and cached appearance. */
+/* Builds the friends and clan tabs' player rows and the empty rows that offer an action.
+   Start at y_menu_fill_player_row. It gathers the player's online status, pending messages
+   and session membership, chooses the status text and icons, then adds the cached appearance
+   and level. */
 
 #include "base_definitions.h"
 #include <xtl.h>

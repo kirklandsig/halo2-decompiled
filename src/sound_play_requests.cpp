@@ -99,6 +99,7 @@ void sound_marker_initialize(short node_index, point3f const *position, vector3f
 	}
 }
 
+// Reads shares_object_voice and extends_ambience_timers from s_sound_class_settings.
 // The short view keeps this a 16-bit load. The full class also loads the next flag word.
 struct s_sound_class_play_flags
 {
@@ -168,8 +169,9 @@ long sound_play_request(s_sound_request const *request, long tag_index)
 			state.permutation_index = ((s_sound_permutation_choice const *)request->variant)->permutation_index;
 		}
 
-		// sound_play_with_effect can set forces_effect_audibility. Check the resulting location
-		// for ducking only if the sound started.
+		// sound_play_with_effect can set forces_effect_audibility. Only if the sound starts,
+		// check the resulting location to see whether to extend ducking, the time during which
+		// other sounds play at a lower volume.
 		result = sound_play_with_effect(&state, tag_index);
 		if (result != NONE)
 		{
@@ -525,10 +527,10 @@ long sound_play_at_marker_position(long object_index, s_sound_label_play const *
 
 // Written this way to match the original's code.
 #pragma inline_depth(0)
-/* Plays the sound of a projectile that flies past a local player's camera. Requests it when the closest approach to
-   the active camera falls within the audible radius and on this tick's path, including its start but excluding its
-   end. In first-person and following views, skips the local player's own shots.
-   Returns true if the sound was requested. */
+/* Returns true if it requests a projectile flyby sound for a local player's camera, even if playback fails.
+   The closest approach to the active camera must fall strictly inside the audible radius and on this tick's
+   path, including its start but excluding its end. In first-person and following views, skips the local
+   player's own shots. */
 // @retail 0x1897c0
 bool sound_play_projectile_flyby(long local_player_index, long firing_player_index, long tag_index,
 	s_location const *location, point3f const *origin, vector3f const *displacement)

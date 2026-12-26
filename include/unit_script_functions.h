@@ -21,7 +21,7 @@ void object_list_set_health_limits(long list_index, real maximum_body_vitality, 
    NONE for either argument gives false. */
 bool unit_is_holding_weapon_type(long unit_index, long definition_index);
 
-/* Suppress both the push from damage and the reaction animation for units in the list. */
+/* Disable or restore both the push from damage and the reaction animation for units in the list. */
 void unit_list_set_hit_reactions_disabled(long list_index, bool disabled);
 
 /* Have units delete discarded items instead of tossing them. This only sets the flag. */
@@ -113,16 +113,19 @@ bool unit_has_scripted_base_animation(long unit_index);
    Objects whose bodies are already depleted keep their old values. */
 void __fastcall object_set_health_and_shield(long object_index, real body_vitality, real shield_vitality);
 
-/* Apply the same absolute health and shield values to each object in the list. */
+/* Apply the same absolute health and shield values to the objects in the list.
+   Objects whose bodies are already depleted keep their old values. */
 void __fastcall object_list_set_health_and_shield(long list_index, real body_vitality, real shield_vitality);
 
-/* Plays a scripted animation on every unit in a list. When one fails, the units after it are left out and
-   the result is false. */
+/* Try to start the scripted animation on each unit in the list and return true if all starts succeed.
+   The first failure makes the result false and prevents later units from starting. */
 bool __fastcall unit_list_play_scripted_animation(
 	long list_index, long animation_graph_index, long animation_name, bool interpolate);
 
-/* Starts a scripted animation at the given frame, counted at 30 frames per second. Success means playback
-   started, even if the base channel lacks the graph or animation needed to set the frame. */
+/* Start a scripted animation and return true if playback starts.
+   Try to set the given frame on the base channel, even when the new animation is an overlay.
+   Frames count at 30 per second. Playback still succeeds if the base channel lacks the graph
+   or animation needed to set the frame. */
 bool __fastcall unit_start_scripted_animation_at_frame(
 	long unit_index, long animation_graph_index, long animation_name, bool interpolate, short frame);
 

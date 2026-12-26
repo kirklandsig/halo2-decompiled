@@ -63,8 +63,8 @@ bool __stdcall sound_source_has_same_holder(long first_object_index, s_sound_sou
 	return first->holder_index != NONE && second->holder_index != NONE && first->holder_index == second->holder_index;
 }
 
-// Adjusts a sound's output and gains as its marker requests. The marker's own stereo gains override
-// the definition's placement and turn off positional output. Any marker flag tells the caller to keep the result.
+// Adjusts the sound's mix and returns true to keep it if any marker flag is set.
+// The marker's own stereo gains override the definition's placement and turn off positional output.
 // @retail 0x18c810
 bool __stdcall sound_source_on_spatialization(long object_index, long tag_index, s_sound_source_view const *marker,
 	s_sound_spatialization_view *spatialization)

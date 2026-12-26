@@ -16,9 +16,9 @@
 #include "local_cameras.h"
 #include "vector_magnitudes.h"
 
-// Takes the world position from a sound that belongs to a local player. In first-person and follow views, world
-// sounds from the local unit or any object attached above or below it lose spatial positioning, which means that they
-// play without a position. The optional output identifies the first matching player.
+// Changes a local player's world sound to play without a position in first-person and follow views.
+// This applies to the local unit and any object attached above or below it.
+// The optional output identifies the first matching player, or NONE if there is no match.
 // @retail 0x18d4f0
 void sound_adjust_local_player_spatialization(long object_index, char *spatialization, long *local_player_index)
 {

@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Where sounds play: the callbacks that keep a sound on its object or around the listener, the locations of
-   looping sounds and the clusters within earshot. The callback tables are in sound_source_callbacks.cpp.
+/* Keeps sounds on their objects or around the listener, places looping sounds and tracks clusters within earshot.
+   Start at sound_source_update_object and sound_source_update_directional for the source callbacks.
+   Their tables are in sound_source_callbacks.cpp. For loops, start at object_looping_sound_get_location.
    For the animation of a unit making a sound, start at sound_source_on_voice_update or
    sound_impulse_update_unit_animations. Both call sound_animation_follow_time. */
 
@@ -78,7 +79,7 @@ struct s_sound_object_header
 	s_sound_object_view *object;
 };
 
-/* The entry of an object. */
+/* Returns the object's header from the pool without checking whether the object is still there. */
 static inline s_sound_object_header *sound_object_header(long object_index)
 {
 	return (s_sound_object_header *)g_object_headers->data + (object_index & k_object_pool_index_mask);
@@ -121,9 +122,10 @@ static inline vector3f *vector3d_rotate_about_axis(vector3f *vector_in, vector3f
 	return vector;
 }
 
-// Updates a sound from its object, if it has one. The sound's playback bounds can override the position
-// with a point one unit from the listener, at an angle in radians from forward toward the left.
-// Such a sound counts as ambient.
+// Updates the sound's position and returns true if it has no object or the object update succeeds.
+// A failed object update also skips placement by angle. Otherwise the playback bounds can place the sound
+// one unit from the listener, at an angle in radians from forward toward the left. Such a sound counts as ambient.
+// With neither an object nor an angle, the location stays unchanged.
 // @retail 0x18c250
 bool __stdcall sound_source_update_directional(long object_index, long tag_index,
 	s_sound_marker const *marker, s_sound_source_location *location)
@@ -151,9 +153,9 @@ bool __stdcall sound_source_update_directional(long object_index, long tag_index
 	return result;
 }
 
-// Places a sound at its marker on an object: position, direction, velocity, location and spatialization mode.
-// Returns false when the object is gone, it or an ancestor is hidden or pending deletion, its root has no
-// cluster, or its body is depleted and the class of the sound stops with its source.
+// Returns true when it places the sound at its object marker and updates the direction, velocity, location
+// and spatialization mode. Returns false when the object is gone, it or an ancestor is hidden or pending
+// deletion, its root has no cluster, or its body is depleted and the class of the sound stops with its source.
 // @retail 0x18c3b0
 bool __stdcall sound_source_update_object(long object_index, long tag_index, s_sound_marker const *marker, s_sound_source_location *location)
 {

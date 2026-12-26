@@ -121,8 +121,9 @@ void __stdcall gunner_get_mounted_turret_weapons(long object_index, long *weapon
 	}
 }
 
-// Gets the motion and simulation entity of the player's unit or the vehicle it drives.
-// Other riders send no motion. The result stays untouched if there is no eligible unit or received entity.
+// Returns true if it fills result with the motion and received entity of the player's unit or the vehicle it drives.
+// Other riders send no motion. Returns false and leaves result untouched if there is no eligible unit or received
+// entity.
 // @retail 0x828b0
 bool simulation_player_get_motion(long player_index, s_player_object_motion *result)
 {
@@ -160,6 +161,7 @@ return_validity:
 }
 
 // Fills the packet's trigger, dry fire and aim target fields from the weapons that a unit holds or mans.
+// Each hand has a primary trigger at index 0 and a secondary trigger at index 1.
 // Each trigger can report a fire request or a charge. A dry fire is a pull on an empty weapon. Reading one
 // clears the barrel's flag, and all dry fires for one hand share a single bit in the packet.
 // @retail 0x82d20
@@ -204,8 +206,8 @@ void simulation_control_read_weapon_triggers(long object_index, s_object_aim_tar
 			{
 				for (long trigger_index = 0; trigger_index < definition->trigger_count; trigger_index++)
 				{
-					// The original loop walks both state arrays by byte stride. The trigger definition selects which
-					// barrel to read.
+					// Read weapon->triggers[trigger_index] and the weapon->barrels[barrel_index] that its
+					// definition selects. The loop walks both arrays by byte stride to match the original's code.
 					s_trigger_state_view *trigger_state = (s_trigger_state_view *)((byte *)weapon
 						+ (long)offsetof(s_weapon_firing_view, triggers) + trigger_index * (long)sizeof(s_trigger_state_view));
 					s_weapon_trigger_definition *trigger = &definition->triggers[trigger_index];

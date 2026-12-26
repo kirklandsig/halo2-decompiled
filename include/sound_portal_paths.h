@@ -70,9 +70,11 @@ void __stdcall sound_portal_find_ambient_paths(
 	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);
 
-/* Use the same ordering and optional outputs for environments. Each environment's radius takes
-   precedence over maximum_range. Write at most two entries, including unused entries when count
-   is NULL, and never more than the level's environment count. */
+/* Write the indices of the two nearest sound environments within range, nearest first.
+   Each environment's radius takes precedence over maximum_range.
+   The optional gains, portals, clusters and count work as in sound_portal_find_ambient_paths.
+   Write at most two entries, including unused entries when count is NULL, and never more than
+   the level's environment count. */
 void __stdcall sound_portal_find_environment_paths(
 	s_structure_bsp_tag *bsp, long cluster_index, point3f const *point, real maximum_range, long *indices,
 	long *gains, long *portals, long *clusters, long *count);

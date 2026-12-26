@@ -245,7 +245,7 @@ CHECK_SIZE(s_weapon_firing_effect, 0x34);
 // s_weapon_barrel_view. The reals from firing_level to kick_fraction run from 0 to 1.
 struct s_weapon_barrel
 {
-	char timer; // Ticks since the last shot attempt, at most 127.
+	char timer; // Ticks spent waiting between shot attempts in a burst, at most 127.
 	char state; // e_barrel_states
 	short ticks; // Ticks left of the recovery.
 	union
@@ -422,7 +422,8 @@ CHECK_SIZE(s_weapon_header, 0xc);
 #define WEAPON_GET(index) (((s_weapon_header *)g_object_headers->data)[(index) & k_object_pool_index_mask].weapon)
 #define WEAPON_DEFINITION(weapon) ((s_weapon_definition *)g_tag_instances[(weapon)->definition_index & k_tag_index_mask].bytes)
 
-// Disables the barrel so weapon_barrel_can_fire rejects new requests. The index must be nonnegative.
+// Disables the barrel and returns true if the weapon has that barrel.
+// weapon_barrel_can_fire then rejects new requests. The index must be nonnegative.
 // @retail 0x100390
 bool weapon_barrel_disable(long weapon_index, long barrel_index)
 {
@@ -439,7 +440,8 @@ bool weapon_barrel_disable(long weapon_index, long barrel_index)
 	return result;
 }
 
-// Marks the barrel for a possible deflection at one randomly chosen muzzle marker. The index must be nonnegative.
+// Marks the barrel as damaged and returns true if the weapon has that barrel.
+// Shots can then deflect at one randomly chosen muzzle marker. The index must be nonnegative.
 // @retail 0x1003e0
 bool weapon_barrel_set_damaged(long weapon_index, long barrel_index)
 {
@@ -1410,9 +1412,9 @@ bool weapon_is_dual_wielded(long weapon_index)
 	return result;
 }
 
-/* Finds the direction in which a barrel hits a target from an origin: along the path of its projectile, or in
-   a straight line at speed 1 for a barrel without one. With a projectile the result is true even if no path
-   was found. */
+/* Computes an aim direction from the origin to the target and returns true for any valid barrel.
+   A barrel with a projectile uses its flight path. The result is still true if the solver finds no path.
+   A barrel without a projectile aims straight at speed 1. */
 // @retail 0x100dd0
 bool weapon_barrel_aim(long weapon_index, short barrel_index, point3f const *origin, point3f const *target,
 	real const *time_scale, bool high_arc, vector3f *direction, real *time, real *distance, real *speed_out, bool *linear)
@@ -1728,9 +1730,9 @@ static inline bool weapon_state_replaceable(long current, long state)
 	return result;
 }
 
-// Requests a weapon state and its animation and tells the holder. Without force the present state may refuse.
-// The animation can fall back to idle. If the animation request fails, the weapon keeps its state, but the
-// holder is told and the result is true all the same.
+// Requests a weapon state and its animation and returns true if the current state allows the request
+// or force bypasses the check. The animation can fall back to idle. If the animation request fails,
+// the weapon keeps its state. The holder still gets the accepted request.
 // @retail 0x1058b0
 bool weapon_change_state_and_animation(long weapon_index, long state, bool force)
 {
@@ -1891,8 +1893,9 @@ bool weapon_magazine_begin_reload(long weapon_index, short magazine_index)
 	return result;
 }
 
-// Starts reloading a magazine and, if that works, returns all triggers to idle. The barrels are reset as
-// well, except in a reload in several steps, which a shot may interrupt.
+// Attempts to reload a magazine and returns true if the reload starts.
+// A successful reload resets all triggers to idle. It also resets the barrels unless the reload
+// takes several steps and a shot can interrupt it.
 // @retail 0x101490
 bool weapon_reload_and_reset_triggers(long weapon_index, long magazine_index)
 {
@@ -1979,9 +1982,9 @@ bool __stdcall weapon_play_holder_animation(long weapon_index, long animation_na
 	return result;
 }
 
-// Requests that the weapon be put away. Resets triggers and starts barrel recovery even if the state
-// refuses the request. immediate bypasses that check. Success blocks firing for the put-away delay
-// even if the weapon state stays the same.
+// Requests that the weapon be put away and returns true if the current state allows it or immediate
+// bypasses the check. Even a refused request resets the triggers and starts barrel recovery.
+// An accepted request blocks firing for the put-away delay even if the weapon state stays the same.
 // @retail 0x100130
 bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 {
@@ -2058,9 +2061,10 @@ bool __stdcall weapon_begin_stow(long weapon_index, bool immediate)
 	return result;
 }
 
-// Takes count rounds from the weapon's reserve and then from those of the holder's other weapons of the same
-// kind. Returns false and takes nothing if the reported reserve is smaller. Unlimited ammunition can make this
-// check pass even when fewer rounds are taken.
+// Tries to take count rounds and returns true if the reported reserve covers them.
+// It takes rounds from this weapon first, then from the holder's other weapons of the same kind.
+// If the reported reserve is too small, it returns false and takes nothing.
+// Unlimited ammunition can make the check pass even when fewer rounds are taken.
 // @retail 0x100b80
 bool weapon_consume_reserve_rounds(long magazine_index, long weapon_index, long count)
 {
@@ -2810,8 +2814,9 @@ bool __stdcall weapon_magazine_update(long weapon_index, long magazine_index)
 
 bool __stdcall weapon_tick(long weapon_index);
 
-// Gets a value that the weapon's model can show, by the string handle of its name: from 0 to 1, and whether it
-// is above 0. An unknown name returns false and leaves the outputs untouched.
+// Looks up a model input by its string handle and returns true if the name is recognized.
+// The outputs give its value from 0 to 1 and whether it is above 0.
+// An unknown name returns false and leaves both outputs untouched.
 // @retail 0xff5f0
 bool __stdcall weapon_get_function_value(long weapon_index, long function_name, real *function_value, bool *active)
 {
@@ -3036,9 +3041,11 @@ s_weapon_type_definition_view g_object_type_weapon =
 	{ &g_object_type_base, &g_object_type_item, &g_object_type_weapon }
 };
 
-// Asks for a reload if the barrel's magazine has too few rounds for a shot. Returns true if there are reserve
-// rounds and room for them, even if the unit never accepts the request. If either is lacking, all
-// triggers return to idle and firing barrels start recovery.
+// Returns true if the barrel needs a reload and its magazine has both room and rounds in reserve.
+// It asks the unit to reload if the weapon has a parent and trigger input is allowed.
+// Success does not depend on sending the request or on the unit accepting it.
+// If a reload is needed but room or reserve rounds are lacking, all triggers return to idle
+// and firing barrels start recovery.
 // @retail 0x1023d0
 bool weapon_barrel_reload_if_empty(long weapon_index, long barrel_index)
 {
@@ -3094,8 +3101,9 @@ void weapon_explode_and_delete(long weapon_index)
 	}
 }
 
-// Does what the tag asks for when a full charge has been held too long: detonates the weapon, fires the charged
-// shot or nothing.
+// Applies the tag's action when the charged trigger's timer reaches zero.
+// It detonates the weapon, requests a charged shot or does nothing.
+// Releasing a full charge without a release delay also clears the timer and reaches this check.
 // @retail 0x102f10
 void weapon_trigger_charge_expired(long weapon_index, short trigger_index)
 {
@@ -3128,10 +3136,11 @@ struct s_ammo_conversion_entry
 	long definition_index;
 };
 
-// Fills reserves from a matching weapon or a conversion entry. Distributed clients take nothing and return
-// false. For matching weapons the last magazine with room determines success. Only magazines that
-// supplied rounds count when checking whether the source still has ammunition.
-// An apparently empty source can be marked for deletion.
+// Fills reserves and returns true if the last matching weapon magazine checked supplies rounds
+// or a pickup conversion matches a magazine with room. A conversion can match even for zero rounds.
+// Distributed clients take nothing and return false. For matching weapons, only magazines with room
+// are checked. Only magazines that supply rounds count when checking whether the source still has
+// ammunition. An apparently empty source can be marked for deletion.
 // @retail 0xffc60
 bool __stdcall weapon_take_ammunition_from_object(long weapon_index, long other_index, long unit_index,
 	long local_player_index, short *rounds)
@@ -4029,7 +4038,8 @@ bool __stdcall weapon_tick(long weapon_index)
 			}
 			break;
 
-		// The lock timer keeps running for the same target and starts anew for a different one.
+		// Compare the recent target with the weapon's stored target. Both come from the same field.
+// A change of aim can already have replaced that field, so the timer can continue across a change.
 		case _trigger_locking_on:
 			if (!down && !fire_blocked)
 			{

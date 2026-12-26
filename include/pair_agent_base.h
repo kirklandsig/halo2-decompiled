@@ -24,7 +24,8 @@ class c_havok_pair_cast_agent : public c_havok_pair_agent_base
 public:
 	c_havok_pair_cast_agent() : c_havok_pair_agent_base(count_untouched) {}
 
-	/* Empty callback for agents with no filter to update. */
+	/* Does nothing when a pair agent has no filter to update. The contact listener shape
+	   also uses this callback for ray queries. */
 	void callback_ignore_three_arguments(void const *first_body, void const *second_body, void const *input);
 
 	/* Report the hit as a fraction of the sweep. Before testing whether the bodies approach,

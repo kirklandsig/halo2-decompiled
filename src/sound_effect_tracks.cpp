@@ -90,7 +90,7 @@ static inline void *tag_block_entry_address(s_tag_block_view const *block, long 
 	return (byte *)block->address + index * element_size;
 }
 
-/* the screen response that the damage track plays, NULL while the track is not active */
+/* Returns the damage track's screen response, or NULL while the track is inactive. */
 static inline s_damage_screen_response *sound_track_definition_entry(s_sound_track const *track)
 {
 	s_damage_screen_response *entry = NULL;

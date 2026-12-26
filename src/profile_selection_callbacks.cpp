@@ -1,6 +1,6 @@
 // @flags /O1 /Gr
-/* Keeps the list of saved profiles up to date while it is shown, offers to delete a profile that cannot be
-   read, and tells whether the console may sign in online by itself. */
+/* Keeps the visible profile list up to date, handles confirmed deletion of an unreadable profile
+   and checks whether the console may sign in online automatically. */
 #include "base_definitions.h"
 #include "window_channels.h"
 #include "ui_widget_base.h"
@@ -84,7 +84,8 @@ bool g_online_auto_signin_attempted;
 
 extern "C" unsigned long __stdcall XGetAutoLogonFlag(void);
 
-// Deletes the profile that could not be read, once the player has agreed to it.
+// Tries to delete the unreadable profile after confirmation and always returns true to close the dialog.
+// Adjusts the slots' file indices and clears the pending index even if deletion fails.
 // @retail 0x24aad1
 bool __stdcall dialog_callback_delete_unreadable_profile(long unused)
 {

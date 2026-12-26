@@ -3,7 +3,8 @@
 #ifndef SIMULATION_MAP_DISPOSE_H
 #define SIMULATION_MAP_DISPOSE_H
 
-/* A map restart keeps the watcher, world and results intact. */
+/* Disconnects the session watcher, disposes of the simulation world and finishes incomplete results.
+   A map restart keeps all three intact. */
 void simulation_leave_map(void);
 
 #endif

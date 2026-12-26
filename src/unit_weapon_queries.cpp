@@ -4,7 +4,8 @@
 #include "unit_weapon_queries.h"
 #include "weapons.h"
 
-// Unit actions and first-person animations look up weapons by slot and check for overheat recovery.
+/* Unit actions and first-person animations look up weapons by slot and check for overheat recovery. */
+
 // Returns the weapon object index in the unit's slot, or NONE. An empty hand can pass NONE as its slot.
 // @retail 0xcbd50
 long unit_inventory_weapon_index(long unit_index, short slot_index)

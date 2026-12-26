@@ -1,8 +1,9 @@
 // @flags /O2 /Gr
-// Looks up and updates the location of a save (its directory, name, type and language) by file index, and sets up
-// and releases the file cache that holds the locations.
-// A retained list makes signed-in profiles accessible while the cache is absent. When the cache returns, each
-// profile in the list needs a file index for the new generation, the number that tells one cache from the next.
+// Looks up and updates save locations by file index and manages the cache that holds them.
+// Start at saved_game_file_get_location for a save's directory, display name, type and language.
+// To follow a signed-in profile across a cache change, start at saved_game_memory_dispose.
+// It keeps the location in a separate list while the cache is absent. When the cache returns,
+// saved_game_refresh_profile_index finds the index for its new generation, the number that identifies the cache.
 
 #include "base_definitions.h"
 #include "loop_allocator.h"
@@ -34,8 +35,9 @@ static inline long saved_game_pack_file_index(long generation, short slot, bool 
 	return (packed_index << k_saved_game_index_slot_shift) | SAVED_GAME_INDEX_TYPE(type);
 }
 
-// Finds a signed-in profile in the new cache, replaces its old file index in the retained list and returns the
-// new one, or NONE if the profile is gone.
+// Returns the current file index of a signed-in profile, or NONE if it cannot recover the index.
+// With retained locations it replaces the old index on success and drops it on a miss.
+// Without retained locations the old index must belong to the current cache generation.
 // @retail 0x2170e0
 long saved_game_refresh_profile_index(long file_index)
 {
@@ -208,9 +210,9 @@ bool saved_game_file_get_location(long file_index, s_saved_game_file_location *l
 	return result;
 }
 
-// Updates a file's location in the cache, or without a cache in the retained profile list.
-// While a rename holds the lock, only another thread can update the locked file, and other files are blocked.
-// Updating a retained location leaves the return value false.
+// Updates a file's location and returns true only if it updates the active cache.
+// Without a cache it can update a retained profile location and still return false.
+// While a rename holds the lock, only a different thread can update the locked file. Other files are blocked.
 // @retail 0x2168b0
 bool saved_game_file_set_location(long file_index, s_saved_game_file_location *location)
 {

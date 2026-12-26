@@ -1,4 +1,5 @@
-/* Where a unit looks from. Its viewpoint follows its eye height, its seat or the body carrying it. */
+/* Finds a unit's viewpoint and the center of mass of an object's topmost parent.
+   The viewpoint follows the unit's eye height, its seat or the body carrying it. */
 
 #ifndef UNIT_EYE_POSITION_H
 #define UNIT_EYE_POSITION_H

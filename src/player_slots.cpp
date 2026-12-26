@@ -22,7 +22,8 @@ static inline s_player_slot_view *player_slots(void)
 	return (s_player_slot_view *)g_player_slots;
 }
 
-/* Both NONE and the last slot end this walk. player_slot_iterate_next starts at zero for NONE. */
+/* Returns the next slot index, or NONE for the last slot or for NONE.
+   player_slot_iterate_next starts at zero for NONE. */
 static inline long player_slot_next(long index)
 {
 	long next = NONE;
@@ -34,7 +35,8 @@ static inline long player_slot_next(long index)
 	return next;
 }
 
-/* Defined in player_slot_get.cpp. Unlike indexing player_slots(), this accepts NONE and returns NULL. */
+/* Returns the slot at index, or NULL for NONE. Unlike indexing player_slots(), this accepts NONE.
+   The definition is in player_slot_get.cpp. */
 s_player_slot_view *player_slot_get(long index);
 
 /* Constructs only sign_in_profile. The other fields retain their contents. */
@@ -273,7 +275,8 @@ bool player_slot_live_tasks_pending(long index)
 	return slot->clan_task != NONE || slot->clan_member_task != NONE;
 }
 
-/* Copies the clan record. A zero clan ID clears the output and returns false. */
+/* Returns true and copies the clan record if the clan ID is nonzero.
+   A zero clan ID clears the output and returns false. */
 // @retail 0x18ff88
 bool player_slot_get_clan(long index, s_local_clan_info *clan)
 {
@@ -291,8 +294,8 @@ bool player_slot_get_clan(long index, s_local_clan_info *clan)
 	return valid;
 }
 
-/* Copies the user's membership record if the clan ID is set, even while the member lookup is pending.
-   A zero clan ID clears the output and returns false. */
+/* Returns true and copies the user's membership record if the clan ID is set, even while the
+   member lookup is pending. A zero clan ID clears the output and returns false. */
 // @retail 0x18ffc3
 bool player_slot_get_clan_roster_entry(long index, s_player_clan_roster_entry *membership)
 {

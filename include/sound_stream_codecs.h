@@ -120,8 +120,9 @@ void sound_stream_add_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
 /* Unlock the first started chunk and shift the queue. The caller must pass that first chunk. */
 void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk);
 
-/* Creates the device's stream for a channel and attaches its codec. Sets the creation flag in description.
-   Returns whether the device created the stream. channel_type is an e_sound_channel_type. */
+/* Sets up a channel's stream and returns true if the device creates it.
+   Attaches the codec and sets the creation flag in description before asking the device to create the stream.
+   channel_type is an e_sound_channel_type. */
 bool sound_stream_create(
 	s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_type);
 

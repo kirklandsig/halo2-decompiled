@@ -1,5 +1,5 @@
-/* A unit can move in time with a sound. A permutation can supply a sampled animation weight
-   and a set of curves for the unit's animation frames. */
+/* A unit can move in time with a sound. Each variation of the sound, called a permutation,
+   can supply a sampled animation weight and a set of curves for the unit's animation frames. */
 
 #ifndef SOUND_ANIMATION_DATA_H
 #define SOUND_ANIMATION_DATA_H

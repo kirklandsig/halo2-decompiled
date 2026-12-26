@@ -59,8 +59,8 @@ struct s_tree2d
 	s_tree2d_node *nodes;
 };
 
-/* the sector that holds the point, found by walking the tree down from index (a child as in s_tree2d_node),
-   or NONE */
+/* Returns the index of the sector containing the point, or NONE if the search finds no sector.
+   Follows the 2D tree from index, which encodes a child as described in s_tree2d_node. */
 // @retail 0x1fa590
 long pathfinding_find_sector_leaf(long index, point2f const *point, s_tree2d const *tree)
 {

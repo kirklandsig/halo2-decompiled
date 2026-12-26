@@ -38,9 +38,9 @@ void __fastcall sound_classes_set_ducking(char const *name, bool enable_ducking)
    Disable device rolloff and Doppler. Return false if the device cannot create the buffer. */
 bool __fastcall sound_driver_voice_create_buffer(long voice_index);
 
-/* Clamp all four linear gains to [0, 1]. Only the first three affect the mix.
-   Copy the filter cutoff in hertz and gain in decibels. Update the sends at frame end
-   and mark each voice for a full update. */
+/* Store the game's volume and filter settings and mark each voice for a full update.
+   Clamp all four linear gains to [0, 1]. Only the first three affect the mix.
+   Copy the filter cutoff in hertz and gain in decibels. Update the sends at frame end. */
 void __fastcall sound_driver_set_volumes(s_sound_driver_volumes const *volumes);
 
 /* Send position changes of at least 0.05 world units on any axis. A change of at least 0.001 in

@@ -13,7 +13,8 @@ enum
 	k_inflate_table_capacity = 1440
 };
 
-/* The checksum of the unpacked data, as a block_checksum callback. */
+/* Updates the checksum over size bytes of unpacked data. A NULL buffer requests the starting value.
+   The block decoder uses this function as its block_checksum callback. */
 dword __stdcall zlib_output_checksum_update(dword checksum, byte const *buffer, dword size);
 
 // Allocates cleared memory from the C heap, for a stream whose caller supplies no allocator.
@@ -31,7 +32,8 @@ void __stdcall zlib_default_release(void *opaque, void *address)
 }
 
 /* Sets the block decoder back to the start of a block with an empty window and frees what its mode owns.
-   checksum, if not NULL, gets the checksum of the output so far when checksumming is enabled. */
+   If checksum is not NULL, it receives the old value of blocks->checksum. That value represents the
+   output so far only when checksumming is enabled. In that case the decoder restarts the checksum. */
 // @retail 0x2ce8e0
 void zlib_block_decoder_reset(s_block_state *blocks, s_inflate_stream *stream, dword *checksum)
 {

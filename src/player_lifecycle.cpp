@@ -259,12 +259,14 @@ struct s_player_appearance_slot
 CHECK_SIZE(s_player_appearance_slot, sizeof(s_player_datum));
 CHECK_OFFSET(s_player_appearance_slot, appearance, offsetof(s_player_datum, appearance));
 
+// Returns the player slot with its appearance available as an s_player_appearance.
 // Record creation and the respawn loop also need the cast after indexing for the same load order.
 static inline s_player_appearance_slot *player_appearance_slot_get(long player_index)
 {
 	return (s_player_appearance_slot *)g_player_records->data + (player_index & k_player_slot_mask);
 }
 
+// Returns the player record without checking that the index still identifies a player.
 // Index the typed pool here. PLAYER_DATUM_AT uses byte arithmetic and changes the callers' loads.
 static inline s_player_datum *player_get(long player_index)
 {
@@ -273,6 +275,7 @@ static inline s_player_datum *player_get(long player_index)
 
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value);
 
+// Returns true if a game engine is active and the variant enables teams.
 // With no active engine the variant cannot select teams.
 static inline bool game_has_teams()
 {
@@ -354,8 +357,9 @@ void player_configuration_verify(s_player_settings_block *configuration)
 	}
 }
 
-// Gets a value of a player's appearance for a tag function, by the string id of the function's name. Without
-// a player the value is 0 and the result false. Unknown names give 0 and return true.
+// Writes the appearance value for a tag function's name and returns true if player_index is not NONE.
+// The name is a string ID. An unknown name gives 0 and still returns true.
+// Without a player the value is 0 and the result is false.
 // @retail 0x14cca0
 bool player_get_function_value(long player_index, long name, real *value)
 {
@@ -373,9 +377,10 @@ bool player_get_function_value(long player_index, long name, real *value)
 	return found;
 }
 
-// Returns the emblem's foreground index divided by 64 or background index divided by 32 for those names.
+// Writes the requested appearance value and always returns true.
+// The foreground index is divided by 64 and the background index by 32.
 // Flag bit 0 gives 0 when set and 1 when clear. Bits 1 and 2 give 1 when set and -1 when clear.
-// One name always gives 1. Unknown names give 0 and still return true.
+// _hud_function_appearance_one gives 1. Unknown names give 0.
 // @retail 0x14ccf0
 PRIVATE bool player_appearance_get_function_value(long name, s_player_appearance const *appearance, real *value)
 {
@@ -602,7 +607,8 @@ bool player_action_input_has_valid_values(s_player_action const *action)
 	return true;
 }
 
-// In a match, marks the player's connection flag to be sent to the other machines.
+// Marks the player's connection flag for the other machines to receive.
+// This requires an active match and a simulation slot for the player.
 static inline void player_connection_changed(long player_index)
 {
 	if (g_game_engine_table[g_multiplayer_match_state->engine_index])
@@ -702,7 +708,8 @@ long players_next_active_local_player(long user_index)
 	return result;
 }
 
-// Returns the full index, with its salt, of the player at a slot of the pool. Assumes the slot is occupied.
+// Returns the full player index for an occupied pool slot. NONE stays NONE.
+// The high half is the salt that identifies the current occupant of the slot.
 // @retail 0x14de50
 long player_index_from_absolute_index(long slot_index)
 {
@@ -791,16 +798,17 @@ struct s_vehicle_definition_view
 	} flags;
 };
 
-/* The object of a player's unit. Written this way to match the original's code, which reads the unit index
-   twice. */
+/* Returns the player's unit record for the checkpoint test.
+   Written this way to match the original's code, which reads the unit index twice. */
 static inline s_unit_vehicle_view *player_unit_object(s_player_datum *player)
 {
 	return (s_unit_vehicle_view *)object_get_unchecked(player->unit_index);
 }
 
-// Finds the first player unit that holds back a checkpoint because it is in the air or its root is outside the BSP.
-// Outside the BSP, returns the unit's index. For an airborne vehicle that allows rider fall damage,
-// returns the rider's parent index.
+// Returns true if a player unit holds back a checkpoint because it is in the air or its root is outside
+// the loaded part of the level (the BSP). Writes the first such unit's index to unit_index.
+// If the root is inside the BSP, a rider counts only in an airborne vehicle that allows rider fall damage.
+// In that case it writes the rider's parent index. A false result leaves unit_index untouched.
 // @retail 0x14df40
 bool __stdcall players_find_ungrounded_unit(long *unit_index)
 {
@@ -2346,7 +2354,9 @@ void __stdcall player_perform_action_requests(long player_index, long unit_index
 	}
 }
 
-/* Does the same as data_datum_iterator_next. The separate address is there to match the original's code. */
+/* Advances to the next occupied player slot and returns true if it finds one.
+   The iterator holds the record and its full index, or a null pointer and NONE at the end.
+   This does the same as data_datum_iterator_next. The separate address is there to match the original's code. */
 static inline bool player_datum_iterator_next(s_data_datum_iterator *iterator)
 {
 	s_record_pool *pool = iterator->data;

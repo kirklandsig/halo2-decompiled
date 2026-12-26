@@ -33,8 +33,9 @@ long __fastcall online_team_answer_recruit(XUID const *team, long controller_ind
    by supplying the recruit's ID. */
 long __fastcall online_team_member_remove(long controller_index, XUID const *team, XUID const *member);
 
-/* Supply the capacity of teams in count. Receive the number available so far, including partial
-   results, or zero while disconnected or without results. */
+/* Get the IDs of the clans a user belongs to, including partial results.
+   Supply the capacity of teams in count. Receive the number available so far,
+   or zero while disconnected or without results. */
 void __fastcall online_teams_enumerate_get_results(long task_index, DWORD *count, XUID *teams);
 
 /* Start a request for the members of one clan. Return the task index, or NONE if the request cannot
@@ -42,8 +43,9 @@ void __fastcall online_teams_enumerate_get_results(long task_index, DWORD *count
    Both give results only while connected and once the task has finished without failing. */
 long __fastcall online_team_members_enumerate(long controller_index, XUID const *team);
 
-/* Supply the capacity of members in count. Receive zero until the task finishes successfully
-   and the console is connected, then the number of members returned. */
+/* Get the account IDs of one clan's members. Supply the capacity of members in count.
+   Receive zero until the task finishes successfully and the console is connected,
+   then the number of members returned. */
 void __fastcall online_team_members_enumerate_get_results(long task_index, DWORD *count, XUID *members);
 
 #endif

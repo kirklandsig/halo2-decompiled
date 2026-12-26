@@ -101,7 +101,8 @@ public:
 	/* Draws the previous, current and queued screens into the c_render_window at window.
 	   During a game the screens can tint what is behind them but never blur it. */
 	virtual void render(long window);
-	/* Copies the request. Frees a different screen already waiting to open. */
+	/* Queues the screen for the next update and copies its request.
+	   Frees a different screen already waiting to open. */
 	virtual void set_next(c_ui_screen *screen, s_screen_parameters *new_request);
 	/* Starts closing the current screen unless it is already closing. The window must have one. */
 	virtual void go_back();
@@ -113,7 +114,8 @@ public:
 	/* Queues the saved screen only if the request still has k_screen_reload_type. */
 	virtual void reload_screen();
 
-	/* Tests the focused widget's controller mask. A mask of NONE accepts everyone. */
+	/* Returns true if the focused widget accepts input from this controller.
+	   A mask of NONE accepts everyone. */
 	bool window_channel_has_user(long controller_index);
 	/* True if the widget names this controller explicitly. A mask of NONE requires no controller. */
 	bool window_channel_is_controller_required(long controller);
@@ -151,8 +153,9 @@ public:
 	/* Picks the fade for the focused screen and restarts the animation when the state changes. */
 	virtual void update();
 #if GAME_BUILD
-	/* The original's background channel only frees its screens here. Without this override the PC version
-	   would run c_window_channel::unload_screens, which also keeps a request to load the current screen again. */
+	/* Frees the background screens without saving a reload request, as in the original.
+	   Without this override the PC version would run c_window_channel::unload_screens,
+	   which also keeps a request to load the current screen again. */
 	virtual void unload_screens() { dispose(); }
 #endif
 	/* Recreates the background for this map without a saved request. */

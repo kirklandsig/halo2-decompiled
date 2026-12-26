@@ -379,8 +379,9 @@ void object_placement_set_defaults(void *placement_data, long tag_index, long ob
 	placement->has_location = 0;
 }
 
-// Finds a scenario placement and optionally writes its index. Source 0 includes the origin BSP in the key,
-// source 1 ignores it. Other sources and unmatched identifiers return NULL.
+// Finds a scenario placement by its identifier and optionally writes its index.
+// Source 0 also checks the origin BSP, the section of the map where the object originates.
+// Source 1 ignores it. Other sources and unmatched identifiers return NULL.
 // @retail 0xb7a40
 void *__stdcall scenario_find_placed_object(s_placement_identifier const *identifier, long *index_out)
 {
@@ -837,8 +838,11 @@ inline void object_set_position_and_axes(long object_index, point3f const *point
 }
 
 // Returns the node matrices for drawing. Each byte of region_sections selects a section for one model region
-// (0xff for none). If a selected section needs deferred nodes, the whole deferred set is sampled.
-// Unit overlays use a copy in g_overlay_node_matrices. Without overlays, updates go into input_matrices.
+// (0xff for none). An object that stores orientations can finish nodes left out of the last pose once it
+// has settled after creation. This skips objects that keep their existing orientations and bipeds in
+// ragdoll mode. If a selected section needs a deferred node, the whole deferred set is sampled into the
+// object's orientations. Unit overlays use a copy of the matrices in g_overlay_node_matrices.
+// Without overlays, matrix updates go into input_matrices.
 // @retail 0xbd610
 transform4x3f const *__stdcall object_nodes_complete_for_rendering(long object_index, byte const *region_sections,
 	transform4x3f const *input_matrices)

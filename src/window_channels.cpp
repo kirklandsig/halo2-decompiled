@@ -584,7 +584,8 @@ c_screen_history_channel::c_screen_history_channel()
 	preserves_history = false;
 }
 
-// Adds nothing to the history window it is made of.
+// Creates a menu window with an empty screen history.
+// The history window's constructor does all the work.
 // @retail 0x234e33
 c_menu_window_channel::c_menu_window_channel()
 {
@@ -782,7 +783,8 @@ void *c_menu_background_channel::get_transition(short index, long *cycle_time, s
 	return result;
 }
 
-// Adds nothing to the window it is made of.
+// Creates an empty window for dialogs and online tasks.
+// The base window's constructor does all the work.
 // @retail 0x2357c9
 c_dialog_window_channel::c_dialog_window_channel()
 {

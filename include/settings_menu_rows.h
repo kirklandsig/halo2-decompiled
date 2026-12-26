@@ -1,4 +1,5 @@
 /* The profile and pause menus share settings and labels for controls, subtitles and voice.
+   The online menus use labels for friend requests, clan ranks and lobby access.
    The lobby and variant editor use separate numbers for game icons and rules pages. */
 
 #ifndef SETTINGS_MENU_ROWS_H

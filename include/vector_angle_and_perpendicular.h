@@ -27,8 +27,8 @@ real __fastcall unit_vector3f_angle_between(vector3f const *first, vector3f cons
    Use separate storage for the result. */
 vector3f *__fastcall vector3f_get_any_perpendicular(vector3f const *vector, vector3f *out);
 
-/* For a unit forward vector, writes the perpendicular closest to world up and returns out.
-   Below 0.0001 horizontal length, uses world forward crossed with forward instead. */
+/* Writes the perpendicular closest to world up and returns out. The forward vector must have unit length.
+   If its horizontal component has length below 0.0001, uses world forward crossed with forward instead. */
 vector3f *__fastcall vector3f_get_up_for_forward(vector3f const *forward, vector3f *out);
 
 #endif

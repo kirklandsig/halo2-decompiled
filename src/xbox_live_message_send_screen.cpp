@@ -175,8 +175,8 @@ c_xbox_live_message_send_screen::c_xbox_live_message_send_screen(long channel, l
 // @retail 0x2b8186 deleting c_xbox_live_message_send_screen
 // @retail 0x2b81a4 destructor c_xbox_live_message_send_screen
 
-/* Passes an event on to the widgets. After a send attempt it takes every event and does nothing with it, even while
-   the task is running. */
+/* Returns true if the screen handles the event. Before a send attempt the usual screen handler decides.
+   After a send attempt the screen consumes every event without acting on it, even while the task runs. */
 // @retail 0x2b81b9
 bool c_xbox_live_message_send_screen::handle_event(s_widget_event *event)
 {
@@ -443,7 +443,8 @@ void c_xbox_live_message_send_list::send(s_controller_reference **controller)
 	s_target_player_selection selection;
 	s_target_player_selection gamertag_selection;
 
-	/* Delivery by XUID uses the supplied list or the selected player. Delivery by name skips these IDs. */
+	/* Delivery by Xbox Live user ID (XUID) uses the supplied list or the selected player.
+	   Delivery by name skips these IDs. */
 	if (recipients && recipient_count > 0)
 	{
 		message_recipients = recipients;

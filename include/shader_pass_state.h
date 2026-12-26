@@ -85,7 +85,9 @@ CHECK_OFFSET(s_shader_texture_slot, frame, 0x18);
 CHECK_OFFSET(s_shader_texture_slot, scale_u, 0x1c);
 CHECK_OFFSET(s_shader_texture_slot, rotation, 0x34);
 
-/* The pass occupies g_shader_input_state.data. Each change mask selects the values to send to the device. */
+/* The pass occupies g_shader_input_state.data. The dirty input masks mark values to read again
+   when a pass needs them. The change masks for vertex values and pixel constants mark values
+   to send to the device. */
 struct s_render_reset_state
 {
 	long index;  /* the material's tag */

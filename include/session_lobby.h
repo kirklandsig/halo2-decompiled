@@ -140,7 +140,8 @@ enum { _text_lobby_loading_map = 0x0a000208 };
 
 struct s_game_variant;
 
-/* Returns the active session's selected map. Multiplayer has campaign ID NONE. On failure both IDs stay untouched. */
+/* Returns true if it writes the active session's selected campaign and map IDs.
+   Multiplayer has campaign ID NONE. On failure both IDs stay untouched. */
 bool __fastcall session_lobby_get_map(long *campaign_id, long *map_id);
 
 /* Returns an e_lobby_mode or NONE. Outside matchmaking, a campaign map takes precedence over a game variant. */
@@ -225,12 +226,12 @@ bool __fastcall session_hopper_has_teams(void);
    starting a game block removals. During a match the playlist must also have no party limits. */
 bool __fastcall session_party_can_boot_player(void);
 
-/* Asks to remove a remote player from the party, together with everyone on that machine. True means that the
-   request was made. */
+/* Returns true if the leader requests removal of a remote player and everyone else on that machine.
+   The request can succeed even if the machine stays in the party. */
 bool __fastcall session_party_boot_player(long player_index);
 
-/* Passes the party's leadership from this machine to another player's. NONE selects the first remote player.
-   With a remote host, true means that the request was made. */
+/* Returns true if this machine transfers party leadership to another player's machine or asks the host to do so.
+   NONE selects the first remote player. */
 bool __fastcall session_party_transfer_leadership(long player_index);
 
 /* Opens the browser's search for up to 32 sessions, online or over System Link, the local network. */
@@ -270,8 +271,9 @@ void __fastcall session_lobby_join_target(const void *friend_record, long contro
 /* Returns the e_matchmaking_stage for the matchmaking screen. */
 long __fastcall session_matchmaking_get_stage(void);
 
-/* Gives the match's player counts, only while it gathers or registers players. Each argument is the address of a long
-   or zero. Without a playlist, requesting the maximum also writes the minimum, so supply both addresses. */
+/* Returns true if the live match can report its player counts while it gathers or registers players.
+   Each argument is the address of a long or zero. Without a playlist, requesting the maximum also writes
+   the minimum, so supply both addresses. Requesting only the minimum then leaves it unchanged. */
 bool __fastcall session_matchmaking_get_counts(
 	long player_count_out, long maximum_players_out, long minimum_players_out);
 
@@ -297,11 +299,14 @@ void __fastcall session_record_connection_probe(const byte *probe, long nat_type
    where to return and which disconnect dialog to show. */
 void __fastcall session_lobby_update_screen(void);
 
-/* Sets the game variant, the rules of a custom game, as the lobby leader. A null pointer clears the rules. Only
-   active variants need validation. On success a non-null choice clears the difficulty and saves the variant name. */
+/* Returns true if the lobby leader requests the custom game rules, the simulation settings and a countdown stop.
+   A remote host still has to apply the requests. A null pointer clears the rules. Only active variants need
+   validation. On success a non-null choice also requests a reset of the difficulty and saves the variant name. */
 bool __stdcall session_lobby_set_variant(s_game_variant *variant);
 
-/* Sets the campaign difficulty as the lobby leader and clears the variant. Passing NONE leaves the variant in place. */
+/* Returns true if the lobby leader requests the campaign difficulty and a countdown stop.
+   On success the leader also asks to clear the variant unless the difficulty is NONE.
+   The result of clearing the variant does not affect the return value. */
 bool __fastcall session_lobby_set_difficulty(short difficulty);
 
 /* Restores the map and the variant of the last custom game, each on its own. The fallbacks are the first
@@ -321,13 +326,14 @@ long __fastcall session_lobby_status_string(long status);
    Optional progress starts at zero. It reports the slowest copy from 0 to 1, or 1 when all maps are ready. */
 long __fastcall session_lobby_get_status(real *progress);
 
-/* Requests a countdown of the given number of seconds when the leader starts a ready game. While the timer runs above
-   minimum, each press requests one second less. True means that a local user has made the request. Another machine
-   that hosts the party still has to apply it. */
+/* Returns true if a local user requests a start or a shorter countdown.
+   The leader starts a ready game with the given number of seconds. While the timer runs above minimum,
+   each press requests one second less. Another machine that hosts the party still has to apply the request. */
 bool __fastcall session_lobby_advance_countdown(long controller, long countdown, long minimum);
 
-/* Asks to stop or delay a running countdown for a local user. The leader requests a stop. Other players can ask
-   to reset the time to the given number of seconds while the lobby shows the countdown. */
+/* Returns true if a local user requests a stop or a delay to a running countdown.
+   The leader requests a stop. Other players can ask to reset the time to the given number of seconds
+   while the lobby shows the countdown. */
 bool __fastcall session_lobby_interrupt_countdown(long controller, long seconds);
 
 /* Returns the seconds left on the countdown, or zero both when it ends and when it is inactive. */
@@ -336,17 +342,19 @@ long __fastcall session_lobby_countdown_seconds(void);
 /* True during the lobby countdown or while a party game starts or runs. Match start and play do not count. */
 bool __fastcall session_lobby_is_starting(void);
 
-/* Tells the party whether its leader edits the game settings. Other players then see a different waiting message. */
+/* Returns true if the leader sets its editing flag or asks the host to set it.
+   Other players see a different waiting message while the leader edits the game settings. */
 bool __fastcall session_leader_set_editing(byte leader_edits);
 
-/* Sets who may join the party, an e_lobby_privacy, as its leader. Any value except open or invite-only closes it. */
+/* Returns true if the party leader sets who may join or asks the host to do so.
+   The choice is an e_lobby_privacy. Any value except open or invite-only closes the party. */
 bool __fastcall session_lobby_set_privacy(long privacy);
 
-/* Asks for an early end of the party's game. Only its leader may. */
+/* Returns true if the party leader requests an early end to the current game. Only the leader may ask. */
 bool __fastcall session_party_request_game_end(void);
 
-/* Requests a map for the party and a stop to the countdown. If both requests could be made, saves the map ID
-   as the last one chosen. */
+/* Returns true if the lobby leader requests both a map for the party and a stop to the countdown.
+   Only then does the lobby save the map ID as the last one chosen. */
 bool __fastcall session_lobby_set_map(long campaign_id, long map_id);
 
 /* Tells whether the party has the player with this XUID, the online ID. Its guest number distinguishes players who

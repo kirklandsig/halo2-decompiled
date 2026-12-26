@@ -80,9 +80,10 @@ static inline s_unit_animation_control *unit_animation_layers_get(long object_in
 	return UNIT_ANIMATION_CONTROL(ANIMATED_UNIT_GET(object_index));
 }
 
-// Advances the sound layer by one tick. From zero, a sound adds 0.000033 to the layer's weight per tick for four
-// ticks, then 0.15 per tick up to 1. Without a sound the weight falls by 0.075 per tick and the weights of the
-// curves decay. Returns true for a sound or any remaining curve weight, even if the layer weight is zero.
+// Advances the sound layer one tick and returns true for a sound or any remaining curve weight,
+// even if the layer weight is zero. From zero, a sound adds 0.000033 to the layer's weight per tick
+// for four ticks, then 0.15 per tick up to 1. Without a sound the weight falls by 0.075 per tick
+// and the weights of the curves decay.
 // @retail 0x10dc70
 bool unit_animation_periodic_layer_update(long object_index)
 {
@@ -426,8 +427,9 @@ void unit_animation_channel_blend_set(long object_index, short channel, real tar
 	}
 }
 
-// Advances the blend toward the selected channel by one tick. Applies the elapsed fraction of the
-// blend to the weights left by the previous tick. Returns false when no blend is running.
+// Advances the blend toward the selected channel and returns true for each tick of the blend,
+// including its last. Applies the elapsed fraction of the blend to the weights left by the previous
+// tick. Returns false when no blend is running.
 // @retail 0x10eaf0
 bool unit_animation_channel_blend_update(long object_index)
 {

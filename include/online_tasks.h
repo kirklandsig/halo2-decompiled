@@ -1,5 +1,8 @@
-/* Xbox Live runs sign-in, friends, matchmaking and other requests in the background. Each request
-   has a task index. Most tasks can run only while the console is signed in. */
+/* Xbox Live runs sign-in, friends, matchmaking and other requests as background tasks.
+   Start with s_online_operation_record, the record for one task index. online_tasks_update
+   advances the requests and online_task_poll reads their status. Most tasks can run only while
+   the console is signed in. This interface also supplies wait screen text, reports user state
+   and receives notifications. */
 
 #ifndef ONLINE_TASKS_H
 #define ONLINE_TASKS_H
@@ -248,8 +251,8 @@ long online_task_new_if_logged_on(void);
 /* Close a live request and reserve its index again with the same type and controller and no flags. */
 void online_task_restart(long task_index);
 
-/* Wait screen string IDs for the task type. Both lookups return 0 for a missing task and NONE
-   for a type without a string. */
+/* Return the wait screen title or description string ID for the task type.
+   Both lookups return 0 for a missing task and NONE for a type without a string. */
 long online_task_get_title(long task_index);
 long online_task_get_description(long task_index);
 
@@ -284,7 +287,8 @@ void __fastcall online_tasks_dispose(void);
    a connection only sign-in can advance, and it needs the transport running. */
 HRESULT __fastcall online_task_continue(s_online_operation_record *task);
 
-/* Write e_online_logon_status to status. Without a sign-in task, write the last status and return false. */
+/* Write e_online_logon_status to status and return true if the sign-in task index is set.
+   If the index is NONE, write the last status and return false. */
 bool __fastcall online_get_logon_status(long *status);
 
 /* Tells whether the logon to the online service is established. */
@@ -293,17 +297,17 @@ bool __fastcall online_is_logged_on();
 /* Return e_online_nat_type, or _online_nat_type_unknown while signed out. */
 long __fastcall online_get_nat_type(void);
 
-/* While connected, report k_online_notification_state_size bytes of user state. A NULL session
-   pointer sends an all-zero session ID. */
+/* Report k_online_notification_state_size bytes of user state to the service while connected.
+   A NULL session pointer sends an all-zero session ID. */
 void __fastcall online_set_notification_state(
 	const XNKID *session_id, DWORD user_index, BYTE *state_data, DWORD state_flags);
 
-/* Checks for a notification for a connected, non-guest user. A notification returns true even if its
-   message is missing from the list, in which case the message entry stays zeroed. */
+/* Returns true if the service supplies a notification for a connected user who is not a guest.
+   If the message is missing from the inbox, the message entry stays zeroed and the result is still true. */
 bool __fastcall online_notification_receive(long controller, s_channel_message *result);
 
-/* Only pending or connected logons allow updates. If the logon task stops the walk, the remaining tasks
-   are skipped but the team name cache still gets its update. */
+/* Update the online tasks and the team name cache while sign-in is pending or connected.
+   If the logon task stops the walk, skip the remaining tasks but still update the cache. */
 void __fastcall online_tasks_update(void);
 
 #endif

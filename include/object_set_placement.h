@@ -7,9 +7,10 @@ union point3f;
 union vector3f;
 struct s_location;
 
-/* Sets an object's position and orientation. A null position or forward leaves that part unchanged.
-   A new forward requires up. Returns false only for a position outside [-32768, 32768] on any axis of an
-   unparented object. That position is not stored, but the other updates still run.
+/* Sets an object's position and orientation and returns true if the position is accepted or omitted.
+   A null position or forward leaves that part unchanged. A new forward requires up. Returns false only
+   for a position outside [-32768, 32768] on any axis of an unparented object. That position is not
+   stored, but the other updates still run.
    update refreshes nodes and bounds. physics asks the bodies to follow. A machine's bodies follow only
    with force. A character's body never follows while an animation moves it (point tracking). With its
    rotation locked it ignores a turn without a position. A rejected position counts as given here.

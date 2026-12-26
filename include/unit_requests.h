@@ -1,5 +1,7 @@
-/* A unit request pairs an action with the arguments it needs. The unit uses the request type
-   to choose a handler from g_unit_request_definition_table. */
+/* A unit request pairs an action with the arguments it needs. Start with e_unit_request_type
+   in unit_request_dispatch.h and find the corresponding member of s_unit_request below.
+   At the end of this file, unit_request_dispatch sends a filled request and unit_request_by_type
+   sends one with zeroed arguments. The type selects a handler from g_unit_request_definition_table. */
 
 #ifndef UNIT_REQUESTS_H
 #define UNIT_REQUESTS_H

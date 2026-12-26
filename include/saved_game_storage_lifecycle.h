@@ -7,12 +7,12 @@
 /* Drops the map's string list for save types. */
 void saved_game_on_map_unload(void);
 
-/* Keeps the current string list if given NONE. Resets the built-in list to the default profile when a cache
-   exists. */
+/* Sets the menu's save type labels and resets the built-in list to the default profile when a cache exists.
+   A string list of NONE leaves the current labels in place. */
 void __fastcall saved_game_initialize_for_menu(long saved_game_type_strings);
 
-/* If initialized, waits for is_idle, clears both initialization flags and drops the type name string list.
-   Always disposes of save memory. */
+/* Shuts down saved game storage and always disposes of save memory. If storage is initialized, it first
+   waits for is_idle, clears both initialization flags and drops the type name string list. */
 void saved_game_storage_dispose(void);
 
 #endif

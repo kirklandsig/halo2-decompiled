@@ -12,8 +12,9 @@ struct s_object_aim_target;
 struct s_simulation_control_packet;
 struct s_unit_control_input;
 
-/* Writes motion for the player's unit or the vehicle it drives. Returns false and leaves result alone
-   for other riders, a missing unit or an object without a received entity. */
+/* Returns true if it writes the motion and received entity identifier of the player's unit or the vehicle
+   it drives. Returns false and leaves result alone for other riders, a missing unit or an object without
+   a received entity. */
 bool __fastcall simulation_player_get_motion(long player_index, s_player_object_motion *result);
 
 /* Fills the packet's trigger, dry fire and aim target fields for both hands. A dry fire is a pull on an empty

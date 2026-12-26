@@ -25,8 +25,8 @@
 /* The first of the three vertex inputs that take the transform of the particle */
 enum { k_model_transform_input = 12 };
 
-/* The rotation by an angle, given as its sine and cosine, about a unit axis. It gives the same matrix as
-   axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. */
+/* Builds a rotation matrix in out from a unit axis and the sine and cosine of the angle. It gives the same
+   matrix as axis_rotation_from_sine_cosine (axis_rotation_matrix.h) but multiplies in another order. */
 PRIVATE __forceinline void draw_rotation_up(vector3f const *axis, real sine, real cosine, matrix3x3 *out)
 {
 	vector3f axis_squared, axis_sine;

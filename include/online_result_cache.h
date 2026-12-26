@@ -54,12 +54,13 @@ bool __fastcall online_result_service_connected(void);
 /* Requests a new server list, drops the current registration and marks the old list invalid. */
 void __fastcall online_result_cache_start(void);
 
-/* Once the query finishes, closes the task and shuffles a successful, nonempty reply. */
+/* Collects the upload server list when the query finishes. Closes the task and shuffles a successful,
+   nonempty reply. */
 void __fastcall online_result_cache_update(void);
 
-/* Gets the address to reach a server of a valid list at. server_index runs from zero through count - 1. Reuses the
-   registered address, or releases it before registering another server. Returns false without writing address if
-   registration or conversion fails. */
+/* Returns true if it writes the selected server's address to address. The list must be valid.
+   server_index runs from zero through count - 1. Reuses the registered address or releases it before
+   registering another server. Returns false without writing address if registration or conversion fails. */
 bool __fastcall online_result_get_address(long server_index, IN_ADDR *address);
 
 /* Takes back the registration of the current server, if there is one. */

@@ -388,8 +388,9 @@ short __stdcall actor_behavior_swarm_choose(long actor_index, short level, t_slo
 	return actor_behavior_choose_prioritized(actor_index, level, candidate_slot);
 }
 
-// Finds an upward-facing revival marker on the body, preferring the first if both point upward.
-// Sets uses_first_marker only for the first marker and clears it if the search fails.
+// Returns true if it finds a place on the body where a creature can attach for revival.
+// A marker qualifies if its forward axis points upward. Prefer the first if both qualify.
+// Set uses_first_marker only for the first marker and clear it if the search fails.
 // @retail 0x2566c0
 bool object_find_upward_marker(s_object_marker *markers, long object_index, bool *uses_first_marker)
 {

@@ -59,7 +59,8 @@ public:
 	virtual void *get_item_data() { return items; }
 	/* the original shares the code of c_profile_select_list here */
 	virtual long get_item_count() { return NUMBEROF(items); }
-	/* The record holds the action number that selects the text for this row. */
+	/* Sets the row's label from the action number in its record. The list skips unavailable
+	   actions, so the row number alone cannot select the text. */
 	virtual void bind_item_row(c_ui_widget *item, long unused);
 
 	/* Run the chosen action. Only feedback keeps the menu open. */

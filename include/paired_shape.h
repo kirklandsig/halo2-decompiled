@@ -12,7 +12,8 @@
 struct s_havok_paired_shape_info;
 class c_havok_pair_ray_target;
 
-/* Return a shape allocation of the size stored in its header if construction fails. */
+/* Frees the shape's block through the physics allocator using the size stored in its header.
+   The shape's operator delete calls this function if construction fails. */
 void __cdecl havok_shape_block_free(void *block);
 
 /* The pair releases one reference to each shape on destruction. The description constructor adds

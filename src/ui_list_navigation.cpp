@@ -224,9 +224,10 @@ bool c_widget::widget_has_overlying_window()
 	return result;
 }
 
-/* Handles list navigation with up and down and activation with A or Start. With no window in front, A and Start
-   count as handled even without a focused row. The handlers get the focused row's datum index, which can be NONE.
-   Other events go to the parent. */
+/* Handles list input and returns true if the list or a parent handles the event.
+   Up and down move the selection. A and Start activate the focused row when no window is in front.
+   They count as handled even without a focused row. The handlers get the focused row's record index,
+   which can be NONE. Other events go to the parent. */
 // @retail 0x24c024
 bool c_ui_item_list::handle_event(s_widget_event *event)
 {

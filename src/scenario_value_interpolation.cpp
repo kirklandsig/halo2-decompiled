@@ -367,7 +367,8 @@ real interpolator_accumulated_input(long name)
 	return result;
 }
 
-// Returns the game time in seconds at which a named ramp started, or zero for an unknown name.
+// Returns the ramp's start time in game seconds, or zero for an unknown name.
+// Resuming moves this time forward by the time the ramp spent stopped.
 // @retail 0x135450
 real interpolator_start_time(long name)
 {
@@ -442,7 +443,7 @@ static __forceinline real interpolator_state_value(s_interpolator_state const *s
 	return result;
 }
 
-// The end of the range from 0 to 1 that is farther from the value.
+// Returns the farther endpoint of the range from 0 to 1. A value of one half selects zero.
 static __forceinline real interpolator_toggle_target(real value)
 {
 	real result = 0.0f;

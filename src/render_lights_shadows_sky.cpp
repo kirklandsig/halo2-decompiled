@@ -270,8 +270,9 @@ PRIVATE __forceinline real curve_endpoint(s_function_data const *curve, real inp
 	return result;
 }
 
-// Gets each scroll speed from the change across its curve divided by its duration, using 1 for a zero
-// duration. Missing curves give zero speed. The result is false if both are missing.
+// Writes both texture scroll speeds and returns true if the bitmap has either scroll curve.
+// Each speed is the change across its curve divided by its duration. A zero duration counts as 1.
+// A missing curve gives zero speed.
 // @retail 0x355e0
 bool shader_get_scroll_speeds(long tag, long bitmap_index, real *speed_u, real *speed_v)
 {
@@ -948,6 +949,7 @@ bool cube_is_outside_planes(plane3f const *planes, point3f const *center, real h
 
 // Finds the baked vertex colors of an instance of level geometry or, without is_instance, of a section of an object.
 // Returns the resource's own stream, shared by all that use it, with its offsets changed to the first vertex.
+// Stream 1 holds the colors. Each vertex takes four bytes in _vertex_layout_color and three otherwise.
 // Returns null if the resource has no colors.
 // @retail 0x4dc60
 s_geometry_stream *lightmap_get_vertex_color_stream(s_level_lightmap *lightmap, long index, bool is_instance, long section_index)
@@ -1325,8 +1327,9 @@ void object_get_distance_fades(long object_index, real distance, byte *object_op
 
 #include "vector_angles.h"
 
-// Moves matrices into the space of the current sky: adds offset to each position, then applies the sky's
-// rotation, scale and share of camera movement. Without a sky gives false and writes nothing.
+// Transforms the matrices into sky space and returns true if the view has an active sky.
+// Adds offset to each position, then applies the sky's rotation, scale and share of camera movement.
+// Without an active sky, returns false and writes nothing.
 // While the physics library holds its scratch pool (havok_memory_pools.h), both of its overflow pools are
 // released first and only the scratch pool is set up again.
 // @retail 0x3ebd0
@@ -1372,7 +1375,9 @@ bool __stdcall sky_transform_matrices(vector3f const *offset, transform4x3f cons
 	return result;
 }
 
-// Moves an object's node matrices, taken relative to its position, into the current sky's space.
+// Transforms the object's node matrices into sky space and returns true if the view has an active sky.
+// Subtracts the object's position from each node position before applying the sky transform.
+// Without an active sky, returns false and leaves out untouched.
 // @retail 0x3d480
 bool sky_object_transform_nodes(long object_index, long count, transform4x3f const *matrices, transform4x3f *out)
 {
@@ -1480,11 +1485,12 @@ void weather_fog_layers_initialize(byte *state)
 	s_weather_layer_motion *entry = (s_weather_layer_motion *)(state + offsetof(s_weather_layers, views[0].motion));
 	for (long i = 0; i < k_local_player_limit; ++i, entry = (s_weather_layer_motion *)((byte *)entry + sizeof(s_weather_layer_view)))
 	{
-		// The positions of the layers lie before their motion.
+		// Clear the three layer positions, three words each, just before motion.
 		dword *clear = (dword *)((byte *)entry - offsetof(s_weather_layer_view, motion));
 		for (long n = 0; n < 9; ++n)
 			*clear++ = 0;
-		// The fades, three unknown numbers and the depths, which the next loop clears again
+		// Clear nine words for three fades, three unknown values and three depths.
+		// The next two loops clear the three depths again and the three camera coordinates.
 		clear = (dword *)entry;
 		for (long n = 0; n < 9; ++n)
 			*clear++ = 0;
@@ -1520,9 +1526,10 @@ void weather_fog_layers_initialize(byte *state)
 #define SCREEN_QUAD_VALUE(field) (parameters[offsetof(s_screen_quad_parameters, field) / 4])
 #define SCREEN_QUAD_ENTRY(field, place) (parameters[offsetof(s_screen_quad_parameters, field) / 4 + (place)])
 
-// The vertex callback for a screen quad or grid gives the position of a vertex, its texture
-// coordinates or its plain coordinates. Texture coordinates are shifted and scaled and can be pulled toward the
-// center. A texture that the quad does not have returns false.
+// Writes the requested attribute of a screen quad or grid vertex and returns true if it is available.
+// The attribute is the position, texture coordinates or plain coordinates. Texture coordinates are
+// shifted and scaled and can be pulled toward the center. A missing texture or unknown attribute
+// returns false.
 // @retail 0x34100
 bool __stdcall screen_quad_get_vertex_attribute(long attribute, real const *rectangle, real const *coordinates,
 	real *out, real const *parameters)
@@ -1552,7 +1559,9 @@ bool __stdcall screen_quad_get_vertex_attribute(long attribute, real const *rect
 		out[3] = 1.0f;
 		if (SCREEN_QUAD_ENTRY(weights, index) != 0.0f)
 		{
-			// How far the coordinates move toward the center, or away for a negative weight
+				// The weight moves the sample toward the center, or away for a negative weight.
+				// With or without a weight, texture indices 0 and 2 shift left, 1 and 3 right.
+				// Indices 0 and 1 subtract half the distortion from y, 2 and 3 add it.
 			real weight = SCREEN_QUAD_ENTRY(weights, index);
 			if (SCREEN_QUAD_VALUE(low) != SCREEN_QUAD_VALUE(high))
 			{
@@ -1866,8 +1875,9 @@ long __stdcall lens_flare_render(byte const *context, s_lens_flare_record const 
 #define FRAME_PROJECTION_ENTRY(row, column) \
 	(g_frame_storage.projection[(long)(offsetof(s_camera, projection_scale_x) / sizeof(real)) + (row) * 4 + (column)])
 
-// Projects a sphere to the screen. screen gets its center in pixels and two depths, extent half its width and
-// height in pixels. Gives false and writes nothing unless the radius and the center's clip-space z are positive.
+// Projects a sphere to the screen and returns true if its radius and its center's clip-space z are positive.
+// Otherwise returns false and writes nothing. screen gets the center in pixels and two depths.
+// extent gets half the width and height in pixels.
 // Both depths use a scale of 16777215. Only screen[2] is capped at that value. The ratio of clip-space w
 // to the far distance can put screen[3] above it.
 // @retail 0x48b00
@@ -2116,8 +2126,9 @@ PRIVATE __forceinline double random_unit_fraction(s_random_globals *random)
 	return (real)random_next(&random->seed) * (1.0f / 65535.0f);
 }
 
-// Randomizes each particle's position, size, direction, jitter and response to wind in the first particle block.
-// Returns true even without a block, leaving initialized false.
+// Initializes the first particle block if present and always returns true.
+// Randomizes each particle's position, size, direction, jitter and response to wind.
+// Without a block, initialized stays false.
 // state is cast at each use: with a typed local the original compiler makes other code.
 // @retail 0x39a80
 bool weather_particles_initialize(byte *state)
@@ -2180,10 +2191,12 @@ bool weather_particles_initialize(byte *state)
 	return true;
 }
 
-// Moves current toward target: turns it by the fraction step of the angle between them and moves its length by at
-// most step. The angle is the arccosine of the dot product of the two vectors, each divided by its length
-// clamped to [0.0001, 10], so it is the true angle only for lengths up to 10. If a vector is no longer than
-// 0.0001 or that product has a magnitude of 0.9999 or more, each component changes by at most step instead.
+// Turns current toward target and adjusts its length. Divides each vector by its length clamped to
+// [0.0001, 10]. The turn is step times the arccosine of the resulting dot product.
+// Moves the clamped current length toward the clamped target length by at most step, then multiplies
+// the turned vector by that length. Above 10 the angle can differ from the true angle, and the actual
+// length can change by more than step. If either length is at most 0.0001 or the dot product has
+// magnitude 0.9999 or more, each component changes by at most step instead.
 // @retail 0x3e5a0
 void vector3d_approach_direction_and_length(vector3f *current, vector3f const *target, real step)
 {
@@ -2373,9 +2386,10 @@ static void fade_list_swap_entries(s_fade_list_entry *a, s_fade_list_entry *b)
 	*b = temporary;
 }
 
-// Ranks the entries of a view, moves their strengths on and copies all of them to output with their current
-// strengths. Returns their number. First-person entries with priority come first, or else one of the others in
-// first person, then the largest on the screen.
+// Ranks the entries of a view, updates their strengths and copies all of them to output. Returns their number.
+// Each first-person entry with priority before the last slot swaps with slot zero and reserves one more
+// place at the front. The reserved places need not all hold priority entries. If none qualify, one
+// first-person entry gets the first place if available. The remaining candidates rank by size on screen.
 // The first limit entries grow to full strength. The others fade to zero unless they are exempt. Each frame
 // changes strength_delta by step, so a fade speeds up. Cutscenes skip ranking and fading.
 // The repeated tests stand to match the original's code.
@@ -2507,8 +2521,9 @@ static inline void jitter_value(real *value, real step)
 	*value = real_random_step_clamped(*value, step, -1.0f, 1.0f);
 }
 
-// Moves three fog layers with the camera and wind. Cycling layers wrap as the camera moves forward
-// or backward and fade at both ends of the depth range. Views share velocities but keep separate offsets.
+// Moves three fog layers with the camera and wind and always returns true.
+// Cycling layers wrap as the camera moves forward or backward and fade at both ends of the depth range.
+// Views share velocities but keep separate offsets.
 // @retail 0x37260
 bool __stdcall weather_fog_layers_update(byte *state, real step, byte const *definition_data)
 {
@@ -3901,7 +3916,8 @@ void __stdcall render_view_passes(long passes, bool draw_transparent, bool show_
 			weather_update_and_render();
 			render_mode_draw_configured(_render_mode_transparent);
 			game_engine_render_world_for_player();
-			// Every ribbon orientation except modes 2 and 3
+			// Queue every ribbon orientation except _contrail_flat_second (2) and mode 3,
+			// which has no name in e_contrail_mode.
 			contrails_queue_all_ribbons(~((1 << 2) | (1 << 3)));
 			if (draw_transparent)
 				transparent_queue_draw();
@@ -4105,8 +4121,9 @@ bool screen_transition_render()
 				false);
 		}
 		screen_transition_draw_bitmap(rings_tag, 0, sliding, rectangle, 0, (color3f const *)&g_color_argb_white->red, 1.0f, false, true, false, false, false, false);
-		// Blend the frame buffer into the picture and copy the result to the screen. Zoom and blur the picture
-		// in the targets for the next frame.
+		// Blend the frame buffer into the picture and copy the result to the screen.
+		// Draw the slide 14 pixels above center, then the scrolling strips.
+		// Zoom and blur the picture in the targets for the next frame.
 		if (g_screen_transition_drawing.state.is_blur_enabled || g_screen_transition_drawing.state.is_distortion_enabled)
 		{
 			g_screen_transition_drawing.state.zoom_strength = 0.0f;
@@ -4158,9 +4175,10 @@ byte *g_object_shadow_light_settings;
 #define g_shadow_light (*(s_light_source_frame *)g_shadow_light_frame_data.data)
 #define g_shadow_light_definition (*(s_light_settings *)g_shadow_light_definition_data.data)
 
-// Draws the shadow of a root object. Creatures use a round quad on the ground and always return false.
-// Other shadows project along the cached shadow direction if the scaled opacity exceeds k_least_shadow_opacity.
-// A visible projection box then gives a true result even if no shadow passes run.
+// Tries to draw a root object's shadow and returns true when a projected shadow's box passes the screen test.
+// This can happen even if no shadow passes run. Projection uses the cached shadow direction and requires
+// a scaled opacity above k_least_shadow_opacity. Creatures use a round quad on the ground and always
+// return false, even when the quad is drawn.
 // @retail 0x32350
 bool __stdcall object_shadow_render(long object_index, real input_alpha)
 {

@@ -55,15 +55,17 @@ void __fastcall simulation_watcher_rebuild_players(s_simulation_world_owner *wat
    synchronous client always returns false, since its changes come in queued ticks. */
 bool __fastcall simulation_watcher_changed(s_simulation_world_owner *watcher);
 
-/* Does nothing unless a live in-game session has a new membership change count. Appends changes
-   to updates and increments count for each. Records departures before settings and additions.
+/* Appends player changes to updates and increments count for each.
+   Runs only for a live in-game session whose membership change count differs from the watcher's
+   last player check. Records departures before settings and additions.
    Skips a new player without a gamepad or with either input index in use on that machine. */
 void __stdcall simulation_watcher_collect_player_updates(
 	s_simulation_world_owner *watcher, long *count, s_simulation_player_update *updates);
 
-/* Follows host changes and updates membership and views. Local games succeed immediately.
-   A session in a nonzero state that is no longer live disconnects the world and returns true.
-   Returns false without a world, without the required session state or if a transition or update fails. */
+/* Follows host changes, updates membership and views and returns true if the simulation can continue.
+   Local games succeed immediately. A session in a nonzero state that is no longer live disconnects
+   the world and returns true. Returns false without a world, without the required session state
+   or if a transition or update fails. */
 bool __fastcall simulation_watcher_update(s_simulation_world_owner *watcher);
 
 #endif

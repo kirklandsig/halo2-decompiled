@@ -107,7 +107,7 @@ void clan_name_cache_update(s_clan_name_cache *cache)
 	}
 }
 
-// Looks up a user's clan name and ID in the cache. Returns true even for a cached answer with no clan.
+// Returns true if the cache supplies the user's clan name and ID, even when the user has no clan.
 // With allow_stale, accepts any age and queues nothing. Otherwise tries to queue missing or expired answers.
 // A false return leaves the name empty and team_id untouched.
 // @retail 0x8c150

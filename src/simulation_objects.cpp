@@ -1,10 +1,10 @@
 // @flags /O2 /arch:SSE /Gr
-/* Links game objects to their simulation entities in a network game. An entity is what the network game keeps for an object
-   that every machine has a copy of. Reads and writes object creation and state, smooths motion, assigns players and actor
-   slots to units, and creates entities for game engine globals and breakable surfaces.
-   Start at simulation_object_create_entities for how the host announces an object, at simulation_object_write_update and
-   simulation_object_read_update for the changes that travel afterwards, and at simulation_object_update_smoothing for how a
-   machine hides the jump when a position is corrected. */
+/* Links game objects to their simulation entities in a network game. The host keeps an entity for each object it
+   replicates. A receiving machine can have the entity before it has the object. Reads and writes object creation and
+   state, smooths motion, assigns players and actor slots to units, and creates entities for game engine globals and
+   breakable surfaces. Start at simulation_object_create_entities for how the host announces an object, at
+   simulation_object_write_update and simulation_object_read_update for the changes that travel afterwards, and at
+   simulation_object_update_smoothing for how a machine hides the jump when a position is corrected. */
 
 #include "items.h"
 #include "simulation_types.h"
@@ -200,8 +200,8 @@ bool simulation_object_build_initial_state(s_entity_info const *info, s_simulati
 	return result;
 }
 
-/* Finds the entity that an identifier (entity_index) stands for, or null when it is stale because the slot is empty or
-   holds another entity by now. */
+/* Returns the entity for an identifier, or null if the slot is empty or now holds another entity.
+   The caller must exclude NONE because a free slot also has that identifier. */
 s_simulation_entity *simulation_entity_try_get(c_simulation_entity_database *table, long entity_index)
 {
 	s_simulation_entity *result = 0;
@@ -229,6 +229,7 @@ long simulation_object_get_owned_entity(long object_index)
 	return result;
 }
 
+// Returns the object's entity identifier if another machine owns it, or NONE.
 // Declared noinline to match the original's code.
 __declspec(noinline) long simulation_object_get_received_entity(long index);
 
@@ -558,6 +559,7 @@ bool simulation_unit_get_controlling_player(long unit_index, long fallback_seat,
 	return player != NONE;
 }
 
+// Returns true if a local player controls the unit on this distributed client.
 // Declared noinline to match the original's code.
 __declspec(noinline) bool simulation_unit_is_local_on_client(long unit_or_player_index, long fallback_seat);
 
@@ -594,9 +596,10 @@ bool biped_skips_steering(long object_index)
 	return result;
 }
 
-// Keeps a network correction of a vehicle from counting as acceleration of the ride, which can throw riders out of their
-// seats. Moves the saved position from which it is measured: the vehicle's by the change of position, the riders' by the
-// change of velocity over one tick. Smooths the next rider update.
+// Keeps a network correction from counting as vehicle acceleration, which can throw riders out of their seats.
+// Adds the current position minus the incoming position to the vehicle's saved ride position.
+// Adds the incoming velocity minus the current velocity, times one tick, to each rider's saved ride position.
+// Smooths the next rider update.
 // @retail 0xaa9e0
 void vehicle_discount_correction(long vehicle_index, point3f const *incoming_position, vector3f const *velocity)
 {
@@ -643,9 +646,10 @@ void vehicle_discount_correction(long vehicle_index, point3f const *incoming_pos
 	}
 }
 
+// Tells whether this machine may create the object itself. A missing tag rules out creation.
+// A distributed client leaves replicated kinds to the host.
 // Declared noinline to match the original's code.
 __declspec(noinline)
-// Tells whether this machine may create the object itself; a client may not if the host replicates its kind.
 // @retail 0xa7640
 bool simulation_object_can_create_here(s_object_placement_data *placement)
 {
@@ -1083,7 +1087,9 @@ PRIVATE inline void object_orientation_matrix(vector3f const *forward, vector3f 
 	matrix->up = *up;
 }
 
-// Turns the smoothed axes 35 percent of the way to the true ones by blending the two rotations as quaternions.
+// Turns the displayed axes toward the object's current axes by blending two rotations.
+// The blend gives the current quaternion a weight of 35 percent and the saved one 65 percent.
+// It reverses the sign of the current quaternion if their dot product is negative, then normalizes the sum.
 // The test compares each rotation's angle from the world axes. Smoothing ends unless the current angle
 // exceeds the saved angle by more than 0.0001 radians.
 // @retail 0xa9b40
@@ -1129,8 +1135,9 @@ void simulation_object_blend_orientation(long object_index, s_object_smoothing_s
 	}
 }
 
-// Blends the saved position and axes that an object is shown with toward its current ones. Awake objects do it each tick
-// before physics. Smoothing stops when both blends finish, the saved state is unavailable or the object has a parent.
+// Blends the displayed position and axes toward the object's current ones.
+// In distributed games, awake objects with smoothing enabled do this before physics unless they were attached this
+// tick. Smoothing stops when both blends finish, the saved state is unavailable or the object has a parent.
 // @retail 0xa9570
 void simulation_object_update_smoothing(long object_index)
 {

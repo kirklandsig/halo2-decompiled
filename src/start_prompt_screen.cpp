@@ -122,7 +122,8 @@ c_ui_screen *__stdcall press_start_screen_open(s_screen_parameters *parameters)
 	return screen;
 }
 
-// Its request names the channel and window to open in and the controllers that may use it, one bit each in user_flags.
+// Creates the Press Start screen and its button. The button's handler calls handle_start.
+// The request selects the channel and window. Each bit in user_flags allows one controller to use the screen.
 // @retail 0x22f15d
 c_press_start_screen::c_press_start_screen(long channel, long window_slot, word user_flags) :
 	c_ui_screen(_screen_title, channel, window_slot, user_flags),
@@ -134,7 +135,8 @@ c_press_start_screen::c_press_start_screen(long channel, long window_slot, word 
 // @retail 0x22f1b2 deleting c_press_start_screen
 // @retail 0x22f1ce destructor c_press_start_screen
 
-// Handles events as any screen does.
+// Uses the standard screen handler and returns true if it or a parent handles the event.
+// B and Back request a return to the previous screen. Other events go to the parent.
 // @retail 0x22f4c8
 bool c_press_start_screen::handle_event(s_widget_event *event)
 {
@@ -216,8 +218,8 @@ void c_press_start_screen::update_tree()
 	c_ui_widget::update_tree();
 }
 
-// Opens the sign-in screen for joining the inviting player's game, even if nobody has signed in yet. Runs when the
-// player confirms the dialog of an accepted invitation. Always returns true.
+// Opens the sign-in screen to join the inviting player's game and returns true to close the dialog.
+// This runs when the player confirms an accepted invitation, even if nobody has signed in yet.
 // @retail 0x22f36f
 bool __stdcall press_start_join_invite_confirmed(void *unused)
 {
@@ -230,8 +232,9 @@ bool __stdcall press_start_join_invite_confirmed(void *unused)
 	return true;
 }
 
-/* Opens the profile screen for a controller, or warns that required online play needs a network. Always returns true.
-   It is also the second choice of the full drive dialog, which goes on without making room. */
+/* Opens the profile screen or warns that online play requires a network, and always returns true.
+   As the second choice of the full drive dialog, it lets the player continue without making room.
+   The true result tells the dialog to close. */
 // @retail 0x22f3a1
 bool __stdcall press_start_sign_in(long controller_index)
 {

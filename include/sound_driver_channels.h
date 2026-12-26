@@ -75,10 +75,10 @@ void __fastcall sound_driver_dispose(void);
    A NULL buffer or zero size does nothing. */
 void __fastcall sound_driver_apply_effect_blocks(dword size, dword const *buffer);
 
-/* Updates a channel's filter and sends its effect blocks, even when the filter stays the same. The filter
-   changes only if interpolation has moved by at least 0.0001 since the previous call with parameters. force
-   sets the filter and oscillators and clears unused settings. Only mono accepts both filters together. NULL
-   parameters do nothing. */
+/* Updates a channel's filter and sends its effect blocks, even when the filter stays the same.
+   Unless force is set, the driver skips the filter if interpolation has moved by less than 0.0001
+   since the previous call with parameters. force sets the filter and oscillators and clears unused
+   settings. Only mono accepts both filters together. NULL parameters do nothing. */
 void __fastcall sound_driver_apply_channel_effects(
 	long channel_index, s_sound_channel_parameters const *parameters, bool force);
 

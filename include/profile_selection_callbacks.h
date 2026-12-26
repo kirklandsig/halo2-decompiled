@@ -13,8 +13,8 @@ extern long g_saved_game_request_count;
    even if the profile has no gamertag or no matching account is found. */
 extern bool g_online_auto_signin_attempted;
 
-/* Tries to delete the unreadable profile once the player has confirmed it, and adjusts the slots' file
-   indices. Clears the pending index and returns true even if deletion fails. */
+/* Tries to delete the unreadable profile after confirmation and always returns true to close the dialog.
+   Adjusts the slots' file indices and clears the pending index even if deletion fails. */
 bool __stdcall dialog_callback_delete_unreadable_profile(long unused);
 
 /* Tells whether an automatic sign-in may still be tried. True before the first attempt if the network is

@@ -1,6 +1,9 @@
 // @flags /O2 /Gr /arch:SSE
-/* Math on quaternions (blending, and transforms made with them), on line segments, spheres, triangles and
-   boxes. */
+/* Blends rotations, combines and inverts transforms, and computes distances and intersections
+   for line segments, spheres and triangles. It also lists the corners of a box.
+   Start with quaternion_blend_linear for rotations and point_to_segment_distance_squared
+   for distances. The distance between two segments is computed at the end of the file
+   in segment_to_segment_distance_squared. */
 
 #include "base_definitions.h"
 #include "segment_sphere.h"
@@ -133,7 +136,8 @@ void quaternion_blend_spherical(
 	out->w = second->w * second_weight + first->w * arc_terms.first_weight;
 }
 
-/* point and result may be the same point. */
+/* Multiplies each coordinate of point by scale, writes the scaled point to result and returns result.
+   point and result may be the same point. */
 static __inline point3f *point3f_scale(point3f const *point, real scale, point3f *result)
 {
 	result->x = scale * point->x;
@@ -242,7 +246,7 @@ real point_to_segment_distance_squared(
 {
 	real result;
 
-#if GAME_BUILD // The console adds the products in these orders, and the last digits of segment_start sum depend on its order.
+#if GAME_BUILD // The console adds the products in the squared length and dot product in different orders. The order affects rounding.
 	real length_squared = displacement->j * displacement->j + displacement->k * displacement->k +
 		displacement->i * displacement->i;
 	if (length_squared > 0.0001f)
@@ -363,8 +367,9 @@ PRIVATE __forceinline void segment_get_point_at(point3f const *origin, vector3f 
 	out->z = direction->k * parameter + origin->z;
 }
 
-/* For nearly parallel segments, project each segment's endpoints onto the other, clamp each fraction
-   to [0, 1] and average the two fractions. A segment of length 0.01 or less uses its start instead.
+/* Chooses a fraction along each of two nearly parallel segments for the distance test.
+   Project each segment's endpoints onto the other, clamp the fractions to [0, 1] and average them.
+   A segment of length 0.01 or less uses its start instead.
    The resulting pair of points can be farther apart than the minimum distance. */
 PRIVATE __forceinline void parallel_segments_get_parameters(
 	vector3f const *first_vector, vector3f const *second_vector, vector3f const *delta,
@@ -393,10 +398,12 @@ PRIVATE __forceinline void parallel_segments_get_parameters(
 		*second_fraction = 0.0f;
 }
 
-// Tells whether two line segments come within a radius of each other. first_start and second_start are the
-// starts, first_vector and second_vector the vectors to the ends. Exactly one radius counts except in the
-// endpoint sphere tests, which require starting inside the sphere or entering it. Nearly parallel segments use
-// averaged projections that can overestimate the distance.
+// Returns 1 if the two segments come within the given radius of each other, otherwise 0.
+// first_start and second_start are the starts. first_vector and second_vector run to the ends.
+// The cross products locate the closest points on the infinite lines as fractions along the segments.
+// A fraction outside [0, 1] selects an endpoint. Test the other segment against a sphere around that end.
+// Exactly one radius counts except in these sphere tests, which require starting inside or entering the sphere.
+// Nearly parallel segments use averaged projections that can overestimate the distance.
 // @retail 0x11ea30
 long segments_are_within_radius(
 	point3f const *first_start, vector3f const *first_vector,
@@ -573,8 +580,9 @@ long box3f_get_corners(
 	return k_box_corner_count;
 }
 
-/* This and segment_distance_point_at do the same as cross3f_to_output and segment_get_point_at. They exist
-   twice to match the original's code. */
+/* Writes the cross product of the two vectors to out. The next helper, segment_distance_point_at,
+   computes a point along a segment. These duplicate cross3f_to_output and segment_get_point_at
+   to match the original's code. */
 PRIVATE __forceinline void segment_distance_cross_product(vector3f const *first, vector3f const *second, vector3f *out)
 {
 	out->i = first->j * second->k - second->j * first->k;

@@ -154,8 +154,8 @@ void camera_build_first_person_command(long unit_index, vector3f const *forward,
 	camera_command_make_valid(command);
 }
 
-/* Returns the unit's eye position and aim direction unless its seat requests _marker_vehicle_camera
-   and the vehicle has that marker. In that case both come from the marker. */
+/* Writes the unit's eye position to position and its aim direction to forward. If the seat requests
+   _marker_vehicle_camera and the vehicle has that marker, both outputs come from the marker. */
 // @retail 0x23bc90
 void camera_get_first_person_view(long unit_index, point3f *position, vector3f *forward)
 {
@@ -253,7 +253,7 @@ PRIVATE __forceinline void camera_track_interpolate_direction(vector3f *directio
 	}
 }
 
-/* Written this way to match the original's code. */
+/* Returns the number of keys on the camera track. Written this way to match the original's code. */
 PRIVATE __forceinline long camera_track_get_key_count(s_camera_track_definition const *track)
 {
 	long count = track->count;
@@ -261,7 +261,8 @@ PRIVATE __forceinline long camera_track_get_key_count(s_camera_track_definition 
 	return kept;
 }
 
-/* Returns the last track if the index is too high, or null if the camera has no tracks. */
+/* Returns the camera's track reference at the requested index. A high index selects the last track.
+   A camera without tracks gives null. */
 PRIVATE __forceinline s_view_path_tag *camera_track_get_reference(s_unit_definition_camera const *camera, long track)
 {
 	s_view_path_tag *reference = NULL;

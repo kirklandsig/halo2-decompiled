@@ -65,9 +65,10 @@ enum
 #define k_pressure_scale 31.0f
 #define k_target_score_scale 15.0f
 
-// Compares the angles, movement, trigger pressures and targeting scores of two actions. If each differs by
-// less than one step of its encoding (see player_action_encode), action takes the values of new_action. The
-// yaw is also compared across the full turn. Other fields, such as the buttons, are not looked at.
+// Copies the angles, movement, trigger pressures and targeting scores from new_action to action and
+// returns true if every difference is less than one step of its encoding (see player_action_encode).
+// Otherwise it returns false and leaves action unchanged. The yaw comparison allows for a full turn.
+// The comparison and copy ignore other fields, including the buttons.
 // @retail 0x87830
 bool player_action_copy_if_close(s_player_action *new_action, s_player_action *action)
 {

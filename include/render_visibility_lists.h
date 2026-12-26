@@ -1,4 +1,5 @@
-/* Builds geometry lists for the current view, lights and shadows. */
+/* Builds geometry lists for the current view, lights and shadows. Also requests cluster resources,
+   prepares object models for drawing and draws decals. */
 
 #ifndef RENDER_VISIBILITY_LISTS_H
 #define RENDER_VISIBILITY_LISTS_H
@@ -38,17 +39,17 @@ extern long g_render_layer_identifier;
    states. */
 void render_globals_setup(void);
 
-/* Writes the next set bit's zero-based index and removes it from the iterator. Returns false at the end without
-   changing bit_index. */
+/* Returns true if it writes the next set bit's zero-based index and removes that bit from the iterator.
+   At the end it returns false without changing bit_index. */
 bool __fastcall word_bit_iterator_next(s_word_bit_iterator *iterator, long *bit_index);
 
-/* Writes the leaf and cluster containing the point. A miss returns false and keeps the previous pair if both
-   indices are valid, otherwise sets both to NONE. */
+/* Returns true if it finds the leaf containing the point and writes its leaf and cluster indices.
+   A miss returns false and keeps the previous pair if both indices are valid. Otherwise it sets both to NONE. */
 bool __fastcall camera_find_cluster(point3f *point, long *cluster, long *leaf);
 
-/* local_player_index is a local user slot from 0 to 3, or NONE. Includes that user's unit in the
-   first-person camera query and records the clusters seen. Placed objects have a separate visibility
-   test when enabled. */
+/* Builds visibility for the current camera and records the clusters it sees.
+   local_player_index is a local user slot from 0 to 3, or NONE. In first person the query includes
+   that user's unit. Placed objects have a separate visibility test when enabled. */
 void __fastcall render_view_build_visibility(long local_player_index);
 
 /* Requests all predicted resources for the cluster and every cluster potentially visible from it. Skips NONE. */
@@ -80,8 +81,8 @@ void __fastcall visible_geometry_mark_subparts(
 	short index, bool ranges, s_geometry_visibility_list const *enclosed,
 	s_geometry_visibility_list const *leaf_indices);
 
-/* Where the parts of an entry are tested, a part needs at least one marked subpart. Otherwise it is always
-   visible. */
+/* Returns true if the part is visible. An entry that tests individual parts requires at least one
+   marked subpart. Otherwise every part is visible. */
 bool __fastcall visible_geometry_part_is_visible(dword const *mask, short index, long part_index);
 
 /* Sets vertex decompression from the model's bounds and section flags. A part that skips the lightmap forces
@@ -109,12 +110,13 @@ bool __fastcall object_is_in_first_person_view(long object_index);
 /* Returns the cached first-person model count, or checks for a render model on the object. */
 short __fastcall object_get_render_model_count(long object_index, bool uses_first_person_models);
 
-/* section_indices holds one section index per region of the render model tag. Requests and waits for
-   every selected section, skipping k_no_render_model_section. Returns true if all requests succeed. */
+/* Requests the selected model sections, waits for them and returns true if all requests succeed.
+   section_indices holds one section index per region of the render model tag.
+   The function skips k_no_render_model_section. */
 bool __fastcall render_model_sections_are_loaded(long tag, byte const *section_indices);
 
-/* For a single model, copies each region's transparent sort level from the object's variant. Without a variant or
-   with several models, sets every level to zero. */
+/* Fills the transparent sort levels for the object's model regions. For a single model it copies
+   the levels from the object's variant. Without a variant or with several models it sets every level to zero. */
 void __fastcall object_get_variant_sort_levels(long object_index, s_object_render_batch *batch, long model_count);
 
 /* Selects sections, matrices and lighting for models that can share a detail level. Skips models without usable
@@ -133,8 +135,9 @@ void __fastcall visibility_object_lists_add_light_carrier(
    to an object in the viewer's first-person view counts as first-person. NONE returns false. */
 bool __fastcall light_allowed_in_view_mode(long index);
 
-/* Prepares the shape if the light is bright enough and allowed in this view. Returns true only if preparation and
-   the view size and cluster tests pass. A first-person camera light needs no cluster. */
+/* Returns true if the light should be drawn and its shape is ready.
+   A light bright enough and allowed in this view goes through shape preparation.
+   Preparation and the view size and cluster tests must all pass. A first-person camera light needs no cluster. */
 bool __fastcall light_should_draw(long index, s_light_shape *shape);
 
 /* Keeps the view queue. For other groups prefers the lit queue, then shadow casters, or NONE if neither flag is

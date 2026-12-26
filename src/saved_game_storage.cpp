@@ -89,8 +89,8 @@ bool saved_game_file_write_synchronous(long file_index, void *buffer, long size,
 	return succeeded;
 }
 
-// Creates the directory at path if nothing exists there. Returns true if it could, or if the path already exists,
-// even as a file.
+// Returns true if path already exists or the function creates a directory there.
+// An existing file also counts as success.
 // @retail 0x216440
 bool __stdcall saved_game_storage_ensure_directory(char const *path)
 {
@@ -458,9 +458,10 @@ bool saved_game_file_write_save_image(long type, s_saved_game_file_location *loc
 	}
 }
 
-/* Each of the next eleven functions returns the label of one save type in an e_language, and the English text
-   where there is no translation. saved_game_get_localized_name selects one of these labels using the ID from
-   saved_game_type_get_name_id. */
+/* Returns the label of a save type in the requested language, using English where there is no translation.
+   The next eleven functions each supply one label. saved_game_get_localized_name selects one using the ID
+   from saved_game_type_get_name_id. The first supplies the profile type label. For the built-in profile's
+   own name, see saved_game_storage_get_default_profile_name below. */
 // @retail 0x00217620
 wchar_t const *saved_game_type_get_profile_name(long language)
 {

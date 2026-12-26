@@ -96,7 +96,7 @@ static inline s_shared_driver_voice *sound_voice_get(long voice_index)
 	return &((s_shared_driver_voice *)g_sound_voice_pool->data)[voice_index & k_record_pool_index_mask];
 }
 
-// Creates the pool of voices, empty, with room for the number in the settings. Returns whether that worked.
+// Returns true when it creates an empty voice pool with room for the number of voices in the settings.
 // @retail 0x21dda0
 bool sound_voices_initialize(s_sound_voice_settings const *settings)
 {
@@ -189,8 +189,8 @@ long sound_voice_matches(s_voice_playing_sound const *sound, s_shared_driver_voi
 	return matched && !g_sound_voice_sharing_disabled;
 }
 
-// Moves a voice to the place of a sound that plays through it. Only the first sound to do so at each system time
-// moves it and gets true. first_placement says whether the voice had no place before.
+// Copies the sound's position to the shared voice and returns true only on the first update at each system time.
+// first_placement says whether the voice has ever received an update before this call. It is true on the first one.
 // @retail 0x21dff0
 bool sound_voice_update(s_voice_playing_sound const *sound, bool *first_placement, long voice_index)
 {

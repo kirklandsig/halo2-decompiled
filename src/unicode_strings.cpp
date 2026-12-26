@@ -1,7 +1,8 @@
 // @flags /O2 /Gr
-/* The game's Unicode strings, with 16-bit characters. Copies, appends and formats strings and converts
-   between Unicode, ASCII and UTF-8. Text layout uses the escape codes and character classes here to
-   interpret the text and decide where a line may break. */
+/* Copies, appends and formats the game's strings of 16-bit characters and converts between Unicode,
+   ASCII and UTF-8. Start at unicode_string_append for buffer operations and utf8_string_to_utf16_string
+   for decoding. Text layout uses unicode_escape_character_lookup to interpret escapes and
+   unicode_line_break_allowed to decide where a line may break. */
 
 #include "base_definitions.h"
 #include "unicode_characters.h"

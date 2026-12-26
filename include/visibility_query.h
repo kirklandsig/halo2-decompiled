@@ -1,5 +1,6 @@
 /* Visibility queries find the clusters, geometry, objects and lights in a camera's view or in reach
-   of a light or shadow. The renderer submits clusters and geometry instances from the resulting lists. */
+   of a light or shadow. The renderer submits clusters and geometry instances from the resulting lists.
+   cosine_transition_evaluate also supplies a smooth transition between scenario values. */
 
 #ifndef VISIBILITY_QUERY_H
 #define VISIBILITY_QUERY_H
@@ -14,8 +15,8 @@ typedef s_visibility_query s_visible_cluster_bits_view;
 struct s_planar_camera;
 union point3f;
 
-/* Returns whether the query found a cluster, given by its index in the level. Skipping geometry leaves all these bits
-   clear, even for clusters the search reached. */
+/* Returns true if the query recorded the cluster's level index in its visibility bits.
+   Skipping geometry leaves all these bits clear, even for clusters the search reached. */
 bool __fastcall visibility_cluster_is_visible(long cluster_index, s_visible_cluster_bits_view const *query);
 
 /* Returns true if the first cluster has the higher level index, for sorting.

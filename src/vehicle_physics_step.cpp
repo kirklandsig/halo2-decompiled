@@ -34,7 +34,8 @@ PRIVATE __forceinline void vector_limit_length(vector3f *vector, real maximum)
 	}
 }
 
-/* Does the same for the linear brake, with the scale rounded to a real first to match the original's code. */
+/* Shortens the linear brake vector to the maximum length if it is longer.
+   The scale is rounded to a real first to match the original's code. */
 PRIVATE __forceinline void vector_limit_length_real_scale(vector3f *vector, real maximum)
 {
 	real length_squared = vector->k * vector->k + vector->j * vector->j + vector->i * vector->i;

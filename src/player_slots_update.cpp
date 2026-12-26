@@ -81,9 +81,10 @@ PRIVATE inline bool slot_update_connected(short index)
 	return g_input_globals.gamepads[index] != 0;
 }
 
-// Dispatches one queued event even when menu input is blocked. Only an empty queue allows fresh
-// input. The first clan returned starts a member lookup and triggers a session update without
-// waiting for that lookup to finish.
+// Processes menu input and updates devices, friends status, clan details and reconnect requests
+// for the four slots. Dispatches one queued event even when menu input is blocked. Only an empty
+// queue allows fresh input. The first clan returned starts a member lookup and triggers a session
+// update without waiting for that lookup to finish.
 // @retail 0x18f62b
 void player_slots_update()
 {

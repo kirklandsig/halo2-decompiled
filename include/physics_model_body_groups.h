@@ -23,7 +23,8 @@ struct s_physics_node_body_list
 	long count;
 };
 
-// Bodies without a node share the extra list. Damage reads unsigned body indices.
+// Bodies without a node share the extra list. The lists store unsigned bytes.
+// damage_node_body_index reads each byte as a signed char.
 struct s_physics_node_body_lists
 {
 	long node_count;

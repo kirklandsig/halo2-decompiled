@@ -17,10 +17,11 @@ struct s_visibility_object_flags
 #define OBJECT_HAS_LIGHTMAP_MODELS(object) \
 	TEST_FIELD_BIT(((s_visibility_object_flags const *)&(object)->object_flags)->has_lightmap_models)
 
-/* Only the selected object can keep its shadow-casting flag. Clusters and instances can still receive
-   the shadow. The caster can receive it if receives_self_shadow is set. Other objects need lightmap
-   models or their type bit in type_mask. An object_index of NONE changes nothing. A missing model
-   clears only the cluster list. A model without a render model loses all flags on the selected object. */
+/* Filters the visibility lists for one object's shadow. Only the selected object can keep its
+   shadow-casting flag. Clusters and instances can still receive the shadow. The caster can receive
+   it if receives_self_shadow is set. Other objects need lightmap models or their type bit in type_mask.
+   An object_index of NONE changes nothing. A missing model clears only the cluster list.
+   A model without a render model loses all flags on the selected object. */
 void __fastcall visibility_object_lists_update_flags(
 	s_visibility_object_lists *lists, long object_index, bool receives_self_shadow, dword type_mask);
 

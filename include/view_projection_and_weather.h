@@ -42,7 +42,8 @@ void __fastcall view_camera_from_placement(
 /* Rounds sizes below 2^24 up to a whole number. */
 long __fastcall real_ceiled_to_long(real value);
 
-/* The absolute value of a number, the smallest whole number not below it and the largest not above it. */
+/* Returns the absolute value. real_ceiling returns the smallest whole number at least as large as the input.
+   real_floor returns the largest whole number no greater than the input. */
 double __cdecl real_absolute_value(real value);
 double __stdcall real_ceiling(real value);
 double __cdecl real_floor(real value);
@@ -78,16 +79,17 @@ void __fastcall camera_request_visible_resources(transform4x3f const *matrix);
    Skips a fog tag of zero or NONE. */
 void __fastcall layered_fog_update(void);
 
-/* Moves this player's share of an s_weather_particle_volume in a box ahead of the camera.
+/* Updates this player's share of an s_weather_particle_volume in a box ahead of the camera and always returns true.
+   If the geometry is unavailable, only elapsed time advances.
    portal_distance is the distance in world units to the nearest portal plane that leads straight from the camera's
    cluster to one with this weather. It is -1 if the camera's cluster has this weather itself, and
    k_weather_out_of_reach (render_lights_shadows_sky.cpp) if no portal leads there straight.
-   A positive distance fades points within 0.2 units of the camera that did not wrap around the box.
-   Always returns true, even if only elapsed time advances because the geometry is unavailable. */
+   A positive distance fades points within 0.2 units of the camera that did not wrap around the box. */
 bool __stdcall weather_particles_update(byte *state, byte const *definition, real portal_distance);
 
-/* Draws particles of positive age as textured points or, for type 2, as lines with opacity at each end.
-   Returns the shader setup result or true if the geometry is unavailable and nothing is drawn. */
+/* Draws particles of positive age and returns true if shader setup succeeds or the geometry is unavailable.
+   Unavailable geometry draws nothing. A failed shader setup still leaves the drawing code to run.
+   Particles appear as textured points or, for type 2, as lines with opacity at each end. */
 bool __stdcall weather_particles_render(void *state_address);
 
 #endif

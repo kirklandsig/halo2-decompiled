@@ -230,8 +230,9 @@ void sound_effects_restore_defaults(void)
 	}
 }
 
-// At the end of the frame, restore speaker effects used last frame and unused this frame.
-// sound_driver_apply_effect_blocks marks an effect as used even when its settings already match.
+// Restores the saved settings of speaker effects used last frame and unused this frame.
+// Runs at the end of the frame. sound_driver_apply_effect_blocks marks an effect as used even when
+// its settings already match.
 // @retail 0x191550
 void sound_effects_restore_unused(void)
 {
@@ -278,8 +279,9 @@ void sound_effects_reload_image(void)
 	}
 }
 
-// Loads the effects image into the sound processor and saves the settings of its four speaker effects. The
-// allocation and its padding count toward the game state checksum. A failed download returns false but keeps the allocation.
+// Loads the effects image into the sound processor and returns true if the download succeeds.
+// On success, saves the settings of the four speaker effects. The allocation and its padding count toward
+// the game state checksum. A failed download returns false but keeps the allocation.
 // @retail 0x191300
 bool sound_effects_load_image(LPDIRECTSOUND direct_sound)
 {

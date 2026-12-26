@@ -22,7 +22,7 @@ enum
 /* s_player_configuration_cache_entry::flags */
 enum e_recent_player_flags
 {
-	k_recent_player_changed_flag = 1 << 0, /* a local update queued a statistics write */
+	k_recent_player_changed_flag = 1 << 0, /* a local update changed data that needs a statistics write */
 	k_recent_player_due_flag = 1 << 1,     /* to be read from the statistics */
 	k_recent_player_local_flag = 1 << 2,
 	k_recent_player_unknown_flag = 1 << 3, /* only the identifier is known */

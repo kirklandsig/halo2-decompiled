@@ -71,8 +71,8 @@ struct s_pair_table
 
 s_output_entry *g_path_node_bindings;
 
-/* The level numbers the nodes, and the console does not look whether the number has an entry. One without gets an entry
-   that has no object. */
+/* Returns the binding for a node number, or an entry with no object if the number is out of range.
+   The level supplies the numbers. The console does not check that they have entries. */
 static s_output_entry *path_node_binding_at(short index)
 {
 	static s_output_entry nobody = { NONE };
@@ -287,8 +287,8 @@ struct s_node_matrix_object
 	short nodes_offset;
 };
 
-// Converts a point that is relative to an object node into the world. Without a node (index -1) the point is
-// in the world already. If the object or node is missing, the point is copied and the result is false.
+// Converts a path point to world space and returns true if the conversion succeeds or the point is already
+// in world space (index -1). A missing object or invalid node leaves the coordinates unchanged and returns false.
 // @retail 0x2104b0
 bool path_node_point_to_world(short output_index, point3f const *point, point3f *out)
 {
@@ -404,8 +404,9 @@ inline real path_point_world_distance_squared(s_path_node_position const *first,
 	return distance_squared;
 }
 
-// Converts a vector that is relative to an object node into the world, as path_node_point_to_world does for a
-// point.
+// Converts a vector to world space and returns true if the conversion succeeds or the vector is already
+// in world space (index -1). As in path_node_point_to_world, a missing object or invalid node leaves the
+// coordinates unchanged and returns false.
 // @retail 0x2105b0
 bool path_node_vector_to_world(short output_index, vector3f const *vector, vector3f *out)
 {
@@ -451,7 +452,9 @@ bool path_node_vector_to_world(short output_index, vector3f const *vector, vecto
 	return success;
 }
 
-// The reverse of path_node_point_to_world: makes a point in the world relative to an object node.
+// Converts a world point to object node coordinates and returns true on success. This reverses
+// path_node_point_to_world. NONE copies the point and returns true. A missing object or invalid
+// node copies the point and returns false.
 // @retail 0x210690
 bool path_node_point_from_world(short output_index, point3f const *point, point3f *out)
 {
@@ -497,7 +500,9 @@ bool path_node_point_from_world(short output_index, point3f const *point, point3
 	return success;
 }
 
-// The reverse of path_node_vector_to_world: makes a vector in the world relative to an object node.
+// Converts a world vector to object node coordinates and returns true on success. This reverses
+// path_node_vector_to_world. NONE copies the vector and returns true. A missing object or invalid
+// node copies the vector and returns false.
 // @retail 0x210770
 bool path_node_vector_from_world(short output_index, vector3f const *vector, vector3f *out)
 {

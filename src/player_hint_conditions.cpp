@@ -60,6 +60,7 @@ PRIVATE __forceinline real player_hint_angle_delta(real angle, real previous)
 	return delta;
 }
 
+// Gets the object data from its slot in the object header table.
 // Both lookups stay macros to preserve the original address calculations.
 #define player_hint_get_unit(object_index, headers) \
 	(*(byte **)((headers) + ((object_index) & k_object_pool_index_mask) * (long)sizeof(s_object_header_datum) + \

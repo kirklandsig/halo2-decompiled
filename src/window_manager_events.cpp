@@ -461,7 +461,7 @@ void window_manager_update_team_task(void)
 	}
 }
 
-/* Waits for the full member list, then asks for the selected player's details by XUID.
+/* Waits for the full member list, then asks for the selected player's details by Xbox Live user ID (XUID).
    The returned array of member IDs is never searched here. */
 // @retail 0x14963e
 void window_manager_update_team_members_task(void)
@@ -506,8 +506,9 @@ void window_manager_update_team_members_task(void)
 
 struct s_main_menu_music;
 
-/* Tells whether the menu music has been silent long enough for a movie or the campaign to start. The music functions
-   also use the stop tick behind the record (s_main_menu_music). */
+/* Tells whether the menu music meets the campaign's silence requirement. The screen must disable music,
+   the loop index must be NONE and the silence interval must pass after the stop request.
+   The music functions also use the stop tick behind the record (s_main_menu_music). */
 // @retail 0x14a217
 bool window_manager_main_menu_music_silence_done(void)
 {
@@ -546,7 +547,7 @@ void window_manager_handle_campaign_event(s_widget_event const *event)
 		case _gamepad_button_start:
 		{
 			long controller_index = event->controller_index;
-			// s_player_slot_view has all fields of a slot, while the type of g_player_slots names only a few.
+			// s_player_slot_view reads the session user index as a long. In g_player_slots it starts a byte array.
 			if (((s_player_slot_view *)g_player_slots)[controller_index].session_user_index != NONE)
 			{
 				if (window_manager_has_any_screen())
@@ -588,7 +589,7 @@ void window_manager_handle_multiplayer_event(s_widget_event const *event)
 		case _gamepad_button_start:
 		{
 			long controller_index = event->controller_index;
-			// s_player_slot_view has all fields of a slot, while the type of g_player_slots names only a few.
+			// s_player_slot_view reads the session user index as a long. In g_player_slots it starts a byte array.
 			if (((s_player_slot_view *)g_player_slots)[controller_index].session_user_index != NONE)
 			{
 				if (window_manager_has_any_screen())

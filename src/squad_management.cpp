@@ -768,7 +768,8 @@ static inline bool squad_is_placement_marked(dword const *bits, long index)
 	return (bits[index >> k_location_word_shift] & (1 << (index & k_location_bit_mask))) != 0;
 }
 
-/* The same as placement_priority, written this way to match the original's code. */
+/* Return 100 for a preferred starting location and its seat mode otherwise.
+   This repeats placement_priority in another form to match the original's code. */
 static inline short squad_get_placement_priority(s_squad_starting_location *location)
 {
 	if (LOCATION_FIELD(location, byte, flags) & k_preferred_location_flag)
@@ -2420,7 +2421,9 @@ void __stdcall squad_group_propagate_orders(long group_index, short order_index,
 	}
 }
 
-/* The same step as squad_actors_next, inlined as squad_evaluate_orders needs it to match the original's code. */
+/* Return the next actor, or NULL at the end or while the AI is inactive.
+   Save its index and the index of the following actor in the iterator.
+   This repeats squad_actors_next inline in squad_evaluate_orders to match the original's code. */
 PRIVATE __forceinline s_actor_datum *squad_actor_next_inline(s_squad_actor_iterator *iterator)
 {
 	s_actor_datum *actor = NULL;
@@ -2433,7 +2436,7 @@ PRIVATE __forceinline s_actor_datum *squad_actor_next_inline(s_squad_actor_itera
 	return actor;
 }
 
-// Checks whether the squad should change orders or switch to alternate areas.
+// Applies or schedules a change of orders and switches to alternate areas when their conditions hold.
 // A group change takes precedence unless the squad owns a protected order. Otherwise the squad
 // can follow its own transitions, including delayed changes and dialogue.
 // @retail 0x202be0
@@ -2693,11 +2696,13 @@ void squad_update_all(void)
 	squad_update_pending_statistics();
 }
 
-// Spawns actors of a squad, and the vehicles of their starting locations, then gives the squad its first order.
-// actor_count is the number of tries, or NONE for that of the difficulty. A location_index other than NONE allows
-// one try at that location.
-// A vehicle placed in the scenario can take over: it plays its opening animation and calls back with from_vehicle set.
-// collect_garbage requests cleanup before each actor is created.
+// Spawns squad members and the vehicles specified by their starting locations.
+// Does nothing while the AI is inactive. actor_count gives the number of tries, or NONE for the
+// count for this difficulty. A location_index other than NONE allows one try at that location.
+// A placed vehicle can accept the request and call back with from_vehicle set at its spawn event.
+// It opens first if it is closing. Once a vehicle accepts a request, this call skips all remaining
+// direct spawns and skips squad initialization. Otherwise it sets up the squad's first order if
+// needed and updates activity. collect_garbage requests cleanup before each actor is created.
 // Even a failed spawn can advance activation timers for other squads.
 // @retail 0x201520
 void squad_spawn(short actor_count, long squad_index, short location_index, bool from_vehicle, bool collect_garbage)

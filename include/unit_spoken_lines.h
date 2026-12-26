@@ -20,16 +20,18 @@ bool __fastcall unit_dialogue_find_sound(long unit_index, short entry_index, lon
    default. If the model has no default either, the first variant with a dialogue definition stands in. */
 void __fastcall unit_dialogue_choose_definition(long unit_index, long variant_name);
 
-/* A higher priority can interrupt. Priorities 13 and 14 win ties. Priority 12 must wait for
-   notification at priorities 10 and 11. Only priority 15 can speak after death.
+/* Return true if the unit can start the requested line and interrupt any current line.
+   A higher priority can interrupt. Priorities 13 and 14 win ties. Priority 12 must wait
+   until listeners hear a line of priority 10 or 11. Only priority 15 can speak after death.
    Both pointers are optional. A sound tag other than NONE skips lookup. Otherwise entry_index
    NONE permits a silent line. Any other entry needs a sound, even one on cooldown.
-   Even on refusal, write the sound or NONE and copy
-   the value at unknown44 in the dialogue state to previous. */
+   Even on refusal, write the sound or NONE through sound_tag_index and copy the dialogue
+   state's previous_output through previous when those pointers are supplied. */
 bool __fastcall unit_dialogue_can_start(
 	long unit_index, short entry_index, short priority, long *previous, long *sound_tag_index);
 
-/* Marks the unit silent and tells the vocalization queue about the interruption if the line has a record. */
+/* Mark the unit silent without stopping the sound.
+   Tell the vocalization queue about the interruption if the line has a record. */
 void __fastcall unit_dialogue_stop(long unit_index);
 
 /* Replace the current line without comparing priorities and queue playback for the next update.

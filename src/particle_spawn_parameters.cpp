@@ -1,6 +1,7 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-// Gives a new particle its lifetime, rotation, position and velocity, either from the shape of its emitter or
-// from a given point.
+// Gives a new particle its lifetime, rotation rate, position and velocity.
+// Start at particle_initialize_from_shape for the emitter shapes or particle_initialize_at_point
+// for a supplied position and velocity.
 
 #include "angles.h"
 #include "particle_records.h"

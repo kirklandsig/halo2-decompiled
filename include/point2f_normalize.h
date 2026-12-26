@@ -10,7 +10,8 @@
 
 #define k_minimum_planar_length 0.0001f
 
-/* Returns result, which may be the input vector itself. */
+/* Multiplies both coordinates by scale, writes them to result and returns result.
+   The input vector itself may serve as result. */
 PRIVATE inline point2f *planar_scale(point2f const *vector, real scale, point2f *result)
 {
 	result->x = scale * vector->x;

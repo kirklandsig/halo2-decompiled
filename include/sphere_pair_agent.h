@@ -103,7 +103,7 @@ public:
 		s_havok_sphere_contact_body const *second_body, s_havok_contact_query_input const *input,
 		s_havok_sphere_update_results *results);
 
-	/* Return any held ID and free the agent. */
+	/* Release any contact ID to its owner and free the agent. */
 	virtual void cleanup();
 	virtual void is_swapped(bool *result) { *result = false; }
 	virtual void update_filter(void const *first_body, void const *second_body, void const *input)

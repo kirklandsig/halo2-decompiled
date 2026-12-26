@@ -1,6 +1,8 @@
 /* The party, the party being joined, the match and the simulation share one channel per remote machine.
    The network observer connects those machines, tracks packet delivery and divides the available
-   bandwidth between game traffic and voice. */
+   bandwidth between game traffic and voice.
+   Start with s_network_observer_channel for one machine's connection and send limits.
+   s_network_observer holds the shared limits. network_observer_update runs both once per frame. */
 
 #ifndef SESSION_CHANNEL_OBSERVER_H
 #define SESSION_CHANNEL_OBSERVER_H
@@ -277,9 +279,11 @@ struct s_network_observer : public c_connection_owner
 	/* Lost packets count toward backoff. Late replies also count toward congestion. */
 	void packet_retired(long connection_index, bool delivered, bool late);
 
-	/* Clients request ordinary, priority or reliable delivery. Return false if the packet must wait.
-	   Otherwise write voice first, report the voice size and remaining stream capacity in bytes,
-	   and say whether to send reliably and whether to pad. Stream capacity is a multiple of eight. */
+	/* Returns true when the connection can send a packet now, or false if it must wait.
+	   Clients report ordinary and priority data separately and can also request reliable delivery.
+	   On success, this writes voice first, reports the voice size and remaining stream capacity
+	   in bytes, and says whether to send reliably and whether to pad.
+	   Stream capacity is a multiple of eight. */
 	bool build_packet(long connection_index, bool ordinary, bool priority, bool reliable,
 		bool *send_reliable, bool *pad, long *capacity, long *voice_size,
 		long voice_capacity, void *voice_data);

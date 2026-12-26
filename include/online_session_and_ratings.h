@@ -28,8 +28,8 @@ struct s_match_player_rating_collection;
    party should advertise. */
 void __fastcall session_listing_store_id(c_session_listing *listing);
 
-/* Asks Xbox Live for a new round ID, which online_round_begin takes as round_key. Returns false while disconnected
-   or if the request fails. */
+/* Returns true if Xbox Live supplies a new round ID in created_id. Pass this ID to online_round_begin
+   as round_key. Returns false while disconnected or if the request fails. */
 bool __fastcall online_round_create_id(unsigned __int64 *created_id);
 
 /* Returns the e_online_round_status of a game's round, including the final outcome after the round ends, or
@@ -42,9 +42,9 @@ void __fastcall online_round_begin(
 	const s_session_id *session_id, const s_session_id *round_key, __int64 game_round_id,
 	bool teams_enabled);
 
-/* Gets one e_hopper_statistic of a local user in a hopper (a matchmaking playlist). Writes the value and returns true
-   only for a valid hopper with current data owned by that user. Otherwise returns false and leaves value untouched.
-   local_user_index runs from 0 through 3. Neither it nor statistic is checked. */
+/* Returns true and writes the requested e_hopper_statistic if the hopper is valid and its current data
+   belongs to the local user. A hopper is a matchmaking playlist. Otherwise returns false and leaves
+   value untouched. local_user_index runs from 0 through 3. Neither it nor statistic is checked. */
 bool __fastcall matchmaking_statistics_get_value(
 	long hopper_index, long local_user_index, long statistic, long *value);
 
@@ -58,8 +58,9 @@ void __fastcall matchmaking_statistics_update(void);
    round. */
 void __fastcall online_round_report_results(s_match_player_rating_collection *results);
 
-/* Moves this console's online round on. While signed in, polls registration and reporting and requests an extension
-   after each third of the registration period. Reports an empty result when the round must end early. */
+/* Checks registration and reporting and keeps this console's round registered while signed in.
+   Requests an extension after each third of the registration period. Reports an empty result when
+   the round must end early. */
 void __fastcall online_round_update(void);
 
 #endif

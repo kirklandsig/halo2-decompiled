@@ -25,7 +25,8 @@
 #include "record_pool.h"
 #include "network_session_leave_query.h"
 
-/* The wait for a missing player uses the same network clock, in milliseconds, as the roster. */
+/* Returns the milliseconds since the supplied network time.
+   The wait for a missing player uses the same clock as the roster. */
 static inline long network_session_time_since(long time)
 {
 	long now = g_network_time_is_fixed ? g_network_time_fixed_value : GetTickCount();

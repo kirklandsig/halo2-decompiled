@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Draws the message at the center of a player's view and the panel behind it: the betrayal prompt, a message of
-   a script or the control hint that player_hints.cpp chose. */
+/* Draws the message at the center of a player's view and the panel behind it.
+   Start at player_hint_draw. It chooses between the betrayal prompt, a scripted message
+   and the control hint that player_hints.cpp selects. player_hint_draw_background
+   draws the panel and tells the caller whether to draw the text. */
 
 #include "hs_game_evaluators.h"
 #include "hud_status.h"
@@ -188,7 +190,8 @@ bool __stdcall player_hint_draw_background(short_rectangle2d const *bounds)
 
 extern long g_render_player_view_count;
 
-/* Text outside the four local player views stays fully opaque. */
+/* Returns the text opacity for a local player's view. Text outside the four local
+   player views stays fully opaque. */
 PRIVATE inline real player_hint_get_view_alpha(long index)
 {
 	real result;
@@ -199,8 +202,9 @@ PRIVATE inline real player_hint_get_view_alpha(long index)
 	return result;
 }
 
-// The center of the player's view holds one message. A betrayal prompt takes priority over
-// a scripted message, which in turn takes priority over the active hint.
+// Selects and draws one message at the center of the player's view.
+// A betrayal prompt takes priority over a scripted message, which in turn takes
+// priority over the active hint. Disabling hints suppresses all three.
 // @retail 0x1e6fe0
 void player_hint_draw(long local_player_index)
 {

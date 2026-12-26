@@ -22,7 +22,8 @@ void texture_cache_load_predicted_bitmaps(void);
    forget recent textures and restart at frame 4. */
 void texture_cache_advance_frame(void);
 
-/* With dynamic scaling, adjust the level bias between 0 and 2 according to page use and load failures. */
+/* Adjust the level bias between 0 and 2 according to page use and load failures.
+   Reset it to zero when dynamic scaling is off or the cache has no pages. */
 void texture_cache_update_scale(void);
 
 /* Updates the blocks that are lent out, loads predicted bitmaps and counts the frame. The first update

@@ -1,4 +1,5 @@
-/* Gives the allocators whole pages of memory from the system, and the allocator that gives no memory. */
+/* Declares the allocator that supplies no memory and its callback that returns zero.
+   virtual_memory.cpp also defines the allocator that gets whole pages from the system. */
 
 #ifndef VIRTUAL_MEMORY_H
 #define VIRTUAL_MEMORY_H

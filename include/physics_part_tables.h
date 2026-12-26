@@ -63,7 +63,7 @@ public:
 	/* Returns the full name length. A name of size bytes or more leaves no terminator.
 	   An unnamed shape returns zero and leaves the buffer untouched. */
 	virtual unsigned int copy_name(char *buffer, unsigned int size);
-	/* A null name removes the entry. */
+	/* Stores a copy of the shape's name in the registry. A null name removes the entry. */
 	virtual void set_name(char const *name);
 	virtual void *get_type_descriptor() = 0;
 	/* The base object ignores this notification. */

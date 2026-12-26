@@ -12,8 +12,8 @@ enum { k_movie_path_length = 256 };
    Map copying, an open movie or a party this machine has yet to start leaving blocks the check. */
 bool __fastcall attract_movie_due(void);
 
-/* Writes d:\bink\<name>_60.bik into a buffer of k_movie_path_length bytes.
-   Returns true even if the file is missing. */
+/* Writes d:\bink\<name>_60.bik and returns true even if the file is missing.
+   The caller supplies a buffer of k_movie_path_length bytes. */
 bool __fastcall attract_mode_movie_path(char *path, char const *name);
 
 /* Plays the attract movie. The random type has a range of only one value, so it is always 0. If the movie

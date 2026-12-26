@@ -418,7 +418,8 @@ enum e_texture_block_state
 	_texture_block_reduced_size = 0x20,
 };
 
-// The allocator's callback for the state of a block, an e_texture_block_state.
+// Returns the block's state to the allocator as an e_texture_block_state.
+// A block holds a full-size level, a reduced level or memory lent to a borrower.
 // @retail 0x12d160
 byte __stdcall texture_cache_entry_state(long datum_index)
 {
@@ -432,8 +433,8 @@ byte __stdcall texture_cache_entry_state(long datum_index)
 	return result;
 }
 
-// The allocator's callback that tells whether a block must stay: it is lent out, kept until the map closes,
-// still being read, or in use by the graphics device.
+// Returns true if the allocator must keep the block. A loan always stays. A pinned level stays until
+// the map closes. A level with a read task also stays while the read runs or the graphics device uses it.
 // @retail 0x12d1a0
 bool __stdcall texture_cache_entry_busy(long datum_index)
 {
@@ -451,8 +452,9 @@ bool __stdcall texture_cache_entry_busy(long datum_index)
 		return true;
 }
 
-// The allocator's callback for a block about to be freed. Waits for the read and the graphics device
-// to finish before detaching the level from its bitmap and releasing the cache entry.
+// Releases the cache entry before the allocator frees its block. For a bitmap level, waits for the
+// read and the graphics device to finish, then detaches the level from its bitmap.
+// A returned loan has no bitmap to detach.
 // @retail 0x12d200
 void __stdcall texture_cache_block_delete(long datum_index)
 {
@@ -518,9 +520,10 @@ bool texture_cache_format_can_use_shared_pixels(long cache_format)
 	return result;
 }
 
-/* Asks for a bitmap ahead of its use. Returns true only if its full size is loaded. A full size that has a
-   block in the cache, loaded or still being read, is marked as used. Without a block the bitmap joins the
-   requests, unless it is there already or the pool is full. While the pool is closed nothing happens. */
+/* Requests a bitmap ahead of use and returns true only if its full-size level is already loaded.
+   Marks an existing full-size block as used even while the read runs. Without a block, adds the bitmap
+   to the requests unless it is there already or the pool is full. A closed pool does nothing and returns
+   false. */
 // @retail 0x12cc10
 bool texture_cache_bitmap_request(s_bitmap_data *bitmap)
 {
@@ -1088,10 +1091,11 @@ void __stdcall texture_cache_level_build_texture(s_bitmap_data const *bitmap, lo
 	D3DTexture_Register(texture, (void *)bitmap->level_addresses[level]);
 }
 
-// Reserves space for a level and queues a read rounded up to 512 bytes. Returns false if no space fits.
-// Awaited or urgent loads protect blocks up to two frames old, other loads up to five. Busy blocks stay
-// protected in either case. Waiting without urgent sets the initial read priority to
-// k_texture_read_priority_awaited; otherwise the supplied priority is used.
+// Returns true if it reserves space for the level and queues its read. Returns false if no space fits.
+// The read size rounds up to a multiple of 512 bytes. Awaited or urgent loads protect blocks up to two
+// frames old. Other loads protect blocks up to five frames old. Busy blocks stay protected in either case.
+// Waiting without urgent sets the initial read priority to k_texture_read_priority_awaited.
+// All other loads use the supplied priority.
 // @retail 0x12d5a0
 bool texture_cache_level_begin_load(s_bitmap_data *bitmap_data, long level, bool wait, bool urgent, long priority)
 {
@@ -1193,8 +1197,9 @@ D3DTexture *texture_cache_level_fetch_texture(s_bitmap_data *bitmap, long level,
 	return result;
 }
 
-// Loads the levels of a bitmap, waits for them and pins them until the map closes. Skips reduced levels of
-// 1 KB or less. Returns false if any allocation fails, leaving successful allocations pinned.
+// Loads and pins the bitmap's eligible levels and returns true if every one has a cache block.
+// Waits for the reads and keeps the levels pinned until the map closes. Skips reduced levels of
+// 1 KB or less. If any allocation fails, returns false and leaves successful allocations pinned.
 // @retail 0x12cb80
 bool texture_cache_bitmap_load_and_pin(s_bitmap_data *bitmap)
 {

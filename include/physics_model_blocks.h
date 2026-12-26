@@ -36,9 +36,10 @@ CHECK_OFFSET(s_physics_model_material, phantom_force_index, 8);
    carrier of a biped. */
 #define k_phantom_rule_sets_biped_carrier_flag 0x01000000
 
-/* What a phantom does to the bodies that overlap it, and which bodies it accepts. A phantom is a volume
-   that tracks the objects overlapping it and can push them. It accepts a range of body levels. Level 0 skips
-   that test, but not the exclusions in flags by object type, player control and depletion. */
+/* A phantom tracks objects that overlap its volume and can push them. These settings determine which
+   objects it accepts and how it pushes them. The phantom checks the highest level among the other
+   object's rigid bodies against its allowed range. Level 0 skips that test. The exclusions in flags
+   still apply by object type, player control and depletion. */
 struct s_havok_phantom_force_definition
 {
 	dword flags;

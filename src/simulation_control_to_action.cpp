@@ -8,6 +8,7 @@
 #include "simulation_control_to_action.h"
 #include "player_lifecycle.h"
 
+// Sets the player's action to its defaults before the packet supplies the inputs it carries.
 // The pragmas keep the initialization call separate to match the original's code.
 #pragma inline_depth(0)
 static __forceinline void player_action_reset_before_unpack(s_player_action *action)

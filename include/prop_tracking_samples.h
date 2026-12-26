@@ -46,14 +46,16 @@ CHECK_OFFSET(s_actor_perception_origin, object_forward, 0x18);
 CHECK_OFFSET(s_actor_perception_origin, location.cluster_index, 0x28);
 CHECK_OFFSET(s_actor_perception_origin, velocity, 0x2c);
 
-/* Copies the actor's own sample unless it has a swarm. Uses the creature nearest point in that
-   swarm and returns false without writing a sample if no creature is found. */
+/* Fills the observer sample and returns true. Uses the actor's own sample unless it has
+   a swarm. In that case it uses the creature nearest the given point. Returns false
+   without writing a sample if no creature is found. */
 bool __stdcall actor_get_perception_origin(
 	long actor_index, s_actor_perception_origin *sample, point3f const *point);
 
-/* For an awake actor, updates distance and hazards, and scores the target if tracked.
-   force allows an observation without detection but cannot refresh the same observation twice
-   in a tick. With null motion, a fresh observation samples the object itself. */
+/* Updates the distance to the prop, checks for hazards and scores the prop if tracked.
+   A sleeping actor does nothing. force allows an observation without detection but cannot
+   refresh the same observation twice in a tick. With null motion, a fresh observation
+   samples the object itself. */
 void __stdcall prop_ref_update_tracking(
 	long actor_index, long prop_ref_index, s_actor_perception_origin *context,
 	s_prop_motion_sample *motion, bool force);

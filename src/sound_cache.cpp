@@ -1,6 +1,8 @@
 // @flags /O2 /Gr
-/* The sound cache: loads chunks of sound data from the map's cache file or its dependencies into 3 megabytes
-   of memory, tells whether they are there and keeps those in use from being replaced. */
+/* The sound cache loads chunks from the map's cache file or its dependencies into 3 megabytes
+   of memory. It reports which chunks are present and protects those in use from replacement.
+   Start at sound_cache_chunk_acquire_page for playback. See sound_cache_initialize for how
+   each entry shares its handle with the block of pages holding its samples. */
 
 #include "base_definitions.h"
 #include <xtl.h>
@@ -239,7 +241,8 @@ void sound_cache_new_frame(void)
 	physical_memory_new_frame(sound_cache_pages());
 }
 
-// Locked, referenced and unfinished chunks cannot be evicted.
+// Returns true if a lock, a reference or an unfinished read protects the chunk from eviction.
+// Map unload can still free a busy chunk once the shared wait expires.
 // @retail 0x2189a0
 PRIVATE bool __stdcall sound_cache_entry_busy(long entry_index)
 {

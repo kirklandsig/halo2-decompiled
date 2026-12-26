@@ -561,7 +561,8 @@ PRIVATE __forceinline long event_player(long unit_index)
 	return player;
 }
 
-// Reports that a unit reloads the weapons in both hands, from the host or from the client of the unit's player.
+// Reports a request to reload both hands from the host or the controlling client.
+// The receiver requests each reload separately, even if the first request fails.
 // @retail 0xa8dd0
 void simulation_event_send_weapon_reload(long unit_index)
 {

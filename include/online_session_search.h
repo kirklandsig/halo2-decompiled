@@ -50,14 +50,17 @@ void __fastcall session_search_mark_session(s_session_search *search, s_search_s
 void __fastcall session_search_get_progress(
 	s_session_search *search, long *step, long *last_step, long *session_count, long *player_count);
 
-/* Chooses the session to join and returns true, once a measured candidate meets the minimum score. Waits for all
-   candidates or, after the partial results delay, a quarter rounded down. A null session tests readiness only. */
+/* Returns true when a measured candidate meets the minimum score and enough measurements are ready
+   to choose a session. Waits for all candidates or, after the partial results delay, a quarter rounded
+   down. A null session tests readiness only. */
 bool __fastcall session_search_select(s_session_search *search, s_search_session *session);
 
-/* Starts a search with the party's levels within the playlist limits. hopper_index is a valid playlist slot, and
-   both probe handles of the search record are NONE before the call. Both rates are the party's best host
-   bandwidths in bits per second. language is an e_language. Pass the party's shared team identity if it has one.
-   Returns the active flag, which stays set on query failure and stays unchanged on allocation failure. */
+/* Starts a party search and returns true if the search's active flag is set. The first query uses
+   the party's levels within the playlist limits. The flag stays set on query failure and stays
+   unchanged on allocation failure.
+   hopper_index is a valid playlist slot, and both probe handles of the search record are NONE before
+   the call. Both rates are the party's best host bandwidths in bits per second. language is an e_language.
+   Pass the party's shared team identity if it has one. */
 bool __fastcall session_search_start(
 	s_session_search *search, long hopper_index, long party_size, long average_level, long maximum_level,
 	long minimum_level, long downstream_bandwidth, long upstream_bandwidth,

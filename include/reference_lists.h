@@ -7,7 +7,8 @@
 
 struct s_record_pool;
 
-/* Allocate maximum_count references. Each stores size bytes of payload after an s_data_reference header. */
+/* Creates an empty pool with room for maximum_count references.
+   Each reference stores size bytes of payload after an s_data_reference header. */
 s_record_pool *__fastcall reference_list_create_pool(char const *name, long size, long maximum_count);
 
 /* Copy payload_size bytes to the first matching key. Leave the list alone if the key is absent. */

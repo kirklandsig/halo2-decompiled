@@ -15,7 +15,7 @@ void object_placement_allocate_globals(void)
 		"object placement", "object placement", sizeof(s_object_placement_globals));
 }
 
-/* A new map has no previous BSP. */
+/* Resets the previous BSP index to NONE so the first BSP load on a new map counts as a change. */
 // @retail 0xd4e20
 void object_placement_on_map_load(void)
 {

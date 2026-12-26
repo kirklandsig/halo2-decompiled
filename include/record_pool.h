@@ -22,13 +22,15 @@ void __fastcall record_pool_release_all(s_record_pool *pool);
 /* Allocates the first free record, clears it and returns its datum index, or NONE if the pool is full. */
 long __fastcall record_pool_allocate(s_record_pool *pool);
 
-/* Takes a slot number without a salt. Clears the slot, assigns the pool's next salt and returns
-   the datum index, or NONE if the slot is occupied or outside the pool. */
+/* Allocates the requested slot and returns its datum index, or NONE if the slot is occupied
+   or outside the pool. Supply a slot number without a salt. The function clears the slot
+   and assigns the pool's next salt. */
 long __fastcall record_pool_allocate_at_index(s_record_pool *pool, long index);
 
-/* The caller must supply an occupied slot. Uses only the low 16 bits of datum_index and checks
-   neither the bounds nor the salt. Freeing the highest occupied slot drops high_water_index
-   to one past the highest remaining record, or zero for an empty pool. */
+/* Frees the record selected by the low 16 bits of datum_index.
+   The caller must supply an occupied slot. The function checks neither the bounds nor the salt.
+   Freeing the highest occupied slot drops high_water_index to one past the highest remaining
+   record, or zero for an empty pool. */
 void __fastcall record_pool_release(s_record_pool *pool, long datum_index);
 
 /* Returns the record or null for NONE, a slot outside the occupied range, a free slot or a stale salt. */

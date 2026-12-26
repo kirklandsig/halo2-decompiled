@@ -1,5 +1,6 @@
-/* Collision agents test a pair of shapes and manage their contacts. An agent can reverse
-   the bodies internally and still return false from is_swapped. */
+/* Collision agents test a pair of shapes and manage their contacts.
+   An agent can reverse the bodies internally and still write false through the result
+   pointer passed to is_swapped. */
 
 #ifndef SHAPE_PAIR_QUERIES_H
 #define SHAPE_PAIR_QUERIES_H

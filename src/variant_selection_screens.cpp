@@ -842,7 +842,8 @@ void c_saved_variant_menu::fill()
 	list_assign_initial_records((c_widget *)this);
 }
 
-// Deletes the unreadable variant after the player confirms, which lets update_tree fill the list again.
+// Tries to delete the unreadable variant after confirmation and always returns true to close the dialog.
+// Clears the file index so update_tree can fill the list again, even if deletion fails.
 // @retail 0x2cb001
 bool __stdcall variant_list_on_delete_confirmed(long unused)
 {

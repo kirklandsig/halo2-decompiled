@@ -201,11 +201,13 @@ static __forceinline bool link_has_intact_constraint(s_havok_component *componen
 	return false;
 }
 
-// Collects the bodies of the node current and, by calling itself, of all nodes that masked links join to it, and
-// marks these nodes visited. For current, NONE selects the bodies without a node.
-// A masked link to NONE with an intact constraint sets anchored_to_world so the caller fixes the whole group.
-// The walk hands on the starting node and the body limit without reading them, and ignores parent. So nothing
-// checks that output has room.
+// Collects the bodies that move together, starting at current, and marks the nodes it visits.
+// NONE selects the bodies without a node. The walk follows masked links to unvisited nodes
+// with bodies unless the first body there is keyframed. A link with constraints needs an intact
+// constraint. A link without constraints requires that neither node's first body is fixed.
+// A masked link to the world with an intact constraint sets anchored_to_world so the caller fixes the group.
+// The walk passes on the starting node and the body limit without reading them and ignores parent.
+// Nothing checks that output has room.
 // @retail 0x1d6630
 void s_physics_component_walk::physics_model_collect_linked_bodies(s_physics_model_owner *owner, char const *motion_kinds,
 	dword const *entry_mask, s_physics_body_groups *groups, void *start_node, long parent, long current,

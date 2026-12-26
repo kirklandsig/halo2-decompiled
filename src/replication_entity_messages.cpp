@@ -26,8 +26,9 @@ static inline bool stream_has_room(s_bitstream *stream, long bits)
 	return (stream->size_in_bytes << k_bits_per_byte_shift) - stream->bit_position >= bits;
 }
 
-/* Writes a creation with the pending fields that the entity type allows at creation. Returns false, with the message
-   taken back, if it does not fit. The other writers below do the same. */
+/* Writes a creation and returns true if the complete message fits while leaving the reserved bits free.
+   It includes the pending fields that the entity type allows at creation.
+   On failure it takes back the whole message and returns false. The other writers below do the same. */
 // @retail 0x98620
 bool replication_entity_write_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
 	long reserved_bits)
@@ -51,7 +52,8 @@ bool replication_entity_write_creation(c_replication_entity_channel *self, s_bit
 	return false;
 }
 
-/* Writes a deletion message with just the handle of the entity to delete. */
+/* Writes a deletion and returns true if the message fits while leaving the reserved bits free.
+   The only data after the message type is the handle of the entity to delete. */
 // @retail 0x986d0
 bool replication_entity_write_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream,
 	long reserved_bits)
@@ -73,7 +75,8 @@ bool replication_entity_write_deletion(c_replication_entity_channel *self, long 
 	return result;
 }
 
-// Writes a single creation message for a chain of entities. All creations and initial updates must fit together.
+// Writes one creation message for the chain and returns true if all creations and initial updates
+// fit together while leaving the reserved bits free.
 // @retail 0x98750
 bool replication_entity_write_chain_creation(c_replication_entity_channel *self, s_bitstream *stream, long index, long observers,
 	long reserved_bits)
@@ -130,8 +133,8 @@ bool replication_entity_write_chain_creation(c_replication_entity_channel *self,
 	return false;
 }
 
-/* Writes a single deletion message for a chain. It names every member from head to tail, as the receiver must find
-   the same chain in the same order. */
+/* Writes one deletion message for the chain and returns true if it fits while leaving the reserved bits free.
+   It names every member from head to tail because the receiver must find the same chain in the same order. */
 // @retail 0x988f0
 bool replication_entity_write_chain_deletion(c_replication_entity_channel *self, long index, s_bitstream *stream,
 	long reserved_bits)
@@ -166,7 +169,8 @@ bool replication_entity_write_chain_deletion(c_replication_entity_channel *self,
 	return written;
 }
 
-/* Writes an entity update and records only the fields that the owner actually writes. */
+/* Writes an entity update and returns true if the owner writes at least one field successfully
+   and the reserved bits remain free. Records only the fields the owner actually writes. */
 // @retail 0x989f0
 bool replication_entity_write_update(c_replication_entity_channel *self, long index, s_bitstream *stream, long observers,
 	long reserved_bits)

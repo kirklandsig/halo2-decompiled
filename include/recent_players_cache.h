@@ -37,7 +37,8 @@ long __stdcall player_configuration_cache_find(const void *identity, long *posit
 /* Empties both lists and restores every slot to the default player configuration. */
 void __fastcall player_configuration_cache_reset(void);
 
-/* Returns false for a missing file, wrong size, bad checksum or invalid cache contents.
+/* Loads the cache from disk and returns true if it passes validation.
+   Returns false for a missing file, wrong size, bad checksum or invalid cache contents.
    The caller then resets the cache. */
 bool __fastcall player_configuration_cache_load(void);
 

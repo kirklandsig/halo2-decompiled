@@ -36,18 +36,21 @@ void __fastcall text_set_color_unlimited(color4f const *color);
 /* Sets the shadow color of text, or turns the shadow off when none is given. */
 void __fastcall text_set_shadow_color(color4f const *shadow_color);
 
-/* Font arguments select slots 0 through 10 in g_font_index_table. Wait for a pending load
-   and select the slot even if no load has started. */
+/* Selects the font for subsequent text. Font arguments select slots 0 through 10 in g_font_index_table.
+   Waits for a pending load and selects the slot even if no load has started. */
 void __fastcall text_set_font(long font);
 
 /* Set the draw style without changing indents or tab stops. A null shadow color disables the shadow. */
 void __fastcall text_set_style(
 	long font, long style, long justification, dword flags, color4f const *color, color4f const *shadow_color);
 
-/* Request missing glyphs and return false if any are missing. An unavailable font skips the test and returns true. */
+/* Requests missing glyphs and returns true if all glyphs checked have their headers and pixels.
+   Returns false if any are missing. Without a font header it skips the test and returns true.
+   A failed font load can still supply a header. */
 bool __fastcall text_string_is_ready(word const *string, long font);
 
-/* Does the same as text_string_is_ready with the font of the text style. */
+/* Requests missing glyphs in the current text style's font and returns true if all glyphs checked are ready.
+   Like text_string_is_ready, returns true without a font header. */
 bool __fastcall text_string_is_ready_as_styled(word const *string);
 
 /* Lay out the scaled text inside bounds. ink_bounds encloses the visible glyphs, with an extra pixel

@@ -141,14 +141,14 @@ inline void file_ref_initialize_path(s_file_location *file, const char *path)
 	file_ref_set_name(file, path);
 }
 
-// Writes size bytes at the file's current position. Returns true only if all were written.
+// Writes size bytes at the file's current position and returns true only if it writes them all.
 inline bool file_ref_write_buffer(s_file_location *file, dword size, const void *buffer)
 {
 	return file_ref_write(file, size, buffer);
 }
 
-// Reads size bytes at the file's current position. Returns true only if all were read. silent keeps the system
-// error of a failure for the caller.
+// Reads size bytes at the file's current position and returns true only if it reads them all.
+// On failure, silent preserves the system error for the caller.
 inline bool file_ref_read_buffer(s_file_location *file, dword size, bool silent, void *buffer)
 {
 	return file_ref_read(file, size, buffer, silent);
@@ -186,8 +186,8 @@ PRIVATE long __stdcall saved_game_file_read_work(s_async_task *task, void *param
 	return _save_work_finished;
 }
 
-// Queues a read of size bytes from the save at path and a check of the signature behind them.
-// Returns whether the job was queued.
+// Returns true if it queues a read of size bytes from the save at path and a check of the signature that follows.
+// The task reports the result of the read.
 // @retail 0x2acd60
 bool saved_game_file_read_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task,
 	const char *path)
@@ -250,8 +250,8 @@ PRIVATE long __stdcall saved_game_file_copy_work(s_async_task *task, void *param
 	return work_status;
 }
 
-// Queues a write of size bytes to the save whose file record lies in task->path, after any rename copy.
-// Returns whether the job was queued.
+// Returns true if it queues a write of size bytes to the save whose file record lies in task->path.
+// For a rename, the worker completes the copy before it writes the main save.
 // @retail 0x2acee0
 bool saved_game_file_copy_begin(void *buffer, dword size, bool non_roamable, s_saved_game_file_task *task)
 {
@@ -326,8 +326,8 @@ s_saved_game_file *saved_game_file_new_from_id(s_saved_game_file *file, long fil
 	return file;
 }
 
-// Creates a save under a full name on the file's drive and writes its directory to path. Returns false if the
-// name is taken or the save cannot be created.
+// Returns true if it creates a save under the full name on the file's drive and writes its directory to path.
+// Returns false if the name is taken or creation fails.
 __forceinline bool saved_game_file_create_directory(const s_saved_game_file *file, const wchar_t *name, char *path)
 {
 	char root[k_drive_root_capacity];
@@ -336,8 +336,8 @@ __forceinline bool saved_game_file_create_directory(const s_saved_game_file *fil
 	return XCreateSaveGame(root, name, CREATE_NEW, k_saved_game_no_flags, path, k_saved_game_path_capacity) == ERROR_SUCCESS;
 }
 
-// Creates the new directory and reserves space for the main save before the auxiliary file is copied.
-// Puts the directory in the file's location and returns true if both worked.
+// Returns true if it creates the new directory and reserves space for the main save.
+// On success it records the directory in the file's location before the worker copies the auxiliary file.
 // @retail 0x2ad020
 bool saved_game_file_copy_create(s_saved_game_file *file)
 {
@@ -374,8 +374,8 @@ bool saved_game_file_copy_create(s_saved_game_file *file)
 	return result;
 }
 
-// Reads the next chunk of the auxiliary file, up to 128 KiB, into the copy buffer. Returns false and leaves the
-// offset unchanged after a short read or an error.
+// Reads the next chunk of the auxiliary file into the copy buffer and returns true if it reads the whole chunk.
+// A chunk holds up to 128 KiB. A short read or an error returns false and leaves the read offset unchanged.
 // @retail 0x2ad380
 bool file_copy_read_chunk(s_saved_game_file *copy)
 {
@@ -396,8 +396,8 @@ bool file_copy_read_chunk(s_saved_game_file *copy)
 	return result;
 }
 
-// Writes the buffered chunk to the auxiliary file in the new directory. Returns false and leaves the offset
-// unchanged after a short write or an error.
+// Writes the buffered chunk to the new auxiliary file and returns true if it writes the whole chunk.
+// A short write or an error returns false and leaves the write offset unchanged.
 // @retail 0x2ad400
 bool file_copy_write_chunk(s_saved_game_file *copy)
 {
@@ -418,9 +418,9 @@ bool file_copy_write_chunk(s_saved_game_file *copy)
 	return result;
 }
 
-// Opens the auxiliary file in the old directory and creates one of the same size in the new directory.
-// Returns true with *exists set when both are ready to copy. If the source cannot be opened, the file counts
-// as absent and the function returns true with *exists clear. Any later failure returns false.
+// Prepares the auxiliary file copy and returns true if both files are ready or the source counts as absent.
+// If the old file opens, the function creates a file of the same size in the new directory and sets *exists.
+// If the old file cannot be opened, the function clears *exists. Any failure after opening it returns false.
 // @retail 0x2ad220
 bool file_copy_open(s_saved_game_file *copy, bool *exists)
 {
@@ -471,8 +471,9 @@ done:
 	return result;
 }
 
-// Finishes the rename copy and releases the file lock. Success updates the catalog before the main write.
-// Requests deletion of the old save on success or the proposed name on failure, ignoring the result.
+// Finishes the rename copy and releases the file lock.
+// On success it tries to delete the old save and update the catalog before the main write.
+// On failure it tries to delete the save under the proposed name. It ignores the deletion and update results.
 // @retail 0x2ad480
 void saved_game_file_copy_finish(s_saved_game_file *file, bool succeeded)
 {

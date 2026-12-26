@@ -48,7 +48,8 @@ PRIVATE __forceinline void particle_vector_normalize(vector3f *vector)
 	}
 }
 
-/* The vector and direction functions differ only in the order in which they add the squares,
+/* Returns the squared length of the direction vector.
+   The vector and direction functions differ only in the order in which they add the squares,
    to match the original's code. */
 PRIVATE __forceinline real particle_direction_length_squared(vector3f const *direction)
 {

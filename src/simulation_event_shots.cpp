@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-// Sends weapon fire and projectile impacts to the other machines of a distributed game. The receiving side is
-// in weapon_fire_event.cpp, simulation_object_entities.cpp and projectile_object_impact_event.cpp.
+// Sends weapon fire and projectile impacts to the other machines of a distributed game.
+// Start at simulation_event_send_weapon_fire for a shot or simulation_event_send_projectile_impact for a hit.
+// The receiving side is in weapon_fire_event.cpp, simulation_object_entities.cpp and
+// projectile_object_impact_event.cpp.
 
 #include "items.h"
 #include "object_kinds.h"

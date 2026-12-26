@@ -56,7 +56,7 @@ c_reference_object::~c_reference_object()
 	}
 }
 
-// The temporary capsule owns nothing. Its base takes care of the name.
+// Destroys the temporary capsule. It owns nothing. Its base takes care of the name.
 c_havok_temporary_capsule::~c_havok_temporary_capsule()
 {
 }

@@ -20,8 +20,8 @@ typedef void (__stdcall *t_particle_draw_callback)(
 	s_particle_datum *particle, s_particle_input_cache *inputs, point3f const *position, vector3f const *velocity,
 	real scale, color4f const *color, void *context);
 
-/* Returns whether the system was last seen as part of the sky, where emitters and particles have the sky's
-   scale. */
+/* Returns whether the system uses the sky's scale for its emitters and particles.
+   A child can inherit this setting from its parent. */
 long __fastcall particle_system_is_in_sky(s_particle_system_datum *particle_system);
 
 /* Advance each root, a system that is attached to no particle, and its children by dt seconds. Delete finished

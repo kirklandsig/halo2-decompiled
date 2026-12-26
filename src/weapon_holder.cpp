@@ -330,7 +330,9 @@ bool weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_
 		*must_end_burst = false;
 	}
 
-	// A dry fire, a pull without rounds or charge, ends even a burst that has yet to reach its minimum.
+	// A dry fire ends a burst even before it reaches its minimum.
+// The barrel can record a dry fire when it lacks rounds or charge, when boosting blocks the shot
+// or when the barrel is disabled.
 	if (barrel->flags & k_barrel_dry_fired)
 	{
 		shot_due = false;

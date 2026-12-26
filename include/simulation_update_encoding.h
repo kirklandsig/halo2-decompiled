@@ -7,8 +7,9 @@
 struct s_bitstream;
 
 /* Encodes an s_simulation_block_data. Sends selected player actions, the machine list if changed,
-   the tick sequence, player changes, save request, time and seed. The running flag and actor controls
-   stay local. The player change count has only five bits, though the block holds 64 changes. */
+   the tick sequence, player changes, the flag for running save callbacks, game time and random seed.
+   The running flag and actor controls stay local. The player change count has only five bits,
+   though the block holds 64 changes. */
 void __fastcall simulation_update_encode(s_bitstream *stream, void *message);
 
 /* Decodes into an s_simulation_block_data. Returns false for invalid actions or changes, a negative

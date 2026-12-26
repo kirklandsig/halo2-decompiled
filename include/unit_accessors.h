@@ -23,7 +23,8 @@ struct s_object_child_iterator
 /* Climbs from a variant child to its root unit before starting the walk. */
 void unit_rider_iterator_begin(s_object_child_iterator *iterator, long object_index);
 
-/* Visits attached units first, then those on each variant child unit. Returns false at the end. */
+/* Advances to the next rider and returns true when the iterator holds its index, parent and seat.
+   Visits units attached to the root first, then those on each variant child unit. Returns false at the end. */
 bool unit_rider_iterator_next(s_object_child_iterator *iterator);
 
 /* Sets both desired directions without turning the unit immediately. */
@@ -41,7 +42,8 @@ void __fastcall unit_update_weapon_ammunition(
 /* Clears the sound of the unit's animation state if it is the one given. Called when that sound stops. */
 void __fastcall unit_animation_clear_sound_trigger(long object_index, long sound_tag_index);
 
-/* Rises from zero to one, then falls during recovery. Returns zero once only the cooldown remains. */
+/* Returns the unit's current boost fraction. It rises from zero to one, then falls during recovery.
+   Returns zero once only the cooldown remains. */
 real __fastcall unit_get_boost_fraction(long object_index);
 
 /* Returns the other hand's remaining firing time divided by 0.3 seconds, clamped to [0, 1].

@@ -43,7 +43,7 @@ class c_sound_effects
 {
 public:
 	virtual void initialize(s_sound_effect_settings *settings, s_sound_effect_buffers *buffers, bool rear);
-	// The driver calls this slot to dispose of the old effects before replacing them.
+	// Does nothing in this implementation. The driver calls dispose before replacing the old effects.
 	virtual void dispose() {}
 	// Sets the reverb, obstruction and occlusion, which the device calls I3DL2, and the filter of the sends.
 	virtual void set_i3dl2(s_sound_i3dl2_parameters *parameters, long unused);

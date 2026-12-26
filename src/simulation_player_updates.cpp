@@ -30,8 +30,9 @@ struct s_simulation_player_identity
 	t_player_key key;
 };
 
-// Returns the player in a slot, or null if the slot is empty or out of range. The index is a slot number without the salt
-// that a handle has.
+// Returns the player in a slot, or null if the slot is empty or out of range.
+// Pass the slot number alone. A player handle also carries an identifier called a salt in its high 16 bits.
+// The salt distinguishes successive occupants of the slot.
 static inline s_player_datum *simulation_player_at_index(s_record_pool *pool, long index)
 {
 	s_player_datum *result = 0;

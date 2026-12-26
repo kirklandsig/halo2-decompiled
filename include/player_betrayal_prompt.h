@@ -10,9 +10,11 @@
    counts until the player lives again. */
 void __fastcall game_engine_record_betrayer(long player_index, long betrayer_player_index);
 
-/* Returns true while a dead player can choose to remove the betrayer, and only then writes the betrayer's index.
-   The first call that finds the player dead and the betrayer past the betrayal limit, still in the game and not
-   a local player starts the ten seconds of the prompt. They start anew once one of these conditions has failed. */
+/* Returns true while the betrayal prompt is active and only then writes the betrayer's index.
+   The first call that finds the player dead and the betrayer at or above the betrayal limit,
+   still in the game and not a local player starts the ten-second prompt. The timer starts anew
+   after any of these conditions fails. The caller checks player_can_boot_betrayer separately
+   to see whether the player may request removal. */
 bool __fastcall game_engine_has_betrayal_prompt(long player_index, long *betrayer_player_index);
 
 /* Asks for the removal of a betrayer, whom player_index names, from the game. Announces the request before it looks

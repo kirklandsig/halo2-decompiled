@@ -1,5 +1,6 @@
 // @flags /O2 /arch:SSE /Gr
-/* Geometry helpers in space: clipping a polygon against a plane, and turning points in space into two coordinates and back by leaving out one axis. */
+/* Clips a polygon against a plane, projects points by leaving out one coordinate and restores
+   that coordinate from the plane. Also normalizes a vector or substitutes a fallback if it is too short. */
 
 #include "base_definitions.h"
 #include "real_math_types.h"

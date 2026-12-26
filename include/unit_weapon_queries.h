@@ -3,7 +3,7 @@
 #ifndef UNIT_WEAPON_QUERIES_H
 #define UNIT_WEAPON_QUERIES_H
 
-/* Pass a slot from 0 to 3 or NONE for an empty hand. Returns the weapon index or NONE. */
+/* Returns the weapon object index in the slot, or NONE. Pass a slot from 0 to 3 or NONE for an empty hand. */
 long __fastcall unit_inventory_weapon_index(long unit_index, short slot_index);
 
 /* True while the primary (0) or offhand (1) weapon is overheated and has yet to start recovery. */

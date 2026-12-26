@@ -14,9 +14,10 @@ struct s_unit_animation_periodic_layer;
 extern real g_unit_animation_periodic_weight_scale;
 extern real g_unit_animation_channel_weight_scale;
 
-/* Advance the sound layer by one tick. From zero, a sound adds 0.000033 to the layer's weight per tick for
-   four ticks, then 0.15 per tick up to 1. Without a sound the layer loses 0.075 per tick. Return true for a
-   sound or any remaining curve weight. */
+/* Advances the sound layer one tick and returns true for a sound or any remaining curve weight.
+   The layer's own weight alone does not count. From zero, a sound adds 0.000033 to the layer's
+   weight per tick for four ticks, then 0.15 per tick up to 1. Without a sound the layer loses
+   0.075 per tick. */
 bool __fastcall unit_animation_periodic_layer_update(long object_index);
 
 /* Sample the curves of a sound at a time and blend their frame weights with those of the previous sample.
@@ -35,8 +36,8 @@ real __fastcall smoothstep(real fraction);
    even for NONE, clearing the high byte of the stored channel in that case. */
 void __fastcall unit_animation_channel_blend_set(long object_index, short channel, real target_weight, real seconds);
 
-/* Advance the channel blend by one tick. Applies the elapsed fraction of the blend to the weights left by the
-   previous tick. Return true through the final tick and false when no blend is running. */
+/* Advances the channel blend one tick and returns true through its final tick. Returns false when
+   no blend is running. Applies the elapsed fraction of the blend to the weights left by the previous tick. */
 bool __fastcall unit_animation_channel_blend_update(long object_index);
 
 /* Tells whether the channel blend shows anything: it has its animation and at least one nonzero weight. */

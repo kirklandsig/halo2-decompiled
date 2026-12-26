@@ -104,8 +104,9 @@ long replication_table_create(s_replication_entity_table *entities, long slot_in
 	return handle;
 }
 
-/* Reserves slots for a chain of local entities and links them, from the tail back to the head. Fills handles with
-   the head first. If allocation fails, returns false, and the slots already reserved remain in use. */
+/* Creates a chain of local entities and returns true if it reserves and links all the slots.
+   It builds the chain from tail to head and puts the head at handles[0].
+   If allocation fails, it returns false and the slots already reserved remain in use. */
 // @retail 0x89470
 bool replication_table_create_chain(s_replication_entity_table *entities, long count, long *handles)
 {

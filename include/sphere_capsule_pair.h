@@ -44,7 +44,8 @@ public:
 		s_havok_sphere_capsule_body const *capsule_body, void const *input,
 		c_havok_capsule_overlap_collector *collector);
 
-	/* The reversed pair calls these directly to avoid dispatching back to itself. */
+	/* Query and update the contact with the sphere first. The reversed pair calls these helpers
+	   directly to avoid dispatching back to itself. */
 	void havok_sphere_capsule_query_contact(void const *sphere_body, void const *capsule_body, void const *input,
 		void *collector)
 	{

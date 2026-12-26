@@ -8,8 +8,9 @@
 
 extern byte *g_sound_permutation_history;
 
-/* Includes the history size in the game state's allocation size and checksum and saves the address of the
-   reserved space. The history itself uses a separate allocation. */
+/* Allocates the sound permutation history separately from the game state.
+   Also reserves space for it in the game state, saves that address and includes the history size
+   in the game state's allocation size and checksum. */
 void sound_permutation_history_initialize(void);
 
 /* Frees the sound permutation buffer and clears its pointers and game state location. */

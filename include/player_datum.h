@@ -1,5 +1,6 @@
-/* The game keeps each player's identity and settings across lives. The same record tracks the
-   current unit, respawn, weapon targets, power-ups and shots still eligible for hit credit. */
+/* Defines the record the game keeps for each player across lives. Start at s_player_datum.
+   It holds the player's identity, settings, current unit, respawn timers, weapon targets,
+   power-ups and shots still eligible for hit credit. PLAYER_DATUM_AT looks up the record. */
 
 #ifndef PLAYER_DATUM_H
 #define PLAYER_DATUM_H
@@ -306,7 +307,8 @@ CHECK_OFFSET(s_player_datum, uncredited_kills, 0x1c4);
 CHECK_OFFSET(s_player_datum, shot_log, 0x1d8);
 CHECK_OFFSET(s_player_datum, spawn_count, 0x218);
 
-/* The caller supplies a valid player index. This lookup skips the identifier check. */
+/* Returns the player record at the given index. The caller supplies a valid index because
+   this lookup skips the identifier check. */
 #define PLAYER_DATUM_AT(index) \
 	((s_player_datum *)(g_player_records->data + ((index) & k_player_slot_mask) * sizeof(s_player_datum)))
 

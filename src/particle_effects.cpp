@@ -28,8 +28,8 @@ enum
 
 #define k_particle_effect_speed_threshold 0.5f
 
-// The strength of what the particle starts: 0 up to a speed of 0.5 units a second, then rising to 1 at a
-// speed of 1.5.
+// Returns the effect scale for the particle's current speed. The scale is zero up to 0.5 world units
+// per second, rises linearly to 1 at 1.5 and stays at 1 above that speed.
 // @retail 0x246eb0
 real particle_get_effect_scale(s_particle_datum const *particle)
 {

@@ -5,9 +5,9 @@
 
 #include "unit_motion.h"
 
-/* Advance the signed angle from the target and its angular velocity by time in seconds.
-   A motion already marked done returns true and copies both inputs unchanged. Otherwise
-   return true only if time remains after braking. Keep the output parameters in this order, to match the original's code. */
+/* Advance the signed angle from the target and its angular velocity, returning true if the motion
+   is already marked done or time remains after braking. Time is in seconds. A motion already
+   marked done copies both inputs unchanged. Keep the output parameters in this order, to match the original's code. */
 // @retail 0xc7750
 bool unit_turn_motion_step(s_unit_motion const *motion, real time, real position, real velocity, real *out_velocity,
 	real *out_position)

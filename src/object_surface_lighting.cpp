@@ -2,8 +2,9 @@
 /* Samples nearby surfaces or the sky and builds the lights the renderer draws an object with.
    Start at object_lighting_sample_environment and object_lighting_build_record. The light of the level is baked,
    calculated when the level was made. It stands in the lightmap (bitmaps laid over the surfaces) or in the colors
-   of vertices. The first half of the file reads both and the mesh of a triangle. Also looks up bitmap textures and
-   gives decals the lightmap color where they land. */
+   of vertices. The first half of the file reads both and the mesh of a triangle. This file also looks up
+   bitmap textures and samples the lightmap where a decal lands. The decal code ignores that color because
+   lightmap_get_collision_color always returns false. */
 #include "angles.h"
 #include "collision_flags.h"
 #include "object_kinds.h"
@@ -224,8 +225,9 @@ s_geometry_stream *lightmap_get_vertex_color_block(long index, s_level_lightmap 
 	return result;
 }
 
-// Finds the geometry of the structure cluster or instance a triangle is in. Returns false when it is not
-// loaded or when the triangle belongs to an object.
+// Looks up the geometry of a triangle's cluster or instance and returns true if it acquires the geometry block.
+// The cluster lookup can still write a null address to out. Returns false if the block is unavailable
+// or the triangle belongs to an object.
 // @retail 0xd1d70
 bool lightmap_get_triangle_mesh(s_structure_lightmap_triangle const *triangle, s_draw_geometry **out)
 {
@@ -396,7 +398,9 @@ static inline void unpack_normal(dword value, vector3f *vector)
 	vector->k = ((real)(long)(value << 22) * (1.0f / 2097152.0f) + 1.0f) * (1.0f / 1023.0f);
 }
 
-// Interpolates the normals of the corners without normalizing the result. Returns false without a fourth stream.
+// Returns true when it interpolates the corner normals into out. It leaves the result unnormalized.
+// It uses the last stream if no packed normal stream matches. Without a fourth stream it returns false
+// and leaves out unchanged.
 // @retail 0xd31c0
 bool surface_interpolate_normal(s_draw_geometry *geometry, real u, real v, long triangle_index, vector3f *out)
 {
@@ -434,7 +438,8 @@ bool surface_interpolate_normal(s_draw_geometry *geometry, real u, real v, long 
 	return result;
 }
 
-// Interpolates the colors of the corners. Returns false without a fourth stream.
+// Returns true when it interpolates the corner colors into out. If no color stream matches, it reads
+// four-byte colors from the last stream. Without a fourth stream it returns false and leaves out unchanged.
 // @retail 0xd33a0
 bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_index, real u, real v, color3f *out)
 {
@@ -501,7 +506,8 @@ bool surface_interpolate_mesh_color(s_draw_geometry *geometry, long triangle_ind
 	return result;
 }
 
-// Interpolates the baked colors that lightmap_get_vertex_color_block found, at a point on a triangle.
+// Returns true when it interpolates the baked vertex colors at a point on a triangle.
+// If lightmap_get_vertex_color_block gave a null block, it returns false and leaves out unchanged.
 // @retail 0xd3630
 bool lightmap_interpolate_vertex_color(s_geometry_stream *block, long triangle_index, s_draw_geometry *geometry, real u, real v, color3f *out)
 {
@@ -632,9 +638,10 @@ PRIVATE __forceinline bool light_sample_failed(long result)
 	return result == _light_sample_not_loaded || result == _light_sample_without_surface || result == _light_sample_from_small_bitmap;
 }
 
-// Samples the light at the object's center. Returns 1 on success and, with the sample untouched, without baked
-// lighting for the loaded level. Returns 0 on failure. If several rays fail, that counts as a failure even
-// when the single ray tried next succeeds, unless a sample of the sky succeeds.
+// Samples the light at the center of the object's bounds and returns 1 on success or 0 on failure.
+// Without matching baked lighting it returns 1 and leaves the sample untouched. A surface that skips
+// lightmapping can do the same when hits_objects is false. After the five rays fail, only a successful
+// sky sample restores success, even if the single ray tried next finds light.
 // @retail 0xd1850
 long object_lighting_sample_environment(long object_index, bool hits_objects, s_light_sample *sample)
 {
@@ -773,8 +780,9 @@ PRIVATE __forceinline real lighting_normalize_ordered(vector3f *v, real square)
 	return 0.0f;
 }
 
-// Builds the light of an object from the last entry of the tag that holds for its kind, or returns false if none
-// does. surface_color and light_color are the colors of the sample.
+// Returns true when it builds the object's lighting record from a matching tag entry.
+// The last entry that applies to all objects or to this object type wins. Without a match it returns
+// false and leaves the record unchanged. surface_color and light_color are the colors of the sample.
 // @retail 0xd37f0
 bool object_lighting_apply_parameters(long type, s_light_sample const *sample, s_lighting_parameters_tag *block,
 	s_lighting_record *record, color3f const *surface_color, color3f const *light_color)
@@ -1068,8 +1076,9 @@ long lightmap_sample_bitmap(long flags, short bitmap_index, long palette_index, 
 	return result;
 }
 
-// Samples the first bitmap of a bitmap tag, for the color of the surface itself. When it is not loaded this gives
-// black, returns false and asks for it.
+// Returns true when it reads the surface color from the first bitmap of the tag.
+// If no sample is available, it writes black and returns false. It requests a texture when the bitmap
+// exists but has neither a texture nor its own pixels.
 // @retail 0xd30d0
 bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *out)
 {
@@ -1112,8 +1121,9 @@ bool surface_sample_base_texture(long tag, long flags, real u, real v, color3f *
 	return result;
 }
 
-// Samples the lightmap color at a point on a structure triangle, limited to 0 to 1. Returns false for an
-// object's triangle or without a full-size bitmap.
+// Returns true when a structure triangle gives a lightmap sample with status _light_sample_taken.
+// It limits each color component to 0 through 1. An object's triangle, missing geometry or a sample
+// from a smaller bitmap gives false. On success the value written to weight is indeterminate.
 // @retail 0xd16d0
 bool lightmap_sample_triangle(s_structure_lightmap_triangle const *triangle, color3f *out, real *weight)
 {

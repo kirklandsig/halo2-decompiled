@@ -27,7 +27,8 @@ class c_event_delegate : public c_event_handler, public s_list_node
 {
 };
 
-// Calls each delegate in order with the same argument, such as a focused record or an input event.
+// Calls each delegate in order with the same argument. A list passes the address of a temporary
+// record index when focus changes. A list item passes the address of its event pointer on activation.
 // @retail 0x24c7c1
 void delegate_broadcast_argument(s_list_head *list, long argument)
 {

@@ -376,8 +376,10 @@ real tag_function_evaluate(s_tag_data const *function, real input, real range)
 
 extern real const g_tag_function_color_blend_scale = 16384.0f;
 
-// Blends two packed colors, all four channels at once in fixed point. Each word gets a rounding bit before the
-// final shift.
+// Blends two packed colors, all four channels at once. The fraction is stored in units of 1/16384.
+// Shuffle mask 0 copies its low word to all four channels. Shifting each difference left by three
+// before taking the high half of the product gives twice the desired change. Add one to each word
+// and shift right by one to round the change.
 static __forceinline dword pixel32_interpolate(real fraction, dword second, dword first)
 {
 	__int64 zero = 0;

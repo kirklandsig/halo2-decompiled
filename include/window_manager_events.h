@@ -16,7 +16,8 @@ bool __fastcall window_manager_channel_window_in_use(long channel, long index);
 /* Tests all windows of the given channel for a current or queued screen. */
 bool __fastcall window_manager_channel_in_use(long channel);
 
-/* Tests all channels, including the background. window_manager_has_any_screen checks the same windows. */
+/* Returns true if any window has a current or queued screen, including the background.
+   window_manager_has_any_screen checks the same windows. */
 bool __fastcall window_manager_any_window_in_use(void);
 
 /* True if any window in the channel has a current or queued OK or two-choice dialog.

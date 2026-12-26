@@ -24,10 +24,12 @@ long __fastcall weapon_get_inventory_slot(long object_index);
    carrying unit. If the carrier passes weapon control on, its parent unit and that unit's gunner count instead. */
 long __fastcall weapon_find_operating_unit(long object_index);
 
-/* Tells whether the barrel's next shot is due and saves up the shots owed above one per tick. If the other
-   hand holds an identical weapon, the shot waits while the matching barrel there is firing with its timer
-   at zero. can_end_burst permits stopping on release. must_end_burst forces a stop even while the
-   trigger is held, as after a dry fire (a pull without rounds or charge). */
+/* Tells whether the barrel's next shot is due and saves up the shots owed above one per tick.
+   If the other hand holds an identical weapon, the shot waits while the matching barrel there
+   is firing with its timer at zero. can_end_burst permits stopping on release.
+   must_end_burst forces a stop even while the trigger is held, as after a dry fire.
+   A barrel can record a dry fire when it lacks rounds or charge, when boosting blocks the shot
+   or when the barrel is disabled. */
 bool __fastcall weapon_barrel_shot_is_due(short barrel_index, long object_index, bool *can_end_burst,
 	bool *must_end_burst);
 

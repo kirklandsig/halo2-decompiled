@@ -10,8 +10,8 @@ struct s_saved_game_location_table;
 /* Returns buffer with the drive root, or an empty string if the device has no drive letter. Capacity is in bytes. */
 char *__fastcall saved_game_storage_get_root(long memory_unit, char *buffer, short capacity);
 
-/* Appends the save type's filename to a directory that includes its trailing separator. Supply
-   k_saved_game_path_capacity bytes. Always returns true. */
+/* Writes the directory and the save type's filename into path and always returns true.
+   The directory must include its trailing separator. Supply k_saved_game_path_capacity bytes for path. */
 bool __fastcall saved_game_compose_file_path(const char *directory, char *path, long type);
 
 /* Counts all save directories on the storage device regardless of file type. */

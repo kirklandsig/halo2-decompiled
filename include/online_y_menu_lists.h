@@ -19,8 +19,9 @@ struct s_recent_player_datum
 };
 CHECK_SIZE(s_recent_player_datum, 0x5c);
 
-/* Match the account ID without the guest number. Return the flags after conversion to an
-   XONLINE_FRIEND and back, or zero if absent. A received clan invitation becomes a friend request. */
+/* Return the player's friend flags, or zero if the player is absent from the friends list.
+   Match the account ID without the guest number. The flags come from a conversion to an
+   XONLINE_FRIEND and back. A received clan invitation becomes a friend request. */
 dword friend_get_flags(XUID const *xuid);
 
 #endif

@@ -45,6 +45,7 @@ static inline s_player_control_action_state *player_control_local_state(long use
 	return (s_player_control_action_state *)&g_player_control_globals->entries[user_index];
 }
 
+// Returns the player record for this handle, or NULL if the handle is no longer valid.
 // A stored aim target can outlive the player. Check the salt before using its slot again.
 static inline s_player_datum *player_control_lookup_player(s_record_pool *pool, long datum_index)
 {

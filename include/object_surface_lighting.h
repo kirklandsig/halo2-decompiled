@@ -36,17 +36,19 @@ struct color3f;
 extern real g_object_lighting_steepness_limit;
 extern real g_object_lighting_fill_turn_degrees;
 
-/* Samples the light on the first surface that a ray from point hits. Returns an e_light_sample_result. Traces 10
-   units down, or along the vector at supplied_direction if requested. The five-ray flag overrides both and stops
-   at the first result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
+/* Traces rays from point to find a lightmap triangle and returns an e_light_sample_result.
+   The trace can skip objects without lightmap models and retry a two-sided surface. It goes 10 units down
+   or follows the supplied vector if requested. The five-ray flag overrides both and stops at the first
+   result other than _light_sample_without_surface. Rays ignore object_index. They can hit scenery and
    machines even with hits_objects false. Set it to include other object types with lightmap models. */
 long __stdcall surface_lighting_trace_rays(
 	long flags, long object_index, bool hits_objects, s_light_sample *sample, long supplied_direction,
 	point3f const *point);
 
-/* Samples the light on the surface at a collision, an s_collision_test_result that hit points to. An object without
-   lightmap models gives way to the level within one unit below the point. Returns an e_light_sample_result, or
-   _light_sample_without_surface if no triangle is found. */
+/* Samples the light at a collision and returns an e_light_sample_result. hit points to an
+   s_collision_test_result. For an object without lightmap models, the search tries the level within
+   one unit below the point. Scenery excluded by its lightmap policy skips that search too.
+   Returns _light_sample_without_surface if no triangle is found. */
 long __fastcall surface_lighting_sample_collision(void *hit, s_light_sample *sample);
 
 /* Samples the light at the center of an object's bounds. Returns one for success and zero for failure, unlike the

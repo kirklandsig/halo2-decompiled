@@ -1,7 +1,8 @@
 // @flags /O2 /Ob1 /arch:SSE /Gr
-/* Walks over the units that ride on a unit, and reads or sets single things of a unit: where it aims, the
-   ammunition of its weapons, the sound of its animation, how much it boosts, and how recently its other hand
-   fired. */
+/* Visits a unit's riders and reads or changes individual parts of its state.
+   Start with unit_rider_iterator_begin at the end of the file, then follow unit_rider_iterator_next.
+   The other functions cover aim, assignments received in unit updates, weapon ammunition,
+   animation sounds, boost strength and how recently the other hand fired. */
 
 #include "object_kinds.h"
 #include "base_definitions.h"
@@ -97,8 +98,9 @@ struct s_unit_or_weapon_header_view
 #define OBJECT_FROM_INDEX(index) (((s_unit_or_weapon_header_view *)g_object_headers->data)[(index) & 0xffff].object)
 #define TAG_FROM_OBJECT(object) ((s_unit_or_weapon_tag_view *)g_tag_instances[(object)->definition_index & 0xffff].bytes)
 
-/* Moves to the next biped or vehicle attached to the root unit, and after those to the ones
-   attached to each unit that the root's model variant created. Returns false at the end. */
+/* Advances to the next rider and returns true when the iterator holds its index, parent and seat.
+   Visits bipeds and vehicles attached to the root unit first, then those attached to each unit
+   that the root's model variant created. Returns false at the end. */
 // @retail 0xd0690
 bool unit_rider_iterator_next(s_object_child_iterator *iterator)
 {
@@ -242,8 +244,9 @@ void unit_animation_clear_sound_trigger(long object_index, long sound_tag_index)
 		layer->sound_tag_index = NONE;
 }
 
-// Boost strength rises from 0 to 1 over the rise time. During recovery it falls with the time remaining
-// above boost_cooldown_time, reaching zero when only the cooldown remains.
+// Returns the unit's current boost fraction. It rises from 0 to 1 over the rise time.
+// During recovery it falls with the time remaining above boost_cooldown_time.
+// It reaches zero when only the cooldown remains.
 // @retail 0xd1210
 real unit_get_boost_fraction(long object_index)
 {

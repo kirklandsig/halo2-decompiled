@@ -165,8 +165,9 @@ void window_manager_dispose_old_map(void);
    Other errors show nothing. The first choice opens the dashboard memory page. */
 void __fastcall dialog_show_profile_storage_error(long error, short controller_flags);
 
-/* Gives the edited profile a free name and opens the keyboard on it. keyboard_type selects what follows
-   entry. Returns false if no name is free. The storage dialog then receives the controller index as its mask. */
+/* Returns true if it finds a free name, gives it to the edited profile and opens the keyboard.
+   keyboard_type selects what follows entry. If the search fails, returns false and passes the controller
+   index as the mask to the storage error handler. */
 bool __fastcall profile_edit_prompt_new_name(long controller, long keyboard_type);
 
 /* Clears the shared menu history and opens the match report for signed-in controllers. */

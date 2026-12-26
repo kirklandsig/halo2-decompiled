@@ -79,16 +79,19 @@ extern s_global_preferences_globals global_preferences_globals;
    record. */
 void __fastcall global_preferences_initialize(void);
 
-/* With an open file, waits for pending writes, saves changes and flushes the file. */
+/* Saves changed preferences and flushes the file. If the file is open, it waits for pending writes
+   before saving and waits for the new write before flushing. Otherwise it does nothing. */
 void __fastcall global_preferences_flush(void);
 
-/* Remembers up to 31 wide characters for controller 0 through 3 and marks the preferences dirty. */
+/* Remembers the profile name for controller 0 through 3 and marks the preferences dirty.
+   Keeps up to 31 wide characters. */
 void __fastcall global_preferences_set_profile_name(long controller_index, wchar_t const *name);
 
 /* Looks up the controller's profile by name on disk and among built-ins. Writes NONE if there is no match. */
 void __fastcall global_preferences_get_profile_index(long *profile_index, long controller_index);
 
-/* Remembers up to 31 wide characters and marks the preferences dirty. */
+/* Remembers the name of the last selected game variant and marks the preferences dirty.
+   Keeps up to 31 wide characters. */
 void __fastcall global_preferences_set_game_variant_name(wchar_t const *name);
 
 struct s_game_variant;

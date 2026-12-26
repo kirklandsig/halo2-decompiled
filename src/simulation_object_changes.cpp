@@ -1,6 +1,8 @@
 // @flags /O2 /arch:SSE /Gr
-/* Collect changes from a live object into its saved network state. Separately, compare two saved
-   states at transmission precision, clearing the fields compared in both copies. */
+/* Collects changes from a live object and compares saved object states at transmission precision.
+   Start at simulation_object_collect_changes to follow an update from the live object.
+   simulation_object_states_match clears the motion, scale, vitality and smoothing fields
+   in both copies even when the comparison fails. */
 
 #include "simulation_object_state.h"
 #include "simulation_player_control_encoding.h"
@@ -235,8 +237,9 @@ long simulation_object_collect_changes(long object_index, long flags, long state
 	return changed;
 }
 
-// Compare motion, scale and vitality at transmission precision. Both copies lose these fields and
-// the smoothing block even after a mismatch. Flags, regions and constraints remain for the caller.
+// Returns true if motion, scale and vitality agree at transmission precision.
+// Both copies lose these fields and the smoothing block even after a mismatch.
+// Flags, regions and constraints remain for the caller.
 // @retail 0xa7180
 bool simulation_object_states_match(long first_address, long second_address, c_object_type_definition const *definition)
 {

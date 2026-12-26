@@ -57,9 +57,10 @@ void __fastcall campaign_start_selected_map(void);
 void __fastcall ui_draw_rectangle_outline(
 	short_rectangle2d const *rectangle, real depth, short_rectangle2d const *screen, color4f const *color);
 
-/* Draws an image that scrolls around in the destination rectangle. Its opposite edges meet at split (0 to 1 on
-   each axis). Pieces less than one pixel wide or high are left out. color tints the image and mode selects how
-   it blends. */
+/* Draws an image that scrolls around in the destination rectangle.
+   The caller must supply a full s_bitmap_element because the texture flags follow the s_sprite_element prefix.
+   Opposite edges meet at split (0 to 1 on each axis). Pieces less than one pixel wide or high are left out.
+   color tints the image and mode selects how it blends. */
 void __fastcall ui_draw_scrolling_bitmap(
 	s_sprite_element *element, s_float_rect const *destination, point2f const *split, dword color, short mode);
 

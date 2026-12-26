@@ -1,6 +1,8 @@
-/* The tags (records of the map's game data) that define objects, items, units, bipeds and creatures.
-   Item, unit and creature tags start with the common object fields. Biped tags start with the complete
-   unit tag. Offsets with a plus sign are relative to the enclosing record. */
+/* Defines the tags (records of the map's game data) for objects, items, units, bipeds and creatures.
+   Start at s_object_definition for the fields common to every object. Item, unit and creature tags
+   start with those fields. Biped tags start with the complete unit tag. See s_unit_definition and
+   s_biped_definition for the complete records and their member types for the fields each adds.
+   Offsets with a plus sign are relative to the enclosing record. */
 
 #ifndef OBJECT_TAG_DEFINITIONS_H
 #define OBJECT_TAG_DEFINITIONS_H
@@ -77,7 +79,7 @@ struct s_object_definition
 	s_tag_reference creation_effect;                    /* 0x4c */
 	s_tag_reference footstep_effects;                   /* 0x54, 'foot' */
 	s_tag_array ai_properties;                          /* 0x5c, s_object_ai_properties */
-	s_tag_array functions;                              /* 0x64, 0x20-byte elements */
+	s_tag_array functions;                              /* 0x64, s_object_function_definition in object_regions.h, 0x20 bytes each */
 	real apply_collision_damage_scale;                  /* 0x6c */
 	real_bounds game_acceleration;                      /* 0x70 */
 	real_bounds game_scale;                             /* 0x78 */
@@ -89,7 +91,7 @@ struct s_object_definition
 	s_tag_array attachments;                            /* 0x94, s_attachment_definition */
 	s_tag_array widgets;                                /* 0x9c, tag references */
 	s_tag_array old_functions;                          /* 0xa4, 0x50-byte elements */
-	s_tag_array tint_sets;                              /* 0xac, 0x10-byte elements */
+	s_tag_array tint_sets;                              /* 0xac, s_tint_set in object_base_type.cpp, 0x10 bytes each */
 	s_tag_array preload_list;                           /* 0xb4 */
 };
 CHECK_OFFSET(s_object_definition, object_type, 0x0);

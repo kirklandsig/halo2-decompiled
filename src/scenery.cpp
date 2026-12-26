@@ -271,8 +271,8 @@ bool __stdcall scenery_create(long scenery_index, void *placement, bool *failed)
 bool __stdcall scenery_advance_animation(long scenery_index);
 void __stdcall scenery_on_removal(long scenery_index);
 
-/* The scenery's table of callbacks, with the layout of s_object_type_definition. The scenery type inherits
-   the callbacks it leaves at zero from the base object type. */
+/* The scenery callback table has the layout of s_object_type_definition. Dispatch visits the base object
+   table first and the scenery table second. A zero entry supplies no callback for that type. */
 struct s_scenery_type_definition
 {
 	char const *name;
@@ -341,8 +341,9 @@ void scenery_play_default_animation(long scenery_index)
 	}
 }
 
-// Initializes the scenery's baked lighting, physics and animation and registers it for surface
-// lookups if the placement has a mapping. Creation clears the flags even after starting the idle loop.
+// Initializes the scenery's baked lighting, physics and animation and always returns true.
+// Registers the scenery for surface lookups if the placement has a mapping.
+// Creation clears the flags even after starting the idle loop.
 // @retail 0x10a1b0
 bool __stdcall scenery_create(long scenery_index, void *placement, bool *out_of_memory)
 {

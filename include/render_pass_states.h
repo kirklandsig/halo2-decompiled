@@ -1,5 +1,7 @@
-/* Light and shadow passes project a light onto the scene and compare depths in its shadow map. Other passes share
-   the settings for blending, material detail and texture sampling. */
+/* Describes how the renderer projects a light onto the scene and compares depths in its shadow map.
+   Start at s_light_projection_definition for the light tag and s_light_projection_constants for the
+   values the shader receives. The functions at the end set up shadow passes, blending, material detail,
+   texture sampling and the drawing of records sorted by depth. */
 
 #ifndef RENDER_PASS_STATES_H
 #define RENDER_PASS_STATES_H
@@ -303,9 +305,10 @@ void __fastcall material_detail_update_scales(void);
    and alpha kill. */
 void __fastcall texture_stage_set_sampler_flags(short stage, byte flags);
 
-/* Selects a flat (two-dimensional) bitmap for a texture stage and sets its sampler flags. Returns true, with the
-   sampler left alone, if the request yields no texture yet, otherwise false. The index wraps at the bitmap count.
-   A tag of NONE selects the round spot. An empty group or wrong type selects bitmap 1 of the default flat bitmap tag. */
+/* Requests a flat (two-dimensional) bitmap for a texture stage and returns true if the request yields no
+   texture yet. In that case the sampler settings stay unchanged. Otherwise it sets them and returns false.
+   The index wraps at the bitmap count. A tag of NONE selects the round spot. For an explicit tag, an empty
+   group or a ready bitmap of a different type selects bitmap 1 of the default flat bitmap tag. */
 bool __fastcall texture_stage_set_bitmap(long tag, short stage, short index, byte flags);
 
 #endif

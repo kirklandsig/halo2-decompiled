@@ -25,7 +25,7 @@ struct s_saved_game_file_path
 {
 	char text[k_saved_game_path_capacity];
 
-	/* Joins a save's directory and the data file's name for its type. Always returns true. */
+	/* Joins a save's directory and the data file's name for its type and always returns true. */
 	bool build(const char *directory, long type)
 	{
 		return saved_game_compose_file_path(directory, text, type);

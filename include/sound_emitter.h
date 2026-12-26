@@ -54,7 +54,7 @@ struct s_sound_emitter_type_definition;
 
 extern s_sound_emitter_type_definition g_object_type_sound_scenery;
 
-/* The caller must supply a live sound scenery object. */
+/* Returns the sound scenery record for object_index. The caller must supply a live sound scenery object. */
 inline s_sound_emitter_datum *sound_emitter_get(long object_index)
 {
 	return ((s_sound_emitter_object_header *)g_object_headers->data)[object_index & k_record_pool_index_mask].datum;

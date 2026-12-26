@@ -13,6 +13,7 @@ enum { k_zlib_compression_pool_size = 0x4b000 };
 /* Turns the bytes of a dword around, since the header holds the high byte first. */
 #define BYTE_SWAP_LONG(v) ((((v) & 0xff0000) | ((v) >> 16)) >> 8 | ((((v) << 16) | ((v) & 0xff00)) << 8))
 
+// Reads the unpacked byte count from the block header, or returns zero if the header is incomplete.
 // The size check stays out of line to match the original's code.
 __declspec(noinline) dword zlib_block_get_unpacked_size(void *block, dword size);
 
@@ -29,10 +30,10 @@ dword zlib_block_get_unpacked_size(void *block, dword size)
 	return result;
 }
 
-/* Packs source into destination, which has room for capacity bytes. On success returns true, and compressed_size
-   includes the four bytes of the header. If the header does not fit or the pool is unavailable, returns false
-   without writing anything. If zlib cannot finish packing, returns false with the header in place and
-   compressed_size set to the capacity behind the header. */
+/* Returns true if it packs the complete source into destination, which has room for capacity bytes.
+   On success compressed_size includes the four bytes of the header. If the header does not fit or the pool
+   is unavailable, returns false without writing anything. If zlib cannot finish packing, returns false
+   with the header in place and compressed_size set to the capacity behind the header. */
 // @retail 0x1995a0
 bool zlib_block_compress(byte const *source, dword source_size, byte *destination, long *compressed_size,
 	dword capacity, long level)

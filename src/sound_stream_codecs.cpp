@@ -135,8 +135,9 @@ void c_wma_codec::start(s_sound_stream *stream)
 	WmaCreateInMemoryDecoder(wma_codec_read_callback, this, k_wma_decoder_option, &format, &m_decoder);
 }
 
-// Decodes into a packet that the stream does not hold, until it is full or the data ends. Returns false when
-// the stream holds both packets or nothing was decoded.
+// Decodes into a free packet and returns true if any decoded bytes are ready to submit.
+// Fills the packet until it reaches the output limit or the data ends. A partial packet can play.
+// Returns false when the stream holds both packets or nothing was decoded.
 // @retail 0x2ae290
 bool c_wma_codec::get_packet(s_sound_stream *stream, XMEDIAPACKET *packet)
 {
@@ -256,7 +257,8 @@ dword c_wma_codec::read(dword offset, dword byte_count, void **chunk_bytes)
 	return count > 0 ? (remaining > byte_count ? byte_count : remaining) : 0;
 }
 
-// The decoder calls this to read its input. context is the codec.
+// Gives the decoder a pointer into the current chunk and returns the number of bytes it can read.
+// context is the codec. Past the end, read can return a nonzero count with a null pointer.
 // @retail 0x2ae490
 PRIVATE DWORD CALLBACK wma_codec_read_callback(LPVOID context, DWORD offset, DWORD byte_count, LPVOID *chunk_bytes)
 {
@@ -319,7 +321,8 @@ void sound_stream_release_chunk(s_sound_stream *stream, s_sound_chunk *chunk)
 	}
 }
 
-// Creates the stream and attaches its codec. WMA decodes to stereo.
+// Sets up a stream and returns true if the device creates it.
+// Attaches the codec before creation and sets headroom even if creation fails. WMA decodes to stereo.
 // @retail 0x2ae660
 bool sound_stream_create(s_sound_stream *stream, c_sound_stream_codec *codec, DSSTREAMDESC *description, short channel_type)
 {
@@ -473,7 +476,8 @@ void c_adpcm_codec::mark_cache_usage(s_sound_stream *stream, s_sound_cache_usage
 	}
 }
 
-// Makes a packet from the next cached ADPCM chunk, starting at the stream's offset.
+// Makes a packet from the next cached ADPCM chunk and always returns true.
+// The caller must first check that a chunk is available. The packet starts at the stream's offset.
 // Backs up the offset if needed to include one stereo block or two mono blocks when the chunk has them.
 // The completion callback gets the chunk back through hCompletionEvent.
 // @retail 0x2ae9d0
@@ -577,7 +581,8 @@ struct s_sound_mixbin_source
 	word speaker_mode;	/* e_sound_speaker_mode */
 };
 
-/* The same as sound_mixbins_add, expanded in place to match the original's code. */
+/* Appends a mix bin and its volume to the list. The caller must leave room for one entry.
+   This is sound_mixbins_add expanded in place to match the original's code. */
 __forceinline void sound_stream_append_mixbin(s_mixbin_settings *settings, long mixbin, s_decibels decibels)
 {
 	settings->pairs[settings->mixbins.dwMixBinCount].dwMixBin = mixbin;
@@ -643,9 +648,9 @@ inline s_decibels sound_effects_send_level(c_sound_effects *effects, s_sound_sen
 		effects->m_settings.mono_send_level;
 }
 
-// Adds the sends of a sound that does not use the split levels: to the two front speakers and the center, or
-// to the mix bins of the three sends, or straight to the speakers with use_alternate_mixbins. The reverb
-// comes last.
+// Routes a sound without split sends to the front pair and center, through the three effect buffers,
+// or straight to the speakers. Equal front levels select the first route. Otherwise use_alternate_mixbins
+// selects the speakers and its absence selects the buffers. The reverb comes last.
 // @retail 0x2aefe0
 void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {
@@ -720,7 +725,8 @@ void c_sound_effects::add_effect_sends_direct(s_sound_send_parameters *parameter
 	}
 }
 
-// Adds the sends of a sound straight to the speakers, at the split levels, and to the reverb.
+// Sends the sound straight to the speakers and to the reverb. Split sends use separate front and rear
+// levels from the mix. The reverb starts at level_offset, with the left and right gains added for stereo.
 // @retail 0x2af450
 void c_sound_effects::add_effect_sends_split(s_sound_send_parameters *parameters, bool rear, long channel_type, s_mixbin_settings *mixbins)
 {

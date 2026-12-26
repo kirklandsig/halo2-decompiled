@@ -144,6 +144,7 @@ extern vector3f const g_player_teleport_offset_table[k_teleport_direction_count]
 __declspec(noinline) void matrix4x3_from_position_and_axes(transform4x3f *out, point3f const *position,
 	vector3f const *forward, vector3f const *up);
 
+// relocation_header returns the object's pool header. relocation_object returns the object it points to.
 // These lookups keep the byte stride so the compiler can reuse it for the type test.
 static inline s_object_header_datum *relocation_header(long index)
 {
@@ -200,7 +201,7 @@ void player_reserve_unit_for_respawn(long player_index, long target_index)
 	}
 }
 
-/* Returns the point at a scaled offset from the position of a frame, along the axes of the frame. */
+/* Writes the point at a scaled offset from the frame's position, along the frame's axes. */
 static inline void transform_offset_point(transform4x3f const *frame, real scale, vector3f const *offset, point3f *point)
 {
 	real x = offset->i;
