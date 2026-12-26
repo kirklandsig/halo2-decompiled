@@ -31,7 +31,8 @@ static inline int buffer_receives(LPDIRECTSOUNDBUFFER b, DWORD bin)
 }
 
 /* Which channel of the input the two sides of a sum take: each its own, or
-   both the same one. */
+   both the same one. A mono bus can already carry different gains for each ear.
+   A stereo voice sends its left and right channels in turn, in list order. */
 enum output_side { both_ears, left_channel, right_channel };
 
 /* A path's gain for one block: TO, or a glide from FROM to TO over TOTAL
@@ -59,6 +60,8 @@ struct route_source {
     int own_samples;                /* a buffer's own: its glides begin with its first level that is heard */
 };
 
+/* Skipping a side with zero gain leaves the sum bit for bit unchanged with
+   SSE2 double arithmetic. Wider x87 registers can change the last bits. */
 void sound_accumulate(struct sound_pair *dest, const struct sound_pair *in, unsigned frames,
                       struct sound_pair gain, enum output_side ch);
 void sound_add_bus(LPDIRECTSOUNDBUFFER b, const struct sound_pair *direct, const struct sound_pair *room,

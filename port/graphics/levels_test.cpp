@@ -101,7 +101,9 @@ static void levels_part(int levels, int whole, int from)
 
 		/* Keep drawing while open pipelines stand in for the draws' own.
 		   The software driver uses one lock for drawing and building pipelines.
-		   Reading each frame back gives the build thread a chance to take it. */
+		   Reading each frame back gives the build thread a chance to take it.
+		   On an otherwise idle machine, pipeline builds take about 50 frames
+		   with readback and 190 to over 2000 without it. */
 		for (int i = 0; i < 2000 && counts.standing; i++)
 		{
 			frame(level, i & 1 && !whole);

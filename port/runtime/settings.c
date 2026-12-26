@@ -24,7 +24,8 @@
    which leaves the choice of folder open (port/link/first_start.c).
 
    At startup port_settings_load puts the chosen file values into the
-   environment. It adds their names to HALO2_PORT_FILE_FIRST so a restart
+   environment. It runs before the game starts other threads or reads settings.
+   It adds their names to HALO2_PORT_FILE_FIRST so a restart
    can still tell where they came from. port_settings_say reports errors
    once logging is ready. It prints up to 20 errors and counts the rest.
    settings.py and linux/play.sh also read the player's file.

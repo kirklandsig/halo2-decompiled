@@ -139,8 +139,10 @@ HRESULT __stdcall XOnlineLogon(const XONLINE_USER *users, const DWORD *services,
 /* ---- the task, each frame ----
    online_logon_task_update 0x6c2a0 (from online_tasks_update 0x6b4a0) makes the
    next two calls, by online_task_continue 0x6c670 and
-   online_task_get_logon_status 0x6cd50. While the attempt runs both give
-   XONLINETASK_S_RUNNING, and the screen keeps waiting. The first
+   online_task_get_logon_status 0x6cd50. The update ignores the return value of
+   XOnlineTaskContinue and takes the status from XOnlineLogonTaskGetResults.
+   While the attempt runs both give XONLINETASK_S_RUNNING (status 0), and
+   the screen keeps waiting. The first
    XOnlineTaskContinue after PORT_LOGON_ATTEMPT_MS ends it, and from then on both
    give XONLINE_E_LOGON_CANNOT_ACCESS_SERVICE. The game then marks the task as
    failed (online_task_logon_failed), the screen's wait ends without a look for

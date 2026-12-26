@@ -1,6 +1,8 @@
-/* Counts each function's calls per picture on the main loop thread for update_rate_test.py. Groups pictures by game
-   type and update count, varying the game's assumed display rate during play to vary that count. The hooks use only
-   integer registers because they run inside game functions. */
+/* Counts each function's calls per picture on the main loop thread for update_rate_test.py.
+   Groups pictures by game type and update count to show how calls vary with updates. During play it varies
+   the game's assumed display rate to change the update count.
+   The test uses LD_PRELOAD to load this library into a 32-bit Linux program built with -finstrument-functions.
+   It builds the hooks with integer registers only because they run inside game functions. */
 
 #define _DEFAULT_SOURCE
 #include <limits.h>
@@ -117,7 +119,9 @@ static void picture_done(void)
 	touched_count = updates = 0;
 	every++;
 	/* Cycle through 60, 120 and 240 Hz in play so even a slow machine
-	   produces pictures with no update. */
+	   produces pictures with no update. main_time_advance_frame divides
+	   the number of display intervals by this rate, so a higher rate
+	   makes the same number of intervals count for less game time. */
 	if (clock_place && (kind == 1 || kind == 2))
 		*(short *)clock_place = (short)(60 << every / PICTURES_PER_RATE % 3);
 	if (every % PICTURES_PER_SAMPLE == 0)

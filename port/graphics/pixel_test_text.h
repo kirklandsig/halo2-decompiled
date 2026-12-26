@@ -358,8 +358,11 @@ static void test_program_mappings(void)
 }
 
 /* Checks that stage constants set through render states take effect at the next draw and that reloading the
-   pixel program restores its own constants. Each constant in use changes one color channel. A state past both
-   constant arrays must leave PSAlphaOutputs[0] intact, or the first stage loses its alpha. */
+   pixel program restores its own constants.
+   shader_submit_changed_pixel_constants sets C0 and C1 through states 10 + stage and 18 + stage.
+   Stage 0 adds C0 (red) and C1 (green). Stage 1 multiplies the sum by stage 0's alpha and adds its own C0 (blue).
+   States 10, 18 and 11 each change one channel. State 25 sets an unused constant. State 26 falls past both arrays
+   and must leave PSAlphaOutputs[0] intact, or stage 0 loses its alpha. */
 static void test_stage_constants(void)
 {
 	static struct { DWORD state, value, color; } const steps[5] = {

@@ -143,10 +143,12 @@ unsigned port_cull(struct port_triangle *triangles, unsigned count, DWORD mode);
    At the near plane (w at least near): out has room for twice count */
 unsigned port_clip_near(struct port_triangle const *triangles, unsigned count, struct port_triangle *out, float near);
 /* at the eye's plane, where w reaches PORT_EYE_NEAR, for draws with no depth
-   test and before the depth range cut on z. Triangles with a corner of
-   no finite place go too. Out has room for
-   twice count. port_eye_cut_needed: 1 when any triangle has a corner of
-   either kind */
+   test and before the depth range cut on z. Both paths clip before culling.
+   Projection mirrors corners behind the eye through the screen center, so
+   joining projected corners across the eye draws the wrong part of the screen.
+   A nonfinite x, y, z or w at any corner rules out the whole triangle.
+   Out has room for twice count. port_eye_cut_needed: 1 when any triangle
+   has a corner of either kind */
 #define PORT_EYE_NEAR (1.0f / 65536.0f)
 int port_eye_cut_needed(struct port_triangle const *triangles, unsigned count);
 unsigned port_clip_eye(struct port_triangle const *triangles, unsigned count, struct port_triangle *out);
@@ -246,7 +248,9 @@ void port_raster_wait_memory(void const *bits, size_t bytes);
    port_target_counts.pixels does not have yet (it takes them at a wait for
    every draw), without a wait, for the notes */
 unsigned long port_raster_queued_pixels(void);
-/* a clear of a rectangle, queued: the bytes that mask covers set to color's */
+/* a clear of a rectangle, queued: the bytes that mask covers set to color's.
+   A return of 1 means the queue handles the clear in draw order.
+   On 0 the device waits for queued draws and clears the rectangle itself. */
 int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD width, DWORD height, DWORD mask,
 	D3DCOLOR color);
 /* a copy of a target's pixels, queued (the present's frame for the window or

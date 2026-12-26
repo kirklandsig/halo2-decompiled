@@ -232,8 +232,14 @@ static void __cdecl port_place(int status, void *data)
 /* ---- what the C library DLL holds of the start-up's settings ---- */
 
 /* Checks that start-up leaves ucrtbase.dll's abort message on and fault reporting off.
-   Wine keeps the setting but may load both DLLs, so the test names its library. msvcrt.dll has no such setting.
-   Wine ends the program on either app type query, so windows_start_tests.py checks the start-up trace instead. */
+   With a zero mask, _set_abort_behavior returns the setting unchanged. Bit 1 enables the message
+   and bit 2 enables fault reporting. Wine keeps the setting, so the test catches a missing call
+   in start_ucrtbase.c. Testing Microsoft's abort itself takes a run on Windows.
+
+   Wine may load both C libraries. windows_start_tests.py names the imported one in HALO2_PORT_TEST_LIBRARY.
+   LoadLibraryA returns its handle because the image imports it before start-up runs.
+   msvcrt.dll has no such setting. Wine ends the program on _query_app_type or __get_app_type,
+   so windows_start_tests.py checks the remaining calls in the start-up trace. */
 static void port_library_checks(void)
 {
 	const char *name = getenv("HALO2_PORT_TEST_LIBRARY");
@@ -254,6 +260,8 @@ static void port_library_checks(void)
 	port_check(abort_behavior != 0, "ucrtbase.dll has _set_abort_behavior");
 	if (!abort_behavior)
 		return;
+	/* The program imports ucrtbase.dll, so LoadLibraryA returns the DLL that start-up configures.
+	   A zero mask reads its abort setting without changing it. */
 	setting = abort_behavior(0, 0);
 	port_check((setting & 2) == 0, "ucrtbase.dll's abort reports no fault to the system");
 	port_check((setting & 1) != 0, "ucrtbase.dll's abort still writes its message");

@@ -578,7 +578,8 @@ int __stdcall XNetQosLookup(DWORD count, const XNADDR **addresses, const XNKID *
    end, and the sign-in screen would wait for good. With this result the game
    counts the probe as done, takes no measurement from it (qos_target_result
    0x7b7b0 needs the contacted flag) and releases it
-   (online_logon_finish_qos_probe 0x2bb0e9).
+   (online_logon_finish_qos_probe 0x2bb0e9). Without a measurement,
+   online_logon_finish_qos_probe skips the NAT type lookup.
 
    No sign-in of the port's gets connected (online_accounts.cpp), so the game does
    not come here; online_native_test.cpp checks the answer. Without a free place

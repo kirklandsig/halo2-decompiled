@@ -209,6 +209,7 @@ def deck_sight_and_throws():
     assert not lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0}) and lv.in_sight({"index": 5, "distance": 1.0, "height": 0.0})
     lv.deck = None
     assert lv.in_sight({"index": 5, "distance": 3.0, "height": 0.0})
+    # On board the unit switches away from a weapon whose shots burst if the other has ammunition and its shots do not burst.
     lv.with_rounds, lv.most_loaded = {1, 2}, {1: 8, 2: 36}
     assert lv.bursting({"index": 1}) and not lv.bursting({"index": 2}) and not lv.bursting({"index": 3})
     lv.grenades, lv.threw_at, foe = 2, None, {"index": 5, "distance": 3.5, "shield": 1.0, "at": [0.0, 0.0, 0.0]}

@@ -267,7 +267,9 @@ void port_visibility_counts(unsigned long counts[PORT_VISIBILITY_COUNTS])
 /* a line of the log, with tabs between its columns; what: "end" or "read". The first line names the columns: a
    test's "pixels" are the answer so far, and "queries out" the counts not there yet */
 static FILE *port_visibility_lines;
-/* Writes and flushes a line when logging is enabled and a test ends in a drawn frame or its own result is read. */
+/* Writes and flushes a line when logging is enabled and a test ends in a drawn frame or its own result is read.
+   The last three columns count draws submitted to the target layer, triangles left after culling and draws
+   rendered by either path. */
 static void port_visibility_log(char const *what, DWORD index, struct port_visibility_test const *test)
 {
 	static int asked;

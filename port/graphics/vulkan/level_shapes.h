@@ -368,8 +368,9 @@ static int port_vk_level_put(struct port_vk_shape_record const *record, int sure
    draw and 20 missed two.
 
    Other levels can resume in a different place or follow a different
-   route. Keep the full allowance for predictions on every visit and
-   include previously drawn shapes beyond that limit. */
+   route. In tests of later sections of four levels, every shorter list
+   leaves fewer shapes ready at draw time. The full allowance applies
+   on every visit, with previously drawn shapes included beyond that limit. */
 #ifndef PORT_VK_LEVEL_BESIDE             /* (a test has fewer passes, and less time) */
 #define PORT_VK_LEVEL_BESIDE 30
 #define PORT_VK_LEVEL_STAYED 20          /* the seconds the menus were there before their list is a short one */

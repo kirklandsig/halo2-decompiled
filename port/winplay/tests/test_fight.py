@@ -92,8 +92,12 @@ def level_retreat_way():
 
 @check
 def level_climb():
-    """Checks that lowering the aim to compensate for the rise of the view during bursts improves the hit rate
-    and ends the fight sooner. Tilts made while firing do not teach how the look stick tilts the view."""
+    """Checks that compensating for the rise of the view during bursts improves the hit rate and ends the fight sooner.
+    The aim drops by half the rise estimated from earlier bursts. With the trigger released, the look stick brings
+    the view down over as many reads as needed, up to FIGHT_TILT. Tilts while firing do not affect stick calibration.
+
+    The test checks small aim corrections even though the turn rate grows with the square of stick travel past
+    the dead zone. It checks that the full-stick turn rate is learned separately."""
     go = lambda **kw: fire_world_run(watcher=FightWatcher, kind=ClimbWorld, foe_until=1e9, fight=True, hit=0.03,
                                      foe=(0.5, 5.2, 1.0), limit=200.0, **kw)
     w, lv = go()

@@ -701,10 +701,13 @@ static void numbers_tell_nothing(long s, long reader)
 	check(count == 16 && !told, "broadcasts: the number of one says nothing of the next one's");
 }
 
-/* Checks that a system link broadcast reaches this copy's base, reaches
-   the listed base once and skips an unlisted base. The endpoints share
-   a process (system_link_test.py runs three copies for discovery and two
-   for joining). */
+/* Checks that a system link broadcast reaches this copy's base, reaches a base
+   listed twice in PORT_ONLINE_LINK_BASES once and skips an unlisted base.
+   system_link_search_update 0xb2ea0 sends the query and network_message_answer_search
+   0x93fa0 the answer to 255.255.255.255 on game port 1001. The port uses the host
+   network's broadcast address (127.255.255.255 for 127.0.0.1) at each base.
+   The three endpoints share a process. system_link_test.py runs three copies
+   of the game for discovery and two for joining. */
 static void broadcasts(void)
 {
 	unsigned own = 0, listed = 0, unlisted = 0;

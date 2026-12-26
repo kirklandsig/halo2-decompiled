@@ -7,7 +7,10 @@
    A frame is 10 bytes for 20 ms of talk: the one size that the game queues
    (voice_channels_add_packet 0x56130), and it sends them whole. The first byte
    is the engine's running number for the port, which comes round at 256. The
-   other nine are the headset's (PORT_VOICE_HEADSET_SIZE). */
+   other nine are the headset's (PORT_VOICE_HEADSET_SIZE). The game supplies no
+   sequence number of its own. voice_channel_write_entries (0x55c40) puts only
+   a radio flag and, for relay through the host, a two-byte destination mask
+   before each frame. */
 
 #ifdef PORT_ONLINE_NATIVE
 

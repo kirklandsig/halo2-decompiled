@@ -118,7 +118,9 @@ typedef struct port_host_stream FILE;
 #define EOF (-1)
 /* the C library's stream on a file opened as open does (below), so it may
    be deleted or replaced while the stream is open (host_windows_files.c,
-   "names") */
+   "names"). The mode starts with r, w or a and accepts +, b, x, e and t
+   in any order after it. With w or a, x requires a new file. The flags
+   e and t have no effect. */
 FILE *port_host_fopen(const char *path, const char *mode);
 #define fopen port_host_fopen
 int __cdecl fclose(FILE *file);

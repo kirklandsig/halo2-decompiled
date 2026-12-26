@@ -103,6 +103,7 @@ static int port_copy_header(const char *path, char *host_path, char *header)
 }
 
 /* Invalidates copies whose headers differ from their source maps' headers apart from the path and time of last use.
+   The game identifies a cached map by its path alone (cache_file_find).
    A player can replace a map at the same path with one in another language.
    Keeps the copy if either header cannot be read. */
 static void port_copies_compare(void)
@@ -127,9 +128,14 @@ static void port_copies_compare(void)
 	}
 }
 
-/* Normally discards the menu copy at startup so the fade and music follow the film, as on the console.
-   With a copy they start behind the film. HALO2_PORT_KEEP_COPIES keeps the menu copy for repeated tests.
-   Level copies stay so the game need not copy them again before the player can skip an opening scene. */
+/* Normally discards the menu copy at startup to match the console's opening.
+   Without a copy, map_request_and_wait in src/loading.cpp plays the film while the menu loads.
+   Three seconds of black, the fade and the music follow the film. With a copy, the menu opens
+   first and the fade and music start behind the film that main_play_intro_movie plays in
+   src/main_requests.cpp.
+
+   Level copies stay so the game need not copy them again before the player can skip an opening
+   scene. HALO2_PORT_KEEP_COPIES keeps the menu copy for repeated tests unless its value is "0". */
 static void port_menu_copy_empty(void)
 {
 	const char *keep = port_setting("HALO2_PORT_KEEP_COPIES");

@@ -96,8 +96,12 @@ int port_depth_describe(struct D3DPixelContainer const *surface, struct port_tar
 }
 
 /* Checks whether the surface is a swizzled color target and fills out its description in the corresponding
-   linear format. Each surface describes one flat level, with its dimensions in the format word.
-   Separate surface headers let the game bind individual levels of the same texture as targets. */
+   linear format. Each surface describes one flat level. Its size word is zero and its format word gives
+   the dimensions. Formats 0x06 and 0x07 correspond to linear formats 0x12 and 0x1e, respectively.
+
+   small_render_targets_create makes two 64 x 64 textures. Targets 16 and 29 share the first, and 17
+   uses the second. render_targets_initialize creates entries 13, 21 and 22. Each of entry 13's three
+   levels has its own surface header so surface_select_with_viewport can bind any one without a depth buffer. */
 int port_swizzled_describe(struct D3DPixelContainer const *surface, struct port_target *out)
 {
 	struct port_level level;
@@ -175,7 +179,8 @@ unsigned port_memory_changes_of(void const *bits, size_t bytes)
    up to eight sizes (graphics_queue.c). With Vulkan on, or when a copy cannot be queued, the device thread
    waits for queued draws and does that copy itself. */
 
-/* One row buffer shared by all swizzled targets copied by the device thread. */
+/* One row buffer shared by all swizzled targets copied by the device thread.
+   Even with the software queue on, the device thread handles both copies while a visibility test counts. */
 static BYTE *port_swizzled_rows;
 static size_t port_swizzled_room;
 
@@ -303,8 +308,9 @@ void port_swizzled_count(struct port_target const *swizzled, int clear)
 /* ---- a frame left out (graphics_frames.c) ----
 
    A skipped frame can still produce a texture that a later frame reads. For example, the game saves a
-   scene's last picture to fade into the next scene. Targets it redraws every frame, such as the motion
-   sensor, need no such update.
+   scene's last picture to fade into the next scene. If the device skips that picture, the first drawn
+   frame after the cut reads unwritten memory and shows a band of noise at the top of the screen.
+   Targets it redraws every frame, such as the motion sensor, need no such update.
 
    Count frames that request each target, including drawn frames. Two frames without a request start a
    new run. In a skipped frame, keep the draws and clears for:

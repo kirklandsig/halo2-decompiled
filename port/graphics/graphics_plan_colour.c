@@ -532,7 +532,9 @@ void port_plan_combine(struct port_pixel_plan const *plan, port_vec *r, float ou
    the combiners and returns all four colours in pixel order. Unused
    lanes repeat the first pixel. In check mode
    each pixel's colour is compared bit for bit with the interpreter's.
-   The rasteriser then finishes the pixels in order. */
+   The rasteriser then finishes the pixels in order. The live lanes cover
+   distinct pixels of one triangle, so no pixel's blend, depth or stencil
+   test reads a value another lane writes. */
 
 int port_pixel_plan_spans(struct port_pixel_plan const *plan)
 {

@@ -14,7 +14,8 @@ double __cdecl sqrt(double x);
 
 /* Use the console's x87 instructions where possible. A library can
    differ in the last bit of a double, which can survive subtraction of
-   two nearly equal angles. For asin and acos we use the arc tangent
+   two nearly equal angles. The console uses library routines for asin
+   and acos whose exact steps are unknown. The port uses the arc tangent
    with x and sqrt((1 - x)(1 + x)). The port_x87_ names keep host
    calls to the math library separate. */
 #if defined(__cplusplus) && defined(__i386__) && defined(PORT_C_LABEL)

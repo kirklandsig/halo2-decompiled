@@ -401,8 +401,16 @@ static float port_lookup_lod(struct port_pixel_state const *state, DWORD stage, 
 }
 
 /* Converts one texel channel to a signed component of a dot-product
-   vector. The stage's mapping treats the rounded byte as a value about
-   its midpoint or as a two's complement number. */
+   vector. port_dot_vector takes RGB as x, y, z unchanged for mapping 0.
+   Mapping 1 maps byte 128 to 0 and 255 to 1. screen_transition_distort_begin
+   in fullscreen_passes.cpp uses it so the flat normal 0x8080ff gives
+   (0, 0, 1). Mappings 2 and 3 read a two's complement byte b and return
+   (b + 0.5) / 127.5 and b / 127 respectively.
+
+   Mappings 4 through 7 pack two 16-bit values, alpha above red and green
+   above blue. Mapping 4 divides each by 65535 and sets z to 1. The others
+   divide signed values by 32767 and take the nonnegative z that gives
+   unit length, or 0 if x and y alone exceed it. */
 static float port_signed_byte(float value, DWORD mapping)
 {
 	float byte = port_floorf(port_clamp(value, 0.0f, 1.0f) * 255.0f + 0.5f);
@@ -800,8 +808,20 @@ int port_pixel_finish(struct port_pixel_state const *state, float color[4], DWOR
 }
 
 /* Gathers the sampler settings used to calculate a stage's level of
-   detail. The software drawing and the backend's shader use the same
-   texel scales, level bias, level limits and mip filter settings. */
+   detail. Software drawing and the backend's shader share these settings.
+   The level is log2 of the larger coordinate change across or down one
+   pixel, in level 0 texels, plus the stage's bias. port_lookup_lod works
+   this out per pixel for cube maps and dot-product reads.
+
+   A level at or below 0 selects magnification at level 0. A stage with
+   multiple levels and a mip filter clamps the level between its largest
+   allowed texture and the last level. If the first allowed level is past
+   0, the stage always uses minification. Linear mip filtering blends
+   adjacent levels. Point filtering rounds to the nearest level.
+
+   Without mip reads or with point mip filtering, 0.25 means level 0
+   alone under the minifying filter. port_pixel_lods returns 1 if any
+   stage's level for the triangle exceeds 0.25, otherwise 0. */
 void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 {
 	int mip_reads = s->on && s->mip_reads;
@@ -817,7 +837,9 @@ void port_stage_lod_numbers(struct port_sampler const *s, float numbers[8])
 }
 
 /* a stage whose largest level is past level 0 reads no level before it:
-   under the minifying filter always (numbers[6]) */
+   under the minifying filter always (numbers[6]).
+   A result of 0 selects magnification. Without linear mip interpolation,
+   0.25 selects level 0 alone with the minifying filter. */
 float port_stage_lod(float rho, float half_log, float const numbers[8])
 {
 	float exact = half_log + numbers[2], nearest;

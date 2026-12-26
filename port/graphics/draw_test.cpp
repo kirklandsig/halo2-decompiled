@@ -137,9 +137,11 @@ static bool backend_holds_expected(void)
 	return true;
 }
 
-/* Checks the pixels of random lines against the coverage rule of port_line_triangles.
-   Between the perpendiculars through the endpoints, the effective width is width * (long + short / 2) / length.
-   Accepts pixels close to any edge because the rasterizer rounds the corners. */
+/* Checks 48 random lines against the coverage rule of port_line_triangles, each in an 80 x 80 pixel square.
+   Endpoints are in sixteenths of a pixel and widths in eighths. A covered pixel's center lies between the
+   perpendiculars through the endpoints and within half the effective width of the line. For the longer and
+   shorter axis spans, that width is width * (long + short / 2) / length. The test accepts either result
+   within 1/64 of a pixel of any edge because the rasterizer rounds corners to 1/256 of a pixel. */
 static void lines_by_rule(void)
 {
 	static struct { long x[2], y[2], eighths; } lines[48];

@@ -251,10 +251,15 @@ static int port_invalid_flag_take(void)
 #endif
 }
 
-/* Runs the compiled code for one block and returns whether to keep its results. A machine multiply can give
-   NaN where port_row_mul gives zero, so the code checks for NaNs that could affect a result and the caller
-   uses the loops if the invalid-operation flag is set. Clearing the flag before the block and testing it afterward
-   saves testing every product. */
+/* Runs the compiled code for one block. Returns 1 to keep its results or 0 to rerun the block in the loops.
+
+   port_row_mul gives zero when either operand is zero, even if the other is infinite or NaN. A machine
+   multiply can give NaN instead. Clearing the invalid-operation flag before the block and testing it
+   afterward saves testing every product.
+
+   Zero times infinity sets the flag directly. The generated code checks for NaNs that can affect a result
+   using port_rc_look on x86 and the running maxima in vertex_code_arm64.h on ARM64. Any other cause
+   of the flag also sends the block back through the loops. */
 int port_row_code_run(port_row rows[PORT_ROWS], int groups)
 {
 	port_row_code_counted[PORT_CODE_RUN]++;

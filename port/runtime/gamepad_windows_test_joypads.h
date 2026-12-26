@@ -187,9 +187,10 @@ static int run_with_joypads(const char *, void *library)
 	return test_done();
 }
 
-/* "joypads-search" checks that a pad unplugged and reconnected during
-   a search is not counted twice. The search finds the Switch and the
-   next one finds the returning DualSense. */
+/* "joypads-search" checks that a search counts the DualSense only once.
+   After the search counts it, the stand-in pauses at joystick 0, sets checking
+   to 2 and waits for 0. The test unplugs and reconnects the DualSense during
+   that pause. This search finds the Switch and the next finds the DualSense. */
 static int run_joypad_search(const char *, void *library)
 {
 	if (!joypads_there(library) || !reports_can_be_read(library))

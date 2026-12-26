@@ -157,8 +157,10 @@ static void sampler_states(DWORD stage, DWORD mip, DWORD address)
 }
 
 /* Sets a pixel program that outputs the texel from stage `shown`.
-   `modes` selects each stage's texture read or calculation, and `mappings`
-   specifies how to turn texels into vectors for dot products. */
+   Each stage takes five bits of `modes`. Mode 1 reads a flat texture, 2 a volume or shadow map, 3 a cube map.
+   Mode 6 offsets flat texture coordinates by the previous texel. Mode 17 saves a dot product without a texture
+   read. Mode 9 uses two dot products as flat texture coordinates. Mode 12 uses three to reflect the eye vector
+   and read a cube map. `mappings` specifies how to turn texels into vectors for dot products. */
 static void use_pixel_program(DWORD modes, DWORD mappings, DWORD shown)
 {
 	static D3DPIXELSHADERDEF program;

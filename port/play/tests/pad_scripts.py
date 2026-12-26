@@ -236,7 +236,9 @@ def scripts_lobbies():
 def scripts_two_copies_slow():
     """Checks the timing of the system link host and join scripts with slow menu frames. Both copies stay in step
     up to the game list. The joining copy waits for the game, moves down and presses A on a later read before
-    a refresh can reset the focus. The host allows time for the other player to join before starting."""
+    a refresh can reset the focus. The host allows time for the other player to join before starting.
+    The main menu wraps from the first entry to the last, so two moves up reach system link.
+    The joining copy uses the d-pad because a short stick push can fall between two reads of the list."""
     host = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-host-slow.txt"))
     join = pad_script.read_script(os.path.join(pad_script.SCRIPTS, "system-link-join-slow.txt"))
     for steps, problems in (host, join):

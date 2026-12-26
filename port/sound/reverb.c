@@ -164,7 +164,10 @@ double sound_room_rolloff(unsigned room)
 
 /* Returns the sample to store in a delay line and sets SOUNDING if it is nonzero.
    As in sound_settle, subnormal samples become zero because a fading tail can
-   otherwise round back to the same tiny value and slow the processor down. */
+   otherwise round back to the same tiny value and slow the processor down.
+   With subnormals retained, two rooms in the timing test cost 28 times as
+   much with no input as with sound. Even the largest subnormal float is
+   about 38 orders of magnitude below one output step. */
 static float line_value(double value, int *sounding)
 {
     float stored = (float)value;

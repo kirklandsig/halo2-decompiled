@@ -193,6 +193,8 @@ class LinkRun:
                 "ending the run at once (a second interrupt to the link; it still writes its report)"
             send, whom, number = os.kill, self.link.pid, signal.SIGINT
         elif self.ends_by_both and count <= 2:
+            # Under Wine the link expects the game to receive the interrupt too and waits for it before reporting.
+            # A second interrupt makes the game's console handler end it immediately.
             words = self.windows_words(first)
             send, whom, number = os.killpg, self.link.pid, signal.SIGINT
         elif game:

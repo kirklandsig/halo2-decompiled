@@ -173,7 +173,9 @@ static void mode_cost()
 
 /* For one event source, put the time spent on each part between status
    snapshots a and b into parts, in seconds. Use the nanosecond counters
-   because handling a few events can leave the whole microseconds unchanged. */
+   because handling a few events can leave the whole microseconds unchanged.
+   With whole microseconds, the original check for time spent handling
+   events at a read fails in about one run in twenty. */
 static void events_parts(const struct port_window_status &a, const struct port_window_status &b, int source,
 	double *parts)
 {
@@ -532,8 +534,10 @@ static void mode_title()
 }
 
 /* Fills g_frame with a pattern whose lit pixel count and checksum test.py
-   works out independently. Neither the fourth byte of each pixel nor the
-   row padding counts. */
+   checks independently with HALO2_PORT_WINDOW_COUNTS=1.
+   Rule 0 gives black, 1 lights one pixel, 2 derives colors from x and y,
+   and 3 lights three pixels in different color channels.
+   Neither the fourth byte of each pixel nor the row padding counts. */
 static void summary_frame(unsigned int width, unsigned int height, unsigned int pitch, int rule, unsigned char fourth,
 	unsigned char filler)
 {

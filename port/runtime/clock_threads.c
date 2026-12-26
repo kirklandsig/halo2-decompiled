@@ -80,9 +80,13 @@ int __stdcall port_QueryPerformanceFrequency(long long *frequency)
 	return TRUE;
 }
 
-/* Gives the game a processor time stamp at the console's rate from the monotonic clock.
-   A faster host counter would shorten the texture cache's memory waits, and a reset after sleep
-   could prolong them. Scaling whole groups of nanoseconds and the remainder separately avoids overflow. */
+/* Gives the game a processor time stamp from the monotonic clock at 11 ticks per 15 nanoseconds.
+   The game converts rdtsc ticks to seconds at the console's rate. A faster host counter shortens
+   the texture cache's memory waits (include/texture_cache_allocation_retry.h). A reset after sleep
+   can prolong a wait until the counter catches up with the starting count.
+
+   Scaling whole groups of 15 nanoseconds and the remainder separately keeps the multiplication
+   by 11 from overflowing. */
 unsigned long long port_time_stamp(void)
 {
 	const uint64_t ns = port_monotonic_ns();

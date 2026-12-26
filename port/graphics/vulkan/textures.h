@@ -2,9 +2,12 @@
    texture, and found again at the next draw. The game writes its textures without saying so: an image keeps a copy of the
    bytes it was made from, and is filled again when the memory has others (docs/vulkan.md, "Textures"). */
 
-/* Returns the number of layers a texture needs, counting each cube face or each slice of a volume's first level.
-   The exact path's shader chooses the faces or slices and filters the texels as the software path does
-   (graphics_lod.h). The lighter path uses the card's own cube maps and volumes for filtering. */
+/* Returns the number of layers a texture needs. A flat texture takes one, a cube map six in the software
+   path's order (+x, -x, +y, -y, +z, -z), and a volume one per slice of level 0. The exact path keeps every
+   mip level the sampler finds. Each dimension halves down to one. Each volume level fills only as many
+   layers as its depth requires. The shader chooses the face or slices and fetches and weights the texels
+   as the software path does (graphics_lod.h). The lighter path uses the card's native cube maps and volumes
+   so the card does the filtering. */
 static uint32_t port_vk_texture_layers(struct port_sampler const *s)
 {
 	return s->volume ? (s->depth ? s->depth : 1) : s->cube ? 6 : 1;

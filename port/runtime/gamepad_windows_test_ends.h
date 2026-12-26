@@ -121,9 +121,14 @@ static DWORD __stdcall overflow_thread(void *unused)
 	return (DWORD)overflow_stack(0);
 }
 
-/* Tests that a crash, timeout or stack overflow stops the motors before the program ends.
-   On overflow the crash filter uses reserved stack space and a fresh thread reports the crash
-   and stops the motors on its own stack. A timeout that reaches exit also runs the runtime's stop there. */
+/* Tests that a crash, timeout or stack overflow stops the stand-in's motors before the program ends.
+   - "crash": the startup code reports the crash and ends the program with status 3.
+   - "timed": HALO2_PORT_WINDOWS_SECONDS sets the time limit. Status is 5. If the timeout reaches
+     exit, the runtime's own stop sends zero speeds a second time.
+   - "overflow" overflows the main thread's stack. "overflow-thread" calls CreateThread with the
+     game's 0x4000-byte stack request, which the runtime raises to 1 MB. In both cases the crash
+     filter uses reserved stack space on the faulting thread. A fresh thread reports the crash
+     and stops the motors on its own stack. Status is 3. */
 static int run_way_out(const char *mode, void *library)
 {
 	bool crash = test_same(mode, "crash");
@@ -224,9 +229,13 @@ static void __cdecl event_close(void *unused)
 	routine((void *)2);
 }
 
-/* Tests that a second Ctrl+C or closing the console stops the motors.
-   The test stalls exit after the first Ctrl+C so the second must stop them.
-   On closing the console the stop must come before the exit handlers run. */
+/* Tests that a second Ctrl+C or closing the console stops the stand-in's motors.
+   Both events end the program with the system's console event status, 0xc000013a.
+   - "interrupt-twice": windows_tests.py sends Ctrl+C twice. The first press stalls in the
+     test's exit handler before the runtime's motor stop. The second must send zero speeds
+     before the system's default handler ends the process.
+   - "close": a test thread calls the system's console event routine for a window close.
+     The library must receive zero speeds before the exit handlers run. */
 static int run_console_event(const char *mode, void *library)
 {
 	g_twice = test_same(mode, "interrupt-twice");

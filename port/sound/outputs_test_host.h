@@ -12,7 +12,10 @@
        "dry", with how long the device had nothing, the frames it took before,
        how long since the write before, and the most it held in hand after any
        of the last ten writes. All times are in microseconds.
-   SOUND_STAND_IN_APPEND=1      each device opened adds to those files
+       The gap and the peak reserve help distinguish a delayed writer
+       from an output that keeps too little sound queued.
+   SOUND_STAND_IN_APPEND=1      each device opened adds to the recording and call log
+       Each close line gives the frame count for that device.
    SOUND_STAND_IN_DELAY_MS=N    it says that each sound is heard N ms after it
        has played it, as a wireless headset's is
    SOUND_STAND_IN_SLOW=N        plays N times slower
@@ -28,9 +31,10 @@
    SOUND_STAND_IN_LOSE=N:MS:HOW after N writes to the first device it is gone,
        and none opens for MS milliseconds. HOW is
          write    the next write fails, as on a card that was pulled out;
-         stuck    (wave) writes are taken and nothing plays any more. The reset
-                  and the close fail, and the blocks stay with the device, which
-                  writes into them later: a program that used them again shows it;
+         stuck    (wave) writes are taken and nothing plays any more. Reset,
+                  unprepare and close fail. The device writes a pattern into
+                  the retained blocks and marks them done after the next device
+                  can open, exposing premature reuse or release.
          shape    (kernel library) the device opens again at once, but refuses
                   its format until the time has gone by;
          absent   there is none from the start;
@@ -43,8 +47,10 @@
        its sink's channel map ("1,2,3,7,5,6"), fail to refuse the connection,
        never to give no answer. The kernel library: the device's fewest and
        most channels and the maps it offers ("2-8/3,4/3,4,5,6,7,8"), or fail.
-       Windows: the mix format's channels and its mask ("6:3f"), none for no
-       default device, or fail. Unset, a stereo host */
+       Windows: the mix format's channels and its hexadecimal mask ("6:3f"),
+       none for no default device, or fail. Unset, a stereo host.
+       FILE.speakers always appends each step separately so the log survives
+       a library unload between the query and playback. */
 #ifndef PORT_SOUND_OUTPUTS_TEST_HOST_H
 #define PORT_SOUND_OUTPUTS_TEST_HOST_H
 
@@ -69,7 +75,8 @@ static FILE *frames_file, *calls_file;
 static unsigned slow;
 /* SOUND_STAND_IN_PPM, and the part of a microsecond carried from one
    write's time to the next: without it short blocks would make the device
-   up to 20 parts in a million fast. */
+   up to 20 parts in a million fast. Even at zero PPM, rounding down each
+   wave block makes the clock follower repeat frames in long runs. */
 static long ppm;
 static double carry_us;
 /* The frames given a time to play and those times added up, listed at the
@@ -381,7 +388,8 @@ static int ran_dry(const char *what)
 
 /* Frames play after the ones already taken; a device that waits for room
    takes them when they fit in its buffer (or it is empty), sleeping until
-   then. */
+   then. In a minute of steady playback this costs the output thread about
+   100 wakeups per second, compared with 750 when it polls every millisecond. */
 static void take(const void *data, unsigned frames, unsigned long room)
 {
     unsigned long unplayed;

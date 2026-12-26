@@ -125,7 +125,8 @@ void PORT_HOST_CALL port_host_physical_protect_call(port_host_physical_protected
    The graphics folder writes the steps of a draw's colours and of a vertex
    program as the processor's own instructions. There are 32 blocks at most, of
    both kinds together. The host picks a block's address, never one in the
-   game's memory. Any thread may make these calls.
+   game's memory. Each block starts on a page boundary, on Windows a 64 KB
+   boundary. On Linux the mapping is private. Any thread may make these calls.
 
    No thread may run bytes that are being written. On x86 nothing else has to
    be done between writing instructions and running them. C code of the Linux

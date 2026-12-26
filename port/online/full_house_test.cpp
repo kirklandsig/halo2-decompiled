@@ -585,9 +585,12 @@ long session_lobby_get_status(real *progress);
 bool session_lobby_advance_countdown(long controller, long countdown, long minimum);
 long network_session_interface_get_members_status(long *progress);
 
-/* checks that the lobby says whether this machine or another lacks the map
-   and that the host cannot start the countdown. With PORT_TEST_LACKS 1 the
-   test expects the last client to lack the first map and advances the map list */
+/* Checks that the lobby identifies whether this machine or another lacks the map
+   and that A starts no countdown. With PORT_TEST_LACKS 1 the test expects the
+   first map file to be missing from the last client's game folder. After three
+   failed copy attempts (cache_copy_requests.cpp) the game reports the failure
+   to the other machines. session_lobby_get_status (0x19a2ce) distinguishes the
+   two cases. The test advances the map list so everyone plays on the next map. */
 static void one_lacks_the_map(long map_id, const char *map_path, bool lacks)
 {
 	if (leads())

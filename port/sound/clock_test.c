@@ -19,7 +19,8 @@
    ratio of two rooms. Feed them 2 s of noise and 30 s of silence.
    ROOMS gives CPU nanoseconds per frame during the noise and the final
    10 s, nonzero frames in those 10 s and consecutive silent frames at
-   the end. Subnormal samples can make a fading echo expensive to mix. */
+   the end. A fading echo can get stuck at a subnormal value and stay
+   expensive to mix indefinitely. */
 #include "checks.h"
 #include <stdio.h>
 #include <stdlib.h>

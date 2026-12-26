@@ -481,7 +481,9 @@ static void test_protection_calls(BYTE *base, BYTE *page)
 	TEST_CHECK("port_host_physical_protect_call", "NULL takes the call away", g_protected.count == 5);
 }
 
-/* the physical memory map */
+/* the physical memory map
+   physical_memory_malloc_low sets the high bit of the physical address, so the game's
+   allocation at 0x61000 must be accessible at 0x80061000. */
 static void test_physical_memory()
 {
 	BYTE *base = (BYTE *)0x80061000;
@@ -841,6 +843,7 @@ static void test_code_pages()
 
 #endif
 
+/* bink_update_memory_available reads dwAvailPhys to track free memory for movie playback. */
 static void test_status()
 {
 	MEMORYSTATUS status;

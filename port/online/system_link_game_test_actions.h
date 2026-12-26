@@ -92,7 +92,9 @@ static long vehicle_weapon(const byte *object)
 	return ((const s_unit_record *)object)->weapon_object_indices[0];
 }
 
-/* the unit that fires a vehicle's weapon, or NONE */
+/* the unit that fires a vehicle's weapon, or NONE.
+   vehicle_update_driver_and_gunner (0xcc810) assigns the gunner from the
+   riders and their seat flags */
 static long gunner_seat_occupant(long vehicle)
 {
 	const s_unit_record *object = unit_data(vehicle);
@@ -101,7 +103,8 @@ static long gunner_seat_occupant(long vehicle)
 
 /* whether a vehicle's weapon has a barrel firing now. (A count of the map's
    objects does not show it: the shots of a turret end in the tick that makes
-   them) */
+   them) In the _barrel_firing state, weapon_tick (0xfdfb0) calls
+   weapon_barrel_take_shot (0x102fb0) when a shot is due and allowed */
 static bool vehicle_barrel_firing(long vehicle)
 {
 	const byte *object = object_data(vehicle);

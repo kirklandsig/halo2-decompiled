@@ -30,6 +30,8 @@
           system_link_game_test client DIR
    NAME is the map's; "tables" looks MAP_ID up in the game's level tables, as the
    lobby does. DIR is the folder the copies share.
+   Each copy needs native networking (port/link.py --online-native) and
+   HALO2_PORT_DRIVE_D set to the folder that contains the user's maps folder.
 
    Settings (0, or what is said, when they are not given):
    PORT_TEST_MEMBERS       how many machines the session has, 2 to 4 (2)

@@ -29,9 +29,10 @@ static double port_uniform(double low, double high)
 }
 
 /* ------------------------------------------------------------------------
-   The lobby compares teams alone. Two AI comparisons even give a
-   preference when the keys match. Measure how often the host changes
-   the order in each case. */
+   The lobby compares teams alone. Matchmaking also has a comparison
+   that treats all players on the same team as equal. Two AI comparisons
+   even give a preference when the keys match. Measure how often the host
+   changes the order in each case. */
 
 struct port_player {
 	int index; /* join order */

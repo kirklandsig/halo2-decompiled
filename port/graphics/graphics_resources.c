@@ -183,8 +183,10 @@ struct D3DPalette *WINAPI port_D3DDevice_CreatePalette2(D3DPALETTESIZE size)
 }
 
 /* XGSetPaletteHeader(size, palette, data) initializes an unlocked palette header with one reference
-   and the data address as given. lightmap_palettes_load passes the colors' address with the high bit
-   clear, and lightmap_palette_get_color sets that bit to read them. */
+   (Common = 0x30001) and the data address as given. lightmap_palettes_load fills up to 32 headers
+   of 0xc bytes each in g_palette_cache_storage.palettes. The colors stay in the lightmap tag.
+   The loader passes D3DPALETTE_256 and the colors' address with bit 31 clear.
+   lightmap_palette_get_color reads them at data | 0x80000000. */
 void __stdcall port_XGSetPaletteHeader(D3DPALETTESIZE size, IDirect3DPalette8 *palette, UINT data)
 {
 	(void)size;
@@ -634,7 +636,11 @@ void WINAPI port_D3DSurface_UnlockRect(struct D3DSurface *surface)
 
 /* D3D::PixelJar::FindSurfaceWithinTexture gives the pixel address, pitch, dimensions and slice size
    for a texture face and level. A missing level gives null bits and zero sizes. Missing data gives null bits.
-   screen_overlay_draw writes directly into the frame through the back buffer's pixel address. */
+
+   Both callers pass face 0 and level 0. screen_overlay_draw ORs 0xf0000000 into the back buffer's
+   pixel address. exposure_histogram_read_back passes the game's histogram texture header from
+   g_render_targets and uses pitch / 4 as the row stride in pixels. The memory reflects device writes
+   so far, including the clear. The game's writes there become part of the frame (graphics_target.c). */
 void __stdcall port_FindSurfaceWithinTexture(struct D3DPixelContainer *container, DWORD face, UINT level,
 	PORT_ADDRESS(BYTE *) *bits, DWORD *pitch, DWORD *width, DWORD *height, DWORD *slice)
 {

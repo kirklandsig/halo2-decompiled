@@ -215,7 +215,9 @@ struct join_view
 	long connected_after;	/* milliseconds from the join's begin to the channel to the host, or 0 */
 	long requests;		/* the join requests sent */
 	long members;
-	long membership;	/* 1: the host's list of the members and its settings have come */
+	long membership;	/* 1: the host's list of the members and its settings have come.
+				   network_session_update_joining (0x617c0) requires both before
+				   it establishes the session. */
 };
 /* join compares two of these byte by byte, so there must be no gap between the fields */
 typedef char join_view_has_no_gap[__has_unique_object_representations(join_view) ? 1 : -1];

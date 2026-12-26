@@ -151,7 +151,9 @@ int port_container_level(struct D3DPixelContainer const *container, DWORD face, 
 	if (level >= levels || face >= ((container->Format & PORT_FORMAT_CUBEMAP) ? 6u : 1u))
 		return 0;
 	/* For face 0, stop at the requested level. For later faces, visit
-	   every level to find the byte distance between faces. */
+	   every level to find the byte distance between faces.
+	   When sampler setup builds a texture layout, it asks for each level
+	   in turn. Walking the remaining levels each time costs game thread time. */
 	if (face == 0)
 		levels = level + 1;
 	bits = (DWORD)port_format_bits(format);

@@ -242,6 +242,7 @@ static uint32_t port_card_inverse(struct port_spirv *s, uint32_t b)
 
    The correction is the nearest integer to (2^47 - steps * m) / m, from -4 to +3.
    For a power of two use 2^46 instead.
+   A tie is impossible because a reciprocal exactly halfway between floats requires more than 24 bits in m.
    The numerator fits in 32 bits. Both 2^47 and 2^46 have zero low words, so subtracting
    the product from zero gives the same low word in either case. Try increments of 4, 2 and 1
    from four steps below the estimate to avoid integer division.
@@ -395,7 +396,9 @@ uint32_t port_to_whole(struct port_spirv *s, uint32_t x)
 }
 
 /* Converts a whole float from 0 up to but excluding 2^23 to an integer in fewer steps than port_to_whole.
-   Adding 2^23 is exact and leaves the number itself in the low 23 bits of the sum. */
+   Adding 2^23 is exact and leaves the number itself in the low 23 bits of the sum.
+
+   Pixel columns and rows, texture dimensions, mip levels and clamped texel coordinates fit this range. */
 uint32_t port_to_whole_small(struct port_spirv *s, uint32_t x)
 {
 	return port_binary_int(s, OP_BITWISE_AND,

@@ -49,8 +49,9 @@ static float port_vk_on_step(float value)
 }
 
 /* Converts a corner's grid step back to a window coordinate without rounding the corner twice.
-   port_raster_snap_corners rounds as port_vk_on_step does. A coordinate too far out
-   comes back unchanged even if it has a step. */
+   port_raster_snap_corners rounds the same product with lrintf or uses SSE only when both
+   x87 and SSE round to nearest. A coordinate too far out comes back unchanged even if it has
+   a step. Every coordinate for which the rasterizer supplies no step also fails this range test. */
 static inline float port_vk_from_step(float value, long step)
 {
 	if (!(fabsf(value) < 32768.0f))

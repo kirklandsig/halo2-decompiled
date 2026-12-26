@@ -389,9 +389,14 @@ EXPORT void watch_ended(void)
 		report("the backend's end was over with a thread in vkCreateInstance");
 }
 
-/* Answers a test program's requests by name for memory, pipeline and buffer counts and the state of a
-   simulated hang. Returns -1 for an unknown request. "rest" waits for the host's driver to finish the work
-   it received before the hang, as its compiler would crash when the program ends. */
+/* Answers a test program's requests by name. Returns -1 for an unknown request.
+   "live" counts current memory allocations and "mb" gives the whole MiB charged against WATCH_MB.
+   "asked" counts graphics pipeline requests so far and "inside" counts threads now creating pipelines or
+   requesting memory.
+   "seen" counts buffers bound so far to simulated device memory the CPU can also write (WATCH_SEEN).
+   "silent" tells whether the device still hangs and "unanswered" counts fence waits that time out during a hang.
+   "rest" waits for the host driver to finish work it received before the hang, since its compiler can crash at
+   exit. It returns the driver's result or 0 if no device is open. */
 EXPORT long watch_ask(char const *what)
 {
 	if (!strcmp(what, "inside"))

@@ -190,6 +190,7 @@ static void port_shader_shares(struct port_fragment *f, struct port_weighing *g,
 /* Emits shader instructions to interpolate colors, texture coordinates and fog as the software rasterizer does.
    Stores the result IDs in loaded. The value identified by loaded[8][2] selects the method. The neighboring
    fields identify the first corner's offset in floats and the reciprocal of the signed area or plane denominator.
+   These three values are flat across the triangle.
    Returns the label where the branches rejoin. */
 uint32_t port_shader_weigh(struct port_fragment *f, uint32_t loaded[PORT_FRAGMENT_INPUTS][4], uint32_t frag_coord)
 {

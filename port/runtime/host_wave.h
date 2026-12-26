@@ -32,7 +32,7 @@ struct port_wave_format
 
 /* a block of sound: its data and length, the bytes recorded into it, a
    word for its owner, its flags, a loop count, and two words the system
-   keeps */
+   keeps. The Windows wave calls expect a 32-byte block in a 32-bit program. */
 struct port_wave_block
 {
 	char *data;

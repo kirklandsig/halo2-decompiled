@@ -229,7 +229,8 @@ def body_text(index, name, seconds, tick, kind, returns, root, *lines):
 
 def check_script_bodies(link, out):
     """--script-body on a made-up memory, for every script and for some: a body is written when it is first read, when a constant of
-    it changes, and when another map comes with the same bodies. An index past the scenario's scripts is never read."""
+    it changes, and when another map comes with the same bodies. An index past the scenario's scripts is never read.
+    A change to the script block's bytes makes every requested body appear again, even if only a script name changes."""
     memory, folder, faults = MadeUpScripts(link), fresh(out / "bodies"), []
     early, every, some = link.ScriptBodies(None), link.ScriptBodies(None), link.ScriptBodies([1, 7])
     early.take(memory.read, memory.addresses, 0.5, None)

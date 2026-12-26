@@ -670,7 +670,9 @@ volatile port_game_address port_script_game_time __asm__("?g_game_time_globals@@
 /* A level's start: its first second, at the game's own 30 ticks a second. A
    tick count that goes back into these ticks is a level begun again: after an
    opening scene the game restores the state it saved in the level's first
-   ticks. */
+   ticks. In a full run the only such restore takes the count from 6,416
+   back to 1. Without the extra allowance, whether a restore to ticks 2 to 4
+   counts as a new level can depend on when the script checks the clock. */
 #define PORT_SCRIPT_LEVEL_START_TICKS 30
 
 /* ---- the game's screens ---- */

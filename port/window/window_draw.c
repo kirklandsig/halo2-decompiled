@@ -190,9 +190,15 @@ struct port_window_tap
 	unsigned first, second, weight;
 };
 
-/* Finds the two frame pixels to blend and their weights for each picture pixel along one axis.
-   The sharp filter repeats each frame pixel FACTOR times before the blend. Beyond the outermost
-   pixel centers only the edge pixel contributes. The sums need 64 bits for large pictures. */
+/* Finds the two frame pixels to blend and their weights for each of COUNT picture pixels along one axis.
+
+   The sharp filter repeats each of SIZE frame pixels FACTOR times. For linear filtering FACTOR is 1.
+   Picture pixel i has its center at (i + 1/2) * SIZE * FACTOR / COUNT in the magnified frame.
+   There pixel j comes from frame pixel j / FACTOR and has its center at j + 1/2.
+   The distance between the picture center and the first of the two neighboring centers gives the
+   second pixel's weight in 256ths. Beyond the outermost centers only the edge pixel contributes.
+
+   The sums need 64 bits when the picture and the magnified frame each span 16,384 pixels. */
 static void port_window_taps(unsigned size, unsigned factor, unsigned count, struct port_window_tap *taps)
 {
 	unsigned long long magnified = (unsigned long long)size * factor;

@@ -142,7 +142,10 @@ WORD __stdcall htons(WORD value);
    first argument of select, which the console ignores.
    A C file of the port's that reads this header (layout_test.c) has the
    host's own C library, whose <stdlib.h> brings sets of the same names. It
-   waits on no socket, so it keeps those. */
+   waits on no socket, so it keeps those.
+   The game's call must never reach POSIX select. Its first argument of 0
+   tells POSIX to check no sockets, and the POSIX exception set reports
+   urgent data where the game expects a failed connection. */
 #include <stdlib.h>
 #ifndef FD_SET
 typedef struct port_fd_set

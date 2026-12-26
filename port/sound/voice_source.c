@@ -8,7 +8,8 @@
 /* Each queue holds one second. The game sends 20 ms blocks in batches
    about 83 ms apart. The first batch holds only 60 ms. To cover delays,
    playback starts when the queue holds its lead or the first sample has
-   waited that long. The initial lead is 120 ms.
+   waited that long. The initial lead of 120 ms covers one batch interval
+   and one game frame.
 
    Running dry mid-word adds 20 ms to the next talk's lead, up to 400 ms.
    Speech arriving less than half a second after the break resumes with
@@ -28,6 +29,8 @@ enum {
     voice_again = 60 * voice_ms,  /* the lead after a break */
     voice_apart = sound_output_rate / 2, /* the frames after which a talk is another */
     voice_change = 20 * voice_ms, /* a longer or a shorter wait */
+    /* In tests on a poor network, a two-second window doubles the silence.
+       A 40 ms reserve makes the queue run dry up to twice as often. */
     voice_window = 6000 * voice_ms,
     voice_spare = 80 * voice_ms,
     voice_too_late = 600 * voice_ms,

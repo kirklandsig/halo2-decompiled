@@ -85,7 +85,9 @@ static uint64_t port_input_picture = PORT_INPUT_PICTURE_60;
 
 /* Some PC triggers rest a little above zero. At each map's start the game
    resets its thresholds to zero, so even a resting trigger can count as a
-   pull and skip a film. Treat readings up to this value out of 255 as zero. */
+   pull and skip a film. input_read_gamepads raises the threshold only after
+   a pull exceeds 32. The port sets its own cutoff at about an eighth of
+   the full range and treats readings up to this value out of 255 as zero. */
 #define PORT_INPUT_TRIGGER_REST 30
 
 struct port_gamepad
@@ -311,10 +313,13 @@ static void port_input_change(struct port_input_presses *presses, int device, ui
 		port_input_look(presses, pad);
 }
 
-/* Returns the source's state with queued presses, giving the game a read up between presses.
-   A queued press of a released analog button comes back at the highest pressure recorded for that button.
-   After a long gap it drops queued gamepad presses but keeps one per button from other sources,
-   as scripted frames can take seconds. Lock held. */
+/* Returns the source's state for this read, including queued presses. The caller holds port_input_lock.
+   Each queued press gives the game one read with the button down. If the last read was down,
+   the game gets a read up first so it can tell the presses apart. A queued press of a released
+   analog button uses the highest pressure recorded for that button.
+
+   After more than a second without a read, the function drops queued presses from real gamepads.
+   It keeps up to one per button from other sources because scripted frames can take seconds. */
 static struct port_input_gamepad port_input_taken(struct port_input_presses *presses,
 	int device, const struct port_input_gamepad *pad)
 {

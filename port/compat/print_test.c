@@ -1,6 +1,8 @@
 /* Prints numbers through the runtime's _vsnprintf for msvc_runtime_test.py, one per line.
    Each input gives the kind, format (underscores for spaces) and hexadecimal bits. On Linux each integer
-   gets the host's answer after a tab. File descriptors avoid differences between the Windows libraries' streams. */
+   gets the host's answer after a tab. Linux follows the same integer formatting rules as the runtime.
+   The older Windows library lacks support for C99's ll modifier.
+   File descriptors avoid differences between the Windows libraries' streams. */
 #include <stdarg.h>
 #include <stddef.h>
 #ifdef _WIN32

@@ -28,14 +28,24 @@ static double peak_gain(DWORD word)
 }
 
 /* Sets the low-pass coefficients from the game's cutoff and resonance words and the cutoff shift.
-   The section gives the low output of a state variable filter. At the highest cutoff without
-   resonance the loop returns its input unchanged unless the cutoff shifts down. */
+   The section gives the low output of a state variable filter with two integrators. Each frame follows
+
+     band += step * (x - low - damping * band);  low += step * band
+
+   sound_filter_frequency_coefficient encodes twice the sine of half the cutoff angle on a logarithmic
+   scale of 4,096 steps per octave. SHIFT is in octaves. At 8,000 Hz and above the word is zero,
+   so the step is one unless the cutoff shifts down. Without resonance the output then follows
+   the input frame for frame.
+
+   sound_filter_gain_coefficient gives the inverse resonance. Damping ranges from the value for
+   the game's strongest resonance (22.5 dB) to critical damping (2 - step). */
 static void design_low_pass(struct sound_biquad *s, const DWORD *pair, double shift)
 {
     int log_word = pair[0] & 0xffff;
     if (log_word >= 32768)
         log_word -= 65536;
     double step = exp2(fmax(-8, fmin(0, fmin(0, log_word) / 4096.0 + shift)));
+    /* The loop reaches critical damping at 2 - step. */
     double damping = fmin(2 - step, fmax(pow(10, -22.5 / 20), (pair[1] & 0xffff) / 32768.0));
     /* the loop holds BAND, not the difference it made of LOW: a new step makes another of it */
     if (s->b0 > 0)

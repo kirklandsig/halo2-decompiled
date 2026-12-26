@@ -56,7 +56,7 @@ enum
 	PORT_CARRY_REUSED,      /* parked images taken up again */
 	PORT_CARRY_CLEARED,     /* targets not filled, as their first use cleared all of them */
 	PORT_CARRY_SNAPSHOTS,   /* copies of a target for a draw into it that reads it (port_vk_target_snapshot) */
-	PORT_CARRY_TURNS,       /* times a ring's part was used up and the commands went on (port_vk_ring_turn) */
+	PORT_CARRY_TURNS,       /* times a full ring part led to submission without a wait (port_vk_ring_turn) */
 	PORT_CARRY_COUNTS
 };
 static unsigned long port_vk_carry_count[PORT_CARRY_COUNTS];

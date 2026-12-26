@@ -203,7 +203,9 @@ static int port_system_made_up_control(void)
 }
 
 /* Sends the game the first Shift release that Windows can omit when both keys are down.
-   The release is missing if the window still tracks both keys but Windows reports just one down. */
+   The release is missing if the window still tracks both keys but Windows reports just one down.
+   A release message from another program still counts even when the system's key state
+   does not reflect it. */
 static void port_system_check_shifts(void)
 {
 	int left, right;
@@ -310,7 +312,8 @@ static void port_system_put_helps_away(void)
 
 /* Infers from focus loss with Ctrl held whether Windows took Escape for its Start menu.
    The game needs Escape to pause behind the menu. This excludes move, resize and menu loops
-   and switches with Alt or a Windows key, and avoids monitoring keystrokes in other programs. */
+   and switches with Alt or a Windows key, and avoids monitoring keystrokes in other programs.
+   A virus scanner can mistake a desktop-wide keyboard hook for a keylogger. */
 static int port_system_start_kept(void)
 {
 	return (port_system_input.controls[0] || port_system_input.controls[1]) && !port_system_input.looping &&

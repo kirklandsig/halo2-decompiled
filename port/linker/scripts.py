@@ -85,9 +85,12 @@ def hs_expression(node_at, evaluator, index, depth, budget, arguments=None):
 
 
 def read_scripts(read_mem, addrs):
-    """Reads the game's clock and script threads from the running program, even if only the clock is available.
-    Returns (game time, thread rows). Each row holds (thread id, kind, script index, sleep_until, flags, frames).
-    Frames run innermost first. An innermost function frame also holds its expression."""
+    """Reads the game's clock and script threads using read_mem(address, size) and the global addresses in addrs.
+    Returns (game time, thread rows). Game time can be available with no rows and is None if unreadable.
+    Each row holds (thread id, kind, script index, sleep_until, flags, frames). The id holds the salt in the
+    high 16 bits and the pool index in the low 16 bits.
+    Frames run innermost first. Each is ('function', index, evaluator address), ('script', index) or ('value',).
+    An innermost function frame also holds its expression as a fourth item."""
     def u32(a):
         b = read_mem(a, 4)
         return struct.unpack("<I", b)[0] if b and len(b) == 4 else None

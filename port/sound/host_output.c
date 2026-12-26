@@ -317,8 +317,9 @@ static int wait_for_frames(struct serving *now)
 }
 
 /* Drops excess queued frames under the lock once the host plays again.
-   Otherwise the backlog would keep later sounds behind their pictures.
-   What the host already holds counts toward the usual lead. */
+   A stalled host fills the queue until the oldest frames drop out. The remaining backlog would
+   delay every later sound for the life of the output. Once the host's count settles, it counts
+   toward the usual lead, with at least one host period left in the queue. */
 static void catch_up(struct serving *now, unsigned host_has)
 {
     if (!now->late || --now->late)

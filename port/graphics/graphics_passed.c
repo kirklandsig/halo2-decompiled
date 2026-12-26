@@ -460,8 +460,10 @@ static DWORD port_passed_switch(DWORD state)
 static int port_passed_reads_fog(D3DPIXELSHADERDEF const *program);
 
 /* Decides whether a render state applies to this draw once the caller
-   has checked its switch. The shadow function counts for a depth texture
-   on any stage with a nonzero texture mode. */
+   has checked its switch. Line width counts for lines, point settings
+   for points, blend color for constant blend factors and fog color for
+   programs that read the fog register. The shadow function counts for
+   a depth texture on any stage with a nonzero texture mode. */
 static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 {
 	unsigned stage;
@@ -469,6 +471,7 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 		return primitive == D3DPT_LINELIST || primitive == D3DPT_LINESTRIP || (DWORD)primitive == 3;
 	if (state == D3DRS_POINTSPRITEENABLE || state == D3DRS_POINTSCALEENABLE)
 		return primitive == D3DPT_POINTLIST;
+	/* Factors 0x8001 through 0x8004 use the constant blend color or its alpha. */
 	if (state == D3DRS_BLENDCOLOR)
 		return (D3D__RenderState[D3DRS_SRCBLEND] >= 0x8001 && D3D__RenderState[D3DRS_SRCBLEND] <= 0x8004) ||
 			(D3D__RenderState[D3DRS_DESTBLEND] >= 0x8001 && D3D__RenderState[D3DRS_DESTBLEND] <= 0x8004);
@@ -489,8 +492,9 @@ static int port_passed_draw_reads(DWORD state, D3DPRIMITIVETYPE primitive)
 }
 
 /* Decides whether a texture stage uses this state in its current mode.
-   The border color counts only where a coordinate uses border addressing,
-   and the third coordinate counts only in mode 2. */
+   Mode 6 uses the 2 by 2 matrix to offset the coordinates. Only mode 2
+   counts the W address mode. Border color counts if U, V or, in mode 2,
+   W uses border addressing (4). */
 static int port_passed_stage_reads(unsigned stage, unsigned state, DWORD mode)
 {
 	if (state == D3DTSS_ADDRESSW)

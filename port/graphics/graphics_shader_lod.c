@@ -121,8 +121,12 @@ static uint32_t port_shader_pixel_lod(struct port_fragment *f, DWORD stage, uint
 #define LOD_SEL(condition, a, b) port_select(s, (condition), (a), (b))
 #include "graphics_lod.h"
 
-/* Prepares each stage's level of detail and the coordinates and changes needed by later texture reads.
-   Flat reads use the triangle's level unless it calls for a per-pixel calculation.
+/* Initializes f->lods from the triangle and prepares coordinates for later texture reads.
+   Stages in the flat mask use the triangle's levels unless any has a negative level (-1).
+   In that case the shader computes levels for all flat stages at each pixel. For the final OP_PHI,
+   entry labels the block that skips this calculation.
+
+   The needs mask marks the stages whose coordinates and changes later reads need in f->point.
    Cube maps, dot products and reads along a slant choose their levels at the read itself. */
 void port_fragment_lods(struct port_fragment *f, uint32_t entry)
 {

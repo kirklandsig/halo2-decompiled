@@ -67,9 +67,11 @@ static void natural_size(unsigned int frame_width, unsigned int frame_height, un
 	*width = nearest((double)*height * across / down);
 }
 
-/* Counts pixels that differ from g_frame fitted by nearest neighbor with black bars.
-   A wrong size or position counts them all. A renderer may round a pixel center across a frame pixel
-   boundary. With near supplied, matches just across the boundary count in *near instead of as wrong. */
+/* Returns the number of pixels in area that differ from g_frame fitted by nearest neighbor with black bars.
+   Rows in area start area_pitch bytes apart. A wrong reported size or position counts every pixel as wrong.
+
+   A renderer may round a pixel center across a frame pixel boundary. With near supplied, a match across
+   a boundary less than 1/16 of a frame pixel away on either axis counts in *near instead of as wrong. */
 static long compare_fitted_area(const unsigned char *area, unsigned int area_width, unsigned int area_height,
 	unsigned int area_pitch, unsigned int width, unsigned int height, unsigned int pitch, long *near)
 {
@@ -582,6 +584,9 @@ static long compare_filtered_area(const unsigned char *area, unsigned int area_w
    to a byte. Renderers use their own fixed-point coordinates and weights.
    Allow 4 steps from the exact blend for an accelerated renderer and 10
    for the software renderer, whose coordinate errors accumulate.
+   On these noise frames the largest observed error is 1.6 steps with
+   Mesa's llvmpipe and 8 with the software renderer, which uses weights
+   in units of 1/128. A half-pixel offset produces errors of tens of steps.
 
    g_filter_most keeps the largest error for the surface and for renderers
    separately. */
@@ -834,9 +839,14 @@ static void mode_frame_file(const char *path)
 	printf("NOTE frame file: %u x %u, checksum %08lx, colour bytes not zero %lu\n", width, height, sum & 0xffffffffu, lit);
 }
 
-/* Fills a frame with repeatable noise so different builds can draw the same picture
-   for comparison by checksum. The noise includes the fourth byte of each pixel
-   and any padding at the end of a row. */
+/* Fills every input byte with repeatable noise, including each pixel's fourth byte
+   and any row padding. mode_identical compares builds on seven pictures in both
+   formats. It resizes the window to add and remove bars, then changes the frame
+   size. IDENTICAL_RUNS in test.py lists the scales.
+
+   As in mode_renderer, the test checks the colors and black bars. On the surface
+   it also checks that every pixel is opaque. Each picture's printed checksum
+   covers all four bytes of every output pixel, including the bars. */
 static void make_identical_frame(unsigned int width, unsigned int height, unsigned int pitch, unsigned int seed)
 {
 	for (unsigned int y = 0; y < height; y++)

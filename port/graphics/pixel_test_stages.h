@@ -291,8 +291,10 @@ static void test_stencil_modes(void)
 	free(words);
 }
 
-/* Tests stencil replacement when the depth or stencil test fails. A depth failure leaves the nearer quad's color
-   and depth intact. On a stencil failure, only a pixel that passes the alpha test replaces the stencil. */
+/* Tests stencil replacement when the depth or stencil test fails.
+   The farther quad fails the depth test and writes 7 to the stencil, leaving the nearer quad's color and depth intact.
+   Neither of the next two quads matches stencil value 5 or writes color. Only the one that passes the alpha test
+   writes 5 to the stencil. */
 static void test_stencil_operations(void)
 {
 	D3DDevice_SetRenderState(D3DRS_ZENABLE, 2);
@@ -543,9 +545,12 @@ static void test_levels_of_the_games_own(void)
 	D3DDevice_SetTexture(0, NULL);
 }
 
-/* Checks how the point and linear filters use the texture stage's border color. The point filter reads the border
-   outside the texture. A quarter of a texel outside the edge, the linear filter gives three quarters border color
-   and one quarter texture color. */
+/* Checks how the point and linear filters use the texture stage's border color.
+   The game sets material border colors in render_filters_and_visibility.cpp. It uses transparent white in the
+   first level and 0x46000000 for radar blips (radar_blip_rendering.cpp).
+   As u runs from -1 to 1, the point filter reads the border on the left half of each quad.
+   At u = -0.0625, a quarter of a texel outside the 4 x 4 texture, the linear filter gives three quarters border
+   color and one quarter texture color. */
 static void test_border_colours(void)
 {
 	static DWORD const borders[3] = { 0xff40c080, 0x00ffffff, 0x46000000 };
@@ -1105,8 +1110,11 @@ static void test_triangles_far_outside(void)
 }
 
 /* Checks how the final combiner mixes the vertex color and the fog color using the vertex program's fog output.
-   The factor comes through the fog register's alpha and varies across a quad through 1/w. With fog off or no fog
-   output, the vertex color stands. */
+   The game enables fog at startup (render_device.cpp) and sets its color (render_queue.cpp). The vertex program
+   supplies the factor through output 5. The test sends register 13 to that output.
+   The final combiner takes A from the fog register's alpha, B from the vertex color and C from the fog color.
+   The factor varies across the quad with 1/w. With fog off or no fog output, the factor is 1 and the vertex
+   color stands. */
 static void test_fog(void)
 {
 	static own_move const fog_program[5] = { { 8, 9 }, { 10, 10 }, { 11, 11 }, { 12, 12 }, { 13, 5 } };

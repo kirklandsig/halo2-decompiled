@@ -354,9 +354,12 @@ static void test_slanted_casters(shadow_target *target)
 	print_depth_words(target->memory, "slanted");
 }
 
-/* Checks that triangles are clipped at the eye's plane even with the depth test off. The triangle that crosses the
-   plane is cut where w approaches zero. A triangle wholly behind the eye and one with a NaN for a corner's w are
-   both left out. */
+/* Checks that triangles are clipped at the eye's plane even with the depth test off. The same memory serves as
+   a color target alone. The corners are in window coordinates.
+   Clipping the triangle from test_caster_behind_the_light near w = 0 makes it widen from row 18 to the bottom.
+   It covers nothing above row 18. Without clipping it covers (48, 10).
+   The triangle wholly behind the eye would cover (16, 8). The device skips it and the triangle with a NaN for w
+   at one corner. */
 static void test_eye_plane_without_depth(shadow_target *target)
 {
 	D3DDevice_SetRenderTarget(&target->colour, NULL);

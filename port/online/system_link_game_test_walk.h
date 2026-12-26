@@ -484,7 +484,9 @@ static void client_stick(unsigned int milliseconds, s_pad_state *pad)
    The short step forward and back is for a player who hangs at the top of the
    jump (docs/system_link_game.md, "What can stop a game or a player"): the
    physics library has put its body to sleep there, and only the stick wakes it,
-   as a thumb would */
+   as a thumb would. After the player's first rest, the island listener replaces
+   the game's deactivator with the library's ordinary motion deactivator on
+   waking. The replacement lacks the game's rule that keeps an airborne biped awake. */
 static void pad_actions(unsigned int milliseconds, s_pad_state *pad)
 {
 	unsigned int c = milliseconds % 16000;

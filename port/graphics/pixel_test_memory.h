@@ -372,8 +372,13 @@ static void test_texture_written_between_draws(void)
 }
 
 /* Checks that a busy test marks only the tested texture's memory, while a test of a type 0 header marks all memory.
-   Once the test says no, the game may reuse the memory, so the next draw must read the changed bytes.
-   test.py checks the backend's comparisons and busy tests on the "busy own" line. */
+   Once the test returns false, the game may reuse the memory, as it does in texture_cache_entry_busy.
+   The next draw must read the changed bytes.
+
+   The test draws two 64 x 32 textures, A and B, three times at one texel per pixel. It first draws both as filled.
+   It changes rows in A after testing A, then changes more rows after testing a type 0 header as fixup_group_is_busy
+   does. Vulkan uploads A on all three draws and B only on the first. It skips the comparison with B's saved copy
+   on the second draw and makes it on the third. test.py checks the "busy own" counts for each run. */
 static void test_busy_test_marks_its_own_memory(void)
 {
 	D3DTexture *a = D3DDevice_CreateTexture2(64, 32, 1, 1, 0, (D3DFORMAT)LINEAR_32, D3DRTYPE_TEXTURE);

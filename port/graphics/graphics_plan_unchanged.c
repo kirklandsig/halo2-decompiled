@@ -11,6 +11,11 @@
    the span skips the remaining optional texture reads and the combiners. It
    supplies zero colour to the usual blend, depth and stencil steps.
 
+   The zero tests rely on multiplication by zero giving zero. The
+   constants are finite, but vertex inputs and texture samples derived
+   from them can be NaNs, which remain NaNs when multiplied by zero.
+======= NEW
+
    HALO2_PORT_PIXEL_DARK enables this by default. Set it to 0 to disable it. */
 
 #include <math.h>

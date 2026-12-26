@@ -608,8 +608,10 @@ static DWORD dark_texel(int x, int y)
 	return 0xff000000u | (x * 1000 + y);
 }
 
-/* Draws a square with the texture coordinate encoded by bits at the corners selected by corners.
-   The fourth texture coordinate stays 1 for -2^30. With apart set, each corner has a different position w. */
+/* Draws a square with special texture coordinates at the corners selected by each set bit in corners.
+   Selected corners take the float encoded by bits for all four coordinates, except that the fourth stays 1
+   for -2^30. The others take (0.5, 0.5, 0.5, 1). With apart set, each corner has a different position w.
+   Otherwise all have w = 1. */
 static void square_with(DWORD bits, int corners, int apart)
 {
 	static float const at[4][2] = { { 100, 100 }, { 300, 100 }, { 300, 300 }, { 100, 300 } };

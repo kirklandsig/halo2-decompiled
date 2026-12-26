@@ -168,8 +168,12 @@ def looks_around_two_quits(path, quits, count):
 
 def the_lead_is_handed_on_by_the_games_rules():
     """Checks the game's rules for handing over the lead, choosing a new host and leaving a session.
-    The squad leader screen lists remote players in reverse slot order. The host choice favors the copy that reaches
-    the most others, then the one with fewer players. A player can quit while another stays on the same copy."""
+    c_potential_squad_leader_player_list::fill lists remote players in reverse slot order.
+    network_session_member_is_better_host favors the copy that reaches the most others, then the one with fewer
+    players. A leader that does not host requests a handover from the host, which accepts requests only from
+    the leader. With one local non-guest account and more than two machines, the leader's B in the lobby opens
+    the squad leader screen. In these games a quit signs out only the player who asks if another account stays
+    signed in on that copy."""
     fill = source_function("settings_and_options_screens.cpp", "c_potential_squad_leader_player_list::fill")
     assert "players[count++] = i;" in fill and "while (--count >= 0)" in fill, "the list begins with another"
 
@@ -500,8 +504,18 @@ def a_new_hosts_second_game_keeps_its_order():
 @check
 def a_lobby_back_from_a_game_takes_a_guest_or_a_new_type():
     """Checks the scripts in which a guest joins or the leader changes the game type between games in the same lobby.
-    The timing allows for startup map copies, a late level start and the finish countdown. In the scripts that change
-    the game type, each copy opens change teams only in the second game to show that the new variant allows it."""
+    In game-link-back-host and game-link-back-guest the host starts alone at least 600 s into the run to allow
+    for startup map copies. The guest joins on the run's clock, at least 30 s after the host returns to the lobby
+    and 30 s before the second start, even if the first level starts 10 to 90 s after A. The guest closes one
+    quit dialog and opens the next at least 40 s later to take its first choice. The host's second B on the
+    statistics comes at least 60 s after the guest's quit, counting the guest's time from the host's second A.
+    The leader allows at least 90 s from End Game to B on the statistics. The finish countdown takes up to 60 s
+    on the run's clock.
+
+    In game-split-screen-type and game-link-type-host and -guest, the leader returns from the first statistics
+    screen, takes the lobby's second entry, chooses a game type and variant, then starts again. Both lobby
+    entries belong to the leader (handle_lobby_choice). Each copy opens Change Teams (0xc6) only in the second
+    game. It appears fourth on the pause menu only when mp_pause_game_can_change_teams allows it."""
     paths = scripts_by_name()
     source = read_file(os.path.join(ROOT, "src", "network_session_screens.cpp"))
     m = re.search(r"\nvoid c_session_lobby_screen::handle_lobby_choice\(.*?\n\{(.*?)\n\}", source, re.S)

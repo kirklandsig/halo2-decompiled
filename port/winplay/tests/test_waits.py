@@ -237,8 +237,9 @@ def structure_waits():
 @check
 def level_structure():
     """Checks that --answer-level follows the level's table of structure changes to reach the index a script waits for.
-    After the volume wait, the unit enters each volume that leads toward the wanted index, passing up a nearer one
-    that leads away. The report gives the table and each change."""
+    After volume 9, script 40 waits for an index of at least 2. At index 0 the answer skips the nearer row that
+    leads away from 2 and rows that start at another index. The unit enters the volume for 0 to 1. Once the answer
+    reads 1, it follows the row from 1 to 2. The wait ends and the report gives the table and both changes."""
     w, lv = structure_world_run()
     s = lv.summary()
     assert [p[0] for p in w.passed] == [9] and [c[0] for c in w.changed] == [1, 3] and w.now == 2, (

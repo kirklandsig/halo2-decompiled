@@ -67,6 +67,7 @@ static int usable(void *loaded)
 }
 
 /* Loads the newest supported libavcodec with the required calls and WMA v2 decoder.
+   Some distributions build libavcodec without that decoder, so the search continues after a successful load.
    Android uses the app's library. Elsewhere HALO2_PORT_SOUND_MUSIC_LIBRARY selects a single library,
    including the test stand-in. docs/music.md gives the package names. */
 static const char *load(void)

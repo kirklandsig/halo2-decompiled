@@ -179,9 +179,14 @@ class ProfileSteps:
 
     def after_signin_at_once(self, t, screens):
         """Handles the dialog after a saved profile's automatic sign-in attempt.
-        If the accounts step comes next, the plan allows a saved profile and it has not already retaken one,
-        it cancels so the plan can take the same profile again.
-        No service answers here, and the game tries automatic sign-in only once a run."""
+        The online task screen between A and the dialog means profile_list_on_selection tries the remembered
+        account with automatic sign-in enabled (online_find_automatic_signin_user). No service answers here,
+        so the plan cannot reach the main menu that way.
+
+        If the plan allows a saved profile, has not retaken one and needs the accounts step next, it presses A
+        on Cancel, the initial choice. It presses START if the title returns and takes the same profile again.
+        Nothing clears g_online_auto_signin_attempted during the run, so the game now opens the account list
+        (online_open_account_picker) for the next step."""
         following = self.steps[self.index + 1] if self.index + 1 < len(self.steps) else None
         if self.profile_want != "new" and following is not None and following[0] == "accounts" and not self.profile_retaken:
             self.profile_auto_dialog = t

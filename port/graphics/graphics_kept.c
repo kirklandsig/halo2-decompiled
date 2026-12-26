@@ -15,10 +15,13 @@
    before writing a texture or advances the memory epoch (graphics_target.h).
    graphics_queue.c reports three kinds of change.
 
-   - port_pixel_kept_moved advances port_kept_now. Recheck every cached
-     level against memory before reusing it.
+   - port_pixel_kept_moved advances port_kept_now. The queue calls it
+     after a wait for all draws and when the memory epoch advances beyond
+     its own draws, clears and copies. Every cached level needs a check
+     against memory before reuse.
    - port_pixel_kept_changes clears checked on levels whose data or
-     palette overlaps the given range. Recheck those levels alone.
+     palette overlaps the given range. A wait for that range alone
+     requires a check of just those levels.
    - port_pixel_kept_written marks ranges that draws, clears or copies
      write in queue order. Read overlapping levels directly from memory
      while those writes are recent.
@@ -30,8 +33,9 @@
 
    Beats measure use. Each draw, queued clear or swizzled write adds one beat and each
    advance of port_kept_now adds PORT_KEPT_MOVE. This counts repeated
-   draws even on a loading screen with no waits. Compare beat counts by
-   subtraction because the counter wraps.
+   draws even on a loading screen with no waits. Beat counts alone never
+   establish that a cached level still matches memory. Compare beat counts
+   by subtraction because the counter wraps.
 
    Cache levels after repeated, sufficiently spaced reads, up to
    PORT_KEPT_BYTES in total. Bypass levels that change too often.
@@ -279,6 +283,8 @@ void port_pixel_kept_written(void const *bits, size_t bytes)
 }
 
 /* Retires seldom-read texture levels when the cache runs short of space.
+   The device thread calls it when it queues a frame copy, after a wait
+   for all draws and periodically during drawing.
    Frees them once all draws queued at retirement have finished, using the
    device thread's cumulative counts. Rebuilds the table only when the queue is empty. */
 void port_pixel_kept_tidy(unsigned long queued, unsigned long drawn)

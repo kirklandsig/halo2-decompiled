@@ -285,6 +285,8 @@ extern char __executable_start[], etext[];
 /* The report of a fault: the signal, the registers, and a line for each address
    in the program's code among up to 65536 words on the faulting thread's stack;
    then the end, with status 99.
+   It replaces the run image's startup handler, which lists only the first
+   64 stack words by default.
    It runs on the stack that the runtime gives each thread for this
    (host_faults.h). Where the thread's own stack has run out, the stack pointer is
    outside it and there are no such lines. */

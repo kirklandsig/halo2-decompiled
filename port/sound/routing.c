@@ -180,9 +180,11 @@ static void accumulate_middle(struct sound_pair *dest, const struct sound_pair *
     }
 }
 
-/* Gives BIN's speaker sums in a six-speaker mix and adjusts GAIN for that speaker.
-   A corner takes its side's level, the center and low frequency the mean of both.
-   Other bins go to the front pair by fold, so it gives NULL and leaves GAIN alone. */
+/* Returns the pair of sums in struct sound_mix that holds BIN's channel in a six-speaker mix.
+   Converts the two levels in GAIN to a gain for that channel alone. A corner takes its side's level.
+   The center and low-frequency channels take the mean of both.
+   For other bins it returns NULL and leaves GAIN unchanged. The caller uses fold to route them
+   to the front pair as in a two-speaker mix. */
 static struct sound_pair *own_speaker(struct sound_mix *mix, DWORD bin, struct sound_pair *gain)
 {
     double middle = (gain->left + gain->right) / 2;
@@ -232,9 +234,11 @@ static int positional_bin(DWORD bin)
 
 /* The rooms' bin. It takes a 3D voice at its distance's gain, the same on both
    sides, so a room hears a source as loud whichever way the listener faces.
-   That is the game's own rule: where it shares a sound among the four corners
-   itself, it gives this bin the root of the four levels' squares added up,
-   with an offset (sound_driver_channel_update, add_sends). */
+   A room averages the two sides, so the pan alone gives it only 0.7071 of
+   the source's level straight ahead and 0.5 directly to one side.
+   That is why the port follows the game's own rule: where it shares a sound
+   among the four corners itself, it gives this bin the root of the four
+   levels' squares added up, with an offset (sound_driver_channel_update, add_sends). */
 static int rooms_bin(DWORD bin)
 {
     return bin == bin_rooms;
@@ -345,10 +349,18 @@ static uint32_t glide_silent(struct sound_glide *glide, unsigned route)
     return all_paths(route);
 }
 
-/* Gives each side's scale for combining a mono voice's front and rear bins on two speakers, or zero to use fold.
-   The same samples add in level, so the scale preserves their combined power as sound_driver_channel_update counts it.
-   With a front bin listed, a lone rear bin on one side keeps its level so a player's voice does not jump
-   as its quietest bin drops out or returns. */
+/* Gives each side's scale for combining a mono voice's front and rear bins on two speakers.
+   SPLIT gives the front and rear shares of a 3D voice. For other voices the game sets the shares
+   in add_sends or voice_observer_compute_mix_bins. With no front or no rear corner listed,
+   both scales are zero and fold supplies the shares.
+
+   Both bins carry the same samples. Adding their levels can give up to 1.21 times the sound's level.
+   The scale brings each side's sum to the square root of the sum of squares, as sound_driver_channel_update
+   measures the level across four speakers. On two speakers add_source_mixbins moves a rear sound to the
+   front at full level, and add_effect_sends_split omits the rear sends.
+
+   With a front bin listed, a lone rear bin on either side keeps its level. Otherwise a player's voice
+   jumps by fold's 3 dB as its quietest bin drops out or returns. */
 static struct sound_pair front_and_rear(const struct voice_settings *v, const struct front_rear *split)
 {
     double front[2] = {0, 0}, rear[2] = {0, 0};

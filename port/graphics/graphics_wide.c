@@ -488,6 +488,8 @@ static inline __attribute__((always_inline)) void port_wide_fetch_swizzled(
    texel in every level has the same colour. Filtering that colour with
    itself gives it back exactly. port_raster_alike_holds checks each
    triangle's coordinates before the rasteriser relies on this.
+   The game binds a small white, black or gray texture when a program
+   asks for a texture the material lacks.
 
    Mark these stages in plan->alike and save their colours for the
    combiners. They need no coordinates, level of detail or texture reads.

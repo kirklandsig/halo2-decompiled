@@ -18,6 +18,8 @@ static pthread_mutex_t map_lock = PTHREAD_MUTEX_INITIALIZER;
 /* The Linux tests use a named memory file for the Java heap. */
 #define PORT_LENDER_MAPPING "/memfd:" PORT_LENDER_NAME " (deleted)\n"
 #endif
+/* The Java runtime allocates large objects from the start of the range.
+   The game assumes its few Java objects stay within the first 64 MB. */
 #define PORT_LENDER_KEEPS (64ul << 20)
 
 /* Tells whether the requested range lies wholly in the part of the Java heap the game may borrow.

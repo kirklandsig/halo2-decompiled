@@ -931,6 +931,7 @@ static int port_content_next(struct port_content_search *search, XCONTENT_FIND_D
 		const char *shown = strrchr(package->folder, '/') + 1;
 		size_t i;
 		memset(data, 0, sizeof(*data));
+		/* The directory has no trailing backslash because level_apply_map_package adds its own. */
 		snprintf(data->szContentDirectory, sizeof(data->szContentDirectory), PORT_PACKS_PLACE "%s", package->name);
 		for (i = 0; shown[i] && i + 1 < MAX_CONTENT_DISPLAY_NAME; i++)
 			data->szDisplayName[i] = (unsigned char)shown[i];

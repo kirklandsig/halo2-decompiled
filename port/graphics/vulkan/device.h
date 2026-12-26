@@ -121,7 +121,8 @@ static void port_vk_light_choose(void)
 
 /* Chooses a supported depth and stencil format, normally preferring 24-bit depth.
    HALO2_PORT_VULKAN_DEPTH_FLOAT=1 or lighter shading favors floating-point depth, which can hold
-   reciprocal depth (port_vulkan_depth_over). If neither fits, port_vk_depth_format stays zero. */
+   reciprocal depth (port_vulkan_depth_over). If neither fits, port_vk_depth_format stays zero
+   and the depth buffer stays in console memory. */
 static void port_vk_depth_choose(void)
 {
 	static uint32_t const formats[2] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT };
@@ -270,7 +271,9 @@ static int port_vk_submits_make(void)
 
 /* Creates a render pass with each color or depth attachment absent, loaded or cleared at the start (state.h).
    Attachments the shader reads use the general layout during the subpass. External dependencies make the pass
-   wait for earlier writes and layout changes and make its writes visible to later accesses. */
+   wait for earlier writes and layout changes and make its writes visible to later accesses.
+   The incoming dependency covers the stages where port_vk_layout ends its barriers. Without it, the pass's
+   own layout transition can race an earlier draw or barrier, leaving a tile missing or testing stale depth. */
 static int port_vk_pass_make(int colour, int depth)
 {
 	VkFlags const stages = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |

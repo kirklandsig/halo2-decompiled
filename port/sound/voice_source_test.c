@@ -168,8 +168,9 @@ static int16_t speech(unsigned i)
 }
 
 /* Checks that a late talker catches up by trimming pauses without breaking
-   words or introducing abrupt steps. A second run with a continuous tone
-   forces cuts during speech. */
+   words or introducing abrupt steps. The queue starts with 420 ms and gets
+   20 ms every 20 ms. After eight seconds it must hold 80 to 120 ms.
+   A second run starts with a full second of continuous tone to force cuts during speech. */
 static void late_talk(void)
 {
     static int16_t more[8000];
@@ -358,8 +359,9 @@ static void talk_begins(void)
 }
 
 /* Checks that the next talk starts with WAITS milliseconds queued after two
-   mid-word breaks and a quiet ending. BLOCKS varies the time between breaks
-   to test whether uninterrupted playback shortens the wait. */
+   mid-word breaks and a quiet ending. Between breaks the talker sends 200 ms
+   followed by BLOCKS of 20 ms each. Each break adds 20 ms to the lead.
+   The quiet ending removes 20 ms, as do six seconds of uninterrupted playback. */
 static void long_talk(unsigned talker, unsigned blocks, unsigned waits, const char *name)
 {
     static int16_t more[8000];

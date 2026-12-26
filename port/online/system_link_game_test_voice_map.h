@@ -262,8 +262,11 @@ static void voice_place_player(long i, long unit_index, const real *at, long tal
 }
 
 /* The host tries to put every other player on foot inside or outside the talker's
-   reach. Nobody moves unless the talker is on foot. voice_place_player avoids
-   short moves because they do not hold on both copies */
+   reach. Nobody moves unless the talker is on foot. If no direction works,
+   voice_place_player tries 1.5 and then 3 units farther from the edge.
+   It keeps targets at least VOICE_APART from other listeners and at least
+   3.5 units from the player's current position. A client's move holds on both
+   copies only if it exceeds 3 units (docs/system_link_game.md). */
 static void voice_place(long talker, bool inside)
 {
 	real centre[3];

@@ -185,6 +185,8 @@ static void port_link_signal_handler(int signal_number)
 }
 
 /* Starts the thread that ends the run at the time limit or on a signal from outside.
+   The caller registers port_link_end first so that even an immediate signal
+   ends the run through the program's exit handler.
    The thread blocks all but fault signals so the game's threads still receive the others.
    Installs handlers only if the thread starts and only for signals with their default action. */
 void port_link_time_ready(void)

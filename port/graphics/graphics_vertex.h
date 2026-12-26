@@ -64,7 +64,8 @@ int port_program_run_four(float const (*const inputs[4])[4], struct port_vertex_
 #define PORT_PROGRAM_BLOCK 16
 int port_program_run_block(float const (*const inputs[])[4], struct port_vertex_out *const outs[], int n);
 /* how many vertices a stream draw gathers for a block: PORT_PROGRAM_BLOCK, or
-   what HALO2_PORT_VERTEX_BLOCK asks for, a multiple of four from 4 on */
+   what HALO2_PORT_VERTEX_BLOCK asks for, a multiple of four from 4 on.
+   The setting is capped at PORT_PROGRAM_BLOCK. Zero selects four vertices. */
 int port_program_block_lanes(void);
 
 /* a block whose inputs the caller writes straight into the block's rows, as

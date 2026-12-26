@@ -224,9 +224,10 @@ struct port_raster_walk
    triangle's counts are made by the band of its FIRST row */
 unsigned long port_raster_triangle_plain(struct port_raster_walk *k, int first);
 
-/* Tests whether the triangle's three edges keep the column STEPS columns from ROW_EDGE.
-   Each edge's value changes by a constant step, so the columns all three keep form one run.
-   Once the walk finds both ends of the run, the columns between need no test. */
+/* Returns 1 if all three edges keep the column with edge values ROW_EDGE - STEPS * EDGE_STEP, 0 otherwise.
+   The bounding box contains every column the edges keep. Each edge's value changes by a constant step,
+   so the columns all three keep form one run. The walk tests columns one at a time from each end of
+   the row in the box. Once it finds both ends of the run, the columns between need no test. */
 static inline int port_raster_edges_keep(long long const row_edge[3], long long const edge_step[3],
 	int const edge_top_left[3], long steps)
 {

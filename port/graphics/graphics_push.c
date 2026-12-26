@@ -126,8 +126,10 @@ DWORD *WINAPI port_D3DDevice_MakeSpace(void)
 }
 
 /* D3D::MakeRequestedSpace reserves the larger of the fallback and requested sizes in the push buffer.
-   The caller of push_buffer_reserve and the visibility tests write at the returned pointer and store
-   the pointer past what they wrote. */
+   For count < 0x800, push_buffer_reserve starts with count * 4 + 0x208 bytes and raises the fallback
+   to at least half a segment and the request to at least a full segment. The visibility tests pass
+   half a segment and a full segment. The caller of push_buffer_reserve and the visibility tests write
+   at the returned pointer and store the pointer past what they wrote. */
 DWORD volatile *__stdcall port_MakeRequestedSpace(DWORD fallback_size, DWORD requested_size)
 {
 	DWORD bytes = requested_size > fallback_size ? requested_size : fallback_size;

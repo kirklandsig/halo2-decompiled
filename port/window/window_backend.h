@@ -197,8 +197,8 @@ const char *port_window_filter_name(void);
 /* ---- the wait for the display's refresh (window.c; HALO2_PORT_WINDOW_VSYNC,
    docs/picture.md, "Waiting for the display's refresh") ---- */
 
-/* whether the setting asks for it. A backend whose drawing has no such wait says so in a
-   note */
+/* whether the setting asks for it. The window reads the setting before it calls the backend's
+   open. A backend whose drawing has no such wait says so in a note */
 int port_window_refresh_wanted(void);
 /* told once the drawing is set up: it waits (1), at the display's rate in hertz (0: not
    known); and again when it no longer does (0, as the renderer gave up) */

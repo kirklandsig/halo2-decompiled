@@ -20,9 +20,10 @@
 
 #include "runtime.h"
 
-/* memory.c's start-up function calls this before anything else. Behind
-   port_player_start, play.sh would get a file in memory for its standard error,
-   take it for one that somebody reads, and show no message window */
+/* memory.c's start-up function calls this before anything else. A separate
+   constructor of the same priority would leave the order up to the linker.
+   Behind port_player_start, play.sh would get a file in memory for its standard
+   error, take it for one that somebody reads, and show no message window */
 void port_start_beside(int argc, char **argv, char **envp)
 {
 	char place[4096], *name;

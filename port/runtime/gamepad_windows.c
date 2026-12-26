@@ -563,8 +563,10 @@ static void port_winpad_tell_others(const unsigned long *models, int count)
 }
 
 /* Searches for pads outside the gamepad library and directs each to one reader's search.
-   Only the joystick reader knows the port's own maps. A launcher's map alone cannot
-   override the report reader since joystick calls lack rumble and can lose wireless pads in native mode. */
+   A pad the port can read by its reports goes to the joystick reader if the port's settings
+   supply a map for it. Only that reader understands those maps. A launcher's map alone leaves
+   the report reader in charge. Joystick calls lack rumble and can lose a wireless pad when
+   the launcher switches it to the maker's native report format. */
 static void port_winpad_others(void)
 {
 	void *library = port_winpad_named ? port_winpad_library : NULL;

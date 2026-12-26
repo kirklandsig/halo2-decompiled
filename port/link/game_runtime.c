@@ -34,7 +34,9 @@
    become a jump, which leaves the PC's function on the game's stack */
 #define PORT_GAME_CALLED() __asm__ __volatile__("" : : : "memory")
 /* NAME_read: the argument NAME, read by a load of its own, which the compiler
-   cannot join with the next one */
+   cannot join with the next one. Even after stack realignment, clang assumes
+   16-byte alignment for incoming arguments. On a misaligned stack each
+   combined load costs the runtime a signal and two system calls to fix. */
 #define PORT_GAME_READ(type, name) type volatile name##_read = name
 
 /* ---------------------------------------------------------------- memory
@@ -347,6 +349,7 @@ PORT_GAME int port_game_vsprintf(char *buffer, const char *format, va_list argum
 
    time: seconds since 1970, a random seed and the time stamps of network sessions.
    The console's time_t is a long; the PC's may be wider and is cut to one.
+   The game always passes null for the pointer (port/compat/time.h).
 
    atexit: the compiler writes it for each static object of the game that has a
    destructor, before main starts. port/link/start.cpp relies on that order to
@@ -380,7 +383,8 @@ PORT_GAME int port_game_atexit(void (*function)(void))
 
    floorf: clang's linux target calls it where the others take the float form of
    floor in port/compat/math.h. A floor is a whole number, so both give the same
-   float. */
+   float. In src/render_device.cpp, lens_flare_draw_test_quad rounds the corners
+   down before it computes the area of the visibility test. */
 
 PORT_GAME float port_game_floorf(float x)
 {
@@ -392,7 +396,7 @@ PORT_GAME float port_game_floorf(float x)
 /* operator new and new[]: null when there is no memory, which the game tests for
    (-fcheck-new, port/probe.py). The PC's plain ones throw and so end the program;
    its nothrow forms give null. operator delete and delete[]: the PC's plain ones,
-   which take the blocks of both. */
+   which take the blocks of both. Both delete forms also accept null. */
 
 extern const char port_game_host_nothrow __asm__("_ZSt7nothrow");
 void *port_game_host_new(size_t size, const void *nothrow) __asm__("_ZnwjRKSt9nothrow_t");

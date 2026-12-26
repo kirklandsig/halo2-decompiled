@@ -105,7 +105,8 @@ def frame_times_fine(path, mode):
     Rows must run from frame 1 through at least FRAME_FILE_NUMBER. Each frame's times
     must add up to its total, allowing for rounding to whole microseconds; with the
     second thread on they may be more, as it works beside the game.
-    Check drawing time, device waits and render passes against the selected backend."""
+    Check drawing time, device waits and render passes against the selected backend.
+    The cpu column measures the presenting thread's own processor time in microseconds."""
     try:
         lines = path.read_text().splitlines()
     except OSError:

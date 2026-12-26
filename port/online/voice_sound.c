@@ -409,10 +409,14 @@ struct port_voice_device_loop
 
 static struct port_voice_device_loop port_voice_recording, port_voice_playing;
 
-/* One thread records microphone blocks and the other plays earpiece blocks. Neither holds the lock while
-   waiting for the device. Both first call port_host_fault_stack. On Linux this sets up a stack for fault
-   reports through sse_fixup.c on x86 or arm_faults.c on ARM. On Windows it reports whether the program
-   has the start-up code that reserves room for fault reports. */
+/* One thread records microphone blocks and the other plays earpiece blocks.
+   Each holds the lock only while processing one block in memory and waits for
+   the device without it. Both first call port_host_fault_stack (port/runtime/host_faults.h).
+
+   On Linux each host-created thread needs an alternate stack for fault reports.
+   Programs that use this file link sse_fixup.c on x86 or arm_faults.c on ARM.
+   On Windows the host layer supplies the call, which reports whether the program
+   has the startup code that reserves room for fault reports. */
 static void *device_record_thread(void *unused)
 {
 	short samples[BLOCK];

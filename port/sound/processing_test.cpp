@@ -1,6 +1,7 @@
 /* Exercises the game's voice controls on an exact frame clock for test_reference.py.
-   Calls the game's settings writers through parameters_test.cpp and velocity_test.cpp.
-   SPAN names each stretch of frames whose samples test_reference.py checks.
+   Covers filters, oscillators, envelopes, obstruction, occlusion, room effects, pitch and Doppler shift.
+   The settings come from the game's writers through parameters_test.cpp and velocity_test.cpp.
+   SPAN names each stretch of frames for which test_reference.py computes the expected samples.
 
    With any word behind it the program calls the device at odd times instead of
    once for a span. The recording has to be the same. */

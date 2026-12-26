@@ -38,10 +38,12 @@ PORT_EXTERN_C_END
 
 /* With /Oi the console copies constant sizes forward, in four-byte words
    then bytes. visible_geometry_reset relies on this to spread one cleared
-   entry through the array. Files without /Oi have no such upward overlap.
+   entry through the array. Without /Oi the console calls the library even
+   for constant sizes. Those files have no such upward overlap.
 
    Variable sizes use memmove order so the virtual keyboard can shift
-   text to the right before inserting a character. */
+   text to the right before inserting a character. Copies the compiler
+   generates for structure assignments never overlap and use the host's memcpy. */
 static __inline void *port_memcpy_forward(void *destination, const void *source, size_t count)
 {
 	unsigned char *to = (unsigned char *)destination;

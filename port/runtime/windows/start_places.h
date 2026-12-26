@@ -273,8 +273,13 @@ static void port_thread_place(unsigned long id, const struct port_thread_context
 }
 
 /* Reports where the process's threads are at a crash, at the time limit or on request.
-   Takes the snapshot before holding any thread because the snapshot takes the heap's lock.
-   Lists the crashed thread first as the exception left it, then up to PORT_PLACE_THREADS other threads. */
+   Takes a snapshot of the system's thread list before suspending any thread because the snapshot takes
+   the heap's lock. Selects up to PORT_PLACE_THREADS threads of this process, excluding the calling thread.
+   A line before the list gives the thread count and one after it gives the number of lines written.
+
+   At a crash, adds the faulting thread first, with the registers saved by the exception.
+   At the time limit (CRASHED null and REQUEST zero), also omits the sleeping fallback thread.
+   A nonzero REQUEST identifies the request whose thread writes the report. */
 static void port_threads_places(const struct port_thread_context *crashed, unsigned long request)
 {
 	static unsigned long ids[PORT_PLACE_THREADS];

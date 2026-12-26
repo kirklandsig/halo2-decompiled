@@ -398,7 +398,9 @@ static inline __attribute__((always_inline)) port_ivec port_span_flat(float cons
 
 /* Calculates a span's flat texture levels, cube map level inputs and texture coordinates with their changes. Returns
    zero for a NaN in a live pixel's saved coordinates, saved changes or rho so the caller retries pixel by pixel. The
-   compiler can swap operands of a sum or product, changing which of two NaNs survives. */
+   compiler can swap operands of a sum or product, changing which of two NaNs survives.
+   A NaN propagates to a checked value unless the comparison between the two directions discards it.
+   Both paths make that comparison the same way, so a discarded NaN cannot change the result. */
 static int port_plan_span_levels(struct port_pixel_plan *plan, unsigned band, unsigned lanes,
 	struct port_lod_planes const *planes, long const columns[], long row, float lods[][PORT_SPAN],
 	float cube_rho[][PORT_SPAN], float cube_half[][PORT_SPAN])
@@ -487,9 +489,11 @@ static inline __attribute__((always_inline)) float port_size(float a)
    right columns. Q reaches its minimum at a corner. The factor k
    allows for rounding. */
 
-/* Checks whether the cube map's squared change in texels stays within most across and down throughout the box.
-   For a face coordinate u/a, the change is bounded by (|u'| + |a'|) / a, with a the largest absolute component.
-   A component that crosses zero gives no positive lower bound on a. */
+/* Returns 1 if the cube map's squared change in texels is provably at most most both across and down
+   throughout the box. For a face coordinate u/a, a is the largest absolute direction component, so
+   the change is bounded by (|u'| + |a'|) / a. The largest component change bounds |a'| for both
+   face coordinates. The largest of the three minimum absolute component values bounds a from below.
+   A component that crosses zero contributes no positive lower bound. */
 static int port_cube_near(float const p[4][3], float const q[3], float const x[2], float const y[2], float far_x,
 	float far_y, float over, float k, float half, float most)
 {

@@ -7,8 +7,9 @@
    HALO2_PORT_FRAME_NUMBER. Only drawn frames go to the window and frame file.
 
    Drawn frames must be an odd number of presents apart. Each present swaps
-   the front and back buffers' memory (port_flip). The game uses its frame
-   count to find the previous picture as a texture. An odd gap puts the
+   the front and back buffers' memory (port_flip). The game's
+   texture_stage_bind_render_target uses the frame count to find the
+   previous picture as a texture. An odd gap puts the
    last drawn picture in the buffer the game expects. Round an even N up
    and apply the same rule to timed and numbered frames.
 
@@ -19,8 +20,10 @@
    and recent use. Vulkan submits that work at the skipped frame's present.
 
    For a skipped visibility test, graphics_visibility.c returns the last
-   count for that slot. Lens flares use it for brightness. Water uses it
-   to decide whether to draw at all, so its substitute count is at least 1. */
+   count for that slot. The count affects only rendering.
+   visibility_slots_read_results uses it for lens flare brightness.
+   water_render calls water_test_visibility to decide whether to draw
+   water at all, so its substitute count is at least 1. */
 
 #define _GNU_SOURCE
 #include <stdlib.h>

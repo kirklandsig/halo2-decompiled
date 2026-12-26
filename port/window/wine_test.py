@@ -590,9 +590,12 @@ class WineModes:
         return text
 
     def every(self):
-        """Runs each requested Wine mode and retries failures only if the run logged a MOMENT, up to WINE_TRIES runs.
-        While another program in the same Wine prefix starts, the shared display can briefly report no size
-        and Wine can cut a window it places then to nothing (docs/desktops.md, "Full screen and the display's size")."""
+        """Runs each requested Wine mode and retries failed checks only if the same run logs a MOMENT.
+        While another program in the same Wine prefix starts, the shared display can report no size for
+        30 to 150 ms. Wine can shrink a window it places then to nothing (docs/desktops.md, "Full screen
+        and the display's size"). The test program logs a MOMENT each time it sees no size.
+
+        Each retry notes the first failed check. WINE_TRIES limits the total runs per mode."""
         checks, notes = self.checks, self.notes
         for mode in filter(asked_for, WINE_MODES):
             for tried in range(1, WINE_TRIES + 1):

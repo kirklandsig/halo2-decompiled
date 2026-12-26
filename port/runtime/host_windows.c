@@ -266,8 +266,9 @@ static void __cdecl port_console_line_write(void *data)
 }
 
 /* Writes the line to the console when standard error goes elsewhere.
-   Windows blocks writes while the player has text selected, so a separate
-   thread writes it. The caller waits only briefly since the game's files wait for it. */
+   A click can start a text selection that blocks every write to the window indefinitely.
+   A separate thread writes the line. The caller requests at most 500 sleeps of 1 ms
+   while it waits, since file operations in drives.c wait for the caller. */
 void port_host_console_say(const char *line)
 {
 	static const unsigned short name[] = {'C', 'O', 'N', 'O', 'U', 'T', '$', 0};

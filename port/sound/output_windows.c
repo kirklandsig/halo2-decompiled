@@ -249,7 +249,7 @@ static const struct component_id audio_client_kind = {0x1cb9ad4c, 0xdbfa, 0x4c32
    answer of a thread set up for one thread only */
 enum { any_thread = 0, from_anywhere = 0x17, output_flow = 0, console_role = 0 };
 #define other_setup ((long)0x80010106)
-/* the calls' places in the tables */
+/* The slots in each COM method table start with QueryInterface, AddRef and Release at 0, 1 and 2. */
 enum { call_default_device = 4, call_activate = 3, call_mix_format = 8 };
 /* the speakers in a mask: the front pair and centre and low frequency, the
    rear pair, the side pair */

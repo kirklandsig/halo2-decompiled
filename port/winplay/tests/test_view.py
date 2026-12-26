@@ -220,9 +220,13 @@ def look_options():
 
 
 class RevertWorld(LookWorld):
-    """LookWorld that simulates a level start, a return to a checkpoint or a change of level.
-    At revert_at the player returns to the start and the game clock goes back and pauses for hold reads.
-    The look tests begin again unless other is set, in which case the trigger volume count changes."""
+    """Simulates a level start, a return to a checkpoint or a change of level. After the look counts, values()
+    returns game time (6 ticks per read) and the trigger volume count (7). At level_start the clock reads 6
+    again, before any look test.
+
+    At revert_at the player returns to the start. The clock resets to 7 ticks and stays there for hold more
+    reads to simulate loading. The four look tests restart 5 seconds after revert_at. With other set, the
+    volume count changes to 52 instead, indicating a different level."""
 
     def __init__(self, start, revert_at=None, level_start=None, hold=0, other=False, **world):
         LookWorld.__init__(self, start, **world)

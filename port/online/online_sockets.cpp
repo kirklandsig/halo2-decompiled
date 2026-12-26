@@ -524,9 +524,15 @@ static int port_send_to_peer(int s, const char *buffer, int length, const port_n
 	return lost ? length : sent;
 }
 
-/* Sends a datagram to a peer's secure address, to everybody by broadcast, or
-   directly to a host address. Each datagram carries this machine's console
-   address in the port's header. Only a datagram to a peer is marked secure. */
+/* Sends a datagram to a peer, to everybody by broadcast or directly to a host.
+   Each header carries this machine's console address. Only port_send_to_peer
+   marks a datagram secure, for an IPv4 address whose first byte is 0.
+
+   system_link_search_update 0xb2ea0 and network_message_answer_search 0x93fa0
+   broadcast the query and answer to 255.255.255.255 on game port 1001.
+   A broadcast returns the byte count if any send to a destination from
+   port_everybody succeeds or the rate limit stops it. Other host addresses,
+   including 127.0.0.1, use this machine's base. Failure returns -1. */
 int __stdcall sendto(long s, const char *buffer, int length, int flags, const struct sockaddr *to, int to_length)
 {
 	port_net_address plain;

@@ -87,9 +87,11 @@ def values_type(value):
 
 
 def variadic(function):
-    """Rewrite variadic definitions and calls to pass the extra arguments through one final pointer.
-    The caller packs them in its own frame in the layout the game's 32-bit code already reads.
-    Native 64-bit ARM passes values in registers and uses a different argument list, so port functions use OUTSIDE."""
+    """Rewrites variadic definitions and calls to pass the extra arguments through one final pointer.
+    Native 64-bit ARM passes arguments in registers and uses a five-field argument list. The game's 32-bit
+    code already reads through one pointer, so the caller packs the arguments in its own frame in that layout.
+    Words take 4 bytes. Doubles and 64-bit integers take 8 bytes at multiples of 8. Both sides use this
+    convention, including the port's C functions with the OUTSIDE prefix."""
     if "musttail call" in function:
         # a table's stand-in for a member function: it hands all registers on as they came
         return function

@@ -28,7 +28,8 @@
 /* What a thread gets with no attributes supplied. The C library would give it the limit of
    the terminal the game was started from, 8 MB on most systems, out of the 4 GB of
    addresses a 32-bit program has; and the software graphics driver starts a thread
-   for each processor, none of which needs more than 64 KB. */
+   for each processor. Measurements across six game runs show 21 to 24 such
+   threads per run, each using at most 64 KB of stack. */
 #define PORT_LINK_THREAD_STACK (2u << 20)
 
 typedef int (*port_link_create)(pthread_t *thread, const pthread_attr_t *attributes, void *(*routine)(void *),
@@ -50,7 +51,9 @@ volatile unsigned long port_link_library_threads_started, port_link_library_thre
    written once as the thread begins, its kernel id last, so that a row with an id is
    whole. port/link.py reads it while the program runs (port/linker/run_threads.py,
    THREAD_TABLE). A thread without a row may also have started inside the C library,
-   for a timer for example, by a name that nothing here can take the place of. */
+   for a timer for example, by a name that nothing here can take the place of.
+   The C library's timer and asynchronous I/O helpers block every signal, so
+   a signal handler cannot install an alternate stack on them either. */
 #define PORT_LINK_THREAD_ROWS 4096
 enum
 {
@@ -89,8 +92,9 @@ static const int port_link_thread_faults[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE }
 
 /* Lets the fault signals in on the calling thread. Where a thread blocks the signal
    of its own fault the system ends the program with no handler run, so nothing would
-   be reported; the graphics drivers start their threads with three of the four
-   blocked. Returns the row's bits for those that were: PORT_LINK_THREAD_OPENED and a
+   be reported. On the Vulkan device tested, threads start with SIGBUS, SIGILL
+   and SIGFPE blocked and SIGSEGV unblocked.
+   Returns the row's bits for those that were: PORT_LINK_THREAD_OPENED and a
    PORT_LINK_THREAD_BLOCKED bit each, or 0. */
 static unsigned int port_link_thread_open_faults(void)
 {

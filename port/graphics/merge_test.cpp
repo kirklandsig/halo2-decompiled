@@ -11,6 +11,8 @@
                             can still read its texture.
      squares_and_triangles  Vary texture sampling on squares and test how
                             edge precision affects texel choice on tiny triangles.
+                            The squares exercise shaders that treat filters
+                            and address modes as constants.
      clears_and_passes      Count render passes and check the results of clears,
                             draws, visibility tests and texture uploads. */
 

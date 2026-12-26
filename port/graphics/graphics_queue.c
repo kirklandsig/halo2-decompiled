@@ -454,7 +454,8 @@ static void port_raster_drain(void)
 }
 
 /* Returns the pixel count accumulated for completed queued draws but not yet added to port_target_counts.pixels,
-   without waiting for draws. */
+   without waiting for draws. A present can skip the full wait that transfers this count.
+   Only the device thread combines the two counts, since it alone transfers pixels between them. */
 unsigned long port_raster_queued_pixels(void)
 {
 	unsigned long written;
@@ -1030,7 +1031,8 @@ int port_raster_clear(struct port_target const *target, DWORD x, DWORD y, DWORD 
 
 /* Queues a copy of the presented frame for the window or frame file. Each band copies its rows in queue
    order, so the copy includes only the draws and clears before it. On success the queue owns OUT,
-   with room for the target's rows at four bytes per pixel, until port_raster_copy_wait returns for the ticket. */
+   with room for the target's rows at four bytes per pixel, until port_raster_copy_wait returns for the ticket.
+   A return of 0 leaves the caller to wait for queued draws before reading the target itself. */
 int port_raster_copy(struct port_target const *target, void *out, unsigned long *ticket)
 {
 	if (!target || !target->bits || !out || !ticket || !target->width || !target->height ||
