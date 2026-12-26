@@ -9,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import time
+from collections import namedtuple
 
 import test_settings
 from graphics_tools import (
@@ -217,6 +218,10 @@ FRAMES_WINDOW = 11
 FRAMES_CHECKS = 29
 FRAMES_HEAVY = 7        # one in so many drawn, each far more than the host does in the presents between (frames_test.cpp)
 FRAMES_AT_ONCE = 3      # runs side by side
+FRAMES_RUNS = (("headless", ("parts", "file", "number", "window")),
+               ("vulkan", ("parts", "file", "behind", "number", "window")),
+               ("vulkan-check", ("parts",)))
+FrameRun = namedtuple("FrameRun", "backend kind mode frame_file env")
 
 
 def run_room_test(objs, log, report):
@@ -589,9 +594,141 @@ def run_watch_test(objs, log, report):
     return 1 if wrong else 0
 
 
+# Give the dummy window a private runtime folder and ask for the frame handed to it.
+def prepare_frame_window(env, mode, frame_file):
+    runtime_dir = OUT / "window-runtime" / ("frames_test-" + mode)
+    if runtime_dir.exists():
+        shutil.rmtree(runtime_dir)
+    runtime_dir.mkdir(parents=True, mode=0o700)
+    for name in WINDOW_CLEARED:
+        env.pop(name, None)
+    env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
+               XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
+               HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file), HALO2_PORT_FRAME_NUMBER=str(FRAMES_WINDOW))
+
+
+# Prepare one run's settings and remove its old picture and notes.
+def prepare_frame_run(clean, backend, kind):
+    mode = "%s-%s" % (backend, kind)
+    env = dict(clean)
+    if backend != "headless":
+        env["HALO2_PORT_GRAPHICS"] = "vulkan"
+        env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+    if backend == "vulkan-check":
+        env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
+    frame_file = OUT / ("frames_test-%s.bmp" % mode)
+    for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
+        if leftover.exists():
+            leftover.unlink()
+    if kind != "parts":
+        env["HALO2_PORT_DRAW_FRAMES"] = str(FRAMES_HEAVY if kind == "behind" else FRAMES_EVERY)
+    if kind in ("file", "behind", "number"):
+        env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
+        env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
+    if kind == "number":
+        env["HALO2_PORT_FRAME_NUMBER"] = str(FRAMES_NUMBER)
+    if kind == "window":
+        prepare_frame_window(env, mode, frame_file)
+    return FrameRun(backend, kind, mode, frame_file, env)
+
+
+# Report a skip if the requested backend or window was unavailable.
+def skip_unavailable_frame_run(run, lines, title, report):
+    name = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
+    if run.backend != "headless" and not name.startswith("vulkan"):
+        report.append("%s (%s, %s): NOT RUN: no Vulkan here" % (title, FRAMES_TEST, run.mode))
+        return True
+    if run.kind == "window" and any(line.startswith("stderr: port window") and "no window" in line for line in lines):
+        report.append("%s (%s, %s): NOT RUN: no window here" % (title, FRAMES_TEST, run.mode))
+        return True
+    return False
+
+
+# Check that the program finished with every expected check passing.
+# A numbered frame has a check of its own.
+def check_all_frame_tests_passed(run, result):
+    checks = result["calls"].get("frames", [])
+    good = sum(1 for state, _ in checks if state == "PASS")
+    wanted = FRAMES_CHECKS if run.kind == "parts" else 2 if "HALO2_PORT_FRAME_NUMBER" in run.env else 1
+    fine = good == len(checks) == wanted and result["status"] == 0 and result["done"]
+    return checks, good, fine
+
+
+# Report the frame and visibility counts and check that Vulkan matched the software path.
+def check_vulkan_frames_match_software(backend, lines, fine):
+    said = "; ".join([next((line for line in lines if line.startswith("frames: ")), "no count")] +
+                     [line for line in lines if line.startswith("visibility reads: ")])
+    compared = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines
+                     if line.startswith("frames checked ")), [0, 0])
+    if backend == "vulkan-check":
+        said += "; frames compared %d, different %d" % tuple(compared)
+        fine = fine and compared[0] >= 30 and compared[1] == 0
+    return fine, said
+
+
+# Check that the file matches its notes and a drawn frame after the first.
+def check_file_is_later_drawn_frame(run, picture, frames):
+    held, number, how = frame_file_known(run.frame_file, picture, frames, {})
+    held = held and number > 1 and number % (FRAMES_HEAVY if run.kind == "behind" else FRAMES_EVERY) == 1
+    return held, number, how
+
+
+# Check the size and checksum of the frame requested by number or handed to the window.
+def check_picture_matches_requested_frame(kind, picture, frames):
+    number, how = FRAMES_NUMBER if kind == "number" else FRAMES_WINDOW, ""
+    held = picture is not None and number in frames and frames[number][:2] == picture[:2] and \
+        frames[number][2] == checksum(picture[2])
+    return held, number, how
+
+
+# Compare the saved picture with the program's frame lines and describe the result.
+def check_saved_frame(run, lines, fine):
+    frames = dict((int(f[1]), (int(f[2]), int(f[3]), int(f[4], 16))) for f in (line.split() for line in lines
+                  if re.match(r"^frame \d+ \d+ \d+ [0-9a-f]{8}$", line)))
+    picture = picture_rows(run.frame_file)
+    if run.kind in ("file", "behind"):
+        held, number, how = check_file_is_later_drawn_frame(run, picture, frames)
+    else:
+        held, number, how = check_picture_matches_requested_frame(run.kind, picture, frames)
+    fine = fine and held
+    if held:
+        said = "%s frame %d, a drawn one, byte for byte" % (
+            "the file left is" if run.kind != "window" else "the window got", number)
+    elif how.startswith("FAILS"):
+        said = how
+    else:
+        said = "FAILS (frame %d, %s)" % (number, "no file" if picture is None else "%08x" % checksum(picture[2]))
+    return fine, said
+
+
+# Report one run's checks and remove its picture after comparison.
+def report_frame_run(run, result, title, report):
+    lines = result["output"].splitlines()
+    if skip_unavailable_frame_run(run, lines, title, report):
+        return 0
+    checks, good, fine = check_all_frame_tests_passed(run, result)
+    if run.kind == "parts":
+        fine, said = check_vulkan_frames_match_software(run.backend, lines, fine)
+    else:
+        fine, said = check_saved_frame(run, lines, fine)
+    report.append("%s (%s, %s): %d checks pass, %d fail; %s" % (
+        title, FRAMES_TEST, run.mode, good, len(checks) - good, said))
+    for state, what in checks:
+        if state != "PASS":
+            report.append("  FAIL frames: %s" % what)
+    if not fine:
+        if result["status"] != 0 or not result["done"]:
+            report.append("%s (%s): stopped early or failed (exit %s)" % (FRAMES_TEST, run.mode, result["status"]))
+        elif run.kind == "parts" and len(checks) != FRAMES_CHECKS:
+            report.append("%s (%s): %d checks, not the %d it has" % (FRAMES_TEST, run.mode, len(checks), FRAMES_CHECKS))
+    if run.frame_file.exists():
+        run.frame_file.unlink()   # (its frame is compared; the game's pictures are not in it)
+    return 0 if fine else 1
+
+
 def run_frames_test(objs, log, report):
-    """frames_test.cpp in its ten runs (FRAMES_TEST above); returns 0 when its checks pass and each file left is
-    the frame it should be, skipping runs without the Vulkan backend or window they need"""
+    """Run the ten frames_test.cpp cases and report them in order. Return 0 if all checks and pictures match,
+    skipping runs without the Vulkan backend or window they need."""
     status = 0
     clean = test_settings.fresh()
     clean["HALO2_PORT_RASTER_THREADS"] = "4"
@@ -600,92 +737,12 @@ def run_frames_test(objs, log, report):
     if exe is None:
         report.append("%s: did not build" % FRAMES_TEST)
         return 1
-    runs = []
-    for backend in ("headless", "vulkan", "vulkan-check"):
-        for kind in {"headless": ("parts", "file", "number", "window"), "vulkan-check": ("parts",),
-                     "vulkan": ("parts", "file", "behind", "number", "window")}[backend]:
-            mode = "%s-%s" % (backend, kind)
-            env = dict(clean)
-            if backend != "headless":
-                env["HALO2_PORT_GRAPHICS"] = "vulkan"
-                env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-            if backend == "vulkan-check":
-                env["HALO2_PORT_GRAPHICS_CHECK"] = "1"
-            frame_file = OUT / ("frames_test-%s.bmp" % mode)
-            for leftover in (frame_file, pathlib.Path(str(frame_file) + ".txt")):
-                if leftover.exists():
-                    leftover.unlink()
-            if kind != "parts":
-                env["HALO2_PORT_DRAW_FRAMES"] = str(FRAMES_HEAVY if kind == "behind" else FRAMES_EVERY)
-            if kind in ("file", "behind", "number"):
-                env["HALO2_PORT_FRAME_FILE"] = str(frame_file)
-                env["HALO2_PORT_FRAME_FILE_SECONDS"] = "0"
-            if kind == "number":
-                env["HALO2_PORT_FRAME_NUMBER"] = str(FRAMES_NUMBER)
-            if kind == "window":
-                runtime_dir = OUT / "window-runtime" / ("frames_test-" + mode)
-                if runtime_dir.exists():
-                    shutil.rmtree(runtime_dir)
-                runtime_dir.mkdir(parents=True, mode=0o700)
-                for name in WINDOW_CLEARED:
-                    env.pop(name, None)
-                env.update(HALO2_PORT_WINDOW="1", HALO2_PORT_WINDOW_DRIVER=WINDOW_DRIVER, SDL_VIDEODRIVER=WINDOW_DRIVER,
-                           XDG_RUNTIME_DIR=str(runtime_dir), HALO2_PORT_GAMEPADS="0",
-                           HALO2_PORT_WINDOW_FRAME_FILE=str(frame_file), HALO2_PORT_FRAME_NUMBER=str(FRAMES_WINDOW))
-            runs.append((backend, kind, mode, frame_file, env))
+    runs = [prepare_frame_run(clean, backend, kind) for backend, kinds in FRAMES_RUNS for kind in kinds]
     with concurrent.futures.ThreadPoolExecutor(FRAMES_AT_ONCE) as pool:
-        results = list(pool.map(lambda r: run_built(exe, log, r[4], r[2]), runs))
-    for (backend, kind, mode, frame_file, env), result in zip(runs, results):
-        lines = result["output"].splitlines()
-        name = next((line[len("backend "):] for line in lines if line.startswith("backend ")), "none")
-        if backend != "headless" and not name.startswith("vulkan"):
-            report.append("%s (%s, %s): NOT RUN: no Vulkan here" % (title, FRAMES_TEST, mode))
-            continue
-        if kind == "window" and any(line.startswith("stderr: port window") and "no window" in line for line in lines):
-            report.append("%s (%s, %s): NOT RUN: no window here" % (title, FRAMES_TEST, mode))
-            continue
-        checks = result["calls"].get("frames", [])
-        good = sum(1 for state, _ in checks if state == "PASS")
-        # (a run with a numbered frame has a check of its own for it)
-        wanted = FRAMES_CHECKS if kind == "parts" else 2 if "HALO2_PORT_FRAME_NUMBER" in env else 1
-        fine = good == len(checks) == wanted and result["status"] == 0 and result["done"]
-        if kind == "parts":
-            said = "; ".join([next((line for line in lines if line.startswith("frames: ")), "no count")] +
-                             [line for line in lines if line.startswith("visibility reads: ")])
-            compared = next(([int(n) for n in re.findall(r"\d+", line)] for line in lines
-                             if line.startswith("frames checked ")), [0, 0])
-            if backend == "vulkan-check":
-                said += "; frames compared %d, different %d" % tuple(compared)
-                fine = fine and compared[0] >= 30 and compared[1] == 0
-        else:
-            frames = dict((int(f[1]), (int(f[2]), int(f[3]), int(f[4], 16))) for f in (line.split() for line in lines
-                          if re.match(r"^frame \d+ \d+ \d+ [0-9a-f]{8}$", line)))
-            picture = picture_rows(frame_file)
-            if kind in ("file", "behind"):
-                held, number, how = frame_file_known(frame_file, picture, frames, {})
-                held = held and number > 1 and number % (FRAMES_HEAVY if kind == "behind" else FRAMES_EVERY) == 1
-            else:
-                number, how = FRAMES_NUMBER if kind == "number" else FRAMES_WINDOW, ""
-                held = picture is not None and number in frames and frames[number][:2] == picture[:2] and \
-                    frames[number][2] == checksum(picture[2])
-            fine = fine and held
-            said = "%s frame %d, a drawn one, byte for byte" % (
-                "the file left is" if kind != "window" else "the window got", number) if held else \
-                how if how.startswith("FAILS") else "FAILS (frame %d, %s)" % (number, "no file" if picture is None
-                                                                              else "%08x" % checksum(picture[2]))
-        report.append("%s (%s, %s): %d checks pass, %d fail; %s" % (title, FRAMES_TEST, mode, good, len(checks) - good,
-                                                                  said))
-        for state, what in checks:
-            if state != "PASS":
-                report.append("  FAIL frames: %s" % what)
-        if not fine:
+        results = list(pool.map(lambda run: run_built(exe, log, run.env, run.mode), runs))
+    for run, result in zip(runs, results):
+        if report_frame_run(run, result, title, report):
             status = 1
-            if result["status"] != 0 or not result["done"]:
-                report.append("%s (%s): stopped early or failed (exit %s)" % (FRAMES_TEST, mode, result["status"]))
-            elif kind == "parts" and len(checks) != FRAMES_CHECKS:
-                report.append("%s (%s): %d checks, not the %d it has" % (FRAMES_TEST, mode, len(checks), FRAMES_CHECKS))
-        if frame_file.exists():
-            frame_file.unlink()   # (its frame is compared; the game's pictures are not in it)
     return status
 
 

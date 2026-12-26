@@ -358,104 +358,185 @@ def passed_rules():
     return rules, differ
 
 
-def run_passed_test(objs, log, report):
-    """passed_test.cpp with the count on and off, and the rules' screen; returns 0 when all of it holds"""
+# Check that the rules agree with the states the other files read.
+def check_passed_rules_match_reads(report):
     rules, differ = passed_rules()
     report.append("what the device passes over, its rules against the files that read the states (%s): %d rules, "
                   "differing: %s" % (PASSED_FILE, rules, ", ".join(differ) or "none"))
-    failed = 1 if differ or rules < 40 else 0
+    return 1 if differ or rules < 40 else 0
+
+
+# Set up the count and its files, including the previous list for the full disk test.
+def prepare_passed_run(mode, word, setting, every):
+    env = test_settings.fresh()
+    if mode == "vulkan":
+        env["HALO2_PORT_GRAPHICS"] = "vulkan"
+        env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
+        env.setdefault("LP_NUM_THREADS", "4")
+    if setting is not None:
+        env[PASSED_SETTING] = setting
+    if every is not None:
+        env[PASSED_SETTING + "_EVERY"] = every
+    if setting not in (None, "0", "1"):
+        for old in (pathlib.Path(setting), pathlib.Path(setting + ".part"), pathlib.Path(setting + ".last")):
+            old.unlink(missing_ok=True)
+    if word == "full":
+        pathlib.Path(setting).write_text(PASSED_BEFORE)
+    return env
+
+
+# Run the scene with each setting on one backend and save each run's output.
+def run_passed_cases(exe, mode):
+    runs = {}
+    cases = (("file", "on", str(OUT / ("passed-%s.txt" % mode)), None),
+             ("error", "on", "1", None),
+             ("unset", "off", None, None),
+             ("zero", "off", "0", None),
+             ("going", "stop", str(OUT / ("passed-%s-going.txt" % mode)), "1"),
+             ("end", "stop", str(OUT / ("passed-%s-end.txt" % mode)), "0"),
+             ("beside", "beside", str(OUT / ("passed-%s-beside.txt" % mode)), "1"),
+             ("full", "full", str(OUT / ("passed-%s-full.txt" % mode)), "0"),
+             ("nowhere", "on", str(OUT / "no-such-folder" / "passed.txt"), None))
+    for name, word, setting, every in cases:
+        env = prepare_passed_run(mode, word, setting, every)
+        runs[name] = run_test_program([exe, word], env)
+        (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
+            runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
+    return runs
+
+
+# Count the program's checks and report any failures or early stops in run order.
+def count_passed_checks(runs, lines):
+    good, bad = 0, 0
+    for name, (out, _, status) in runs.items():
+        checks = re.findall(r"^(PASS|FAIL) (.*)$", out, re.M)
+        good += sum(1 for state, _ in checks if state == "PASS")
+        bad += sum(1 for state, _ in checks if state != "PASS")
+        lines += ["  FAIL (%s) %s" % (name, what) for state, what in checks if state != "PASS"]
+        if status != 0 or "\ndone 0" not in out or not checks:
+            lines.append("  %s: stopped early or failed (exit %s)" % (name, status))
+    return good, bad
+
+
+# Check the first and last lines and the mark on every line of a list.
+def passed_list_is_whole(rows):
+    return (bool(rows) and rows[0].startswith("passed over\tthe list") and rows[-1] == "passed over\tend of the list"
+            and all(line.startswith("passed over\t") for line in rows))
+
+
+# Check that the list gives the expected counts for each state in the scene.
+def check_passed_rows_match_scene(where, rows, lines):
+    for table, state, kind, counted in PASSED_ROWS:
+        if not any(line.split("\t")[1:2] == [table] and state in line and kind in line and counted in line
+                   for line in rows):
+            lines.append("  the list in %s has no row: %s, %s, %s, %s" % (where, table, state, kind, counted))
+
+
+# Use the run that writes only at exit to check that stopping bypassed the exit handler.
+def check_stop_skips_exit_write(at_end, lines):
+    if at_end.exists():
+        lines.append("  control: a program stopped with the list written at its end alone left one all the same")
+
+
+# Check that writing at each draw left no unfinished file when the program stopped.
+def check_stop_leaves_no_partial_list(going, lines):
+    if pathlib.Path(str(going) + ".part").exists():
+        lines.append("  a stopped program left the half-written list beside its file")
+
+
+# Check that the choice of output leaves every line of the list unchanged.
+def check_passed_file_matches_stderr(in_file, on_error, lines):
+    if in_file != on_error:
+        lines.append("  the list in the file and on the standard error differ")
+
+
+# Check the three lists and compare the file with standard error.
+# The stopped run set every state before its last draw, so its periodic list must have the scene's rows too.
+def check_passed_lists(mode, runs, lines):
+    listed = OUT / ("passed-%s.txt" % mode)
+    in_file = listed.read_text().splitlines() if listed.exists() else []
+    on_error = [line for line in runs["error"][1].splitlines() if line.startswith("passed over\t")]
+    going, at_end = OUT / ("passed-%s-going.txt" % mode), OUT / ("passed-%s-end.txt" % mode)
+    stopped = going.read_text().splitlines() if going.exists() else []
+    check_stop_skips_exit_write(at_end, lines)
+    check_stop_leaves_no_partial_list(going, lines)
+    for where, rows in (("the file", in_file), ("the standard error", on_error), ("a stopped program's file", stopped)):
+        if len(rows) < 10 or not passed_list_is_whole(rows):
+            lines.append("  the list in %s is not whole (%d lines)" % (where, len(rows)))
+        check_passed_rows_match_scene(where, rows, lines)
+    check_passed_file_matches_stderr(in_file, on_error, lines)
+
+
+# Check that the list set aside at exit is whole and stays the last one.
+# Another thread ends the program while the drawing thread still tries to write at every draw.
+def check_thread_exit_leaves_one_final_list(mode, lines):
+    beside, last, part = (OUT / ("passed-%s-beside.txt%s" % (mode, end)) for end in ("", ".last", ".part"))
+    rows = last.read_text().splitlines() if last.exists() else []
+    if not passed_list_is_whole(rows):
+        lines.append("  the list of a program that another thread ended is not whole (%d lines)" % len(rows))
+    if beside.exists() or part.exists():
+        lines.append("  a program that another thread ended wrote its list again after the last one")
+
+
+# Check that each run that cannot write the list says so exactly once.
+def check_write_failure_is_reported_once(runs, lines):
+    for name in ("nowhere", "full"):
+        if len(re.findall(r"^graphics: the list of what the device passes over .* could not be written$", runs[name][1],
+                          re.M)) != 1:
+            lines.append("  %s: a list that cannot be written: no line says so, or more than one" % name)
+
+
+# Check that a full disk leaves the previous list intact and no partial replacement.
+def check_full_disk_preserves_previous_list(mode, lines):
+    kept, part = (OUT / ("passed-%s-full.txt%s" % (mode, end)) for end in ("", ".part"))
+    if not kept.exists() or kept.read_text() != PASSED_BEFORE or part.exists():
+        lines.append("  a full disk: the list of the time before is gone, or half a new one stands beside it")
+
+
+# Check that both ways of turning the count off suppress the list.
+def check_disabled_count_writes_no_list(runs, lines):
+    for name in ("unset", "zero"):
+        if "passed over\t" in runs[name][0] + runs[name][1]:
+            lines.append("  %s: a list was written with the count off" % name)
+
+
+# Check that the scene's sample pixels are the same in every run.
+def check_counting_preserves_pixels(runs, lines):
+    pixels = {name: re.findall(r"^note pixel (.*)$", out, re.M) for name, (out, _, _) in runs.items()}
+    if not pixels["file"] or any(pixels[name] != pixels["file"] for name in pixels):
+        lines.append("  the scene's pixels differ between the runs: %s" % pixels)
+
+
+# Check the results for one backend and put its totals before the failure messages.
+def report_passed_runs(mode, runs, report):
+    lines = []
+    good, bad = count_passed_checks(runs, lines)
+    check_passed_lists(mode, runs, lines)
+    check_thread_exit_leaves_one_final_list(mode, lines)
+    check_write_failure_is_reported_once(runs, lines)
+    check_full_disk_preserves_previous_list(mode, lines)
+    check_disabled_count_writes_no_list(runs, lines)
+    check_counting_preserves_pixels(runs, lines)
+    report.append("what the device passes over (%s, %s): %d runs, %d checks pass, %d fail; the list's file and "
+                  "its rows, the same pixels counted or not, the list of a stopped program: %s" % (
+                      PASSED_TEST, mode, len(runs), good, bad, "FAIL" if lines else "fine"))
+    report += lines
+    return 1 if lines or bad else 0
+
+
+def run_passed_test(objs, log, report):
+    """Check the rules and run passed_test.cpp with the count on and off. Return 0 when all checks pass."""
+    failed = check_passed_rules_match_reads(report)
     exe = build_test(PASSED_TEST, objs, log)
     if exe is None:
         report.append("%s: did not build" % PASSED_TEST)
         return 1
     for mode in PASSED_MODES:
-        runs = {}
-        for name, word, setting, every in (("file", "on", str(OUT / ("passed-%s.txt" % mode)), None),
-                                           ("error", "on", "1", None), ("unset", "off", None, None),
-                                           ("zero", "off", "0", None),
-                                           ("going", "stop", str(OUT / ("passed-%s-going.txt" % mode)), "1"),
-                                           ("end", "stop", str(OUT / ("passed-%s-end.txt" % mode)), "0"),
-                                           ("beside", "beside", str(OUT / ("passed-%s-beside.txt" % mode)), "1"),
-                                           ("full", "full", str(OUT / ("passed-%s-full.txt" % mode)), "0"),
-                                           ("nowhere", "on", str(OUT / "no-such-folder" / "passed.txt"), None)):
-            env = test_settings.fresh()
-            if mode == "vulkan":
-                env["HALO2_PORT_GRAPHICS"] = "vulkan"
-                env["HALO2_PORT_VULKAN_DEVICE"] = os.environ.get("HALO2_PORT_VULKAN_DEVICE", SOFTWARE_VULKAN_DEVICE)
-                env.setdefault("LP_NUM_THREADS", "4")
-            if setting is not None:
-                env[PASSED_SETTING] = setting
-            if every is not None:
-                env[PASSED_SETTING + "_EVERY"] = every
-            if setting not in (None, "0", "1"):
-                for old in (pathlib.Path(setting), pathlib.Path(setting + ".part"), pathlib.Path(setting + ".last")):
-                    old.unlink(missing_ok=True)
-            if word == "full":
-                pathlib.Path(setting).write_text(PASSED_BEFORE)
-            runs[name] = run_test_program([exe, word], env)
-            (OUT / ("%s-%s-%s.out" % (exe.name, mode, name))).write_text(
-                runs[name][0] + "".join("stderr: " + line + "\n" for line in runs[name][1].splitlines()))
+        runs = run_passed_cases(exe, mode)
         if mode == "vulkan" and not any("\nbackend vulkan" in "\n" + out for out, _, _ in runs.values()):
             report.append("what the device passes over (%s, vulkan): NOT RUN: no Vulkan here" % PASSED_TEST)
             continue
-        lines, good, bad = [], 0, 0
-        for name, (out, err, status) in runs.items():
-            checks = re.findall(r"^(PASS|FAIL) (.*)$", out, re.M)
-            good += sum(1 for state, _ in checks if state == "PASS")
-            bad += sum(1 for state, _ in checks if state != "PASS")
-            lines += ["  FAIL (%s) %s" % (name, what) for state, what in checks if state != "PASS"]
-            if status != 0 or "\ndone 0" not in out or not checks:
-                lines.append("  %s: stopped early or failed (exit %s)" % (name, status))
-        # the list: whole in the file and on the standard error, each line marked, the scene's rows in it; none
-        # with the count off
-        listed = OUT / ("passed-%s.txt" % mode)
-        in_file = listed.read_text().splitlines() if listed.exists() else []
-        on_error = [line for line in runs["error"][1].splitlines() if line.startswith("passed over\t")]
-        # a stopped program: the list written as it went is whole and has the scene's rows (every state was set
-        # before the last draw); written at the end alone there is none, which is what the writes as it goes are for
-        going, at_end = OUT / ("passed-%s-going.txt" % mode), OUT / ("passed-%s-end.txt" % mode)
-        stopped = going.read_text().splitlines() if going.exists() else []
-        if at_end.exists():
-            lines.append("  control: a program stopped with the list written at its end alone left one all the same")
-        if pathlib.Path(str(going) + ".part").exists():
-            lines.append("  a stopped program left the half-written list beside its file")
-        for where, got in (("the file", in_file), ("the standard error", on_error), ("a stopped program's file", stopped)):
-            if (len(got) < 10 or not got[0].startswith("passed over\tthe list") or got[-1] != "passed over\tend of the list"
-                    or any(not line.startswith("passed over\t") for line in got)):
-                lines.append("  the list in %s is not whole (%d lines)" % (where, len(got)))
-            for table, state, kind, counted in PASSED_ROWS:
-                if not any(line.split("\t")[1:2] == [table] and state in line and kind in line and counted in line
-                           for line in got):
-                    lines.append("  the list in %s has no row: %s, %s, %s, %s" % (where, table, state, kind, counted))
-        if in_file != on_error:
-            lines.append("  the list in the file and on the standard error differ")
-        # a program that another thread ends as this one draws, and writes the list at every draw: the last list is whole
-        # (the test put it aside), and none is written after it
-        beside, last, part = (OUT / ("passed-%s-beside.txt%s" % (mode, end)) for end in ("", ".last", ".part"))
-        got = last.read_text().splitlines() if last.exists() else []
-        if not got or not got[0].startswith("passed over\tthe list") or got[-1] != "passed over\tend of the list" or any(
-                not line.startswith("passed over\t") for line in got):
-            lines.append("  the list of a program that another thread ended is not whole (%d lines)" % len(got))
-        if beside.exists() or part.exists():
-            lines.append("  a program that another thread ended wrote its list again after the last one")
-        for name in ("nowhere", "full"):
-            if len(re.findall(r"^graphics: the list of what the device passes over .* could not be written$", runs[name][1],
-                              re.M)) != 1:
-                lines.append("  %s: a list that cannot be written: no line says so, or more than one" % name)
-        kept, part = (OUT / ("passed-%s-full.txt%s" % (mode, end)) for end in ("", ".part"))
-        if not kept.exists() or kept.read_text() != PASSED_BEFORE or part.exists():
-            lines.append("  a full disk: the list of the time before is gone, or half a new one stands beside it")
-        for name in ("unset", "zero"):
-            if "passed over\t" in runs[name][0] + runs[name][1]:
-                lines.append("  %s: a list was written with the count off" % name)
-        pixels = {name: re.findall(r"^note pixel (.*)$", out, re.M) for name, (out, _, _) in runs.items()}
-        if not pixels["file"] or any(pixels[name] != pixels["file"] for name in pixels):
-            lines.append("  the scene's pixels differ between the runs: %s" % pixels)
-        report.append("what the device passes over (%s, %s): %d runs, %d checks pass, %d fail; the list's file and "
-                      "its rows, the same pixels counted or not, the list of a stopped program: %s" % (
-                          PASSED_TEST, mode, len(runs), good, bad, "FAIL" if lines else "fine"))
-        report += lines
-        if lines or bad:
+        if report_passed_runs(mode, runs, report):
             failed = 1
     return failed
 
